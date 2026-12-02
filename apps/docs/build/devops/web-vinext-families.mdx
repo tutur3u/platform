@@ -1,7 +1,7 @@
 ---
 title: "Web vinext Workers"
 description: "apps/web built with vinext on Vite+ as route-family Cloudflare Workers: families, build, checks, bindings and known gaps."
-updatedAt: "2026-11-26"
+updatedAt: "2026-12-02"
 audience: developers
 ---
 
@@ -232,6 +232,16 @@ Wrangler is installed from the trusted workflow checkout's locked dependencies.
 Its in-process transport guard filters writes to the selected Worker's upload
 endpoints. The child receives the Cloudflare credential, so the environment
 token scope is the authorization boundary.
+
+Wrangler inherits secret bindings from the most recently uploaded version.
+After a rollback, that version can differ from the serving version even when
+their binding names and types match. For Workers with retained secret bindings,
+the publisher stops before uploading if the latest version differs from the
+serving version. The release owner must reconcile those versions and verify
+secret provenance before retrying. Readbacks and receipts do not expose secret
+values. Workers without retained secret bindings can continue from a verified
+inactive Vinext candidate. The publisher also checks that the new candidate
+immediately follows the version it checked before upload.
 
 The `web-vinext-publish-receipt` artifact records per-family preimage and
 candidate IDs, stage and promotion IDs, verified time and rollback status.

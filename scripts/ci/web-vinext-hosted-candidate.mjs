@@ -18,6 +18,16 @@ export function bindingMap(list) {
 
 const normalizeScript = ({ etag, last_deployed_from, ...rest }) => rest;
 
+export function normalizeCompatibilityFlags(settings) {
+  if (!Object.hasOwn(settings, 'compatibility_flags')) return settings;
+  const flags = settings.compatibility_flags;
+  assert.ok(
+    Array.isArray(flags) && flags.every((flag) => typeof flag === 'string'),
+    'Invalid compatibility flags'
+  );
+  return { ...settings, compatibility_flags: [...new Set(flags)].sort() };
+}
+
 export function assertCandidate(target, before, candidate) {
   const old = before.version.resources;
   const next = candidate.resources;
@@ -36,8 +46,8 @@ export function assertCandidate(target, before, candidate) {
   runtime.assets.raw_headers = header(target.seal.sha);
   runtime.assets.headers.rules['/*'].set['x-tuturuuu-build'] = target.seal.sha;
   assert.deepEqual(
-    next.script_runtime,
-    runtime,
+    normalizeCompatibilityFlags(next.script_runtime),
+    normalizeCompatibilityFlags(runtime),
     'Version runtime parity failed'
   );
   assert.deepEqual(
@@ -86,15 +96,11 @@ const SETTINGS_KEYS = [
 
 /**
  * Public settings project the latest upload. A failed run that rolled back
- * leaves its inactive candidate as that upload, so accept a latest version
- * other than the serving one only when it is an exact, newer Vinext
- * candidate of this family built on the serving version: same bindings,
- * runtime and script apart from the stamp and build header. Secret VALUES
- * cannot be read back, so they remain an accepted, unverifiable risk.
+ * can leave an inactive candidate as that upload. Verify that its metadata
+ * matches a newer Vinext candidate of this family built on the serving version.
  */
 export function assertSettingsProjection({
   family,
-  deployment,
   current,
   currentSha,
   projected,
@@ -121,10 +127,7 @@ export function assertSettingsProjection({
         leftover[1] !== currentSha &&
         Number.isSafeInteger(projected.number) &&
         Number.isSafeInteger(current.number) &&
-        projected.number > current.number &&
-        !deployment.versions.some(
-          ({ version_id }) => version_id === projected.id
-        ),
+        projected.number > current.number,
       'Latest upload is not an inactive Vinext candidate'
     );
     assertCandidate(
@@ -137,12 +140,15 @@ export function assertSettingsProjection({
       SETTINGS_KEYS,
       'Unexpected public settings'
     );
-    const runtime = current.resources.script_runtime;
+    const runtime = normalizeCompatibilityFlags(
+      current.resources.script_runtime
+    );
     assert.deepEqual(
       {
         bindings: bindingMap(settings.bindings),
         compatibility_date: settings.compatibility_date,
-        compatibility_flags: settings.compatibility_flags,
+        compatibility_flags:
+          normalizeCompatibilityFlags(settings).compatibility_flags,
         usage_model: settings.usage_model,
         logpush: settings.logpush,
         observability: settings.observability,

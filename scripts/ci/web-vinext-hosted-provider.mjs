@@ -21,6 +21,7 @@ import {
   header,
   message,
   MESSAGE,
+  normalizeCompatibilityFlags,
   STAMP,
 } from './web-vinext-hosted-candidate.mjs';
 
@@ -283,20 +284,25 @@ export function cloudflareProvider({
     assert.equal(result.id, id, 'Version readback differs');
     return result;
   };
-  const latest = async (family) =>
-    (await request(family, 'versions?per_page=1')).items[0]?.id;
+  const latest = async (family) => {
+    const id = (await request(family, 'versions?per_page=1')).items[0]?.id;
+    assert.match(id ?? '', UUID, 'Missing latest version identity');
+    return id;
+  };
   async function parity(target, before, candidate) {
     const [publicSettings, scriptSettings, latestId] = await Promise.all([
       request(target.family, 'settings'),
       request(target.family, 'script-settings'),
       latest(target.family),
     ]);
-    // A rollback intentionally leaves the newer uploaded version inactive.
-    if (candidate)
-      assert.equal(latestId, candidate.id, 'Another version was uploaded');
+    assert.equal(
+      latestId,
+      candidate ? candidate.id : (before.latestId ?? before.version.id),
+      'Another version was uploaded'
+    );
     assert.deepEqual(
-      publicSettings,
-      expectedSettings(target, before, candidate),
+      normalizeCompatibilityFlags(publicSettings),
+      normalizeCompatibilityFlags(expectedSettings(target, before, candidate)),
       'Public settings changed'
     );
     assert.deepEqual(
@@ -320,13 +326,21 @@ export function cloudflareProvider({
     const sha = previousSha(target, current);
     assertSettingsProjection({
       family,
-      deployment,
       current,
       currentSha: sha,
       projected,
       settings,
       scriptSettings,
     });
+    // The uploader keeps these types from the latest upload. Cloudflare's
+    // readback cannot establish that those values match the serving version.
+    assert.ok(
+      latestId === versionId ||
+        !current.resources.bindings.some(
+          ({ type }) => type === 'secret_text' || type === 'secret_key'
+        ),
+      'Cannot verify secret inheritance from the inactive latest version'
+    );
     const before = {
       deployment,
       version: current,
@@ -343,11 +357,6 @@ export function cloudflareProvider({
       (await active(target.family)).id,
       before.deployment.id,
       'Preimage changed before upload'
-    );
-    assert.equal(
-      await latest(target.family),
-      before.latestId ?? before.version.id,
-      'Another version was uploaded'
     );
     await parity(target, before);
     const manifest = JSON.parse(
@@ -504,7 +513,14 @@ export function cloudflareProvider({
     );
     assert.equal(serving(current), candidate.id);
     const versionNow = await version(target.family, candidate.id);
-    assert.deepEqual(versionNow.resources, candidate.resources);
+    const { script_runtime: runtimeNow, ...resourcesNow } =
+      versionNow.resources;
+    const { script_runtime: runtime, ...resources } = candidate.resources;
+    assert.deepEqual(resourcesNow, resources);
+    assert.deepEqual(
+      normalizeCompatibilityFlags(runtimeNow),
+      normalizeCompatibilityFlags(runtime)
+    );
     assert.deepEqual(versionNow.annotations, candidate.annotations);
     await parity(target, before, candidate);
     const response = await fetcher(

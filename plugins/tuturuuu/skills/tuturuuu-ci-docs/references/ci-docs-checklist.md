@@ -10,6 +10,11 @@ use `$tuturuuu-rollout-recovery` and its
 Keep the current skill's workflow ownership and migration prerequisites; recovery guidance
 does not authorize promotion.
 
+For a Vinext retry after rollback, follow the secret inheritance check in the
+[hosted publication runbook](../../../../../apps/docs/build/devops/web-vinext-families.mdx#hosted-sealed-publication).
+Run `node --test scripts/ci/web-vinext-hosted-provider.test.mjs` when changing
+the publisher's version history or settings checks.
+
 ## CI
 
 - Inspect nearby workflows before adding a new one.

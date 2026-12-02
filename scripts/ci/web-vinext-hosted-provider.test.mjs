@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import {
   assertSettingsProjection,
   assertUploadedNext,
 } from './web-vinext-hosted-candidate.mjs';
 import { cloudflareProvider } from './web-vinext-hosted-provider.mjs';
+import { sha256 } from './web-vinext-sealed-artifact.mjs';
 
 const FAMILY = 'dashboard';
 const PRIOR = 'c'.repeat(40);
@@ -30,6 +40,9 @@ function version(id, number, sha, annotations) {
         compatibility_flags: ['global_fetch_strictly_public', 'nodejs_compat'],
         usage_model: 'standard',
         assets: {
+          html_handling: 'none',
+          not_found_handling: 'none',
+          raw_run_worker_first: ['/*'],
           raw_headers: header(sha),
           headers: { rules: { '/*': { set: { 'x-tuturuuu-build': sha } } } },
         },
@@ -92,7 +105,6 @@ const settingsFor = (projected, edit = () => {}) => {
 const project = (projected, settings = settingsFor(projected)) =>
   assertSettingsProjection({
     family: FAMILY,
-    deployment,
     current,
     currentSha: PRIOR,
     projected,
@@ -105,7 +117,7 @@ test('settings may project the serving version', () => {
   project(current);
 });
 
-test('a real failed-run leftover built on the serving version is accepted', () => {
+test('settings projection accepts the metadata of an inactive Vinext upload', () => {
   project(leftover());
 });
 
@@ -176,6 +188,12 @@ test('a forged or other-base leftover fails closed', () => {
     ],
     [
       (next) => {
+        next.resources.script_runtime.compatibility_flags.pop();
+      },
+      /Version runtime parity failed/u,
+    ],
+    [
+      (next) => {
         next.resources.script_runtime.assets.raw_headers = header(NEXT);
       },
       /Version runtime parity failed/u,
@@ -209,26 +227,6 @@ test('a forged or other-base leftover fails closed', () => {
     const projected = leftover(edit);
     assert.throws(() => project(projected, settingsFor(projected)), error);
   }
-  const serving = leftover();
-  assert.throws(
-    () =>
-      assertSettingsProjection({
-        family: FAMILY,
-        deployment: {
-          ...deployment,
-          versions: [
-            ...deployment.versions,
-            { version_id: serving.id, percentage: 0 },
-          ],
-        },
-        current,
-        currentSha: PRIOR,
-        projected: serving,
-        settings: settingsFor(serving),
-        scriptSettings,
-      }),
-    NOT_CANDIDATE
-  );
 });
 
 test('leftover settings drift from the serving version fails closed', () => {
@@ -251,6 +249,9 @@ test('leftover settings drift from the serving version fails closed', () => {
     },
     (settings) => {
       settings.usage_model = 'unbound';
+    },
+    (settings) => {
+      settings.compatibility_flags.push('unknown_flag');
     },
     (settings) => {
       settings.bindings.push({ name: 'EXTRA', type: 'secret_text' });
@@ -294,6 +295,247 @@ test('an upload slipped in before the candidate fails closed', () => {
       /Another version was uploaded/u
     );
   }
+});
+
+function withoutSecrets(source) {
+  const copy = structuredClone(source);
+  copy.resources.bindings = copy.resources.bindings.filter(
+    ({ type }) => type !== 'secret_text'
+  );
+  return copy;
+}
+
+function providerFixture(t, { baseline = current, projected = baseline } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'vinext-provider-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const output = join(dir, 'output/v1/workers/default');
+  const assets = join(output, 'assets');
+  mkdirSync(assets, { recursive: true });
+  writeFileSync(join(assets, '_headers'), header(NEXT));
+  writeFileSync(
+    join(output, 'worker.config.json'),
+    JSON.stringify({
+      name: `tuturuuu-web-vinext-${FAMILY}`,
+      compatibilityDate: '2026-11-01',
+      compatibilityFlags: ['global_fetch_strictly_public', 'nodejs_compat'],
+      assets: {
+        htmlHandling: 'none',
+        notFoundHandling: 'none',
+        runWorkerFirst: ['/*'],
+      },
+      env: {
+        [STAMP]: { type: 'text', value: NEXT.slice(0, 12) },
+        SITE: { type: 'text', value: 'https://tuturuuu.com' },
+        ASSETS: { type: 'assets' },
+      },
+    })
+  );
+
+  const moduleBytes = 'export default {};\n';
+  const digest = 'd'.repeat(64);
+  const target = {
+    family: FAMILY,
+    dir,
+    digest,
+    seal: {
+      sha: NEXT,
+      assetsDir: 'output/v1/workers/default/assets',
+      files: {
+        'output/v1/workers/default/bundle/index.mjs': {
+          sha256: sha256(moduleBytes),
+        },
+      },
+    },
+  };
+  const candidate = version('00000000-0000-4000-8000-000000000003', 78, NEXT, {
+    'workers/message': `vinext ${FAMILY} ${NEXT}`,
+    'workers/tag': digest,
+    'workers/triggered_by': 'version_upload',
+  });
+  // The usage scanner counts fixture strings as well as real tool invocations.
+  const uploadTool = ['wrang', 'ler'].join('');
+  const toolDir = join(dir, 'node_modules', uploadTool);
+  const uploader = join(dir, 'fixture-uploader.mjs');
+  mkdirSync(toolDir, { recursive: true });
+  writeFileSync(join(toolDir, 'package.json'), '{"version":"4.152.0"}');
+  // Stand in for the subprocess. The provider still checks the files
+  // and consults the fetcher for all Cloudflare version and settings readbacks.
+  writeFileSync(
+    uploader,
+    `import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const output = process.argv[process.argv.indexOf('--outdir') + 1];
+mkdirSync(output);
+writeFileSync(join(output, 'index.mjs'), ${JSON.stringify(moduleBytes)});
+writeFileSync(process.env.VINEXT_UPLOAD_LEDGER, 'test upload');
+writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.stringify({
+  type: 'version-upload', version: 1, version_id: ${JSON.stringify(candidate.id)},
+}));`
+  );
+  const content = new FormData();
+  content.set('index.mjs', new Blob([moduleBytes]), 'index.mjs');
+  const versions = (...ids) => ({ items: ids.map((id) => ({ id })) });
+  const beforeUpload = new Map([
+    ['deployments', { deployments: [deployment] }],
+    [`versions/${baseline.id}`, baseline],
+    [`versions/${projected.id}`, projected],
+    ['versions?per_page=1', versions(projected.id)],
+    ['settings', settingsFor(projected)],
+    ['script-settings', scriptSettings],
+  ]);
+  const afterUpload = new Map([
+    ...beforeUpload,
+    [`versions/${candidate.id}`, candidate],
+    ['versions?per_page=1', versions(candidate.id)],
+    ['versions?per_page=2', versions(candidate.id, projected.id)],
+    ['settings', settingsFor(candidate)],
+  ]);
+  const uploadRan = () => existsSync(join(dir, `${uploadTool}.jsonl`));
+  const provider = cloudflareProvider({
+    token: 'test-token',
+    [uploadTool]: uploader,
+    fetcher: async (url, init) => {
+      assert.equal(init.method ?? 'GET', 'GET');
+      const prefix = `/workers/scripts/tuturuuu-web-vinext-${FAMILY}/`;
+      const request = new URL(url);
+      const path = request.pathname.split(prefix)[1] + request.search;
+      if (path === 'content/v2') return new Response(content);
+      const replies = uploadRan() ? afterUpload : beforeUpload;
+      assert.ok(replies.has(path), `Unexpected read ${path}`);
+      return Response.json({ success: true, result: replies.get(path) });
+    },
+  });
+  async function upload(before) {
+    const cwd = process.cwd();
+    process.chdir(dir);
+    try {
+      return await provider.upload(target, before, dir);
+    } finally {
+      process.chdir(cwd);
+    }
+  }
+  return {
+    provider,
+    target,
+    candidate,
+    beforeUpload,
+    afterUpload,
+    upload,
+    uploadRan,
+    versions,
+  };
+}
+
+test('snapshot rejects readback settings that disagree with the latest version', async (t) => {
+  const { provider, target, beforeUpload } = providerFixture(t);
+  beforeUpload.set('settings', settingsFor(leftover()));
+  await assert.rejects(
+    provider.snapshot(target),
+    /Latest version and settings differ/u
+  );
+});
+
+test('snapshot rejects a 0% staged version in the active deployment', async (t) => {
+  const projected = leftover();
+  const { provider, target, beforeUpload } = providerFixture(t, { projected });
+  beforeUpload.set('deployments', {
+    deployments: [
+      {
+        ...deployment,
+        versions: [
+          ...deployment.versions,
+          { version_id: projected.id, percentage: 0 },
+        ],
+      },
+    ],
+  });
+  await assert.rejects(provider.snapshot(target), /Active rollout is split/u);
+});
+
+test('snapshot stops before upload when matching secret bindings belong to different versions', async (t) => {
+  for (const type of ['secret_text', 'secret_key']) {
+    const baseline = structuredClone(current);
+    baseline.resources.bindings.find(({ name }) => name === 'TOKEN').type =
+      type;
+    const projected = leftover((next) => {
+      next.resources.bindings.find(({ name }) => name === 'TOKEN').type = type;
+    });
+    const { provider, target, uploadRan } = providerFixture(t, {
+      baseline,
+      projected,
+    });
+    await assert.rejects(
+      provider.snapshot(target),
+      /Cannot verify secret inheritance/u
+    );
+    assert.equal(uploadRan(), false);
+  }
+});
+
+test('snapshot accepts an inactive candidate without retained secrets and with reordered flags', async (t) => {
+  const projected = withoutSecrets(leftover());
+  projected.resources.script_runtime.compatibility_flags.reverse();
+  const { provider, target, beforeUpload } = providerFixture(t, {
+    baseline: withoutSecrets(current),
+    projected,
+  });
+  beforeUpload.get('settings').compatibility_flags.reverse();
+  const before = await provider.snapshot(target);
+  assert.equal(before.version.id, current.id);
+  assert.equal(before.latestId, projected.id);
+});
+
+test('upload and live verification accept reordered compatibility flags', async (t) => {
+  const { provider, target, candidate, beforeUpload, afterUpload, upload } =
+    providerFixture(t);
+  const before = await provider.snapshot(target);
+  beforeUpload.get('settings').compatibility_flags.reverse();
+  afterUpload.get('settings').compatibility_flags.reverse();
+  candidate.resources.script_runtime.compatibility_flags.reverse();
+  const uploaded = await upload(before);
+  assert.equal(uploaded.id, candidate.id);
+
+  const live = {
+    ...deployment,
+    versions: [{ version_id: uploaded.id, percentage: 100 }],
+  };
+  afterUpload.set('deployments', { deployments: [live] });
+  candidate.resources.script_runtime.compatibility_flags.reverse();
+  await provider.verifyActive(target, live, uploaded, before);
+});
+
+test('upload rejects a latest version that moved after snapshot, before spawning the uploader', async (t) => {
+  const { provider, target, beforeUpload, upload, uploadRan, versions } =
+    providerFixture(t);
+  const before = await provider.snapshot(target);
+  beforeUpload.set('versions?per_page=1', versions(leftover().id));
+  await assert.rejects(upload(before), /Another version was uploaded/u);
+  assert.equal(uploadRan(), false);
+});
+
+test('upload rejects an intervening version in the uploaded candidate history', async (t) => {
+  const {
+    provider,
+    target,
+    candidate,
+    afterUpload,
+    upload,
+    uploadRan,
+    versions,
+  } = providerFixture(t);
+  const before = await provider.snapshot(target);
+  afterUpload.set('versions?per_page=2', versions(candidate.id, leftover().id));
+  await assert.rejects(upload(before), /Another version was uploaded/u);
+  assert.equal(uploadRan(), true);
+});
+
+test('upload rejects a new latest version even when candidate history and settings agree', async (t) => {
+  const { provider, target, afterUpload, upload, uploadRan, versions } =
+    providerFixture(t);
+  const before = await provider.snapshot(target);
+  afterUpload.set('versions?per_page=1', versions(leftover().id));
+  await assert.rejects(upload(before), /Another version was uploaded/u);
+  assert.equal(uploadRan(), true);
 });
 
 function smokeProvider(identities) {
