@@ -2,22 +2,20 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { get } from 'node:http';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import workerdPackage from 'workerd';
+import gatewayConfig from '../../gateway/cloudflare.config.ts';
 import voidConfig from '../void.config.ts';
 
-const require = createRequire(import.meta.url);
-const { default: workerd } = createRequire(require.resolve('wrangler'))(
-  'workerd'
-);
-const { build } = createRequire(require.resolve('wrangler'))('esbuild');
+const { default: workerd } = workerdPackage;
 const app = fileURLToPath(new URL('../', import.meta.url));
 const apex = 'https://tuturuuu.com';
 const calendarPath = '/api/v1/calendar/connections';
@@ -195,17 +193,8 @@ async function startFixture(t) {
   });
   const { compatibility_date: date, compatibility_flags: flags } =
     voidConfig.cloudflare;
-  const gatewayConfig = await readFile(
-    new URL('../../gateway/wrangler.jsonc', import.meta.url),
-    'utf8'
-  );
-  const gatewayDate = gatewayConfig.match(
-    /"compatibility_date"\s*:\s*"([^"]+)"/u
-  )?.[1];
-  const gatewayFlags = gatewayConfig.match(
-    /"compatibility_flags"\s*:\s*(\[[^\]]*\])/u
-  )?.[1];
-  assert.ok(gatewayDate && gatewayFlags);
+  const { compatibilityDate: gatewayDate, compatibilityFlags: gatewayFlags } =
+    gatewayConfig.worker;
   await writeFile(join(fixture, 'gateway.mjs'), await bundle(gatewayFixture));
   await writeFile(
     join(fixture, 'admin.mjs'),
@@ -221,7 +210,7 @@ async function startFixture(t) {
         (name = "gateway", worker = (
           modules = [(name = "gateway.mjs", esModule = embed "gateway.mjs")],
           compatibilityDate = ${JSON.stringify(gatewayDate)},
-          compatibilityFlags = ${gatewayFlags},
+          compatibilityFlags = ${JSON.stringify(gatewayFlags)},
           globalOutbound = "upstream",
           bindings = [
             (name = "PUBLIC_HOST", text = "tuturuuu.com"),

@@ -46,7 +46,8 @@
   "apps/finance/start-bridge.config": ["apps/learn"],
   "apps/forms/src/features/forms/": ["packages/meet-core"],
   "apps/forms/start-bridge.config": ["apps/learn"],
-  "apps/gateway/src/": ["apps/web"],
+  "apps/gateway/cloudflare.config.ts": ["apps/admin"],
+  "apps/gateway/src/": ["apps/admin", "apps/web"],
   "apps/git/start-bridge.config": ["apps/learn"],
   "apps/inventory/src/app/api/v1/workspaces/[wsId]/user-groups/[groupId]/linked-products/": [
     "packages/users-core"
