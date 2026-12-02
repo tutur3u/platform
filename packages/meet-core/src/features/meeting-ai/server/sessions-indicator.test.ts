@@ -76,6 +76,7 @@ function dbWith(results: unknown[]) {
     wsId: id,
     user: { id },
     canManage: true,
+    checkAvailability: async () => {},
   });
   return writes;
 }
@@ -127,14 +128,15 @@ it('clears the indicator when the host stops', async () => {
     }),
     result(null),
     result([]),
-    result(null),
+    result({ id }),
+    result({ id }),
   ]);
-  await meetAiResponse(() =>
+  await expect(
     changeMeetAi(
       request({ action: 'finish', sessionId: id, expectedChunks: 0 }),
       params
     )
-  );
+  ).resolves.toEqual({ sessionId: id });
   expect(mocks.indicator).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: id, active: false })
   );

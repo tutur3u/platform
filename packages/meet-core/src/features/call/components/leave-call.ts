@@ -3,6 +3,7 @@ import { showMeetingAiFailure } from '../../meeting-ai/failure-toast';
 import { LEAVE_AUDIO_DRAIN_MS } from '../../meeting-ai/leave-drain';
 
 export type SelfDrain = (deadlineMs: number) => Promise<boolean>;
+type FailureTranslator = Parameters<typeof showMeetingAiFailure>[0];
 
 /** Freeze the transcript while consent and the room connection still exist. */
 export async function leaveCall(
@@ -21,7 +22,7 @@ export async function leaveCall(
     finish: (selfTailIncomplete: boolean) => Promise<unknown>;
     stopRecording: () => Promise<unknown>;
   },
-  t: Parameters<typeof showMeetingAiFailure>[0]
+  t: (key: Parameters<FailureTranslator>[0] | 'partial') => string
 ) {
   const [room, self] = await Promise.allSettled([
     Promise.resolve().then(() => drainRoom(LEAVE_AUDIO_DRAIN_MS)),

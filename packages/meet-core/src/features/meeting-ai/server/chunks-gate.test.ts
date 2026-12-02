@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   speaker: vi.fn(),
   write: vi.fn(),
+  stopCapture: vi.fn(),
   attestation: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
@@ -55,6 +56,7 @@ import { changeMeetAi } from './sessions';
 const meetingId = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-0000000000aa';
 const workspaceId = '00000000-0000-4000-8000-0000000000bb';
+const endedAt = '2026-12-01T00:00:00Z';
 const params = (wsId: string) => ({
   params: Promise.resolve({ wsId, meetingId }),
 });
@@ -110,7 +112,26 @@ describe('chunk upload workspace gate (real access path)', () => {
     };
     query.select.mockReturnValue(query);
     query.eq.mockReturnValue(query);
-    mocks.from.mockReturnValue(query);
+    const sessionQuery = {
+      select: () => sessionQuery,
+      eq: () => sessionQuery,
+      maybeSingle: async () => ({
+        data: {
+          id: meetingId,
+          protocol: 'legacy',
+          notes_status: 'pending',
+          ended_at: endedAt,
+        },
+        error: null,
+      }),
+      update: mocks.stopCapture,
+    };
+    mocks.stopCapture.mockReturnValue({
+      eq: async () => ({ error: null }),
+    });
+    mocks.from.mockImplementation((table: string) =>
+      table === 'meet_ai_sessions' ? sessionQuery : query
+    );
   });
 
   it.each([
@@ -157,6 +178,12 @@ describe('chunk upload workspace gate (real access path)', () => {
           code: 'MEET_AI_WORKSPACE_NOT_ENABLED',
         });
       }
+      expect(mocks.stopCapture.mock.calls).toEqual(
+        action === 'finish'
+          ? [[{ ended_at: endedAt }], [{ ended_at: endedAt }]]
+          : []
+      );
+      expect(mocks.from).not.toHaveBeenCalledWith('meet_ai_chunks');
       expect(mocks.write).not.toHaveBeenCalled();
       expect(mocks.credits).not.toHaveBeenCalled();
       expect(mocks.generate).not.toHaveBeenCalled();

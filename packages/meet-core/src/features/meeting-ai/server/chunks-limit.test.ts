@@ -73,6 +73,7 @@ function db(...results: unknown[]) {
     wsId: meetingWorkspace,
     user: { id: sessionUser },
     canManage: true,
+    checkAvailability: async () => {},
   });
   return { from, rpc };
 }

@@ -362,7 +362,7 @@ function CallShellContent({
         reason={state.admissionReason ?? 'denied'}
         guestRequest={requiresAccount}
         meetingName={meetingName}
-        leaveHref={backHref}
+        leaveHref={meetingListHref(leaveHref)}
       />
     );
   if (left || lifecycle === 'ended')
@@ -396,7 +396,7 @@ function CallShellContent({
         onJoined={() => setJoined(true)}
         onLeave={() => {
           room.leave();
-          router.push(backHref);
+          router.push(meetingListHref(leaveHref));
         }}
         onOutputDeviceChange={setOutputDeviceId}
         onRetry={retryConnection}

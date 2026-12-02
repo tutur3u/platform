@@ -78,6 +78,7 @@ function bindDb(results: unknown[]) {
     wsId: id,
     user: { id },
     canManage: true,
+    checkAvailability: async () => {},
   });
   return { from, writes };
 }
