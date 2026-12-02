@@ -34,27 +34,38 @@ export function getMeetRealtimeUrl() {
   );
 }
 
-export function signMeetJoinToken(input: {
-  admission?: MeetRealtimeAdmission;
-  accountId?: string;
-  service?: boolean;
-  maxRoomDurationSeconds?: number;
-  maxParticipants?: number;
-  maxPublishers?: number;
-  maxViewers?: number;
-  eventRoom?: ReturnType<
-    typeof import('@tuturuuu/utils/meet-event-room-contract').eventRoomTokenPolicy
-  >;
-  coHost?: boolean;
-  participantKind?: 'member' | 'guest';
-  displayName?: string;
-  meetingApp?: 'meet' | 'parley';
-  meetingId: string;
-  mode: MeetRealtimeRoomMode;
-  role: MeetRealtimeRole;
-  userId: string;
-  wsId: string;
-}) {
+/**
+ * Who a join token speaks for. A person's token always names their account:
+ * their connection id may be per device, and the room keeps per-person limits,
+ * such as the reaction limit, by account. Server calls act for the room.
+ */
+type JoinTokenAccount =
+  | { service: true; accountId?: string }
+  | { service?: false; accountId: string };
+
+export function signMeetJoinToken(
+  input: JoinTokenAccount & {
+    admission?: MeetRealtimeAdmission;
+    maxRoomDurationSeconds?: number;
+    maxParticipants?: number;
+    maxPublishers?: number;
+    maxViewers?: number;
+    eventRoom?: ReturnType<
+      typeof import('@tuturuuu/utils/meet-event-room-contract').eventRoomTokenPolicy
+    >;
+    coHost?: boolean;
+    participantKind?: 'member' | 'guest';
+    displayName?: string;
+    meetingApp?: 'meet' | 'parley';
+    meetingId: string;
+    mode: MeetRealtimeRoomMode;
+    role: MeetRealtimeRole;
+    userId: string;
+    wsId: string;
+  }
+) {
+  if (!input.service && !input.accountId)
+    throw new Error('A Meet join token for a person must carry their account');
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS);
   const payload = meetRealtimeTokenPayloadSchema.parse({
     // Hosts never wait; everyone else defaults to the room's lobby policy.

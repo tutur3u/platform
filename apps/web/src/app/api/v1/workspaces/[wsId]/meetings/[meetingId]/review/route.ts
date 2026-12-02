@@ -78,6 +78,7 @@ export async function GET(request: Request, { params }: Params) {
         { status: 404, headers }
       );
     const signed = signMeetJoinToken({
+      accountId: auth.user.id,
       meetingId,
       mode: 'call',
       role: canManage ? 'host' : 'speaker',
