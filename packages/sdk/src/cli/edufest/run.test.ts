@@ -10,7 +10,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type EdufestDeps, runEdufestCommand } from './run';
-import { loadSession, saveSession } from './targets';
+import {
+  clearSession,
+  loadSession,
+  markRevokePending,
+  saveSession,
+} from './targets';
 import { type FakeAdmin, startFakeAdmin } from './test-fake-admin';
 
 const ORGANISER = 'tok_organiser_0123456789abcdef0123456789abcdef';
@@ -102,6 +107,41 @@ describe('authorization', () => {
     await expect(loadSession(linkHome, admin.origin)).rejects.toThrow(
       /symbolic link/u
     );
+  });
+
+  it('refuses a symlinked or writable parent before creating session state', async () => {
+    const alias = join(home, 'alias');
+    const destination = await mkdtemp(join(tmpdir(), 'ttr-edufest-real-'));
+    await symlink(destination, alias);
+    const session = {
+      baseUrl: admin.origin,
+      expiresAt: Date.now() + 60_000,
+      token: ORGANISER,
+    };
+    await expect(saveSession(join(alias, 'nested'), session)).rejects.toThrow(
+      /symbolic links/u
+    );
+    expect(await readdir(destination)).toEqual([]);
+    await chmod(destination, 0o770);
+    await expect(
+      saveSession(join(destination, 'nested'), session)
+    ).rejects.toThrow(/owner-controlled/u);
+  });
+
+  it('keeps a pending revocation when stale login and logout snapshots try to replace it', async () => {
+    await signIn(ORGANISER);
+    const original = (await loadSession(home, admin.origin))!;
+    const pending = await markRevokePending(home, original);
+    expect(pending.revision).not.toBe(original.revision);
+    const attempts = await Promise.allSettled([
+      saveSession(home, { ...original, token: VISITOR }, original),
+      clearSession(home, original),
+    ]);
+    expect(attempts.map((result) => result.status)).toEqual([
+      'rejected',
+      'rejected',
+    ]);
+    expect(await loadSession(home, admin.origin)).toEqual(pending);
   });
 
   it('refuses every command before login without contacting the server', async () => {
@@ -278,7 +318,7 @@ describe('mutation guard', () => {
       expiresAt: Date.now() + 60_000,
       token: ORGANISER,
     });
-    const fetch = async () => Response.json({ ok: true });
+    const fetch = async () => Response.json({ actions: ['settings.update'] });
     const code = await runEdufestCommand(
       ['spam', 'reactions', 'off', REASON, '--target', 'production'],
       {
@@ -329,6 +369,7 @@ describe('read-only deployment', () => {
   });
 
   it('a voting-window change refused by the server also exits 3', async () => {
+    admin.relayed.actions?.push('voting-window.write');
     expect(await run(['votes', 'close', REASON, '--yes'])).toBe(3);
     expect(err.join('')).toMatch(/read-only.*browser/u);
     expect(admin.state.window.phase).toBe('open');
@@ -514,6 +555,50 @@ describe('event-day operations', () => {
   it('an older relay without an action list refuses server-pending commands', async () => {
     admin.relayed.actions = undefined;
     expect(await run(['ops', 'state'])).toBe(3);
+  });
+
+  it('sends no mutation when whoami omits actions or includes malformed entries', async () => {
+    for (const actions of [
+      undefined,
+      ['settings.update', 'voting-window.write', 5],
+    ]) {
+      const requests: string[] = [];
+      const fetch: typeof globalThis.fetch = async (input) => {
+        requests.push(new URL(String(input)).pathname);
+        return Response.json({ actions });
+      };
+      expect(await run(['spam', 'reactions', 'off', REASON], { fetch })).toBe(
+        3
+      );
+      expect(await run(['votes', 'close', REASON, '--yes'], { fetch })).toBe(3);
+      expect(requests).toEqual([
+        '/admin/api/cli/whoami',
+        '/admin/api/cli/whoami',
+      ]);
+    }
+  });
+
+  it('does not follow a symbolic link in the voting-window intent directory', async () => {
+    const destination = await mkdtemp(join(tmpdir(), 'ttr-edufest-intent-'));
+    await symlink(destination, join(home, 'window-intents'));
+    expect(await run(['votes', 'close', REASON, '--yes'])).toBe(1);
+    expect(admin.windowWrites).toHaveLength(0);
+    expect(await readdir(destination)).toEqual([]);
+  });
+
+  it('retries incident end without recording another closing event or closing a new incident', async () => {
+    expect(await run(['incident', 'start', 'event', 'issue'])).toBe(0);
+    const first = lastJson().incident;
+    expect(await run(['incident', 'end', 'settled'])).toBe(0);
+    expect(await run(['incident', 'end', 'retry'])).toBe(0);
+    expect(lastJson().incident).toBe(first);
+    expect(await run(['incident', 'start', 'next', 'issue'])).toBe(0);
+    const next = lastJson().incident;
+    expect(await run(['incident', 'end', '--id', first])).toBe(0);
+    expect(await run(['incident', 'note', 'still', 'open'])).toBe(0);
+    expect(lastJson().incident).toBe(next);
+    expect(await run(['incident', 'export', '--id', first])).toBe(0);
+    expect(out.at(-1)?.match(/end:/gu)).toHaveLength(1);
   });
 
   it('incident export folds the journal into the timeline', async () => {

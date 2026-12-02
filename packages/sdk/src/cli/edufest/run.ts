@@ -105,7 +105,8 @@ export async function runEdufestCommand(
 
     const target = resolveTarget(flags, env);
     if (group === 'login') {
-      if ((await loadSession(home, target.baseUrl))?.revokePending)
+      const snapshot = await loadSession(home, target.baseUrl);
+      if (snapshot?.revokePending)
         throw new GuardError(
           'A revocation is pending. Run ttr edufest logout --retry before signing in.'
         );
@@ -115,7 +116,7 @@ export async function runEdufestCommand(
         open: deps.open ?? openBrowser,
         print: (line) => stderr(`${line}\n`),
       });
-      await saveSession(home, session);
+      await saveSession(home, session, snapshot ?? null);
       emit(
         json
           ? {
@@ -151,7 +152,15 @@ export async function runEdufestCommand(
       throw new UsageError(
         `Unknown command: ttr edufest ${[group, action].filter(Boolean).join(' ')}. See ttr edufest help.`
       );
-    if (
+    if (def.write && flags['dry-run'] !== true) {
+      const capabilities = await relayActions(client);
+      const action =
+        def.call.kind === 'action' ? def.call.name : 'voting-window.write';
+      if (!capabilities?.includes(action)) {
+        stderr(`${READ_ONLY_MESSAGE}\n`);
+        return 3;
+      }
+    } else if (
       def.availability !== 'live' &&
       def.call.kind === 'action' &&
       !(await relays(client, def.call.name, def.availability))
@@ -159,16 +168,6 @@ export async function runEdufestCommand(
       stderr(
         `ttr edufest ${def.group} ${def.action} needs ${def.call.name}, which ${target.name} does not serve yet${def.owner ? ` (owner ${def.owner})` : ''}.\n`
       );
-      return 3;
-    }
-    // A read-only deployment lists only read actions, so changes stop here before anything is planned or sent.
-    if (
-      def.write &&
-      def.call.kind === 'action' &&
-      flags['dry-run'] !== true &&
-      !(await advertises(client, def.call.name))
-    ) {
-      stderr(`${READ_ONLY_MESSAGE}\n`);
       return 3;
     }
     return await runCatalogCommand(
@@ -194,10 +193,17 @@ export async function runEdufestCommand(
   }
 }
 
-/** False only when whoami lists the relayed actions and this one is not among them. */
-async function advertises(client: EdufestClient, name: string) {
+async function relayActions(client: EdufestClient) {
   const who = await client.whoami<{ actions?: unknown }>();
-  return !Array.isArray(who?.actions) || who.actions.includes(name);
+  const actions = who?.actions;
+  if (
+    Array.isArray(actions) &&
+    actions.every(
+      (action): action is string =>
+        typeof action === 'string' && /^[a-z][a-z0-9_.-]*$/u.test(action)
+    )
+  )
+    return actions;
 }
 
 async function signedInClient(
@@ -243,7 +249,7 @@ async function signOut(
   const session = await loadSession(home, target.baseUrl);
   if (!session) return `No local EduFest ${target.name} session.`;
   if (force) {
-    await clearSession(home, target.baseUrl, session.token);
+    await clearSession(home, session);
     return `Removed the local EduFest ${target.name} session. Server revocation was not confirmed.`;
   }
   if (session.revokePending && !retry)
@@ -254,7 +260,7 @@ async function signOut(
     throw new UsageError(
       'No EduFest revocation is pending. Run logout to sign out.'
     );
-  await markRevokePending(home, session);
+  const pending = await markRevokePending(home, session);
   try {
     await new EdufestClient({
       baseUrl: target.baseUrl,
@@ -266,7 +272,7 @@ async function signOut(
       `EduFest admin did not confirm revocation. Run ttr edufest logout --retry --target ${target.name}, or use --force-local to discard the local token.`
     );
   }
-  await clearSession(home, target.baseUrl, session.token);
+  await clearSession(home, pending);
   return `Signed out of EduFest ${target.name}.`;
 }
 
@@ -338,7 +344,7 @@ async function runCatalogCommand(
     });
     const previousBody = plan.dryRun
       ? undefined
-      : await readWindowIntent(file.filename, fingerprint);
+      : await readWindowIntent(file, fingerprint);
     if (previousBody !== undefined) {
       const { requestId: _requestId, ...original } = JSON.parse(
         previousBody
@@ -452,8 +458,8 @@ async function relays(
   name: string,
   availability: 'allowlist' | 'pending'
 ) {
-  const who = await client.whoami<{ actions?: unknown }>();
-  if (Array.isArray(who?.actions)) return who.actions.includes(name);
+  const actions = await relayActions(client);
+  if (actions) return actions.includes(name);
   return availability === 'allowlist';
 }
 
@@ -554,9 +560,12 @@ async function runIncident(
 ) {
   const text = args.join(' ');
   const at = new Date((deps.now ?? Date.now)());
-  const write = { start: startIncident, note: noteIncident, end: endIncident }[
-    action ?? ''
-  ];
+  if (action === 'end') {
+    const id = typeof flags.id === 'string' ? flags.id : undefined;
+    emit({ incident: await endIncident(home, text, at, id) });
+    return 0;
+  }
+  const write = { start: startIncident, note: noteIncident }[action ?? ''];
   if (write && action !== 'export') {
     emit({ incident: await write(home, text, at) });
     return 0;

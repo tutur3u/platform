@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { GuardError } from './guard';
-import { readPrivateFile, writePrivateFile } from './private-files';
+import {
+  privateDirectory,
+  readPrivateFile,
+  writePrivateFile,
+} from './private-files';
 
 interface WindowIntent {
   fingerprint: string;
@@ -16,11 +19,18 @@ export function windowIntentFile(
 ) {
   const namespace = createHash('sha256').update(origin).digest('hex');
   const directory = join(home, 'window-intents', namespace);
-  return { directory, filename: join(directory, `${requestId}.json`) };
+  return { home, directory, filename: join(directory, `${requestId}.json`) };
 }
 
-export async function readWindowIntent(filename: string, fingerprint: string) {
-  const text = await readPrivateFile(filename, 'EduFest voting-window intent');
+export async function readWindowIntent(
+  file: ReturnType<typeof windowIntentFile>,
+  fingerprint: string
+) {
+  if (!(await privateDirectory(file.home, file.directory))) return;
+  const text = await readPrivateFile(
+    file.filename,
+    'EduFest voting-window intent'
+  );
   if (text === undefined) return;
   let intent: WindowIntent;
   try {
@@ -42,7 +52,7 @@ export async function recordWindowIntent(
   fingerprint: string,
   body: string
 ) {
-  await mkdir(file.directory, { recursive: true, mode: 0o700 });
+  await privateDirectory(file.home, file.directory, true);
   try {
     await writePrivateFile(
       file.filename,
@@ -52,7 +62,7 @@ export async function recordWindowIntent(
     return body;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    const existing = await readWindowIntent(file.filename, fingerprint);
+    const existing = await readWindowIntent(file, fingerprint);
     if (existing === undefined) throw error;
     return existing;
   }

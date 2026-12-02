@@ -1,7 +1,12 @@
-import { mkdir, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { getDefaultConfigPath } from '../config';
-import { readPrivateFile, writePrivateFile } from './private-files';
+import {
+  privateDirectory,
+  readPrivateFile,
+  withPrivateLock,
+  writePrivateFile,
+} from './private-files';
 
 /**
  * EduFest event-day operations go through the ieeai-admin Worker, which
@@ -113,12 +118,14 @@ export interface StoredSession {
   expiresAt: number;
   token: string;
   revokePending?: true;
+  revision?: string;
   user?: { email?: string | null; id: string };
 }
 
 type SessionFile = Record<string, StoredSession>;
 
 async function readSessions(home: string): Promise<SessionFile> {
+  if (!(await privateDirectory(home, home))) return {};
   const text = await readPrivateFile(
     join(home, 'sessions.json'),
     'EduFest session file'
@@ -136,7 +143,6 @@ async function readSessions(home: string): Promise<SessionFile> {
 }
 
 async function writeSessions(home: string, sessions: SessionFile) {
-  await mkdir(home, { recursive: true, mode: 0o700 });
   await writePrivateFile(join(home, 'sessions.json'), JSON.stringify(sessions));
 }
 
@@ -152,40 +158,65 @@ export async function loadSession(home: string, baseUrl: string) {
   return session;
 }
 
-export async function saveSession(home: string, session: StoredSession) {
-  const sessions = await readSessions(home);
-  if (sessions[session.baseUrl]?.revokePending)
-    throw new Error(
-      'A revocation is pending. Run ttr edufest logout --retry before signing in.'
-    );
-  sessions[session.baseUrl] = session;
-  await writeSessions(home, sessions);
-}
-
-export async function markRevokePending(home: string, session: StoredSession) {
-  const sessions = await readSessions(home);
-  const current = sessions[session.baseUrl];
-  if (current?.token !== session.token)
-    throw new Error('The EduFest session changed. Run logout again.');
-  sessions[session.baseUrl] = { ...current, revokePending: true };
-  await writeSessions(home, sessions);
-}
-
-export async function clearSession(
-  home: string,
-  baseUrl?: string,
-  expectedToken?: string
+function sameRevision(
+  current: StoredSession | undefined,
+  snapshot: StoredSession | null
 ) {
-  if (!baseUrl) {
-    await rm(join(home, 'sessions.json'), { force: true });
-    return;
-  }
-  const sessions = await readSessions(home);
-  if (expectedToken !== undefined && sessions[baseUrl]?.token !== expectedToken)
-    throw new Error(
-      'The EduFest session changed while logout was in progress.'
-    );
-  if (!Object.hasOwn(sessions, baseUrl)) return;
-  delete sessions[baseUrl];
-  await writeSessions(home, sessions);
+  return (
+    current?.token === snapshot?.token &&
+    current?.revision === snapshot?.revision
+  );
+}
+
+export async function saveSession(
+  home: string,
+  session: StoredSession,
+  snapshot?: StoredSession | null
+) {
+  await withPrivateLock(home, 'sessions.lock', async () => {
+    const sessions = await readSessions(home);
+    const current = sessions[session.baseUrl];
+    if (current?.revokePending)
+      throw new Error(
+        'A revocation is pending. Run ttr edufest logout --retry before signing in.'
+      );
+    if (snapshot !== undefined && !sameRevision(current, snapshot))
+      throw new Error(
+        'The EduFest session changed while signing in. Run login again.'
+      );
+    sessions[session.baseUrl] = { ...session, revision: randomUUID() };
+    await writeSessions(home, sessions);
+  });
+}
+
+export async function markRevokePending(home: string, snapshot: StoredSession) {
+  return withPrivateLock(home, 'sessions.lock', async () => {
+    const sessions = await readSessions(home);
+    const current = sessions[snapshot.baseUrl];
+    if (!current || !sameRevision(current, snapshot))
+      throw new Error('The EduFest session changed. Run logout again.');
+    if (current.revokePending) return current;
+    const pending: StoredSession = {
+      ...current,
+      revision: randomUUID(),
+      revokePending: true,
+    };
+    sessions[snapshot.baseUrl] = pending;
+    await writeSessions(home, sessions);
+    return pending;
+  });
+}
+
+export async function clearSession(home: string, snapshot: StoredSession) {
+  await withPrivateLock(home, 'sessions.lock', async () => {
+    const sessions = await readSessions(home);
+    const current = sessions[snapshot.baseUrl];
+    if (!current) return;
+    if (!sameRevision(current, snapshot))
+      throw new Error(
+        'The EduFest session changed while logout was in progress.'
+      );
+    delete sessions[snapshot.baseUrl];
+    await writeSessions(home, sessions);
+  });
 }

@@ -117,7 +117,7 @@ export async function startFakeAdmin(
   const audit: { at: number; actor: string; action: string; target: string }[] =
     [];
   const relayed: FakeAdmin['relayed'] = {
-    actions: [...WRITE_ACTIONS, ...READ_ACTIONS].sort(),
+    actions: [...WRITE_ACTIONS, ...READ_ACTIONS, 'voting-window.write'].sort(),
   };
   const state: FakeAdmin['state'] = {
     ops: { blockedNets: [], kills: {}, lockdown: 'open' },

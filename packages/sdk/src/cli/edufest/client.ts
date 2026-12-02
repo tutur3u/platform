@@ -11,6 +11,17 @@ export const CLI_TOKEN_PATH = '/admin/api/cli/token';
 export const CLI_REVOKE_PATH = '/admin/api/cli/revoke';
 export const CLI_AUTHORIZE_PATH = '/admin/cli/authorize';
 
+interface DirectRequestInit extends RequestInit {
+  proxy: false;
+}
+
+function supportsProxyOptOut(version: string) {
+  const [major = 0, minor = 0, patch = 0] = version.split(/[.-]/u).map(Number);
+  return (
+    major > 1 || (major === 1 && (minor > 4 || (minor === 4 && patch >= 3)))
+  );
+}
+
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 
@@ -182,6 +193,11 @@ export class EdufestClient {
   private readonly fetchImpl: typeof globalThis.fetch;
 
   constructor(private readonly options: EdufestClientOptions) {
+    const bun = process.versions.bun;
+    if (!options.fetch && bun && !supportsProxyOptOut(bun))
+      throw new Error(
+        'EduFest requires Bun 1.4.3 or later for direct credential transport.'
+      );
     this.fetchImpl = options.fetch ?? globalThis.fetch;
   }
 
@@ -209,15 +225,20 @@ export class EdufestClient {
       headers.set('content-type', 'application/json');
     let response: Response;
     try {
-      response = await this.fetchImpl(new URL(path, this.options.baseUrl), {
+      const request: DirectRequestInit = {
         body:
           encodedBody ??
           (body === undefined ? undefined : JSON.stringify(body)),
         headers,
         method,
+        proxy: false,
         redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      };
+      response = await this.fetchImpl(
+        new URL(path, this.options.baseUrl),
+        request
+      );
     } catch {
       throw new EdufestApiError(
         'network',

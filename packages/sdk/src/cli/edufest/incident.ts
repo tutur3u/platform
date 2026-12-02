@@ -1,8 +1,14 @@
 import { randomBytes } from 'node:crypto';
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cleanReason, type JournalEntry } from './guard';
 import { cleanServerText } from './output';
+import {
+  privateDirectory,
+  readPrivateFile,
+  withPrivateLock,
+  writePrivateFile,
+} from './private-files';
 
 /**
  * A local incident timeline: operator notes plus every journal entry recorded
@@ -20,13 +26,22 @@ function dir(home: string) {
   return join(home, 'incidents');
 }
 
+async function storedIncident(home: string) {
+  if (!(await privateDirectory(home, dir(home)))) return;
+  const id = (
+    await readPrivateFile(
+      join(dir(home), 'current'),
+      'EduFest incident pointer'
+    )
+  )?.trim();
+  return id && ID.test(id) ? id : undefined;
+}
+
 export async function currentIncident(home: string) {
-  try {
-    const id = (await readFile(join(dir(home), 'current'), 'utf8')).trim();
-    return ID.test(id) ? id : undefined;
-  } catch {
-    return undefined;
-  }
+  const id = await storedIncident(home);
+  if (!id) return;
+  const events = await readLines<IncidentEvent>(join(dir(home), `${id}.jsonl`));
+  if (!events.some((event) => event.kind === 'end')) return id;
 }
 
 async function append(home: string, id: string, event: IncidentEvent) {
@@ -44,15 +59,17 @@ export async function startIncident(
 ) {
   const text = cleanReason(title);
   if (!text) throw new Error('Give the incident a short title.');
-  if (await currentIncident(home))
-    throw new Error(
-      'An incident is already open. End it with `ttr edufest incident end`.'
-    );
-  await mkdir(dir(home), { recursive: true, mode: 0o700 });
-  const id = `inc_${randomBytes(6).toString('hex')}`;
-  await append(home, id, { at: now.toISOString(), kind: 'start', text });
-  await writeFile(join(dir(home), 'current'), `${id}\n`, { mode: 0o600 });
-  return id;
+  return withPrivateLock(home, 'incidents.lock', async () => {
+    if (await currentIncident(home))
+      throw new Error(
+        'An incident is already open. End it with `ttr edufest incident end`.'
+      );
+    await privateDirectory(home, dir(home), true);
+    const id = `inc_${randomBytes(6).toString('hex')}`;
+    await append(home, id, { at: now.toISOString(), kind: 'start', text });
+    await writePrivateFile(join(dir(home), 'current'), `${id}\n`);
+    return id;
+  });
 }
 
 export async function noteIncident(
@@ -60,31 +77,45 @@ export async function noteIncident(
   note: string,
   now = new Date()
 ) {
-  const id = await currentIncident(home);
-  if (!id)
-    throw new Error(
-      'No open incident. Start one with `ttr edufest incident start <title>`.'
-    );
   const text = cleanReason(note);
   if (!text) throw new Error('The note is empty.');
-  await append(home, id, { at: now.toISOString(), kind: 'note', text });
-  return id;
+  return withPrivateLock(home, 'incidents.lock', async () => {
+    const id = await currentIncident(home);
+    if (!id)
+      throw new Error(
+        'No open incident. Start one with `ttr edufest incident start <title>`.'
+      );
+    await append(home, id, { at: now.toISOString(), kind: 'note', text });
+    return id;
+  });
 }
 
 export async function endIncident(
   home: string,
   summary = 'resolved',
-  now = new Date()
+  now = new Date(),
+  requestedId?: string
 ) {
-  const id = await currentIncident(home);
-  if (!id) throw new Error('No open incident.');
-  await append(home, id, {
-    at: now.toISOString(),
-    kind: 'end',
-    text: cleanReason(summary) || 'resolved',
+  return withPrivateLock(home, 'incidents.lock', async () => {
+    const id = requestedId ?? (await storedIncident(home));
+    if (!id || !ID.test(id)) throw new Error('No matching EduFest incident.');
+    if (!(await privateDirectory(home, dir(home))))
+      throw new Error('No matching EduFest incident.');
+    const filename = join(dir(home), `${id}.jsonl`);
+    const events = await readLines<IncidentEvent>(filename);
+    if (!events.length) throw new Error('No matching EduFest incident.');
+    if (events.some((event) => event.kind === 'end')) return id;
+    events.push({
+      at: now.toISOString(),
+      kind: 'end',
+      text: cleanReason(summary) || 'resolved',
+    });
+    await writePrivateFile(
+      filename,
+      `${events.map((event) => JSON.stringify(event)).join('\n')}\n`
+    );
+    return id;
   });
-  await rm(join(dir(home), 'current'), { force: true });
-  return id;
 }
 
 async function readLines<T>(path: string): Promise<T[]> {
@@ -119,6 +150,8 @@ export async function incidentTimeline(
   audit: unknown[] = []
 ) {
   if (!ID.test(id)) throw new Error('Unknown incident id.');
+  if (!(await privateDirectory(home, dir(home))))
+    throw new Error(`Incident ${id} not found.`);
   const events = await readLines<IncidentEvent>(join(dir(home), `${id}.jsonl`));
   if (!events.length) throw new Error(`Incident ${id} not found.`);
   const start = events[0]!.at;
