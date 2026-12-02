@@ -1,4 +1,3 @@
-import { aiErrorName } from '../request-error-metadata';
 import type {
   MindAiPatch,
   MindAiPatchRecord,
@@ -10,6 +9,7 @@ import type {
 } from '@tuturuuu/types/db';
 import type { ToolSet } from 'ai';
 import { z } from 'zod';
+import { aiErrorName } from '../request-error-metadata';
 import { tool } from '../tools/core';
 import {
   buildRenderUiFailsafeSpec,

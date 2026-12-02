@@ -1,4 +1,3 @@
-import { aiErrorName } from '../../request-error-metadata';
 import {
   deductAiCredits,
   recordUnbilledAiCharge,
@@ -13,6 +12,7 @@ import {
   type AiTokenUsage,
   normalizeAiTokenUsage,
 } from '../../credits/token-usage';
+import { aiErrorName } from '../../request-error-metadata';
 import { countGoogleSearchQueries } from './google-search-usage';
 
 const EXPIRED_OR_INACTIVE_RESERVATION_CODES = new Set([

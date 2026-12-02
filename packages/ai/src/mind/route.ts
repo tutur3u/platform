@@ -1,8 +1,3 @@
-import {
-  legacyGatewayModel,
-  legacyGoogleModel,
-} from '../routing/legacy-provider';
-import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   getPermissions,
@@ -15,8 +10,8 @@ import { z } from 'zod';
 import { enforceAiDataConsent } from '../chat/ai-data-consent';
 import type { CreditSource as SharedCreditSource } from '../chat/credit-source';
 import { mapToUIMessages } from '../chat/google/chat-request-schema';
-import { resolveChatReasoningSettings } from '../chat/google/reasoning-settings';
 import { createChatCreditStepGuard } from '../chat/google/chat-step-budget';
+import { resolveChatReasoningSettings } from '../chat/google/reasoning-settings';
 import {
   type AiRouteAuthResult,
   resolveAiRouteAuth,
@@ -37,6 +32,11 @@ import {
 } from '../credits/resolve-plan-model';
 import { withAiMemory } from '../memory';
 import { aiRequestErrorMetadata } from '../request-error-metadata';
+import {
+  legacyGatewayModel,
+  legacyGoogleModel,
+} from '../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { createMiraStreamTools } from '../tools/mira-tools';
 import {
   buildCompactMindContext,

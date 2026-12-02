@@ -1,6 +1,6 @@
-import { aiErrorName } from '../../request-error-metadata';
 import { consumeStream } from 'ai';
 import { after } from 'next/server';
+import { aiErrorName } from '../../request-error-metadata';
 
 type RegisterRequestWork = (work: Promise<unknown>) => void;
 

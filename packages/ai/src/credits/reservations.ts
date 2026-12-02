@@ -1,4 +1,3 @@
-import { databaseErrorCode } from '../request-error-metadata';
 import type { AiFeature } from '@tuturuuu/ai/credits/constants';
 import { resolveGatewayModelId } from '@tuturuuu/ai/credits/model-mapping';
 import type {
@@ -14,6 +13,7 @@ import {
   incrementAiCreditChargeInFlight,
   invalidateAiCreditSnapshot,
 } from '@tuturuuu/utils/ai-temp-auth';
+import { databaseErrorCode } from '../request-error-metadata';
 
 type ReserveFixedCreditsRpcParams = {
   p_ws_id: string;

@@ -1,6 +1,6 @@
-import { aiErrorName } from '../../request-error-metadata';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { FilePart, ImagePart, ModelMessage, TextPart } from 'ai';
+import { aiErrorName } from '../../request-error-metadata';
 import { canAccessAiChatAttachments } from '../attachment-access';
 import {
   AI_CHAT_ATTACHMENT_EXTENSIONS,

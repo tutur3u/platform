@@ -1,4 +1,3 @@
-import { aiErrorName } from '../../request-error-metadata';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
   createAdminClient,
@@ -20,6 +19,7 @@ import {
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { aiErrorName } from '../../request-error-metadata';
 
 const WorkspaceIdSchema = z.uuid();
 

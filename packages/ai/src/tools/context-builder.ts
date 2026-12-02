@@ -1,8 +1,8 @@
-import { aiErrorName } from '../request-error-metadata';
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { PermissionId } from '@tuturuuu/types';
 import type { MiraSoulConfig } from '../chat/mira-system-instruction';
 import { buildAiMemoryContext, resolveAiMemoryScope } from '../memory';
+import { aiErrorName } from '../request-error-metadata';
 import { resolveMiraContextNeeds } from './context-builder-policy';
 
 export {

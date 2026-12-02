@@ -1,4 +1,3 @@
-import { aiErrorName } from '../request-error-metadata';
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { LanguageModelUsage } from 'ai';
 import {
@@ -10,6 +9,7 @@ import {
   deductAiCredits,
   recordUnbilledAiCharge,
 } from '../credits/check-credits';
+import { aiErrorName } from '../request-error-metadata';
 
 type RegisterRequestWork = (work: Promise<unknown>) => void;
 

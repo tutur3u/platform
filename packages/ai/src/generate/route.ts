@@ -1,15 +1,9 @@
-import { legacyGoogleModel } from '../routing/legacy-provider';
-import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import {
   checkAiCredits,
   deductAiCredits,
 } from '@tuturuuu/ai/credits/check-credits';
 import { toBareModelName } from '@tuturuuu/ai/credits/model-mapping';
-import {
-  normalizeAiTokenUsage,
-  toLegacyTokenPricing,
-} from '../credits/token-usage';
 import {
   PlanModelResolutionError,
   resolvePlanModel,
@@ -19,11 +13,17 @@ import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { type FinishReason, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validateApiKeyHash } from '../api-key-hash';
+import {
+  normalizeAiTokenUsage,
+  toLegacyTokenPricing,
+} from '../credits/token-usage';
 import { withAiMemory } from '../memory';
 import {
   aiRequestErrorMetadata,
   databaseErrorCode,
 } from '../request-error-metadata';
+import { legacyGoogleModel } from '../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 
 const ALLOWED_MODELS = [
   {

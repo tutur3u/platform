@@ -1,10 +1,8 @@
-import { databaseErrorCode } from '../request-error-metadata';
 import type {
   AiFeature,
   CreditErrorCode,
 } from '@tuturuuu/ai/credits/constants';
 import { resolveGatewayModelId } from '@tuturuuu/ai/credits/model-mapping';
-import { toLegacyTokenPricing } from './token-usage';
 import type {
   CreditCheckResult,
   CreditDeductionResult,
@@ -16,6 +14,8 @@ import {
   incrementAiCreditChargeInFlight,
   invalidateAiCreditSnapshot,
 } from '@tuturuuu/utils/ai-temp-auth';
+import { databaseErrorCode } from '../request-error-metadata';
+import { toLegacyTokenPricing } from './token-usage';
 
 type DeductAiCreditsRpcRow = {
   success?: boolean;
