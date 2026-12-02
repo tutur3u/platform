@@ -3,10 +3,10 @@
 import {
   Mic,
   MicOff,
+  Pause,
   PhoneOff,
+  Play,
   Sparkles,
-  Volume2,
-  VolumeX,
 } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -143,15 +143,17 @@ export function MiraRoomVoiceSection({
               size="sm"
               variant="outline"
               className="flex-1 justify-start pointer-coarse:h-11"
+              data-testid="meet-mira-voice-pause"
+              aria-pressed={voice.muted}
               disabled={busy}
               onClick={controller.toggleMute}
             >
               {voice.muted ? (
-                <Volume2 aria-hidden className="size-4" />
+                <Play aria-hidden className="size-4" />
               ) : (
-                <VolumeX aria-hidden className="size-4" />
+                <Pause aria-hidden className="size-4" />
               )}
-              {t(voice.muted ? 'unmute' : 'mute')}
+              {t(voice.muted ? 'resume' : 'pause')}
             </Button>
             <Button
               type="button"
@@ -241,15 +243,16 @@ export function MiraParticipantsRow({
               size="icon"
               variant="ghost"
               className="size-7 pointer-coarse:size-10"
-              aria-label={vt(voice.muted ? 'unmute' : 'mute')}
-              title={vt(voice.muted ? 'unmute' : 'mute')}
+              aria-label={vt(voice.muted ? 'resume' : 'pause')}
+              title={vt(voice.muted ? 'resume' : 'pause')}
+              aria-pressed={voice.muted}
               disabled={controller.busy}
               onClick={controller.toggleMute}
             >
               {voice.muted ? (
-                <VolumeX aria-hidden className="size-4" />
+                <Play aria-hidden className="size-4" />
               ) : (
-                <Volume2 aria-hidden className="size-4" />
+                <Pause aria-hidden className="size-4" />
               )}
             </Button>
             <Button

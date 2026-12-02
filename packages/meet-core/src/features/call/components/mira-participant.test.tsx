@@ -160,7 +160,7 @@ it('shows live hearing reactivity, thinking and muted states plus simple room-vo
   fireEvent.click(screen.getByTestId('meet-mira-voice-consent'));
   expect(toggleConsent).toHaveBeenCalledOnce();
   fireEvent.click(
-    screen.getByRole('button', { name: messages.meet.call.miraVoice.mute })
+    screen.getByRole('button', { name: messages.meet.call.miraVoice.pause })
   );
   expect(toggleMute).toHaveBeenCalledOnce();
   fireEvent.click(
@@ -183,6 +183,80 @@ it('shows live hearing reactivity, thinking and muted states plus simple room-vo
   expect(screen.getByRole('status').textContent).toBe(
     messages.meet.live.tile_thinking_status
   );
+});
+
+it('shows the room-wide paused state on the tile with a Resume control', () => {
+  const toggleMute = vi.fn();
+  const controller: MiraRoomVoiceController = {
+    meetingId: 'room',
+    available: true,
+    loaded: true,
+    voice: {
+      id: 'voice-1',
+      expiresAt: 2_000_000_000_000,
+      mode: 'proactive',
+      muted: true,
+      speaking: false,
+    },
+    canManage: true,
+    consented: true,
+    hasSourceSlot: false,
+    sourceCapacityReached: false,
+    busy: false,
+    blockedError: null,
+    invite: vi.fn(),
+    remove: vi.fn(),
+    toggleMute,
+    toggleMode: vi.fn(),
+    toggleConsent: vi.fn(),
+    retry: vi.fn(),
+  };
+  const renderTile = (canManage: boolean) =>
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <MiraParticipant
+          sessionId="voice-1"
+          focused={false}
+          state="muted"
+          roomVoice={{
+            controller: { ...controller, canManage },
+            hasLocalSlot: false,
+            micOn: true,
+            level: 0,
+          }}
+          onFocus={vi.fn()}
+          onChat={vi.fn()}
+        />
+      </NextIntlClientProvider>
+    );
+  renderTile(true);
+  expect(
+    screen.getByTestId('participant-mira').getAttribute('data-mira-state')
+  ).toBe('muted');
+  expect(screen.getByRole('status').textContent).toBe(
+    messages.meet.live.tile_muted_status
+  );
+  expect(
+    screen.getByText(messages.meet.call.miraVoice.paused_hint)
+  ).toBeTruthy();
+  // A paused Mira does not show the proactive badge or the hearing hint.
+  expect(
+    screen.queryByText(messages.meet.call.miraVoice.mode.proactive)
+  ).toBeNull();
+  const resume = screen.getByTestId('meet-mira-tile-pause');
+  expect(resume.getAttribute('aria-label')).toBe(
+    messages.meet.call.miraVoice.resume
+  );
+  expect(resume.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(resume);
+  expect(toggleMute).toHaveBeenCalledOnce();
+  cleanup();
+  // Everyone sees the paused state; only managers get the control.
+  renderTile(false);
+  expect(
+    screen.getByText(messages.meet.call.miraVoice.paused_hint)
+  ).toBeTruthy();
+  expect(screen.queryByTestId('meet-mira-tile-pause')).toBeNull();
 });
 
 it('resolves room-voice phases across muted, speaking, thinking, hearing-you and listening', () => {

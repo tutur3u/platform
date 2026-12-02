@@ -6,10 +6,10 @@ import {
   Mic,
   MicOff,
   MoreVertical,
+  Pause,
   PhoneOff,
   Pin,
-  Volume2,
-  VolumeX,
+  Play,
 } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
@@ -153,7 +153,9 @@ export function MiraParticipant({
   );
 
   const hintText = !caption
-    ? voice && !voice.muted
+    ? voice?.muted
+      ? vt('paused_hint')
+      : voice
       ? !consented
         ? t('tile_let_hear_hint')
         : ctrl?.sourceCapacityReached
@@ -350,15 +352,17 @@ export function MiraParticipant({
                   size="icon"
                   variant="outline"
                   className="size-8 pointer-coarse:size-10"
-                  aria-label={vt(voice.muted ? 'unmute' : 'mute')}
-                  title={vt(voice.muted ? 'unmute' : 'mute')}
+                  aria-label={vt(voice.muted ? 'resume' : 'pause')}
+                  title={vt(voice.muted ? 'resume' : 'pause')}
+                  aria-pressed={voice.muted}
+                  data-testid="meet-mira-tile-pause"
                   disabled={busy}
                   onClick={ctrl.toggleMute}
                 >
                   {voice.muted ? (
-                    <VolumeX aria-hidden className="size-3.5" />
+                    <Play aria-hidden className="size-3.5" />
                   ) : (
-                    <Volume2 aria-hidden className="size-3.5" />
+                    <Pause aria-hidden className="size-3.5" />
                   )}
                 </Button>
               )}

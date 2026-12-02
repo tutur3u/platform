@@ -4966,6 +4966,7 @@
       "more_groups": {
         "appearance": "Layout & effects",
         "guidance": "Room guidance",
+        "mira": "Mira",
         "recording": "Recording & transcript",
         "settings": "Settings"
       },
@@ -5949,15 +5950,16 @@
           "proactive": "Joins in"
         },
         "more_options": "Mira options",
-        "mute": "Mute Mira",
-        "muted": "Mira is muted",
+        "pause": "Pause Mira",
+        "paused": "Mira is paused",
+        "paused_hint": "Paused for everyone. Mira is not listening or speaking.",
         "remove": "Remove Mira",
+        "resume": "Resume Mira",
         "section_title": "Mira in this call",
         "speaking": "Mira is speaking",
         "stop_hearing": "Stop Mira hearing me",
         "switch_addressed": "Only when asked",
-        "switch_proactive": "Let her join in",
-        "unmute": "Unmute Mira"
+        "switch_proactive": "Let her join in"
       }
     },
     "collaboration": {
@@ -6130,7 +6132,7 @@
       "tile_listening_status": "Listening",
       "tile_live": "Mira • Live",
       "tile_mic_muted_hint": "Unmute your mic to talk with Mira",
-      "tile_muted_status": "Muted",
+      "tile_muted_status": "Paused",
       "tile_open_chat": "Chat",
       "tile_speaking_status": "Speaking",
       "tile_thinking_status": "Thinking",

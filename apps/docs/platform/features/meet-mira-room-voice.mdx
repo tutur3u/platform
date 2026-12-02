@@ -11,10 +11,46 @@ An admitted host or co-host can invite Mira to a Meet call after the workspace
 accepts the current AI terms and the requester passes the room and account
 checks. The participant tile shows Mira's microphone and speaking state.
 Mira answers when addressed by name. A host or co-host can also enable
-proactive replies, mute Mira, or remove her.
+proactive replies, pause and resume Mira, or remove her.
 Mira listens and replies in the room's meeting language, set by hosts and
 co-hosts. See
 [Meeting language for Mira voice](/platform/features/meet-calls#meeting-language-for-mira-voice).
+
+### Adding, pausing and removing Mira during a call
+
+Hosts and co-hosts manage Mira mid-call from her tile, the participants
+list, the header Mira popover and the **Mira** group of the More menu. The
+room applies the same authority rule as the meeting language
+(`canAcceptMiraRoom`): the host, or a co-host (`class:cohost` or a
+host-assigned room admin) who is signed in and present, while the room has
+not ended. Attendees and guests see the controls' result but not the
+controls, and the room refuses their commands.
+
+- **Add.** A host or co-host can invite Mira at any point in a running call
+  once Room Mira is on. One room voice session exists per meeting.
+- **Pause.** Pause is a room-wide state: every participant's tile shows Mira
+  as paused. On the server, the room voice Durable Object closes the provider
+  session, closes every participant microphone adapter (audio capture stops)
+  and closes the credit reservation, so a paused Mira is neither listening
+  nor billed. Mira's own playback publication stays so resume reuses it. A
+  reply in flight when the pause lands is cut and its late activity is
+  dropped. A paused session does not end for inactivity; it still ends at
+  the five-minute session limit.
+- **Resume.** Resume reconnects the provider and reopens the consenting
+  microphones. Participants' microphone consent carries across the pause
+  with no new prompt, unless it expired because Room Mira's acceptance or
+  their choice changed. Reopened microphone adapters count toward a durable
+  limit of 16 adapter claims per session, which bounds pause and resume
+  churn; reaching it ends the session.
+- **Remove.** Remove ends the session and frees the meeting's slot.
+- **Concurrent changes.** Pause and resume are absolute commands, not
+  toggles, so two co-hosts pausing at once both leave Mira paused. A command
+  for an earlier Mira session is refused.
+
+Regression coverage: `packages/realtime/src/meet/room-mira-voice-pause.test.ts`,
+`packages/meet-core/src/cloudflare/room-voice/session-pause.test.ts`,
+`packages/meet-core/src/features/call/components/call-more-mira.test.tsx` and
+`mira-participant.test.tsx`.
 
 Everyone sees the room voice state. Each signed-in participant chooses
 whether their microphone can be used for that session. This choice is
@@ -28,8 +64,9 @@ Cloudflare's SFU uses separate WebSocket adapters for microphone egress and
 Mira's audio publication. A Durable Object runs the provider connection, so
 the room can continue when the inviting device disconnects. It admits one
 session per meeting and four starts per UTC day. A session lasts at most five
-minutes and ends after 45 seconds of inactivity. Each session allocates at
-most four microphone adapters and one output adapter. The short media lease
+minutes and ends after 45 seconds of inactivity while not paused. Each
+session holds at most four microphone adapters and one output adapter at a
+time. The short media lease
 expires if consent, workspace authorization, billing, or the key cannot be
 confirmed. The terminal alarm retries adapter closure and settlement at
 most three times. A restarted instance closes its previous session.

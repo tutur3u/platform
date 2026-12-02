@@ -13,6 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useId, useState } from 'react';
+import { useCallMoreMiraRows } from './call-more-mira';
 import {
   CallShortLinkMenuItem,
   useShowsShortLinkRow,
@@ -53,8 +54,9 @@ function MenuGroup({
 
 /**
  * The root bar's More menu. Phone fallbacks for controls the bar hides at
- * narrow widths come first, then four groups: recording and the transcript,
- * sharing and guiding the room, layout and effects, and settings. Rows that
+ * narrow widths come first, then the groups: recording and the transcript,
+ * Mira (for people who manage her), sharing and guiding the room, layout and
+ * effects, and settings. Rows that
  * open a dialog or panel end with a chevron; only true on/off states are
  * switches.
  */
@@ -102,6 +104,7 @@ export function CallMoreMenu({
   const aiT = useTranslations('meet.ai');
   const [open, setOpen] = useState(false);
   const shortLink = useShowsShortLinkRow();
+  const mira = useCallMoreMiraRows();
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tooltip>
@@ -179,6 +182,9 @@ export function CallMoreMenu({
                 />
               )}
             </MenuGroup>
+          )}
+          {mira && (
+            <MenuGroup label={t('more_groups.mira')}>{mira}</MenuGroup>
           )}
           {(guidance || share || shortLink) && (
             <MenuGroup label={t('more_groups.guidance')}>

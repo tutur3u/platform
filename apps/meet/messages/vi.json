@@ -5498,22 +5498,24 @@
           "proactive": "Chủ động tham gia"
         },
         "more_options": "Tùy chọn Mira",
-        "mute": "Tắt tiếng Mira",
-        "muted": "Mira đang tắt tiếng",
+        "pause": "Tạm dừng Mira",
+        "paused": "Mira đang tạm dừng",
+        "paused_hint": "Đã tạm dừng cho mọi người. Mira không nghe và không nói.",
         "remove": "Mời Mira rời phòng",
+        "resume": "Tiếp tục Mira",
         "section_title": "Mira trong cuộc họp",
         "source_capacity": "Phiên này của Mira đã hết chỗ cho micrô của bạn.",
         "speaking": "Mira đang nói",
         "stop_hearing": "Tạm dừng Mira nghe tôi",
         "switch_addressed": "Chỉ khi được hỏi",
-        "switch_proactive": "Cho Mira chủ động",
-        "unmute": "Bật tiếng Mira"
+        "switch_proactive": "Cho Mira chủ động"
       },
       "more_actions": "Thêm thao tác",
       "more_actions_activity": "Thêm thao tác, phòng đang có hoạt động",
       "more_groups": {
         "appearance": "Bố cục & hiệu ứng",
         "guidance": "Dẫn dắt phòng",
+        "mira": "Mira",
         "recording": "Ghi & chép lời",
         "settings": "Cài đặt"
       },
@@ -6857,7 +6859,7 @@
       "tile_listening_status": "Đang lắng nghe",
       "tile_live": "Mira • Trực tiếp",
       "tile_mic_muted_hint": "Bật mic của bạn để nói chuyện với Mira",
-      "tile_muted_status": "Đang tắt tiếng",
+      "tile_muted_status": "Đã tạm dừng",
       "tile_open_chat": "Trò chuyện",
       "tile_speaking_status": "Đang nói",
       "tile_thinking_status": "Đang suy nghĩ",
