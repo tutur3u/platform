@@ -49,11 +49,11 @@ extension _AssistantAttachments on _AssistantPageState {
     final actorId = _voiceActorId;
     final captureToken = _voiceCapture.sessionToken;
     final actorScopeEpoch = _voiceActorScopeEpoch;
-    bool isCurrent() =>
+    // A cloud model change, including its loading transition, keeps the
+    // note sending; switching to an on-device model stops it, retryably.
+    bool sendCurrent() =>
         mounted &&
         !_localCubit.state.local &&
-        !_localCubit.state.blocked &&
-        _voiceLocalVersion == _localCubit.scopeVersion &&
         wsId != null &&
         scopeVersion != null &&
         _voiceActorScopeEpoch == actorScopeEpoch &&
@@ -61,6 +61,10 @@ extension _AssistantAttachments on _AssistantPageState {
         context.read<AuthCubit?>()?.state.user?.id == actorId &&
         _chatCubit.state.workspaceId == wsId &&
         _chatCubit.attachmentScopeVersion == scopeVersion;
+    bool isCurrent() =>
+        sendCurrent() &&
+        !_localCubit.state.blocked &&
+        _voiceLocalVersion == _localCubit.scopeVersion;
     if (!isCurrent()) {
       await _voiceCapture.cancel();
       return;
@@ -80,23 +84,27 @@ extension _AssistantAttachments on _AssistantPageState {
         modelId: _shellCubit.state.selectedModel.value,
         timezone: timezone,
         expectedWorkspaceVersion: scopeVersion,
-        isCurrentActor: isCurrent,
+        isCurrentActor: sendCurrent,
       );
       return;
     }
     if (!mounted) return;
-    final shell = _shellCubit.state;
     await _chatCubit.sendVoiceMessage(
       wsId: wsId!,
       file: file,
-      modelId: shell.selectedModel.value,
       timezone: timezone,
       message: context.l10n.assistantVoiceMessagePrompt,
-      thinkingMode: shell.thinkingMode,
-      creditSource: shell.creditSource,
-      workspaceContextId: shell.workspaceContextId,
-      creditWsId: shell.sendCreditWorkspace(wsId),
-      isCurrentActor: isCurrent,
+      settings: () {
+        final shell = _shellCubit.state;
+        return (
+          modelId: shell.selectedModel.value,
+          thinkingMode: shell.thinkingMode,
+          creditSource: shell.creditSource,
+          workspaceContextId: shell.workspaceContextId,
+          creditWsId: shell.sendCreditWorkspace(wsId),
+        );
+      },
+      isCurrentActor: sendCurrent,
     );
   }
 

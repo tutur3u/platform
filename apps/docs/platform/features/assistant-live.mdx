@@ -792,8 +792,46 @@ new session starts without the previous workspace's model, credits, workspace
 context or conversation, and a new account also starts without the previous
 account's assistant profile and personal workspace, so nothing shown or sent
 while it loads carries them; a new chat waits until the session has loaded its
-credits. The model and mode controls wait until the session's workspace settings
-load successfully, so no change is built from another session's model or credit
+credits. A typed first message sent during that load stays in the composer. A
+voice note or attachment that creates its chat waits up to 20 seconds for the
+session and any settings save, then creates it with the model then selected,
+unless every waiting attachment was removed or an earlier first send's outcome
+is still unknown, which only New chat resolves, and adds it to Recent chats. An
+attachment whose upload stops while its chip stays in the draft, as when the app
+is backgrounded or another chat opens during that wait, fails retryably instead
+of spinning. Every file picked together shows its chip at once and uploads in
+turn, so one whose turn comes after that also stays retryable instead of being
+dropped, and a file that cannot be read is reported after the files before it
+upload; a
+first message sent before it exists, or whose timezone resolves after it
+exists, sends with the settings it stores, and a
+note sent while a first message creates the chat shows once it exists. Voice
+notes in a chat send one at a time, in the order they were sent, with the
+settings their chat stores, each after the previous reply settles, any earlier send's receipt
+arrives and any settings change or cloud model switch is saved, never
+interrupting a reply and waiting for them, apart from its own upload, at most
+two minutes in all; retrying the send whose receipt holds the chat goes first,
+and a send started before the chat was last opened, which no Retry can resend
+any more, holds nothing back. A note whose send never started, as when its upload is refused, never
+holds back a typed message. A note in an
+open chat does not wait for the session to load, since the chat stores its
+settings, and a note stopped during its upload gives up its turn at once.
+A note refused, unready, still blocked, dropped before it sends, or stopped by
+opening Assistant settings or switching to an on-device model before its receipt
+arrives fails retryably,
+keeping a finished upload for Retry, and a draft's failed note follows the chat
+a later send creates. Retry on the chat retries a voice note whose receipt holds
+the chat first, then the message sent last, which can be a note shown above a
+later message, skipping a note whose send never started, and keeps retrying the
+message it last resent until another send starts. It retries a voice note through its own Retry,
+which resends its audio. A model, mode or credit change made while an attachment's chat
+is being created with its settings is refused before it starts, since it could
+not reach that chat, so the creation stays current. A reply refused for plan,
+credits or access restores only that send's own typed message to an empty
+composer, never a voice note or another message (`assistant_voice_new_chat_test.dart`, `assistant_voice_send_order_test.dart`,
+`assistant_voice_retry_test.dart`, `assistant_attachment_new_chat_test.dart`). The model and mode controls wait
+until the session's workspace settings load successfully, so no change is built
+from another session's model or credit
 source, and in a workspace with locked credits every new chat uses personal
 credits, while an open conversation keeps the credit source it stores, which its
 sends must match; a new chat after it returns to the session's credit choice.

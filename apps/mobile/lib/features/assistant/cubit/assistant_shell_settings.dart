@@ -33,6 +33,12 @@ extension _AssistantShellSettings on AssistantShellCubit {
     return false;
   }
 
+  bool _refusedWhileLocked() {
+    if (!(_settingsLocked?.call() ?? false)) return false;
+    _onSettingsSelectionFailure?.call(AssistantSettingsDisposition.denied);
+    return true;
+  }
+
   Future<bool> _selectModel(AssistantGatewayModel model) async {
     final workspace = state.workspace;
     if (workspace == null || _settingsSelectionPending) return false;
@@ -42,6 +48,7 @@ extension _AssistantShellSettings on AssistantShellCubit {
       _onSettingsSelectionFailure?.call(AssistantSettingsDisposition.stale);
       return false;
     }
+    if (_refusedWhileLocked()) return false;
     final creditWsId = state.creditSource == AssistantCreditSource.personal
         ? state.personalWorkspaceId
         : workspace.id;
@@ -93,6 +100,7 @@ extension _AssistantShellSettings on AssistantShellCubit {
         assistantModelUsesProviderDefaults(state.selectedModel)) {
       return false;
     }
+    if (_refusedWhileLocked()) return false;
     final creditWsId = state.creditSource == AssistantCreditSource.personal
         ? state.personalWorkspaceId
         : workspace.id;
@@ -146,6 +154,7 @@ extension _AssistantShellSettings on AssistantShellCubit {
         ? state.personalWorkspaceId
         : workspace.id;
     if (creditWsId == null) return false;
+    if (_refusedWhileLocked()) return false;
     final current = _settingsLease();
     _settingsSelectionPending = true;
     final settled = Completer<void>();

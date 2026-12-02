@@ -32,8 +32,13 @@ extension _AssistantPageSettings on _AssistantPageState {
         selectionCurrent();
     if (!current()) return AssistantSettingsDisposition.stale;
     if (_settingsWritePending) return AssistantSettingsDisposition.denied;
-    // An empty chat holds a local intent for the atomic creation receipt.
-    if (chatId == null) return AssistantSettingsDisposition.deferred;
+    // An empty chat holds a local intent for the atomic creation receipt,
+    // unless an attachment's chat is already being created with its settings.
+    if (chatId == null) {
+      return _chatCubit.attachmentChatDispatched
+          ? AssistantSettingsDisposition.denied
+          : AssistantSettingsDisposition.deferred;
+    }
     _settingsWritePending = true;
     try {
       return await _repository.acknowledgeSettingsSelection(

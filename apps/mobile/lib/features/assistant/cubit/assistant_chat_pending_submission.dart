@@ -9,6 +9,7 @@ final class _NativePendingSubmission {
     this.text,
     List<AssistantAttachment> attachments,
     this.optimisticMessage,
+    this.version,
   ) : attachments = List.unmodifiable(attachments);
   final String actor;
   final String workspace;
@@ -17,6 +18,9 @@ final class _NativePendingSubmission {
   final String text;
   final List<AssistantAttachment> attachments;
   final AssistantMessage? optimisticMessage;
+
+  /// The chat version the send started in; reopening the chat changes it.
+  final int version;
   bool admitted = false;
   final attempts = <ApiMutationAdmission>[];
 }
@@ -45,6 +49,7 @@ extension _AssistantNativePending on AssistantChatCubit {
         text,
         attachments,
         optimisticMessage,
+        _workspaceVersion,
       ),
     );
   }
@@ -91,11 +96,26 @@ extension _AssistantNativePending on AssistantChatCubit {
       _streamSubscription = null;
     }
     final attachments = {...state.attachmentsByMessageId};
-    if (optimistic.isNotEmpty) attachments.remove(turn.requestId);
+    // An unsent voice note keeps its bubble and upload so Retry resends it.
+    final voice = _voiceRetries.containsKey(turn.requestId);
+    if (optimistic.isNotEmpty && voice) {
+      attachments[turn.requestId] = [
+        for (final attachment
+            in attachments[turn.requestId] ?? const <AssistantAttachment>[])
+          attachment.copyWith(
+            uploadState: AssistantAttachmentUploadState.error,
+            failure: AssistantAttachmentFailure.server,
+          ),
+      ];
+    } else if (optimistic.isNotEmpty) {
+      attachments.remove(turn.requestId);
+    }
     _emitIfOpen(
       state.copyWith(
         status: ownsActive ? AssistantChatStatus.idle : state.status,
-        messages: state.messages.where((m) => !optimistic.contains(m)).toList(),
+        messages: voice
+            ? state.messages
+            : state.messages.where((m) => !optimistic.contains(m)).toList(),
         attachmentsByMessageId: attachments,
       ),
     );
@@ -217,7 +237,7 @@ extension _AssistantAcknowledgedSubmission on AssistantChatCubit {
     }
     final selectedId = state.storedChatId;
     final previous = state.messages.reversed
-        .where((m) => m.role == 'user')
+        .where((m) => m.role == 'user' && !_voiceNeverQueued(m.id))
         .firstOrNull;
     final legacyPending =
         selectedId != null &&

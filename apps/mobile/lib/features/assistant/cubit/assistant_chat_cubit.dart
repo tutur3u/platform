@@ -1,9 +1,10 @@
 // Relative imports preserve the existing Assistant module layout.
-// ignore_for_file: always_use_package_imports, lines_longer_than_80_chars
+// ignore_for_file: always_use_package_imports
 
 import 'dart:async';
 
 import 'package:bloc/bloc.dart';
+import 'package:clock/clock.dart';
 import 'package:equatable/equatable.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
@@ -44,6 +45,7 @@ part 'assistant_chat_pending_submission.dart';
 part 'assistant_chat_tool_effects.dart';
 part 'assistant_chat_reactions.dart';
 part 'assistant_chat_consent.dart';
+part 'assistant_chat_retry.dart';
 
 class AssistantChatCubit extends Cubit<AssistantChatState> {
   AssistantChatCubit({
@@ -57,6 +59,8 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
     this.onSettingsRestored,
     AssistantCreationSettingsPlan? Function(String, String, bool Function())?
     prepareCreationSettings,
+    Future<String?> Function(bool Function() isCurrent)? awaitNewChatModel,
+    Future<bool> Function(bool Function() isCurrent)? awaitSettingsSaved,
     // Retained for existing constructors; an effectful callback cannot prepare.
     // ignore: avoid_unused_constructor_parameters
     Future<bool> Function(String contextId, bool Function() isCurrent)?
@@ -76,6 +80,8 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
            MobileObservability.instance.operationalReporter,
        _prepareResetWorkspaceContext = prepareResetWorkspaceContext,
        _prepareCreationSettings = prepareCreationSettings,
+       _awaitNewChatModel = awaitNewChatModel,
+       _awaitSettingsSaved = awaitSettingsSaved,
        _onThemeRequested = onThemeRequested,
        _repository = repository,
        _preferences = preferences,
@@ -98,6 +104,8 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
   // Local sources of composer attachments that may still need a retry.
   final _voiceRetries = <String, Future<void> Function()>{};
   final _voiceUploads = <String>{};
+  // Voice notes whose send was queued at least once.
+  final _voiceQueued = <String>{};
   final _attachmentSources = <String, AssistantFilePickerResult>{};
   final AssistantRepository _repository;
   final AssistantPreferences _preferences;
@@ -115,11 +123,26 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
     bool Function(),
   )?
   _prepareCreationSettings;
+
+  /// Waits until the session is ready and no settings change is still being
+  /// saved, then resolves to the selected model; null when that never holds
+  /// for the current scope. New chats are created with that model.
+  final Future<String?> Function(bool Function() isCurrent)? _awaitNewChatModel;
+
+  /// Waits until no cloud model switch or settings change is still being
+  /// saved; false when that never holds for the current scope. Voice notes
+  /// send once it holds, so they read the settings their chat stores. A chat
+  /// that exists already stores its settings, so this does not wait for the
+  /// session to load.
+  final Future<bool> Function(bool Function() isCurrent)? _awaitSettingsSaved;
   bool _hasChatCacheOrigin = false;
   final _chatCacheObservers = <Future<void>>{};
   String? _queuedSubmissionRequestId;
   AssistantQueuedSubmission? _queuedSubmissionEntry;
   String? _activeSubmissionRequestId;
+  // The row the chat's Retry last resent; a retry carries no request id of
+  // its own, so this keeps the next Retry on it until another send starts.
+  ({String id, String? request})? _retryTarget;
   Timer? _queueDebounce;
   _AssistantReplySubscription? _streamSubscription;
   final _streamCancellations = <Future<void>>{};
@@ -151,11 +174,36 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
   Future<String>? _pendingAttachmentChatId;
   String? _pendingAttachmentWorkspaceId;
   int? _pendingAttachmentWorkspaceVersion;
+  final _attachmentChatRequesters = <bool Function()>[];
+  _AttachmentChatSettings? _attachmentChatSettings;
+  bool _attachmentChatDispatched = false;
+
+  /// Whether an attachment's chat is being created with settings already
+  /// sent; a settings change before the chat is stored would not reach it.
+  bool get attachmentChatDispatched => _attachmentChatDispatched;
+
+  /// Whether message [id] is a voice note sent from this chat.
+  bool isVoiceNote(String id) => _voiceRetries.containsKey(id);
+
+  /// The send whose failure the chat shows, if a send failed.
+  String? get failedRequestId => _failedRequestId;
+  String? _failedRequestId;
+  Future<void> _voiceDispatch = Future<void>.value();
+  Future<void> _voiceShowLine = Future<void>.value();
+  int _voiceDispatchVersion = 0;
+  // Bumped when every pending send is discarded, as when Assistant settings
+  // open or on-device mode takes over; voice attempts before it stop.
+  int _voiceEpoch = 0;
+  Completer<void> _voiceStop = Completer<void>();
 
   void _emitIfOpen(AssistantChatState nextState) {
     var published = nextState;
     if (!isClosed) {
       final request = _activeSubmissionRequestId;
+      if (nextState.status == AssistantChatStatus.error &&
+          state.status != AssistantChatStatus.error) {
+        _failedRequestId = request;
+      }
       if (nextState.status == AssistantChatStatus.error &&
           _voiceRetries.containsKey(request)) {
         published = nextState.copyWith(
@@ -291,56 +339,16 @@ class AssistantChatCubit extends Cubit<AssistantChatState> {
     required String timezone,
     String? creditWsId,
     bool Function()? isCurrent,
-  }) async {
-    if (isCurrent != null && !isCurrent()) return;
-    final lastUserMessage = state.messages.lastWhere(
-      (message) => message.role == 'user',
-      orElse: () => const AssistantMessage(id: '', role: 'user'),
-    );
-    if (lastUserMessage.id.isEmpty) return;
-    if (state.creationOutcomeUnknown ||
-        lastUserMessage.clientRequestId == null) {
-      emit(
-        state.copyWith(
-          status: AssistantChatStatus.error,
-          error: state.creationOutcomeUnknown
-              ? 'Assistant creation outcome requires review.'
-              : 'Original assistant request identity is unavailable. Reload history before retrying.',
-        ),
-      );
-      return;
-    }
-
-    final text = lastUserMessage.parts
-        .where((part) => part.type == 'text')
-        .map((part) => part.text ?? '')
-        .join('\n');
-    if (text.trim().isEmpty) return;
-
-    final retryIndex = state.messages.lastIndexWhere(
-      (message) => message.id == lastUserMessage.id,
-    );
-    if (retryIndex < 0) return;
-    emit(
-      state.copyWith(
-        messages: state.messages.take(retryIndex + 1).toList(growable: false),
-        clearError: true,
-      ),
-    );
-
-    await submit(
-      wsId: wsId,
-      message: text,
-      modelId: modelId,
-      thinkingMode: thinkingMode,
-      creditSource: creditSource,
-      workspaceContextId: workspaceContextId,
-      timezone: timezone,
-      creditWsId: creditWsId,
-      retryMessageId: lastUserMessage.id,
-      isCurrent: isCurrent,
-    );
-  }
+  }) => _retryLast(
+    wsId: wsId,
+    modelId: modelId,
+    thinkingMode: thinkingMode,
+    creditSource: creditSource,
+    workspaceContextId: workspaceContextId,
+    timezone: timezone,
+    creditWsId: creditWsId,
+    isCurrent: isCurrent,
+  );
 
   Future<bool> resetConversation(
     String wsId, {

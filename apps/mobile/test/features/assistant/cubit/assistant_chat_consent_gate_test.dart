@@ -167,12 +167,15 @@ void main() {
     await cubit.sendVoiceMessage(
       wsId: 'ws',
       file: AssistantMemoryFile(name: 'voice.m4a', bytes: Uint8List(4)),
-      modelId: 'model',
       timezone: 'UTC',
       message: 'Voice',
-      thinkingMode: AssistantThinkingMode.fast,
-      creditSource: AssistantCreditSource.workspace,
-      workspaceContextId: 'ws',
+      settings: () => (
+        modelId: 'model',
+        thinkingMode: AssistantThinkingMode.fast,
+        creditSource: AssistantCreditSource.workspace,
+        workspaceContextId: 'ws',
+        creditWsId: null,
+      ),
     );
 
     expect(calls, isEmpty);

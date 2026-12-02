@@ -191,6 +191,7 @@ extension _AssistantPageSubmission on _AssistantPageState {
         isOperationCurrent: () =>
             operation.current &&
             _chatCubit.attachmentScopeVersion == workspaceVersion,
+        currentShell: () => _shellCubit.state,
       )) {
         restoreDraft();
         if (mounted &&

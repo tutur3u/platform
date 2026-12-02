@@ -3,6 +3,9 @@ import 'package:mobile/features/assistant/cubit/assistant_chat_cubit.dart';
 import 'package:mobile/features/assistant/cubit/assistant_shell_cubit.dart';
 import 'package:mobile/features/assistant/models/assistant_models.dart';
 
+/// Sends [message] with the session's settings, read from [currentShell]
+/// when given once the timezone resolves, so a chat created meanwhile, as
+/// by an attachment once the session loads, gets the settings it stores.
 Future<bool> submitAssistantRemoteChat(
   AssistantChatCubit chat,
   AssistantShellState shell, {
@@ -11,6 +14,7 @@ Future<bool> submitAssistantRemoteChat(
   required bool Function() isCurrent,
   Future<String> Function()? resolveTimezone,
   bool Function()? isOperationCurrent,
+  AssistantShellState Function()? currentShell,
 }) async {
   bool admitted() =>
       isCurrent() &&
@@ -25,16 +29,17 @@ Future<bool> submitAssistantRemoteChat(
   if (!admitted()) return false;
   final timezone = await (resolveTimezone ?? getCurrentTimezoneIdentifier)();
   if (!admitted()) return false;
+  final settings = currentShell?.call() ?? shell;
   final outcome = await chat.submitAcknowledged(
     wsId: wsId,
     message: message,
-    modelId: shell.selectedModel.value,
-    thinkingMode: shell.thinkingMode,
-    creditSource: shell.creditSource,
-    workspaceContextId: shell.workspaceContextId,
+    modelId: settings.selectedModel.value,
+    thinkingMode: settings.thinkingMode,
+    creditSource: settings.creditSource,
+    workspaceContextId: settings.workspaceContextId,
     timezone: timezone,
     isCurrent: isOperationCurrent ?? isCurrent,
-    creditWsId: shell.sendCreditWorkspace(wsId),
+    creditWsId: settings.sendCreditWorkspace(wsId),
   );
   return outcome.acknowledged && accepted();
 }

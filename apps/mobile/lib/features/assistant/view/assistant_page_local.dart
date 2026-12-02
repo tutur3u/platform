@@ -182,18 +182,51 @@ extension _AssistantPageLocal on _AssistantPageState {
     );
   }
 
+  /// True once no cloud model switch is still being applied, including one
+  /// started while an earlier switch was awaited; false when a switch is
+  /// still applying after [assistantNewChatReadyWait], so a stalled save
+  /// fails the send instead of holding it.
+  Future<bool> _remoteModelSettled() async {
+    if (_remoteModelSwitches == 0) return true;
+    Future<void> settled() async {
+      for (
+        var switching = _remoteModelSwitch;
+        ;
+        switching = _remoteModelSwitch
+      ) {
+        await switching;
+        if (identical(switching, _remoteModelSwitch)) return;
+      }
+    }
+
+    return await settled()
+        .then((_) => true)
+        .timeout(assistantNewChatReadyWait, onTimeout: () => false);
+  }
+
   Future<void> _selectRemoteModel(AssistantGatewayModel model) async {
     final scope = _localScope();
     final selectedVersion = _localCubit.scopeVersion + 1;
-    await _localCubit.select(null);
-    if (!mounted ||
-        scope != _localScope() ||
-        selectedVersion != _localCubit.scopeVersion ||
-        _localCubit.state.blocked ||
-        _localCubit.state.local) {
-      return;
+    // A voice note about to send waits for the whole switch, including the
+    // on-device transition before the model is saved.
+    final switching = Completer<void>();
+    final previous = _remoteModelSwitch;
+    _remoteModelSwitch = Future.wait<void>([previous, switching.future]);
+    _remoteModelSwitches++;
+    try {
+      await _localCubit.select(null);
+      if (!mounted ||
+          scope != _localScope() ||
+          selectedVersion != _localCubit.scopeVersion ||
+          _localCubit.state.blocked ||
+          _localCubit.state.local) {
+        return;
+      }
+      await _shellCubit.setSelectedModel(model);
+    } finally {
+      _remoteModelSwitches--;
+      switching.complete();
     }
-    await _shellCubit.setSelectedModel(model);
   }
 
   String? _localModelLabel(String? id) {

@@ -100,9 +100,18 @@ extension _AssistantPageLayout on _AssistantPageState {
                   );
                   if (!assistantReplyFailureIsDenial(failure)) return;
                   if (_inputController.text.trim().isNotEmpty) return;
-                  final lastUser = state.messages.reversed
-                      .where((message) => message.role == 'user')
-                      .firstOrNull;
+                  // Only the refused send's own typed message is a draft to
+                  // restore; a voice note's prompt never is.
+                  final failed = _chatCubit.failedRequestId;
+                  if (failed == null || _chatCubit.isVoiceNote(failed)) return;
+                  final lastUser = state.messages
+                      .where(
+                        (message) =>
+                            message.role == 'user' &&
+                            (message.clientRequestId == failed ||
+                                message.id == failed),
+                      )
+                      .lastOrNull;
                   if (lastUser == null) return;
                   final prompt = lastUser.parts
                       .where((part) => part.type == 'text')

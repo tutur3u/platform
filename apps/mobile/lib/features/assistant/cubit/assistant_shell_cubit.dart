@@ -19,6 +19,7 @@ import '../models/assistant_models.dart';
 import '../models/assistant_soul_snapshot.dart';
 
 part 'assistant_shell_state.dart';
+part 'assistant_shell_new_chat_ready.dart';
 part 'assistant_shell_settings.dart';
 
 const _defaultAssistantModel = AssistantGatewayModel(
@@ -35,6 +36,7 @@ class AssistantShellCubit extends Cubit<AssistantShellState> {
     AssistantSettingsSelector? selectSettings,
     Object? Function()? currentSettingsToken,
     void Function(AssistantSettingsDisposition)? onSettingsSelectionFailure,
+    bool Function()? settingsLocked,
     this.selectionSettleWait = const Duration(seconds: 3),
   }) : _repository = repository,
        _preferences = preferences,
@@ -42,12 +44,18 @@ class AssistantShellCubit extends Cubit<AssistantShellState> {
        _selectSettings = selectSettings,
        _currentSettingsToken = currentSettingsToken,
        _onSettingsSelectionFailure = onSettingsSelectionFailure,
+       _settingsLocked = settingsLocked,
        super(const AssistantShellState());
 
   final AssistantRepository _repository;
   final AssistantPreferences _preferences;
   final Object? Function()? _currentScopeToken;
   final AssistantSettingsSelector? _selectSettings;
+
+  /// Whether settings cannot change now, as while a chat is being created
+  /// with them; checked before a change starts, so a refused one leaves
+  /// that creation current.
+  final bool Function()? _settingsLocked;
 
   /// The response mode chosen in this workspace session. An opened
   /// conversation shows and sends with its stored mode, which the native

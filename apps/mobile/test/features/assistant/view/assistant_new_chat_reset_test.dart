@@ -131,8 +131,12 @@ void main() {
     await h.mount(tester);
     expect(find.byKey(_banner), findsNothing);
     expect(h.chat.state.unresolvedCreationAttempt, isNull);
-    expect(h.host.writes, 1);
-    expect(((await _envelope(h))['creation'] as Map)['status'], 'clear');
+    // The release, then the chat the fixture's attachment creates once no
+    // creation is held.
+    expect(h.host.writes, 2);
+    final envelope = await _envelope(h);
+    expect((envelope['creation'] as Map)['status'], 'clear');
+    expect(envelope['selectedChatId'], h.chat.state.storedChatId);
   });
   testWidgets('Banner Check history opens history only', (tester) async {
     final h = await _mount(tester, chatOpen: false);

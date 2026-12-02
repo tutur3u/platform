@@ -306,7 +306,13 @@ void main() {
       final attachments = h.chat.state.composerAttachments;
       h.response.complete(h.receipt());
       await upload;
-      expect(h.chat.state.composerAttachments, attachments);
+      // The composer keeps the same chip, retryable now that its upload
+      // stopped, rather than one bound to the late chat.
+      final kept = h.chat.state.composerAttachments;
+      expect(kept.map((a) => a.id), attachments.map((a) => a.id));
+      expect(kept.single.uploadState, AssistantAttachmentUploadState.error);
+      expect(kept.single.failure!.retryable, isTrue);
+      expect(kept.single.storagePath, attachments.single.storagePath);
       await assertSelection();
     },
   );

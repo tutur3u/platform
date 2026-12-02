@@ -178,6 +178,9 @@ class _AssistantPageState extends State<AssistantPage>
   int? _voiceScopeVersion;
   int? _voiceLocalVersion;
   int _voiceActorScopeEpoch = 0;
+  // Voice notes hold while a cloud model switch is still being applied.
+  Future<void> _remoteModelSwitch = Future<void>.value();
+  int _remoteModelSwitches = 0;
   Object? _chromeActionsKey;
   List<ShellActionSpec>? _chromeActions;
   final _inputController = TextEditingController();
@@ -226,12 +229,34 @@ class _AssistantPageState extends State<AssistantPage>
       _localCubit.selectionVersion,
     ),
     onSettingsSelectionFailure: _settingsSelectionFailed,
+    settingsLocked: () => _chatCubit.attachmentChatDispatched,
   );
   late final AssistantChatCubit _chatCubit = AssistantChatCubit(
     repository: _repository,
     preferences: _preferences,
     aiConsentGate: _aiConsentGate,
     prepareCreationSettings: _prepareCreationSettings,
+    awaitNewChatModel: (isCurrent) async {
+      if (!await _remoteModelSettled()) return null;
+      return await _shellCubit.whenNewChatReady(
+            isCurrent: () => mounted && isCurrent(),
+          )
+          ? _shellCubit.state.selectedModel.value
+          : null;
+    },
+    awaitSettingsSaved: (isCurrent) async {
+      // A model switch started during the settings wait is waited for too.
+      while (true) {
+        final switching = _remoteModelSwitch;
+        if (!await _remoteModelSettled() ||
+            !await _shellCubit.whenSettingsSaved(
+              isCurrent: () => mounted && isCurrent(),
+            )) {
+          return false;
+        }
+        if (identical(switching, _remoteModelSwitch)) return true;
+      }
+    },
     onWorkspaceContextChanged: (workspaceContextId) =>
         _shellCubit.setWorkspaceContextId(workspaceContextId),
     prepareResetWorkspaceContext: (contextId, isCurrent) {

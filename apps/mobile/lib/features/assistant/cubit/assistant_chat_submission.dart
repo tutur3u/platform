@@ -58,12 +58,15 @@ extension _AssistantChatSubmission on AssistantChatCubit {
     _activeSubmissionRequestId = null;
     _queueDebounce?.cancel();
     _unknownSubmission(queued, denied: true);
+    _releaseQueuedVoice(queued);
     _unknownSubmission(active);
     if (discardQueued || queued != null) {
       _queue.clear();
       _emitIfOpen(state.copyWith(queuedMessages: const []));
     }
     if (discardQueued) {
+      _stopVoiceSends();
+      _releaseUnreceivedVoice(active);
       for (final request in _submissionAcks.keys) {
         _unknownSubmission(request, denied: true);
       }
@@ -90,6 +93,7 @@ extension _AssistantChatSubmission on AssistantChatCubit {
     if (requestId != null &&
         requestId == _queuedSubmissionRequestId &&
         entry != null) {
+      _releaseQueuedVoice(requestId);
       _queue.removeWhere((item) => identical(item, entry));
       _queuedSubmissionRequestId = null;
       _queuedSubmissionEntry = null;
@@ -228,6 +232,7 @@ extension _AssistantChatSubmission on AssistantChatCubit {
     final predecessor = _queuedSubmissionRequestId;
     if (predecessor != null && predecessor != clientRequestId) {
       _unknownSubmission(predecessor, denied: true);
+      _releaseQueuedVoice(predecessor);
       _queuedSubmissionRequestId = null;
       _queue.clear();
     }
@@ -372,7 +377,7 @@ extension _AssistantChatSubmission on AssistantChatCubit {
 
     _queuedSubmissionRequestId = null;
     _queuedSubmissionEntry = null;
-    _activeSubmissionRequestId = clientRequestId;
+    _activateSubmission(clientRequestId);
     var phase = OperationalPhase.assistantCreate;
     var reportedFailure = false;
     void reportFailure(Object error) {
@@ -393,9 +398,6 @@ extension _AssistantChatSubmission on AssistantChatCubit {
       _queue.clear();
 
       final combined = unique.join('\n\n');
-      var chat = state.chat;
-      var chatId = chat?.id ?? state.fallbackChatId;
-
       _emitIfOpen(
         state.copyWith(
           status: AssistantChatStatus.submitting,
@@ -403,6 +405,17 @@ extension _AssistantChatSubmission on AssistantChatCubit {
           clearError: true,
         ),
       );
+      final joined = await _joinAttachmentChat(wsId, clientRequestId);
+      if (!current()) {
+        return _abandonJoinedSubmission(
+          clientRequestId,
+          operation: operationVersion,
+          workspace: workspaceVersion,
+          primed: primedOptimisticMessage,
+        );
+      }
+      var chat = state.chat;
+      var chatId = chat?.id ?? state.fallbackChatId;
 
       AssistantFirstMessageCreation? firstCreation;
       if (chat == null || state.storedChatId == null) {
@@ -530,13 +543,13 @@ extension _AssistantChatSubmission on AssistantChatCubit {
           chatId: chatId,
           wsId: wsId,
           workspaceContextId: workspaceContextId,
-          modelId: modelId,
-          messages: nextMessages,
-          thinkingMode: thinkingMode,
-          creditSource: creditSource,
+          modelId: joined?.modelId ?? modelId,
+          messages: _messagesThrough(nextMessages, retryMessageId),
+          thinkingMode: joined?.thinkingMode ?? thinkingMode,
+          creditSource: joined?.creditSource ?? creditSource,
           timezone: timezone,
           attachments: attachments,
-          creditWsId: creditWsId,
+          creditWsId: joined == null ? creditWsId : joined.creditWsId,
           admission: admission,
         ).listen(
           (event) {

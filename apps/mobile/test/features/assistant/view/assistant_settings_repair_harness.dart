@@ -132,8 +132,8 @@ class RepairRepository extends ReplyRepository {
 }
 
 class RepairHarness extends BackgroundReplyHarness {
-  RepairHarness({SettingsApi? api})
-    : this._(RepairRepository(api ?? SettingsApi()));
+  RepairHarness({SettingsApi? api, RepairRepository? repository})
+    : this._(repository ?? RepairRepository(api ?? SettingsApi()));
   RepairHarness._(this._repository) : super(repository: _repository);
   final RepairRepository _repository;
   @override
@@ -348,10 +348,13 @@ class RepairChats extends ChatRepository {
     admission?.recordDispatchPossible();
     final sender = admission?.actorId ?? repairActor;
     sends++;
+    // Later sends get their own saved ids.
+    String saved(String id) =>
+        sends == 1 ? id : '${id.substring(0, 24)}${'$sends'.padLeft(12, '0')}';
     await acknowledgmentGate?.future;
     yield ChatStreamMessageEvent(
       ChatMessage.fromJson({
-        'id': '66666666-6666-4666-8666-666666666666',
+        'id': saved('66666666-6666-4666-8666-666666666666'),
         'conversationId': conversationId,
         'senderId': sender,
         'attachments': attachments.map((a) => a.toJson()).toList(),
@@ -363,7 +366,7 @@ class RepairChats extends ChatRepository {
     );
     yield ChatStreamMessagesEvent([
       ChatMessage.fromJson({
-        'id': '77777777-7777-4777-8777-777777777777',
+        'id': saved('77777777-7777-4777-8777-777777777777'),
         'conversationId': conversationId,
         'kind': 'assistant',
         'content': 'Saved reply',

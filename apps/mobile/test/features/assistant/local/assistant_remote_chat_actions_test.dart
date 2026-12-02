@@ -5,6 +5,7 @@ import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/sources/api_client.dart';
 import 'package:mobile/features/assistant/cubit/assistant_chat_cubit.dart';
 import 'package:mobile/features/assistant/cubit/assistant_shell_cubit.dart';
+import 'package:mobile/features/assistant/data/assistant_chat_persistence_contract.dart';
 import 'package:mobile/features/assistant/data/assistant_preferences.dart';
 import 'package:mobile/features/assistant/data/assistant_repository.dart';
 import 'package:mobile/features/assistant/data/assistant_stream_parser.dart';
@@ -42,6 +43,27 @@ class _Chat extends AssistantChatCubit {
         ],
       ),
     );
+  }
+}
+
+class _RecordingChat extends _Chat {
+  _RecordingChat(super.repository);
+  final sentCreditSources = <AssistantCreditSource>[];
+
+  @override
+  Future<AssistantSubmissionOutcome> submitAcknowledged({
+    required String wsId,
+    required String message,
+    required String modelId,
+    required AssistantThinkingMode thinkingMode,
+    required AssistantCreditSource creditSource,
+    required String workspaceContextId,
+    required String timezone,
+    String? creditWsId,
+    bool Function()? isCurrent,
+  }) async {
+    sentCreditSources.add(creditSource);
+    return const AssistantSubmissionOutcome.denied();
   }
 }
 
@@ -266,4 +288,30 @@ void main() {
       ).called(1);
     });
   }
+
+  test('submit reads the settings once the timezone resolves', () async {
+    final repository = _Repository();
+    when(() => repository.currentActorId).thenReturn('actor');
+    when(
+      repository.generateUuid,
+    ).thenReturn('22222222-2222-4222-8222-222222222222');
+    final chat = _RecordingChat(repository);
+    addTearDown(chat.close);
+    var current = shell;
+    final timezone = Completer<String>();
+    final pending = submitAssistantRemoteChat(
+      chat,
+      shell,
+      wsId: 'ws',
+      message: 'draft',
+      isCurrent: () => true,
+      resolveTimezone: () => timezone.future,
+      currentShell: () => current,
+    );
+    // The session loads personal credits while the timezone resolves.
+    current = shell.copyWith(creditSource: AssistantCreditSource.personal);
+    timezone.complete('UTC');
+    await pending;
+    expect(chat.sentCreditSources, [AssistantCreditSource.personal]);
+  });
 }

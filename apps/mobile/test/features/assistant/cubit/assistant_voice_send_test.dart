@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/features/assistant/cubit/assistant_chat_cubit.dart';
+import 'package:mobile/features/assistant/data/assistant_chat_persistence_contract.dart';
 import 'package:mobile/features/assistant/data/assistant_memory_file.dart';
 import 'package:mobile/features/assistant/data/assistant_preferences.dart';
 import 'package:mobile/features/assistant/data/assistant_repository.dart';
@@ -12,6 +13,14 @@ import 'package:mocktail/mocktail.dart';
 class _Repository extends Mock implements AssistantRepository {}
 
 class _Preferences extends Mock implements AssistantPreferences {}
+
+AssistantVoiceSendSettings _settings() => (
+  modelId: 'model',
+  thinkingMode: AssistantThinkingMode.fast,
+  creditSource: AssistantCreditSource.workspace,
+  workspaceContextId: 'ws',
+  creditWsId: null,
+);
 
 void main() {
   late _Repository repository;
@@ -151,12 +160,9 @@ void main() {
       await cubit.sendVoiceMessage(
         wsId: 'ws',
         file: AssistantMemoryFile(name: 'voice.m4a', bytes: Uint8List(4)),
-        modelId: 'model',
         timezone: 'UTC',
         message: 'Voice',
-        thinkingMode: AssistantThinkingMode.fast,
-        creditSource: AssistantCreditSource.workspace,
-        workspaceContextId: 'ws',
+        settings: _settings,
       );
       expect(calls, ['create', 'upload']);
       expect(cubit.state.composerAttachments, isEmpty);
@@ -245,12 +251,9 @@ void main() {
       await cubit.sendVoiceMessage(
         wsId: 'ws',
         file: AssistantMemoryFile(name: 'voice.m4a', bytes: Uint8List(4)),
-        modelId: 'model',
         timezone: 'UTC',
         message: 'Voice',
-        thinkingMode: AssistantThinkingMode.fast,
-        creditSource: AssistantCreditSource.workspace,
-        workspaceContextId: 'ws',
+        settings: _settings,
       );
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(calls, ['create', 'upload', 'send']);
@@ -258,4 +261,112 @@ void main() {
       expect(cubit.state.composerAttachments, isEmpty);
     },
   );
+
+  test(
+    'a new chat voice note fails retryably when settings stay unready',
+    () async {
+      when(() => preferences.loadChatId(any())).thenAnswer((_) async => null);
+      var waits = 0;
+      final waiting = AssistantChatCubit(
+        repository: repository,
+        preferences: preferences,
+        onWorkspaceContextChanged: (_) async {},
+        onSoulRefreshRequested: () async {},
+        onImmersiveModeChanged: (_) {},
+        onChatRestored: (_) async {},
+        awaitNewChatModel: (isCurrent) async {
+          waits++;
+          return null;
+        },
+      );
+      addTearDown(waiting.close);
+      await waiting.loadWorkspace('ws');
+      await waiting.sendVoiceMessage(
+        wsId: 'ws',
+        file: AssistantMemoryFile(name: 'voice.m4a', bytes: Uint8List(4)),
+        timezone: 'UTC',
+        message: 'Voice',
+        settings: _settings,
+      );
+      expect(waits, 1);
+      verifyNever(
+        () => repository.createChat(
+          id: any(named: 'id'),
+          wsId: any(named: 'wsId'),
+          modelId: any(named: 'modelId'),
+          message: any(named: 'message'),
+          timezone: any(named: 'timezone'),
+          initialSettings: any(named: 'initialSettings'),
+          isCurrent: any(named: 'isCurrent'),
+        ),
+      );
+      final voice = waiting.state.attachmentsByMessageId.values.single.single;
+      expect(voice.uploadState, AssistantAttachmentUploadState.error);
+      expect(voice.failure, AssistantAttachmentFailure.network);
+      expect(voice.failure!.retryable, isTrue);
+    },
+  );
+
+  test('a voice note refused before it sends leaves typed sends free in an '
+      'older chat', () async {
+    const legacy = 'ai-chat-11111111-1111-4111-8111-111111111111';
+    var ids = 0;
+    when(repository.generateUuid).thenAnswer(
+      (_) => '22222222-2222-4222-8222-${(++ids).toString().padLeft(12, '0')}',
+    );
+    when(() => preferences.loadChatId(any())).thenAnswer((_) async => legacy);
+    when(
+      () => repository.restoreChat(
+        wsId: any(named: 'wsId'),
+        chatId: any(named: 'chatId'),
+        forceRefresh: any(named: 'forceRefresh'),
+        cacheOrigin: any(named: 'cacheOrigin'),
+      ),
+    ).thenAnswer(
+      (_) async => const AssistantRestoredChat(
+        chat: AssistantChatRecord(id: legacy),
+        messages: [],
+        attachmentsByMessageId: {},
+      ),
+    );
+    when(
+      () => repository.uploadAttachment(
+        wsId: any(named: 'wsId'),
+        chatId: any(named: 'chatId'),
+        file: any(named: 'file'),
+        onProgress: any(named: 'onProgress'),
+      ),
+    ).thenThrow(
+      const AssistantAttachmentUploadException(
+        AssistantAttachmentFailure.forbidden,
+      ),
+    );
+    await cubit.loadWorkspace('ws');
+    expect(cubit.state.storedChatId, legacy);
+    await cubit.sendVoiceMessage(
+      wsId: 'ws',
+      file: AssistantMemoryFile(name: 'voice.m4a', bytes: Uint8List(4)),
+      timezone: 'UTC',
+      message: 'Voice',
+      settings: _settings,
+    );
+    final voice = cubit.state.attachmentsByMessageId.values.single.single;
+    expect(voice.failure, AssistantAttachmentFailure.forbidden);
+
+    final outcome = await cubit
+        .submitAcknowledged(
+          wsId: 'ws',
+          message: 'Plan my day',
+          modelId: 'model',
+          thinkingMode: AssistantThinkingMode.fast,
+          creditSource: AssistantCreditSource.workspace,
+          workspaceContextId: 'ws',
+          timezone: 'UTC',
+        )
+        .timeout(
+          const Duration(seconds: 5),
+          onTimeout: AssistantSubmissionOutcome.unknown,
+        );
+    expect(outcome.disposition, isNot(AssistantSubmissionDisposition.denied));
+  });
 }
