@@ -477,10 +477,6 @@ function requireBundleFile(workerDir, name) {
     assert.ok(lstatSync(directory).isDirectory(), 'entrypoint ancestor');
   }
   const entry = join(directory, parts.at(-1));
-  assert.ok(
-    !lstatSync(entry).isSymbolicLink(),
-    'module escapes bundle or is symlinked'
-  );
   const descriptor = openSync(
     entry,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
