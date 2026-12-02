@@ -113,16 +113,17 @@ describe('workspace entry redirects through the locale middleware and router', (
     loadTasksPage.mockImplementation(({ data }) =>
       loadPageModel(data.path, data.preload)
     );
+    const localeMiddleware = createIntlMiddleware({
+      locales: ['en', 'vi'],
+      defaultLocale: 'en',
+      localeDetection: false,
+      localePrefix: 'as-needed',
+    });
     return createBridgeHandler({
       basePath: createBasePath({ app: 'tasks', basePath: '/tasks' }),
       assets: () => undefined,
       centralApiOrigin: () => 'https://tuturuuu.com',
-      proxy: createIntlMiddleware({
-        locales: ['en', 'vi'],
-        defaultLocale: 'en',
-        localeDetection: false,
-        localePrefix: 'as-needed',
-      }),
+      proxy: async (request) => localeMiddleware(request),
       start: {
         fetch: withTasksDocumentUrl((request) => {
           expect(
