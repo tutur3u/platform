@@ -16,6 +16,7 @@ const {
   stageSdkRuntime,
   stageBuildIdentity,
   checkIdentity,
+  assertPublishableSdkManifest,
   registryRewrites,
   requireInstalledDependencies,
 } = require('./sdk-qualification-phase');
@@ -302,27 +303,26 @@ async function qualify({
       if (fs.existsSync(source))
         fs.copyFileSync(source, path.join(stageSdk, name));
     }
+    const manifestPath = path.join(stageSdk, 'package.json');
+    const { source, staged: identity } = stageBuildIdentity({
+      before,
+      manifestPath,
+      sourceSha,
+      packageVersion,
+    });
     const { rewrites } = preparePackageManifest({
       packageDir: 'packages/sdk',
       repoRoot: staging,
     });
-    const { source, staged: identity } = stageBuildIdentity({
-      before,
-      manifestPath: path.join(stageSdk, 'package.json'),
-      sourceSha,
-      packageVersion,
-    });
+    const manifest = json(manifestPath);
+    assertPublishableSdkManifest(manifest, versions);
     receipt.identities = {
       source: checkIdentity(
         { name: 'tuturuuu', version: source.version },
         source,
         'source'
       ),
-      staging: checkIdentity(
-        identity,
-        json(path.join(stageSdk, 'package.json')),
-        'staging'
-      ),
+      staging: checkIdentity(identity, manifest, 'staging'),
     };
     receipt.manifestBeforeSha256 = hash(before);
     receipt.manifestAfterSha256 = hash(
@@ -410,11 +410,13 @@ async function qualify({
     ]);
     if (extracted.status !== 0)
       fail('PACK_FAILED', 'Archive manifest unreadable');
+    const archiveManifest = JSON.parse(extracted.stdout);
     receipt.identities.archive = checkIdentity(
       identity,
-      JSON.parse(extracted.stdout),
+      archiveManifest,
       'archive'
     );
+    assertPublishableSdkManifest(archiveManifest, versions);
     const integrity = `sha512-${createHash('sha512').update(archiveBytes).digest('base64')}`;
     if (pack.integrity !== integrity)
       fail('PACK_FAILED', 'Archive integrity mismatch');
@@ -481,11 +483,7 @@ async function qualify({
         fail('INSTALLED_BYTES_CHANGED', 'Installed byte mismatch');
     }
     const lock = json(path.join(consumer, 'package-lock.json'));
-    const dependencies = requireInstalledDependencies(
-      json(path.join(stageSdk, 'package.json')),
-      consumer,
-      lock
-    );
+    const dependencies = requireInstalledDependencies(manifest, consumer, lock);
     const sdkLock = lock.packages?.['node_modules/tuturuuu'];
     receipt.identities.lock = checkIdentity(
       identity,

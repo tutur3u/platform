@@ -263,7 +263,12 @@ to disable the check.
 `~/.tuturuuu/cli/versions/<version>`. It requires Bun even when the CLI runs under
 Node. Registry requests have a two-minute deadline; archive bodies stay in memory
 under a 64 MiB cap and must match sha512 `dist.integrity` before extraction.
-Installation uses `bun install --production --ignore-scripts`. `release.json`
+Installation gives `bun install --production --ignore-scripts` only the
+verified package's runtime dependency fields. This also works with older
+tarballs that declare unpublished development dependencies such as
+`@tuturuuu/wiki-core`. Run the install with an updated CLI to use those
+versions without republishing them. The installed SDK files, including its
+original package manifest, come from the verified tarball. `release.json`
 stores `filesSha256`, one SHA-256 hash over the ordered per-file path/hash lines,
 and `files`, their count. It does not store the individual per-file hashes.
 A mismatch publishes nothing; an invalid existing release is reported, never
@@ -291,7 +296,9 @@ Bare `ttr upgrade` installs npm `latest`, not main. Main's SDK dev workflow
 publishes qualified prereleases under npm `dev`; stable publication follows the
 Release Please and production release workflow. Check publication using
 `npm view tuturuuu@dev version` or the workflow result.
-Regression coverage: `cli-versions.test.ts`, `cli-versions-command.test.ts`,
+The dependency regression in `cli-versions.test.ts` exercises Bun against a
+fixture registry that returns 404 for the private development dependency.
+Additional coverage lives in `cli-versions-command.test.ts`,
 `cli-versions-review.test.ts`, `cli-versions-download.test.ts`,
 `cli-versions-security.test.ts`, and `cli-versions-fd.test.ts`.
 
@@ -369,10 +376,11 @@ The SDK imports `@tuturuuu/devbox`, `@tuturuuu/types`, and
 `dist/` directories. The release workflow must build those workspace packages in
 the non-OIDC build and prepare jobs before running SDK tests or creating the
 `npm pack` tarball; otherwise a clean Actions checkout cannot resolve the SDK
-imports. The workflow then runs
-`node scripts/ci/prepare-npm-package-manifest.js packages/sdk` before
-`npm pack` so the published manifest contains concrete npm versions instead of
-local `workspace:` protocol ranges. Keep matching npm release workflows for the
+imports. SDK package qualification drops `devDependencies` from the staged
+manifest and rewrites runtime `workspace:` ranges to npm versions before
+`npm pack`. It checks both the staged manifest and the packed manifest for
+development entries and private or local runtime dependencies. Stable and dev
+publishes use this qualification step. Keep matching npm release workflows for the
 SDK runtime workspace dependencies so consumers can install the published SDK.
 When release-please bumps the SDK and one of those dependencies in the same
 production push, the SDK workflow defers packaging until the dependency

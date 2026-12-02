@@ -40,6 +40,12 @@ publication with `npm view tuturuuu@dev version` or the SDK dev workflow.
 Supported `upgrade list [--json]` is read-only, and unsupported upgrade flags or
 arguments must fail with usage before an installer runs.
 
+`ttr upgrade install <version>` installs runtime dependencies from the verified
+tarball's manifest and preserves the original package files. An updated
+installer can install older tarballs that list unpublished development
+dependencies. Reproduce install failures in a disposable home, prefix and Bun
+cache. See the [SDK upgrade reference](../../../../../apps/docs/reference/packages/sdk.mdx).
+
 Upgrade an existing global install with:
 
 ```bash

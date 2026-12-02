@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import {
   cp,
   mkdir,
@@ -12,14 +13,17 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   activateRelease,
   installRelease,
   listReleases,
   pruneReleases,
+  releaseEntry,
+  runCommand,
   verifyInstalled,
 } from './cli-versions';
 import { realExecutable } from './resources-command';
@@ -42,7 +46,13 @@ async function temporary() {
 
 // A dependency-free stand-in for the published package: its CLI prints its
 // version, and records (or refuses) `resources setup` like a release would.
-async function release(version: string) {
+async function release(
+  version: string,
+  dependencies?: {
+    dependencies: Record<string, string>;
+    devDependencies: Record<string, string>;
+  }
+) {
   const root = await temporary();
   const pkg = join(root, 'package');
   await mkdir(join(pkg, 'dist', 'cli'), { recursive: true });
@@ -52,6 +62,7 @@ async function release(version: string) {
       name: 'tuturuuu',
       version,
       bin: { ttr: './dist/cli/index.js' },
+      ...dependencies,
     })
   );
   await writeFile(
@@ -124,6 +135,66 @@ const install = (
   });
 
 describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
+  it('installs runtime dependencies without resolving unpublished dev dependencies', async () => {
+    const store = await temporary();
+    const requests: string[] = [];
+    const server = createServer((request, response) => {
+      requests.push(request.url ?? '');
+      response.writeHead(404).end();
+    });
+    server.listen(0, '127.0.0.1');
+    onTestFinished(
+      () => new Promise<void>((done) => server.close(() => done()))
+    );
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string')
+      throw new Error('Fixture registry did not bind to TCP.');
+
+    const runtime = join(store, 'runtime-fixture');
+    await mkdir(runtime);
+    await writeFile(
+      join(runtime, 'package.json'),
+      JSON.stringify({ name: 'runtime-fixture', version: '1.0.0' })
+    );
+    await writeFile(join(runtime, 'index.js'), 'module.exports = "runtime";');
+    const dependencies = {
+      dependencies: { 'runtime-fixture': `file:${runtime}` },
+      devDependencies: { '@tuturuuu/wiki-core': '0.0.0' },
+    };
+    const version = '9.9.1-dev.1';
+    const entry = await release(version, dependencies);
+    const { path } = await installRelease({
+      spec: version,
+      store,
+      registry,
+      bun,
+      fetchImpl: registryFetch([entry]),
+      run: async (command, args, cwd) => {
+        await writeFile(
+          join(cwd, 'bunfig.toml'),
+          `[install]\nregistry = "http://127.0.0.1:${address.port}"\ncache = false\n`
+        );
+        return runCommand(command, args, cwd);
+      },
+    });
+
+    expect(requests).toEqual([]);
+    expect(await verifyInstalled(path)).toMatchObject({ version });
+    const pkg = join(path, 'node_modules/tuturuuu/package.json');
+    expect(JSON.parse(await readFile(pkg, 'utf8'))).toMatchObject(dependencies);
+    expect(
+      execFileSync(
+        bun,
+        [
+          '-e',
+          `console.log(require('node:module').createRequire(${JSON.stringify(releaseEntry(path))})('runtime-fixture'));`,
+        ],
+        { encoding: 'utf8' }
+      ).trim()
+    ).toBe('runtime');
+  });
+
   it('installs only integrity-verified bytes and reuses a verified install', async () => {
     const store = await temporary();
     const v1 = await release('9.9.1');

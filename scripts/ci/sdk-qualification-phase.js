@@ -49,6 +49,7 @@ function stageBuildIdentity({
   const staged = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   if (staged.name !== 'tuturuuu' || staged.version !== source.version)
     throw new Error('PACKAGE_IDENTITY_MISMATCH');
+  delete staged.devDependencies;
   staged.version = version;
   staged.tuturuuuBuild = {
     channel: packageVersion ? 'dev' : 'latest',
@@ -59,9 +60,37 @@ function stageBuildIdentity({
   return { source, staged };
 }
 
+const runtimeDependencyFields = [
+  'dependencies',
+  'peerDependencies',
+  'optionalDependencies',
+];
+
+function assertPublishableSdkManifest(manifest, workspaceVersions) {
+  const fail = (detail) => {
+    throw Object.assign(new Error(detail), {
+      code: 'UNPUBLISHABLE_SDK_MANIFEST',
+    });
+  };
+  if (Object.hasOwn(manifest, 'devDependencies'))
+    fail('The SDK publish manifest includes devDependencies.');
+  for (const field of runtimeDependencyFields) {
+    for (const [name, range] of Object.entries(manifest[field] ?? {})) {
+      if (
+        workspaceVersions.get(name)?.private ||
+        /^(workspace|file|link):/.test(range)
+      ) {
+        fail(
+          `The SDK publish manifest includes a local dependency in ${field}.${name}.`
+        );
+      }
+    }
+  }
+}
+
 function registryRewrites(rewrites) {
   return rewrites.filter(({ field }) =>
-    ['dependencies', 'peerDependencies', 'optionalDependencies'].includes(field)
+    runtimeDependencyFields.includes(field)
   );
 }
 
@@ -71,11 +100,7 @@ function requireInstalledDependencies(manifest, consumer, lock) {
     path.join(consumer, 'node_modules/tuturuuu/package.json')
   );
   const dependencies = new Map();
-  for (const field of [
-    'dependencies',
-    'peerDependencies',
-    'optionalDependencies',
-  ]) {
+  for (const field of runtimeDependencyFields) {
     for (const name of Object.keys(manifest[field] || {})) {
       const missing = () => {
         throw new Error(`INSTALLED_DEPENDENCY_MISSING: ${name}`);
@@ -203,6 +228,7 @@ module.exports = {
   stageSdkRuntime,
   stageBuildIdentity,
   checkIdentity,
+  assertPublishableSdkManifest,
   registryRewrites,
   requireInstalledDependencies,
   workflowPhase,

@@ -339,6 +339,7 @@ async function injectedPipeline(t, changes = {}, implementation = qualify) {
   write(root, 'packages/unpublished/package.json', {
     name: '@tuturuuu/unpublished',
     version: '1.2.3',
+    private: changes.privateWorkspace,
   });
   const required = [
     'index.js',
@@ -420,6 +421,7 @@ async function injectedPipeline(t, changes = {}, implementation = qualify) {
         ...JSON.parse(fs.readFileSync(path.join(stageSdk, 'package.json'))),
         name: changes.archiveName ?? 'tuturuuu',
         version: changes.archiveVersion ?? '0.0.0',
+        ...changes.archiveManifest,
       });
     if (command === 'tar')
       return result(
@@ -545,6 +547,22 @@ test('injected mismatched pack/archive/install/lock metadata never qualifies', a
     assert.equal(receipt.qualified, false, field);
     assert.equal(receipt.blocker.code, 'PACKAGE_IDENTITY_MISMATCH', field);
     assert.equal(receipt.temporaryFixtureDrained, true, field);
+  }
+});
+
+test('qualification blocks private runtime packages and dev entries in the tarball', async (t) => {
+  const unpublished = { '@tuturuuu/unpublished': '1.2.3' };
+  for (const inputs of [
+    {
+      privateWorkspace: true,
+      manifest: { dependencies: unpublished },
+    },
+    { archiveManifest: { devDependencies: unpublished } },
+  ]) {
+    const { receipt, commands } = await injectedPipeline(t, inputs);
+    assert.equal(receipt.qualified, false);
+    assert.equal(receipt.blocker.code, 'UNPUBLISHABLE_SDK_MANIFEST');
+    assert.ok(!commands.some(([, args]) => args[0] === 'install'));
   }
 });
 

@@ -90,7 +90,7 @@ export async function filesManifest(
   };
 }
 
-/** Publish supplier files, including bundled modules that Bun may omit during installation. */
+/** Publish the verified supplier files, including bundled modules. */
 export async function materializePackage(
   staging: string,
   expected: Awaited<ReturnType<typeof filesManifest>>

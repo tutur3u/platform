@@ -65,6 +65,7 @@ function getWorkspaceVersions(repoRoot) {
     if (packageJson.name && packageJson.version) {
       workspaceVersions.set(packageJson.name, {
         path: packageJsonPath,
+        private: packageJson.private === true,
         version: packageJson.version,
       });
     }

@@ -38,7 +38,12 @@ test('dev versions require a stable base, monotonic run identity and exact sourc
 test('staging embeds exact source and channel without changing source manifest', (t) => {
   const root = fixture(t),
     manifestPath = path.join(root, 'package.json');
-  const source = { name: 'tuturuuu', version: '0.28.0' };
+  const source = {
+    name: 'tuturuuu',
+    version: '0.28.0',
+    dependencies: { zod: '^4.0.0' },
+    devDependencies: { '@tuturuuu/wiki-core': 'workspace:*' },
+  };
   const before = Buffer.from(JSON.stringify(source));
   const reset = () => fs.writeFileSync(manifestPath, before);
   reset();
@@ -56,13 +61,17 @@ test('staging embeds exact source and channel without changing source manifest',
     sourceSha: sha,
     rolloutProtocol: 1,
   });
+  assert.equal(Object.hasOwn(dev.staged, 'devDependencies'), false);
+  assert.deepEqual(dev.staged.dependencies, source.dependencies);
   assert.deepEqual(JSON.parse(before), source);
   reset();
-  assert.deepEqual(
-    stageBuildIdentity({ before, manifestPath, sourceSha: sha }).staged
-      .tuturuuuBuild,
-    { channel: 'latest', sourceSha: sha, rolloutProtocol: 1 }
-  );
+  const stable = stageBuildIdentity({ before, manifestPath, sourceSha: sha });
+  assert.equal(Object.hasOwn(stable.staged, 'devDependencies'), false);
+  assert.deepEqual(stable.staged.tuturuuuBuild, {
+    channel: 'latest',
+    sourceSha: sha,
+    rolloutProtocol: 1,
+  });
   for (const version of [
     '0.29.0-dev.123.abcdef0',
     '0.28.1-dev.123.fffffff',

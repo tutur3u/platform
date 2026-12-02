@@ -57,6 +57,16 @@ const releaseSchema = z.object({
 });
 export type InstalledRelease = z.infer<typeof releaseSchema>;
 
+const dependencyRanges = z.record(z.string(), z.string()).optional();
+const runtimeDependenciesSchema = z.object({
+  dependencies: dependencyRanges,
+  optionalDependencies: dependencyRanges,
+  peerDependencies: dependencyRanges,
+  peerDependenciesMeta: z
+    .record(z.string(), z.object({ optional: z.boolean().optional() }))
+    .optional(),
+});
+
 export type Runner = (
   command: string,
   args: string[],
@@ -200,10 +210,9 @@ async function withInstallLock<T>(store: string, action: () => Promise<T>) {
 }
 
 /**
- * Install a release side by side: verify the registry tarball's sha512, let
- * bun install the validated extracted files (dependencies from the registry), verify
- * the installed package files equal the tarball, then publish the directory
- * with one rename. An already verified install is reused.
+ * Install a release side by side: verify the registry tarball's sha512, install
+ * its runtime dependencies, materialize the verified package files, then
+ * publish the directory with one rename. An already verified install is reused.
  */
 export async function installRelease({
   spec,
@@ -259,10 +268,18 @@ export async function installRelease({
       await mkdir(join(staging, 'verify'), { mode: 0o700 });
       await extractCliArchive(bytes, join(staging, 'verify'));
       const expected = await filesManifest(join(staging, 'verify', 'package'));
+      if (!expected.packageJson)
+        throw new Error('CLI release package.json is missing.');
+      const dependencies = runtimeDependenciesSchema.parse(
+        JSON.parse(expected.packageJson.toString('utf8'))
+      );
+      // Bun resolves dev dependencies of a file: directory dependency even
+      // with --production. Give it only the verified manifest's runtime fields.
       await writeFile(
         join(staging, 'package.json'),
-        `${JSON.stringify({ private: true, dependencies: { tuturuuu: 'file:./verify/package' } }, null, 2)}\n`
+        `${JSON.stringify({ private: true, ...dependencies }, null, 2)}\n`
       );
+      await mkdir(join(staging, 'node_modules'), { mode: 0o700 });
       const installed = await run(
         runtime,
         ['install', '--production', '--ignore-scripts'],
