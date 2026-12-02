@@ -176,10 +176,11 @@ async function resolveTaskBoardEntrypointOnce(
 
   if (existingBoardId) return existingBoardId;
 
-  const t = await getTaskTranslations(options.locale);
-  const name = t('ws-tasks.default_board_name');
+  let name: string | undefined;
   let boardId: string | null = null;
   try {
+    const t = await getTaskTranslations(options.locale);
+    name = t('ws-tasks.default_board_name');
     boardId = await createEntryBoard(
       workspaceId,
       name,
@@ -188,6 +189,7 @@ async function resolveTaskBoardEntrypointOnce(
     );
   } catch (error) {
     if (
+      name !== undefined &&
       error instanceof InternalApiError &&
       error.status === 409 &&
       error.code === 'TASK_BOARD_NAME_EXISTS'
