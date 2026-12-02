@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Loader round trips. The real call-access and public-preview logic run on top
- * of mocked storage, so these pin both the access outcomes and how many times
- * each backing read happens per page load.
- */
+// Loader round trips: real access and preview logic over mocked storage, pinning
+// access outcomes and how many times each backing read runs per page load.
 const mocks = vi.hoisted(() => ({
   sessionUser: vi.fn(),
   legacyPlans: vi.fn(),
@@ -458,7 +455,6 @@ describe('workspace pages', () => {
     });
     const meetingsModel = await loadPageModel('/workspace/meetings');
     expect(meetingsModel).not.toHaveProperty('workspace.permissions');
-
     mocks.permissions.mockResolvedValue({
       withoutPermission: (permission: string) =>
         permission === 'manage_workspace_settings',
@@ -497,7 +493,6 @@ describe('workspace pages', () => {
   it('renders personal meetings without an invitation lookup', async () => {
     signIn('member');
     mocks.invitation.mockRejectedValue(new Error('Invite service unavailable'));
-
     const model = await loadPageModel('/personal/meetings');
     expect(model).toMatchObject({ kind: 'meetings' });
     expect(mocks.workspaceContext).toHaveBeenCalledWith('personal');
@@ -530,6 +525,14 @@ describe('workspace pages', () => {
     expect(mocks.canHost).toHaveBeenCalledTimes(1);
     expect(mocks.from).not.toHaveBeenCalled();
     expect(model).not.toHaveProperty('schedule');
+  });
+
+  it('treats a profile for another identity as unanswered', async () => {
+    signIn('member');
+    mocks.currentUser.mockResolvedValue({ id: 'other', display_name: 'O' });
+    expect(await loadPageModel('/workspace/meetings')).toMatchObject({
+      workspace: { user: { id: 'member' }, profileRead: false },
+    });
   });
 
   it('keeps a non-member out when there is no invitation', async () => {
@@ -586,23 +589,20 @@ describe('workspace pages', () => {
     expect(model.detail).not.toHaveProperty('calendarEvent');
   });
 
-  it('reports a policy failure before a permissions failure', async () => {
-    signIn('member');
-    mocks.policy.mockRejectedValue(new Error('policy down'));
-    mocks.permissions.mockRejectedValue(new Error('permissions down'));
-    await expect(
-      loadPageModel(`/workspace/meetings/${meetingId}`)
-    ).rejects.toThrow('policy down');
-  });
-
-  it('reports a permissions failure before a duration failure', async () => {
-    signIn('member');
-    mocks.permissions.mockRejectedValue(new Error('permissions down'));
-    mocks.duration.mockRejectedValue(new Error('duration down'));
-    await expect(
-      loadPageModel(`/workspace/meetings/${meetingId}`)
-    ).rejects.toThrow('permissions down');
-  });
+  it.each([
+    ['policy', 'permissions'],
+    ['permissions', 'duration'],
+  ] as const)(
+    'reports a %s failure before a %s failure',
+    async (first, next) => {
+      signIn('member');
+      mocks[first].mockRejectedValue(new Error(`${first} down`));
+      mocks[next].mockRejectedValue(new Error(`${next} down`));
+      await expect(
+        loadPageModel(`/workspace/meetings/${meetingId}`)
+      ).rejects.toThrow(`${first} down`);
+    }
+  );
 });
 
 describe('Meet entry', () => {
@@ -610,7 +610,6 @@ describe('Meet entry', () => {
     signIn(null);
     const plans = { data: [], totalCount: 0, user: null };
     mocks.legacyPlans.mockResolvedValue(plans);
-
     await expect(loadPageModel('/?page=2')).resolves.toMatchObject({
       kind: 'public-plans',
       paging: { page: 2, pageSize: 9 },
@@ -621,7 +620,6 @@ describe('Meet entry', () => {
 
   it('sends a signed-in visitor directly to their personal meetings', async () => {
     signIn('member');
-
     await expect(loadPageModel('/')).rejects.toEqual({
       redirect: '/personal/meetings',
     });

@@ -59,6 +59,8 @@ for (const theme of THEMES)
     });
   }
 
+// Each state is a separate page load, so this pins geometry only; the single
+// capture request across the handoff is owned by preview-handoff.test.tsx.
 for (const width of WIDTHS)
   test(`a refused microphone keeps one layout (${width}px)`, async ({
     page,

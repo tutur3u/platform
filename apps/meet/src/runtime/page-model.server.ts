@@ -329,7 +329,9 @@ async function workspaceModel(id: string) {
     permissions,
     user: { id: context.user.id },
     profile: user,
-    profileRead,
+    // A profile read for another identity than the workspace actor does not
+    // confirm the actor's saved name.
+    profileRead: profileRead && user?.id === context.user.id,
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),
