@@ -196,6 +196,8 @@ it('keeps the People-panel invite button whole however narrow the panel is', asy
     expect.arrayContaining(['min-w-0', 'flex-1'])
   );
   expect(classes(hint)).toContain('line-clamp-2');
+  // `block` would override the clamp's -webkit-box display and disable it.
+  expect(classes(hint)).not.toContain('block');
   const invite = screen.getByRole('button', { name: copy.invite });
   expect(invite.parentElement).toBe(card);
   expect(classes(invite)).toContain('shrink-0');

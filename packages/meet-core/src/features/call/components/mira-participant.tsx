@@ -48,7 +48,7 @@ export type MiraParticipantState = MiraVisualState;
  * name and tooltip) when the tile is narrower than 20rem, as in the rail.
  */
 const TILE_LABELLED_ACTION =
-  'shrink-0 pointer-coarse:h-10 @max-xs:size-8 @max-xs:px-0 @max-xs:pointer-coarse:size-10';
+  'shrink-0 pointer-coarse:h-10 @max-xs:size-8 @max-xs:has-[>svg]:px-0 @max-xs:pointer-coarse:size-10';
 
 export interface MiraTileRoomVoice {
   controller: MiraRoomVoiceController;
@@ -266,7 +266,7 @@ export function MiraParticipant({
               className={cn(
                 // A rail-width tile has no room for a readable caption, so it
                 // shows none rather than a squeezed sliver.
-                'mx-auto line-clamp-2 hidden max-w-lg shrink-0 text-center @xs:block',
+                'mx-auto hidden max-w-lg shrink-0 text-center @xs:line-clamp-2',
                 caption
                   ? 'w-full rounded-xl border bg-card/95 px-3 py-1.5 text-sm shadow-sm'
                   : 'text-muted-foreground text-xs'

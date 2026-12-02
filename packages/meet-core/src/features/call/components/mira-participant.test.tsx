@@ -263,8 +263,14 @@ it('lays the tile out for rail widths: icon actions, wrapped controls and no squ
     // Below 20rem the label collapses to an icon button with a tooltip.
     expect(button.getAttribute('title')).toBeTruthy();
     expect(classes(button)).toEqual(
-      expect.arrayContaining(['shrink-0', '@max-xs:size-8', '@max-xs:px-0'])
+      expect.arrayContaining([
+        'shrink-0',
+        '@max-xs:size-8',
+        // Outranks the sm size's `has-[>svg]:px-2.5`; a bare px-0 would not.
+        '@max-xs:has-[>svg]:px-0',
+      ])
     );
+    expect(classes(button)).not.toContain('@max-xs:px-0');
     expect(classes(button.querySelector('span'))).toEqual([
       'sr-only',
       '@xs:not-sr-only',
@@ -273,8 +279,11 @@ it('lays the tile out for rail widths: icon actions, wrapped controls and no squ
   // The caption shows at readable widths only and never shrinks to a sliver.
   const caption = container.querySelector('[data-slot="mira-caption"]');
   expect(classes(caption)).toEqual(
-    expect.arrayContaining(['hidden', '@xs:block', 'shrink-0'])
+    expect.arrayContaining(['hidden', '@xs:line-clamp-2', 'shrink-0'])
   );
+  // A display utility beside the clamp would override its -webkit-box display.
+  expect(classes(caption)).not.toContain('@xs:block');
+  expect(classes(caption)).not.toContain('line-clamp-2');
   // State chips wrap inside the top row.
   const chips = screen.getByText(voice.mode.proactive).parentElement;
   expect(classes(chips)).toEqual(

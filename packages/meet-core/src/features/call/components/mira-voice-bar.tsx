@@ -281,7 +281,7 @@ export function MiraParticipantsRow({
         </span>
         <div className="min-w-0 flex-1">
           <span className="block truncate font-medium text-sm">Mira</span>
-          <span className="line-clamp-2 block text-muted-foreground text-xs">
+          <span className="line-clamp-2 text-muted-foreground text-xs">
             {vt('invite_hint')}
           </span>
         </div>
