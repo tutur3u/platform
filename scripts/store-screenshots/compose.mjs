@@ -3,9 +3,8 @@
 //   node scripts/store-screenshots/compose.mjs --raw <dir> [options]
 //
 // <dir> holds `<store>/<device>/<locale>/NN-<id>.png` from
-// apps/mobile/test/store_screenshots (and, for the assistant, an
-// `NN-assistant.json` with the card positions the chip points at). Writes
-// screenshots to
+// apps/mobile/test/store_screenshots. Each capture is placed in a generic
+// device frame (device-chrome.mjs) under one status bar. Writes screenshots to
 // apps/mobile/store/screenshots/<store>/<device>/<locale>/NN-<id>.jpg, or .png
 // for targets with `format: 'png'` (Microsoft Store) (paths
 // from apps/mobile/store/metadata when present), the opaque PNG graphics
@@ -31,7 +30,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadMetadata, planScreens } from './captions.mjs';
 import { reportEntry, writeLayoutReport } from './layout-report.mjs';
-import { loadChromium } from './deps.mjs';
+import { topRowColor } from './device-chrome.mjs';
+import { loadChromium, loadSharp } from './deps.mjs';
 import { toOpaqueRgbPng } from './png-rgb.mjs';
 import { writeWebGallery } from './web-gallery.mjs';
 import {
@@ -62,24 +62,6 @@ export function findRaw(rawDir, target, locale, id) {
     .readdirSync(dir)
     .find((name) => /^\d{2}-/.test(name) && name.slice(3) === `${id}.png`);
   return match ? path.join(dir, match) : null;
-}
-
-/** Raw capture anchors (`NN-id.json` beside the PNG), or null. */
-function readAnchors(rawFile) {
-  const file = rawFile.replace(/\.png$/, '.json');
-  if (!fs.existsSync(file)) return null;
-  return JSON.parse(fs.readFileSync(file, 'utf8')).anchors ?? null;
-}
-
-/**
- * The cards fanned behind the dashboard: the calendar and the assistant, or,
- * on the tablet layout, the calendar alone.
- */
-function fanUrls(target, fan) {
-  if (!fan?.left || !fan.right) return null;
-  return target.layout === 'tablet'
-    ? { right: dataUrl(fan.left) }
-    : { left: dataUrl(fan.left), right: dataUrl(fan.right) };
 }
 
 /** Renders [html] and runs the page layout pass; returns what it measured. */
@@ -116,6 +98,7 @@ async function main() {
   const locales = values.locales.split(',');
 
   const chromium = await loadChromium();
+  const sharp = await loadSharp();
   const browser = await chromium.launch();
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   const missing = [];
@@ -139,28 +122,13 @@ async function main() {
             );
             continue;
           }
-          const fan =
-            screen.id === 'dashboard'
-              ? {
-                  left: findRaw(rawDir, target, locale, 'calendar'),
-                  right: findRaw(rawDir, target, locale, 'assistant'),
-                }
-              : null;
-          const anchors = readAnchors(raw);
-          // A tablet page that ends before its screen does carries a
-          // `content` anchor; the card shows only that share of the capture.
-          const crop =
-            target.layout === 'tablet' && anchors?.content
-              ? Math.min(1, anchors.content.y + anchors.content.h)
-              : null;
           const composed = screenshotHtml({
             target,
             index,
             headline: screen.headline,
             feature: screen.id,
             rawUrl: dataUrl(raw),
-            fanUrls: fanUrls(target, fan),
-            crop,
+            statusRgb: await topRowColor(sharp, raw),
           });
           const measured = await render(page, composed);
           const out = path.join(values.out, screen.file);

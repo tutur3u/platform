@@ -195,12 +195,12 @@ test('flattens alpha into an opaque RGB PNG', () => {
 
 test('reads headlines and overlines from store-captions.json', () => {
   assert.deepEqual(captionFor('en', 'assistant'), {
-    headline: 'Make time with Mira',
+    headline: 'Let Mira plan your day',
     overline: 'Mira',
     chip: 'Calendar updated',
   });
   assert.deepEqual(captionFor('vi', 'time-tracker'), {
-    headline: 'Xem thời gian đã dùng',
+    headline: 'Biết rõ thời gian đi đâu',
     overline: 'Bấm giờ',
     chip: null,
   });
@@ -213,7 +213,7 @@ test('reads headlines and overlines from store-captions.json', () => {
     planned[4].file,
     'apps/mobile/store/screenshots/windows/desktop/vi/05-time-tracker.png'
   );
-  assert.equal(planned[1].headline, 'Xếp lịch cùng Mira');
+  assert.equal(planned[1].headline, 'Để Mira sắp xếp ngày của bạn');
   const metadata = {
     screenshots: {
       desktop: [
@@ -229,7 +229,7 @@ test('reads headlines and overlines from store-captions.json', () => {
     {
       id: 'notes',
       file: 'x/vi/notes.png',
-      headline: 'Ghi lại ý tưởng của bạn',
+      headline: 'Ghi ý tưởng ngay khi nảy ra',
       overline: 'Ghi chú',
       chip: null,
     },
@@ -493,6 +493,49 @@ test('checks the web gallery count and manifest sizes', () => {
       'windows/web/02-shot2.webp: manifest says 1280x700, file is 1280x720',
       'windows/web/09-gone.webp: in manifest.json but missing',
     ]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('checks each locale of the web gallery against the English screens', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'store-web-vi-'));
+  try {
+    const web = path.join(root, 'apps/mobile/store/screenshots/ios/web');
+    fs.mkdirSync(path.join(web, 'vi'), { recursive: true });
+    const item = (dir, id, n) => ({
+      id,
+      file: `apps/mobile/store/screenshots/ios/${dir}/0${n}-${id}.webp`,
+      width: 589,
+      height: 1280,
+    });
+    for (const [n, id] of [
+      [1, 'dashboard'],
+      [2, 'assistant'],
+    ]) {
+      fs.writeFileSync(path.join(web, `0${n}-${id}.webp`), webp(589, 1280));
+    }
+    fs.writeFileSync(path.join(web, 'vi/01-dashboard.webp'), webp(589, 1280));
+    fs.writeFileSync(path.join(web, 'vi/03-tasks.webp'), webp(589, 1280));
+    fs.writeFileSync(
+      path.join(web, 'manifest.json'),
+      JSON.stringify({
+        items: [item('web', 'dashboard', 1), item('web', 'assistant', 2)],
+        localized: {
+          vi: { items: [item('web/vi', 'dashboard', 1)] },
+          fr: { items: [] },
+        },
+      })
+    );
+    assert.deepEqual(validateStoreImages(root).problems, [
+      'ios/web/fr: in manifest.json but missing',
+      'ios/web/vi: lists other screens than ios/web',
+      'ios/web/vi/03-tasks.webp: not in manifest.json',
+    ]);
+    assert.match(
+      checkWebImage('ios/web/de/01-tasks.webp', webp(10, 10)).problems[0],
+      /unknown locale de/
+    );
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

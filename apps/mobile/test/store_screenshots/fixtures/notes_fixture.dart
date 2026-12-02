@@ -35,10 +35,10 @@ abstract final class StoreNotes {
       _doc([
         _p(
           l.pick(
-            'Minh wraps up pricing QA, An polishes the welcome '
-                'illustrations, Bao drafts press quotes.',
-            'Minh hoàn tất kiểm thử bảng giá, An chỉnh minh hoạ chào mừng, '
-                'Bảo soạn trích dẫn báo chí.',
+            'Pim wraps up pricing QA, Tavi polishes the welcome '
+                'illustrations, Oro drafts press quotes.',
+            'Pim hoàn tất kiểm thử bảng giá, Tavi chỉnh minh hoạ chào mừng, '
+                'Oro soạn trích dẫn báo chí.',
           ),
         ),
       ]),
@@ -119,13 +119,13 @@ abstract final class StoreNotes {
     ),
     _note(
       'store-note-sync',
-      l.pick('Weekly sync: Minh, An, Bao', 'Họp tuần: Minh, An, Bảo'),
+      l.pick('Weekly sync: Pim, Tavi, Oro', 'Họp tuần: Pim, Tavi, Oro'),
       StoreTeam.at(9, 0, -5),
       _doc([
         _p(
           l.pick(
-            'Pricing page moves to review on Thursday. Bao owns the press kit.',
-            'Trang bảng giá chuyển sang duyệt vào thứ Năm. Bảo phụ trách '
+            'Pricing page moves to review on Thursday. Oro owns the press kit.',
+            'Trang bảng giá chuyển sang duyệt vào thứ Năm. Oro phụ trách '
                 'bộ tài liệu báo chí.',
           ),
         ),
@@ -213,9 +213,9 @@ abstract final class StoreNotes {
   static Map<String, dynamic> _review(StoreLocale l) => _doc([
     _p(
       l.pick(
-        'Minh, An, Chi and I walked through the launch visuals. The '
+        'Pim, Tavi, Zeni and I walked through the launch visuals. The '
             'direction is approved; two screens need another pass.',
-        'Minh, An, Chi và mình đã xem lại toàn bộ hình ảnh ra mắt. Hướng '
+        'Pim, Tavi, Zeni và mình đã xem lại toàn bộ hình ảnh ra mắt. Hướng '
             'thiết kế đã được duyệt, còn hai màn hình cần chỉnh thêm.',
       ),
     ),
@@ -243,17 +243,17 @@ abstract final class StoreNotes {
       ],
       [
         l.pick('Welcome', 'Chào mừng'),
-        StoreTeam.an.firstName,
+        StoreTeam.tavi.firstName,
         l.pick('Another pass', 'Chỉnh thêm'),
       ],
       [
         l.pick('Today view', 'Hôm nay'),
-        StoreTeam.minh.firstName,
+        StoreTeam.pim.firstName,
         l.pick('Approved', 'Đã duyệt'),
       ],
       [
         l.pick('Pricing', 'Bảng giá'),
-        StoreTeam.chi.firstName,
+        StoreTeam.zeni.firstName,
         l.pick('Another pass', 'Chỉnh thêm'),
       ],
     ]),
@@ -269,7 +269,7 @@ abstract final class StoreNotes {
               'Duyệt bộ minh hoạ màn hình chào mừng',
             ),
           ),
-          _t(' · ${StoreTeam.an.firstName}'),
+          _t(' · ${StoreTeam.tavi.firstName}'),
         ],
       ),
       (
@@ -306,7 +306,7 @@ abstract final class StoreNotes {
               'Đặt studio chụp ảnh sản phẩm',
             ),
           ),
-          _t(' · ${l.pick('Bao', 'Bảo')}'),
+          _t(' · ${StoreTeam.oro.firstName}'),
         ],
       ),
     ]),
@@ -355,17 +355,17 @@ abstract final class StoreNotes {
       [
         l.pick('Hero illustration', 'Minh hoạ chính'),
         l.pick('Wednesday', 'Thứ Tư'),
-        StoreTeam.an.firstName,
+        StoreTeam.tavi.firstName,
       ],
       [
         l.pick('Welcome screens', 'Màn hình chào mừng'),
         l.pick('Thursday', 'Thứ Năm'),
-        StoreTeam.an.firstName,
+        StoreTeam.tavi.firstName,
       ],
       [
         l.pick('Press kit', 'Bộ tài liệu báo chí'),
         l.pick('Friday', 'Thứ Sáu'),
-        l.pick('Bao', 'Bảo'),
+        StoreTeam.oro.firstName,
       ],
     ]),
   ];

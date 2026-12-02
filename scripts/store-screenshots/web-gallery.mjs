@@ -1,7 +1,8 @@
-// Web gallery derivatives for /roadmap: small WebP copies of EN composed
-// screenshots of one device per platform, plus a manifest with each file's
-// pixel size for the metadata `gallery` entries. The listing's `gallery`
-// chooses the screens; without one, the first screenshots are used.
+// Web gallery derivatives for /roadmap: small WebP copies of the composed
+// screenshots of one device per platform, in English under `web/` and in
+// every other locale under `web/<locale>/`, plus a manifest with each file's
+// pixel size. The listing's `gallery` chooses the screens; without one, the
+// first screenshots are used.
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMetadata } from './captions.mjs';
@@ -71,55 +72,64 @@ export function gallerySources(shotNames, gallery) {
   });
 }
 
-/** Writes `<platform>/web/NN-<id>.webp` and `manifest.json`; returns entries. */
+/**
+ * Writes `<platform>/web/NN-<id>.webp` (English), `<platform>/web/<locale>/`
+ * copies for the other locales and `manifest.json`; returns the entries.
+ */
 export async function writeWebGallery(page, outRoot, metadataDir) {
   const written = {};
   await page.setContent('<!doctype html><html><body></body></html>');
   for (const [platform, device] of Object.entries(WEB_GALLERY.sources)) {
-    const sourceDir = path.join(
-      outRoot,
-      SCREENSHOT_ROOT,
-      platform,
-      device,
-      WEB_GALLERY.locale
-    );
-    if (!fs.existsSync(sourceDir)) continue;
+    const sourceDir = (locale) =>
+      path.join(outRoot, SCREENSHOT_ROOT, platform, device, locale);
+    if (!fs.existsSync(sourceDir(WEB_GALLERY.locale))) continue;
     const sources = gallerySources(
-      fs.readdirSync(sourceDir),
+      fs.readdirSync(sourceDir(WEB_GALLERY.locale)),
       metadataDir ? loadMetadata(metadataDir, platform)?.gallery : null
     );
     const webDir = path.join(outRoot, SCREENSHOT_ROOT, platform, 'web');
     fs.rmSync(webDir, { recursive: true, force: true });
-    fs.mkdirSync(webDir, { recursive: true });
-    const items = [];
-    for (const [name, fileName] of sources) {
-      const mime = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
-      const src = `data:${mime};base64,${fs.readFileSync(path.join(sourceDir, name)).toString('base64')}`;
-      const encoded = await page.evaluate(encodeInPage, {
-        src,
-        maxEdge: WEB_GALLERY.maxLongEdge,
-        maxBytes: WEB_GALLERY.maxBytes,
-        qualities: QUALITIES,
-      });
-      const bytes = Buffer.from(encoded.base64, 'base64');
-      fs.writeFileSync(path.join(webDir, fileName), bytes);
-      items.push({
-        id: fileName.slice(3, -'.webp'.length),
-        file: webGalleryPath(platform, fileName),
-        width: encoded.width,
-        height: encoded.height,
-        bytes: bytes.length,
-      });
+    const byLocale = {};
+    for (const locale of WEB_GALLERY.locales) {
+      if (!fs.existsSync(sourceDir(locale))) continue;
+      const items = [];
+      for (const [name, fileName] of sources) {
+        const source = path.join(sourceDir(locale), name);
+        if (!fs.existsSync(source)) continue;
+        const mime = name.endsWith('.png') ? 'image/png' : 'image/jpeg';
+        const src = `data:${mime};base64,${fs.readFileSync(source).toString('base64')}`;
+        const encoded = await page.evaluate(encodeInPage, {
+          src,
+          maxEdge: WEB_GALLERY.maxLongEdge,
+          maxBytes: WEB_GALLERY.maxBytes,
+          qualities: QUALITIES,
+        });
+        const bytes = Buffer.from(encoded.base64, 'base64');
+        const file = webGalleryPath(platform, fileName, locale);
+        fs.mkdirSync(path.dirname(path.join(outRoot, file)), {
+          recursive: true,
+        });
+        fs.writeFileSync(path.join(outRoot, file), bytes);
+        items.push({
+          id: fileName.slice(3, -'.webp'.length),
+          file,
+          width: encoded.width,
+          height: encoded.height,
+          bytes: bytes.length,
+        });
+      }
+      byLocale[locale] = { source: `${platform}/${device}/${locale}`, items };
     }
+    const { [WEB_GALLERY.locale]: base, ...localized } = byLocale;
     const manifest = {
-      source: `${platform}/${device}/${WEB_GALLERY.locale}`,
-      items,
+      ...base,
+      ...(Object.keys(localized).length > 0 ? { localized } : {}),
     };
     fs.writeFileSync(
       path.join(webDir, 'manifest.json'),
       `${JSON.stringify(manifest, null, 2)}\n`
     );
-    written[platform] = items;
+    written[platform] = Object.values(byLocale).flatMap((entry) => entry.items);
   }
   return written;
 }

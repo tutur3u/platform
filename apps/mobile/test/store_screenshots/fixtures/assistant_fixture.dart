@@ -7,11 +7,10 @@ import '../store_screenshot_app.dart';
 import 'store_team.dart';
 
 const storeAssistantChatId = 'aaaaaaaa-0000-4000-8000-00000000c4a7';
-const _actorId = '33333333-3333-4333-8333-333333333333';
 
 /// Points the page at the stored launch-week conversation.
 class StoreAssistantPreferences extends AssistantPreferences {
-  StoreAssistantPreferences() : super(currentUserId: () => _actorId);
+  StoreAssistantPreferences() : super(currentUserId: () => StoreTeam.me.id);
 
   @override
   Future<String?> loadChatId(String wsId) async => storeAssistantChatId;
@@ -50,6 +49,41 @@ class StoreAssistantRepository extends ReplyRepository {
     bool forceRefresh = false,
   }) async => StoreTeam.workspaceId;
 
+  /// The open conversation and two earlier ones, so a wide layout's history
+  /// panel lists real chats rather than its empty state.
+  @override
+  Future<List<AssistantChatRecord>> fetchRecentChats({
+    String? wsId,
+    int? limit,
+    bool forceRefresh = false,
+  }) async => [
+    _openChat(),
+    AssistantChatRecord(
+      id: 'aaaaaaaa-0000-4000-8000-00000000c4a6',
+      title: locale.pick('Launch week', 'Tuần ra mắt'),
+      model: _model.value,
+      createdAt: StoreTeam.at(16, 40, -1),
+      updatedAt: StoreTeam.at(17, 5, -1),
+    ),
+    AssistantChatRecord(
+      id: 'aaaaaaaa-0000-4000-8000-00000000c4a5',
+      title: locale.pick(
+        'Press kit checklist',
+        'Danh sách bộ tài liệu báo chí',
+      ),
+      model: _model.value,
+      createdAt: StoreTeam.at(10, 15, -2),
+      updatedAt: StoreTeam.at(10, 30, -2),
+    ),
+  ];
+
+  AssistantChatRecord _openChat() => AssistantChatRecord(
+    id: storeAssistantChatId,
+    title: locale.pick("Today's priorities", 'Ưu tiên hôm nay'),
+    model: _model.value,
+    createdAt: StoreTeam.at(9, 12),
+  );
+
   @override
   Future<AssistantRestoredChat?> restoreChat({
     required String wsId,
@@ -57,12 +91,7 @@ class StoreAssistantRepository extends ReplyRepository {
     bool forceRefresh = false,
     AssistantChatCacheOrigin? cacheOrigin,
   }) async => AssistantRestoredChat(
-    chat: AssistantChatRecord(
-      id: storeAssistantChatId,
-      title: locale.pick("Today's priorities", 'Ưu tiên hôm nay'),
-      model: _model.value,
-      createdAt: StoreTeam.at(9, 12),
-    ),
+    chat: _openChat(),
     messages: storeAssistantMessages(locale),
     attachmentsByMessageId: const {},
   );
@@ -98,8 +127,8 @@ AssistantMessage _message(
   isPersisted: true,
 );
 
-/// Linh asks where the launch stands, then what is urgent; Mira answers
-/// brief-first, then proposes one concrete action and acts only after Linh
+/// Kiri asks where the launch stands, then what is urgent; Mira answers
+/// brief-first, then proposes one concrete action and acts only after Kiri
 /// agrees.
 List<AssistantMessage> storeAssistantMessages(StoreLocale l) {
   final illustrations = l.pick(
@@ -111,8 +140,8 @@ List<AssistantMessage> storeAssistantMessages(StoreLocale l) {
     'Chốt nội dung trang ra mắt',
   );
   final moodboard = l.pick(
-    'Send the moodboard to Chi for sign-off',
-    'Gửi moodboard để Chi duyệt',
+    'Send the moodboard to Zeni for sign-off',
+    'Gửi moodboard để Zeni duyệt',
   );
   final block = l.pick('Illustration review', 'Duyệt minh hoạ');
   return [
@@ -176,7 +205,7 @@ List<AssistantMessage> storeAssistantMessages(StoreLocale l) {
           {
             'events': [
               {'title': l.pick('Team stand-up', 'Họp nhanh đầu ngày')},
-              {'title': l.pick('Lunch with Minh', 'Ăn trưa với Minh')},
+              {'title': l.pick('Lunch with Pim', 'Ăn trưa với Pim')},
             ],
           },
         ),
@@ -184,17 +213,17 @@ List<AssistantMessage> storeAssistantMessages(StoreLocale l) {
           l.pick(
             'Three things need you today:\n\n'
                 '1. **$moodboard**: overdue since yesterday.\n'
-                '2. **$illustrations**: due 3:00 PM, An is waiting on '
+                '2. **$illustrations**: due 3:00 PM, Tavi is waiting on '
                 'your notes.\n'
                 '3. **$copy**: due 6:00 PM, it unblocks '
-                "Bao's upload.\n\n"
+                "Oro's upload.\n\n"
                 "You're free from 1:00 to 2:30 PM. Want me to block it "
                 'for the illustration review?',
             'Hôm nay có ba việc cần bạn:\n\n'
                 '1. **$moodboard**: đã trễ từ hôm qua.\n'
-                '2. **$illustrations**: hạn 15:00, An đang chờ góp ý '
+                '2. **$illustrations**: hạn 15:00, Tavi đang chờ góp ý '
                 'của bạn.\n'
-                '3. **$copy**: hạn 18:00, xong thì Bảo mới tải lên '
+                '3. **$copy**: hạn 18:00, xong thì Oro mới tải lên '
                 'được.\n\n'
                 'Bạn đang trống từ 13:00 đến 14:30. Mình đặt lịch '
                 'khung đó để duyệt minh hoạ nhé?',
@@ -222,9 +251,9 @@ List<AssistantMessage> storeAssistantMessages(StoreLocale l) {
         _text(
           l.pick(
             'Done: **$block** is on your calendar, 1:00 to 2:30 PM. '
-                'Want me to remind Chi about the moodboard?',
+                'Want me to remind Zeni about the moodboard?',
             'Xong: **$block** đã có trong lịch, 13:00 đến 14:30. '
-                'Mình nhắc Chi về moodboard luôn nhé?',
+                'Mình nhắc Zeni về moodboard luôn nhé?',
           ),
         ),
       ],

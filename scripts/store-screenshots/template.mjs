@@ -1,8 +1,17 @@
+import {
+  chromeKind,
+  chromeStyles,
+  SORBET,
+  statusBarHtml,
+} from './device-chrome.mjs';
 import { BASE_CSS, FONT_CSS_URL } from './template-css.mjs';
 import { MAX_HEADLINE_LINES, screenshotLayout } from './template-layout.mjs';
 import { LAYOUT_SCRIPT } from './template-script.mjs';
 
 export { FONT_CSS_URL };
+
+/** The Sorbet light background, as the status bar colour without a capture. */
+const DEFAULT_STATUS_RGB = [0xff, 0xfb, 0xfa];
 
 function escapeHtml(text) {
   return text
@@ -57,17 +66,36 @@ export function screenshotSpec(target, options) {
   return { ...screenshotLayout(target, options), maxLines: MAX_HEADLINE_LINES };
 }
 
-// Feature palettes apply only to the artwork around the captured app.
-const FEATURE_PALETTES = {
-  dashboard: ['#ffe5be', '#53242e', '#ef694a'],
-  assistant: ['#251c42', '#fff0d4', '#64408c'],
-  tasks: ['#91b9ff', '#112956', '#5577ca'],
-  calendar: ['#daedb5', '#113c34', '#a2cdb1'],
-  'time-tracker': ['#ffc66c', '#3b270b', '#db873e'],
-  finance: ['#277459', '#fffdf3', '#12523c'],
-  habits: ['#e0a2f6', '#371248', '#a85dcb'],
-  notes: ['#ca487e', '#ffffff', '#9f275b'],
+/**
+ * The Sorbet hue behind each screen: the field runs from the hue's `calm`
+ * tone at the top to its `fill` tone at the bottom, so a locale's set reads
+ * as one strip of related colours.
+ */
+export const FEATURE_HUES = {
+  dashboard: 'orange',
+  assistant: 'purple',
+  tasks: 'blue',
+  calendar: 'green',
+  'time-tracker': 'yellow',
+  finance: 'teal',
+  habits: 'pink',
+  notes: 'red',
 };
+
+/**
+ * A framed device holding the raw capture under one status bar. [chrome] is
+ * the device class from `chromeKind`; [statusRgb] is the capture's top-row
+ * colour, which the status bar continues.
+ */
+function device(url, data, chrome, statusRgb) {
+  const styles = chromeStyles(chrome, data.w);
+  const payload = {
+    ...data,
+    bezel: styles.geometry.bezel,
+    status: styles.geometry.status,
+  };
+  return `<div class="card device ${chrome}" data-card="${attr(payload)}" style="${styles.device}"><div class="screen" style="${styles.screen}">${statusBarHtml(chrome, statusRgb, styles.status)}<img class="raw" src="${url}" alt=""></div></div>`;
+}
 
 export function screenshotHtml({
   target,
@@ -75,59 +103,21 @@ export function screenshotHtml({
   headline,
   feature,
   rawUrl,
-  fanUrls = null,
-  crop = null,
+  statusRgb = DEFAULT_STATUS_RGB,
   fontCss = FONT_CSS_URL,
 }) {
-  const spec = screenshotSpec(target, {
-    index,
-    fan: Boolean(fanUrls) && target.layout === 'tablet',
-    crop: crop != null,
-  });
-  if (target.layout === 'stack' && !spec.fan) {
-    // Alternate the editorial alignment and reveal more of dense screens.
-    if (index % 2 === 1) {
-      spec.caption.align = 'left';
-      spec.caption.x = 8 * spec.cq;
-      spec.caption.w = 84 * spec.cq;
-      spec.card.x = 8 * spec.cq;
-      spec.card.w = 86 * spec.cq;
-      if (feature === 'assistant') spec.card.y = 51 * spec.cq;
-    } else {
-      spec.card.y = 54 * spec.cq;
-    }
-  }
-  const kind = target.layout === 'window' ? '' : target.frame;
-  const windowStrip =
-    target.layout === 'window' &&
-    (target.store === 'windows' ? 'windows' : 'mac');
-  const main = { ...spec.card, main: true, z: 2, crop };
-  let cards;
-  if (spec.fan) {
-    const urls = { left: fanUrls.left, right: fanUrls.right, center: rawUrl };
-    cards = spec.fan.cards
-      .map(({ role, ...geometry }) => {
-        const dy =
-          role === 'center' ? spec.fan.drop.center : spec.fan.drop.side;
-        const data = {
-          ...main,
-          ...geometry,
-          dy,
-          main: role === 'center',
-          z: role === 'center' ? 3 : 1,
-          crop: role === 'center' ? crop : null,
-        };
-        return card(urls[role], data);
-      })
-      .join('\n');
-  } else {
-    cards = card(rawUrl, main, { windowStrip, kind });
-  }
-  const artwork = Object.hasOwn(FEATURE_PALETTES, feature)
-    ? feature
-    : 'dashboard';
-  const [field, ink, accent] = FEATURE_PALETTES[artwork];
-  const body = `<div class="artwork" data-feature="${artwork}" style="--field:${field};--ink:${ink};--accent:${accent};--angle:${index % 2 === 0 ? 155 : 205}deg">
+  const spec = screenshotSpec(target, { index });
+  const main = { ...spec.card, main: true, z: 2 };
+  const chrome =
+    target.layout === 'window' ? null : chromeKind(target.frame, target.store);
+  const cards = chrome
+    ? device(rawUrl, main, chrome, statusRgb)
+    : card(rawUrl, main, {
+        windowStrip: target.store === 'windows' ? 'windows' : 'mac',
+      });
+  const hue =
+    SORBET.hues[FEATURE_HUES[feature] ?? FEATURE_HUES.dashboard].light;
+  const body = `<div class="artwork" data-feature="${escapeHtml(feature ?? 'dashboard')}" style="--calm:${hue.calm};--fill:${hue.fill}">
 ${caption(headline)}
 ${cards}
 </div>`;

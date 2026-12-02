@@ -14,8 +14,9 @@ import {
   reportEntry,
   writeLayoutReport,
 } from './layout-report.mjs';
-import { SCREENSHOT_TARGETS } from './specs.mjs';
-import { screenshotHtml, screenshotSpec } from './template.mjs';
+import { chromeKind, STATUS_TIME } from './device-chrome.mjs';
+import { SCREEN_IDS, SCREENSHOT_TARGETS } from './specs.mjs';
+import { FEATURE_HUES, screenshotHtml, screenshotSpec } from './template.mjs';
 import { LAYOUTS } from './template-layout.mjs';
 
 const PHONE = { frame: 'phone' };
@@ -267,7 +268,7 @@ test('every target has a layout slot and its caption starts in the safe area', (
   );
 });
 
-test('uses one headline and no decorative overlays or status bar', () => {
+test('frames phones, tablets and foldables with one status bar and windows without', () => {
   for (const target of SCREENSHOT_TARGETS) {
     const { html } = screenshotHtml({
       target,
@@ -275,57 +276,71 @@ test('uses one headline and no decorative overlays or status bar', () => {
       feature: 'assistant',
       rawUrl: 'data:image/png;base64,AAAA',
     });
+    const id = `${target.store}/${target.device}`;
     assert.match(html, /data-feature="assistant"/);
-    assert.equal((html.match(/<h1/g) ?? []).length, 1);
-    assert.doesNotMatch(
-      html,
-      /class="(?:overline|chip)"|9:41|status|clock|<svg/
-    );
+    assert.equal((html.match(/<h1/g) ?? []).length, 1, id);
+    assert.doesNotMatch(html, /class="(?:overline|chip)"/, id);
+    const bars = (html.match(/class="statusbar /g) ?? []).length;
+    const devices = (html.match(/class="card device /g) ?? []).length;
+    if (target.layout === 'window') {
+      assert.equal(bars + devices, 0, id);
+      assert.match(html, /class="strip/, id);
+    } else {
+      assert.equal(bars, 1, id);
+      assert.equal(devices, 1, id);
+      assert.match(html, new RegExp(`>${STATUS_TIME}<`), id);
+    }
   }
 });
 
-test('fans two cards only on the tablet frames', () => {
-  const fanUrls = { left: 'data:l', right: 'data:r' };
-  for (const target of SCREENSHOT_TARGETS) {
-    const { html, spec } = screenshotHtml({
-      target,
-      headline: 'H',
-      rawUrl: 'data:c',
-      fanUrls,
-    });
-    const cards = html.match(/class="card/g).length;
-    const fanned = target.layout === 'tablet';
-    assert.equal(cards, fanned ? 2 : 1, target.device);
-    assert.equal(Boolean(spec.fan), fanned);
-  }
-});
-
-test('a cropped tablet card is wider and carries its crop', () => {
-  const target = SCREENSHOT_TARGETS.find((t) => t.layout === 'tablet');
-  const full = screenshotSpec(target, {});
-  const cropped = screenshotSpec(target, { crop: true });
-  assert.ok(cropped.card.w > full.card.w);
-  assert.equal(
-    Math.round((cropped.card.x * 2 + cropped.card.w) * 10),
-    Math.round(target.width * 10)
+test('gives iPhones the island and Android phones the punch hole', () => {
+  const kinds = Object.fromEntries(
+    SCREENSHOT_TARGETS.map((t) => [
+      `${t.store}/${t.device}`,
+      t.layout === 'window' ? null : chromeKind(t.frame, t.store),
+    ])
   );
-  const { html } = screenshotHtml({
+  assert.equal(kinds['ios/iphone-6.9'], 'ios-phone');
+  assert.equal(kinds['ios/iphone-duo-outer'], 'ios-phone');
+  assert.equal(kinds['android/phone'], 'android-phone');
+  assert.equal(kinds['ios/ipad-13'], 'tablet');
+  assert.equal(kinds['android/tablet7'], 'tablet');
+  assert.equal(kinds['ios/iphone-duo-inner'], 'foldable');
+  assert.equal(kinds['macos/mac'], null);
+  const island = screenshotHtml({
+    target: SCREENSHOT_TARGETS.find((t) => t.device === 'iphone-6.9'),
+    headline: 'H',
+    rawUrl: 'data:c',
+  }).html;
+  assert.match(island, /class="cutout island"/);
+  const dot = screenshotHtml({
+    target: SCREENSHOT_TARGETS.find((t) => t.device === 'phone'),
+    headline: 'H',
+    rawUrl: 'data:c',
+  }).html;
+  assert.match(dot, /class="cutout dot"/);
+});
+
+test('the status bar continues the capture and keeps its ink readable', () => {
+  const target = SCREENSHOT_TARGETS.find((t) => t.device === 'iphone-6.9');
+  const light = screenshotHtml({
     target,
     headline: 'H',
     rawUrl: 'data:c',
-    crop: 0.62,
-  });
-  assert.match(html, /&quot;crop&quot;:0\.62/);
+    statusRgb: [255, 251, 250],
+  }).html;
+  assert.match(light, /background:#fffbfa;color:#26212b/);
+  const dark = screenshotHtml({
+    target,
+    headline: 'H',
+    rawUrl: 'data:c',
+    statusRgb: [24, 21, 28],
+  }).html;
+  assert.match(dark, /background:#18151c;color:#f6eff4/);
 });
 
-test('a layout without a cropped box ignores the crop', () => {
-  for (const target of SCREENSHOT_TARGETS.filter(
-    (t) => t.layout !== 'tablet'
-  )) {
-    assert.deepEqual(
-      screenshotSpec(target, { crop: true }).card,
-      screenshotSpec(target, {}).card,
-      target.device
-    );
-  }
+test('every screen has its own Sorbet hue', () => {
+  const hues = SCREEN_IDS.map((id) => FEATURE_HUES[id]);
+  assert.ok(hues.every(Boolean));
+  assert.equal(new Set(hues).size, hues.length);
 });

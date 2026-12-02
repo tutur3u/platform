@@ -20,6 +20,7 @@ import { parseArgs } from 'node:util';
 import safeFs from '../safe-fs.js';
 import { loadChromium, loadSharp } from './deps.mjs';
 import { SHOWCASE, SHOWCASE_DEVICES } from './specs.mjs';
+import { topRowColor } from './device-chrome.mjs';
 import { showcaseHtml, showcaseLayout } from './showcase-template.mjs';
 
 const REPO_ROOT = path.resolve(
@@ -142,12 +143,17 @@ async function main() {
               layout,
               theme,
               rawUrl: `data:image/png;base64,${scaled.toString('base64')}`,
+              statusRgb: await topRowColor(sharp, raw),
             });
             await page.setViewportSize({
               width: layout.width,
               height: layout.height,
             });
             await page.setContent(html, { waitUntil: 'load' });
+            await page.evaluate(async () => {
+              await document.fonts.load('800 40px Nunito', '9:20');
+              await document.fonts.ready;
+            });
             const canvas = await page.screenshot({
               type: 'png',
               omitBackground: true,

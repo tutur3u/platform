@@ -7,12 +7,11 @@ import 'package:mobile/features/assistant/view/assistant_page.dart';
 import 'package:mobile/l10n/l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../features/assistant/view/background_reply_harness.dart';
 import '../fixtures/assistant_fixture.dart';
 import '../fixtures/shell_frame_fixture.dart';
 import '../store_screenshot_app.dart';
 
-/// Mira, the workspace assistant: Linh asks what is urgent today and Mira
+/// Mira, the workspace assistant: Kiri asks what is urgent today and Mira
 /// answers with a short list, proposes one action and confirms it.
 const StoreScreen assistantStoreScreen = StoreScreen(
   id: 'assistant',
@@ -93,6 +92,9 @@ List<(double, double)> _textLines(WidgetTester tester) {
   for (final element in texts.evaluate()) {
     final paragraph = element.renderObject;
     if (paragraph is! RenderParagraph) continue;
+    // Icons render as one private-use glyph in a RichText whose line box is
+    // far taller than the drawn icon; they are not lines of text.
+    if (_isIconGlyph(paragraph.text.toPlainText())) continue;
     final boxes = paragraph.getBoxesForSelection(
       TextSelection(
         baseOffset: 0,
@@ -109,6 +111,13 @@ List<(double, double)> _textLines(WidgetTester tester) {
     }
   }
   return lines;
+}
+
+bool _isIconGlyph(String text) {
+  final runes = text.runes.toList();
+  return runes.length == 1 &&
+      ((runes.first >= 0xE000 && runes.first <= 0xF8FF) ||
+          runes.first >= 0xF0000);
 }
 
 bool _cutsALine(List<(double, double)> lines, double y) =>
@@ -165,7 +174,7 @@ Widget _build(StoreLocale locale) {
         const MethodChannel('com.llfbandit.record/messages'),
         (call) async => null,
       );
-  final auth = ReplyAuth();
+  final auth = storeAuth();
   final page = AssistantPage(
     repository: StoreAssistantRepository(locale),
     preferences: StoreAssistantPreferences(),

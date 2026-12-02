@@ -6,42 +6,91 @@
       "file": "apps/mobile/store/screenshots/macos/web/01-dashboard.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 30388
+      "bytes": 29062
     },
     {
       "id": "assistant",
       "file": "apps/mobile/store/screenshots/macos/web/02-assistant.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 27856
+      "bytes": 25884
     },
     {
       "id": "tasks",
       "file": "apps/mobile/store/screenshots/macos/web/03-tasks.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 41362
+      "bytes": 36856
     },
     {
       "id": "calendar",
       "file": "apps/mobile/store/screenshots/macos/web/04-calendar.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 53056
+      "bytes": 33762
     },
     {
       "id": "time-tracker",
       "file": "apps/mobile/store/screenshots/macos/web/05-time-tracker.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 21270
+      "bytes": 21998
     },
     {
       "id": "notes",
       "file": "apps/mobile/store/screenshots/macos/web/06-notes.webp",
       "width": 1280,
       "height": 800,
-      "bytes": 37692
+      "bytes": 35476
     }
-  ]
+  ],
+  "localized": {
+    "vi": {
+      "source": "macos/mac/vi",
+      "items": [
+        {
+          "id": "dashboard",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/01-dashboard.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 30768
+        },
+        {
+          "id": "assistant",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/02-assistant.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 29074
+        },
+        {
+          "id": "tasks",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/03-tasks.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 41934
+        },
+        {
+          "id": "calendar",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/04-calendar.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 34666
+        },
+        {
+          "id": "time-tracker",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/05-time-tracker.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 21752
+        },
+        {
+          "id": "notes",
+          "file": "apps/mobile/store/screenshots/macos/web/vi/06-notes.webp",
+          "width": 1280,
+          "height": 800,
+          "bytes": 38886
+        }
+      ]
+    }
+  }
 }

@@ -11,20 +11,32 @@ abstract final class StoreTeam {
   static const workspaceName = 'Sorbet Studio';
 
   static const me = StorePerson(
-    'store-user-linh',
-    'Linh Tran',
-    'linh@example.com',
+    'store-user-kiri',
+    'Kiri Demo',
+    'kiri@example.com',
   );
-  static const minh = StorePerson(
-    'store-user-minh',
-    'Minh Pham',
-    'minh@example.com',
+  static const pim = StorePerson(
+    'store-user-pim',
+    'Pim Demo',
+    'pim@example.com',
   );
-  static const an = StorePerson('store-user-an', 'An Nguyen', 'an@example.com');
-  static const bao = StorePerson('store-user-bao', 'Bao Le', 'bao@example.com');
-  static const chi = StorePerson('store-user-chi', 'Chi Vo', 'chi@example.com');
+  static const tavi = StorePerson(
+    'store-user-tavi',
+    'Tavi Demo',
+    'tavi@example.com',
+  );
+  static const oro = StorePerson(
+    'store-user-oro',
+    'Oro Demo',
+    'oro@example.com',
+  );
+  static const zeni = StorePerson(
+    'store-user-zeni',
+    'Zeni Demo',
+    'zeni@example.com',
+  );
 
-  static const List<StorePerson> members = [me, minh, an, bao, chi];
+  static const List<StorePerson> members = [me, pim, tavi, oro, zeni];
 
   /// The project the week revolves around.
   static String project(StoreLocale l) =>

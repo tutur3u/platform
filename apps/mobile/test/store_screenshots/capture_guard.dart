@@ -11,6 +11,17 @@ final Set<(String, String)> storeFixtureStringPairs = {};
 /// Shorter strings ("Copy", "Web") are only flagged as a whole text run.
 const _minSubstringLength = 12;
 
+/// A raw record id on screen means a widget fell back to an id because the
+/// fixture lacked a display name.
+final _rawId = RegExp(
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}',
+  caseSensitive: false,
+);
+
+/// Fixture people use `@example.com`; any other address on screen did not
+/// come from the store fixtures.
+final _email = RegExp(r'[\w.%+-]+@([\w-]+\.)+[a-z]{2,}', caseSensitive: false);
+
 /// Every text run on screen: painted paragraphs and editable fields.
 List<String> _visibleTexts(WidgetTester tester) => [
   for (final widget in tester.widgetList<RichText>(find.byType(RichText)))
@@ -21,9 +32,10 @@ List<String> _visibleTexts(WidgetTester tester) => [
     widget.controller.text,
 ];
 
-/// Fails the capture when the screen shows a load error or fixture text from
-/// the other listing locale. Both mean the fixture did not feed the page; a
-/// screenshot must never crop around them.
+/// Fails the capture when the screen shows a load error, fixture text from
+/// the other listing locale, a raw record id or a non-fixture email. Each
+/// means the fixture did not feed the page; a screenshot must never crop
+/// around them.
 void expectCleanStoreCapture(WidgetTester tester, StoreLocale locale) {
   final l10n = lookupAppLocalizations(locale.locale);
   final errors = {l10n.commonSomethingWentWrong, l10n.homeSectionLoadFailed};
@@ -43,6 +55,12 @@ void expectCleanStoreCapture(WidgetTester tester, StoreLocale locale) {
     if (trimmed.isEmpty) continue;
     for (final error in errors) {
       if (trimmed.contains(error)) problems.add('load error: "$trimmed"');
+    }
+    if (_rawId.hasMatch(trimmed)) problems.add('raw id: "$trimmed"');
+    for (final match in _email.allMatches(trimmed)) {
+      if (!match[0]!.toLowerCase().endsWith('@example.com')) {
+        problems.add('non-fixture email: "${match[0]}"');
+      }
     }
     for (final other in foreign) {
       if (trimmed == other ||

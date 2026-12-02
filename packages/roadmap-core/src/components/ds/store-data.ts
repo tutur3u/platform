@@ -20,7 +20,7 @@ import {
 } from '../../content/store-releases';
 
 const urls = import.meta.glob<string>(
-  '../../../../../apps/mobile/store/screenshots/{ios,macos,android,windows}/web/*.webp',
+  '../../../../../apps/mobile/store/screenshots/{ios,macos,android,windows}/web/**/*.webp',
   { eager: true, import: 'default', query: '?no-inline' }
 );
 const resolve = (file: string) => `../../../../../${file}`;

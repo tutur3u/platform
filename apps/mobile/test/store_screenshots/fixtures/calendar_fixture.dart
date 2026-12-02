@@ -37,7 +37,7 @@ const _slots = <_Slot>[
   _Slot(-6, 10, 0, 90, 'PINK', 'Moodboard session', 'Buổi lên moodboard'),
   _Slot(-6, 14, 30, 60, 'GREEN', 'Studio clean-up', 'Dọn dẹp studio'),
   _Slot(-5, 10, 0, 90, 'INDIGO', 'Portfolio review', 'Duyệt portfolio'),
-  _Slot(-5, 15, 0, 60, 'GREEN', 'Gym with Bao', 'Tập gym cùng Bảo'),
+  _Slot(-5, 15, 0, 60, 'GREEN', 'Gym with Oro', 'Tập gym cùng Oro'),
   _Slot(
     -4,
     10,
@@ -68,7 +68,7 @@ const _slots = <_Slot>[
     'Kịch bản video ra mắt',
   ),
   _Slot(-2, 14, 0, 60, 'INDIGO', 'Design crit', 'Góp ý thiết kế'),
-  _Slot(-2, 16, 0, 30, 'AMBER', '1:1 with Minh', '1:1 với Minh'),
+  _Slot(-2, 16, 0, 30, 'AMBER', '1:1 with Pim', '1:1 với Pim'),
   _Slot(-1, 10, 0, 90, 'PINK', 'Final icon & palette', 'Chốt icon và bảng màu'),
   _Slot(-1, 13, 30, 90, 'RED', 'Team bug bash', 'Săn lỗi cả nhóm'),
   _Slot(-1, 16, 0, 60, 'PURPLE', 'Weekly retro', 'Họp nhìn lại tuần'),
@@ -82,7 +82,7 @@ const _slots = <_Slot>[
     'Launch checklist review',
     'Rà soát checklist ra mắt',
   ),
-  _Slot(0, 12, 0, 60, 'ORANGE', 'Lunch with Chi', 'Ăn trưa cùng Chi'),
+  _Slot(0, 12, 0, 60, 'ORANGE', 'Lunch with Zeni', 'Ăn trưa cùng Zeni'),
   _Slot(0, 13, 30, 120, 'PINK', 'Launch video shoot', 'Quay video ra mắt'),
   _Slot(0, 16, 0, 45, 'TEAL', 'Press kit sync', 'Họp bộ tài liệu báo chí'),
   _Slot(
@@ -103,7 +103,7 @@ const _slots = <_Slot>[
     'Usability test, round 2',
     'Kiểm thử khả dụng vòng 2',
   ),
-  _Slot(1, 15, 30, 30, 'AMBER', '1:1 with An', '1:1 với An'),
+  _Slot(1, 15, 30, 30, 'AMBER', '1:1 with Tavi', '1:1 với Tavi'),
   _Slot(2, 10, 0, 120, 'RED', 'Release candidate QA', 'Kiểm thử bản RC'),
   _Slot(
     2,
@@ -137,7 +137,7 @@ const _slots = <_Slot>[
     'Launch metrics review',
     'Xem số liệu sau ra mắt',
   ),
-  _Slot(5, 14, 0, 180, 'GREEN', 'Hike with An', 'Leo núi cùng An'),
+  _Slot(5, 14, 0, 180, 'GREEN', 'Hike with Tavi', 'Leo núi cùng Tavi'),
   _Slot(
     6,
     10,
@@ -148,12 +148,12 @@ const _slots = <_Slot>[
     'Lên kế hoạch sprint mới',
   ),
   // Gaps filled so every day of the week reads as busy.
-  _Slot(-1, 11, 45, 45, 'ORANGE', 'Lunch with Minh', 'Ăn trưa cùng Minh'),
+  _Slot(-1, 11, 45, 45, 'ORANGE', 'Lunch with Pim', 'Ăn trưa cùng Pim'),
   _Slot(-1, 17, 0, 45, 'TEAL', 'Prep the launch deck', 'Chuẩn bị slide ra mắt'),
-  _Slot(0, 11, 30, 30, 'AMBER', '1:1 with Bao', '1:1 với Bảo'),
-  _Slot(0, 15, 30, 30, 'BLUE', 'Quick sync with Minh', 'Họp nhanh với Minh'),
+  _Slot(0, 11, 30, 30, 'AMBER', '1:1 with Oro', '1:1 với Oro'),
+  _Slot(0, 15, 30, 30, 'BLUE', 'Quick sync with Pim', 'Họp nhanh với Pim'),
   _Slot(0, 17, 0, 60, 'GREEN', 'Plan tomorrow', 'Lên kế hoạch ngày mai'),
-  _Slot(1, 12, 0, 60, 'ORANGE', 'Lunch with Bao', 'Ăn trưa cùng Bảo'),
+  _Slot(1, 12, 0, 60, 'ORANGE', 'Lunch with Oro', 'Ăn trưa cùng Oro'),
   _Slot(
     1,
     16,
@@ -163,7 +163,7 @@ const _slots = <_Slot>[
     'Launch video edit review',
     'Duyệt bản dựng video',
   ),
-  _Slot(2, 12, 0, 60, 'ORANGE', 'Lunch with An', 'Ăn trưa cùng An'),
+  _Slot(2, 12, 0, 60, 'ORANGE', 'Lunch with Tavi', 'Ăn trưa cùng Tavi'),
   _Slot(
     2,
     15,
@@ -174,7 +174,7 @@ const _slots = <_Slot>[
     'Hỏi đáp bàn giao thiết kế',
   ),
   _Slot(2, 17, 0, 60, 'PURPLE', 'Weekly planning', 'Lập kế hoạch tuần'),
-  _Slot(3, 12, 30, 60, 'ORANGE', 'Lunch with Chi', 'Ăn trưa cùng Chi'),
+  _Slot(3, 12, 30, 60, 'ORANGE', 'Lunch with Zeni', 'Ăn trưa cùng Zeni'),
   _Slot(
     3,
     15,

@@ -1,6 +1,6 @@
 import { ExternalLink, Sparkles } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
-import type { Locale } from '../../content/store-releases';
+import { shownLocale } from '../../content/store-releases';
 import { fill } from '../insights/format';
 import type { Lang, Messages } from '../shared';
 import type { Store } from './store-data';
@@ -101,7 +101,7 @@ export function ScreenshotsPanel({ store, lang, t }: Props) {
       <p className="text-muted-foreground text-sm">
         {fill(t.captured, {
           device,
-          language: t.locales[store.locale as Locale],
+          language: t.locales[shownLocale(store, lang)],
           count: store.shots.length,
         })}
       </p>

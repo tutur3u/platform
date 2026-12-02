@@ -182,14 +182,16 @@ export function rawPath(target, locale, screenId) {
 }
 
 /**
- * Web gallery derivatives for /roadmap: the first EN screenshots of one device
- * per platform, as small WebP files under `<platform>/web/`.
+ * Web gallery derivatives for /roadmap: the listing's gallery screens of one
+ * device per platform, as small WebP files. English sits under
+ * `<platform>/web/` and every other locale under `<platform>/web/<locale>/`.
  */
 export const WEB_GALLERY = {
   maxPerPlatform: 6,
   maxLongEdge: 1280,
   maxBytes: 150 * 1024,
   locale: 'en',
+  locales: LOCALES,
   sources: {
     ios: 'iphone-6.9',
     macos: 'mac',
@@ -198,8 +200,13 @@ export const WEB_GALLERY = {
   },
 };
 
-export function webGalleryPath(platform, fileName) {
-  return `${SCREENSHOT_ROOT}/${platform}/web/${fileName}`;
+export function webGalleryPath(
+  platform,
+  fileName,
+  locale = WEB_GALLERY.locale
+) {
+  const dir = locale === WEB_GALLERY.locale ? 'web' : `web/${locale}`;
+  return `${SCREENSHOT_ROOT}/${platform}/${dir}/${fileName}`;
 }
 
 /**

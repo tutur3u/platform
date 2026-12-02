@@ -36,7 +36,7 @@ class _Tasks extends MockCubit<TaskListState> implements TaskListCubit {}
 
 class _Calendar extends MockCubit<CalendarState> implements CalendarCubit {}
 
-/// Home: Linh's greeting, today's and upcoming tasks, the next events on the
+/// Home: Kiri's greeting, today's and upcoming tasks, the next events on the
 /// studio calendar and today's counts for the launch week.
 const dashboardStoreScreen = StoreScreen(
   id: 'dashboard',
@@ -103,8 +103,8 @@ TaskListState _taskState(StoreLocale l) {
       _task(
         l,
         'store-task-moodboard',
-        'Send the moodboard to Chi for sign-off',
-        'Gửi moodboard để Chi duyệt',
+        'Send the moodboard to Zeni for sign-off',
+        'Gửi moodboard để Zeni duyệt',
         StoreTeam.at(17, 0, -1),
         design,
       ),
@@ -180,8 +180,8 @@ CalendarState _calendarState(StoreLocale l) {
         'store-event-review',
         'Design review: launch visuals',
         'Review thiết kế: hình ảnh ra mắt',
-        'Studio room · Minh, An, Chi',
-        'Phòng studio · Minh, An, Chi',
+        'Studio room · Pim, Tavi, Zeni',
+        'Phòng studio · Pim, Tavi, Zeni',
         StoreTeam.at(9, 30),
       ),
       event(
@@ -194,8 +194,8 @@ CalendarState _calendarState(StoreLocale l) {
       ),
       event(
         'store-event-press',
-        'Press kit check-in with Bao',
-        'Rà soát bộ tài liệu báo chí với Bảo',
+        'Press kit check-in with Oro',
+        'Rà soát bộ tài liệu báo chí với Oro',
         'Final logos, photos and quotes',
         'Logo, ảnh và trích dẫn bản cuối',
         StoreTeam.at(16, 30),
@@ -205,10 +205,11 @@ CalendarState _calendarState(StoreLocale l) {
 }
 
 Widget _build(StoreLocale l) {
-  // Home's mail, meeting, finance and notes previews fetch from the live
-  // API on their own; the listing shows the cards fed by fixture cubits.
+  // Home's mail, meeting, finance, notes and activity timeline previews
+  // fetch from the live API on their own; the listing shows the cards fed by
+  // fixture cubits.
   SharedPreferences.setMockInitialValues({
-    'home-widgets-hidden': ['mail', 'meet', 'finance', 'notes'],
+    'home-widgets-hidden': ['mail', 'meet', 'finance', 'notes', 'activity'],
   });
   final personal = _personal(l);
   final auth = _Auth();

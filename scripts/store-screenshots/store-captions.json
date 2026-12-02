@@ -2,16 +2,16 @@
   "$comment": "Image captions for the store screenshots, keyed by screen id: the headline in each locale, the short product label (overline) above it and, for the assistant, the chip that repeats the state its capture shows. compose.mjs reads these; apps/mobile/store/metadata/*.json carries the same headline text for stores that list captions.",
   "screens": {
     "dashboard": {
-      "en": "Tasks and events for today",
-      "vi": "Việc và lịch hẹn hôm nay",
+      "en": "Your whole day in one place",
+      "vi": "Cả ngày của bạn, gọn một nơi",
       "overline": {
         "en": "Tuturuuu",
         "vi": "Tuturuuu"
       }
     },
     "assistant": {
-      "en": "Make time with Mira",
-      "vi": "Xếp lịch cùng Mira",
+      "en": "Let Mira plan your day",
+      "vi": "Để Mira sắp xếp ngày của bạn",
       "overline": {
         "en": "Mira",
         "vi": "Mira"
@@ -22,48 +22,48 @@
       }
     },
     "tasks": {
-      "en": "Move work across the board",
-      "vi": "Theo dõi việc trên bảng",
+      "en": "Every task on one board",
+      "vi": "Mọi công việc trên một bảng",
       "overline": {
         "en": "Tasks",
         "vi": "Công việc"
       }
     },
     "calendar": {
-      "en": "See what’s on this week",
-      "vi": "Xem lịch cả tuần",
+      "en": "Your week at a glance",
+      "vi": "Nắm trọn lịch cả tuần",
       "overline": {
         "en": "Calendar",
         "vi": "Lịch trình"
       }
     },
     "time-tracker": {
-      "en": "See what took your time",
-      "vi": "Xem thời gian đã dùng",
+      "en": "Know where your time goes",
+      "vi": "Biết rõ thời gian đi đâu",
       "overline": {
         "en": "Time tracker",
         "vi": "Bấm giờ"
       }
     },
     "finance": {
-      "en": "See where your money went",
-      "vi": "Xem tiền đã chi vào đâu",
+      "en": "Keep every expense in view",
+      "vi": "Nắm rõ từng khoản chi",
       "overline": {
         "en": "Finance",
         "vi": "Tài chính"
       }
     },
     "habits": {
-      "en": "Check off daily habits",
-      "vi": "Đánh dấu thói quen mỗi ngày",
+      "en": "Build habits that stick",
+      "vi": "Xây thói quen bền vững",
       "overline": {
         "en": "Habits",
         "vi": "Thói quen"
       }
     },
     "notes": {
-      "en": "Keep your ideas close",
-      "vi": "Ghi lại ý tưởng của bạn",
+      "en": "Catch ideas as they come",
+      "vi": "Ghi ý tưởng ngay khi nảy ra",
       "overline": {
         "en": "Notes",
         "vi": "Ghi chú"

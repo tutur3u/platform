@@ -9,6 +9,7 @@ window.__layout = async (spec) => {
   const cap = document.querySelector('.caption');
   const head = cap && cap.querySelector('.headline');
   if (head) await document.fonts.load('900 40px Nunito', head.textContent);
+  await document.fonts.load('800 40px Nunito', '9:20');
   await document.fonts.ready;
   const fontsLoaded = !head || document.fonts.check('900 40px Nunito', head.textContent);
 
@@ -46,14 +47,44 @@ window.__layout = async (spec) => {
     await img.decode();
     const strip = el.querySelector('.strip');
     const stripH = strip ? c.w * 0.034 : 0;
-    const h = (img.naturalHeight / img.naturalWidth) * c.w * (c.crop || 1) + stripH;
+    // A framed device adds its bezel on every side and the status bar above
+    // the capture; a window card adds its title strip.
+    let bezel = c.bezel || 0;
+    let status = c.status || 0;
+    const aspect = img.naturalHeight / img.naturalWidth;
+    const heightAt = (w, b, s) => aspect * (w - 2 * b) + 2 * b + s + stripH;
+    if (c.fit && c.yMode === 'fixed') {
+      // Narrow the device to show all of it when that keeps it at least
+      // fit.minW wide; bezel and status bar scale with the width.
+      const room = H - c.fit.bottom - c.y;
+      const scale = room / heightAt(c.w, bezel, status);
+      if (scale < 1 && c.w * scale >= c.fit.minW) {
+        const w = c.w * scale;
+        c.x += (c.w - w) / 2;
+        bezel *= scale;
+        status *= scale;
+        c.w = w;
+        el.style.padding = bezel + 'px';
+        el.style.borderRadius = parseFloat(el.style.borderRadius) * scale + 'px';
+        const screen = el.querySelector('.screen');
+        screen.style.borderRadius = parseFloat(screen.style.borderRadius) * scale + 'px';
+        const bar = el.querySelector('.statusbar');
+        bar.style.height = status + 'px';
+        bar.style.fontSize = parseFloat(bar.style.fontSize) * scale + 'px';
+        bar.style.paddingLeft = bar.style.paddingRight = parseFloat(bar.style.paddingLeft) * scale + 'px';
+      }
+    }
+    const top = bezel + status + stripH;
+    const imageH = aspect * (c.w - 2 * bezel);
+    const h = imageH + top + bezel;
     let y = c.yMode === 'capBottom' ? capBottom + c.gap : c.yMode === 'bottom' ? H - h * (1 - c.bleed) : c.yMode === 'center' ? (H - h) / 2 : c.y;
     y += c.dy || 0;
     Object.assign(el.style, {
       left: c.x + 'px', top: y + 'px', width: c.w + 'px', height: h + 'px',
-      borderRadius: c.radius + 'px', zIndex: c.z, transform: 'rotate(' + (c.rotate || 0) + 'deg)',
-      boxShadow: '0 ' + 2 * cq + 'px ' + 4 * cq + 'px rgba(38,33,43,.08), 0 ' + 10 * cq + 'px ' + 20 * cq + 'px rgba(42,85,168,.22)',
+      zIndex: c.z, transform: 'rotate(' + (c.rotate || 0) + 'deg)',
+      boxShadow: '0 ' + 1.5 * cq + 'px ' + 3 * cq + 'px rgba(38,33,43,.10), 0 ' + 8 * cq + 'px ' + 16 * cq + 'px rgba(38,33,43,.16)',
     });
+    if (!bezel) el.style.borderRadius = c.radius + 'px';
     if (strip) {
       strip.style.height = stripH + 'px';
       if (strip.classList.contains('win')) {
@@ -68,7 +99,7 @@ window.__layout = async (spec) => {
     }
     if (c.main) {
       mainY = y;
-      result.card = { x: c.x, y, width: c.w, height: h, imageTop: y + stripH, imageHeight: (h - stripH) / (c.crop || 1) };
+      result.card = { x: c.x, y, width: c.w, height: h, imageTop: y + top, imageHeight: imageH };
     }
   }
 

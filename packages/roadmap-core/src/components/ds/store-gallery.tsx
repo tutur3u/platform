@@ -1,6 +1,6 @@
 import type { MediaPreviewItem } from '@tuturuuu/ui/custom/media-preview-dialog';
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
-import type { Locale, StoreShot } from '../../content/store-releases';
+import { shownLocale, type StoreShot } from '../../content/store-releases';
 import { fill } from '../insights/format';
 import type { Lang, Messages } from '../shared';
 import type { Store } from './store-data';
@@ -49,7 +49,7 @@ export function Thumb({
       )}
       <img
         ref={image}
-        src={shot.url}
+        src={shot.url[lang]}
         alt={decorative ? '' : shot.alt[lang]}
         width={shot.width}
         height={shot.height}
@@ -87,9 +87,9 @@ export function StoreGallery({
   const opener = useRef<HTMLElement | null>(null);
   const device =
     (t.devices as Record<string, string>)[store.device] ?? store.device;
-  const language = t.locales[store.locale as Locale];
+  const language = t.locales[shownLocale(store, lang)];
   const items: MediaPreviewItem[] = store.shots.map((shot) => ({
-    src: shot.url,
+    src: shot.url[shownLocale(store, lang)],
     alt: shot.alt[lang],
     width: shot.width,
     height: shot.height,

@@ -9,6 +9,7 @@ import {
   STORE_TABS,
   type StoreMetadata,
   storeSelection,
+  shownLocale,
   storeShots,
   withStoreSelection,
 } from './store-releases.ts';
@@ -68,7 +69,7 @@ describe('store releases: screenshots', () => {
     assert.equal(device, 'iphone-6.9');
     assert.equal(locale, 'en');
     assert.deepEqual(
-      shots.map((shot) => [shot.id, shot.url]),
+      shots.map((shot) => [shot.id, shot.url.en]),
       [
         ['dashboard', '/a.webp'],
         ['tasks', '/b.webp'],
@@ -86,6 +87,32 @@ describe('store releases: screenshots', () => {
     );
     assert.equal(shots[0]?.caption.vi, 'Ngày của bạn');
     assert.equal(shots[1]?.caption.en, 'Board');
+  });
+
+  it('shows each language its own capture only when every image has one', () => {
+    const partial = storeShots(
+      metadata,
+      { source: 'ios/iphone-6.9/en' },
+      { ...urls, 'shots/web/vi/01-dashboard.webp': '/a-vi.webp' }
+    );
+    assert.deepEqual(partial.locales, ['en']);
+    assert.equal(partial.shots[0]?.url.vi, '/a-vi.webp');
+    assert.equal(partial.shots[1]?.url.vi, '/b.webp');
+    assert.equal(shownLocale(partial, 'vi'), 'en');
+
+    const full = storeShots(
+      metadata,
+      { source: 'ios/iphone-6.9/en' },
+      {
+        ...urls,
+        'shots/web/vi/01-dashboard.webp': '/a-vi.webp',
+        'shots/web/vi/02-tasks.webp': '/b-vi.webp',
+      }
+    );
+    assert.deepEqual(full.locales, ['en', 'vi']);
+    assert.equal(full.shots[1]?.url.vi, '/b-vi.webp');
+    assert.equal(shownLocale(full, 'vi'), 'vi');
+    assert.equal(shownLocale(full, 'en'), 'en');
   });
 
   it('reads Vietnamese captures as Vietnamese and anything else as English', () => {

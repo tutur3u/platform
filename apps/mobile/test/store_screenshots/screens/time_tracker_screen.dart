@@ -11,7 +11,7 @@ import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import '../fixtures/time_tracker_fixture.dart';
 import '../store_screenshot_app.dart';
 
-/// The time tracker page over Linh's launch-week log: today's sessions and
+/// The time tracker page over Kiri's launch-week log: today's sessions and
 /// the period overview, which fill every size; the running-timer section
 /// alone leaves most of the screen empty.
 Widget buildStoreTimeTracker(

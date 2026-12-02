@@ -28,7 +28,7 @@ class StoreTimerWorkspaceCubit extends MockCubit<WorkspaceState>
 class StoreCalendarSettingsCubit extends MockCubit<CalendarSettingsState>
     implements CalendarSettingsCubit {}
 
-/// Linh's launch-week time log.
+/// Kiri's launch-week time log.
 abstract final class StoreTimeTrackerFixture {
   static List<TimeTrackingCategory> categories(StoreLocale l) => [
     TimeTrackingCategory(
@@ -114,7 +114,7 @@ abstract final class StoreTimeTrackerFixture {
     _session(
       l,
       id: 'store-session-review',
-      title: l.pick('Design review with An', 'Duyệt thiết kế cùng An'),
+      title: l.pick('Design review with Tavi', 'Duyệt thiết kế cùng Tavi'),
       categoryId: 'store-cat-meet',
       start: StoreTeam.at(13, 30, -1),
       minutes: 45,
@@ -229,14 +229,14 @@ abstract final class StoreTimeTrackerFixture {
   );
 }
 
-/// The signed-in member, Linh.
+/// The signed-in member, Kiri.
 const storeTimerSignedIn = AuthState.authenticated(
   User(
-    id: 'store-user-linh',
+    id: 'store-user-kiri',
     appMetadata: {},
-    userMetadata: {'full_name': 'Linh Tran'},
+    userMetadata: {'full_name': 'Kiri Demo'},
     aud: 'authenticated',
-    email: 'linh@example.com',
+    email: 'kiri@example.com',
     createdAt: '2026-01-05T00:00:00Z',
   ),
 );

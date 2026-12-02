@@ -1,149 +1,149 @@
 {
-  "generatedAt": "2026-11-25T06:09:32.227Z",
+  "generatedAt": "2026-12-03T04:43:47.549Z",
   "items": [
     {
       "screen": "tasks",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-light-en.webp",
-      "avifBytes": 47451,
-      "webpBytes": 65132
+      "avifBytes": 43569,
+      "webpBytes": 64610
     },
     {
       "screen": "tasks",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-light-vi.webp",
-      "avifBytes": 49180,
-      "webpBytes": 68184
+      "avifBytes": 45098,
+      "webpBytes": 66412
     },
     {
       "screen": "tasks",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-dark-en.webp",
-      "avifBytes": 41713,
-      "webpBytes": 53982
+      "avifBytes": 37313,
+      "webpBytes": 53140
     },
     {
       "screen": "tasks",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/iphone-dark-vi.webp",
-      "avifBytes": 43257,
-      "webpBytes": 57024
+      "avifBytes": 38703,
+      "webpBytes": 54806
     },
     {
       "screen": "tasks",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-light-en.webp",
-      "avifBytes": 67572,
-      "webpBytes": 97664
+      "avifBytes": 59435,
+      "webpBytes": 89570
     },
     {
       "screen": "tasks",
       "device": "ipad",
       "theme": "light",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-light-vi.webp",
-      "avifBytes": 69670,
-      "webpBytes": 100282
+      "avifBytes": 61266,
+      "webpBytes": 91788
     },
     {
       "screen": "tasks",
       "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-dark-en.webp",
-      "avifBytes": 56986,
-      "webpBytes": 79676
+      "avifBytes": 50853,
+      "webpBytes": 75546
     },
     {
       "screen": "tasks",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-dark-vi.webp",
-      "avifBytes": 59037,
-      "webpBytes": 83292
+      "avifBytes": 52847,
+      "webpBytes": 78498
     },
     {
       "screen": "tasks",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-light-en.webp",
-      "avifBytes": 86714,
-      "webpBytes": 126200
+      "avifBytes": 78937,
+      "webpBytes": 119224
     },
     {
       "screen": "tasks",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-light-vi.webp",
-      "avifBytes": 90683,
-      "webpBytes": 130470
+      "avifBytes": 83364,
+      "webpBytes": 124260
     },
     {
       "screen": "tasks",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-dark-en.webp",
-      "avifBytes": 73252,
-      "webpBytes": 101232
+      "avifBytes": 67331,
+      "webpBytes": 98810
     },
     {
       "screen": "tasks",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/ipad-landscape-dark-vi.webp",
-      "avifBytes": 77418,
-      "webpBytes": 106524
+      "avifBytes": 71965,
+      "webpBytes": 103908
     },
     {
       "screen": "tasks",
@@ -154,8 +154,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/mac-light-en.webp",
-      "avifBytes": 76764,
-      "webpBytes": 108734
+      "avifBytes": 71023,
+      "webpBytes": 106460
     },
     {
       "screen": "tasks",
@@ -166,8 +166,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/mac-light-vi.webp",
-      "avifBytes": 80414,
-      "webpBytes": 114602
+      "avifBytes": 74990,
+      "webpBytes": 111964
     },
     {
       "screen": "tasks",
@@ -178,8 +178,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/mac-dark-en.webp",
-      "avifBytes": 67044,
-      "webpBytes": 90412
+      "avifBytes": 63376,
+      "webpBytes": 89184
     },
     {
       "screen": "tasks",
@@ -190,248 +190,248 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/mac-dark-vi.webp",
-      "avifBytes": 71227,
-      "webpBytes": 96096
+      "avifBytes": 67529,
+      "webpBytes": 94956
     },
     {
       "screen": "tasks",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-light-en.webp",
-      "avifBytes": 52514,
-      "webpBytes": 74738
+      "avifBytes": 48687,
+      "webpBytes": 72036
     },
     {
       "screen": "tasks",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-light-vi.webp",
-      "avifBytes": 53654,
-      "webpBytes": 77418
+      "avifBytes": 49523,
+      "webpBytes": 74234
     },
     {
       "screen": "tasks",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-dark-en.webp",
-      "avifBytes": 42044,
-      "webpBytes": 59608
+      "avifBytes": 37407,
+      "webpBytes": 57506
     },
     {
       "screen": "tasks",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-folded-dark-vi.webp",
-      "avifBytes": 43429,
-      "webpBytes": 61462
+      "avifBytes": 38514,
+      "webpBytes": 59096
     },
     {
       "screen": "tasks",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-light-en.webp",
-      "avifBytes": 75128,
-      "webpBytes": 111444
+      "avifBytes": 68893,
+      "webpBytes": 106212
     },
     {
       "screen": "tasks",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-light-vi.webp",
-      "avifBytes": 77270,
-      "webpBytes": 114462
+      "avifBytes": 70712,
+      "webpBytes": 110470
     },
     {
       "screen": "tasks",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-dark-en.webp",
-      "avifBytes": 61061,
-      "webpBytes": 89214
+      "avifBytes": 56204,
+      "webpBytes": 86320
     },
     {
       "screen": "tasks",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/tasks/duo-unfolded-dark-vi.webp",
-      "avifBytes": 63471,
-      "webpBytes": 91966
+      "avifBytes": 58466,
+      "webpBytes": 90552
     },
     {
       "screen": "task-detail",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-light-en.webp",
-      "avifBytes": 33141,
-      "webpBytes": 45908
+      "avifBytes": 31643,
+      "webpBytes": 47328
     },
     {
       "screen": "task-detail",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-light-vi.webp",
-      "avifBytes": 35723,
-      "webpBytes": 48060
+      "avifBytes": 33214,
+      "webpBytes": 49952
     },
     {
       "screen": "task-detail",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-dark-en.webp",
-      "avifBytes": 27460,
-      "webpBytes": 37180
+      "avifBytes": 25668,
+      "webpBytes": 38282
     },
     {
       "screen": "task-detail",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/iphone-dark-vi.webp",
-      "avifBytes": 30112,
-      "webpBytes": 39988
+      "avifBytes": 27570,
+      "webpBytes": 41012
     },
     {
       "screen": "task-detail",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-en.webp",
-      "avifBytes": 45640,
-      "webpBytes": 71220
-    },
-    {
-      "screen": "task-detail",
-      "device": "ipad",
-      "theme": "light",
-      "locale": "vi",
-      "width": 1242,
-      "height": 1599,
-      "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-vi.avif",
-      "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-vi.webp",
-      "avifBytes": 49357,
+      "avifBytes": 48992,
       "webpBytes": 75626
     },
     {
       "screen": "task-detail",
       "device": "ipad",
+      "theme": "light",
+      "locale": "vi",
+      "width": 1226,
+      "height": 1598,
+      "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-vi.avif",
+      "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-light-vi.webp",
+      "avifBytes": 53027,
+      "webpBytes": 81310
+    },
+    {
+      "screen": "task-detail",
+      "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-dark-en.webp",
-      "avifBytes": 35511,
-      "webpBytes": 54940
+      "avifBytes": 43241,
+      "webpBytes": 64042
     },
     {
       "screen": "task-detail",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-dark-vi.webp",
-      "avifBytes": 39656,
-      "webpBytes": 60112
+      "avifBytes": 48091,
+      "webpBytes": 69806
     },
     {
       "screen": "task-detail",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-light-en.webp",
-      "avifBytes": 48456,
-      "webpBytes": 76032
+      "avifBytes": 47471,
+      "webpBytes": 77514
     },
     {
       "screen": "task-detail",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-light-vi.webp",
-      "avifBytes": 52339,
-      "webpBytes": 81288
+      "avifBytes": 50896,
+      "webpBytes": 83364
     },
     {
       "screen": "task-detail",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-dark-en.webp",
-      "avifBytes": 35439,
-      "webpBytes": 58150
+      "avifBytes": 36354,
+      "webpBytes": 60848
     },
     {
       "screen": "task-detail",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/ipad-landscape-dark-vi.webp",
-      "avifBytes": 39559,
-      "webpBytes": 62822
+      "avifBytes": 40663,
+      "webpBytes": 66466
     },
     {
       "screen": "task-detail",
@@ -442,8 +442,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-light-en.webp",
-      "avifBytes": 43751,
-      "webpBytes": 67374
+      "avifBytes": 41134,
+      "webpBytes": 68268
     },
     {
       "screen": "task-detail",
@@ -454,8 +454,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-light-vi.webp",
-      "avifBytes": 47053,
-      "webpBytes": 72140
+      "avifBytes": 44051,
+      "webpBytes": 72604
     },
     {
       "screen": "task-detail",
@@ -466,8 +466,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-dark-en.webp",
-      "avifBytes": 34291,
-      "webpBytes": 53052
+      "avifBytes": 33639,
+      "webpBytes": 54342
     },
     {
       "screen": "task-detail",
@@ -478,248 +478,248 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/mac-dark-vi.webp",
-      "avifBytes": 38414,
-      "webpBytes": 57818
+      "avifBytes": 37088,
+      "webpBytes": 59030
     },
     {
       "screen": "task-detail",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-light-en.webp",
-      "avifBytes": 38690,
-      "webpBytes": 55812
+      "avifBytes": 37493,
+      "webpBytes": 57936
     },
     {
       "screen": "task-detail",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-light-vi.webp",
-      "avifBytes": 39859,
-      "webpBytes": 57494
+      "avifBytes": 38342,
+      "webpBytes": 59168
     },
     {
       "screen": "task-detail",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-dark-en.webp",
-      "avifBytes": 28872,
-      "webpBytes": 43120
+      "avifBytes": 26624,
+      "webpBytes": 44466
     },
     {
       "screen": "task-detail",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-folded-dark-vi.webp",
-      "avifBytes": 30059,
-      "webpBytes": 44712
+      "avifBytes": 27407,
+      "webpBytes": 45658
     },
     {
       "screen": "task-detail",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-light-en.webp",
-      "avifBytes": 56519,
-      "webpBytes": 84802
+      "avifBytes": 52524,
+      "webpBytes": 83796
     },
     {
       "screen": "task-detail",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-light-vi.webp",
-      "avifBytes": 60159,
-      "webpBytes": 89960
+      "avifBytes": 56223,
+      "webpBytes": 88782
     },
     {
       "screen": "task-detail",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-dark-en.webp",
-      "avifBytes": 42786,
-      "webpBytes": 66432
+      "avifBytes": 40816,
+      "webpBytes": 66536
     },
     {
       "screen": "task-detail",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/task-detail/duo-unfolded-dark-vi.webp",
-      "avifBytes": 46988,
-      "webpBytes": 71740
+      "avifBytes": 44776,
+      "webpBytes": 71418
     },
     {
       "screen": "calendar",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-en.webp",
-      "avifBytes": 53882,
-      "webpBytes": 71654
+      "avifBytes": 50093,
+      "webpBytes": 71300
     },
     {
       "screen": "calendar",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-vi.webp",
-      "avifBytes": 54606,
-      "webpBytes": 73188
+      "avifBytes": 50479,
+      "webpBytes": 71872
     },
     {
       "screen": "calendar",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-en.webp",
-      "avifBytes": 47079,
-      "webpBytes": 65084
+      "avifBytes": 42899,
+      "webpBytes": 63698
     },
     {
       "screen": "calendar",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-vi.webp",
-      "avifBytes": 47787,
-      "webpBytes": 66118
+      "avifBytes": 43192,
+      "webpBytes": 64456
     },
     {
       "screen": "calendar",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-en.webp",
-      "avifBytes": 86313,
-      "webpBytes": 116254
+      "avifBytes": 75231,
+      "webpBytes": 104938
     },
     {
       "screen": "calendar",
       "device": "ipad",
       "theme": "light",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-vi.webp",
-      "avifBytes": 84242,
-      "webpBytes": 115198
+      "avifBytes": 74850,
+      "webpBytes": 104506
     },
     {
       "screen": "calendar",
       "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-en.webp",
-      "avifBytes": 74320,
-      "webpBytes": 101818
+      "avifBytes": 65438,
+      "webpBytes": 93578
     },
     {
       "screen": "calendar",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-vi.webp",
-      "avifBytes": 72157,
-      "webpBytes": 100810
+      "avifBytes": 64894,
+      "webpBytes": 93896
     },
     {
       "screen": "calendar",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-en.webp",
-      "avifBytes": 90696,
-      "webpBytes": 126478
+      "avifBytes": 77227,
+      "webpBytes": 112506
     },
     {
       "screen": "calendar",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-vi.webp",
-      "avifBytes": 86947,
-      "webpBytes": 121524
+      "avifBytes": 77302,
+      "webpBytes": 112628
     },
     {
       "screen": "calendar",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-en.webp",
-      "avifBytes": 75645,
-      "webpBytes": 108702
+      "avifBytes": 63632,
+      "webpBytes": 96752
     },
     {
       "screen": "calendar",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-vi.webp",
-      "avifBytes": 71816,
-      "webpBytes": 104086
+      "avifBytes": 64115,
+      "webpBytes": 97788
     },
     {
       "screen": "calendar",
@@ -730,8 +730,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-en.webp",
-      "avifBytes": 81736,
-      "webpBytes": 111636
+      "avifBytes": 69730,
+      "webpBytes": 101612
     },
     {
       "screen": "calendar",
@@ -742,8 +742,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-vi.webp",
-      "avifBytes": 78709,
-      "webpBytes": 108306
+      "avifBytes": 69402,
+      "webpBytes": 102360
     },
     {
       "screen": "calendar",
@@ -754,8 +754,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-en.webp",
-      "avifBytes": 70084,
-      "webpBytes": 96238
+      "avifBytes": 60063,
+      "webpBytes": 88938
     },
     {
       "screen": "calendar",
@@ -766,248 +766,248 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-vi.webp",
-      "avifBytes": 67446,
-      "webpBytes": 93390
+      "avifBytes": 60285,
+      "webpBytes": 89908
     },
     {
       "screen": "calendar",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-en.webp",
-      "avifBytes": 62339,
-      "webpBytes": 84678
+      "avifBytes": 58439,
+      "webpBytes": 83158
     },
     {
       "screen": "calendar",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-vi.webp",
-      "avifBytes": 61349,
-      "webpBytes": 83834
+      "avifBytes": 57937,
+      "webpBytes": 82628
     },
     {
       "screen": "calendar",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-en.webp",
-      "avifBytes": 51758,
-      "webpBytes": 73676
+      "avifBytes": 46616,
+      "webpBytes": 71656
     },
     {
       "screen": "calendar",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-vi.webp",
-      "avifBytes": 50626,
-      "webpBytes": 72604
+      "avifBytes": 46001,
+      "webpBytes": 71240
     },
     {
       "screen": "calendar",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-en.webp",
-      "avifBytes": 91469,
-      "webpBytes": 125324
+      "avifBytes": 76075,
+      "webpBytes": 111696
     },
     {
       "screen": "calendar",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-vi.webp",
-      "avifBytes": 86509,
-      "webpBytes": 129900
+      "avifBytes": 80160,
+      "webpBytes": 116734
     },
     {
       "screen": "calendar",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-en.webp",
-      "avifBytes": 76956,
-      "webpBytes": 109976
+      "avifBytes": 62742,
+      "webpBytes": 95140
     },
     {
       "screen": "calendar",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-vi.webp",
-      "avifBytes": 78988,
-      "webpBytes": 113642
+      "avifBytes": 66595,
+      "webpBytes": 101938
     },
     {
       "screen": "assistant",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-light-en.webp",
-      "avifBytes": 51189,
-      "webpBytes": 68290
+      "avifBytes": 45762,
+      "webpBytes": 67100
     },
     {
       "screen": "assistant",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-light-vi.webp",
-      "avifBytes": 50738,
-      "webpBytes": 67560
+      "avifBytes": 45569,
+      "webpBytes": 66716
     },
     {
       "screen": "assistant",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-dark-en.webp",
-      "avifBytes": 46687,
-      "webpBytes": 60206
+      "avifBytes": 41570,
+      "webpBytes": 58110
     },
     {
       "screen": "assistant",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/iphone-dark-vi.webp",
-      "avifBytes": 46109,
-      "webpBytes": 59240
+      "avifBytes": 41612,
+      "webpBytes": 58454
     },
     {
       "screen": "assistant",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-light-en.webp",
-      "avifBytes": 56286,
-      "webpBytes": 83552
+      "avifBytes": 53789,
+      "webpBytes": 82982
     },
     {
       "screen": "assistant",
       "device": "ipad",
       "theme": "light",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-light-vi.webp",
-      "avifBytes": 57192,
-      "webpBytes": 85070
+      "avifBytes": 55519,
+      "webpBytes": 83566
     },
     {
       "screen": "assistant",
       "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-dark-en.webp",
-      "avifBytes": 47669,
-      "webpBytes": 67412
+      "avifBytes": 48104,
+      "webpBytes": 70680
     },
     {
       "screen": "assistant",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-dark-vi.webp",
-      "avifBytes": 48734,
-      "webpBytes": 69336
+      "avifBytes": 49783,
+      "webpBytes": 72574
     },
     {
       "screen": "assistant",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-light-en.webp",
-      "avifBytes": 57611,
-      "webpBytes": 88512
+      "avifBytes": 58896,
+      "webpBytes": 94030
     },
     {
       "screen": "assistant",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-light-vi.webp",
-      "avifBytes": 58950,
-      "webpBytes": 90712
+      "avifBytes": 60554,
+      "webpBytes": 96382
     },
     {
       "screen": "assistant",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-dark-en.webp",
-      "avifBytes": 45678,
-      "webpBytes": 69726
+      "avifBytes": 49847,
+      "webpBytes": 77792
     },
     {
       "screen": "assistant",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/ipad-landscape-dark-vi.webp",
-      "avifBytes": 47419,
-      "webpBytes": 72238
+      "avifBytes": 52296,
+      "webpBytes": 79934
     },
     {
       "screen": "assistant",
@@ -1018,8 +1018,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/mac-light-en.webp",
-      "avifBytes": 47351,
-      "webpBytes": 73538
+      "avifBytes": 51911,
+      "webpBytes": 83318
     },
     {
       "screen": "assistant",
@@ -1030,8 +1030,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/mac-light-vi.webp",
-      "avifBytes": 48718,
-      "webpBytes": 74866
+      "avifBytes": 52666,
+      "webpBytes": 85558
     },
     {
       "screen": "assistant",
@@ -1042,8 +1042,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/mac-dark-en.webp",
-      "avifBytes": 39027,
-      "webpBytes": 58550
+      "avifBytes": 46106,
+      "webpBytes": 69690
     },
     {
       "screen": "assistant",
@@ -1054,248 +1054,248 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/mac-dark-vi.webp",
-      "avifBytes": 40443,
-      "webpBytes": 59960
+      "avifBytes": 48007,
+      "webpBytes": 71982
     },
     {
       "screen": "assistant",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-light-en.webp",
-      "avifBytes": 54788,
-      "webpBytes": 76476
+      "avifBytes": 50600,
+      "webpBytes": 75202
     },
     {
       "screen": "assistant",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-light-vi.webp",
-      "avifBytes": 55777,
-      "webpBytes": 78778
+      "avifBytes": 53223,
+      "webpBytes": 80122
     },
     {
       "screen": "assistant",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-dark-en.webp",
-      "avifBytes": 45582,
-      "webpBytes": 63802
+      "avifBytes": 40740,
+      "webpBytes": 61298
     },
     {
       "screen": "assistant",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-folded-dark-vi.webp",
-      "avifBytes": 46543,
-      "webpBytes": 64806
+      "avifBytes": 43732,
+      "webpBytes": 66054
     },
     {
       "screen": "assistant",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-light-en.webp",
-      "avifBytes": 63031,
-      "webpBytes": 94426
+      "avifBytes": 63937,
+      "webpBytes": 99480
     },
     {
       "screen": "assistant",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-light-vi.webp",
-      "avifBytes": 62383,
-      "webpBytes": 93506
+      "avifBytes": 64179,
+      "webpBytes": 98774
     },
     {
       "screen": "assistant",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-dark-en.webp",
-      "avifBytes": 50355,
-      "webpBytes": 75932
+      "avifBytes": 53459,
+      "webpBytes": 81778
     },
     {
       "screen": "assistant",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/assistant/duo-unfolded-dark-vi.webp",
-      "avifBytes": 49694,
-      "webpBytes": 75592
+      "avifBytes": 53419,
+      "webpBytes": 81542
     },
     {
       "screen": "dashboard",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-light-en.webp",
-      "avifBytes": 47372,
-      "webpBytes": 62838
+      "avifBytes": 36745,
+      "webpBytes": 54186
     },
     {
       "screen": "dashboard",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-light-vi.webp",
-      "avifBytes": 49471,
-      "webpBytes": 66878
+      "avifBytes": 39152,
+      "webpBytes": 57346
     },
     {
       "screen": "dashboard",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-dark-en.webp",
-      "avifBytes": 42866,
-      "webpBytes": 54818
+      "avifBytes": 31397,
+      "webpBytes": 46354
     },
     {
       "screen": "dashboard",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/iphone-dark-vi.webp",
-      "avifBytes": 45004,
-      "webpBytes": 59590
+      "avifBytes": 33956,
+      "webpBytes": 49648
     },
     {
       "screen": "dashboard",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-light-en.webp",
-      "avifBytes": 52496,
-      "webpBytes": 81208
+      "avifBytes": 46837,
+      "webpBytes": 76576
     },
     {
       "screen": "dashboard",
       "device": "ipad",
       "theme": "light",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-light-vi.webp",
-      "avifBytes": 55256,
-      "webpBytes": 85506
+      "avifBytes": 49327,
+      "webpBytes": 79196
     },
     {
       "screen": "dashboard",
       "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-dark-en.webp",
-      "avifBytes": 44034,
-      "webpBytes": 65960
+      "avifBytes": 40417,
+      "webpBytes": 63840
     },
     {
       "screen": "dashboard",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-dark-vi.webp",
-      "avifBytes": 47542,
-      "webpBytes": 69656
+      "avifBytes": 43424,
+      "webpBytes": 67624
     },
     {
       "screen": "dashboard",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-light-en.webp",
-      "avifBytes": 55987,
-      "webpBytes": 87542
+      "avifBytes": 54930,
+      "webpBytes": 89600
     },
     {
       "screen": "dashboard",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-light-vi.webp",
-      "avifBytes": 58559,
-      "webpBytes": 91656
+      "avifBytes": 56831,
+      "webpBytes": 93114
     },
     {
       "screen": "dashboard",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-dark-en.webp",
-      "avifBytes": 43921,
-      "webpBytes": 70326
+      "avifBytes": 45281,
+      "webpBytes": 73076
     },
     {
       "screen": "dashboard",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/ipad-landscape-dark-vi.webp",
-      "avifBytes": 46857,
-      "webpBytes": 73754
+      "avifBytes": 47373,
+      "webpBytes": 76504
     },
     {
       "screen": "dashboard",
@@ -1306,8 +1306,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-light-en.webp",
-      "avifBytes": 48657,
-      "webpBytes": 76748
+      "avifBytes": 47235,
+      "webpBytes": 77416
     },
     {
       "screen": "dashboard",
@@ -1318,8 +1318,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-light-vi.webp",
-      "avifBytes": 50980,
-      "webpBytes": 80598
+      "avifBytes": 49162,
+      "webpBytes": 80440
     },
     {
       "screen": "dashboard",
@@ -1330,8 +1330,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-dark-en.webp",
-      "avifBytes": 40446,
-      "webpBytes": 62496
+      "avifBytes": 40728,
+      "webpBytes": 64148
     },
     {
       "screen": "dashboard",
@@ -1342,248 +1342,248 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/mac-dark-vi.webp",
-      "avifBytes": 43692,
-      "webpBytes": 66616
+      "avifBytes": 42976,
+      "webpBytes": 66880
     },
     {
       "screen": "dashboard",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-light-en.webp",
-      "avifBytes": 51489,
-      "webpBytes": 74364
+      "avifBytes": 40047,
+      "webpBytes": 63116
     },
     {
       "screen": "dashboard",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-light-vi.webp",
-      "avifBytes": 56362,
-      "webpBytes": 81410
+      "avifBytes": 41551,
+      "webpBytes": 63802
     },
     {
       "screen": "dashboard",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-dark-en.webp",
-      "avifBytes": 42603,
-      "webpBytes": 61180
+      "avifBytes": 29545,
+      "webpBytes": 48838
     },
     {
       "screen": "dashboard",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-folded-dark-vi.webp",
-      "avifBytes": 48064,
-      "webpBytes": 67388
+      "avifBytes": 30812,
+      "webpBytes": 50242
     },
     {
       "screen": "dashboard",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-light-en.webp",
-      "avifBytes": 65708,
-      "webpBytes": 99914
+      "avifBytes": 57299,
+      "webpBytes": 92068
     },
     {
       "screen": "dashboard",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-light-vi.webp",
-      "avifBytes": 69415,
-      "webpBytes": 104632
+      "avifBytes": 60189,
+      "webpBytes": 96826
     },
     {
       "screen": "dashboard",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-dark-en.webp",
-      "avifBytes": 53204,
-      "webpBytes": 80908
+      "avifBytes": 46434,
+      "webpBytes": 74952
     },
     {
       "screen": "dashboard",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/dashboard/duo-unfolded-dark-vi.webp",
-      "avifBytes": 57847,
-      "webpBytes": 86046
+      "avifBytes": 49709,
+      "webpBytes": 79166
     },
     {
       "screen": "time-tracker",
       "device": "iphone",
       "theme": "light",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-light-en.webp",
-      "avifBytes": 37439,
-      "webpBytes": 51088
+      "avifBytes": 34854,
+      "webpBytes": 51918
     },
     {
       "screen": "time-tracker",
       "device": "iphone",
       "theme": "light",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-light-vi.webp",
-      "avifBytes": 37710,
-      "webpBytes": 51430
+      "avifBytes": 34880,
+      "webpBytes": 52318
     },
     {
       "screen": "time-tracker",
       "device": "iphone",
       "theme": "dark",
       "locale": "en",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-dark-en.webp",
-      "avifBytes": 32026,
-      "webpBytes": 42526
+      "avifBytes": 29368,
+      "webpBytes": 42988
     },
     {
       "screen": "time-tracker",
       "device": "iphone",
       "theme": "dark",
       "locale": "vi",
-      "width": 648,
+      "width": 632,
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/iphone-dark-vi.webp",
-      "avifBytes": 32392,
-      "webpBytes": 42974
+      "avifBytes": 29503,
+      "webpBytes": 43748
     },
     {
       "screen": "time-tracker",
       "device": "ipad",
       "theme": "light",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-light-en.webp",
-      "avifBytes": 40914,
-      "webpBytes": 65472
+      "avifBytes": 36850,
+      "webpBytes": 62236
     },
     {
       "screen": "time-tracker",
       "device": "ipad",
       "theme": "light",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-light-vi.webp",
-      "avifBytes": 41861,
-      "webpBytes": 65856
+      "avifBytes": 37564,
+      "webpBytes": 63296
     },
     {
       "screen": "time-tracker",
       "device": "ipad",
       "theme": "dark",
       "locale": "en",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-dark-en.webp",
-      "avifBytes": 30479,
-      "webpBytes": 49640
+      "avifBytes": 28856,
+      "webpBytes": 49084
     },
     {
       "screen": "time-tracker",
       "device": "ipad",
       "theme": "dark",
       "locale": "vi",
-      "width": 1242,
-      "height": 1599,
+      "width": 1226,
+      "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-dark-vi.webp",
-      "avifBytes": 31697,
-      "webpBytes": 50838
+      "avifBytes": 29681,
+      "webpBytes": 49820
     },
     {
       "screen": "time-tracker",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-light-en.webp",
-      "avifBytes": 44969,
-      "webpBytes": 72626
+      "avifBytes": 43056,
+      "webpBytes": 73634
     },
     {
       "screen": "time-tracker",
       "device": "ipad-landscape",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-light-vi.webp",
-      "avifBytes": 45794,
-      "webpBytes": 73948
+      "avifBytes": 43837,
+      "webpBytes": 74798
     },
     {
       "screen": "time-tracker",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-dark-en.webp",
-      "avifBytes": 31500,
-      "webpBytes": 54186
+      "avifBytes": 31757,
+      "webpBytes": 56308
     },
     {
       "screen": "time-tracker",
       "device": "ipad-landscape",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1254,
+      "width": 1600,
+      "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/ipad-landscape-dark-vi.webp",
-      "avifBytes": 32533,
-      "webpBytes": 55228
+      "avifBytes": 32704,
+      "webpBytes": 57088
     },
     {
       "screen": "time-tracker",
@@ -1594,8 +1594,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-light-en.webp",
-      "avifBytes": 37269,
-      "webpBytes": 61694
+      "avifBytes": 35369,
+      "webpBytes": 63084
     },
     {
       "screen": "time-tracker",
@@ -1606,8 +1606,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-light-vi.webp",
-      "avifBytes": 38086,
-      "webpBytes": 63300
+      "avifBytes": 36629,
+      "webpBytes": 63712
     },
     {
       "screen": "time-tracker",
@@ -1618,8 +1618,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-dark-en.webp",
-      "avifBytes": 27999,
-      "webpBytes": 47212
+      "avifBytes": 27679,
+      "webpBytes": 48576
     },
     {
       "screen": "time-tracker",
@@ -1630,104 +1630,104 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/mac-dark-vi.webp",
-      "avifBytes": 29189,
-      "webpBytes": 48258
+      "avifBytes": 28734,
+      "webpBytes": 49460
     },
     {
       "screen": "time-tracker",
       "device": "duo-folded",
       "theme": "light",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-light-en.webp",
-      "avifBytes": 40800,
-      "webpBytes": 58130
+      "avifBytes": 38874,
+      "webpBytes": 60032
     },
     {
       "screen": "time-tracker",
       "device": "duo-folded",
       "theme": "light",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-light-vi.webp",
-      "avifBytes": 41656,
-      "webpBytes": 59678
+      "avifBytes": 39253,
+      "webpBytes": 61046
     },
     {
       "screen": "time-tracker",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "en",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-dark-en.webp",
-      "avifBytes": 31123,
-      "webpBytes": 45760
+      "avifBytes": 28409,
+      "webpBytes": 46858
     },
     {
       "screen": "time-tracker",
       "device": "duo-folded",
       "theme": "dark",
       "locale": "vi",
-      "width": 927,
-      "height": 1279,
+      "width": 874,
+      "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-folded-dark-vi.webp",
-      "avifBytes": 31736,
-      "webpBytes": 46412
+      "avifBytes": 28873,
+      "webpBytes": 47420
     },
     {
       "screen": "time-tracker",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-light-en.webp",
-      "avifBytes": 42744,
-      "webpBytes": 68628
+      "avifBytes": 40571,
+      "webpBytes": 69806
     },
     {
       "screen": "time-tracker",
       "device": "duo-unfolded",
       "theme": "light",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-light-vi.webp",
-      "avifBytes": 43065,
-      "webpBytes": 69702
+      "avifBytes": 40981,
+      "webpBytes": 69676
     },
     {
       "screen": "time-tracker",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "en",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-dark-en.webp",
-      "avifBytes": 28533,
-      "webpBytes": 50900
+      "avifBytes": 28173,
+      "webpBytes": 51902
     },
     {
       "screen": "time-tracker",
       "device": "duo-unfolded",
       "theme": "dark",
       "locale": "vi",
-      "width": 1599,
-      "height": 1190,
+      "width": 1600,
+      "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/time-tracker/duo-unfolded-dark-vi.webp",
-      "avifBytes": 29067,
-      "webpBytes": 51162
+      "avifBytes": 28360,
+      "webpBytes": 52278
     }
   ]
 }

@@ -65,7 +65,7 @@ WorkspaceCubit _workspace() {
   return cubit;
 }
 
-/// The real habits overview: Linh's trackers with today's progress, check-in
+/// The real habits overview: Kiri's trackers with today's progress, check-in
 /// times and streaks.
 final StoreScreen habitsStoreScreen = StoreScreen(
   id: 'habits',

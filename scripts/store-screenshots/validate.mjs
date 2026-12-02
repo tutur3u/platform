@@ -34,7 +34,8 @@ import {
   checkGeometry,
 } from './store-rules.mjs';
 
-const WEB_PATTERN = /^([a-z]+)\/web\/(\d{2})-([a-z][a-z0-9-]*)\.webp$/;
+const WEB_PATTERN =
+  /^([a-z]+)\/web\/(?:([a-z]{2})\/)?(\d{2})-([a-z][a-z0-9-]*)\.webp$/;
 const FILE_PATTERN =
   /^([a-z]+)\/([a-z0-9.-]+)\/([a-z]{2})\/(\d{2})-([a-z][a-z0-9-]*)\.(jpg|png)$/;
 
@@ -96,9 +97,17 @@ export function checkWebImage(relativePath, buffer) {
   const match = WEB_PATTERN.exec(relativePath);
   if (!match)
     return {
-      problems: [`${relativePath}: name must be <platform>/web/NN-<id>.webp`],
+      problems: [
+        `${relativePath}: name must be <platform>/web/[<locale>/]NN-<id>.webp`,
+      ],
       info: null,
     };
+  if (match[2] && !WEB_GALLERY.locales.includes(match[2])) {
+    return {
+      problems: [`${relativePath}: unknown locale ${match[2]}`],
+      info: null,
+    };
+  }
   if (!(match[1] in WEB_GALLERY.sources)) {
     return {
       problems: [`${relativePath}: unknown platform ${match[1]}`],
@@ -122,46 +131,73 @@ export function checkWebImage(relativePath, buffer) {
   return { problems, info };
 }
 
-/** Checks a platform's web gallery folder against its manifest. */
+/**
+ * Checks a platform's web gallery against its manifest: English images in
+ * `web/` listed under `items`, other locales in `web/<locale>/` listed under
+ * `localized.<locale>.items`, with the same screens in every locale.
+ */
 export function checkWebGallery(screenshotDir, platform) {
   const webDir = path.join(screenshotDir, platform, 'web');
-  const problems = [];
-  const images = fs
-    .readdirSync(webDir)
-    .filter((name) => name.endsWith('.webp'))
-    .sort();
-  if (images.length > WEB_GALLERY.maxPerPlatform) {
-    problems.push(
-      `${platform}/web: ${images.length} images, at most ${WEB_GALLERY.maxPerPlatform}`
-    );
-  }
   const manifestFile = path.join(webDir, 'manifest.json');
   if (!fs.existsSync(manifestFile))
-    return [...problems, `${platform}/web: manifest.json is missing`];
+    return [`${platform}/web: manifest.json is missing`];
   const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-  const listed = new Map(
-    (manifest.items ?? []).map((item) => [path.basename(item.file), item])
-  );
-  for (const name of images) {
-    const item = listed.get(name);
-    const relative = `${platform}/web/${name}`;
-    if (!item) {
-      problems.push(`${relative}: not in manifest.json`);
-      continue;
-    }
-    const { info } = checkWebImage(
-      relative,
-      fs.readFileSync(path.join(webDir, name))
-    );
-    if (info && (item.width !== info.width || item.height !== info.height)) {
+  const problems = [];
+  const sets = [[WEB_GALLERY.locale, webDir, manifest.items ?? []]];
+  for (const name of fs.readdirSync(webDir)) {
+    if (!fs.statSync(path.join(webDir, name)).isDirectory()) continue;
+    sets.push([
+      name,
+      path.join(webDir, name),
+      manifest.localized?.[name]?.items ?? [],
+    ]);
+  }
+  for (const locale of Object.keys(manifest.localized ?? {})) {
+    if (!fs.existsSync(path.join(webDir, locale)))
+      problems.push(`${platform}/web/${locale}: in manifest.json but missing`);
+  }
+  const baseIds = (manifest.items ?? []).map((item) => item.id).join(',');
+  for (const [locale, dir, items] of sets) {
+    const prefix =
+      locale === WEB_GALLERY.locale
+        ? `${platform}/web`
+        : `${platform}/web/${locale}`;
+    const images = fs
+      .readdirSync(dir)
+      .filter((name) => name.endsWith('.webp'))
+      .sort();
+    if (images.length > WEB_GALLERY.maxPerPlatform) {
       problems.push(
-        `${relative}: manifest says ${item.width}x${item.height}, file is ${info.width}x${info.height}`
+        `${prefix}: ${images.length} images, at most ${WEB_GALLERY.maxPerPlatform}`
       );
     }
-    listed.delete(name);
+    if (items.map((item) => item.id).join(',') !== baseIds) {
+      problems.push(`${prefix}: lists other screens than ${platform}/web`);
+    }
+    const listed = new Map(
+      items.map((item) => [path.basename(item.file), item])
+    );
+    for (const name of images) {
+      const item = listed.get(name);
+      const relative = `${prefix}/${name}`;
+      if (!item) {
+        problems.push(`${relative}: not in manifest.json`);
+        continue;
+      }
+      const { info } = checkWebImage(
+        relative,
+        fs.readFileSync(path.join(dir, name))
+      );
+      if (info && (item.width !== info.width || item.height !== info.height)) {
+        problems.push(
+          `${relative}: manifest says ${item.width}x${item.height}, file is ${info.width}x${info.height}`
+        );
+      }
+      listed.delete(name);
+    }
+    for (const name of listed.keys())
+      problems.push(`${prefix}/${name}: in manifest.json but missing`);
   }
-  for (const name of listed.keys())
-    problems.push(`${platform}/web/${name}: in manifest.json but missing`);
   return problems;
 }
 

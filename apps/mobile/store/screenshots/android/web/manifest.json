@@ -6,42 +6,91 @@
       "file": "apps/mobile/store/screenshots/android/web/01-dashboard.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 50038
+      "bytes": 40206
     },
     {
       "id": "assistant",
       "file": "apps/mobile/store/screenshots/android/web/02-assistant.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 54420
+      "bytes": 44998
     },
     {
       "id": "tasks",
       "file": "apps/mobile/store/screenshots/android/web/03-tasks.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 47720
+      "bytes": 44160
     },
     {
       "id": "calendar",
       "file": "apps/mobile/store/screenshots/android/web/04-calendar.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 56126
+      "bytes": 46668
     },
     {
       "id": "time-tracker",
       "file": "apps/mobile/store/screenshots/android/web/05-time-tracker.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 37752
+      "bytes": 38644
     },
     {
       "id": "notes",
       "file": "apps/mobile/store/screenshots/android/web/06-notes.webp",
       "width": 720,
       "height": 1280,
-      "bytes": 46894
+      "bytes": 44098
     }
-  ]
+  ],
+  "localized": {
+    "vi": {
+      "source": "android/phone/vi",
+      "items": [
+        {
+          "id": "dashboard",
+          "file": "apps/mobile/store/screenshots/android/web/vi/01-dashboard.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 44292
+        },
+        {
+          "id": "assistant",
+          "file": "apps/mobile/store/screenshots/android/web/vi/02-assistant.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 49272
+        },
+        {
+          "id": "tasks",
+          "file": "apps/mobile/store/screenshots/android/web/vi/03-tasks.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 48306
+        },
+        {
+          "id": "calendar",
+          "file": "apps/mobile/store/screenshots/android/web/vi/04-calendar.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 46608
+        },
+        {
+          "id": "time-tracker",
+          "file": "apps/mobile/store/screenshots/android/web/vi/05-time-tracker.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 38276
+        },
+        {
+          "id": "notes",
+          "file": "apps/mobile/store/screenshots/android/web/vi/06-notes.webp",
+          "width": 720,
+          "height": 1280,
+          "bytes": 47192
+        }
+      ]
+    }
+  }
 }

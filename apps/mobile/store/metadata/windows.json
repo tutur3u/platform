@@ -156,8 +156,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/01-dashboard.png"
         },
         "caption": {
-          "en": "Tasks and events for today",
-          "vi": "Việc và lịch hẹn hôm nay"
+          "en": "Your whole day in one place",
+          "vi": "Cả ngày của bạn, gọn một nơi"
         }
       },
       {
@@ -167,8 +167,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/02-assistant.png"
         },
         "caption": {
-          "en": "Make time with Mira",
-          "vi": "Xếp lịch cùng Mira"
+          "en": "Let Mira plan your day",
+          "vi": "Để Mira sắp xếp ngày của bạn"
         }
       },
       {
@@ -178,8 +178,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/03-tasks.png"
         },
         "caption": {
-          "en": "Move work across the board",
-          "vi": "Theo dõi việc trên bảng"
+          "en": "Every task on one board",
+          "vi": "Mọi công việc trên một bảng"
         }
       },
       {
@@ -189,8 +189,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/04-calendar.png"
         },
         "caption": {
-          "en": "See what’s on this week",
-          "vi": "Xem lịch cả tuần"
+          "en": "Your week at a glance",
+          "vi": "Nắm trọn lịch cả tuần"
         }
       },
       {
@@ -200,8 +200,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/05-time-tracker.png"
         },
         "caption": {
-          "en": "See what took your time",
-          "vi": "Xem thời gian đã dùng"
+          "en": "Know where your time goes",
+          "vi": "Biết rõ thời gian đi đâu"
         }
       },
       {
@@ -211,8 +211,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/06-finance.png"
         },
         "caption": {
-          "en": "See where your money went",
-          "vi": "Xem tiền đã chi vào đâu"
+          "en": "Keep every expense in view",
+          "vi": "Nắm rõ từng khoản chi"
         }
       },
       {
@@ -222,8 +222,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/07-habits.png"
         },
         "caption": {
-          "en": "Check off daily habits",
-          "vi": "Đánh dấu thói quen mỗi ngày"
+          "en": "Build habits that stick",
+          "vi": "Xây thói quen bền vững"
         }
       },
       {
@@ -233,8 +233,8 @@
           "vi": "apps/mobile/store/screenshots/windows/desktop/vi/08-notes.png"
         },
         "caption": {
-          "en": "Keep your ideas close",
-          "vi": "Ghi lại ý tưởng của bạn"
+          "en": "Catch ideas as they come",
+          "vi": "Ghi ý tưởng ngay khi nảy ra"
         }
       }
     ]

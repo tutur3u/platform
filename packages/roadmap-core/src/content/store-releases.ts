@@ -8,7 +8,8 @@ export type Localized = Record<Locale, string>;
 
 export type StoreShot = {
   id: string;
-  url: string;
+  /** The image per language; a language without its own capture shows EN. */
+  url: Localized;
   width: number;
   height: number;
   alt: Localized;
@@ -43,10 +44,12 @@ export type StoreMetadata = {
 export type StoreManifest = { source: string };
 
 /**
- * The web gallery's images with their captions, device and language. The
+ * The web gallery's images with their captions, device and languages. The
  * manifest's source ("ios/iphone-6.9/en") names the capture the images were
  * made from; each image's caption comes from that device's store screenshot
- * entry with the same id (its file is "NN-id.webp").
+ * entry with the same id (its file is "NN-id.webp"). A Vietnamese copy of an
+ * image sits beside it under "vi/" ("web/vi/NN-id.webp"); `locales` lists
+ * Vietnamese only when every image has one.
  */
 export function storeShots(
   metadata: StoreMetadata,
@@ -62,20 +65,34 @@ export function storeShots(
     ])
   );
   const shots: StoreShot[] = [];
+  let everyVi = true;
   for (const { file, width, height, alt } of metadata.gallery) {
     const url = urls[resolve(file)];
     if (!url) continue;
+    const vi = urls[resolve(file.replace(/\/([^/]+)$/, '/vi/$1'))];
+    if (!vi) everyVi = false;
     const id = file.replace(/^.*\/\d+-/, '').replace(/\.\w+$/, '');
     shots.push({
       id,
-      url,
+      url: { en: url, vi: vi ?? url },
       width,
       height,
       alt,
       caption: captions.get(id) ?? alt,
     });
   }
-  return { device, locale: (capture === 'vi' ? 'vi' : 'en') as Locale, shots };
+  const locale: Locale = capture === 'vi' ? 'vi' : 'en';
+  const locales: Locale[] =
+    everyVi && shots.length > 0 && locale === 'en' ? ['en', 'vi'] : [locale];
+  return { device, locale, locales, shots };
+}
+
+/** The language a store's images show to a [lang] reader. */
+export function shownLocale(
+  store: { locale: Locale; locales: readonly Locale[] },
+  lang: Locale
+): Locale {
+  return store.locales.includes(lang) ? lang : store.locale;
 }
 
 /** The earliest target release date that has not happened and is not live. */

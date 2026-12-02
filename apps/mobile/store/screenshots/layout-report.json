@@ -9,22 +9,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 66.2,
-        "y": 131.4,
-        "width": 947.7,
-        "height": 267
+        "x": 112.2,
+        "y": 107.5,
+        "width": 855.6,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 125,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "cfd837eb35a64997efd8de448c204673a132b2dab892b1d046d7156b16450168"
+      "sha256": "376041624c215f95ff379087a0abc8a2a43fe0f7c74abf47f8decef98fff05d0"
     },
     "android/phone/en/02-assistant.jpg": {
       "canvas": {
@@ -33,22 +33,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 657.2,
-        "height": 278
+        "x": 173.7,
+        "y": 107.5,
+        "width": 732.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 550.8,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "7a8daaa7fcbb4a7b1658d643527770eb797de994b6a5c0f0cab76f84af303864"
+      "sha256": "1529e52a10cdf91e5ec5ada6ef656c268934d1c2df75d6b8edba6c1077227137"
     },
     "android/phone/en/03-tasks.jpg": {
       "canvas": {
@@ -57,22 +57,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 67.4,
-        "y": 117.4,
-        "width": 945.2,
-        "height": 300
+        "x": 174.3,
+        "y": 107.5,
+        "width": 731.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 127,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "da97066fb8113cccc59ae59da862b4af6cdaaed322c532302fb069708cebf991"
+      "sha256": "3ce7b4a57ea0ef2283ed9f9cf04a7dcda0e43320fb0068846ea3fa71ac463791"
     },
     "android/phone/en/04-calendar.jpg": {
       "canvas": {
@@ -81,22 +81,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 737.5,
-        "height": 307
+        "x": 238.8,
+        "y": 107.5,
+        "width": 602.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "224078d1eb42a1acc0fc1fb1a6da7c0fceb8a42d30e0f72dc6b399ca96799929"
+      "sha256": "fe34a23ad513d5fd8f61eeafed9a7cf37d54d260b78caf12b2cd8c5079341f0e"
     },
     "android/phone/en/05-time-tracker.jpg": {
       "canvas": {
@@ -105,22 +105,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 118.4,
-        "y": 116.4,
-        "width": 843.3,
-        "height": 307
+        "x": 127.7,
+        "y": 107.5,
+        "width": 824.6,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "067c5c42e72d934987dca29ea783d0fb8e75d0c97095ab13a4dcc5d1b903c2d7"
+      "sha256": "a7b824ed148bf302d075df9241b6d0ee024bd78e2c60215b0576f77f8ba51935"
     },
     "android/phone/en/06-finance.jpg": {
       "canvas": {
@@ -129,22 +129,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 903.2,
-        "height": 307
+        "x": 102.2,
+        "y": 107.5,
+        "width": 875.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "1309547ee798f8330fd58425d5c44b4e5661935b9afd49a87f92f7eb601bcf27"
+      "sha256": "5c1b1d9b6403b3da34094dd9984f4c9152ba52abc672a0b8a645e0c4c1b7d165"
     },
     "android/phone/en/07-habits.jpg": {
       "canvas": {
@@ -153,22 +153,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 205.4,
-        "y": 116.4,
-        "width": 669.2,
-        "height": 307
+        "x": 208.3,
+        "y": 107.5,
+        "width": 663.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "f87afb434792f56bc286ef2498c9106df934978b615fcb8fb6321d0f3b40978a"
+      "sha256": "88a1f9b74d4a4764817a543ca0cf43ba3d38984a01115221d0b8c3b96d75ff2d"
     },
     "android/phone/en/08-notes.jpg": {
       "canvas": {
@@ -177,22 +177,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 663.8,
-        "height": 278
+        "x": 178.8,
+        "y": 107.5,
+        "width": 722.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "31628ba52545a9b89ca34d8f614da6d0d557136c818d5ba3221e5e710642f6c2"
+      "sha256": "a4d35dbb91a21be9f8c864c29937d7626681699be414edc9ebc70e29d895759c"
     },
     "android/phone/vi/01-dashboard.jpg": {
       "canvas": {
@@ -201,22 +201,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 137.8,
-        "y": 131.4,
-        "width": 804.4,
-        "height": 278
+        "x": 76.3,
+        "y": 108.5,
+        "width": 927.3,
+        "height": 290
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 123,
         "lines": 2
       },
-      "sha256": "f6e5e17b61fbfc58ab89401551d7b232a33255810a7e30eecd228f3187c138e3"
+      "sha256": "c456590de5cc427ab9537f0e056c7f09f736405786a9f16b1c62c275afc68d14"
     },
     "android/phone/vi/02-assistant.jpg": {
       "canvas": {
@@ -225,22 +225,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 632,
-        "height": 278
+        "x": 94.7,
+        "y": 107.5,
+        "width": 890.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 550.8,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "b187704b1bcff35b7ae62c8d87f8e723b21d42ecd2638a0201101df694a6dd19"
+      "sha256": "3337d1b47d2208b896eec5f1d891a097d50ca0eafc11d6df61c9edcbe0271878"
     },
     "android/phone/vi/03-tasks.jpg": {
       "canvas": {
@@ -249,22 +249,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 158,
-        "y": 116.4,
-        "width": 764,
-        "height": 307
+        "x": 142.2,
+        "y": 107.5,
+        "width": 795.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "f8436edde0a4e2d342251b4734ff64bed2ffea0b00ee0fe5b76458547874345c"
+      "sha256": "dd2ab1c799580b4b37a4dffc360083e8f0a93ba98a82f12793dc8452cd03d2aa"
     },
     "android/phone/vi/04-calendar.jpg": {
       "canvas": {
@@ -273,22 +273,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 498.1,
-        "height": 307
+        "x": 226.8,
+        "y": 107.5,
+        "width": 626.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "456d9d9d33e1a3349bb5e9f8cde4cdb13459c6756be0c897fea14f410c187279"
+      "sha256": "0d8c45bb0e1e8839d23c0e35e62faa6ddb6460b9ca0a22818a80b8ced9edde44"
     },
     "android/phone/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -297,22 +297,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 162,
-        "y": 116.4,
-        "width": 756,
-        "height": 307
+        "x": 228.8,
+        "y": 107.5,
+        "width": 622.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "c208ae72387094d97e9a72d266a9c2774f18f1d69023b2bd3cc5e27f2ceb24af"
+      "sha256": "f02b458bf3e4db799e4ab2bac0749ace92a3422aaa72b72e597acd9ef01391d7"
     },
     "android/phone/vi/06-finance.jpg": {
       "canvas": {
@@ -321,22 +321,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 695.9,
-        "height": 307
+        "x": 189.8,
+        "y": 107.5,
+        "width": 700.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "e578962ec3409ad0a4b6c64cbc9743808959fe30835a31c89e16227137ddac12"
+      "sha256": "89a83ec4e00a4fb92962f825e1faf46ad312143ebdc701e2e644629b753d086e"
     },
     "android/phone/vi/07-habits.jpg": {
       "canvas": {
@@ -345,22 +345,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 113.6,
-        "y": 116.4,
-        "width": 852.9,
-        "height": 307
+        "x": 157.2,
+        "y": 107.5,
+        "width": 765.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1689.6
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "948b8bcec36b79c5b29b49af7ad5d928bd17413b2973515d245246971c3be8ad"
+      "sha256": "fddbdddf6981fc2bf6d78cb1c3e191d7f03ebd2d69541f11cb33a44b7a964eab"
     },
     "android/phone/vi/08-notes.jpg": {
       "canvas": {
@@ -369,22 +369,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 901.1,
-        "height": 275
+        "x": 121.7,
+        "y": 107.5,
+        "width": 836.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1651.2
+        "x": 155.7,
+        "y": 453.6,
+        "width": 768.7,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 129,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "2bf61808c576a09a21dd1595433f8ffe846198a6de9dda2801d6622a92f35ae5"
+      "sha256": "0fe629f52438f91833778bec92ce0cb476c3aec4664e3971b3b355149f4b5392"
     },
     "android/tablet10/en/01-dashboard.jpg": {
       "canvas": {
@@ -393,22 +393,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 249.9,
-        "y": 165.1,
-        "width": 940.1,
-        "height": 265
+        "x": 323.7,
+        "y": 153.1,
+        "width": 792.6,
+        "height": 272
       },
       "card": {
-        "x": 187.2,
-        "y": 502.1,
-        "width": 1065.6,
-        "height": 1174.8
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "8d8127f0a09b4f99a674a943103fd54d9609e5ba81d17f68da75e61e17ca023c"
+      "sha256": "d9be567426c39657542661d493321d75fc886c476baa2cff258a5d212372d398"
     },
     "android/tablet10/en/02-assistant.jpg": {
       "canvas": {
@@ -417,22 +417,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 406.6,
-        "y": 165.1,
-        "width": 626.8,
-        "height": 265
+        "x": 145.6,
+        "y": 153.1,
+        "width": 1148.8,
+        "height": 157
       },
       "card": {
-        "x": 115.2,
-        "y": 502.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
-        "lines": 2
+        "fontSize": 115,
+        "lines": 1
       },
-      "sha256": "a324a24b842b030f85341e94f1d38f5b8d1cdfb86ce7272f0f0965e5226629be"
+      "sha256": "18fe1e58cd66c895f27d08b318a27f12d9dc7e4218286e7f28acd86fa562ac79"
     },
     "android/tablet10/en/03-tasks.jpg": {
       "canvas": {
@@ -441,22 +441,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 258.5,
-        "y": 151.1,
-        "width": 922.9,
-        "height": 293
+        "x": 381.1,
+        "y": 153.1,
+        "width": 677.8,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "79441bf522cf431f2c42d9c608d71051ecdc4ff88d8f09976726bfc1a8e3d365"
+      "sha256": "3e9e60aeda6ee170bbc4e2f1d7b5b452dad1e12d0917b0c74f15b40ce03e98b0"
     },
     "android/tablet10/en/04-calendar.jpg": {
       "canvas": {
@@ -465,22 +465,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 368.3,
-        "y": 151.1,
-        "width": 703.4,
-        "height": 293
+        "x": 157.3,
+        "y": 153.1,
+        "width": 1125.4,
+        "height": 157
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
-        "lines": 2
+        "fontSize": 115,
+        "lines": 1
       },
-      "sha256": "4176e87eb89e79f068f394ebec40e594f9525d9680769e7d3cbec348c396e5af"
+      "sha256": "196eeed475ec42aaf5fbb4f8a607a4c27211785c9d35b3086539c9b6b602d69c"
     },
     "android/tablet10/en/05-time-tracker.jpg": {
       "canvas": {
@@ -489,22 +489,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 317.8,
-        "y": 151.1,
-        "width": 804.3,
-        "height": 293
+        "x": 338.7,
+        "y": 153.1,
+        "width": 762.6,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "4bb76b460d29fd508b7e5e4c9990c434719c8b18e7dd9b862256ed80d2e23684"
+      "sha256": "1528eaeba3ab83ed54f95832635bc44deb3615e3cd07b6ee76469ea7de407f6d"
     },
     "android/tablet10/en/06-finance.jpg": {
       "canvas": {
@@ -513,22 +513,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 289.2,
-        "y": 151.1,
-        "width": 861.5,
-        "height": 293
+        "x": 314,
+        "y": 153.1,
+        "width": 812,
+        "height": 272
       },
       "card": {
-        "x": 86.4,
-        "y": 516.1,
-        "width": 1267.2,
-        "height": 1503.2
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "60df424ab24e31069a2c70dda91247ab170ef933810c7da23d0bfdc550208745"
+      "sha256": "404d34bee68232bd02b57f29b79ef91f81ca78302acabf08da6b435a02936fa2"
     },
     "android/tablet10/en/07-habits.jpg": {
       "canvas": {
@@ -537,22 +537,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 124.6,
-        "y": 151.1,
-        "width": 1190.8,
-        "height": 169
+        "x": 156.9,
+        "y": 153.1,
+        "width": 1126.2,
+        "height": 157
       },
       "card": {
-        "x": 115.2,
-        "y": 392.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 1
       },
-      "sha256": "f12e93d5867d64fd33ef8c760342737b54b57cb6c17fdf3f21eb7d3fd4e267d8"
+      "sha256": "f2cc730b61a8ca20b2a407b071c790e871eebca2316516a219f4d9bed4aa671b"
     },
     "android/tablet10/en/08-notes.jpg": {
       "canvas": {
@@ -561,22 +561,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 403.4,
-        "y": 165.1,
-        "width": 633.2,
-        "height": 265
+        "x": 384.6,
+        "y": 153.1,
+        "width": 670.8,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 502.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "daa9bf962d60d1bb4af9fb62bf6fced9bd13811796b3b1a0976b1b79512fd3a5"
+      "sha256": "9a2768192627f85ae44f2645b51260163eb4962e972146d1e72136910d2bd124"
     },
     "android/tablet10/vi/01-dashboard.jpg": {
       "canvas": {
@@ -585,22 +585,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 336.3,
-        "y": 165.1,
-        "width": 767.3,
-        "height": 265
+        "x": 287.3,
+        "y": 153.1,
+        "width": 865.4,
+        "height": 272
       },
       "card": {
-        "x": 187.2,
-        "y": 502.1,
-        "width": 1065.6,
-        "height": 1174.8
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "139eaa2f711453411bfc0c0430eb5c38931aa4ccc62b622cf01e4c81b2c81a81"
+      "sha256": "5646358cb33926a17d4b995c42f08c5ea677a3e81a39243d3125e9dac41ef4cc"
     },
     "android/tablet10/vi/02-assistant.jpg": {
       "canvas": {
@@ -609,22 +609,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 164.7,
-        "y": 165.1,
-        "width": 1110.5,
-        "height": 141
+        "x": 307,
+        "y": 153.1,
+        "width": 826,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 378.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
-        "lines": 1
+        "fontSize": 115,
+        "lines": 2
       },
-      "sha256": "6852c307b55692354425ca46193bbb0cbace6d1b6d4163cbc4416e9ce4ff1313"
+      "sha256": "361c4aa24793e587c63062726c43f4143868091a2cd6c1e5e3b8fe2661eb2852"
     },
     "android/tablet10/vi/03-tasks.jpg": {
       "canvas": {
@@ -633,22 +633,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 355.6,
-        "y": 151.1,
-        "width": 728.8,
-        "height": 293
+        "x": 350.9,
+        "y": 153.1,
+        "width": 738.2,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "68e519de585b65601f0b61b3dbddd11c56b8e34443210dcc76d5822d3b11e7a6"
+      "sha256": "77e71f61d17ef4e8da7e4b03dbd9b233f33175370b72a6852c4fcdb312b27eec"
     },
     "android/tablet10/vi/04-calendar.jpg": {
       "canvas": {
@@ -657,22 +657,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 265.1,
-        "y": 151.1,
-        "width": 909.8,
-        "height": 169
+        "x": 169.3,
+        "y": 153.1,
+        "width": 1101.4,
+        "height": 157
       },
       "card": {
-        "x": 115.2,
-        "y": 392.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 1
       },
-      "sha256": "716652d4e2df138f1ac9fa769b19ea09debc37f7b6c0b0501ac7324ae8795429"
+      "sha256": "2d38ccfae44978321893492bbc81c0928541d7bce5326fcb65ad54c03f3d1ca1"
     },
     "android/tablet10/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -681,22 +681,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 359.4,
-        "y": 151.1,
-        "width": 721.1,
-        "height": 293
+        "x": 136.2,
+        "y": 153.1,
+        "width": 1167.6,
+        "height": 157
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
-        "lines": 2
+        "fontSize": 115,
+        "lines": 1
       },
-      "sha256": "dde1ba646b474d9a558b51a2214b0f2a11507d02a748f6f994084a87c117c073"
+      "sha256": "e1381697716f24e34ded7ed91814bec707e2446fe59091cb4f634aedc436f2e3"
     },
     "android/tablet10/vi/06-finance.jpg": {
       "canvas": {
@@ -705,22 +705,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 388.1,
-        "y": 151.1,
-        "width": 663.8,
-        "height": 293
+        "x": 135.8,
+        "y": 153.1,
+        "width": 1168.4,
+        "height": 157
       },
       "card": {
-        "x": 86.4,
-        "y": 516.1,
-        "width": 1267.2,
-        "height": 1536.5
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
-        "lines": 2
+        "fontSize": 115,
+        "lines": 1
       },
-      "sha256": "efa97193b17b4aaf0079b4d156652465c47aa5d645616f5688ad6b5e9be1b2ac"
+      "sha256": "02fa4b41ed95c2ac4beaa5951ebb0a479659009d5aac1f4351d8107e8cf5ba22"
     },
     "android/tablet10/vi/07-habits.jpg": {
       "canvas": {
@@ -729,22 +729,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 313.2,
-        "y": 151.1,
-        "width": 813.5,
-        "height": 293
+        "x": 365.4,
+        "y": 153.1,
+        "width": 709.2,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 516.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "9d38265738e3c19e68a94fa7d728725782aad7ca24df0361fa674efddde67942"
+      "sha256": "4ff1de5ed1d94a3141e763b490733b5b065f13cfe3569f4f4fa868872ca75984"
     },
     "android/tablet10/vi/08-notes.jpg": {
       "canvas": {
@@ -753,22 +753,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 286.9,
-        "y": 165.1,
-        "width": 866.2,
-        "height": 265
+        "x": 331,
+        "y": 153.1,
+        "width": 778,
+        "height": 272
       },
       "card": {
-        "x": 115.2,
-        "y": 502.1,
-        "width": 1209.6,
-        "height": 1935.4
+        "x": 100.8,
+        "y": 446.4,
+        "width": 1238.4,
+        "height": 1984.7
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 115,
         "lines": 2
       },
-      "sha256": "5b8f7d3f696da106ba6a18f49caec83d4cbafff4cc7329120b33420d67503747"
+      "sha256": "9c082aa393f32ef347d949cf93949f0ae59bdad870f62ef39d5983ade7cb2e01"
     },
     "android/tablet7/en/01-dashboard.jpg": {
       "canvas": {
@@ -777,22 +777,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 66.2,
-        "y": 131.4,
-        "width": 947.7,
-        "height": 267
+        "x": 112.2,
+        "y": 107.5,
+        "width": 855.6,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 125,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "83769f6940bebd0ecd449a5811ef409328f28aae42bbc28ccd9a89f54a3ff711"
+      "sha256": "78cca2536cbc4c772519c639732176b76776a5519feba4f13abce336d7872c03"
     },
     "android/tablet7/en/02-assistant.jpg": {
       "canvas": {
@@ -801,22 +801,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 657.2,
-        "height": 278
+        "x": 173.7,
+        "y": 107.5,
+        "width": 732.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 550.8,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "67ff2150263f22306e95a356d85761b105613d66e660190118a550dfb4458459"
+      "sha256": "13f3a771a580483d4c78b454e3b45fa4bbb4b8c0bd344415e5e0da30d0d1ba1b"
     },
     "android/tablet7/en/03-tasks.jpg": {
       "canvas": {
@@ -825,22 +825,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 67.4,
-        "y": 117.4,
-        "width": 945.2,
-        "height": 300
+        "x": 174.3,
+        "y": 107.5,
+        "width": 731.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 127,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "8c664d428ef005e956fe9762f7ed04f5c07a9eef1814a80466ebc44b4a416741"
+      "sha256": "061b76ed0833efa5b713c5ec5ef500d6112770345d5398885e7357e6de5d5efc"
     },
     "android/tablet7/en/04-calendar.jpg": {
       "canvas": {
@@ -849,22 +849,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 737.5,
-        "height": 307
+        "x": 238.8,
+        "y": 107.5,
+        "width": 602.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "070808f47ddb861137e925608ad760175316cecebf2186871e6c960f5a99fd5e"
+      "sha256": "55f030d678dc0430d478e446868a779909ce7a672dd0e7e9a7e7080e96e1111e"
     },
     "android/tablet7/en/05-time-tracker.jpg": {
       "canvas": {
@@ -873,22 +873,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 118.4,
-        "y": 116.4,
-        "width": 843.3,
-        "height": 307
+        "x": 127.7,
+        "y": 107.5,
+        "width": 824.6,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "d4b216092165b9ff6bce5575e31770b1fa205804e7901c57a8b162ce3b8369fd"
+      "sha256": "4e0c79a0aac96bd582f7dcb5bb4e59b92b3220cd8a9ed72d62ed3d4276bf18c7"
     },
     "android/tablet7/en/06-finance.jpg": {
       "canvas": {
@@ -897,22 +897,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 903.2,
-        "height": 307
+        "x": 102.2,
+        "y": 107.5,
+        "width": 875.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "5bf29c022fde8508163c772950cc6450b43299cef8190ff6b8e2ba2812a9b3b3"
+      "sha256": "2a16c2adaa9ef489ab161fb947c775fabc1d5afbc69fd52686a54b4b117adba9"
     },
     "android/tablet7/en/07-habits.jpg": {
       "canvas": {
@@ -921,22 +921,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 205.4,
-        "y": 116.4,
-        "width": 669.2,
-        "height": 307
+        "x": 208.3,
+        "y": 107.5,
+        "width": 663.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "bebe8ea2ae6821f345f3497720e20088ed999f65ac27f9b52dff5200a452c302"
+      "sha256": "5b7da9b97c2509b41daa80a653db81528c83f4ef9189965427d3f8d72dd7bc1b"
     },
     "android/tablet7/en/08-notes.jpg": {
       "canvas": {
@@ -945,22 +945,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 663.8,
-        "height": 278
+        "x": 178.8,
+        "y": 107.5,
+        "width": 722.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "92d2f7117abd106fbfd69bb1ebc9f966a12d35f7c5dae457aae266703ba2b891"
+      "sha256": "91ab3d5b0ab72f54ffeb8788c553af31b7654d26c9131b86aaf24b4bae9ff178"
     },
     "android/tablet7/vi/01-dashboard.jpg": {
       "canvas": {
@@ -969,22 +969,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 137.8,
-        "y": 131.4,
-        "width": 804.4,
-        "height": 278
+        "x": 76.3,
+        "y": 108.5,
+        "width": 927.3,
+        "height": 290
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 123,
         "lines": 2
       },
-      "sha256": "05702ef5d358d0dfb08f085fc298a96f6ce736ce9657a4c107318afb7ab442d7"
+      "sha256": "e00119aaeff1ef234175c10128b6486e2bbdc4ef8d77960678c422a19a316dd2"
     },
     "android/tablet7/vi/02-assistant.jpg": {
       "canvas": {
@@ -993,22 +993,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 632,
-        "height": 278
+        "x": 94.7,
+        "y": 107.5,
+        "width": 890.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 550.8,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "2b40904a1711d7ae361059b93a0d0f3b94046ec99927cc961d4fd13a679cdb8a"
+      "sha256": "a86ddaf1a76d795a387d516d69b01abdd5b6339eb693682242dc3537c1152802"
     },
     "android/tablet7/vi/03-tasks.jpg": {
       "canvas": {
@@ -1017,22 +1017,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 158,
-        "y": 116.4,
-        "width": 764,
-        "height": 307
+        "x": 142.2,
+        "y": 107.5,
+        "width": 795.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "10b9a2a05058dd3578d5477d257df927a97ceef788e1f4ab7986fe48691f4973"
+      "sha256": "db47c7e014a2ff4fc12a785e59ec8cc604b4d2f68f04447c5241418aa3086339"
     },
     "android/tablet7/vi/04-calendar.jpg": {
       "canvas": {
@@ -1041,22 +1041,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 498.1,
-        "height": 307
+        "x": 226.8,
+        "y": 107.5,
+        "width": 626.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "49c68410324418095d335a2e78b37cac9e230efbb31aa73d863e56999a769393"
+      "sha256": "94d644510733dde91f93a3e6c8f02f7b434810c1ab28b2dc51ffa57e777e723f"
     },
     "android/tablet7/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -1065,22 +1065,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 162,
-        "y": 116.4,
-        "width": 756,
-        "height": 307
+        "x": 228.8,
+        "y": 107.5,
+        "width": 622.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "1c6763eec3aafe0aaa5d67af96272d0dc15e9e3cfd68a88cf10e35a7ed44d75e"
+      "sha256": "a1cf5096e36972c200aeec783ce5478412565579be2db9ee66096de28fdc4b63"
     },
     "android/tablet7/vi/06-finance.jpg": {
       "canvas": {
@@ -1089,22 +1089,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 116.4,
-        "width": 695.9,
-        "height": 307
+        "x": 189.8,
+        "y": 107.5,
+        "width": 700.5,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "78a9db8cd187e714ee8d53adb3367e2d9ecfce1d01662039900993d3e3b4a830"
+      "sha256": "530d17656ccb9cc479fda43c2c9c69321b4c28c111a4a1324a0a1b8754708c41"
     },
     "android/tablet7/vi/07-habits.jpg": {
       "canvas": {
@@ -1113,22 +1113,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 113.6,
-        "y": 116.4,
-        "width": 852.9,
-        "height": 307
+        "x": 157.2,
+        "y": 107.5,
+        "width": 765.5,
+        "height": 293
       },
       "card": {
-        "x": 64.8,
-        "y": 583.2,
-        "width": 950.4,
-        "height": 1520.6
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 130,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "5d4214c2da5cb04083eba31f3ea10781be53b7647ed39da9da6bd070e61ecade"
+      "sha256": "15f9738a471ffb92410559eacd1ea7b303120106359a90230b351df43a409b96"
     },
     "android/tablet7/vi/08-notes.jpg": {
       "canvas": {
@@ -1137,22 +1137,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 86.4,
-        "y": 131.4,
-        "width": 901.1,
-        "height": 275
+        "x": 121.7,
+        "y": 107.5,
+        "width": 836.6,
+        "height": 293
       },
       "card": {
-        "x": 86.4,
-        "y": 669.6,
-        "width": 928.8,
-        "height": 1486.1
+        "x": 102.7,
+        "y": 453.6,
+        "width": 874.5,
+        "height": 1401.6
       },
       "headline": {
-        "fontSize": 129,
+        "fontSize": 124,
         "lines": 2
       },
-      "sha256": "75b0caf1b668cf474d6dbf054f7f23d02cb4deaab46679e6549602f33ab9ea9a"
+      "sha256": "00ef149195f443738e45170fb568eb5026ab31017889b2075c1d1d599235d1c8"
     },
     "ios/ipad-13/en/01-dashboard.jpg": {
       "canvas": {
@@ -1161,22 +1161,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 357.3,
-        "y": 175.1,
-        "width": 1349.5,
-        "height": 380
+        "x": 463.2,
+        "y": 157.1,
+        "width": 1137.6,
+        "height": 390
       },
       "card": {
-        "x": 268.3,
-        "y": 658.3,
-        "width": 1527.4,
-        "height": 1274.3
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "fb193fd061f21796c8f3c07811e81bb96268fa4c7c44c133abf500c55aae88b8"
+      "sha256": "b1a11ca2e77dfee1018fdbb2e7cccbdcd1e4aa7a6000b46833238655a998497c"
     },
     "ios/ipad-13/en/02-assistant.jpg": {
       "canvas": {
@@ -1185,22 +1185,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 582.1,
-        "y": 175.1,
-        "width": 899.8,
-        "height": 380
+        "x": 206.6,
+        "y": 157.1,
+        "width": 1650.8,
+        "height": 225
       },
       "card": {
-        "x": 123.8,
-        "y": 658.3,
-        "width": 1816.3,
-        "height": 1921.9
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
-        "lines": 2
+        "fontSize": 165,
+        "lines": 1
       },
-      "sha256": "5260910e9efb9e8bc00ca5e1f4f3fcba9ce1b5a20e89756016d59efe45c67386"
+      "sha256": "c85d9b35eb5e2a8b15b7cf3934b0b01325b2ec3de770db5a1cc469937c25179f"
     },
     "ios/ipad-13/en/03-tasks.jpg": {
       "canvas": {
@@ -1209,22 +1209,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 369.6,
-        "y": 154.1,
-        "width": 1324.8,
-        "height": 421
+        "x": 546.1,
+        "y": 157.1,
+        "width": 971.8,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "0fdb1155b659e87af7337992d1f773e9c1aa184c49a2e8a554616b32507bff44"
+      "sha256": "b204b4dae857137e6c34404d6d880af7da32652f7744e24d0aea8c6e3783137a"
     },
     "ios/ipad-13/en/04-calendar.jpg": {
       "canvas": {
@@ -1233,22 +1233,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 527.1,
-        "y": 154.1,
-        "width": 1009.8,
-        "height": 421
+        "x": 224.8,
+        "y": 157.1,
+        "width": 1614.4,
+        "height": 225
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
-        "lines": 2
+        "fontSize": 165,
+        "lines": 1
       },
-      "sha256": "3f119c53a522b0b9b7a21ddc0ad5a02eba004adef1a9433e826347852e9ca5d9"
+      "sha256": "882947560084d23ae0265f57b0511c2a942e8dd2f1220dc8e3cb512245f708e7"
     },
     "ios/ipad-13/en/05-time-tracker.jpg": {
       "canvas": {
@@ -1257,22 +1257,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 454.7,
-        "y": 154.1,
-        "width": 1154.6,
-        "height": 421
+        "x": 484.7,
+        "y": 157.1,
+        "width": 1094.6,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "8983ef8cb36989d1d200e333ec615694edce76d308943d1d50952315e74e9958"
+      "sha256": "e4e4e7c7eaf16889a494eb344c4646c07d99c4ac449fd6e756657d4c005a2465"
     },
     "ios/ipad-13/en/06-finance.jpg": {
       "canvas": {
@@ -1281,22 +1281,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 413.6,
-        "y": 154.1,
-        "width": 1236.7,
-        "height": 421
+        "x": 450.5,
+        "y": 157.1,
+        "width": 1163,
+        "height": 390
       },
       "card": {
-        "x": 123.8,
-        "y": 678.3,
-        "width": 1816.3,
-        "height": 1496
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "0818a8777af3bb1fb88e727ab54a84d97e6f3f8bcd5aacc940cba64fba25c57f"
+      "sha256": "716b18334a9bbe5dee89cd041ef7bc74cfb9fbd69dd21412688ffa298f127b28"
     },
     "ios/ipad-13/en/07-habits.jpg": {
       "canvas": {
@@ -1305,22 +1305,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 177.3,
-        "y": 154.1,
-        "width": 1709.3,
-        "height": 243
+        "x": 224.4,
+        "y": 157.1,
+        "width": 1615.2,
+        "height": 225
       },
       "card": {
-        "x": 165.1,
-        "y": 500.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 1
       },
-      "sha256": "58ac7d3c99b0774087223ce23e2198f50ecc378cd75834452002e0a5a753eaca"
+      "sha256": "e796b5e4dd670d1eb3b2939f3d9cab1275ab4af59d3e1c23ec0be568d19a446c"
     },
     "ios/ipad-13/en/08-notes.jpg": {
       "canvas": {
@@ -1329,22 +1329,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 577.5,
-        "y": 175.1,
-        "width": 908.9,
-        "height": 380
+        "x": 551.6,
+        "y": 157.1,
+        "width": 960.8,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 658.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "0acadddc4a196066ba577959670ce77cc19011bb2fa127d73eeecb3e1237016e"
+      "sha256": "5dd2bcb827c24a84d669e9cdc14d73c848cedf815e4f9e3c99c6ae09b75d28ab"
     },
     "ios/ipad-13/vi/01-dashboard.jpg": {
       "canvas": {
@@ -1353,22 +1353,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 481.3,
-        "y": 175.1,
-        "width": 1101.5,
-        "height": 380
+        "x": 411.3,
+        "y": 157.1,
+        "width": 1241.4,
+        "height": 390
       },
       "card": {
-        "x": 268.3,
-        "y": 658.3,
-        "width": 1527.4,
-        "height": 1274.3
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "1ce92878da504c09ac84897dfa0686a403e7c7322c2f982d26aed21e59a897bf"
+      "sha256": "c9d04098cc1c784e87caca153453c5f0b970e7a4a87f2f81ee69c2fda747e8cd"
     },
     "ios/ipad-13/vi/02-assistant.jpg": {
       "canvas": {
@@ -1377,22 +1377,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 234.9,
-        "y": 175.1,
-        "width": 1594.1,
-        "height": 202
+        "x": 438.5,
+        "y": 157.1,
+        "width": 1187,
+        "height": 390
       },
       "card": {
-        "x": 123.8,
-        "y": 480.3,
-        "width": 1816.3,
-        "height": 1921.9
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
-        "lines": 1
+        "fontSize": 165,
+        "lines": 2
       },
-      "sha256": "973b53873f0e7bdd0e2e1b97fcb6ebbfe25e6357e5baf919f8af9a022bae69a4"
+      "sha256": "5b01b72944690e18cd86d1262939143e515b6621719c8c41ae72bca33f07b2f1"
     },
     "ios/ipad-13/vi/03-tasks.jpg": {
       "canvas": {
@@ -1401,22 +1401,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 508.9,
-        "y": 154.1,
-        "width": 1046.1,
-        "height": 421
+        "x": 503.4,
+        "y": 157.1,
+        "width": 1057.2,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "87f67bb56016fef838254c5b7d3878f9d645f561f47463a47c81645c74638640"
+      "sha256": "27ae848f39108ae8b8d8e5634841820bbc86c6d69038ddcd9699073995d13c96"
     },
     "ios/ipad-13/vi/04-calendar.jpg": {
       "canvas": {
@@ -1425,22 +1425,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 379,
-        "y": 154.1,
-        "width": 1306,
-        "height": 243
+        "x": 242.8,
+        "y": 157.1,
+        "width": 1578.4,
+        "height": 225
       },
       "card": {
-        "x": 165.1,
-        "y": 500.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 1
       },
-      "sha256": "bc199bc38b47013b2c5ba3de0118d505cc7dc3824c7beb9e9e2f2801350feb19"
+      "sha256": "e0fa550de5e90161d37c0637d8dc6e56f2482c70582fc0edf891cd7667b37cc5"
     },
     "ios/ipad-13/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -1449,22 +1449,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 514.4,
-        "y": 154.1,
-        "width": 1035.1,
-        "height": 421
+        "x": 195.2,
+        "y": 157.1,
+        "width": 1673.6,
+        "height": 225
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
-        "lines": 2
+        "fontSize": 165,
+        "lines": 1
       },
-      "sha256": "481fbc184a5b527f96fba5f812a7eca9be6fdc3901af1c66beae2fe75c48d21d"
+      "sha256": "bb8a7d2ed05d8d5b78a30f493df78242924c858c33ade42f72f0cee225d78d99"
     },
     "ios/ipad-13/vi/06-finance.jpg": {
       "canvas": {
@@ -1473,22 +1473,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 555.6,
-        "y": 154.1,
-        "width": 952.8,
-        "height": 421
+        "x": 195.3,
+        "y": 157.1,
+        "width": 1673.4,
+        "height": 225
       },
       "card": {
-        "x": 123.8,
-        "y": 678.3,
-        "width": 1816.3,
-        "height": 1533
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
-        "lines": 2
+        "fontSize": 165,
+        "lines": 1
       },
-      "sha256": "56ef3d7683c368de11cca489338679cbd9022bddcacb481644e475bb8f41267c"
+      "sha256": "b7f946a90da1b5ac03caf77d3533295d7b14ff66f47fdd65668e6b3b637bfedc"
     },
     "ios/ipad-13/vi/07-habits.jpg": {
       "canvas": {
@@ -1497,22 +1497,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 448.1,
-        "y": 154.1,
-        "width": 1167.8,
-        "height": 421
+        "x": 523.4,
+        "y": 157.1,
+        "width": 1017.2,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 678.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "f4e53e4f6e6dcceb92c604a12d9976700afd6f9e86a35fe31f315dfbda67b8b9"
+      "sha256": "1c542d68d13ea96480c0e58ded4fc91c6a9b77745df6178ebfe3c52002092330"
     },
     "ios/ipad-13/vi/08-notes.jpg": {
       "canvas": {
@@ -1521,22 +1521,22 @@
       },
       "layout": "tablet",
       "caption": {
-        "x": 410.3,
-        "y": 175.1,
-        "width": 1243.4,
-        "height": 380
+        "x": 473.5,
+        "y": 157.1,
+        "width": 1117,
+        "height": 390
       },
       "card": {
-        "x": 165.1,
-        "y": 658.3,
-        "width": 1733.8,
-        "height": 2311.7
+        "x": 144.5,
+        "y": 639.8,
+        "width": 1775,
+        "height": 2394.8
       },
       "headline": {
-        "fontSize": 178,
+        "fontSize": 165,
         "lines": 2
       },
-      "sha256": "c3f11e51df7ce10bd8ae7ebb4624f82a664eccda95146fb2ebcd9e17ad9c4230"
+      "sha256": "ab2be25cb454c80b280f87a9428a4a06c67b88545803df71a116e7b84944e5af"
     },
     "ios/iphone-6.3/en/01-dashboard.jpg": {
       "canvas": {
@@ -1545,22 +1545,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 76.1,
-        "y": 169.3,
-        "width": 1053.8,
-        "height": 296
+        "x": 122.9,
+        "y": 152.3,
+        "width": 960.2,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
         "fontSize": 139,
         "lines": 2
       },
-      "sha256": "c0f40a3070bcff9183a2f6d5c43884fbd198276790bf344ea8bcb998f6722399"
+      "sha256": "77cb66318375d49f75e61726fcdc2840d8e4e4698cc42276c1053dee5c40a41e"
     },
     "ios/iphone-6.3/en/02-assistant.jpg": {
       "canvas": {
@@ -1569,22 +1569,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 168.3,
-        "width": 733,
-        "height": 310
+        "x": 193.1,
+        "y": 152.3,
+        "width": 819.7,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 615.1,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "e7acba3163930314dcbacce323b96bfc0dcb323212503f2032f973772eaae0b8"
+      "sha256": "fc5cc8138446b3b3782d8ba30c0e45e3da2cabfc1bea4d18403d19eca9d44459"
     },
     "ios/iphone-6.3/en/03-tasks.jpg": {
       "canvas": {
@@ -1593,22 +1593,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 74.6,
+        "x": 192.8,
         "y": 152.3,
-        "width": 1056.8,
-        "height": 336
+        "width": 820.3,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 142,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "bca52cc1d9d54ca5a208cd6aa370332c623e0b4f653160c83f4773cf43d978bc"
+      "sha256": "52eb23a3a420ad5079c8600e4bb23d998575b57303aa30deff52fb3ee64f1247"
     },
     "ios/iphone-6.3/en/04-calendar.jpg": {
       "canvas": {
@@ -1617,22 +1617,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 151.3,
-        "width": 822.6,
-        "height": 343
+        "x": 264.6,
+        "y": 152.3,
+        "width": 676.8,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "99993bb9fb3063b3c47642f9032aa057594729fbc67ce03a2006452caa6f9841"
+      "sha256": "f9e04e8aea07dcc6317fab963e2b1f8258d2646004aeb4cc80a78b3d2d79a27e"
     },
     "ios/iphone-6.3/en/05-time-tracker.jpg": {
       "canvas": {
@@ -1641,22 +1641,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 132.7,
-        "y": 151.3,
-        "width": 940.5,
-        "height": 343
+        "x": 141.9,
+        "y": 152.3,
+        "width": 922.2,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "e50d72ce1588aad6e8c728a78f0043ad864d6a3d72d9857bd93d30f5b1bb1791"
+      "sha256": "2fc9e7e7cc7822b8ddb87de64d7b8693f7adc54487f6c11b984c92c733bb78d3"
     },
     "ios/iphone-6.3/en/06-finance.jpg": {
       "canvas": {
@@ -1665,22 +1665,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 151.3,
-        "width": 1007.4,
-        "height": 343
+        "x": 112.7,
+        "y": 152.3,
+        "width": 980.6,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "b3c9f5f782715bd1f1a5c05eab6ed670da5d07df92e80515e3f2554f89b208fd"
+      "sha256": "43dd90a111e1256e3793b8353c942d9f8a93b6489615113b318ae07ecb4360cb"
     },
     "ios/iphone-6.3/en/07-habits.jpg": {
       "canvas": {
@@ -1689,22 +1689,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 229.8,
-        "y": 151.3,
-        "width": 746.4,
-        "height": 343
+        "x": 231.3,
+        "y": 152.3,
+        "width": 743.3,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "4edbd90e4dd718442a296177b62aa9a474325bf2c8d2b14266813076099ccb75"
+      "sha256": "2d052e31676886278de1be77534d83c2d47b95dc99f2f3c5b87fda2ecba048ff"
     },
     "ios/iphone-6.3/en/08-notes.jpg": {
       "canvas": {
@@ -1713,22 +1713,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 168.3,
-        "width": 740.4,
-        "height": 310
+        "x": 198.3,
+        "y": 152.3,
+        "width": 809.3,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "e90a5f7178eb9a9407eff69c99378498d8cb75611d2e725cab64279a6a77700e"
+      "sha256": "160682bc90ad487993376f9de840de9b7485bb2b274db697d48974e4b969d2ab"
     },
     "ios/iphone-6.3/vi/01-dashboard.jpg": {
       "canvas": {
@@ -1737,22 +1737,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 154.4,
-        "y": 168.3,
-        "width": 897.3,
-        "height": 310
+        "x": 87.3,
+        "y": 153.3,
+        "width": 1031.3,
+        "height": 324
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 137,
         "lines": 2
       },
-      "sha256": "87bc43052325556e3337ceb3ab0daea53f49c2bf5acfd8f7a210514c1728395f"
+      "sha256": "152ca6d40660276903c1c43909f965eff54c213af70bc7dd700f55e7eacf2a9d"
     },
     "ios/iphone-6.3/vi/02-assistant.jpg": {
       "canvas": {
@@ -1761,22 +1761,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 168.3,
-        "width": 704.9,
-        "height": 310
+        "x": 103.2,
+        "y": 152.3,
+        "width": 999.6,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 615.1,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "3db3bc3f7b743340d3898fc1c6bfc316948e31a91760efe6523d3ee450b87d0b"
+      "sha256": "6d4fd2fdf652019242e430f2e1a5793140fe1b2f13d1c8678b2ad4390e3b5267"
     },
     "ios/iphone-6.3/vi/03-tasks.jpg": {
       "canvas": {
@@ -1785,22 +1785,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 176.9,
-        "y": 151.3,
-        "width": 852.2,
-        "height": 343
+        "x": 157.6,
+        "y": 152.3,
+        "width": 890.7,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "368c7d66e016b4dd2e688bf92e467a2b9dc4e502d7eb4df99622d0ee832175c6"
+      "sha256": "e954acfbde5a8f6c7a9bf2db75644dda1bea52203ae6dac6e30b1f5e28e267aa"
     },
     "ios/iphone-6.3/vi/04-calendar.jpg": {
       "canvas": {
@@ -1809,22 +1809,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 151.3,
-        "width": 555.6,
-        "height": 343
+        "x": 251.3,
+        "y": 152.3,
+        "width": 703.3,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "645535867250d2a5ddfd9390ae12cb5f82bfc4d4764444c55e2bcb42d50ec13f"
+      "sha256": "c916c140539b2a41f62565ab44bb792224b872b588c62a8c1edde050608a1f06"
     },
     "ios/iphone-6.3/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -1833,22 +1833,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 181.4,
-        "y": 151.3,
-        "width": 843.2,
-        "height": 343
+        "x": 254.3,
+        "y": 152.3,
+        "width": 697.3,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "7db8f65be05a488ee4fd6ed1e705b413a06d95197f94c4ae948e6805fd76dd3e"
+      "sha256": "ff1ec9799d4bd996ba1ee604adbf4dba97bdb0dc09f48f957c8de6d1ea2238b0"
     },
     "ios/iphone-6.3/vi/06-finance.jpg": {
       "canvas": {
@@ -1857,22 +1857,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 151.3,
-        "width": 776.2,
-        "height": 343
+        "x": 210.6,
+        "y": 152.3,
+        "width": 784.8,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "38c570a6f2316f0ea8ea0f420e6ac29565f0d5fd372a4b0c4314eee79629afba"
+      "sha256": "7dee1d777430503993a681e11c7a7e9d4650dc54e19789082f9fd72b9290b96e"
     },
     "ios/iphone-6.3/vi/07-habits.jpg": {
       "canvas": {
@@ -1881,22 +1881,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 127.4,
-        "y": 151.3,
-        "width": 951.3,
-        "height": 343
+        "x": 174.1,
+        "y": 152.3,
+        "width": 857.7,
+        "height": 329
       },
       "card": {
-        "x": 72.4,
-        "y": 651.2,
-        "width": 1061.3,
-        "height": 2307.4
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "588ca41b8dd640e18cc42b5a6e6c25c761c9834bfc42e78066df1b03853d46ea"
+      "sha256": "fc894056b5dbcd649e5c7ba09e8ca9e4228380af8984adab5dba7537df7684d5"
     },
     "ios/iphone-6.3/vi/08-notes.jpg": {
       "canvas": {
@@ -1905,22 +1905,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 96.5,
-        "y": 168.3,
-        "width": 1012.9,
-        "height": 310
+        "x": 132.7,
+        "y": 152.3,
+        "width": 940.6,
+        "height": 329
       },
       "card": {
-        "x": 96.5,
-        "y": 747.7,
-        "width": 1037.2,
-        "height": 2254.9
+        "x": 143.1,
+        "y": 506.5,
+        "width": 919.9,
+        "height": 2043.1
       },
       "headline": {
-        "fontSize": 145,
+        "fontSize": 139,
         "lines": 2
       },
-      "sha256": "5e75f8c1f2842798fef10992236f6a7849c14d84155fca1e93a1ef7b02b977be"
+      "sha256": "3afc5e80802480c1476316b2469b6df7a7c7ef540c706146a7b0ed055261c60b"
     },
     "ios/iphone-6.5/en/01-dashboard.jpg": {
       "canvas": {
@@ -1929,22 +1929,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 77.2,
-        "y": 177.9,
-        "width": 1129.6,
-        "height": 319
+        "x": 131.9,
+        "y": 161.9,
+        "width": 1020.1,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 149,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "c60a49f064f579af1c06cd3a536afcb8585331392f040267b0232aacfaa7e5ea"
+      "sha256": "7fb6e7a4d2bb4cba1bba568388f9de83cda8dd75aaa0ae2c1798df2bbd2c5120"
     },
     "ios/iphone-6.5/en/02-assistant.jpg": {
       "canvas": {
@@ -1953,22 +1953,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 177.9,
-        "width": 778.5,
-        "height": 329
+        "x": 204.5,
+        "y": 161.9,
+        "width": 875,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 654.8,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "4a52bcebbf3c6421b3c844b23409c98519afb1de83359d95b6e58161f0855b1e"
+      "sha256": "93da512177f44f4829d43e677e1057bddd360db32f955c81f43734ea23ef8a02"
     },
     "ios/iphone-6.5/en/03-tasks.jpg": {
       "canvas": {
@@ -1977,22 +1977,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 80.1,
-        "y": 160.9,
-        "width": 1123.8,
-        "height": 357
+        "x": 205.5,
+        "y": 161.9,
+        "width": 873,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 151,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "fd4e2703be9e13933ff6d99ae9e4ac3c65c15a7cf1b7cb6e434e36eee0e9752e"
+      "sha256": "553c259e5cae0f8d2afd639d71ff590080733df61cb28373b635d88965b2ddb9"
     },
     "ios/iphone-6.5/en/04-calendar.jpg": {
       "canvas": {
@@ -2001,22 +2001,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 160.9,
-        "width": 873.6,
-        "height": 364
+        "x": 281,
+        "y": 161.9,
+        "width": 721.9,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "1ba1d8d38f33ae83810b6894e0ce229977f417e6f25f6018071fb13061da0d42"
+      "sha256": "03fff3e689975cc07eebf343ab888355d7670b7da78c78fb8a17a047a0117a92"
     },
     "ios/iphone-6.5/en/05-time-tracker.jpg": {
       "canvas": {
@@ -2025,22 +2025,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 142.5,
-        "y": 160.9,
-        "width": 998.9,
-        "height": 364
+        "x": 150.9,
+        "y": 161.9,
+        "width": 982.1,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "a66d14e0b4720d661b0c56be2521b584cc59a82f995db629a49dec0ab304a9a1"
+      "sha256": "d40a9ba6ef11f87da450c648fb55bb1b40523ef0893f885c50a36b582afc4b2c"
     },
     "ios/iphone-6.5/en/06-finance.jpg": {
       "canvas": {
@@ -2049,22 +2049,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 160.9,
-        "width": 1069.9,
-        "height": 364
+        "x": 119.9,
+        "y": 161.9,
+        "width": 1044.2,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "541465847a5157e65c60638bab4fb956de995c841cc9d2e97a6a6160aee9312d"
+      "sha256": "15e7e94e7b79f8998e0791a0f13b5814e0f163439fa8128059289325599d28ac"
     },
     "ios/iphone-6.5/en/07-habits.jpg": {
       "canvas": {
@@ -2073,22 +2073,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 245.6,
-        "y": 160.9,
-        "width": 792.8,
-        "height": 364
+        "x": 245.5,
+        "y": 161.9,
+        "width": 793,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "b49dcf5871f177c7bd397ab22e291a8568b87ff8dbfd5b2aa1de8c1066ffb000"
+      "sha256": "2e1ce7e26799833401f6b9f75ee0c3c1aed85dd708958fb6badd70b1a6824daf"
     },
     "ios/iphone-6.5/en/08-notes.jpg": {
       "canvas": {
@@ -2097,22 +2097,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 177.9,
-        "width": 786.4,
-        "height": 329
+        "x": 210.5,
+        "y": 161.9,
+        "width": 863,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "6aebf90131c6fc85b048b1f7885003ac1d621599bfb2e34604c8e0ea9a67702c"
+      "sha256": "b92cacf7abfd842f12adec46973395cb76377ae991741e5ecb7ac8675b49e1be"
     },
     "ios/iphone-6.5/vi/01-dashboard.jpg": {
       "canvas": {
@@ -2121,22 +2121,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 165.5,
-        "y": 177.9,
-        "width": 953,
-        "height": 329
+        "x": 91.7,
+        "y": 161.9,
+        "width": 1100.6,
+        "height": 346
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 146,
         "lines": 2
       },
-      "sha256": "34cc37ec3fd28ad311a98238f31515ee231e3f021209cefdfe257372bf35573b"
+      "sha256": "80de376646e18c3dd9bad32a54a22e4c66747d2293cac953dd974f937bde241a"
     },
     "ios/iphone-6.5/vi/02-assistant.jpg": {
       "canvas": {
@@ -2145,22 +2145,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 177.9,
-        "width": 748.6,
-        "height": 329
+        "x": 110.4,
+        "y": 161.9,
+        "width": 1063.2,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 654.8,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "3748a8fe302d50510c83eae0fae8e31413cb1774dd2c4a7ff5621d9606ee3323"
+      "sha256": "aa39e709a97d29d47a7bd42d0e9ce973190f5d7da91b9451c437405fe34fe2b4"
     },
     "ios/iphone-6.5/vi/03-tasks.jpg": {
       "canvas": {
@@ -2169,22 +2169,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 189.4,
-        "y": 160.9,
-        "width": 905.1,
-        "height": 364
+        "x": 167,
+        "y": 161.9,
+        "width": 950,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "a156f1ef346a89162a45433b5ad2d3a6b510f81c59cdea0880c535f0167ef1bb"
+      "sha256": "4a2dc6a9b5a6a8c067d0d34a39102a92e40410dbd68b55a0ae8af1ad9422e36b"
     },
     "ios/iphone-6.5/vi/04-calendar.jpg": {
       "canvas": {
@@ -2193,22 +2193,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 160.9,
-        "width": 590.1,
-        "height": 364
+        "x": 266.5,
+        "y": 161.9,
+        "width": 751,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "49b2e80a674fda14e5c92b4e72d0a00c24412eabcd24cd0920d4f844dba7be35"
+      "sha256": "940875d6439a75961fa11a3b8f01bfd10fcdf6fdba1b232fe5b9e956a950fdb2"
     },
     "ios/iphone-6.5/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -2217,22 +2217,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 194.2,
-        "y": 160.9,
-        "width": 895.5,
-        "height": 364
+        "x": 270.5,
+        "y": 161.9,
+        "width": 743,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "e3c5d9a0ee0afe17eb2a91bff001ae51d4b4e5da31121281992de8993214f988"
+      "sha256": "dd3de6f4194616b8d89f33c9e0ac86674aa141167fed44bef5f6e53f5e541f79"
     },
     "ios/iphone-6.5/vi/06-finance.jpg": {
       "canvas": {
@@ -2241,22 +2241,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 160.9,
-        "width": 824.4,
-        "height": 364
+        "x": 224,
+        "y": 161.9,
+        "width": 835.9,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "44346d9dda0c23c761947182db97c8e839a2e8f94312c8b8cd2b88d27d8504e7"
+      "sha256": "3c584c21d059649ec5a25edcc12f506ed773846daa8601909d44896a0f7f2ffd"
     },
     "ios/iphone-6.5/vi/07-habits.jpg": {
       "canvas": {
@@ -2265,22 +2265,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 136.8,
-        "y": 160.9,
-        "width": 1010.3,
-        "height": 364
+        "x": 185,
+        "y": 161.9,
+        "width": 914,
+        "height": 350
       },
       "card": {
-        "x": 77,
-        "y": 693.4,
-        "width": 1129.9,
-        "height": 2444.6
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "9477b95f320d7dd219b9a4d09bd6fe0a4eb30a7da0fd4e84371069f0b5889e22"
+      "sha256": "9c9cde4da23fd65a98714346556f51048a22582932ff8ff663338a4e4eff744f"
     },
     "ios/iphone-6.5/vi/08-notes.jpg": {
       "canvas": {
@@ -2289,22 +2289,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 102.7,
-        "y": 177.9,
-        "width": 1075.8,
-        "height": 329
+        "x": 140.9,
+        "y": 161.9,
+        "width": 1002.2,
+        "height": 350
       },
       "card": {
-        "x": 102.7,
-        "y": 796.1,
-        "width": 1104.2,
-        "height": 2389.1
+        "x": 153.2,
+        "y": 539.3,
+        "width": 977.6,
+        "height": 2161.7
       },
       "headline": {
-        "fontSize": 154,
+        "fontSize": 148,
         "lines": 2
       },
-      "sha256": "dd719445d4aac9501a08aa737460527044d1973057da05cd01b7fb241d535220"
+      "sha256": "f580b1e3bd6c47cd87d6e020b82af194970d063b84fe5612abc2cf0838f7491a"
     },
     "ios/iphone-6.9/en/01-dashboard.jpg": {
       "canvas": {
@@ -2313,22 +2313,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 80,
-        "y": 184,
-        "width": 1159.9,
-        "height": 327
+        "x": 136,
+        "y": 167,
+        "width": 1047.9,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 153,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "d58472114682391da7ea6cebd332c94e7515205d8f14befdffa5ea45dbe7d184"
+      "sha256": "de880f2efdc00b78b7438c7a90dc8fbf5577f59a1888ac39c18b7ae891879c8f"
     },
     "ios/iphone-6.9/en/02-assistant.jpg": {
       "canvas": {
@@ -2337,22 +2337,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 184,
-        "width": 798.7,
-        "height": 338
+        "x": 212,
+        "y": 167,
+        "width": 896,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 673.2,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "929ad5443c5096b1e6876e4d1a3828eefe77dfe26ee5b0df35a71a307448b0b4"
+      "sha256": "d4788c2589c29e945deaaebfcc0ac6b47b4c11326898c8fc1f406e3c0ca991e8"
     },
     "ios/iphone-6.9/en/03-tasks.jpg": {
       "canvas": {
@@ -2361,22 +2361,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 79.5,
-        "y": 166,
-        "width": 1161,
-        "height": 369
+        "x": 212,
+        "y": 167,
+        "width": 896,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 156,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "ca44f2e4ea98dddf284753a57a8d2ed69ccddf9b7fbe7e32de215c283693a5e1"
+      "sha256": "cb4376ee3dff597655a47133c8b6d604a0a53a49597c4dde75b968da06449537"
     },
     "ios/iphone-6.9/en/04-calendar.jpg": {
       "canvas": {
@@ -2385,22 +2385,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 166,
-        "width": 896.3,
-        "height": 374
+        "x": 290.9,
+        "y": 167,
+        "width": 738.1,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "8d9690efdae70e427deb5747e131de8a1696c6429b44236614727e7a40d81ecc"
+      "sha256": "c9c41156c843a9666c216166a887ecabeb5868dca21f3cda274b2d9f0136158f"
     },
     "ios/iphone-6.9/en/05-time-tracker.jpg": {
       "canvas": {
@@ -2409,22 +2409,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 147.5,
-        "y": 166,
-        "width": 1024.9,
-        "height": 374
+        "x": 156,
+        "y": 167,
+        "width": 1007.9,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "b469022d39589e56608e50eeabcdae0edd8dd840da38db682bdebf9dd2e95860"
+      "sha256": "9c5c17b76646a4444e8152e5e8337bf37cc6f8c305819f3ed3aff09743af5edd"
     },
     "ios/iphone-6.9/en/06-finance.jpg": {
       "canvas": {
@@ -2433,22 +2433,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 166,
-        "width": 1097.7,
-        "height": 374
+        "x": 125.1,
+        "y": 167,
+        "width": 1069.8,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "ad539c708eb8e8013fd43e018bc9e84366ba8f4c33cec9ce1f3d2a90fd169165"
+      "sha256": "437b3a082ba46abb416903f1625d43d54f1f74bb433e57438c404fcb89756b7b"
     },
     "ios/iphone-6.9/en/07-habits.jpg": {
       "canvas": {
@@ -2457,22 +2457,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 253.3,
-        "y": 166,
-        "width": 813.3,
-        "height": 374
+        "x": 254,
+        "y": 167,
+        "width": 812,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "14085bc5c8a338a859979d74ba1df8e10cf4d675fbcece29954eebecaf65352e"
+      "sha256": "3fd6c20b367c8a7bb1c93368a6fc0e73d196019a8d64e4c662933db3ac6e41b5"
     },
     "ios/iphone-6.9/en/08-notes.jpg": {
       "canvas": {
@@ -2481,22 +2481,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 184,
-        "width": 806.8,
-        "height": 338
+        "x": 218,
+        "y": 167,
+        "width": 884,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "8be897667cb1e637e0db0d08cfd29d3228235a1792f09e090598320d027f89b3"
+      "sha256": "88fe17bde109cb60f5df9c3a909cb189feb50f6730326b7ca0731b54b5696211"
     },
     "ios/iphone-6.9/vi/01-dashboard.jpg": {
       "canvas": {
@@ -2505,22 +2505,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 171.1,
-        "y": 184,
-        "width": 977.7,
-        "height": 338
+        "x": 95,
+        "y": 167,
+        "width": 1130,
+        "height": 355
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 150,
         "lines": 2
       },
-      "sha256": "7f4a5eae49914c25fae6bb3fdc3a26b1428856e5fe24d8af84aae719218fdad8"
+      "sha256": "b93574d42364b769536fd0a8b0e6dc56df8cdb1a4519226ff73f3c2e01d3e3b6"
     },
     "ios/iphone-6.9/vi/02-assistant.jpg": {
       "canvas": {
@@ -2529,22 +2529,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 184,
-        "width": 768.1,
-        "height": 338
+        "x": 115.6,
+        "y": 167,
+        "width": 1088.8,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 673.2,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "ca9c39ceb8139c999f2a8f91b0bed503a1027c4acbac02fded17d4c5a5c12bdc"
+      "sha256": "05d2b3ca63b2b68a3aae30a236d6ba4adc4170328a57494eee7015c34cf8ac16"
     },
     "ios/iphone-6.9/vi/03-tasks.jpg": {
       "canvas": {
@@ -2553,22 +2553,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 195.7,
-        "y": 166,
-        "width": 928.6,
-        "height": 374
+        "x": 173,
+        "y": 167,
+        "width": 974,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "ef6dfd2f5c6ac013ab440f9f0e925f9793961a1cbcbb5642d1d719acdb470f3d"
+      "sha256": "bc775776893001b21b86c44a81bfc69418b6fe00cfea9e07bd8e6462479d288c"
     },
     "ios/iphone-6.9/vi/04-calendar.jpg": {
       "canvas": {
@@ -2577,22 +2577,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 166,
-        "width": 605.4,
-        "height": 374
+        "x": 275.5,
+        "y": 167,
+        "width": 769,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "3451c3d54e04dd6ed22e7483e37f2d4a4f1d43863825548bec2e088eabff2895"
+      "sha256": "7e2ae61cc072a0e2b4369269ba2f88a2cc910b5d13ca2263701944b517b4fda6"
     },
     "ios/iphone-6.9/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -2601,22 +2601,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 200.6,
-        "y": 166,
-        "width": 918.8,
-        "height": 374
+        "x": 278,
+        "y": 167,
+        "width": 764,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "148eff4ff8bfe82212ed735d7faa14a9719a64e8b984b7f1df915c8e1e22825c"
+      "sha256": "65ace5137f6bb808c14d79958deb2c7305e8d518c49fc1dfbaa41538973aa916"
     },
     "ios/iphone-6.9/vi/06-finance.jpg": {
       "canvas": {
@@ -2625,22 +2625,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 166,
-        "width": 845.8,
-        "height": 374
+        "x": 231.4,
+        "y": 167,
+        "width": 857.1,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "96b1fafaac500324c3d26991dc7d5ba49bf34f8dedb560a0b4cacf1d3cca45d4"
+      "sha256": "282002558a78539b9ef8e88881644ddefa32472748c9cd12e128438b83430676"
     },
     "ios/iphone-6.9/vi/07-habits.jpg": {
       "canvas": {
@@ -2649,22 +2649,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 141.7,
-        "y": 166,
-        "width": 1036.6,
-        "height": 374
+        "x": 191.5,
+        "y": 167,
+        "width": 937,
+        "height": 360
       },
       "card": {
-        "x": 79.2,
-        "y": 712.8,
-        "width": 1161.6,
-        "height": 2523.8
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "9bfc20b99e071019ea26d9640e35598a3074f37af8f3302e6263fd7a58bbf552"
+      "sha256": "fa7e0a5c0cc6a6280d00700fde934e13b97a74baf9a20b1b7fef48e67d9f201b"
     },
     "ios/iphone-6.9/vi/08-notes.jpg": {
       "canvas": {
@@ -2673,22 +2673,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 105.6,
-        "y": 184,
-        "width": 1103.7,
-        "height": 338
+        "x": 147.1,
+        "y": 167,
+        "width": 1025.8,
+        "height": 360
       },
       "card": {
-        "x": 105.6,
-        "y": 818.4,
-        "width": 1135.2,
-        "height": 2466.5
+        "x": 156.7,
+        "y": 554.4,
+        "width": 1006.6,
+        "height": 2234.4
       },
       "headline": {
-        "fontSize": 158,
+        "fontSize": 152,
         "lines": 2
       },
-      "sha256": "b3807b63ee2b9e04679f5c5fa940a54f5e5aff709fb6b03fe4c0b79b33d9167c"
+      "sha256": "bebb241abde888a4325498d613051eaf0ae7acfcdd44e725e1634719d1f15a21"
     },
     "ios/iphone-duo-inner/en/01-dashboard.jpg": {
       "canvas": {
@@ -2698,21 +2698,21 @@
       "layout": "side",
       "caption": {
         "x": 171.2,
-        "y": 870.5,
-        "width": 940.1,
-        "height": 265
+        "y": 854.5,
+        "width": 869.5,
+        "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
-        "fontSize": 124,
+        "fontSize": 126,
         "lines": 2
       },
-      "sha256": "6c45518b46a4fd8e96cef41378249b873627663aac26e7c1b1e415f97ea701ab"
+      "sha256": "8bcca38f178b03ea42382279a36df04e379129491d93bdf6c5fba0abc0e1967a"
     },
     "ios/iphone-duo-inner/en/02-assistant.jpg": {
       "canvas": {
@@ -2722,21 +2722,21 @@
       "layout": "side",
       "caption": {
         "x": 171.2,
-        "y": 868.5,
-        "width": 636.9,
-        "height": 270
+        "y": 854.5,
+        "width": 745.5,
+        "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
         "fontSize": 126,
         "lines": 2
       },
-      "sha256": "c7ab7cf8902f8a30917ccf866b408835b5c673be1263d9e2c98805f28cc95b3a"
+      "sha256": "965eeb46ac77d74685065af51bf3c814916f7e4ab764dd9da18ed77fe96c1eae"
     },
     "ios/iphone-duo-inner/en/03-tasks.jpg": {
       "canvas": {
@@ -2747,20 +2747,20 @@
       "caption": {
         "x": 171.2,
         "y": 854.5,
-        "width": 937.8,
+        "width": 743.5,
         "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
         "fontSize": 126,
         "lines": 2
       },
-      "sha256": "00f36dff7b061575ca6e20f113e637db902a3bd81cdb3577a9a28108731509f7"
+      "sha256": "67780389d9cc5854a7e7ee2a80e32d1622101ea2b1e236c1e2decd16c6ca02d5"
     },
     "ios/iphone-duo-inner/en/04-calendar.jpg": {
       "canvas": {
@@ -2771,20 +2771,20 @@
       "caption": {
         "x": 171.2,
         "y": 854.5,
-        "width": 714.8,
+        "width": 615.6,
         "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
         "fontSize": 126,
         "lines": 2
       },
-      "sha256": "fc137911cf2db866fd49a24de3dd76a85564c8df1f42748cc5d62da17266cceb"
+      "sha256": "43cfa961531d839c943331761e16e98d649fc84b9e90a4d754726047b27604fb"
     },
     "ios/iphone-duo-inner/vi/01-dashboard.jpg": {
       "canvas": {
@@ -2794,21 +2794,21 @@
       "layout": "side",
       "caption": {
         "x": 171.2,
-        "y": 868.5,
-        "width": 779.7,
-        "height": 270
+        "y": 865.5,
+        "width": 879.1,
+        "height": 276
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
-        "fontSize": 126,
+        "fontSize": 117,
         "lines": 2
       },
-      "sha256": "aa5f8a421a988199348e4b840c2881338b088a2520c1e7e08e2fd7de4f2f6a70"
+      "sha256": "32ff82863d0c76789a2433917a9220ebf5e2c6cc9ab433f6ce786b713dc37aa5"
     },
     "ios/iphone-duo-inner/vi/02-assistant.jpg": {
       "canvas": {
@@ -2818,21 +2818,21 @@
       "layout": "side",
       "caption": {
         "x": 171.2,
-        "y": 868.5,
-        "width": 612.5,
-        "height": 270
+        "y": 858.5,
+        "width": 883.2,
+        "height": 290
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
-        "fontSize": 126,
+        "fontSize": 123,
         "lines": 2
       },
-      "sha256": "123aafdc12a334c3f21f3572771d2c2589f67554108260b5cc8c1175936cd4f4"
+      "sha256": "595572134b23d9106ef8d391824639fcde226717f1f8d49a5b3cad6ef6e13abe"
     },
     "ios/iphone-duo-inner/vi/03-tasks.jpg": {
       "canvas": {
@@ -2843,20 +2843,20 @@
       "caption": {
         "x": 171.2,
         "y": 854.5,
-        "width": 740.5,
+        "width": 809.5,
         "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
         "fontSize": 126,
         "lines": 2
       },
-      "sha256": "5a028f6bfc94037d8b7fd69ee496ff48fa224d79c2b8622403d2e17de5442b82"
+      "sha256": "3cf50380f82f6abb252cab13c551fe1d3839ce63b0593e76e2507a25c666f509"
     },
     "ios/iphone-duo-inner/vi/04-calendar.jpg": {
       "canvas": {
@@ -2866,21 +2866,21 @@
       "layout": "side",
       "caption": {
         "x": 171.2,
-        "y": 917.5,
-        "width": 924.5,
-        "height": 171
+        "y": 854.5,
+        "width": 638.5,
+        "height": 297
       },
       "card": {
-        "x": 1226.8,
-        "y": 411.4,
-        "width": 1683.3,
-        "height": 1184.1
+        "x": 1112.7,
+        "y": 378.6,
+        "width": 1654.7,
+        "height": 1249.8
       },
       "headline": {
         "fontSize": 126,
-        "lines": 1
+        "lines": 2
       },
-      "sha256": "a72c74593ea1df21d4d61f0f12206739db74618629304be579e19a8389e35dae"
+      "sha256": "51424db6170e15834573adaf5900e76e7ebb50c3e84ea326dfef4e3dba602225"
     },
     "ios/iphone-duo-outer/en/01-dashboard.jpg": {
       "canvas": {
@@ -2889,22 +2889,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 84.9,
-        "y": 169.7,
-        "width": 1228.2,
-        "height": 347
+        "x": 143.1,
+        "y": 123.8,
+        "width": 1111.8,
+        "height": 381
       },
       "card": {
-        "x": 83.9,
-        "y": 754.9,
-        "width": 1230.2,
-        "height": 1789.9
+        "x": 111.8,
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 162,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "fb51d11b3e0f73fcfc8018bbe5abfab6f3041cdbbd56e1e295507ac34c0df2c8"
+      "sha256": "8ad2adad41225d50f7191bcf0d7deaff25fb777791b9c4beeb40aaa62db9f86d"
     },
     "ios/iphone-duo-outer/en/02-assistant.jpg": {
       "canvas": {
@@ -2913,22 +2913,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 111.8,
-        "y": 169.7,
-        "width": 849.3,
-        "height": 359
+        "x": 223.8,
+        "y": 123.8,
+        "width": 950.3,
+        "height": 381
       },
       "card": {
         "x": 111.8,
-        "y": 713,
-        "width": 1202.3,
-        "height": 1749.2
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "551905dc22f8df3962096617a49e6c3d6b42eb8f4205f871f0f2c57328f5567c"
+      "sha256": "25ef50d009e9d41f113e1af2cc430fe3a3c95d3a16f3065aae98f5d726bd871d"
     },
     "ios/iphone-duo-outer/en/03-tasks.jpg": {
       "canvas": {
@@ -2937,22 +2937,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 85,
-        "y": 151.7,
-        "width": 1228,
-        "height": 390
+        "x": 223.6,
+        "y": 123.8,
+        "width": 950.7,
+        "height": 381
       },
       "card": {
-        "x": 83.9,
-        "y": 754.9,
-        "width": 1230.2,
-        "height": 1789.9
+        "x": 111.8,
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 165,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "7e5cc43e88a6a7fbb0ac53d1737114b7b46e8064c26e615a3b86c611a8ac940b"
+      "sha256": "58834d7814724542f76169521a8b10f8a27cf439941209d3f6c046b8de337092"
     },
     "ios/iphone-duo-outer/en/04-calendar.jpg": {
       "canvas": {
@@ -2961,22 +2961,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 111.8,
-        "y": 150.7,
-        "width": 953,
-        "height": 397
+        "x": 307.4,
+        "y": 123.8,
+        "width": 783.2,
+        "height": 381
       },
       "card": {
         "x": 111.8,
-        "y": 866.8,
-        "width": 1202.3,
-        "height": 1749.2
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "6d4ca7d57858f47caaacf9c130aacef02e04d80032e83c8d36e2aace9b2f1f02"
+      "sha256": "4ba30766d3bc91a9084a0f02d6cc2d1b2d9057548c502ea3c462c7eb97d8754a"
     },
     "ios/iphone-duo-outer/vi/01-dashboard.jpg": {
       "canvas": {
@@ -2985,22 +2985,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 179.2,
-        "y": 169.7,
-        "width": 1039.6,
-        "height": 359
+        "x": 101.4,
+        "y": 124.8,
+        "width": 1195.3,
+        "height": 376
       },
       "card": {
-        "x": 83.9,
-        "y": 754.9,
-        "width": 1230.2,
-        "height": 1789.9
+        "x": 111.8,
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 159,
         "lines": 2
       },
-      "sha256": "f4113b331c6cbf1db33678a597b5249174f7f05dd8d01390b7edc7ab05d9d353"
+      "sha256": "b0b177a3e665eb0d4a7bf6de4069a0cf584d28f93edea4c24e045d87cf9458ff"
     },
     "ios/iphone-duo-outer/vi/02-assistant.jpg": {
       "canvas": {
@@ -3009,22 +3009,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 111.8,
-        "y": 169.7,
-        "width": 816.7,
-        "height": 359
+        "x": 120.8,
+        "y": 123.8,
+        "width": 1156.4,
+        "height": 381
       },
       "card": {
         "x": 111.8,
-        "y": 713,
-        "width": 1202.3,
-        "height": 1749.2
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "af73c08aaf8d3f798ac82cfba70ec38c235bf103365cea2a13b6fef51b57aad9"
+      "sha256": "83a19e4eb3b7ecd19889d53445cfe2534e166ff0c6675d29397c652dd28d9df7"
     },
     "ios/iphone-duo-outer/vi/03-tasks.jpg": {
       "canvas": {
@@ -3033,22 +3033,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 205.3,
-        "y": 150.7,
-        "width": 987.3,
-        "height": 397
+        "x": 181.8,
+        "y": 123.8,
+        "width": 1034.3,
+        "height": 381
       },
       "card": {
-        "x": 83.9,
-        "y": 754.9,
-        "width": 1230.2,
-        "height": 1789.9
+        "x": 111.8,
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "8b821ff338e549dea759ab49814daa3ff598bb032d6838a3d48686abb5f05bd1"
+      "sha256": "0bbbdb112bca1ff4872da384a65a4b4865f42bb20cab2315e8b44f5f61c30515"
     },
     "ios/iphone-duo-outer/vi/04-calendar.jpg": {
       "canvas": {
@@ -3057,22 +3057,22 @@
       },
       "layout": "stack",
       "caption": {
-        "x": 111.8,
-        "y": 150.7,
-        "width": 643.7,
-        "height": 397
+        "x": 291.1,
+        "y": 123.8,
+        "width": 815.7,
+        "height": 381
       },
       "card": {
         "x": 111.8,
-        "y": 866.8,
-        "width": 1202.3,
-        "height": 1749.2
+        "y": 587.2,
+        "width": 1174.3,
+        "height": 1817.5
       },
       "headline": {
-        "fontSize": 168,
+        "fontSize": 161,
         "lines": 2
       },
-      "sha256": "0fb2efe48af4dbadefd2fb95d52707d1fb8086c1882ba5e27c156d8721f8df33"
+      "sha256": "03081b806f3134ebebfba33b40b53974be7ee7720edc6f118e7505cade3e16c0"
     },
     "macos/mac/en/01-dashboard.jpg": {
       "canvas": {
@@ -3082,128 +3082,8 @@
       "layout": "window",
       "caption": {
         "x": 172.8,
-        "y": 710,
-        "width": 833.9,
-        "height": 235
-      },
-      "card": {
-        "x": 1036.8,
-        "y": 630.1,
-        "width": 1929.6,
-        "height": 1271.6
-      },
-      "headline": {
-        "fontSize": 110,
-        "lines": 2
-      },
-      "sha256": "2f789aea047cb8f1845978a738f166d7ec7f70736594f4a52a688627d3b39299"
-    },
-    "macos/mac/en/02-assistant.jpg": {
-      "canvas": {
-        "width": 2880,
-        "height": 1800
-      },
-      "layout": "window",
-      "caption": {
-        "x": 172.8,
-        "y": 698,
-        "width": 611.7,
-        "height": 259
-      },
-      "card": {
-        "x": 1036.8,
-        "y": 630.1,
-        "width": 1929.6,
-        "height": 1271.6
-      },
-      "headline": {
-        "fontSize": 121,
-        "lines": 2
-      },
-      "sha256": "645e4509c5a097dae0f4b1ed07808dc105fa6ed4e4afdb06cb537eb6ed464014"
-    },
-    "macos/mac/en/03-tasks.jpg": {
-      "canvas": {
-        "width": 2880,
-        "height": 1800
-      },
-      "layout": "window",
-      "caption": {
-        "x": 172.8,
-        "y": 695,
-        "width": 833.6,
-        "height": 265
-      },
-      "card": {
-        "x": 1036.8,
-        "y": 630.1,
-        "width": 1929.6,
-        "height": 1271.6
-      },
-      "headline": {
-        "fontSize": 112,
-        "lines": 2
-      },
-      "sha256": "eb51df19f3b68a441c02547376df099e2f10ac499b948a42a8c8a4e332946690"
-    },
-    "macos/mac/en/04-calendar.jpg": {
-      "canvas": {
-        "width": 2880,
-        "height": 1800
-      },
-      "layout": "window",
-      "caption": {
-        "x": 172.8,
-        "y": 685,
-        "width": 686.4,
-        "height": 286
-      },
-      "card": {
-        "x": 1036.8,
-        "y": 630.1,
-        "width": 1929.6,
-        "height": 1271.6
-      },
-      "headline": {
-        "fontSize": 121,
-        "lines": 2
-      },
-      "sha256": "984d93b9041745fa8cb1c47afdff756fcf9f4f93124418d11c1116ca77ee6c55"
-    },
-    "macos/mac/en/05-time-tracker.jpg": {
-      "canvas": {
-        "width": 2880,
-        "height": 1800
-      },
-      "layout": "window",
-      "caption": {
-        "x": 172.8,
-        "y": 685,
-        "width": 784.9,
-        "height": 286
-      },
-      "card": {
-        "x": 1036.8,
-        "y": 630.1,
-        "width": 1929.6,
-        "height": 1271.6
-      },
-      "headline": {
-        "fontSize": 121,
-        "lines": 2
-      },
-      "sha256": "0ad023853568b56a64d06f5211fd7e4fbdbdbbe2462dc5f9809c0f688dab6ca2"
-    },
-    "macos/mac/en/06-finance.jpg": {
-      "canvas": {
-        "width": 2880,
-        "height": 1800
-      },
-      "layout": "window",
-      "caption": {
-        "x": 172.8,
         "y": 686,
-        "width": 833.7,
+        "width": 826.8,
         "height": 283
       },
       "card": {
@@ -3216,7 +3096,127 @@
         "fontSize": 120,
         "lines": 2
       },
-      "sha256": "234e0d2132732c8e60bdef9dc6e8003b2264d518691fd16872a5e14167ec60dd"
+      "sha256": "9df1057b95327f9e01e0cbca443f8309c95485fd1d0e7acbdd0bf879893bd9f3"
+    },
+    "macos/mac/en/02-assistant.jpg": {
+      "canvas": {
+        "width": 2880,
+        "height": 1800
+      },
+      "layout": "window",
+      "caption": {
+        "x": 172.8,
+        "y": 685,
+        "width": 717.1,
+        "height": 286
+      },
+      "card": {
+        "x": 1036.8,
+        "y": 630.1,
+        "width": 1929.6,
+        "height": 1271.6
+      },
+      "headline": {
+        "fontSize": 121,
+        "lines": 2
+      },
+      "sha256": "c0b3a4e4177311720f5541f47522a260892e771d128ec3d4b0dd816ae6dddf4b"
+    },
+    "macos/mac/en/03-tasks.jpg": {
+      "canvas": {
+        "width": 2880,
+        "height": 1800
+      },
+      "layout": "window",
+      "caption": {
+        "x": 172.8,
+        "y": 685,
+        "width": 714.9,
+        "height": 286
+      },
+      "card": {
+        "x": 1036.8,
+        "y": 630.1,
+        "width": 1929.6,
+        "height": 1271.6
+      },
+      "headline": {
+        "fontSize": 121,
+        "lines": 2
+      },
+      "sha256": "2306da9704ebe1836e44c06e49badea1273a8ca50af17f1bf445a9dd66ec0ad7"
+    },
+    "macos/mac/en/04-calendar.jpg": {
+      "canvas": {
+        "width": 2880,
+        "height": 1800
+      },
+      "layout": "window",
+      "caption": {
+        "x": 172.8,
+        "y": 685,
+        "width": 591.8,
+        "height": 286
+      },
+      "card": {
+        "x": 1036.8,
+        "y": 630.1,
+        "width": 1929.6,
+        "height": 1271.6
+      },
+      "headline": {
+        "fontSize": 121,
+        "lines": 2
+      },
+      "sha256": "2c6910c3da78d147b09e08dd13016ddcbb54161becf07b118637fb9104926408"
+    },
+    "macos/mac/en/05-time-tracker.jpg": {
+      "canvas": {
+        "width": 2880,
+        "height": 1800
+      },
+      "layout": "window",
+      "caption": {
+        "x": 172.8,
+        "y": 685,
+        "width": 804.3,
+        "height": 286
+      },
+      "card": {
+        "x": 1036.8,
+        "y": 630.1,
+        "width": 1929.6,
+        "height": 1271.6
+      },
+      "headline": {
+        "fontSize": 121,
+        "lines": 2
+      },
+      "sha256": "72f4050d5d8274dc88e0d8363ccaba92e2033a81f24d8de263e681ef12a4b40c"
+    },
+    "macos/mac/en/06-finance.jpg": {
+      "canvas": {
+        "width": 2880,
+        "height": 1800
+      },
+      "layout": "window",
+      "caption": {
+        "x": 172.8,
+        "y": 688,
+        "width": 832.2,
+        "height": 279
+      },
+      "card": {
+        "x": 1036.8,
+        "y": 630.1,
+        "width": 1929.6,
+        "height": 1271.6
+      },
+      "headline": {
+        "fontSize": 118,
+        "lines": 2
+      },
+      "sha256": "3ad6145eaa28247cb4572a8d4d38163bb95c3ca8ff5b0e140b94ff8e70572ba1"
     },
     "macos/mac/en/07-habits.jpg": {
       "canvas": {
@@ -3227,7 +3227,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 622.9,
+        "width": 647.9,
         "height": 286
       },
       "card": {
@@ -3240,7 +3240,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "031d7615036ecc7df61bae9a969afc1893f276d5c4082fbc88188303e126c827"
+      "sha256": "6ff284e0b21df79016839db517bbbcd27e7169195a2fb319ab15b2c300d17a19"
     },
     "macos/mac/en/08-notes.jpg": {
       "canvas": {
@@ -3250,9 +3250,9 @@
       "layout": "window",
       "caption": {
         "x": 172.8,
-        "y": 698,
-        "width": 617.9,
-        "height": 259
+        "y": 685,
+        "width": 705.9,
+        "height": 286
       },
       "card": {
         "x": 1036.8,
@@ -3264,7 +3264,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "62cd50321f6a55a68d7a574d762c132a678e934cf26761a11e8814f9e3f7d87b"
+      "sha256": "67192d9c4ad661cdacb30f342f7b0f3ac5f7fe6184fee50ac9a081b91a34f5a0"
     },
     "macos/mac/vi/01-dashboard.jpg": {
       "canvas": {
@@ -3275,8 +3275,8 @@
       "caption": {
         "x": 172.8,
         "y": 698,
-        "width": 748.8,
-        "height": 259
+        "width": 826.6,
+        "height": 260
       },
       "card": {
         "x": 1036.8,
@@ -3285,10 +3285,10 @@
         "height": 1271.6
       },
       "headline": {
-        "fontSize": 121,
+        "fontSize": 110,
         "lines": 2
       },
-      "sha256": "08501c2bfae3b5de847a4f8e1e6221a94a8cf10d3dc83613800ec013448d6fc7"
+      "sha256": "f9a849b6954b288ec7eefd545626d46aa8be7e5815b6c68c3475df8815a41d80"
     },
     "macos/mac/vi/02-assistant.jpg": {
       "canvas": {
@@ -3298,9 +3298,9 @@
       "layout": "window",
       "caption": {
         "x": 172.8,
-        "y": 698,
-        "width": 588.2,
-        "height": 259
+        "y": 691,
+        "width": 833.4,
+        "height": 274
       },
       "card": {
         "x": 1036.8,
@@ -3309,10 +3309,10 @@
         "height": 1271.6
       },
       "headline": {
-        "fontSize": 121,
+        "fontSize": 116,
         "lines": 2
       },
-      "sha256": "ed12865f90adc280c1d46c837a8a5f4ada4845cc7432b57e952b8263fdd1c842"
+      "sha256": "59b247e3f31c48e89ac1c0cab842295f26227adb7960cbf708d681d4cf91aedf"
     },
     "macos/mac/vi/03-tasks.jpg": {
       "canvas": {
@@ -3323,7 +3323,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 711.1,
+        "width": 778.1,
         "height": 286
       },
       "card": {
@@ -3336,7 +3336,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "3137c5ade9075d1d553f8b80bb1b42afaeb41a80ce21c8570772ed75e735c7ba"
+      "sha256": "bf4b11e8a8f167bd600f7d48777bbc3e76daba39af47776481f9a154164c39bd"
     },
     "macos/mac/vi/04-calendar.jpg": {
       "canvas": {
@@ -3347,7 +3347,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 463.6,
+        "width": 614.9,
         "height": 286
       },
       "card": {
@@ -3360,7 +3360,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "8185b315c6124cf629a768474af947cd7c459ba768a9549178fe849db7c223d4"
+      "sha256": "4fbcecd9eda7ceca94e05ea924dd41f013956fb3fd1e00f52cf01cdfe8337fc0"
     },
     "macos/mac/vi/05-time-tracker.jpg": {
       "canvas": {
@@ -3371,7 +3371,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 703.6,
+        "width": 608.9,
         "height": 286
       },
       "card": {
@@ -3384,7 +3384,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "f1cc8e8811b332833c4cef4bfe8e52d40febd2c592450d6108ea03a4804f96d7"
+      "sha256": "cdd69736e884353750355eb8322a7f9f06c04441a9b445e5fd1b703e80735f91"
     },
     "macos/mac/vi/06-finance.jpg": {
       "canvas": {
@@ -3395,7 +3395,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 647.7,
+        "width": 685.8,
         "height": 286
       },
       "card": {
@@ -3408,7 +3408,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "a9ce0eb04f424b8d8d30f01ed623fd5a5dd8f580ce1f8f7d15de714927a40351"
+      "sha256": "e9c8477689803ac95aa4e5ca097b06ea87921139793c6a2fa130a8c99073e39b"
     },
     "macos/mac/vi/07-habits.jpg": {
       "canvas": {
@@ -3419,7 +3419,7 @@
       "caption": {
         "x": 172.8,
         "y": 685,
-        "width": 793.8,
+        "width": 747.1,
         "height": 286
       },
       "card": {
@@ -3432,7 +3432,7 @@
         "fontSize": 121,
         "lines": 2
       },
-      "sha256": "cf0b4a14dba4d6a0c3ba002665406c9decebfb6eb64de1dce2dc140c6c4c687e"
+      "sha256": "f364e399916c5f5752b09949db85442d2b38cd78116b362c420b759050ed4484"
     },
     "macos/mac/vi/08-notes.jpg": {
       "canvas": {
@@ -3442,9 +3442,9 @@
       "layout": "window",
       "caption": {
         "x": 172.8,
-        "y": 701,
-        "width": 831.3,
-        "height": 254
+        "y": 685,
+        "width": 819.4,
+        "height": 286
       },
       "card": {
         "x": 1036.8,
@@ -3453,10 +3453,10 @@
         "height": 1271.6
       },
       "headline": {
-        "fontSize": 119,
+        "fontSize": 121,
         "lines": 2
       },
-      "sha256": "c1ca5b2b6d74e55f85a8e26cf61a4f19276ba318594d04effe7103c3bf3da8b2"
+      "sha256": "9b4730963a8f124c5105a723d4a7d592d47178833e47bac84cdc87db3ac8ae54"
     },
     "windows/desktop/en/01-dashboard.png": {
       "canvas": {
@@ -3466,128 +3466,8 @@
       "layout": "window",
       "caption": {
         "x": 115.2,
-        "y": 418.8,
-        "width": 553.4,
-        "height": 156
-      },
-      "card": {
-        "x": 691.2,
-        "y": 374,
-        "width": 1286.4,
-        "height": 767.3
-      },
-      "headline": {
-        "fontSize": 73,
-        "lines": 2
-      },
-      "sha256": "16d3752dcd7cb0b23311b1db203e57693f96d17a8482d94a66f911d992f7600b"
-    },
-    "windows/desktop/en/02-assistant.png": {
-      "canvas": {
-        "width": 1920,
-        "height": 1080
-      },
-      "layout": "window",
-      "caption": {
-        "x": 115.2,
-        "y": 409.8,
-        "width": 409.5,
-        "height": 173
-      },
-      "card": {
-        "x": 691.2,
-        "y": 374,
-        "width": 1286.4,
-        "height": 767.3
-      },
-      "headline": {
-        "fontSize": 81,
-        "lines": 2
-      },
-      "sha256": "06d214072266d6ed92eaa22be73e1d309ca3a790069b3385a1c76e046737970a"
-    },
-    "windows/desktop/en/03-tasks.png": {
-      "canvas": {
-        "width": 1920,
-        "height": 1080
-      },
-      "layout": "window",
-      "caption": {
-        "x": 115.2,
-        "y": 408.8,
-        "width": 550.8,
-        "height": 175
-      },
-      "card": {
-        "x": 691.2,
-        "y": 374,
-        "width": 1286.4,
-        "height": 767.3
-      },
-      "headline": {
-        "fontSize": 74,
-        "lines": 2
-      },
-      "sha256": "5d5f233c39537704bd8408374032c86783fe00b29983c5624bc48d34dea42acd"
-    },
-    "windows/desktop/en/04-calendar.png": {
-      "canvas": {
-        "width": 1920,
-        "height": 1080
-      },
-      "layout": "window",
-      "caption": {
-        "x": 115.2,
-        "y": 400.8,
-        "width": 459.5,
-        "height": 192
-      },
-      "card": {
-        "x": 691.2,
-        "y": 374,
-        "width": 1286.4,
-        "height": 767.3
-      },
-      "headline": {
-        "fontSize": 81,
-        "lines": 2
-      },
-      "sha256": "f06c57ffdadf2a3634b31ee5c54f588812296397a236bbd7c50b47909b07b534"
-    },
-    "windows/desktop/en/05-time-tracker.png": {
-      "canvas": {
-        "width": 1920,
-        "height": 1080
-      },
-      "layout": "window",
-      "caption": {
-        "x": 115.2,
-        "y": 400.8,
-        "width": 525.4,
-        "height": 192
-      },
-      "card": {
-        "x": 691.2,
-        "y": 374,
-        "width": 1286.4,
-        "height": 767.3
-      },
-      "headline": {
-        "fontSize": 81,
-        "lines": 2
-      },
-      "sha256": "397e7ede424368797e8151aa87f678cc7b653f78b41bb1c4a9add4a761690f71"
-    },
-    "windows/desktop/en/06-finance.png": {
-      "canvas": {
-        "width": 1920,
-        "height": 1080
-      },
-      "layout": "window",
-      "caption": {
-        "x": 115.2,
         "y": 401.8,
-        "width": 555.8,
+        "width": 552.2,
         "height": 189
       },
       "card": {
@@ -3600,7 +3480,127 @@
         "fontSize": 80,
         "lines": 2
       },
-      "sha256": "5cb039728a0bf999f5d60a47931c51075a47f93a6129f5584836ba11521e2db1"
+      "sha256": "d90385ea55ee7546b28c59e86d045aafe6589ce2d163f86e691e51dbfd656917"
+    },
+    "windows/desktop/en/02-assistant.png": {
+      "canvas": {
+        "width": 1920,
+        "height": 1080
+      },
+      "layout": "window",
+      "caption": {
+        "x": 115.2,
+        "y": 400.8,
+        "width": 479.9,
+        "height": 192
+      },
+      "card": {
+        "x": 691.2,
+        "y": 374,
+        "width": 1286.4,
+        "height": 767.3
+      },
+      "headline": {
+        "fontSize": 81,
+        "lines": 2
+      },
+      "sha256": "4d8de5c6772f14f84a352f9b70d5ab074d02220e76887d25c3a7659fa801c546"
+    },
+    "windows/desktop/en/03-tasks.png": {
+      "canvas": {
+        "width": 1920,
+        "height": 1080
+      },
+      "layout": "window",
+      "caption": {
+        "x": 115.2,
+        "y": 400.8,
+        "width": 477.1,
+        "height": 192
+      },
+      "card": {
+        "x": 691.2,
+        "y": 374,
+        "width": 1286.4,
+        "height": 767.3
+      },
+      "headline": {
+        "fontSize": 81,
+        "lines": 2
+      },
+      "sha256": "3880181903fc12c675c6e0ff1d56e0507a495566fb09bc344fd9f790f98b5580"
+    },
+    "windows/desktop/en/04-calendar.png": {
+      "canvas": {
+        "width": 1920,
+        "height": 1080
+      },
+      "layout": "window",
+      "caption": {
+        "x": 115.2,
+        "y": 400.8,
+        "width": 394.4,
+        "height": 192
+      },
+      "card": {
+        "x": 691.2,
+        "y": 374,
+        "width": 1286.4,
+        "height": 767.3
+      },
+      "headline": {
+        "fontSize": 81,
+        "lines": 2
+      },
+      "sha256": "be6e18926adb22328580be8995fb886751d906daeabaa75fe5b030e6c780f998"
+    },
+    "windows/desktop/en/05-time-tracker.png": {
+      "canvas": {
+        "width": 1920,
+        "height": 1080
+      },
+      "layout": "window",
+      "caption": {
+        "x": 115.2,
+        "y": 400.8,
+        "width": 538.6,
+        "height": 192
+      },
+      "card": {
+        "x": 691.2,
+        "y": 374,
+        "width": 1286.4,
+        "height": 767.3
+      },
+      "headline": {
+        "fontSize": 81,
+        "lines": 2
+      },
+      "sha256": "c4b580140671fc83d2d4d4096639b554811f8c10a4dd82c4f07dbc14fa92a4b3"
+    },
+    "windows/desktop/en/06-finance.png": {
+      "canvas": {
+        "width": 1920,
+        "height": 1080
+      },
+      "layout": "window",
+      "caption": {
+        "x": 115.2,
+        "y": 403.8,
+        "width": 548.2,
+        "height": 185
+      },
+      "card": {
+        "x": 691.2,
+        "y": 374,
+        "width": 1286.4,
+        "height": 767.3
+      },
+      "headline": {
+        "fontSize": 78,
+        "lines": 2
+      },
+      "sha256": "35ca900e33dd5168c8508b9733534c900ba858a3f04cdb9f31a7b79a503ac975"
     },
     "windows/desktop/en/07-habits.png": {
       "canvas": {
@@ -3611,7 +3611,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 417,
+        "width": 434.1,
         "height": 192
       },
       "card": {
@@ -3624,7 +3624,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "172fe8f489a99c12009b10c62db3a649972ed6c94f895d6ddb94993ee04cc5b7"
+      "sha256": "3ad1abefc82389f77770104897086455c573cdf9ec3a25c02979ecf7159d8dab"
     },
     "windows/desktop/en/08-notes.png": {
       "canvas": {
@@ -3634,9 +3634,9 @@
       "layout": "window",
       "caption": {
         "x": 115.2,
-        "y": 409.8,
-        "width": 413.6,
-        "height": 173
+        "y": 400.8,
+        "width": 471.1,
+        "height": 192
       },
       "card": {
         "x": 691.2,
@@ -3648,7 +3648,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "5987db49d6fdb427cda3f1891794e5d6efe42ab5afc2d15018b30bfccb663b6e"
+      "sha256": "16410665dedae6d0f4c230555bffcd79bd4911620b42c5e4bc04133a08078c63"
     },
     "windows/desktop/vi/01-dashboard.png": {
       "canvas": {
@@ -3658,9 +3658,9 @@
       "layout": "window",
       "caption": {
         "x": 115.2,
-        "y": 409.8,
-        "width": 501.2,
-        "height": 173
+        "y": 408.8,
+        "width": 556.6,
+        "height": 175
       },
       "card": {
         "x": 691.2,
@@ -3669,10 +3669,10 @@
         "height": 767.3
       },
       "headline": {
-        "fontSize": 81,
+        "fontSize": 74,
         "lines": 2
       },
-      "sha256": "d632131b3f54f3e2b7ddda58450ac43c0c062f28edcc3f02d4be9f0963db1f0c"
+      "sha256": "14ce0e30751f4961752fd19e4c4c214488c27bd02e451c03c6a4228398070b8f"
     },
     "windows/desktop/vi/02-assistant.png": {
       "canvas": {
@@ -3682,9 +3682,9 @@
       "layout": "window",
       "caption": {
         "x": 115.2,
-        "y": 409.8,
-        "width": 393.8,
-        "height": 173
+        "y": 405.8,
+        "width": 555.8,
+        "height": 182
       },
       "card": {
         "x": 691.2,
@@ -3693,10 +3693,10 @@
         "height": 767.3
       },
       "headline": {
-        "fontSize": 81,
+        "fontSize": 77,
         "lines": 2
       },
-      "sha256": "45c057369bb1a04619e6f700a01e59378f8755a202cbf7a9d739621bbd5c77df"
+      "sha256": "837657fb024aefe9d7230c9a17f9aca027a1946a9c82fb265c997334098339c7"
     },
     "windows/desktop/vi/03-tasks.png": {
       "canvas": {
@@ -3707,7 +3707,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 476,
+        "width": 519.9,
         "height": 192
       },
       "card": {
@@ -3720,7 +3720,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "e61b6f6dbf29d94d14dad9364f38b32661cd2d8d6a4602934974ae7421cf62f7"
+      "sha256": "fe637890f48a478ede17111a80f3b4117bf3a3055c773cc9b0ed244bbddd6ab9"
     },
     "windows/desktop/vi/04-calendar.png": {
       "canvas": {
@@ -3731,7 +3731,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 310.4,
+        "width": 410.1,
         "height": 192
       },
       "card": {
@@ -3744,7 +3744,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "a0d7ef6eccb6db5d30c4961cae9e80bd3b8e4edf779a7c572fc2903271a7c84e"
+      "sha256": "63048c23d8e68176a83a9480e29a45bc85d22bd3a7711ef683892adcca6b7f43"
     },
     "windows/desktop/vi/05-time-tracker.png": {
       "canvas": {
@@ -3755,7 +3755,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 471,
+        "width": 407.1,
         "height": 192
       },
       "card": {
@@ -3768,7 +3768,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "f7f5b0a5312bf1b8e336b4ffe971b6a5fddb41ec1b5b18c53ebef89386156aa0"
+      "sha256": "e4f3426c13ffd419c8867328e4e4832b4d9f395b4c65040aab0ac271523ba070"
     },
     "windows/desktop/vi/06-finance.png": {
       "canvas": {
@@ -3779,7 +3779,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 433.6,
+        "width": 457.4,
         "height": 192
       },
       "card": {
@@ -3792,7 +3792,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "61813e6f5ccbf47012ead2f74647b2050927fb6262b7712997a5459944ecdd1b"
+      "sha256": "1c53bd33b7b14e7e56a42a549a4300215bc1d84e137023a4de51ee89dac14650"
     },
     "windows/desktop/vi/07-habits.png": {
       "canvas": {
@@ -3803,7 +3803,7 @@
       "caption": {
         "x": 115.2,
         "y": 400.8,
-        "width": 531.4,
+        "width": 500.9,
         "height": 192
       },
       "card": {
@@ -3816,7 +3816,7 @@
         "fontSize": 81,
         "lines": 2
       },
-      "sha256": "dd3bbdb9a0cf07a7a743b0870635827550d39025dfaad882d460077bef3032ad"
+      "sha256": "42fe2335b17922803333eed11ed54ed25f6473004a0cd7178b172d834258e85b"
     },
     "windows/desktop/vi/08-notes.png": {
       "canvas": {
@@ -3826,9 +3826,9 @@
       "layout": "window",
       "caption": {
         "x": 115.2,
-        "y": 412.8,
-        "width": 551.9,
-        "height": 168
+        "y": 400.8,
+        "width": 549.4,
+        "height": 192
       },
       "card": {
         "x": 691.2,
@@ -3837,10 +3837,10 @@
         "height": 767.3
       },
       "headline": {
-        "fontSize": 79,
+        "fontSize": 81,
         "lines": 2
       },
-      "sha256": "b9b41cb2aa385ef566237fb98c4ee28267c4e5e141311c8b91578a8d3b9e81f7"
+      "sha256": "56b10b6b6cccf37cc140c0376f6bca0a255041757f9dd551acbf68b7c9438cbf"
     }
   }
 }
