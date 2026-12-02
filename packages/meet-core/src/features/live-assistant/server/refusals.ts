@@ -111,6 +111,7 @@ export const meetAiRefusalMessages: Readonly<
   owner_must_enable: 'The hosting workspace owner needs to enable Meet AI.',
   terms_required:
     'The hosting workspace owner needs to accept the current Mira terms.',
+  room_mira_disabled: 'Room Mira is off in the workspace’s Meeting defaults.',
   out_of_credits:
     'The hosting workspace is out of AI credits for this request.',
   operator_disabled: 'Meet AI is disabled for this workspace.',
@@ -176,6 +177,29 @@ export async function meetAiRefusal(input: {
       : status === 401 || status === 403 || status === 404 || status === 410
         ? Code.MeetingUnavailable
         : Code.TemporaryErrorRetry);
+  if (code === Code.RoomMiraDisabled) {
+    const workspaceId = z.uuid().safeParse(viewer?.workspaceId);
+    if (!viewer || !workspaceId.success) return { code };
+    const canManage = await Promise.resolve()
+      .then(() =>
+        getPermissions({
+          wsId: workspaceId.data,
+          user: { id: viewer.userId, email: null },
+        })
+      )
+      .then(
+        (permissions) =>
+          !!permissions &&
+          !permissions.withoutPermission('manage_workspace_settings')
+      )
+      .catch(() => false);
+    return canManage
+      ? {
+          code,
+          settingsPath: `/${workspaceId.data}/meetings?settingsDialog=open&settingsTab=meet_defaults`,
+        }
+      : { code };
+  }
   if (code === Code.ProviderNotConfigured) return { code };
   if (
     code === Code.OwnerMustEnable ||

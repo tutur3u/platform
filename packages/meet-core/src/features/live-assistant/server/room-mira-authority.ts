@@ -59,12 +59,7 @@ export async function requireRoomMiraAuthority(access: MeetCallRouteAccess) {
             )
           : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
-  if (!(await workspaceAllowsRoomMira(workspaceId)))
-    throw new MeetCallAccessError(
-      403,
-      'Room Mira is unavailable in this workspace',
-      'MIRA_WORKSPACE_UNAVAILABLE'
-    );
+  await requireRoomMiraEnabled(workspaceId);
   if (!env?.GOOGLE_GENERATIVE_AI_API_KEY && !env?.AI_PROVIDER_BROKER)
     throw new MeetCallAccessError(
       503,
@@ -78,14 +73,24 @@ export async function requireRoomMiraAuthority(access: MeetCallRouteAccess) {
   };
 }
 
-async function workspaceAllowsRoomMira(workspaceId: string) {
-  try {
-    return (
-      (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled === true
+async function readRoomMiraEnabled(workspaceId: string) {
+  return (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled;
+}
+
+async function requireRoomMiraEnabled(workspaceId: string) {
+  const enabled = await readRoomMiraEnabled(workspaceId).catch(() => undefined);
+  if (enabled === undefined)
+    throw new MeetCallAccessError(
+      503,
+      'Meeting defaults are unavailable',
+      'temporary_error_retry'
     );
-  } catch {
-    return false;
-  }
+  if (!enabled)
+    throw new MeetCallAccessError(
+      403,
+      'Room Mira is off in Meeting defaults',
+      'room_mira_disabled'
+    );
 }
 
 /**
@@ -122,7 +127,7 @@ export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
       (env?.MEET_AI_DISABLED === 'false' || env?.MEET_AI_DISABLED === '0') &&
       Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY || env.AI_PROVIDER_BROKER) &&
       passesMeetAiOperatorControls(workspaceId, env) &&
-      (await workspaceAllowsRoomMira(workspaceId)) &&
+      (await readRoomMiraEnabled(workspaceId)) &&
       (await readStoredMeetAiWorkspaceAcceptance(workspaceId)) === 'accepted'
     );
   } catch {
@@ -150,12 +155,7 @@ export async function requireMiraAttendeeAuthority(
       'Mira attendee is unavailable',
       'MIRA_DEPLOYMENT_DISABLED'
     );
-  if (!(await workspaceAllowsRoomMira(workspaceId)))
-    throw new MeetCallAccessError(
-      403,
-      'Room Mira is unavailable',
-      'owner_must_enable'
-    );
+  await requireRoomMiraEnabled(workspaceId);
   const optIn = await readStoredMeetAiWorkspaceOptIn(workspaceId);
   if (optIn !== 'accepted')
     throw new MeetCallAccessError(

@@ -72,6 +72,10 @@ function parseRefusal(value: unknown): MeetAiRefusal | null {
     refusal.viewerCanManageCredits = record.viewerCanManageCredits;
   if (record.retryWithNewRequestId === true)
     refusal.retryWithNewRequestId = true;
+  if (refusal.code === 'room_mira_disabled') {
+    const settingsPath = safeRefusalHref(record.settingsPath);
+    if (settingsPath) refusal.settingsPath = settingsPath;
+  }
   const enablePath = safeRefusalHref(record.enablePath);
   if (enablePath && refusal.viewerIsOwner) refusal.enablePath = enablePath;
   const billingPath = safeRefusalHref(record.billingPath);

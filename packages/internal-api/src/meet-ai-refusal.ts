@@ -1,6 +1,7 @@
 export const MeetAiRefusalCode = {
   OwnerMustEnable: 'owner_must_enable',
   TermsRequired: 'terms_required',
+  RoomMiraDisabled: 'room_mira_disabled',
   OutOfCredits: 'out_of_credits',
   OperatorDisabled: 'operator_disabled',
   TemporaryErrorRetry: 'temporary_error_retry',
@@ -61,6 +62,7 @@ export type MeetAiRefusal = { fix?: MeetAiFix } & (
       canRaise: boolean;
     }
   | ({ code: WorkspaceOptInCode } & OwnerAction)
+  | { code: typeof MeetAiRefusalCode.RoomMiraDisabled; settingsPath?: string }
   | ({ code: CreditRefusalCode } & BillingAction & {
         viewerIsOwner?: boolean;
         enablePath?: string;
@@ -71,6 +73,7 @@ export type MeetAiRefusal = { fix?: MeetAiFix } & (
         | WorkspaceOptInCode
         | CreditRefusalCode
         | typeof MeetAiRefusalCode.MiraAttendeeLimitReached
+        | typeof MeetAiRefusalCode.RoomMiraDisabled
       >;
       retryWithNewRequestId?: true;
     }
@@ -82,6 +85,8 @@ const refusalCodes: ReadonlySet<string> = new Set(
 const billingPathPattern =
   /^\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/billing$/i;
 const enablePathPattern = /^\/r\/[a-z0-9-]+\?settingsTab=mira$/i;
+const meetSettingsPathPattern =
+  /^\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/meetings\?settingsDialog=open&settingsTab=meet_defaults$/i;
 const fixes = new Set<string>([
   'switch_credit_source',
   'pick_model',
@@ -133,6 +138,12 @@ export function readMeetAiRefusal(value: unknown): MeetAiRefusal | undefined {
   )
     return { code, ...readOwnerAction(value, enablePathPattern), ...fix };
   if (code === MeetAiRefusalCode.ProviderNotConfigured) return { code };
+  if (code === MeetAiRefusalCode.RoomMiraDisabled) {
+    const settingsPath = 'settingsPath' in value ? value.settingsPath : undefined;
+    return typeof settingsPath === 'string' && meetSettingsPathPattern.test(settingsPath)
+      ? { code, settingsPath }
+      : { code };
+  }
   if (
     code === MeetAiRefusalCode.OutOfCredits ||
     code === MeetAiRefusalCode.DailyCreditLimit ||

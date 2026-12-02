@@ -13,6 +13,7 @@ import type { MeetAiRefusalCode } from './refusal-types';
 const SETTING_BLOCKS = new Set<MeetAiRefusalCode>([
   'owner_must_enable',
   'terms_required',
+  'room_mira_disabled',
   'operator_disabled',
   'out_of_credits',
   'daily_credit_limit',

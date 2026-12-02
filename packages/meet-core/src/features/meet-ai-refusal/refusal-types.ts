@@ -23,6 +23,7 @@ export const MEET_AI_PROVIDER_REFUSAL_CODES = [
 const HOST_REFUSAL_CODES = [
   'owner_must_enable',
   'terms_required',
+  'room_mira_disabled',
   'out_of_credits',
   'operator_disabled',
   'temporary_error_retry',
@@ -74,6 +75,7 @@ export type MeetAiRefusal = {
   viewerIsOwner?: boolean;
   /** Owner-only path that fixes the refusal (Mira settings). */
   enablePath?: string;
+  settingsPath?: string;
   viewerCanManageCredits?: boolean;
   billingPath?: string;
   retryWithNewRequestId?: boolean;

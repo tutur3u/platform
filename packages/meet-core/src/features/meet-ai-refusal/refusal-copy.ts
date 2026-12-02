@@ -8,6 +8,7 @@ export type RefusalMessageKey =
   | 'owner_must_enable_member'
   | 'terms_required_owner'
   | 'terms_required_member'
+  | 'room_mira_disabled'
   | 'operator_disabled'
   | 'temporary_error_retry'
   | 'consent_required'
@@ -40,6 +41,7 @@ export type RefusalAction =
   | 'enable'
   | 'copy_link'
   | 'accept_terms'
+  | 'open_meet_settings'
   | 'consent'
   | 'confirm_account'
   | 'data_consent'
@@ -84,6 +86,11 @@ export function refusalPresentation(
       return refusal.viewerIsOwner
         ? { key: 'terms_required_owner', action: 'accept_terms' }
         : { key: 'terms_required_member', action: 'request_fix' };
+    case 'room_mira_disabled':
+      return {
+        key: refusal.code,
+        action: refusal.settingsPath ? 'open_meet_settings' : null,
+      };
     case 'consent_required':
       return { key: 'consent_required', action: 'consent' };
     case 'account_confirmation_required':

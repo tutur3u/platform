@@ -71,6 +71,17 @@ export function RefusalAction({
         </a>
       </Button>
     );
+  if (action === 'open_meet_settings') {
+    if (!refusal.settingsPath) return null;
+    return (
+      <Button asChild type="button" size="sm">
+        <a href={refusal.settingsPath} target="_blank" rel="noreferrer">
+          <ExternalLink aria-hidden className="size-4" />
+          {t('open_meet_settings')}
+        </a>
+      </Button>
+    );
+  }
   if (action === 'enable' || action === 'accept_terms') {
     const label = action === 'enable' ? t('enable') : t('accept_terms');
     const Icon = action === 'enable' ? Sparkles : ShieldCheck;

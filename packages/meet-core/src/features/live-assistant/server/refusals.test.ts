@@ -231,3 +231,23 @@ it.each([true, false])(
     );
   }
 );
+
+it('offers Meeting defaults only to a viewer who can manage workspace settings', async () => {
+  const code = 'room_mira_disabled';
+  permissions
+    .mockResolvedValueOnce({
+      withoutPermission: (permission: string) =>
+        permission !== 'manage_workspace_settings',
+    })
+    .mockResolvedValueOnce({ withoutPermission: () => true })
+    .mockRejectedValueOnce(new Error('lookup failed'));
+  expect(await meetAiRefusal({ status: 403, code, viewer })).toEqual({
+    code,
+    settingsPath: `/${viewer.workspaceId}/meetings?settingsDialog=open&settingsTab=meet_defaults`,
+  });
+  for (const recipient of [viewer, viewer, undefined]) {
+    expect(
+      await meetAiRefusal({ status: 403, code, viewer: recipient })
+    ).toEqual({ code });
+  }
+});
