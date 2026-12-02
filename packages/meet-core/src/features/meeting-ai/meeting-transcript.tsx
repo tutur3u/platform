@@ -1,15 +1,20 @@
 'use client';
-import type { TranscriptNoiseKind } from '@tuturuuu/ai/meetings/transcript-noise';
+import {
+  transcriptNoiseKind,
+  type TranscriptNoiseKind,
+} from '@tuturuuu/ai/meetings/transcript-noise';
 import {
   ArrowDown,
   AudioLines,
   EarOff,
+  Info,
   Loader2,
   Music,
   Users,
   VolumeX,
 } from '@tuturuuu/icons';
-import type { MeetAiChunk } from '@tuturuuu/internal-api';
+import type { MeetAiChunk, MeetAiSession } from '@tuturuuu/internal-api';
+import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { Switch } from '@tuturuuu/ui/switch';
 import { Empty } from '@tuturuuu/ui/empty';
@@ -20,6 +25,7 @@ import { personInitial } from '../call/lib/person-initials';
 import {
   type TranscriptNoiseBlock,
   type TranscriptSpeechBlock,
+  missingAudioRange,
   transcriptBlocks,
   transcriptTime,
 } from './transcript-blocks';
@@ -133,15 +139,7 @@ export function MeetingTranscript({
   noisePreferenceKey?: string;
 }) {
   const t = useTranslations('meet.ai');
-  const [showNoise, setShowNoise] = useState(!noisePreferenceKey);
-  useEffect(() => {
-    if (!noisePreferenceKey) return;
-    try {
-      setShowNoise(localStorage.getItem(noisePreferenceKey) === 'false');
-    } catch {
-      setShowNoise(false);
-    }
-  }, [noisePreferenceKey]);
+  const { showNoise, setShowNoise } = useTranscriptNoise(noisePreferenceKey);
   const all = transcriptBlocks(chunks, showGaps);
   const noisy = all.some((block) => block.type === 'noise');
   const blocks = showNoise
@@ -177,27 +175,17 @@ export function MeetingTranscript({
           )}
           {noisy &&
             (noisePreferenceKey ? (
-              <label className="flex items-center gap-2 text-muted-foreground text-xs">
-                <Switch
-                  checked={!showNoise}
-                  onCheckedChange={(hide) => {
-                    setShowNoise(!hide);
-                    try {
-                      localStorage.setItem(noisePreferenceKey, String(hide));
-                    } catch {
-                      /* The preference remains available for this mount. */
-                    }
-                  }}
-                />
-                {t('noise_hide')}
-              </label>
+              <TranscriptNoiseToggle
+                showNoise={showNoise}
+                setShowNoise={setShowNoise}
+              />
             ) : (
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
                 className="group/noise"
-                onClick={() => setShowNoise((value) => !value)}
+                onClick={() => setShowNoise(!showNoise)}
               >
                 <VolumeX
                   aria-hidden
@@ -272,5 +260,83 @@ export function MeetingTranscript({
         </div>
       )}
     </section>
+  );
+}
+
+export function transcriptNoisePreferenceKey(accountId: string) {
+  return `meet:ended-transcript:hide-noise:${accountId}`;
+}
+
+export function useTranscriptNoise(preferenceKey?: string) {
+  const [showNoise, setNoise] = useState(!preferenceKey);
+  useEffect(() => {
+    if (!preferenceKey) return;
+    try {
+      setNoise(localStorage.getItem(preferenceKey) === 'false');
+    } catch {
+      setNoise(false);
+    }
+  }, [preferenceKey]);
+  return {
+    showNoise,
+    setShowNoise: (show: boolean) => {
+      setNoise(show);
+      if (!preferenceKey) return;
+      try {
+        localStorage.setItem(preferenceKey, String(!show));
+      } catch {
+        // Keep the choice for this mount when storage is unavailable.
+      }
+    },
+  };
+}
+
+export function TranscriptNoiseToggle({
+  showNoise,
+  setShowNoise,
+}: {
+  showNoise: boolean;
+  setShowNoise: (show: boolean) => void;
+}) {
+  const t = useTranslations('meet.ai');
+  return (
+    <label className="flex items-center gap-2 text-muted-foreground text-xs">
+      <Switch
+        checked={!showNoise}
+        onCheckedChange={(hide) => setShowNoise(!hide)}
+      />
+      {t('noise_hide')}
+    </label>
+  );
+}
+
+export function isTranscriptQuiet(status: string, text: string | null) {
+  return (
+    status === 'completed' && (!text || transcriptNoiseKind(text) !== null)
+  );
+}
+
+export function TranscriptCoverageNotice({
+  sessions,
+  chunks,
+}: {
+  sessions: MeetAiSession[];
+  chunks: MeetAiChunk[];
+}) {
+  const t = useTranslations('meet.ai');
+  if (!sessions.some((session) => session.notes?.incomplete)) return null;
+  const range = sessions.length === 1 ? missingAudioRange(chunks) : null;
+  const start = range ? transcriptTime(range.start) : null;
+  const end = range ? transcriptTime(range.end) : null;
+  return (
+    <Alert variant="info" role="note">
+      <Info aria-hidden className="size-4" />
+      <AlertTitle>{t('partial_notice_title')}</AlertTitle>
+      <AlertDescription className="text-muted-foreground">
+        {start && end && start !== end
+          ? t('partial_notice_range', { start, end })
+          : t('partial_notice_body')}
+      </AlertDescription>
+    </Alert>
   );
 }

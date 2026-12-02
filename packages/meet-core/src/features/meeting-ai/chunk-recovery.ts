@@ -51,6 +51,7 @@ export async function recoverMeetChunk<T extends { status: string }>(
       }
     } finally {
       clearTimeout(timeout);
+      options.signal?.throwIfAborted();
     }
     if (now() >= options.deadline)
       throw new Error('Transcription recovery timed out');

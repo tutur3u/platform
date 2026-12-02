@@ -30,10 +30,10 @@
   "packages/legal/src/meet-ai-revision-2026-11-12.ts": "0bbac7403fcfdee5d2be6a4330e3d8c01ee65adc0a40fd64d54189bea2785645",
   "packages/meet-core/fixtures/meet-activities/transcript-menu-scene.tsx": "f3201bddc3d66ab7237e49621e814c141403cd8ac903f171a036170baa19df4a",
   "packages/meet-core/fixtures/meet-activities/transcript-panel-scene.tsx": "742f202cdbf094289e3372ca39b6fe3bfefac4dc94c7ee633e290847703a10a8",
-  "packages/meet-core/src/features/call/components/ended-notes-panel.tsx": "9149b677332c59557a8ee2b77ed89efa32cc7e87044b84393582a50feadf089c",
+  "packages/meet-core/src/features/call/components/ended-notes-panel.tsx": "fcafcae8620e0721df2f05dbf4170faa95806d59b6a73de6ef72e5d1e506ca90",
   "packages/meet-core/src/features/meeting-ai/meeting-ai-tabs.tsx": "89596565eaa5679b9b2847f27cb6962a7cc6fd3252badc4a06e9fa778dca6738",
   "packages/meet-core/src/features/meeting-ai/meeting-live-notes.tsx": "3f0b03a17c3ba3805582e854a9bfa1117852eaeb59bdaa732884e2053cf47a0f",
-  "packages/meet-core/src/features/meeting-ai/meeting-transcript.tsx": "19dcfd156c122f960f1dd2a243e02989d0a1d7bdc6bc2893e8f9679188e20980",
+  "packages/meet-core/src/features/meeting-ai/meeting-transcript.tsx": "235f86ff5b14f24eaa4175aa39e24f329fc11ed01f77411e0bba18bff4438b4f",
   "packages/meet-core/src/features/meeting-ai/server/chunks.ts": "024c018a40b8688df3be636b250c0a472a53125d398a96ad723fc8fc8c4ddf1a",
   "packages/meet-core/src/features/meeting-ai/server/draft-notes.ts": "52d573312971c5a5c0f08d24010d25fc3350870c56703680bfad45461a067047",
   "packages/meet-core/src/features/meeting-ai/server/self-v1-notes.ts": "0ebc5dddfc1dd20a542ef0abe0f56f053c0c170c72c4f951c640df37646f28d4",
@@ -45,6 +45,6 @@
   "packages/meet-core/src/features/meeting-ai/server/transcript-roster.ts": "476bcd70754ef5f7d4c6a0c7474d0a8da9c21b5e52e6772e4988c12992d30c21",
   "packages/meet-core/src/features/meeting-ai/server/transcript-speaker.ts": "9e75fbd4512f7cc2af9c159080656be67a9b6e63dff51a48775b780580018fc3",
   "packages/meet-core/src/features/meeting-ai/transcript-blocks.ts": "ca162abcd26425c6e3d39a2dd14b96ee1dd611a9ff961ed489ee0177d4beb135",
-  "packages/meet-core/src/features/meeting-ai/use-meeting-ai.ts": "d9aea48b61a54491b98f166da69e9f9bf4e57378df032cb02741037ffa5a9abe",
+  "packages/meet-core/src/features/meeting-ai/use-meeting-ai.ts": "10ca12f77bbf0d356056452bcd57de24a14928f08424d64c83a996d51fe2d6cf",
   "scripts/ci/production-migration-option-a-postcheck.sql": "3c94b6e95c69523d45adf155728acc4eab03f1aeba22fda229d34fc122a212c6"
 }

@@ -233,3 +233,47 @@ it('shows tabs only when both notes and a transcript exist', () => {
   expect(screen.queryByRole('tab')).toBeNull();
   expect(screen.queryByText('No transcript yet.')).toBeNull();
 });
+
+it('shows failed windows inline and hides silence on the detail transcript', async () => {
+  renderView({
+    accountId: 'gap-viewer',
+    data: {
+      ...state,
+      chunks: [
+        ...state.chunks,
+        {
+          id: 'bad',
+          sequence: 2,
+          start_seconds: 120,
+          duration_seconds: 10,
+          status: 'failed',
+          transcript: null,
+          cost_usd: null,
+        },
+        {
+          id: 'quiet',
+          sequence: 3,
+          start_seconds: 140,
+          duration_seconds: 10,
+          status: 'completed',
+          transcript: null,
+          cost_usd: null,
+        },
+      ],
+    },
+  });
+  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transcript' }), {
+    button: 0,
+  });
+  const gap = await screen.findByText(messages.meet.notes_page.line_missing);
+  expect(gap.closest('li')?.textContent).not.toContain(
+    messages.meet.notes_page.speaker_unknown
+  );
+  const hide = screen.getByRole('switch', {
+    name: messages.meet.ai.noise_hide,
+  });
+  expect(hide.getAttribute('aria-checked')).toBe('true');
+  expect(screen.queryByText(messages.meet.notes_page.line_silence)).toBeNull();
+  fireEvent.click(hide);
+  expect(screen.getByText(messages.meet.notes_page.line_silence)).toBeTruthy();
+});

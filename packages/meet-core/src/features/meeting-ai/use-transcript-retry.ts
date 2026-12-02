@@ -5,14 +5,27 @@ export function useTranscriptRetry(
   admitted: () => boolean,
   refetch: () => Promise<unknown>
 ) {
+  const mounted = useRef(false);
   const inFlight = useRef(false);
   const nextAt = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [retryBlocked, setRetryBlocked] = useState(false);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   async function retryTranscription() {
-    if (inFlight.current || Date.now() < nextAt.current || !admitted()) return;
+    if (
+      !mounted.current ||
+      inFlight.current ||
+      Date.now() < nextAt.current ||
+      !admitted()
+    )
+      return;
     inFlight.current = true;
     nextAt.current = Date.now() + MEET_AUDIO_BATCH_INTERVAL_MS;
     setRetryBlocked(true);
@@ -22,11 +35,13 @@ export function useTranscriptRetry(
       await refetch();
     } finally {
       inFlight.current = false;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(
-        () => setRetryBlocked(false),
-        Math.max(0, nextAt.current - Date.now())
-      );
+      if (mounted.current) {
+        clearTimeout(timer.current);
+        timer.current = setTimeout(
+          () => setRetryBlocked(false),
+          Math.max(0, nextAt.current - Date.now())
+        );
+      }
     }
   }
   return { retryBlocked, retryTranscription };

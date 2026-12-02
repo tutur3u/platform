@@ -1,6 +1,12 @@
 'use client';
 
-import { Copy, Download, Search } from '@tuturuuu/icons';
+import { Copy, Download, EarOff, Search } from '@tuturuuu/icons';
+import {
+  isTranscriptQuiet,
+  TranscriptNoiseToggle,
+  transcriptNoisePreferenceKey,
+  useTranscriptNoise,
+} from '@tuturuuu/meet-core/features/meeting-ai/meeting-transcript';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -19,12 +25,14 @@ import {
 export type TranscriptFocus = { lineId: string; nonce: number } | null;
 
 export function MeetingTranscriptTab({
+  accountId,
   title,
   lines,
   query,
   onQueryChange,
   focus,
 }: {
+  accountId?: string;
   title: string;
   lines: TranscriptLine[];
   query: string;
@@ -33,9 +41,21 @@ export function MeetingTranscriptTab({
 }) {
   const t = useTranslations('meet.notes_page');
   const container = useRef<HTMLOListElement>(null);
+  const { showNoise, setShowNoise } = useTranscriptNoise(
+    transcriptNoisePreferenceKey(accountId ?? 'local')
+  );
+  const hasNoise = lines.some((line) =>
+    isTranscriptQuiet(line.status, line.text)
+  );
   const visible = useMemo(
-    () => filterTranscriptLines(lines, query),
-    [lines, query]
+    () =>
+      filterTranscriptLines(
+        showNoise
+          ? lines
+          : lines.filter((line) => !isTranscriptQuiet(line.status, line.text)),
+        query
+      ),
+    [lines, query, showNoise]
   );
   const hasText = lines.some((line) => line.text);
 
@@ -97,6 +117,12 @@ export function MeetingTranscriptTab({
           {t('export')}
         </Button>
       </div>
+      {hasNoise && (
+        <TranscriptNoiseToggle
+          showNoise={showNoise}
+          setShowNoise={setShowNoise}
+        />
+      )}
       {query.trim() ? (
         <output className="block text-muted-foreground text-xs">
           {t('search_results', { count: visible.length })}
@@ -107,40 +133,55 @@ export function MeetingTranscriptTab({
         aria-label={t('tab_transcript')}
         className="max-h-[32rem] space-y-1 overflow-y-auto pr-1"
       >
-        {visible.map((line) => (
-          <li
-            key={line.id}
-            data-line-id={line.id}
-            data-focused={focus?.lineId === line.id || undefined}
-            tabIndex={-1}
-            className={cn(
-              'grid grid-cols-[4rem_1fr] gap-3 rounded-lg p-2 text-sm outline-none',
-              focus?.lineId === line.id && 'bg-primary/10 ring-1 ring-primary'
-            )}
-          >
-            <time className="pt-0.5 font-mono text-muted-foreground text-xs tabular-nums">
-              {formatTimestamp(line.startSeconds)}
-            </time>
-            <div className="min-w-0">
-              <p className="break-words font-medium">
-                {line.speaker ?? t('speaker_unknown')}
-                {line.kind === 'shared_audio' ? (
-                  <span className="ml-2 font-normal text-muted-foreground text-xs">
-                    {t('speaker_shared_audio')}
-                  </span>
-                ) : null}
-              </p>
-              <p
-                className={cn(
-                  'whitespace-pre-wrap break-words',
-                  !line.text && 'text-muted-foreground italic'
-                )}
-              >
-                {line.text || t(lineStatusKey(line.status))}
-              </p>
-            </div>
-          </li>
-        ))}
+        {visible.map((line) =>
+          line.status === 'failed' ? (
+            <li
+              key={line.id}
+              className="grid grid-cols-[4rem_1fr] items-center gap-3 p-2 text-muted-foreground text-xs"
+            >
+              <time className="tabular-nums">
+                {formatTimestamp(line.startSeconds)}
+              </time>
+              <span className="flex items-center gap-1.5">
+                <EarOff aria-hidden className="size-3.5 shrink-0" />
+                {t('line_missing')}
+              </span>
+            </li>
+          ) : (
+            <li
+              key={line.id}
+              data-line-id={line.id}
+              data-focused={focus?.lineId === line.id || undefined}
+              tabIndex={-1}
+              className={cn(
+                'grid grid-cols-[4rem_1fr] gap-3 rounded-lg p-2 text-sm outline-none',
+                focus?.lineId === line.id && 'bg-primary/10 ring-1 ring-primary'
+              )}
+            >
+              <time className="pt-0.5 font-mono text-muted-foreground text-xs tabular-nums">
+                {formatTimestamp(line.startSeconds)}
+              </time>
+              <div className="min-w-0">
+                <p className="break-words font-medium">
+                  {line.speaker ?? t('speaker_unknown')}
+                  {line.kind === 'shared_audio' ? (
+                    <span className="ml-2 font-normal text-muted-foreground text-xs">
+                      {t('speaker_shared_audio')}
+                    </span>
+                  ) : null}
+                </p>
+                <p
+                  className={cn(
+                    'whitespace-pre-wrap break-words',
+                    !line.text && 'text-muted-foreground italic'
+                  )}
+                >
+                  {line.text || t(lineStatusKey(line.status))}
+                </p>
+              </div>
+            </li>
+          )
+        )}
       </ol>
     </div>
   );

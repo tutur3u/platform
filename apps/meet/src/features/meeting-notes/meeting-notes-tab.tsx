@@ -49,14 +49,6 @@ export function MeetingNotesTab({
                 {t('session', { number: sessions.indexOf(session) + 1 })}
               </h3>
             ) : null}
-            {notes.incomplete ? (
-              <p
-                role="alert"
-                className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-destructive text-sm"
-              >
-                {t('partial')}
-              </p>
-            ) : null}
             <NotesSection title={t('summary')}>
               <p className="whitespace-pre-wrap text-sm leading-relaxed">
                 {notes.summary || t('none')}

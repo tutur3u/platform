@@ -1,9 +1,8 @@
 'use client';
-import { FileText, Info } from '@tuturuuu/icons';
+import { FileText } from '@tuturuuu/icons';
 import type { MeetAiSession } from '@tuturuuu/internal-api';
 import { showMeetingAiFailure } from '@tuturuuu/meet-core/features/meeting-ai/failure-toast';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
-import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button, type ButtonProps } from '@tuturuuu/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { cn } from '@tuturuuu/utils/format';
@@ -14,11 +13,11 @@ import {
   endedNotesAvailability,
 } from '../lib/ended-meeting-facts';
 import { MeetingSessionNotes } from '../../meeting-ai/meeting-session-notes';
-import { MeetingTranscript } from '../../meeting-ai/meeting-transcript';
 import {
-  missingAudioRange,
-  transcriptTime,
-} from '../../meeting-ai/transcript-blocks';
+  MeetingTranscript,
+  TranscriptCoverageNotice,
+  transcriptNoisePreferenceKey,
+} from '../../meeting-ai/meeting-transcript';
 
 export type EndedReader = Exclude<EndedNotesAvailability, 'loading' | 'none'>;
 
@@ -115,29 +114,9 @@ export function EndedNotesPanel({
             session.ended_at && session.notes_status !== 'completed'
         )
       : [];
-  const incomplete = data.sessions.some(
-    (session: MeetAiSession) => session.notes?.incomplete
-  );
-  const range =
-    incomplete && data.sessions.length === 1
-      ? missingAudioRange(data.chunks)
-      : null;
   const notes = (
     <div className="grid gap-5">
-      {incomplete && (
-        <Alert variant="info" role="note">
-          <Info aria-hidden className="size-4" />
-          <AlertTitle>{aiT('partial_notice_title')}</AlertTitle>
-          <AlertDescription className="text-muted-foreground">
-            {range && transcriptTime(range.start) !== transcriptTime(range.end)
-              ? aiT('partial_notice_range', {
-                  start: transcriptTime(range.start),
-                  end: transcriptTime(range.end),
-                })
-              : aiT('partial_notice_body')}
-          </AlertDescription>
-        </Alert>
-      )}
+      <TranscriptCoverageNotice sessions={data.sessions} chunks={data.chunks} />
       <MeetingSessionNotes
         sessions={data.sessions}
         wsId={ai.wsId}
@@ -150,7 +129,7 @@ export function EndedNotesPanel({
     <MeetingTranscript
       chunks={data.chunks}
       key={accountId}
-      noisePreferenceKey={`meet:ended-transcript:hide-noise:${accountId}`}
+      noisePreferenceKey={transcriptNoisePreferenceKey(accountId)}
       heading={false}
       showGaps
       className="max-h-[min(36rem,60dvh)]"

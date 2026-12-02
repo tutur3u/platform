@@ -73,6 +73,7 @@ export function RoomView({
           backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
           notes={
             <MeetingNotesSection
+              accountId={user.id}
               wsId={meeting.ws_id}
               meetingId={meeting.id}
               title={meetingName}

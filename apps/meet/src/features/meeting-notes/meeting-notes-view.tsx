@@ -2,6 +2,7 @@
 
 import type { MeetAiState } from '@tuturuuu/internal-api';
 import { endedNotesAvailability } from '@tuturuuu/meet-core/features/call/lib/ended-meeting-facts';
+import { TranscriptCoverageNotice } from '@tuturuuu/meet-core/features/meeting-ai/meeting-transcript';
 import { LoadingRegion, SkeletonText } from '@tuturuuu/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
@@ -17,6 +18,7 @@ type Tab = 'notes' | 'transcript';
 
 /** Renders only data the server already authorized for this viewer. */
 export function MeetingNotesView({
+  accountId,
   wsId,
   meetingId,
   title,
@@ -26,6 +28,7 @@ export function MeetingNotesView({
   hostActions,
   visibility,
 }: {
+  accountId?: string;
   wsId: string;
   meetingId: string;
   title: string;
@@ -50,16 +53,21 @@ export function MeetingNotesView({
   const hasNotes = available === 'notes' || available === 'both';
   const hasTranscript = available === 'transcript' || available === 'both';
   const notesTab = data && (
-    <MeetingNotesTab
-      wsId={wsId}
-      meetingId={meetingId}
-      sessions={data.sessions}
-      lines={lines}
-      onJump={jump}
-    />
+    <div className="space-y-5">
+      <TranscriptCoverageNotice sessions={data.sessions} chunks={data.chunks} />
+      <MeetingNotesTab
+        wsId={wsId}
+        meetingId={meetingId}
+        sessions={data.sessions}
+        lines={lines}
+        onJump={jump}
+      />
+    </div>
   );
   const transcriptTab = (
     <MeetingTranscriptTab
+      key={accountId}
+      accountId={accountId}
       title={title}
       lines={lines}
       query={query}

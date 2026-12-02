@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -29,6 +31,40 @@ vi.mock('@/features/meeting-notes/meeting-notes-section', () => ({
   MeetingNotesSection: mocks.section,
 }));
 vi.mock('./public-invite-view', () => ({ MeetingPublicInvite: () => null }));
+
+vi.mock('@/features/meeting-ai/use-meeting-ai', () => ({
+  useMeetingAi: () => ({
+    data: {
+      configured: true,
+      canManage: false,
+      chunks: [],
+      sessions: [
+        {
+          id: 'session',
+          notes_status: 'completed',
+          notes: {
+            incomplete: true,
+            summary: 'Saved summary',
+            decisions: [],
+            actionItems: [],
+            openQuestions: [],
+          },
+        },
+      ],
+    },
+    isLoading: false,
+    error: null,
+  }),
+}));
+vi.mock('@/features/meeting-ai/meeting-followups', () => ({
+  MeetingFollowups: () => null,
+}));
+vi.mock('@/features/meeting-ai/notes-sharing-control', () => ({
+  NotesSharingControl: () => null,
+}));
+vi.mock('@/features/meeting-notes/manual-meeting-task', () => ({
+  ManualMeetingTask: () => null,
+}));
 
 import { RoomView } from './room-view';
 
@@ -100,6 +136,7 @@ test('the in-room ended screen opens the notes and transcript tabs', () => {
   const props = ended?.props as { notes?: ReactElement };
   expect(props.notes?.type).toBe(mocks.section);
   expect(props.notes?.props).toEqual({
+    accountId: 'viewer-id',
     wsId: 'ws-1',
     meetingId,
     title: 'Weekly sync',
@@ -157,4 +194,24 @@ test('passes the redesigned flag to the live call without a name step', () => {
   expect(
     (shell?.props as { nameSetup?: unknown } | undefined)?.nameSetup
   ).toBeUndefined();
+});
+
+test('renders the shared calm coverage notice on the ended route', async () => {
+  const policy = { ended: true, canReadNotes: true };
+  const [view] = findByType(RoomView({ model: model(policy) }), mocks.ended);
+  if (!view) throw new Error('Expected the ended reader');
+  const props = (view.props as { notes: ReactElement<Record<string, unknown>> })
+    .notes.props;
+  const { MeetingNotesSection } = await vi.importActual<
+    typeof import('@/features/meeting-notes/meeting-notes-section')
+  >('@/features/meeting-notes/meeting-notes-section');
+  const html = renderToStaticMarkup(
+    createElement(
+      MeetingNotesSection,
+      props as Parameters<typeof MeetingNotesSection>[0]
+    )
+  );
+  expect(html).toContain('role="note"');
+  expect(html).toContain('partial_notice_body');
+  expect(html).not.toContain('role="alert"');
 });

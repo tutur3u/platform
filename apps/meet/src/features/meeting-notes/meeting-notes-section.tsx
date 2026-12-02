@@ -8,6 +8,7 @@ import { type MeetingNotesPolicy, notesAccess } from './notes-access';
  * notes query.
  */
 export function MeetingNotesSection({
+  accountId,
   wsId,
   meetingId,
   title,
@@ -15,6 +16,7 @@ export function MeetingNotesSection({
   policy,
   sharingControl = true,
 }: {
+  accountId?: string;
   wsId: string;
   meetingId: string;
   title: string;
@@ -31,6 +33,7 @@ export function MeetingNotesSection({
     );
   return (
     <MeetingNotesWorkspace
+      accountId={accountId}
       wsId={wsId}
       meetingId={meetingId}
       title={title}

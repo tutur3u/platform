@@ -210,3 +210,19 @@ it('clears the scheduled backoff when capture is aborted', async () => {
     vi.useRealTimers();
   }
 });
+
+it('never starts backoff after an upload is invalidated by consent withdrawal', async () => {
+  const controller = new AbortController();
+  const error = new Error('consent withdrawn');
+  const upload = vi.fn(() => new Promise<{ status: string }>(() => {}));
+  const onRetry = vi.fn();
+  const result = recoverMeetChunk(upload, {
+    deadline: Date.now() + 5000,
+    signal: controller.signal,
+    onRetry,
+  });
+  expect(upload).toHaveBeenCalledOnce();
+  controller.abort(error);
+  await expect(result).rejects.toBe(error);
+  expect(onRetry).not.toHaveBeenCalled();
+});

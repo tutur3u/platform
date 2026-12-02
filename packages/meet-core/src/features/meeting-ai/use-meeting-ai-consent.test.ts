@@ -303,3 +303,30 @@ it('drops old buffers when a higher grant revision arrives before invalidation',
   expect(form.has('audio_1')).toBe(false);
   hook.unmount();
 });
+
+it('keeps recovery cleared when consent is withdrawn during an in-flight upload', async () => {
+  vi.useFakeTimers();
+  const captureGrant = grant();
+  const hook = renderHook(
+    () =>
+      useMeetingAi('workspace', 'meeting', [source], true, true, 'actor-a', {
+        captureGrant,
+        consentReady: true,
+      }),
+    { wrapper }
+  );
+  await act(() => hook.result.current.start());
+  mocks.upload.mockReturnValueOnce(new Promise(() => {}));
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['in flight']), 0);
+    await vi.advanceTimersByTimeAsync(10_100);
+  });
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  await act(async () => {
+    invalidateRoomCapture('meeting');
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(hook.result.current.recovering).toBe(false);
+  expect(hook.result.current.pendingChunks).toBe(0);
+  hook.unmount();
+});

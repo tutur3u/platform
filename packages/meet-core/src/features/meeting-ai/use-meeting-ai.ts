@@ -418,7 +418,12 @@ export function useMeetingAi(
               deadline,
               signal: recoverySignal,
               onRetry: () => {
-                if (current() && runtime.mounted.current) setRecovering(true);
+                if (
+                  !recoverySignal.aborted &&
+                  current() &&
+                  runtime.mounted.current
+                )
+                  setRecovering(true);
               },
             }
           );

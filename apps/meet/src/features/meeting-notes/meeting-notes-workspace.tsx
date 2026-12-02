@@ -15,6 +15,7 @@ import { NotesVisibility } from './notes-visibility';
  * already allows to read notes.
  */
 export function MeetingNotesWorkspace({
+  accountId,
   wsId,
   meetingId,
   title,
@@ -22,6 +23,7 @@ export function MeetingNotesWorkspace({
   shareNotesAfterMeeting,
   sharingControl,
 }: {
+  accountId?: string;
   wsId: string;
   meetingId: string;
   title: string;
@@ -34,6 +36,7 @@ export function MeetingNotesWorkspace({
   const canManage = Boolean(ai.data?.canManage && ai.data.configured);
   return (
     <MeetingNotesView
+      accountId={accountId}
       wsId={wsId}
       meetingId={meetingId}
       title={title}

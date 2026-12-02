@@ -46,8 +46,21 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai', () => ({
 vi.mock('../../meeting-ai/meeting-session-notes', () => ({
   MeetingSessionNotes: () => <div data-testid="session-notes" />,
 }));
-vi.mock('../../meeting-ai/meeting-transcript', () => ({
-  MeetingTranscript: () => <div data-testid="transcript" />,
+vi.mock('../../meeting-ai/meeting-transcript', async (original) => ({
+  ...(await original<typeof import('../../meeting-ai/meeting-transcript')>()),
+  MeetingTranscript: ({
+    showGaps,
+    noisePreferenceKey,
+  }: {
+    showGaps?: boolean;
+    noisePreferenceKey?: string;
+  }) => (
+    <div
+      data-testid="transcript"
+      data-show-gaps={showGaps}
+      data-noise-key={noisePreferenceKey}
+    />
+  ),
 }));
 const layout = vi.hoisted(() => ({ wide: false }));
 vi.mock('./ended-layout', () => ({ useWideEndedLayout: () => layout.wide }));
@@ -73,6 +86,7 @@ vi.mock('./new-meeting-button', () => ({
 }));
 
 import { CallEnded } from './call-ended';
+import { EndedNotesPanel, useEndedNotes } from './ended-notes-panel';
 
 afterEach(() => {
   cleanup();
@@ -414,3 +428,66 @@ it('shows one calm coverage notice with the recorded missing interval', () => {
     'Audio from 6:46 to 8:04 is missing.'
   );
 });
+
+it('remounts the gap-enabled transcript with the next account’s preference', () => {
+  withAi('transcript');
+  function Panel({ accountId }: { accountId: string }) {
+    const { ai } = useEndedNotes('workspace', 'meeting', true);
+    return (
+      <EndedNotesPanel ai={ai} reader="transcript" accountId={accountId} />
+    );
+  }
+  const tree = (accountId: string) => (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <Panel accountId={accountId} />
+    </NextIntlClientProvider>
+  );
+  const view = render(tree('first'));
+  const first = screen.getByTestId('transcript');
+  expect(first.getAttribute('data-show-gaps')).toBe('true');
+  expect(first.getAttribute('data-noise-key')).toBe(
+    'meet:ended-transcript:hide-noise:first'
+  );
+  view.rerender(tree('second'));
+  const second = screen.getByTestId('transcript');
+  expect(second).not.toBe(first);
+  expect(second.getAttribute('data-noise-key')).toBe(
+    'meet:ended-transcript:hide-noise:second'
+  );
+});
+
+it.each([
+  [2, 78],
+  [1, 0.2],
+])(
+  'uses a generic notice when timestamps are ambiguous (%s sessions, %s seconds)',
+  (sessionCount, duration) => {
+    aiState.value = {
+      error: null,
+      data: {
+        canManage: false,
+        configured: true,
+        sessions: Array.from({ length: sessionCount }, (_, index) => ({
+          id: String(index),
+          ended_at: 'x',
+          notes_status: 'completed',
+          notes: { ...notes, incomplete: true },
+        })),
+        chunks: [
+          spoken,
+          {
+            id: 'gap',
+            status: 'failed',
+            start_seconds: 406,
+            duration_seconds: duration,
+          },
+        ],
+      },
+    };
+    renderEnded({ initialShowNotes: true });
+    expect(screen.getByRole('note').textContent).toContain(
+      messages.meet.ai.partial_notice_body
+    );
+    expect(screen.getAllByRole('note')).toHaveLength(1);
+  }
+);

@@ -67,6 +67,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
         renameAction={renameAction}
         notes={
           <MeetingNotesSection
+            accountId={user.id}
             wsId={wsId}
             meetingId={meetingId}
             title={title}
@@ -124,6 +125,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
 
       <div className="mb-6">
         <MeetingNotesSection
+          accountId={user.id}
           wsId={wsId}
           meetingId={meetingId}
           title={title}

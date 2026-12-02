@@ -530,3 +530,30 @@ it('drops batches at the pending byte limit and resumes when the queue drains', 
   expect(mocks.upload.mock.calls.at(-1)?.[2].get('sequence')).toBe('4');
   hook.unmount();
 });
+
+it('does not schedule a cooldown after unmounting during manual retry', async () => {
+  vi.useFakeTimers();
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(WorkspaceVisibilityProvider, {
+        actorId: 'actor-a',
+        children,
+      }),
+  });
+  let release!: () => void;
+  mocks.refetch.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    })
+  );
+  let retry!: Promise<void>;
+  act(() => {
+    retry = hook.result.current.retryTranscription();
+  });
+  expect(mocks.refetch).toHaveBeenCalledOnce();
+  hook.unmount();
+  const timers = vi.getTimerCount();
+  release();
+  await retry;
+  expect(vi.getTimerCount()).toBe(timers);
+});

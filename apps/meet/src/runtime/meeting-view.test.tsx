@@ -1,3 +1,5 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement, ReactNode } from 'react';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -58,6 +60,40 @@ vi.mock(
 );
 vi.mock('./meeting-duration-view', () => ({ MeetingDurationInfo: () => null }));
 
+vi.mock('@/features/meeting-ai/use-meeting-ai', () => ({
+  useMeetingAi: () => ({
+    data: {
+      configured: true,
+      canManage: false,
+      chunks: [],
+      sessions: [
+        {
+          id: 'session',
+          notes_status: 'completed',
+          notes: {
+            incomplete: true,
+            summary: 'Saved summary',
+            decisions: [],
+            actionItems: [],
+            openQuestions: [],
+          },
+        },
+      ],
+    },
+    isLoading: false,
+    error: null,
+  }),
+}));
+vi.mock('@/features/meeting-ai/meeting-followups', () => ({
+  MeetingFollowups: () => null,
+}));
+vi.mock('@/features/meeting-ai/notes-sharing-control', () => ({
+  NotesSharingControl: () => null,
+}));
+vi.mock('@/features/meeting-notes/manual-meeting-task', () => ({
+  ManualMeetingTask: () => null,
+}));
+
 import { MeetingView } from './meeting-view';
 
 function findByType(node: ReactNode, type: unknown): ReactElement[] {
@@ -93,6 +129,7 @@ function model(detail: Record<string, unknown>) {
   } as unknown as Parameters<typeof MeetingView>[0]['model'];
 }
 const sectionProps = (policy: unknown) => ({
+  accountId: 'viewer-id',
   wsId: 'canonical-workspace',
   meetingId,
   title: 'untitled_meeting',
@@ -193,4 +230,22 @@ test('ended meetings keep the meeting record and Projects for review', () => {
     ...recordProps,
     withProjects: true,
   });
+});
+
+test('renders the shared calm coverage notice on the ended route', async () => {
+  const policy = { ended: true, canReadNotes: true };
+  const view = MeetingView({ model: model({ kind: 'ended', policy }) });
+  const props = view.props.notes.props;
+  const { MeetingNotesSection } = await vi.importActual<
+    typeof import('@/features/meeting-notes/meeting-notes-section')
+  >('@/features/meeting-notes/meeting-notes-section');
+  const html = renderToStaticMarkup(
+    createElement(
+      MeetingNotesSection,
+      props as Parameters<typeof MeetingNotesSection>[0]
+    )
+  );
+  expect(html).toContain('role="note"');
+  expect(html).toContain('partial_notice_body');
+  expect(html).not.toContain('role="alert"');
 });
