@@ -66,6 +66,8 @@ export class RoomVoiceTurn {
   private turn?: VoiceTurn;
   private silence?: ReturnType<typeof setTimeout>;
   private playbackSource?: string;
+  private playbackStep?: () => void;
+  private playbackSuspended = false;
   private playback?: ReturnType<typeof setTimeout>;
   private inputBytes = 0;
   private generation = 0;
@@ -178,7 +180,10 @@ export class RoomVoiceTurn {
     const content = message.serverContent;
     const turn = this.turn;
     if (!content || !turn) return;
-    if (!this.current() || turn.generation !== this.generation) {
+    if (
+      (!this.current() && !this.playbackSuspended) ||
+      turn.generation !== this.generation
+    ) {
       if (content.turnComplete) {
         clearTimeout(this.silence);
         this.turn = undefined;
@@ -240,17 +245,32 @@ export class RoomVoiceTurn {
   private play(turn: VoiceTurn) {
     let offset = 0;
     this.clearPlayback(false);
-    this.speaking = true;
     this.playbackSource = turn.source;
     this.bargeInFrames = 0;
-    this.emitActivity('speaking', 0, turn.caption || undefined);
     const write = () => {
+      if (this.playbackSuspended) return;
       const packet = turn.audio[offset++];
       if (!this.current() || !packet) return this.clearPlayback();
+      if (!this.speaking) {
+        this.speaking = true;
+        this.emitActivity('speaking', 0, turn.caption || undefined);
+      }
       this.output(packet);
       this.playback = setTimeout(write, 20);
     };
+    this.playbackStep = write;
     write();
+  }
+
+  suspendPlayback() {
+    this.playbackSuspended = true;
+    clearTimeout(this.playback);
+  }
+
+  resumePlayback() {
+    if (!this.playbackSuspended || !this.current()) return;
+    this.playbackSuspended = false;
+    this.playbackStep?.();
   }
 
   private clearPlayback(announce = true) {
@@ -258,6 +278,7 @@ export class RoomVoiceTurn {
     if (this.speaking && announce) this.emitActivity('listening', 0);
     this.speaking = false;
     this.playbackSource = undefined;
+    this.playbackStep = undefined;
   }
 
   dropSource(source: string) {

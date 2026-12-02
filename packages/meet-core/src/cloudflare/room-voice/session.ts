@@ -422,6 +422,22 @@ export class MeetRoomVoiceDurableObject {
       Math.min(ticket.expiresAt, now + CHECK_MS)
     );
     try {
+      if (saved.billing && this.unsettledUsage) {
+        this.leaseUntil = 0;
+        this.turn?.suspendPlayback();
+        this.unsettledUsage = false;
+        const settled = await settleLiveBilling(
+          this.env,
+          roomVoiceBillingClaims(ticket),
+          saved.billing,
+          false
+        );
+        saved.billing = settled.closed ? undefined : settled;
+        await this.persist();
+        if (settled.exhausted || settled.closed || !this.running)
+          return this.stop();
+        if (generation !== this.leaseGeneration) return;
+      }
       const [sync, workspace] = await Promise.all([
         roomVoiceRequest(
           this.env,
@@ -444,21 +460,6 @@ export class MeetRoomVoiceDurableObject {
         voice.expiresAt !== ticket.expiresAt
       )
         return this.stop();
-      if (saved.billing && this.unsettledUsage) {
-        this.leaseUntil = 0;
-        this.unsettledUsage = false;
-        const settled = await settleLiveBilling(
-          this.env,
-          roomVoiceBillingClaims(ticket),
-          saved.billing,
-          false
-        );
-        saved.billing = settled.closed ? undefined : settled;
-        await this.persist();
-        if (settled.exhausted || settled.closed || !this.running)
-          return this.stop();
-        if (generation !== this.leaseGeneration) return;
-      }
       this.mode = voice.mode;
       this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));
@@ -514,6 +515,7 @@ export class MeetRoomVoiceDurableObject {
       if (!this.running || generation !== this.leaseGeneration) return;
       const leasedAt = Date.now();
       this.leaseUntil = Math.min(ticket.expiresAt, leasedAt + LEASE_MS);
+      this.turn?.resumePlayback();
       await this.state.storage.setAlarm(
         Math.min(ticket.expiresAt, leasedAt + CHECK_MS)
       );

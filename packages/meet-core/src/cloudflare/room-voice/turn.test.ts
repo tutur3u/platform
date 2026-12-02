@@ -3,26 +3,26 @@ import { containsMiraWake, RoomVoiceTurn } from './turn';
 
 const speech = Uint8Array.of(0, 16);
 
-function controller() {
+function controller(current = () => true) {
   const output = vi.fn();
   const caption = vi.fn();
   const sendRealtimeInput = vi.fn();
   const turn = new RoomVoiceTurn(
     { sendRealtimeInput, close: vi.fn() },
-    () => true,
+    current,
     () => 'addressed',
     output,
     caption,
     vi.fn()
   );
-  const respond = (text: string) =>
+  const respond = (text: string, audio = 'AhA=') =>
     turn.message({
       serverContent: {
         inputTranscription: { text },
         outputTranscription: { text: 'Hello' },
         modelTurn: {
           parts: [
-            { inlineData: { data: 'AhA=', mimeType: 'audio/pcm;rate=24000' } },
+            { inlineData: { data: audio, mimeType: 'audio/pcm;rate=24000' } },
           ],
         },
         turnComplete: true,
@@ -205,5 +205,25 @@ it('discards only the dropped speaker’s turn and lets another speaker continue
   vi.advanceTimersByTime(700);
   respond('Mira, current question');
   expect(output).toHaveBeenCalledOnce();
+  turn.close();
+});
+
+
+it('resumes the buffered reply at the next packet after settlement and renewal', () => {
+  vi.useFakeTimers();
+  let current = true;
+  const { turn, respond, output } = controller(() => current);
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(700);
+  respond('Mira, answer this', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledOnce();
+  current = false;
+  turn.suspendPlayback();
+  vi.advanceTimersByTime(100);
+  expect(output).toHaveBeenCalledOnce();
+  current = true;
+  turn.resumePlayback();
+  vi.advanceTimersByTime(40);
+  expect(output).toHaveBeenCalledTimes(2);
   turn.close();
 });
