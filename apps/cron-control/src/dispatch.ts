@@ -17,6 +17,8 @@ import {
 import type { ClaimResult, Ledger, RunOutcome } from './ledger';
 import { WORKER_PROCESSORS } from './processors';
 import { withinDeadline } from './processors/deadline';
+import { SENTINEL_JOB } from './processors/edufest-sentinel';
+import { sentinelPastCutoff } from './processors/edufest-sentinel/config';
 import { MOBILE_ISSUES_JOB, mobileIssueMode } from './processors/mobile-issues';
 import {
   TASKS_RECURRENCE_JOB,
@@ -325,6 +327,15 @@ export async function runJob(
       outcome: 'skipped',
       reason:
         env.CRON_CONTROL_WEB_MODE === 'shadow' ? 'shadow' : 'web-disabled',
+    };
+  if (
+    cronJob.id === SENTINEL_JOB &&
+    sentinelPastCutoff(env.EDUFEST_SENTINEL_EVENT_END, deps.now())
+  )
+    return {
+      id: cronJob.id,
+      outcome: 'skipped',
+      reason: 'edufest-event-ended',
     };
   const target = resolveTarget(cronJob, env);
   if ('problem' in target) {

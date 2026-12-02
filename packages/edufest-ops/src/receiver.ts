@@ -1,3 +1,4 @@
+import { readBoundedBody } from './body';
 import {
   OPS_ASSERTION_HEADER,
   opsIdempotencyKey,
@@ -6,6 +7,7 @@ import {
 } from './ops-auth';
 
 export const RECEIVER_WINDOW_MS = 120_000;
+const MAX_RECEIVER_BYTES = 16 * 1024;
 const KEY = /^[A-Za-z0-9:._|%-]{1,200}$/u;
 const encoder = new TextEncoder();
 
@@ -85,8 +87,7 @@ function allowedHallAction(value: unknown, policy: Policy) {
 }
 
 interface ReceiverOptions {
-  headers: Headers;
-  body: string;
+  request: Pick<Request, 'body' | 'headers'>;
   secret: string;
   now: number;
   namespace: string;
@@ -103,7 +104,11 @@ interface ReceiverOptions {
 export async function receiveWebhook(
   options: ReceiverOptions
 ): Promise<number> {
-  const { headers, body, secret, now, namespace, allow, commit } = options;
+  const { request, secret, now, namespace, allow, commit } = options;
+  const read = await readBoundedBody(request, MAX_RECEIVER_BYTES);
+  if (read.kind !== 'ok') return read.kind === 'too-large' ? 413 : 400;
+  const { headers } = request;
+  const body = read.text;
   const rawTimestamp = headers.get('x-edufest-timestamp') ?? '';
   const timestamp = Number(rawTimestamp);
   const signature = headers.get('x-edufest-signature') ?? '';
@@ -116,7 +121,7 @@ export async function receiveWebhook(
     secret.length < 32
   )
     return 401;
-  if (!KEY.test(key) || body.length > 16_384) return 400;
+  if (!KEY.test(key)) return 400;
   const bytes = Uint8Array.from(signature.match(/../gu) ?? [], (pair) =>
     Number.parseInt(pair, 16)
   );
@@ -144,9 +149,8 @@ export async function receiveWebhook(
 }
 
 export async function receiveHallAction(options: {
-  headers: Headers;
+  request: Pick<Request, 'body' | 'headers'>;
   path: string;
-  body: string;
   key: Uint8Array;
   nowSeconds: number;
   policy: Policy;
@@ -159,9 +163,12 @@ export async function receiveHallAction(options: {
     confirmOnly: boolean
   ) => Promise<number>;
 }) {
-  const idempotencyKey = options.headers.get('idempotency-key') ?? '';
+  const { request } = options;
+  const read = await readBoundedBody(request, MAX_RECEIVER_BYTES);
+  if (read.kind !== 'ok') return read.kind === 'too-large' ? 413 : 400;
+  const body = read.text;
+  const idempotencyKey = request.headers.get('idempotency-key') ?? '';
   if (
-    options.body.length > 16_384 ||
     !/^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(
       idempotencyKey
     )
@@ -169,7 +176,7 @@ export async function receiveHallAction(options: {
     return 400;
   let value: unknown;
   try {
-    value = JSON.parse(options.body);
+    value = JSON.parse(body);
   } catch {
     return 400;
   }
@@ -179,12 +186,13 @@ export async function receiveHallAction(options: {
     typeof value.id !== 'string'
   )
     return 400;
-  const confirmOnly = options.headers.get('x-edufest-confirm-only') === '1';
+  const confirmOnly = request.headers.get('x-edufest-confirm-only') === '1';
   if (
     !(await verifyOpsAssertion({
       ...options,
+      body,
       confirmOnly,
-      header: options.headers.get(OPS_ASSERTION_HEADER),
+      header: request.headers.get(OPS_ASSERTION_HEADER),
       kind: value.kind,
       idempotencyKey,
     }))
@@ -197,7 +205,7 @@ export async function receiveHallAction(options: {
     return 403;
   return options.commit(
     idempotencyKey,
-    await sha256Hex(options.body),
+    await sha256Hex(body),
     value,
     confirmOnly
   );

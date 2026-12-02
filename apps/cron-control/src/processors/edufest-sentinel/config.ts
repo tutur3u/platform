@@ -3,6 +3,7 @@ import {
   type ActionKind,
   DEFAULT_RECOVERY_POLICY,
   DEFAULT_SENTINEL_CONFIG,
+  EVENT_GRACE_MS,
   type RecoveryMode,
   type SentinelConfig,
   withSlo,
@@ -68,6 +69,10 @@ export function httpsOrigin(raw: string | undefined): URL | null {
 function token(raw: string | undefined) {
   const value = raw?.trim() ?? '';
   return TOKEN.test(value) ? value : null;
+}
+
+export function sentinelPastCutoff(eventEnd: string | undefined, now: number) {
+  return now >= Date.parse(eventEnd ?? '') + EVENT_GRACE_MS;
 }
 
 export function readSettings(

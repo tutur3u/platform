@@ -4,6 +4,7 @@ import {
   type HallSnapshot,
   type HumanHold,
   parseHallSnapshot,
+  readBoundedBody,
   signWebhook,
 } from '@tuturuuu/edufest-ops';
 import { withinDeadline } from '../deadline';
@@ -24,6 +25,7 @@ import {
 const CALL_TIMEOUT_MS = 4_000;
 const MAX_HALL_BYTES = 64 * 1024;
 const MAX_OPS_BYTES = 16 * 1024;
+const MAX_CF_BYTES = 64 * 1024;
 /** `source` on every Hall action; the Hall audits it as the reason. */
 export const OPS_SOURCE = 'edufest-sentinel';
 /** Kinds the Hall ops endpoint allowlists. */
@@ -77,15 +79,15 @@ export async function readHall(
       response.status !== 200 ||
       !/^application\/json(?:\s*;|$)/iu.test(
         response.headers.get('content-type') ?? ''
-      ) ||
-      Number(response.headers.get('content-length') ?? 0) > MAX_HALL_BYTES
+      )
     ) {
       await settle(response);
       return null;
     }
-    const text = await withinDeadline(context, () => response.text());
-    if (text.length > MAX_HALL_BYTES) return null;
-    return parseHallSnapshot(JSON.parse(text));
+    const body = await withinDeadline(context, () =>
+      readBoundedBody(response, MAX_HALL_BYTES)
+    );
+    return body.kind === 'ok' ? parseHallSnapshot(JSON.parse(body.text)) : null;
   } catch {
     return null;
   }
@@ -189,8 +191,15 @@ export async function execute(
           method: 'GET',
           headers: { Authorization: `Bearer ${rollback.token}` },
         });
-        if (response.status !== 200) return false;
-        const result = await withinDeadline(context, () => response.json());
+        if (response.status !== 200) {
+          await settle(response);
+          return false;
+        }
+        const body = await withinDeadline(context, () =>
+          readBoundedBody(response, MAX_CF_BYTES)
+        );
+        if (body.kind !== 'ok') return false;
+        const result = JSON.parse(body.text);
         return (
           result.success === true &&
           Array.isArray(result.result?.deployments) &&
@@ -221,9 +230,14 @@ export async function execute(
           },
         }),
       });
-      if (response.status !== 200 && response.status !== 201) return false;
-      const result = await withinDeadline(context, () => response.json());
-      return result.success === true;
+      if (response.status !== 200 && response.status !== 201) {
+        await settle(response);
+        return false;
+      }
+      const body = await withinDeadline(context, () =>
+        readBoundedBody(response, MAX_CF_BYTES)
+      );
+      return body.kind === 'ok' && JSON.parse(body.text)?.success === true;
     }
     if (!settings.opsKey || !HALL_KINDS.has(request.kind)) return false;
     const url = hallUrl(settings.hall, '/api/ops/actions');
@@ -261,9 +275,11 @@ export async function execute(
       await settle(response);
       return false;
     }
-    const text = await withinDeadline(context, () => response.text());
-    if (text.length > MAX_OPS_BYTES) return false;
-    const result = JSON.parse(text) as {
+    const read = await withinDeadline(context, () =>
+      readBoundedBody(response, MAX_OPS_BYTES)
+    );
+    if (read.kind !== 'ok') return false;
+    const result = JSON.parse(read.text) as {
       ok?: unknown;
       id?: unknown;
       kind?: unknown;

@@ -104,13 +104,16 @@ describe('Hall ops assertion', () => {
       });
       return receiveHallAction({
         path: VECTOR.path,
-        body,
         key,
         nowSeconds: VECTOR.timestamp,
-        headers: new Headers({
-          'Idempotency-Key': idempotencyKey,
-          [OPS_ASSERTION_HEADER]: assertion,
-          ...(confirmOnly ? { 'X-Edufest-Confirm-Only': '1' } : {}),
+        request: new Request('https://hall.example', {
+          method: 'POST',
+          body,
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+            [OPS_ASSERTION_HEADER]: assertion,
+            ...(confirmOnly ? { 'X-Edufest-Confirm-Only': '1' } : {}),
+          },
         }),
         policy: { shards: new Set(['s2']), features: new Set() },
         claimNonce: async () => true,

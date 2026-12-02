@@ -1,7 +1,6 @@
 import {
   ACTION_KINDS,
   beginAction,
-  EVENT_GRACE_MS,
   HEALTH_MAX_AGE_MS,
   recoveryNeedsOwner,
   TERMINAL_FAILURE_TICKS,
@@ -15,7 +14,7 @@ import {
 } from '@tuturuuu/edufest-ops';
 import { storeOps } from '../mastermind-ship/store';
 import type { ProcessorContext, ProcessorResult } from '../types';
-import { readSettings, type SentinelEnv } from './config';
+import { readSettings, type SentinelEnv, sentinelPastCutoff } from './config';
 import { deliver, execute, parseHold, readHall } from './io';
 
 // EduFest sentinel (Cron Control job `edufest-sentinel`, every minute, off
@@ -68,14 +67,15 @@ export async function runEdufestSentinel(
     outcome,
     detail,
   });
-  const settings = readSettings(context.env as unknown as SentinelEnv);
+  const env = context.env as unknown as SentinelEnv;
+  const settings = readSettings(env);
   if ('problem' in settings) {
     console.warn(`[edufest-sentinel] ${settings.problem}`);
     detail.unconfigured = 1;
     return done('failed');
   }
   const eventEnd = settings.config.slo.eventEndAt;
-  if (eventEnd !== null && context.now() >= eventEnd + EVENT_GRACE_MS) {
+  if (sentinelPastCutoff(env.EDUFEST_SENTINEL_EVENT_END, context.now())) {
     detail.eventEnded = 1;
     return done('ok');
   }
@@ -179,10 +179,6 @@ export async function runEdufestSentinel(
       return done('failed');
 
     const ok = await execute(context, settings, request, async () => {
-      if (!(await context.fence())) {
-        detail.fenced = 1;
-        return false;
-      }
       const latest = await storeOps(context, [
         {
           op: 'mget',
@@ -198,8 +194,13 @@ export async function runEdufestSentinel(
         detail.cut = 1;
         return false;
       }
+      if (!(await context.fence())) {
+        detail.fenced = 1;
+        return false;
+      }
       const authorizedAt = context.now();
-      if (parseHold(latest.results[0][0], authorizedAt)) return false;
+      if (!time() || parseHold(latest.results[0][0], authorizedAt))
+        return false;
       return (
         request.revert ||
         request.confirmOnly ||

@@ -90,6 +90,7 @@ export function rehearsalWorld() {
   const deployments: unknown[] = [];
   const hooks: {
     health?: (snapshot: ReturnType<SimulatedHall['snapshot']>) => unknown;
+    beforeRead?: (keys: string[]) => Promise<void>;
     beforeCas?: (key: string, value: string) => boolean;
     afterApply?: () => boolean;
   } = {};
@@ -119,12 +120,6 @@ export function rehearsalWorld() {
           : input.url
     );
     const auth = new Headers(init?.headers).get('authorization');
-    let body;
-    try {
-      body = init?.body ? JSON.parse(String(init.body)) : null;
-    } catch {
-      return json({ error: 'invalid' }, 400);
-    }
     if (
       url.origin === HALL_ORIGIN &&
       url.pathname === '/edufest/api/obs/health'
@@ -145,9 +140,8 @@ export function rehearsalWorld() {
         return json({ error: 'unauthorized' }, 401);
       let reply: unknown;
       const status = await receiveHallAction({
-        headers: new Headers(init?.headers),
+        request: new Request(url, init),
         path: url.pathname,
-        body: String(init?.body ?? ''),
         key: opsKey,
         nowSeconds: Math.floor(clock.now / 1000),
         policy: {
@@ -199,12 +193,60 @@ export function rehearsalWorld() {
       });
       return json(status === 200 ? reply : { error: 'rejected' }, status);
     }
+    if (url.href === MIRA_URL) {
+      counts.mira += 1;
+      const status = await receiveWebhook({
+        request: new Request(url, init),
+        secret: MIRA_SECRET,
+        now: clock.now,
+        namespace: 'mira',
+        allow: (value, key) => {
+          if (!value || typeof value !== 'object') return false;
+          const alert = value as {
+            v?: unknown;
+            source?: unknown;
+            channel?: unknown;
+            message?: { id?: unknown };
+          };
+          return (
+            alert.v === 1 &&
+            alert.source === 'edufest-sentinel' &&
+            (alert.channel === 'mira' || alert.channel === 'whatsapp') &&
+            typeof alert.message?.id === 'string' &&
+            key === `${alert.channel}:${alert.message.id}`.slice(0, 200)
+          );
+        },
+        commit: async (key, fingerprint, value) => {
+          const previous = miraReplies.get(key);
+          if (previous) return previous === fingerprint ? 204 : 409;
+          if (failing.has('mira')) return 503;
+          const alert = value as {
+            channel: string;
+            message: Omit<MiraAlert, 'channel'>;
+          };
+          mira.push({ channel: alert.channel, ...alert.message });
+          miraReplies.set(key, fingerprint);
+          return 204;
+        },
+      });
+      return new Response(null, { status });
+    }
+    let body;
+    try {
+      body = init?.body ? JSON.parse(String(init.body)) : null;
+    } catch {
+      return json({ error: 'invalid' }, 400);
+    }
     if (url.origin === STORE_URL && url.pathname === '/v1/ops') {
       counts.store += 1;
       if (auth !== `Bearer ${STORE_TOKEN}`)
         return json({ ok: false, error: 'unauthorized' }, 401);
       if (failing.has('store')) return json({ ok: false, error: 'stopped' });
-      const results = (body.ops as Record<string, unknown>[]).map((op) => {
+      const ops = body.ops as Record<string, unknown>[];
+      if (hooks.beforeRead)
+        for (const op of ops)
+          if (op.op === 'mget') await hooks.beforeRead(op.ks as string[]);
+      const results = ops.map((op) => {
         const k = op.k as string;
         switch (op.op) {
           case 'mget':
@@ -226,32 +268,6 @@ export function rehearsalWorld() {
         }
       });
       return json({ ok: true, results });
-    }
-    if (url.href === MIRA_URL) {
-      counts.mira += 1;
-      const status = await receiveWebhook({
-        headers: new Headers(init?.headers),
-        body: String(init?.body ?? ''),
-        secret: MIRA_SECRET,
-        now: clock.now,
-        namespace: 'mira',
-        allow: (value, key) =>
-          !!value &&
-          body.v === 1 &&
-          body.source === 'edufest-sentinel' &&
-          ['mira', 'whatsapp'].includes(body.channel) &&
-          typeof body.message?.id === 'string' &&
-          key === `${body.channel}:${body.message.id}`.slice(0, 200),
-        commit: async (key, fingerprint) => {
-          const previous = miraReplies.get(key);
-          if (previous) return previous === fingerprint ? 204 : 409;
-          if (failing.has('mira')) return 503;
-          mira.push({ channel: body.channel, ...body.message });
-          miraReplies.set(key, fingerprint);
-          return 204;
-        },
-      });
-      return new Response(null, { status });
     }
     if (
       url.origin === SUPABASE_URL &&

@@ -27,14 +27,25 @@ function setup(overrides: Record<string, string | undefined> = {}) {
   const world = rehearsalWorld();
   const env = rehearsalEnv(overrides);
   const { store } = memoryLedgerStore();
-  const ledger = () => localLedger(new LedgerCore(store));
+  let ledgerCalls = 0;
+  const ledger = () => {
+    ledgerCalls += 1;
+    return localLedger(new LedgerCore(store));
+  };
+  const hooks: {
+    response?: (url: URL, response: Response, init?: RequestInit) => Response;
+  } = {};
   let minute = 0;
   const tick = async () => {
     const time = DRILL_START + minute * MIN;
     world.clock.now = time;
     minute += 1;
     const [report] = await dispatchScheduledJobs(CRON, time, env, {
-      fetch: world.fetch as typeof fetch,
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await world.fetch(input, init);
+        const url = new URL(input instanceof Request ? input.url : input);
+        return hooks.response?.(url, response, init) ?? response;
+      }) as typeof fetch,
       ledger,
       now: () => time,
       sleep: async () => undefined,
@@ -60,7 +71,16 @@ function setup(overrides: Record<string, string | undefined> = {}) {
     for (let i = 0; i < count; i += 1) reports.push(await tick());
     return reports;
   };
-  return { world, env, tick, ticks, control, minute: () => minute };
+  return {
+    world,
+    env,
+    tick,
+    ticks,
+    control,
+    hooks,
+    ledgerCalls: () => ledgerCalls,
+    minute: () => minute,
+  };
 }
 
 const alertsFor = (
@@ -445,11 +465,88 @@ describe('edufest-sentinel job', () => {
         DRILL_START - 60 * MIN
       ).toISOString(),
     });
-    expect(await h.tick()).toMatchObject({ outcome: 'ok' });
+    expect(await h.tick()).toMatchObject({
+      outcome: 'skipped',
+      reason: 'edufest-event-ended',
+    });
+    expect(await h.tick()).toMatchObject({
+      outcome: 'skipped',
+      reason: 'edufest-event-ended',
+    });
+    expect(h.ledgerCalls()).toBe(0);
     expect(Object.values(h.world.counts).every((count) => count === 0)).toBe(
       true
     );
   });
+  it.each(['flood', 'bad-deploy'] as const)(
+    'honors a stop acknowledged during authorization for %s',
+    async (scenario) => {
+      const h = setup();
+      h.world.hall.inject(scenario, DRILL_START);
+      h.world.hooks.beforeRead = async (keys) => {
+        if (keys.length === 2 && keys[0] === SENTINEL_HOLD_KEY) {
+          expect((await h.control('stop'))?.status).toBe(200);
+        }
+      };
+      if (scenario === 'bad-deploy') await h.tick();
+      expect(await h.tick()).toMatchObject({ outcome: 'stopped' });
+      expect(h.world.counts.ops).toBe(0);
+      expect(h.world.counts.cloudflare).toBe(0);
+    }
+  );
+
+  it.each([
+    'health',
+    'Hall action',
+    'Cloudflare apply',
+    'Cloudflare lookup',
+  ] as const)(
+    'rejects an oversized chunked %s response before parsing it',
+    async (endpoint) => {
+      const h = setup();
+      const cloudflare = endpoint.startsWith('Cloudflare');
+      h.world.hall.inject(cloudflare ? 'bad-deploy' : 'flood', DRILL_START);
+      if (endpoint === 'Cloudflare lookup')
+        h.world.hooks.afterApply = () => true;
+      let cancelled = false;
+      h.hooks.response = (url, response, init) => {
+        const selected =
+          (endpoint === 'health' && url.pathname.endsWith('/health')) ||
+          (endpoint === 'Hall action' && url.pathname.endsWith('/actions')) ||
+          (cloudflare &&
+            url.hostname === 'api.cloudflare.com' &&
+            init?.method ===
+              (endpoint === 'Cloudflare lookup' ? 'GET' : 'POST'));
+        if (!selected) return response;
+        const chunk = new TextEncoder().encode('é'.repeat(4096));
+        let remaining = 10;
+        return new Response(
+          new ReadableStream({
+            pull(controller) {
+              if (remaining-- > 0) controller.enqueue(chunk);
+              else controller.close();
+            },
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        );
+      };
+      if (cloudflare) await h.tick();
+      if (endpoint === 'Cloudflare lookup') await h.tick();
+      const report = await h.tick();
+      const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+      expect(report?.outcome).toBe('degraded');
+      expect(cancelled).toBe(true);
+      if (endpoint === 'health') {
+        expect(h.world.counts.ops).toBe(0);
+        expect(state.failedReads).toBe(1);
+      } else {
+        expect(state.recovery.pending).toHaveLength(1);
+      }
+    }
+  );
   it('reconciles a rollback with a lost response using only a read', async () => {
     const h = setup();
     h.world.hall.inject('bad-deploy', DRILL_START);

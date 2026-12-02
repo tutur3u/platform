@@ -1,4 +1,5 @@
 export * from './alerts';
+export * from './body';
 export * from './detector';
 export * from './drill';
 export * from './incidents';
