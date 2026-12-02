@@ -4206,6 +4206,7 @@
       "followup_identity_failed": "Could not verify your account or workspaces. Close this review and try again.",
       "followup_invalid_time": "Check the timezone, dates and times. Events need an end after their start. Repeated or skipped daylight-saving times need a different time or an explicit UTC time.",
       "followup_list": "Task list",
+      "followup_list_full": "This task list has reached its capacity. Choose a different list and try again.",
       "followup_location": "Location or meeting link",
       "followup_no_boards": "Create a board and a list in Tasks first, then return here.",
       "followup_no_lists": "No active lists on this board. Open Tasks to add one.",

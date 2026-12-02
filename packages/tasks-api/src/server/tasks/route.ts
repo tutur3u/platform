@@ -2190,24 +2190,25 @@ export async function handleTaskRoutePOST(
       result = await insertWorkspaceTask(sbAdmin, insert, false);
     }
     const { data, error } = result;
-
     if (error) {
       console.error('Error creating task:', error);
       const capacity = parseTaskCapacityViolation(error);
-      if (capacity) return NextResponse.json(capacity, { status: 409 });
+      if (capacity)
+        return NextResponse.json(
+          { ...capacity, created: false },
+          { status: 409 }
+        );
       return NextResponse.json(
         { error: 'Failed to create task' },
         { status: 500 }
       );
     }
-
     if (!data) {
       return NextResponse.json(
         { error: 'Failed to create task' },
         { status: 500 }
       );
     }
-
     if (
       normalizedLabelIds !== undefined ||
       normalizedProjectIds !== undefined ||
@@ -2228,7 +2229,6 @@ export async function handleTaskRoutePOST(
         'update_task_with_relations',
         relationPayload
       );
-
       if (relationError) {
         console.error('Failed to attach task relationships:', relationError);
         await cleanupCreatedTask(sbAdmin, data.id);

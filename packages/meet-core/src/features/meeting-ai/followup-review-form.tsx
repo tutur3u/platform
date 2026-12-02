@@ -71,7 +71,9 @@ export function FollowupReviewForm({
   >('normal');
   const [description, setDescription] = useState(suggestion.evidence);
   const [validationError, setValidationError] = useState(false);
-  const [rejected, setRejected] = useState(false);
+  const [rejected, setRejected] = useState<
+    'followup_not_saved' | 'followup_list_full' | null
+  >(null);
   const [uncertain, setUncertain] = useState(false);
   const [savedUrl, setSavedUrl] = useState<string | null>(null);
   const busy = useRef(false);
@@ -98,7 +100,7 @@ export function FollowupReviewForm({
   const submit = async () => {
     if (!user || !workspaceId || busy.current) return;
     setValidationError(false);
-    setRejected(false);
+    setRejected(null);
     const input = {
       kind: suggestion.kind,
       title,
@@ -154,11 +156,16 @@ export function FollowupReviewForm({
         typeof error === 'object' &&
         error !== null &&
         'code' in error &&
-        error.code === 'FOLLOWUP_NOT_SAVED'
+        (error.code === 'FOLLOWUP_NOT_SAVED' ||
+          error.code === 'FOLLOWUP_LIST_FULL')
       ) {
         try {
           localStorage.removeItem(key);
-          setRejected(true);
+          setRejected(
+            error.code === 'FOLLOWUP_LIST_FULL'
+              ? 'followup_list_full'
+              : 'followup_not_saved'
+          );
         } catch {
           setUncertain(true);
         }
@@ -392,7 +399,7 @@ export function FollowupReviewForm({
             {t('followup_invalid_time')}
           </p>
         )}
-        {rejected && <p role="alert">{t('followup_not_saved')}</p>}
+        {rejected && <p role="alert">{t(rejected)}</p>}
         {uncertain && (
           <p role="alert" className="text-sm">
             {t('followup_check_destination')}

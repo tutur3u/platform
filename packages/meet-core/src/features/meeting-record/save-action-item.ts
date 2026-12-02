@@ -27,7 +27,7 @@ export function isFollowupNotSaved(error: unknown) {
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    error.code === 'FOLLOWUP_NOT_SAVED'
+    (error.code === 'FOLLOWUP_NOT_SAVED' || error.code === 'FOLLOWUP_LIST_FULL')
   );
 }
 

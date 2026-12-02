@@ -146,3 +146,29 @@ it('forwards the caller consent requirement to Tasks', async () => {
   await save();
   expect(handler.mock.calls[0]?.[2]).toMatchObject({ aiConsentRequired: true });
 });
+
+it('identifies only pre-insert capacity conflicts as confirmed no-writes', async () => {
+  handler
+    .mockResolvedValueOnce(
+      Response.json(
+        { code: 'TASK_CAPACITY_EXCEEDED', violations: [], created: false },
+        { status: 409 }
+      )
+    )
+    .mockResolvedValueOnce(
+      Response.json(
+        { code: 'TASK_CAPACITY_EXCEEDED', violations: [] },
+        { status: 409 }
+      )
+    );
+  const save = await prepareTaskFollowup(
+    fixture().access as never,
+    'board',
+    payload
+  );
+  expect(await save()).toMatchObject({
+    created: false,
+    code: 'TASK_CAPACITY_EXCEEDED',
+  });
+  expect(await save()).not.toHaveProperty('created');
+});

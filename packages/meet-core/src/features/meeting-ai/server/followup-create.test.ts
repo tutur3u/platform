@@ -300,3 +300,19 @@ it('denies manual tasks from readers and denies manual Calendar writes', async (
   expect(mock.prepareTask).not.toHaveBeenCalled();
   expect(mock.prepareEvent).not.toHaveBeenCalled();
 });
+
+it('releases the server receipt and reports a full list before retry', async () => {
+  mock.execute.mockResolvedValueOnce({
+    created: false,
+    code: 'TASK_CAPACITY_EXCEEDED',
+    error: 'Task list capacity exceeded',
+  });
+  await expect(createFollowup(request(), params)).rejects.toMatchObject({
+    status: 409,
+    code: 'FOLLOWUP_LIST_FULL',
+  });
+  expect(mock.receipt).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ action: 'personal.release', id: input.requestId })
+  );
+});

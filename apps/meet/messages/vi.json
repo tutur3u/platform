@@ -4233,6 +4233,7 @@
       "followup_identity_failed": "Không thể xác minh tài khoản hoặc không gian làm việc. Hãy đóng cửa sổ này rồi thử lại.",
       "followup_invalid_time": "Kiểm tra múi giờ, ngày và giờ. Lịch hẹn phải kết thúc sau lúc bắt đầu. Với giờ bị lặp hoặc bị bỏ qua khi đổi giờ mùa hè, hãy chọn giờ khác hoặc nhập giờ UTC tương ứng.",
       "followup_list": "Danh sách công việc",
+      "followup_list_full": "Danh sách công việc này đã đạt giới hạn. Hãy chọn danh sách khác rồi thử lại.",
       "followup_location": "Địa điểm hoặc liên kết cuộc họp",
       "followup_no_boards": "Hãy tạo bảng và danh sách trong ứng dụng Công việc trước, rồi quay lại đây.",
       "followup_no_lists": "Bảng này chưa có danh sách đang hoạt động. Mở Công việc để thêm danh sách.",

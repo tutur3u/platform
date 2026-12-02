@@ -1,6 +1,7 @@
 import 'server-only';
 import { handleTaskRoutePOST } from '@tuturuuu/tasks-api/server/tasks/route';
 import { NextRequest } from 'next/server';
+import { z } from 'zod';
 import type { buildFollowupPayload } from '../followup-save';
 import { MeetAiError } from './access';
 import type { followupAccess } from './followup-context';
@@ -93,6 +94,16 @@ export async function prepareTaskFollowup(
         user: access.user,
       }
     );
+    if (response.status === 409) {
+      const refusal = z
+        .object({
+          code: z.literal('TASK_CAPACITY_EXCEEDED'),
+          created: z.literal(false),
+        })
+        .safeParse(await response.json().catch(() => null));
+      if (refusal.success)
+        return { ...refusal.data, error: 'Task list capacity exceeded' };
+    }
     // A failure can occur after insertion. Keep the receipt pending unless success is confirmed.
     if (!response.ok) return { error: 'Task save could not be confirmed' };
     return response.json();

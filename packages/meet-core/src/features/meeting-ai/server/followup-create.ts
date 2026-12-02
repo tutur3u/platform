@@ -197,6 +197,16 @@ async function createFollowupAttempt(
         id: input.requestId,
         fingerprint,
       });
+    if (
+      rejected &&
+      'code' in result &&
+      result.code === 'TASK_CAPACITY_EXCEEDED'
+    )
+      throw new MeetAiError(
+        409,
+        'Task list capacity exceeded',
+        'FOLLOWUP_LIST_FULL'
+      );
     throw new MeetAiError(
       502,
       'Could not confirm follow-up save; check the destination',

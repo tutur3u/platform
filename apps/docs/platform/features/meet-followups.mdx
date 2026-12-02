@@ -59,6 +59,12 @@ are not yet a source; until then, link the meetings of a series to one Project.
 Follow-up after 5 Dec 2026: a "From meeting" chip in the Tasks side panel. Until
 then, a task saved from Meet links back through the meeting URL in its description.
 
+When Tasks confirms that a full list rejected creation, Meet keeps the
+review form editable and releases the save receipt. The user can choose
+another list and retry. If a response could have followed a write, Meet
+keeps the receipt pending so a retry cannot create a duplicate. The meeting
+follow-up task and receipt regression suites cover both paths.
+
 ## Identity, destination and time
 
 The review defaults to the signed-in user's personal workspace and saved calendar
