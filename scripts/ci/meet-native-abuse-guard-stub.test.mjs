@@ -89,10 +89,12 @@ test('app bindings are the fixture values and the local stubs', () => {
   const bindings = appBindings(value, binding);
   assert.deepEqual(Object.keys(bindings).sort(), [
     'ABUSE_GUARD',
+    'AI_BYOK_ENABLED',
     ...(brokerEnabled ? ['AI_PROVIDER_BROKER'] : []),
     ...Object.keys(fixtureBindings(value)).sort(),
   ]);
   assert.equal(bindings.ABUSE_GUARD, binding);
+  assert.equal(bindings.AI_BYOK_ENABLED, brokerEnabled ? 'true' : 'false');
   assert.throws(() =>
     appBindings(value, { type: 'service', ...REAL_ABUSE_GUARD })
   );
