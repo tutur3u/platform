@@ -1,0 +1,174 @@
+---
+title: EduFest on-call sentinel
+description: The Cron Control job that watches the EduFest hall on event day, alerts Mira and the owner, and runs bounded automatic recovery, with its SLOs, guards, runbooks and game-day drills.
+updatedAt: "2026-12-03"
+---
+
+On event day Mira is the on-call operator for the EduFest hall
+(`showcase.ieeai.net/edufest`). The `edufest-sentinel` job in
+[Cron Control](/build/devops/cloudflare-cron-control) reads hall health every
+minute, turns SLO breaches into incidents, routes alerts, and runs bounded
+automatic recovery. Mira handles every alert with the
+`tuturuuu-edufest-oncall` skill (`plugins/tuturuuu/skills/tuturuuu-edufest-oncall`),
+which has one runbook per scenario.
+
+| Part | Where |
+| --- | --- |
+| Detection, incidents, alert routing, recovery planning, drills | `packages/edufest-ops` (framework-free, pure) |
+| Cron Control job and its network edges | `apps/cron-control/src/processors/edufest-sentinel` |
+| Runbooks and control commands | `plugins/tuturuuu/skills/tuturuuu-edufest-oncall` |
+
+## Health contract
+
+The hall serves `GET /api/obs/health` (bearer `EDUFEST_SENTINEL_OBS_TOKEN`,
+JSON, at most 64 KiB, no personal data). Every section is optional; a missing
+section is not evaluated, and its open incidents are neither advanced nor
+resolved. An invalid field rejects the whole read.
+
+| Section | Fields |
+| --- | --- |
+| top level | `at`, `eventOpen` |
+| `worker` | `requests5m`, `errors5m`, `p95Ms`, `versionId`, `versionSince` |
+| `shards[]` | `id`, `connections`, `capacity`, `lastHeartbeatAt` (at most 512) |
+| `voting` | `active`, `ballotsAccepted` (monotonic), `tallyVersion` (monotonic), `votes5m`, `maxQrNetworkVotes5m` |
+| `ingress` | `requests1m`, `joins1m` |
+| `movement` | `teleports1m`, `online` |
+| `transcribe` | `usedSeconds`, `quotaSeconds` |
+| `screen` | `expected`, `connected` |
+| `admin` | `ok`, `latencyMs` |
+
+The hall also serves `POST /api/ops/actions` (bearer
+`EDUFEST_SENTINEL_OPS_TOKEN`, `Idempotency-Key`) taking
+`{ id, kind, revert, params, source }` for shard restart and rebalance,
+rate-limit tightening and kill switches.
+
+## SLOs
+
+| Scenario | Warn | Critical |
+| --- | --- | --- |
+| `worker-error-spike` | 5xx ≥ 2% of ≥ 200 requests in 5 min | ≥ 5% |
+| `bad-deploy` | — | critical error rate within 30 min of a version change |
+| `worker-latency` | p95 > 800 ms | > 2 s |
+| `shard-dead` | — | heartbeat older than 90 s during the event |
+| `shard-saturated` | ≥ 85% of capacity | ≥ 95% |
+| `mass-disconnect` | −30% against the last two reads (≥ 50 connections) | −50% |
+| `vote-tally-stuck` | ballots rising, tally unchanged 2 min (voting period) | 3 min |
+| `vote-rate-anomaly` | votes/5 min ≥ 3× baseline (≥ 50) | ≥ 6×, or one QR network ≥ 50% of ≥ 30 votes |
+| `flood` | requests or joins/min ≥ 3× baseline (floors 600 / 100) | ≥ 6× |
+| `movement-anomaly` | > 2 teleports per online player per min (≥ 10 online) | > 6 |
+| `transcribe-quota` | 70% used, or projected to run out before the event ends | 90% used and still burning |
+| `screen-drop` | fewer screens than expected | fewer than half, or none |
+| `admin-down` | one failed probe, or slower than 3 s | two failed probes in a row |
+| `sentinel-blind` | — | two failed health reads in a row |
+| `alert-channel-down` | two failed deliveries to `owner` or `whatsapp` | two failed deliveries to `mira` |
+
+Rate baselines are EWMAs that learn only from calm reads, so a sustained
+flood never becomes the new normal. An incident fires after two warn reads or
+one critical read, escalates once to critical, and resolves after three clean
+reads in a row, so a signal hovering at a threshold alerts once.
+
+## Alerts
+
+| Sink | Gets | Limit | Delivery |
+| --- | --- | --- | --- |
+| `mira` | every alert | 20 per 10 min | signed webhook to `EDUFEST_SENTINEL_MIRA_WEBHOOK_URL` |
+| `owner` | critical and its resolve | 6 per 10 min | `private.send_root_operator_alert` (`view_infrastructure`), when `EDUFEST_SENTINEL_OWNER_ALERTS=1` |
+| `whatsapp` | critical | 5 per hour | the same Mira webhook with `channel: "whatsapp"`; Mira's desk owns the provider call |
+
+- **Dedupe:** each message id is delivered at most once per sink (12 hours).
+- **Storm:** more than four new incidents in one tick collapse into one storm
+  alert.
+- **Rate limit:** a critical alert over the limit waits in the outbox; anything
+  else is counted and folded into one digest when capacity returns.
+- **Retries:** a failed delivery retries on the next ticks, at most three
+  attempts.
+- **Signature:** `X-Edufest-Signature` is the hex HMAC-SHA256 of
+  `${X-Edufest-Timestamp}.${body}` with `EDUFEST_SENTINEL_MIRA_WEBHOOK_SECRET`
+  (at least 32 characters). The receiver rejects stale timestamps and
+  deduplicates on `Idempotency-Key`.
+
+## Automatic recovery
+
+| Scenario (critical only) | Action | Reverts |
+| --- | --- | --- |
+| `shard-dead` | `shard.restart` | — |
+| `shard-saturated` | `shard.rebalance` | — |
+| `flood` | `ratelimit.tighten` (factor 0.5) | after 15 min once resolved, at the latest after 60 min |
+| `movement-anomaly` | `killswitch.flip` `teleport` | same |
+| `transcribe-quota` | `killswitch.flip` `transcribe-live` | same |
+| `bad-deploy` | `worker.rollback` to `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` after two critical reads | never automatically; rolling forward is a release |
+
+Voting, screens, admin and disconnects are never changed automatically. Guards
+run in this order, and every decision is in the audit log kept in the state:
+
+1. **Mode** `EDUFEST_SENTINEL_MODE`: `observe` (default; alerts only),
+   `dry-run` (plans and audits, executes nothing) or `act`.
+2. **Human hold:** the store key `edufest:sentinel:hold`
+   (`{ by, reason, until }`) blocks actions and reverts; alerts continue.
+   An unreadable hold counts as a one-minute hold.
+3. **Enable list** `EDUFEST_SENTINEL_ACTIONS` (comma-separated kinds).
+4. **Circuit breaker:** an action that failed, or whose incident is still
+   critical three minutes later, counts once; two open the breaker for that
+   kind until a human writes it to `edufest:sentinel:reset-breakers`.
+5. **Cooldown:** five minutes per kind and subject.
+6. **Limit:** three shard actions, two rate-limit or kill-switch actions per
+   30 minutes; one rollback per day.
+
+## Cost and stop evidence
+
+- One hall read, three Mastermind store calls (read, write-ahead, settle) and
+  at most three actions and eight deliveries per tick; each call has a
+  4-second timeout and no redirects. Calls stop six seconds before the
+  25-second deadline, so the settle write always has time.
+- One attempt per slot and a 55-second lease, inside the one-minute cadence.
+- **Idempotent progress:** the planned state, including the slot, is written
+  with compare-and-set before any side effect. A retried or concurrent run of
+  the same slot is a no-op, and a lost settle write leaves undelivered alerts
+  in the outbox for the next tick instead of repeating actions.
+- **Stop fence:** checked before the store read and before every action and
+  delivery. `POST /control/jobs/edufest-sentinel/stop` (operator token) stops
+  the job; `/resume` continues from the stored state.
+- The job is off until `edufest-sentinel` is in `CRON_CONTROL_ENABLED_JOBS`.
+  Enable it for the event window with `observe` first, then `act` after the
+  rehearsal, and remove it after the event.
+
+## Configuration
+
+| Name | Kind | Purpose |
+| --- | --- | --- |
+| `MASTERMIND_STORE_URL`, `MASTERMIND_STORE_TOKEN` | existing | sentinel state, hold and breaker reset keys |
+| `EDUFEST_SENTINEL_HALL_ORIGIN` | variable | hall origin (HTTPS) |
+| `EDUFEST_SENTINEL_OBS_TOKEN` | secret | health read |
+| `EDUFEST_SENTINEL_OPS_TOKEN` | secret | hall ops endpoint |
+| `EDUFEST_SENTINEL_MODE`, `EDUFEST_SENTINEL_ACTIONS` | variable | recovery mode and enable list |
+| `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` | variable | last known good hall Worker version |
+| `EDUFEST_SENTINEL_CF_ACCOUNT_ID`, `EDUFEST_SENTINEL_CF_SCRIPT` | variable | hall Worker for rollback |
+| `EDUFEST_SENTINEL_CF_DEPLOY_TOKEN` | secret | Workers deployments only, scoped to the hall Worker |
+| `EDUFEST_SENTINEL_MIRA_WEBHOOK_URL`, `EDUFEST_SENTINEL_MIRA_WEBHOOK_SECRET` | variable, secret | Mira desk webhook |
+| `EDUFEST_SENTINEL_OWNER_ALERTS` | variable | `1` sends owner alerts |
+| `EDUFEST_SENTINEL_EVENT_END` | variable | ISO event end, for the quota projection |
+
+## Game-day drills
+
+Two suites inject every scenario and assert the result:
+
+- `packages/edufest-ops/src/drill.test.ts` runs the pure sentinel against the
+  simulated rehearsal hall on a virtual one-minute clock: an hour of a healthy
+  hall sends nothing; every scenario is detected within two minutes (three for
+  warn-level signals), Mira is alerted in the same tick with its runbook,
+  recovery (automatic or a runbook fix three minutes after the alert) lands
+  within ten minutes, the incident resolves, and it fires exactly once. It
+  also covers the breaker opening on a stubborn fault, observe mode, a human
+  hold, kill-switch revert and slot replay.
+- `apps/cron-control/src/edufest-sentinel.test.ts` runs the real Cron Control
+  dispatch against a local rehearsal stack (hall, hall ops endpoint,
+  Mastermind store, signed Mira webhook, operator alert RPC and Cloudflare
+  deployments API in one fetch): auto-recovery per action kind, rollback to
+  the pinned version once, a stuck tally that never triggers an action, a blind
+  sentinel, the operator stop fence and resume, the hold and breaker reset
+  keys, a failing owner channel and the request budget per tick.
+
+Run them with `bun run test` in each package. Before the event, repeat the
+drills against the staged hall: set `EDUFEST_SENTINEL_HALL_ORIGIN` to the
+rehearsal hall, the Mira webhook to a test sink, and leave
+`EDUFEST_SENTINEL_OWNER_ALERTS` unset so no owner alert is sent.

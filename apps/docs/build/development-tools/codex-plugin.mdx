@@ -33,6 +33,7 @@ generated Next.js instruction blocks retain their canonical owners.
 | Task capture or templates | `tuturuuu-cli-tasks`, then task or template procedure |
 | Finance read or mutation | `tuturuuu-cli-finance`, then finance diagnostics/examples |
 | Rollback or shared API rollout recovery | `tuturuuu-rollout-recovery`, then live graph and recovery evidence |
+| EduFest event-day alert or hall incident | `tuturuuu-edufest-oncall`, then the scenario runbook |
 | Declarative database adoption readiness | `tuturuuu-database/references/declarative-schema-adoption.md`, read-only checker and baseline evidence gates |
 | PR integration | `tuturuuu-pr-merge-sync`, then merge gates and watcher commands |
 | Skill or prompt audit | `tuturuuu-development-tooling/references/agent-guidance-review.md` |
@@ -164,6 +165,7 @@ npx skills add tutur3u/platform --agent codex --copy -y \
   --skill tuturuuu-devbox-ops \
   --skill tuturuuu-development-tooling \
   --skill tuturuuu-e2e-auth-debugging \
+  --skill tuturuuu-edufest-oncall \
   --skill tuturuuu-external-apps \
   --skill tuturuuu-mobile-task-board \
   --skill tuturuuu-platform \
@@ -182,6 +184,9 @@ Then verify the cached page after refresh at
 
 ## Included Skills
 
+- `$tuturuuu-edufest-oncall`: Mira's EduFest event-day on-call: sentinel
+  alerts, one runbook per scenario, recovery control and confirmation rules.
+  See [EduFest on-call sentinel](../devops/edufest-oncall).
 - `$tuturuuu-rollout-recovery`: mixed-version and Instant Rollback diagnosis,
   canonical alias/source audits, safe recovery evidence, and bounded CI retries.
   Read the [critical rollout runbook](../devops/critical-app-rollout) for the

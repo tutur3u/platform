@@ -31,13 +31,14 @@
     },
     {
       "title": "CLI And Ops",
-      "description": "Tuturuuu CLI, task capture, finance workflows, and devbox operations.",
+      "description": "Tuturuuu CLI, task capture, finance workflows, devbox operations, and EduFest event-day on-call.",
       "skills": [
         "tuturuuu-cli",
         "tuturuuu-cli-tasks",
         "tuturuuu-cli-finance",
         "tuturuuu-devbox-ops",
-        "tuturuuu-cli-resources"
+        "tuturuuu-cli-resources",
+        "tuturuuu-edufest-oncall"
       ]
     },
     {
