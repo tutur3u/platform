@@ -5234,12 +5234,14 @@ check, 64 KiB body bound, call access check and `private, no-store` responses.
   `serverNow`), so a device clock that runs fast or slow does not end it early
   or late; until that offset is known the screen keeps the question open and
   the room refuses a late answer itself, and the timer ring holds full. Once
-  the countdown ends no typed answer or bonus wager is offered and an answer
-  already sent is locked in, with the field showing what was sent; a player who
-  missed the final round's wager is told they sit out its answer. Buzzing stays
-  open after the countdown, since the room takes a buzz at any time and the
-  host can judge a spoken answer: a buzz turn that comes after time is up asks
-  the player to answer out loud. The chosen option keeps a check mark and a
+  the countdown ends no typed answer is offered and an answer already sent is
+  locked in, with the field showing what was sent; a player who missed the
+  final round's wager is told they sit out its answer. Buzzing stays open after
+  the countdown, since the room takes a buzz at any time and the host can judge
+  a spoken answer: a buzz turn that comes after time is up asks the player to
+  answer out loud. For the same reason a bonus wager stays open on a buzz-in
+  tile, where it is what lets the player buzz; on an all-answer tile no wager
+  is offered after the countdown. The chosen option keeps a check mark and a
   "Your pick" label after it locks, including for the buzz-in player whose turn
   has ended.
 - **Host focus.** While a question is live, the host sees the question and its
@@ -5260,6 +5262,8 @@ provenance and stale approval rejection),
 (admission, name binding, rate limits and announcements),
 `call-activities.test.tsx` (guest discovery), `quiz-arena-panel.test.tsx`
 (answer locking), `quiz-arena-play-state.test.ts` (answer status),
+`quiz-arena-late-play.test.tsx` (timer ring, late turns and late wagers),
+`polls-client-unsubscribe.test.tsx` (poll reads end with their panel),
 `quiz-arena-actions.test.ts` (drawn actions), `quiz-arena-deadline.test.tsx`
 (room clock), `quiz-arena-host-focus.test.tsx` (host controls),
 `quiz-arena-written-answer.test.tsx` (sent answer),

@@ -74,7 +74,7 @@ export function QuizArenaQuestion({
   );
   // Every play control follows the status line, so a control is never live
   // beside a reason it cannot be used.
-  const shown = expired ? expireArenaStatus(status) : status;
+  const shown = expired ? expireArenaStatus(status, buzzMode) : status;
   const buzz = useCallback(
     () => onAction({ action: 'buzz', tileId: tile.id }),
     [onAction, tile.id]

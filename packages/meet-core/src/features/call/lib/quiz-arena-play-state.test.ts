@@ -342,8 +342,15 @@ describe('terminal and expired answer status', () => {
     });
     expect(canBuzzArena(expireArenaStatus({ kind: 'buzz_in' }))).toBe(true);
     expect(canAnswerArena({ kind: 'answer_aloud' })).toBe(false);
-    // A bonus wager after time is up could never be answered.
+    // A bonus wager after time is up could never be answered, except on a
+    // buzz-in tile, where the wager is what lets the player buzz.
     expect(expireArenaStatus({ kind: 'wager' })).toEqual({ kind: 'expired' });
+    expect(expireArenaStatus({ kind: 'wager' }, true)).toEqual({
+      kind: 'wager',
+    });
+    expect(
+      expireArenaStatus({ kind: 'answer_now', team: false }, true)
+    ).toEqual({ kind: 'expired' });
     // An answer on record is locked in by the timer.
     expect(expireArenaStatus({ kind: 'answered', team: false })).toEqual({
       kind: 'locked',

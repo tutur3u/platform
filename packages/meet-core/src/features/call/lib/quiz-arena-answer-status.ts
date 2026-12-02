@@ -85,23 +85,23 @@ export function arenaAnswerStatus(
 }
 
 /**
- * States that invite a typed answer or a bonus wager. The room refuses a
- * typed answer once time is up, and a wager then leads to no answer.
- */
-const OPEN_KINDS = new Set<ArenaAnswerStatus['kind']>(['wager', 'answer_now']);
-
-/**
  * The status once the tile's countdown has run out: an answer on record is
- * locked in and no typed answer or wager is invited. Buzzing stays open, since
- * the room takes a buzz at any time and the host can judge a spoken answer, so
- * a buzz turn after time is up asks for the answer out loud.
+ * locked in and no typed answer is invited, since the room refuses one after
+ * time is up. Buzzing stays open, since the room takes a buzz at any time and
+ * the host can judge a spoken answer, so a buzz turn after time is up asks for
+ * the answer out loud. A bonus wager on a buzz-in tile stays open for the same
+ * reason: the room takes it at any time and it is what lets the player buzz.
+ * On any other tile a wager after time is up leads to no answer.
  */
 export function expireArenaStatus(
-  status: ArenaAnswerStatus | null
+  status: ArenaAnswerStatus | null,
+  buzzIn = false
 ): ArenaAnswerStatus | null {
   if (status?.kind === 'answered') return { kind: 'locked' };
   if (status?.kind === 'your_turn') return { kind: 'answer_aloud' };
-  return status && OPEN_KINDS.has(status.kind) ? { kind: 'expired' } : status;
+  if (status?.kind === 'answer_now') return { kind: 'expired' };
+  if (status?.kind === 'wager' && !buzzIn) return { kind: 'expired' };
+  return status;
 }
 
 /** Whether the status lets the player choose or change an answer. */
