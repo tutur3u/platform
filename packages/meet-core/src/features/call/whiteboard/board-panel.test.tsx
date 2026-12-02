@@ -60,6 +60,8 @@ function mount(meetingName = 'Weekly Sync') {
 
 describe('BoardPanel', () => {
   beforeEach(() => {
+    // Radix Select scrolls its open listbox to the chosen item; jsdom cannot.
+    Element.prototype.scrollIntoView = vi.fn();
     Object.values(api).forEach((fn) => fn.mockReset());
     api.update.mockResolvedValue({ boardId: secondBoardId });
     api.join.mockResolvedValue({
