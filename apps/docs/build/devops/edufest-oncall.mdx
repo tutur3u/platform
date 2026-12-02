@@ -90,7 +90,7 @@ reads in a row, so a signal hovering at a threshold alerts once.
 
 | Scenario (critical only) | Action | Reverts |
 | --- | --- | --- |
-| `shard-dead` | `shard.restart` | Check the Hall audit for the request ID and read Hall health with the request above. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. Follow [Help attendees rejoin after a shard restart](#help-attendees-rejoin-after-a-shard-restart) and check shard health again before releasing the hold. |
+| `shard-dead` | `shard.restart` | No automatic revert. Follow the [attendee rejoin procedure](#help-attendees-rejoin-after-a-shard-restart). |
 | `flood` | `ratelimit.tighten` (factor 0.5) | after 15 min once resolved, at the latest after 60 min |
 | `bad-deploy` | `worker.rollback` to `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` after two critical reads | never automatically; rolling forward is a release |
 
@@ -188,20 +188,16 @@ interfaces expose neither a room-to-shard mapping nor room join links.
 Use health to verify the restarted shard and the organiser to recover the
 attendee link.
 
-1. Ask the organiser to sign in to Hall Admin and open the intended room.
-   Have them copy the existing attendee join link from that room and confirm
-   the room name with its host.
-2. Ask the room host to open the link in an attendee session and confirm
-   that it reaches the intended room. If joining still fails, have the
-   organiser select an alternate room in Admin and repeat the check there.
-3. Have the organiser or room host re-share the verified link through the
-   event's existing attendee channel. If neither room can be verified, keep
-   the hold in place and escalate to the Hall owner with the shard ID and
-   latest heartbeat.
+1. Ask the room host to open the original attendee join link in an attendee
+   session and confirm that it opens the intended room.
+2. Once the host confirms it opens, have the organiser re-share the original
+   link through the event's existing attendee channel.
+3. If the link fails, keep the hold in place and escalate to the Hall owner
+   with the shard ID and latest heartbeat.
 
 | Action | Verify the effect | Revert or mitigate manually |
 | --- | --- | --- |
-| `shard.restart` | Check the Hall audit for the request ID and read Hall health with the request above. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. If the shard stays unhealthy, Use Hall health to identify rooms on healthy shards with spare capacity. Ask the Hall owner to close joins for the affected rooms in Organiser Admin and have room hosts share the healthy rooms' join links. Inspect the affected shard’s Durable Object logs. Reopen joins after its heartbeat and connection counts recover. Check health again before releasing the hold. |
+| `shard.restart` | Match the request ID in the Hall audit. Check the target shard for a heartbeat under 90 seconds and recovering connections. Hall health shows capacity at the shard level only. | A completed restart has no inverse. For rooms affected by a restart, follow the [attendee rejoin procedure](#help-attendees-rejoin-after-a-shard-restart). Check shard health again before releasing the hold. |
 | `ratelimit.tighten` | Match the request ID to the Hall audit and compare the effective limits and lease expiry with the pre-action values. Check joins and error rate. | To undo the tighten, restore each affected limit with `ttr edufest ops limits <key> <pre-action-value>`. Use `default` only if the pre-action value was the default. If an in-flight revert released a limit that is still needed, restore the intended incident value instead. Preserve newer operator settings and verify the effective limits and traffic again. |
 | `killswitch.flip` | For a pending feature action, match the request ID and feature in the Hall audit and verify its effective state in the Hall. A kill switch set to `on` disables the feature. | Restore its pre-action state with `ttr edufest ops kill <feature> on\|off`, preserving any newer operator setting. Obtain explicit owner confirmation before resuming voting. Verify the feature's effective state again. |
 | `worker.rollback` | Match the request ID to the Cloudflare deployment annotation `edufest-sentinel rollback <request-id>`. Read the latest Cloudflare deployment with the request above and check that its `versions` contains only the pinned version at 100%. Check that 5xx stays below 2% for three reads. | If traffic needs to move again, capture the current version and mix and obtain explicit owner confirmation for the known-good target. Use `ttr edufest recover rollback <owner-approved-version-id>` for a manual rollback. Use the normal release process for a forward deployment. Verify the version, traffic mix, and error rate again. |
