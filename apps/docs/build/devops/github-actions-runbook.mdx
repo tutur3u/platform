@@ -60,12 +60,18 @@ Node.js 24 where needed and the migration jobs use the pinned Supabase CLI
 setup action. Confirm the tools through the runner service account before
 enabling the pool.
 
-In the promotion of `12e368849d`, Web code that depended on new database
-objects went live before the migrations applied. In
-`supabase-production.yaml`, the `workflow_run` trigger evaluates prerequisites
-and intentionally skips **Migrate production database**. Applying migrations
-requires an explicit `workflow_dispatch` on `refs/heads/production` with
-`user_ok_record_id` and a 40-hex `migration_patch_id`.
+Production migration eligibility is evaluated for the workflow's target SHA.
+A successful staging completion re-evaluates the current `production` tip.
+That can be an older revision than the staging run. Read `TARGET_SHA` and
+`DATABASE_AFFECTED` in **Evaluate production prerequisites** before interpreting
+a skipped apply job. A successful planner completion evaluates its own
+production SHA.
+
+For an approved migration, use `workflow_dispatch` on `refs/heads/production`
+with the `user_ok_record_id` and a 40-hex `migration_patch_id`. The automatic
+path checks for pending database paths at its target. Both paths require an
+accepted staging migration marker and a successful Web deployment marker from
+the matching production planner.
 
 1. Before promotion, require the manifest to state
    `migrations: yes → dispatch at marker` or `migrations: none`. For a migration
@@ -116,6 +122,14 @@ The guard authenticates the workflow path and main dispatch, checks GitHub's
 record of `vhpx` approving the protected environment, and verifies the immutable
 run artifact that binds the status ID and ledger digest to the exact commit.
 A copied run URL alone cannot satisfy admission.
+
+Admission covers the new ledger records. The push check still uses the SQL
+guard and static proof pins from its resolved trusted base. If the independently
+reviewed push also introduced a proof pin needed by that check, replay the full
+definer scan with the reviewed guard and record any findings. Use the audited
+base recovery below for a subsequent main push once the omitted range and
+trusted guard have both been approved. Keep the original run's result in the
+release evidence.
 
 If the integration SHA changes, recompute the description and dispatch again.
 For a failed submission or expired receipt, check the status and workflow run

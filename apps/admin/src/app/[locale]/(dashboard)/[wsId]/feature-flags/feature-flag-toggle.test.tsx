@@ -112,9 +112,12 @@ describe('feature flag dashboard mutation boundary', () => {
     expect(toggle).toBeDisabled();
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     const id = submittedId();
-    fireEvent.click(screen.getByRole('button', { name: copy.reconcile }));
+    const reconcile = screen.getByRole('button', { name: copy.reconcile });
+    await waitFor(() => expect(reconcile).toBeEnabled());
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+    fireEvent.click(reconcile);
     await waitFor(() => expect(toggle).not.toBeDisabled());
-    expect(mocks.reconcile).toHaveBeenCalledWith(id);
+    expect(mocks.reconcile).toHaveBeenCalledExactlyOnceWith(id);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());
