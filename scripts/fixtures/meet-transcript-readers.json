@@ -21,6 +21,7 @@
   "apps/database/supabase/migrations/20261111120208_meet_ai_self_v1_read_contracts.sql": "7e30e0b345e3dd857c77208a1f8406ea2485ec86da8ff8ed326858003e2a0f94",
   "apps/database/supabase/migrations/20261124114100_meet_ai_self_v1_capture_path.sql": "6fa0c3c884dce39753bf2ed926ea49aa3fceb3be8457bf059948c2a37138a0c8",
   "apps/database/supabase/migrations/20261124114200_meet_ai_self_v1_cost_rpcs.sql": "55172e41743bd18433957c5bf54df2536f2c95c9c6caa6eda16026140375f608",
+  "apps/meet/src/features/meeting-notes/meeting-transcript-tab.tsx": "d4194ec51323dc3da9ac6441dff6c1c895ac5be8cb17288668621da7e319f824",
   "apps/meet/src/features/meeting-notes/transcript-lines.ts": "3d9fda2f520d32e9eb1d4bd9fec99cf6c72345634297d15585bfda8e9bab24ee",
   "apps/web/src/app/api/ai/meetings/transcription/route.ts": "4a74771109b710a6a3cb91a3a6484a5ca1064647c0a8c1dcd50217c6e559c661",
   "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/review/route.ts": "dda8f1979e0c57de80acd00684341670a2039ba39c673d99dac8ae2e9e5cbb2d",
