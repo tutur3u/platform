@@ -25,6 +25,7 @@ import {
   forwardedRequestInit,
   toNextRequest,
 } from '@tuturuuu/start-bridge/proxy-bridge';
+import { copySettingsDialogParams } from '@tuturuuu/ui/hooks/settings-dialog-url';
 import { MEET_CANONICAL_ORIGIN } from '@tuturuuu/utils/meet-url';
 import { resolveMeetGuestRateLimitActor } from '@tuturuuu/meet-core/features/call/lib/guest-rate-limit-actor';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
@@ -470,15 +471,15 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
 
   if (isRootPathOrLocaleRoot(req.nextUrl.pathname) && hasSatelliteSession) {
     const locale = getPathSegments(req.nextUrl.pathname)[0];
-    const wsRedirect = sessionRedirect(
-      new URL(
-        withRequestBasePath(
-          req,
-          `${isLocaleSegment(locale) ? `/${locale}` : ''}/personal/meetings`
-        ),
-        req.nextUrl
-      )
+    const target = new URL(
+      withRequestBasePath(
+        req,
+        `${isLocaleSegment(locale) ? `/${locale}` : ''}/personal/meetings`
+      ),
+      req.nextUrl
     );
+    copySettingsDialogParams(req.nextUrl.searchParams, target.searchParams);
+    const wsRedirect = sessionRedirect(target);
     propagateAuthCookies(authRes, wsRedirect);
     return wsRedirect;
   }

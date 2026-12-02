@@ -34,7 +34,10 @@ vi.mock('next-intl', () => ({
     `${namespace}.${key}`,
 }));
 
-import { WorkspaceMeetSettingsPage } from './workspace-meet-settings-page';
+import {
+  WorkspaceMeetSettingsPage,
+  WorkspaceMeetSettingsPanel,
+} from './workspace-meet-settings-page';
 
 // Radix switches measure themselves; jsdom has no ResizeObserver.
 globalThis.ResizeObserver ??= class {
@@ -133,4 +136,19 @@ it('offers a retry when the defaults cannot load', async () => {
   show();
   fireEvent.click(await screen.findByText('meet.workspace_settings.retry'));
   await screen.findByText('meet.workspace_settings.sections.joining');
+});
+
+it('renders the dialog panel without duplicating the shell page heading', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <WorkspaceMeetSettingsPanel wsId={WS} />
+    </QueryClientProvider>
+  );
+  await screen.findByText('meet.workspace_settings.sections.joining');
+  expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  expect(screen.queryByText('meet.workspace_settings.title')).toBeNull();
+  expect(toggle('skipLobby').getAttribute('aria-checked')).toBe('true');
 });

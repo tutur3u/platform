@@ -381,6 +381,19 @@ describe('Meet proxy auth handoff', () => {
     expect(mocks.getCurrentUserDefaultWorkspace).not.toHaveBeenCalled();
   });
 
+  it('carries settings dialog deep-link params across the signed-in root redirect', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(true);
+
+    const request = new NextRequest(
+      'https://meet.tuturuuu.localhost/?settingsDialog=open&settingsTab=meet_defaults&ignored=1'
+    );
+    const response = await proxy(request);
+
+    expect(response.headers.get('Location')).toBe(
+      'https://meet.tuturuuu.localhost/personal/meetings?settingsDialog=open&settingsTab=meet_defaults'
+    );
+  });
+
   it('redirects authenticated login requests back to the normalized next path', async () => {
     mocks.getAppSessionClaimsFromRequest.mockReturnValue({ sub: 'user-id' });
     mocks.hasWebAppSessionTokenFromRequest.mockReturnValue(true);

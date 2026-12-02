@@ -46,6 +46,10 @@ import {
 } from '@tuturuuu/satellite/workspace-layout-helpers';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
+import {
+  copySettingsDialogParams,
+  SETTINGS_TAB_PARAM,
+} from '@tuturuuu/ui/hooks/settings-dialog-url';
 import type { getMeetTogetherPlansData } from '@tuturuuu/ui/legacy/meet/page';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
@@ -56,6 +60,7 @@ import { getMeetWorkspaceContext } from '../app/[locale]/[wsId]/workspace-contex
 import { markSignedInDocument } from './document-cache';
 import { eventRoomModel } from './event-room-model.server';
 import { getLocale, getTranslations } from './intl-server';
+import { resolveMeetSettingsRedirectHref } from './meet-settings-tab';
 import type { MeetPageMeta } from './page-head';
 import { meetPlanPolls } from './plan-polls';
 import {
@@ -295,7 +300,7 @@ async function workspaceModel(id: string) {
     await userPromise;
     throw error;
   });
-  // Only workspace settings managers see and open the Meet defaults page.
+  // Only workspace settings managers see Meet defaults in the settings dialog.
   // The meeting detail reuses this one permissions read.
   const permissions = getPermissions({
     user: context.user,
@@ -427,6 +432,13 @@ async function plansModel(
   };
 }
 
+function withSettingsParams(path: string, source: URLSearchParams) {
+  const carried = new URLSearchParams();
+  copySettingsDialogParams(source, carried);
+  const query = carried.toString();
+  return query ? `${path}?${query}` : path;
+}
+
 export async function loadPageModel(path: string) {
   const current = meetRequest();
   const url = new URL(path, current.request.url);
@@ -539,7 +551,10 @@ async function loadResolvedPageModel(url: URL) {
   if (segments.length === 0) {
     if (actor)
       throw redirect({
-        href: `${locale === 'vi' ? '/vi' : ''}/personal/meetings`,
+        href: withSettingsParams(
+          `${locale === 'vi' ? '/vi' : ''}/personal/meetings`,
+          url.searchParams
+        ),
       });
     const paging = pagination(url, 9);
     return {
@@ -553,7 +568,10 @@ async function loadResolvedPageModel(url: URL) {
   if (!workspaceId || segments.length > 3) throw notFound();
   if (segments.length === 1)
     throw redirect({
-      href: `${locale === 'vi' ? '/vi' : ''}/${workspaceId}/meetings`,
+      href: withSettingsParams(
+        `${locale === 'vi' ? '/vi' : ''}/${workspaceId}/meetings`,
+        url.searchParams
+      ),
     });
   if (
     segments[1] !== 'meetings' &&
@@ -599,9 +617,15 @@ async function loadResolvedPageModel(url: URL) {
     };
   }
   if (segments[1] === 'settings') {
-    if (segments.length !== 2 || !workspace.canManageMeetSettings)
-      throw notFound();
-    return { ...common, kind: 'meet-settings' as const, workspace };
+    if (segments.length !== 2) throw notFound();
+    throw redirect({
+      href: resolveMeetSettingsRedirectHref({
+        canManageMeetSettings: workspace.canManageMeetSettings,
+        locale,
+        requestedTab: url.searchParams.get(SETTINGS_TAB_PARAM),
+        workspaceSlug: workspace.workspaceSlug,
+      }),
+    });
   }
   if (segments[1] === 'meetings' && segments[2])
     return {

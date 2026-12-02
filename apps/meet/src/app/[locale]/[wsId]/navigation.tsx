@@ -1,4 +1,4 @@
-import { Calendar, Settings, Video } from '@tuturuuu/icons';
+import { Calendar, Video } from '@tuturuuu/icons';
 import type { NavLink } from '@tuturuuu/ui/custom/navigation';
 import { getTranslations } from 'next-intl/server';
 
@@ -6,11 +6,8 @@ export type { NavLink } from '@tuturuuu/ui/custom/navigation';
 
 export async function getNavigationLinks({
   workspaceSlug,
-  canManageMeetSettings = false,
 }: {
   workspaceSlug: string;
-  /** Meet defaults are a workspace settings permission. */
-  canManageMeetSettings?: boolean;
 }): Promise<(NavLink | null)[]> {
   const t = await getTranslations();
   const baseHref = `/${workspaceSlug}`;
@@ -26,12 +23,5 @@ export async function getNavigationLinks({
       href: `${baseHref}/meetings`,
       icon: <Video className="h-4 w-4" />,
     },
-    canManageMeetSettings
-      ? {
-          title: t('sidebar_tabs.settings'),
-          href: `${baseHref}/settings`,
-          icon: <Settings className="h-4 w-4" />,
-        }
-      : null,
   ];
 }

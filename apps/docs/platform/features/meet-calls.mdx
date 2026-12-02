@@ -2344,10 +2344,14 @@ under `apps/meet-realtime/src` (the real room object), and
 
 ### Workspace meeting defaults
 
-Scope: every meeting in a workspace, in Meet. Managed on
-`/{workspace}/settings` (**Meeting defaults**), which appears in the sidebar
-only for members with `manage_workspace_settings`; the API checks the same
-permission.
+Scope: every meeting in a workspace, in Meet. Managed in Meet's canonical
+settings dialog (`?settingsTab=meet_defaults`, **Meeting defaults**), which
+appears in the **Meet** group only for members with
+`manage_workspace_settings`; the API checks the same permission. Visiting
+`/{workspace}/settings` redirects to `/{workspace}/meetings` and opens the
+settings dialog on **Meeting defaults** for managers (or the default tab for
+other workspace members), preserving any explicit `settingsTab` query value
+permitted for the viewer.
 
 - Presets: waiting room, guests without an account, invite link details,
   viewer mode, room size, microphone/camera/screen locks, activity visibility,
@@ -2392,8 +2396,9 @@ persistence before broadcast), `call-session.test.ts` (token signing),
 `apps/web/src/app/api/v1/workspaces/[wsId]/meet/settings` (permission,
 validation, size), `room-mira-authority.test.ts` (Mira generation and review
 after a workspace disables the feature),
-`page-model.server.test.ts` (page access) and
-`apps/database/supabase/tests/meet-workspace-settings.sql`.
+`page-model.server.test.ts` (bookmark redirect and permissions),
+`meet-settings-dialog.test.tsx`, `workspace-view.test.tsx`,
+`navigation.test.ts`, and `apps/database/supabase/tests/meet-workspace-settings.sql`.
 
 ### Opening room links in the app
 

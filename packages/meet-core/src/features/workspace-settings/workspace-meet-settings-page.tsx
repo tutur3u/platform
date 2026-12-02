@@ -24,7 +24,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import {
   effectiveRoomDefaults,
   PLATFORM_ROOM_DEFAULTS,
@@ -83,11 +83,12 @@ function SettingsSwitchPlaceholder({ hint = false }: { hint?: boolean }) {
 }
 
 /**
- * Workspace-wide Meet defaults. Every meeting starts from these presets; a
- * host's change in a call wins for that meeting. Only workspace settings
- * managers reach this page, and the API checks the same permission.
+ * Workspace-wide Meet defaults panel for the canonical settings dialog. Every
+ * meeting starts from these presets; a host's change in a call wins for that
+ * meeting. Only workspace settings managers see this tab, and the API checks
+ * the same permission.
  */
-export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
+export function WorkspaceMeetSettingsPanel({ wsId }: { wsId: string }) {
   const t = useTranslations('meet.workspace_settings');
   const client = useQueryClient();
   const query = useQuery({
@@ -110,21 +111,8 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
     onError: () => toast.error(t('save_failed')),
   });
 
-  const header = (
-    <div className="space-y-1">
-      <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
-      <p className="text-muted-foreground text-sm">{t('description')}</p>
-    </div>
-  );
-  const frame = (body: ReactNode) => (
-    <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 md:px-10 md:py-10">
-      {header}
-      {body}
-    </div>
-  );
-
   if (query.isPending)
-    return frame(
+    return (
       <LoadingRegion srLabel={t('loading')}>
         <div aria-hidden="true" className="space-y-8">
           <SettingsSection title={sectionTitlePlaceholder}>
@@ -176,7 +164,7 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
     );
   const forbidden = isForbidden(query.error);
   if (query.isError)
-    return frame(
+    return (
       <SettingsSection>
         <SettingsSectionMessage
           tone="error"
@@ -289,5 +277,21 @@ export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
       </SettingsSection>
     </form>
   );
-  return frame(<FadeIn>{form}</FadeIn>);
+  return <FadeIn>{form}</FadeIn>;
+}
+
+/**
+ * Standalone layout wrapper around WorkspaceMeetSettingsPanel.
+ */
+export function WorkspaceMeetSettingsPage({ wsId }: { wsId: string }) {
+  const t = useTranslations('meet.workspace_settings');
+  return (
+    <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 md:px-10 md:py-10">
+      <div className="space-y-1">
+        <h1 className="font-semibold text-2xl tracking-tight">{t('title')}</h1>
+        <p className="text-muted-foreground text-sm">{t('description')}</p>
+      </div>
+      <WorkspaceMeetSettingsPanel wsId={wsId} />
+    </div>
+  );
 }

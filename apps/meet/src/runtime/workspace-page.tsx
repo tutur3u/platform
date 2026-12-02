@@ -7,18 +7,13 @@ import { WorkspaceView } from './workspace-view';
 const PlansView = lazy(() =>
   import('./plans-view').then((module) => ({ default: module.PlansView }))
 );
-const WorkspaceMeetSettingsPage = lazy(() =>
-  import('@tuturuuu/meet-core/features/workspace-settings/workspace-meet-settings-page').then(
-    (module) => ({ default: module.WorkspaceMeetSettingsPage })
-  )
-);
 const MeetingView = lazy(() =>
   import('./meeting-view').then((module) => ({ default: module.MeetingView }))
 );
 
 export type WorkspacePageModel = Extract<
   MeetPageModel,
-  { kind: 'workspace-plans' | 'meeting' | 'meetings' | 'meet-settings' }
+  { kind: 'workspace-plans' | 'meeting' | 'meetings' }
 >;
 
 /**
@@ -80,14 +75,6 @@ export default function WorkspacePage({
               wsId={model.workspace.wsId}
             />
           </div>
-        </WorkspaceView>
-      );
-    case 'meet-settings':
-      return (
-        <WorkspaceView {...shell}>
-          <Suspense fallback={null}>
-            <WorkspaceMeetSettingsPage wsId={model.workspace.wsId} />
-          </Suspense>
         </WorkspaceView>
       );
     default: {

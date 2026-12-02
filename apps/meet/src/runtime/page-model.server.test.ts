@@ -442,30 +442,61 @@ describe('workspace pages', () => {
     expect(mocks.invitation).toHaveBeenCalledTimes(1);
   });
 
-  it('opens Meet defaults only for workspace settings managers', async () => {
+  it('redirects Meet settings bookmarks into the canonical settings dialog', async () => {
     signIn('member');
-    const model = await loadPageModel('/workspace/settings');
-    expect(model).toMatchObject({
-      kind: 'meet-settings',
+    await expect(loadPageModel('/workspace/settings')).rejects.toEqual({
+      redirect:
+        '/workspace/meetings?settingsDialog=open&settingsTab=meet_defaults',
+    });
+    await expect(loadPageModel('/vi/workspace/settings')).rejects.toEqual({
+      redirect:
+        '/vi/workspace/meetings?settingsDialog=open&settingsTab=meet_defaults',
+    });
+    await expect(
+      loadPageModel('/workspace/settings?settingsTab=mira')
+    ).rejects.toEqual({
+      redirect: '/workspace/meetings?settingsDialog=open&settingsTab=mira',
+    });
+    await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
+      kind: 'meetings',
       workspace: { wsId: 'workspace', canManageMeetSettings: true },
     });
-    expect(model).not.toHaveProperty('workspace.permissions');
+    const meetingsModel = await loadPageModel('/workspace/meetings');
+    expect(meetingsModel).not.toHaveProperty('workspace.permissions');
+
     mocks.permissions.mockResolvedValue({
       withoutPermission: (permission: string) =>
         permission === 'manage_workspace_settings',
     });
-    await expect(loadPageModel('/workspace/settings')).rejects.toBeTruthy();
+    await expect(loadPageModel('/workspace/settings')).rejects.toEqual({
+      redirect: '/workspace/meetings?settingsDialog=open',
+    });
+    await expect(
+      loadPageModel('/workspace/settings?settingsTab=meet_defaults')
+    ).rejects.toEqual({
+      redirect: '/workspace/meetings?settingsDialog=open',
+    });
+    await expect(
+      loadPageModel('/workspace/settings?settingsTab=mira')
+    ).rejects.toEqual({
+      redirect: '/workspace/meetings?settingsDialog=open&settingsTab=mira',
+    });
     await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
       workspace: { canManageMeetSettings: false },
     });
-    // A failed permissions read hides the page instead of failing the shell.
+    // A failed permissions read hides Meet defaults instead of failing the shell.
     mocks.permissions.mockRejectedValue(new Error('permissions down'));
     await expect(loadPageModel('/workspace/meetings')).resolves.toMatchObject({
       workspace: { canManageMeetSettings: false },
     });
+    await expect(loadPageModel('/workspace/settings/extra')).rejects.toEqual({
+      notFound: true,
+    });
     await expect(
-      loadPageModel('/workspace/settings/extra')
-    ).rejects.toBeTruthy();
+      loadPageModel('/workspace?settingsTab=meet_defaults')
+    ).rejects.toEqual({
+      redirect: '/workspace/meetings?settingsTab=meet_defaults',
+    });
   });
 
   it('renders personal meetings without an invitation lookup', async () => {

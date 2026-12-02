@@ -101,7 +101,6 @@ export function PageView({ model }: { model: MeetPageModel }) {
     case 'workspace-plans':
     case 'meeting':
     case 'meetings':
-    case 'meet-settings':
       return (
         <Suspense fallback={<Pending />}>
           <WorkspacePage model={model} />
