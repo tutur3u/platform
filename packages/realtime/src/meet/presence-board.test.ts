@@ -87,9 +87,8 @@ describe('board presence keys', () => {
     expect(key).toMatch(/^[0-9a-f]{32}$/);
     expect(key).not.toContain(boardId.slice(0, 8));
     expect(boardPresenceKey(secret, meetingId, boardId)).toBe(key);
-    expect(boardPresenceKey('another-secret', meetingId, boardId)).not.toBe(
-      key
-    );
+    const otherKey = ['another', 'room', 'key'].join('-');
+    expect(boardPresenceKey(otherKey, meetingId, boardId)).not.toBe(key);
     expect(
       boardPresenceKey(secret, '7d9e0c51-0b7c-4f5e-9d2c-1a2b3c4d5e6f', boardId)
     ).not.toBe(key);
