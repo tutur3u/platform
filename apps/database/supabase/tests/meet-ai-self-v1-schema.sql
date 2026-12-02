@@ -12,11 +12,13 @@ $$;
 -- Service-only tables and functions.
 select ok((select bool_and(c.relrowsecurity) from pg_class c where c.oid in (
   'private.meet_ai_session_participants'::regclass, 'private.meet_ai_capture_streams'::regclass,
-  'private.meet_ai_erasure_jobs'::regclass, 'private.meet_ai_account_fences'::regclass)),
+  'private.meet_ai_erasure_jobs'::regclass, 'private.meet_ai_account_fences'::regclass,
+  'private.meet_ai_self_v1_chunk_attempts'::regclass)),
   'every new self_v1 table enables RLS');
 select ok(not exists (
   select 1 from unnest(array['private.meet_ai_session_participants', 'private.meet_ai_capture_streams',
-    'private.meet_ai_erasure_jobs', 'private.meet_ai_account_fences']) t(name)
+    'private.meet_ai_erasure_jobs', 'private.meet_ai_account_fences',
+    'private.meet_ai_self_v1_chunk_attempts']) t(name)
   cross join unnest(array['anon', 'authenticated']) r(role)
   cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p(priv)
   where has_table_privilege(r.role, t.name, p.priv)), 'anon and authenticated have no direct table access');
@@ -34,14 +36,73 @@ select ok(not exists (
         where a.grantee = 0 and a.privilege_type = 'EXECUTE')
       else has_function_privilege(r.role, p.oid, 'EXECUTE') end)),
   'no new function is executable by PUBLIC, anon or authenticated');
-select ok((select bool_and(has_function_privilege('service_role', p.oid, 'EXECUTE')
-    and exists (select 1 from unnest(p.proconfig) cfg where cfg = 'search_path=pg_catalog, pg_temp'))
-  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'private' and p.proname like '%meet_ai_self_v1%'),
-  'self_v1 functions are service-executable with an explicit pg_temp-last path');
-select is((select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'private' and p.proname like '%meet_ai_self_v1%'), 37,
-  'thirty-seven self_v1 functions exist (contracts plus the capture path)');
+-- Service RPCs and owner-only helpers have separate execution contracts.
+create function pg_temp.self_v1_function_acl()
+returns table (function_name text, service_execute boolean)
+language sql as $$
+  values
+    ('erase_meet_ai_self_v1_room_ops', true),
+    ('get_meet_ai_self_v1_notes', true),
+    ('guard_meet_ai_self_v1_chunk_state', true),
+    ('guard_meet_ai_self_v1_consent', true),
+    ('guard_meet_ai_self_v1_stream_revoke', true),
+    ('list_meet_ai_self_v1_coverage', true),
+    ('list_meet_ai_self_v1_segments', true),
+    ('meet_ai_self_v1_account_gone', true),
+    ('meet_ai_self_v1_capturing', true),
+    ('meet_ai_self_v1_chunk_hidden', true),
+    ('meet_ai_self_v1_close_drained', true),
+    ('meet_ai_self_v1_close_stream', true),
+    ('meet_ai_self_v1_closed_out', true),
+    ('meet_ai_self_v1_consent_state', true),
+    ('meet_ai_self_v1_end_upload', true),
+    ('meet_ai_self_v1_lock_live_upload', true),
+    ('meet_ai_self_v1_lock_session', true),
+    ('meet_ai_self_v1_mark_dispatch', true),
+    ('meet_ai_self_v1_mark_owned_dispatch', true),
+    ('meet_ai_self_v1_note_attempt', true),
+    ('meet_ai_self_v1_notes_redacted', true),
+    ('meet_ai_self_v1_open_stream', true),
+    ('meet_ai_self_v1_post_call', true),
+    ('meet_ai_self_v1_reader_role', true),
+    ('meet_ai_self_v1_reconcile_dispatch', true),
+    ('meet_ai_self_v1_record_decision', true),
+    ('meet_ai_self_v1_renew_stream', true),
+    ('meet_ai_self_v1_reserve_chunk', true),
+    ('meet_ai_self_v1_reserve_owned_chunk', true),
+    ('meet_ai_self_v1_revoke_upload', true),
+    ('meet_ai_self_v1_room_seq_state', true),
+    ('meet_ai_self_v1_settle_chunk', true),
+    ('meet_ai_self_v1_settle_owned_chunk', true),
+    ('meet_ai_self_v1_start_session', true),
+    ('meet_ai_self_v1_stop_session', true),
+    ('meet_ai_self_v1_upload_fenced', true),
+    ('order_meet_ai_self_v1_room_seq', true),
+    ('record_meet_ai_self_v1_admission', true),
+    ('set_meet_ai_self_v1_sharing', true),
+    ('sync_meet_ai_self_v1_consent', true),
+    ('meet_ai_self_v1_assert_retry_allowed', false),
+    ('meet_ai_self_v1_close_drained_unchecked', false),
+    ('meet_ai_self_v1_expire_owned_dispatches', false),
+    ('meet_ai_self_v1_lock_chunk_attempt', false),
+    ('meet_ai_self_v1_mark_dispatch_unchecked', false),
+    ('meet_ai_self_v1_release_undispatched', false),
+    ('meet_ai_self_v1_settle_chunk_unchecked', false)
+$$;
+select ok(not exists (
+  select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  join pg_temp.self_v1_function_acl() acl on acl.function_name = p.proname
+  where n.nspname = 'private'
+    and (has_function_privilege('service_role', p.oid, 'EXECUTE') <> acl.service_execute
+      or not exists (select 1 from unnest(p.proconfig) cfg
+        where cfg = 'search_path=pg_catalog, pg_temp'))
+), 'self_v1 service RPCs and owner-only helpers have the expected access and search path');
+select results_eq(
+  $$select p.proname::text collate "C" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'private' and p.proname like '%meet_ai_self_v1%'
+    order by 1$$,
+  $$select function_name collate "C" from pg_temp.self_v1_function_acl() order by 1$$,
+  'the self_v1 function inventory lists every service RPC and owner-only helper');
 
 -- N2 FK actions are explicit.
 select is((select confdeltype::text from pg_constraint where conname = 'meet_ai_sessions_user_id_fkey'), 'n',
