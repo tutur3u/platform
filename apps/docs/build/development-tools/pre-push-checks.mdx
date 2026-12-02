@@ -173,7 +173,10 @@ disabled for Cloudflare type generation.
 Where a host's `ttr` shims are bound to a different Bun runtime than the gate
 invokes, run the whole gate in one admitted slot,
 `ttr resources run -- node scripts/check-changed.js --no-ttr`, instead of
-skipping admission.
+skipping admission. On hosts whose shims are bound to a pinned Node runtime,
+start the launcher with that Node (`node ~/.bun/bin/ttr resources run -- …`):
+`~/.bun/bin/ttr` has a `#!/usr/bin/env bun` shebang, and a shim started under
+Bun exits with "Invoke the shim runtime" before any step runs.
 
 Shared-package changes select affected packages from the Turbo dry graph.
 When that command fails, the gate keeps transitive reverse dependents from
