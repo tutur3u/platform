@@ -3,18 +3,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   listMeetWhiteboards,
-  type MeetWhiteboardGuestAccess,
   updateMeetWhiteboards,
 } from '@tuturuuu/internal-api/meet-whiteboard';
-import { Plus } from '@tuturuuu/icons';
-import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { BoardCreateDialog } from './board-create-dialog';
 import { BoardError, boardErrorStatus } from './board-error';
-import { BoardManage } from './board-manage';
-import { BoardPicker } from './board-picker';
+import { BoardList } from './board-list';
 import { BOARD_LIST_REFRESH_MS } from './board-refresh';
 import { BoardRoom } from './board-room';
 
@@ -179,29 +175,27 @@ export function BoardPanel({
         {t('board_connecting')}
       </p>
     );
-  const { available } = list.data;
   return (
-    <section className="flex h-full min-h-0 flex-col gap-4 overflow-auto bg-background p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-sm">{t('board_list_title')}</h2>
-        {canManage && (
-          <Button
-            size="sm"
-            type="button"
-            disabled={change.isPending}
-            onClick={() => setCreating(true)}
-          >
-            <Plus aria-hidden="true" className="h-4 w-4" />
-            {t('board_start_fresh')}
-          </Button>
-        )}
-      </div>
-      <BoardPicker
+    <>
+      <BoardList
         links={links}
+        available={list.data.available}
         canManage={canManage}
         pending={change.isPending}
         drawHeld={drawHeld}
         onOpen={openBoard}
+        onCreate={() => setCreating(true)}
+        onLink={(boardId, guestAccess, done) =>
+          change.mutate(
+            { action: 'link', boardId, guestAccess },
+            {
+              onSuccess: () => {
+                done();
+                openBoard(boardId);
+              },
+            }
+          )
+        }
         onGuestAccess={(boardId, guestAccess) =>
           change.mutate({ action: 'guest-access', boardId, guestAccess })
         }
@@ -210,20 +204,7 @@ export function BoardPanel({
           change.mutate({ action: 'unlink', boardId });
         }}
       />
-      {canManage && (
-        <BoardManage
-          available={available}
-          pending={change.isPending}
-          drawHeld={drawHeld}
-          onLink={(boardId, guestAccess: MeetWhiteboardGuestAccess) =>
-            change.mutate(
-              { action: 'link', boardId, guestAccess },
-              { onSuccess: () => openBoard(boardId) }
-            )
-          }
-        />
-      )}
       {createDialog}
-    </section>
+    </>
   );
 }

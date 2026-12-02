@@ -32,6 +32,14 @@ vi.mock('@tuturuuu/whiteboard/react', () => ({
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'dark' }) }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
 
+const c = messages.meet.collaboration;
+/** Picks an option from a Radix select with the keyboard, as jsdom has no pointer. */
+function choose(trigger: HTMLElement, option: string) {
+  fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+  fireEvent.keyDown(screen.getByRole('option', { name: option }), {
+    key: 'Enter',
+  });
+}
 const { BoardPanel } = await import('./board-panel');
 const boardId = '33333333-4444-4555-8666-777777777777';
 const secondBoardId = '44444444-5555-4666-8777-888888888888';
@@ -40,13 +48,14 @@ function mount(meetingName = 'Weekly Sync') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <BoardPanel meetingId="m" accountId="a" meetingName={meetingName} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
+  return Object.assign(view, { client });
 }
 
 describe('BoardPanel', () => {
@@ -191,6 +200,127 @@ describe('BoardPanel', () => {
         boardId,
       })
     );
+  });
+
+  it('links a workspace board from a dialog instead of a form in the list', async () => {
+    api.list.mockResolvedValue({
+      canManage: true,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [{ id: secondBoardId, title: 'Spare' }],
+    });
+    api.update.mockResolvedValue({ boardId: secondBoardId });
+    mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    await screen.findByText('Boards in this meeting');
+    expect(screen.queryByLabelText('Workspace whiteboard')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Link existing' }));
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Link a workspace board',
+    });
+    const link = within(dialog).getByRole('button', { name: 'Link' });
+    expect(link.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByText('Choose a whiteboard')).toBeTruthy();
+    choose(
+      within(dialog).getByRole('combobox', { name: c.board_pick }),
+      'Spare'
+    );
+    choose(
+      within(dialog).getByRole('combobox', { name: c.board_guests }),
+      c.board_access_none
+    );
+    fireEvent.click(link);
+    await waitFor(() =>
+      expect(api.update).toHaveBeenCalledWith('m', {
+        action: 'link',
+        boardId: secondBoardId,
+        guestAccess: 'none',
+      })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(api.join).toHaveBeenCalledWith('m', secondBoardId)
+    );
+  });
+
+  it('clears a chosen board that someone else links before this person does', async () => {
+    const lists = {
+      canManage: true,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [{ id: secondBoardId, title: 'Spare' }],
+    };
+    api.list.mockResolvedValue(lists);
+    const view = mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Link existing' })
+    );
+    const dialog = await screen.findByRole('dialog');
+    choose(
+      within(dialog).getByRole('combobox', { name: c.board_pick }),
+      'Spare'
+    );
+    const link = within(dialog).getByRole('button', { name: 'Link' });
+    expect(link.hasAttribute('disabled')).toBe(false);
+    api.list.mockResolvedValue({
+      ...lists,
+      links: [
+        ...lists.links,
+        {
+          boardId: secondBoardId,
+          title: 'Spare',
+          role: 'edit',
+          guestAccess: 'none',
+        },
+      ],
+      available: [{ id: 'other', title: 'Other' }],
+    });
+    await view.client.invalidateQueries();
+    await waitFor(() => expect(link.hasAttribute('disabled')).toBe(true));
+    fireEvent.click(link);
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['Escape', 'Cancel'])(
+    'returns focus to Link existing when the dialog closes with %s',
+    async (how) => {
+      api.list.mockResolvedValue({
+        canManage: true,
+        links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+        available: [{ id: secondBoardId, title: 'Spare' }],
+      });
+      mount();
+      await screen.findByTestId('editor');
+      fireEvent.click(screen.getByLabelText('All boards'));
+      const opener = await screen.findByRole('button', {
+        name: 'Link existing',
+      });
+      opener.focus();
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole('dialog');
+      if (how === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape' });
+      else
+        fireEvent.click(
+          within(dialog).getByRole('button', { name: c.board_cancel })
+        );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    }
+  );
+
+  it('hides Link existing when the workspace has no other boards', async () => {
+    api.list.mockResolvedValue({
+      canManage: true,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [],
+    });
+    mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    await screen.findByText('Boards in this meeting');
+    expect(screen.queryByRole('button', { name: 'Link existing' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'New board' })).toBeTruthy();
   });
 
   it('tells a manager that draw access is view-only while drawing is held', async () => {

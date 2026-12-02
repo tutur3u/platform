@@ -16,6 +16,7 @@ import { useTranslations } from 'next-intl';
 import { type FormEvent, useId, useState } from 'react';
 import { useActivityModalOpen } from '../stage-layout/activity-pane-context';
 import { GuestAccessSelect } from './board-picker';
+import { useReturnFocus } from './return-focus';
 
 type CreateBoard = (title: string, access: MeetWhiteboardGuestAccess) => void;
 
@@ -39,6 +40,7 @@ export function BoardCreateDialog({
 }) {
   const t = useTranslations('meet.collaboration');
   const visible = useActivityModalOpen(open);
+  const focus = useReturnFocus();
   return (
     <Dialog
       open={visible}
@@ -46,7 +48,7 @@ export function BoardCreateDialog({
         if (next || !pending) onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" {...focus}>
         <DialogHeader>
           <DialogTitle>{t('board_start_fresh')}</DialogTitle>
           <DialogDescription>{t('board_create_description')}</DialogDescription>
