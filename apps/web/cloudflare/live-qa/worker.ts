@@ -19,7 +19,9 @@ import {
 } from '../../src/lib/live/model-ids';
 import { establishProvider } from './provider';
 
-type Env = Cloudflare.Env;
+type Env = Omit<Cloudflare.Env, 'STARTS'> & {
+  STARTS: DurableObjectNamespace<DashboardLiveQaStart>;
+};
 
 type Attempt = {
   digest: string;

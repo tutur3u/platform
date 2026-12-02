@@ -9,7 +9,6 @@ export default defineConfig({
       remoteBindings: false,
       inspectorPort: false,
       persistState: false,
-      experimental: { newConfig: { cfBuildOutput: true } },
     }),
   ],
 });
