@@ -141,22 +141,20 @@ describe('legacy recording controls', () => {
   });
 });
 describe('legacy recorder lock', () => {
-  it('never offers Start Recording and points to Meet instead', async () => {
+  it('never offers Start Recording and leaves the retired note to Recordings', async () => {
     show(true, false);
     await waitFor(() =>
-      expect(screen.getByText(/old meeting recorder is retired/i)).toBeTruthy()
+      expect(screen.getByRole('button', { name: /Share/ })).toBeTruthy()
     );
     expect(
       screen.queryByRole('button', { name: /Start Recording/ })
     ).toBeNull();
-    expect(
-      screen.getByText(/old meeting recorder is retired/i).textContent
-    ).toMatch(/\bMeet\b/);
+    // The Recordings card carries the note, so the page shows it once.
+    expect(screen.queryByText(/old meeting recorder is retired/i)).toBeNull();
   });
   it('never opens the microphone, even for an active legacy session', async () => {
     show(true);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mocks.getUserMedia).not.toHaveBeenCalled();
-    expect(screen.getByText(/old meeting recorder is retired/i)).toBeTruthy();
   });
 });

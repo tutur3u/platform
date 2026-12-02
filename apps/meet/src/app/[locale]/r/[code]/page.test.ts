@@ -180,7 +180,7 @@ it('leaves a personal workspace call through its canonical URL', async () => {
       params: Promise.resolve({ code, locale: 'en' }),
     })
   );
-  expect(result.props.leaveHref).toBe(`/personal/meetings/${id}`);
+  expect(result.props.leaveHref).toBe(`/personal/meetings/${id}?view=details`);
 });
 
 it.each(['en', 'vi'])(

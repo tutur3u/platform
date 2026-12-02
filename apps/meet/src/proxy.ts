@@ -47,6 +47,7 @@ import {
   rememberMeetInvite,
 } from './features/call/lib/invite-continuation';
 import { guestAdmissionProxyPolicies } from './lib/guest-admission-proxy-policies';
+import { meetingLinkRedirect } from './lib/meeting-link-redirect';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 import {
   isLegacyMeetAiApi,
@@ -336,6 +337,22 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     }
 
     return appSessionRefresh?.response ?? clearRootCookies(NextResponse.next());
+  }
+
+  // Shared and short meeting links open the room lobby; /r/ applies its own
+  // sign-in, guest admission and host approval. API routes are handled above,
+  // and data requests (`/_next/data/<build>/...`, which NextRequest reports
+  // without that prefix) keep their own path.
+  const roomPath =
+    (req.method === 'GET' || req.method === 'HEAD') &&
+    req.nextUrl.buildId === undefined
+      ? meetingLinkRedirect(req.nextUrl.pathname, req.nextUrl.searchParams)
+      : null;
+  if (roomPath) {
+    return NextResponse.redirect(
+      new URL(withRequestBasePath(req, roomPath), req.nextUrl),
+      307
+    );
   }
 
   if (

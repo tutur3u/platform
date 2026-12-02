@@ -1,6 +1,7 @@
 'use client';
 
-import { Calendar, Ellipsis, Pencil, Trash2 } from '@tuturuuu/icons';
+import { Calendar, Ellipsis, Info, Pencil, Trash2 } from '@tuturuuu/icons';
+import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
 import { Button } from '@tuturuuu/ui/button';
 import {
@@ -11,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { cn } from '@tuturuuu/utils/format';
+import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { CALENDAR_URL } from '@/constants/common';
 import { MeetingRoomAction } from '@/features/call/components/meeting-room-action';
@@ -110,6 +112,12 @@ export function MeetingRow({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem asChild>
+              <Link href={meetingDetailsPath(wsId, meeting.id)}>
+                <Info className="size-4" />
+                {t('details')}
+              </Link>
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => management.onEdit(meeting)}>
               <Pencil className="size-4" />
               {t('edit')}

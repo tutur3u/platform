@@ -6977,6 +6977,7 @@
       "delete_failed": "Could not delete the meeting. Please try again.",
       "delete_title": "Delete this meeting?",
       "deleting": "Deleting…",
+      "details": "Details",
       "duration": "Minutes",
       "duration_placeholder": "60",
       "edit": "Edit",

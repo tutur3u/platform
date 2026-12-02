@@ -460,6 +460,128 @@ describe('Meet proxy auth handoff', () => {
       expect(response.headers.get('Location')).toBeNull();
     }
   );
+
+  const MEETING = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  it.each([
+    ['signed out', false],
+    ['signed in', true],
+  ])(
+    'opens the room lobby for a shared meeting link when %s',
+    async (_case, signedIn) => {
+      mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(signedIn);
+      for (const [path, target] of [
+        [`/ws-1/meetings/${MEETING}`, `/r/${encodeRoomCode(MEETING)}`],
+        [`/vi/ws-1/meetings/${MEETING}/`, `/vi/r/${encodeRoomCode(MEETING)}`],
+      ] as const) {
+        const response = await proxy(
+          new NextRequest(`https://meet.tuturuuu.localhost${path}?utm=x`)
+        );
+        expect(response.status).toBe(307);
+        expect(response.headers.get('Location')).toBe(
+          `https://meet.tuturuuu.localhost${target}`
+        );
+      }
+      // The lobby route resolves access itself, so auth never runs first.
+      expect(mocks.authProxy).not.toHaveBeenCalled();
+    }
+  );
+
+  it('keeps in-app Details links on the details page', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(true);
+    mocks.authProxy.mockResolvedValue(NextResponse.next());
+    const response = await proxy(
+      new NextRequest(
+        `https://meet.tuturuuu.localhost/ws-1/meetings/${MEETING}?view=details`
+      )
+    );
+    const location = response.headers.get('Location') ?? '';
+    expect(location).not.toContain('/r/');
+    // The details page keeps its session and workspace checks.
+    expect(mocks.authProxy).toHaveBeenCalled();
+  });
+
+  it('leaves non-GET requests to a meeting URL alone', async () => {
+    mocks.authProxy.mockResolvedValue(NextResponse.next());
+    const response = await proxy(
+      new NextRequest(
+        `https://meet.tuturuuu.localhost/ws-1/meetings/${MEETING}`,
+        {
+          method: 'POST',
+        }
+      )
+    );
+    expect(response.headers.get('Location') ?? '').not.toContain('/r/');
+  });
+
+  it.each([
+    ['standalone', 'https://meet.tuturuuu.localhost', undefined, 'build-1'],
+    ['mounted', 'https://tuturuuu.com/meet', '/meet', 'build-1'],
+    // An empty build id still marks a data request.
+    ['standalone', 'https://meet.tuturuuu.localhost', undefined, ''],
+    ['mounted', 'https://tuturuuu.com/meet', '/meet', ''],
+  ])(
+    'leaves %s data requests for a meeting URL on their own path (build "%s")',
+    async (_case, origin, basePath, build) => {
+      const response = await proxy(
+        new NextRequest(
+          `${origin}/_next/data/${build}/ws-1/meetings/${MEETING}.json`,
+          basePath ? { nextConfig: { basePath } } : undefined
+        )
+      );
+      expect(response.headers.get('Location') ?? '').not.toContain('/r/');
+    }
+  );
+
+  it('refreshes the session for a signed-in mounted Details link', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(true);
+    mocks.refreshAppSessionForRequest.mockResolvedValue({
+      ok: true,
+      response: NextResponse.next(),
+    });
+    const response = await proxy(
+      new NextRequest(
+        `https://tuturuuu.com/meet/ws-1/meetings/${MEETING}?view=details`,
+        { nextConfig: { basePath: '/meet' } }
+      )
+    );
+    expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ targetApp: 'meet' })
+    );
+    expect(response.headers.get('Location')).toBeNull();
+  });
+
+  it('sends a signed-out mounted Details link to sign-in with the details view kept', async () => {
+    mocks.hasSupportedSupabaseAuthCookie.mockReturnValue(false);
+    mocks.normalizeAuthRedirectPath.mockImplementation(
+      (value: string | null | undefined) => value ?? '/'
+    );
+    const response = await proxy(
+      new NextRequest(
+        `https://tuturuuu.com/meet/ws-1/meetings/${MEETING}?view=details`,
+        { nextConfig: { basePath: '/meet' } }
+      )
+    );
+    const location = new URL(response.headers.get('Location') ?? '');
+    expect(location.pathname).toBe('/login');
+    const verify = new URL(location.searchParams.get('returnUrl') ?? '');
+    expect(verify.pathname).toBe('/meet/verify-token');
+    expect(verify.searchParams.get('nextUrl')).toBe(
+      `/ws-1/meetings/${MEETING}?view=details`
+    );
+  });
+
+  it('keeps the app mount in the room redirect', async () => {
+    const response = await proxy(
+      new NextRequest(`https://tuturuuu.com/meet/ws-1/meetings/${MEETING}`, {
+        nextConfig: { basePath: '/meet' },
+      })
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get('Location')).toBe(
+      `https://tuturuuu.com/meet/r/${encodeRoomCode(MEETING)}`
+    );
+  });
 });
 
 // Exercise the actual public handler after the real proxy boundary admits it.

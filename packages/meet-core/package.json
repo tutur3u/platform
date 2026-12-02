@@ -370,6 +370,8 @@
     "./features/call/lib/subscribe-response.ts": "./src/features/call/lib/subscribe-response.ts",
     "./features/call/lib/call-state": "./src/features/call/lib/call-state.ts",
     "./features/call/lib/call-state.ts": "./src/features/call/lib/call-state.ts",
+    "./features/call/lib/meeting-details-path": "./src/features/call/lib/meeting-details-path.ts",
+    "./features/call/lib/meeting-details-path.ts": "./src/features/call/lib/meeting-details-path.ts",
     "./features/call/lib/room-code": "./src/features/call/lib/room-code.ts",
     "./features/call/lib/room-code.ts": "./src/features/call/lib/room-code.ts",
     "./features/call/lib/local-media-controls": "./src/features/call/lib/local-media-controls.ts",

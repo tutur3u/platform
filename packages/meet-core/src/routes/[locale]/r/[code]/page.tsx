@@ -38,6 +38,7 @@ import { cookies, headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
+import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
 
 export async function generateMetadata({
   params,
@@ -153,7 +154,7 @@ export default async function RoomPage({
   const meetingName = meetingDisplayName(meeting.name, t('untitled_meeting'));
   const leaveHref =
     MEETING_APP !== 'parley' && canReadWorkspace
-      ? `/${workspaceSlug}/meetings/${meeting.id}`
+      ? meetingDetailsPath(workspaceSlug, meeting.id)
       : '/';
   const policy = await readMeetingRoomPolicy({
     meetingId,

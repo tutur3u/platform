@@ -13,6 +13,7 @@ import {
   AccountRequiredInvite,
   MeetingPublicInvite,
 } from './public-invite-view';
+import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
 
 export function RoomView({
   model,
@@ -54,7 +55,7 @@ export function RoomView({
   const requiresAccount = 'guest' in access && access.guest === true;
   const meetingName = meetingDisplayName(meeting.name, t('untitled_meeting'));
   const leaveHref = canReadWorkspace
-    ? `/${workspaceSlug}/meetings/${meeting.id}`
+    ? meetingDetailsPath(workspaceSlug, meeting.id)
     : '/';
   if (policy.ended)
     return (

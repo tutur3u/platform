@@ -4,6 +4,7 @@ import { meetPublicUrl } from '@tuturuuu/utils/meet-url';
 import { TASKS_URL } from '../../constants/common';
 import { MeetingProjects } from './meeting-projects';
 import { MeetingRecordPanel } from './meeting-record-panel';
+import { meetingDetailsPath } from '../call/lib/meeting-details-path';
 
 /**
  * The meeting record for a meeting page, with its Projects when the page has
@@ -27,9 +28,7 @@ export function MeetingRecordSection({
       ) : null}
       <MeetingRecordPanel
         meetingId={meetingId}
-        sourceUrl={meetPublicUrl(
-          `/${encodeURIComponent(wsId)}/meetings/${encodeURIComponent(meetingId)}`
-        )}
+        sourceUrl={meetPublicUrl(meetingDetailsPath(wsId, meetingId))}
         tasksUrl={TASKS_URL}
         workspaceSlug={workspaceSlug}
         wsId={wsId}

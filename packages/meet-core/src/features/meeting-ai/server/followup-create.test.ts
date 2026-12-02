@@ -269,7 +269,7 @@ it('lets the Meet host create a manual task without Meet AI workspace acceptance
     expect.objectContaining({ canManage: true }),
     boardId,
     expect.objectContaining({ end_date: '2026-09-15T02:00:00.000Z' }),
-    `https://meet.tuturuuu.com/${wsId}/meetings/${meetingId}`,
+    `https://meet.tuturuuu.com/${wsId}/meetings/${meetingId}?view=details`,
     false
   );
 });

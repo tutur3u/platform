@@ -11,9 +11,10 @@ import { useMemo, useState } from 'react';
 import { ActionItemsSheet } from '../meeting-record/action-items-sheet';
 import { FollowupReview } from './followup-review';
 import type { MeetingFollowup } from './followup-types';
+import { meetingDetailsPath } from '../call/lib/meeting-details-path';
 
 function meetFollowupSource(wsId: string, meetingId: string) {
-  const path = `/${encodeURIComponent(wsId)}/meetings/${encodeURIComponent(meetingId)}`;
+  const path = meetingDetailsPath(wsId, meetingId);
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
   return !origin ||
     origin === MEET_LEGACY_ORIGIN ||

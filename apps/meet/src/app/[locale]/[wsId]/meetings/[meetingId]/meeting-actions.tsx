@@ -39,7 +39,6 @@ interface RecordingSession {
 export function MeetingActions({ wsId, meetingId }: MeetingActionsProps) {
   const queryClient = useQueryClient();
   const t = useTranslations('meet.recording_permissions');
-  const tRecorder = useTranslations('meet.legacy_recorder');
   const tShare = useTranslations('meet.share');
   const [stopRecordingDialogOpen, setStopRecordingDialogOpen] = useState(false);
   const [isStoppingSession, setIsStoppingSession] = useState(false);
@@ -88,9 +87,9 @@ export function MeetingActions({ wsId, meetingId }: MeetingActionsProps) {
 
   return (
     <div className="space-y-4">
-      {/* The legacy recorder is retired: no new recordings start here. An
-          already-active legacy session can still be ended. */}
-      <p className="text-muted-foreground text-sm">{tRecorder('retired')}</p>
+      {/* The legacy recorder is retired (the Recordings card says so): no new
+          recordings start here. An already-active legacy session can still be
+          ended. */}
       <div className="flex gap-4">
         {isRecording && activeSession?.can_manage ? (
           <Button

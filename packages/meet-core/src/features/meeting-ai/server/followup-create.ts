@@ -15,6 +15,7 @@ import { prepareCalendarFollowup } from './followup-event';
 import { prepareTaskFollowup } from './followup-task';
 import { linkSourceMeeting } from '../../meeting-record/server/source-link';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
+import { meetingDetailsPath } from '../../call/lib/meeting-details-path';
 
 export const followupInputSchema = z.object({
   requestId: z.uuid(),
@@ -127,9 +128,7 @@ async function createFollowupAttempt(
   if (!allowed[name])
     throw new MeetAiError(403, 'Destination permission denied');
   const sourceUrl = manual
-    ? meetPublicUrl(
-        `/${encodeURIComponent(access.wsId)}/meetings/${encodeURIComponent(access.meetingId)}`
-      )
+    ? meetPublicUrl(meetingDetailsPath(access.wsId, access.meetingId))
     : undefined;
   const args = {
     ...payload,

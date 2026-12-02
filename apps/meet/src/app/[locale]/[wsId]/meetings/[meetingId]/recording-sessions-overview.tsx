@@ -154,6 +154,7 @@ export function RecordingSessionsOverview({
           {sessions.length} session{sessions.length !== 1 ? 's' : ''}
         </Badge>
       </div>
+      <p className="text-muted-foreground text-sm">{tRecorder('retired')}</p>
 
       <div className="grid gap-4">
         {sessions.map((session) => (
