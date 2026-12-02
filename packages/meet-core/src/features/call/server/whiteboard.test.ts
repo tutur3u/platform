@@ -328,7 +328,7 @@ describe('guest drawing held', () => {
           role: 'view',
         });
         expect((await mod.listMeetingWhiteboards(access)).links).toEqual([
-          { boardId: b1, title: 'Plan', role: 'view' },
+          { boardId: b1, title: 'Plan', role: 'view', presenceKey },
         ]);
       }
     }
