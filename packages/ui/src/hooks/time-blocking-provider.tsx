@@ -86,6 +86,7 @@ const TimeBlockContext = createContext({
     tentativeMode?: boolean;
   }) => {},
   endEditing: () => {},
+  cancelEditing: () => {},
   setDisplayMode: (
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     _?:
@@ -400,6 +401,7 @@ const TimeBlockingProvider = ({
 
     // Debounce the actual processing
     endEditingTimeoutRef.current = setTimeout(() => {
+      endEditingTimeoutRef.current = null;
       endEditingInProgressRef.current = true;
 
       try {
@@ -460,6 +462,15 @@ const TimeBlockingProvider = ({
       }
     }, 100); // Increased delay to better prevent rapid calls
   }, [plan.id, editing, selectedTimeBlocks.data]);
+
+  /**
+   * Drops a stroke whose pointer never came up. A released stroke whose
+   * completion is still queued is kept: it commits to the local draft.
+   */
+  const cancelEditing = useCallback(() => {
+    if (endEditingTimeoutRef.current) return;
+    setEditing({ enabled: false });
+  }, []);
 
   const undo = useCallback(() => {
     const previous = undoStack.at(-1);
@@ -645,6 +656,7 @@ const TimeBlockingProvider = ({
         setSelectedTimeBlocks: setSelectedTimeBlocksCallback,
         edit,
         endEditing,
+        cancelEditing,
         setDisplayMode: setDisplayModeCallback,
         syncTimeBlocks,
         resetLocalTimeblocks,

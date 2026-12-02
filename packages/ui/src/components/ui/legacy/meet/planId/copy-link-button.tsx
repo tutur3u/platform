@@ -2,7 +2,6 @@
 
 import { Check, LinkIcon } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -16,20 +15,19 @@ export function generateCanonicalMeetUrl(
 export default function CopyLinkButton({
   url,
   className,
+  variant = 'default',
 }: {
   url: string;
   className?: string;
+  variant?: 'default' | 'outline';
 }) {
   const t = useTranslations('meet-together-plan-details');
   const [copied, setCopied] = useState(false);
 
   return (
     <Button
-      className={cn(
-        'w-full transition active:scale-[0.98] sm:w-auto',
-        className
-      )}
-      variant="outline"
+      className={className}
+      variant={variant}
       disabled={!url}
       onClick={async () => {
         await navigator.clipboard.writeText(url);
@@ -37,12 +35,8 @@ export default function CopyLinkButton({
         window.setTimeout(() => setCopied(false), 2000);
       }}
     >
-      {copied ? (
-        <Check className="h-4 w-4" />
-      ) : (
-        <LinkIcon className="h-4 w-4" />
-      )}
-      {copied ? t('copied') : t('copy_link')}
+      {copied ? <Check /> : <LinkIcon />}
+      <span aria-live="polite">{copied ? t('copied') : t('copy_link')}</span>
     </Button>
   );
 }

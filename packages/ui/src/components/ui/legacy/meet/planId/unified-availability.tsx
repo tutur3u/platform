@@ -1,116 +1,98 @@
 'use client';
 
-import { Calendar, Redo2, Save, Undo2, Users } from '@tuturuuu/icons';
 import type { MeetTogetherPlan } from '@tuturuuu/types/primitives/MeetTogetherPlan';
 import type { Timeblock } from '@tuturuuu/types/primitives/Timeblock';
-import { Button } from '@tuturuuu/ui/button';
 import { useTimeBlocking } from '@tuturuuu/ui/hooks/time-blocking-provider';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
+import { useId, useState } from 'react';
 import AllAvailabilities from './all-availabilities';
 import AvailabilityPlanner from './availability-planner';
+import { GroupControls, PaintActions } from './availability-toolbars';
+
+type AvailabilityMode = 'everyone' | 'mine';
 
 interface UnifiedAvailabilityProps {
   plan: MeetTogetherPlan;
   timeblocks: Timeblock[];
-  showBestTimes?: boolean;
-  onBestTimesStatusByDateAction?: (status: Record<string, boolean>) => void;
+  peakOnly: boolean;
+  onPeakOnlyChange: (peakOnly: boolean) => void;
 }
 
+/**
+ * The availability card: a group heatmap, or the viewer's own paintable grid.
+ * Painting needs an identity, so choosing "mine" without one opens the
+ * account switcher instead. Without an identity, or once the plan is
+ * finalized, the group view shows, even if either changes while someone is
+ * painting, so choosing "mine" again always reaches the switcher. Tabs activate
+ * on explicit selection so arrowing across them never opens the switcher.
+ */
 export default function UnifiedAvailability({
   plan,
   timeblocks,
-  showBestTimes = false,
-  onBestTimesStatusByDateAction,
+  peakOnly,
+  onPeakOnlyChange,
 }: UnifiedAvailabilityProps) {
   const t = useTranslations('meet-together-plan-details');
-  const { isDirty, handleSave, isSaving, canUndo, canRedo, undo, redo } =
-    useTimeBlocking();
-  const [isEditing, setIsEditing] = useState(false);
+  const headingId = useId();
   const { user, setDisplayMode } = useTimeBlocking();
+  const [requestedMode, setRequestedMode] =
+    useState<AvailabilityMode>('everyone');
+  const mode: AvailabilityMode =
+    plan.is_confirmed || !user ? 'everyone' : requestedMode;
 
-  // Auto-switch to everyone's view when showBestTimes is enabled
-  // because best times only make sense when viewing everyone's availability
-  useEffect(() => {
-    if (showBestTimes && isEditing) {
-      setIsEditing(false);
-    }
-  }, [showBestTimes, isEditing]);
-
-  const handleToggleMode = () => {
-    if (user) {
-      setIsEditing(!isEditing);
-    } else {
-      setDisplayMode('account-switcher');
-    }
+  const changeMode = (next: string) => {
+    if (next !== 'mine') return setRequestedMode('everyone');
+    if (!user) return setDisplayMode('account-switcher');
+    onPeakOnlyChange(false);
+    setRequestedMode('mine');
   };
 
   return (
-    <div className="flex flex-col gap-4 text-center">
-      {/* Header with toggle button */}
-      <div className="flex items-center justify-center gap-4">
-        <Button
-          variant="outline"
-          size="lg"
-          onClick={handleToggleMode}
-          className="flex items-center gap-2"
-          disabled={!isEditing && (showBestTimes || plan.is_confirmed)}
-        >
-          {isEditing ? (
-            <>
-              <Users size={16} />
-              {t('view_everyone')}
-            </>
+    <section
+      aria-labelledby={headingId}
+      className="min-w-0 rounded-xl border bg-card"
+    >
+      <h2 id={headingId} className="sr-only">
+        {t('availability_canvas')}
+      </h2>
+      <Tabs value={mode} onValueChange={changeMode} activationMode="manual">
+        <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <TabsList
+            aria-labelledby={headingId}
+            className="grid w-full grid-cols-2 sm:w-auto"
+          >
+            <TabsTrigger value="everyone">{t('everyone')}</TabsTrigger>
+            <TabsTrigger value="mine" disabled={plan.is_confirmed}>
+              {t('mine')}
+            </TabsTrigger>
+          </TabsList>
+          {mode === 'mine' ? (
+            <PaintActions />
           ) : (
-            <>
-              <Calendar size={16} />
-              {t('add_availability')}
-            </>
+            <GroupControls
+              peakOnly={peakOnly}
+              onPeakOnlyChange={onPeakOnlyChange}
+            />
           )}
-        </Button>
-        {isEditing && (
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={undo}
-              disabled={!canUndo}
-              aria-label={t('undo')}
-            >
-              <Undo2 size={16} />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={redo}
-              disabled={!canRedo}
-              aria-label={t('redo')}
-            >
-              <Redo2 size={16} />
-            </Button>
-            <Button
-              variant="default"
-              size="lg"
-              onClick={handleSave}
-              disabled={!isDirty || isSaving}
-            >
-              <Save size={16} />
-              {isSaving ? t('saving') : t('save_changes')}
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {isEditing ? (
-        <AvailabilityPlanner plan={plan} timeblocks={[]} disabled={!user} />
-      ) : (
-        <AllAvailabilities
-          plan={plan}
-          timeblocks={timeblocks}
-          showBestTimes={showBestTimes}
-          onBestTimesStatusByDateAction={onBestTimesStatusByDateAction}
-        />
-      )}
-    </div>
+        </div>
+        <TabsContent
+          value="everyone"
+          className="px-3 pb-3 pt-1 sm:px-5 sm:pt-3 sm:pb-5"
+        >
+          <AllAvailabilities
+            plan={plan}
+            timeblocks={timeblocks}
+            showBestTimes={peakOnly}
+          />
+        </TabsContent>
+        <TabsContent
+          value="mine"
+          className="px-3 pb-3 pt-1 sm:px-5 sm:pt-3 sm:pb-5"
+        >
+          <AvailabilityPlanner plan={plan} timeblocks={[]} disabled={!user} />
+        </TabsContent>
+      </Tabs>
+    </section>
   );
 }

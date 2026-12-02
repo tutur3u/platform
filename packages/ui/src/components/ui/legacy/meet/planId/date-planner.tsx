@@ -2,15 +2,21 @@
 
 import { ChevronLeft, ChevronRight } from '@tuturuuu/icons';
 import type { Timeblock } from '@tuturuuu/types/primitives/Timeblock';
+import { Button } from '@tuturuuu/ui/button';
 import { useTimeBlocking } from '@tuturuuu/ui/hooks/time-blocking-provider';
 import { useIsMobile } from '@tuturuuu/ui/hooks/use-mobile';
-import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { timetzToHour } from '@tuturuuu/utils/date-helper';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
+import { PaintLegend } from './availability-legend';
 import DayPlanners from './day-planners';
 import TimeColumn from './time-column';
+
+/** Pages of at most this many dates keep each column wide enough to paint. */
+export function datesPerPage(isMobile: boolean) {
+  return isMobile ? 4 : 7;
+}
 
 function DatePlanner({
   timeblocks,
@@ -31,186 +37,123 @@ function DatePlanner({
   showBestTimes?: boolean;
   onBestTimesStatusByDateAction?: (status: Record<string, boolean>) => void;
 }) {
-  const t = useTranslations('meet-together-plan-details');
+  const t = useTranslations();
   const { user, setPreviewDate } = useTimeBlocking();
   const [tentativeMode, setTentativeMode] = useState(false);
-  const [currentPage, setCurrentPage] = useState(0);
+  const [requestedPage, setRequestedPage] = useState(0);
   const isMobile = useIsMobile();
 
   const startHour = useMemo(() => timetzToHour(start), [start]);
   const endHour = useMemo(() => timetzToHour(end), [end]);
 
-  useEffect(() => {
-    setCurrentPage(0);
-  }, []);
-
-  // Pagination logic
-  const maxDatesPerPage = useMemo(() => (isMobile ? 4 : 7), [isMobile]);
-  const totalPages = useMemo(
-    () => (dates ? Math.ceil(dates.length / maxDatesPerPage) : 0),
-    [dates, maxDatesPerPage]
-  );
-
-  useEffect(() => {
-    if (totalPages > 0 && currentPage >= totalPages) {
-      setCurrentPage(totalPages - 1);
-    }
-  }, [totalPages, currentPage]);
-
+  const perPage = datesPerPage(isMobile);
+  const totalPages = dates ? Math.ceil(dates.length / perPage) : 0;
+  const page = Math.min(requestedPage, Math.max(totalPages - 1, 0));
   const currentDates = useMemo(
-    () =>
-      dates
-        ? dates.slice(
-            currentPage * maxDatesPerPage,
-            (currentPage + 1) * maxDatesPerPage
-          )
-        : [],
-    [dates, currentPage, maxDatesPerPage]
+    () => dates?.slice(page * perPage, (page + 1) * perPage) ?? [],
+    [dates, page, perPage]
   );
-
-  const handlePreviousPage = () => {
-    setCurrentPage((prev) => Math.max(0, prev - 1));
-  };
-
-  const handleNextPage = () => {
-    setCurrentPage((prev) => Math.min(totalPages - 1, prev + 1));
-  };
-
-  const canGoPrevious = currentPage > 0;
-  const canGoNext = currentPage < totalPages - 1;
 
   if (!startHour || !endHour) {
-    return (
-      <div className="mt-4 flex flex-col gap-2">
-        <div className="flex items-center justify-center">
-          <div className="h-4 w-32 animate-pulse rounded bg-muted" />
-        </div>
-      </div>
-    );
+    return <div className="h-64 animate-pulse rounded-lg bg-muted" />;
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
       {editable && (
-        <div className="flex justify-center">
-          <Tabs
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
             value={tentativeMode ? 'tentative' : 'available'}
-            onValueChange={(value) => setTentativeMode(value === 'tentative')}
+            onValueChange={(value) => {
+              if (value) setTentativeMode(value === 'tentative');
+            }}
+            aria-label={t(
+              'meet-together-plan-details.availability_canvas_description'
+            )}
           >
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-2 rounded-lg border bg-muted/30 p-1">
-              <TabsTrigger
-                value="available"
-                className={cn(
-                  'flex items-center gap-2 transition-all duration-300',
-                  'data-[state=active]:bg-background data-[state=active]:text-dynamic-green',
-                  'hover:border-border/50 hover:bg-accent/60',
-                  'rounded-md border border-transparent px-4 py-2'
-                )}
-              >
-                {t('available')}
-              </TabsTrigger>
-              <TabsTrigger
-                value="tentative"
-                className={cn(
-                  'flex items-center gap-2 transition-all duration-300',
-                  'data-[state=active]:bg-background data-[state=active]:text-dynamic-yellow',
-                  'hover:border-border/50 hover:bg-accent/60',
-                  'rounded-md border border-transparent px-4 py-2'
-                )}
-              >
-                {t('tentative')}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+            <ToggleGroupItem value="available">
+              {t('meet-together-plan-details.available')}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="tentative">
+              {t('meet-together-plan-details.tentative')}
+            </ToggleGroupItem>
+          </ToggleGroup>
+          <PaintLegend />
         </div>
       )}
 
-      <div className="mt-4 flex items-start justify-center gap-2">
-        {dates && (
-          <div
-            data-meet-grid-scroller
-            className="flex flex-col items-start justify-start gap-4 overflow-x-auto"
-            onMouseLeave={
-              editable
-                ? undefined
-                : (e) => {
-                    e.preventDefault();
-                    setPreviewDate(null);
-                  }
-            }
-          >
-            {/* Responsive fixed-width container for dates section - smaller widths to prevent overflow */}
-            <div className="w-[350px] max-w-full overflow-hidden sm:w-[350px] md:w-100 lg:w-[450px] xl:w-125">
-              <div className="relative">
-                {/* Scrollable content with sticky header */}
-                <div className="max-h-[50vh] overflow-y-auto">
-                  <div className="flex gap-2">
-                    <TimeColumn
-                      id={editable ? 'self' : 'group'}
-                      start={startHour}
-                      end={endHour}
-                      className="flex-initial"
-                    />
-
-                    <DayPlanners
-                      timeblocks={timeblocks}
-                      dates={currentDates}
-                      start={startHour}
-                      end={endHour}
-                      editable={editable}
-                      disabled={editable ? (user ? disabled : true) : disabled}
-                      showBestTimes={showBestTimes}
-                      tentativeMode={tentativeMode}
-                      onBestTimesStatusByDateAction={
-                        onBestTimesStatusByDateAction
-                      }
-                      hideHeaders={false}
-                      stickyHeader={true}
-                    />
-                  </div>
-                </div>
-              </div>
+      {dates && (
+        <div
+          data-meet-grid-scroller
+          className="flex w-full flex-col gap-4"
+          onMouseLeave={
+            editable
+              ? undefined
+              : (e) => {
+                  e.preventDefault();
+                  setPreviewDate(null);
+                }
+          }
+        >
+          <div className="max-h-[60vh] overflow-y-auto">
+            <div className="flex gap-2">
+              <TimeColumn
+                id={editable ? 'self' : 'group'}
+                start={startHour}
+                end={endHour}
+                className="flex-initial"
+              />
+              <DayPlanners
+                timeblocks={timeblocks}
+                dates={currentDates}
+                start={startHour}
+                end={endHour}
+                editable={editable}
+                disabled={editable ? (user ? disabled : true) : disabled}
+                showBestTimes={showBestTimes}
+                tentativeMode={tentativeMode}
+                onBestTimesStatusByDateAction={onBestTimesStatusByDateAction}
+                hideHeaders={false}
+                stickyHeader={true}
+              />
             </div>
-
-            {/* Pagination controls - positioned below the plan */}
-            {totalPages > 1 && (
-              <div className="flex w-full items-center justify-center gap-4">
-                <button
-                  type="button"
-                  onClick={handlePreviousPage}
-                  disabled={!canGoPrevious}
-                  className={cn(
-                    'flex h-8 w-8 items-center justify-center rounded-full border transition-all',
-                    canGoPrevious
-                      ? 'cursor-pointer border-foreground/20 hover:bg-accent/50'
-                      : 'cursor-not-allowed border-foreground/10 text-foreground/30'
-                  )}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-
-                <div className="text-foreground/60 text-sm">
-                  {currentPage + 1} of {totalPages}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleNextPage}
-                  disabled={!canGoNext}
-                  className={cn(
-                    'flex h-8 w-8 items-center justify-center rounded-full border transition-all',
-                    canGoNext
-                      ? 'cursor-pointer border-foreground/20 hover:bg-accent/50'
-                      : 'cursor-not-allowed border-foreground/10 text-foreground/30'
-                  )}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            )}
           </div>
-        )}
-      </div>
+
+          {totalPages > 1 && (
+            <nav className="flex items-center justify-center gap-3 text-muted-foreground text-sm tabular-nums">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setRequestedPage(Math.max(0, page - 1))}
+                disabled={page === 0}
+                aria-label={t('common.previous')}
+              >
+                <ChevronLeft />
+              </Button>
+              <span aria-live="polite">
+                {t('meet-together-plan-details.page_of', {
+                  current: page + 1,
+                  total: totalPages,
+                })}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() =>
+                  setRequestedPage(Math.min(totalPages - 1, page + 1))
+                }
+                disabled={page >= totalPages - 1}
+                aria-label={t('common.next')}
+              >
+                <ChevronRight />
+              </Button>
+            </nav>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,51 +1,36 @@
+'use client';
+
 import type { MeetTogetherPlan } from '@tuturuuu/types/primitives/MeetTogetherPlan';
 import type { Timeblock } from '@tuturuuu/types/primitives/Timeblock';
-import { useTranslations } from 'next-intl';
+import { useTimeBlocking } from '@tuturuuu/ui/hooks/time-blocking-provider';
+import { useEffect } from 'react';
 import DatePlanner from './date-planner';
 
+/**
+ * The viewer's own paintable grid; the paint legend sits in its toolbar.
+ * The grid can unmount mid-stroke (the plan is finalized or the viewer signs
+ * out while dragging), so it drops any unfinished stroke when it leaves.
+ */
 export default function AvailabilityPlanner({
   plan,
   timeblocks,
   disabled,
-  className = '', // allow parent to control alignment
 }: {
   plan: MeetTogetherPlan;
   timeblocks: Timeblock[];
   disabled?: boolean;
-  className?: string;
 }) {
-  const t = useTranslations('meet-together-plan-details');
+  const { cancelEditing } = useTimeBlocking();
+  useEffect(() => cancelEditing, [cancelEditing]);
 
   return (
-    <div
-      className={`flex flex-col items-center ${className}`}
-      // style={{ minWidth: '260px' }}
-    >
-      <div className="text-center font-semibold">{t('your_availability')}</div>
-
-      <div className="mt-1 mb-2 flex items-center justify-center gap-4 text-sm">
-        <div className="flex items-center gap-2">
-          <div>{t('unavailable')}</div>
-          <div className="h-4 w-8 rounded border border-foreground/50 bg-dynamic-red/20" />
-        </div>
-        <div className="flex items-center gap-2">
-          <div>{t('tentative')}</div>
-          <div className="h-4 w-8 rounded border border-foreground/50 bg-dynamic-yellow/70" />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div>{t('available')}</div>
-          <div className="h-4 w-8 rounded border border-foreground/50 bg-dynamic-green/70" />
-        </div>
-      </div>
-      <DatePlanner
-        timeblocks={timeblocks}
-        dates={plan.dates}
-        start={plan.start_time}
-        end={plan.end_time}
-        disabled={disabled}
-        editable
-      />
-    </div>
+    <DatePlanner
+      timeblocks={timeblocks}
+      dates={plan.dates}
+      start={plan.start_time}
+      end={plan.end_time}
+      disabled={disabled}
+      editable
+    />
   );
 }

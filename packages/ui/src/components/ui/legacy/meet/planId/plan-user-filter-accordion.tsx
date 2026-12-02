@@ -1,15 +1,14 @@
 'use client';
 
 import { removeUserFromPlan } from '@tuturuuu/apis/meet/actions';
-import { ShieldCheck, Trash2 } from '@tuturuuu/icons';
 import type { PlanUser } from '@tuturuuu/types/primitives/MeetTogetherPlan';
 import type { User } from '@tuturuuu/types/primitives/User';
-import { Button } from '@tuturuuu/ui/button';
 import { useTimeBlocking } from '@tuturuuu/ui/hooks/time-blocking-provider';
 import { useToast } from '@tuturuuu/ui/hooks/use-toast';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { PlanUserRow } from './plan-user-row';
 
 export default function PlanUserFilterAccordion({
   users,
@@ -146,82 +145,38 @@ export default function PlanUserFilterAccordion({
 
   const filteredUsers = users.filter((user) => user.id);
 
+  if (filteredUsers.length === 0)
+    return (
+      <p className="rounded-xl border border-dashed bg-card px-4 py-6 text-center text-muted-foreground text-sm">
+        {t('no_users_yet')}
+      </p>
+    );
+
   return (
-    <div className="flex w-full flex-col space-y-4 p-4">
-      <div className="space-y-2">
-        {filteredUsers.length > 0 ? (
-          filteredUsers.map((user) => {
-            const userId = user.id ?? '';
-            const isSelected = filteredUserIds?.includes(userId);
-            const isHovered =
+    <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+      {filteredUsers.map((user) => {
+        const userId = user.id ?? '';
+        return (
+          <PlanUserRow
+            key={userId}
+            user={user}
+            selected={!isHoverFiltering && filteredUserIds.includes(userId)}
+            previewed={
               hoveredUserId === userId &&
               isHoverFiltering &&
-              clickedUsersRef.current.length === 0;
-
-            return (
-              <button
-                type="button"
-                key={userId}
-                className={`w-full rounded-lg border p-3 text-left transition-all duration-200 ease-in-out ${
-                  isSelected
-                    ? 'border-foreground/30 bg-foreground/20'
-                    : 'bg-foreground/5 hover:bg-foreground/10'
-                } ${isHovered ? 'scale-[1.02] ring-2 ring-primary/50' : ''}`}
-                onClick={() => handleClick(userId)}
-                onMouseEnter={() => handleMouseEnter(userId)}
-                onMouseLeave={handleMouseLeave}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="font-medium">{user.display_name}</div>
-                    {user.is_guest ? (
-                      <div className="rounded bg-foreground px-2 py-0.5 text-background text-xs">
-                        {t('guest')}
-                      </div>
-                    ) : (
-                      <ShieldCheck size={14} className="opacity-60" />
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="font-medium text-foreground/70 text-sm">
-                      {user.timeblock_count} {t('timeblocks')}
-                    </div>
-                    {(() => {
-                      const shouldShowButton =
-                        isCreator &&
-                        platformUser &&
-                        user.id &&
-                        user.id !== platformUser.id;
-                      return shouldShowButton ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-6 w-6 p-0 text-destructive hover:bg-destructive/10"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteUser(user.id!);
-                          }}
-                          disabled={deletingUserId === user.id}
-                        >
-                          {deletingUserId === user.id ? (
-                            <div className="h-3 w-3 animate-spin rounded-full border border-current border-t-transparent" />
-                          ) : (
-                            <Trash2 size={12} />
-                          )}
-                        </Button>
-                      ) : null;
-                    })()}
-                  </div>
-                </div>
-              </button>
-            );
-          })
-        ) : (
-          <div className="flex w-full items-center justify-center rounded-lg p-4 text-sm opacity-50">
-            {t('no_users_yet')}
-          </div>
-        )}
-      </div>
-    </div>
+              clickedUsersRef.current.length === 0
+            }
+            removing={deletingUserId === userId}
+            canRemove={Boolean(
+              isCreator && platformUser && userId && userId !== platformUser.id
+            )}
+            onToggle={() => handleClick(userId)}
+            onPreview={() => handleMouseEnter(userId)}
+            onPreviewEnd={handleMouseLeave}
+            onRemove={() => handleDeleteUser(userId)}
+          />
+        );
+      })}
+    </ul>
   );
 }

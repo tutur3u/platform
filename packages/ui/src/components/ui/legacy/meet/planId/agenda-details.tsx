@@ -86,69 +86,60 @@ export default function AgendaDetails({ plan }: AgendaDetailsProps) {
   const canEdit = !!user && !user.is_guest;
 
   return (
-    <div className="w-full space-y-8">
-      <div className="flex flex-col items-start justify-between gap-4 md:flex-row">
-        <div className="space-y-4">
-          <p className="font-semibold text-4xl">{t('meet-together.agenda')}</p>
-          <p className="text-md text-muted-foreground">
-            {t('meet-together.agenda_description')}
-          </p>
-        </div>
+    <section aria-labelledby="plan-agenda-heading" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h2
+          id="plan-agenda-heading"
+          className="font-semibold text-base tracking-tight"
+        >
+          {t('meet-together.agenda')}
+        </h2>
         {isEditing ? (
-          <div className="flex justify-center gap-2">
+          <div className="flex gap-2">
             <Button
               onClick={handleCancel}
               variant="outline"
-              size="lg"
+              size="sm"
               disabled={isLoading}
             >
               {t('common.cancel')}
             </Button>
-            <Button onClick={handleSave} size="lg" disabled={isLoading}>
+            <Button onClick={handleSave} size="sm" disabled={isLoading}>
               {isLoading
                 ? t('meet-together-plan-details.saving')
                 : t('common.save')}
             </Button>
           </div>
         ) : canEdit ? (
-          plan.agenda_content ? (
-            <Button onClick={handleEdit} variant="outline" size="lg">
-              <Pencil size={16} />
-              {t('common.edit')}
-            </Button>
-          ) : (
-            <Button onClick={handleEdit} variant="default" size="lg">
-              <Plus size={16} />
-              {t('meet-together-plan-details.add_agenda')}
-            </Button>
-          )
+          <Button onClick={handleEdit} variant="outline" size="sm">
+            {plan.agenda_content ? <Pencil /> : <Plus />}
+            {plan.agenda_content
+              ? t('common.edit')
+              : t('meet-together-plan-details.add_agenda')}
+          </Button>
         ) : null}
       </div>
 
       {plan.agenda_content || isEditing ? (
-        <RichTextEditor
-          content={isEditing ? editContent : plan.agenda_content || null}
-          onChange={isEditing ? handleContentChange : undefined}
-          readOnly={!isEditing}
-          className="max-h-screen w-full"
-        />
+        <div className="rounded-xl border bg-card p-4">
+          <RichTextEditor
+            content={isEditing ? editContent : plan.agenda_content || null}
+            onChange={isEditing ? handleContentChange : undefined}
+            readOnly={!isEditing}
+            className="max-h-screen w-full"
+          />
+        </div>
       ) : (
-        <div className="flex h-96 w-full items-center justify-center">
-          <div className="flex flex-col items-center space-y-4 text-center">
-            <div className="rounded-full bg-muted p-6">
-              <ClipboardList size={48} className="text-muted-foreground" />
-            </div>
-            <div className="space-y-2">
-              <h3 className="font-medium text-lg">
-                {t('meet-together-plan-details.no_agenda_title')}
-              </h3>
-              <p className="max-w-md text-muted-foreground text-sm">
-                {t('meet-together-plan-details.no_agenda_description')}
-              </p>
-            </div>
-          </div>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed bg-card px-4 py-8 text-center">
+          <ClipboardList aria-hidden className="size-5 text-muted-foreground" />
+          <p className="font-medium text-sm">
+            {t('meet-together-plan-details.no_agenda_title')}
+          </p>
+          <p className="max-w-md text-muted-foreground text-sm">
+            {t('meet-together-plan-details.no_agenda_description')}
+          </p>
         </div>
       )}
-    </div>
+    </section>
   );
 }

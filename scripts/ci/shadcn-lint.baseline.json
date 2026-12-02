@@ -1,10 +1,10 @@
 {
   "totals": {
-    "shadcn/no-arbitrary-values": 3058,
-    "shadcn/no-inline-styles": 2424,
+    "shadcn/no-arbitrary-values": 3057,
+    "shadcn/no-inline-styles": 2422,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18284,
-    "shadcn/no-unknown-classes": 1278,
+    "shadcn/no-restyle": 18231,
+    "shadcn/no-unknown-classes": 1277,
     "shadcn/require-static-classes": 414
   },
   "files": {
@@ -9618,24 +9618,8 @@
     "packages/ui/src/components/ui/legacy/meet/plan-card-parts.tsx": {
       "shadcn/no-restyle": 4
     },
-    "packages/ui/src/components/ui/legacy/meet/planId/agenda-details.tsx": {
-      "shadcn/no-unknown-classes": 1
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/all-availabilities.tsx": {
-      "shadcn/no-arbitrary-values": 1,
-      "shadcn/no-inline-styles": 2
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/copy-link-button.tsx": {
-      "shadcn/no-restyle": 1
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/date-planner.tsx": {
-      "shadcn/no-restyle": 29
-    },
     "packages/ui/src/components/ui/legacy/meet/planId/day-planners.tsx": {
       "shadcn/no-inline-styles": 1
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/logged-in-as-button.tsx": {
-      "shadcn/no-restyle": 1
     },
     "packages/ui/src/components/ui/legacy/meet/planId/meet-insights-panel.tsx": {
       "shadcn/no-restyle": 5
@@ -9643,14 +9627,8 @@
     "packages/ui/src/components/ui/legacy/meet/planId/meet-suggestions-panel.tsx": {
       "shadcn/no-restyle": 2
     },
-    "packages/ui/src/components/ui/legacy/meet/planId/plan-details-client.tsx": {
-      "shadcn/no-restyle": 9
-    },
     "packages/ui/src/components/ui/legacy/meet/planId/plan-login.tsx": {
       "shadcn/no-restyle": 2
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/plan-user-filter-accordion.tsx": {
-      "shadcn/no-restyle": 3
     },
     "packages/ui/src/components/ui/legacy/meet/planId/preview-day-time.tsx": {
       "shadcn/no-inline-styles": 1,
@@ -9658,15 +9636,6 @@
     },
     "packages/ui/src/components/ui/legacy/meet/planId/selectable-day-time.tsx": {
       "shadcn/no-arbitrary-values": 1
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/sidebar-display.tsx": {
-      "shadcn/no-restyle": 4
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/sticky-bottom-indicator.tsx": {
-      "shadcn/no-restyle": 5
-    },
-    "packages/ui/src/components/ui/legacy/meet/planId/unified-availability.tsx": {
-      "shadcn/no-restyle": 1
     },
     "packages/ui/src/components/ui/legacy/meet/plans-grid.tsx": {
       "shadcn/no-restyle": 1

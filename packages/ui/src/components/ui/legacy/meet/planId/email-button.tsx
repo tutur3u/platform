@@ -1,8 +1,8 @@
 import { Mail } from '@tuturuuu/icons';
 import type { MeetTogetherPlan } from '@tuturuuu/types/primitives/MeetTogetherPlan';
 import { Button } from '@tuturuuu/ui/button';
-import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { buildPlanInviteMailto } from './plan-invite-mailto';
 
 export default function EmailButton({
   url,
@@ -12,21 +12,26 @@ export default function EmailButton({
   plan: MeetTogetherPlan;
 }) {
   const t = useTranslations();
+  const label = t('meet-together-plan-details.send_email');
+  const name = plan.name || t('meet-together-plan-details.untitled_meeting');
+  const href = buildPlanInviteMailto({
+    subject: `${t('common.meet-together')}: ${name}`,
+    lines: [
+      `${t('meet-together-plan-details.mail_p1')},`,
+      `${t('meet-together-plan-details.mail_p2')} "${name}".`,
+      `${t('meet-together-plan-details.mail_p3')} ${url} ${t('meet-together-plan-details.mail_p4')}.`,
+      `${t('meet-together-plan-details.mail_p5')}!`,
+    ],
+  });
+
+  if (!url) return null;
 
   return (
-    <Link
-      href={
-        url
-          ? `mailto:?subject=${t('common.meet-together')}: ${plan.name}&body=${t('meet-together-plan-details.mail_p1')},%0A%0A${t('meet-together-plan-details.mail_p2')} "${plan.name}".%0A%0A${t('meet-together-plan-details.mail_p3')} ${url} ${t('meet-together-plan-details.mail_p4')}.%0A%0A${t('meet-together-plan-details.mail_p5')}!`
-          : '#'
-      }
-      target="_blank"
-      className="hidden md:block"
-    >
-      <Button variant="outline" disabled={!url}>
-        <Mail className="h-5 w-5" />
-        {t('meet-together-plan-details.send_email')}
-      </Button>
-    </Link>
+    <Button variant="outline" asChild>
+      <a href={href} aria-label={label}>
+        <Mail />
+        <span className="hidden sm:inline">{label}</span>
+      </a>
+    </Button>
   );
 }

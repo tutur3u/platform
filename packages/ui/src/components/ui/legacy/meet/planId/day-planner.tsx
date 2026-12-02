@@ -49,9 +49,7 @@ function DayPlanner({
       {!hideHeaders && (
         <div
           className={`pointer-events-none flex select-none flex-col justify-center border border-transparent border-b-0 p-1 ${
-            stickyHeader
-              ? 'sticky top-0 z-10 bg-root-background/70 backdrop-blur-md'
-              : ''
+            stickyHeader ? 'sticky top-0 z-10 bg-card/90 backdrop-blur-md' : ''
           }`}
         >
           <div className="line-clamp-1 text-xs">{formattedDate.date}</div>

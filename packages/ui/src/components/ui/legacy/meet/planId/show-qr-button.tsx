@@ -17,33 +17,30 @@ import CopyLinkButton from './copy-link-button';
 
 export default function ShowQRButton({ url }: { url: string }) {
   const t = useTranslations();
+  const label = t('meet-together-plan-details.show_qr_code');
+
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button className="w-full md:w-auto" variant="outline" disabled={!url}>
-          <QrCode className="h-5 w-5" />
-          {t('meet-together-plan-details.show_qr_code')}
+        <Button variant="outline" disabled={!url} aria-label={label}>
+          <QrCode />
+          <span className="hidden sm:inline">{label}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('common.qr_code')}</DialogTitle>
           <DialogDescription>
             {t('meet-together-plan-details.qr_code_description')}
           </DialogDescription>
         </DialogHeader>
-
-        <div className="flex items-center justify-center">
-          <QRCodeCanvas
-            value={url}
-            size={256}
-            marginSize={2}
-            className="rounded-lg"
-          />
+        <div className="flex justify-center">
+          <div className="rounded-xl border bg-card p-3">
+            <QRCodeCanvas value={url} size={232} marginSize={4} />
+          </div>
         </div>
-
         <DialogFooter>
-          <CopyLinkButton url={url} className="md:w-full" />
+          <CopyLinkButton url={url} variant="outline" className="w-full" />
         </DialogFooter>
       </DialogContent>
     </Dialog>

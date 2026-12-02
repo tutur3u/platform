@@ -1,16 +1,20 @@
 import { Image } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { useTranslations } from 'next-intl';
 
 export default function DownloadAsPNG({ onClick }: { onClick?: () => void }) {
+  const t = useTranslations('common');
+  const label = t('download');
+
   return (
     <Button
       variant="outline"
       onClick={onClick}
       disabled={!onClick}
-      className="w-full md:w-auto"
+      aria-label={label}
     >
-      <Image className="h-4 w-4" />
-      Download
+      <Image />
+      <span className="hidden sm:inline">{label}</span>
     </Button>
   );
 }

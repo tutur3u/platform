@@ -192,11 +192,10 @@ function PreviewDayTime({
               }
             } else {
               if (isSelected) {
-                const color =
+                cellClass =
                   filteredUserIds.length > 0 && isTentative
-                    ? 'yellow'
-                    : 'green';
-                cellClass = `bg-${color}-500/70`;
+                    ? 'bg-dynamic-yellow/70'
+                    : 'bg-dynamic-green/70';
               } else {
                 cellClass = 'bg-foreground/10';
               }
