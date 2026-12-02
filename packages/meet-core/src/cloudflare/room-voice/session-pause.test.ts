@@ -398,3 +398,28 @@ it('marks the bill incomplete when an awaited turn never reports usage', async (
   const [, , billed] = operations.settle.mock.calls[0] ?? [];
   expect(billed.incomplete).toBe(true);
 });
+
+it('keeps a usage gap on the reservation that had it after a resume', async () => {
+  const { voice, paused } = await midReply();
+  await vi.advanceTimersByTimeAsync(USAGE_TAIL_MS);
+  await paused;
+
+  voice.room.muted = false;
+  await voice.object.alarm();
+  expect(operations.begin).toHaveBeenCalledTimes(2);
+  const resumed = voice.providers[1];
+  if (!resumed) throw new Error('Voice provider did not reconnect');
+  resumed.input.message({
+    serverContent: { turnComplete: true },
+    usageMetadata: {
+      responseTokenCount: 8,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 8 }],
+    },
+  } as never);
+  voice.room.muted = true;
+  await voice.object.alarm();
+
+  const closes = operations.settle.mock.calls.filter((call) => call[3]);
+  expect(closes.map((call) => call[2].incomplete)).toEqual([true, false]);
+  expect(closes[1]?.[2].usage.outputAudioTokens).toBe(8);
+});

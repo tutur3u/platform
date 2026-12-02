@@ -561,6 +561,8 @@ export class MeetRoomVoiceDurableObject {
       );
       if (eligible.length && !this.turn) {
         if (ticket.payer.kind !== 'workspace_key' && !saved.billing) {
+          // A coverage gap belongs to the reservation that settled with it.
+          this.usageCoverageGap = false;
           saved.billing = await beginLiveBilling(
             this.env,
             roomVoiceBillingClaims(ticket),
