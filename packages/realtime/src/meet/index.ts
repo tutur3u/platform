@@ -22,6 +22,11 @@ export {
 } from './live-parley';
 export { LIVE_QA_LIMITS } from './live-qa-schema';
 export {
+  QUIZ_ARENA_REFUSAL,
+  QUIZ_ARENA_REFUSAL_CODES,
+  type QuizArenaRefusalCode,
+} from './room-quiz-arena-refusals';
+export {
   PENBOARD_LIMITS,
   penboardColors,
   type PenboardStroke,

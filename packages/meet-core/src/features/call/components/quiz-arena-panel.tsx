@@ -1,6 +1,5 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Download,
   Flag,
@@ -16,27 +15,24 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import {
-  notifyQuizArenaMutation,
   quizArenaExportUrl,
-  quizArenaKey,
-  sendQuizArenaAction,
   type useCallQuizArena,
 } from '../lib/quiz-arena-client';
-import type {
-  QuizArenaAction,
-  QuizArenaActionResult,
-} from '../server/quiz-arena';
+import { arenaRefusalKey } from '../lib/quiz-arena-answer-status';
+import { pendingArenaView } from '../lib/quiz-arena-optimistic';
+import {
+  drawnArenaActions,
+  useQuizArenaActions,
+} from '../lib/use-quiz-arena-actions';
+import type { QuizArenaActionResult } from '../server/quiz-arena';
 import { ActivityPanel, type ActivityState } from '../tools/activity-panel';
-import { SaveQuestionsButton } from '../tools/question-bank/save-button';
-import { bankArenaTile } from '../tools/question-bank/sources';
+import { useRoomClockSkew } from '../tools/context';
 import { ControlButton } from './control-bar';
-import { QuizArenaBoard } from './quiz-arena-board';
 import { QuizArenaBuilder } from './quiz-arena-builder';
-import { QuizArenaHostControls } from './quiz-arena-host-controls';
-import { MiraAttribution, MiraStatus, Pill } from './quiz-arena-kit';
-import { QuizArenaLeaderboard } from './quiz-arena-leaderboard';
-import { QuizArenaQuestion } from './quiz-arena-question';
+import { QuizArenaGame } from './quiz-arena-game';
+import { MiraStatus, Pill } from './quiz-arena-kit';
 import { useQuizArenaSounds } from './quiz-arena-sounds';
+import { arenaRefusalContext, useRefusalShown } from './use-arena-refusal';
 import { MiraBlockedNotice } from '../../meet-ai-refusal/mira-blocked-notice';
 
 type ArenaQuery = ReturnType<typeof useCallQuizArena>;
@@ -68,13 +64,15 @@ export function QuizArenaControl({
   );
 }
 
-function errorKey(error: unknown) {
-  const code = (error as { code?: string } | null)?.code;
-  return code === 'upskii_empty' ||
+function errorKey(error: unknown, action?: string) {
+  const { code } = (error ?? {}) as { code?: string };
+  if (
+    code === 'upskii_empty' ||
     code === 'upskii_forbidden' ||
     code === 'upskii_not_found'
-    ? code
-    : 'action_error';
+  )
+    return code;
+  return arenaRefusalKey(error, action) ?? 'action_error';
 }
 
 export function QuizArenaPanel({
@@ -92,7 +90,6 @@ export function QuizArenaPanel({
 }) {
   const t = useTranslations('meet.call.quizArena');
   const locale = useLocale() === 'vi' ? 'vi' : 'en';
-  const queryClient = useQueryClient();
   const [builderOpen, setBuilderOpen] = useState(false);
   const [miraUnavailable, setMiraUnavailable] = useState(false);
   const [courses, setCourses] = useState<NonNullable<
@@ -100,20 +97,18 @@ export function QuizArenaPanel({
   > | null>(null);
   const view = query.data;
   const sounds = useQuizArenaSounds(view?.kind === 'full' ? view : undefined);
-  const mutation = useMutation({
-    mutationFn: (action: QuizArenaAction) =>
-      sendQuizArenaAction(meetingId, action),
-    onMutate: (action) => {
+  const { mutation, accepted } = useQuizArenaActions(meetingId, accountId, {
+    onStart: (action) => {
       if (action.action === 'mira_generate_board') setMiraUnavailable(false);
     },
-    onSuccess: (result, action) => {
+    onResult: (result, action) => {
       if (action.action === 'list_upskii') {
         setCourses(result.courses ?? []);
-        return;
+        return true;
       }
       if (action.action === 'mira_generate_board' && result.ok === false) {
         setMiraUnavailable(true);
-        return;
+        return true;
       }
       if (action.action === 'import_upskii' && result.skipped)
         toast.info(t('import_skipped', { count: result.skipped }));
@@ -124,26 +119,30 @@ export function QuizArenaPanel({
         action.action === 'bank_reuse'
       )
         setBuilderOpen(false);
-      notifyQuizArenaMutation(meetingId);
-      return queryClient.invalidateQueries({
-        queryKey: quizArenaKey(meetingId, accountId),
-      });
+      return false;
     },
   });
   const busy = mutation.isPending;
   const act = mutation.mutate;
-  const full: QuizArenaFullView | null = view?.kind === 'full' ? view : null;
+  // The cache holds what the room confirmed (and the preview shows that);
+  // this person's own unconfirmed pick or answer is drawn on top.
+  const shown = pendingArenaView(
+    view,
+    drawnArenaActions(mutation, accepted, view),
+    useRoomClockSkew() ?? 0
+  );
+  const full: QuizArenaFullView | null = shown?.kind === 'full' ? shown : null;
+  const confirmed: QuizArenaFullView | null =
+    view?.kind === 'full' ? view : null;
   const canManage = view?.canManage ?? false;
+  // A refusal explains the state it was read against, not a later one.
+  const refusalShown = useRefusalShown(
+    mutation.isError ? mutation.submittedAt : null,
+    arenaRefusalContext(confirmed, accountId, guest),
+    !query.isFetching
+  );
   const showBuilder = canManage && (view?.kind === 'empty' || builderOpen);
   const meta = full?.meta;
-  const active = full
-    ? (full.tiles.find(({ id }) => id === meta?.activeTileId) ??
-      (full.finalTile &&
-      (full.finalTile.status === 'active' || meta?.phase === 'ended')
-        ? full.finalTile
-        : undefined) ??
-      full.tiles.filter(({ status }) => status === 'revealed').at(-1))
-    : undefined;
   const state: ActivityState = query.isPending
     ? { kind: 'loading' }
     : query.isError && !query.data
@@ -258,14 +257,14 @@ export function QuizArenaPanel({
           </Button>
         </div>
       )}
-      {mutation.isError && (
+      {mutation.isError && refusalShown && (
         <MiraBlockedNotice
           error={mutation.error}
           meetingId={meetingId}
           retry={() => mutation.mutate(mutation.variables!)}
         >
           <p role="alert" className="text-destructive text-sm">
-            {t(errorKey(mutation.error))}
+            {t(errorKey(mutation.error, mutation.variables?.action))}
           </p>
         </MiraBlockedNotice>
       )}
@@ -289,69 +288,19 @@ export function QuizArenaPanel({
           {t('empty_participant')}
         </p>
       )}
-      {full && meta && (
-        <>
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 truncate font-extrabold text-base">
-              {meta.title}
-            </h3>
-            {meta.source === 'mira' && (
-              <MiraAttribution
-                label={t('generated_by_mira')}
-                className="ml-auto"
-              />
-            )}
-            {meta.source === 'upskii' && (
-              <Pill className="ml-auto">{t('imported_from_upskii')}</Pill>
-            )}
-            {meta.source === 'starter' && (
-              <Pill className="ml-auto">{t('starter_board')}</Pill>
-            )}
-          </div>
-          {meta.phase === 'ended' && (
-            <p className="font-extrabold text-lg">{t('game_over')}</p>
-          )}
-          {active &&
-            (meta.phase !== 'board' || active.status === 'revealed') && (
-              <QuizArenaQuestion
-                view={full}
-                selfId={accountId}
-                tile={active}
-                busy={busy}
-                locked={guest && active.myAnswer !== null}
-                onAction={act}
-              />
-            )}
-          {!meta.phase.startsWith('final') && (
-            <QuizArenaBoard
-              view={full}
-              busy={busy}
-              onPick={(tileId) => act({ action: 'pickTile', tileId })}
-            />
-          )}
-          <QuizArenaLeaderboard view={full} selfId={accountId} />
-          {canManage && !guest && (
-            <SaveQuestionsButton
-              meetingId={meetingId}
-              disabled={busy}
-              questions={[
-                ...full.tiles,
-                ...(full.finalTile ? [full.finalTile] : []),
-              ].flatMap((tile) => {
-                const question = bankArenaTile(tile);
-                return question ? [question] : [];
-              })}
-            />
-          )}
-          {canManage && (
-            <QuizArenaHostControls
-              view={full}
-              busy={busy}
-              onAction={act}
-              onNewBoard={() => setBuilderOpen(true)}
-            />
-          )}
-        </>
+      {full && (
+        <QuizArenaGame
+          view={full}
+          confirmed={confirmed ?? full}
+          accountId={accountId}
+          meetingId={meetingId}
+          guest={guest}
+          busy={busy}
+          building={showBuilder}
+          onAction={act}
+          onNewBoard={() => setBuilderOpen(true)}
+          live={!query.isError}
+        />
       )}
     </ActivityPanel>
   );

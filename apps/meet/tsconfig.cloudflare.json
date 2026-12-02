@@ -203,6 +203,7 @@
     "../../packages/realtime/src/meet/room-quiz-arena-scoring.ts",
     "../../packages/realtime/src/meet/room-quiz-arena-view.ts",
     "../../packages/realtime/src/meet/room-quiz-arena.ts",
+    "../../packages/realtime/src/meet/room-quiz-arena-refusals.ts",
     "../../packages/realtime/src/meet/room-quiz-arena-viewer.ts",
     "../../packages/realtime/src/meet/room-removed-guests.ts",
     "../../packages/realtime/src/meet/room-recording.ts",

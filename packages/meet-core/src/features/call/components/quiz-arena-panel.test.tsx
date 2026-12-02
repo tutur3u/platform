@@ -171,7 +171,7 @@ function renderPanel(
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
-  return { onClose };
+  return { onClose, client };
 }
 
 afterEach(() => {
@@ -248,6 +248,49 @@ it('shows the buzzer, Mira’s live pick and the buzz queue for an active buzz-i
       tileId: active.id,
     })
   );
+});
+
+it('drops a refusal message once the tile it was about has closed', async () => {
+  const active = tile(1, 0, 0, {
+    status: 'active',
+    openedAt: Date.now(),
+    question: {
+      type: 'single_choice',
+      question: 'Base case of factorial?',
+      options: [{ id: uuid(201), label: 'n = 0' }],
+    },
+  });
+  send.mockRejectedValue(
+    Object.assign(new Error('refused'), {
+      code: 'QUIZ_ARENA_QUEUE_FULL',
+      status: 409,
+    })
+  );
+  const { client } = renderPanel(
+    base({ phase: 'question', activeTileId: active.id }, [
+      active,
+      tile(2, 1, 0),
+    ]),
+    'en',
+    uuid(5)
+  );
+  fireEvent.click(screen.getByRole('button', { name: /BUZZ/u }));
+  const message = en.meet.call.quizArena.answer_status.queue_full;
+  await waitFor(() =>
+    expect(screen.getByRole('alert').textContent).toBe(message)
+  );
+  await waitFor(() => expect(client.isFetching()).toBe(0));
+  // The same state after the read: the message still applies.
+  expect(screen.getByRole('alert').textContent).toBe(message);
+
+  client.setQueryData(
+    ['arena'],
+    base({ phase: 'board', activeTileId: null }, [
+      { ...active, status: 'resolved' },
+      tile(2, 1, 0),
+    ])
+  );
+  await waitFor(() => expect(screen.queryByText(message)).toBeNull());
 });
 
 it('asks for a team wager before showing a bonus question', async () => {

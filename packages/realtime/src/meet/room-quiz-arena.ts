@@ -1,3 +1,7 @@
+import {
+  QUIZ_ARENA_REFUSAL,
+  type QuizArenaRefusalCode,
+} from './room-quiz-arena-refusals';
 import { takeActorRateLimit } from './actor-rate-limit';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import { isMeetRoomAdmin } from './room-admins';
@@ -153,9 +157,13 @@ export function applyRoomQuizArena(
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId
   );
-  const fail = (error: string, status: number): RoomServiceResult => ({
+  const fail = (
+    error: string,
+    status: number,
+    code?: QuizArenaRefusalCode
+  ): RoomServiceResult => ({
     state: snapshot,
-    body: { error },
+    body: code ? { error, code } : { error },
     status,
   });
   if (
@@ -203,7 +211,8 @@ export function applyRoomQuizArena(
           : exportQuizArenaJson(arena),
     };
   }
-  if (snapshot.ended) return fail('Meeting has ended', 409);
+  if (snapshot.ended)
+    return fail('Meeting has ended', 409, QUIZ_ARENA_REFUSAL.meetingEnded);
   if (command.action === 'arena.authorize')
     return { state: snapshot, body: { ok: true } };
   if (
@@ -225,7 +234,11 @@ export function applyRoomQuizArena(
       new TextEncoder().encode(JSON.stringify(next)).byteLength >
       MAX_QUIZ_ARENA_BYTES
     )
-      return fail('Quiz Arena storage is full', 409);
+      return fail(
+        'Quiz Arena storage is full',
+        409,
+        QUIZ_ARENA_REFUSAL.storageFull
+      );
     // Individual all-answer submissions refresh the sender locally. Broadcasting
     // every answer would trigger a full classroom of reads for each player.
     return {
@@ -312,17 +325,28 @@ export function applyRoomQuizArena(
     case 'buzz': {
       const tile = findTile(command.tileId);
       if (!tile || tile.isFinal || tile.id !== state.activeTileId)
-        return fail('Tile is not active', 409);
+        return fail('Tile is not active', 409, QUIZ_ARENA_REFUSAL.tileClosed);
       if (state.config.answerMode !== 'buzz_in')
         return fail('Buzzers are off for this game', 409);
       if (canManage) return fail('Hosts run the game', 409);
-      if (state.buzzersLocked) return fail('Buzzers are locked', 409);
+      if (state.buzzersLocked)
+        return fail(
+          'Buzzers are locked',
+          409,
+          QUIZ_ARENA_REFUSAL.buzzersLocked
+        );
       if (tile.buzzQueue.some(({ userId }) => userId === accountId))
         return { state: snapshot, body: { ok: true, seq: arena.seq } };
       if (tile.buzzQueue.length >= MAX_ARENA_BUZZ_QUEUE)
-        return fail('Buzz queue is full', 409);
-      if (!player()) return fail('Player limit reached', 409);
-      if (needsWager(tile)) return fail('Place a wager first', 409);
+        return fail('Buzz queue is full', 409, QUIZ_ARENA_REFUSAL.queueFull);
+      if (!player())
+        return fail(
+          'Player limit reached',
+          409,
+          QUIZ_ARENA_REFUSAL.playerLimit
+        );
+      if (needsWager(tile))
+        return fail('Place a wager first', 409, QUIZ_ARENA_REFUSAL.wagerFirst);
       markParticipation(state, tile, accountId);
       const open = !tile.buzzQueue.some(
         ({ status }) => status === 'answering' || status === 'correct'
@@ -340,14 +364,25 @@ export function applyRoomQuizArena(
       const open = tile?.isFinal
         ? state.phase === 'final_wager'
         : tile?.isBonusWager && tile.id === state.activeTileId;
-      if (!tile || !open) return fail('Wagers are closed', 409);
+      if (!tile || !open)
+        return fail('Wagers are closed', 409, QUIZ_ARENA_REFUSAL.wagersClosed);
       if (canManage) return fail('Hosts run the game', 409);
-      if (!player()) return fail('Player limit reached', 409);
+      if (!player())
+        return fail(
+          'Player limit reached',
+          409,
+          QUIZ_ARENA_REFUSAL.playerLimit
+        );
       const key = arenaWagerKey(state, accountId);
       // The first wager is final, so nobody re-stakes after seeing the question.
-      if (key in tile.wagers) return fail('Wager is already locked', 409);
+      if (key in tile.wagers)
+        return fail(
+          'Wager is already locked',
+          409,
+          QUIZ_ARENA_REFUSAL.wagerLocked
+        );
       if (command.amount > maxArenaWager(state, tile, accountId))
-        return fail('Wager is too high', 400);
+        return fail('Wager is too high', 400, QUIZ_ARENA_REFUSAL.wagerTooHigh);
       markParticipation(state, tile, accountId);
       tile.wagers[key] = command.amount;
       tile.wagerBy = [...new Set([...(tile.wagerBy ?? []), accountId])];
@@ -360,28 +395,49 @@ export function applyRoomQuizArena(
       const open = tile?.isFinal
         ? state.phase === 'final_answer' && tile.status === 'active'
         : tile?.id === state.activeTileId && tile.status === 'active';
-      if (!tile || !open) return fail('Tile is not active', 409);
+      if (!tile || !open)
+        return fail('Tile is not active', 409, QUIZ_ARENA_REFUSAL.tileClosed);
       if (canManage) return fail('Hosts run the game', 409);
       if (
         token.guest &&
         tile.submissions.some(({ userId }) => userId === accountId)
       )
-        return fail('Answer already submitted', 409);
+        return fail(
+          'Answer already submitted',
+          409,
+          QUIZ_ARENA_REFUSAL.alreadyAnswered
+        );
       if (!answerFits(tile.question, command.answer))
         return fail('Invalid answer', 400);
       const deadline =
         (tile.openedAt ?? now) + tile.question.quizMeta.timeLimitSec * 1000;
-      if (now > deadline + ANSWER_GRACE_MS) return fail('Time is up', 409);
-      if (!player()) return fail('Player limit reached', 409);
-      if (needsWager(tile)) return fail('Place a wager first', 409);
+      if (now > deadline + ANSWER_GRACE_MS)
+        return fail('Time is up', 409, QUIZ_ARENA_REFUSAL.timeUp);
+      if (!player())
+        return fail(
+          'Player limit reached',
+          409,
+          QUIZ_ARENA_REFUSAL.playerLimit
+        );
+      if (needsWager(tile))
+        return fail('Place a wager first', 409, QUIZ_ARENA_REFUSAL.wagerFirst);
       const buzz = state.config.answerMode === 'buzz_in' && !tile.isFinal;
       if (buzz) {
         const turn = tile.buzzQueue.find(
           ({ userId, status }) => userId === accountId && status === 'answering'
         );
-        if (!turn) return fail('Wait for your buzz turn', 409);
+        if (!turn)
+          return fail(
+            'Wait for your buzz turn',
+            409,
+            QUIZ_ARENA_REFUSAL.notYourTurn
+          );
         if (tile.submissions.some(({ userId }) => userId === accountId))
-          return fail('Answer already submitted', 409);
+          return fail(
+            'Answer already submitted',
+            409,
+            QUIZ_ARENA_REFUSAL.alreadyAnswered
+          );
         const correct = gradeArenaAnswer(tile.question, command.answer);
         tile.submissions.push({
           userId: accountId,

@@ -12,7 +12,7 @@ import {
   type QuizArenaFullView,
   type QuizArenaView,
 } from '@tuturuuu/realtime/meet/room-quiz-arena';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { subscribeArenaChanges } from './quiz-arena-announcement';
 import type {
   QuizArenaAction,
@@ -97,10 +97,15 @@ export function useCallQuizArena(
 ) {
   const client = useQueryClient();
   const key = quizArenaKey(meetingId, accountId);
+  // Counts change notices. A notice during a read that has no data yet joins
+  // that read instead of starting a new one, so the read checks the count
+  // and reads again when a notice arrived while it was in flight.
+  const changes = useRef(0);
   useEffect(() => {
     if (!enabled) return;
     const channel = openArenaChannel(meetingId);
     const refresh = () => {
+      changes.current += 1;
       void client.invalidateQueries({
         queryKey: quizArenaKey(meetingId, accountId),
       });
@@ -146,12 +151,17 @@ export function useCallQuizArena(
 
   return useQuery({
     queryKey: key,
-    queryFn: ({ signal }) =>
-      fetchQuizArenaView(
+    queryFn: async ({ signal }) => {
+      const started = changes.current;
+      const view = await fetchQuizArenaView(
         meetingId,
         client.getQueryData<QuizArenaClientView>(key),
         signal
-      ),
+      );
+      if (changes.current !== started && !signal.aborted)
+        setTimeout(() => void client.invalidateQueries({ queryKey: key }), 0);
+      return view;
+    },
     enabled,
     refetchInterval: (query) =>
       open && query.state.data?.canManage ? 10_000 : 60_000,

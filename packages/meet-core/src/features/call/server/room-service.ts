@@ -9,6 +9,7 @@ import {
   readMeetAiRefusal,
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
+import { QUIZ_ARENA_REFUSAL_CODES } from '@tuturuuu/realtime/meet';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/storage-download-error';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
@@ -88,6 +89,8 @@ export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'MIRA_ROOM_NOTICE_MODE_STALE',
   'MIRA_ROOM_PENDING_EXPIRED',
   'MIRA_ROOM_STALE',
+  // A refused Quiz Arena play, so the player's screen can name the reason.
+  ...QUIZ_ARENA_REFUSAL_CODES,
 ]);
 
 /**

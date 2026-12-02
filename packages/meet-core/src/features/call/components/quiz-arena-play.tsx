@@ -11,30 +11,63 @@ import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useEffect, useState } from 'react';
 import type { QuizArenaAction } from '../server/quiz-arena';
+import { useRoomClockSkew } from '../tools/context';
+import { useInParticipantPreview } from '../tools/participant-preview';
 import { arenaColor, colorFor, Pill, Swatch } from './quiz-arena-kit';
 
 type Act = (action: QuizArenaAction) => void;
 const LETTERS = 'ABCDEF';
 const OPTION_COLORS = [0, 1, 2, 3, 6, 4];
 
-function useNow(active: boolean) {
+/** The room's time, ticking while `active`. */
+function useRoomNow(active: boolean, skew: number) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
     const timer = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(timer);
   }, [active]);
-  return now;
+  return now + skew;
+}
+
+/**
+ * Whether `deadline` (room epoch ms) has passed on the room's clock, given
+ * `skew`, how far the room runs ahead of this device. It is read at each
+ * render, so a room clock that arrives or changes later never leaves a stale
+ * answer, and a timer re-renders once at the deadline.
+ */
+/**
+ * Whether a room deadline has passed on the room's clock. Until the room's
+ * clock is known the answer is no: the room refuses a late play itself, and
+ * a fast device clock must not close a question that is still open.
+ */
+export function useDeadlinePassed(
+  deadline: number | null,
+  skew: number | undefined
+) {
+  const [tick, setTick] = useState(0);
+  const passed =
+    deadline !== null && skew !== undefined && Date.now() + skew >= deadline;
+  useEffect(() => {
+    if (deadline === null || skew === undefined || passed) return;
+    const timer = window.setTimeout(
+      () => setTick((count) => count + 1),
+      deadline - (Date.now() + skew)
+    );
+    return () => window.clearTimeout(timer);
+  }, [deadline, skew, passed, tick]);
+  return passed;
 }
 
 /** Countdown ring with a slim bar for narrow layouts. */
 export function TimerRing({ tile }: { tile: ProjectedArenaTile }) {
   const t = useTranslations('meet.call.quizArena');
   const running = tile.status === 'active' && tile.openedAt !== null;
-  const now = useNow(running);
+  const now = useRoomNow(running, useRoomClockSkew() ?? 0);
   const total = tile.timeLimitSec * 1000;
+  // A device that reads the tile before its opening time shows a full ring.
   const left = running
-    ? Math.max(0, (tile.openedAt ?? now) + total - now)
+    ? Math.min(total, Math.max(0, (tile.openedAt ?? now) + total - now))
     : total;
   const ratio = left / total;
   const seconds = Math.ceil(left / 1000);
@@ -207,8 +240,13 @@ export function AnswerArea({
               className={cn(
                 'flex min-h-12 min-w-0 items-center gap-3 rounded-xl border border-border bg-background p-2 text-left font-bold text-sm',
                 'motion-safe:transition-colors motion-reduce:transition-none enabled:hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring',
-                chosen && 'border-2 border-primary',
-                correct && 'border-2 border-dynamic-green bg-dynamic-green/10'
+                chosen &&
+                  'border-2 border-primary bg-primary/10 ring-2 ring-primary/20',
+                correct && 'border-2 border-dynamic-green bg-dynamic-green/10',
+                !chosen &&
+                  tile.status === 'active' &&
+                  (locked || disabled) &&
+                  'opacity-60'
               )}
             >
               <span
@@ -216,16 +254,23 @@ export function AnswerArea({
                   'grid size-8 shrink-0 place-items-center rounded-lg text-sm',
                   correct
                     ? 'bg-dynamic-green/15 text-dynamic-green'
-                    : color.chip
+                    : chosen
+                      ? 'bg-primary text-primary-foreground'
+                      : color.chip
                 )}
               >
-                {correct ? (
+                {correct || chosen ? (
                   <Check aria-hidden className="size-4" />
                 ) : (
                   LETTERS[index]
                 )}
               </span>
               <span className="min-w-0 flex-1 break-words">{option.label}</span>
+              {chosen && !tile.results && (
+                <span className="shrink-0 font-bold text-primary text-xs">
+                  {t('your_pick')}
+                </span>
+              )}
               {tile.results && (
                 <span className="ml-auto text-muted-foreground text-xs tabular-nums">
                   {total ? Math.round((100 * count) / total) : 0}%
@@ -247,14 +292,17 @@ export function AnswerArea({
         answer: { text: text.trim() },
       });
   };
+  // A field that can no longer send shows what the room has, not an unsent
+  // edit.
+  const frozen = locked || disabled || tile.status !== 'active';
   return (
     <form onSubmit={submit} className="flex gap-2">
       <Input
         aria-label={t('your_answer')}
         placeholder={mine ?? t('your_answer')}
         maxLength={200}
-        value={locked ? (mine ?? text) : text}
-        disabled={locked || disabled || tile.status !== 'active'}
+        value={frozen ? (mine ?? '') : text}
+        disabled={frozen}
         onChange={(event) => setText(event.target.value)}
       />
       <Button
@@ -395,8 +443,9 @@ export function BuzzButton({
   onBuzz: () => void;
 }) {
   const t = useTranslations('meet.call.quizArena');
+  const preview = useInParticipantPreview();
   useEffect(() => {
-    if (disabled) return;
+    if (disabled || preview) return;
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (
@@ -412,7 +461,7 @@ export function BuzzButton({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [disabled, onBuzz]);
+  }, [disabled, onBuzz, preview]);
   return (
     <button
       type="button"

@@ -1,5 +1,6 @@
 'use client';
 
+import type { CallState } from '../lib/call-state';
 import { toolActivityId, toolIdOf } from '../stage-layout/activity-ids';
 import type { ActivityStage } from '../stage-layout/activity-ids';
 import { useRef } from 'react';
@@ -25,6 +26,17 @@ export function browsableTools({
   return available && enabled ? browsable : [];
 }
 
+/** What room-shared tools read from the call: who is here and the room clock. */
+export function meetToolRoom(
+  state: Pick<CallState, 'selfUserId' | 'participants' | 'settingsClockSkew'>
+) {
+  return {
+    selfUserId: state.selfUserId,
+    people: state.participants,
+    clockSkew: state.settingsClockSkew,
+  };
+}
+
 /**
  * Opens the registered tools as stage activities. Several can be open at
  * once; each renders in its own pane through `renderPanel`.
@@ -42,6 +54,7 @@ export function useMeetTools({
   activitiesOnly,
   selfUserId,
   people,
+  clockSkew,
   tools = meetTools,
 }: {
   stage: ActivityStage;
@@ -57,6 +70,8 @@ export function useMeetTools({
   /** This person's room id and the room's people, for room-shared tools. */
   selfUserId?: string | null;
   people?: Readonly<Record<string, { displayName?: string } | undefined>>;
+  /** Milliseconds the room's clock runs ahead of this device. */
+  clockSkew?: number;
   /** Whether this person may browse the hub (live shortcuts still open tools). */
   available: boolean;
   /**
@@ -89,6 +104,7 @@ export function useMeetTools({
       enabled,
       selfUserId,
       people,
+      clockSkew,
       close,
     };
     const same =

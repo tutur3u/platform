@@ -36,6 +36,7 @@ vi.mock('../lib/call-session', () => ({
 vi.mock('../lib/guest-access', () => ({ getMeetGuestCallAccess: vi.fn() }));
 vi.mock('../lib/guest-session', () => ({ MEET_GUEST_COOKIE: 'guest' }));
 
+import { QUIZ_ARENA_REFUSAL } from '@tuturuuu/realtime/meet';
 import { getMeetCallAccess } from '../lib/call-access';
 import {
   callRoomService,
@@ -208,6 +209,40 @@ it.each([
   expect(response.status).toBe(429);
   await expect(response.json()).resolves.toEqual(expected);
 });
+
+it.each([
+  [409, 'Buzzers are locked', QUIZ_ARENA_REFUSAL.buzzersLocked],
+  [409, 'Wait for your buzz turn', QUIZ_ARENA_REFUSAL.notYourTurn],
+  [400, 'Wager is too high', QUIZ_ARENA_REFUSAL.wagerTooHigh],
+])(
+  'sends a refused Quiz Arena play to the browser as its code (%s %s)',
+  async (status, roomText, code) => {
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => undefined,
+    } as Awaited<ReturnType<typeof cookies>>);
+    vi.mocked(getMeetCallAccess).mockResolvedValue(access);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(Response.json({ error: roomText, code }, { status }))
+    );
+    const response = await meetCallRoomRoute(
+      new Request('https://meet.test/api/meet-call/meeting/quiz-arena', {
+        headers: { Origin: 'https://meet.test' },
+        method: 'POST',
+      }),
+      'meeting',
+      true,
+      (actor) =>
+        callRoomService(actor, { action: 'arena.buzz', tileId: 'tile' })
+    );
+    expect(response.status).toBe(status);
+    const body = await response.json();
+    expect(body.code).toBe(code);
+    expect(JSON.stringify(body)).not.toContain(roomText);
+  }
+);
 
 it('forwards the room Mira notice-mode refusal code', async () => {
   vi.stubGlobal(

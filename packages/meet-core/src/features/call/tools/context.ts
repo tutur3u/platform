@@ -22,12 +22,23 @@ export type MeetToolContextValue = {
   selfUserId?: string | null;
   /** People in the room by room id, so shared tools can show names. */
   people?: Readonly<Record<string, { displayName?: string } | undefined>>;
+  /** Milliseconds the room's clock runs ahead of this device, once measured. */
+  clockSkew?: number;
   close: () => void;
 };
 
 const MeetToolContext = createContext<MeetToolContextValue | null>(null);
 
 export const MeetToolProvider = MeetToolContext.Provider;
+
+/**
+ * The room's clock offset for countdowns, or undefined until the room has
+ * reported its clock. Room deadlines are in room time, so a device clock
+ * that runs fast or slow must not end a countdown early or late.
+ */
+export function useRoomClockSkew(): number | undefined {
+  return useContext(MeetToolContext)?.clockSkew;
+}
 
 export function useMeetTool(): MeetToolContextValue {
   const value = useContext(MeetToolContext);

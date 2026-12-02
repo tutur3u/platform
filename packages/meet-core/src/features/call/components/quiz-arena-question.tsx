@@ -10,6 +10,14 @@ import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback } from 'react';
 import type { QuizArenaAction } from '../server/quiz-arena';
+import { useRoomClockSkew } from '../tools/context';
+import {
+  type ArenaAnswerStatus,
+  canAnswerArena,
+  canBuzzArena,
+  expireArenaStatus,
+} from '../lib/quiz-arena-answer-status';
+import { QuizArenaAnswerStatus } from './quiz-arena-answer-status';
 import { arenaColor, MiraAttribution, Pill, Swatch } from './quiz-arena-kit';
 import {
   AnswerArea,
@@ -17,6 +25,7 @@ import {
   BuzzQueue,
   TimerRing,
   WagerBox,
+  useDeadlinePassed,
 } from './quiz-arena-play';
 
 type Props = {
@@ -25,6 +34,7 @@ type Props = {
   tile: ProjectedArenaTile;
   busy: boolean;
   locked?: boolean;
+  status?: ArenaAnswerStatus | null;
   onAction: (action: QuizArenaAction) => void;
 };
 
@@ -35,6 +45,7 @@ function signed(locale: string, value: number) {
 export function QuizArenaQuestion({
   view,
   locked = false,
+  status = null,
   selfId,
   tile,
   busy,
@@ -53,6 +64,17 @@ export function QuizArenaQuestion({
     tile.status === 'active' &&
     (tile.isFinal ? meta.phase === 'final_wager' : tile.isBonusWager);
   const players = view.players.length;
+  // The countdown's end on the room's clock: the room refuses answers after
+  // it, so the screen stops inviting plays and says why.
+  const expired = useDeadlinePassed(
+    !canManage && tile.status === 'active' && tile.openedAt !== null
+      ? tile.openedAt + tile.timeLimitSec * 1000
+      : null,
+    useRoomClockSkew()
+  );
+  // Every play control follows the status line, so a control is never live
+  // beside a reason it cannot be used.
+  const shown = expired ? expireArenaStatus(status) : status;
   const buzz = useCallback(
     () => onAction({ action: 'buzz', tileId: tile.id }),
     [onAction, tile.id]
@@ -94,7 +116,7 @@ export function QuizArenaQuestion({
         </span>
       </header>
 
-      {needsWager && (
+      {needsWager && (tile.myWager !== null || shown?.kind === 'wager') && (
         <WagerBox
           view={view}
           selfId={selfId}
@@ -109,22 +131,28 @@ export function QuizArenaQuestion({
           {tile.question.question}
         </p>
       ) : (
-        <p className="font-bold text-lg text-muted-foreground">
-          {tile.isFinal ? t('final_intro') : t('question_after_wager')}
-        </p>
+        // A bonus question hides until a wager is in; once the tile closes
+        // or time is up, the status line says why instead.
+        (tile.isFinal || shown?.kind === 'wager') && (
+          <p className="font-bold text-lg text-muted-foreground">
+            {tile.isFinal ? t('final_intro') : t('question_after_wager')}
+          </p>
+        )
       )}
 
+      {shown && <QuizArenaAnswerStatus status={shown} />}
+
       {tile.question &&
-        (!buzzMode || myTurn || tile.status === 'revealed' || canManage) && (
+        (!buzzMode ||
+          myTurn ||
+          tile.myAnswer !== null ||
+          tile.status === 'revealed' ||
+          canManage) && (
           <AnswerArea
             locked={locked}
             tile={tile}
             busy={busy}
-            disabled={
-              canManage ||
-              (buzzMode && !myTurn) ||
-              (tile.isBonusWager && tile.myWager === null)
-            }
+            disabled={canManage || !canAnswerArena(shown)}
             onAction={onAction}
           />
         )}
@@ -139,20 +167,9 @@ export function QuizArenaQuestion({
           {!canManage && (
             <div className="flex flex-col items-center gap-1">
               <BuzzButton
-                disabled={
-                  busy || meta.buzzersLocked || !!myBuzz || !tile.question
-                }
+                disabled={busy || !canBuzzArena(shown) || !tile.question}
                 onBuzz={buzz}
               />
-              <span className="text-center font-bold text-muted-foreground text-sm">
-                {myTurn
-                  ? t('your_turn')
-                  : myBuzz
-                    ? t('waiting_turn')
-                    : meta.buzzersLocked
-                      ? t('buzzers_locked')
-                      : ''}
-              </span>
             </div>
           )}
         </div>
@@ -164,7 +181,7 @@ export function QuizArenaQuestion({
             <Users aria-hidden />
             {t('answered_count', { count: tile.answerCount, total: players })}
           </Pill>
-          {meta.playMode === 'teams' && (
+          {canManage && meta.playMode === 'teams' && (
             <span className="font-bold text-muted-foreground text-xs">
               {t('team_majority')}
             </span>

@@ -58,7 +58,7 @@ import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
 import { meetTools } from '../tools/registry';
-import { useMeetTools } from '../tools/use-meet-tools';
+import { meetToolRoom, useMeetTools } from '../tools/use-meet-tools';
 import {
   DOCUMENT_ACTIVITY,
   BOARD_ACTIVITY,
@@ -307,8 +307,7 @@ function CallShellContent({
     ...toolAccess,
     canRunActivities: runsRoomActivities(state),
     canDraftWithMira: !requiresAccount && canReadWorkspace,
-    selfUserId: state.selfUserId,
-    people: state.participants,
+    ...meetToolRoom(state),
   });
   const activities = useCallActivities({
     requiresAccount,
