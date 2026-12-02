@@ -68,7 +68,12 @@ it('uses the connected account transport and keeps unsent edits after a send fai
   );
 });
 
-function mountCompose() {
+function mountCompose(
+  options: Pick<
+    Parameters<typeof ConnectedMailCompose>[0],
+    'mode' | 'source'
+  > = {}
+) {
   request.mockResolvedValue({});
   const cache = new QueryClient({
     defaultOptions: { mutations: { retry: false } },
@@ -81,6 +86,7 @@ function mountCompose() {
         workspaceId: 'personal',
         accountId: 'account',
         address: 'me@example.test',
+        ...options,
         onClose: vi.fn(),
         onSent: vi.fn(),
       })
@@ -251,4 +257,40 @@ it('ignores a sent-draft completion after replacing the selected detail', async 
   await waitFor(() => expect(currentSent).toHaveBeenCalledTimes(1));
   expect(previousSent).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+it('forwards the original provider attachment IDs with any newly selected files', async () => {
+  const compose = mountCompose({
+    mode: 'forward',
+    source: {
+      id: 'original',
+      from: 'sender@example.test',
+      subject: 'Original',
+      date: '',
+      unread: false,
+      starred: false,
+      attachments: [
+        {
+          id: '0',
+          filename: 'report.pdf',
+          contentType: 'application/pdf',
+          size: 8,
+        },
+        { id: '1', filename: 'photo.png', contentType: 'image/png', size: 8 },
+      ],
+    },
+  });
+  const selected = deferredFile('note.txt');
+  fireEvent.change(compose.input, { target: { files: [selected.file] } });
+  await act(async () => selected.resolve(new Uint8Array([65]).buffer));
+  fireEvent.click(compose.send);
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+  expect(request.mock.calls[0]?.[2].body).toMatchObject({
+    sourceId: 'original',
+    mode: 'forward',
+    attachmentIds: ['0', '1'],
+    attachments: [
+      { filename: 'note.txt', contentType: 'text/plain', base64: 'QQ==' },
+    ],
+  });
 });
