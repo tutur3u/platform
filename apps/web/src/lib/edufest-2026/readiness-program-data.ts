@@ -33,6 +33,7 @@ const ADMIN_SOURCE = {
   url: 'https://github.com/tutur3u/platform/tree/a9060f3243cb13f04619a10dc59a1dc9b98442cb/apps/admin',
 };
 const REVIEWED_AT = '2026-11-30T12:55:00+07:00';
+const DRESS_REHEARSAL_AT = '2026-12-02T10:00:00+07:00';
 
 export const EDUFEST_PROGRAM_READINESS: readonly DemoReadiness[] = [
   {
@@ -40,13 +41,13 @@ export const EDUFEST_PROGRAM_READINESS: readonly DemoReadiness[] = [
     segment: 's0',
     product: 'platform',
     feature: { en: 'Workshop 4 rehearsal', vi: 'Tập duyệt Workshop 4' },
-    status: 'ready',
+    status: 'at_risk',
     ownerLane: 'Workshop team',
-    lastVerifiedAt: REVIEWED_AT,
-    evidence: [WORKSHOP, MEET_QA_BUILD],
+    lastVerifiedAt: DRESS_REHEARSAL_AT,
+    evidence: [WORKSHOP],
     blocker: {
-      en: '30 Nov, 13:30–15:00 ICT. Use a fresh IEEAI room. Deploys may land during rehearsal. Match the walkthrough to the serving build and its verified behavior.',
-      vi: '30/11, 13:30–15:00. Tạo phòng mới trong IEEAI. Bản phát hành có thể lên trong lúc tập duyệt. Điều chỉnh kịch bản theo bản đang chạy và các bước đã xác minh.',
+      en: '2 Dec dress rehearsal verified the Meet poll, transcript, ended-room notes and an Upskii assessment. Eligible guest admission and the linked live class still need a rehearsal pass.',
+      vi: 'Buổi tổng duyệt 2/12 đã xác minh bình chọn, bản chép lời và ghi chú sau cuộc họp trong Meet, cùng một bài đánh giá Upskii. Cần tập duyệt thêm bước cho khách đủ điều kiện vào phòng và lớp trực tuyến đã liên kết.',
     },
     fallback: {
       en: 'Use the delivered deck, show the Upskii QR separately and take notes manually.',
@@ -268,17 +269,17 @@ export const EDUFEST_PROGRAM_READINESS: readonly DemoReadiness[] = [
       en: 'Live transcript and AI notes',
       vi: 'Chép lời trực tiếp và ghi chú AI',
     },
-    status: 'pending_fix',
+    status: 'at_risk',
     ownerLane: 'Meet team',
-    lastVerifiedAt: '2026-11-30T12:25:00+07:00',
-    evidence: [MEET_QA_BUILD, MEET_DEPLOY],
+    lastVerifiedAt: DRESS_REHEARSAL_AT,
+    evidence: [WORKSHOP, MEET_AI_SOURCE],
     blocker: {
-      en: 'Production QA uploads returned HTTP 413 at the 512 KiB proxy cap. FIX-413 is in review. Recheck real audio and generated notes on the serving build before Workshop 4 on 5 Dec at 10:00 ICT.',
-      vi: 'QA trên production nhận HTTP 413 khi tải lên do proxy giới hạn 512 KiB. FIX-413 đang được rà soát. Kiểm tra lại âm thanh thật và ghi chú được tạo trên bản đang chạy trước Workshop 4 lúc 10:00 ngày 5/12.',
+      en: 'The 2 Dec production rehearsal transcribed a 10-second audio sample and generated meeting notes. Recheck sustained audio capture and notes in the workshop room before 5 Dec at 10:00 ICT.',
+      vi: 'Buổi tổng duyệt trên production ngày 2/12 đã chép lời mẫu âm thanh 10 giây và tạo ghi chú cuộc họp. Kiểm tra lại việc thu âm liên tục và tạo ghi chú trong phòng workshop trước 10:00 ngày 5/12.',
     },
     fallback: {
-      en: 'Skip live transcription and take notes manually until the production check passes.',
-      vi: 'Bỏ qua chép lời trực tiếp và ghi chú thủ công cho đến khi kiểm tra trên production đạt.',
+      en: 'Take notes manually if audio capture or generated notes are unavailable.',
+      vi: 'Ghi chú thủ công nếu không thu âm hoặc tạo ghi chú tự động được.',
     },
   },
   {
