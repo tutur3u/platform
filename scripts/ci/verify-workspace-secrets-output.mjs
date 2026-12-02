@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
-import { lstatSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { readBuildOutputConfig } from './cf-worker-parity.mjs';
 import { verifyWorkspaceSecretsOutput } from './workspace-secrets-output-validation.mjs';
 
@@ -25,16 +34,10 @@ function verifyBundle(directory, prefix = '') {
   }
 }
 
-try {
-  const appDir = process.argv[2];
+function verifySnapshot(appDir) {
   const output = join(appDir, '.cloudflare', 'output', 'v0');
   const workerDir = join(output, 'workers', 'default');
-  const config = readBuildOutputConfig(appDir);
-  assert.ok(
-    !readdirSync(appDir).some((name) =>
-      /^wrangler(?:[.-][\w.-]+)?\.(?:jsonc?|toml)$/iu.test(name)
-    )
-  );
+  const config = readBuildOutputConfig(appDir, { verifyEntrypoint: true });
   const cloudflare = join(appDir, '.cloudflare');
   const entries = readdirSync(cloudflare).sort();
   if (entries.includes('types')) {
@@ -58,7 +61,33 @@ try {
   ]);
   verifyBundle(join(workerDir, 'bundle'));
   verifyWorkspaceSecretsOutput(config, process.env.AI_BYOK_ENABLED === 'true');
+}
+
+let snapshot;
+let retained = false;
+try {
+  const [source, option, extra] = process.argv.slice(2);
+  assert.ok(
+    source &&
+      (option === undefined || option === '--keep-snapshot') &&
+      extra === undefined
+  );
+  snapshot = mkdtempSync(join(realpathSync(tmpdir()), 'vault-verified-'));
+  const copier = fileURLToPath(
+    new URL('./restore-sealed-worker.py', import.meta.url)
+  );
+  execFileSync('python3', [copier, 'snapshot-vault', source, snapshot], {
+    stdio: 'ignore',
+    timeout: 60_000,
+  });
+  verifySnapshot(snapshot);
+  if (option === '--keep-snapshot') {
+    process.stdout.write(snapshot + '\n');
+    retained = true;
+  }
 } catch {
   console.error('Workspace Secrets Build Output rejected');
   process.exitCode = 1;
+} finally {
+  if (snapshot && !retained) rmSync(snapshot, { recursive: true, force: true });
 }

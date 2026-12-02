@@ -1,0 +1,5 @@
+{
+  "rootConfigStem": "wrangler",
+  "rootConfigExtensions": ["json", "jsonc", "toml"],
+  "meetEmptyDirectories": ["dist/worker/.wrangler", "dist/worker/.wrangler/tmp"]
+}

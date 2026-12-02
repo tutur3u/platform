@@ -3032,6 +3032,16 @@
       },
       "digest": "14ffa5a0710c37ce3ea3a05e70c6fe4b0fb0b1187818ba5f5210ab6cf9cec151"
     },
+    "scripts/ci/legacy-worker-artifact-paths.json": {
+      "lines": 2,
+      "uses": 3,
+      "gap": "parity-tooling",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/49608fff512f2ef724f58573e08d8e22cb2755e4",
+        "reason": "IRI-105 admits filename data for Vault denial and Meet artifact compatibility only. The file does not select or invoke a deploy CLI."
+      },
+      "digest": "f24ef3ba6b6a6242dafae72ed0e67e580da7bd43c9d363e5340292279e548b4d"
+    },
     "scripts/ci/meet-build-metadata.test.js": {
       "lines": 13,
       "uses": 16,

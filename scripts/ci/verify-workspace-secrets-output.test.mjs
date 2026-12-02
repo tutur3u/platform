@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import legacyPaths from './legacy-worker-artifact-paths.json' with { type: 'json' };
 import { verifyWorkspaceSecretsOutput } from './workspace-secrets-output-validation.mjs';
 
 const REPO_ROOT = path.resolve(
@@ -78,7 +79,7 @@ test('refuses public routes, invocation logging and shared database roles', () =
 
 function outputFixture(t) {
   const fixture = fs.mkdtempSync(
-    path.join(tmpdir(), 'workspace-secrets-output-')
+    path.join(fs.realpathSync(tmpdir()), 'workspace-secrets-output-')
   );
   t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
   const output = path.join(fixture, '.cloudflare', 'output', 'v0');
@@ -103,7 +104,7 @@ function outputFixture(t) {
   return { fixture, rootConfig, workerConfig, worker, writeWorker, bundle };
 }
 
-test('Vault refuses nested container outputs, bundle type changes and root Wrangler configs', (t) => {
+test('Vault refuses nested container outputs, bundle type changes and legacy root configs', (t) => {
   const { fixture, bundle } = outputFixture(t);
   const accepted = [];
   const run = () =>
@@ -112,7 +113,8 @@ test('Vault refuses nested container outputs, bundle type changes and root Wrang
       env: {},
       timeout: 5000,
     });
-  for (const filename of ['wrangler.json', 'wrangler.jsonc', 'wrangler.toml']) {
+  for (const extension of legacyPaths.rootConfigExtensions) {
+    const filename = `${legacyPaths.rootConfigStem}.${extension}`;
     const file = path.join(fixture, filename);
     fs.writeFileSync(file, '');
     if (run().status !== 1) accepted.push(filename);
@@ -152,6 +154,39 @@ test('Vault requires a regular main module inside the emitted bundle', (t) => {
   fs.symlinkSync('other.js', main);
   if (run().status !== 1) accepted.push('symlink entrypoint');
   assert.deepEqual(accepted, []);
+});
+
+test('Vault refuses symlinked source ancestors and retains an independent verified snapshot', (t) => {
+  const { fixture, workerConfig, writeWorker } = outputFixture(t);
+  const outside = fs.mkdtempSync(
+    path.join(fs.realpathSync(tmpdir()), 'vault-ancestor-')
+  );
+  t.after(() => fs.rmSync(outside, { recursive: true, force: true }));
+  fs.symlinkSync(path.dirname(fixture), path.join(outside, 'ancestor'));
+  const run = (source, ...args) =>
+    spawnSync(process.execPath, [CLI_ENTRY, source, ...args], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+  const link = path.join(outside, 'ancestor', path.basename(fixture));
+  assert.equal(run(link).status, 1);
+
+  const result = run(fixture, '--keep-snapshot');
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  const snapshot = result.stdout.trim();
+  assert.ok(path.isAbsolute(snapshot));
+  t.after(() => fs.rmSync(snapshot, { recursive: true, force: true }));
+  assert.equal(fs.statSync(snapshot).mode & 0o777, 0o700);
+  const saved = path.join(snapshot, path.relative(fixture, workerConfig));
+  writeWorker('different-worker-after-verification');
+  assert.equal(
+    JSON.parse(fs.readFileSync(saved, 'utf8')).name,
+    'tuturuuu-workspace-secrets'
+  );
+  assert.equal(run(snapshot).status, 0);
+  assert.equal(run(fixture).status, 1);
 });
 
 test('the CLI enforces the Worker name from its direct and symlinked paths', (t) => {
@@ -327,12 +362,13 @@ test('the credentialed step verifies the Vault target before calling cf', () => 
   );
   const publish = workflow.split('- name: Deploy the sealed Worker')[1];
   assert.ok(publish);
-  const enter = publish.indexOf('cd "$SEALED_OUTPUT"');
+  const enter = publish.indexOf('cd "$verified_output"');
   const verify = publish.indexOf(
-    'env -u CLOUDFLARE_API_TOKEN node "$verifier" .'
+    'env -u CLOUDFLARE_API_TOKEN node "$verifier" "$SEALED_OUTPUT" --keep-snapshot'
   );
   const deploy = publish.indexOf('"$cf_bin" deploy --prebuilt');
-  assert.ok(enter >= 0 && verify > enter && deploy > verify);
+  assert.ok(verify >= 0 && enter > verify && deploy > enter);
+  assert.ok(publish.includes('chmod -R a-w "$verified_output"'));
   assert.ok(workflow.includes('chmod -R a-w "$sealed_output"'));
 });
 

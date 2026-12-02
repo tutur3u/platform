@@ -488,7 +488,10 @@ function requireBundleEntrypoint(workerDir, mainModule) {
 }
 
 /** Read the default Worker of an emitted Build Output tree, rejecting escapes. */
-export function readBuildOutputConfig(appDir) {
+export function readBuildOutputConfig(
+  appDir,
+  { verifyEntrypoint = false } = {}
+) {
   assert.ok(
     lstatSync(resolve(appDir)).isDirectory(),
     'Build Output app directory'
@@ -515,7 +518,9 @@ export function readBuildOutputConfig(appDir) {
     })
   );
   assert.equal(worker.manifest?.type, 'complete', 'complete bundle manifest');
-  requireBundleEntrypoint(directory, worker.manifest.mainModule);
+  assert.ok(worker.manifest.mainModule, 'emitted main module');
+  if (verifyEntrypoint)
+    requireBundleEntrypoint(directory, worker.manifest.mainModule);
   return { ...rootConfig, worker, buildContext: rootConfig.buildContext };
 }
 
