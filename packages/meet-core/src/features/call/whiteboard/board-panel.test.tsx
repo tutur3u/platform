@@ -208,7 +208,22 @@ describe('BoardPanel', () => {
       links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
       available: [{ id: secondBoardId, title: 'Spare' }],
     });
-    api.update.mockResolvedValue({ boardId: secondBoardId });
+    api.update.mockImplementation(async () => {
+      api.list.mockResolvedValue({
+        canManage: true,
+        links: [
+          { boardId, title: 'Plan', role: 'edit', guestAccess: 'view' },
+          {
+            boardId: secondBoardId,
+            title: 'Spare',
+            role: 'edit',
+            guestAccess: 'none',
+          },
+        ],
+        available: [],
+      });
+      return { boardId: secondBoardId };
+    });
     mount();
     await screen.findByTestId('editor');
     fireEvent.click(screen.getByLabelText('All boards'));
@@ -241,6 +256,8 @@ describe('BoardPanel', () => {
     await waitFor(() =>
       expect(api.join).toHaveBeenCalledWith('m', secondBoardId)
     );
+    await screen.findByTestId('editor');
+    expect(screen.queryByText('Boards in this meeting')).toBeNull();
   });
 
   it('clears a chosen board that someone else links before this person does', async () => {
@@ -280,11 +297,79 @@ describe('BoardPanel', () => {
     await waitFor(() => expect(link.hasAttribute('disabled')).toBe(true));
     fireEvent.click(link);
     expect(api.update).not.toHaveBeenCalled();
+    // Someone unlinks it again; the cleared choice stays cleared.
+    api.list.mockResolvedValue(lists);
+    await view.client.invalidateQueries();
+    await within(dialog).findByText('Choose a whiteboard');
+    expect(link.hasAttribute('disabled')).toBe(true);
   });
 
-  it.each(['Escape', 'Cancel'])(
-    'returns focus to Link existing when the dialog closes with %s',
-    async (how) => {
+  it.each([
+    { from: 'the board list', list: true },
+    { from: 'the canvas', list: false },
+  ])(
+    'returns focus to the New board button in $from after a dismissal',
+    async ({ list }) => {
+      api.list.mockResolvedValue({
+        canManage: true,
+        activeBoardId: boardId,
+        links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+        available: [],
+      });
+      mount();
+      await screen.findByTestId('editor');
+      if (list) {
+        fireEvent.click(screen.getByLabelText('All boards'));
+        await screen.findByText('Boards in this meeting');
+      }
+      const opener = screen.getByRole('button', { name: 'New board' });
+      // A pointer click leaves focus on the page, not on the button.
+      fireEvent.click(opener);
+      const dialog = await screen.findByRole('dialog', { name: 'New board' });
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: c.board_cancel })
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    }
+  );
+
+  it('moves focus to New board when someone else links the last spare board', async () => {
+    const lists = {
+      canManage: true,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [{ id: secondBoardId, title: 'Spare' }],
+    };
+    api.list.mockResolvedValue(lists);
+    const view = mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    const opener = await screen.findByRole('button', { name: 'Link existing' });
+    // A pointer click leaves focus on the page, not on the button.
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog');
+    api.list.mockResolvedValue({ ...lists, available: [] });
+    await view.client.invalidateQueries();
+    await waitFor(() => expect(opener.isConnected).toBe(false));
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: c.board_cancel })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'New board' })
+      )
+    );
+  });
+
+  it.each([
+    { how: 'Escape', by: 'pointer' },
+    { how: 'Cancel', by: 'pointer' },
+    { how: 'Escape', by: 'keyboard' },
+    { how: 'Cancel', by: 'keyboard' },
+  ])(
+    'returns focus to Link existing opened by $by and closed with $how',
+    async ({ how, by }) => {
       api.list.mockResolvedValue({
         canManage: true,
         links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
@@ -296,7 +381,8 @@ describe('BoardPanel', () => {
       const opener = await screen.findByRole('button', {
         name: 'Link existing',
       });
-      opener.focus();
+      // A keyboard opens the focused button; a pointer leaves focus elsewhere.
+      if (by === 'keyboard') opener.focus();
       fireEvent.click(opener);
       const dialog = await screen.findByRole('dialog');
       if (how === 'Escape') fireEvent.keyDown(dialog, { key: 'Escape' });

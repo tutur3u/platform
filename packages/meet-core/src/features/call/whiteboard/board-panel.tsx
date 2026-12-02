@@ -38,6 +38,12 @@ export function BoardPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [creating, setCreating] = useState(false);
+  // The New board button that opened the dialog, in the list or the canvas.
+  const createOpener = useRef<HTMLElement | null>(null);
+  const openCreate = (from: HTMLElement) => {
+    createOpener.current = from;
+    setCreating(true);
+  };
 
   const list = useQuery({
     queryKey: key,
@@ -126,6 +132,7 @@ export function BoardPanel({
       }).slice(0, 120)}
       pending={change.isPending}
       drawHeld={drawHeld}
+      returnFocus={() => createOpener.current}
       onCreate={(title, guestAccess) =>
         change.mutate(
           { action: 'create', title, guestAccess },
@@ -153,7 +160,7 @@ export function BoardPanel({
             setShowPicker(true);
             void client.invalidateQueries({ queryKey: key });
           }}
-          onCreate={canManage ? () => setCreating(true) : undefined}
+          onCreate={canManage ? openCreate : undefined}
         />
         {createDialog}
       </section>
@@ -184,7 +191,7 @@ export function BoardPanel({
         pending={change.isPending}
         drawHeld={drawHeld}
         onOpen={openBoard}
-        onCreate={() => setCreating(true)}
+        onCreate={openCreate}
         onLink={(boardId, guestAccess, done) =>
           change.mutate(
             { action: 'link', boardId, guestAccess },

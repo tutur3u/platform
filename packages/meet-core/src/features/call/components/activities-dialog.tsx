@@ -8,7 +8,11 @@ import {
 } from '@tuturuuu/ui/custom/satellite-settings-dialog-shell';
 import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
-import { ALL_ACTIVITIES_TAB, groupActivities } from './activities-catalog';
+import {
+  ALL_ACTIVITIES_TAB,
+  activityGroup,
+  groupActivities,
+} from './activities-catalog';
 import {
   ActivityDetailPage,
   type ActivityPlacementControl,
@@ -70,10 +74,14 @@ export function ActivitiesDialog({
     description: tile.description,
     hideContentHeader: !tile.page,
     icon: tile.icon,
-    keywords: tile.description ? [tile.description] : undefined,
+    // An open activity leaves its purpose group, so its purpose stays a keyword.
+    keywords: [
+      ...(tile.description ? [tile.description] : []),
+      t(`groups.${activityGroup(tile.id)}`),
+    ],
   });
   const open = tiles.filter((tile) => tile.active);
-  // What is open leads the sidebar, so it is one click away from any tab.
+  // What is open leads the sidebar, so its page is one click from any tab.
   const navItems: SettingsNavGroup[] = [
     {
       label: t('groups.overview'),

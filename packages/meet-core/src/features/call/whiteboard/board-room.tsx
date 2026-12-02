@@ -45,7 +45,8 @@ export function BoardRoom({
   title: string;
   onBack: () => void;
   onClosed: () => void;
-  onCreate?: () => void;
+  /** Opens the create dialog; `from` is the button that opened it. */
+  onCreate?: (from: HTMLElement) => void;
 }) {
   const t = useTranslations('meet.collaboration');
   const { resolvedTheme } = useTheme();
@@ -101,7 +102,7 @@ function LiveBoard({
   dark: boolean;
   onBack: () => void;
   onClosed: () => void;
-  onCreate?: () => void;
+  onCreate?: (from: HTMLElement) => void;
 }) {
   const t = useTranslations('meet.collaboration');
   // The board's name is the pane's title, so the canvas needs no second bar.
@@ -159,7 +160,7 @@ function LiveBoard({
           variant="ghost"
           aria-label={t('board_start_fresh')}
           title={t('board_start_fresh')}
-          onClick={onCreate}
+          onClick={(event) => onCreate(event.currentTarget)}
         >
           <Plus aria-hidden="true" className="h-4 w-4" />
           {!iconOnly && t('board_start_fresh')}

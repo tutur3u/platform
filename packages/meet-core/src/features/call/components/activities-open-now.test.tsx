@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -110,3 +111,21 @@ it('fills only the open activity when hosts can also bring people along', () => 
   expect(variant('Open Q&A')).toBe('outline');
   expect(variant('Follow & Summon for Q&A')).toBe('outline');
 });
+
+it.each([
+  { state: 'closed', openToolIds: [] },
+  { state: 'open', openToolIds: ['polls'] },
+])(
+  'finds an activity by its purpose while it is $state',
+  async ({ openToolIds }) => {
+    const nav = openMenu(openToolIds);
+    const search = screen.getByRole('textbox', { name: a.search });
+    fireEvent.focus(search);
+    fireEvent.change(search, { target: { value: a.groups.engage } });
+    // The filter has applied once entries outside the purpose are gone.
+    await waitFor(() =>
+      expect(nav.queryByRole('button', { name: a.all })).toBeNull()
+    );
+    expect(nav.getByRole('button', { name: pollsLabel })).toBeTruthy();
+  }
+);

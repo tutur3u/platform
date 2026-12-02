@@ -7,7 +7,7 @@ import type {
 } from '@tuturuuu/internal-api/meet-whiteboard';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BoardLinkDialog } from './board-link-dialog';
 import { BoardPicker } from './board-picker';
 
@@ -34,7 +34,8 @@ export function BoardList({
   pending: boolean;
   drawHeld: boolean;
   onOpen: (boardId: string) => void;
-  onCreate: () => void;
+  /** Opens the create dialog; `from` is the button that opened it. */
+  onCreate: (from: HTMLElement) => void;
   /** Resolves once the board is linked, so the dialog can close. */
   onLink: (
     boardId: string,
@@ -46,6 +47,8 @@ export function BoardList({
 }) {
   const t = useTranslations('meet.collaboration');
   const [linking, setLinking] = useState(false);
+  const linkButton = useRef<HTMLButtonElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-auto bg-background p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -54,6 +57,7 @@ export function BoardList({
           <div className="flex flex-wrap items-center gap-2">
             {available.length > 0 && (
               <Button
+                ref={linkButton}
                 size="sm"
                 type="button"
                 variant="outline"
@@ -65,10 +69,11 @@ export function BoardList({
               </Button>
             )}
             <Button
+              ref={createButton}
               size="sm"
               type="button"
               disabled={pending}
-              onClick={onCreate}
+              onClick={(event) => onCreate(event.currentTarget)}
             >
               <Plus aria-hidden="true" className="h-4 w-4" />
               {t('board_start_fresh')}
@@ -95,6 +100,10 @@ export function BoardList({
           onLink={(boardId, access) =>
             onLink(boardId, access, () => setLinking(false))
           }
+          // Focus goes back to Link existing however it was activated; when a
+          // refresh hid it (someone linked the last spare board), to New
+          // board, which managers always have.
+          returnFocus={() => linkButton.current ?? createButton.current}
         />
       )}
     </section>

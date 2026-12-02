@@ -22,7 +22,7 @@ import { type FormEvent, useId, useState } from 'react';
 import { useActivityModalOpen } from '../stage-layout/activity-pane-context';
 import { ActivitySelect } from '../stage-layout/activity-select';
 import { GuestAccessSelect } from './board-picker';
-import { useReturnFocus } from './return-focus';
+import { returnFocusTo } from './return-focus';
 
 type LinkBoard = (boardId: string, access: MeetWhiteboardGuestAccess) => void;
 
@@ -34,6 +34,7 @@ export function BoardLinkDialog({
   pending,
   drawHeld = false,
   onLink,
+  returnFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,10 +43,11 @@ export function BoardLinkDialog({
   /** Guest drawing is held, so `draw` boards are view-only for guests. */
   drawHeld?: boolean;
   onLink: LinkBoard;
+  /** Where focus goes when the dialog is dismissed. */
+  returnFocus: () => HTMLElement | null;
 }) {
   const t = useTranslations('meet.collaboration');
   const visible = useActivityModalOpen(open);
-  const focus = useReturnFocus();
   return (
     <Dialog
       open={visible}
@@ -53,7 +55,7 @@ export function BoardLinkDialog({
         if (next || !pending) onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md" {...focus}>
+      <DialogContent className="sm:max-w-md" {...returnFocusTo(returnFocus)}>
         <DialogHeader>
           <DialogTitle>{t('board_link_title')}</DialogTitle>
           <DialogDescription>{t('board_link_description')}</DialogDescription>
@@ -88,8 +90,10 @@ function BoardLinkForm({
   const pickId = useId();
   const [boardId, setBoardId] = useState('');
   const [access, setAccess] = useState<MeetWhiteboardGuestAccess>('view');
-  // A refresh drops boards someone else linked meanwhile; their choice clears.
+  // A refresh drops boards someone else linked meanwhile; the choice clears
+  // for good, so it never comes back if that board is later unlinked.
   const chosen = available.some((board) => board.id === boardId) ? boardId : '';
+  if (boardId && !chosen) setBoardId('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (chosen && !pending) onLink(chosen, access);
