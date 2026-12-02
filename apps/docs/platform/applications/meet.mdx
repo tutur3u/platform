@@ -134,17 +134,22 @@ ended-call view and the meeting detail view:
   final snapshot, so app writes never race the room. Each mark names the
   answer revision it read; a changed answer is refused until reloaded.
   Release is per activity and can be withdrawn.
-- AI feedback is a manager-only draft; a learner sees feedback only after a
-  manager copies it into a mark and releases the activity.
+- AI feedback is a manager-only draft, generated only when a manager asks for
+  it on one written answer ("Draft with AI"). It runs through the same Meet AI
+  path as other Mira summaries (Mira authority, the private Mira choice, AI
+  data consent, and the meeting's AI payer and credits) and is stored against
+  the answer revision it read. A learner sees feedback only after a manager
+  copies it into a mark and releases the activity.
 - Deleting an account deletes the results that name it. Guest results follow
   normal retention.
 
 The database decides the role for every request (`list_meet_activity_results`),
 so the client never infers access. Regression coverage:
 `apps/database/supabase/tests/meet-activity-results.sql` (RLS, role payloads,
-seal and revision fences, erasure), `activity-results/route.test.ts` (status
-mapping, validation, rate limit) and `activity-results-panel.test.tsx`
-(learner visibility, marking, release).
+seal and revision fences, erasure), `activity-results/route.test.ts` and
+`activity-results/ai-feedback/route.test.ts` (status mapping, validation,
+consent, rate limit) and `activity-results-panel.test.tsx` (learner
+visibility, marking, on-demand AI draft, release).
 
 ## Transcription credit admission
 

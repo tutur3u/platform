@@ -87,3 +87,16 @@ export async function applyMeetActivityResultAction(
     p_feedback: action.score === null ? null : action.feedback || null,
   });
 }
+
+/** Stores a manager-only AI draft against the answer revision it read. */
+export async function saveMeetActivityResultAiFeedback(
+  actorId: string,
+  input: { resultId: string; revision: number; feedback: string }
+) {
+  await resultsRpc('save_meet_activity_result_ai_feedback', {
+    p_actor_id: actorId,
+    p_result_id: input.resultId,
+    p_revision: input.revision,
+    p_feedback: input.feedback,
+  });
+}

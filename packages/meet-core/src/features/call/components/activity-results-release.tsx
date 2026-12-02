@@ -3,12 +3,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Send, Undo2 } from '@tuturuuu/icons';
 import {
+  draftMeetActivityResultFeedback,
   type MeetActivityResultActionInput,
   postMeetActivityResultAction,
 } from '@tuturuuu/internal-api/meet-call-results';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
   type MeetManagerAttempt,
   meetActivityResultsSchema,
@@ -34,6 +35,26 @@ export function useActivityResultAction(meetingId: string) {
         queryKey: activityResultsQueryKey(meetingId),
       });
     },
+  });
+}
+
+/** Asks for a manager-only AI draft on one answer, only when clicked. */
+export function useActivityResultAiDraft(meetingId: string) {
+  const queryClient = useQueryClient();
+  const t = useTranslations('meet.activity_results');
+  const locale = useLocale() === 'vi' ? 'vi' : 'en';
+  return useMutation({
+    mutationFn: async (resultId: string) =>
+      meetActivityResultsSchema.parse(
+        await draftMeetActivityResultFeedback(
+          meetingId,
+          { resultId, locale },
+          crypto.randomUUID()
+        )
+      ),
+    onSuccess: (data) =>
+      queryClient.setQueryData(activityResultsQueryKey(meetingId), data),
+    onError: () => toast.error(t('ai_failed')),
   });
 }
 

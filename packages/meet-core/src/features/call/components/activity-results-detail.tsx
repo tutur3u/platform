@@ -19,7 +19,10 @@ import {
   type MeetResultsParticipantSummary,
   resultMark,
 } from '../lib/activity-results';
-import { useActivityResultAction } from './activity-results-release';
+import {
+  useActivityResultAction,
+  useActivityResultAiDraft,
+} from './activity-results-release';
 
 export function ResultAnswer({
   result,
@@ -85,6 +88,7 @@ function MarkForm({
   const t = useTranslations('meet.activity_results');
   const id = useId();
   const action = useActivityResultAction(meetingId);
+  const draft = useActivityResultAiDraft(meetingId);
   const [score, setScore] = useState(
     result.score === null ? '' : String(result.score)
   );
@@ -141,7 +145,7 @@ function MarkForm({
           placeholder="0–100"
           value={score}
         />
-        {aiDraft && (
+        {aiDraft ? (
           <Button
             onClick={() => setFeedback(aiDraft.slice(0, 400))}
             size="sm"
@@ -149,6 +153,17 @@ function MarkForm({
             variant="outline"
           >
             {t('use_ai_draft')}
+          </Button>
+        ) : (
+          <Button
+            disabled={draft.isPending}
+            onClick={() => draft.mutate(result.id)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <Sparkles className="size-4" />
+            {t('draft_with_ai')}
           </Button>
         )}
         <Button

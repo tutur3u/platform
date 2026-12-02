@@ -13,10 +13,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { ActivityResultsPanel } from './activity-results-panel';
 
-const api = vi.hoisted(() => ({ load: vi.fn(), act: vi.fn() }));
+const api = vi.hoisted(() => ({ load: vi.fn(), act: vi.fn(), draft: vi.fn() }));
 vi.mock('@tuturuuu/internal-api/meet-call-results', () => ({
   getMeetActivityResults: api.load,
   postMeetActivityResultAction: api.act,
+  draftMeetActivityResultFeedback: api.draft,
 }));
 vi.mock('@tuturuuu/ui/chart-bars', () => ({
   ChartBars: ({ label }: { label: string }) => (
@@ -81,6 +82,7 @@ afterEach(() => {
   cleanup();
   api.load.mockReset();
   api.act.mockReset();
+  api.draft.mockReset();
 });
 
 describe('ActivityResultsPanel', () => {
@@ -181,6 +183,39 @@ describe('ActivityResultsPanel', () => {
         feedback: 'Name the membrane.',
       })
     );
+  });
+
+  it('asks for an AI draft only when the host clicks', async () => {
+    const plain = { ...result, ai_feedback: null, ai_feedback_revision: null };
+    api.load.mockResolvedValue({
+      role: 'manager',
+      attempts: [attempt],
+      results: [plain],
+    });
+    api.draft.mockResolvedValue({
+      role: 'manager',
+      attempts: [attempt],
+      results: [result],
+    });
+    mount();
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Results' }), {
+      button: 0,
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Bao Tran' }));
+    expect(api.draft).not.toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Draft with AI' })
+    );
+    await waitFor(() =>
+      expect(api.draft).toHaveBeenCalledWith(
+        MEETING,
+        { resultId: RESULT, locale: 'en' },
+        expect.any(String)
+      )
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Use AI draft' })
+    ).toBeTruthy();
   });
 
   it('releases a sealed activity from the overview', async () => {

@@ -30,3 +30,19 @@ export function postMeetActivityResultAction(
     { method: 'POST', body: JSON.stringify(input) }
   );
 }
+
+/** Drafts manager-only AI feedback for one answer; returns refreshed results. */
+export function draftMeetActivityResultFeedback(
+  meetingId: string,
+  input: { resultId: string; locale: 'en' | 'vi' },
+  requestId: string
+) {
+  return getInternalApiClient().json<unknown>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/activity-results/ai-feedback`,
+    {
+      method: 'POST',
+      headers: { 'Idempotency-Key': requestId },
+      body: JSON.stringify(input),
+    }
+  );
+}
