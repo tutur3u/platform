@@ -14,6 +14,7 @@ import {
   useEffect,
   useCallback,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -31,6 +32,7 @@ import {
   type NotificationAlign,
   type NotificationPlacement,
   type NotificationSide,
+  notificationSideOffset,
   resolveNotificationPlacement,
 } from './notification-placement';
 import { NotificationPanelFrameFallback } from './notification-panel-frame';
@@ -166,7 +168,9 @@ export default function SatelliteNotificationPopover({
     if (next && !merged) prepareOpen();
     setOpen(next);
   };
-  useEffect(() => {
+  // Before paint, so the first frame already sits beside the avatar instead
+  // of below it.
+  useLayoutEffect(() => {
     if (merged && open) prepareOpen();
   }, [merged, open]);
 
@@ -216,6 +220,7 @@ export default function SatelliteNotificationPopover({
         tabIndex={-1}
         side={side ?? placement.side}
         align={align ?? placement.align}
+        sideOffset={notificationSideOffset(placement, side)}
         aria-labelledby={titleId}
         collisionPadding={12}
         onOpenAutoFocus={(event) => {
@@ -224,7 +229,8 @@ export default function SatelliteNotificationPopover({
         }}
         data-notification-frame
         style={{
-          width: 'min(400px, calc(100vw - 24px))',
+          width:
+            'min(400px, calc(100vw - 24px), var(--radix-popover-content-available-width, calc(100vw - 24px)))',
           height:
             'min(560px, calc(100dvh - 24px), var(--radix-popover-content-available-height, calc(100dvh - 24px)))',
         }}

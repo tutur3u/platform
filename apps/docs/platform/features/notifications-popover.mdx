@@ -81,7 +81,9 @@ workspace invites) show no Open action.
 ## Placement, focus and touch
 
 - A bell in the shared sidebar opens beside the rail (right, end-aligned) and
-  never covers it; on narrow screens, where the sidebar is a sheet, it opens
+  never covers it: its offset is measured from the sidebar's edge, not the bell,
+  leaving an 8px gap. The placement is resolved before the first paint, so the
+  panel does not jump from below the avatar to its side. On narrow screens, where the sidebar is a sheet, it opens
   above the footer. A navbar bell opens below, end-aligned. Hosts can override
   with `side`/`align`.
 - Opening focuses the first row once rows load; Escape closes and returns focus
