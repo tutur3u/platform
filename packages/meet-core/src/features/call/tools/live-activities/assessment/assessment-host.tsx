@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ToolAction } from '../../tool-ui';
 import { type Activity, activityCardClass } from '../activity-kit';
+import { AssessmentAnalysis } from './assessment-analysis';
 import { NewAttemptAction } from './new-attempt-action';
 
 type Response = NonNullable<
@@ -173,6 +174,11 @@ export function AssessmentHost({ activity }: { activity: Activity }) {
           {t(confirmEdit ? 'edit_hint' : 'release_hint')}
         </p>
       )}
+      <AssessmentAnalysis
+        meetingId={activity.meetingId}
+        items={assessment.items}
+        responseCount={responses.length}
+      />
       <ol className="space-y-3">
         {assessment.items.map((item, index) => {
           const given = responses.filter(({ itemId }) => itemId === item.id);

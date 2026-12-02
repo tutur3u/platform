@@ -4999,6 +4999,21 @@
       "live_activities": {
         "assessment": {
           "add_question": "Thêm câu hỏi",
+          "analysis": {
+            "breakdown": "Phân tích theo từng câu hỏi",
+            "common_misconceptions": "Hiểu nhầm phổ biến",
+            "difficulty_easy": "Dễ",
+            "difficulty_hard": "Khó",
+            "difficulty_medium": "Trung bình",
+            "empty": "Chưa có câu trả lời. Mira có thể phân tích khi mọi người trả lời.",
+            "error": "Mira chưa phân tích được câu trả lời. Hãy thử lại.",
+            "follow_ups": "Gợi ý tiếp theo",
+            "misconceptions": "Hiểu nhầm",
+            "refresh": "Phân tích lại",
+            "run": "Phân tích với Mira",
+            "title": "Phân tích của Mira",
+            "withheld": "{count, plural, other {# câu trả lời viết}} không được đưa vào vì người viết đã tắt Mira."
+          },
           "close_answers": "Đóng nhận câu trả lời",
           "closed_note": "Đã đóng nhận câu trả lời. Kết quả sẽ hiện ở đây khi chủ phòng công bố.",
           "correct": "Đúng",

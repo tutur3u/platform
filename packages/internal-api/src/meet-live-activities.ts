@@ -68,3 +68,38 @@ export function draftMeetLiveActivity(
     }
   );
 }
+
+export type MeetAssessmentAnalysis = {
+  summary: string;
+  items: Array<{
+    id: string;
+    difficulty: 'easy' | 'medium' | 'hard';
+    note?: string;
+    misconceptions: string[];
+  }>;
+  misconceptions: string[];
+  followUps: string[];
+  answered: number;
+  /** Written answers Mira did not read because their author has it off. */
+  withheld: number;
+};
+
+export type MeetAssessmentAnalysisResult =
+  | { kind: 'empty' }
+  | { kind: 'ready'; analysis: MeetAssessmentAnalysis };
+
+/** Mira's reading of the room's assessment; the room supplies the answers. */
+export function analyzeMeetAssessment(
+  meetingId: string,
+  input: { locale: 'en' | 'vi' },
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<MeetAssessmentAnalysisResult>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/live-activities/mira-analysis`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { 'Content-Type': 'application/json' },
+    }
+  );
+}

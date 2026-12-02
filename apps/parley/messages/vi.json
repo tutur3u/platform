@@ -5485,7 +5485,22 @@
           "reopen_hint": "Kết quả đã được công bố nên lượt làm này đã kết thúc. Lượt làm mới sẽ xóa mọi câu trả lời và điểm.",
           "release_hint": "Hãy đóng nhận câu trả lời để chấm điểm và công bố kết quả.",
           "new_attempt": "Lượt làm mới",
-          "placeholder_answer": "Nhập câu trả lời của bạn"
+          "placeholder_answer": "Nhập câu trả lời của bạn",
+          "analysis": {
+            "title": "Phân tích của Mira",
+            "run": "Phân tích với Mira",
+            "refresh": "Phân tích lại",
+            "error": "Mira chưa phân tích được câu trả lời. Hãy thử lại.",
+            "empty": "Chưa có câu trả lời. Mira có thể phân tích khi mọi người trả lời.",
+            "withheld": "{count, plural, other {# câu trả lời viết}} không được đưa vào vì người viết đã tắt Mira.",
+            "breakdown": "Phân tích theo từng câu hỏi",
+            "difficulty_easy": "Dễ",
+            "difficulty_medium": "Trung bình",
+            "difficulty_hard": "Khó",
+            "misconceptions": "Hiểu nhầm",
+            "common_misconceptions": "Hiểu nhầm phổ biến",
+            "follow_ups": "Gợi ý tiếp theo"
+          }
         },
         "flashcards": {
           "title": "Thẻ ghi nhớ",

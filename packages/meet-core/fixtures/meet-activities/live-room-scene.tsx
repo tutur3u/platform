@@ -1,17 +1,25 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { MeetRealtimeServerMessage } from '@tuturuuu/realtime/meet';
+import type {
+  MeetRealtimeClientMessage,
+  MeetRealtimeServerMessage,
+} from '@tuturuuu/realtime/meet';
 import { useState } from 'react';
 import { QuizArenaPanel } from '../../src/features/call/components/quiz-arena-panel';
 import { useCallQuizArena } from '../../src/features/call/lib/quiz-arena-client';
 import { MeetToolProvider } from '../../src/features/call/tools/context';
+import { liveActivitiesRoom } from '../../src/features/call/tools/live-activities/activities-store';
+import { AssessmentPanel } from '../../src/features/call/tools/live-activities/assessment/assessment-panel';
 import { PollsToolPanel } from '../../src/features/call/tools/polls/polls-tool-panel';
 import { meetRoomTools } from '../../src/features/call/tools/room-tool-messages';
 
-// Mounts the real Quiz Arena or Polls panel with its real query hooks. Every
-// read and action goes over HTTP to /api/meet-call/<id>/…, which the e2e test
-// answers with the real room-service reducer; room pushes arrive through the
-// real room message handler via `window.__roomMessage`. Each browser context
-// is one person: `as=0` is the host, `as=1..n` are participants.
+// Mounts the real Quiz Arena, Polls or Assessment panel with its real hooks.
+// Quiz Arena and Polls read and act over HTTP to /api/meet-call/<id>/…, which
+// the e2e test answers with the real room-service reducer; room pushes arrive
+// through the real room message handler via `window.__roomMessage`. The
+// assessment's socket frames go to the test through `window.__activitySend`
+// and come back through `window.__activityMessage`, answered by the real
+// live-activities reducer. Each browser context is one person: `as=0` is the
+// host, `as=1..n` are participants.
 const MEETING_ID = '00000000-0000-4000-8000-000000009999';
 const id = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -20,6 +28,8 @@ const noop = () => {};
 declare global {
   interface Window {
     __roomMessage?: (message: MeetRealtimeServerMessage) => void;
+    __activitySend?: (message: MeetRealtimeClientMessage) => void;
+    __activityMessage?: (message: MeetRealtimeServerMessage) => void;
   }
 }
 
@@ -28,6 +38,25 @@ window.__roomMessage = (message) =>
     sendLiveQa: noop,
     sendSharedTool: noop,
   } as never);
+
+/** Joins the room's live activities over the test's socket stand-in. */
+function useActivitiesSocket(manager: boolean) {
+  useState(() => {
+    const store = liveActivitiesRoom(MEETING_ID);
+    store.setManager(manager);
+    window.__activityMessage = (message) => store.receive(message);
+    store.open((message) => {
+      window.__activitySend?.(message);
+      return true;
+    });
+    return store;
+  });
+}
+
+function Assessment({ manager }: { manager: boolean }) {
+  useActivitiesSocket(manager);
+  return <AssessmentPanel onClose={noop} />;
+}
 
 function Arena({ accountId, guest }: { accountId: string; guest: boolean }) {
   const query = useCallQuizArena(MEETING_ID, accountId, true, true);
@@ -47,7 +76,7 @@ export function LiveRoomScene({
   person,
   guest,
 }: {
-  tool: 'quiz-arena' | 'polls';
+  tool: 'quiz-arena' | 'polls' | 'assessment';
   person: number;
   guest: boolean;
 }) {
@@ -66,6 +95,14 @@ export function LiveRoomScene({
           accountId,
           requiresAccount: guest,
           canManage: person === 0,
+          canRunActivities: person === 0,
+          selfUserId: accountId,
+          people: Object.fromEntries(
+            [0, 1, 2, 3].map((n) => [
+              id(n),
+              { displayName: n ? `Player ${n}` : 'Host' },
+            ])
+          ),
           enabled: true,
           close: noop,
         }}
@@ -77,6 +114,8 @@ export function LiveRoomScene({
           <div className="flex h-full w-full max-w-md flex-col border-l bg-background">
             {tool === 'polls' ? (
               <PollsToolPanel />
+            ) : tool === 'assessment' ? (
+              <Assessment manager={person === 0} />
             ) : (
               <Arena accountId={accountId} guest={guest} />
             )}

@@ -1,3 +1,4 @@
+import * as activities from './live-activities-analysis';
 import { retainMiraAnswerAdmissions } from './room-mira-attendee';
 import { admitProactiveMira, type MeetProactiveState } from './meet-proactive';
 import { z } from 'zod';
@@ -144,7 +145,7 @@ const roomCommand = z.union([
     }),
     z.object({ action: z.literal('recording.read'), sessionId: z.uuid() }),
     z.object({ action: z.literal('recording.authorize'), sessionId: z.uuid() }),
-    z.object({ action: z.literal('activities.authorize') }),
+    z.object({ action: activities.activityAction }),
     z.object({
       action: z.literal('ai.reserve'),
       messageId: z.string().max(200),
@@ -266,11 +267,11 @@ export function roomService(
     token.scopes.includes('meet:workspace-member');
   const admin = token.role === 'host';
   const { message } = parsed.data;
-  if (message.action === 'activities.authorize') {
+  if (activities.isActivityAction(message)) {
     if (snapshot.ended) return fail('Meeting has ended', 409);
     if (!admitted && !snapshot.approved?.[accountId]) return fail('Forbidden');
     if (!canMeetRealtimeRunActivities(token)) return fail('Forbidden');
-    return { state: snapshot, body: { ok: true, admitted: true } };
+    return activities.activityReply(message.action, snapshot, token.meetingId);
   }
   if (message.action === 'transcription.speaker') {
     if (!admin) return fail('Only the host can attribute transcription');

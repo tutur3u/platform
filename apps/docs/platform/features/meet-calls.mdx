@@ -1042,6 +1042,26 @@ and a second close of the same attempt; a Save can replace another manager's
 newer draft; and an open confirmation can act on an attempt that replaced the
 one it was opened for. One person managing an assessment is not affected.
 
+### Assessment analysis with Mira
+
+Once an assessment has answers, its managers can choose **Analyze with Mira**.
+Mira returns an overall summary, each question's difficulty, likely
+misconceptions drawn from popular wrong options and written answers, and
+suggested follow-ups. A keyed choice question's difficulty is measured from its
+correct rate (80% or more easy, 50% or more medium, otherwise hard), not taken
+from the model.
+
+The room service decides what Mira reads: questions, answer keys and anonymous
+per-option counts, plus written answers only from people whose room Mira choice
+is on, at most 60 per question and 400 characters each. Names and participant
+ids never leave the room; the report says how many written answers were left
+out. Analysis runs only on request, under the same Private Mira gates as
+drafting (18+ notice, entitlement, consent checked before and after generation)
+and bills through the same Meet AI credit path. An assessment with no answers
+returns an empty state and bills nothing. Coverage:
+`live-activities-analysis.test.ts`, `mira-assessment-analysis-schema.test.ts`
+and `apps/web/e2e/meet-activities-assessment.fixture.ts` (the model mocked).
+
 ### Participant view preview
 
 Hosts and co-hosts of Polls, Assessment and Quiz Arena can open **Participant

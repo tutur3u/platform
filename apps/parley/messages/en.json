@@ -5485,7 +5485,22 @@
           "reopen_hint": "Results were released, so this attempt is final. A new attempt clears every answer and grade.",
           "release_hint": "Close answers to grade and release results.",
           "new_attempt": "New attempt",
-          "placeholder_answer": "Type your answer"
+          "placeholder_answer": "Type your answer",
+          "analysis": {
+            "title": "Mira analysis",
+            "run": "Analyze with Mira",
+            "refresh": "Refresh analysis",
+            "error": "Mira couldn't analyze the answers. Try again.",
+            "empty": "No answers yet. Mira can analyze them once people answer.",
+            "withheld": "{count, plural, one {# written answer was} other {# written answers were}} left out because the people who wrote them turned Mira off.",
+            "breakdown": "Breakdown by question",
+            "difficulty_easy": "Easy",
+            "difficulty_medium": "Medium",
+            "difficulty_hard": "Hard",
+            "misconceptions": "Misconceptions",
+            "common_misconceptions": "Common misconceptions",
+            "follow_ups": "Suggested follow-ups"
+          }
         },
         "flashcards": {
           "title": "Flashcards",

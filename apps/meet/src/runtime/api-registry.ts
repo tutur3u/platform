@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/dist/server/web/spec-extension/request';
 import { formsEndpoints } from './forms-registry';
 import { meetActivityInstancesEndpoint } from './meet-activity-instances-registry';
+import { meetActivityMiraEndpoints } from './meet-activity-mira-registry';
 import { meetTranscriptEndpoints } from './meet-ai-self-registry';
 import { meetRecordEndpoints } from './meet-record-registry';
 import { parleyEndpoints } from './parley-registry';
@@ -52,8 +53,6 @@ const apiGuestQaSession = () =>
 const apiPolls = () => import('../app/api/meet-call/[meetingId]/polls/route');
 const apiMiraRoom = () =>
   import('../app/api/meet-call/[meetingId]/mira-room/route');
-const apiMiraActivityDraft = () =>
-  import('../app/api/meet-call/[meetingId]/live-activities/mira-draft/route');
 const apiQuizArena = () =>
   import('../app/api/meet-call/[meetingId]/quiz-arena/route');
 const api13 = () =>
@@ -394,17 +393,7 @@ export const meetEndpoints: Endpoint[] = [
         }),
     },
   },
-  {
-    pattern: '/api/meet-call/[meetingId]/live-activities/mira-draft',
-    methods: {
-      POST: async (request, params) =>
-        (await apiMiraActivityDraft()).POST(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
+  ...meetActivityMiraEndpoints,
   {
     pattern: '/api/meet-call/[meetingId]/quiz-arena',
     methods: {

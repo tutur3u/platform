@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ASSESSMENT_ANALYSIS_LIMITS,
+  assessmentAnalysisInput,
+} from './live-activities-analysis';
+import {
+  action as dispatch,
+  guest,
+  host,
+  other,
+  room,
+} from './live-activities.fixtures';
+import type { MeetRoomSnapshot } from './room';
+import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
+import { type RoomServiceState, roomService } from './room-service';
+
+const meetingId = host.meetingId;
+
+// Manager commands name the attempt and status on the sender's screen.
+const action: typeof dispatch = (state, token, command) => {
+  const assessment = state.liveActivities?.assessment;
+  return dispatch(state, token, {
+    attemptId: assessment?.attempt ?? null,
+    from: assessment?.status ?? 'draft',
+    ...(command as object),
+  });
+};
+
+/** Room Mira accepted, with each listed account's current choice on. */
+const miraOn = (ids: readonly string[]): RoomServiceState['miraRoom'] => ({
+  acceptance: { noticeVersion: MIRA_ROOM_NOTICE_VERSION, revision: 1 },
+  choices: Object.fromEntries(
+    ids.map((id) => [
+      id,
+      {
+        choice: 'on',
+        version: MIRA_ROOM_NOTICE_VERSION,
+        acceptanceRevision: 1,
+        meetingId,
+        accountId: id,
+        recordedAt: 1,
+        revision: 1,
+      },
+    ])
+  ),
+});
+
+const items = [
+  { prompt: 'Pick B', kind: 'choice', options: ['A', 'B', 'C'], answer: 1 },
+  { prompt: 'Explain why', kind: 'long' },
+];
+
+function configured() {
+  const set = action(room(), host, { kind: 'assessment.set', items }).state;
+  const [choice, written] = set.liveActivities?.assessment.items ?? [];
+  if (!choice || !written) throw new Error('Missing configured items');
+  const open = action(set, host, {
+    kind: 'assessment.status',
+    status: 'open',
+  }).state;
+  return { set, open, choice, written };
+}
+
+function answered(miraIds: readonly string[]): RoomServiceState {
+  const { open, choice, written } = configured();
+  let state: MeetRoomSnapshot = open;
+  for (const [token, pick, text] of [
+    [guest, 1, 'guest private reasoning'],
+    [other, 0, 'other private reasoning'],
+  ] as const) {
+    state = action(state, token, {
+      kind: 'assessment.submit',
+      itemId: choice.id,
+      choice: pick,
+    }).state;
+    state = action(state, token, {
+      kind: 'assessment.submit',
+      itemId: written.id,
+      answer: text,
+    }).state;
+  }
+  return { ...state, miraRoom: miraOn(miraIds) };
+}
+
+describe('assessmentAnalysisInput', () => {
+  it('is empty for a draft or an assessment nobody answered', () => {
+    const { set, open } = configured();
+    expect(assessmentAnalysisInput(set, meetingId, true)).toEqual({
+      empty: true,
+    });
+    expect(assessmentAnalysisInput(open, meetingId, true)).toEqual({
+      empty: true,
+    });
+    expect(assessmentAnalysisInput(answered([]), meetingId, false)).toEqual({
+      empty: true,
+    });
+  });
+
+  it('counts choices anonymously and withholds written answers with Mira off', () => {
+    const input = assessmentAnalysisInput(
+      answered([guest.userId]),
+      meetingId,
+      true
+    );
+    if (input.empty) throw new Error('Expected answers');
+    const [choice, written] = input.items;
+    expect(choice).toMatchObject({
+      kind: 'choice',
+      options: ['A', 'B', 'C'],
+      correct: 1,
+      responseCount: 2,
+      counts: [1, 1, 0],
+    });
+    expect(choice?.answers).toBeUndefined();
+    expect(written).toMatchObject({
+      kind: 'long',
+      responseCount: 2,
+      answers: ['guest private reasoning'],
+      withheld: 1,
+    });
+    const text = JSON.stringify(input);
+    for (const token of [guest, other, host]) {
+      expect(text).not.toContain(token.userId);
+    }
+    expect(text).not.toContain('other private reasoning');
+  });
+
+  it('reads no written answer without room Mira or a meeting id', () => {
+    const state = answered([guest.userId, other.userId]);
+    for (const input of [
+      assessmentAnalysisInput(
+        { ...state, miraRoom: undefined },
+        meetingId,
+        true
+      ),
+      assessmentAnalysisInput(state, undefined, true),
+    ]) {
+      if (input.empty) throw new Error('Expected answers');
+      expect(input.items[1]).toMatchObject({ answers: [], withheld: 2 });
+    }
+  });
+
+  it('bounds each written answer', () => {
+    const { open, written } = configured();
+    const long = 'x'.repeat(ASSESSMENT_ANALYSIS_LIMITS.answerChars + 50);
+    const state = action(open, guest, {
+      kind: 'assessment.submit',
+      itemId: written.id,
+      answer: long,
+    }).state;
+    const input = assessmentAnalysisInput(
+      { ...state, miraRoom: miraOn([guest.userId]) },
+      meetingId,
+      true
+    );
+    if (input.empty) throw new Error('Expected answers');
+    expect(input.items[1]?.answers?.[0]).toHaveLength(
+      ASSESSMENT_ANALYSIS_LIMITS.answerChars
+    );
+  });
+});
+
+describe('roomService activities.assessment.analysis', () => {
+  // The room service answers only server calls made for a signed-in person.
+  const server = <T extends typeof host>(token: T) => ({
+    ...token,
+    accountId: token.userId,
+    scopes: [...token.scopes, 'meet:server'],
+  });
+
+  it('refuses a participant who cannot run activities', () => {
+    const res = roomService(answered([guest.userId]), server(guest), {
+      action: 'activities.assessment.analysis',
+    });
+    expect(res.status).toBe(403);
+    expect(JSON.stringify(res.body)).not.toContain('private reasoning');
+  });
+
+  it('refuses once the meeting has ended', () => {
+    const res = roomService(
+      { ...answered([guest.userId]), ended: true },
+      server(host),
+      { action: 'activities.assessment.analysis' }
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it('answers a present host with the readable input', () => {
+    const res = roomService(answered([guest.userId]), server(host), {
+      action: 'activities.assessment.analysis',
+    });
+    expect(res.status).toBeUndefined();
+    expect(res.body).toMatchObject({
+      empty: false,
+      items: [
+        { counts: [1, 1, 0] },
+        { answers: ['guest private reasoning'], withheld: 1 },
+      ],
+    });
+  });
+});

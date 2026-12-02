@@ -4999,6 +4999,21 @@
       "live_activities": {
         "assessment": {
           "add_question": "Add question",
+          "analysis": {
+            "breakdown": "Breakdown by question",
+            "common_misconceptions": "Common misconceptions",
+            "difficulty_easy": "Easy",
+            "difficulty_hard": "Hard",
+            "difficulty_medium": "Medium",
+            "empty": "No answers yet. Mira can analyze them once people answer.",
+            "error": "Mira couldn't analyze the answers. Try again.",
+            "follow_ups": "Suggested follow-ups",
+            "misconceptions": "Misconceptions",
+            "refresh": "Refresh analysis",
+            "run": "Analyze with Mira",
+            "title": "Mira analysis",
+            "withheld": "{count, plural, one {# written answer was} other {# written answers were}} left out because the people who wrote them turned Mira off."
+          },
           "close_answers": "Close answers",
           "closed_note": "Answers are closed. Results appear here when the host releases them.",
           "correct": "Correct",

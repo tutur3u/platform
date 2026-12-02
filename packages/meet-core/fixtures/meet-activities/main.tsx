@@ -372,7 +372,12 @@ createRoot(document.getElementById('root')!).render(
           ) : scene === 'live-room' ? (
             <Suspense fallback={null}>
               <LiveRoomScene
-                tool={params.get('tool') === 'polls' ? 'polls' : 'quiz-arena'}
+                tool={
+                  params.get('tool') === 'polls' ||
+                  params.get('tool') === 'assessment'
+                    ? (params.get('tool') as 'polls' | 'assessment')
+                    : 'quiz-arena'
+                }
                 person={Number(params.get('as') ?? 0)}
                 guest={params.get('guest') === '1'}
               />
