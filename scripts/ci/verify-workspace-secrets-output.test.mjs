@@ -50,6 +50,7 @@ test('admits the private Worker and checks the requested feature flag', () => {
 
 test('refuses public routes, invocation logging and shared database roles', () => {
   for (const change of [
+    (worker) => (worker.name = 'another-production-worker'),
     (worker) => (worker.workersDev = true),
     (worker) => (worker.domains = ['secret.example.test']),
     (worker) => (worker.observability.logs.invocationLogs = true),
@@ -66,6 +67,20 @@ test('refuses public routes, invocation logging and shared database roles', () =
     change(config.worker);
     assert.throws(() => verifyWorkspaceSecretsOutput(config, false));
   }
+});
+
+test('the credentialed step verifies the Vault target before calling cf', () => {
+  const workflow = fs.readFileSync(
+    path.join(REPO_ROOT, '.github/workflows/workspace-secrets-cloudflare.yaml'),
+    'utf8'
+  );
+  const publish = workflow.split('- name: Deploy the sealed Worker')[1];
+  assert.ok(publish);
+  const verify = publish.indexOf(
+    'env -u CLOUDFLARE_API_TOKEN node ../../scripts/ci/verify-workspace-secrets-output.mjs .'
+  );
+  const deploy = publish.indexOf('cf deploy --prebuilt');
+  assert.ok(verify >= 0 && deploy > verify);
 });
 
 test('workspace-secrets turbo.json forwards all Worker build and type-check env vars', () => {
