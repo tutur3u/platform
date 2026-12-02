@@ -36,6 +36,7 @@ import {
   acceptRoomMira,
   endRoomMira,
 } from '../../../../../features/live-assistant/server/room-mira-acceptance';
+import { meetAiRefusal } from '../../../../../features/live-assistant/server/refusals';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
 import { requireCurrentMiraNoticeMode } from '../../../../../features/live-assistant/server/room-mira-notice-mode';
 import {
@@ -181,7 +182,32 @@ export async function GET(
       return callRoomService(access, { action: 'mira.attendee.limits.get' });
     });
   return guestPollRoomRoute(request, meetingId, async (access) => {
-    if (!(await readRoomMiraAvailability(access))) return { available: false };
+    try {
+      if (
+        !(await readRoomMiraAvailability(
+          access,
+          isGuest(access) ? undefined : { refuseDisabled: true }
+        ))
+      )
+        return { available: false };
+    } catch (error) {
+      if (
+        !(error instanceof MeetCallAccessError) ||
+        error.code !== 'room_mira_disabled'
+      )
+        throw error;
+      const refusal = await meetAiRefusal({
+        status: error.status,
+        code: error.code,
+        viewer: {
+          userId: access.user.id,
+          workspaceId: access.meeting.ws_id,
+          meetingId,
+          isHost: access.isHost,
+        },
+      });
+      return { available: false, refusal };
+    }
     try {
       return await readView(access);
     } catch (error) {

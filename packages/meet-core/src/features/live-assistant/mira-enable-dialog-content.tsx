@@ -16,6 +16,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type RefObject, useId, useState } from 'react';
 import { MiraWorkspaceTerms } from './mira-workspace-terms';
+import { MeetAiRefusalState } from '../meet-ai-refusal/meet-ai-refusal-state';
 import { useMiraEnableFlow } from './use-mira-enable-flow';
 
 /**
@@ -48,13 +49,28 @@ export function MiraEnableDialogContent({
   const consent = useTranslations('meet.mira_consent');
   const adultsId = useId();
   const [adults, setAdults] = useState(false);
-  const { plan, workspaceDone, enable, failed, retry } = useMiraEnableFlow({
-    wsId,
-    meetingId,
-    canManage,
-    workspaceBlocked,
-  });
+  const { plan, workspaceDone, enable, failed, retry, availabilityRefusal } =
+    useMiraEnableFlow({
+      wsId,
+      meetingId,
+      canManage,
+      workspaceBlocked,
+    });
   if (busyRef) busyRef.current = enable.isPending;
+  if (availabilityRefusal?.code === 'room_mira_disabled')
+    return (
+      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{ai('enable_title')}</DialogTitle>
+        </DialogHeader>
+        <MeetAiRefusalState refusal={availabilityRefusal} />
+        <DialogFooter>
+          <Button type="button" onClick={onDecline}>
+            {t('got_it')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
   if (!plan && failed)
     return (
       <DialogContent className="sm:max-w-md">

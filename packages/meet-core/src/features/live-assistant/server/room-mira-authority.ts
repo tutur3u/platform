@@ -77,6 +77,14 @@ async function readRoomMiraEnabled(workspaceId: string) {
   return (await readWorkspaceMeetSettings(workspaceId)).roomMiraEnabled;
 }
 
+function roomMiraDisabled() {
+  return new MeetCallAccessError(
+    403,
+    'Room Mira is off in Meeting defaults',
+    'room_mira_disabled'
+  );
+}
+
 async function requireRoomMiraEnabled(workspaceId: string) {
   const enabled = await readRoomMiraEnabled(workspaceId).catch(() => undefined);
   if (enabled === undefined)
@@ -85,12 +93,7 @@ async function requireRoomMiraEnabled(workspaceId: string) {
       'Meeting defaults are unavailable',
       'temporary_error_retry'
     );
-  if (!enabled)
-    throw new MeetCallAccessError(
-      403,
-      'Room Mira is off in Meeting defaults',
-      'room_mira_disabled'
-    );
+  if (!enabled) throw roomMiraDisabled();
 }
 
 /**
@@ -119,20 +122,31 @@ export async function requireRoomMiraFence(access: MeetCallRouteAccess) {
  * configured. Participants are asked to choose only then. Any failed lookup
  * reads as unavailable.
  */
-export async function readRoomMiraAvailability(access: MeetCallRouteAccess) {
-  try {
-    const env = (await meetAiGateEnv()) as MiraEnv | undefined;
-    const workspaceId = access.meeting.ws_id;
-    return (
-      (env?.MEET_AI_DISABLED === 'false' || env?.MEET_AI_DISABLED === '0') &&
-      Boolean(env.GOOGLE_GENERATIVE_AI_API_KEY || env.AI_PROVIDER_BROKER) &&
-      passesMeetAiOperatorControls(workspaceId, env) &&
-      (await readRoomMiraEnabled(workspaceId)) &&
-      (await readStoredMeetAiWorkspaceAcceptance(workspaceId)) === 'accepted'
-    );
-  } catch {
-    return false;
-  }
+export async function readRoomMiraAvailability(
+  access: MeetCallRouteAccess,
+  options?: { refuseDisabled: true }
+) {
+  const availability = await roomMiraAvailability(access).catch(
+    () => 'unavailable' as const
+  );
+  if (options?.refuseDisabled && availability === 'toggle-off')
+    throw roomMiraDisabled();
+  return availability === 'available';
+}
+
+async function roomMiraAvailability(access: MeetCallRouteAccess) {
+  const env = (await meetAiGateEnv()) as MiraEnv | undefined;
+  const workspaceId = access.meeting.ws_id;
+  if (
+    (env?.MEET_AI_DISABLED !== 'false' && env?.MEET_AI_DISABLED !== '0') ||
+    (!env.GOOGLE_GENERATIVE_AI_API_KEY && !env.AI_PROVIDER_BROKER) ||
+    !passesMeetAiOperatorControls(workspaceId, env)
+  )
+    return 'unavailable';
+  if (!(await readRoomMiraEnabled(workspaceId))) return 'toggle-off';
+  return (await readStoredMeetAiWorkspaceAcceptance(workspaceId)) === 'accepted'
+    ? 'available'
+    : 'unavailable';
 }
 
 /** Eligibility for a host-funded attendee turn uses the room's settings. */

@@ -321,3 +321,23 @@ it('reveals the account statement instead of silently confirming when account co
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
+
+it('opens Meeting defaults instead of offering terms when Room Mira is disabled', async () => {
+  const settingsPath =
+    '/d290f1ee-6c54-4b01-90e6-d701748f0851/meetings?settingsDialog=open&settingsTab=meet_defaults';
+  api.readRoom.mockResolvedValue({
+    available: false,
+    refusal: { code: 'room_mira_disabled', settingsPath },
+  } satisfies RoomMiraConsent);
+
+  show();
+  const settings = await screen.findByRole('link', {
+    name: messages.meet.ai_refusal.open_meet_settings,
+  });
+  expect(settings.getAttribute('href')).toBe(settingsPath);
+  expect(
+    screen.queryByRole('button', { name: copy.allow_and_enable })
+  ).toBeNull();
+  expect(api.updateAudience).not.toHaveBeenCalled();
+  expect(api.acceptRoom).not.toHaveBeenCalled();
+});

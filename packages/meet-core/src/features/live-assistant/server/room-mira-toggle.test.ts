@@ -1,6 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { MeetCallRouteAccess } from '../../call/server/room-service';
-import { requireRoomMiraAuthority } from './room-mira-authority';
+import {
+  readRoomMiraAvailability,
+  requireRoomMiraAuthority,
+} from './room-mira-authority';
 
 const settings = vi.hoisted(() => vi.fn());
 
@@ -18,7 +21,11 @@ vi.mock('../../call/lib/call-access', () => ({
 }));
 vi.mock('../../call/server/room-service', () => ({}));
 vi.mock('../../meeting-ai/server/workspace-gate', () => ({
-  meetAiGateEnv: async () => ({ GOOGLE_GENERATIVE_AI_API_KEY: 'test' }),
+  meetAiGateEnv: async () => ({
+    GOOGLE_GENERATIVE_AI_API_KEY: 'test',
+    MEET_AI_DISABLED: 'false',
+  }),
+  passesMeetAiOperatorControls: () => true,
 }));
 vi.mock('../../workspace-settings/server', () => ({
   readWorkspaceMeetSettings: settings,
@@ -49,5 +56,16 @@ it('keeps Room Mira closed when Meeting defaults cannot be read', async () => {
   await expect(requireRoomMiraAuthority(access)).rejects.toMatchObject({
     status: 503,
     code: 'temporary_error_retry',
+  });
+});
+
+it('distinguishes the disabled toggle for the enable flow without changing boolean availability reads', async () => {
+  settings.mockResolvedValue({ roomMiraEnabled: false });
+  await expect(readRoomMiraAvailability(access)).resolves.toBe(false);
+  await expect(
+    readRoomMiraAvailability(access, { refuseDisabled: true })
+  ).rejects.toMatchObject({
+    status: 403,
+    code: 'room_mira_disabled',
   });
 });

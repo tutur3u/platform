@@ -1,4 +1,5 @@
 import { encodePathSegment, getInternalApiClient } from './client';
+import type { MeetAiRefusal } from './meet-ai-refusal';
 
 export type MiraAccountConfirmation =
   | 'confirmed'
@@ -10,6 +11,7 @@ export type MiraAccountConfirmation =
 export type RoomMiraConsent =
   | {
       available: false;
+      refusal?: Extract<MeetAiRefusal, { code: 'room_mira_disabled' }>;
       /**
        * Before admission: room Mira is available here and this is the
        * workspace default for the join box.

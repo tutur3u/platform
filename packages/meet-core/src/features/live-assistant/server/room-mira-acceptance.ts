@@ -50,7 +50,7 @@ export async function acceptRoomMira(
     throw new MeetCallAccessError(403, 'Guests cannot turn on Mira');
   const accountFlow = usesMiraAccountConfirmation();
   if (accountFlow) await requireMiraAccountConfirmation(access);
-  if (!(await readRoomMiraAvailability(access)))
+  if (!(await readRoomMiraAvailability(access, { refuseDisabled: true })))
     throw new MeetCallAccessError(
       403,
       'Room Mira needs the workspace 18+ setting',

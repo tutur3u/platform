@@ -445,6 +445,8 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       (!choose.isPending && !!data?.pending),
     loading: query.isLoading,
     available: query.data?.available === true,
+    availabilityRefusal:
+      query.data?.available === false ? query.data.refusal : undefined,
     data,
     /**
      * Preset for a confirm box: unticked while the participant's own last

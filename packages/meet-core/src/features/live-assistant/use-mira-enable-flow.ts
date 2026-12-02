@@ -102,6 +102,8 @@ export function useMiraEnableFlow({
     mutationFn: async (
       onEnabled?: () => Promise<unknown>
     ): Promise<'enabled' | 'account_statement_required'> => {
+      if (mira.availabilityRefusal?.code === 'room_mira_disabled')
+        throw new Error('Room Mira is off in Meeting defaults');
       if (terms.state === 'owner') {
         const saved = await terms.acceptAsync();
         if (!saved.attested) throw new Error('Mira terms were not accepted');
@@ -150,6 +152,7 @@ export function useMiraEnableFlow({
   });
   return {
     plan: plan ?? (known ? live : null),
+    availabilityRefusal: mira.availabilityRefusal,
     /** The workspace setting could not be read; offer a retry. */
     failed: terms.failed,
     retry: terms.retry,
