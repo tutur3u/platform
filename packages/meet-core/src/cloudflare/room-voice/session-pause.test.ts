@@ -164,6 +164,8 @@ it('closes the provider, microphone capture and billing while paused, then resum
   voice.room.muted = true;
   await voice.object.alarm();
   expect(voice.providers[0]?.close).toHaveBeenCalledOnce();
+  // The paused provider's connection is aborted, not merely detached.
+  expect(voice.providers[0]?.input.signal?.aborted).toBe(true);
   // Only the participant microphone closes; Mira's playback stays published.
   expect(voice.adapterCalls('close')).toEqual(['mic-session']);
   expect(operations.settle.mock.calls.map((call) => call[3])).toEqual([true]);
@@ -231,6 +233,7 @@ it('cuts an in-flight reply when the room pauses Mira mid-turn', async () => {
   vi.advanceTimersByTime(2_500);
   await voice.object.alarm();
   expect(voice.providers[1]?.close).not.toHaveBeenCalled();
+  expect(voice.providers[1]?.input.signal?.aborted).toBe(false);
   expect(voice.roomCalls('end')).toBe(0);
 });
 

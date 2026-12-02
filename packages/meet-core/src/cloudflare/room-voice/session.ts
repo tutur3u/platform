@@ -464,9 +464,13 @@ export class MeetRoomVoiceDurableObject {
     this.leaseUntil = 0;
     if (this.turn) {
       this.activityGeneration += 1;
+      const provider = this.providerAbort;
+      // Detach first so the provider's close callback sees a pause, not a
+      // failure, then abort so its socket cannot outlive the pause.
       this.providerAbort = undefined;
       this.turn.close();
       this.turn = undefined;
+      provider?.abort();
     }
     for (const slot of this.media) {
       if (!slot.source || slot.dropped) continue;
