@@ -52,6 +52,7 @@ export function ParticipantRow({
   handRaised,
   showMedia,
   location,
+  trusted = false,
   actions,
   rowProps,
 }: {
@@ -63,6 +64,8 @@ export function ParticipantRow({
   showMedia: boolean;
   /** Where the person is: following someone or inside an activity. */
   location?: string;
+  /** On the host's trusted list, so they rejoin without the lobby. */
+  trusted?: boolean;
   actions?: ReactNode;
   rowProps?: HTMLAttributes<HTMLLIElement>;
 }) {
@@ -76,7 +79,9 @@ export function ParticipantRow({
         : person.roomAdmin
           ? t('people_panel.room_admin')
           : null;
-  const detail = [role, location].filter(Boolean).join(' · ');
+  const detail = [role, trusted ? t('people_panel.trusted') : null, location]
+    .filter(Boolean)
+    .join(' · ');
   // Viewers cannot publish, so their media state says nothing.
   const media = showMedia && person.role !== 'viewer';
 

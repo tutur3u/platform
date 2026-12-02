@@ -8,7 +8,7 @@ import type { MeetRoomController } from '../lib/room-controller';
 import { type CallLayout, CallStage } from './call-stage';
 import { ParticipantTile } from './participant-tile';
 import {
-  PlaybackVolumeControl,
+  PlaybackVolumeSection,
   PlaybackVolumeProvider,
 } from './playback-volume';
 
@@ -176,7 +176,7 @@ it('applies master and participant gains to playback without muting the source t
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <PlaybackVolumeProvider>
-        <PlaybackVolumeControl participants={[participant]} selfUserId="self" />
+        <PlaybackVolumeSection participants={[participant]} selfUserId="self" />
         <ParticipantTile
           participant={participant}
           stream={new Stream() as unknown as MediaStream}
@@ -185,7 +185,7 @@ it('applies master and participant gains to playback without muting the source t
       </PlaybackVolumeProvider>
     </NextIntlClientProvider>
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Playback volume' }));
+  fireEvent.click(screen.getByRole('button', { name: /Volume per person/ }));
   fireEvent.change(screen.getByRole('slider', { name: 'Master volume' }), {
     target: { value: '50' },
   });

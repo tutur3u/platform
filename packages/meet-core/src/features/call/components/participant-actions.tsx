@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  BadgeX,
   Ellipsis,
   Mic,
   MicOff,
@@ -64,6 +65,7 @@ export function ParticipantActions({
   onMediaOverride,
   onPromote,
   onRoomAdmin,
+  onUntrust,
   navigation,
   open,
   onOpenChange,
@@ -76,6 +78,8 @@ export function ParticipantActions({
   onMediaOverride?: (id: string, override: Override) => void;
   onPromote?: (id: string) => void;
   onRoomAdmin?: (id: string, admin: boolean) => void;
+  /** Removes this person from the host's trusted list. */
+  onUntrust?: () => void;
   navigation?: ParticipantNavigation;
   /** Controls the menu from outside, e.g. Enter on a roster row. */
   open?: boolean;
@@ -141,6 +145,17 @@ export function ParticipantActions({
                   ? 'people_panel.remove_room_admin'
                   : 'people_panel.make_room_admin'
               )}
+            </DropdownMenuItem>
+          )}
+          {onUntrust && (
+            <DropdownMenuItem
+              onSelect={() => {
+                setMenuOpen(false);
+                onUntrust();
+              }}
+            >
+              <BadgeX />
+              {t('forget_approval')}
             </DropdownMenuItem>
           )}
           {person.media.audioEnabled && (

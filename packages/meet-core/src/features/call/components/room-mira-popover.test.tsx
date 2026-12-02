@@ -167,7 +167,12 @@ it('shows one compact status row and reserves the host section for hosts', async
   expect(
     await screen.findByRole('region', { name: m.host_section })
   ).toBeTruthy();
-  expect(screen.getByRole('button', { name: m.host_turn_off })).toBeTruthy();
+  // One stable name; the checked state says whether Mira is on.
+  expect(
+    screen
+      .getByRole('switch', { name: m.host_switch })
+      .getAttribute('aria-checked')
+  ).toBe('true');
 });
 
 it('tells only the host that each person turns Mira on for themselves', async () => {
@@ -300,4 +305,17 @@ it('carries the room notice on the choice prompt instead of showing two', async 
   );
   expect(api.notice).toHaveBeenCalledOnce();
   expect(api.choose).not.toHaveBeenCalled();
+});
+
+it('keeps the popover compact: no voice picker, and About Mira as a link', async () => {
+  show({ ...base, accountConfirmation: 'confirmed', canAccept: true });
+  fireEvent.click(
+    await screen.findByRole('button', { name: messages.meet.live.title })
+  );
+  expect(
+    screen.queryByRole('combobox', { name: messages.meet.live.voice })
+  ).toBeNull();
+  expect(screen.queryByText(m.info_title)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: m.about }));
+  expect(await screen.findByText(m.info_title)).toBeTruthy();
 });

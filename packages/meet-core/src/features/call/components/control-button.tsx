@@ -53,6 +53,11 @@ export function CountBadge({
   );
 }
 
+/** Closes the overflow menu that holds this control, outside one a no-op. */
+export function useCloseCallOverflow() {
+  return useContext(CloseCallOverflow);
+}
+
 /** Renders ControlButtons as labelled menu rows that close the menu on use. */
 export function ControlMenuScope({
   onClose,

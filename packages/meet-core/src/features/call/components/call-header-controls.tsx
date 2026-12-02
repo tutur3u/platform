@@ -12,7 +12,7 @@ import { roomActivitySettings } from './call-activity-settings';
 import { CallClock } from './call-clock';
 import { CallHeaderActions } from './call-header-actions';
 import { CallSettings } from './call-settings';
-import { PlaybackVolumeControl } from './playback-volume';
+import { PlaybackVolumeSection } from './playback-volume';
 import { ShareMeetingButton } from './share-meeting';
 import { SharedAudioControl } from './shared-audio-control';
 
@@ -58,7 +58,7 @@ export function CallHeaderControls({
   onLeave: () => void;
   onOutput: (deviceId: string) => void;
   outputDeviceId: string;
-  participants: ComponentProps<typeof PlaybackVolumeControl>['participants'];
+  participants: ComponentProps<typeof PlaybackVolumeSection>['participants'];
   playbackTrial?: PlaybackTrial;
   presenceOnly: boolean;
   room: MeetRoomController;
@@ -102,15 +102,7 @@ export function CallHeaderControls({
           />
         )
       }
-      volume={
-        presenceOnly ? undefined : (
-          <PlaybackVolumeControl
-            participants={participants}
-            selfUserId={state.selfUserId}
-          />
-        )
-      }
-      sharedAudio={
+      audio={
         presenceOnly ? undefined : (
           <SharedAudioControl
             audio={sharedAudio}
@@ -121,6 +113,12 @@ export function CallHeaderControls({
             onShare={() => void runMediaAction(sharedAudio.share, 'microphone')}
             onUseMicrophone={() =>
               void runMediaAction(sharedAudio.useOwnMicrophone, 'microphone')
+            }
+            volume={
+              <PlaybackVolumeSection
+                participants={participants}
+                selfUserId={state.selfUserId}
+              />
             }
           />
         )

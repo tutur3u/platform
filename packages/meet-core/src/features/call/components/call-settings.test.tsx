@@ -97,7 +97,7 @@ it('finds permissions with shared settings search and dispatches all host lock t
       screen.queryByRole('button', { name: 'Chat & recording' })
     ).toBeNull()
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Permissions & locks' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Permissions' }));
   for (const name of [
     'Lock microphones',
     'Lock cameras',

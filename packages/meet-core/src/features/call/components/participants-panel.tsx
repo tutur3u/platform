@@ -1,39 +1,34 @@
 'use client';
-import { Crown, SlidersHorizontal } from '@tuturuuu/icons';
+import { Crown } from '@tuturuuu/icons';
 import type {
   MeetApprovedParticipant,
   MeetRealtimePresence,
   MeetRealtimeWaitingParticipant,
   MeetRoomSettings,
 } from '@tuturuuu/realtime/meet';
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@tuturuuu/ui/accordion';
-import { Input } from '@tuturuuu/ui/input';
 import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { useRovingRows } from '../hooks/use-roving-rows';
-import { useLargeRoomLabels } from '../lib/large-room-labels';
 import {
-  groupParticipants,
-  matchesParticipantSearch,
-} from '../lib/participant-groups';
+  ROSTER_ROW_TARGETS,
+  useRosterFocusKeeper,
+} from '../hooks/use-roster-focus-keeper';
+import { useRovingRows } from '../hooks/use-roving-rows';
 import { MiraAudioStatus } from './mira-audio-status';
 import { MiraParticipantsRow } from './mira-voice-bar';
 import {
   ParticipantActions,
   type ParticipantNavigation,
 } from './participant-actions';
-import { ParticipantGroupHeader } from './participant-group-header';
+import { AttendeeGroup, RosterNotice } from './attendee-group';
 import { ParticipantRow } from './participant-row';
 import { useParticipantLocation } from '../hooks/use-participant-location';
 import { ParticipantsWaitingGroup } from './participants-waiting-group';
-import { RoomHostControls } from './room-host-controls';
-import { RoomPermissionToggles } from './room-permission-toggles';
+import { type AttendeesFilter, attendeesView } from '../lib/trusted-attendees';
+import { AttendeesFilterChips } from './attendees-filter';
+import { AttendeesPermissions } from './attendees-permissions';
+import { AttendeesToolbar } from './attendees-toolbar';
+import { TrustedAwayGroup } from './trusted-away-group';
 
 export { RoomPermissionToggles } from './room-permission-toggles';
 
@@ -45,16 +40,16 @@ export { RoomPermissionToggles } from './room-permission-toggles';
 export const PEOPLE_PANEL_SCROLL_CLASS =
   'min-h-0 min-w-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:w-full [&_[data-radix-scroll-area-viewport]>div]:max-w-full';
 
-/** Rooms this size or larger get a search field. */
-const SEARCH_FROM = 5;
-
 type MediaOverride = NonNullable<MeetRoomSettings['mediaOverrides']>[string];
 
 /**
- * The people tab: a searchable roster grouped into hosts and co-hosts,
- * speakers, attendees and (for people who manage the room) the waiting room.
- * Rows take one tab stop; arrow keys move between them and Enter opens the
- * focused person's actions, which list only what the viewer may do.
+ * The Attendees tab: one searchable list grouped into admins, speakers,
+ * viewers and (for people who manage the room) the waiting room. For the
+ * host it also holds the room's trusted attendees: a Trusted mark on people
+ * in the call, the trusted people who are away in a dimmed group, and
+ * All / In call / Trusted filters. Rows take one tab stop; arrow keys move
+ * between them and Enter opens the focused person's actions, which list only
+ * what the viewer may do.
  */
 export function ParticipantsPanel({
   approved,
@@ -111,72 +106,110 @@ export function ParticipantsPanel({
   waiting: MeetRealtimeWaitingParticipant[];
 }) {
   const t = useTranslations('meet.call');
-  const labels = useLargeRoomLabels();
   const locationOf = useParticipantLocation(participants);
   const now = Date.now() + settingsClockSkew;
   const event = (settings?.eventModeExpiresAt ?? 0) > now;
   const presenceOnly = settings?.transport === 'presence';
   const [search, setSearch] = useState('');
   const [openActions, setOpenActions] = useState<string | null>(null);
-  const searchable = participants.length + waiting.length >= SEARCH_FROM;
-  const query = searchable ? search : '';
-  const groups = groupParticipants({
-    participants,
+  const [chosenFilter, setFilter] = useState<AttendeesFilter>('all');
+  const {
+    trust,
+    filter,
+    counts,
+    searchable,
     query,
+    groups,
+    waiting: visibleWaiting,
+    miraMatches,
+    away,
+  } = attendeesView({
+    approved,
+    participants,
+    waiting,
     raisedHandUserIds,
     selfUserId,
+    isHost,
+    canManage,
+    filter: chosenFilter,
+    search,
   });
-  const visibleWaiting =
-    canManage && waiting.length
-      ? waiting.filter((entry) =>
-          matchesParticipantSearch(entry.displayName, query)
-        )
-      : [];
-  const showMira = miraActive && matchesParticipantSearch('Mira', query);
   const raised = new Set(raisedHandUserIds);
   const speaking = new Set(activeSpeakerIds);
   const canAct = (person: MeetRealtimePresence) =>
     canManage && person.userId !== selfUserId;
+  const untrust = (person: MeetRealtimePresence) => {
+    const entry = trust?.entryFor(person);
+    return entry ? () => onForget(entry.userId) : undefined;
+  };
   const keys = groups.flatMap((group) => group.people.map((p) => p.userId));
   const roving = useRovingRows(keys, (userId) => {
     const person = participants.find((entry) => entry.userId === userId);
     if (person && canAct(person)) setOpenActions(userId);
   });
+  const keeper = useRosterFocusKeeper();
   const nothingFound =
-    !!query.trim() && !groups.length && !visibleWaiting.length && !showMira;
+    !!query.trim() &&
+    !groups.length &&
+    !visibleWaiting.length &&
+    !(miraActive && miraMatches) &&
+    !away.length;
   const alone =
     !query.trim() &&
+    filter === 'all' &&
     !waiting.length &&
+    !away.length &&
     participants.every((person) => person.userId === selfUserId);
+  const noTrusted =
+    !query.trim() && filter === 'trusted' && !groups.length && !away.length;
 
   return (
     <ScrollArea
+      ref={keeper.root}
+      onFocus={keeper.onFocus}
+      onBlur={keeper.onBlur}
       data-testid="participants-panel-scroll"
       className={PEOPLE_PANEL_SCROLL_CLASS}
     >
-      {searchable && (
-        <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-2 backdrop-blur">
-          <Input
-            type="search"
-            aria-label={t('people_panel.search')}
-            placeholder={t('people_panel.search')}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'ArrowDown') return;
-              const first =
-                roving.container.current?.querySelector<HTMLElement>(
-                  '[data-roving-row]'
-                );
-              if (!first) return;
-              event.preventDefault();
-              first.focus();
-            }}
-            className="h-8"
-          />
-        </div>
-      )}
+      <AttendeesToolbar
+        search={searchable ? search : undefined}
+        onSearch={setSearch}
+        onSearchKeyDown={(event) => {
+          if (event.key !== 'ArrowDown') return;
+          // Away rows count too: a search can match only trusted people
+          // who are not in the call.
+          const first =
+            keeper.root.current?.querySelector<HTMLElement>(ROSTER_ROW_TARGETS);
+          if (!first) return;
+          event.preventDefault();
+          first.focus();
+        }}
+        filters={
+          counts ? (
+            <AttendeesFilterChips
+              value={filter}
+              onChange={setFilter}
+              counts={counts}
+            />
+          ) : undefined
+        }
+        permissions={
+          canManage && (onSettingsChange || onCamerasLockedChange) ? (
+            <AttendeesPermissions
+              settings={settings}
+              isHost={isHost}
+              onSettingsChange={onSettingsChange}
+              onCamerasLockedChange={onCamerasLockedChange}
+            />
+          ) : undefined
+        }
+      />
       <div className="grid gap-2 px-2 py-2">
+        {filter === 'trusted' && (
+          <p className="px-2 text-muted-foreground text-xs">
+            {t('approved_people_hint')}
+          </p>
+        )}
         {visibleWaiting.length > 0 && (
           <ParticipantsWaitingGroup
             waiting={visibleWaiting}
@@ -193,7 +226,7 @@ export function ParticipantsPanel({
         <MiraParticipantsRow
           miraActive={miraActive}
           canManage={canManage}
-          queryMatches={matchesParticipantSearch('Mira', query)}
+          queryMatches={miraMatches}
         />
         <div
           ref={(node) => {
@@ -203,95 +236,61 @@ export function ParticipantsPanel({
           className="grid gap-2"
         >
           {groups.map((group) => (
-            <section
+            <AttendeeGroup
               key={group.key}
-              aria-labelledby={`people-group-${group.key}`}
-              className="grid gap-1"
+              id={`people-group-${group.key}`}
+              icon={group.key === 'hosts' ? Crown : undefined}
+              label={t(`people_panel.group_${group.key}`)}
+              count={group.people.length}
             >
-              <ParticipantGroupHeader
-                id={`people-group-${group.key}`}
-                icon={group.key === 'hosts' ? Crown : undefined}
-                label={t(`people_panel.group_${group.key}`)}
-                count={group.people.length}
-              />
-              <ul className="grid gap-0.5">
-                {group.people.map((person) => (
-                  <ParticipantRow
-                    key={person.userId}
-                    person={person}
-                    isSelf={person.userId === selfUserId}
-                    speaking={speaking.has(person.userId)}
-                    handRaised={raised.has(person.userId)}
-                    showMedia={!presenceOnly}
-                    location={locationOf(person)}
-                    rowProps={roving.rowProps(person.userId)}
-                    actions={
-                      <>
-                        {miraActive && !presenceOnly && (
-                          <MiraAudioStatus participant={person} />
-                        )}
-                        {canAct(person) && (
-                          <ParticipantActions
-                            person={person}
-                            settings={settings}
-                            onMute={onMute}
-                            onRemove={onRemove}
-                            onMediaOverride={onMediaOverride}
-                            onPromote={isHost ? onPromote : undefined}
-                            onRoomAdmin={isHost ? onRoomAdmin : undefined}
-                            navigation={navigation}
-                            open={openActions === person.userId}
-                            onOpenChange={(open) =>
-                              setOpenActions(open ? person.userId : null)
-                            }
-                            triggerTabIndex={-1}
-                          />
-                        )}
-                      </>
-                    }
-                  />
-                ))}
-              </ul>
-            </section>
+              {group.people.map((person) => (
+                <ParticipantRow
+                  key={person.userId}
+                  person={person}
+                  isSelf={person.userId === selfUserId}
+                  speaking={speaking.has(person.userId)}
+                  handRaised={raised.has(person.userId)}
+                  showMedia={!presenceOnly}
+                  location={locationOf(person)}
+                  trusted={!!trust?.isTrusted(person)}
+                  rowProps={roving.rowProps(person.userId)}
+                  actions={
+                    <>
+                      {miraActive && !presenceOnly && (
+                        <MiraAudioStatus participant={person} />
+                      )}
+                      {canAct(person) && (
+                        <ParticipantActions
+                          person={person}
+                          settings={settings}
+                          onMute={onMute}
+                          onRemove={onRemove}
+                          onMediaOverride={onMediaOverride}
+                          onPromote={isHost ? onPromote : undefined}
+                          onRoomAdmin={isHost ? onRoomAdmin : undefined}
+                          onUntrust={untrust(person)}
+                          navigation={navigation}
+                          open={openActions === person.userId}
+                          onOpenChange={(open) =>
+                            setOpenActions(open ? person.userId : null)
+                          }
+                          triggerTabIndex={-1}
+                        />
+                      )}
+                    </>
+                  }
+                />
+              ))}
+            </AttendeeGroup>
           ))}
         </div>
-        {alone && (
-          <p className="px-2 py-4 text-center text-muted-foreground text-sm">
-            {t('lobby_nobody_here')}
-          </p>
-        )}
+        {trust && <TrustedAwayGroup people={away} onForget={onForget} />}
+        {noTrusted && <RosterNotice>{t('approved_empty')}</RosterNotice>}
+        {alone && <RosterNotice>{t('lobby_nobody_here')}</RosterNotice>}
         {nothingFound && (
-          <p
-            role="status"
-            className="px-2 py-4 text-center text-muted-foreground text-sm"
-          >
-            {t('room_tools.no_matches')}
-          </p>
+          <RosterNotice status>{t('room_tools.no_matches')}</RosterNotice>
         )}
       </div>
-      {canManage && (onSettingsChange || onCamerasLockedChange) && (
-        <Accordion type="single" collapsible className="border-t px-4">
-          <AccordionItem value="room-permissions" className="border-0">
-            <AccordionTrigger className="min-w-0 gap-2 text-sm">
-              <span aria-hidden="true" className="shrink-0">
-                <SlidersHorizontal className="size-4" />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-left">
-                {labels('settings_permissions')}
-              </span>
-            </AccordionTrigger>
-            <AccordionContent className="space-y-3">
-              <RoomPermissionToggles
-                settings={settings}
-                isHost={isHost}
-                onSettingsChange={onSettingsChange}
-                onCamerasLockedChange={onCamerasLockedChange}
-              />
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
-      )}
-      {isHost && <RoomHostControls approved={approved} onForget={onForget} />}
     </ScrollArea>
   );
 }

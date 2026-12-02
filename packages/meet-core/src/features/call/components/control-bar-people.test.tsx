@@ -8,7 +8,7 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 import { type CallPanel, ControlBar } from './control-bar';
 
 const noAction = () => undefined;
-const PEOPLE = 'People (2)';
+const PEOPLE = 'Attendees (2)';
 
 beforeEach(() => {
   vi.stubGlobal(

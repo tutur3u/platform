@@ -1,10 +1,15 @@
 'use client';
-import { Ellipsis } from '@tuturuuu/icons';
+import { Ellipsis, Settings2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
+import {
+  useCallSettingsDialog,
+  useOpenCallSettings,
+} from './call-settings-link';
+import { PhoneSettingsMount } from './phone-settings-mount';
 
 type Slot = { label?: string; node: ReactNode };
 
@@ -17,29 +22,32 @@ type Slot = { label?: string; node: ReactNode };
 export function CallHeaderActions({
   notice,
   mira,
-  volume,
-  sharedAudio,
+  audio,
   settings,
   clock,
   share,
 }: {
   notice: ReactNode;
   mira?: ReactNode;
-  volume?: ReactNode;
-  sharedAudio?: ReactNode;
+  /** Playback volume and audio protection, in one button. */
+  audio?: ReactNode;
   settings: ReactNode;
   clock: ReactNode;
   share: ReactNode;
 }) {
   const t = useTranslations('meet.call');
   const phone = usePhoneChrome();
+  const settingsDialog = useCallSettingsDialog();
+  // A linked settings dialog can be opened from elsewhere in the call (the Mira
+  // popover, a refusal notice), so on phones it stays mounted outside More.
+  const settingsLinked = !!useOpenCallSettings();
+  const moreTrigger = useRef<HTMLButtonElement>(null);
   if (!phone)
     return (
       <>
         {notice}
         {mira}
-        {volume}
-        {sharedAudio}
+        {audio}
         {settings}
         {clock}
         {share}
@@ -49,9 +57,24 @@ export function CallHeaderActions({
   // keep running or be seen (transcript capture and consent, who is talking to
   // Mira privately) stays mounted in the bar.
   const rows: Slot[] = [
-    { label: t('playback_volume'), node: volume },
-    { label: t('audio_options_action'), node: sharedAudio },
-    { label: t('settings_title'), node: settings },
+    { label: t('audio_control'), node: audio },
+    {
+      label: t('settings_title'),
+      node: settingsLinked ? (
+        <Button
+          aria-label={t('settings_title')}
+          size="icon"
+          type="button"
+          variant="ghost"
+          className="rounded-full"
+          onClick={() => settingsDialog.setOpen(true)}
+        >
+          <Settings2 aria-hidden="true" className="size-4" />
+        </Button>
+      ) : (
+        settings
+      ),
+    },
   ];
   return (
     <>
@@ -59,9 +82,13 @@ export function CallHeaderActions({
       {notice}
       {mira}
       {share}
+      {settingsLinked && (
+        <PhoneSettingsMount settings={settings} fallback={moreTrigger} />
+      )}
       <Popover>
         <PopoverTrigger asChild>
           <Button
+            ref={moreTrigger}
             aria-label={t('more_actions')}
             className="size-11 shrink-0 rounded-full"
             size="icon"
@@ -80,8 +107,12 @@ export function CallHeaderActions({
                   className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-1 hover:bg-accent [&_button]:size-11 [&_button]:shrink-0"
                   key={row.label ?? index}
                   onClick={(event) => {
-                    // The whole row is the target: a tap on the label opens the control.
-                    if ((event.target as HTMLElement).closest('button')) return;
+                    // The whole row is the target: a tap on the label opens the
+                    // control. Clicks inside the control's own popover reach this
+                    // handler through the React tree and must not toggle it again.
+                    const target = event.target as HTMLElement;
+                    if (!event.currentTarget.contains(target)) return;
+                    if (target.closest('button')) return;
                     event.currentTarget.querySelector('button')?.click();
                   }}
                 >

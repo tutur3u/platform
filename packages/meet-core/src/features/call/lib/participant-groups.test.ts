@@ -33,6 +33,13 @@ describe('participant groups', () => {
     expect(participantGroupOf(cohost)).toBe('hosts');
     expect(participantGroupOf(minh)).toBe('speakers');
     expect(participantGroupOf(viewer)).toBe('attendees');
+    // A room-admin grant moves a speaker or viewer into Admins, and a
+    // revocation moves them back.
+    expect(participantGroupOf({ ...minh, roomAdmin: true })).toBe('hosts');
+    expect(participantGroupOf({ ...viewer, roomAdmin: true })).toBe('hosts');
+    expect(participantGroupOf({ ...viewer, roomAdmin: false })).toBe(
+      'attendees'
+    );
     const groups = groupParticipants({
       participants: [viewer, minh, cohost, an, host],
     });

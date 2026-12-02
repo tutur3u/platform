@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import {
-  PlaybackVolumeControl,
+  PlaybackVolumeSection,
   PlaybackVolumeProvider,
   usePlaybackVolume,
 } from './playback-volume';
@@ -21,7 +21,7 @@ it('combines master and independent participant/Mira volume without changing oth
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <PlaybackVolumeProvider>
-        <PlaybackVolumeControl
+        <PlaybackVolumeSection
           selfUserId="self"
           participants={[
             { userId: 'peer', displayName: 'Peer' } as MeetRealtimePresence,
@@ -31,7 +31,7 @@ it('combines master and independent participant/Mira volume without changing oth
       </PlaybackVolumeProvider>
     </NextIntlClientProvider>
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Playback volume' }));
+  fireEvent.click(screen.getByRole('button', { name: /Volume per person/ }));
   fireEvent.change(screen.getByRole('slider', { name: 'Master volume' }), {
     target: { value: '50' },
   });

@@ -1,9 +1,12 @@
 'use client';
 
-import { Volume2 } from '@tuturuuu/icons';
+import { ChevronRight } from '@tuturuuu/icons';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
-import { Button } from '@tuturuuu/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@tuturuuu/ui/collapsible';
 import { useTranslations } from 'next-intl';
 import { createContext, type ReactNode, useContext, useState } from 'react';
 
@@ -48,7 +51,7 @@ function VolumeSlider({
   onChange: (value: number) => void;
 }) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-1">
       <div className="flex items-center justify-between gap-3 text-sm">
         <span className="min-w-0 truncate">{label}</span>
         <span className="text-muted-foreground tabular-nums">{value}%</span>
@@ -60,13 +63,18 @@ function VolumeSlider({
         max={100}
         step={1}
         value={value}
-        className="h-6 w-full cursor-pointer accent-primary"
+        className="h-5 w-full cursor-pointer accent-primary pointer-coarse:h-8"
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
   );
 }
-export function PlaybackVolumeControl({
+/**
+ * What this person hears, inside the call header's audio popover: a master
+ * slider, then Mira and each other person behind one disclosure so a large
+ * room does not push audio protection out of view.
+ */
+export function PlaybackVolumeSection({
   participants,
   selfUserId,
 }: {
@@ -75,51 +83,39 @@ export function PlaybackVolumeControl({
 }) {
   const t = useTranslations('meet.call');
   const volume = useContext(PlaybackVolumeContext);
+  const others = participants.filter((person) => person.userId !== selfUserId);
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-9 shrink-0 rounded-full"
-          aria-label={t('playback_volume')}
-        >
-          <Volume2 className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        className="w-72 max-w-[calc(100vw-2rem)] space-y-4"
-      >
-        <div>
-          <h2 className="font-semibold text-sm">{t('playback_volume')}</h2>
-          <p className="mt-1 text-muted-foreground text-xs">
-            {t('playback_volume_hint')}
-          </p>
-        </div>
-        <VolumeSlider
-          label={t('master_volume')}
-          value={volume.master}
-          onChange={volume.setMaster}
-        />
-        <div className="max-h-64 space-y-4 overflow-y-auto border-t pt-4 pb-1">
+    <section aria-label={t('playback_volume')} className="space-y-2">
+      <VolumeSlider
+        label={t('master_volume')}
+        value={volume.master}
+        onChange={volume.setMaster}
+      />
+      <Collapsible>
+        <CollapsibleTrigger className="group flex min-h-8 w-full items-center gap-2 rounded-md text-muted-foreground text-xs outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
+          <ChevronRight
+            aria-hidden
+            className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+          />
+          <span className="flex-1 text-left">{t('individual_volumes')}</span>
+          <span className="tabular-nums">{others.length + 1}</span>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="max-h-56 space-y-3 overflow-y-auto pt-2 pb-1">
           <VolumeSlider
             label={t('mira_volume')}
             value={volume.levels[MIRA_VOLUME_ID] ?? 100}
             onChange={(next) => volume.setLevel(MIRA_VOLUME_ID, next)}
           />
-          {participants
-            .filter((person) => person.userId !== selfUserId)
-            .map((person) => (
-              <VolumeSlider
-                key={person.userId}
-                label={t('participant_volume', { name: person.displayName })}
-                value={volume.levels[person.userId] ?? 100}
-                onChange={(next) => volume.setLevel(person.userId, next)}
-              />
-            ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+          {others.map((person) => (
+            <VolumeSlider
+              key={person.userId}
+              label={t('participant_volume', { name: person.displayName })}
+              value={volume.levels[person.userId] ?? 100}
+              onChange={(next) => volume.setLevel(person.userId, next)}
+            />
+          ))}
+        </CollapsibleContent>
+      </Collapsible>
+    </section>
   );
 }

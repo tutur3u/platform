@@ -16,6 +16,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { type ComponentType, useState } from 'react';
 import { controlButtonClass } from './control-bar';
+import { useCloseCallOverflow } from './control-button';
 
 /** One icon and token tone per reaction, shared by the picker and the overlay. */
 export const REACTION_ICONS: Record<
@@ -43,8 +44,9 @@ export function ReactionIcon({
 }
 
 /**
- * The six reactions as icon buttons that share the row's width and wrap
- * onto a second line before any would be clipped or scroll sideways.
+ * The six reactions as icon buttons. A pick sends the reaction and closes the
+ * menu it sits in. Buttons share the row's width and wrap onto a second line
+ * before any would be clipped or scroll sideways.
  */
 export function ReactionPicker({
   react,
@@ -54,6 +56,7 @@ export function ReactionPicker({
   onPicked?: () => void;
 }) {
   const t = useTranslations('meet.call');
+  const closeOverflow = useCloseCallOverflow();
   return (
     <fieldset className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1 border-0 p-0">
       <legend className="sr-only">{t('reactions')}</legend>
@@ -68,7 +71,7 @@ export function ReactionPicker({
           title={t(`reaction_${reaction}`)}
           onClick={() => {
             react(reaction);
-            onPicked?.();
+            (onPicked ?? closeOverflow)?.();
           }}
         >
           <ReactionIcon reaction={reaction} className="size-5" />
@@ -110,7 +113,7 @@ export function CallReactionsMenu({
         side="top"
         sideOffset={8}
       >
-        <ReactionPicker react={react} />
+        <ReactionPicker react={react} onPicked={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   );

@@ -211,12 +211,19 @@ control (a short label and a status dot: on, pending the participant's choice,
 or off). Its accessible name is the full statement **Mira is on, turned on by
 {acceptor}**, which is also the first line of its popover; it cannot be hidden.
 The popover opens on its own until the participant confirms their choice and
-holds the Mira box, **Turn Mira off for me**, who is using Mira privately (shown
-to everyone in the call, guests and people without Mira included), the
-host's **Turn off Mira for everyone**, **Open private assistant** (opens the
-Private Assistant choice dialog) with Mira's voice picker, an **About Mira**
-disclosure (the 18+ rule, retention, privacy links) and a two-step **Report
-someone under 18**. This is the only Mira control in the header. Without room
+stays compact: one status row (with the host's **Mira for everyone** switch,
+shown only to hosts, whose name stays the same and whose checked state says
+whether Mira is on), the Mira box, **Turn Mira off for me**, who is using Mira
+privately (shown to everyone in the call, guests and people without Mira
+included), a one-line **Open private assistant** row (opens the Private
+Assistant choice dialog), and a footer with **Mira settings** (signed-in people;
+it opens the Mira tab of meeting settings, where Mira's voice is chosen and
+locked while a private session runs), **About Mira** (a small popover with the
+18+ rule, retention and privacy links) and, while Mira is on, a two-step
+**Report someone under 18**. This compact popover is the Meet layout with
+`MEET_UX_V2` on (the production setting); with the flag off, and in Parley, the
+legacy notice keeps its own voice picker beside **Open private assistant**,
+with the same consent flow and gating. This is the only Mira control in the header. Without room
 Mira it still appears, named **Mira**, for anyone who has a Private Assistant,
 including when that assistant is unavailable (the choice dialog states the
 reason, such as a deployment without Private Mira). It is absent only when the
@@ -767,8 +774,12 @@ of at least twelve seconds before releasing playback changes.
 
 ## Local playback volume and finishing a turn
 
-Use **Playback volume** in the meeting header to adjust master volume, Mira voice,
-and each participant. Master volume scales the individual settings, including
+Use **Audio** in the meeting header to adjust master volume and, under **Volume
+per person**, Mira's voice and each participant. The same popover holds audio
+protection (sharing nearby audio, or using your own microphone in a same-room
+group, with **Leave group**). Protection comes first when it needs attention or
+a group is active; the order is set when the popover opens and holds while it
+is open, so a focused slider never moves. Master volume scales the individual settings, including
 screen-share audio and notification sounds. These settings affect only your local
 playback for the current call; they do not change anyone else's microphone,
 recording, or audio sent to Mira. Deafen and per-feed mute remain independent.

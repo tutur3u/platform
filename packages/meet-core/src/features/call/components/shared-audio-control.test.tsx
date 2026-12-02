@@ -12,6 +12,7 @@ import type {
 } from '@tuturuuu/realtime/meet';
 import { TooltipProvider } from '@tuturuuu/ui/tooltip';
 import { NextIntlClientProvider } from 'next-intl';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import enMessages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
@@ -75,11 +76,12 @@ function makeAudio(
   };
 }
 
-function renderControl(
+function controlView(
   audio: ReturnType<typeof useSharedRoomAudio>,
-  locale: 'en' | 'vi' = 'en'
+  locale: 'en' | 'vi' = 'en',
+  volume?: ReactNode
 ) {
-  return render(
+  return (
     <NextIntlClientProvider
       locale={locale}
       timeZone="UTC"
@@ -92,10 +94,18 @@ function renderControl(
           selfUserId="bob"
           onShare={vi.fn()}
           onUseMicrophone={vi.fn()}
+          volume={volume}
         />
       </TooltipProvider>
     </NextIntlClientProvider>
   );
+}
+
+function renderControl(
+  audio: ReturnType<typeof useSharedRoomAudio>,
+  locale: 'en' | 'vi' = 'en'
+) {
+  return render(controlView(audio, locale));
 }
 
 describe('SharedAudioControl same-room audio UI', () => {
@@ -186,9 +196,40 @@ describe('SharedAudioControl same-room audio UI', () => {
 
     expect(screen.getByText('K7M4P2')).toBeTruthy();
     expect(screen.getByText('Mic & speakers muted')).toBeTruthy();
-    const leaveButtons = screen.getAllByRole('button', { name: 'Leave group' });
-    expect(leaveButtons.length).toBeGreaterThanOrEqual(1);
-    fireEvent.click(leaveButtons[0]!);
+    // One Leave group action, inside the Audio popover; the header holds
+    // only the Audio button.
+    const leave = screen.getByRole('button', { name: 'Leave group' });
+    expect(screen.getByRole('dialog', { name: 'Audio' }).contains(leave)).toBe(
+      true
+    );
+    fireEvent.click(leave);
     expect(audio.leaveGroup).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the section order while open so a focused slider stays put, and reorders on the next open', () => {
+    const volume = <input aria-label="Master volume" type="range" />;
+    const closed = makeAudio({ open: false });
+    const { rerender } = render(controlView(closed, 'en', volume));
+    rerender(controlView(makeAudio(), 'en', volume));
+    const volumeFirst = () => {
+      const first = screen.getByRole('dialog', {
+        name: 'Audio',
+      }).firstElementChild;
+      return !!first?.matches('input[type="range"]');
+    };
+    // Nothing needs attention: volume comes first.
+    expect(volumeFirst()).toBe(true);
+    const slider = screen.getByRole('slider', { name: 'Master volume' });
+    slider.focus();
+    // A suggestion arrives while the slider has focus.
+    rerender(controlView(makeAudio({ mode: 'protected' }), 'en', volume));
+    expect(volumeFirst()).toBe(true);
+    expect(document.activeElement).toBe(slider);
+    rerender(
+      controlView(makeAudio({ open: false, mode: 'protected' }), 'en', volume)
+    );
+    rerender(controlView(makeAudio({ mode: 'protected' }), 'en', volume));
+    // Reopened: protection now comes first.
+    expect(volumeFirst()).toBe(false);
   });
 });

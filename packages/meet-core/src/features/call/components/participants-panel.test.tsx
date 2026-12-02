@@ -261,14 +261,11 @@ it('hides the microphone badge in a presence-only room and keeps the name', () =
 
 it('keeps notes sharing out of the host participants panel', () => {
   renderPanel({ canManage: true, isHost: true, participants: [] });
-  expect(
-    screen.getByRole('button', { name: new RegExp(copy.approved_people) })
-  ).toBeTruthy();
   expect(screen.queryByRole('switch', { name: copy.share_notes })).toBeNull();
   expect(screen.queryByText(copy.share_notes_hint)).toBeNull();
 });
 
-it('shows leading icons on Hosts & co-hosts and Permissions & locks and a count badge in the panel header', () => {
+it('shows leading icons on Admins and Permissions and a count badge in the panel header', () => {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <SidePanel
@@ -304,7 +301,7 @@ it('shows leading icons on Hosts & co-hosts and Permissions & locks and a count 
   });
   expect(hostsHeading.querySelector('svg')).not.toBeNull();
   const permissionsTrigger = screen.getByRole('button', {
-    name: 'Permissions & locks',
+    name: 'Permissions',
   });
   expect(permissionsTrigger.querySelector('svg')).not.toBeNull();
 });
@@ -314,7 +311,7 @@ it('keeps panel rows and their trailing controls inside the panel at any width',
     canManage: true,
     isHost: true,
     onSettingsChange: vi.fn(),
-    approved: [],
+    approved: [{ userId: 'away', displayName: 'Phương' }],
   });
   const classes = (element: Element | null | undefined) =>
     (element?.getAttribute('class') ?? '').split(/\s+/);
@@ -329,19 +326,139 @@ it('keeps panel rows and their trailing controls inside the panel at any width',
   expect(PEOPLE_PANEL_SCROLL_CLASS).toContain(
     '[&_[data-radix-scroll-area-viewport]>div]:max-w-full'
   );
-  for (const name of [copy.approved_people, 'Permissions & locks']) {
-    const trigger = screen.getByRole('button', { name: new RegExp(name) });
-    expect(classes(trigger)).toContain('min-w-0');
-    const label = screen.getByText(name);
-    expect(classes(label)).toEqual(
-      expect.arrayContaining(['min-w-0', 'flex-1', 'truncate'])
+  // The filter chips wrap in a narrow panel; the permissions button keeps its
+  // size and place beside them.
+  expect(
+    classes(screen.getByRole('radiogroup', { name: people.filter_label }))
+  ).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'flex-wrap']));
+  const permissions = screen.getByRole('button', { name: 'Permissions' });
+  expect(classes(permissions)).toContain('shrink-0');
+  // Its toggles scroll inside the popover on a short screen.
+  fireEvent.click(permissions);
+  expect(classes(screen.getByRole('dialog', { name: 'Permissions' }))).toEqual(
+    expect.arrayContaining([
+      'overflow-y-auto',
+      'max-h-[min(36rem,var(--radix-popover-content-available-height))]',
+    ])
+  );
+});
+
+describe('trusted attendees', () => {
+  const trusted = [
+    { userId: 'minh', displayName: 'Minh' },
+    { userId: 'away', displayName: 'Phương' },
+  ];
+
+  it('marks trusted people in the call and lists the absent ones, dimmed, in the same list', () => {
+    const props = renderPanel({
+      canManage: true,
+      isHost: true,
+      approved: trusted,
+    });
+    const minh = within(group(people.group_speakers))
+      .getAllByRole('listitem')
+      .find((row) => within(row).queryByText('Minh')) as HTMLElement;
+    expect(within(minh).getByText(people.trusted)).toBeTruthy();
+    const awayRows = within(group(people.group_away)).getAllByRole('listitem');
+    expect(awayRows).toHaveLength(1);
+    const away = awayRows[0] as HTMLElement;
+    expect(within(away).getByText('Phương')).toBeTruthy();
+    fireEvent.click(
+      within(away).getByRole('button', {
+        name: `${copy.forget_approval}: Phương`,
+      })
     );
-    // Everything after the label (count badge, chevron) keeps its size.
-    let trailing = label.nextElementSibling;
-    expect(trailing).not.toBeNull();
-    while (trailing) {
-      expect(classes(trailing)).toContain('shrink-0');
-      trailing = trailing.nextElementSibling;
-    }
-  }
+    expect(props.onForget).toHaveBeenCalledWith('away');
+  });
+
+  it('filters between everyone, the people in the call and the trusted ones', () => {
+    renderPanel({ canManage: true, isHost: true, approved: trusted });
+    const chip = (key: 'all' | 'in_call' | 'trusted') =>
+      screen.getByRole('radio', {
+        name: new RegExp(`^${people[`filter_${key}`]}`),
+      });
+    expect(chip('all').textContent).toContain(String(roster.length + 1));
+    expect(chip('trusted').textContent).toContain('2');
+    fireEvent.click(chip('in_call'));
+    expect(screen.queryByText('Phương')).toBeNull();
+    fireEvent.click(chip('trusted'));
+    expect(screen.getByText('Phương')).toBeTruthy();
+    expect(screen.getByText('Minh')).toBeTruthy();
+    expect(screen.queryByText('Lan')).toBeNull();
+    expect(screen.getByText(copy.approved_people_hint)).toBeTruthy();
+  });
+
+  it('lets the host stop trusting someone in the call from their actions', async () => {
+    const props = renderPanel({
+      canManage: true,
+      isHost: true,
+      approved: trusted,
+    });
+    fireEvent.keyDown(actionsFor('Minh') as HTMLElement, { key: 'Enter' });
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: copy.forget_approval })
+    );
+    expect(props.onForget).toHaveBeenCalledWith('minh');
+  });
+
+  it('forgets a signed-in person by their trusted entry, not their call id', async () => {
+    const props = renderPanel({
+      canManage: true,
+      isHost: true,
+      participants: [
+        ...roster,
+        person('device-7', 'Bảo', { accountId: 'account-7' }),
+      ],
+      approved: [{ userId: 'account-7', displayName: 'Bảo' }],
+    });
+    // Present by account, so not also listed as away.
+    expect(screen.queryByRole('heading', { name: /^Not in call/ })).toBeNull();
+    fireEvent.keyDown(actionsFor('Bảo') as HTMLElement, { key: 'Enter' });
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: copy.forget_approval })
+    );
+    expect(props.onForget).toHaveBeenCalledWith('account-7');
+  });
+
+  it('keeps the Trusted filter and its empty state after the last entry goes', () => {
+    const props: Props = {
+      approved: trusted,
+      canManage: true,
+      isHost: true,
+      onDecideAdmission: vi.fn(),
+      onForget: vi.fn(),
+      onMute: vi.fn(),
+      onRemove: vi.fn(),
+      participants: roster,
+      raisedHandUserIds: [],
+      selfUserId: 'host',
+      waiting,
+    };
+    const view = (approved: Props['approved']) => (
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ParticipantsPanel {...props} approved={approved} />
+      </NextIntlClientProvider>
+    );
+    const { rerender } = render(view(trusted));
+    fireEvent.click(
+      screen.getByRole('radio', {
+        name: new RegExp(`^${people.filter_trusted}`),
+      })
+    );
+    // The waiting room stays reachable under every filter.
+    expect(screen.getByText('Quân')).toBeTruthy();
+    rerender(view([]));
+    expect(screen.getByText(copy.approved_empty)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('radio', { name: new RegExp(`^${people.filter_all}`) })
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
+
+  it('shows co-hosts and attendees no trusted list, marks or filters', () => {
+    renderPanel({ canManage: true, isHost: false, approved: trusted });
+    expect(screen.queryByText(people.trusted)).toBeNull();
+    expect(screen.queryByText('Phương')).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
+  });
 });

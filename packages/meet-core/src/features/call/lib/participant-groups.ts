@@ -29,11 +29,23 @@ export function matchesParticipantSearch(name: string, query: string) {
   return !needle || foldSearchText(name).includes(needle);
 }
 
-/** Hosts and co-hosts manage the room; everyone else groups by stage role. */
+/**
+ * The host, co-hosts and room admins manage the room; everyone else groups by
+ * stage role. A room-admin grant arrives as the presence flag, so it moves
+ * the person into Admins as soon as it lands.
+ */
 export function participantGroupOf(
-  person: Pick<MeetRealtimePresence, 'role' | 'canManageParticipants'>
+  person: Pick<
+    MeetRealtimePresence,
+    'role' | 'canManageParticipants' | 'roomAdmin'
+  >
 ): ParticipantGroupKey {
-  if (person.role === 'host' || person.canManageParticipants) return 'hosts';
+  if (
+    person.role === 'host' ||
+    person.canManageParticipants ||
+    person.roomAdmin
+  )
+    return 'hosts';
   return person.role === 'viewer' ? 'attendees' : 'speakers';
 }
 

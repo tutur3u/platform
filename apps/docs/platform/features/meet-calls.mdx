@@ -242,7 +242,7 @@ root invokes its preload and redirects to the monorepo test suite instead.
 - Default: the meeting creator (the host) is the only room admin. Being a
   workspace admin does not make anyone a room admin or co-host.
 - Assignment: the creator picks **Make room admin** ("Đặt làm quản trị phòng")
-  or **Remove room admin** from a person's actions in the people panel. The
+  or **Remove room admin** from a person's actions in the Attendees panel. The
   room accepts the `participant.roomAdmin` command only from the host,
   refuses guests and people outside the workspace as targets, and keeps the
   list in the room's stored state for that meeting, keyed by account. Room
@@ -823,7 +823,7 @@ Regression coverage: `apps/meet/src/app/api/meet-call/[meetingId]/title/route.te
 `room-title.test.ts` and `room-controls.test.ts` under `packages/realtime/src/meet`,
 and `room-do-workspace-defaults.test.ts` under `apps/meet-realtime/src`.
 
-Known chrome follow-ups, not yet done: the playback volume range still uses a
+Known chrome follow-ups, not yet done: the playback volume range uses a
 native input, the title and share-option buttons keep their hand-written hover
 styles, the resize-handle grip and skeleton bars keep their small radii, and the
 chat panel, conversation tabs, header and top bar still carry 12–14 px icons,
@@ -946,7 +946,7 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 
 | Surface | Phone behavior |
 | --- | --- |
-| Top bar | One row: the title truncates first, then the timers, the Mira control and Share, and **More**. Room audio, playback volume, audio options and meeting settings move into More as labelled rows. Wide screens keep the original order. |
+| Top bar | One row: the title truncates first, then the timers, the Mira control and Share, and **More**. The **Audio** control and meeting settings move into More as labelled rows. The settings dialog stays mounted outside More, so links such as **Mira settings** open it while More is closed; closing it returns focus to the control that opened it, or to the button of the popover that held it, else to More. Clicks inside a row's own popover (such as the volume sliders) never toggle that row. Wide screens keep the original order. |
 | Tile size menu | Hidden; phones use the automatic fit only. |
 | Tiles | Up to four people fill a portrait 2×2 grid. More people show the active or most recent remote speaker large with a swipeable strip of everyone else; the paging limit is unchanged. |
 | Tile actions | The mute-for-me, pin and focus buttons appear after a tap, hide again after five seconds, stay reachable by keyboard focus, and have 44 px targets. They call the existing handlers, so they work while a follower is locked and never go through the layout reducer. |
@@ -1362,6 +1362,11 @@ locally and affect the transmitted video; no image is sent to an AI provider
 for these effects. Soft portrait is subtle whole-frame smoothing and lighting,
 not face-aware cosmetic placement. Reactions are temporary and rate limited.
 
+#### Reactions
+
+Picking a reaction sends it and closes the reactions popover (or the More menu
+on phones). Regression coverage: `call-reactions.test.tsx`.
+
 In the web call, drag the divider beside Participants, Chat, Notes or another
 side panel to change the dock width. The dock starts at 360 px, and each account
 keeps its preferred width in that browser. The dock stacks below the stage on
@@ -1394,7 +1399,7 @@ Regression coverage lives in `resizable-call-panel.test.tsx`,
 `call-stage.test.tsx`, `stage-layout-media.test.tsx`,
 `participants-panel.test.tsx` and `self-preview-pip.test.tsx`.
 
-The host's People panel contains persistent approved participants. Admission
+The host's Attendees panel holds the room's trusted attendees. Admission
 adds a signed-in identity to this room's approved list, so reconnects and later
 visits bypass the lobby. Forgetting approval requires admission on the next
 visit; removing a current participant also removes their saved approval.
@@ -1452,23 +1457,42 @@ closes and focus would fall to the page, focus returns to the people control
 shown at that width. With the flag off it stays at the trailing end.
 Regression coverage: `control-bar-people.test.tsx`.
 
-The control's label, "People ({count})", and the room clock's "Time left"
+The control's label, "Attendees ({count})", and the room clock's "Time left"
 (VI "Thời gian còn lại") are message-bundle copy, not behind `MEET_UX_V2`:
 they apply everywhere these controls render, including the classic room and
 Parley.
 
-### People panel
+### Attendees panel
 
-The People panel lists everyone in the call in four groups, each with a count
-in its heading: **Host & co-hosts**, **Speakers**, **Attendees** (viewers) and,
+The Attendees panel lists everyone in the call in four groups, each with a count
+in its heading: **Admins** (the host, co-hosts and room admins, who move in as
+soon as a grant lands), **Speakers**, **Viewers** and,
 for hosts and co-hosts only, **Waiting room**. Empty groups are hidden. The
 panel header shows the total, including Mira when she is in the room, and hosts
 and co-hosts also see how many people are waiting.
 
 - Order within a group: raised hands first, in the order they were raised, then
   the viewer's own row, then the host, then everyone else by name.
-- Rooms with five or more people (in the call or waiting) get a search field.
+- Rooms with five or more people (in the call, waiting, or, for the host, trusted
+  attendees who are away) get a search field.
   Search ignores case and Vietnamese diacritics, so "nguyen" finds "Nguyễn".
+- Trusted attendees live in the same list, not a separate section. For the
+  host, a row whose person is trusted shows **Trusted** on its detail line, and
+  trusted people who are not in the call appear dimmed in a **Not in call**
+  group with a **Stop trusting** button. Once the host trusts anyone, filter
+  chips **All**, **In call** and **Trusted** (each with a count) sit under the
+  search; Admins stay at the top in every filter. The chips stay while a filter
+  other than All is chosen, so removing the last trusted person shows the
+  Trusted empty state instead of hiding it. The Waiting room is a queue to act
+  on rather than part of the roster, so it shows under every filter. Search
+  covers the roster, the Waiting room and the Not in call rows. The row menu
+  offers **Stop trusting** for a trusted person in the call; it forgets the
+  trusted entry (keyed by account where one exists), not the call id. Trust
+  changes use the existing admission forget action and its host-only
+  authorization; co-hosts see no trust markers, filters or actions.
+- **Permissions** is a compact settings button beside the filters that opens the
+  room's permission toggles (hosts and co-hosts); the popover scrolls on a short
+  screen.
 - Each row shows the avatar, name, a **You** badge on the viewer's own row, the
   identity marker below, Host or Co-host, where the person is (following
   someone or inside an activity), and their raised hand, speaking, microphone
@@ -1478,20 +1502,29 @@ and co-hosts also see how many people are waiting.
   guest without a proof or passed check; that guest is marked **Admit
   individually** (see Unverified lobby fallback).
 - Row actions appear only for people the viewer may manage, never on their own
-  row: mute (while the microphone is on), media permissions, **Make speaker**
+  row: mute (while the microphone is on), media permissions, **Stop trusting**
+  (host only, for trusted people), **Make speaker**
   (host only, for viewers), **Bring to my view** and **Have them follow me**
   (hosts and co-hosts through Follow & Summon, hidden while it is paused) and
   **Remove from call**, which asks for confirmation.
 - The roster takes one tab stop. Arrow keys, Home and End move between rows,
-  ArrowDown in the search field moves to the first row, and Enter or Space opens
-  the focused person's actions.
+  ArrowDown in the search field moves to the first matching row (in the call or
+  not), and Enter or Space opens the focused person's actions. The Waiting room and Not in call rows keep their
+  buttons as ordinary tab stops after the roster. When the room confirms that a
+  focused row has left the list (Stop trusting under **Trusted**, or a person
+  leaving), focus moves to the row now in its place, else to the selected
+  filter; a refused change leaves focus where it was. The filter chips wrap
+  onto a second line in a narrow panel beside **Permissions**.
 - Off-screen rows skip layout and paint (`content-visibility: auto`), so long
   rosters stay responsive without a windowed list.
 - The panel offers no spotlight for everyone, demotion to viewer, co-host
   assignment or private messages: the room has no command for them. Focusing a
   camera from its tile changes only the local view.
 
-Regression coverage: `participants-panel.test.tsx`, `participant-groups.test.ts`
+Regression coverage: `participants-panel.test.tsx` (including the trusted
+attendees filters, away rows and untrust action),
+`participants-panel-focus.test.tsx` (focus after a confirmed removal),
+`participant-groups.test.ts`
 and `participant-actions.test.tsx`. The fixture scene `?scene=people` in
 `packages/meet-core/fixtures/meet-activities` renders the host and attendee
 views over a fixed room for screenshots.
@@ -1728,7 +1761,7 @@ signed-in people outside the workspace (lobby admission).
 ### Guests without an account
 
 **Allow guests without an account** is off by default and only the host can turn
-it on, in the People panel or Settings under Permissions & locks. People without
+it on, in the Attendees panel or Settings under Permissions. People without
 a Tuturuuu account can then open the meeting link, enter a display name and pass a
 Cloudflare Turnstile check. Every gate is checked on the server, on the join
 request and again on every page load and token refresh: the app is Meet (never
@@ -2624,7 +2657,7 @@ for hosts and the consent notice.
 [transcript panel tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/meeting-ai/meeting-ai-panel.test.tsx).
 
 People keeps the waiting room and the grouped participant list ahead of optional
-room settings (see [People panel](#people-panel)). Moderators use a per-person
+room settings (see [Attendees panel](#attendees-panel)). Moderators use a per-person
 menu for mute, media permissions, Follow & Summon and removal. Removing someone
 requires confirmation.
 
@@ -3987,7 +4020,7 @@ components) and the ended-meeting settings dialog, which reuses the cost cards.
   collapsed behind a reporting-device summary. **Costs** groups plan limits
   (participant minutes, room end, speaker and viewer caps), the Cloudflare
   estimate and Mira spend; **AI usage** follows.
-- **Permissions & locks** shows staff event mode as its own row with a short
+- **Permissions** shows staff event mode as its own row with a short
   description; when active it shows the end time and a confirmed Turn off.
 - The Private Assistant notice in the chat panel is inset to the panel gutter
   with its info control inside the notice.
@@ -4513,7 +4546,7 @@ rooms where acoustic conditions defeat detection.
   audio**. If the primary device leaves or disconnects, the next eligible member
   becomes primary automatically, local speaker playback resumes, and the
   microphone stays muted until the user explicitly unmutes. **Leave group** is a
-  one-tap action in the call header and audio popover that exits the group,
+  one-tap action in the **Audio** popover that exits the group,
   restores speaker playback immediately, and suppresses re-prompting for the
   group just left.
 - **Bounded privacy-safe trial telemetry and queries:**
