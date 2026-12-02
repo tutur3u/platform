@@ -63,6 +63,42 @@ it('does not seed private Mira with any room context, other authors or workspace
   ).toBe(false);
 });
 
+const initializeBody = () => {
+  const init = f.fetch.mock.calls.find(([url]) => url.endsWith('/initialize'));
+  if (!init) throw new Error('Private Mira did not initialize');
+  return JSON.parse(String(init[1].body)) as { language?: string };
+};
+
+it('starts Private Mira in the room meeting language, else the caller locale', async () => {
+  f.language = 'vi-VN';
+  await call(live, { action: 'start', mode: 'personal', timezone: 'UTC' });
+  expect(initializeBody().language).toBe('vi-VN');
+  f.language = undefined;
+  f.fetch.mockClear();
+  await live(
+    new Request(`https://meet.example.test/api/meet-live/${meetingId}`, {
+      method: 'POST',
+      headers: {
+        Origin: 'https://meet.example.test',
+        cookie: 'NEXT_LOCALE=vi',
+      },
+      body: JSON.stringify({
+        action: 'start',
+        mode: 'personal',
+        timezone: 'UTC',
+      }),
+    }),
+    { params: Promise.resolve({ meetingId }) }
+  );
+  expect(initializeBody().language).toBe('vi-VN');
+  f.fetch.mockClear();
+  await call(live, { action: 'start', mode: 'personal', timezone: 'UTC' });
+  expect(initializeBody().language).toBe('en-US');
+  expect(
+    f.callRoom.mock.calls.some(([, input]) => input.action === 'live.context')
+  ).toBe(false);
+});
+
 it('bills the meeting workspace for a verified staff requester', async () => {
   f.payer = 'tuturuuu';
   const response = await call(live, {

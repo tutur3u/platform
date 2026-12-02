@@ -13,6 +13,8 @@ export type SavedSession = {
   identity: LiveRoomIdentity;
   timezone: string;
   voice?: string;
+  /** BCP-47 meeting language resolved when the session started. */
+  language?: string;
   sharedContext: string;
   scenarioInstructions?: string;
   workspace?: {
@@ -87,8 +89,14 @@ export type LiveSessionInitialization = Pick<
   | 'scenarioInstructions'
   | 'workspace'
   | 'voice'
+  | 'language'
   | 'workspaceKey'
 >;
+
+/** Speech preferences fixed at start; sessions saved earlier use English. */
+export function liveProviderPreferences(saved: SavedSession) {
+  return { voice: saved.voice, language: saved.language };
+}
 
 export function matchesLiveSocketTicket(
   headers: Headers,

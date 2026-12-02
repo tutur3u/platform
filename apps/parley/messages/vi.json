@@ -6133,7 +6133,11 @@
       "title": "Mira",
       "unmute_to_mira": "Nói với Mira",
       "voice": "Giọng nói của Mira",
-      "you": "Bạn"
+      "you": "Bạn",
+      "language": "Ngôn ngữ cuộc họp",
+      "language_hint": "Mira nghe, nói và trả lời bằng ngôn ngữ này.",
+      "language_applies_next": "Thay đổi sẽ áp dụng từ lần tiếp theo Mira tham gia cuộc gọi.",
+      "language_readonly": "Người chủ trì và người đồng chủ trì sẽ chọn ngôn ngữ này."
     },
     "loading": {
       "hint": "Sẵn sàng cho cuộc trò chuyện tiếp theo.",

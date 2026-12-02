@@ -395,6 +395,7 @@ export class MeetRoomVoiceDurableObject {
     const provider = await connectRoomVoiceProvider({
       apiKey,
       ephemeral,
+      language: ticket.language,
       signal: controller.signal,
       close: () => this.abort('provider_closed'),
       message: (message) => {

@@ -33,6 +33,10 @@ import {
 } from '@tuturuuu/ui/select';
 import { useEffect, useId, useState } from 'react';
 import { MEETING_APP } from '../../../runtime';
+import {
+  AssistantLanguageSetting,
+  roomSupportsAssistantLanguage,
+} from '../../live-assistant/assistant-language-setting';
 import { MiraAudienceSettings } from '../../live-assistant/mira-audience-settings';
 import { MIRA_SETTINGS_TAB } from '../../live-assistant/use-mira-audience';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
@@ -380,6 +384,9 @@ export function CallSettings({
         )}
         {activeTab === MIRA_SETTINGS_TAB && miraWorkspaceId && (
           <MeetSettingsStack>
+            {roomSupportsAssistantLanguage(room.state) && (
+              <AssistantLanguageSetting room={room} canManage={managesMedia} />
+            )}
             <MiraAudienceSettings wsId={miraWorkspaceId} />
             <RoomAiSettings
               meetingId={meetingId}

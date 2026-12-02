@@ -1,4 +1,6 @@
+import type { MeetAssistantLanguage } from '@tuturuuu/realtime/meet';
 import type { LiveAudience, LiveMemory } from './contracts';
+import { liveLanguageInstruction } from './language';
 
 export type LiveContextTurn = {
   role: 'user' | 'assistant';
@@ -32,6 +34,7 @@ export function serializeLiveContext(items: unknown[], maxCharacters: number) {
 /** Context routing is enforced here, before any provider request. */
 export function buildLiveInstructions(input: {
   mode: LiveAudience;
+  language: MeetAssistantLanguage;
   now: string;
   timezone: string;
   memoryEnabled: boolean;
@@ -58,7 +61,8 @@ export function buildLiveInstructions(input: {
       .map((value) => value.slice(0, 200)),
   }));
   return [
-    'You are Mira, the Tuturuuu meeting assistant. Be helpful, concise, and respond in the user’s language.',
+    'You are Mira, the Tuturuuu meeting assistant. Be helpful and concise.',
+    liveLanguageInstruction(input.language),
     `Current time: ${input.now}. User timezone: ${input.timezone}.`,
     input.mode === 'personal'
       ? 'You are speaking privately to one user. Other participants cannot hear your audio. To address the meeting, use propose_room_reply with the exact text for the user to approve. Never imply that unapproved content was shared.'

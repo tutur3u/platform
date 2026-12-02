@@ -483,3 +483,47 @@ it('bounds fresh account checks even when participant refreshes replace the alar
   expect(close).toHaveBeenCalledOnce();
   expect(data.has('voice')).toBe(false);
 });
+
+it('connects the provider in the meeting language from the invite ticket', async () => {
+  operations.room.mockReset();
+  operations.adapter.mockReset();
+  operations.connect.mockReset();
+  const ticket: RoomVoiceTicket = { ...makeTicket(), language: 'vi-VN' };
+  const sync = async () => ({
+    voice: {
+      id: ticket.id,
+      expiresAt: ticket.expiresAt,
+      muted: false,
+      speaking: false,
+      mode: 'addressed',
+    },
+    sources: [{ sessionId: 'mic-session', trackName: 'speaker-audio' }],
+  });
+  operations.room.mockImplementation(async (_env, _ticket, action) =>
+    action === 'sync' ? sync() : {}
+  );
+  operations.adapter.mockResolvedValue({
+    adapterId: 'media-id',
+    closeProof: 'f'.repeat(64),
+    sessionId: 'media-session',
+  });
+  operations.begin.mockResolvedValue({ usage: {}, incomplete: true });
+  operations.settle.mockImplementation(async (_env, _claims, state) => state);
+  operations.connect.mockResolvedValue({
+    close: vi.fn(),
+    sendRealtimeInput: vi.fn(),
+  });
+  const { object, loaded } = makeObject();
+  await loaded;
+  const started = await object.fetch(
+    new Request('https://room-voice.internal/start', {
+      method: 'POST',
+      body: JSON.stringify(ticket),
+    })
+  );
+  expect(started.status).toBe(202);
+  await object.alarm();
+  expect(operations.connect).toHaveBeenCalledWith(
+    expect.objectContaining({ language: 'vi-VN' })
+  );
+});

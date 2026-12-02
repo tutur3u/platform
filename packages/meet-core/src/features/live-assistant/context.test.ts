@@ -7,6 +7,7 @@ import {
 } from './context';
 
 const input = {
+  language: 'en-US' as const,
   now: '2026-09-09T16:00:00Z',
   timezone: 'Asia/Ho_Chi_Minh',
   memoryEnabled: true,

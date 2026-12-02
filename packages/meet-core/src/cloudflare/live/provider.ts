@@ -14,6 +14,10 @@ import {
   type LiveSessionClaims,
   MEET_LIVE_MODEL,
 } from '../../features/live-assistant/contracts';
+import {
+  liveSessionLanguage,
+  liveTranscriptionConfig,
+} from '../../features/live-assistant/language';
 import { type LiveEnvironment, readLiveMemory } from './storage';
 import { liveTools } from './tools';
 import { resolveLivePlatformAuth } from './workspace-key';
@@ -24,6 +28,7 @@ export async function connectLiveProvider(input: {
   claims: LiveSessionClaims;
   timezone: string;
   voice?: string;
+  language?: string;
   sharedContext: string;
   scenarioInstructions?: string;
   journal: LiveContextJournal;
@@ -52,6 +57,7 @@ export async function connectLiveProvider(input: {
         'meet_live_private'
       );
   const memory = await readLiveMemory(input.env, input.claims);
+  const language = liveSessionLanguage(input.language);
   const client = new GoogleGenAI({
     apiKey,
     httpOptions: { apiVersion: ephemeral ? 'v1alpha' : 'v1beta' },
@@ -85,8 +91,8 @@ export async function connectLiveProvider(input: {
             prebuiltVoiceConfig: { voiceName: input.voice ?? 'Aoede' },
           },
         },
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
+        inputAudioTranscription: liveTranscriptionConfig(language),
+        outputAudioTranscription: liveTranscriptionConfig(language),
         contextWindowCompression: {
           triggerTokens: '25000',
           slidingWindow: { targetTokens: '8000' },
@@ -98,6 +104,7 @@ export async function connectLiveProvider(input: {
         systemInstruction:
           buildLiveInstructions({
             mode: input.claims.mode,
+            language,
             now: new Date().toISOString(),
             timezone: input.timezone,
             memoryEnabled: memory.enabled,

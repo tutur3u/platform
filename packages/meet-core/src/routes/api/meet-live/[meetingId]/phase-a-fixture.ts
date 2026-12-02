@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
     revision: number;
   },
   sessions: [] as string[],
+  /** The room's meeting language, as `mira.private.read` reports it. */
+  language: undefined as string | undefined,
   claims: {} as Record<string, unknown>,
   order: [] as string[],
 }));
@@ -165,6 +167,7 @@ beforeEach(() => {
   mocks.roomAdmin = false;
   mocks.payer = 'account';
   mocks.sessions = [];
+  mocks.language = undefined;
   mocks.order = [];
   mocks.choice = {
     choice: 'continue',
@@ -216,6 +219,7 @@ beforeEach(() => {
         admitted: true,
         choice: mocks.choice,
         sessions: mocks.sessions,
+        ...(mocks.language ? { language: mocks.language } : {}),
       };
     }
   );

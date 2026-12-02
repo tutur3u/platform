@@ -143,7 +143,7 @@ describe('automatic admission of signed-in people', () => {
       {
         type: 'room.settings',
         settings: expect.objectContaining({ skipLobby: true }),
-        features: ['joinQr', 'joinQrPin'],
+        features: ['joinQr', 'joinQrPin', 'assistantLanguage'],
         serverNow: expect.any(String),
         requestId: 'req-1',
       },

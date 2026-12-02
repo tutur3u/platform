@@ -32,12 +32,16 @@ const attendee = {
 };
 const voiceWorker = { ...host, scopes: ['meet:server', 'meet:live-server'] };
 
-function fixture(additionalSpeakers = 0) {
+function fixture(
+  additionalSpeakers = 0,
+  settings?: RoomServiceState['settings']
+) {
   const joined = new Date().toISOString();
   const initial = admitOrHold(createMeetRoomSnapshot(), host, joined).state;
   let state: RoomServiceState = admitOrHold(initial, attendee, joined).state;
   state = {
     ...state,
+    ...(settings ? { settings } : {}),
     tracks: {
       mislabeledScreen: {
         userId: attendee.userId,
@@ -350,4 +354,20 @@ it('reports actual microphone slots privately and tells the fifth consenting spe
     hasSourceSlot: false,
     sourceCapacityReached: true,
   });
+});
+
+it('returns the meeting language to the inviting Worker route', () => {
+  const invite = { action: 'invite', sessionId, mode: 'addressed' };
+  expect(
+    fixture(0, { shareNotes: false, assistantLanguage: 'vi-VN' }).run(
+      host,
+      invite
+    ).body
+  ).toMatchObject({
+    voice: { id: sessionId, muted: false },
+    language: 'vi-VN',
+  });
+  const unset = fixture().run(host, invite).body as Record<string, unknown>;
+  expect(unset.voice).toMatchObject({ id: sessionId });
+  expect(unset.language).toBeUndefined();
 });

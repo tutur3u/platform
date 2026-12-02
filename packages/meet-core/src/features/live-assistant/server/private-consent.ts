@@ -32,6 +32,8 @@ const snapshot = z.object({
   shared: z.boolean().optional(),
   /** When that share was turned on. */
   sharedAt: z.number().optional(),
+  /** The room's meeting language, when a host has set one. */
+  language: z.string().max(16).optional(),
 });
 
 export async function readPrivateMiraChoice(access: Access) {

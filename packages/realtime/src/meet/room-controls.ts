@@ -150,6 +150,8 @@ export function applyRoomControl(
         'advancedTools',
         'navigationAutoAccept',
         'defaultActivity',
+        // Mira's meeting language follows the same host/co-host authority.
+        'assistantLanguage',
         ...MEET_JOIN_QR_SETTING_KEYS,
       ].includes(key)
     );

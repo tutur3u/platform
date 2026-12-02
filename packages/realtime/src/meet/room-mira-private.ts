@@ -97,6 +97,8 @@ export function applyPrivateMira(
         choice: ownChoice ?? null,
         sessions,
         admitted: true,
+        // Only the meeting language; Private Mira gets no room content.
+        language: state.settings?.assistantLanguage,
       },
     };
   if (

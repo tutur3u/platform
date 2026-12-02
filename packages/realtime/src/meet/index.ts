@@ -54,6 +54,15 @@ export { meetAccountDeviceId } from './device-identity';
 export * from './simulcast-layers';
 export * from './room-media-quality';
 export * from './stream-tiers';
+export {
+  DEFAULT_MEET_ASSISTANT_LANGUAGE,
+  MEET_ASSISTANT_LANGUAGES,
+  type MeetAssistantLanguage,
+  meetAssistantLanguageFromLocale,
+  meetAssistantLanguageName,
+  meetAssistantLanguageSchema,
+  resolveMeetAssistantLanguage,
+} from './assistant-language';
 export { retainRoomChat } from './chat-retention';
 export { MeetCommandExecutor } from './command-executor';
 export { MEET_REALTIME_URL, resolveMeetRealtimeUrl } from './endpoint';

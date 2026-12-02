@@ -308,7 +308,7 @@ export function applyRoomMiraVoice(
       return fail(409, 'MIRA_ROOM_CONSENT_REQUIRED');
     // The active session must finish teardown before another can take its slot.
     if (current) return fail(409, 'MIRA_ROOM_VOICE_ACTIVE');
-    return withVoice({
+    const invited = withVoice({
       id: command.sessionId,
       ownerId: account,
       acceptanceRevision: acceptance.revision,
@@ -319,6 +319,14 @@ export function applyRoomMiraVoice(
       speaking: false,
       consent: {},
     });
+    // The Worker pins the provider session to the room's meeting language.
+    return {
+      ...invited,
+      body: {
+        voice: roomMiraVoiceView(invited.state.miraVoice as RoomMiraVoiceState),
+        language: state.settings?.assistantLanguage,
+      },
+    };
   }
   if (!valid) return fail(409, 'MIRA_ROOM_VOICE_ENDED');
   if (command.action === 'consent') {

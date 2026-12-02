@@ -25,7 +25,9 @@ import { z } from 'zod';
 import {
   MIRA_PRIVATE_NOTICE_VERSION,
   MIRA_ROOM_DENIED,
+  resolveMeetAssistantLanguage,
 } from '@tuturuuu/realtime/meet';
+import { requestLocale } from '../../../../features/live-assistant/language';
 import {
   readMiraAccountConfirmation,
   requireMiraAccountConfirmation,
@@ -405,6 +407,12 @@ export async function POST(
             claims,
             ...(workspaceKey ? { workspaceKey } : {}),
             voice: command.voice,
+            // The room's meeting language wins; otherwise the caller's
+            // UI locale sets the default.
+            language: resolveMeetAssistantLanguage(
+              currentChoice?.language,
+              requestLocale(request)
+            ),
             identity: {
               workspaceId: access.meeting.ws_id,
               isHost: access.isHost,

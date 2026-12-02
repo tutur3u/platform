@@ -6,6 +6,7 @@ import type {
 import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
+  resolveMeetAssistantLanguage,
   roomVoiceControl,
   type RoomMiraVoiceView,
 } from '@tuturuuu/realtime/meet';
@@ -30,6 +31,7 @@ import {
 } from '../../call/server/room-service';
 import { passesMeetAiOperatorControls } from '../../meeting-ai/server/workspace-gate';
 import { MEET_LIVE_MODEL } from '../contracts';
+import { requestLocale } from '../language';
 import { readLiveRequestBody } from '../request-body';
 import {
   requireMiraAccountConfirmation,
@@ -203,15 +205,15 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
         );
       await payer.revalidate();
       const id = crypto.randomUUID();
-      const { voice } = await callRoomService<{ voice: RoomMiraVoiceView }>(
-        access,
-        {
-          action: 'invite',
-          scope,
-          sessionId: id,
-          mode: command.mode,
-        }
-      );
+      const { voice, language } = await callRoomService<{
+        voice: RoomMiraVoiceView;
+        language?: string;
+      }>(access, {
+        action: 'invite',
+        scope,
+        sessionId: id,
+        mode: command.mode,
+      });
       const ticket: RoomVoiceTicket = {
         id,
         meetingId,
@@ -222,6 +224,12 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
         expiresAt: voice.expiresAt,
         mode: voice.mode,
         keyRef,
+        // The room's meeting language wins; otherwise the inviting host's
+        // UI locale sets the default.
+        language: resolveMeetAssistantLanguage(
+          language,
+          requestLocale(request)
+        ),
         payer: {
           workspaceId: payer.workspaceId,
           actorId: payerActorId,

@@ -1,4 +1,7 @@
-import { meetRealtimeTokenPayloadSchema } from '@tuturuuu/realtime/meet';
+import {
+  meetAssistantLanguageSchema,
+  meetRealtimeTokenPayloadSchema,
+} from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 
 const mode = z.enum(['addressed', 'proactive']);
@@ -17,6 +20,8 @@ export const roomVoiceTicket = z.strictObject({
     kind: z.enum(['host_workspace', 'workspace_key', 'personal', 'workspace']),
   }),
   keyRef: z.string().max(60).optional(),
+  /** Meeting language resolved at invite; older tickets fall back to English. */
+  language: meetAssistantLanguageSchema.optional(),
   eventRoom: meetRealtimeTokenPayloadSchema.shape.eventRoom,
 });
 export type RoomVoiceTicket = z.infer<typeof roomVoiceTicket>;

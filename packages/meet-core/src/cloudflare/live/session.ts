@@ -321,7 +321,7 @@ export class MeetLiveDurableObject {
         ...(ephemeralToken ? { ephemeralToken } : {}),
         claims: saved.claims,
         timezone: saved.timezone,
-        voice: saved.voice,
+        ...sessions.liveProviderPreferences(saved),
         sharedContext: saved.sharedContext,
         scenarioInstructions: saved.scenarioInstructions,
         journal: saved.journal,

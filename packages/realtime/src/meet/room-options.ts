@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetAssistantLanguageSchema } from './assistant-language';
 import { meetJoinQrPatchSettings, meetJoinQrSettings } from './room-join-qr';
 import { meetingProgrammingSchema } from './room-programming';
 
@@ -41,6 +42,8 @@ const defaultActivity = z
   .nullable()
   .optional();
 export const meetRoomSettingsPatchSchema = z.object({
+  /** Mira's meeting language; hosts and co-hosts set it. */
+  assistantLanguage: meetAssistantLanguageSchema.optional(),
   maxParticipants: z.number().int().min(1).max(100).optional(),
   viewersByDefault: z.boolean().optional(),
   ...mediaSettings,
@@ -69,6 +72,7 @@ export const meetRoomSettingsPatchSchema = z.object({
   shareNotesAfterMeeting: z.boolean().optional(),
 });
 export const meetRoomSettingsSchema = z.object({
+  assistantLanguage: meetAssistantLanguageSchema.optional(),
   programming: meetingProgrammingSchema.nullable().optional(),
   maxParticipants: z.number().int().min(1).max(100).optional(),
   viewersByDefault: z.boolean().optional(),

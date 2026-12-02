@@ -6133,7 +6133,11 @@
       "title": "Mira",
       "unmute_to_mira": "Talk to Mira",
       "voice": "Mira’s voice",
-      "you": "You"
+      "you": "You",
+      "language": "Meeting language",
+      "language_hint": "Mira listens, speaks and responds in this language.",
+      "language_applies_next": "Changes apply the next time Mira joins the call.",
+      "language_readonly": "Hosts and co-hosts choose it."
     },
     "loading": {
       "hint": "Your next conversation starts here.",

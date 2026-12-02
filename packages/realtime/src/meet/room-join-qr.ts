@@ -27,8 +27,14 @@ export type MeetJoinQrPlacement = (typeof MEET_JOIN_QR_PLACEMENTS)[number];
  * clients keep the QR's room controls off until the room lists `joinQr`.
  * `joinQrPin` adds the pinned QR: pin, placement and any whole minute of
  * auto-hide; until a room lists it, clients offer the older menu only.
+ * `assistantLanguage` stores Mira's meeting language; until a room lists it,
+ * clients hide the language picker because older Workers drop the key.
  */
-export const MEET_ROOM_SETTINGS_FEATURES = ['joinQr', 'joinQrPin'] as const;
+export const MEET_ROOM_SETTINGS_FEATURES = [
+  'joinQr',
+  'joinQrPin',
+  'assistantLanguage',
+] as const;
 export type MeetRoomSettingsFeature =
   (typeof MEET_ROOM_SETTINGS_FEATURES)[number];
 
