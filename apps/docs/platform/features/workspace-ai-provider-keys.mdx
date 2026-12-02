@@ -186,10 +186,19 @@ SHA. Bind both Workers and the Secrets Worker to isolated data services and
 provision an empty allowlisted workspace and a test room with private Mira
 consent. Set `BYOK_LIVE_WORKSPACE`, `BYOK_LIVE_MEETING`, and the paths to the
 owner-only `0600` Cookie header files in `BYOK_LIVE_WEB_COOKIE_FILE` and
-`BYOK_LIVE_MEET_COOKIE_FILE`. Use a fresh room with the hosting workspace as
-payer. The smoke verifies masked settings readback, a Google-key Mira answer,
-Live lease start and stop, unchanged authenticated credit usage, and key removal.
-The Gemini provider case verifies the token request itself.
+`BYOK_LIVE_MEET_COOKIE_FILE`. Set `BYOK_LIVE_ACTOR` to the isolated QA user
+and `BYOK_LIVE_OUT_OF_COHORT_WORKSPACE` to an isolated workspace that the same
+actor administers. Set `BYOK_LIVE_LEDGER_URL` to the isolated loopback Supabase
+origin and `BYOK_LIVE_LEDGER_KEY_FILE` to its owner-only `0600` private-schema
+read credential file. Use a fresh room with the hosting workspace as payer and
+keep the QA actor otherwise idle during the smoke.
+
+The smoke verifies masked settings readback and out-of-cohort refusal. It waits
+for Gemini setup completion through the private Mira WebSocket and checks the
+dispatch audit receipt against the saved Google credential revision. It matches
+both the workspace-key text run and a managed control to their own ledger rows,
+checks that workspace-key Live opened no platform hold, and verifies credential
+removal. The Gemini provider case verifies the token request itself.
 
 ## Disable or roll back workspace keys
 
