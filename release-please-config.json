@@ -219,6 +219,10 @@
       "component": "education-core",
       "package-name": "@tuturuuu/education-core"
     },
+    "packages/edufest-ops": {
+      "component": "edufest-ops",
+      "package-name": "@tuturuuu/edufest-ops"
+    },
     "packages/editor": {
       "component": "editor",
       "package-name": "@tuturuuu/editor"

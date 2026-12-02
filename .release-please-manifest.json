@@ -47,6 +47,7 @@
   "packages/devbox": "0.3.2",
   "packages/docs-core": "0.0.0",
   "packages/education-core": "0.5.1",
+  "packages/edufest-ops": "0.0.0",
   "packages/editor": "0.8.3",
   "packages/feature-flags": "1.0.0",
   "packages/finance-core": "0.5.0",
