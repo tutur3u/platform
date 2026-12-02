@@ -84,14 +84,22 @@ void main() {
         const FinanceState(status: FinanceStatus.loading),
         isA<FinanceState>()
             .having((state) => state.status, 'status', FinanceStatus.loaded)
-            .having((state) => state.isLoadingMonthFlow, 'loading month', true)
+            .having(
+              (state) => state.monthStatus,
+              'month status',
+              FinanceMonthStatus.loading,
+            )
             .having(
               (state) => state.recentTransactions.single.id,
               'recent transaction',
               'tx_1',
             ),
         isA<FinanceState>()
-            .having((state) => state.isLoadingMonthFlow, 'loading month', false)
+            .having(
+              (state) => state.monthStatus,
+              'month status',
+              FinanceMonthStatus.loaded,
+            )
             .having(
               (state) => state.monthFlow?.currency,
               'flow currency',

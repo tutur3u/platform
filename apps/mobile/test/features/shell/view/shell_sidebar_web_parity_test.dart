@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile/core/router/routes.dart';
+import 'package:mobile/core/ui/icons/app_icons.dart' show LucideIcons;
 import 'package:mobile/data/models/workspace.dart';
 import 'package:mobile/data/repositories/settings_repository.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
 import 'package:mobile/features/settings/cubit/locale_cubit.dart';
 import 'package:mobile/features/settings/cubit/theme_cubit.dart';
-import 'package:mobile/features/shell/view/account_presentation.dart';
 import 'package:mobile/features/shell/view/shell_navigation_rail.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
 import 'package:mobile/features/workspace/cubit/workspace_state.dart';
@@ -212,59 +212,25 @@ void main() {
     expect(_inRail(find.text(l10n.navApps)), findsOneWidget);
   });
 
-  testWidgets('a phone opens the sidebar as a drawer from its avatar', (
-    tester,
-  ) async {
+  testWidgets('a phone shows no sidebar, toggle or drawer', (tester) async {
     final shell = await _pump(tester, size: _phone);
     final l10n = shellL10n(tester);
-    final button = find.byKey(shellSidebarDrawerButtonKey);
     expect(find.byType(ShellNavigationRail), findsNothing);
-    expect(button, findsOneWidget);
-    // The workspace picker carries the header's only avatar.
-    expect(
-      find.descendant(of: button, matching: find.byType(AccountAvatar)),
-      findsNothing,
-    );
-    // The top bar row carries no Back control; the dock below owns it.
-    final barBottom = tester.getRect(button).bottom;
-    final backLabels = find.text(l10n.navBack);
-    for (var i = 0; i < backLabels.evaluate().length; i++) {
-      expect(tester.getTopLeft(backLabels.at(i)).dy, greaterThan(barBottom));
+    expect(find.byIcon(LucideIcons.panelLeft), findsNothing);
+    expect(find.byTooltip(l10n.appearanceSidebarOpen), findsNothing);
+    expect(find.byType(ShellSidebarAccount), findsNothing);
+    expect(find.byKey(shellSidebarWorkspaceSwitcherKey), findsNothing);
+    for (final scaffold in tester.widgetList<Scaffold>(find.byType(Scaffold))) {
+      expect(scaffold.drawer, isNull);
+      expect(scaffold.endDrawer, isNull);
     }
 
-    await tester.tap(button);
+    // An edge swipe opens nothing; the dock and Apps grid navigate.
+    await tester.dragFrom(const Offset(1, 400), const Offset(300, 0));
     await settleShell(tester);
-    final drawer = find.byKey(shellSidebarDrawerKey);
-    expect(drawer, findsOneWidget);
-    expect(tester.getRect(drawer).left, 0);
-    expect(tester.getRect(drawer).width, lessThanOrEqualTo(320));
-    for (final finder in [
-      find.byKey(shellSidebarWorkspaceSwitcherKey),
-      find.byType(ShellSidebarAccount),
-      find.text(l10n.navApps),
-      find.text('Lan Nguyen'),
-    ]) {
-      expect(find.descendant(of: drawer, matching: finder), findsOneWidget);
-    }
-    // The dock owns Back; the drawer adds no Back control of its own.
-    expect(
-      find.descendant(of: drawer, matching: find.text(l10n.navBack)),
-      findsNothing,
-    );
-
-    await tester.binding.handlePopRoute();
-    await settleShell(tester);
-    expect(drawer, findsNothing);
+    expect(find.byType(ShellNavigationRail), findsNothing);
+    expect(find.byType(ShellSidebarAccount), findsNothing);
     expect(shell.path, Routes.home);
-
-    await tester.tap(button);
-    await settleShell(tester);
-    await tester.tap(
-      find.descendant(of: drawer, matching: find.text(l10n.navApps)),
-    );
-    await settleShell(tester);
-    expect(drawer, findsNothing);
-    expect(shell.path, Routes.apps);
     expect(tester.takeException(), isNull);
   });
 }

@@ -215,7 +215,7 @@ class FinanceCubit extends Cubit<FinanceState> {
     if (!forceRefresh && cached != null) {
       _loadedWorkspaceId = wsId;
       _loadedUserId = userId;
-      emit(cached.state);
+      emit(cached.state.copyWith(monthStatus: FinanceMonthStatus.loading));
     } else if (!hasVisibleData && !shouldShowDiskSnapshot) {
       emit(
         state.copyWith(
@@ -232,6 +232,7 @@ class FinanceCubit extends Cubit<FinanceState> {
           status: FinanceStatus.loaded,
           isFromCache: state.isFromCache || shouldShowDiskSnapshot,
           isRefreshing: true,
+          monthStatus: FinanceMonthStatus.loading,
           lastUpdatedAt: cached?.fetchedAt ?? diskCached.fetchedAt,
           clearError: true,
         ),
@@ -277,7 +278,7 @@ class FinanceCubit extends Cubit<FinanceState> {
         status: FinanceStatus.loaded,
         isFromCache: false,
         isRefreshing: false,
-        isLoadingMonthFlow: true,
+        monthStatus: FinanceMonthStatus.loading,
         lastUpdatedAt: null,
         wallets: sortedWallets,
         recentTransactions: recentTransactionsPage.data,
@@ -309,6 +310,7 @@ class FinanceCubit extends Cubit<FinanceState> {
           (cached?.state ?? state).copyWith(
             status: FinanceStatus.loaded,
             isRefreshing: false,
+            monthStatus: FinanceMonthStatus.failed,
             clearError: true,
           ),
         );
@@ -335,7 +337,10 @@ class FinanceCubit extends Cubit<FinanceState> {
       );
       if (!_isCurrent(generation, userId, wsId)) return;
       final memoryCacheKey = '${userId ?? 'anonymous'}::$wsId';
-      final next = state.copyWith(monthFlow: flow, isLoadingMonthFlow: false);
+      final next = state.copyWith(
+        monthFlow: flow,
+        monthStatus: FinanceMonthStatus.loaded,
+      );
       final cached = _cache[memoryCacheKey];
       if (cached != null) {
         _cache[memoryCacheKey] = _FinanceCacheEntry(
@@ -346,7 +351,7 @@ class FinanceCubit extends Cubit<FinanceState> {
       emit(next);
     } on Object {
       if (!_isCurrent(generation, userId, wsId)) return;
-      emit(state.copyWith(isLoadingMonthFlow: false));
+      emit(state.copyWith(monthStatus: FinanceMonthStatus.failed));
     }
   }
 

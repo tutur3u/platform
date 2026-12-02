@@ -2,6 +2,8 @@ part of 'finance_cubit.dart';
 
 enum FinanceStatus { initial, loading, loaded, error }
 
+enum FinanceMonthStatus { loading, loaded, failed }
+
 class FinanceState extends Equatable {
   const FinanceState({
     this.status = FinanceStatus.initial,
@@ -13,7 +15,7 @@ class FinanceState extends Equatable {
     this.workspaceCurrency = '',
     this.exchangeRates = const [],
     this.monthFlow,
-    this.isLoadingMonthFlow = false,
+    this.monthStatus = FinanceMonthStatus.loading,
     this.error,
   });
 
@@ -29,7 +31,7 @@ class FinanceState extends Equatable {
   /// Income and expense of the current month in the workspace currency;
   /// null until it loads.
   final FinanceFlow? monthFlow;
-  final bool isLoadingMonthFlow;
+  final FinanceMonthStatus monthStatus;
   final String? error;
 
   bool get hasWorkspaceCurrency => workspaceCurrency.trim().isNotEmpty;
@@ -82,7 +84,7 @@ class FinanceState extends Equatable {
     String? workspaceCurrency,
     List<ExchangeRate>? exchangeRates,
     FinanceFlow? monthFlow,
-    bool? isLoadingMonthFlow,
+    FinanceMonthStatus? monthStatus,
     String? error,
     bool clearError = false,
   }) => FinanceState(
@@ -97,7 +99,7 @@ class FinanceState extends Equatable {
     workspaceCurrency: workspaceCurrency ?? this.workspaceCurrency,
     exchangeRates: exchangeRates ?? this.exchangeRates,
     monthFlow: monthFlow ?? this.monthFlow,
-    isLoadingMonthFlow: isLoadingMonthFlow ?? this.isLoadingMonthFlow,
+    monthStatus: monthStatus ?? this.monthStatus,
     error: clearError ? null : (error ?? this.error),
   );
 
@@ -112,7 +114,7 @@ class FinanceState extends Equatable {
     workspaceCurrency,
     exchangeRates,
     monthFlow,
-    isLoadingMonthFlow,
+    monthStatus,
     error,
   ];
 }

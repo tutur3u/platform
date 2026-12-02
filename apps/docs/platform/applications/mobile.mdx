@@ -222,8 +222,7 @@ acknowledgement of queued edits. Regression coverage:
 
 ### Sidebar and account menu
 
-The Flutter app's sidebar follows the web dashboard sidebar. Scope: the app
-shell on every platform; on phones it opens as a drawer.
+The Flutter app shows the sidebar on wider layouts, including portrait tablets.
 
 - **Layout.** From top to bottom: the brand, the workspace switcher, the
   destinations, the sidebar mode control, then the account avatar. The current
@@ -245,10 +244,9 @@ shell on every platform; on phones it opens as a drawer.
   submenus; Switch account, Add account and Manage accounts; then Log out.
   Arrow keys move through the items and submenus; Escape and Back close the
   menu.
-- **Phones.** The top bar keeps a single title bar with no Back button; the
-  floating dock owns Back. On root pages at 360dp or wider, an avatar in the
-  top bar opens the same sidebar as a drawer from the leading edge. Back, the
-  scrim, choosing a destination or switching workspace closes it.
+- **Phones.** The dock and Apps grid handle navigation. The dock owns Back,
+  the top bar has the workspace picker on root pages, and the Profile tab
+  opens account controls.
 
 Intentional exceptions:
 
@@ -257,18 +255,22 @@ Intentional exceptions:
 - Switch account opens the saved-accounts sheet rather than a nested list,
   so expired sessions can sign in again. Removing an account stays in Manage
   accounts.
-- The phone avatar is hidden on Mira, whose mode title fills the bar, on
-  pages that publish their own header actions, and below 360dp. Those phones
-  reach the same destinations from the dock and the account from the Profile
-  tab.
 
 Regression coverage:
 `apps/mobile/test/features/shell/view/shell_sidebar_web_parity_test.dart`
 (menu order, Settings, Theme, Log out confirmation, workspace search, collapse
-and expand, phone drawer without a navbar Back),
+and expand, navigation on phones),
 `apps/mobile/test/features/shell/view/shell_sidebar_account_test.dart`,
 `apps/mobile/test/features/shell/view/shell_sidebar_modes_test.dart` and
 `apps/mobile/test/features/workspace/widgets/workspace_picker_sheet_test.dart`.
+
+### Finance month totals
+
+Finance shows a placeholder for monthly income and expenses while fetching
+them, including when balances and recent transactions appear from cache. If
+monthly totals fail and no figures are available, the overview offers Retry.
+A failed refresh keeps any visible figures. Coverage lives in the Finance
+cubit and month-summary tests.
 
 ## Versions and privacy
 

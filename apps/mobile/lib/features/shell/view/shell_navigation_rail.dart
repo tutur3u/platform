@@ -14,7 +14,6 @@ import 'package:mobile/features/shell/view/shell_rail_sections.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_account.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_brand.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_dock_layout.dart';
-import 'package:mobile/features/shell/view/shell_sidebar_drawer.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_frame.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 import 'package:mobile/features/shell/view/shell_sidebar_workspace_switcher.dart';
@@ -25,7 +24,6 @@ export 'package:mobile/features/shell/view/shell_sidebar_account.dart';
 export 'package:mobile/features/shell/view/shell_sidebar_body.dart';
 export 'package:mobile/features/shell/view/shell_sidebar_destination_title.dart';
 export 'package:mobile/features/shell/view/shell_sidebar_dock_layout.dart';
-export 'package:mobile/features/shell/view/shell_sidebar_drawer.dart';
 export 'package:mobile/features/shell/view/shell_sidebar_geometry.dart';
 
 /// Full-height leading navigation for wide layouts, with Back and a
@@ -307,16 +305,12 @@ class ShellSidebarScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) => shad.Scaffold(
     footers: [if (compactFooter case final footer?) footer],
-    child: ShellSidebarDrawerScope(
-      // Phones open the same sidebar as a drawer from the top bar.
-      buildDrawer: showSidebar
-          ? null
-          : (dismiss) => _buildRail(true, const SizedBox.shrink(), dismiss),
-      child: ShellSidebarFrame(
-        location: location,
-        railBuilder: showSidebar ? _buildRail : null,
-        body: body,
-      ),
+    // Phones navigate with the dock and the Apps grid, so the sidebar
+    // exists only where it docks beside the page.
+    child: ShellSidebarFrame(
+      location: location,
+      railBuilder: showSidebar ? _buildRail : null,
+      body: body,
     ),
   );
 

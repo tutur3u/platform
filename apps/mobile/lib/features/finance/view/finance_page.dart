@@ -167,6 +167,7 @@ class _FinanceView extends StatelessWidget {
       onRefresh: () => _reload(context, retainError: true),
       child: FinanceOverviewContent(
         state: state,
+        onRetryMonth: () => unawaited(_reload(context)),
         budgetAlerts:
             wsId != null && canManageFinance(context, 'manage_finance')
             ? FinanceBudgetAlerts(
@@ -193,6 +194,7 @@ class FinanceOverviewContent extends StatelessWidget {
     required this.onTransactionTap,
     required this.onCreate,
     this.budgetAlerts,
+    this.onRetryMonth,
     this.now,
     super.key,
   });
@@ -202,6 +204,7 @@ class FinanceOverviewContent extends StatelessWidget {
   /// Banner for budgets over or close to their limit, when the person can
   /// manage budgets.
   final Widget? budgetAlerts;
+  final VoidCallback? onRetryMonth;
   final ValueChanged<Transaction> onTransactionTap;
   final VoidCallback? onCreate;
 
@@ -227,7 +230,8 @@ class FinanceOverviewContent extends StatelessWidget {
         final month = FinanceMonthSummary(
           flow: state.monthFlow,
           month: today,
-          loading: state.isLoadingMonthFlow,
+          failed: state.monthStatus == FinanceMonthStatus.failed,
+          onRetry: onRetryMonth,
         );
         final recent = _Recent(
           state: state,

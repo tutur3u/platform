@@ -128,8 +128,8 @@ class _ShellSidebarAccountState extends State<ShellSidebarAccount> {
         (workspace == null ? null : displayWorkspaceName(context, workspace));
     final selected = widget.matchedLocation == Routes.profileRoot;
     final radius = tokens.interface.borderRadius(AppRadius.sm);
-    // The docked sidebar opens the menu beside itself; the phone drawer
-    // opens it above the avatar.
+    // The docked sidebar opens the menu beside itself; narrower windows
+    // open it above the avatar.
     final beside =
         shellNavigationModeFor(MediaQuery.sizeOf(context)) ==
         ShellNavigationMode.rail;

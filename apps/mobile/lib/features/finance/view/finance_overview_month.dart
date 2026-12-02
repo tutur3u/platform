@@ -17,13 +17,15 @@ class FinanceMonthSummary extends StatelessWidget {
   const FinanceMonthSummary({
     required this.flow,
     required this.month,
-    this.loading = false,
+    this.failed = false,
+    this.onRetry,
     super.key,
   });
 
   final FinanceFlow? flow;
   final DateTime month;
-  final bool loading;
+  final bool failed;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -35,13 +37,15 @@ class FinanceMonthSummary extends StatelessWidget {
       children: [
         AppSectionHeader(title: DateFormat.MMMM(locale).format(month)),
         if (flow == null)
-          if (loading)
-            const FinanceSkeleton(height: 92)
-          else
-            AppStateMessage(
+          if (failed)
+            AppStateMessage.inline(
               icon: Icons.info_outline,
               title: l10n.financeMonthUnavailable,
+              actionLabel: onRetry == null ? null : l10n.commonRetry,
+              onAction: onRetry,
             )
+          else
+            const FinanceSkeleton(height: 92)
         else
           IntrinsicHeight(
             child: Row(
