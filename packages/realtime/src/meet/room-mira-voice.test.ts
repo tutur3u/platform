@@ -9,6 +9,7 @@ import { applyRoomMiraVoice, MIRA_ROOM_VOICE_MAX_MS } from './room-mira-voice';
 import { liveRoomAnnouncements } from './room-live';
 import type { RoomServiceState } from './room-service';
 import { applySfuCommand } from './room-sfu';
+import { roomVoiceAdapterSync } from './room-voice-adapter-contracts';
 import { MEET_REALTIME_SCOPES } from './permissions';
 
 const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
@@ -123,6 +124,16 @@ it('admits one host-invited session and releases only separately consented micro
     room.run(voiceWorker, { action: 'sync', sessionId }).body
   ).toMatchObject({
     sources: [{ trackName: 'speaker-audio', sessionId: 'mic-session' }],
+  });
+  expect(
+    roomVoiceAdapterSync.safeParse(
+      room.run(voiceWorker, { action: 'sync', sessionId }).body
+    ).success
+  ).toBe(true);
+  expect(
+    room.run(voiceWorker, { action: 'sync', sessionId, includeAccount: true }).body
+  ).toMatchObject({
+    sources: [{ accountId: attendee.userId, sessionId: 'mic-session' }],
   });
   room.run(host, { action: 'mute', sessionId, muted: true });
   expect(

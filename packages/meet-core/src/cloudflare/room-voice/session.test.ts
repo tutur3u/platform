@@ -1,4 +1,8 @@
 import { expect, it, vi } from 'vitest';
+import {
+  MIRA_ACCOUNT_CONFIRMATION_KEY,
+  MIRA_ACCOUNT_CONFIRMATION_VERSION,
+} from '../../features/live-assistant/account-confirmation';
 import type { connectRoomVoiceProvider } from './provider';
 import { type RoomVoiceTicket } from './contracts';
 import { MeetRoomVoiceDurableObject } from './session';
@@ -15,6 +19,7 @@ const operations = vi.hoisted(() => ({
   connect: vi.fn(),
   begin: vi.fn(),
   settle: vi.fn(),
+  authUser: vi.fn(),
 }));
 
 vi.mock('./room', async (load) => ({
@@ -26,13 +31,20 @@ vi.mock('./provider', () => ({ connectRoomVoiceProvider: operations.connect }));
 vi.mock('../live/private-grant', () => ({
   liveWorkspaceRefusal: async () => null,
 }));
+vi.mock('../live/storage', async (load) => ({
+  ...(await load<typeof import('../live/storage')>()),
+  liveAuthUser: operations.authUser,
+}));
 vi.mock('./payer', () => ({ requireRoomVoicePayer: async () => undefined }));
 vi.mock('../live/billing', () => ({
   beginLiveBilling: operations.begin,
   settleLiveBilling: operations.settle,
 }));
 
-function makeObject(data = new Map<string, unknown>()) {
+function makeObject(
+  data = new Map<string, unknown>(),
+  requireConfirmation = false
+) {
   const storage = {
     get: async (key: string) => structuredClone(data.get(key)),
     put: async (key: string, value: unknown) => {
@@ -57,6 +69,7 @@ function makeObject(data = new Map<string, unknown>()) {
     {
       GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-provider-key',
       MEET_ROOM_VOICE_ENABLED: 'true',
+      MEET_UX_V2: requireConfirmation ? 'true' : 'false',
       MEET_AI_DISABLED: 'false',
       MEET_AI_PROTECTED_WORKSPACE_IDS: '42529372-c669-4833-bb32-2cab1f4ffd83',
     } as ConstructorParameters<typeof MeetRoomVoiceDurableObject>[1]
@@ -320,4 +333,41 @@ it('does not renew from a sync that began before a refresh', async () => {
   pendingSync.resolve(syncFor(ticket, []));
   await alarm;
   expect(storage.setAlarm.mock.calls.at(-1)?.[0]).toBe(refreshAlarm);
+});
+
+
+it('rechecks a live microphone account after its confirmation is withdrawn', async () => {
+  const ticket = makeTicket();
+  const accountId = crypto.randomUUID();
+  const sync = syncFor(ticket, [
+    { sessionId: 'mic-session', trackName: 'mic-audio', accountId },
+  ]);
+  operations.room.mockImplementation(async (_env, _ticket, action) =>
+    action === 'sync' ? sync : {}
+  );
+  operations.adapter.mockResolvedValue({
+    adapterId: 'media-id',
+    closeProof: 'f'.repeat(64),
+    sessionId: 'media-session',
+  });
+  operations.authUser.mockResolvedValueOnce({
+    id: accountId,
+    app_metadata: {
+      [MIRA_ACCOUNT_CONFIRMATION_KEY]: MIRA_ACCOUNT_CONFIRMATION_VERSION,
+    },
+  });
+  operations.authUser.mockResolvedValueOnce({ id: accountId, app_metadata: {} });
+  const close = vi.fn();
+  operations.connect.mockResolvedValueOnce({ close, sendRealtimeInput: vi.fn() });
+  const { object, loaded } = makeObject(undefined, true);
+  await loaded;
+  expect((await command(object, 'start', ticket)).status).toBe(202);
+  await object.alarm();
+  expect(close).not.toHaveBeenCalled();
+  await object.alarm();
+  expect(operations.authUser.mock.calls.map(([, id]) => id)).toEqual([
+    accountId,
+    accountId,
+  ]);
+  expect(close).toHaveBeenCalledOnce();
 });

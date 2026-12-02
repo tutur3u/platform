@@ -17,6 +17,7 @@ import {
   type RoomVoiceTicket,
   type VoiceSource,
 } from './contracts';
+import { confirmedRoomVoiceSources } from './consent';
 import { connectRoomVoiceProvider } from './provider';
 import { requireRoomVoicePayer } from './payer';
 import {
@@ -255,7 +256,9 @@ export class MeetRoomVoiceDurableObject {
         action: source ? 'egress' : 'ingest',
         voiceId: saved.ticket.id,
         nonce: slot.nonce,
-        ...(source ? { source } : {}),
+        ...(source
+          ? { source: { sessionId: source.sessionId, trackName: source.trackName } }
+          : {}),
       })
     );
     saved.adapters.push({
@@ -370,13 +373,21 @@ export class MeetRoomVoiceDurableObject {
     );
     try {
       const [sync, workspace] = await Promise.all([
-        roomVoiceRequest(this.env, ticket, 'sync'),
+        roomVoiceRequest(
+          this.env,
+          ticket,
+          'sync',
+          this.env.MEET_UX_V2 === 'true' ? { includeAccount: true } : undefined
+        ),
         liveWorkspaceRefusal(this.env, ticket.workspaceId),
         requireRoomVoicePayer(this.env, ticket),
       ]);
       if (generation !== this.leaseGeneration) return;
       if (workspace) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
-      const { voice, sources } = voiceRoomSync.parse(sync);
+      const snapshot = voiceRoomSync.parse(sync);
+      const { voice } = snapshot;
+      const sources = await confirmedRoomVoiceSources(this.env, snapshot.sources);
+      if (!this.running || generation !== this.leaseGeneration) return;
       if (
         !this.running ||
         voice.id !== ticket.id ||

@@ -30,6 +30,7 @@ export const voiceAdapter = z.object({
 export const voiceSource = z.object({
   sessionId: providerId,
   trackName: z.string().min(1).max(256),
+  accountId: z.uuid().optional(),
 });
 export type VoiceSource = z.infer<typeof voiceSource>;
 const phase = z.enum(['listening', 'hearing-you', 'thinking', 'speaking']);

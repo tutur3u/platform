@@ -96,6 +96,7 @@ const voiceCommand = z.discriminatedUnion('action', [
     action: z.literal('sync'),
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
+    includeAccount: z.literal(true).optional(),
   }),
   z.strictObject({
     action: z.literal('track'),
@@ -187,7 +188,13 @@ export function roomVoiceSources(
     )
       return [];
     used.add(account);
-    return [{ sessionId: track.sessionId, trackName: track.trackName }];
+    return [
+      {
+        sessionId: track.sessionId,
+        trackName: track.trackName,
+        accountId: account,
+      },
+    ];
   });
 }
 
@@ -321,7 +328,10 @@ export function applyRoomMiraVoice(
           : { ...state, miraVoice: { ...current, startDeadline: undefined } },
       body: {
         voice: roomMiraVoiceView(current),
-        sources: roomVoiceSources(state, token, current, connected),
+        sources: roomVoiceSources(state, token, current, connected).map(
+          ({ accountId, ...source }) =>
+            command.includeAccount ? { ...source, accountId } : source
+        ),
       },
     };
   }
