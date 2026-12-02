@@ -88,7 +88,10 @@ it('catalog ids are unique and every cadence has a trigger', () => {
     if (maintenanceRpc) expect(job.path).toBe(`/rest/v1/rpc/${maintenanceRpc}`);
     else if (job.workerProcessor === 'chat-realtime-revocations')
       expect(job.path).toBe('/v1/publish');
-    else if (job.workerProcessor === 'mastermind-ship')
+    else if (
+      job.workerProcessor === 'mastermind-ship' ||
+      job.workerProcessor === 'edufest-sentinel'
+    )
       expect(job.path).toBe('/v1/ops');
     else if (job.workerProcessor === 'fleet-access-consumer')
       expect(job.path).toBe('/api/v1/fleet/consumer/');

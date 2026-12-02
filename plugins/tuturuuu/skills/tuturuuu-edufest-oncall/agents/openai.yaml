@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tuturuuu EduFest On-Call"
+  short_description: "Run EduFest event-day alerts, runbooks and recovery"
+  default_prompt: "Triage this EduFest sentinel alert with its runbook and verify recovery."

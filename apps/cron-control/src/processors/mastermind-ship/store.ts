@@ -10,7 +10,9 @@ const MAX_RESPONSE_BYTES = 640 * 1024;
 
 export type StoreOp =
   | { op: 'mget'; ks: string[] }
-  | { op: 'set'; k: string; v: string; ttlMs: number; mode: 'always' };
+  | { op: 'set'; k: string; v: string; ttlMs: number; mode: 'always' }
+  | { op: 'cas'; k: string; expect: string | null; v: string; ttlMs: number }
+  | { op: 'cad'; k: string; expect: string };
 
 export type StoreOutcome =
   | { ok: true; results: unknown[] }

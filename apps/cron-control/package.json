@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@tuturuuu/ai": "workspace:*",
+    "@tuturuuu/edufest-ops": "workspace:*",
     "@tuturuuu/realtime": "workspace:*"
   }
 }

@@ -64,7 +64,10 @@ function resolveTarget(cronJob: CronJob, env: DispatchEnv): Target {
       return { problem: 'Mobile alerts require the canonical Web origin' };
     return { secret, url: new URL(cronJob.path, env.WEB_ORIGIN) };
   }
-  if (cronJob.workerProcessor === 'mastermind-ship') {
+  if (
+    cronJob.workerProcessor === 'mastermind-ship' ||
+    cronJob.workerProcessor === 'edufest-sentinel'
+  ) {
     const secret = env.MASTERMIND_STORE_TOKEN?.trim();
     if (!secret || secret.length < 32)
       return { problem: 'MASTERMIND_STORE_TOKEN unset' };
@@ -174,6 +177,7 @@ function workerProcessorFor(cronJob: CronJob, env: DispatchEnv) {
     cronJob.workerProcessor !== 'chat-realtime-revocations' &&
     cronJob.workerProcessor !== 'fleet-access-consumer' &&
     cronJob.workerProcessor !== 'mastermind-ship' &&
+    cronJob.workerProcessor !== 'edufest-sentinel' &&
     cronJob.workerProcessor !== MOBILE_ISSUES_JOB &&
     !selected.includes(cronJob.id)
   )

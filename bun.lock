@@ -626,6 +626,7 @@
       "name": "@tuturuuu/cron-control",
       "dependencies": {
         "@tuturuuu/ai": "workspace:*",
+        "@tuturuuu/edufest-ops": "workspace:*",
         "@tuturuuu/realtime": "workspace:*",
       },
       "devDependencies": {
@@ -3424,6 +3425,15 @@
       "devDependencies": {
         "@tuturuuu/typescript-config": "workspace:*",
         "@types/node": "^26.6.5",
+        "typescript": "7.0.2",
+        "vitest": "^5.1.2",
+      },
+    },
+    "packages/edufest-ops": {
+      "name": "@tuturuuu/edufest-ops",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@tuturuuu/typescript-config": "workspace:*",
         "typescript": "7.0.2",
         "vitest": "^5.1.2",
       },
@@ -6816,6 +6826,8 @@
     "@tuturuuu/editor": ["@tuturuuu/editor@workspace:packages/editor"],
 
     "@tuturuuu/education-core": ["@tuturuuu/education-core@workspace:packages/education-core"],
+
+    "@tuturuuu/edufest-ops": ["@tuturuuu/edufest-ops@workspace:packages/edufest-ops"],
 
     "@tuturuuu/email-service": ["@tuturuuu/email-service@workspace:packages/email-service"],
 

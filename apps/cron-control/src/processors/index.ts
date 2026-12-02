@@ -8,6 +8,7 @@ import { recoverChatRevocations } from './chat-realtime-revocations';
 import { expireCheckouts } from './checkout-expiry';
 import { pruneCronHistory } from './cron-history-retention';
 import { sweepUnauthorizedDevboxRuns } from './devbox-unauthorized-run-sweep';
+import { runEdufestSentinel } from './edufest-sentinel';
 import { purgeExternalAppExchangeAudit } from './external-app-exchange-audit-retention';
 import { dispatchBillSplitReminders } from './finance-bill-split-reminders';
 import { consumeFleetIntents } from './fleet-access-consumer';
@@ -45,6 +46,7 @@ export const WORKER_PROCESSORS: Record<
   'checkout-expiry': expireCheckouts,
   'cron-history-retention': pruneCronHistory,
   'devbox-unauthorized-run-sweep': sweepUnauthorizedDevboxRuns,
+  'edufest-sentinel': runEdufestSentinel,
   'external-app-exchange-audit-retention': purgeExternalAppExchangeAudit,
   'finance-bill-split-reminders': dispatchBillSplitReminders,
   'fleet-access-consumer': consumeFleetIntents,

@@ -29,6 +29,7 @@ export type WorkerProcessorId =
   | 'checkout-expiry'
   | 'cron-history-retention'
   | 'devbox-unauthorized-run-sweep'
+  | 'edufest-sentinel'
   | 'external-app-exchange-audit-retention'
   | 'finance-bill-split-reminders'
   | 'fleet-access-consumer'
@@ -363,6 +364,15 @@ export const CRON_JOBS: readonly CronJob[] = Object.freeze([
     workerProcessor: 'mastermind-ship',
     timeoutMs: 20_000,
   }),
+  // EduFest event-day sentinel: one hall health read per minute, alerts to
+  // Mira and the owner, bounded auto-recovery. Its target is the Mastermind
+  // store holding its state; one attempt keeps the 55-second lease inside the
+  // minute. Off until listed in CRON_CONTROL_ENABLED_JOBS for the event; see
+  // apps/docs/build/devops/edufest-oncall.mdx.
+  job('edufest-sentinel', '* * * * *', 'web', '/v1/ops', 'idempotent', {
+    workerProcessor: 'edufest-sentinel',
+    timeoutMs: 25_000,
+  }),
   // Hourly (minute 0 of the existing 30-minute trigger). Read-only: GitHub
   // fence variables and the production ref, then each automatic Worker's
   // active deployment and build-info, within a fixed request budget. Stays
@@ -539,6 +549,7 @@ export function maxAttempts(cronJob: CronJob) {
   return isWebJob(cronJob.id) ||
     cronJob.overlap === 'handover' ||
     cronJob.id === 'fleet-access-consumer' ||
+    cronJob.id === 'edufest-sentinel' ||
     cronJob.id === 'ai-model-catalog-sync' ||
     cronJob.id === TASKS_RECURRENCE_JOB
     ? 1
