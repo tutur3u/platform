@@ -68,6 +68,51 @@ function defaultEnvironmentKey(provider: AiProvider) {
 }
 
 const RESOLUTION_TTL_MS = 5_000;
+const RESOLUTION_TIMEOUT_MS = 5_000;
+const BROKER_RESPONSE_TIMEOUT_MS = 45_000;
+
+async function withBrokerDeadline<T>(
+  timeoutMs: number,
+  run: (signal: AbortSignal) => Promise<T>,
+  callerSignal?: AbortSignal
+): Promise<T> {
+  const controller = new AbortController();
+  const signal = callerSignal
+    ? AbortSignal.any([callerSignal, controller.signal])
+    : controller.signal;
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  const timer = setTimeout(
+    () =>
+      controller.abort(new DOMException('AI broker timed out', 'TimeoutError')),
+    timeoutMs
+  );
+  try {
+    return await Promise.race([run(signal), aborted]);
+  } finally {
+    clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+function isKeyRef(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isValidWorkspaceResolution(
+  workspace: AiProviderResolution['workspace']
+): boolean {
+  return (
+    workspace == null ||
+    (isKeyRef(workspace.keyRef) &&
+      typeof workspace.allowPlatformFallback === 'boolean' &&
+      (workspace.status === 'active' || workspace.status === 'invalid'))
+  );
+}
 const MAX_CACHED = 500;
 const cache = new Map<
   string,
@@ -137,11 +182,17 @@ export function createBrokeredFetch(
     headers.set(AI_BROKER_HEADERS.wsId, route.wsId);
     headers.set(AI_BROKER_HEADERS.group, route.group);
     headers.set(AI_BROKER_HEADERS.feature, route.feature);
-    const response = await broker.fetch(
-      new Request(request, {
-        headers,
-        ...(request.body ? { duplex: 'half' } : {}),
-      } as RequestInit)
+    const response = await withBrokerDeadline(
+      BROKER_RESPONSE_TIMEOUT_MS,
+      (signal) =>
+        broker.fetch(
+          new Request(request, {
+            headers,
+            signal,
+            ...(request.body ? { duplex: 'half' } : {}),
+          } as RequestInit)
+        ),
+      request.signal
     );
     if (response.headers.get(AI_BROKER_REFUSAL_HEADER) === 'key_changed') {
       onKeyChanged?.();
@@ -164,19 +215,24 @@ async function readResolution(
     return cached.resolution;
   let result: Awaited<ReturnType<AiProviderBrokerBinding['resolveAiProvider']>>;
   try {
-    result = await broker.resolveAiProvider({
-      group,
-      provider,
-      wsId,
-      ...(workspaceKeys ? { workspaceKeys: true } : {}),
-    });
+    result = await withBrokerDeadline(RESOLUTION_TIMEOUT_MS, () =>
+      broker.resolveAiProvider({
+        group,
+        provider,
+        wsId,
+        ...(workspaceKeys ? { workspaceKeys: true } : {}),
+      })
+    );
   } catch {
     return null;
   }
   if (result?.status !== 'ok' || !result.resolution?.platform) return null;
   // Environment dispatch bypasses the broker, so it needs fresh confirmation.
   // Managed credentials still go through the broker's dispatch-time check.
-  if (result.resolution.platform.state !== 'active') return result.resolution;
+  const { platform, workspace } = result.resolution;
+  if (platform.state !== 'active') return result.resolution;
+  if (!isKeyRef(platform.keyRef) || !isValidWorkspaceResolution(workspace))
+    return null;
   if (cache.size >= MAX_CACHED)
     cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: now(), broker, resolution: result.resolution });
@@ -256,7 +312,7 @@ export async function resolveAiCredential(
       : unconfigured();
   }
   const platformKeyRef =
-    platform.state === 'active' && typeof platform.keyRef === 'string'
+    platform.state === 'active' && isKeyRef(platform.keyRef)
       ? platform.keyRef
       : undefined;
   if (!platformKeyRef) {
@@ -292,13 +348,13 @@ export async function resolveAiCredential(
     source,
   });
   const workspace = workspaceKeys ? resolution.workspace : null;
-  if (workspace?.status === 'active' && workspace.keyRef) {
+  if (workspace?.status === 'active' && isKeyRef(workspace.keyRef)) {
     return brokered('workspace', workspace.keyRef);
   }
   const workspaceFailure = workspace
     ? refusal(provider, 'provider_key_invalid', 'fix_workspace_key')
     : undefined;
-  if (workspaceFailure && !workspace?.allowPlatformFallback)
+  if (workspaceFailure && workspace?.allowPlatformFallback !== true)
     return workspaceFailure;
 
   const credential = brokered('platform', platformKeyRef);

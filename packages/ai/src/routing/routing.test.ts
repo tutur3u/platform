@@ -41,7 +41,10 @@ function broker(resolution: AiProviderResolution | null) {
   return { binding, fetch };
 }
 
-afterEach(() => invalidateAiCredentialCache());
+afterEach(() => {
+  invalidateAiCredentialCache();
+  vi.useRealTimers();
+});
 
 describe('resolveAiCredential', () => {
   const request = {
@@ -348,6 +351,82 @@ describe('resolveAiCredential', () => {
           refusal: { code: 'provider_key_invalid' },
         });
       }
+    }
+  );
+
+  it('refuses an unresponsive broker without checking the environment', async () => {
+    vi.useFakeTimers();
+    const { binding } = broker(null);
+    vi.mocked(binding.resolveAiProvider).mockImplementation(
+      () => new Promise(() => {})
+    );
+    const environmentKey = vi.fn(() => 'env');
+    const pending = resolveAiCredential(request, 'required', {
+      broker: binding,
+      environmentKey,
+    });
+    const refusal = expect(pending).resolves.toMatchObject({
+      ok: false,
+      refusal: { code: 'provider_not_configured' },
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await refusal;
+    expect(environmentKey).not.toHaveBeenCalled();
+  });
+
+  it('aborts a broker fetch that stalls before returning response headers', async () => {
+    vi.useFakeTimers();
+    const { binding, fetch } = broker({
+      platform: { keyRef: 'platform:1', state: 'active' },
+    });
+    fetch.mockImplementation(() => new Promise(() => {}));
+    const result = await resolveAiCredential(request, 'required', {
+      broker: binding,
+    });
+    if (!result.ok || !result.providerOptions.fetch)
+      throw new Error('missing brokered fetch');
+    const pending = result.providerOptions.fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models'
+    );
+    const timeout = expect(pending).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+    await vi.advanceTimersByTimeAsync(45_000);
+    await timeout;
+    expect(fetch.mock.calls[0]?.[0].signal.aborted).toBe(true);
+  });
+
+  it.each([
+    { platform: { state: 'active', keyRef: '' } },
+    {
+      platform: { state: 'active', keyRef: 'platform:1' },
+      workspace: { keyRef: 42, status: 'active', allowPlatformFallback: true },
+    },
+  ])(
+    'refuses malformed active resolutions and does not cache them',
+    async (resolution) => {
+      const { binding } = broker({
+        platform: { keyRef: 'platform:1', state: 'active' },
+      });
+      vi.mocked(binding.resolveAiProvider).mockResolvedValueOnce({
+        status: 'ok',
+        resolution: resolution as AiProviderResolution,
+      });
+      const optedIn = { ...request, workspaceKeys: true };
+      const deps = { broker: binding };
+      await expect(
+        resolveAiCredential(optedIn, 'required', deps)
+      ).resolves.toMatchObject({
+        ok: false,
+        refusal: { code: 'provider_not_configured' },
+      });
+      await expect(
+        resolveAiCredential(optedIn, 'required', deps)
+      ).resolves.toMatchObject({
+        ok: true,
+        source: 'platform',
+      });
+      expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
     }
   );
 
