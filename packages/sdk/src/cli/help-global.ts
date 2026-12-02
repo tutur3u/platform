@@ -16,6 +16,7 @@ export function getGlobalHelp() {
     '  ci <status|wait|rate-limit>  cached, deduplicated GitHub CI status (use instead of gh run polling)',
     '  deploy status <project> [--environment production|staging|preview] [--json]',
     '  git guard <install|status|allow-once|log>  refuse new remote branches and PRs on guarded repos',
+    '  edufest <status|players|names|spam|ops|net|votes|screens|recover|incident|…>  EduFest event-day control (ttr edufest help)',
     '  ieeai handbook stats --edufest <live|traffic|anomalies|names>',
     '  ieeai handbook stats --from <YYYY-MM-DD> --to <YYYY-MM-DD> | --fixture',
     '  whoami',

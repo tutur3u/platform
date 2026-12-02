@@ -1,0 +1,175 @@
+---
+title: EduFest event-day CLI
+description: Control and monitor the EduFest Hall, voting and screens with ttr edufest
+---
+
+`ttr edufest` gives platform admins who hold the EduFest organiser grant one
+terminal surface for the Hall (booth showcase), voting, spectator screens and
+recovery on event day. Every command goes through the ieeai-admin Worker, which
+re-checks the operator's platform level and organiser grant and signs the
+request for the Hall. The CLI never holds the Hall bridge secret and never sends
+the Tuturuuu platform session to EduFest origins.
+
+Run `ttr edufest help` for the full command list, or `ttr edufest commands
+--json` for each command's Hall action, change class and availability.
+
+## Sign in
+
+```bash
+ttr edufest login --target production
+ttr edufest whoami --target production
+ttr edufest logout --target production
+```
+
+`login` opens the ieeai.net admin in the browser, where an organiser approves a
+loopback PKCE request. Approve it only when the page shows the same code the
+terminal printed (for example `A1B2-C3D4`). If the browser is not signed in to the admin yet, it signs in first
+and then shows a page asking you to run `login` again; stop the waiting command
+and rerun it, and the new request goes straight to the approval page.
+ieeai-admin returns an opaque token
+whose expiry is fixed when it is issued: the remaining access window of the
+organiser's admin browser session, at most 15 minutes. Use does not extend it;
+run `login` again, which skips sign-in while the browser session is active but
+always asks for a new approval. ieeai-admin re-checks admin rights on every
+change and at least every 60 seconds on reads, and revokes the token on
+`logout`, browser sign-out or loss of the admin role. The token is stored per origin in the EduFest state directory next to
+the CLI config (`TTR_EDUFEST_HOME` overrides it) with mode `0600`. A missing,
+expired or revoked session exits with code 1 and asks for `login`. A signed-in
+account without the organiser grant is refused the same way.
+
+Targets:
+
+| `--target` | Origin |
+| --- | --- |
+| `local` (default) | `http://127.0.0.1:8787`, or `EDUFEST_LOCAL_URL` / `--base-url` |
+| `rehearsal` | `EDUFEST_REHEARSAL_URL` or `--base-url` (required) |
+| `production` | `https://ieeai.net`, never overridable |
+
+Local and rehearsal targets refuse the production origin.
+
+## Monitor
+
+```bash
+ttr edufest status --target production
+ttr edufest status --watch --interval 30 --target production
+ttr edufest status --json --target production
+```
+
+`status` reads, in parallel:
+
+- Hall health: shards, rooms, the 15-minute error rate and the Worker version.
+- Switches.
+- The revoke lock.
+- The player mix.
+- The Audience Choice window.
+- The vote monitor.
+
+It lists anomalies:
+
+- unreadable services;
+- unreachable shards;
+- an error rate above 2%;
+- a closed Hall;
+- a window that is open but not accepting ballots, or past its close time;
+- a Worker version change;
+- vote rates above 600 per minute, or counted votes falling between reads.
+
+A critical anomaly makes the one-shot form exit 4, so monitors can alert on it.
+`--watch` never polls faster than every 30 seconds. One round costs six CLI
+reads, including one vote-monitor call. The CLI vote-monitor allowance is
+separate from browser monitoring. The watch stops with exit code 1 when the
+session ends. Run `login` and restart the watch to continue.
+
+## Change safely
+
+Every change:
+
+- needs `--reason "<why>"` (8–200 characters). ieeai-admin records it in its
+  audit, and passes it to the Hall audit for the operations actions;
+- carries a UUID request id. After a network or server failure the CLI prints
+  the same command with `--request-id <id>`. Retrying it applies the change at
+  most once, and reusing an id with different parameters is refused;
+- supports `--dry-run`, which prints the exact action, parameters, reason and
+  request id and sends nothing;
+- is appended to the operator's local journal (`journal.jsonl`), including dry
+  runs and failures.
+
+Destructive changes need a typed confirmation, or `--yes` for scripts. Without a
+terminal and without `--yes` they are refused. Production changes also need
+`--confirm-production`. Flags are strict: unknown or repeated flags are refused,
+and boolean flags never take a value, so `--yes b07` keeps `b07` as the booth.
+
+## Commands
+
+| Area | Commands |
+| --- | --- |
+| Players | `players list`, `find <text>`, `inspect <sid>`, `lookup --name <n>\|--sid <sid>`, `mute`/`unmute <sid>`, `timeout <sid> --minutes <n>`, `kick <sid>` (keeps them out for 5 minutes), `ban <sid> --name <exact name>`, `unban <sid>`, `trust <sid> on\|off` |
+| Names | `names rules`, `block <pattern> [--mode exact\|normalised\|folded]`, `edit`, `unblock <rule-id>`, `filter on\|off`, `whitelist`, `allow`/`disallow <name>`, `check <name>` |
+| Spam | `spam status`, `spam reactions on\|off`, `spam quiet on\|off` (reactions, room switching and uncoded entry together) |
+| Operations | `ops state`, `ops lockdown open\|readonly\|closed`, `ops kill <feature> on\|off`, `ops limits <key> <value\|default>`, `access mode off\|codes\|signed_in` (the guest vote cap per network is `settings set guestVoteNetCap=<n>`) |
+| Networks | `net block <a.b.c.d/32 \| a.b.c.0/24 \| x:x:x::/48 \| x:x:x:x::/64> --minutes <1-1440>`, `net unblock <range>` |
+| Booths | `booths posters`, `audio`, `reset-poster`/`reset-audio <booth>`, `hide`/`show <booth>` |
+| Votes | `votes status`, `monitor`, `window`, `open`, `close`, `extend --until <ISO\|+minutes>`, `tally`, `scoring`, `verify`, `recount`, `periods`, `snapshots`, `snapshot`, `freeze`, `lock-status`, `lock-revokes on\|off`, `revoke <booth\|ALL>`, `void-inperson <booth> --minutes <n>` |
+| Change desk | `changes list [--all]`, `request <kind> [--params <json>]`, `approve`/`reject`/`cancel <change-id>` |
+| Screens | `screens list`, `rotate`/`revoke <id>`, `push <preset-id>`, `reset <id\|ALL>` |
+| Hall | `settings get`, `settings set key=value…`, `hall open`, `hall close`, `audit list`, `audit tail [--since]` |
+| Recovery | `recover health`, `mix`, `version`, `restart-room <n>`, `restart-shard <n>`, `rollback <version-id>` |
+| Incidents | `incident start <title>`, `note <text>`, `end [summary]`, `export [--id] [--audit] [--json]` |
+
+Voting-window changes read the window's current revision first, unless
+`--revision` is given, and the server refuses a stale revision instead of
+overwriting it. While the scoring lock is on, score-changing actions return
+`approval_required`. Request them through `changes request`; a second organiser
+then runs `changes approve`.
+
+Actions that mint credentials or access (creating or rotating a screen key and
+creating entry codes) are relayed only for the browser admin, never for CLI
+tokens, so a leaked CLI token cannot be turned into longer-lived access.
+
+### Availability
+
+Some commands need Hall or relay actions that ship independently of the CLI.
+`whoami` returns the list of actions the deployment relays. A command whose
+action is not on that list exits 3 without sending anything, and runs as soon as
+the deployment relays it. In `ttr edufest help`:
+
+- **relay pending** means the Hall implements the action and ieeai-admin does
+  not relay it yet;
+- **server pending** means the Hall action itself is not deployed yet.
+
+## Read-only deployments
+
+The event-day EduFest bearer is read-only. It serves Hall health, ops state,
+period health, player mix, scoring-lock status, settings, vote status and
+tally, voting-window status, and vote monitoring. Use the EduFest admin on
+ieeai.net in the browser to make changes. The CLI supports `--dry-run` previews
+and returns exit code 3 when the session omits a requested change or the
+server responds with `cli_read_only`.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success |
+| 1 | Request failed (auth, refusal, conflict, network) |
+| 2 | Usage or guard refusal; nothing was sent |
+| 3 | The deployment does not serve this action, or serves the CLI read-only; nothing changed |
+| 4 | `status` found a critical anomaly |
+
+## Tests
+
+The commands are covered under `packages/sdk/src/cli/edufest/`:
+
+- `units.test.ts`: argument, guard, network, limit, anomaly and error mapping.
+- `login.test.ts`: the loopback PKCE exchange, organiser refusal and forged
+  state.
+- `run.test.ts`: journeys, including authorization refusals for no session,
+  expired, revoked and non-organiser sessions.
+- `drill.e2e.test.ts`: a full incident drill through the `ttr` entry point in a
+  child process.
+
+All of them run against `test-fake-admin.ts`, a loopback contract fake of the
+ieeai-admin operations API. It enforces bearer auth, organiser-only access,
+strict envelopes, idempotency and window revisions. Rehearsal drills against a
+local Hall use `--target local --base-url <local ieeai-admin>`. Never point
+tests at production.

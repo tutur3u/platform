@@ -19,6 +19,7 @@ const run = deploy
     )
   : args[0] !== 'quota' &&
       args[0] !== 'ieeai' &&
+      args[0] !== 'edufest' &&
       args[0] !== 'fleet' &&
       args[0] !== 'resources' &&
       args[0] !== 'storage' &&
@@ -103,32 +104,42 @@ const run = deploy
                                           : ['--help']
                                       )
                                   )
-                                : args[0] === 'ieeai'
-                                  ? import('./ieeai.js').then(
-                                      ({ runIeeaiCommand }) =>
-                                        runIeeaiCommand(args.slice(1))
+                                : args[0] === 'edufest'
+                                  ? import('./edufest/run.js').then(
+                                      async ({ runEdufestCommand }) => {
+                                        const code = await runEdufestCommand(
+                                          args.slice(1)
+                                        );
+                                        if (code !== 0) process.exitCode = code;
+                                      }
                                     )
-                                  : args[0] === 'quota'
-                                    ? import('./quota.js').then(
-                                        ({ runQuotaCommand }) =>
-                                          runQuotaCommand(args.slice(1))
+                                  : args[0] === 'ieeai'
+                                    ? import('./ieeai.js').then(
+                                        ({ runIeeaiCommand }) =>
+                                          runIeeaiCommand(args.slice(1))
                                       )
-                                    : args[0] === 'ai' ||
-                                        (args[0] === 'help' && args[1] === 'ai')
-                                      ? import('./ai-models.js').then(
-                                          ({ runAiModelsCli }) =>
-                                            runAiModelsCli(args)
+                                    : args[0] === 'quota'
+                                      ? import('./quota.js').then(
+                                          ({ runQuotaCommand }) =>
+                                            runQuotaCommand(args.slice(1))
                                         )
-                                      : args[0] === 'meet' ||
+                                      : args[0] === 'ai' ||
                                           (args[0] === 'help' &&
-                                            args[1] === 'meet')
-                                        ? import('./meet-rooms.js').then(
-                                            ({ runMeetRoomsCli }) =>
-                                              runMeetRoomsCli(args)
+                                            args[1] === 'ai')
+                                        ? import('./ai-models.js').then(
+                                            ({ runAiModelsCli }) =>
+                                              runAiModelsCli(args)
                                           )
-                                        : import('./commands.js').then(
-                                            ({ runCli }) => runCli()
-                                          );
+                                        : args[0] === 'meet' ||
+                                            (args[0] === 'help' &&
+                                              args[1] === 'meet')
+                                          ? import('./meet-rooms.js').then(
+                                              ({ runMeetRoomsCli }) =>
+                                                runMeetRoomsCli(args)
+                                            )
+                                          : import('./commands.js').then(
+                                              ({ runCli }) => runCli()
+                                            );
 run.catch((error) => {
   process.stderr.write(`${cliErrorMessage(error)}\n`);
   process.exitCode = error instanceof InvalidFlagError ? error.exitCode : 1;

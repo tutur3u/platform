@@ -633,6 +633,7 @@
                   "reference/packages/cli-db",
                   "reference/packages/cli-feature-flags",
                   "reference/packages/cli-fleet",
+                  "reference/packages/cli-edufest",
                   "reference/packages/masonry",
                   "reference/packages/utils-effect",
                   "reference/packages/supabase",
