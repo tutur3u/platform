@@ -3,7 +3,7 @@
     "shadcn/no-arbitrary-values": 3058,
     "shadcn/no-inline-styles": 2424,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18298,
+    "shadcn/no-restyle": 18284,
     "shadcn/no-unknown-classes": 1278,
     "shadcn/require-static-classes": 414
   },
@@ -6839,9 +6839,6 @@
       "shadcn/no-restyle": 4,
       "shadcn/no-unknown-classes": 1
     },
-    "packages/meet-core/src/features/call/components/join-qr-controls.tsx": {
-      "shadcn/no-restyle": 1
-    },
     "packages/meet-core/src/features/call/components/layout-dialog.tsx": {
       "shadcn/no-restyle": 4
     },
@@ -7036,9 +7033,6 @@
     },
     "packages/meet-core/src/features/call/components/shared-audio-control.tsx": {
       "shadcn/no-restyle": 5
-    },
-    "packages/meet-core/src/features/call/components/stage-join-qr.tsx": {
-      "shadcn/no-restyle": 13
     },
     "packages/meet-core/src/features/call/components/timer-modes.tsx": {
       "shadcn/no-restyle": 2

@@ -135,6 +135,18 @@ export function StageLayoutView({
   const [peopleHidden, setPeopleHidden] = useState(false);
   const [slots, setSlots] = useState<Record<string, HTMLElement | null>>({});
   const [switcher, setSwitcher] = useState(false);
+  const [headerTitles, setHeaderTitles] = useState<
+    Record<string, string | null>
+  >({});
+  const onHeaderTitle = useCallback(
+    (activityId: string, title: string | null) =>
+      setHeaderTitles((current) =>
+        (current[activityId] ?? null) === title
+          ? current
+          : { ...current, [activityId]: title }
+      ),
+    []
+  );
   const onSlot = useCallback(
     (paneId: string, element: HTMLElement | null) =>
       setSlots((current) =>
@@ -297,6 +309,7 @@ export function StageLayoutView({
               key={pane.id}
               pane={pane}
               meta={meta}
+              headerTitles={headerTitles}
               style={rectStyle(rectOf(pane.id), gutter)}
               focused={paneCount > 1 && pane.id === layout.focusedPaneId}
               current={pane.id === layout.focusedPaneId}
@@ -405,6 +418,7 @@ export function StageLayoutView({
                   }
                   onToggleMaximize={() => toggleMaximize(pane.id)}
                   onClose={() => controller.close(activity.id)}
+                  onHeaderTitle={onHeaderTitle}
                 >
                   {activity.content}
                 </ActivityLayer>
@@ -526,7 +540,7 @@ export function StageLayoutView({
         <div className="flex shrink-0 justify-center">
           <Button
             type="button"
-            variant="outline"
+            variant="default"
             size="sm"
             className="relative h-9 max-w-full rounded-full pointer-coarse:h-11"
             ref={setChipRef}

@@ -4424,16 +4424,7 @@
       "class_timer_mode_everyone": "Mọi người",
       "class_timer_mode_me": "Chỉ mình tôi",
       "join_qr": {
-        "auto_hide": "Tự ẩn",
-        "auto_hide_minutes": "Sau {minutes} phút",
-        "auto_hide_off": "Tắt",
-        "chip": "Mã QR",
-        "hide_all": "Ẩn với mọi người",
-        "minimize": "Thu gọn mã QR",
         "options": "Tùy chọn mã QR",
-        "show": "Hiện mã QR tham gia",
-        "switch": "Mã QR tham gia trên sân khấu",
-        "unavailable": "Có sau bản cập nhật Meet tới",
         "pin": "Ghim cho mọi người",
         "pin_update": "Cập nhật ghim",
         "unpin": "Bỏ ghim",
@@ -4451,7 +4442,9 @@
         "minutes_short": "{minutes} phút",
         "custom_minutes": "Số phút",
         "custom_placeholder": "Từ 1 đến {max}",
-        "hides_in": "Ẩn sau {time}"
+        "hides_in": "Ẩn sau {time}",
+        "title": "Mã QR tham gia",
+        "description": "Quét mã này để mở cuộc họp trên thiết bị khác."
       },
       "participant_identity": {
         "external": "Ngoài không gian làm việc này",
@@ -5960,7 +5953,6 @@
       }
     },
     "collaboration": {
-      "board_live_note": "Mọi thay đổi được ghi vào bảng trắng của không gian làm việc ngay khi bạn vẽ.",
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",
       "checkpoint_deferred": "Bản lưu tại không gian làm việc đang bị chậm. Nội dung cộng tác vẫn được giữ trong phòng trong khi hệ thống thử lưu lại.",
       "connecting": "Đang kết nối tài liệu chung…",
@@ -5985,10 +5977,8 @@
       "board_all": "Tất cả bảng",
       "board_connecting": "Đang kết nối với bảng",
       "board_failed": "Không thể kết nối",
-      "board_live": "Trực tiếp",
       "board_offline": "Đang kết nối lại",
       "board_view_only": "Chỉ xem",
-      "board_saved_note": "Thay đổi được lưu vào bảng trắng của không gian làm việc.",
       "board_list_title": "Bảng trong cuộc họp này",
       "board_empty_manage": "Liên kết một bảng trắng của không gian làm việc hoặc tạo bảng mới để cùng vẽ.",
       "board_empty_member": "Chưa có bảng trắng nào được chia sẻ trong cuộc họp này.",
@@ -5996,7 +5986,7 @@
       "board_pick_placeholder": "Chọn một bảng trắng",
       "board_link": "Liên kết",
       "board_new_title": "Tên bảng trắng mới",
-      "board_create": "Tạo và liên kết",
+      "board_create": "Tạo bảng",
       "board_guests": "Khách",
       "board_access_none": "Không có quyền",
       "board_access_view": "Được xem",
@@ -6016,7 +6006,10 @@
       "board_default_title": "Bảng trắng",
       "board_numbered_title": "{title} {index}",
       "board_start_fresh": "Bảng mới",
-      "programming_start_fresh": "Tạo sandbox mới"
+      "programming_start_fresh": "Tạo sandbox mới",
+      "board_new_placeholder": "Ví dụ: Ôn tập Toán",
+      "board_create_description": "Đặt tên bảng và chọn quyền cho khách. Bạn có thể đổi quyền của khách sau.",
+      "board_cancel": "Hủy"
     },
     "details": {
       "back": "Quay lại danh sách cuộc họp",

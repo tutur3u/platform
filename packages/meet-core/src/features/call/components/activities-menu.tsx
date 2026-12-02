@@ -238,7 +238,7 @@ export function ActivitiesMenu({
                 controlPillClass,
                 'w-11 px-0 md:w-auto md:px-4',
                 openCount
-                  ? 'border-transparent bg-foreground/15'
+                  ? 'border-dynamic-green/50 bg-dynamic-green/15'
                   : 'border-transparent bg-accent'
               )}
               type="button"
@@ -250,7 +250,7 @@ export function ActivitiesMenu({
               {openCount > 0 && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-foreground px-1 font-medium text-[0.6rem] text-background md:static md:min-w-0 md:px-2 md:py-0.5 md:text-xs"
+                  className="absolute -top-0.5 -right-0.5 grid min-w-4 place-items-center rounded-full bg-dynamic-green px-1 font-medium text-[0.6rem] text-background md:static md:min-w-0 md:px-2 md:py-0.5 md:text-xs"
                 >
                   <span className="md:hidden">{openCount}</span>
                   <span className="hidden md:inline">

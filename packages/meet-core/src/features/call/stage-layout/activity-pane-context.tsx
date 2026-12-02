@@ -19,6 +19,8 @@ export interface ActivityPaneValue {
   maximized: boolean;
   /** The pane header's slot for this activity's status and actions. */
   headerSlot: HTMLElement | null;
+  /** Names what is open, such as a board, in the pane's title row. */
+  setHeaderTitle?: (title: string | null) => void;
   toggleMaximize: () => void;
   close: () => void;
 }

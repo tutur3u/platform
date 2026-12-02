@@ -1,9 +1,20 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import {
+  ActivityPaneContext,
+  type ActivityPaneValue,
+} from '../stage-layout/activity-pane-context';
 
 const api = vi.hoisted(() => ({ join: vi.fn() }));
 vi.mock('@tuturuuu/internal-api/meet-whiteboard', () => ({
@@ -25,10 +36,6 @@ vi.mock('next-themes', () => ({
   useTheme: () => ({ resolvedTheme: 'light' }),
 }));
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { error: vi.fn() } }));
-const ux = vi.hoisted(() => ({ v2: false }));
-vi.mock('../prejoin/prejoin-context', () => ({
-  useMeetUxV2: () => ux.v2,
-}));
 
 const { BoardRoom } = await import('./board-room');
 const boardId = '33333333-4444-4555-8666-777777777777';
@@ -61,14 +68,78 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  ux.v2 = false;
 });
 
-function renderRoom() {
+function renderRoom(pane?: ActivityPaneValue) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <BoardRoom
+        <ActivityPaneContext.Provider value={pane ?? null}>
+          <BoardRoom
+            meetingId="m"
+            boardId={boardId}
+            title="Plan"
+            onBack={() => {}}
+            onClosed={() => {}}
+          />
+        </ActivityPaneContext.Provider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+}
+
+it('puts its name and actions in the pane title row', async () => {
+  const headerSlot = document.body.appendChild(document.createElement('div'));
+  const setHeaderTitle = vi.fn();
+  renderRoom({
+    activityId: 'board',
+    title: 'Whiteboard',
+    active: true,
+    visible: true,
+    sizeClass: 'wide',
+    short: false,
+    maximized: false,
+    headerSlot,
+    setHeaderTitle,
+    toggleMaximize: () => {},
+    close: () => {},
+  });
+  await screen.findByTestId('canvas');
+  expect(setHeaderTitle).toHaveBeenCalledWith('Plan');
+  expect(
+    within(headerSlot).getByRole('button', { name: 'All boards' })
+  ).toBeTruthy();
+  // No second bar repeats the name over the canvas.
+  expect(screen.queryByText('Plan')).toBeNull();
+  cleanup();
+  expect(setHeaderTitle).toHaveBeenLastCalledWith(null);
+  headerSlot.remove();
+});
+
+it('keeps its name and actions in its own header outside a pane', async () => {
+  renderRoom();
+  await screen.findByTestId('canvas');
+  expect(screen.getByRole('heading', { name: 'Plan' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All boards' })).toBeTruthy();
+});
+
+it('says nothing once connected', async () => {
+  expect(messages.meet.collaboration).not.toHaveProperty('board_live');
+  let editorStatus: ((status: { isConnected: boolean }) => void) | undefined;
+  vi.resetModules();
+  vi.doMock('@tuturuuu/whiteboard/react', () => ({
+    WhiteboardEditor: (props: {
+      onStatusChange: (status: { isConnected: boolean }) => void;
+    }) => {
+      editorStatus = props.onStatusChange;
+      return <div data-testid="canvas" />;
+    },
+  }));
+  const { BoardRoom: Room } = await import('./board-room');
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <Room
           meetingId="m"
           boardId={boardId}
           title="Plan"
@@ -78,23 +149,17 @@ function renderRoom() {
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
-}
-
-it('speaks of no saving on the Meet UX v2 Whiteboard', async () => {
-  const c = messages.meet.collaboration;
-  renderRoom();
   await screen.findByTestId('canvas');
-  expect(screen.getByRole('status').getAttribute('title')).toBe(
-    c.board_saved_note
+  expect(screen.getByRole('status').textContent).toBe(
+    messages.meet.collaboration.board_connecting
   );
-  cleanup();
-  ux.v2 = true;
-  renderRoom();
-  await screen.findByTestId('canvas');
-  const note = screen.getByRole('status').getAttribute('title');
-  expect(note).toBe(c.board_live_note);
-  expect(note).not.toMatch(/sav/i);
-  expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+  act(() => editorStatus?.({ isConnected: true }));
+  expect(screen.getByRole('status').textContent).toBe('');
+  act(() => editorStatus?.({ isConnected: false }));
+  expect(screen.getByRole('status').textContent).toBe(
+    messages.meet.collaboration.board_offline
+  );
+  vi.doUnmock('@tuturuuu/whiteboard/react');
 });
 
 it('opens the board socket with the ticket as a subprotocol', async () => {

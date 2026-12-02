@@ -32,6 +32,11 @@ vi.mock('@tuturuuu/ui/tooltip', () => ({
     <span role="tooltip">{children}</span>
   ),
 }));
+const ux = vi.hoisted(() => ({ v2: false }));
+vi.mock('../prejoin/prejoin-context', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useMeetUxV2: () => ux.v2,
+}));
 vi.mock('./call-extras', () => ({
   CallExtras: () => null,
   CallExtrasDialogs: () => null,
@@ -57,6 +62,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  ux.v2 = false;
   vi.unstubAllGlobals();
 });
 
@@ -161,6 +167,34 @@ const menu = () =>
   within(screen.getByRole('dialog', { name: call.more_actions }));
 
 const title = call.follow.title;
+
+it.each(['host', 'speaker'] as const)(
+  'opens the join QR from More for a %s, under Room guidance',
+  (role) => {
+    ux.v2 = true;
+    renderDock({
+      room: { ...room, state: { ...INITIAL_CALL_STATE, role } },
+    });
+    openMore();
+    const row = within(
+      menu().getByRole('group', { name: call.more_groups.guidance })
+    ).getByRole('button', { name: call.join_qr.title });
+    expect(row.getAttribute('aria-haspopup')).toBe('dialog');
+    fireEvent.click(row);
+    expect(
+      screen.getByRole('dialog', { name: call.join_qr.title })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('dialog', { name: call.more_actions })
+    ).toBeNull();
+  }
+);
+
+it('has no join QR in the classic room', () => {
+  renderDock({});
+  openMore();
+  expect(menu().queryByRole('button', { name: call.join_qr.title })).toBeNull();
+});
 
 it('offers one Follow & Summon entry in More that opens one panel', () => {
   renderDock({});

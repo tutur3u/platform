@@ -28,7 +28,7 @@
   "packages/internal-api/src/meet-ai.ts": "9a9ba2e975668f7935ccb34e62502c870dda2c673d3f04cb256368d101f60981",
   "packages/internal-api/src/meetings.ts": "55d505416b67abcd6e96ea6a45e0996f05d87007ad7d2b7be0d011e80fb8b5a7",
   "packages/legal/src/meet-ai-revision-2026-11-12.ts": "0bbac7403fcfdee5d2be6a4330e3d8c01ee65adc0a40fd64d54189bea2785645",
-  "packages/meet-core/fixtures/meet-activities/transcript-menu-scene.tsx": "658fbb02d4e0094af1022aae92d2e9e3b1de2a83287c3f6a28aeb931af12d6e5",
+  "packages/meet-core/fixtures/meet-activities/transcript-menu-scene.tsx": "f3201bddc3d66ab7237e49621e814c141403cd8ac903f171a036170baa19df4a",
   "packages/meet-core/fixtures/meet-activities/transcript-panel-scene.tsx": "742f202cdbf094289e3372ca39b6fe3bfefac4dc94c7ee633e290847703a10a8",
   "packages/meet-core/src/features/call/components/ended-notes-panel.tsx": "561a59e3b90dbb8ecdc95a9fba5e535aa9cdb23d212cb1b6998e27f771c1f4e4",
   "packages/meet-core/src/features/meeting-ai/meeting-ai-tabs.tsx": "89596565eaa5679b9b2847f27cb6962a7cc6fd3252badc4a06e9fa778dca6738",

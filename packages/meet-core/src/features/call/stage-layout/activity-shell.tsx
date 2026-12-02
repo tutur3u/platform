@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Skeleton } from '@tuturuuu/ui/skeleton';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ComponentType, type ReactNode, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useActivityPane } from './activity-pane-context';
 
@@ -92,6 +92,19 @@ export function PaneHeaderExtras({
     </>,
     pane.headerSlot
   );
+}
+
+/**
+ * Shows the name of what is open, such as a board, in the pane's title row
+ * instead of the activity's own name. Cleared when the activity closes it.
+ */
+export function usePaneHeaderTitle(title: string) {
+  const setHeaderTitle = useActivityPane()?.setHeaderTitle;
+  useEffect(() => {
+    if (!setHeaderTitle) return;
+    setHeaderTitle(title);
+    return () => setHeaderTitle(null);
+  }, [setHeaderTitle, title]);
 }
 
 /** The loading, empty and error body of an activity. Ready renders nothing. */

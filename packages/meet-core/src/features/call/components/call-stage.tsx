@@ -75,8 +75,6 @@ export function CallStage({
   focus,
   onFocus,
   onChat,
-  reserveCorner = false,
-  onFillChange,
   participantActivities,
 }: {
   room: MeetRoomController;
@@ -97,13 +95,6 @@ export function CallStage({
   focus: string | null;
   onFocus: (key: string | null) => void;
   onChat: () => void;
-  /**
-   * From `lg` up, keep an 11rem left gutter free so tiles lay out beside the
-   * join QR card in the bottom-left corner instead of under it.
-   */
-  reserveCorner?: boolean;
-  /** Reports whether a screen share or spotlight fills the stage. */
-  onFillChange?: (filled: boolean) => void;
   /** Compact activity indicator shown on each participant's tile. */
   participantActivities?: Record<
     string,
@@ -300,9 +291,6 @@ export function CallStage({
   const spotlightUserId =
     spotlight && focused?.kind === 'camera' ? focused.userId : undefined;
   useEffect(() => {
-    onFillChange?.(spotlight);
-  }, [onFillChange, spotlight]);
-  useEffect(() => {
     room.setStageVideoWindow?.(
       cameraWindow ? cameraWindow.split(',') : [],
       spotlightUserId
@@ -407,10 +395,7 @@ export function CallStage({
     <div
       className={cn(
         'flex h-full min-h-0 flex-1 flex-col',
-        !focusView && '[container-type:size]',
-        // 11rem holds the 9rem card, its 1rem inset and a 1rem gap, whatever
-        // the stage's own padding.
-        reserveCorner && 'lg:pl-44'
+        !focusView && '[container-type:size]'
       )}
     >
       <IncomingVideoStatus status={room.receiveStatus} />

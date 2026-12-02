@@ -56,14 +56,13 @@ import { SidePanel } from './side-panel';
 import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
-import { findMeetTool, meetTools } from '../tools/registry';
+import { meetTools } from '../tools/registry';
 import { useMeetTools } from '../tools/use-meet-tools';
 import {
   DOCUMENT_ACTIVITY,
   BOARD_ACTIVITY,
   PROGRAMMING_ACTIVITY,
   toolActivityId,
-  toolIdOf,
 } from '../stage-layout/activity-ids';
 import { usePresence } from '../stage-layout/use-activity-presence';
 import { useStageAvailability } from '../stage-layout/use-stage-availability';
@@ -71,7 +70,7 @@ import { RoomStage } from '../stage-layout/room-stage';
 import { usePromptedStage } from '../stage-layout/use-prompted-stage';
 import { useStageLayout } from '../stage-layout/use-stage-layout';
 import { useStageNavigation } from '../stage-layout/use-stage-navigation';
-import { useDefaultActivity } from '../stage-layout/use-default-activity';
+import { useJoinActivity } from '../stage-layout/use-join-activity';
 import {
   isOutsideWorkspace,
   whiteboardPolicy,
@@ -300,7 +299,7 @@ function CallShellContent({
   });
   const { presentation, activityRail, showActivities, revealActivity } =
     useCallActivityPresentation(room, stage, prompted.prompt.requestOpen);
-  const joinQr = useStageJoinQr(state, showActivities);
+  const joinQr = useStageJoinQr(state);
   const tools = useMeetTools({
     stage: prompted.activityStage,
     meetingId,
@@ -326,6 +325,12 @@ function CallShellContent({
     classroomToolsEnabled,
     stage: prompted.activityStage,
   });
+  const access = {
+    browse: roomTools.canUse,
+    account: !requiresAccount,
+    tools: liveTools,
+    toolIds: meetTools.map((tool) => tool.id),
+  };
   const nav = useStageNavigation({
     room,
     stage,
@@ -334,31 +339,26 @@ function CallShellContent({
     onBroughtIn: () => setBroughtIn(true),
     onSummoned: availability.summon,
     onNavigate: presentation?.navigate,
-    access: {
-      browse: roomTools.canUse,
-      account: !requiresAccount,
-      tools: liveTools,
-      toolIds: meetTools.map((tool) => tool.id),
-    },
+    access,
     guestBoard: whiteboard.guestBoard,
     openActivity: (input) => stage.openActivity({ ...input, force: true }),
   });
   prompted.bindSummon((view, placement) =>
     nav.summon('everyone', view, placement)
   );
-  // The host's default activity opens for everyone who joins, as a Summon
-  // would: it is theirs for this session even where tools are for hosts.
-  const defaultTool = toolIdOf(state.settings.defaultActivity ?? null);
-  useDefaultActivity({
+  // Joining opens what the host is in, else the host's default activity.
+  useJoinActivity({
     live: liveTools,
-    activityId:
-      defaultTool && findMeetTool(defaultTool)
-        ? toolActivityId(defaultTool)
-        : null,
-    open: (activityId) => {
-      availability.summon(activityId);
-      stage.open(activityId);
+    state,
+    access: {
+      ...access,
+      board:
+        whiteboard.offerBoard && (!requiresAccount || whiteboard.guestBoard),
     },
+    isAvailable: availability.isAvailable,
+    onBroughtIn: () => setBroughtIn(true),
+    onSummoned: availability.summon,
+    open: stage.open,
   });
   const { presenceByActivity, participantActivities, dockPresence } =
     usePresence({ room, live: lifecycle === 'live', participants, stage, nav });
@@ -535,7 +535,6 @@ function CallShellContent({
                   participantActivities={participantActivities}
                   focus={focus}
                   onFocus={focusFeed}
-                  {...joinQr.stage}
                 />
               ) : showActivities ? null : (
                 <PresenceStage

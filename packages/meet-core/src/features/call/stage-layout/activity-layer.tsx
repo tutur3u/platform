@@ -4,7 +4,13 @@ import { Maximize2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type CSSProperties, type ReactNode, useMemo, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useState,
+} from 'react';
 import {
   ActivityPaneContext,
   type ActivityPaneValue,
@@ -28,6 +34,7 @@ export function ActivityLayer({
   tab,
   onToggleMaximize,
   onClose,
+  onHeaderTitle,
   children,
 }: {
   activityId: string;
@@ -42,12 +49,18 @@ export function ActivityLayer({
   tab?: { panelId: string; tabId: string };
   onToggleMaximize: () => void;
   onClose: () => void;
+  /** Stable; see `ActivityPaneValue.setHeaderTitle`. */
+  onHeaderTitle: (activityId: string, title: string | null) => void;
   children: ReactNode;
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const { sizeClass, tooSmall, short } = usePaneSize(element);
   const active = visible && !tooSmall;
+  const setHeaderTitle = useCallback(
+    (next: string | null) => onHeaderTitle(activityId, next),
+    [onHeaderTitle, activityId]
+  );
   const value = useMemo<ActivityPaneValue>(
     () => ({
       activityId,
@@ -58,6 +71,7 @@ export function ActivityLayer({
       short,
       maximized,
       headerSlot: slot,
+      setHeaderTitle,
       toggleMaximize: onToggleMaximize,
       close: onClose,
     }),
@@ -70,6 +84,7 @@ export function ActivityLayer({
       short,
       maximized,
       slot,
+      setHeaderTitle,
       onToggleMaximize,
       onClose,
     ]

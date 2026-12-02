@@ -39,6 +39,7 @@ export interface ActivityMeta {
 export function PaneChrome({
   pane,
   meta,
+  headerTitles = {},
   style,
   focused,
   current,
@@ -65,6 +66,8 @@ export function PaneChrome({
 }: {
   pane: PaneNode;
   meta: (id: string) => ActivityMeta;
+  /** What an activity has open, shown as its title; see `usePaneHeaderTitle`. */
+  headerTitles?: Readonly<Record<string, string | null>>;
   style: CSSProperties;
   /** Drawn with the focus ring: the focused pane among several. */
   focused: boolean;
@@ -99,6 +102,7 @@ export function PaneChrome({
 }) {
   const t = useTranslations('meet.call.stage_layout');
   const active = meta(pane.active);
+  const shownTitle = (id: string) => headerTitles[id] ?? meta(id).title;
   const slotRef = useCallback(
     (element: HTMLElement | null) => onSlot(pane.id, element),
     [onSlot, pane.id]
@@ -148,7 +152,7 @@ export function PaneChrome({
       style={style}
       className={cn(
         '@container absolute flex flex-col overflow-hidden rounded-lg border bg-card shadow-elevation-1 outline-none',
-        focused ? 'border-foreground/20 ring-1 ring-border' : 'border-border',
+        focused ? 'border-primary ring-2 ring-primary/30' : 'border-border',
         'focus-visible:ring-1 focus-visible:ring-ring/60',
         hidden && 'invisible'
       )}
@@ -158,7 +162,10 @@ export function PaneChrome({
       onDrop={drop}
     >
       <header
-        className="flex shrink-0 items-center gap-2 border-b px-2"
+        className={cn(
+          'flex shrink-0 items-center gap-2 border-b px-2',
+          focused && 'bg-primary/10'
+        )}
         style={{ height: PANE_HEADER_HEIGHT - 1 }}
       >
         {reorderable && (
@@ -187,7 +194,7 @@ export function PaneChrome({
             onClick={onSwitcher}
           >
             <active.icon aria-hidden="true" className="size-4 shrink-0" />
-            <span className="truncate">{active.title}</span>
+            <span className="truncate">{shownTitle(pane.active)}</span>
             <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
           </Button>
         ) : pane.tabs.length > 1 ? (
@@ -212,14 +219,14 @@ export function PaneChrome({
                   className={cn(
                     'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2.5 font-semibold text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     selected
-                      ? 'bg-accent text-foreground'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:bg-accent/60'
                   )}
                   onClick={() => onActivate(pane.id, id)}
                   onKeyDown={(event) => tabKey(event, id)}
                 >
                   <tab.icon aria-hidden="true" className="size-4" />
-                  {tab.title}
+                  <span className="max-w-48 truncate">{shownTitle(id)}</span>
                 </button>
               );
             })}
@@ -235,8 +242,11 @@ export function PaneChrome({
             >
               <active.icon className="size-4" />
             </span>
-            <h2 className="min-w-0 truncate font-semibold text-sm">
-              {active.title}
+            <h2
+              className="min-w-0 truncate font-semibold text-sm"
+              title={shownTitle(pane.active)}
+            >
+              {shownTitle(pane.active)}
             </h2>
           </>
         )}

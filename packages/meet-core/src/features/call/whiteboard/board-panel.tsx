@@ -6,9 +6,12 @@ import {
   type MeetWhiteboardGuestAccess,
   updateMeetWhiteboards,
 } from '@tuturuuu/internal-api/meet-whiteboard';
+import { Plus } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
+import { BoardCreateDialog } from './board-create-dialog';
 import { BoardError, boardErrorStatus } from './board-error';
 import { BoardManage } from './board-manage';
 import { BoardPicker } from './board-picker';
@@ -18,7 +21,7 @@ import { BoardRoom } from './board-room';
 /**
  * The saved whiteboard activity: auto-creates or reuses the meeting/series
  * whiteboard on open so managers land directly on a live canvas, while letting
- * them switch to another linked/workspace board or start a fresh one.
+ * them switch to another linked/workspace board or create one in a dialog.
  */
 export function BoardPanel({
   meetingId,
@@ -38,6 +41,7 @@ export function BoardPanel({
   const ensuredScopeRef = useRef<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const list = useQuery({
     queryKey: key,
@@ -113,23 +117,32 @@ export function BoardPanel({
     setSelectedId(boardId);
     setShowPicker(false);
   };
-  const startFreshBoard = () => {
-    const nextIndex = links.length + 1;
-    const baseTitle = meetingName?.trim() || t('board_default_title');
-    const title = t('board_numbered_title', {
-      title: baseTitle,
-      index: nextIndex,
-    }).slice(0, 120);
-    change.mutate(
-      { action: 'create', title, guestAccess: 'view' },
-      {
-        onSuccess: (done) => {
-          setSelectedId(done.boardId);
-          setShowPicker(false);
-        },
+  const canManage = list.data?.canManage ?? false;
+  // Only a server that says guest drawing is held labels `draw` that way.
+  const drawHeld = list.data?.guestDraw === false;
+  const createDialog = canManage && (
+    <BoardCreateDialog
+      open={creating}
+      onOpenChange={setCreating}
+      suggestedTitle={t('board_numbered_title', {
+        title: meetingName?.trim() || t('board_default_title'),
+        index: links.length + 1,
+      }).slice(0, 120)}
+      pending={change.isPending}
+      drawHeld={drawHeld}
+      onCreate={(title, guestAccess) =>
+        change.mutate(
+          { action: 'create', title, guestAccess },
+          {
+            onSuccess: (done) => {
+              setCreating(false);
+              openBoard(done.boardId);
+            },
+          }
+        )
       }
-    );
-  };
+    />
+  );
 
   if (active)
     return (
@@ -138,16 +151,15 @@ export function BoardPanel({
           meetingId={meetingId}
           boardId={active.boardId}
           title={active.title}
-          canManage={list.data?.canManage ?? false}
-          creatingFresh={change.isPending}
           onBack={showAllBoards}
           onClosed={() => {
             setSelectedId(null);
             setShowPicker(true);
             void client.invalidateQueries({ queryKey: key });
           }}
-          onCreateFresh={list.data?.canManage ? startFreshBoard : undefined}
+          onCreate={canManage ? () => setCreating(true) : undefined}
         />
+        {createDialog}
       </section>
     );
   if (list.error)
@@ -167,12 +179,23 @@ export function BoardPanel({
         {t('board_connecting')}
       </p>
     );
-  const { canManage, available } = list.data;
-  // Only a server that says guest drawing is held labels `draw` that way.
-  const drawHeld = list.data.guestDraw === false;
+  const { available } = list.data;
   return (
     <section className="flex h-full min-h-0 flex-col gap-4 overflow-auto bg-background p-3 sm:p-4">
-      <h2 className="font-semibold text-sm">{t('board_list_title')}</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-sm">{t('board_list_title')}</h2>
+        {canManage && (
+          <Button
+            size="sm"
+            type="button"
+            disabled={change.isPending}
+            onClick={() => setCreating(true)}
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            {t('board_start_fresh')}
+          </Button>
+        )}
+      </div>
       <BoardPicker
         links={links}
         canManage={canManage}
@@ -198,14 +221,9 @@ export function BoardPanel({
               { onSuccess: () => openBoard(boardId) }
             )
           }
-          onCreate={(title, guestAccess) =>
-            change.mutate(
-              { action: 'create', title, guestAccess },
-              { onSuccess: (done) => openBoard(done.boardId) }
-            )
-          }
         />
       )}
+      {createDialog}
     </section>
   );
 }

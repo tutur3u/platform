@@ -12,7 +12,7 @@ import type { MeetRoomSettings } from '@tuturuuu/realtime/meet';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
-import { StageJoinQr } from '../components/stage-join-qr';
+import { JoinQrDialog } from '../components/join-qr-dialog';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import {
   type CallState,
@@ -41,8 +41,7 @@ function Overlay({
   state: CallState;
   onSettings?: (patch: object) => void;
 }) {
-  // An activity is open: the overlay still shows over it.
-  const qr = useStageJoinQr(state, true);
+  const qr = useStageJoinQr(state);
   const entries = useCallStageOverlayEntries({
     meetingId,
     state,
@@ -51,13 +50,15 @@ function Overlay({
   });
   return (
     <>
-      <StageJoinQr
-        meetingId={meetingId}
-        qr={qr}
-        settings={state.settings}
-        onSettings={onSettings}
-        pinnable
-      />
+      {onSettings && !qr.pinned && (
+        <JoinQrDialog
+          open
+          onOpenChange={() => undefined}
+          meetingId={meetingId}
+          settings={state.settings}
+          onSettings={onSettings}
+        />
+      )}
       <StageOverlaySlot entries={entries} />
     </>
   );
@@ -207,8 +208,6 @@ describe('pinned join QR', () => {
     expect(pinned()?.dataset.placement).toBe('top-right');
     expect(within(region).getByTestId('qr').dataset.value).toContain('/r/');
     expect(within(region).getByText(/^localhost(:\d+)?\/r\//)).toBeTruthy();
-    // The corner chip steps aside while the QR is pinned.
-    expect(screen.queryByTestId('stage-join-qr')).toBeNull();
     // Participants cannot change or unpin it.
     expect(screen.queryByRole('button', { name: copy.unpin })).toBeNull();
   });
@@ -240,14 +239,11 @@ describe('pinned join QR', () => {
     expect(onSettings.mock.calls).toEqual([[{ joinQrPinned: false }]]);
   });
 
-  it('pins from the QR options with placement and a custom auto-hide', () => {
+  it('pins from the Join QR dialog with placement and a custom auto-hide', () => {
     vi.useRealTimers();
     const onSettings = vi.fn();
     show(joined({ ...base }), onSettings);
     expect(pinned()).toBeNull();
-    // The popover opens from the corner chip.
-    fireEvent.click(screen.getAllByRole('button', { name: copy.show })[0]!);
-    fireEvent.click(screen.getByRole('button', { name: copy.options }));
     fireEvent.click(screen.getByRole('radio', { name: copy.placement_center }));
     fireEvent.click(screen.getByRole('radio', { name: copy.duration_custom }));
     const minutes = screen.getByLabelText(copy.custom_minutes);

@@ -261,15 +261,14 @@ it('explains Start only to people who may Follow and Summon', async () => {
   expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
-it('marks open activities with a neutral badge', () => {
+it('marks open activities with the live color', () => {
   renderMenu({ openToolIds: ['polls'] });
   open('Activities, 1 open');
   const badge = screen
     .getAllByText(a.open_state)
     .find((element) => element.tagName === 'SPAN');
   if (!badge) throw new Error('missing open badge');
-  expect(badge.className).toContain('bg-muted');
-  expect(badge.className).not.toContain('dynamic-');
+  expect(badge.className).toContain('bg-dynamic-green/15');
 });
 
 it('opens when the stage asks for it and not before', () => {

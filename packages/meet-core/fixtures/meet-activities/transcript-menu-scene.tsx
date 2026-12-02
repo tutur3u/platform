@@ -1,10 +1,13 @@
 import type { MeetAiChunk, MeetAiSession } from '@tuturuuu/internal-api';
-import type { ReactNode } from 'react';
+import { QrCode } from '@tuturuuu/icons';
+import { useTranslations } from 'next-intl';
+import { type ReactNode, useState } from 'react';
 import { CallExtras } from '../../src/features/call/components/call-extras';
 import { CallMoreMenu } from '../../src/features/call/components/call-more-menu';
 import { CallShareFrame } from '../../src/features/call/components/call-short-link-context';
+import { ControlButton } from '../../src/features/call/components/control-bar';
 import type { FollowSummonNavigation } from '../../src/features/call/components/follow-summon-panel';
-import { JoinQrSwitch } from '../../src/features/call/components/join-qr-controls';
+import { JoinQrDialog } from '../../src/features/call/components/join-qr-dialog';
 import { useRoomNavigationControls } from '../../src/features/call/components/room-navigation-controls';
 import { DEFAULT_CAMERA_LOOK } from '../../src/features/call/lib/camera-effects';
 import { MeetingAiPanel } from '../../src/features/meeting-ai/meeting-ai-panel';
@@ -149,6 +152,8 @@ function Panel({ children }: { children: ReactNode }) {
 }
 
 function Menu() {
+  const t = useTranslations('meet.call');
+  const [joinQr, setJoinQr] = useState(false);
   const navigation = useRoomNavigationControls(alone);
   return (
     <CallShareFrame
@@ -167,10 +172,11 @@ function Menu() {
           onOpenTranscript={noop}
           guidance={navigation.menu}
           share={
-            <JoinQrSwitch
-              settings={{ shareNotes: false } as never}
-              supported
-              onChange={noop}
+            <ControlButton
+              icon={QrCode}
+              label={t('join_qr.title')}
+              opens="dialog"
+              onClick={() => setJoinQr(true)}
             />
           }
           appearance={
@@ -182,6 +188,12 @@ function Menu() {
           }
           onOpenSettings={noop}
           presence={{ on: false, onChange: noop }}
+        />
+        <JoinQrDialog
+          open={joinQr}
+          onOpenChange={setJoinQr}
+          meetingId="room"
+          settings={{ shareNotes: false } as never}
         />
       </div>
     </CallShareFrame>

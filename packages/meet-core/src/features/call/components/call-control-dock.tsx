@@ -1,10 +1,11 @@
 'use client';
+import { QrCode } from '@tuturuuu/icons';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { useRoomRecording } from '../hooks/use-room-recording';
 import type { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
-import { managesJoinQr, roomKeepsJoinQr } from '../hooks/use-stage-join-qr';
+import { offersJoinQrPin } from '../hooks/use-stage-join-qr';
 import type { MeetRoomController } from '../lib/room-controller';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import type { ActivityPresencePerson } from '../stage-layout/activity-presence';
@@ -27,9 +28,9 @@ import {
   useOpenCallSettings,
 } from './call-settings-link';
 import type { CallLayout } from './call-stage';
-import { type CallPanel, ControlBar } from './control-bar';
+import { type CallPanel, ControlBar, ControlButton } from './control-bar';
 import type { FollowSummonNavigation } from './follow-summon-panel';
-import { JoinQrSwitch } from './join-qr-controls';
+import { JoinQrDialog } from './join-qr-dialog';
 import { MeetingTierBadgeContainer } from './meeting-tier-badge';
 import { useRoomNavigationControls } from './room-navigation-controls';
 
@@ -134,9 +135,9 @@ export function CallControlDock({
   const t = useTranslations('meet.call');
   const { state } = room;
   const presenceOnly = state.settings.transport === 'presence';
-  // The redesigned room (MEET_UX_V2) moves people left and adds the join QR.
+  // The redesigned room (MEET_UX_V2) moves people left and adds Join QR to More.
   const callUx = useMeetCallUx();
-  const showsJoinQrSwitch = callUx && managesJoinQr(state);
+  const [joinQrOpen, setJoinQrOpen] = useState(false);
   const [extrasDialog, setExtrasDialog] = useCallExtrasDialog();
   const navControls = useRoomNavigationControls(nav);
   const settingsDialog = useCallSettingsDialog();
@@ -249,12 +250,12 @@ export function CallControlDock({
         }
         onOpenTranscript={openTranscript}
         share={
-          showsJoinQrSwitch ? (
-            <JoinQrSwitch
-              settings={state.settings}
-              clockSkew={state.settingsClockSkew}
-              supported={roomKeepsJoinQr(state)}
-              onChange={room.updateSettings}
+          callUx ? (
+            <ControlButton
+              icon={QrCode}
+              label={t('join_qr.title')}
+              opens="dialog"
+              onClick={() => setJoinQrOpen(true)}
             />
           ) : undefined
         }
@@ -276,6 +277,15 @@ export function CallControlDock({
         setLook={room.setCameraLook}
         stream={room.localStream}
       />
+      {callUx && (
+        <JoinQrDialog
+          open={joinQrOpen}
+          onOpenChange={setJoinQrOpen}
+          meetingId={meetingId}
+          settings={state.settings}
+          onSettings={offersJoinQrPin(state) ? room.updateSettings : undefined}
+        />
+      )}
       {navControls.dialogs}
     </>
   );

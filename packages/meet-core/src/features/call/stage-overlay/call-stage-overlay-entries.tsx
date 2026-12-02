@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { canStartClassTimer } from '../components/class-timer';
 import { useClassTimerRemaining } from '../components/class-timer-clock';
-import type { JoinQrPatch } from '../components/join-qr-controls';
+import type { JoinQrPatch } from '../components/join-qr-pin-menu';
 import type { StageJoinQrState } from '../hooks/use-stage-join-qr';
 import type { CallState } from '../lib/call-state';
 import type { StageOverlayEntry } from './stage-overlay-slot';

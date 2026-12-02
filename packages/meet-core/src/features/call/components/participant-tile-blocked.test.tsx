@@ -18,7 +18,6 @@ vi.mock('../lib/media-playback', () => ({
 }));
 
 import { ParticipantTile } from './participant-tile';
-import { STAGE_JOIN_QR_ANCHOR } from './stage-join-qr';
 
 afterEach(cleanup);
 
@@ -96,7 +95,7 @@ it('reports nothing when no phone stage is listening', () => {
   expect(view.container).toBeTruthy();
 });
 
-it('centres the resume-audio action clear of the join QR chip', () => {
+it('centres the resume-audio action clear of the tile corners', () => {
   const track = {
     kind: 'audio',
     addEventListener() {},
@@ -117,9 +116,6 @@ it('centres the resume-audio action clear of the join QR chip', () => {
   expect(position).toEqual(
     expect.arrayContaining(['top-1/2', 'left-1/2', '-translate-x-1/2'])
   );
-  // The chip's anchor is a bottom-left offset; the action shares none of it.
-  for (const anchor of STAGE_JOIN_QR_ANCHOR.split(/\s+/))
-    expect(position).not.toContain(anchor);
 });
 
 it('keeps the resume-audio name when a narrow tile shows only its icon', () => {

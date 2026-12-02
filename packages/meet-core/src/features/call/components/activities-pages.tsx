@@ -4,6 +4,7 @@ import { MessageSquare } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import {
   type ComponentType,
@@ -14,6 +15,7 @@ import {
 } from 'react';
 import { viewOfActivity } from '../stage-layout/activity-ids';
 import type { ActivityPlacementPreference } from '../stage-layout/activity-open';
+import { activityTone } from '../stage-layout/activity-tones';
 import {
   ActivityLaunchControl,
   type ActivityNavigation,
@@ -50,10 +52,10 @@ export type ActivityTile = {
 function OpenBadge() {
   const t = useTranslations('meet.call.activities');
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 font-medium text-foreground text-xs">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-dynamic-green/15 px-2 py-0.5 font-medium text-dynamic-green text-xs">
       <span
         aria-hidden="true"
-        className="size-1.5 rounded-full bg-foreground"
+        className="size-1.5 rounded-full bg-current motion-safe:animate-pulse"
       />
       {t('open_state')}
     </span>
@@ -117,7 +119,12 @@ function LaunchButton({
 function ActivityIcon({ tile }: { tile: ActivityTile }) {
   const Icon = tile.icon;
   return (
-    <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-muted">
+    <span
+      className={cn(
+        'grid size-10 shrink-0 place-items-center rounded-lg',
+        tile.active && tile.stageId ? activityTone(tile.stageId) : 'bg-muted'
+      )}
+    >
       <Icon className="size-5" />
     </span>
   );
@@ -135,7 +142,12 @@ function ActivityCard({
   ) => void;
 }) {
   return (
-    <li className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+    <li
+      className={cn(
+        'flex flex-col gap-3 rounded-xl border p-4',
+        tile.active ? 'border-dynamic-green/50 bg-dynamic-green/5' : 'bg-card'
+      )}
+    >
       <div className="flex items-start gap-3">
         <ActivityIcon tile={tile} />
         <div className="grid min-w-0 flex-1 gap-1">

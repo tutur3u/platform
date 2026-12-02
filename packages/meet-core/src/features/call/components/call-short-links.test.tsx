@@ -19,7 +19,7 @@ import { CallShareFrame } from './call-short-link-context';
 import { CallShortLinkMenuItem } from './call-short-link-menu-item';
 import { ControlMenuScope } from './control-button';
 import { ShareMeetingButton } from './share-meeting';
-import { StageJoinQr } from './stage-join-qr';
+import { JoinQrDialog } from './join-qr-dialog';
 
 const api = vi.hoisted(() => ({ read: vi.fn(), create: vi.fn() }));
 const clipboard = vi.hoisted(() => ({ writeText: vi.fn(), success: vi.fn() }));
@@ -39,7 +39,6 @@ vi.mock('qrcode.react', () => ({
 }));
 
 const meetingId = '00000000-0000-4000-8000-000000000001';
-const fallback = 'https://tuturuuu.com';
 const generated: MeetShortLink = {
   id: 'generated',
   slug: 'meet/Example',
@@ -86,20 +85,6 @@ function renderCall({
             <CallShortLinkMenuItem />
           </ControlMenuScope>
           <ShareMeetingButton meetingId={meetingId} meetingName="Weekly sync" />
-          <StageJoinQr
-            meetingId={meetingId}
-            qr={{
-              visible: true,
-              origin: fallback,
-              card: true,
-              reserveCorner: true,
-              minimized: false,
-              setMinimized: vi.fn(),
-              setStageFilled: vi.fn(),
-              stage: { reserveCorner: true, onFillChange: vi.fn() },
-            }}
-            settings={{ shareNotes: false }}
-          />
         </CallShareFrame>
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -108,12 +93,11 @@ function renderCall({
 const qrValue = (size: number) =>
   screen.getByTestId(`join-qr-${size}`).getAttribute('data-value');
 
-it('lets a member copy a saved link from More and uses it in both QRs', async () => {
+it('lets a member copy a saved link from More and uses it in the QR', async () => {
   renderCall({ links: [generated], canCreate: false, staff: true });
-  await waitFor(() => expect(qrValue(120)).toBe(generated.url));
-  fireEvent.click(screen.getByRole('button', { name: shortCopy.title }));
+  fireEvent.click(await screen.findByRole('button', { name: shortCopy.title }));
   await screen.findByRole('dialog', { name: shareCopy.title });
-  expect(qrValue(136)).toBe(generated.url);
+  await waitFor(() => expect(qrValue(136)).toBe(generated.url));
   expect(screen.queryByLabelText(shortCopy.custom)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: shortCopy.copy }));
   await waitFor(() => {
@@ -121,6 +105,36 @@ it('lets a member copy a saved link from More and uses it in both QRs', async ()
     expect(clipboard.success).toHaveBeenCalledWith(shortCopy.copied);
   });
   expect(api.create).not.toHaveBeenCalled();
+});
+
+it('uses a saved link in the Join QR dialog from More', async () => {
+  api.read.mockResolvedValue({
+    eligible: true,
+    canCreate: false,
+    staff: false,
+    links: [generated],
+  });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CallShareFrame
+          wsId="workspace"
+          meetingId={meetingId}
+          accountId="account"
+          canReadWorkspace
+        >
+          <JoinQrDialog
+            open
+            onOpenChange={vi.fn()}
+            meetingId={meetingId}
+            settings={{ shareNotes: false }}
+          />
+        </CallShareFrame>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  await waitFor(() => expect(qrValue(224)).toBe(generated.url));
+  expect(screen.getByText('ttr.gg/meet/Example')).toBeTruthy();
 });
 
 it('hides creation when a workspace member has no link to copy', async () => {
@@ -133,7 +147,7 @@ it('hides creation when a workspace member has no link to copy', async () => {
   expect(qrValue(136)).toBe(buildJoinUrl(window.location.origin, meetingId));
 });
 
-it('creates only after an explicit action and updates both QRs', async () => {
+it('creates only after an explicit action and updates the QR', async () => {
   renderCall();
   fireEvent.click(screen.getByRole('button', { name: shareCopy.button }));
   const button = await screen.findByRole('button', { name: shortCopy.create });
@@ -141,7 +155,6 @@ it('creates only after an explicit action and updates both QRs', async () => {
   expect(api.create).not.toHaveBeenCalled();
   fireEvent.click(button);
   await waitFor(() => expect(qrValue(136)).toBe(generated.url));
-  expect(qrValue(120)).toBe(generated.url);
   expect(api.create).toHaveBeenCalledExactlyOnceWith('workspace', meetingId, {
     kind: 'generated',
   });

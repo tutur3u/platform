@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Plus } from '@tuturuuu/icons';
+import { LayoutGrid, Plus } from '@tuturuuu/icons';
 import {
   joinMeetWhiteboard,
   type MeetWhiteboardJoin,
@@ -15,7 +15,12 @@ import { WhiteboardEditor } from '@tuturuuu/whiteboard/react';
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
-import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
+import { useActivityPane } from '../stage-layout/activity-pane-context';
+import {
+  ActivityStatus,
+  PaneHeaderExtras,
+  usePaneHeaderTitle,
+} from '../stage-layout/activity-shell';
 import { BoardError } from './board-error';
 import { createBoardSocketTransport } from './socket-transport';
 
@@ -23,6 +28,7 @@ type Connection = 'connecting' | 'live' | 'offline' | 'failed';
 
 /**
  * One linked board: the Excalidraw editor on the room's whiteboard socket.
+ * Its name and actions sit in the pane's title row.
  * The first ticket comes from the query; later renewals ask the Meet API again,
  * which rechecks access each time.
  */
@@ -30,20 +36,16 @@ export function BoardRoom({
   meetingId,
   boardId,
   title,
-  canManage = false,
-  creatingFresh = false,
   onBack,
   onClosed,
-  onCreateFresh,
+  onCreate,
 }: {
   meetingId: string;
   boardId: string;
   title: string;
-  canManage?: boolean;
-  creatingFresh?: boolean;
   onBack: () => void;
   onClosed: () => void;
-  onCreateFresh?: () => void;
+  onCreate?: () => void;
 }) {
   const t = useTranslations('meet.collaboration');
   const { resolvedTheme } = useTheme();
@@ -73,13 +75,11 @@ export function BoardRoom({
       meetingId={meetingId}
       boardId={boardId}
       title={title}
-      canManage={canManage}
-      creatingFresh={creatingFresh}
       initial={first.data}
       dark={resolvedTheme === 'dark'}
       onBack={onBack}
       onClosed={onClosed}
-      onCreateFresh={onCreateFresh}
+      onCreate={onCreate}
     />
   );
 }
@@ -88,28 +88,25 @@ function LiveBoard({
   meetingId,
   boardId,
   title,
-  canManage,
-  creatingFresh,
   initial,
   dark,
   onBack,
   onClosed,
-  onCreateFresh,
+  onCreate,
 }: {
   meetingId: string;
   boardId: string;
   title: string;
-  canManage: boolean;
-  creatingFresh: boolean;
   initial: MeetWhiteboardJoin;
   dark: boolean;
   onBack: () => void;
   onClosed: () => void;
-  onCreateFresh?: () => void;
+  onCreate?: () => void;
 }) {
   const t = useTranslations('meet.collaboration');
-  // Meet UX v2's Whiteboard is always kept, so it speaks of no saving.
-  const merged = useMeetCallUx();
+  // The board's name is the pane's title, so the canvas needs no second bar.
+  const pane = useActivityPane();
+  usePaneHeaderTitle(title);
   const [role, setRole] = useState<MeetWhiteboardRole>(initial.role);
   const [members, setMembers] = useState<WhiteboardPresenceMember[]>([]);
   const [connection, setConnection] = useState<Connection>('connecting');
@@ -140,47 +137,59 @@ function LiveBoard({
     () => ({ id: initial.user.id, displayName: initial.user.displayName }),
     [initial.user.id, initial.user.displayName]
   );
+  const live = connection === 'live';
+  const iconOnly = pane?.sizeClass !== 'wide';
+  const actions = (
+    <>
+      {/* Silent while the board is connected; only trouble needs a word. */}
+      <span role="status">
+        {!live && (
+          <ActivityStatus>
+            {t(`board_${failed ? 'failed' : connection}`)}
+          </ActivityStatus>
+        )}
+      </span>
+      {role === 'view' && (
+        <Badge variant="secondary">{t('board_view_only')}</Badge>
+      )}
+      {onCreate && (
+        <Button
+          type="button"
+          size={iconOnly ? 'icon' : 'sm'}
+          variant="ghost"
+          aria-label={t('board_start_fresh')}
+          title={t('board_start_fresh')}
+          onClick={onCreate}
+        >
+          <Plus aria-hidden="true" className="h-4 w-4" />
+          {!iconOnly && t('board_start_fresh')}
+        </Button>
+      )}
+      <Button
+        type="button"
+        size={iconOnly ? 'icon' : 'sm'}
+        variant="ghost"
+        aria-label={t('board_all')}
+        title={t('board_all')}
+        onClick={onBack}
+      >
+        <LayoutGrid aria-hidden="true" className="h-4 w-4" />
+        {!iconOnly && t('board_all')}
+      </Button>
+    </>
+  );
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-border border-b px-3 py-2">
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={t('board_all')}
-          title={t('board_all')}
-          onClick={onBack}
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </Button>
-        <span className="min-w-0 flex-1 truncate font-medium text-sm">
-          {title}
-        </span>
-        {canManage && onCreateFresh && (
-          <Button
-            size="sm"
-            variant="outline"
-            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-            className="h-7 gap-1 rounded-full px-2.5 text-xs"
-            disabled={creatingFresh}
-            onClick={onCreateFresh}
-          >
-            <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-            {t('board_start_fresh')}
-          </Button>
-        )}
-        {role === 'view' && (
-          <Badge variant="secondary">{t('board_view_only')}</Badge>
-        )}
-        <span
-          role="status"
-          className="text-muted-foreground text-xs"
-          title={t(merged ? 'board_live_note' : 'board_saved_note')}
-        >
-          {t(
-            `board_${failed && connection !== 'live' ? 'failed' : connection}`
-          )}
-        </span>
-      </div>
+      {pane ? (
+        <PaneHeaderExtras actions={actions} />
+      ) : (
+        <header className="flex shrink-0 items-center gap-2 border-border border-b px-3 py-1">
+          <h2 className="min-w-0 flex-1 truncate font-semibold text-sm">
+            {title}
+          </h2>
+          {actions}
+        </header>
+      )}
       <div className="min-h-0 flex-1">
         <WhiteboardEditor
           theme={dark ? 'dark' : 'light'}

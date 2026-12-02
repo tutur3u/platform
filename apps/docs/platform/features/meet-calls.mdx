@@ -1198,66 +1198,40 @@ Every non-host notes read checks the signed room policy on the Durable Object;
 removing permission blocks subsequent reads. Existing downloaded information
 cannot be recalled. Transcription mutations remain host-only.
 
-### Stage join QR (`MEET_UX_V2`)
+### Join QR (`MEET_UX_V2`)
 
-- Rule: with `MEET_UX_V2` on, the stage's bottom-left corner carries a join
-  QR. It encodes the same `/r/<code>` link the Share dialog gives guests and
-  exposes nothing Share does not.
-- Form: from `lg` up, while the stage shows a plain grid, it is a small card
-  ("Scan to join") and the stage keeps an 11rem left gutter free (the 9rem
-  card, its 1rem inset and a 1rem gap), so tiles, their name strip and their
-  resume-audio button lay out beside the card instead of under it. Anything
-  that fills the stage (a screen share, the spotlight or sidebar layout, a
-  focused tile, an open activity, or the presence-only roster) switches it to
-  a "Join QR" chip that opens the code in a popover, and the gutter is
-  released. Below `lg` it is always the chip. The chip sits 4rem above the
-  stage's bottom edge, clear of a bottom-left tile's name and identity strip
-  and inside the stage, so it never reaches the control bar. A tile's
-  resume-audio action (shown when the browser blocks autoplay) sits at the
-  tile's centre, so the chip never covers it; it stays inside the tile, and
-  on a tile narrower than 12rem it shows only its icon, with the label kept
-  as its accessible name. Anyone can shrink the card to
-  the chip for themselves.
-- Default: on in every `MEET_UX_V2` meeting, for every participant, with
-  auto-hide off. A room that has never stored the setting shows it.
-- Room controls: hosts and co-hosts (the participant manage scope, the same
-  as Activities settings) turn it on or off for the room with **Join QR on
-  stage** in More, and set auto-hide (Off, 2, 5 or 10 minutes) or **Hide for
-  everyone** from the card's options. Participants cannot change it. The
-  gate is `offersJoinQrOptions` in `use-stage-join-qr.ts`.
+- Rule: with `MEET_UX_V2` on, **Join QR** in More opens a dialog with the code
+  and its link for every participant. It encodes the same `/r/<code>` link the
+  Share dialog gives guests, or the room's short link when one is saved, and
+  exposes nothing Share does not. The stage shows no QR until a manager pins
+  one, so it never covers tiles, a screen share or an activity.
+- Pinned QR: in a room that announces `joinQrPin`, hosts and co-hosts (the
+  participant manage scope, the same as Activities settings) pin it from the
+  dialog or the pinned card: a placement (four corners or center, default
+  bottom right) and how long it stays (**Always**, 1, 5 or 15 minutes, or a
+  custom 1 to 240 minutes). **Pin for everyone** sends one
+  `room.settings.update` (`joinQrPinned`, `joinQrPlacement`, `joinQrAutoHide`,
+  and `joinQrHidden: false`), and the room restamps `joinQrShownAt`. Every
+  client, including late joiners from the settings snapshot, shows the QR with
+  its short link in the stage overlay slot, over the call and any open
+  activity, and counts down "Hides in mm:ss" locally; the room sends no ticks.
+  At the deadline it hides for everyone. Managers change or **Unpin** it at any
+  time, which leaves the stage clear and keeps the placement. The gate is
+  `offersJoinQrPin` in `use-stage-join-qr.ts`.
 - Auto-hide clock: the room stamps its own time (`joinQrShownAt`) when a
-  manager shows the QR or changes auto-hide; hiding keeps the stamp. Each
+  manager pins the QR or changes auto-hide; hiding keeps the stamp. Each
   `room.settings` message carries the room's `serverNow`. The call state
   measures the clock skew when the message arrives (`settingsClockSkew`; the
   room timer keeps `classTimerClockSkew` the same way), and every view reads
   the deadline through it. A device with a fast or slow clock hides the QR
-  with everyone else, and a view that mounts late, such as the More switch,
-  shows the same state as the stage.
-- Room support: a room announces `features: ['joinQr']` with its settings.
-  A room on an older realtime Worker announces none and drops the QR keys,
-  so until it does, the More switch is disabled with "Available after the
-  next Meet update" (VI "Có sau bản cập nhật Meet tới") and the card has no
-  options menu. The QR itself still shows by default.
-- Pinned QR: in a room that announces `joinQrPin`, the card's options open
-  **Pin join QR to the stage** for hosts and co-hosts: a placement (four
-  corners or center, default bottom right) and how long it stays (**Always**,
-  1, 5 or 15 minutes, or a custom 1 to 240 minutes). **Pin for everyone**
-  sends one `room.settings.update` (`joinQrPinned`, `joinQrPlacement`,
-  `joinQrAutoHide`, and `joinQrHidden: false`), and the room restamps
-  `joinQrShownAt`. Every client, including late joiners from the settings
-  snapshot, shows the QR with "Scan to join" and its short link in the stage
-  overlay slot, over the call and any open activity, and counts down "Hides
-  in mm:ss" locally; the room sends no ticks. At the deadline the QR hides for
-  everyone. Managers change or **Unpin** it from the pinned card at any time;
-  unpinning keeps the placement and returns the corner chip. A room that
-  lists only `joinQr` keeps the older options menu (Off, 2, 5 or 10 minutes).
-- Exceptions: absent with `MEET_UX_V2` off and in Parley. The draggable
-  self-view card (`SelfPreviewPip`) is not mounted in the call shell, so it
-  cannot overlap the QR; if it returns, its `z-30` keeps it above the QR.
+  with everyone else.
+- Room support: a room on a realtime Worker without `joinQrPin` offers no pin.
+  The dialog works in every room.
+- Exceptions: absent with `MEET_UX_V2` off and in Parley.
 
 Regression coverage: `room-join-qr.test.ts` and `room-skip-lobby.test.ts`
-under `packages/realtime/src/meet`; `stage-join-qr.test.tsx`,
-`stage-join-qr-layout.test.tsx`, `participant-tile-blocked.test.tsx`,
+under `packages/realtime/src/meet`; `join-qr-dialog.test.tsx`,
+`call-more-menu.test.tsx`, `call-short-links.test.tsx`,
 `class-timer.test.tsx`, `stage-overlay/stage-overlay.test.tsx`,
 `hooks/use-meet-room.test.tsx` and `lib/call-state-settings.test.ts` under
 `packages/meet-core/src/features/call`.
@@ -2269,7 +2243,7 @@ rows for this person is left out:
 | Group | Rows |
 | --- | --- |
 | Recording & transcript | Recording; **Transcript & notes** (only for people who may read notes) |
-| Room guidance | **Follow & Summon**; the stage join QR switch; **Short link** (Meet, for people who can read the workspace) |
+| Room guidance | **Follow & Summon**; **Join QR** (with `MEET_UX_V2`); **Short link** (Meet, for people who can read the workspace) |
 | Layout & effects | Layout and Camera effects, with the current value; absent in presence-only rooms |
 | Settings | **Meeting settings**; the presence-only switch for hosts |
 
@@ -2297,28 +2271,45 @@ room settings (see [People panel](#people-panel)). Moderators use a per-person
 menu for mute, media permissions, Follow & Summon and removal. Removing someone
 requires confirmation.
 
-### Default activity
+### Activity opened on join
 
-Scope: one Meet or Parley room, on the web. A host or co-host (anyone with
-participant management) picks **Open for everyone who joins** under
-Settings → Activities. The value is the room setting `defaultActivity`, a
-registered tool id (`tool:<id>`, for example `tool:live-qa`) kept in the room's
-realtime state with the other room settings, so no database column holds it.
+Scope: one Meet or Parley room, on the web.
+
+- **The host's activity first.** A person who joins opens the activity the host
+  is in at that moment; when no host is in one, a co-host's. Everyone lands in
+  the same place without a Summon. The activity comes from presence, where the
+  room itself sets each person's role, so a participant cannot lead.
+- **Same access as a Summon.** A room tool or the saved whiteboard opens as if
+  the host had summoned the person, including when Activity visibility is Hosts
+  and co-hosts; whatever a Summon refuses them (an activity their account, guest
+  policy or room never allows) stays closed. Classroom panes have no room view,
+  so they open only for people who already have them. Server access checks run
+  as for any other opening.
+- **Once per join.** It never moves people already in the call, and closing the
+  activity is the person's choice for the rest of the session. The host keeps
+  their own arrangement.
+- **Exception.** Where the room does not move people automatically
+  (`navigationAutoAccept` off), the host's activity does not open; the default
+  activity below still does.
+
+#### Default activity
+
+A host or co-host (anyone with participant management) picks **Open for everyone
+who joins** under Settings → Activities. The value is the room setting
+`defaultActivity`, a registered tool id (`tool:<id>`, for example
+`tool:live-qa`) kept in the room's realtime state with the other room settings,
+so no database column holds it.
 
 - Default: none. Choosing **None** sends `defaultActivity: null` and clears it.
-- Everyone who joins, host included, gets that activity open when their call goes
-  live, as if a host had summoned them: it is available to them for the session
-  even when Activity visibility is Hosts and co-hosts.
-- It opens once per join. Setting, changing or clearing it never moves people
-  already in the call (use Summon for that), and closing it is the person's
-  choice for the rest of the session.
+- Everyone who joins without the host's activity opening, host included, gets
+  it open when their call goes live, as if a host had summoned them.
 - The room rejects any other value (`programming`, `document`, unknown shapes),
   and a client ignores a tool id it does not know.
 
 Regression coverage: `room-controls.test.ts` under `packages/realtime/src/meet`
-(who may set and clear it, rejected values) and `use-default-activity.test.tsx`
-under `packages/meet-core/src/features/call/stage-layout` (opens once on join,
-leaves people already in the call alone).
+(who may set and clear it, rejected values) and `use-join-activity.test.tsx`
+under `packages/meet-core/src/features/call/stage-layout` (the host's activity
+first, access, opens once on join, leaves people already in the call alone).
 
 ### Room settings writes
 
@@ -2582,6 +2573,14 @@ media, or tool access.
   tab in the focused pane otherwise. Any number of activities can be tabs of a
   pane. A saved layout with more panes than the viewport allows folds the extra
   panes into tabs for display and returns them when the window widens.
+- **What is active stands out.** The focused pane has a primary-color border and
+  header, the selected tab is filled with the primary color, and the phone
+  switcher marks the one on screen. The Activities button and its cards turn
+  green while something is open.
+- **Title row.** A pane's title row names what is open in it: an activity can
+  put its own name there (the whiteboard shows the board's) in place of the
+  activity's name, on the heading, its tab and the phone switcher. Close, resize
+  and drag controls keep the activity's name. Covered by `pane-title.test.tsx`.
 - **Resize.** Each boundary between panes is a separator with
   `aria-orientation`, `aria-valuenow`, `aria-valuemin` and `aria-valuemax`
   (percent of the split, 15 to 85). Drag it, or use the arrow keys (Shift for a

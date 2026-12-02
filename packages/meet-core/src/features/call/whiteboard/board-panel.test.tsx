@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,7 +90,7 @@ describe('BoardPanel', () => {
     expect(screen.queryByText('Boards in this meeting')).toBeNull();
   });
 
-  it('lets a manager start a fresh board from the canvas header', async () => {
+  it('lets a manager name a new board in a dialog from the canvas header', async () => {
     api.list.mockResolvedValue({
       canManage: true,
       activeBoardId: boardId,
@@ -99,13 +100,50 @@ describe('BoardPanel', () => {
     mount();
     await screen.findByTestId('editor');
     fireEvent.click(screen.getByRole('button', { name: 'New board' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New board' });
+    expect(api.update).not.toHaveBeenCalled();
+    const name = within(dialog).getByLabelText('New whiteboard name');
+    expect((name as HTMLInputElement).value).toBe('Weekly Sync 2');
+    expect(name.getAttribute('placeholder')).toBe(
+      messages.meet.collaboration.board_new_placeholder
+    );
+    const create = within(dialog).getByRole('button', { name: 'Create board' });
+    fireEvent.change(name, { target: { value: '  ' } });
+    expect(create.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(name, { target: { value: 'Retro' } });
+    fireEvent.click(create);
     await waitFor(() =>
       expect(api.update).toHaveBeenCalledWith('m', {
         action: 'create',
-        title: 'Weekly Sync 2',
+        title: 'Retro',
         guestAccess: 'view',
       })
     );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the dialog and what was typed when creating fails', async () => {
+    api.list.mockResolvedValue({
+      canManage: true,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [],
+    });
+    api.update.mockRejectedValue(new Error('no'));
+    mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByRole('button', { name: 'New board' }));
+    fireEvent.change(await screen.findByLabelText('New whiteboard name'), {
+      target: { value: 'Retro' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create board' }));
+    await waitFor(() => expect(api.update).toHaveBeenCalledOnce());
+    expect(
+      (
+        (await screen.findByLabelText(
+          'New whiteboard name'
+        )) as HTMLInputElement
+      ).value
+    ).toBe('Retro');
   });
 
   it('tells a participant when nothing is shared', async () => {
@@ -125,14 +163,18 @@ describe('BoardPanel', () => {
       links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
       available: [{ id: 'x', title: 'Spare' }],
     });
+    api.update.mockResolvedValue({ boardId });
     mount();
     await screen.findByTestId('editor');
     fireEvent.click(screen.getByLabelText('All boards'));
     await screen.findByText('Boards in this meeting');
-    fireEvent.change(screen.getByLabelText('New whiteboard name'), {
+    // Creating is a button that opens a dialog, not a form in the list.
+    expect(screen.queryByLabelText('New whiteboard name')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'New board' }));
+    fireEvent.change(await screen.findByLabelText('New whiteboard name'), {
       target: { value: 'Retro' },
     });
-    fireEvent.click(screen.getByText('Create and link'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create board' }));
     await waitFor(() =>
       expect(api.update).toHaveBeenCalledWith('m', {
         action: 'create',
@@ -140,7 +182,9 @@ describe('BoardPanel', () => {
         guestAccess: 'view',
       })
     );
-    fireEvent.click(screen.getByLabelText('Remove from this meeting'));
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByLabelText('All boards'));
+    fireEvent.click(await screen.findByLabelText('Remove from this meeting'));
     await waitFor(() =>
       expect(api.update).toHaveBeenCalledWith('m', {
         action: 'unlink',

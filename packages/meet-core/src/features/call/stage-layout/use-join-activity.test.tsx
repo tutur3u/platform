@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { renderHook } from '@testing-library/react';
+import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
+import { expect, it, vi } from 'vitest';
+import { useJoinActivity } from './use-join-activity';
+
+type Props = Omit<
+  Parameters<typeof useJoinActivity>[0],
+  'onBroughtIn' | 'onSummoned' | 'open'
+>;
+type State = Props['state'];
+
+const person = (
+  userId: string,
+  over: Partial<MeetRealtimePresence> = {}
+): MeetRealtimePresence => ({
+  userId,
+  displayName: userId,
+  joinedAt: '2026-12-02T00:00:00.000Z',
+  lastSeenAt: '2026-12-02T00:00:00.000Z',
+  media: { audioEnabled: false, videoEnabled: false, screenEnabled: false },
+  role: 'speaker',
+  ...over,
+});
+const room = (
+  people: MeetRealtimePresence[],
+  over: Partial<State> = {}
+): State => ({
+  participants: Object.fromEntries(people.map((p) => [p.userId, p])),
+  selfUserId: 'me',
+  role: 'speaker',
+  settings: { shareNotes: false },
+  ...over,
+});
+const me = person('me');
+const host = (activeActivityId?: MeetRealtimePresence['activeActivityId']) =>
+  person('host', { role: 'host', activeActivityId });
+const access = {
+  browse: false,
+  account: true,
+  tools: true,
+  toolIds: ['polls', 'live-qa'],
+};
+
+function mount(state: State, over: Partial<Props> = {}) {
+  const spies = { open: vi.fn(), onBroughtIn: vi.fn(), onSummoned: vi.fn() };
+  const hook = renderHook(
+    (props: Props) => useJoinActivity({ ...props, ...spies }),
+    {
+      initialProps: {
+        live: true,
+        state,
+        access,
+        isAvailable: () => false,
+        ...over,
+      },
+    }
+  );
+  return { ...spies, rerender: hook.rerender };
+}
+
+it('opens the activity the host is in, as a Summon would', () => {
+  const { open, onSummoned, onBroughtIn } = mount(
+    room([me, host('tool:polls')])
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:polls');
+  expect(onSummoned).toHaveBeenCalledExactlyOnceWith('tool:polls');
+  expect(onBroughtIn).not.toHaveBeenCalled();
+});
+
+it.each(['board', 'document', 'programming'] as const)(
+  'brings the joiner into the host’s %s',
+  (id) => {
+    const { open, onSummoned, onBroughtIn } = mount(room([me, host(id)]));
+    expect(open).toHaveBeenCalledExactlyOnceWith(id);
+    expect(onBroughtIn).toHaveBeenCalledOnce();
+    expect(onSummoned).not.toHaveBeenCalled();
+  }
+);
+
+it('prefers the host’s view over the default activity', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const { open } = mount(room([me, host('board')], { settings }));
+  expect(open).toHaveBeenCalledExactlyOnceWith('board');
+});
+
+it('opens the default activity while the host is on the stage', () => {
+  const settings = { shareNotes: false, defaultActivity: 'tool:live-qa' };
+  const { open } = mount(room([me, host()], { settings }));
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-qa');
+});
+
+it('follows a co-host only when no host is in an activity', () => {
+  const cohost = person('co', { roomAdmin: true, activeActivityId: 'board' });
+  expect(
+    mount(room([me, cohost, host('tool:polls')])).open
+  ).toHaveBeenCalledExactlyOnceWith('tool:polls');
+  expect(
+    mount(room([me, cohost, host()])).open
+  ).toHaveBeenCalledExactlyOnceWith('board');
+});
+
+it('never follows a participant', () => {
+  const other = person('you', { activeActivityId: 'tool:polls' });
+  expect(mount(room([me, other, host()])).open).not.toHaveBeenCalled();
+});
+
+it('opens nothing the person may not open', () => {
+  const guest = { ...access, account: false, board: false };
+  for (const id of ['board', 'document', 'programming', 'breakouts'] as const)
+    expect(
+      mount(room([me, host(id)]), { access: guest }).open
+    ).not.toHaveBeenCalled();
+  expect(mount(room([me, host('tool:unknown')])).open).not.toHaveBeenCalled();
+});
+
+it('lets a guest into the board the room opens to guests', () => {
+  const { open } = mount(room([me, host('board')]), {
+    access: { ...access, account: false, board: true },
+  });
+  expect(open).toHaveBeenCalledExactlyOnceWith('board');
+});
+
+it('opens only the default where the room asks before moving people', () => {
+  const settings = { shareNotes: false, navigationAutoAccept: false };
+  expect(
+    mount(room([me, host('tool:polls')], { settings })).open
+  ).not.toHaveBeenCalled();
+});
+
+it('leaves a host’s own arrangement alone', () => {
+  const { open } = mount(room([me, host('tool:polls')], { role: 'host' }));
+  expect(open).not.toHaveBeenCalled();
+});
+
+it('waits for presence, opens once, and ignores later changes', () => {
+  const { open, rerender } = mount(room([]));
+  const props = { live: true, access, isAvailable: () => false };
+  expect(open).not.toHaveBeenCalled();
+  rerender({ ...props, state: room([me, host('tool:polls')]) });
+  rerender({ ...props, state: room([me, host('board')]) });
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:polls');
+});
+
+it('waits until the person is in the call', () => {
+  const state = room([me, host('tool:polls')]);
+  const { open, rerender } = mount(state, { live: false });
+  expect(open).not.toHaveBeenCalled();
+  rerender({ live: true, access, isAvailable: () => false, state });
+  expect(open).toHaveBeenCalledOnce();
+});

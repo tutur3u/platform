@@ -11,15 +11,12 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { useCallShortJoinLink } from '../components/call-short-link-context';
-import type { JoinQrPatch } from '../components/join-qr-controls';
-import { JoinQrPinMenu } from '../components/join-qr-pin-menu';
-import { JoinQrCode } from '../components/stage-join-qr';
+import { JoinQrCode, shortJoinLink } from '../components/join-qr-dialog';
+import {
+  type JoinQrPatch,
+  JoinQrPinMenu,
+} from '../components/join-qr-pin-menu';
 import { buildJoinUrl } from '../lib/room-code';
-
-/** The join link as people type it: no scheme, no trailing slash. */
-export function shortJoinLink(url: string) {
-  return url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-}
 
 /**
  * Time left before a timed pin hides, counted down on this device from the

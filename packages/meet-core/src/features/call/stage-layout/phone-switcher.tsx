@@ -74,7 +74,9 @@ export function PhoneSwitcher({
                   aria-current={current || undefined}
                   className={cn(
                     'flex min-h-14 w-full items-center gap-3 rounded-2xl border px-3.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    current ? 'border-foreground' : 'border-border'
+                    current
+                      ? 'border-primary bg-primary/10 ring-1 ring-primary'
+                      : 'border-border'
                   )}
                   onClick={() => {
                     onSelect(item.id);
@@ -94,7 +96,7 @@ export function PhoneSwitcher({
                     {item.title}
                   </span>
                   {current && (
-                    <span className="text-muted-foreground text-xs">
+                    <span className="rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground text-xs">
                       {t('showing')}
                     </span>
                   )}

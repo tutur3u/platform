@@ -51,10 +51,15 @@ panes is titled **Whiteboard** with the pen icon.
   series, linked Workspace Project, or the same room), or auto-creates a new
   workspace whiteboard and links it so the host lands directly on a live
   canvas. Managers can switch to another linked/workspace whiteboard from
-  **All boards** or start a fresh whiteboard with **New board** in the header.
-  The existing `MEET_WHITEBOARD_FLUSH_DISABLED` stop lever, Durable Object
+  **All boards** or start a fresh whiteboard with **New board**, in the pane's
+  title row or in All boards. New board opens a dialog for the name (prefilled)
+  and guest access; nothing is created until **Create board**. The existing `MEET_WHITEBOARD_FLUSH_DISABLED` stop lever, Durable Object
   write budgets, and fractional-index re-sync quiescence behavior are
   unchanged.
+- The pane's title row holds the board's name and its actions, so the canvas has
+  no second bar. A connected board shows no status; connecting, offline and
+  failed states are shown and announced (`board-room.test.tsx`,
+  `board-panel.test.tsx`).
 - Pen board strokes and classroom whiteboard drawings still end with the room;
   only the Tuturuuu Whiteboard stays after the call.
 

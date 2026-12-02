@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, EyeOff, Pin, PinOff } from '@tuturuuu/icons';
+import { Ellipsis, Pin, PinOff } from '@tuturuuu/icons';
 import {
   MEET_JOIN_QR_AUTO_HIDE_MAX_MINUTES,
   MEET_JOIN_QR_PIN_PRESETS_MINUTES,
@@ -14,8 +14,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
-import type { JoinQrPatch } from './join-qr-controls';
 import { JoinQrPlacementPicker } from './join-qr-placement-picker';
+
+export type JoinQrPatch = Pick<
+  Partial<MeetRoomSettings>,
+  'joinQrHidden' | 'joinQrAutoHide' | 'joinQrPinned' | 'joinQrPlacement'
+>;
 
 const ALWAYS = 'always';
 const CUSTOM = 'custom';
@@ -156,15 +160,6 @@ export function JoinQrPinForm({
             {t('unpin')}
           </Button>
         )}
-        <Button
-          onClick={() => send({ joinQrHidden: true, joinQrPinned: false })}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          <EyeOff className="size-4" />
-          {t('hide_all')}
-        </Button>
       </div>
     </form>
   );
