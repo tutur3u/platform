@@ -44,12 +44,15 @@ export function ActivityLaunchControl({
   onBringEveryone,
   view,
   navigation,
+  active = true,
 }: {
   label: string;
   onOpen: (afterClose?: () => void) => void;
   onBringEveryone?: () => void;
   view: MeetRoomView | null;
   navigation: ActivityNavigation;
+  /** Fills the control for an activity that is open; others stay outlined. */
+  active?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const pausedId = useId();
@@ -58,6 +61,7 @@ export function ActivityLaunchControl({
     <Button
       type="button"
       size="sm"
+      variant={active ? 'default' : 'outline'}
       className={canGuide ? 'rounded-l-full rounded-r-none' : 'rounded-full'}
       aria-label={t('activities.open_named', { name: label })}
       onClick={() => onOpen()}
@@ -76,6 +80,7 @@ export function ActivityLaunchControl({
               <Button
                 type="button"
                 size="sm"
+                variant={active ? 'default' : 'outline'}
                 className="w-9 rounded-l-none rounded-r-full border-l border-primary-foreground/20 px-0"
                 aria-label={t('activities.follow_summon_named', {
                   name: label,

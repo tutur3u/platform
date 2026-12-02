@@ -64,6 +64,16 @@ export function ActivitiesDialog({
     },
     [root, t]
   );
+  const navItem = (tile: ActivityTile) => ({
+    name: tile.id,
+    label: tile.label,
+    description: tile.description,
+    hideContentHeader: !tile.page,
+    icon: tile.icon,
+    keywords: tile.description ? [tile.description] : undefined,
+  });
+  const open = tiles.filter((tile) => tile.active);
+  // What is open leads the sidebar, so it is one click away from any tab.
   const navItems: SettingsNavGroup[] = [
     {
       label: t('groups.overview'),
@@ -76,17 +86,15 @@ export function ActivitiesDialog({
         },
       ],
     },
-    ...groupActivities(tiles).map(({ group, items }) => ({
-      label: t(`groups.${group}`),
-      items: items.map((tile) => ({
-        name: tile.id,
-        label: tile.label,
-        description: tile.description,
-        hideContentHeader: !tile.page,
-        icon: tile.icon,
-        keywords: tile.description ? [tile.description] : undefined,
-      })),
-    })),
+    ...(open.length
+      ? [{ label: t('open_now'), items: open.map(navItem) }]
+      : []),
+    ...groupActivities(tiles.filter((tile) => !tile.active)).map(
+      ({ group, items }) => ({
+        label: t(`groups.${group}`),
+        items: items.map(navItem),
+      })
+    ),
   ];
   const launch = (
     tile: ActivityTile,

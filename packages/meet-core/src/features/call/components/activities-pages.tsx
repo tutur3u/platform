@@ -88,6 +88,7 @@ function LaunchButton({
         }
         view={viewOfActivity(tile.stageId)}
         navigation={navigation}
+        active={tile.active}
       />
     );
   const opens = tile.active || !!tile.page;
@@ -95,7 +96,7 @@ function LaunchButton({
     <Button
       type="button"
       size="sm"
-      variant={opens ? 'outline' : 'default'}
+      variant={tile.active ? 'default' : 'outline'}
       className="rounded-full"
       aria-label={t(opens ? 'open_named' : 'start_named', {
         name: tile.label,
@@ -145,7 +146,9 @@ function ActivityCard({
     <li
       className={cn(
         'flex flex-col gap-3 rounded-xl border p-4',
-        tile.active ? 'border-dynamic-green/50 bg-dynamic-green/5' : 'bg-card'
+        tile.active
+          ? 'border-success/40 bg-success/10 shadow-elevation-1'
+          : 'bg-card'
       )}
     >
       <div className="flex items-start gap-3">
@@ -168,10 +171,13 @@ function ActivityCard({
 function ActivitySection({
   title,
   tiles,
+  live = false,
   onLaunch,
 }: {
   title: string;
   tiles: readonly ActivityTile[];
+  /** Marks the section as what is running now, with a live dot and count. */
+  live?: boolean;
   onLaunch: (
     tile: ActivityTile,
     afterClose?: () => void,
@@ -182,8 +188,22 @@ function ActivitySection({
   if (!tiles.length) return null;
   return (
     <section aria-labelledby={id} className="space-y-3">
-      <h3 id={id} className="font-semibold text-base tracking-tight">
+      <h3
+        id={id}
+        className="flex items-center gap-2 font-semibold text-base tracking-tight"
+      >
+        {live && (
+          <span
+            aria-hidden="true"
+            className="size-2 rounded-full bg-success motion-safe:animate-pulse"
+          />
+        )}
         {title}
+        {live && (
+          <Badge aria-hidden="true" variant="secondary">
+            {tiles.length}
+          </Badge>
+        )}
       </h3>
       <ul className="grid gap-3 sm:grid-cols-2">
         {tiles.map((tile) => (
@@ -275,6 +295,7 @@ export function AllActivitiesPage({
         </div>
       )}
       <ActivitySection
+        live
         title={t('open_now')}
         tiles={tiles.filter((tile) => tile.active)}
         onLaunch={onLaunch}

@@ -2365,8 +2365,13 @@ document) and **Run the room** (Timer, breakouts, Room activities). An id
 without a group lands in **More activities**, so a newly registered tool is
 never hidden; the device-only **Private timer** ("Hẹn giờ riêng") sits there so
 it is never confused with the room's Timer. Every sidebar entry has a distinct
-name. All activities lists **Open now** first, then **Start an activity** as
-cards with an icon, name, one-line description and a Start or Open action.
+name. What is open leads the sidebar in its own **Open now** group, right
+after All activities, and leaves its purpose group while it is open, so it is
+one click away from any tab. All activities lists **Open now** first, with a
+live dot and a count, then **Start an activity** as cards with an icon, name,
+one-line description and a Start or Open action. An open card carries the live
+color and the one filled **Open** button; **Start** buttons are outlined so the
+open activity stands out (`activities-open-now.test.tsx`).
 With `MEET_UX_V2` off, Start and Open on launchable activities carry the
 tooltip "Opens for you; Summon brings others" for hosts and co-hosts. Starting opens the activity locally and closes the dialog. An
 activity that is already open stays open. Timer and
