@@ -7,7 +7,6 @@ import {
   roomVoiceTicket,
   voiceAdapter,
   voiceRoomSync,
-  type RoomVoiceTicket,
   type VoiceSource,
 } from './contracts';
 import { confirmedRoomVoiceSources } from './consent';
