@@ -5,6 +5,7 @@ import {
   resolvePersonalCreditWorkspaceId,
 } from '@tuturuuu/ai/credits/personal-workspace';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import {
   admitCitationAi,
   deductCitationAi,
@@ -40,7 +41,11 @@ export function createSessionCitationAiService(
         throw new CitationAiError('AI_UNAVAILABLE', 503);
       }
     },
-    admit: admitCitationAi,
+    admit: (...args) => {
+      if (webLegacyAiProviderRefusal())
+        throw new CitationAiError('AI_UNAVAILABLE', 503);
+      return admitCitationAi(...args);
+    },
     generate: generateCitationFix,
     ...grounding,
     deduct: deductCitationAi,

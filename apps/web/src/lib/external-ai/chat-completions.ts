@@ -156,6 +156,7 @@ export async function executeExternalChatCompletion(request: Request) {
       throw new AiStudioError('AI provider unavailable', {
         code: 'provider_not_configured',
         status: 503,
+        type: 'server_error',
       });
     const idempotencyKey = getIdempotencyKey(request);
     const normalized = normalizeMessages(input.messages);

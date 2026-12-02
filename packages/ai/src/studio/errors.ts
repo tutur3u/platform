@@ -4,6 +4,7 @@ export type AiStudioErrorCode =
   | 'insufficient_credits'
   | 'invalid_request_error'
   | 'model_not_found'
+  | 'provider_not_configured'
   | 'rate_limit_exceeded'
   | 'server_error';
 

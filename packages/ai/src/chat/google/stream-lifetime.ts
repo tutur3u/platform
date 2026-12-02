@@ -37,3 +37,13 @@ export function createPersistingSseStreamConsumer(
     return consumption;
   };
 }
+
+export async function disposeChatRequest(
+  finalizeCreditReservation: (() => Promise<void>) | null,
+  releaseClaimedPersistenceLease: (() => Promise<void>) | null
+) {
+  await finalizeCreditReservation?.();
+  await releaseClaimedPersistenceLease?.().catch((error) => {
+    console.error('Failed to release AI persistence request lease.', { error });
+  });
+}

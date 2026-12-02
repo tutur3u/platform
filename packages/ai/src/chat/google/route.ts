@@ -73,7 +73,10 @@ import {
   buildAbortedStreamFinishResponse,
   persistAssistantResponse,
 } from './stream-finish-persistence';
-import { createPersistingSseStreamConsumer } from './stream-lifetime';
+import {
+  createPersistingSseStreamConsumer,
+  disposeChatRequest,
+} from './stream-lifetime';
 
 export function createPOST(_options: CreatePostOptions) {
   const defaultProvider = _options.defaultProvider ?? 'google';
@@ -83,14 +86,11 @@ export function createPOST(_options: CreatePostOptions) {
   ): Promise<Response> {
     let releaseClaimedPersistenceLease: (() => Promise<void>) | null = null;
     let finalizeCreditReservation: (() => Promise<void>) | null = null;
-    const dispose = async () => {
-      await finalizeCreditReservation?.();
-      await releaseClaimedPersistenceLease?.().catch((error) => {
-        console.error('Failed to release AI persistence request lease.', {
-          error,
-        });
-      });
-    };
+    const dispose = () =>
+      disposeChatRequest(
+        finalizeCreditReservation,
+        releaseClaimedPersistenceLease
+      );
     const serverTiming = emptyServerTiming();
     const stageStartedAt = () => performance.now();
     const recordStage = (stage: ServerTimingStage, startedAt: number) => {

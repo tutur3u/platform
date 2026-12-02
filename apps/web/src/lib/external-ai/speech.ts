@@ -197,6 +197,7 @@ export async function executeExternalSpeech(
       throw new AiStudioError('AI provider unavailable', {
         code: 'provider_not_configured',
         status: 503,
+        type: 'server_error',
       });
     const requestedModel = input.model ?? `google/${DEFAULT_GOOGLE_TTS_MODEL}`;
     if (!requestedModel.startsWith('google/')) {
