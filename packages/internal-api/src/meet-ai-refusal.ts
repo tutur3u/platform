@@ -139,8 +139,10 @@ export function readMeetAiRefusal(value: unknown): MeetAiRefusal | undefined {
     return { code, ...readOwnerAction(value, enablePathPattern), ...fix };
   if (code === MeetAiRefusalCode.ProviderNotConfigured) return { code };
   if (code === MeetAiRefusalCode.RoomMiraDisabled) {
-    const settingsPath = 'settingsPath' in value ? value.settingsPath : undefined;
-    return typeof settingsPath === 'string' && meetSettingsPathPattern.test(settingsPath)
+    const settingsPath =
+      'settingsPath' in value ? value.settingsPath : undefined;
+    return typeof settingsPath === 'string' &&
+      meetSettingsPathPattern.test(settingsPath)
       ? { code, settingsPath }
       : { code };
   }

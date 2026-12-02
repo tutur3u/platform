@@ -39,6 +39,7 @@ const DAY_MS = 86_400_000;
 const STARTS_KEY = 'starts';
 const MAX_CLEANUP_ATTEMPTS = 3;
 const SESSION_MAX_MS = 5 * 60_000;
+const MAX_ACCOUNT_CHECKS = Math.ceil(SESSION_MAX_MS / CHECK_MS) + 1;
 
 type VoiceEnvironment = LiveEnvironment & { MEET_ROOM_VOICE_ENABLED?: string };
 type VoiceState = {
@@ -70,6 +71,8 @@ export class MeetRoomVoiceDurableObject {
   private running = false;
   private leaseUntil = 0;
   private leaseGeneration = 0;
+  private accountChecks = 0;
+  private activityGeneration = 0;
   private lastSoundAt = 0;
   private muted = true;
   private mode: 'addressed' | 'proactive' = 'addressed';
@@ -174,6 +177,7 @@ export class MeetRoomVoiceDurableObject {
         this.saved = saved;
         this.droppedSources.clear();
         this.reportedSlots = undefined;
+        this.accountChecks = 0;
         this.running = true;
         this.lastSoundAt = now;
         this.unsettledUsage = false;
@@ -196,6 +200,7 @@ export class MeetRoomVoiceDurableObject {
     }
     if (path === '/refresh') {
       this.leaseGeneration += 1;
+      this.activityGeneration += 1;
       this.leaseUntil = 0;
       await this.state.storage.setAlarm(Date.now());
       return new Response(null, { status: 204 });
@@ -319,6 +324,7 @@ export class MeetRoomVoiceDurableObject {
     const key = sourceKey(source);
     slot.dropped = true;
     this.droppedSources.add(key);
+    this.activityGeneration += 1;
     slot.socket?.close(1000, 'Room voice source ended');
     this.turn?.dropSource(key);
   }
@@ -411,9 +417,14 @@ export class MeetRoomVoiceDurableObject {
         if (speaking || activity?.phase === 'hearing-you') {
           this.lastSoundAt = Date.now();
         }
+        const generation = this.activityGeneration;
         this.statusQueue = this.statusQueue
           .then(async () => {
-            if (this.current())
+            if (
+              this.current() &&
+              this.saved?.ticket.id === ticket.id &&
+              this.activityGeneration === generation
+            )
               await roomVoiceRequest(this.env, ticket, 'activity', {
                 caption,
                 speaking,
@@ -426,7 +437,11 @@ export class MeetRoomVoiceDurableObject {
             console.warn('Meet room voice activity update failed', {
               error: error instanceof Error ? error.message : String(error),
             });
-            this.abort('activity_update_failed');
+            if (
+              this.saved?.ticket.id === ticket.id &&
+              this.activityGeneration === generation
+            )
+              this.abort('activity_update_failed');
           });
         this.state.waitUntil(this.statusQueue);
       },
@@ -481,19 +496,22 @@ export class MeetRoomVoiceDurableObject {
       ]);
       if (generation !== this.leaseGeneration) return;
       if (workspace) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
-      const snapshot = voiceRoomSync.parse(sync);
-      const { voice } = snapshot;
-      const sources = await confirmedRoomVoiceSources(
-        this.env,
-        snapshot.sources
-      );
-      if (!this.running || generation !== this.leaseGeneration) return;
+      const { voice, sources: roomSources } = voiceRoomSync.parse(sync);
       if (
         !this.running ||
         voice.id !== ticket.id ||
         voice.expiresAt !== ticket.expiresAt
       )
         return this.stop();
+      const requiresConfirmation =
+        this.env.MEET_UX_V2 === 'true' && roomSources.length > 0;
+      const confirmationDeadline = requiresConfirmation
+        ? Date.now() + LEASE_MS
+        : Infinity;
+      if (requiresConfirmation && ++this.accountChecks > MAX_ACCOUNT_CHECKS)
+        return this.stop();
+      const sources = await confirmedRoomVoiceSources(this.env, roomSources);
+      if (!this.running || generation !== this.leaseGeneration) return;
       this.mode = voice.mode;
       this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));
@@ -555,7 +573,11 @@ export class MeetRoomVoiceDurableObject {
       await this.reportSourceSlots(saved);
       if (!this.running || generation !== this.leaseGeneration) return;
       const leasedAt = Date.now();
-      this.leaseUntil = Math.min(ticket.expiresAt, leasedAt + LEASE_MS);
+      this.leaseUntil = Math.min(
+        ticket.expiresAt,
+        confirmationDeadline,
+        leasedAt + LEASE_MS
+      );
       this.turn?.resumePlayback();
       await this.state.storage.setAlarm(
         Math.min(ticket.expiresAt, leasedAt + CHECK_MS)

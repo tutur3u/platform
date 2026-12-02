@@ -25,7 +25,9 @@ export async function confirmedRoomVoiceSources(
     sources.map(async (source) => {
       if (!source.accountId) return false;
       try {
-        const user = authResult.parse(await liveAuthUser(env, source.accountId));
+        const user = authResult.parse(
+          await liveAuthUser(env, source.accountId)
+        );
         return (
           user.id === source.accountId &&
           isMiraAccountConfirmed(

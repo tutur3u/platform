@@ -331,9 +331,9 @@ describe('socket delivery', () => {
     expect(wires('guest').map((wire) => JSON.parse(wire))).toContainEqual(
       announcement
     );
-    expect(wires('otherGuest').map((wire) => JSON.parse(wire))).not.toContainEqual(
-      announcement
-    );
+    expect(
+      wires('otherGuest').map((wire) => JSON.parse(wire))
+    ).not.toContainEqual(announcement);
   });
 
   it('resyncs restored sockets with the projected snapshot', () => {

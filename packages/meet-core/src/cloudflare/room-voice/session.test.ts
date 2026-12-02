@@ -15,11 +15,17 @@ const operations = vi.hoisted(() => ({
       _action: string
     ): Promise<unknown> => ({})
   ),
-  adapter: vi.fn(async (
-    _env: unknown,
-    _ticket: RoomVoiceTicket,
-    _input: { action: string; source?: { sessionId: string }; adapterId?: string }
-  ): Promise<unknown> => ({})),
+  adapter: vi.fn(
+    async (
+      _env: unknown,
+      _ticket: RoomVoiceTicket,
+      _input: {
+        action: string;
+        source?: { sessionId: string };
+        adapterId?: string;
+      }
+    ): Promise<unknown> => ({})
+  ),
   connect: vi.fn(),
   begin: vi.fn(),
   settle: vi.fn(),
@@ -156,7 +162,8 @@ it('keeps the daily start budget after a successful teardown', async () => {
     );
     expect(response.status).toBe(index === 4 ? 429 : 202);
     if (index === 4) {
-      const nextMidnight = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000;
+      const nextMidnight =
+        (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000;
       await expect(response.json()).resolves.toMatchObject({
         code: 'MIRA_ROOM_VOICE_DAILY_LIMIT',
         resetAt: new Date(nextMidnight).toISOString(),
@@ -346,7 +353,6 @@ it('does not renew from a sync that began before a refresh', async () => {
   expect(storage.setAlarm.mock.calls.at(-1)?.[0]).toBe(refreshAlarm);
 });
 
-
 it('rechecks a live microphone account after its confirmation is withdrawn', async () => {
   operations.adapter.mockClear();
   const ticket = makeTicket();
@@ -368,9 +374,15 @@ it('rechecks a live microphone account after its confirmation is withdrawn', asy
       [MIRA_ACCOUNT_CONFIRMATION_KEY]: MIRA_ACCOUNT_CONFIRMATION_VERSION,
     },
   });
-  operations.authUser.mockResolvedValueOnce({ id: accountId, app_metadata: {} });
+  operations.authUser.mockResolvedValueOnce({
+    id: accountId,
+    app_metadata: {},
+  });
   const close = vi.fn();
-  operations.connect.mockResolvedValueOnce({ close, sendRealtimeInput: vi.fn() });
+  operations.connect.mockResolvedValueOnce({
+    close,
+    sendRealtimeInput: vi.fn(),
+  });
   const { object, loaded } = makeObject(undefined, true);
   await loaded;
   expect((await command(object, 'start', ticket)).status).toBe(202);
@@ -405,7 +417,10 @@ it('closes only the dropped mic adapter and keeps the same voice start', async (
     sessionId: 'playback',
   }));
   const close = vi.fn();
-  operations.connect.mockResolvedValueOnce({ close, sendRealtimeInput: vi.fn() });
+  operations.connect.mockResolvedValueOnce({
+    close,
+    sendRealtimeInput: vi.fn(),
+  });
   const { object, data, loaded } = makeObject();
   await loaded;
   expect((await command(object, 'start', ticket)).status).toBe(202);
@@ -413,12 +428,52 @@ it('closes only the dropped mic adapter and keeps the same voice start', async (
   sync.sources.shift();
   await object.alarm();
   expect(close).not.toHaveBeenCalled();
-  expect(operations.adapter.mock.calls.flatMap(([, , input]) =>
-    input.action === 'close' ? [input.adapterId] : []
-  )).toEqual(['one']);
+  expect(
+    operations.adapter.mock.calls.flatMap(([, , input]) =>
+      input.action === 'close' ? [input.adapterId] : []
+    )
+  ).toEqual(['one']);
   expect(data.get('starts')).toMatchObject({ count: 1 });
   expect(data.get('voice')).toMatchObject({
     stopped: false,
     adapters: [{ adapterId: 'playback' }, { adapterId: 'two' }],
   });
+});
+
+it('bounds fresh account checks even when participant refreshes replace the alarm', async () => {
+  operations.authUser.mockClear();
+  const ticket = makeTicket();
+  const accountId = crypto.randomUUID();
+  const sync = syncFor(ticket, [
+    { sessionId: 'mic-session', trackName: 'mic-audio', accountId },
+  ]);
+  operations.room.mockImplementation(async (_env, _ticket, action) =>
+    action === 'sync' ? sync : {}
+  );
+  operations.authUser.mockResolvedValue({
+    id: accountId,
+    app_metadata: {
+      [MIRA_ACCOUNT_CONFIRMATION_KEY]: MIRA_ACCOUNT_CONFIRMATION_VERSION,
+    },
+  });
+  operations.adapter.mockResolvedValue({
+    adapterId: 'media-id',
+    closeProof: 'f'.repeat(64),
+    sessionId: 'media-session',
+  });
+  const close = vi.fn();
+  operations.connect.mockResolvedValueOnce({
+    close,
+    sendRealtimeInput: vi.fn(),
+  });
+  const { object, loaded, data } = makeObject(undefined, true);
+  await loaded;
+  expect((await command(object, 'start', ticket)).status).toBe(202);
+  for (let index = 0; index < 122; index++) {
+    await command(object, 'refresh', { sessionId: ticket.id });
+    await object.alarm();
+  }
+  expect(operations.authUser).toHaveBeenCalledTimes(121);
+  expect(close).toHaveBeenCalledOnce();
+  expect(data.has('voice')).toBe(false);
 });

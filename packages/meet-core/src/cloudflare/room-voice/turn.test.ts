@@ -208,7 +208,6 @@ it('discards only the dropped speaker’s turn and lets another speaker continue
   turn.close();
 });
 
-
 it('resumes the buffered reply at the next packet after settlement and renewal', () => {
   vi.useFakeTimers();
   let current = true;
