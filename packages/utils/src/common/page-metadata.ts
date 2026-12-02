@@ -53,9 +53,16 @@ function getLocalizedUrl(
     (localePrefix === 'as-needed' && locale === 'en')
       ? ''
       : `/${locale}`;
-  const localizedPathname = `${localizedPrefix}${normalizedPathname}` || '/';
+  const localizedPathname = `${localizedPrefix}${normalizedPathname}`;
+  // An app mounted on a shared origin (`https://tuturuuu.com/tools`) keeps its
+  // mount; its root is the bare mount, never a trailing slash.
+  const base = new URL(baseUrl);
+  const basePath = trimSlashes(base.pathname);
+  const pathnameOnOrigin = basePath
+    ? `/${basePath}${localizedPathname}`
+    : localizedPathname || '/';
 
-  return new URL(localizedPathname, baseUrl).toString();
+  return new URL(pathnameOnOrigin, base.origin).toString();
 }
 
 export function getRobotsMetadata(indexable: boolean) {

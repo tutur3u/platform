@@ -15,6 +15,12 @@ export const SEO_LOCALE_PREFIX = '(?:(?:en|vi)/)?';
 /** One app's entry in `seo-policy.json`. */
 export interface AppSeoPolicy {
   origin: string;
+  /**
+   * The app's mount on `origin` (for example `/tools`) when the app is
+   * canonical at `tuturuuu.com/<app>`. Public paths are relative to it, and a
+   * URL outside the mount stays private.
+   */
+  basePath?: string;
   publicPaths: readonly string[];
   publicPatterns: readonly string[];
 }
@@ -58,12 +64,19 @@ export function robotsForUrl(
   if (!policy || options.noindex) return PRIVATE_ROBOTS_HEADER;
   if (url.origin !== new URL(policy.origin).origin)
     return PRIVATE_ROBOTS_HEADER;
+  let pathname = url.pathname;
+  if (policy.basePath) {
+    if (pathname === policy.basePath) pathname = '/';
+    else if (pathname.startsWith(`${policy.basePath}/`))
+      pathname = pathname.slice(policy.basePath.length);
+    else return PRIVATE_ROBOTS_HEADER;
+  }
   const patterns = [
     ...policy.publicPaths.map(escapeSeoRegex),
     ...policy.publicPatterns,
   ];
   if (patterns.length === 0) return PRIVATE_ROBOTS_HEADER;
-  const segments = decodedSegments(url.pathname);
+  const segments = decodedSegments(pathname);
   // Malformed or ambiguous encodings never become indexable.
   if (!segments) return PRIVATE_ROBOTS_HEADER;
   const path = segments.join('/');

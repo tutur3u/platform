@@ -1,7 +1,7 @@
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { BASE_URL } from '@/constants/common';
+import { CANONICAL_URL } from '@/constants/common';
 import type { Locale } from '@/i18n/routing';
 import RandomGeneratorClient from './random-generator-client';
 
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations('random_generator');
 
   return createPageMetadata({
-    baseUrl: BASE_URL,
+    baseUrl: CANONICAL_URL,
     description: t('meta.description'),
     indexable: true,
     locale,

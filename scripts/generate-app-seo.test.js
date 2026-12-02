@@ -42,6 +42,21 @@ test('static assets are current, own their host, and omit private sitemaps', () 
   }
 });
 
+test('an apex-mounted app publishes its sitemap under the mount', () => {
+  const xml = sitemap(policy.tools);
+  assert.match(xml, /<loc>https:\/\/tuturuuu\.com\/tools<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/tuturuuu\.com\/tools\/qr<\/loc>/);
+  assert.doesNotMatch(xml, /tools\.tuturuuu\.com/);
+  assert.match(
+    outputs().get('apps/tools/public/robots.txt'),
+    /Sitemap: https:\/\/tuturuuu\.com\/tools\/sitemap\.xml/
+  );
+  assert.throws(
+    () => validateConfig('x', { ...policy.tools, basePath: '/tools/' }),
+    /Invalid base path/
+  );
+});
+
 test('stable single-URL apps do not invent language alternatives', () => {
   assert.doesNotMatch(sitemap(policy.tools), /<xhtml:link/);
   const xml = sitemap(policy.nova);

@@ -91,3 +91,24 @@ describe('encoded paths decode once before every check', () => {
     expect(at('storefront', '/my%2Dshop')).toBeNull();
   });
 });
+
+describe('an app canonical at an apex mount', () => {
+  const tools = (url: string) => robotsForUrl(policy.tools, new URL(url));
+
+  it('indexes the public allowlist under the mount on the apex', () => {
+    for (const path of ['/tools', '/tools/', '/tools/qr', '/tools/random'])
+      expect(tools(`https://tuturuuu.com${path}`), path).toBeNull();
+  });
+
+  it('keeps the legacy subdomain, other mounts and private paths private', () => {
+    for (const url of [
+      'https://tools.tuturuuu.com/',
+      'https://tools.tuturuuu.com/qr',
+      'https://tuturuuu.com/qr',
+      'https://tuturuuu.com/toolshed/qr',
+      'https://tuturuuu.com/tools/api/build-info',
+      'https://tuturuuu.com/tools/missing',
+    ])
+      expect(tools(url), url).toBe(PRIVATE_ROBOTS_HEADER);
+  });
+});

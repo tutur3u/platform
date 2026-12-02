@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { Suspense } from 'react';
 import { Providers } from '@/components/providers';
 import { requestNonce } from '@tuturuuu/start-bridge/csp';
-import { BASE_URL } from '@/constants/common';
+import { CANONICAL_URL } from '@/constants/common';
 import { supportedLocales } from '@/i18n/routing';
 
 export { viewport } from '@tuturuuu/utils/common/nextjs';
@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
         'random generator',
       ],
       name: 'Tuturuuu Tools',
-      url: BASE_URL,
+      url: CANONICAL_URL,
     },
     params,
   });

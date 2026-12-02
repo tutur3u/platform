@@ -264,6 +264,26 @@ describe('createPageMetadata', () => {
     });
   });
 
+  it('keeps the mount of an app canonical on a shared origin', () => {
+    const page = (pathname: string, locale = 'en') =>
+      createPageMetadata({
+        baseUrl: 'https://tuturuuu.com/tools',
+        description: 'Tools on the apex mount.',
+        locale,
+        localePrefix: 'never',
+        pathname,
+        title: 'Tools',
+      });
+
+    expect(page('/qr', 'vi').alternates?.canonical).toBe(
+      'https://tuturuuu.com/tools/qr'
+    );
+    expect(page('/').alternates?.canonical).toBe('https://tuturuuu.com/tools');
+    expect(page('/random').openGraph).toMatchObject({
+      url: 'https://tuturuuu.com/tools/random',
+    });
+  });
+
   it('supports apps that always expose locale prefixes', () => {
     const metadata = createPageMetadata({
       baseUrl: 'https://example.tuturuuu.com',

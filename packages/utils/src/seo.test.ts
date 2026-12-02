@@ -28,8 +28,13 @@ describe('app indexing boundaries', () => {
       infrastructure: 'infra',
     };
     for (const [app, config] of Object.entries(APP_SEO_POLICY)) {
+      // An apex-mounted app is canonical at the platform origin under its own
+      // mount; its legacy subdomain only answers with a redirect.
+      const basePath = 'basePath' in config ? config.basePath : undefined;
+      if (basePath) expect(basePath, app).toBe(`/${app}`);
       const registered = PRODUCTION_INTERNAL_APP_DOMAINS.filter(
-        (domain) => domain.name === (aliases[app] ?? app)
+        (domain) =>
+          domain.name === (basePath ? 'platform' : (aliases[app] ?? app))
       );
       if (registered.length) {
         expect(
@@ -40,6 +45,10 @@ describe('app indexing boundaries', () => {
     }
     expect(APP_SEO_POLICY.nova.origin).toBe('https://nova.ai.vn');
     expect(APP_SEO_POLICY.rewise.origin).toBe('https://rewise.tuturuuu.com');
+    expect(APP_SEO_POLICY.tools).toMatchObject({
+      origin: 'https://tuturuuu.com',
+      basePath: '/tools',
+    });
   });
 
   it.each(Object.keys(APP_SEO_POLICY) as SeoApp[])(

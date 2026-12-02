@@ -402,6 +402,28 @@ describe('app robots from seo-policy.json', () => {
     ).toBe('noindex, nofollow, nosnippet');
   });
 
+  it('indexes an apex-canonical app only under its mount', () => {
+    const mounted = (url: string) =>
+      robotsPolicy(new Response('x'), {
+        request: new Request(url),
+        env: { TUTURUUU_NOINDEX: '0' },
+        mounts: { mountHosts: ['tuturuuu.com'], basePath: '/tools' },
+        seoPolicy: {
+          origin: 'https://tuturuuu.com',
+          basePath: '/tools',
+          publicPaths: ['', 'qr'],
+          publicPatterns: [],
+        },
+      }).headers.get('X-Robots-Tag');
+    expect(mounted('https://tuturuuu.com/tools')).toBeNull();
+    expect(mounted('https://tuturuuu.com/tools/qr')).toBeNull();
+    for (const url of [
+      'https://tools.tuturuuu.com/qr',
+      'https://tuturuuu.com/tools/api/build-info',
+    ])
+      expect(mounted(url), url).toBe('noindex, nofollow, nosnippet');
+  });
+
   it('never overrides an upstream noindex', () => {
     expect(
       robotsOf('https://forms.tuturuuu.com/', {}, { 'X-Robots-Tag': 'noindex' })

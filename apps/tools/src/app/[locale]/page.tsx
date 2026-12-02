@@ -3,7 +3,7 @@ import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { BASE_URL } from '@/constants/common';
+import { CANONICAL_URL } from '@/constants/common';
 
 interface Props {
   params: Promise<{
@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const t = await getTranslations('toolsPage');
 
   return createPageMetadata({
-    baseUrl: BASE_URL,
+    baseUrl: CANONICAL_URL,
     description: t('subtitle'),
     indexable: true,
     locale,

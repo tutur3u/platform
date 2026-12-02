@@ -37,7 +37,7 @@ describe('SEO metadata routes', () => {
     }
   });
 
-  it('advertises both sitemaps and lets crawlers read redirects and noindex directives', () => {
+  it('advertises every apex sitemap and lets crawlers read redirects and noindex directives', () => {
     const metadata = robots();
     const rules = Array.isArray(metadata.rules)
       ? metadata.rules[0]
@@ -47,6 +47,7 @@ describe('SEO metadata routes', () => {
       expect(metadata.sitemap).toEqual([
         new URL('/sitemap.xml', siteConfig.url).toString(),
         new URL('/roadmap/sitemap.xml', siteConfig.url).toString(),
+        new URL('/tools/sitemap.xml', siteConfig.url).toString(),
       ]);
     };
 

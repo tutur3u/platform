@@ -19,10 +19,12 @@ function escapeXml(value) {
   );
 }
 
-function localizedUrl(origin, pathname, locale, localePrefix) {
+function localizedUrl(origin, pathname, locale, localePrefix, basePath = '') {
   const prefix = localePrefix === 'as-needed' && locale === 'vi' ? '/vi' : '';
-  return new URL(`${prefix}${pathname ? `/${pathname}` : ''}` || '/', origin)
-    .href;
+  return new URL(
+    `${basePath}${prefix}${pathname ? `/${pathname}` : ''}` || '/',
+    origin
+  ).href;
 }
 
 function hasWhitespaceOrControl(value) {
@@ -44,6 +46,11 @@ function validateConfig(app, config) {
     config.origin !== origin.origin
   )
     throw new Error(`Invalid canonical origin for ${app}`);
+  if (
+    config.basePath !== undefined &&
+    !/^\/[a-z][a-z0-9-]*$/u.test(config.basePath)
+  )
+    throw new Error(`Invalid base path for ${app}`);
   if (!['never', 'as-needed'].includes(config.localePrefix))
     throw new Error(`Invalid locale policy for ${app}`);
   const seen = new Set();
@@ -82,7 +89,8 @@ function validateConfig(app, config) {
         config.origin,
         pathname,
         locale,
-        config.localePrefix
+        config.localePrefix,
+        config.basePath
       );
       if (
         privatePath.test(decodeURIComponent(new URL(url).pathname)) ||
@@ -107,7 +115,8 @@ function sitemap(config) {
         config.origin,
         pathname,
         locale,
-        config.localePrefix
+        config.localePrefix,
+        config.basePath
       );
       const alternates =
         locales.length === 1
@@ -115,7 +124,7 @@ function sitemap(config) {
           : `${['en', 'vi', 'x-default']
               .map(
                 (language) =>
-                  `    <xhtml:link rel="alternate" hreflang="${language}" href="${escapeXml(localizedUrl(config.origin, pathname, language === 'vi' ? 'vi' : 'en', config.localePrefix))}" />`
+                  `    <xhtml:link rel="alternate" hreflang="${language}" href="${escapeXml(localizedUrl(config.origin, pathname, language === 'vi' ? 'vi' : 'en', config.localePrefix, config.basePath))}" />`
               )
               .join('\n')}\n`;
       return `  <url>\n    <loc>${escapeXml(url)}</loc>\n${alternates}  </url>`;
@@ -142,7 +151,7 @@ function outputs() {
     if (APEX_METADATA_APPS.has(app)) continue;
     const base = `${appDir(app)}/public`;
     const sitemapLine = config.publicPaths.length
-      ? `\nSitemap: ${config.origin}/sitemap.xml\n`
+      ? `\nSitemap: ${config.origin}${config.basePath ?? ''}/sitemap.xml\n`
       : '';
     files.set(`${base}/robots.txt`, `User-agent: *\nAllow: /\n${sitemapLine}`);
     if (config.publicPaths.length)

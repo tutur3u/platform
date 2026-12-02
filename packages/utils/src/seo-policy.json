@@ -216,7 +216,8 @@
     "publicPatterns": []
   },
   "tools": {
-    "origin": "https://tools.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/tools",
     "localePrefix": "never",
     "publicPaths": ["", "qr", "random"],
     "publicPatterns": []
