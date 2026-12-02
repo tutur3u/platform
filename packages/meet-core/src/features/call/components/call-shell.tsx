@@ -350,11 +350,8 @@ function CallShellContent({
   useJoinActivity({
     live: liveTools,
     state,
-    access: {
-      ...access,
-      board:
-        whiteboard.offerBoard && (!requiresAccount || whiteboard.guestBoard),
-    },
+    access,
+    board: whiteboard,
     isAvailable: availability.isAvailable,
     onBroughtIn: () => setBroughtIn(true),
     onSummoned: availability.summon,

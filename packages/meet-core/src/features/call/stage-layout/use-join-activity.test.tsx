@@ -2,7 +2,7 @@
 import { renderHook } from '@testing-library/react';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { expect, it, vi } from 'vitest';
-import { useJoinActivity } from './use-join-activity';
+import { joinBoardAccess, useJoinActivity } from './use-join-activity';
 
 type Props = Omit<
   Parameters<typeof useJoinActivity>[0],
@@ -30,6 +30,7 @@ const room = (
   selfUserId: 'me',
   role: 'speaker',
   settings: { shareNotes: false },
+  settingsFeatures: [],
   ...over,
 });
 const me = person('me');
@@ -51,6 +52,7 @@ function mount(state: State, over: Partial<Props> = {}) {
         live: true,
         state,
         access,
+        board: { offerBoard: true, guestBoard: false },
         isAvailable: () => false,
         ...over,
       },
@@ -106,7 +108,7 @@ it('never follows a participant', () => {
 });
 
 it('opens nothing the person may not open', () => {
-  const guest = { ...access, account: false, board: false };
+  const guest = { ...access, account: false };
   for (const id of ['board', 'document', 'programming', 'breakouts'] as const)
     expect(
       mount(room([me, host(id)]), { access: guest }).open
@@ -116,9 +118,31 @@ it('opens nothing the person may not open', () => {
 
 it('lets a guest into the board the room opens to guests', () => {
   const { open } = mount(room([me, host('board')]), {
-    access: { ...access, account: false, board: true },
+    access: { ...access, account: false },
+    board: { offerBoard: true, guestBoard: true },
   });
   expect(open).toHaveBeenCalledExactlyOnceWith('board');
+});
+
+it('never brings anyone into a board the room does not offer', () => {
+  const board = { offerBoard: false, guestBoard: true };
+  expect(
+    mount(room([me, host('board')]), { board }).open
+  ).not.toHaveBeenCalled();
+});
+
+it('grants the board from the room’s offer and the person’s account', () => {
+  const signedIn = { account: true };
+  const guest = { account: false };
+  const offer = (offerBoard: boolean, guestBoard: boolean) => ({
+    offerBoard,
+    guestBoard,
+  });
+  expect(joinBoardAccess(offer(true, false), signedIn)).toBe(true);
+  expect(joinBoardAccess(offer(true, false), guest)).toBe(false);
+  expect(joinBoardAccess(offer(true, true), guest)).toBe(true);
+  expect(joinBoardAccess(offer(false, true), signedIn)).toBe(false);
+  expect(joinBoardAccess(offer(false, true), guest)).toBe(false);
 });
 
 it('opens only the default where the room asks before moving people', () => {
@@ -126,6 +150,44 @@ it('opens only the default where the room asks before moving people', () => {
   expect(
     mount(room([me, host('tool:polls')], { settings })).open
   ).not.toHaveBeenCalled();
+  const { open, onSummoned } = mount(
+    room([me, host('board')], {
+      settings: { ...settings, defaultActivity: 'tool:live-qa' },
+    })
+  );
+  expect(open).toHaveBeenCalledExactlyOnceWith('tool:live-qa');
+  expect(onSummoned).toHaveBeenCalledExactlyOnceWith('tool:live-qa');
+});
+
+it('follows a leader who manages participants without being a room admin', () => {
+  const leader = person('lead', {
+    canManageParticipants: true,
+    activeActivityId: 'tool:polls',
+  });
+  expect(
+    mount(room([me, leader, host()])).open
+  ).toHaveBeenCalledExactlyOnceWith('tool:polls');
+});
+
+it('waits for the room’s settings before deciding whether to follow', () => {
+  const people = [me, host('tool:polls')];
+  const props = {
+    live: true,
+    access,
+    board: { offerBoard: true, guestBoard: false },
+    isAvailable: () => false,
+  };
+  const { open, rerender } = mount(
+    room(people, { settingsFeatures: undefined })
+  );
+  expect(open).not.toHaveBeenCalled();
+  rerender({
+    ...props,
+    state: room(people, {
+      settings: { shareNotes: false, navigationAutoAccept: false },
+    }),
+  });
+  expect(open).not.toHaveBeenCalled();
 });
 
 it('leaves a host’s own arrangement alone', () => {
@@ -135,7 +197,12 @@ it('leaves a host’s own arrangement alone', () => {
 
 it('waits for presence, opens once, and ignores later changes', () => {
   const { open, rerender } = mount(room([]));
-  const props = { live: true, access, isAvailable: () => false };
+  const props = {
+    live: true,
+    access,
+    board: { offerBoard: true, guestBoard: false },
+    isAvailable: () => false,
+  };
   expect(open).not.toHaveBeenCalled();
   rerender({ ...props, state: room([me, host('tool:polls')]) });
   rerender({ ...props, state: room([me, host('board')]) });
@@ -146,6 +213,12 @@ it('waits until the person is in the call', () => {
   const state = room([me, host('tool:polls')]);
   const { open, rerender } = mount(state, { live: false });
   expect(open).not.toHaveBeenCalled();
-  rerender({ live: true, access, isAvailable: () => false, state });
+  rerender({
+    live: true,
+    access,
+    board: { offerBoard: true, guestBoard: false },
+    isAvailable: () => false,
+    state,
+  });
   expect(open).toHaveBeenCalledOnce();
 });
