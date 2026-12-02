@@ -138,9 +138,9 @@ export function appBindings(secret, abuseGuard) {
   return {
     ...fixtureBindings(secret),
     [ABUSE_GUARD_BINDING]: admitAbuseGuardStub(abuseGuard),
+    AI_BYOK_ENABLED: brokerEnabled ? 'true' : 'false',
     ...(brokerEnabled
       ? {
-          AI_BYOK_ENABLED: 'true',
           [brokerBinding]: {
             type: 'fetcher',
             fetcher: () => new Response(null, { status: 503 }),
