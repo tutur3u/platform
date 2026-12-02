@@ -1,6 +1,4 @@
 import '@tanstack/react-start/server-only';
-import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api';
-import { headers } from '@tuturuuu/start-bridge/next/headers';
 import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { loadSmartSchedulingTasks } from '@tuturuuu/tasks-ui/calendar/components/load-smart-scheduling-tasks';
@@ -12,7 +10,6 @@ import { fetchUserWorkspaceCalendarGoogleTokenForClient } from '@tuturuuu/utils/
 import { resolveCoMemberNames } from '@tuturuuu/utils/co-member-names';
 import { getLettinNotebookReferenceUrl } from '@tuturuuu/utils/lettin-task-reference';
 import { getPermissions, getWorkspace } from '@tuturuuu/utils/workspace-helper';
-import { resolveTaskBoardEntrypoint } from '../lib/tasks/task-board-entrypoint';
 import { type BoardSnapshot, loadBoardSnapshot } from './board-snapshot.server';
 import type { TasksWorkspaceModel } from './workspace-model.server';
 
@@ -42,21 +39,6 @@ export function progressViewModel(routeWsId: string, view: string) {
   const route = FIRST_CLASS_PROGRESS[view as TaskProgressView];
   if (route) redirect(`/${routeWsId}/${route}`);
   return progressModel(routeWsId, view as TaskProgressView);
-}
-
-/** Open the workspace's entry board, retaining the requested locale and query. */
-export async function entrypointRedirect(
-  scope: Scope,
-  { locale, search }: { locale: 'en' | 'vi' | null; search: string }
-): Promise<never> {
-  const boardId = await resolveTaskBoardEntrypoint(
-    scope.workspace.id,
-    withForwardedInternalApiAuth(await headers())
-  );
-  if (!boardId)
-    throw new Error('Unable to prepare a task board for this workspace');
-  const localePrefix = locale ? `/${locale}` : '';
-  redirect(`${localePrefix}/${scope.slug}/boards/${boardId}${search}`);
 }
 
 /**

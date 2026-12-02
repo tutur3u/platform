@@ -82,8 +82,8 @@ vi.mock('../lib/tasks/task-board-entrypoint', () => ({
 }));
 
 const { workspaceModel } = await import('./workspace-model.server');
-const { boardModel, entrypointRedirect } =
-  await import('./workspace-page-model.server');
+const { entrypointRedirect } = await import('./workspace-entry.server');
+const { boardModel } = await import('./workspace-page-model.server');
 
 const user = { id: 'user-1', email: 'member@example.com' };
 const workspace = {

@@ -5,6 +5,7 @@ import { proxy } from '../proxy';
 import { endpoints } from './api-registry.bridge.gen';
 import { TASKS_CENTRAL_FIRST_API_PATTERNS } from './app-base';
 import { tasksDocumentPolicy } from './document-policy';
+import { withTasksDocumentUrl } from './document-start.server';
 import { PUBLIC_ASSETS } from './public-assets';
 import {
   createTasksRequestHandler,
@@ -14,6 +15,8 @@ import {
 
 export type { TasksExecutionContext, TasksWorkerEnv } from './worker-request';
 
+const start = createBridgeStartHandler();
+
 export const handleTasksRequest = createTasksRequestHandler((mounts) =>
   createBridgeHandler<TasksWorkerEnv, TasksExecutionContext>({
     mounts,
@@ -22,7 +25,7 @@ export const handleTasksRequest = createTasksRequestHandler((mounts) =>
     // `TTR_CSP_TASKS=enforce` (D87 per-app gate). The static offline page has
     // no nonce, so it gets a same-origin script policy instead.
     csp: tasksDocumentPolicy,
-    start: createBridgeStartHandler(),
+    start: { fetch: withTasksDocumentUrl(start.fetch) },
     serverFnBase: '/_serverFn',
     proxy,
     endpoints,

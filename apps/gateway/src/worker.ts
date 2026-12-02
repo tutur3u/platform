@@ -254,6 +254,41 @@ function chooseOrigin(
 
 const NO_FOLLOW = { redirect: 'manual' } as const;
 
+function isTasksAliasNavigation(request: Request) {
+  const mode = request.headers.get('sec-fetch-mode');
+  const dest = request.headers.get('sec-fetch-dest');
+  if (
+    request.headers.has('upgrade') ||
+    (mode !== null && mode !== 'navigate') ||
+    (dest !== null && dest !== 'document')
+  ) {
+    return false;
+  }
+
+  const accept = request.headers.get('accept');
+  if (accept === null) return dest === 'document';
+  const ranges = accept.split(',').map((range) => {
+    const [mediaType, ...parameters] = range.split(';');
+    return {
+      mediaType: mediaType?.trim().toLowerCase(),
+      allowed: !parameters.some((parameter) =>
+        /^q\s*=\s*0(?:\.0*)?$/iu.test(parameter.trim())
+      ),
+    };
+  });
+  const html = ranges.find((range) => range.mediaType === 'text/html');
+  if (html) return html.allowed;
+  // Wildcards without an explicit representation can accompany a document.
+  return (
+    dest === 'document' &&
+    ranges.every(
+      (range) => range.mediaType === 'text/*' || range.mediaType === '*/*'
+    ) &&
+    (ranges.find((range) => range.mediaType === 'text/*') ?? ranges[0])
+      ?.allowed === true
+  );
+}
+
 function withGatewayHeader(
   response: Response,
   state: string,
@@ -407,27 +442,8 @@ export function createHandler(deps: HandlerDeps) {
       const [, locale, app] = localizedMount;
       const url = new URL(requestUrl);
       url.pathname = `/${app}/${locale}`;
-      const fetchMode = request.headers.get('sec-fetch-mode');
-      const fetchDest = request.headers.get('sec-fetch-dest');
-      const acceptsHtml = request.headers
-        .get('accept')
-        ?.split(',')
-        .some((range) => {
-          const [mediaType, ...parameters] = range.split(';');
-          return (
-            mediaType?.trim().toLowerCase() === 'text/html' &&
-            !parameters.some((parameter) =>
-              /^q\s*=\s*0(?:\.0*)?$/iu.test(parameter.trim())
-            )
-          );
-        });
-      const isDocumentNavigation =
-        !request.headers.has('upgrade') &&
-        (fetchMode === null || fetchMode === 'navigate') &&
-        (fetchDest === null || fetchDest === 'document') &&
-        (fetchDest === 'document' || acceptsHtml);
       if (
-        (app !== 'tasks' || isDocumentNavigation) &&
+        (app !== 'tasks' || isTasksAliasNavigation(request)) &&
         mountedAppBinding(new Request(url), env)
       ) {
         return new Response(null, {

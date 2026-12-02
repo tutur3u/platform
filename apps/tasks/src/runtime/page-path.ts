@@ -3,8 +3,8 @@ import {
   defaultStringifySearch,
   notFound,
 } from '@tanstack/react-router';
-import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import { runtimeAppBase } from '@tuturuuu/start-bridge/start/base-path';
+import { tasksDocumentUrl } from './document-url';
 
 /** Keep the incoming query through the router's canonical URL check. */
 export function tasksSearchOptions() {
@@ -31,21 +31,20 @@ function appRelativePathname(pathname: string) {
 
 /** Restore the document query spelling after Start normalizes its history. */
 export function tasksPageHref(href: string) {
-  const request = maybeBridgeRequest()?.request;
-  if (!request || (request.method !== 'GET' && request.method !== 'HEAD'))
-    return href;
+  const document = tasksDocumentUrl.get();
+  if (!document) return href;
 
-  const original = new URL(request.url);
-  const routed = new URL(href, original.origin);
+  const { normalized, search } = document;
+  const routed = new URL(href, normalized.origin);
   if (
-    routed.origin !== original.origin ||
-    appPathname(routed.pathname).pathname !==
-      appPathname(original.pathname).pathname ||
-    routed.searchParams.toString() !== original.searchParams.toString()
+    routed.origin !== normalized.origin ||
+    appRelativePathname(routed.pathname).replace(/\/+$/u, '') !==
+      appRelativePathname(normalized.pathname).replace(/\/+$/u, '') ||
+    routed.search !== normalized.search
   ) {
     return href;
   }
-  return `${routed.pathname}${original.search}${routed.hash}`;
+  return `${routed.pathname}${search}${routed.hash}`;
 }
 
 /** The app-relative pathname of a router path, without its locale prefix. */

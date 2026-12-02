@@ -1,17 +1,40 @@
+// @vitest-environment node
 import { createMemoryHistory } from '@tanstack/react-router';
-import { getNormalizedURL } from '@tanstack/react-router/ssr/server';
+import {
+  createRequestHandler,
+  getNormalizedURL,
+  getSsrStatus,
+} from '@tanstack/react-router/ssr/server';
 import { APP_BASE_GLOBAL } from '@tuturuuu/start-bridge/app-url';
 import { createBasePath } from '@tuturuuu/start-bridge/base-path';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
 import createIntlMiddleware from 'next-intl/middleware';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { withTasksDocumentUrl } from './document-start.server';
 
-const { loadTasksPage } = vi.hoisted(() => ({
-  loadTasksPage: vi.fn(async () => ({ locale: 'vi', params: {} })),
+const { loadTasksPage, workspaceModel } = vi.hoisted(() => ({
+  loadTasksPage: vi.fn(
+    async (_input: { data: { path: string; preload?: boolean } }) => ({
+      locale: 'vi',
+      params: {},
+    })
+  ),
+  workspaceModel: vi.fn(async (_wsId: string) => ({
+    kind: 'workspace',
+    slug: 'personal',
+    workspace: { id: 'fixture-workspace' },
+  })),
 }));
 
+vi.mock('@tanstack/react-start/server-only', () => ({}));
+vi.mock('@tuturuuu/internal-api', () => ({
+  withForwardedInternalApiAuth: () => ({}),
+}));
+vi.mock('../lib/tasks/task-board-entrypoint', () => ({
+  resolveTaskBoardEntrypoint: async () => 'fixture-board',
+}));
 vi.mock('./page-loader', () => ({
   loadTasksLocale: async () => 'vi',
   loadTasksPage,
@@ -28,11 +51,18 @@ vi.mock('./router-shell', () => ({
   TasksError: () => null,
   TasksNotFound: () => null,
 }));
+vi.mock('./board-snapshot.server', () => ({}));
+vi.mock('./public-page-model.server', () => ({}));
+vi.mock('./root-page-model.server', () => ({}));
+vi.mock('./workspace-model.server', () => ({ workspaceModel }));
+vi.mock('./workspace-page-model.server', () => ({}));
 
 import { getRouter } from '../router';
+import { loadPageModel } from './page-model.server';
 
 afterEach(() => {
-  loadTasksPage.mockClear();
+  loadTasksPage.mockReset();
+  workspaceModel.mockClear();
   vi.unstubAllGlobals();
 });
 
@@ -58,7 +88,7 @@ it('passes the original document query to the board loader after Start normalize
   const { url } = getNormalizedURL(request.url);
   expect(url.search).toBe('?ref=a%2Fb&ref=a+b&ref=a+b');
 
-  await withBridgeRequest({ request, appBase: '/tasks' }, async () => {
+  const load = withTasksDocumentUrl(async () => {
     const router = getRouter();
     router.update({
       history: createMemoryHistory({
@@ -72,51 +102,86 @@ it('passes the original document query to the board loader after Start normalize
       data: { path: `/vi${query}`, preload: false },
     });
   });
+  await withBridgeRequest({ request, appBase: '/tasks' }, () => load(request));
 });
 
-it('preserves the document query on an unlocalized board entry after the locale rewrite', async () => {
+describe('workspace entry redirects through the locale middleware and router', () => {
   const query = '?ref=a%2fb&ref=a+b&ref=a%20b';
-  const handle = createBridgeHandler({
-    basePath: createBasePath({ app: 'tasks', basePath: '/tasks' }),
-    assets: () => undefined,
-    centralApiOrigin: () => 'https://tuturuuu.com',
-    proxy: createIntlMiddleware({
-      locales: ['en', 'vi'],
-      defaultLocale: 'en',
-      localeDetection: false,
-      localePrefix: 'as-needed',
-    }),
-    start: {
-      async fetch(document) {
-        expect(maybeBridgeRequest()?.request.url).toBe(
-          `https://tuturuuu.com/tasks/en/personal/boards${query}`
-        );
+  const destination = '/tasks/personal/boards/fixture-board';
 
-        const { url } = getNormalizedURL(document.url);
-        const router = getRouter();
-        router.update({
-          history: createMemoryHistory({
-            initialEntries: [url.pathname + url.search],
-          }),
-        });
-        await router.load();
-
-        expect(router.state.location.searchStr).toBe(
-          '?ref=a%2Fb&ref=a+b&ref=a+b'
-        );
-        return new Response('board');
+  function documentHandler() {
+    loadTasksPage.mockImplementation(({ data }) =>
+      loadPageModel(data.path, data.preload)
+    );
+    return createBridgeHandler({
+      basePath: createBasePath({ app: 'tasks', basePath: '/tasks' }),
+      assets: () => undefined,
+      centralApiOrigin: () => 'https://tuturuuu.com',
+      proxy: createIntlMiddleware({
+        locales: ['en', 'vi'],
+        defaultLocale: 'en',
+        localeDetection: false,
+        localePrefix: 'as-needed',
+      }),
+      start: {
+        fetch: withTasksDocumentUrl((request) => {
+          expect(
+            new URL(maybeBridgeRequest()?.request.url ?? '').pathname
+          ).toMatch(/^\/tasks\/(?:en|vi)\//u);
+          return createRequestHandler({ createRouter: getRouter, request })(
+            ({ router }) => new Response(null, { status: getSsrStatus(router) })
+          );
+        }),
       },
-    },
+    });
+  }
+
+  function navigate(
+    handle: ReturnType<typeof documentHandler>,
+    path: string,
+    search = query
+  ) {
+    return handle(
+      new Request(`https://tuturuuu.com/tasks/${path}${search}`),
+      {},
+      { waitUntil: () => undefined }
+    );
+  }
+
+  it.each([
+    ['personal/boards', 'personal'],
+    ['personal/boards/', 'personal'],
+    ['%70ersonal/boards', 'personal'],
+    ['%2570ersonal/boards', '%70ersonal'],
+    ['PersonAL/boards', 'PersonAL'],
+    ['personal/unused/%2e%2e/boards', 'personal'],
+  ])('preserves the raw query on %s', async (path, wsId) => {
+    const response = await navigate(documentHandler(), path);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(destination + query);
+    expect(workspaceModel).toHaveBeenCalledExactlyOnceWith(wsId);
   });
 
-  const response = await handle(
-    new Request(`https://tuturuuu.com/tasks/personal/boards${query}`),
-    {},
-    { waitUntil: () => undefined }
-  );
+  it('keeps static route segments case-sensitive', async () => {
+    const response = await navigate(documentHandler(), 'personal/BOARDS');
 
-  expect(await response.text()).toBe('board');
-  expect(loadTasksPage).toHaveBeenCalledExactlyOnceWith({
-    data: { path: `/personal/boards${query}`, preload: false },
+    expect(response.status).toBe(404);
+    expect(response.headers.get('location')).toBeNull();
+    expect(workspaceModel).not.toHaveBeenCalled();
+  });
+
+  it('keeps each navigation’s query spelling across repeated requests', async () => {
+    const handle = documentHandler();
+    const otherQuery = '?ref=a%2Fb&ref=a%20b&ref=a+b';
+    const [first, second] = await Promise.all([
+      navigate(handle, 'personal/boards/', query),
+      navigate(handle, 'personal/boards/', otherQuery),
+    ]);
+
+    expect(first.status).toBe(307);
+    expect(second.status).toBe(307);
+    expect(first.headers.get('location')).toBe(destination + query);
+    expect(second.headers.get('location')).toBe(destination + otherQuery);
   });
 });

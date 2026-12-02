@@ -86,6 +86,43 @@ describe('Tasks mount', () => {
     expect(web).toHaveBeenCalledOnce();
   });
 
+  it('accepts a wildcard Accept on a document request', async () => {
+    const { env } = tasksEnv();
+    const response = await handler()(
+      new Request('https://tuturuuu.com/vi/tasks', {
+        headers: { accept: '*/*', 'sec-fetch-dest': 'document' },
+      }),
+      env
+    );
+    expect(response.status).toBe(307);
+  });
+
+  it.each([
+    'application/json',
+    'application/problem+json, */*',
+    'text/event-stream',
+    'text/html;q=0, */*',
+  ])(
+    'keeps a document-marked alias with Web for Accept: %s',
+    async (accept) => {
+      const { env, fetch } = tasksEnv();
+      const web = stubWeb();
+      const response = await handler()(
+        new Request('https://tuturuuu.com/vi/tasks', {
+          headers: {
+            accept,
+            'sec-fetch-mode': 'navigate',
+            'sec-fetch-dest': 'document',
+          },
+        }),
+        env
+      );
+      expect(response.headers.get('location')).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(web).toHaveBeenCalledOnce();
+    }
+  );
+
   it.each([
     { kind: 'no document signal', headers: new Headers() },
     {

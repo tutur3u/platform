@@ -13,6 +13,7 @@ import {
   sharedTaskModel,
 } from './public-page-model.server';
 import { rootEntry } from './root-page-model.server';
+import { entrypointRedirect } from './workspace-entry.server';
 import {
   type TasksWorkspaceModel,
   workspaceModel,
@@ -22,7 +23,6 @@ import {
   calendarModel,
   cyclePlanningModel,
   cyclesModel,
-  entrypointRedirect,
   legacyBoardRedirect,
   newTaskModel,
   progressModel,
