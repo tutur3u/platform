@@ -4,17 +4,34 @@ import {
   type HallSnapshot,
   type HumanHold,
   parseHallSnapshot,
+  signWebhook,
 } from '@tuturuuu/edufest-ops';
 import { withinDeadline } from '../deadline';
 import { postPrivateRpc } from '../maintenance-rpc';
 import type { ProcessorContext } from '../types';
 import type { SentinelSettings } from './config';
+import {
+  hallUrl,
+  OPS_ASSERTION_HEADER,
+  opsAssertion,
+  opsIdempotencyKey,
+  opsNonce,
+} from '@tuturuuu/edufest-ops';
 
 // Network edges of the sentinel. Every call has its own short timeout inside
 // the run deadline, never follows redirects, and reads a bounded body.
 
 const CALL_TIMEOUT_MS = 4_000;
 const MAX_HALL_BYTES = 64 * 1024;
+const MAX_OPS_BYTES = 16 * 1024;
+/** `source` on every Hall action; the Hall audits it as the reason. */
+export const OPS_SOURCE = 'edufest-sentinel';
+/** Kinds the Hall ops endpoint allowlists. */
+export const HALL_KINDS: ReadonlySet<ActionRequest['kind']> = new Set([
+  'shard.restart',
+  'ratelimit.tighten',
+  'killswitch.flip',
+]);
 
 type Ctx = Pick<
   ProcessorContext,
@@ -47,7 +64,7 @@ export async function readHall(
   try {
     const response = await call(
       context,
-      new URL('/api/obs/health', settings.hall),
+      hallUrl(settings.hall, '/api/obs/health'),
       {
         method: 'GET',
         headers: {
@@ -72,33 +89,6 @@ export async function readHall(
   } catch {
     return null;
   }
-}
-
-async function hmacHex(secret: string, payload: string) {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const mac = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(payload)
-  );
-  return Array.from(new Uint8Array(mac), (b) =>
-    b.toString(16).padStart(2, '0')
-  ).join('');
-}
-
-/** `x-edufest-signature` = hex HMAC-SHA256 of `${timestamp}.${body}`. */
-export async function signWebhook(
-  secret: string,
-  timestamp: number,
-  body: string
-) {
-  return hmacHex(secret, `${timestamp}.${body}`);
 }
 
 function ownerDedupeKey(id: string) {
@@ -168,63 +158,121 @@ export async function deliver(
 }
 
 /**
- * Executes one action. Hall actions go to the hall's ops endpoint with an
- * idempotency key; a rollback points 100% of the hall Worker at the pinned
- * last known good version, the same operation as `wrangler rollback`.
+ * Executes one action. Hall actions go to the Hall ops endpoint, signed
+ * (see ops-auth.ts) with a stable idempotency key, and succeed only on
+ * `{ ok: true }` echoing the id and kind. A rollback points 100% of the hall
+ * Worker at the pinned last known good version, the same operation as
+ * `wrangler rollback`.
  */
 export async function execute(
   context: Ctx,
   settings: SentinelSettings,
-  request: ActionRequest
-): Promise<boolean> {
+  request: ActionRequest,
+  authorize: () => Promise<boolean>
+): Promise<boolean | null> {
   try {
     if (request.kind === 'worker.rollback') {
       const rollback = settings.rollback;
-      const versionId = settings.config.recovery.rollbackVersionId;
-      if (!rollback || !versionId || request.revert) return false;
-      const response = await call(
-        context,
-        `https://api.cloudflare.com/client/v4/accounts/${rollback.accountId}/workers/scripts/${rollback.script}/deployments`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${rollback.token}`,
-            'Content-Type': 'application/json',
-            'User-Agent': context.userAgent,
-          },
-          body: JSON.stringify({
-            strategy: 'percentage',
-            versions: [{ version_id: versionId, percentage: 100 }],
-            annotations: {
-              'workers/message': `edufest-sentinel rollback ${request.id}`,
-            },
-          }),
-        }
-      );
-      return settle(response);
-    }
-    if (!settings.opsToken) return false;
-    const response = await call(
-      context,
-      new URL('/api/ops/actions', settings.hall),
-      {
+      const versionId = request.params.versionId;
+      if (
+        !rollback ||
+        typeof versionId !== 'string' ||
+        versionId !== settings.config.recovery.rollbackVersionId ||
+        request.revert
+      )
+        return false;
+      const url = `https://api.cloudflare.com/client/v4/accounts/${rollback.accountId}/workers/scripts/${rollback.script}/deployments`;
+      const marker = `edufest-sentinel rollback ${request.id}`;
+      if (!(await authorize())) return null;
+      if (request.confirmOnly) {
+        const response = await call(context, url, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${rollback.token}` },
+        });
+        if (response.status !== 200) return false;
+        const result = await withinDeadline(context, () => response.json());
+        return (
+          result.success === true &&
+          Array.isArray(result.result?.deployments) &&
+          result.result.deployments.some(
+            (item: {
+              annotations?: Record<string, string>;
+              versions?: { version_id: string; percentage: number }[];
+            }) =>
+              item.annotations?.['workers/message'] === marker &&
+              item.versions?.length === 1 &&
+              item.versions[0]?.version_id === versionId &&
+              item.versions[0]?.percentage === 100
+          )
+        );
+      }
+      const response = await call(context, url, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${settings.opsToken}`,
+          Authorization: `Bearer ${rollback.token}`,
           'Content-Type': 'application/json',
-          'Idempotency-Key': request.id,
           'User-Agent': context.userAgent,
         },
         body: JSON.stringify({
-          id: request.id,
-          kind: request.kind,
-          revert: request.revert,
-          params: request.params,
-          source: 'edufest-sentinel',
+          strategy: 'percentage',
+          versions: [{ version_id: versionId, percentage: 100 }],
+          annotations: {
+            'workers/message': marker,
+          },
         }),
-      }
+      });
+      if (response.status !== 200 && response.status !== 201) return false;
+      const result = await withinDeadline(context, () => response.json());
+      return result.success === true;
+    }
+    if (!settings.opsKey || !HALL_KINDS.has(request.kind)) return false;
+    const url = hallUrl(settings.hall, '/api/ops/actions');
+    const idempotencyKey = await opsIdempotencyKey(request.id);
+    const body = JSON.stringify({
+      id: request.id,
+      kind: request.kind,
+      revert: request.revert,
+      params: request.params,
+      source: OPS_SOURCE,
+    });
+    const assertion = await opsAssertion({
+      key: settings.opsKey,
+      confirmOnly: request.confirmOnly,
+      path: url.pathname,
+      kind: request.kind,
+      idempotencyKey,
+      body,
+      timestamp: Math.floor(context.now() / 1000),
+      nonce: opsNonce(),
+    });
+    if (!(await authorize())) return null;
+    const response = await call(context, url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey,
+        'User-Agent': context.userAgent,
+        [OPS_ASSERTION_HEADER]: assertion,
+        ...(request.confirmOnly ? { 'X-Edufest-Confirm-Only': '1' } : {}),
+      },
+      body,
+    });
+    if (response.status !== 200) {
+      await settle(response);
+      return false;
+    }
+    const text = await withinDeadline(context, () => response.text());
+    if (text.length > MAX_OPS_BYTES) return false;
+    const result = JSON.parse(text) as {
+      ok?: unknown;
+      id?: unknown;
+      kind?: unknown;
+    };
+    return (
+      result.ok === true &&
+      result.id === request.id &&
+      result.kind === request.kind
     );
-    return settle(response);
   } catch {
     return false;
   }

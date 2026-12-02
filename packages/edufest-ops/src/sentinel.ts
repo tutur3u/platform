@@ -18,6 +18,7 @@ import {
 } from './detector';
 import {
   DEFAULT_INCIDENT_POLICY,
+  incidentKey,
   type Incident,
   type IncidentPolicy,
   updateIncidents,
@@ -34,7 +35,7 @@ import {
   recordActionResults,
   resetBreaker,
 } from './recovery';
-import type { ActionKind, Service } from './scenarios';
+import { type ActionKind, SCENARIOS, type Service } from './scenarios';
 import { DEFAULT_SLO, type SloConfig } from './slo';
 import type { HallSnapshot } from './snapshot';
 
@@ -44,7 +45,10 @@ import type { HallSnapshot } from './snapshot';
  * delivers `deliveries`, executes `requests` behind its stop fence, then
  * settles both with `settleTick` and stores the state once.
  */
-export const SENTINEL_STATE_VERSION = 1;
+export const SENTINEL_STATE_VERSION = 2;
+export const HEALTH_MAX_AGE_MS = 45_000;
+export const TERMINAL_FAILURE_TICKS = 4;
+export const EVENT_GRACE_MS = 60 * 60_000;
 
 export interface SentinelState {
   v: typeof SENTINEL_STATE_VERSION;
@@ -53,6 +57,10 @@ export interface SentinelState {
   router: RouterState;
   recovery: RecoveryState;
   failedReads: number;
+  lastSequence?: number;
+  failureTicks?: number;
+  terminalAlertId?: string;
+  terminalAlerted?: boolean;
   /** Slot of the last applied tick; a replayed slot is a no-op. */
   lastSlot: string | null;
 }
@@ -131,14 +139,41 @@ export function tick(
       applied: false,
     };
 
+  snapshot =
+    snapshot &&
+    Number.isSafeInteger(snapshot.sequence) &&
+    (snapshot.sequence ?? -1) > (input.lastSequence ?? -1) &&
+    Math.abs(now - snapshot.at) <= HEALTH_MAX_AGE_MS
+      ? snapshot
+      : null;
+  const services = observedServices(snapshot);
+  const observed = (incident: Incident) => {
+    switch (incident.scenario) {
+      case 'movement-anomaly':
+        return !!snapshot?.movement;
+      case 'shard-dead':
+      case 'shard-saturated':
+        return !!snapshot?.shards?.some(
+          (shard) => shard.id === incident.subject
+        );
+      case 'mass-disconnect':
+        return !!snapshot?.shards;
+      default:
+        return services.has(SCENARIOS[incident.scenario].service);
+    }
+  };
   let memory = input.memory;
   let findings: Finding[] = [];
   if (snapshot) {
-    const detected = detect(snapshot, input.memory, config.slo);
+    const detected = detect(snapshot, input.memory, config.slo, now);
     memory = detected.memory;
     findings = detected.findings;
   }
-  const failedReads = snapshot ? 0 : input.failedReads + 1;
+  const missingIncidentSection = Object.values(input.incidents).some(
+    (incident) => incident.state === 'firing' && !observed(incident)
+  );
+  const failedReads =
+    snapshot && !missingIncidentSection ? 0 : input.failedReads + 1;
   if (failedReads >= config.blindAfterReads)
     findings.push({
       scenario: 'sentinel-blind',
@@ -160,7 +195,7 @@ export function tick(
   const { incidents, events } = updateIncidents(
     input.incidents,
     findings,
-    observedServices(snapshot),
+    observed,
     now,
     config.incidents
   );
@@ -173,7 +208,17 @@ export function tick(
     incidents,
     controls.hold,
     now,
-    config.recovery
+    config.recovery,
+    new Set(
+      findings
+        .filter(
+          (finding) =>
+            finding.severity === 'critical' &&
+            (config.slo.eventEndAt === null || now < config.slo.eventEndAt)
+        )
+        .map((finding) => incidentKey(finding.scenario, finding.subject))
+    ),
+    observed
   );
 
   const messages: AlertMessage[] = [
@@ -184,12 +229,15 @@ export function tick(
 
   return {
     state: {
+      ...input,
       v: SENTINEL_STATE_VERSION,
       memory,
       incidents,
       router: routed.state,
       recovery: planned.state,
       failedReads,
+      lastSequence: snapshot?.sequence ?? input.lastSequence,
+      failureTicks: input.failureTicks,
       lastSlot: slot,
     },
     deliveries: routed.deliveries,
@@ -212,6 +260,12 @@ export function settleTick(
   return {
     ...state,
     router,
+    failureTicks:
+      state.failedReads > 0 ||
+      Object.values(router.failures).some((failures) => failures > 0) ||
+      actions.some((item) => !item.ok && !item.skipped)
+        ? (state.failureTicks ?? 0) + 1
+        : 0,
     recovery: recordActionResults(
       state.recovery,
       actions,
@@ -229,5 +283,20 @@ export function restoreState(raw: unknown): SentinelState {
     (raw as { v?: unknown }).v === SENTINEL_STATE_VERSION
   )
     return raw as SentinelState;
+  if (raw && typeof raw === 'object' && 'v' in raw && raw.v === 1) {
+    const legacy = raw as SentinelState;
+    return {
+      ...legacy,
+      v: SENTINEL_STATE_VERSION,
+      // Legacy active entries may have come from a dry-run or an unsettled write.
+      recovery: {
+        ...legacy.recovery,
+        legacyActive: legacy.recovery.active,
+        active: [],
+        verify: [],
+        pending: [],
+      },
+    };
+  }
   return INITIAL_SENTINEL_STATE;
 }

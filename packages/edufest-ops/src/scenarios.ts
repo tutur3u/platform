@@ -35,7 +35,6 @@ export type Service = (typeof SERVICES)[number];
 
 export const ACTION_KINDS = [
   'shard.restart',
-  'shard.rebalance',
   'ratelimit.tighten',
   'killswitch.flip',
   'worker.rollback',
@@ -51,8 +50,8 @@ export interface ScenarioSpec {
    * Voting state is never changed automatically: tallies need a human.
    */
   action: ActionKind | null;
-  /** Kill switch flipped by `killswitch.flip`. */
-  killSwitch?: string;
+  /** Hall feature turned off by `killswitch.flip`. */
+  feature?: string;
 }
 
 export const SCENARIOS: Record<ScenarioId, ScenarioSpec> = {
@@ -84,7 +83,8 @@ export const SCENARIOS: Record<ScenarioId, ScenarioSpec> = {
     id: 'shard-saturated',
     service: 'hall',
     title: 'Hall shard near capacity',
-    action: 'shard.rebalance',
+    // Room consolidation is a Hall setting, not a per-shard action.
+    action: null,
   },
   'mass-disconnect': {
     id: 'mass-disconnect',
@@ -114,15 +114,14 @@ export const SCENARIOS: Record<ScenarioId, ScenarioSpec> = {
     id: 'movement-anomaly',
     service: 'hall',
     title: 'Abnormal teleport or movement rate',
-    action: 'killswitch.flip',
-    killSwitch: 'teleport',
+    action: null,
   },
   'transcribe-quota': {
     id: 'transcribe-quota',
     service: 'transcribe',
     title: 'Transcribe quota burning too fast',
-    action: 'killswitch.flip',
-    killSwitch: 'transcribe-live',
+    // Transcribe is not a Hall service, so the Hall has no switch for it.
+    action: null,
   },
   'screen-drop': {
     id: 'screen-drop',

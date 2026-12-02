@@ -26,10 +26,9 @@ database-write or voting authority beyond the confirmations stated below.
 ## Confirmation rules
 
 - **Without confirmation:** every check command, setting or clearing the
-  sentinel hold, tightening a rate limit, flipping the `teleport` or
-  `transcribe-live` kill switch, restarting or rebalancing one shard.
-- **Owner confirmation in the thread first:** a Worker rollback that the
-  sentinel did not already run, pausing voting, restarting more than one
+  sentinel hold, tightening a supported rate limit or restarting one shard.
+- **Owner confirmation in the thread first:** every manual Worker rollback,
+  voting pause or resume, rollback breaker re-arm, restarting more than one
   shard at once, raising transcribe quota or spend, and anything that
   removes or changes votes. Voting state is never changed automatically.
 - Never run a production deploy, a database migration, or a write to the
@@ -44,7 +43,9 @@ control CLI is unavailable.
 - **Hold:** stops all automatic actions (alerts continue). Set it before any
   manual intervention that the sentinel could fight, and clear it after.
 - **Breaker reset:** after the cause is fixed, close the breaker so automatic
-  recovery resumes.
+  recovery resumes. Obtain explicit owner confirmation before re-arming
+  the rollback breaker. Obtain explicit owner confirmation for every
+  manual rollback and every voting resume.
 - **Stop fence:** `ttr cron stop edufest-sentinel` (or the Cron Control
   operator endpoint) stops the whole job, alerts included. Use it only if the
   sentinel itself misbehaves; page the owner when you do.
@@ -57,13 +58,13 @@ control CLI is unavailable.
 | Worker latency | none | `runbooks/worker-latency.md` |
 | Bad deploy | `worker.rollback` | `runbooks/bad-deploy.md` |
 | Dead shard | `shard.restart` | `runbooks/shard-dead.md` |
-| Saturated shard | `shard.rebalance` | `runbooks/shard-saturated.md` |
+| Saturated shard | none | `runbooks/shard-saturated.md` |
 | Mass disconnect | none | `runbooks/mass-disconnect.md` |
 | Stuck vote tally | none (human only) | `runbooks/vote-tally-stuck.md` |
 | Vote-rate anomaly | none (human only) | `runbooks/vote-rate-anomaly.md` |
 | Request or join flood | `ratelimit.tighten` | `runbooks/flood.md` |
-| Teleport or movement abuse | `killswitch.flip` (`teleport`) | `runbooks/movement-anomaly.md` |
-| Transcribe quota burn | `killswitch.flip` (`transcribe-live`) | `runbooks/transcribe-quota.md` |
+| Teleport or movement abuse | none | `runbooks/movement-anomaly.md` |
+| Transcribe quota burn | none | `runbooks/transcribe-quota.md` |
 | Screen clients dropping | none | `runbooks/screen-drop.md` |
 | Admin down | none | `runbooks/admin-down.md` |
 | Sentinel blind | none | `runbooks/sentinel-blind.md` |

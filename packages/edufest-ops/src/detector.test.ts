@@ -14,7 +14,7 @@ function run(
   memory: DetectorMemory = EMPTY_MEMORY,
   slo = DEFAULT_SLO
 ) {
-  return detect({ at: NOW, eventOpen: true, ...snapshot }, memory, slo);
+  return detect({ at: NOW, eventOpen: true, ...snapshot }, memory, slo, NOW);
 }
 
 const scenarios = (result: ReturnType<typeof run>) =>
@@ -24,6 +24,7 @@ describe('parseHallSnapshot', () => {
   it('accepts a full snapshot and drops absent sections', () => {
     const parsed = parseHallSnapshot({
       at: NOW,
+      sequence: 1,
       eventOpen: true,
       worker: {
         requests5m: 10,
@@ -44,14 +45,20 @@ describe('parseHallSnapshot', () => {
 
   it.each([
     [{ at: -1, eventOpen: true }, 'at'],
-    [{ at: NOW, eventOpen: 'yes' }, 'eventOpen'],
+    [{ at: NOW, sequence: 1, eventOpen: 'yes' }, 'eventOpen'],
     [
-      { at: NOW, eventOpen: true, worker: { requests5m: 1, errors5m: 2 } },
+      {
+        at: NOW,
+        sequence: 1,
+        eventOpen: true,
+        worker: { requests5m: 1, errors5m: 2 },
+      },
       'worker.errors5m',
     ],
     [
       {
         at: NOW,
+        sequence: 1,
         eventOpen: true,
         shards: [{ id: 'S 1', connections: 0, capacity: 1 }],
       },
@@ -60,6 +67,7 @@ describe('parseHallSnapshot', () => {
     [
       {
         at: NOW,
+        sequence: 1,
         eventOpen: true,
         shards: [
           { id: 's1', connections: 0, capacity: 1, lastHeartbeatAt: null },
@@ -71,6 +79,7 @@ describe('parseHallSnapshot', () => {
     [
       {
         at: NOW,
+        sequence: 1,
         eventOpen: true,
         voting: { active: true, ballotsAccepted: 1.5 },
       },
@@ -166,7 +175,8 @@ describe('detect', () => {
         ],
       },
       EMPTY_MEMORY,
-      DEFAULT_SLO
+      DEFAULT_SLO,
+      NOW
     );
     expect(result.findings).toEqual([]);
   });
@@ -193,7 +203,12 @@ describe('detect', () => {
     });
     const seeded = run({ voting: voting(10, 1) }).memory;
     const later = (ms: number, v: ReturnType<typeof voting>) =>
-      detect({ at: NOW + ms, eventOpen: true, voting: v }, seeded, DEFAULT_SLO);
+      detect(
+        { at: NOW + ms, eventOpen: true, voting: v },
+        seeded,
+        DEFAULT_SLO,
+        NOW + ms
+      );
     expect(later(60_000, voting(20, 1)).findings).toEqual([]);
     expect(later(130_000, voting(20, 1)).findings[0]?.severity).toBe('warn');
     expect(later(200_000, voting(20, 1)).findings[0]?.severity).toBe(
@@ -250,7 +265,8 @@ describe('detect', () => {
         transcribe: { usedSeconds: 5000, quotaSeconds: 10_000 },
       },
       EMPTY_MEMORY,
-      slo
+      slo,
+      NOW
     );
     expect(first.findings).toEqual([]);
     const burning = detect(
@@ -260,7 +276,8 @@ describe('detect', () => {
         transcribe: { usedSeconds: 5200, quotaSeconds: 10_000 },
       },
       first.memory,
-      slo
+      slo,
+      NOW + 60_000
     );
     expect(scenarios(burning)).toEqual(['transcribe-quota:global:warn']);
     const near = detect(
@@ -270,7 +287,8 @@ describe('detect', () => {
         transcribe: { usedSeconds: 9500, quotaSeconds: 10_000 },
       },
       burning.memory,
-      slo
+      slo,
+      NOW + 120_000
     );
     expect(scenarios(near)).toEqual(['transcribe-quota:global:critical']);
     const stopped = detect(
@@ -280,7 +298,8 @@ describe('detect', () => {
         transcribe: { usedSeconds: 9500, quotaSeconds: 10_000 },
       },
       near.memory,
-      slo
+      slo,
+      NOW + 180_000
     );
     expect(scenarios(stopped)).toEqual(['transcribe-quota:global:warn']);
   });

@@ -45,7 +45,6 @@ export const DEFAULT_RECOVERY_POLICY: RecoveryPolicy = {
   enabled: [],
   limits: {
     'shard.restart': { max: 3, windowMs: 30 * 60_000 },
-    'shard.rebalance': { max: 3, windowMs: 30 * 60_000 },
     'ratelimit.tighten': { max: 2, windowMs: 30 * 60_000 },
     'killswitch.flip': { max: 2, windowMs: 30 * 60_000 },
     'worker.rollback': { max: 1, windowMs: 24 * 60 * 60_000 },
@@ -72,11 +71,13 @@ export interface ActionRequest {
   incidentKey: string;
   /** True when this request undoes an earlier temporary action. */
   revert: boolean;
-  params: Record<string, string | number>;
+  confirmOnly?: boolean;
+  params: ActionParams;
 }
 
 export type AuditDecision =
   | 'executed'
+  | 'planned'
   | 'dry-run'
   | 'blocked'
   | 'failed'
@@ -94,6 +95,8 @@ export interface AuditEntry {
 
 export interface RecoveryState {
   seq: number;
+  legacyActive?: unknown[];
+  pending: { request: ActionRequest; attempts: number }[];
   history: { kind: ActionKind; at: number }[];
   cooldowns: Record<string, number>;
   breakers: Record<string, { failures: number; open: boolean }>;
@@ -104,9 +107,10 @@ export interface RecoveryState {
     subject: string;
     scenario: ScenarioId;
     incidentKey: string;
-    params: Record<string, string | number>;
+    params: ActionParams;
     revertAt: number;
     hardRevertAt: number;
+    revertAttempts: number;
   }[];
   /** `${incidentKey}|${reason}` already audited as blocked. */
   blocked: Record<string, true>;
@@ -115,6 +119,7 @@ export interface RecoveryState {
 
 export const EMPTY_RECOVERY: RecoveryState = {
   seq: 0,
+  pending: [],
   history: [],
   cooldowns: {},
   breakers: {},
@@ -125,20 +130,18 @@ export const EMPTY_RECOVERY: RecoveryState = {
 };
 
 const AUDIT_MAX = 200;
+export const MAX_RECOVERY_ATTEMPTS = 3;
 
-function params(
-  incident: Incident,
-  policy: RecoveryPolicy
-): Record<string, string | number> {
+/** Parameters in the Hall ops contract (`POST /api/ops/actions`). */
+export type ActionParams = Record<string, string | number | boolean>;
+
+function params(incident: Incident, policy: RecoveryPolicy): ActionParams {
   const spec = SCENARIOS[incident.scenario];
   switch (spec.action) {
     case 'killswitch.flip':
-      return {
-        switch: spec.killSwitch ?? incident.scenario,
-        ttlMs: policy.ttlMs,
-      };
+      return { feature: spec.feature ?? incident.scenario, off: true };
     case 'ratelimit.tighten':
-      return { factor: 0.5, ttlMs: policy.ttlMs };
+      return { factor: 0.5, minutes: Math.round(policy.ttlMs / 60_000) };
     case 'worker.rollback':
       return { versionId: policy.rollbackVersionId ?? '' };
     default:
@@ -146,12 +149,19 @@ function params(
   }
 }
 
+/** A revert turns the feature back on; a rate-limit revert restores the prior limits. */
+function revertParams(kind: ActionKind, original: ActionParams): ActionParams {
+  return kind === 'killswitch.flip' ? { ...original, off: false } : original;
+}
+
 export function planRecovery(
   input: RecoveryState,
   incidents: Readonly<Record<string, Incident>>,
   hold: HumanHold | null,
   now: number,
-  policy: RecoveryPolicy = DEFAULT_RECOVERY_POLICY
+  policy: RecoveryPolicy = DEFAULT_RECOVERY_POLICY,
+  fresh?: ReadonlySet<string>,
+  observed?: (incident: Incident) => boolean
 ): {
   state: RecoveryState;
   requests: ActionRequest[];
@@ -159,6 +169,14 @@ export function planRecovery(
 } {
   const state: RecoveryState = {
     ...input,
+    active: [...input.active],
+    pending: input.pending.filter(
+      ({ attempts, request }) =>
+        attempts > 0 ||
+        !fresh ||
+        fresh.has(request.incidentKey) ||
+        !!incidents[request.incidentKey]
+    ),
     history: input.history.filter(
       (h) => now - h.at < policy.limits[h.kind].windowMs
     ),
@@ -178,12 +196,16 @@ export function planRecovery(
     isFiring(key) && incidents[key]?.severity === 'critical';
   const audit = (entry: Omit<AuditEntry, 'at'>) =>
     state.audit.push({ ...entry, at: now });
-  const nextId = () => `a${++state.seq}`;
+  const nextId = () => `a${now}-${++state.seq}`;
 
   // 1. Judge earlier actions: still firing means the action did not help.
   const verify: RecoveryState['verify'] = [];
   for (const item of state.verify) {
-    if (now - item.at < policy.verifyAfterMs) {
+    const incident = incidents[item.incidentKey];
+    if (
+      now - item.at < policy.verifyAfterMs ||
+      (incident && observed && !observed(incident))
+    ) {
       verify.push(item);
       continue;
     }
@@ -198,7 +220,7 @@ export function planRecovery(
           kind: 'breaker',
           level: 'critical',
           title: `Auto-recovery stopped: ${item.kind} did not fix the incident`,
-          body: 'The circuit breaker is open. Mira takes over with the runbook; `ttr edufest recovery reset` closes it.',
+          body: 'The circuit breaker is open. Mira takes over with the runbook. Obtain owner confirmation before re-arming rollback.',
           at: now,
         });
     } else {
@@ -207,51 +229,45 @@ export function planRecovery(
   }
   state.verify = verify;
 
-  // 2. Revert temporary actions whose TTL passed.
-  const active: RecoveryState['active'] = [];
-  for (const item of state.active) {
-    const due =
-      now >= item.revertAt &&
-      (!isFiring(item.incidentKey) || now >= item.hardRevertAt);
-    if (!due) {
-      active.push(
-        now >= item.revertAt ? { ...item, revertAt: now + policy.ttlMs } : item
-      );
-      continue;
-    }
-    if (held || policy.mode !== 'act') {
-      if (policy.mode !== 'act') {
-        audit({
-          id: item.id,
-          kind: item.kind,
-          subject: item.subject,
-          scenario: item.scenario,
-          decision: 'reverted',
-          reason: policy.mode,
-        });
-        continue;
-      }
-      active.push(item);
-      continue;
-    }
-    requests.push({
-      id: nextId(),
-      kind: item.kind,
-      subject: item.subject,
-      scenario: item.scenario,
-      incidentKey: item.incidentKey,
-      revert: true,
-      params: item.params,
-    });
-    audit({
-      id: item.id,
-      kind: item.kind,
-      subject: item.subject,
-      scenario: item.scenario,
-      decision: 'reverted',
-    });
+  const canDispatch = !held && policy.mode === 'act';
+  for (const { request, attempts } of state.pending) {
+    if (
+      canDispatch &&
+      policy.enabled.includes(request.kind) &&
+      attempts < MAX_RECOVERY_ATTEMPTS &&
+      (!fresh || fresh.has(request.incidentKey) || attempts > 0)
+    )
+      requests.push({
+        ...request,
+        confirmOnly:
+          attempts > 0 &&
+          (request.kind === 'worker.rollback' ||
+            state.breakers[request.kind]?.open ||
+            (!!fresh && !fresh.has(request.incidentKey))),
+      });
   }
-  state.active = active;
+
+  for (const item of state.active) {
+    const incident = incidents[item.incidentKey];
+    const due =
+      item.revertAttempts > 0 ||
+      now >= item.hardRevertAt ||
+      (now >= item.revertAt &&
+        (!incident ||
+          ((!observed || observed(incident)) && !isFiring(item.incidentKey))));
+    // The enable list governs new mutations. Cleanup of confirmed changes
+    // retains authority even if the original action is removed from the list.
+    if (canDispatch && due && item.revertAttempts < MAX_RECOVERY_ATTEMPTS)
+      requests.push({
+        id: `${item.id}:revert`,
+        kind: item.kind,
+        subject: item.subject,
+        scenario: item.scenario,
+        incidentKey: item.incidentKey,
+        revert: true,
+        params: revertParams(item.kind, item.params),
+      });
+  }
 
   // 3. New actions for critical firing incidents.
   for (const incident of Object.values(incidents)) {
@@ -261,6 +277,9 @@ export function planRecovery(
       incident.state !== 'firing' ||
       incident.severity !== 'critical'
     )
+      continue;
+    if (fresh && !fresh.has(incident.key)) continue;
+    if (state.pending.some((item) => item.request.incidentKey === incident.key))
       continue;
     if (state.active.some((a) => a.incidentKey === incident.key)) continue;
     if (state.verify.some((v) => v.incidentKey === incident.key)) continue;
@@ -323,25 +342,14 @@ export function planRecovery(
     };
     state.history.push({ kind, at: now });
     state.cooldowns[cooldownKey] = now + policy.cooldownMs;
-    state.verify.push({ id, kind, incidentKey: incident.key, at: now });
-    if (TEMPORARY.has(kind))
-      state.active.push({
-        id,
-        kind,
-        subject: incident.subject,
-        scenario: incident.scenario,
-        incidentKey: incident.key,
-        params: request.params,
-        revertAt: now + policy.ttlMs,
-        hardRevertAt: now + policy.maxHoldMs,
-      });
     const dry = policy.mode === 'dry-run';
+    if (!dry) state.pending.push({ request, attempts: 0 });
     audit({
       id,
       kind,
       subject: incident.subject,
       scenario: incident.scenario,
-      decision: dry ? 'dry-run' : 'executed',
+      decision: dry ? 'dry-run' : 'planned',
     });
     notices.push({
       id: `action:${id}:${incident.key}`,
@@ -367,7 +375,37 @@ export interface ActionResult {
   skipped?: boolean;
 }
 
-/** Records executor results. A failed action counts against its breaker. */
+/** Persists the dispatch attempt before the caller crosses the network boundary. */
+export function beginAction(
+  state: RecoveryState,
+  request: ActionRequest
+): RecoveryState {
+  return request.revert
+    ? {
+        ...state,
+        active: state.active.map((item) =>
+          `${item.id}:revert` === request.id
+            ? { ...item, revertAttempts: item.revertAttempts + 1 }
+            : item
+        ),
+      }
+    : {
+        ...state,
+        pending: state.pending.map((item) =>
+          item.request.id === request.id
+            ? { ...item, attempts: item.attempts + 1 }
+            : item
+        ),
+      };
+}
+
+export function recoveryNeedsOwner(state: RecoveryState) {
+  return (
+    state.active.some((item) => item.revertAttempts >= MAX_RECOVERY_ATTEMPTS) ||
+    state.pending.some((item) => item.attempts >= MAX_RECOVERY_ATTEMPTS)
+  );
+}
+
 export function recordActionResults(
   input: RecoveryState,
   results: readonly ActionResult[],
@@ -378,39 +416,45 @@ export function recordActionResults(
     ...input,
     breakers: { ...input.breakers },
     audit: [...input.audit],
+    active: [...input.active],
+    verify: [...input.verify],
   };
   for (const { request, ok, skipped } of results) {
-    if (ok) continue;
+    if (skipped) continue;
     state.audit.push({
       id: request.id,
       at: now,
       kind: request.kind,
       subject: request.subject,
       scenario: request.scenario,
-      decision: skipped ? 'blocked' : 'failed',
-      ...(skipped ? { reason: 'not-run' } : {}),
+      decision: ok ? (request.revert ? 'reverted' : 'executed') : 'failed',
     });
     if (request.revert) {
-      // A temporary action must not stay on: retry the revert next tick.
-      state.active = [
-        ...state.active,
-        {
-          id: request.id,
-          kind: request.kind,
-          subject: request.subject,
-          scenario: request.scenario,
-          incidentKey: request.incidentKey,
-          params: request.params,
-          revertAt: now,
-          hardRevertAt: now,
-        },
-      ];
+      if (ok)
+        state.active = state.active.filter(
+          (item) => `${item.id}:revert` !== request.id
+        );
       continue;
     }
-    state.verify = state.verify.filter((v) => v.id !== request.id);
-    state.active = state.active.filter((a) => a.id !== request.id);
-    // A run cut by the stop fence or the tick budget is not the action's fault.
-    if (skipped) continue;
+    if (ok) {
+      state.pending = state.pending.filter(
+        (item) => item.request.id !== request.id
+      );
+      state.verify.push({
+        id: request.id,
+        kind: request.kind,
+        incidentKey: request.incidentKey,
+        at: now,
+      });
+      if (TEMPORARY.has(request.kind))
+        state.active.push({
+          ...request,
+          revertAt: now + policy.ttlMs,
+          hardRevertAt: now + policy.maxHoldMs,
+          revertAttempts: 0,
+        });
+      continue;
+    }
     const breaker = state.breakers[request.kind] ?? {
       failures: 0,
       open: false,

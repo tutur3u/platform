@@ -8,13 +8,13 @@ A shard heartbeat older than 90 seconds during the event; its players are discon
 
 ## Check
 
-1. `ttr edufest shards --id <shard>` — heartbeat age and connections.
-2. `ttr edufest sentinel status` — whether `shard.restart` already ran and its verify result.
+1. `ttr edufest recover health` — heartbeat age and connections.
+2. `edufest:sentinel:state` — whether `shard.restart` already ran and its verify result.
 
 ## Fix
 
 1. If the sentinel restarted it, wait three minutes for verification.
-2. If the breaker opened (restart did not help twice): set a hold, `ttr edufest shard rebalance <shard>` to move players to healthy shards, then investigate the Durable Object logs.
+2. If the breaker opened (restart did not help twice): set a hold, ask the Hall owner to redirect joins to healthy rooms, and investigate the Durable Object logs.
 3. Ask the room host to tell players to refresh if they stay on a loading screen.
 
 ## Verify

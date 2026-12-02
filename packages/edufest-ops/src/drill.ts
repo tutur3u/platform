@@ -1,3 +1,4 @@
+import { beginAction } from './recovery';
 import type { Delivery, SinkId } from './alerts';
 import type { ActionRequest } from './recovery';
 import type { ScenarioId } from './scenarios';
@@ -30,10 +31,9 @@ interface Fault {
   stubborn: boolean;
 }
 
-/** The hall ops endpoint receives switch names, never scenario ids. */
+/** The hall ops endpoint receives feature names, never scenario ids. */
 const SWITCH_FAULTS: Record<string, ScenarioId> = {
   teleport: 'movement-anomaly',
-  'transcribe-live': 'transcribe-quota',
 };
 
 export class SimulatedHall {
@@ -53,8 +53,10 @@ export class SimulatedHall {
     if (scenario === 'transcribe-quota') this.transcribeUsed = 9_500;
   }
 
+  /** A runbook fix. For transcribe it models raising the quota. */
   heal(scenario: ScenarioId) {
     this.faults.delete(scenario);
+    if (scenario === 'transcribe-quota') this.transcribeUsed = 1_000;
   }
 
   has(scenario: ScenarioId) {
@@ -64,7 +66,7 @@ export class SimulatedHall {
   /** The executor: an action heals its fault unless the fault is stubborn. */
   apply(request: ActionRequest): boolean {
     this.applied.push(request);
-    const name = String(request.params.switch ?? request.kind);
+    const name = String(request.params.feature ?? request.kind);
     if (request.revert) {
       this.switches.delete(name);
       return true;
@@ -72,7 +74,6 @@ export class SimulatedHall {
     this.switches.add(name);
     const healed: Partial<Record<ActionRequest['kind'], ScenarioId>> = {
       'shard.restart': 'shard-dead',
-      'shard.rebalance': 'shard-saturated',
       'ratelimit.tighten': 'flood',
       'worker.rollback': 'bad-deploy',
     };
@@ -108,14 +109,11 @@ export class SimulatedHall {
     const votingActive = true;
     this.ballots += f('vote-rate-anomaly') ? 400 : 40;
     if (!f('vote-tally-stuck')) this.tally += 1;
-    this.transcribeUsed += this.switches.has('transcribe-live')
-      ? 0
-      : f('transcribe-quota')
-        ? 60
-        : 30;
+    this.transcribeUsed += f('transcribe-quota') ? 60 : 30;
     const online = Math.round(160 * scale);
     return {
       at: now,
+      sequence: now,
       eventOpen: true,
       worker: {
         requests5m,
@@ -262,7 +260,14 @@ export function runDrill(options: DrillOptions): DrillReport {
         if (message.kind === 'resolve') report.resolvedAfterMs ??= since(now);
       }
     }
-    state = settleTick(result.state, delivered, actions, now, config);
+    const recovery = result.requests.reduce(beginAction, result.state.recovery);
+    state = settleTick(
+      { ...result.state, recovery },
+      delivered,
+      actions,
+      now,
+      config
+    );
     if (
       report.detectedAfterMs === null &&
       Object.values(state.incidents).some(

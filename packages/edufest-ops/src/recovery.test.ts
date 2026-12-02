@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Incident } from './incidents';
 import {
+  beginAction,
   DEFAULT_RECOVERY_POLICY,
   EMPTY_RECOVERY,
   planRecovery,
@@ -19,7 +20,6 @@ const ACT: RecoveryPolicy = {
   mode: 'act',
   enabled: [
     'shard.restart',
-    'shard.rebalance',
     'ratelimit.tighten',
     'killswitch.flip',
     'worker.rollback',
@@ -50,6 +50,15 @@ function incident(
       ...overrides,
     },
   };
+}
+
+function confirm(plan: ReturnType<typeof planRecovery>, now = NOW) {
+  return recordActionResults(
+    plan.requests.reduce(beginAction, plan.state),
+    plan.requests.map((request) => ({ request, ok: true })),
+    now,
+    ACT
+  );
 }
 
 describe('planRecovery', () => {
@@ -89,10 +98,15 @@ describe('planRecovery', () => {
       NOW,
       ACT
     );
-    expect(ks.requests[0]?.params).toEqual({
-      switch: 'teleport',
-      ttlMs: ACT.ttlMs,
-    });
+    expect(ks.requests).toEqual([]);
+    const limit = planRecovery(
+      EMPTY_RECOVERY,
+      incident('flood'),
+      null,
+      NOW,
+      ACT
+    );
+    expect(limit.requests[0]?.params).toEqual({ factor: 0.5, minutes: 15 });
   });
 
   it('never acts on warn, pending or runbook-only incidents', () => {
@@ -153,7 +167,7 @@ describe('planRecovery', () => {
         ACT
       );
       kinds.push(...result.requests.map((r) => r.subject));
-      state = result.state;
+      state = confirm(result, NOW + i * MIN);
     }
     expect(kinds).toEqual(['s0', 's1', 's2']);
     expect(state.audit.filter((a) => a.reason === 'limit')).toHaveLength(3);
@@ -185,7 +199,7 @@ describe('planRecovery', () => {
     );
     expect(ok.requests[0]?.params).toEqual({ versionId: 'v-good' });
     const second = planRecovery(
-      ok.state,
+      confirm(ok),
       incident('bad-deploy', { subject: 'other' }),
       null,
       NOW + 10 * MIN,
@@ -205,7 +219,7 @@ describe('planRecovery', () => {
         NOW + i * MIN,
         ACT
       );
-      state = result.state;
+      state = confirm(result, NOW + i * MIN);
       notices = notices.concat(result.notices.map((n) => n.kind));
     }
     expect(state.breakers['shard.restart']).toEqual({
@@ -249,7 +263,7 @@ describe('planRecovery', () => {
       ACT
     );
     const afterTtl = planRecovery(
-      planned.state,
+      confirm(planned),
       {},
       null,
       NOW + ACT.ttlMs,
@@ -257,7 +271,7 @@ describe('planRecovery', () => {
     );
     expect(afterTtl.requests.map((r) => r.revert)).toEqual([true]);
 
-    let state = planned.state;
+    let state = confirm(planned);
     const reverts: number[] = [];
     for (let t = MIN; t <= ACT.maxHoldMs + MIN; t += MIN) {
       const result = planRecovery(
@@ -267,7 +281,7 @@ describe('planRecovery', () => {
         NOW + t,
         ACT
       );
-      state = result.state;
+      state = confirm(result, NOW + t);
       if (result.requests.some((r) => r.revert)) reverts.push(t);
     }
     expect(reverts).toEqual([ACT.maxHoldMs]);
@@ -282,7 +296,7 @@ describe('planRecovery', () => {
       ACT
     );
     const hold = { by: 'mira', reason: 'investigating', until: NOW + 60 * MIN };
-    const held = planRecovery(planned.state, {}, hold, NOW + ACT.ttlMs, ACT);
+    const held = planRecovery(confirm(planned), {}, hold, NOW + ACT.ttlMs, ACT);
     expect(held.requests).toEqual([]);
     expect(held.state.active).toHaveLength(1);
   });
@@ -305,8 +319,7 @@ describe('planRecovery', () => {
     expect(state.breakers['ratelimit.tighten']).toBeUndefined();
     expect(state.active).toEqual([]);
     expect(state.audit.at(-1)).toMatchObject({
-      decision: 'blocked',
-      reason: 'not-run',
+      decision: 'planned',
     });
   });
 
@@ -318,16 +331,24 @@ describe('planRecovery', () => {
       NOW,
       ACT
     );
-    const revert = planRecovery(planned.state, {}, null, NOW + ACT.ttlMs, ACT);
+    const revert = planRecovery(
+      confirm(planned),
+      {},
+      null,
+      NOW + ACT.ttlMs,
+      ACT
+    );
     const request = revert.requests[0];
     if (!request?.revert) throw new Error('expected a revert');
     const failed = recordActionResults(
-      revert.state,
+      beginAction(revert.state, request),
       [{ request, ok: false }],
       NOW + ACT.ttlMs,
       ACT
     );
     const retry = planRecovery(failed, {}, null, NOW + ACT.ttlMs + MIN, ACT);
+    expect(retry.requests[0]?.id).toBe(request.id);
+    expect(retry.state.active).toHaveLength(1);
     expect(retry.requests.map((r) => [r.kind, r.revert])).toEqual([
       ['ratelimit.tighten', true],
     ]);

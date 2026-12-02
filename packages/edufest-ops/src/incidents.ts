@@ -52,7 +52,7 @@ const RANK: Record<Severity, number> = { warn: 1, critical: 2 };
 export function updateIncidents(
   current: Readonly<Record<string, Incident>>,
   findings: readonly Finding[],
-  observed: ReadonlySet<Service>,
+  observed: ReadonlySet<Service> | ((incident: Incident) => boolean),
   now: number,
   policy: IncidentPolicy = DEFAULT_INCIDENT_POLICY
 ): { incidents: Record<string, Incident>; events: IncidentEvent[] } {
@@ -113,8 +113,12 @@ export function updateIncidents(
   for (const [key, previous] of Object.entries(current)) {
     if (seen.has(key)) continue;
     // Unobserved services keep their incidents untouched: no read, no verdict.
-    if (!observed.has(SCENARIOS[previous.scenario].service)) {
-      incidents[key] = previous;
+    if (
+      !(typeof observed === 'function'
+        ? observed(previous)
+        : observed.has(SCENARIOS[previous.scenario].service))
+    ) {
+      incidents[key] = { ...previous, breachTicks: 0, cleanTicks: 0 };
       continue;
     }
     if (previous.state === 'pending') continue;

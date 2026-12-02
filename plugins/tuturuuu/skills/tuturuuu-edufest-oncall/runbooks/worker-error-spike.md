@@ -8,14 +8,14 @@ Scenario `worker-error-spike`.
 
 ## Check
 
-1. `ttr edufest anomalies` — confirm `errorRate15m` and which routes fail.
-2. `ttr edufest health` — is one shard dead or saturated? Then follow that runbook instead.
-3. `ttr edufest versions` — confirm no deploy in the last 30 minutes (otherwise see `bad-deploy.md`).
+1. `ttr ieeai handbook stats --edufest anomalies --range 24h` — confirm `errorRate15m` and which routes fail.
+2. `ttr edufest recover health` — is one shard dead or saturated? Then follow that runbook instead.
+3. `ttr edufest recover version` — confirm no deploy in the last 30 minutes (otherwise see `bad-deploy.md`).
 
 ## Fix
 
-1. If one shard is the source, `ttr edufest shard restart <shard>`.
-2. If an upstream (database, AI provider) is failing, flip the matching kill switch (`transcribe-live`) and tell the presenter to use the fallback in workshop preparation.
+1. If one shard is the source, `ttr edufest recover restart-shard <n>`.
+2. If an upstream (database, AI provider) is failing, contact the upstream owner and tell the presenter to use the workshop fallback.
 3. If errors persist for ten minutes with no single cause, ask the owner to approve a rollback to the last known good version.
 
 ## Verify

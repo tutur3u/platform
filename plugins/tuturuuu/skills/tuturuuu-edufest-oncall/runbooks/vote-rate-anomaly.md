@@ -8,7 +8,7 @@ Votes in five minutes at 3× (warn) or 6× (critical) the learned baseline, or o
 
 ## Check
 
-1. `ttr edufest anomalies` — `votes5m`, `maxQrNetworkVotes5m`, `networkCluster`.
+1. `ttr ieeai handbook stats --edufest anomalies --range 24h` — `votes5m`, `maxQrNetworkVotes5m`, `networkCluster`.
 2. Ask the room host whether a crowd voting moment just started (expected spike).
 
 ## Fix

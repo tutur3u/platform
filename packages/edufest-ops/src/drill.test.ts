@@ -26,7 +26,6 @@ const ACT: SentinelConfig = {
     mode: 'act',
     enabled: [
       'shard.restart',
-      'shard.rebalance',
       'ratelimit.tighten',
       'killswitch.flip',
       'worker.rollback',
@@ -72,16 +71,7 @@ describe('game-day drills', () => {
         report.actions.filter((a) => !a.revert).map((a) => a.kind)
       ).toEqual([SCENARIOS[scenario].action]);
       expect(report.recoveredAfterMs).toBeLessThanOrEqual(RECOVER_MS);
-      if (scenario === 'transcribe-quota') {
-        // The burn stops; the spent quota stays near the cap, so the incident
-        // stays open at warn until Mira raises the quota (runbook step).
-        const open = Object.values(report.state.incidents).find(
-          (x) => x.scenario === scenario
-        );
-        expect(open?.severity).toBe('warn');
-      } else {
-        expect(report.resolvedAfterMs).not.toBeNull();
-      }
+      expect(report.resolvedAfterMs).not.toBeNull();
       expect(report.fires).toBe(1);
       expect(
         report.state.recovery.audit.some((a) => a.decision === 'executed')
@@ -180,14 +170,16 @@ describe('game-day drills', () => {
     );
   });
 
-  it('a temporary kill switch reverts after its TTL', () => {
+  it('a temporary rate limit reverts after its TTL', () => {
     const report = runDrill({
-      scenario: 'movement-anomaly',
+      scenario: 'flood',
       config: ACT,
       ticks: 25,
     });
     const reverts = report.actions.filter((a) => a.revert);
-    expect(reverts.map((a) => a.params.switch)).toEqual(['teleport']);
+    expect(reverts.map((a) => a.params)).toEqual([
+      { factor: 0.5, minutes: 15 },
+    ]);
   });
 
   it('a replayed slot is a no-op', () => {

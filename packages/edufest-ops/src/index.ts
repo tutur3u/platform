@@ -7,3 +7,5 @@ export * from './scenarios';
 export * from './sentinel';
 export * from './slo';
 export * from './snapshot';
+export * from './receiver';
+export * from './ops-auth';

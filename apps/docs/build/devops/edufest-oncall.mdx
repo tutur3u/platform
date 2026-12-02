@@ -22,12 +22,14 @@ which has one runbook per scenario.
 
 The hall serves `GET /api/obs/health` (bearer `EDUFEST_SENTINEL_OBS_TOKEN`,
 JSON, at most 64 KiB, no personal data). Every section is optional; a missing
-section is not evaluated, and its open incidents are neither advanced nor
-resolved. An invalid field rejects the whole read.
+section leaves its incidents firing for alerting and provides no recovery authorization.
+The producer supplies a strictly increasing sequence across deployments and stamps
+each new observation with its server time. The sentinel rejects malformed reads,
+sequences it has applied, and timestamps more than 45 seconds from its own clock.
 
 | Section | Fields |
 | --- | --- |
-| top level | `at`, `eventOpen` |
+| top level | `at` (Unix milliseconds), `sequence` (nonnegative integer), `eventOpen` |
 | `worker` | `requests5m`, `errors5m`, `p95Ms`, `versionId`, `versionSince` |
 | `shards[]` | `id`, `connections`, `capacity`, `lastHeartbeatAt` (at most 512) |
 | `voting` | `active`, `ballotsAccepted` (monotonic), `tallyVersion` (monotonic), `votes5m`, `maxQrNetworkVotes5m` |
@@ -37,10 +39,7 @@ resolved. An invalid field rejects the whole read.
 | `screen` | `expected`, `connected` |
 | `admin` | `ok`, `latencyMs` |
 
-The hall also serves `POST /api/ops/actions` (bearer
-`EDUFEST_SENTINEL_OPS_TOKEN`, `Idempotency-Key`) taking
-`{ id, kind, revert, params, source }` for shard restart and rebalance,
-rate-limit tightening and kill switches.
+The Hall and Mira desk implement the [receiver contracts](/build/devops/edufest-receivers).
 
 ## SLOs
 
@@ -92,24 +91,33 @@ reads in a row, so a signal hovering at a threshold alerts once.
 | Scenario (critical only) | Action | Reverts |
 | --- | --- | --- |
 | `shard-dead` | `shard.restart` | — |
-| `shard-saturated` | `shard.rebalance` | — |
 | `flood` | `ratelimit.tighten` (factor 0.5) | after 15 min once resolved, at the latest after 60 min |
-| `movement-anomaly` | `killswitch.flip` `teleport` | same |
-| `transcribe-quota` | `killswitch.flip` `transcribe-live` | same |
 | `bad-deploy` | `worker.rollback` to `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` after two critical reads | never automatically; rolling forward is a release |
 
-Voting, screens, admin and disconnects are never changed automatically. Guards
-run in this order, and every decision is in the audit log kept in the state:
+A new action requires a fresh critical observation of the affected service in
+the current tick. Rollback uses the sentinel clock for deployment age.
+Recovery stops starting new actions at the configured event end.
+
+1. Writes persist before dispatch. The sentinel confirms each effect before
+   adding a temporary action to active cleanup or starting effectiveness checks.
+2. Reverts retain their original key until confirmed. After three attempts,
+   the sentinel keeps the unresolved item and alerts the owner.
+3. Reverts are exempt from the action enable list so existing leases can be
+   cleaned up. Act mode and the human hold still apply.
+
+The sentinel also enforces these operational guards.
 
 1. **Mode** `EDUFEST_SENTINEL_MODE`: `observe` (default; alerts only),
    `dry-run` (plans and audits, executes nothing) or `act`.
 2. **Human hold:** the store key `edufest:sentinel:hold`
    (`{ by, reason, until }`) blocks actions and reverts; alerts continue.
-   An unreadable hold counts as a one-minute hold.
+   The sentinel checks again immediately before each dispatch. An unreadable hold blocks dispatch.
 3. **Enable list** `EDUFEST_SENTINEL_ACTIONS` (comma-separated kinds).
 4. **Circuit breaker:** an action that failed, or whose incident is still
    critical three minutes later, counts once; two open the breaker for that
-   kind until a human writes it to `edufest:sentinel:reset-breakers`.
+   kind until a human writes it to `edufest:sentinel:reset-breakers`. A rollback
+   breaker re-arm requires explicit owner confirmation. The reset is consumed
+   only after the sentinel state compare-and-set succeeds.
 5. **Cooldown:** five minutes per kind and subject.
 6. **Limit:** three shard actions, two rate-limit or kill-switch actions per
    30 minutes; one rollback per day.
@@ -118,19 +126,22 @@ run in this order, and every decision is in the audit log kept in the state:
 
 - One hall read, three Mastermind store calls (read, write-ahead, settle) and
   at most three actions and eight deliveries per tick; each call has a
-  4-second timeout and no redirects. Calls stop six seconds before the
+  4-second timeout and no redirects. Each action adds two state writes and a fresh hold read. Calls stop six seconds before the
   25-second deadline, so the settle write always has time.
 - One attempt per slot and a 55-second lease, inside the one-minute cadence.
 - **Idempotent progress:** the planned state, including the slot, is written
   with compare-and-set before any side effect. A retried or concurrent run of
   the same slot is a no-op, and a lost settle write leaves undelivered alerts
-  in the outbox for the next tick instead of repeating actions.
+  in the outbox and recovery intents available for reconciliation with the same keys.
 - **Stop fence:** checked before the store read and before every action and
   delivery. `POST /control/jobs/edufest-sentinel/stop` (operator token) stops
   the job; `/resume` continues from the stored state.
 - The job is off until `edufest-sentinel` is in `CRON_CONTROL_ENABLED_JOBS`.
   Enable it for the event window with `observe` first, then `act` after the
-  rehearsal, and remove it after the event.
+  rehearsal. Once the event ends plus one hour of grace, the processor
+  returns before making external calls. Four consecutive unhealthy ticks
+  or exhausted recovery attempts report a failed run to Cron Control and
+  trigger a deduplicated owner alert.
 
 ## Configuration
 
@@ -139,14 +150,14 @@ run in this order, and every decision is in the audit log kept in the state:
 | `MASTERMIND_STORE_URL`, `MASTERMIND_STORE_TOKEN` | existing | sentinel state, hold and breaker reset keys |
 | `EDUFEST_SENTINEL_HALL_ORIGIN` | variable | hall origin (HTTPS) |
 | `EDUFEST_SENTINEL_OBS_TOKEN` | secret | health read |
-| `EDUFEST_SENTINEL_OPS_TOKEN` | secret | hall ops endpoint |
+| `EDUFEST_SENTINEL_OPS_SECRET` | secret | 32-byte base64url Hall HMAC key |
 | `EDUFEST_SENTINEL_MODE`, `EDUFEST_SENTINEL_ACTIONS` | variable | recovery mode and enable list |
 | `EDUFEST_SENTINEL_ROLLBACK_VERSION_ID` | variable | last known good hall Worker version |
 | `EDUFEST_SENTINEL_CF_ACCOUNT_ID`, `EDUFEST_SENTINEL_CF_SCRIPT` | variable | hall Worker for rollback |
 | `EDUFEST_SENTINEL_CF_DEPLOY_TOKEN` | secret | Workers deployments only, scoped to the hall Worker |
 | `EDUFEST_SENTINEL_MIRA_WEBHOOK_URL`, `EDUFEST_SENTINEL_MIRA_WEBHOOK_SECRET` | variable, secret | Mira desk webhook |
 | `EDUFEST_SENTINEL_OWNER_ALERTS` | variable | `1` sends owner alerts |
-| `EDUFEST_SENTINEL_EVENT_END` | variable | ISO event end, for the quota projection |
+| `EDUFEST_SENTINEL_EVENT_END` | variable | Required ISO event end for quota projection and the job cutoff |
 
 ## Game-day drills
 
@@ -159,7 +170,7 @@ Two suites inject every scenario and assert the result:
   recovery (automatic or a runbook fix three minutes after the alert) lands
   within ten minutes, the incident resolves, and it fires exactly once. It
   also covers the breaker opening on a stubborn fault, observe mode, a human
-  hold, kill-switch revert and slot replay.
+  hold, rate-limit revert and slot replay.
 - `apps/cron-control/src/edufest-sentinel.test.ts` runs the real Cron Control
   dispatch against a local rehearsal stack (hall, hall ops endpoint,
   Mastermind store, signed Mira webhook, operator alert RPC and Cloudflare

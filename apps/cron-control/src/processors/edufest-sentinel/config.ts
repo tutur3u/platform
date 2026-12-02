@@ -7,6 +7,7 @@ import {
   type SentinelConfig,
   withSlo,
 } from '@tuturuuu/edufest-ops';
+import { decodeOpsSecret } from '@tuturuuu/edufest-ops';
 
 /**
  * Sentinel settings, all from Worker variables and secrets. Unset or invalid
@@ -20,7 +21,8 @@ export interface SentinelEnv {
   EDUFEST_SENTINEL_MODE?: string;
   /** Comma-separated action kinds allowed in `act` mode. */
   EDUFEST_SENTINEL_ACTIONS?: string;
-  EDUFEST_SENTINEL_OPS_TOKEN?: string;
+  /** 32 bytes, base64url: the HMAC key for the Hall ops endpoint. */
+  EDUFEST_SENTINEL_OPS_SECRET?: string;
   EDUFEST_SENTINEL_ROLLBACK_VERSION_ID?: string;
   EDUFEST_SENTINEL_CF_ACCOUNT_ID?: string;
   EDUFEST_SENTINEL_CF_SCRIPT?: string;
@@ -29,7 +31,7 @@ export interface SentinelEnv {
   EDUFEST_SENTINEL_MIRA_WEBHOOK_SECRET?: string;
   /** `1` sends owner alerts through the root operator alert RPC. */
   EDUFEST_SENTINEL_OWNER_ALERTS?: string;
-  /** ISO time the event ends, for quota projection. */
+  /** Required ISO event end for quota projection and the job cutoff. */
   EDUFEST_SENTINEL_EVENT_END?: string;
   SUPABASE_SECRET_KEY?: string;
   SUPABASE_URL?: string;
@@ -38,7 +40,7 @@ export interface SentinelEnv {
 export interface SentinelSettings {
   hall: URL;
   obsToken: string;
-  opsToken: string | null;
+  opsKey: Uint8Array | null;
   mira: { url: URL; secret: string } | null;
   ownerAlerts: boolean;
   rollback: { accountId: string; script: string; token: string } | null;
@@ -103,11 +105,13 @@ export function readSettings(
   const miraUrl = httpsOrigin(env.EDUFEST_SENTINEL_MIRA_WEBHOOK_URL);
   const miraSecret = token(env.EDUFEST_SENTINEL_MIRA_WEBHOOK_SECRET);
   const end = Date.parse(env.EDUFEST_SENTINEL_EVENT_END ?? '');
+  if (!Number.isFinite(end))
+    return { problem: 'EDUFEST_SENTINEL_EVENT_END unset or invalid' };
 
   return {
     hall,
     obsToken,
-    opsToken: token(env.EDUFEST_SENTINEL_OPS_TOKEN),
+    opsKey: decodeOpsSecret(env.EDUFEST_SENTINEL_OPS_SECRET),
     mira:
       miraUrl && miraSecret && miraSecret.length >= 32
         ? { url: miraUrl, secret: miraSecret }
@@ -119,7 +123,7 @@ export function readSettings(
     rollback,
     config: {
       ...DEFAULT_SENTINEL_CONFIG,
-      slo: withSlo({ eventEndAt: Number.isFinite(end) ? end : null }),
+      slo: withSlo({ eventEndAt: end }),
       recovery: {
         ...DEFAULT_RECOVERY_POLICY,
         mode,

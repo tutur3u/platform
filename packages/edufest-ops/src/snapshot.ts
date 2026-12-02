@@ -15,6 +15,8 @@ export interface ShardHealth {
 export interface HallSnapshot {
   /** When the hall assembled the snapshot. */
   at: number;
+  /** Strictly increasing producer sequence, persisted across deployments. */
+  sequence?: number;
   /** True during the event window (doors open to close). */
   eventOpen: boolean;
   worker?: {
@@ -92,6 +94,7 @@ export function parseHallSnapshot(input: unknown): HallSnapshot {
   const body = record(input, 'snapshot');
   const snapshot: HallSnapshot = {
     at: count(body.at, 'at'),
+    sequence: count(body.sequence, 'sequence'),
     eventOpen: bool(body.eventOpen, 'eventOpen'),
   };
   snapshot.worker = section(body, 'worker', (w) => {

@@ -8,8 +8,8 @@ Requests or joins per minute at 3× (warn) or 6× (critical) the learned baselin
 
 ## Check
 
-1. `ttr edufest traffic` — joins and peak; `ttr edufest anomalies` — saturation and error rate.
-2. `ttr edufest sentinel status` — whether `ratelimit.tighten` already ran (it reverts after 15 minutes once calm).
+1. `ttr ieeai handbook stats --edufest traffic --range 24h` — joins and peak; `ttr ieeai handbook stats --edufest anomalies --range 24h` — saturation and error rate.
+2. `edufest:sentinel:state` — whether `ratelimit.tighten` already ran (it reverts after 15 minutes once calm).
 
 ## Fix
 
@@ -22,4 +22,4 @@ Requests or joins per minute at 3× (warn) or 6× (critical) the learned baselin
 
 ## Rollback
 
-- `ttr edufest ratelimit restore` once calm for ten minutes (the sentinel does this itself after its TTL).
+- `ttr edufest ops limits <key> default` once calm for ten minutes (the sentinel does this itself after its TTL).

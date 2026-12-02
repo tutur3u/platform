@@ -66,7 +66,8 @@ function rate(
 export function detect(
   snapshot: HallSnapshot,
   memory: DetectorMemory,
-  slo: SloConfig
+  slo: SloConfig,
+  now: number
 ): { findings: Finding[]; memory: DetectorMemory } {
   const findings: Finding[] = [];
   const add = (
@@ -86,7 +87,6 @@ export function detect(
     transcribe: memory.transcribe,
     adminFailures: memory.adminFailures,
   };
-  const now = snapshot.at;
 
   const worker = snapshot.worker;
   if (worker) {
@@ -95,6 +95,7 @@ export function detect(
       const severity = level(ratio, slo.errorRate.warn, slo.errorRate.critical);
       const recentDeploy =
         worker.versionSince !== null &&
+        worker.versionSince <= now &&
         now - worker.versionSince <= slo.badDeployWindowMs;
       add(
         recentDeploy && severity === 'critical'

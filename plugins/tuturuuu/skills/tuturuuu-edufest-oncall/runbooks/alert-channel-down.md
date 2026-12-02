@@ -8,7 +8,7 @@ Two failed deliveries in a row to one sink (`mira`, `owner` or `whatsapp`). The 
 
 ## Check
 
-1. `ttr edufest sentinel status` — `router.failures` and the outbox.
+1. `edufest:sentinel:state` — `router.failures` and the outbox.
 
 ## Fix
 

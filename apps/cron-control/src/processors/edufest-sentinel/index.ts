@@ -1,5 +1,10 @@
 import {
   ACTION_KINDS,
+  beginAction,
+  EVENT_GRACE_MS,
+  HEALTH_MAX_AGE_MS,
+  recoveryNeedsOwner,
+  TERMINAL_FAILURE_TICKS,
   type ActionKind,
   type ActionResult,
   type Delivery,
@@ -69,6 +74,11 @@ export async function runEdufestSentinel(
     detail.unconfigured = 1;
     return done('failed');
   }
+  const eventEnd = settings.config.slo.eventEndAt;
+  if (eventEnd !== null && context.now() >= eventEnd + EVENT_GRACE_MS) {
+    detail.eventEnded = 1;
+    return done('ok');
+  }
   if (!(await context.fence())) return done('stopped');
 
   const read = await storeOps(context, [
@@ -82,11 +92,9 @@ export async function runEdufestSentinel(
     | string
     | null
   )[];
-  const now = context.now();
-  const slot = context.slot ?? minuteSlot(now);
-
+  const slot = context.slot ?? minuteSlot(context.now());
   const snapshot = await readHall(context, settings);
-  detail.blind = snapshot ? 0 : 1;
+  const now = context.now();
   const resetBreakers = resets(rawReset);
   const planned = tick(
     restoreState(parseJson(rawState)),
@@ -100,12 +108,14 @@ export async function runEdufestSentinel(
     detail.replayed = 1;
     return done('ok');
   }
+  detail.blind = planned.state.failedReads > 0 ? 1 : 0;
   detail.findings = planned.findings.length;
   detail.firing = firing(planned.state.incidents).length;
 
   // Write-ahead: once the slot is recorded, a retry of this slot is a no-op,
   // so no alert or action can run twice for one slot.
-  const written = JSON.stringify(planned.state);
+  let state = planned.state;
+  let written = JSON.stringify(state);
   const ops: Parameters<typeof storeOps>[1] = [
     {
       op: 'cas',
@@ -115,13 +125,36 @@ export async function runEdufestSentinel(
       ttlMs: STATE_TTL_MS,
     },
   ];
-  if (rawReset && resetBreakers.length > 0)
-    ops.push({ op: 'cad', k: SENTINEL_RESET_KEY, expect: rawReset });
   const ahead = await storeOps(context, ops);
   if (!ahead.ok) return done(ahead.error === 'stopped' ? 'stopped' : 'failed');
   if (ahead.results[0] !== true) {
     detail.conflict = 1;
     return done('ok');
+  }
+
+  if (rawReset && resetBreakers.length > 0) {
+    const consumed = await storeOps(context, [
+      { op: 'cad', k: SENTINEL_RESET_KEY, expect: rawReset },
+    ]);
+    if (!consumed.ok)
+      return done(consumed.error === 'stopped' ? 'stopped' : 'failed');
+  }
+
+  async function persist(next: typeof state) {
+    const value = JSON.stringify(next);
+    const result = await storeOps(context, [
+      {
+        op: 'cas',
+        k: SENTINEL_STATE_KEY,
+        expect: written,
+        v: value,
+        ttlMs: STATE_TTL_MS,
+      },
+    ]);
+    if (!result.ok || result.results[0] !== true) return false;
+    state = next;
+    written = value;
+    return true;
   }
 
   const time = () => context.deadline - context.now() > SETTLE_RESERVE_MS;
@@ -136,11 +169,61 @@ export async function runEdufestSentinel(
       detail.fenced = 1;
       break;
     }
-    actions.push({ request, ok: await execute(context, settings, request) });
+    const prior = state;
+    if (
+      !(await persist({
+        ...state,
+        recovery: beginAction(state.recovery, request),
+      }))
+    )
+      return done('failed');
+
+    const ok = await execute(context, settings, request, async () => {
+      if (!(await context.fence())) {
+        detail.fenced = 1;
+        return false;
+      }
+      const latest = await storeOps(context, [
+        {
+          op: 'mget',
+          ks: [SENTINEL_HOLD_KEY, SENTINEL_STATE_KEY],
+        },
+      ]);
+      if (
+        !latest.ok ||
+        !Array.isArray(latest.results[0]) ||
+        latest.results[0][1] !== written ||
+        !time()
+      ) {
+        detail.cut = 1;
+        return false;
+      }
+      const authorizedAt = context.now();
+      if (parseHold(latest.results[0][0], authorizedAt)) return false;
+      return (
+        request.revert ||
+        request.confirmOnly ||
+        (snapshot !== null &&
+          Math.abs(authorizedAt - snapshot.at) <= HEALTH_MAX_AGE_MS &&
+          (eventEnd === null || authorizedAt < eventEnd))
+      );
+    });
+    if (ok === null) {
+      if (!(await persist(prior))) return done('failed');
+      break;
+    }
+    const result = { request, ok };
+    actions.push(result);
+    const recorded = settleTick(
+      state,
+      [],
+      [result],
+      context.now(),
+      settings.config
+    );
+    if (!(await persist({ ...recorded, failureTicks: state.failureTicks })))
+      return done('failed');
   }
-  // Requests cut by the per-tick bound or the fence are recorded as not run.
-  for (const request of planned.requests.slice(actions.length))
-    actions.push({ request, ok: false, skipped: true });
 
   // Undelivered alerts stay in the outbox for the next tick.
   const delivered: { delivery: Delivery; ok: boolean }[] = [];
@@ -164,24 +247,39 @@ export async function runEdufestSentinel(
   detail.actionFailures = actions.filter((a) => !a.ok && !a.skipped).length;
 
   const settled = settleTick(
-    planned.state,
+    state,
     delivered,
-    actions,
+    [],
     context.now(),
     settings.config
   );
-  const after = await storeOps(context, [
-    {
-      op: 'cas',
-      k: SENTINEL_STATE_KEY,
-      expect: written,
-      v: JSON.stringify(settled),
-      ttlMs: STATE_TTL_MS,
-    },
-  ]);
-  if (!after.ok)
-    return done(after.error === 'stopped' ? 'stopped' : 'degraded');
+  if (detail.actionFailures)
+    settled.failureTicks = (state.failureTicks ?? 0) + 1;
+  const terminal =
+    (settled.failureTicks ?? 0) >= TERMINAL_FAILURE_TICKS ||
+    recoveryNeedsOwner(settled.recovery);
+  if (terminal && !detail.fenced && time() && (await context.fence())) {
+    const failureId = settled.terminalAlertId ?? `terminal:${slot}`;
+    settled.terminalAlertId = failureId;
+    if (!settled.terminalAlerted)
+      settled.terminalAlerted = await deliver(context, settings, {
+        sink: 'owner',
+        message: {
+          id: failureId,
+          kind: 'breaker',
+          level: 'critical',
+          title: 'EduFest sentinel requires owner intervention',
+          body: 'Check health reads, alert delivery and unconfirmed recovery. Review the stored action IDs before resuming recovery.',
+          at: context.now(),
+        },
+      });
+  } else if (!terminal) {
+    delete settled.terminalAlertId;
+    delete settled.terminalAlerted;
+  }
+  if (!(await persist(settled))) return done('failed');
   if (detail.fenced) return done('stopped');
+  if (terminal) return done('failed');
   return done(
     detail.blind ||
       detail.cut ||

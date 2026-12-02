@@ -8,8 +8,8 @@ Total connections fell 30% (warn) or 50% (critical) against the last two reads.
 
 ## Check
 
-1. `ttr edufest health` — which shards lost players; any dead shard?
-2. `ttr edufest versions` — a deploy just now?
+1. `ttr edufest recover health` — which shards lost players; any dead shard?
+2. `ttr edufest recover version` — a deploy just now?
 3. Check the venue network with the on-site team (Wi-Fi outage looks identical).
 
 ## Fix

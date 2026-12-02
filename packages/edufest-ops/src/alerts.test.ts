@@ -148,6 +148,7 @@ describe('updateIncidents', () => {
     expect(step([])).toEqual([]);
     expect(step([], new Set())).toEqual([]);
     expect(step([])).toEqual([]);
+    expect(step([])).toEqual([]);
     expect(step([])).toEqual(['resolve']);
     expect(incidents).toEqual({});
   });

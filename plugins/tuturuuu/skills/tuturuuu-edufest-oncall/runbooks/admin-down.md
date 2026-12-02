@@ -9,7 +9,7 @@ The organiser admin probe failed once (warn) or twice in a row (critical), or an
 ## Check
 
 1. `ttr edufest status` from your side; open the admin page with the organiser session.
-2. `ttr edufest versions` — recent deploy?
+2. `ttr edufest recover version` — recent deploy?
 
 ## Fix
 

@@ -8,7 +8,7 @@ Fewer projection screens connected than expected (warn), or fewer than half / no
 
 ## Check
 
-1. `ttr edufest health` — `screen.connected` vs `expected`.
+1. `ttr edufest recover health` — `screen.connected` vs `expected`.
 2. Ask the on-site team which screen is dark.
 
 ## Fix

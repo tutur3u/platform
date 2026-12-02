@@ -8,12 +8,12 @@ Quota used at 70% (warn), projected to run out before the event ends (warn), or 
 
 ## Check
 
-1. `ttr edufest health` — `transcribe.usedSeconds` vs `quotaSeconds`; minutes left in the event.
+1. `ttr edufest recover health` — `transcribe.usedSeconds` vs `quotaSeconds`; minutes left in the event.
 
 ## Fix
 
-1. The sentinel turns `transcribe-live` off at critical. Captions stop; the talk continues.
-2. Ask the owner whether to raise the quota (spend change). Only then turn `transcribe-live` back on.
+1. Ask the caption operator to switch to the presenter fallback if the provider quota is close to exhaustion.
+2. Ask the owner whether to raise the quota (spend change). Resume live captions after confirming quota.
 
 ## Verify
 
@@ -21,4 +21,4 @@ Quota used at 70% (warn), projected to run out before the event ends (warn), or 
 
 ## Rollback
 
-- `ttr edufest killswitch transcribe-live on` after the quota is raised.
+- Ask the caption operator to restore live captions once the quota is confirmed.

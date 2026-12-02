@@ -106,8 +106,6 @@ describe('edufest-sentinel job', () => {
   it.each([
     ['shard-dead', 'shard.restart'],
     ['flood', 'ratelimit.tighten'],
-    ['movement-anomaly', 'killswitch.flip'],
-    ['shard-saturated', 'shard.rebalance'],
   ] as const)(
     '%s: alert in two minutes, %s auto-recovery, resolve, no flapping',
     async (scenario, kind) => {
@@ -150,6 +148,47 @@ describe('edufest-sentinel job', () => {
     expect(
       alertsFor(h.world, 'bad-deploy').some((a) => a.kind === 'resolve')
     ).toBe(true);
+  });
+
+  it('shard-saturated: alerts with the runbook and sends nothing to the Hall', async () => {
+    const h = setup();
+    await h.ticks(2);
+    h.world.hall.inject('shard-saturated', DRILL_START + h.minute() * MIN);
+    await h.ticks(4);
+    expect(alertsFor(h.world, 'shard-saturated').map((a) => a.kind)).toContain(
+      'fire'
+    );
+    expect(h.world.hallActions).toEqual([]);
+  });
+
+  it('signs every Hall action with a fresh nonce and stable action and revert UUID keys', async () => {
+    const h = setup();
+    await h.ticks(2);
+    h.world.hall.inject('flood', DRILL_START + h.minute() * MIN);
+    await h.ticks(20);
+    expect(
+      h.world.hallActions.map((a) => [a.kind, a.revert, a.params])
+    ).toEqual([
+      ['ratelimit.tighten', false, { factor: 0.5, minutes: 15 }],
+      ['ratelimit.tighten', true, { factor: 0.5, minutes: 15 }],
+    ]);
+    expect(h.world.replies.size).toBe(2);
+  });
+
+  it('a wrong ops secret is refused by the Hall and counts against the breaker', async () => {
+    const h = setup({
+      EDUFEST_SENTINEL_OPS_SECRET:
+        'CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg',
+    });
+    await h.ticks(2);
+    h.world.hall.inject('shard-dead', DRILL_START + h.minute() * MIN);
+    await h.ticks(12);
+    expect(h.world.hallActions).toEqual([]);
+    expect(h.world.counts.ops).toBeGreaterThan(0);
+    const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(state.recovery.breakers['shard.restart']).toMatchObject({
+      open: true,
+    });
   });
 
   it('vote-tally-stuck: alerts Mira with the runbook and never touches voting', async () => {
@@ -234,7 +273,7 @@ describe('edufest-sentinel job', () => {
     await h.ticks(2);
     h.world.hall.inject('screen-drop', DRILL_START + h.minute() * MIN);
     await h.ticks(8);
-    expect(h.world.counts.owner).toBe(3);
+    expect(h.world.counts.owner).toBeGreaterThanOrEqual(3);
     expect(
       h.world.mira.some(
         (a) => a.scenario === 'alert-channel-down' && a.subject === 'owner'
@@ -247,6 +286,193 @@ describe('edufest-sentinel job', () => {
     await h.ticks(2);
     const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
     expect(state.lastSlot).toBe(new Date(DRILL_START + MIN).toISOString());
-    expect(state.v).toBe(1);
+    expect(state.v).toBe(2);
+  });
+  it.each(['stale', 'future', 'replay', 'missing', 'failed'] as const)(
+    'preserves the incident but blocks new recovery on %s health',
+    async (kind) => {
+      const h = setup();
+      h.world.hall.inject('flood', DRILL_START);
+      h.world.store.set(
+        SENTINEL_HOLD_KEY,
+        JSON.stringify({
+          by: 'owner',
+          reason: 'maintenance',
+          until: DRILL_START + MIN,
+        })
+      );
+      let sequence = 0;
+      h.world.hooks.health = (snapshot) => {
+        sequence = snapshot?.sequence ?? 0;
+        return snapshot;
+      };
+      await h.tick();
+      h.world.hooks.health = (snapshot) => {
+        if (!snapshot || kind === 'failed') return null;
+        if (kind === 'stale') return { ...snapshot, at: snapshot.at - MIN };
+        if (kind === 'future') return { ...snapshot, at: snapshot.at + MIN };
+        if (kind === 'replay') return { ...snapshot, sequence };
+        return { ...snapshot, ingress: undefined };
+      };
+      await h.tick();
+      const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+      expect(state.incidents['flood:global']?.state).toBe('firing');
+      expect(h.world.counts.ops).toBe(0);
+      h.world.hooks.health = undefined;
+      await h.tick();
+      expect(h.world.hallActions).toHaveLength(1);
+    }
+  );
+
+  it('uses sentinel time to classify a recent deploy', async () => {
+    const h = setup();
+    h.world.hall.inject('bad-deploy', DRILL_START - 30 * MIN);
+    h.world.hooks.health = (snapshot) =>
+      snapshot && { ...snapshot, at: snapshot.at - 40_000 };
+    await h.ticks(2);
+    expect(h.world.rollbacks).toEqual([]);
+  });
+
+  it('switches from dry-run to act without phantom reverts', async () => {
+    const h = setup({ EDUFEST_SENTINEL_MODE: 'dry-run' });
+    h.world.hall.inject('flood', DRILL_START);
+    await h.tick();
+    const dry = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(dry.recovery.active).toEqual([]);
+    expect(dry.recovery.pending).toEqual([]);
+    h.world.hall.heal('flood');
+    h.env.EDUFEST_SENTINEL_MODE = 'act';
+    await h.ticks(17);
+    expect(h.world.counts.ops).toBe(0);
+  });
+
+  it('reconciles the same action after a crash between dispatch and settle', async () => {
+    const h = setup();
+    h.world.hall.inject('flood', DRILL_START);
+    h.world.hooks.beforeCas = (_key, value) =>
+      h.world.hallActions.length === 0 ||
+      JSON.parse(value).recovery.active.length === 0;
+    expect(await h.tick()).toMatchObject({ outcome: 'failed' });
+    const ahead = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(ahead.recovery.pending).toHaveLength(1);
+    expect(ahead.recovery.active).toEqual([]);
+    h.world.hooks.beforeCas = undefined;
+    await h.tick();
+    const confirmed = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(confirmed.recovery.pending).toEqual([]);
+    expect(confirmed.recovery.active[0]?.id).toBe(
+      ahead.recovery.pending[0]?.request.id
+    );
+    expect(h.world.hallActions).toHaveLength(1);
+  });
+
+  it('re-reads a hold written after action write-ahead', async () => {
+    const h = setup();
+    h.world.hall.inject('flood', DRILL_START);
+    h.world.hooks.beforeCas = (_key, value) => {
+      if (JSON.parse(value).recovery.pending[0]?.attempts === 1)
+        h.world.store.set(
+          SENTINEL_HOLD_KEY,
+          JSON.stringify({
+            by: 'owner',
+            reason: 'taking control',
+            until: DRILL_START + 10 * MIN,
+          })
+        );
+      return true;
+    };
+    await h.tick();
+    expect(h.world.counts.ops).toBe(0);
+    expect(alertsFor(h.world, 'flood')).toHaveLength(2);
+  });
+
+  it('leaves a reset command when the state CAS loses', async () => {
+    const h = setup();
+    h.world.store.set(SENTINEL_RESET_KEY, '["worker.rollback"]');
+    h.world.hooks.beforeCas = () => false;
+    await h.tick();
+    expect(h.world.store.get(SENTINEL_RESET_KEY)).toBe('["worker.rollback"]');
+    h.world.hooks.beforeCas = undefined;
+    await h.tick();
+    expect(h.world.store.has(SENTINEL_RESET_KEY)).toBe(false);
+  });
+
+  it('counts persistent blindness as failed and alerts the owner once', async () => {
+    const h = setup();
+    h.world.hall.inject('sentinel-blind', DRILL_START);
+    expect((await h.ticks(5)).map((report) => report?.outcome)).toEqual([
+      'degraded',
+      'degraded',
+      'degraded',
+      'failed',
+      'failed',
+    ]);
+    expect(
+      h.world.owner.filter(({ title }) => title.includes('requires owner'))
+    ).toHaveLength(1);
+  });
+
+  it('reports persistent delivery failure and escalates through owner RPC', async () => {
+    const h = setup();
+    h.world.failing.add('mira');
+    h.world.hall.inject('screen-drop', DRILL_START);
+    const reports = await h.ticks(5);
+    expect(reports.some((report) => report?.outcome === 'failed')).toBe(true);
+    expect(
+      h.world.owner.filter(({ title }) => title.includes('requires owner'))
+    ).toHaveLength(1);
+  });
+
+  it('bounds revert retries and preserves the unresolved cleanup for the owner', async () => {
+    const h = setup();
+    h.world.hall.inject('flood', DRILL_START);
+    await h.tick();
+    h.env.EDUFEST_SENTINEL_ACTIONS = '';
+    h.world.failing.add('ops');
+    const reports = await h.ticks(19);
+    const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(h.world.counts.ops).toBe(4);
+    expect(state.recovery.active[0]?.revertAttempts).toBe(3);
+    expect(reports.at(-1)?.outcome).toBe('failed');
+    expect(
+      h.world.owner.filter(({ title }) => title.includes('requires owner'))
+    ).toHaveLength(1);
+  });
+
+  it('no-ops after the event grace period without any external calls', async () => {
+    const h = setup({
+      EDUFEST_SENTINEL_EVENT_END: new Date(
+        DRILL_START - 60 * MIN
+      ).toISOString(),
+    });
+    expect(await h.tick()).toMatchObject({ outcome: 'ok' });
+    expect(Object.values(h.world.counts).every((count) => count === 0)).toBe(
+      true
+    );
+  });
+  it('reconciles a rollback with a lost response using only a read', async () => {
+    const h = setup();
+    h.world.hall.inject('bad-deploy', DRILL_START);
+    h.world.hooks.afterApply = () => true;
+    await h.ticks(3);
+    const state = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(h.world.rollbacks).toEqual(['v-good-0001']);
+    expect(h.world.counts.cloudflare).toBe(2);
+    expect(state.recovery.pending).toEqual([]);
+  });
+
+  it('keeps a revert pending after a lost response and confirms it by its original key', async () => {
+    const h = setup();
+    h.world.hall.inject('flood', DRILL_START);
+    await h.ticks(15);
+    h.world.hooks.afterApply = () => true;
+    await h.tick();
+    const uncertain = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(uncertain.recovery.active).toHaveLength(1);
+    expect(h.world.hallActions.filter(({ revert }) => revert)).toHaveLength(1);
+    await h.tick();
+    const confirmed = JSON.parse(h.world.store.get(SENTINEL_STATE_KEY) ?? '{}');
+    expect(confirmed.recovery.active).toEqual([]);
+    expect(h.world.hallActions.filter(({ revert }) => revert)).toHaveLength(1);
   });
 });

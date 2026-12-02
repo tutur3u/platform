@@ -34,4 +34,23 @@ describe('runbooks', () => {
     );
     for (const id of SCENARIO_IDS) expect(skill).toContain(`runbooks/${id}.md`);
   });
+  it('requires explicit owner confirmation for every manual rollback, voting resume and rollback breaker re-arm', () => {
+    const path = `${root}plugins/tuturuuu/skills/tuturuuu-edufest-oncall/`;
+    const commands = readFileSync(`${path}references/commands.md`, 'utf8');
+    const voting = readFileSync(`${path}runbooks/vote-tally-stuck.md`, 'utf8');
+    const skill = readFileSync(`${path}SKILL.md`, 'utf8');
+    expect(commands).toMatch(
+      /Explicit owner confirmation for every manual rollback/u
+    );
+    expect(commands).toMatch(
+      /Explicit owner confirmation for `worker.rollback`/u
+    );
+    expect(voting).toMatch(
+      /explicit owner confirmation before resuming voting/u
+    );
+    expect(skill).toMatch(/manual rollback and every voting resume/u);
+    expect(commands + skill).not.toMatch(
+      /unless the sentinel already|sentinel did not already run/u
+    );
+  });
 });
