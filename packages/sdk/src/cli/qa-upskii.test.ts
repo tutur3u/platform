@@ -11,6 +11,16 @@ const token = 'fixture-session-token';
 const bearer = 'fixture-provisioner-bearer';
 const receiptId = 'b6220633-f736-43eb-b0e8-6b3445e5ccca';
 
+async function readPrivateJson(path: string): Promise<unknown> {
+  const handle = await open(path, 'r');
+  try {
+    expect((await handle.stat()).mode & 0o777).toBe(0o600);
+    return JSON.parse(await handle.readFile('utf8'));
+  } finally {
+    await handle.close();
+  }
+}
+
 // The operator salt lives in the QA home; keep it out of the real one.
 let qaHomeDir = '';
 const previousQaHome = process.env.TUTURUUU_QA_HOME;
@@ -120,10 +130,7 @@ it.each([false, true])(
           userId: identity.id,
           path: out,
         });
-        expect((await stat(receipt.receiptPath)).mode & 0o777).toBe(0o600);
-        expect(
-          JSON.parse(await readFile(receipt.receiptPath, 'utf8'))
-        ).toMatchObject({
+        expect(await readPrivateJson(receipt.receiptPath)).toMatchObject({
           receiptId,
           userId: identity.id,
           phase: 'complete',
@@ -198,8 +205,7 @@ it('keeps an owner-only pending receipt before sending and records a denial with
     const added = dirs.filter((dir) => !existing.includes(dir));
     expect(added).toHaveLength(1);
     savedReceipt = join(qaHomeDir, 'qa', added[0] ?? '', 'receipt.json');
-    expect((await stat(savedReceipt)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(savedReceipt, 'utf8'))).toMatchObject({
+    expect(await readPrivateJson(savedReceipt)).toMatchObject({
       requestId,
       userId: requestId,
       phase: 'pending',
@@ -265,8 +271,7 @@ it.each(['teacher', 'student'] as const)(
     expect(output).not.toContain(password);
     const result = JSON.parse(output);
     expect(result).toMatchObject({ role, receiptId });
-    expect((await stat(result.path)).mode & 0o777).toBe(0o600);
-    expect(JSON.parse(await readFile(result.path, 'utf8'))).toMatchObject({
+    expect(await readPrivateJson(result.path)).toMatchObject({
       env: 'prod',
       password,
       role,
