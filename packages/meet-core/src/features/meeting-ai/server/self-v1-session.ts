@@ -185,13 +185,18 @@ export async function finishSelfSession(
     session: MeetAiSessionRow;
     meetingStartedAt: string;
     timezone?: string;
+    checkAvailability?: () => Promise<void>;
     /** Runs after capture stops, before the transcript goes to Gemini. */
     requireAiConsent?: () => Promise<void>;
   }
 ) {
   const { db, meetingId, hostId } = input;
   let session = input.session;
-  const enabled = await meetPerSpeakerEnabled(input.wsId);
+  const refusal = await input.checkAvailability?.().then(
+    () => null,
+    (error: unknown) => ({ error })
+  );
+  const enabled = !refusal && (await meetPerSpeakerEnabled(input.wsId));
   if (session.capture_state === 'active' || (!enabled && !session.ended_at)) {
     session = await selfRpc.stopSession(db, {
       sessionId: session.id,
@@ -200,6 +205,7 @@ export async function finishSelfSession(
     });
     await endInRoom(db, { meetingId, hostId, session });
   }
+  if (refusal) throw refusal.error;
   if (!enabled) throw unavailable();
   if (
     session.capture_state === 'draining' &&

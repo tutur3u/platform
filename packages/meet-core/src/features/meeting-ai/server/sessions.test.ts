@@ -88,6 +88,7 @@ function dbWith(results: unknown[]) {
     wsId: id,
     user: { id },
     canManage: true,
+    checkAvailability: async () => {},
   });
   return Object.assign(writes, { updatedTables, predicates });
 }

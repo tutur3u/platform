@@ -73,6 +73,18 @@ export function meetingAiStatus(input: Input): MeetingAiStatus {
     if (input.error) return { kind: 'blocked', block: { kind: 'load_failed' } };
     return { kind: 'loading' };
   }
+  const active = data.sessions.find(
+    (session: MeetAiSession) => !session.ended_at
+  );
+  // An authorized host can still end a session while new AI work is disabled.
+  if (
+    active &&
+    data.canManage &&
+    (data.available === false || !data.configured)
+  )
+    return input.phase === 'finishing'
+      ? { kind: 'processing', session: active }
+      : { kind: 'detached', session: active };
   if (data.available === false)
     return {
       kind: 'blocked',
@@ -82,9 +94,6 @@ export function meetingAiStatus(input: Input): MeetingAiStatus {
     return { kind: 'blocked', block: { kind: 'not_configured' } };
   if (input.phase === 'finishing')
     return { kind: 'processing', session: latest(data.sessions) ?? null };
-  const active = data.sessions.find(
-    (session: MeetAiSession) => !session.ended_at
-  );
   if (input.phase === 'starting' && !active) return { kind: 'starting' };
   if (active) {
     if (input.creditFailure)

@@ -107,3 +107,18 @@ it('tells the authorized host that the workspace terms are needed', async () => 
   });
   expect(mocks.availability).toHaveBeenCalledWith(WS);
 });
+
+it('authorizes host Stop before checking whether notes can run', async () => {
+  meetingBy('actor');
+  // The action handler looks up the host-owned session and fences it before
+  // surfacing any workspace refusal from the notes path.
+  const stop = 'finish';
+  await expect(meetAiAccess(post(), params, stop)).resolves.toMatchObject({
+    canManage: true,
+  });
+  expect(mocks.availability).not.toHaveBeenCalled();
+  meetingBy('other');
+  await expect(meetAiAccess(post(), params, stop)).rejects.toMatchObject({
+    status: 403,
+  });
+});

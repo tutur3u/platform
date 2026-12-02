@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import type { MeetAiSession, MeetAiState } from '@tuturuuu/internal-api';
@@ -576,3 +577,17 @@ it.each([
     info.mockRestore();
   }
 );
+
+it('lets the host stop an active transcript after availability is disabled', async () => {
+  f.mira.mockResolvedValue({ available: false });
+  const finish = vi.fn(async () => {});
+  show(
+    hook({
+      data: data({ available: false, sessions: [session()] }),
+      finish,
+    })
+  );
+  fireEvent.click(screen.getByRole('button', { name: ai.finish }));
+  await waitFor(() => expect(finish).toHaveBeenCalledWith('s1'));
+  expect(screen.queryByRole('button', { name: ai.start })).toBeNull();
+});

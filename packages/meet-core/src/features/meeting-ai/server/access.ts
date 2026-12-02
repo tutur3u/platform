@@ -46,7 +46,7 @@ export type MeetAiParams = {
 export async function meetAiAccess(
   request: Request,
   params: MeetAiParams,
-  mutation = false
+  mutation: boolean | 'finish' = false
 ) {
   if (
     mutation &&
@@ -118,7 +118,7 @@ export async function meetAiAccess(
     );
   // Workspace terms status is disclosed only to the authorized host, so
   // this runs after scenario, membership and host checks.
-  if (mutation) {
+  const checkAvailability = async () => {
     const availability = await readMeetTranscriptionAvailability(wsId);
     if (!availability.available)
       throw new MeetAiError(
@@ -126,15 +126,11 @@ export async function meetAiAccess(
         'Meet AI is temporarily unavailable',
         'MEET_AI_WORKSPACE_NOT_ENABLED',
         undefined,
-        {
-          userId: user.id,
-          workspaceId: wsId,
-          meetingId,
-          isHost: meeting.creator_id === user.id,
-        },
+        { userId: user.id, workspaceId: wsId, meetingId, isHost: canManage },
         availability.code
       );
-  }
+  };
+  if (mutation === true) await checkAvailability();
   if (!mutation && !canManage) {
     let allowed = false;
     try {
@@ -159,6 +155,7 @@ export async function meetAiAccess(
     user,
     canManage,
     meetingStartedAt: meeting.time,
+    checkAvailability,
   };
 }
 

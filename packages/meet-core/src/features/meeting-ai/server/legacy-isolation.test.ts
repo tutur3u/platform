@@ -70,30 +70,113 @@ beforeEach(() => {
   process.env.GOOGLE_GENERATIVE_AI_API_KEY = 'test';
 });
 
-describe('room-capture paths read only legacy sessions', () => {
-  it('omits self_v1 sessions and their chunks from the session read', async () => {
-    const chunks = chain({ data: [], error: null });
-    const from = vi
-      .fn()
-      .mockReturnValueOnce(
-        chain({
-          data: [
-            { id: legacy, protocol: 'legacy', notes: null },
-            { id: self, protocol: 'self_v1', notes: null },
-          ],
-          error: null,
-        })
-      )
-      .mockReturnValueOnce(chunks);
+describe('meeting transcript protocol boundaries', () => {
+  it.each([true, false])(
+    'projects only reader-visible self speech (host: %s)',
+    async (canManage) => {
+      const chunks = chain({ data: [], error: null });
+      const from = vi
+        .fn()
+        .mockReturnValueOnce(
+          chain({
+            data: [
+              {
+                id: legacy,
+                protocol: 'legacy',
+                notes: null,
+                notes_cost_usd: 0,
+                notes_unpriced_attempts: 0,
+              },
+              {
+                id: self,
+                protocol: 'self_v1',
+                notes: { secret: 'raw' },
+                cost_settled_usd: 0.25,
+              },
+            ],
+            error: null,
+          })
+        )
+        .mockReturnValueOnce(chunks)
+        .mockReturnValueOnce({
+          select: () => ({
+            in: () => ({ eq: async () => ({ count: 1, error: null }) }),
+          }),
+        });
+      const rpc = vi.fn(async (name: string) => ({
+        data:
+          name === 'list_meet_ai_self_v1_segments'
+            ? [
+                {
+                  chunk_id: 'consented',
+                  sequence: 3,
+                  start_ms: 1200,
+                  end_ms: 2500,
+                  account_id: 'speaker',
+                  transcript: 'Consented words',
+                },
+              ]
+            : name === 'get_meet_ai_self_v1_notes'
+              ? [{ notes_state: 'redacted' }]
+              : [],
+        error: null,
+      }));
+      mocks.access.mockResolvedValue({
+        db: { from, schema: () => ({ rpc }) },
+        meetingId: 'm',
+        wsId: 'w',
+        user: { id: 'reader' },
+        canManage,
+      });
+      const state = await readMeetAi(new Request('https://x'), params);
+      expect(chunks.in).toHaveBeenCalledWith('session_id', [legacy]);
+      expect(rpc).toHaveBeenCalledWith('list_meet_ai_self_v1_segments', {
+        p_session_id: self,
+        p_reader_id: 'reader',
+        p_limit: 500,
+      });
+      expect(state.sessions.map((session) => session.id)).toEqual([
+        legacy,
+        self,
+      ]);
+      expect(state.sessions[1]).toMatchObject({
+        notes: null,
+        notes_cost_usd: null,
+      });
+      expect(state.chunks).toEqual([
+        expect.objectContaining({
+          id: 'consented',
+          start_seconds: 1.2,
+          duration_seconds: 1.3,
+          transcript: 'Consented words',
+          cost_usd: null,
+        }),
+      ]);
+      expect(state.transcriptionCostUsd).toBe(canManage ? 0.25 : null);
+      expect(state.unpricedRequests).toBe(canManage ? 1 : null);
+      if (!canManage) expect(from).toHaveBeenCalledTimes(2);
+    }
+  );
+
+  it('does not expose a self session when its read contracts deny the reader', async () => {
+    const from = vi.fn().mockReturnValue(
+      chain({
+        data: [{ id: self, protocol: 'self_v1', notes: { secret: 'raw' } }],
+        error: null,
+      })
+    );
+    const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
     mocks.access.mockResolvedValue({
-      db: { from },
+      db: { from, schema: () => ({ rpc }) },
       meetingId: 'm',
       wsId: 'w',
-      canManage: true,
+      user: { id: 'denied' },
+      canManage: false,
     });
     const state = await readMeetAi(new Request('https://x'), params);
-    expect(state.sessions.map((session) => session.id)).toEqual([legacy]);
-    expect(chunks.in).toHaveBeenCalledWith('session_id', [legacy]);
+    expect(rpc).toHaveBeenCalled();
+    expect(state.sessions).toEqual([]);
+    expect(state.chunks).toEqual([]);
   });
 
   it('refuses live draft notes for a self_v1 session', async () => {

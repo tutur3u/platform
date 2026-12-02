@@ -55,12 +55,10 @@ export async function changeMeetAi(
   params: MeetAiParams,
   requireAiConsent?: (userId: string) => Promise<void>
 ) {
-  const { db, meetingId, wsId, user, meetingStartedAt } = await meetAiAccess(
-    request,
-    params,
-    true
-  );
   const parsed = actionSchema.safeParse(await request.json().catch(() => null));
+  const finishing = parsed.success && parsed.data.action === 'finish';
+  const { db, meetingId, wsId, user, meetingStartedAt, checkAvailability } =
+    await meetAiAccess(request, params, finishing ? 'finish' : true);
   if (!parsed.success) throw new MeetAiError(400, 'Invalid request');
   if (parsed.data.action === 'sharing') {
     await readMeetingRoomPolicy(
@@ -72,11 +70,18 @@ export async function changeMeetAi(
     );
     return { updated: true };
   }
-  if (MEETING_APP !== 'parley' && !process.env.GOOGLE_GENERATIVE_AI_API_KEY)
-    throw new MeetAiError(503, 'Meeting AI is not configured');
+  const checkConfigured = () => {
+    if (MEETING_APP !== 'parley' && !process.env.GOOGLE_GENERATIVE_AI_API_KEY)
+      throw new MeetAiError(503, 'Meeting AI is not configured');
+  };
+  if (!finishing) checkConfigured();
   const { action, sessionId } = parsed.data;
   // Notes paths repeat this at every provider dispatch, fallbacks included.
   const recheckAiConsent = async () => {
+    if (finishing) {
+      await checkAvailability();
+      checkConfigured();
+    }
     await requireAiConsent?.(user.id);
   };
   if (action !== 'finish') await recheckAiConsent();
@@ -148,6 +153,7 @@ export async function changeMeetAi(
       hostId: user.id,
       session,
       meetingStartedAt,
+      checkAvailability,
       timezone: parsed.data.timezone,
       requireAiConsent: recheckAiConsent,
     });

@@ -262,3 +262,27 @@ it('propagates an unavailable or malformed room mode read', async () => {
     status: 503,
   });
 });
+
+it('hard-stops an active session after workspace refusal without generating notes', async () => {
+  const refusal = new MeetAiError(
+    403,
+    'Meet AI is temporarily unavailable',
+    'MEET_AI_WORKSPACE_NOT_ENABLED'
+  );
+  await expect(
+    finishSelfSession({
+      ...input,
+      session: session as never,
+      meetingStartedAt: new Date().toISOString(),
+      checkAvailability: async () => {
+        throw refusal;
+      },
+    })
+  ).rejects.toBe(refusal);
+  expect(mocks.rpc.stopSession).toHaveBeenCalledWith(input.db, {
+    sessionId: session.id,
+    hostId: input.hostId,
+    hard: true,
+  });
+  expect(mocks.notes).not.toHaveBeenCalled();
+});

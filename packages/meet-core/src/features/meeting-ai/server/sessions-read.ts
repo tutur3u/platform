@@ -9,12 +9,13 @@ import type { MeetAiState } from '@tuturuuu/internal-api';
 import { MEETING_APP } from '../../../runtime';
 import { MeetAiError, type MeetAiParams, meetAiAccess } from './access';
 import { meetingProviderTransport } from './provider-transport';
+import { readSelfReview } from './self-v1-review';
 import { readTranscriptRoster } from './transcript-roster';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
 
-/** The room-capture session read: legacy sessions and their chunks only. */
+/** The shared Notes view. Per-speaker content comes only from reader-scoped RPCs. */
 export async function readMeetAi(request: Request, params: MeetAiParams) {
-  const { db, meetingId, wsId, canManage } = await meetAiAccess(
+  const { db, meetingId, wsId, user, canManage } = await meetAiAccess(
     request,
     params
   );
@@ -23,6 +24,7 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
     .select('*')
     .eq('meeting_id', meetingId)
     .order('created_at')
+    .order('id')
     .range(0, 999);
   if (error) throw new MeetAiError(503, 'Meeting AI storage is not ready');
   // Room capture reads only its own sessions; self_v1 has its own contracts.
@@ -47,7 +49,15 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
         throw new MeetAiError(413, 'Meeting transcript exceeds display limit');
     }
   }
-  const roster = await readTranscriptRoster(db, chunks);
+  const [roster, self] = await Promise.all([
+    readTranscriptRoster(db, chunks),
+    readSelfReview(
+      db,
+      rows.filter((session) => session.protocol === 'self_v1'),
+      user.id,
+      canManage
+    ),
+  ]);
   let estimatedCostUsd = chunks.reduce(
       (sum, chunk) => sum + (chunk.prior_cost_usd ?? 0),
       0
@@ -88,16 +98,8 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
     (sum, session) => sum + session.notes_unpriced_attempts,
     0
   );
-  const sessionOrder = new Map<string, number>(
-    ids.map((id: string, index: number) => [id, index])
-  );
-  chunks.sort(
-    (a, b) =>
-      (sessionOrder.get(a.session_id) ?? 0) -
-        (sessionOrder.get(b.session_id) ?? 0) ||
-      a.start_seconds - b.start_seconds ||
-      a.sequence - b.sequence
-  );
+  const sessionOrder = new Map(rows.map((row, index) => [row.id, index]));
+  const order = (id: string) => sessionOrder.get(id) ?? 0;
   const availability = await readMeetTranscriptionAvailability(wsId).catch(
     () => ({ available: false as const, reason: 'error' as const })
   );
@@ -112,58 +114,79 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
           )
         : !!process.env.GOOGLE_GENERATIVE_AI_API_KEY,
     canManage,
-    sessions: sessions.map((session) => ({
-      id: session.id,
-      user_id: session.user_id,
-      created_at: session.created_at,
-      ended_at: session.ended_at,
-      notes_started_at: session.notes_started_at,
-      notes_status: session.notes_status,
-      notes_cost_usd: canManage ? session.notes_cost_usd : null,
-      notes:
-        session.notes === null
-          ? null
-          : (() => {
-              const notes = meetNotesSchema.parse(session.notes);
-              return {
-                ...notes,
-                actionItems: resolveTranscriptActionOwners(
-                  notes.actionItems,
-                  roster
-                ),
-              };
-            })(),
-    })),
-    chunks: chunks.map((chunk) => ({
-      id: chunk.id,
-      sequence: chunk.sequence,
-      start_seconds: chunk.start_seconds,
-      duration_seconds: chunk.duration_seconds,
-      ...readTranscriptChunk(chunk, roster),
-      cost_usd: canManage ? chunk.cost_usd : null,
-      status:
-        chunk.status === 'processing' &&
-        Date.now() - Date.parse(chunk.attempt_started_at ?? chunk.created_at) >
-          90_000
-          ? 'failed'
-          : chunk.status,
-    })),
+    sessions: [
+      ...sessions.map((session) => ({
+        id: session.id,
+        user_id: session.user_id,
+        created_at: session.created_at,
+        ended_at: session.ended_at,
+        notes_started_at: session.notes_started_at,
+        notes_status: session.notes_status,
+        notes_cost_usd: canManage ? session.notes_cost_usd : null,
+        notes:
+          session.notes === null
+            ? null
+            : (() => {
+                const notes = meetNotesSchema.parse(session.notes);
+                return {
+                  ...notes,
+                  actionItems: resolveTranscriptActionOwners(
+                    notes.actionItems,
+                    roster
+                  ),
+                };
+              })(),
+      })),
+      ...self.sessions,
+    ].sort((a, b) => order(a.id) - order(b.id)),
+    chunks: [
+      ...chunks.map((chunk) => ({
+        id: chunk.id,
+        sessionId: chunk.session_id,
+        sequence: chunk.sequence,
+        start_seconds: chunk.start_seconds,
+        duration_seconds: chunk.duration_seconds,
+        ...readTranscriptChunk(chunk, roster),
+        cost_usd: canManage ? chunk.cost_usd : null,
+        status:
+          chunk.status === 'processing' &&
+          Date.now() -
+            Date.parse(chunk.attempt_started_at ?? chunk.created_at) >
+            90_000
+            ? 'failed'
+            : chunk.status,
+      })),
+      ...self.chunks,
+    ]
+      .sort(
+        (a, b) =>
+          order(a.sessionId) - order(b.sessionId) ||
+          a.start_seconds - b.start_seconds ||
+          a.sequence - b.sequence
+      )
+      .map(({ sessionId: _sessionId, ...chunk }) => chunk),
     transcriptionCostUsd: canManage
-      ? chunks.reduce(
+      ? self.transcriptionCostUsd +
+        chunks.reduce(
           (sum, chunk) =>
             sum + (chunk.cost_usd ?? 0) + (chunk.prior_cost_usd ?? 0),
           0
         )
       : null,
     notesCostUsd: canManage
-      ? sessions.reduce(
+      ? self.notesCostUsd +
+        sessions.reduce(
           (sum, session) => sum + (session.notes_cost_usd ?? 0),
           0
         )
       : null,
     model: MEET_AI_MODEL,
-    estimatedCostUsd: canManage ? estimatedCostUsd : null,
-    unpricedRequests: canManage ? unpricedRequests : null,
+    estimatedCostUsd: canManage
+      ? estimatedCostUsd + self.transcriptionCostUsd + self.notesCostUsd
+      : null,
+    unpricedRequests: canManage
+      ? unpricedRequests + self.unpricedRequests
+      : null,
     inputTokens: canManage ? inputTokens : null,
     outputTokens: canManage ? outputTokens : null,
   } satisfies MeetAiState;
