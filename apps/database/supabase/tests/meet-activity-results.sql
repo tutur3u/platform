@@ -463,6 +463,13 @@ where a.attempt_id = 'a7e50000-0000-4000-8000-0000000000e9';
 insert into private.meet_activity_result_ai_feedback (result_id, feedback, result_revision)
 select r.id, 'Other account draft', 0 from private.meet_activity_results r
 where r.item_id = 'a7e50000-0000-4000-8000-0000000000f3';
+-- Track result identities as well as the account id so a set-null would
+-- still fail the erasure assertion.
+create temporary table mar_learner_result_ids on commit drop as
+select id from private.meet_activity_results
+where account_id = 'a7e50000-0000-4000-8000-000000000005';
+select is((select count(*)::integer from pg_temp.mar_learner_result_ids), 3,
+  'the learner owns three results before account deletion');
 delete from auth.users where id = 'a7e50000-0000-4000-8000-000000000005';
 select is((select count(*)::integer from private.meet_activity_results
   where participant_alias = 'a7e50000-0000-4000-8000-000000000209'
@@ -478,13 +485,18 @@ select ok((select account_id = 'a7e50000-0000-4000-8000-000000000006'
 select is((select count(*)::integer from private.meet_activity_result_ai_feedback
   where feedback = 'Other account draft'), 1, 'and so does its AI draft');
 select is((select count(*)::integer from private.meet_activity_results
-  where participant_alias = 'a7e50000-0000-4000-8000-000000000201'
-    and meeting_id = 'a7e50000-0000-4000-8000-0000000000b1'), 0,
+  where account_id = 'a7e50000-0000-4000-8000-000000000005'
+    or id in (select id from pg_temp.mar_learner_result_ids)), 0,
   'deleting an account deletes its results');
-select ok(exists (select 1 from private.meet_activity_results
-  where participant_alias = 'a7e50000-0000-4000-8000-000000000201'
-    and meeting_id = 'a7e50000-0000-4000-8000-0000000000b2' and account_id is null),
-  'a guest row with the same participant id in another meeting stays');
+-- The capacity fixture reuses the alias in a different attempt. That row
+-- belongs to a guest and must survive the learner's deletion.
+select is((select r.score
+  from private.meet_activity_results r
+  join private.meet_activity_attempts a on a.id = r.attempt_ref
+  where a.attempt_id = 'a7e50000-0000-4000-8000-0000000000e3'
+    and r.participant_alias = 'a7e50000-0000-4000-8000-000000000201'
+    and r.account_id is null), 95::numeric,
+  'an unrelated guest result sharing the alias survives account deletion');
 select is((select count(*)::integer from private.meet_activity_result_ai_feedback
   where feedback = 'Mention osmotic pressure'), 0, 'and the AI drafts on them');
 
@@ -501,10 +513,13 @@ select is(private.record_meet_activity_results(
   '{"applied": 1, "finalized": false}'::jsonb,
   'a delayed write applies only the rows of accounts that still exist');
 reset role;
-select is((select count(*)::integer from private.meet_activity_results
-  where account_id = 'a7e50000-0000-4000-8000-000000000005'
-    or (participant_alias = 'a7e50000-0000-4000-8000-000000000201'
-      and meeting_id = 'a7e50000-0000-4000-8000-0000000000b1')), 0,
+select is((select count(*)::integer
+  from private.meet_activity_results r
+  join private.meet_activity_attempts a on a.id = r.attempt_ref
+  where r.account_id = 'a7e50000-0000-4000-8000-000000000005'
+    or (a.attempt_id = 'a7e50000-0000-4000-8000-0000000000e8'
+      and r.item_id = 'a7e50000-0000-4000-8000-000000000101'
+      and r.participant_alias = 'a7e50000-0000-4000-8000-000000000201')), 0,
   'the delayed write did not bring the deleted account back');
 select ok((select r.score = 50 and r.graded_by is null and r.graded_at is not null
   from private.meet_activity_results r
