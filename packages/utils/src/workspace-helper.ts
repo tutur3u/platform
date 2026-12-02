@@ -17,12 +17,11 @@ import {
   ROOT_WORKSPACE_ID,
   resolveWorkspaceId,
 } from './constants';
-import {
-  applyExplicitGrants,
-  createPermissionCheck,
-} from './explicit-grant-permissions';
 import { logWorkspaceError } from './workspace-error-log';
-import { readWorkspaceRolePermissions } from './workspace-role-permissions';
+import {
+  readWorkspaceRolePermissions,
+  resolveWorkspacePermissionCheck,
+} from './workspace-role-permissions';
 import { permissions as rolePermissions } from './permissions';
 import { getWorkspaceTierMap, readWorkspaceTier } from './workspace-tier';
 
@@ -671,22 +670,19 @@ async function getPermissionsImpl({
   ]);
   const { data: defaultData, error: defaultError } = defaultRes;
   if (!roleGranted || defaultError) return null;
-  const { explicitGrants, permissions } = applyExplicitGrants(
-    resolvedWorkspaceId,
-    roleGranted,
-    isCreator
-      ? rolePermissions({
-          wsId: resolvedWorkspaceId,
-          user: { id: userId } as SupabaseUser,
-        }).map(({ id }) => id)
-      : [...roleGranted, ...defaultData.map((d) => d.permission)]
-  );
-
-  const containsPermission = createPermissionCheck({
-    explicitGrants,
-    isCreator,
-    permissions,
-  });
+  const { containsPermission, permissions } =
+    await resolveWorkspacePermissionCheck(sbAdmin, {
+      wsId: resolvedWorkspaceId,
+      userId,
+      isCreator,
+      roleGranted,
+      implied: isCreator
+        ? rolePermissions({
+            wsId: resolvedWorkspaceId,
+            user: { id: userId } as SupabaseUser,
+          }).map(({ id }) => id)
+        : [...roleGranted, ...defaultData.map((d) => d.permission)],
+    });
 
   return {
     membershipType,

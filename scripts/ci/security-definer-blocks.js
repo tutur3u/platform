@@ -338,6 +338,11 @@ const storagePin = (file, sourceDigest, reason) => ({
 });
 const storageAclReviewedLater = [
   storagePin(
+    '20261202202500_harden_qa_workspace_admin_grants.sql',
+    '88592d68cf0d28f79daa9b44efcbb10a0676578a82e2e73b6df8dc180a78283c',
+    'Applies the temporary-grant predicate in workspace_storage.actor_access and restates its authenticated and service_role EXECUTE grants. The object_access routine and its ACL are untouched. The migration uses static SQL and changes no role membership or default privileges.'
+  ),
+  storagePin(
     '20261123061000_memory_postgrest.sql',
     '61d5fdb82345f491276d1ef1e8138a1d5a74886b2e9ab57474813d088847700a',
     'Creates the NOLOGIN memory roles and schemas. It never names workspace_storage, grants authenticated or service_role, or runs dynamic SQL; its execute literals are PostgREST paths and privilege-check arguments.'

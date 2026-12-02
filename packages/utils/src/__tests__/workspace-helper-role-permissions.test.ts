@@ -114,14 +114,19 @@ describe('getPermissions for temporary QA admins', () => {
 
   function callPermissions(
     rolePermissions: string[],
-    options?: { legacy?: boolean; error?: string }
+    options?: { legacy?: boolean; legacyAdmin?: boolean; error?: string }
   ) {
     const effective = vi.fn(async () =>
       options?.error || options?.legacy
         ? { error: { code: options.error ?? 'PGRST202' } }
         : { data: rolePermissions, error: null }
     );
-    const publicRpc = vi.fn(async () => ({ data: false, error: null }));
+    const publicRpc = vi.fn(
+      async (_name: string, { p_permission }: { p_permission: string }) => ({
+        data: options?.legacyAdmin === true && p_permission === 'admin',
+        error: null,
+      })
+    );
     const legacyRows = {
       data: [
         {
@@ -209,6 +214,26 @@ describe('getPermissions for temporary QA admins', () => {
       p_ws_id: wsId,
       p_user_id: user.id,
       p_permission: 'admin',
+    });
+  });
+
+  it('keeps verified admin access and checks role management separately during the fallback', async () => {
+    const { result, publicRpc } = callPermissions([], {
+      legacy: true,
+      legacyAdmin: true,
+    });
+    const permissions = await result;
+    expect(permissions?.isWorkspaceAdmin).toBe(true);
+    expect(permissions?.containsPermission('manage_workspace_settings')).toBe(
+      true
+    );
+    expect(permissions?.containsPermission('manage_workspace_roles')).toBe(
+      false
+    );
+    expect(publicRpc).toHaveBeenNthCalledWith(2, 'has_workspace_permission', {
+      p_ws_id: wsId,
+      p_user_id: user.id,
+      p_permission: 'manage_workspace_roles',
     });
   });
 

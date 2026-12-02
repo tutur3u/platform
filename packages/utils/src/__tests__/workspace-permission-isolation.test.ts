@@ -99,6 +99,15 @@ function fixture({ creator = false, guest = false } = {}) {
   });
   const client = {
     schema: () => ({ rpc: async () => ({ error: { code: 'PGRST202' } }) }),
+    rpc: async (name: string, args: unknown) => {
+      expect(name).toBe('has_workspace_permission');
+      expect(args).toEqual({
+        p_ws_id: workspaceId,
+        p_user_id: user.id,
+        p_permission: 'manage_workspace_roles',
+      });
+      return { data: true, error: null };
+    },
     from,
     auth: {
       getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),

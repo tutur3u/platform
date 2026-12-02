@@ -195,6 +195,15 @@ Mira 18+ workspace terms in Meet) without touching real users or workspaces.
   `admin` (never `manage_subscription`, `manage_courses`,
   `operate_mira_channels`, or `manage_mastermind`). Guard triggers confine that
   role to its single active QA user and permission.
+- Temporary grantees can exercise workspace admin flows in Meet. Role,
+  role membership, and default-permission changes require separate workspace
+  authority outside the temporary grant.
+- Web mutations check `manage_workspace_roles` using the authenticated actor
+  before writing through the service client. The database trigger checks
+  actor-bearing writes and permits cleanup after a workspace or membership
+  has been deleted. API keys keep workspace defaults and inherit permissions
+  from durable roles only. During an app-first rollout, a missing role reader
+  limits keys to workspace defaults until the migration is available.
 - The database and server permission readers deny expired and revoked grants
   before cleanup sweeps the role row. A registered QA run workspace only
   permits a tracked grant to assign role-based admin. The database rejects

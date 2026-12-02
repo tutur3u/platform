@@ -273,6 +273,17 @@
     "reason": "Recreates the 20261124133000 definition verbatim while excluding expired or revoked QA workspace admin grant roles (private.qa_workspace_admin_grants) from both the admin and explicit role-permission branches so temporary QA admin grants fail closed immediately on expiry. Preserves the existing PUBLIC EXECUTE contract required by PUBLIC-targeted RLS policy dependencies; end-user JWT calls bind targets to auth.uid() outside triggers, and the same-file REVOKE precedes the explicit reviewed grant. has-workspace-permission-caller-scope and qa-workspace-admin-grants pgTAP cover positive and negative controls."
   },
   {
+    "file": "apps/database/supabase/migrations/20261202202500_harden_qa_workspace_admin_grants.sql",
+    "signature": "public.has_workspace_permission(uuid,uuid,text)",
+    "rule": "public-execute",
+    "line": 164,
+    "digest": "4f9c279ca841ce6607d8a26487ed26b014c29717ab767bdcace5cdfd12595b7c",
+    "sourceDigest": "88592d68cf0d28f79daa9b44efcbb10a0676578a82e2e73b6df8dc180a78283c",
+    "classification": "verified false positive",
+    "effectiveRoles": ["PUBLIC", "anon", "authenticated", "service_role"],
+    "reason": "Preserves the PUBLIC EXECUTE contract required by existing RLS policy dependencies and the auth.uid() caller binding. Adds a scope-specific denial of role management for temporary QA workspace admins. The same-file REVOKE precedes the existing role grants. The caller-scope and QA hardening pgTAP suites cover behavior."
+  },
+  {
     "file": "apps/database/supabase/migrations/20261121140000_people_registry_schema.sql",
     "line": 349,
     "sourceDigest": "cf600510347289c7ee452ac916850d7b0efbc057bf497e90d7461b6b85d07369",

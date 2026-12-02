@@ -30901,6 +30901,10 @@ export type Database = {
         Args: { p_actor: string };
         Returns: undefined;
       };
+      assert_qa_workspace_admin_operator: {
+        Args: { p_actor: string; p_actor_user: string };
+        Returns: undefined;
+      };
       assert_tutoring_absence_actor: {
         Args: { p_actor: string; p_ws: string };
         Returns: undefined;
@@ -32492,6 +32496,10 @@ export type Database = {
       devbox_runner_supports_commit_run: {
         Args: { p_capabilities: Json; p_features: Json };
         Returns: boolean;
+      };
+      disable_untracked_qa_workspace_admin: {
+        Args: { p_ws_id: string };
+        Returns: undefined;
       };
       discard_uninitialized_playground: {
         Args: { p_actor_id: string; p_id: string };
@@ -34732,6 +34740,10 @@ export type Database = {
         Args: { p_actor_id: string; p_key: string };
         Returns: boolean;
       };
+      has_active_qa_workspace_admin_grant: {
+        Args: { p_user_id: string; p_ws_id: string };
+        Returns: boolean;
+      };
       insert_citation_library_item: {
         Args: {
           p_actor_id: string;
@@ -36964,6 +36976,16 @@ export type Database = {
         };
         Returns: Json;
       };
+      qa_test_cleanup_workspace_admin_grants_internal: {
+        Args: {
+          p_actor: string;
+          p_actor_user: string;
+          p_expired_only: boolean;
+          p_limit?: number;
+          p_run_id: string;
+        };
+        Returns: Json;
+      };
       qa_test_finish_delete: {
         Args: { p_actor: string; p_actor_user: string; p_user_id: string };
         Returns: Json;
@@ -37026,6 +37048,16 @@ export type Database = {
         Returns: Json;
       };
       qa_test_revoke_workspace_admin: {
+        Args: {
+          p_actor: string;
+          p_actor_user: string;
+          p_reason?: string;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      qa_test_revoke_workspace_admin_internal: {
         Args: {
           p_actor: string;
           p_actor_user: string;
@@ -39160,6 +39192,10 @@ export type Database = {
         Args: { p_user_id: string; p_ws_id: string };
         Returns: Database['public']['Enums']['workspace_role_permission'][];
       };
+      workspace_api_key_role_permissions: {
+        Args: { p_role_id: string; p_ws_id: string };
+        Returns: Database['public']['Enums']['workspace_role_permission'][];
+      };
       workspace_domain_entitlement: {
         Args: { p_actor_id: string; p_ws_id: string };
         Returns: Json;
@@ -39216,6 +39252,10 @@ export type Database = {
             };
             Returns: boolean;
           };
+      workspace_role_grant_is_effective: {
+        Args: { p_role_id: string; p_user_id: string; p_ws_id: string };
+        Returns: boolean;
+      };
       workspace_role_has_creator_grant: {
         Args: { p_role_id: string };
         Returns: boolean;

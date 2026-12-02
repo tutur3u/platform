@@ -169,20 +169,17 @@ export async function validateApiKey(
         // and the workspace's default permissions
         const permissions: PermissionId[] = [];
 
-        // 1. Fetch role-specific permissions if a role is assigned
+        // The database excludes roles bound to a temporary user grant.
+        // An unavailable lookup leaves the key's default permissions intact.
         if (keyRecord.role_id) {
-          const { data: rolePermissions } = await sbAdmin
-            .from('workspace_role_permissions')
-            .select('permission')
-            .eq('ws_id', keyRecord.ws_id)
-            .eq('role_id', keyRecord.role_id)
-            .eq('enabled', true);
-
-          if (rolePermissions) {
-            permissions.push(
-              ...(rolePermissions.map((p) => p.permission) as PermissionId[])
-            );
-          }
+          const { data: rolePermissions, error: roleError } = await sbAdmin
+            .schema('private')
+            .rpc('workspace_api_key_role_permissions', {
+              p_ws_id: keyRecord.ws_id,
+              p_role_id: keyRecord.role_id,
+            });
+          if (!roleError && rolePermissions)
+            permissions.push(...rolePermissions);
         }
 
         // 2. Fetch and merge workspace default permissions

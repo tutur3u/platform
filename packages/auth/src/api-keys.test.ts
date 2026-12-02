@@ -77,6 +77,7 @@ describe('API Key Hashing', () => {
 describe('API Key Validation with Permissions', () => {
   const mockSupabase = {
     from: vi.fn(),
+    schema: vi.fn(),
   };
 
   beforeEach(() => {
@@ -233,91 +234,95 @@ describe('API Key Validation with Permissions', () => {
     expect(eq).toHaveBeenCalledWith('key_prefix', keyPrefix);
   });
 
-  it('should merge role and default permissions', async () => {
-    const { key } = generateApiKey();
-    const hash = await hashApiKey(key);
+  it.each([
+    {
+      label: 'ordinary role',
+      data: ['manage_workspace_settings', 'ai_chat'],
+      error: null,
+    },
+    { label: 'tracked role', data: [], error: null },
+    {
+      label: 'unavailable role reader',
+      data: null,
+      error: { code: 'PGRST202' },
+    },
+  ])(
+    'enforces role permissions for $label while preserving defaults',
+    async ({ data, error }) => {
+      const { key } = generateApiKey();
+      const hash = await hashApiKey(key);
 
-    const keyRecord = {
-      id: 'key-123',
-      ws_id: 'ws-123',
-      key_hash: hash,
-      role_id: 'role-123',
-      expires_at: null,
-    };
+      const keyRecord = {
+        id: 'key-123',
+        ws_id: 'ws-123',
+        key_hash: hash,
+        role_id: 'role-123',
+        expires_at: null,
+      };
 
-    // Mock the API key lookup
-    const mockApiKeyQuery = {
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          or: vi.fn().mockResolvedValue({
-            data: [keyRecord],
-            error: null,
+      // Mock the API key lookup
+      const mockApiKeyQuery = {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({
+              data: [keyRecord],
+              error: null,
+            }),
           }),
         }),
-      }),
-    };
+      };
 
-    // Mock role permissions query
-    const mockRolePermissionsQuery = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-    };
-    mockRolePermissionsQuery.eq = vi.fn().mockImplementation((field) => {
-      if (field === 'enabled') {
-        return Promise.resolve({
-          data: [
-            { permission: 'manage_workspace_settings' },
-            { permission: 'ai_chat' },
-          ],
-          error: null,
-        });
-      }
-      return mockRolePermissionsQuery;
-    });
+      const readRolePermissions = vi.fn().mockResolvedValue({ data, error });
+      mockSupabase.schema.mockReturnValue({ rpc: readRolePermissions });
 
-    // Mock default permissions query
-    const mockDefaultPermissionsQuery = {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-    };
-    mockDefaultPermissionsQuery.eq = vi.fn().mockImplementation((field) => {
-      if (field === 'enabled') {
-        return Promise.resolve({
-          data: [
-            { permission: 'manage_workspace_members' },
-            { permission: 'ai_chat' },
-          ], // ai_chat is duplicate
-          error: null,
-        });
-      }
-      return mockDefaultPermissionsQuery;
-    });
-
-    // Use table-name-based mocking instead of call count
-    mockSupabase.from.mockImplementation((tableName: string) => {
-      if (tableName === 'workspace_api_keys') return mockApiKeyQuery;
-      if (tableName === 'workspace_role_permissions')
-        return mockRolePermissionsQuery;
-      if (tableName === 'workspace_default_permissions')
+      // Mock default permissions query
+      const mockDefaultPermissionsQuery = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+      };
+      mockDefaultPermissionsQuery.eq = vi.fn().mockImplementation((field) => {
+        if (field === 'enabled') {
+          return Promise.resolve({
+            data: [
+              { permission: 'manage_workspace_members' },
+              { permission: 'ai_chat' },
+            ], // ai_chat is duplicate
+            error: null,
+          });
+        }
         return mockDefaultPermissionsQuery;
-      throw new Error(`Unexpected table: ${tableName}`);
-    });
+      });
 
-    const result = await validateApiKey(key);
+      // Use table-name-based mocking instead of call count
+      mockSupabase.from.mockImplementation((tableName: string) => {
+        if (tableName === 'workspace_api_keys') return mockApiKeyQuery;
+        if (tableName === 'workspace_default_permissions')
+          return mockDefaultPermissionsQuery;
+        throw new Error(`Unexpected table: ${tableName}`);
+      });
 
-    expect(result).not.toBeNull();
-    expect(result?.wsId).toBe('ws-123');
-    expect(result?.keyId).toBe('key-123');
-    expect(result?.roleId).toBe('role-123');
-    expect(result?.permissions).toHaveLength(3); // Should have 3 unique permissions
-    expect(result?.permissions).toContain('manage_workspace_settings');
-    expect(result?.permissions).toContain('manage_workspace_members');
-    expect(result?.permissions).toContain('ai_chat');
-    expect(mockDefaultPermissionsQuery.eq).toHaveBeenCalledWith(
-      'member_type',
-      'MEMBER'
-    );
-  });
+      const result = await validateApiKey(key);
+
+      expect(result).not.toBeNull();
+      expect(result?.wsId).toBe('ws-123');
+      expect(result?.keyId).toBe('key-123');
+      expect(result?.roleId).toBe('role-123');
+      expect(result?.permissions).toEqual(
+        data?.length
+          ? ['manage_workspace_settings', 'ai_chat', 'manage_workspace_members']
+          : ['manage_workspace_members', 'ai_chat']
+      );
+      expect(mockSupabase.schema).toHaveBeenCalledWith('private');
+      expect(readRolePermissions).toHaveBeenCalledExactlyOnceWith(
+        'workspace_api_key_role_permissions',
+        { p_ws_id: 'ws-123', p_role_id: 'role-123' }
+      );
+      expect(mockDefaultPermissionsQuery.eq).toHaveBeenCalledWith(
+        'member_type',
+        'MEMBER'
+      );
+    }
+  );
 
   it('should use only default permissions when no role assigned', async () => {
     const { key } = generateApiKey();

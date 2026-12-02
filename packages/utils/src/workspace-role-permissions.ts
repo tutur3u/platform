@@ -1,5 +1,60 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { PermissionId } from '@tuturuuu/types';
+import { ROOT_WORKSPACE_ID } from './constants';
+import {
+  applyExplicitGrants,
+  createPermissionCheck,
+} from './explicit-grant-permissions';
+
+export async function resolveWorkspacePermissionCheck(
+  db: TypedSupabaseClient,
+  {
+    wsId,
+    userId,
+    isCreator,
+    roleGranted,
+    implied,
+  }: {
+    wsId: string;
+    userId: string;
+    isCreator: boolean;
+    roleGranted: readonly PermissionId[];
+    implied: readonly PermissionId[];
+  }
+) {
+  const { explicitGrants, permissions } = applyExplicitGrants(
+    wsId,
+    roleGranted,
+    implied
+  );
+  const containsPermission = createPermissionCheck({
+    explicitGrants,
+    permissions,
+    isCreator,
+  });
+  const permission = 'manage_workspace_roles';
+  if (
+    isCreator ||
+    wsId === ROOT_WORKSPACE_ID ||
+    !containsPermission(permission)
+  ) {
+    return { containsPermission, permissions };
+  }
+
+  // Role mutations use service clients, which carry no requesting actor into
+  // the database trigger. Confirm their specific authority before writing.
+  const { data, error } = await db.rpc('has_workspace_permission', {
+    p_ws_id: wsId,
+    p_user_id: userId,
+    p_permission: permission,
+  });
+  if (!error && data === true) return { containsPermission, permissions };
+  return {
+    containsPermission: (requested: string) =>
+      requested !== permission && containsPermission(requested),
+    permissions: permissions.filter((granted) => granted !== permission),
+  };
+}
 
 export async function readWorkspaceRolePermissions(
   db: TypedSupabaseClient,
