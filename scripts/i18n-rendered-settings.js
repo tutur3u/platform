@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { readAppMessageBundle } = require('./i18n-common');
 const { collectRenderedFiles } = require('./i18n-rendered-imports');
 const { collectRequirements, flatten } = require('./i18n-rendered-keys');
 const { PAUSED_APP_DIRECTORIES } = require('./paused-runtimes');
@@ -32,9 +33,7 @@ function isSharedSettingsSource(file) {
 }
 
 function catalog(root, app, locale) {
-  return JSON.parse(
-    fs.readFileSync(path.join(root, 'apps', app, 'messages', `${locale}.json`))
-  );
+  return readAppMessageBundle(path.join(root, 'apps', app), locale);
 }
 
 function settingsSurfaces(app) {

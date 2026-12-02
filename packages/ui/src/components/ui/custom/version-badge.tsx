@@ -4,25 +4,21 @@ import { SHOW_VERSION_BADGE_CONFIG_ID } from '@tuturuuu/internal-api/users';
 import { useUserBooleanConfig } from '@tuturuuu/ui/hooks/use-user-config';
 import { useAfterFirstPaint } from '@tuturuuu/ui/hooks/use-after-first-paint';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { Switch } from '@tuturuuu/ui/switch';
 import { cn } from '@tuturuuu/utils/format';
-import {
-  type PlatformReleaseInfo,
-  TUTURUUU_PLATFORM_BUILD_METADATA,
-  TUTURUUU_PLATFORM_VERSION,
-} from '@tuturuuu/utils/platform-release';
+import type { PlatformReleaseInfo } from '@tuturuuu/utils/platform-release';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { SettingItemTab } from './settings-item-tab';
 import { VersionBadgeBuiltAt } from './version-badge-built-at';
+import { VERSION_BADGE_HIDE_UNTIL_HOVER_CONFIG_ID } from './version-badge-config';
+
+export {
+  VersionBadgeSetting,
+  VersionInfoSetting,
+} from './version-badge-settings';
 
 type VersionBadgeProps = {
   className?: string;
   release: PlatformReleaseInfo;
-};
-
-type VersionBadgeSettingProps = {
-  canManage: boolean;
 };
 
 function DetailRow({
@@ -57,6 +53,11 @@ export function VersionBadge({ className, release }: VersionBadgeProps) {
     false,
     { enabled: afterFirstPaint }
   );
+  const { value: hideUntilHover } = useUserBooleanConfig(
+    VERSION_BADGE_HIDE_UNTIL_HOVER_CONFIG_ID,
+    true,
+    { enabled: afterFirstPaint && enabled }
+  );
 
   if (isLoading || !enabled) {
     return null;
@@ -87,12 +88,15 @@ export function VersionBadge({ className, release }: VersionBadgeProps) {
           type="button"
           aria-label={t('trigger_label')}
           className={cn(
-            // Desktop only, and hidden until the pointer reaches the corner,
-            // keyboard focus lands on it or its details are open, so it never
-            // covers app content. Phones and touch screens cannot hover and
-            // would have it over the dock; the settings dialog lists the
-            // version on every screen instead.
-            'fixed right-3 bottom-3 z-1000 hidden md:pointer-fine:block rounded-md border border-border/70 bg-background/90 px-2 py-1 font-mono text-muted-foreground text-xs opacity-0 shadow-lg backdrop-blur-xl transition hover:border-dynamic-blue/60 hover:text-foreground hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dynamic-blue data-[state=open]:opacity-100 motion-reduce:transition-none',
+            // Desktop only: phones and touch screens cannot hover and would
+            // have it over the dock; the settings dialog lists the version on
+            // every screen instead.
+            'fixed right-3 bottom-3 z-1000 hidden md:pointer-fine:block rounded-md border border-border/70 bg-background/90 px-2 py-1 font-mono text-muted-foreground text-xs shadow-lg backdrop-blur-xl transition hover:border-dynamic-blue/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dynamic-blue motion-reduce:transition-none',
+            // By default it stays transparent until the pointer reaches the
+            // corner, keyboard focus lands on it or its details are open, so
+            // it never covers app content.
+            hideUntilHover &&
+              'opacity-0 hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100',
             className
           )}
         >
@@ -141,56 +145,5 @@ export function VersionBadge({ className, release }: VersionBadgeProps) {
         </div>
       </PopoverContent>
     </Popover>
-  );
-}
-
-/**
- * The running version, read-only, for every signed-in user. Members who can
- * manage the badge also see the commit it was built from.
- */
-export function VersionInfoSetting({ showCommit }: { showCommit: boolean }) {
-  const t = useTranslations('version-badge');
-
-  return (
-    <SettingItemTab title={t('version')} layout="compact">
-      <span className="font-mono text-muted-foreground text-sm">
-        v{TUTURUUU_PLATFORM_VERSION}
-        {showCommit
-          ? ` · ${TUTURUUU_PLATFORM_BUILD_METADATA.shortCommitHash}`
-          : null}
-      </span>
-    </SettingItemTab>
-  );
-}
-
-export function VersionBadgeSetting({ canManage }: VersionBadgeSettingProps) {
-  if (!canManage) {
-    return null;
-  }
-
-  return <VersionBadgeSettingControl />;
-}
-
-function VersionBadgeSettingControl() {
-  const t = useTranslations('version-badge');
-  const {
-    isLoading,
-    isPending,
-    setValue,
-    value: enabled,
-  } = useUserBooleanConfig(SHOW_VERSION_BADGE_CONFIG_ID, false);
-
-  return (
-    <SettingItemTab
-      title={t('setting_title')}
-      description={t('setting_description')}
-    >
-      <Switch
-        aria-label={t('setting_toggle_label')}
-        checked={enabled}
-        disabled={isLoading || isPending}
-        onCheckedChange={setValue}
-      />
-    </SettingItemTab>
   );
 }

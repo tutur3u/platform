@@ -10691,6 +10691,7 @@
     "deployment_url": "Deployment URL",
     "description": "Build and deployment details for this app.",
     "environment": "Environment",
+    "hide_until_hover_title": "Hide until hover",
     "not_available": "Not available",
     "ref": "Ref",
     "setting_description": "Show a compact build/version badge in the bottom-right corner of supported apps.",

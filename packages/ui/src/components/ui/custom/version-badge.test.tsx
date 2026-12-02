@@ -75,7 +75,7 @@ describe('VersionBadge', () => {
         value: false,
       });
       render(<VersionBadge release={release} />);
-      expect(mockUseUserBooleanConfig).toHaveBeenLastCalledWith(
+      expect(mockUseUserBooleanConfig).toHaveBeenCalledWith(
         'SHOW_VERSION_BADGE',
         false,
         { enabled: false }
@@ -83,7 +83,7 @@ describe('VersionBadge', () => {
       act(() => {
         vi.advanceTimersByTime(1500);
       });
-      expect(mockUseUserBooleanConfig).toHaveBeenLastCalledWith(
+      expect(mockUseUserBooleanConfig).toHaveBeenCalledWith(
         'SHOW_VERSION_BADGE',
         false,
         { enabled: true }
@@ -186,6 +186,34 @@ describe('VersionBadge', () => {
     );
     expect(trigger).not.toHaveClass('[@media(hover:none)]:opacity-100');
   });
+
+  it('hides until hover by default in every app', () => {
+    mockUseUserBooleanConfig.mockReturnValue({
+      isLoading: false,
+      value: true,
+    });
+
+    render(<VersionBadge release={release} />);
+
+    expect(mockUseUserBooleanConfig).toHaveBeenCalledWith(
+      'VERSION_BADGE_HIDE_UNTIL_HOVER',
+      true,
+      expect.anything()
+    );
+  });
+
+  it('stays visible when the account turns hide-until-hover off', () => {
+    mockUseUserBooleanConfig.mockImplementation((configId: string) => ({
+      isLoading: false,
+      value: configId === 'SHOW_VERSION_BADGE',
+    }));
+
+    render(<VersionBadge release={release} />);
+
+    const trigger = screen.getByRole('button', { name: 'trigger_label' });
+    expect(trigger).toHaveClass('hidden', 'md:pointer-fine:block');
+    expect(trigger).not.toHaveClass('opacity-0');
+  });
 });
 
 describe('VersionInfoSetting', () => {
@@ -237,5 +265,42 @@ describe('VersionBadgeSetting', () => {
     expect(screen.getByText('setting_title')).toBeInTheDocument();
     expect(screen.queryByText(/SHOW_VERSION_BADGE/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('setting_toggle_label')).toBeInTheDocument();
+    expect(screen.getByLabelText('hide_until_hover_title')).toBeInTheDocument();
+  });
+
+  it('offers hide-until-hover only while the badge is shown', () => {
+    mockUseUserBooleanConfig.mockImplementation(
+      (_configId: string, defaultValue: boolean) => ({
+        isLoading: false,
+        isPending: false,
+        setValue: vi.fn(),
+        value: defaultValue,
+      })
+    );
+
+    render(<VersionBadgeSetting canManage />);
+
+    expect(screen.getByLabelText('setting_toggle_label')).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('hide_until_hover_title')
+    ).not.toBeInTheDocument();
+  });
+
+  it('saves the hide-until-hover choice for the account', () => {
+    const setHideUntilHover = vi.fn();
+    mockUseUserBooleanConfig.mockImplementation((configId: string) => ({
+      isLoading: false,
+      isPending: false,
+      setValue:
+        configId === 'VERSION_BADGE_HIDE_UNTIL_HOVER'
+          ? setHideUntilHover
+          : vi.fn(),
+      value: true,
+    }));
+
+    render(<VersionBadgeSetting canManage />);
+    fireEvent.click(screen.getByLabelText('hide_until_hover_title'));
+
+    expect(setHideUntilHover).toHaveBeenCalledWith(false);
   });
 });
