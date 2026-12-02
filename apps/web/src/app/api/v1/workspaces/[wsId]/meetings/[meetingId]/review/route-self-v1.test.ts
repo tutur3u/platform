@@ -11,6 +11,7 @@ const SPEAKER = '33333333-3333-4333-8333-333333333333';
 
 const originalFetch = globalThis.fetch;
 const adminClient = vi.fn();
+const readUserId = vi.fn<() => string>();
 const meetingQuery = {
   select: vi.fn(),
   eq: vi.fn(),
@@ -28,7 +29,7 @@ vi.mock('@/lib/api-auth', () => ({
   resolveSessionAuthContext: async () => ({
     ok: true,
     supabase: { from: () => meetingQuery, rpc: vi.fn() },
-    user: { id: MEMBER_ID },
+    user: { id: readUserId() },
   }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
@@ -58,11 +59,16 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-it('reads self_v1 sessions only through the read contracts for this reader', async () => {
+it.each([
+  { role: 'member', userId: MEMBER_ID, canManage: false },
+  { role: 'host', userId: HOST_ID, canManage: true },
+])('reads the $role self_v1 review', async ({ userId, canManage }) => {
+  readUserId.mockReturnValue(userId);
   const chunkIn = vi.fn();
+  const unknownIn = vi.fn();
   const unknownCount = vi.fn();
   const sessions = {
-    select: () => sessions,
+    select: vi.fn((_columns: string) => sessions),
     eq: () => sessions,
     order: () => sessions,
     range: async () => ({
@@ -78,7 +84,10 @@ it('reads self_v1 sessions only through the read contracts for this reader', asy
         },
         {
           id: SELF,
+          user_id: HOST_ID,
           created_at: '2026-11-24T01:00:00Z',
+          ended_at: '2026-11-24T02:00:00Z',
+          notes_started_at: '2026-11-24T02:01:00Z',
           protocol: 'self_v1',
           cost_settled_usd: 0.02,
           notes: { summary: 'raw notes must not leak' },
@@ -91,18 +100,26 @@ it('reads self_v1 sessions only through the read contracts for this reader', asy
     }),
   };
   const chunks = {
-    select: () => chunks,
+    select: (_columns: string, options?: { head?: boolean }) =>
+      options?.head
+        ? {
+            in: (...args: unknown[]) => {
+              unknownIn(...args);
+              return {
+                eq: async (column: string, value: string) => {
+                  unknownCount(column, value);
+                  return { count: 2, error: null };
+                },
+              };
+            },
+          }
+        : chunks,
     in: (...args: unknown[]) => {
       chunkIn(...args);
       return chunks;
     },
     order: () => chunks,
     range: async () => ({ data: [], error: null }),
-    // Unknown-cost self_v1 chunks are counted, never read.
-    eq: async (column: string, value: string) => {
-      unknownCount(column, value);
-      return { count: 2, error: null };
-    },
   };
   const users = {
     select: () => users,
@@ -166,6 +183,10 @@ it('reads self_v1 sessions only through the read contracts for this reader', asy
   const body = await response.json();
 
   expect(response.status).toBe(200);
+  expect(body.canManage).toBe(canManage);
+  expect(sessions.select.mock.calls[0]?.[0].split(',')).toEqual(
+    expect.arrayContaining(['user_id', 'ended_at', 'notes_started_at'])
+  );
   // Room-capture reads cover only legacy sessions.
   expect(chunkIn).toHaveBeenCalledWith('session_id', [LEGACY]);
   expect(body.sessions.map((s: { id: string }) => s.id)).toEqual([LEGACY]);
@@ -176,27 +197,50 @@ it('reads self_v1 sessions only through the read contracts for this reader', asy
   ])
     expect(rpc).toHaveBeenCalledWith(
       name,
-      expect.objectContaining({ p_session_id: SELF, p_reader_id: MEMBER_ID })
+      expect.objectContaining({ p_session_id: SELF, p_reader_id: userId })
     );
   expect(body.selfSessions).toEqual([
-    expect.objectContaining({
+    {
       id: SELF,
+      createdAt: '2026-11-24T01:00:00Z',
       protocol: 'self_v1',
       notesStatus: 'redacted',
       notes: null,
       coverage: [
         { accountId: SPEAKER, label: 'Current Name', contributing: true },
       ],
-    }),
+    },
   ]);
   expect(body.selfChunks).toEqual([
-    expect.objectContaining({
+    {
+      id: 'c1',
       sessionId: SELF,
+      sequence: 0,
       startSeconds: 1.5,
       transcript: 'contract text',
-      speaker: expect.objectContaining({ label: 'Current Name' }),
-    }),
+      erased: false,
+      speaker: {
+        accountId: SPEAKER,
+        kind: 'microphone',
+        label: 'Current Name',
+      },
+      segments: [],
+      status: 'completed',
+    },
   ]);
   expect(JSON.stringify(body)).not.toContain('raw notes must not leak');
-  expect(unknownCount).toHaveBeenCalledWith('reservation_state', 'unknown');
+  if (canManage) {
+    expect(unknownIn).toHaveBeenCalledWith('session_id', [SELF]);
+    expect(unknownCount).toHaveBeenCalledWith('reservation_state', 'unknown');
+    expect(body.costs).toEqual({
+      transcriptionCostUsd: 0.02,
+      notesCostUsd: 0.01,
+      totalCostUsd: 0.03,
+      unpricedRequests: 2,
+    });
+  } else {
+    expect(unknownIn).not.toHaveBeenCalled();
+    expect(unknownCount).not.toHaveBeenCalled();
+    expect(body.costs).toBeNull();
+  }
 });

@@ -77,6 +77,11 @@ export async function readSelfReview(
             }
           : null,
       },
+      coverage: coverage.map((row) => ({
+        accountId: row.account_id,
+        label: label(row.account_id),
+        contributing: row.coverage === 'contributing',
+      })),
       chunks: segments.map((segment) => ({
         id: segment.chunk_id,
         sessionId: session.id,
@@ -116,6 +121,9 @@ export async function readSelfReview(
   return {
     unpricedRequests,
     sessions: results.map((result) => result.session),
+    coverageBySessionId: new Map(
+      results.map(({ session, coverage }) => [session.id, coverage])
+    ),
     chunks: results.flatMap((result) => result.chunks),
     transcriptionCostUsd: results.reduce(
       (sum, result) => sum + result.transcriptionCostUsd,

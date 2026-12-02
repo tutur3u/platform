@@ -126,7 +126,7 @@ export async function GET(request: Request, { params }: Params) {
     const { data: rows, error: sessionsError } = await admin
       .from('meet_ai_sessions')
       .select(
-        'id,created_at,protocol,cost_settled_usd,notes,notes_status,notes_cost_usd,notes_unpriced_attempts,notes_usage'
+        'id,user_id,created_at,ended_at,notes_started_at,protocol,cost_settled_usd,notes,notes_status,notes_cost_usd,notes_unpriced_attempts,notes_usage'
       )
       .eq('meeting_id', meetingId)
       .order('created_at')
@@ -140,7 +140,8 @@ export async function GET(request: Request, { params }: Params) {
     const selfView = await readSelfReview(
       admin,
       rows.filter((session) => session.protocol === 'self_v1'),
-      auth.user.id
+      auth.user.id,
+      canManage
     );
     const sessionIds = sessions.map((session) => session.id);
     const chunks = [];
@@ -220,7 +221,14 @@ export async function GET(request: Request, { params }: Params) {
                   };
                 })(),
         })),
-        selfSessions: selfView.sessions,
+        selfSessions: selfView.sessions.map((session) => ({
+          id: session.id,
+          createdAt: session.created_at,
+          protocol: 'self_v1' as const,
+          notesStatus: session.notes_status,
+          notes: session.notes,
+          coverage: selfView.coverageBySessionId.get(session.id) ?? [],
+        })),
         chunks: chunks.map((chunk) => ({
           id: chunk.id,
           sessionId: chunk.session_id,
@@ -229,7 +237,17 @@ export async function GET(request: Request, { params }: Params) {
           ...readTranscriptChunk(chunk, roster),
           status: chunk.status,
         })),
-        selfChunks: selfView.chunks,
+        selfChunks: selfView.chunks.map((chunk) => ({
+          id: chunk.id,
+          sessionId: chunk.sessionId,
+          sequence: chunk.sequence,
+          startSeconds: chunk.start_seconds,
+          transcript: chunk.transcript,
+          erased: chunk.erased,
+          speaker: chunk.speaker,
+          segments: chunk.segments,
+          status: chunk.status,
+        })),
         costs: canManage
           ? {
               transcriptionCostUsd,

@@ -43,6 +43,7 @@ vi.mock('./access', async (original) => ({
   meetAiAccess: mocks.access,
 }));
 
+import { MeetAiError } from './access';
 import { draftMeetAiNotes } from './draft-notes';
 import { changeMeetAi, readMeetAi } from './sessions';
 
@@ -92,6 +93,7 @@ describe('meeting transcript protocol boundaries', () => {
                 protocol: 'self_v1',
                 notes: { secret: 'raw' },
                 cost_settled_usd: 0.25,
+                notes_cost_usd: 0.15,
               },
             ],
             error: null,
@@ -135,13 +137,21 @@ describe('meeting transcript protocol boundaries', () => {
         p_reader_id: 'reader',
         p_limit: 500,
       });
+      expect(rpc).toHaveBeenCalledWith('get_meet_ai_self_v1_notes', {
+        p_session_id: self,
+        p_reader_id: 'reader',
+      });
+      expect(rpc).toHaveBeenCalledWith('list_meet_ai_self_v1_coverage', {
+        p_session_id: self,
+        p_reader_id: 'reader',
+      });
       expect(state.sessions.map((session) => session.id)).toEqual([
         legacy,
         self,
       ]);
       expect(state.sessions[1]).toMatchObject({
         notes: null,
-        notes_cost_usd: null,
+        notes_cost_usd: canManage ? 0.15 : null,
       });
       expect(state.chunks).toEqual([
         expect.objectContaining({
@@ -153,6 +163,7 @@ describe('meeting transcript protocol boundaries', () => {
         }),
       ]);
       expect(state.transcriptionCostUsd).toBe(canManage ? 0.25 : null);
+      expect(state.notesCostUsd).toBe(canManage ? 0.15 : null);
       expect(state.unpricedRequests).toBe(canManage ? 1 : null);
       if (!canManage) expect(from).toHaveBeenCalledTimes(2);
     }
@@ -223,6 +234,48 @@ describe('meeting transcript protocol boundaries', () => {
     ).toEqual({ sessionId: self });
     expect(mocks.finishSelf).toHaveBeenCalledOnce();
     expect(from).toHaveBeenCalledTimes(1);
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it('stops legacy capture and refuses notes when availability is denied', async () => {
+    const stop = chain({ data: null, error: null });
+    const claim = chain({ data: { id: legacy }, error: null });
+    const save = chain({ data: { id: legacy }, error: null });
+    const from = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain({
+          data: { id: legacy, protocol: 'legacy', notes_status: 'pending' },
+          error: null,
+        })
+      )
+      .mockReturnValueOnce(stop)
+      .mockReturnValueOnce(chain({ data: [], error: null }))
+      .mockReturnValueOnce(claim)
+      .mockReturnValueOnce(save);
+    const refusal = new MeetAiError(
+      403,
+      'Meet AI is temporarily unavailable',
+      'MEET_AI_WORKSPACE_NOT_ENABLED'
+    );
+    mocks.access.mockResolvedValue({
+      db: { from },
+      meetingId: 'm',
+      wsId: 'w',
+      user: { id: 'host' },
+      checkAvailability: vi.fn().mockRejectedValue(refusal),
+    });
+
+    await expect(
+      changeMeetAi(post({ action: 'finish', sessionId: legacy }), params)
+    ).rejects.toBe(refusal);
+    expect(stop.update).toHaveBeenCalledWith({
+      ended_at: expect.any(String),
+    });
+    expect(from.mock.calls).toEqual([
+      ['meet_ai_sessions'],
+      ['meet_ai_sessions'],
+    ]);
     expect(mocks.generate).not.toHaveBeenCalled();
   });
 
