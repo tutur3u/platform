@@ -80,6 +80,7 @@
     "../../packages/realtime/src/documents/mira-presence.ts",
     "../../packages/realtime/src/meet/actor-rate-limit.ts",
     "../../packages/realtime/src/meet/ai-workspace-gate.ts",
+    "../../packages/realtime/src/meet/assistant-language.ts",
     "../../packages/realtime/src/meet/assistant-mentions.ts",
     "../../packages/realtime/src/meet/assistant-review.ts",
     "../../packages/realtime/src/meet/board-sync-access.ts",
