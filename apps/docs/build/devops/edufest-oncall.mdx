@@ -113,6 +113,9 @@ The sentinel also enforces these operational guards.
    (`{ by, reason, until }`) blocks actions and reverts; alerts continue.
    The sentinel checks the hold again after the ledger fence and starts the request
    in that same continuation. An unreadable hold blocks dispatch.
+   A hold cannot cancel a Hall or Cloudflare request whose fetch has already
+   started. After placing a hold, check the sentinel log or ledger for an
+   in-flight dispatch and, if one is present, verify or revert its effect manually.
 3. **Enable list** `EDUFEST_SENTINEL_ACTIONS` (comma-separated kinds).
 4. **Circuit breaker:** an action that failed, or whose incident is still
    critical three minutes later, counts once; two open the breaker for that
@@ -122,6 +125,29 @@ The sentinel also enforces these operational guards.
 5. **Cooldown:** five minutes per kind and subject.
 6. **Limit:** three shard actions, two rate-limit or kill-switch actions per
    30 minutes; one rollback per day.
+
+### Reconcile an in-flight dispatch
+
+Keep the hold in place while you reconcile. Read the `edufest-sentinel` entry
+from `GET /control/jobs` with the Cron Control operator token. Match its active
+slot or latest run to `lastSlot` in the Mastermind key
+`edufest:sentinel:state`. In `recovery.pending`, an entry with
+`attempts > 0` may have reached the receiver. Use the request ID, kind and
+parameters to check the Hall audit or Cloudflare deployment history before
+issuing another command. For a pending temporary revert, check the original
+action and its `:revert` ID and confirm whether its lease was released.
+Use `--confirm-production` and `--reason "<incident and action ID>"` for
+production mutations, and add `--yes` for destructive commands.
+
+| Action | Verify the effect | Revert or mitigate manually |
+| --- | --- | --- |
+| `shard.restart` | Check the Hall audit for the request ID and run `ttr edufest recover health`. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. If the shard stays unhealthy, ask the Hall owner to redirect joins to healthy rooms and inspect the target shard's Durable Object logs. Check health again before releasing the hold. |
+| `ratelimit.tighten` | Match the request ID to the Hall audit and compare the effective limits and lease expiry with the pre-action values. Check joins and error rate. | To undo the tighten, restore each affected limit with `ttr edufest ops limits <key> <pre-action-value>`. Use `default` only if the pre-action value was the default. If an in-flight revert released a limit that is still needed, restore the intended incident value instead. Preserve newer operator settings and verify the effective limits and traffic again. |
+| `killswitch.flip` | For a pending feature action, match the request ID and feature in the Hall audit and verify its effective state in the Hall. A kill switch set to `on` disables the feature. | Restore its pre-action state with `ttr edufest ops kill <feature> on\|off`, preserving any newer operator setting. Obtain explicit owner confirmation before resuming voting. Verify the feature's effective state again. |
+| `worker.rollback` | Match the request ID to the Cloudflare deployment annotation `edufest-sentinel rollback <request-id>`. Run `ttr edufest recover version` and `ttr edufest recover mix` to check that the pinned version serves 100% of traffic. Check that 5xx stays below 2% for three reads. | If traffic needs to move again, capture the current version and mix and obtain explicit owner confirmation for the known-good target. Use `ttr edufest recover rollback <owner-approved-version-id>` for a manual rollback. Use the normal release process for a forward deployment. Verify the version, traffic mix, and error rate again. |
+
+Record the verified outcome and any manual change in the incident before
+releasing the hold.
 
 ## Cost and stop evidence
 
