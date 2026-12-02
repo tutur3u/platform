@@ -28,6 +28,8 @@ def load():
         "vars": {
             "TUTURUUU_NOINDEX": "0" if PROFILE == "production" else "1",
             "TUTURUUU_SERVICE_NAME": WORKER,
+            # Mirrors apps/rewise/void.config.ts: only the exact string "true" enables it.
+            "AI_BYOK_ENABLED": "true" if os.environ.get("AI_BYOK_ENABLED") == "true" else "false",
         },
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],

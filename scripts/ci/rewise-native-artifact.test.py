@@ -1,9 +1,11 @@
 """The rewise seal accepts only the service binding void.config.ts declares."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = Path(__file__).parent
 spec = importlib.util.spec_from_file_location("rewise_artifact", HERE / "rewise-native-artifact.py")
@@ -23,7 +25,7 @@ EXACT = [
 
 
 class RewiseServiceSealTest(unittest.TestCase):
-    def fixture(self, services):
+    def fixture(self, services, emitted_vars=None):
         temporary = tempfile.TemporaryDirectory(prefix="rewise-output-fixture-")
         self.addCleanup(temporary.cleanup)
         app = Path(temporary.name)
@@ -37,6 +39,7 @@ class RewiseServiceSealTest(unittest.TestCase):
             **artifact.IDENTITY,
             **artifact.NORMALIZED_DEFAULTS,
             "services": services,
+            **({} if emitted_vars is None else {"vars": emitted_vars}),
             "configPath": str(app / ".void-wrangler.jsonc"),
             "userConfigPath": str(app / ".void-wrangler.jsonc"),
             "main": "index.js",
@@ -77,6 +80,31 @@ class RewiseServiceSealTest(unittest.TestCase):
             with self.subTest(services=services):
                 with self.assertRaisesRegex(ValueError, "contract drift: services"):
                     artifact.validate_output(self.fixture(services))
+
+    def test_byok_rollout_flag_matches_the_emitted_var(self):
+        source = (HERE.parents[1] / "apps/rewise/void.config.ts").read_text()
+        self.assertIn("process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false'", source)
+        for value, expected in ((None, "false"), ("false", "false"), ("1", "false"), ("true", "true")):
+            with self.subTest(value=value):
+                env = {k: v for k, v in os.environ.items() if k != "AI_BYOK_ENABLED"}
+                if value is not None:
+                    env["AI_BYOK_ENABLED"] = value
+                with mock.patch.dict(os.environ, env, clear=True):
+                    state = wrapper.load()
+                self.assertEqual(state.IDENTITY["vars"]["AI_BYOK_ENABLED"], expected)
+
+    def test_missing_or_flipped_byok_var_is_rejected(self):
+        vars_ = artifact.IDENTITY["vars"]
+        flipped = "false" if vars_["AI_BYOK_ENABLED"] == "true" else "true"
+        cases = [
+            {k: v for k, v in vars_.items() if k != "AI_BYOK_ENABLED"},
+            {**vars_, "AI_BYOK_ENABLED": flipped},
+        ]
+        for emitted in cases:
+            with self.subTest(emitted=emitted):
+                app = self.fixture(json.loads(json.dumps(EXACT)), emitted)
+                with self.assertRaisesRegex(ValueError, "contract drift: vars"):
+                    artifact.validate_output(app)
 
 
 if __name__ == "__main__":

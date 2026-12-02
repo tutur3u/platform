@@ -51,9 +51,18 @@ export type AiProviderBrokerPolicy = 'required' | 'legacy-env';
 export function aiProviderBrokerPolicy(
   byokFlag?: unknown
 ): AiProviderBrokerPolicy {
-  return byokFlag === 'true' || process.env.AI_BYOK_ENABLED === 'true'
+  return byokFlag === 'true' || processByokFlag() === 'true'
     ? 'required'
     : 'legacy-env';
+}
+
+/**
+ * Worker binding types narrow `process.env` vars to the literal value of the
+ * emitted build, so the runtime flag is read as a plain string.
+ */
+function processByokFlag(): string | undefined {
+  const env: Record<string, string | undefined> = process.env;
+  return env.AI_BYOK_ENABLED;
 }
 
 export interface ResolverDeps {
