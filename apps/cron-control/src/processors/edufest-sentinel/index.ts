@@ -178,37 +178,47 @@ export async function runEdufestSentinel(
     )
       return done('failed');
 
-    const ok = await execute(context, settings, request, async () => {
-      const readAuthorization = async () => {
-        const latest = await storeOps(context, [
-          { op: 'mget', ks: [SENTINEL_HOLD_KEY, SENTINEL_STATE_KEY] },
-        ]);
+    const ok = await execute(context, settings, request, async (send) => {
+      const authorizationOps: Parameters<typeof storeOps>[1] = [
+        { op: 'mget', ks: [SENTINEL_HOLD_KEY, SENTINEL_STATE_KEY] },
+      ];
+      const isAuthorized = (
+        read: Awaited<ReturnType<typeof storeOps>>,
+        now: number
+      ) => {
         if (
-          !latest.ok ||
-          !Array.isArray(latest.results[0]) ||
-          latest.results[0][1] !== written ||
+          !read.ok ||
+          !Array.isArray(read.results[0]) ||
+          read.results[0][1] !== written ||
           !time()
         ) {
           detail.cut = 1;
           return false;
         }
-        return !parseHold(latest.results[0][0], context.now());
+        return !parseHold(read.results[0][0], now);
       };
-      if (!(await readAuthorization())) return false;
+      if (
+        !isAuthorized(await storeOps(context, authorizationOps), context.now())
+      )
+        return null;
       if (!(await context.fence())) {
         detail.fenced = 1;
-        return false;
+        return null;
       }
-      // A hold can be acknowledged while the ledger fence RPC is in flight.
-      if (!(await readAuthorization())) return false;
+      const latest = await storeOps(context, authorizationOps);
       const authorizedAt = context.now();
-      return (
-        request.revert ||
-        request.confirmOnly ||
-        (snapshot !== null &&
-          Math.abs(authorizedAt - snapshot.at) <= HEALTH_MAX_AGE_MS &&
-          (eventEnd === null || authorizedAt < eventEnd))
-      );
+      if (!isAuthorized(latest, authorizedAt)) return null;
+      if (
+        !request.revert &&
+        !request.confirmOnly &&
+        (snapshot === null ||
+          Math.abs(authorizedAt - snapshot.at) > HEALTH_MAX_AGE_MS ||
+          (eventEnd !== null && authorizedAt >= eventEnd))
+      )
+        return null;
+
+      // Invoke fetch in the same continuation that checks the final read.
+      return send();
     });
     if (ok === null) {
       if (!(await persist(prior))) return done('failed');

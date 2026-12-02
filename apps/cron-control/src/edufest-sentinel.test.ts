@@ -1,6 +1,6 @@
 import type { ScenarioId } from '@tuturuuu/edufest-ops';
 import { DRILL_START } from '@tuturuuu/edufest-ops';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { handleControlRequest } from './control';
 import { dispatchScheduledJobs } from './dispatch';
 import { findJob, leaseMs } from './jobs';
@@ -531,6 +531,75 @@ describe('edufest-sentinel job', () => {
       expect(acknowledged).toBe(true);
       expect(h.world.counts.ops).toBe(0);
       expect(h.world.counts.cloudflare).toBe(0);
+    }
+  );
+
+  it.each(['flood', 'bad-deploy'] as const)(
+    'blocks %s when a hold is written during the final authorization read',
+    async (scenario) => {
+      const h = setup();
+      h.world.hall.inject(scenario, DRILL_START);
+      if (scenario === 'bad-deploy') await h.tick();
+      let reads = 0;
+      h.world.hooks.beforeRead = async (keys) => {
+        if (keys.length !== 2 || keys[0] !== SENTINEL_HOLD_KEY || ++reads !== 2)
+          return;
+        h.world.store.set(
+          SENTINEL_HOLD_KEY,
+          JSON.stringify({
+            by: 'owner',
+            reason: 'taking over',
+            until: h.world.clock.now + MIN,
+          })
+        );
+      };
+      await h.tick();
+      expect(reads).toBe(2);
+      expect(h.world.counts.ops).toBe(0);
+      expect(h.world.counts.cloudflare).toBe(0);
+    }
+  );
+
+  it.each(['flood', 'bad-deploy'] as const)(
+    'starts the %s fetch in the same continuation as the final hold check',
+    async (scenario) => {
+      const h = setup();
+      h.world.hall.inject(scenario, DRILL_START);
+      if (scenario === 'bad-deploy') await h.tick();
+      const expired = JSON.stringify({
+        by: 'owner',
+        reason: 'expired',
+        until: 0,
+      });
+      h.world.store.set(SENTINEL_HOLD_KEY, expired);
+      let checks = 0;
+      let sentWhenHoldAcknowledged: number | undefined;
+      const parse = JSON.parse;
+      const spy = vi
+        .spyOn(JSON, 'parse')
+        .mockImplementation((value, reviver) => {
+          if (value === expired && ++checks === 3) {
+            queueMicrotask(() => {
+              sentWhenHoldAcknowledged =
+                h.world.counts.ops + h.world.counts.cloudflare;
+              h.world.store.set(
+                SENTINEL_HOLD_KEY,
+                JSON.stringify({
+                  by: 'owner',
+                  reason: 'taking over',
+                  until: h.world.clock.now + MIN,
+                })
+              );
+            });
+          }
+          return parse(value, reviver);
+        });
+      try {
+        await h.tick();
+        expect(sentWhenHoldAcknowledged).toBe(1);
+      } finally {
+        spy.mockRestore();
+      }
     }
   );
 

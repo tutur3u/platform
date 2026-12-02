@@ -111,7 +111,8 @@ The sentinel also enforces these operational guards.
    `dry-run` (plans and audits, executes nothing) or `act`.
 2. **Human hold:** the store key `edufest:sentinel:hold`
    (`{ by, reason, until }`) blocks actions and reverts; alerts continue.
-   The sentinel checks the hold again after the ledger fence and immediately before dispatch. An unreadable hold blocks dispatch.
+   The sentinel checks the hold again after the ledger fence and starts the request
+   in that same continuation. An unreadable hold blocks dispatch.
 3. **Enable list** `EDUFEST_SENTINEL_ACTIONS` (comma-separated kinds).
 4. **Circuit breaker:** an action that failed, or whose incident is still
    critical three minutes later, counts once; two open the breaker for that

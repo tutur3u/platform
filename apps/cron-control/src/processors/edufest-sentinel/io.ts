@@ -170,7 +170,7 @@ export async function execute(
   context: Ctx,
   settings: SentinelSettings,
   request: ActionRequest,
-  authorize: () => Promise<boolean>
+  dispatch: (send: () => Promise<Response>) => Promise<Response | null>
 ): Promise<boolean | null> {
   try {
     if (request.kind === 'worker.rollback') {
@@ -185,12 +185,14 @@ export async function execute(
         return false;
       const url = `https://api.cloudflare.com/client/v4/accounts/${rollback.accountId}/workers/scripts/${rollback.script}/deployments`;
       const marker = `edufest-sentinel rollback ${request.id}`;
-      if (!(await authorize())) return null;
       if (request.confirmOnly) {
-        const response = await call(context, url, {
-          method: 'GET',
-          headers: { Authorization: `Bearer ${rollback.token}` },
-        });
+        const response = await dispatch(() =>
+          call(context, url, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${rollback.token}` },
+          })
+        );
+        if (!response) return null;
         if (response.status !== 200) {
           await settle(response);
           return false;
@@ -215,21 +217,24 @@ export async function execute(
           )
         );
       }
-      const response = await call(context, url, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${rollback.token}`,
-          'Content-Type': 'application/json',
-          'User-Agent': context.userAgent,
-        },
-        body: JSON.stringify({
-          strategy: 'percentage',
-          versions: [{ version_id: versionId, percentage: 100 }],
-          annotations: {
-            'workers/message': marker,
+      const response = await dispatch(() =>
+        call(context, url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${rollback.token}`,
+            'Content-Type': 'application/json',
+            'User-Agent': context.userAgent,
           },
-        }),
-      });
+          body: JSON.stringify({
+            strategy: 'percentage',
+            versions: [{ version_id: versionId, percentage: 100 }],
+            annotations: {
+              'workers/message': marker,
+            },
+          }),
+        })
+      );
+      if (!response) return null;
       if (response.status !== 200 && response.status !== 201) {
         await settle(response);
         return false;
@@ -259,18 +264,20 @@ export async function execute(
       timestamp: Math.floor(context.now() / 1000),
       nonce: opsNonce(),
     });
-    if (!(await authorize())) return null;
-    const response = await call(context, url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey,
-        'User-Agent': context.userAgent,
-        [OPS_ASSERTION_HEADER]: assertion,
-        ...(request.confirmOnly ? { 'X-Edufest-Confirm-Only': '1' } : {}),
-      },
-      body,
-    });
+    const response = await dispatch(() =>
+      call(context, url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+          'User-Agent': context.userAgent,
+          [OPS_ASSERTION_HEADER]: assertion,
+          ...(request.confirmOnly ? { 'X-Edufest-Confirm-Only': '1' } : {}),
+        },
+        body,
+      })
+    );
+    if (!response) return null;
     if (response.status !== 200) {
       await settle(response);
       return false;
