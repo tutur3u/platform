@@ -144,11 +144,23 @@ describe('presence board', () => {
       activeBoardKey: key,
       activeBoardExpiresAt: future,
     });
-    // A media-only or activity-only update leaves the board as it was.
-    const moved = update(opened, { activeActivityId: 'document' });
-    expect(moved.presence[hostId]?.activeBoardKey).toBe(key);
-    const cleared = update(moved, { activeBoardClaim: null });
+    // A media-only update or refocusing the board leaves the board as it was.
+    const kept = update(update(opened, {}), { activeActivityId: 'board' });
+    expect(kept.presence[hostId]?.activeBoardKey).toBe(key);
+    const cleared = update(kept, { activeBoardClaim: null });
     expect(cleared.presence[hostId]).not.toHaveProperty('activeBoardKey');
+  });
+
+  it('clears the board when its holder moves to another activity', () => {
+    const opened = update(joined(), {
+      activeActivityId: 'board',
+      activeBoardClaim: claim({}),
+    });
+    for (const activeActivityId of ['document', null]) {
+      const moved = update(opened, { activeActivityId }).presence[hostId];
+      expect(moved).not.toHaveProperty('activeBoardKey');
+      expect(moved).not.toHaveProperty('activeBoardExpiresAt');
+    }
   });
 
   it('drops a board claim it cannot verify', () => {

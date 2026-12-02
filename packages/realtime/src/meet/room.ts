@@ -1,3 +1,4 @@
+import { dropExpiredBoardKeys, epochSeconds } from './room-board-presence';
 import { queueRoomPublicationCleanup } from './room-cleanup';
 import { isMeetExternalParticipant } from './room-display-name';
 import {
@@ -260,13 +261,16 @@ export function pruneMeetPresence(
   return changed ? { ...state, presence } : state;
 }
 
+/** A full presence snapshot, without board keys whose claims have lapsed. */
 export function meetPresenceMessage(
   state: MeetRoomSnapshot,
   roomId: string,
   seq?: number
 ): MeetRealtimeServerMessage {
   return {
-    presence: Object.values(state.presence),
+    presence: Object.values(
+      dropExpiredBoardKeys(state.presence, epochSeconds())
+    ),
     roomId,
     type: 'presence',
     ...(seq === undefined ? {} : { seq }),

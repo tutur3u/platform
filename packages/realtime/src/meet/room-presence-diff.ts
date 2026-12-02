@@ -1,5 +1,6 @@
 import type { MeetRealtimeServerMessage } from './messages';
 import type { MeetRealtimePresence } from './primitives';
+import { dropExpiredBoardKeys, epochSeconds } from './room-board-presence';
 
 type Presence = Record<string, MeetRealtimePresence>;
 type Delta = Extract<MeetRealtimeServerMessage, { type: 'presence.delta' }>;
@@ -63,14 +64,16 @@ export class MeetPresencePublisher {
     this.published = this.durable = snapshot.presence;
   }
 
+  /** The published view, without board keys whose claims have lapsed. */
   full(
-    roomId: string
+    roomId: string,
+    nowSeconds = epochSeconds()
   ): Extract<MeetRealtimeServerMessage, { type: 'presence' }> {
     return {
       type: 'presence',
       roomId,
       seq: this.seq,
-      presence: Object.values(this.published),
+      presence: Object.values(dropExpiredBoardKeys(this.published, nowSeconds)),
     };
   }
 
@@ -95,7 +98,11 @@ export class MeetPresencePublisher {
           this.pending = false;
           const prior = this.published;
           const seq = ++this.seq;
-          const next = (this.published = this.durable);
+          // A key that lapsed since the last delta goes out removed with it.
+          const next = (this.published = dropExpiredBoardKeys(
+            this.durable,
+            epochSeconds()
+          ));
           try {
             emit((roomId) => coalescePresenceUpdates(prior, next, roomId, seq));
           } finally {

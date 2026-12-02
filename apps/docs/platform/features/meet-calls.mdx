@@ -2470,9 +2470,11 @@ Scope: one Meet or Parley room, on the web.
   browser sends the claim, never a key, and the room sets `activeBoardKey` only
   from a claim it verifies for the sender, so nobody can appear on a board they
   never joined. Anonymous guests get no claim and the room refuses one from
-  them. The key carries its claim's expiry (`activeBoardExpiresAt`): the room
-  drops it on the next presence update past that time, and clients ignore an
-  expired key before then. An open board renews its claim with each ticket renewal. A key
+  them. The key carries its claim's expiry (`activeBoardExpiresAt`): by the
+  room's clock, every presence snapshot and delta leaves out a lapsed key, and
+  the next presence update removes it from the room. An open board renews its
+  claim with each ticket renewal. Focusing another activity clears the board,
+  and focusing the board again sends the open board's claim with it. A key
   matching exactly one listed board opens it; anything else is ignored.
   Joining follows a participant onto the board view only when their presence
   carries an unexpired key. The lead's key is read once as the pane opens, and
