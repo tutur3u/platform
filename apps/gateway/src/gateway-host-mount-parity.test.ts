@@ -37,7 +37,7 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
       new Request(`${legacy}#local-fragment`, { headers: navigation }),
       legacyEnv
     );
-    expect(redirect.status).toBe(301);
+    expect(redirect.status).toBe(app === 'tasks' ? 307 : 301);
     expect(redirect.headers.get('location')).toBe(
       `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
     );
