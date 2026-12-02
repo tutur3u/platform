@@ -18,10 +18,9 @@ import {
   openSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   realpathSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRegularFileSync } from '../safe-fs.js';
 
@@ -493,21 +492,18 @@ function requireBundleFile(workerDir, name) {
   }
 }
 
-function readRootConfig(output, allowFinalSymlink) {
-  const file = join(output, 'config.json');
-  if (!allowFinalSymlink || !lstatSync(file).isSymbolicLink()) {
-    return JSON.parse(readRegularFileSync(file, { encoding: 'utf8' }));
+function requireRegularOutputTree(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    assert.ok(
+      !entry.isSymbolicLink(),
+      'Build Output symlinks are not permitted'
+    );
+    if (entry.isDirectory()) {
+      requireRegularOutputTree(join(directory, entry.name));
+    } else {
+      assert.ok(entry.isFile(), 'Build Output entry is not a regular file');
+    }
   }
-  const target = resolve(output, readlinkSync(file));
-  assert.ok(
-    target.startsWith(output + sep),
-    'config.json escapes Build Output'
-  );
-  assert.ok(
-    realpathSync(file) === target,
-    'config.json target contains another symlink'
-  );
-  return JSON.parse(readRegularFileSync(target, { encoding: 'utf8' }));
 }
 
 /** Read the default Worker of an emitted Build Output tree, rejecting escapes. */
@@ -527,12 +523,17 @@ export function readBuildOutputConfig(
   }
   const workersDir = dirname(directory);
   const output = realpathSync(dirname(workersDir));
+  // Preview trusts the build output writer. Vault deploy verifies a separate
+  // private no-follow snapshot and publishes from that same tree.
+  requireRegularOutputTree(output);
   assert.deepEqual(
     readdirSync(workersDir).sort(),
     ['default'],
     'Build Output must contain only the default Worker'
   );
-  const rootConfig = readRootConfig(output, !verifyEntrypoint);
+  const rootConfig = JSON.parse(
+    readRegularFileSync(join(output, 'config.json'), { encoding: 'utf8' })
+  );
   const worker = JSON.parse(
     readRegularFileSync(join(directory, 'worker.config.json'), {
       encoding: 'utf8',

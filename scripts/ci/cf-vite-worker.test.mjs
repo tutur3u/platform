@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -121,23 +122,18 @@ async function fakeVite(root, { fail, failClose = false } = {}) {
   return import(pathToFileURL(file).href);
 }
 
-test('build-output preview accepts a final symlink within the output tree', async (t) => {
+test('build-output preview refuses a config symlink within the output tree', async (t) => {
   const { root } = fixture(t);
   const output = join(root, BUILD_OUTPUT_ROOT);
   const config = join(output, 'config.json');
   renameSync(config, join(output, 'emitted-config.json'));
   symlinkSync('emitted-config.json', config);
   const vite = await fakeVite(root);
-  const running = await startCfViteWorker({
-    root,
-    mode: 'build-output',
-    secrets: FIXTURE_SECRETS,
-  });
-  try {
-    assert.equal(vite.calls[0]?.name, 'preview');
-  } finally {
-    await running.close();
-  }
+  await assert.rejects(
+    startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
+    /Build Output symlinks are not permitted/
+  );
+  assert.deepEqual(vite.calls, []);
 });
 
 test('build-output preview refuses a config symlink outside the output tree', async (t) => {
@@ -149,7 +145,7 @@ test('build-output preview refuses a config symlink outside the output tree', as
   const vite = await fakeVite(root);
   await assert.rejects(
     startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
-    /escapes Build Output/
+    /Build Output symlinks are not permitted/
   );
   assert.deepEqual(vite.calls, []);
 });
@@ -191,9 +187,81 @@ test('build-output preview refuses a manifest module outside the output tree', a
   const vite = await fakeVite(root);
   await assert.rejects(
     startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
-    /module escapes bundle or is symlinked/
+    /Build Output symlinks are not permitted/
   );
   assert.deepEqual(vite.calls, []);
+});
+
+test('the pinned Cloudflare plugin previews regular output and refuses a config symlink', async (t) => {
+  const { root } = fixture(t);
+  Object.assign(process.env, CONTROL_ENV);
+  const workspace = new URL('../../apps/workspace-secrets/', import.meta.url);
+  const resolveDependency = createRequire(new URL('package.json', workspace));
+  const { preview } = await import(
+    pathToFileURL(resolveDependency.resolve('vite')).href
+  );
+  const { cloudflare } = await import(
+    new URL('node_modules/@cloudflare/vite-plugin/dist/index.mjs', workspace)
+      .href
+  );
+  const output = join(root, BUILD_OUTPUT_ROOT);
+  const worker = join(output, 'workers', 'default');
+  const bundle = join(worker, 'bundle');
+  const config = join(output, 'config.json');
+  mkdirSync(bundle);
+  writeFileSync(
+    config,
+    JSON.stringify({ buildContext: { mode: 'production', isPreview: false } })
+  );
+  writeFileSync(
+    join(worker, 'worker.config.json'),
+    JSON.stringify({
+      name: 'preview-fixture',
+      compatibilityDate: '2025-01-01',
+      manifest: {
+        type: 'complete',
+        mainModule: 'index.js',
+        modules: { 'index.js': { type: 'esm' } },
+      },
+    })
+  );
+  writeFileSync(
+    join(bundle, 'index.js'),
+    'export default { fetch: () => new Response("fixture-running") };'
+  );
+  const start = () =>
+    preview({
+      root,
+      configFile: false,
+      logLevel: 'error',
+      preview: { host: '127.0.0.1', port: 0 },
+      plugins: [
+        cloudflare({
+          remoteBindings: false,
+          inspectorPort: false,
+          persistState: false,
+          experimental: { newConfig: { cfBuildOutput: true } },
+        }),
+      ],
+    });
+  const server = await start();
+  try {
+    const { port } = server.httpServer.address();
+    const response = await fetch(`http://127.0.0.1:${port}`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'fixture-running');
+  } finally {
+    await server.close();
+  }
+
+  renameSync(config, join(output, 'emitted-config.json'));
+  symlinkSync('emitted-config.json', config);
+  await assert.rejects(async () => {
+    const unexpected = await start();
+    await unexpected.close();
+  }, /symlink found at .*config\.json/);
 });
 
 for (const mode of ['source', 'build-output']) {

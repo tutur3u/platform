@@ -112,7 +112,7 @@ test('undeclared modules and escaped module symlinks fail closed', (t) => {
   rmSync(join(bundle, 'index.js'));
   writeFileSync(join(root, 'outside.js'), 'outside');
   symlinkSync(join(root, 'outside.js'), join(bundle, 'index.js'));
-  assert.throws(() => run(), /module escapes bundle/);
+  assert.throws(() => run(), /Build Output symlinks are not permitted/);
 });
 
 test('dangling Vite metadata symlinks fail closed', (t) => {
@@ -122,7 +122,7 @@ test('dangling Vite metadata symlinks fail closed', (t) => {
     join(root, 'missing-manifest.json'),
     join(bundle, '.vite/manifest.json')
   );
-  assert.throws(() => run(), /metadata is symlinked/);
+  assert.throws(() => run(), /Build Output symlinks are not permitted/);
 });
 
 test('unsupported module formats cannot silently change the publisher', (t) => {
