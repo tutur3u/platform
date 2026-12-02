@@ -14,6 +14,7 @@ import {
   roomVoiceTicket,
   voiceAdapter,
   voiceRoomSync,
+  type AdapterCleanup,
   type RoomVoiceTicket,
   type VoiceSource,
 } from './contracts';
@@ -43,7 +44,7 @@ type VoiceState = {
   ticket: RoomVoiceTicket;
   stopped: boolean;
   mediaClaims: number;
-  adapters: Array<{ adapterId: string; closeProof: string }>;
+  adapters: AdapterCleanup[];
   billing?: LiveBillingState;
   roomReleased: boolean;
   cleanupAttempts: number;
@@ -54,6 +55,8 @@ type MediaSocket = {
   socket?: WebSocket;
   receivedBytes: number;
   connectedAt?: number;
+  adapter?: AdapterCleanup;
+  dropped?: true;
 };
 
 const sourceKey = (source: VoiceSource) =>
@@ -70,6 +73,7 @@ export class MeetRoomVoiceDurableObject {
   private muted = true;
   private mode: 'addressed' | 'proactive' = 'addressed';
   private media: MediaSocket[] = [];
+  private readonly droppedSources = new Set<string>();
   private turn?: RoomVoiceTurn;
   private providerAbort?: AbortController;
   private queue: Promise<unknown> = Promise.resolve();
@@ -158,6 +162,7 @@ export class MeetRoomVoiceDurableObject {
         });
         if (!accepted) return new Response(null, { status: 429 });
         this.saved = saved;
+        this.droppedSources.clear();
         this.running = true;
         this.lastSoundAt = now;
         this.unsettledUsage = false;
@@ -193,7 +198,7 @@ export class MeetRoomVoiceDurableObject {
     nonce: string | undefined
   ) {
     const slot = this.media.find(
-      (item) => item.nonce === nonce && !item.socket
+      (item) => item.nonce === nonce && !item.socket && !item.dropped
     );
     if (
       !this.running ||
@@ -210,7 +215,7 @@ export class MeetRoomVoiceDurableObject {
     socket.accept();
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('message', ({ data }) => {
-      if (!this.current() || !slot.source || !this.turn) return;
+      if (!this.current() || slot.dropped || !slot.source || !this.turn) return;
       if (!(data instanceof ArrayBuffer)) return;
       const frame = sfuPcmPayload(data);
       if (!frame) return;
@@ -230,8 +235,22 @@ export class MeetRoomVoiceDurableObject {
         this.abort('turn_push_failed');
       }
     });
-    socket.addEventListener('close', () => this.abort('media_socket_closed'));
-    socket.addEventListener('error', () => this.abort('media_socket_error'));
+    const socketDropped = () => {
+      if (!this.running || slot.dropped) return;
+      if (!slot.source) return this.abort('playback_socket_dropped');
+      try {
+        this.dropSource(slot, slot.source);
+      } catch {
+        return this.abort('turn_drop_failed');
+      }
+      this.state.waitUntil(
+        this.serialize(() => this.closeDroppedSources()).catch(() => {
+          this.abort('adapter_close_failed');
+        })
+      );
+    };
+    socket.addEventListener('close', socketDropped);
+    socket.addEventListener('error', socketDropped);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -247,7 +266,11 @@ export class MeetRoomVoiceDurableObject {
   private async addAdapter(saved: VoiceState, source: VoiceSource | null) {
     if (!this.running || saved.mediaClaims >= MAX_ADAPTERS)
       throw new Error('Room audio adapter limit');
-    const slot = { nonce: crypto.randomUUID(), source, receivedBytes: 0 };
+    const slot: MediaSocket = {
+      nonce: crypto.randomUUID(),
+      source,
+      receivedBytes: 0,
+    };
     this.media.push(slot);
     saved.mediaClaims += 1;
     await this.persist();
@@ -261,10 +284,11 @@ export class MeetRoomVoiceDurableObject {
           : {}),
       })
     );
-    saved.adapters.push({
+    slot.adapter = {
       adapterId: adapter.adapterId,
       closeProof: adapter.closeProof,
-    });
+    };
+    saved.adapters.push(slot.adapter);
     await this.persist();
     if (!source) {
       if (!adapter.sessionId) throw new Error('Room audio publication missing');
@@ -272,6 +296,32 @@ export class MeetRoomVoiceDurableObject {
         publisherId: adapter.sessionId,
         trackName: `mira-${saved.ticket.id}-audio`,
       });
+    }
+  }
+
+  private dropSource(slot: MediaSocket, source: VoiceSource) {
+    const key = sourceKey(source);
+    slot.dropped = true;
+    this.droppedSources.add(key);
+    slot.socket?.close(1000, 'Room voice source ended');
+    this.turn?.dropSource(key);
+  }
+
+  private async closeDroppedSources() {
+    const saved = this.saved;
+    if (!saved || saved.stopped) return;
+    for (const slot of this.media) {
+      if (!slot.dropped || !slot.adapter) continue;
+      await roomVoiceAdapterRequest(this.env, saved.ticket, {
+        action: 'close',
+        voiceId: saved.ticket.id,
+        ...slot.adapter,
+      });
+      saved.adapters = saved.adapters.filter(
+        (adapter) => adapter !== slot.adapter
+      );
+      this.media = this.media.filter((other) => other !== slot);
+      await this.persist();
     }
   }
 
@@ -412,20 +462,22 @@ export class MeetRoomVoiceDurableObject {
       this.mode = voice.mode;
       this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));
-      if (
-        this.media.some(
-          (slot) => slot.source && !allowed.has(sourceKey(slot.source))
-        )
-      ) {
-        return this.stop();
+      for (const slot of this.media) {
+        if (slot.source && !slot.dropped && !allowed.has(sourceKey(slot.source)))
+          this.dropSource(slot, slot.source);
       }
+      await this.closeDroppedSources();
+      if (!this.running || generation !== this.leaseGeneration) return;
       if (voice.muted) {
         this.leaseUntil = 0;
         this.turn?.pause();
         return;
       }
-      if (sources.length && !this.turn) {
-        if (!ticket.keyRef) {
+      const eligible = sources.filter(
+        (source) => !this.droppedSources.has(sourceKey(source))
+      );
+      if (eligible.length && !this.turn) {
+        if (!ticket.keyRef && !saved.billing) {
           saved.billing = await beginLiveBilling(
             this.env,
             roomVoiceBillingClaims(ticket),
@@ -435,8 +487,12 @@ export class MeetRoomVoiceDurableObject {
           await this.persist();
         }
         if (!this.running) return this.stop();
+        if (generation !== this.leaseGeneration) return;
         await this.addAdapter(saved, null);
-        for (const source of sources) await this.addAdapter(saved, source);
+        for (const source of eligible) {
+          if (!this.running || generation !== this.leaseGeneration) break;
+          await this.addAdapter(saved, source);
+        }
         await this.connect(saved);
       } else if (this.turn) {
         const connected = new Set(
@@ -444,9 +500,16 @@ export class MeetRoomVoiceDurableObject {
             source ? [sourceKey(source)] : []
           )
         );
-        for (const source of sources)
+        for (const source of eligible) {
+          if (
+            !this.running ||
+            generation !== this.leaseGeneration ||
+            saved.mediaClaims >= MAX_ADAPTERS
+          )
+            break;
           if (!connected.has(sourceKey(source)))
             await this.addAdapter(saved, source);
+        }
       }
       if (!this.running || generation !== this.leaseGeneration) return;
       const leasedAt = Date.now();

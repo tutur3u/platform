@@ -65,6 +65,7 @@ type VoiceTurn = {
 export class RoomVoiceTurn {
   private turn?: VoiceTurn;
   private silence?: ReturnType<typeof setTimeout>;
+  private playbackSource?: string;
   private playback?: ReturnType<typeof setTimeout>;
   private inputBytes = 0;
   private generation = 0;
@@ -240,6 +241,7 @@ export class RoomVoiceTurn {
     let offset = 0;
     this.clearPlayback(false);
     this.speaking = true;
+    this.playbackSource = turn.source;
     this.bargeInFrames = 0;
     this.emitActivity('speaking', 0, turn.caption || undefined);
     const write = () => {
@@ -255,6 +257,14 @@ export class RoomVoiceTurn {
     clearTimeout(this.playback);
     if (this.speaking && announce) this.emitActivity('listening', 0);
     this.speaking = false;
+    this.playbackSource = undefined;
+  }
+
+  dropSource(source: string) {
+    if (this.playbackSource === source) this.clearPlayback();
+    if (this.turn?.source !== source) return;
+    this.turn.generation = -1;
+    this.endInput(this.turn);
   }
 
   pause() {

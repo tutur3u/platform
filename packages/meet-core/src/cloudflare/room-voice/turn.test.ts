@@ -192,3 +192,18 @@ it('caps extra-long model audio gracefully without terminating the room voice se
   expect(output).toHaveBeenCalled();
   turn.close();
 });
+
+it('discards only the dropped speaker’s turn and lets another speaker continue', () => {
+  vi.useFakeTimers();
+  const { turn, respond, output, sendRealtimeInput } = controller();
+  turn.push('first', speech, 1);
+  turn.dropSource('first');
+  expect(sendRealtimeInput).toHaveBeenLastCalledWith({ activityEnd: {} });
+  respond('Mira, withdrawn question');
+  expect(output).not.toHaveBeenCalled();
+  turn.push('second', speech, 701);
+  vi.advanceTimersByTime(700);
+  respond('Mira, current question');
+  expect(output).toHaveBeenCalledOnce();
+  turn.close();
+});

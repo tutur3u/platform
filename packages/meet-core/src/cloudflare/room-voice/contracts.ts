@@ -27,6 +27,10 @@ export const voiceAdapter = z.object({
   closeProof: z.string().regex(/^[a-f0-9]{64}$/u),
   sessionId: providerId.optional(),
 });
+export type AdapterCleanup = Pick<
+  z.infer<typeof voiceAdapter>,
+  'adapterId' | 'closeProof'
+>;
 export const voiceSource = z.object({
   sessionId: providerId,
   trackName: z.string().min(1).max(256),
