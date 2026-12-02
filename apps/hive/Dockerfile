@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM oven/bun:1.4.1 AS deps
+FROM oven/bun:1.4.4 AS deps
 
 WORKDIR /workspace
 
@@ -170,7 +170,7 @@ RUN --mount=type=cache,id=platform-hive-bun-install,target=/root/.bun/install/ca
     sleep 5; \
   done
 
-FROM oven/bun:1.4.1 AS dev
+FROM oven/bun:1.4.4 AS dev
 
 WORKDIR /workspace
 

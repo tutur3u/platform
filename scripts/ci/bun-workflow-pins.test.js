@@ -54,3 +54,41 @@ test('workflows use the repo Bun setup and install retry helpers', () => {
     }
   }
 });
+
+test('active Dockerfiles install with the packageManager Bun runtime', () => {
+  // A Bun image older than packageManager rewrites bun.lock during
+  // `bun install --frozen-lockfile` and fails the deps stage.
+  const { execFileSync } = require('node:child_process');
+  const packageJson = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
+  );
+  const bunVersion = packageJson.packageManager.replace(/^bun@/, '');
+  const retiredPrefixes = ['apps/tanstack-web/'];
+  const dockerfiles = execFileSync(
+    'git',
+    ['ls-files', '*Dockerfile', '*.Dockerfile'],
+    { cwd: repoRoot, encoding: 'utf8' }
+  )
+    .split('\n')
+    .filter(Boolean)
+    .filter(
+      (file) => !retiredPrefixes.some((prefix) => file.startsWith(prefix))
+    );
+  let checkedImages = 0;
+
+  for (const dockerfile of dockerfiles) {
+    const content = fs.readFileSync(path.join(repoRoot, dockerfile), 'utf8');
+    for (const match of content.matchAll(
+      /^FROM\s+(?:docker\.io\/)?oven\/bun:([0-9]+\.[0-9]+\.[0-9]+)/gm
+    )) {
+      checkedImages += 1;
+      assert.equal(
+        match[1],
+        bunVersion,
+        `${dockerfile} must use oven/bun:${bunVersion} to match packageManager`
+      );
+    }
+  }
+
+  assert.ok(checkedImages > 0, 'expected at least one oven/bun Dockerfile');
+});
