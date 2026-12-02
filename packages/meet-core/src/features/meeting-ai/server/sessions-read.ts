@@ -13,6 +13,12 @@ import { readSelfReview } from './self-v1-review';
 import { readTranscriptRoster } from './transcript-roster';
 import { readMeetTranscriptionAvailability } from './transcription-availability';
 
+type TranscriptOrder = {
+  sessionId: string;
+  start_seconds: number;
+  sequence: number;
+};
+
 /** The shared Notes view. Per-speaker content comes only from reader-scoped RPCs. */
 export async function readMeetAi(request: Request, params: MeetAiParams) {
   const { db, meetingId, wsId, user, canManage } = await meetAiAccess(
@@ -98,7 +104,9 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
     (sum, session) => sum + session.notes_unpriced_attempts,
     0
   );
-  const sessionOrder = new Map(rows.map((row, index) => [row.id, index]));
+  const sessionOrder = new Map<string, number>(
+    rows.map((row, index) => [row.id, index])
+  );
   const order = (id: string) => sessionOrder.get(id) ?? 0;
   const availability = await readMeetTranscriptionAvailability(wsId).catch(
     () => ({ available: false as const, reason: 'error' as const })
@@ -159,7 +167,7 @@ export async function readMeetAi(request: Request, params: MeetAiParams) {
       ...self.chunks,
     ]
       .sort(
-        (a, b) =>
+        (a: TranscriptOrder, b: TranscriptOrder) =>
           order(a.sessionId) - order(b.sessionId) ||
           a.start_seconds - b.start_seconds ||
           a.sequence - b.sequence
