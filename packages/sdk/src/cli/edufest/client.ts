@@ -194,7 +194,7 @@ export class EdufestClient {
 
   constructor(private readonly options: EdufestClientOptions) {
     const bun = process.versions.bun;
-    if (!options.fetch && bun && !supportsProxyOptOut(bun))
+    if (!options.fetch && (!bun || !supportsProxyOptOut(bun)))
       throw new Error(
         'EduFest requires Bun 1.4.3 or later for direct credential transport.'
       );

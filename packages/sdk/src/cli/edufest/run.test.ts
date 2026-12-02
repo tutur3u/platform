@@ -39,6 +39,7 @@ async function signIn(token: string, expiresAt = Date.now() + 3_600_000) {
 function run(argv: string[], extra: EdufestDeps = {}) {
   return runEdufestCommand([...argv, '--target', 'local'], {
     env: { TTR_EDUFEST_HOME: home, EDUFEST_LOCAL_URL: admin.origin },
+    fetch: globalThis.fetch,
     stdout: (text) => out.push(text),
     stderr: (text) => err.push(text),
     confirm: async () => undefined,
@@ -49,6 +50,17 @@ function run(argv: string[], extra: EdufestDeps = {}) {
 function lastJson() {
   return JSON.parse(out.at(-1) ?? 'null');
 }
+
+const refuseFixtureWrites: typeof globalThis.fetch = async (input, init) => {
+  const path = new URL(String(input)).pathname;
+  const isWindowWrite =
+    path.endsWith('/voting-window') &&
+    typeof init?.body === 'string' &&
+    JSON.parse(init.body).op !== 'status';
+  if (path.endsWith('/action') || isWindowWrite)
+    return Response.json({ error: 'fixture_write_refused' }, { status: 400 });
+  return globalThis.fetch(input, init);
+};
 
 beforeEach(async () => {
   admin = await startFakeAdmin();
@@ -462,6 +474,36 @@ describe('event-day operations', () => {
       })
     ).toBe(0);
     expect(admin.state.settings.open).toBe(false);
+  });
+
+  it('blocks a confirmed mutation if revocation became pending during the prompt', async () => {
+    expect(
+      await run(['hall', 'close', REASON], {
+        fetch: refuseFixtureWrites,
+        confirm: async () => {
+          const snapshot = (await loadSession(home, admin.origin))!;
+          await markRevokePending(home, snapshot);
+          return 'close';
+        },
+      })
+    ).toBe(2);
+    expect(admin.state.settings.open).toBe(true);
+    expect(admin.calls).toHaveLength(0);
+  });
+
+  it('blocks a confirmed window write if its capability disappeared during the prompt', async () => {
+    expect(
+      await run(['votes', 'close', REASON], {
+        fetch: refuseFixtureWrites,
+        confirm: async () => {
+          admin.relayed.actions = admin.relayed.actions?.filter(
+            (action) => action !== 'voting-window.write'
+          );
+          return 'close';
+        },
+      })
+    ).toBe(3);
+    expect(admin.windowWrites).toHaveLength(0);
   });
 
   it('emits no credential fields for a screen rotation', async () => {

@@ -38,8 +38,8 @@ expired or revoked session exits with code 1 and asks for `login`. A signed-in
 account without the organiser grant is refused the same way. Session files
 must be owned by the current user with mode `0600`. State directories must
 be owner-controlled and free of symbolic links. The CLI connects directly to
-the approved admin origin for bearer and PKCE requests. Bun 1.4.3 or later
-supports this per-request proxy opt-out.
+the approved admin origin for bearer and PKCE requests. Online commands
+require Bun 1.4.3 or later for the per-request proxy opt-out.
 
 If the admin cannot confirm revocation, logout exits 1 and keeps a pending
 record. Use `logout --retry` for that target to resend the revocation.
@@ -138,6 +138,8 @@ then runs `changes approve`.
 The CLI sends a mutation only when a valid `whoami.actions` list advertises
 that mutation. For voting-window changes, writable relays advertise
 `voting-window.write`. A missing or invalid list blocks mutations.
+After a typed confirmation, the CLI verifies the same session and checks
+the capability again before sending the change.
 
 Actions that mint credentials or access (creating or rotating a screen key and
 creating entry codes) are relayed only for the browser admin, never for CLI

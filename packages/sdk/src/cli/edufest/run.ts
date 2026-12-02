@@ -41,6 +41,7 @@ import {
   type ResolvedTarget,
   resolveTarget,
   saveSession,
+  type StoredSession,
 } from './targets';
 import {
   readWindowIntent,
@@ -139,7 +140,12 @@ export async function runEdufestCommand(
       return 0;
     }
 
-    const client = await signedInClient(home, target, deps.fetch, now());
+    const { client, session } = await signedInClient(
+      home,
+      target,
+      deps.fetch,
+      now()
+    );
     if (group === 'whoami') {
       emit(projectSession(await client.whoami()));
       return 0;
@@ -153,13 +159,7 @@ export async function runEdufestCommand(
         `Unknown command: ttr edufest ${[group, action].filter(Boolean).join(' ')}. See ttr edufest help.`
       );
     if (def.write && flags['dry-run'] !== true) {
-      const capabilities = await relayActions(client);
-      const action =
-        def.call.kind === 'action' ? def.call.name : 'voting-window.write';
-      if (!capabilities?.includes(action)) {
-        stderr(`${READ_ONLY_MESSAGE}\n`);
-        return 3;
-      }
+      await requireWriteCapability(client, def);
     } else if (
       def.availability !== 'live' &&
       def.call.kind === 'action' &&
@@ -180,6 +180,21 @@ export async function runEdufestCommand(
         emit,
         home,
         now,
+        recheckWrite: async () => {
+          const checkSession = async () => {
+            const current = await activeSession(home, target, now());
+            if (
+              current.revision !== session.revision ||
+              current.token !== session.token
+            )
+              throw new GuardError(
+                'The EduFest session changed during confirmation. Run the command again.'
+              );
+          };
+          await checkSession();
+          await requireWriteCapability(client, def);
+          await checkSession();
+        },
         stderr,
         target,
       }
@@ -206,12 +221,19 @@ async function relayActions(client: EdufestClient) {
     return actions;
 }
 
-async function signedInClient(
+async function requireWriteCapability(client: EdufestClient, def: CommandDef) {
+  const actions = await relayActions(client);
+  const name =
+    def.call.kind === 'action' ? def.call.name : 'voting-window.write';
+  if (!actions?.includes(name))
+    throw new EdufestApiError('read_only', READ_ONLY_MESSAGE, 403);
+}
+
+async function activeSession(
   home: string,
   target: ResolvedTarget,
-  fetch: typeof globalThis.fetch | undefined,
   now: number
-) {
+): Promise<StoredSession> {
   const session = await loadSession(home, target.baseUrl);
   if (!session)
     throw new EdufestApiError(
@@ -229,11 +251,24 @@ async function signedInClient(
       `EduFest ${target.name} session expired. Run ttr edufest login --target ${target.name}.`,
       401
     );
-  return new EdufestClient({
-    baseUrl: target.baseUrl,
-    fetch,
-    token: session.token,
-  });
+  return session;
+}
+
+async function signedInClient(
+  home: string,
+  target: ResolvedTarget,
+  fetch: typeof globalThis.fetch | undefined,
+  now: number
+) {
+  const session = await activeSession(home, target, now);
+  return {
+    session,
+    client: new EdufestClient({
+      baseUrl: target.baseUrl,
+      fetch,
+      token: session.token,
+    }),
+  };
 }
 
 async function signOut(
@@ -260,13 +295,14 @@ async function signOut(
     throw new UsageError(
       'No EduFest revocation is pending. Run logout to sign out.'
     );
+  const client = new EdufestClient({
+    baseUrl: target.baseUrl,
+    fetch,
+    token: session.token,
+  });
   const pending = await markRevokePending(home, session);
   try {
-    await new EdufestClient({
-      baseUrl: target.baseUrl,
-      fetch,
-      token: session.token,
-    }).revoke();
+    await client.revoke();
   } catch {
     throw new Error(
       `EduFest admin did not confirm revocation. Run ttr edufest logout --retry --target ${target.name}, or use --force-local to discard the local token.`
@@ -283,6 +319,7 @@ interface RunContext {
   emit: (value: unknown) => void;
   home: string;
   now: () => number;
+  recheckWrite: () => Promise<void>;
   stderr: (text: string) => void;
   target: ResolvedTarget;
 }
@@ -410,15 +447,18 @@ async function runCatalogCommand(
     return 0;
   }
   try {
-    const result = windowRequest
-      ? await ctx.client.sendVotingWindowIntent(
-          await recordWindowIntent(
-            windowRequest.file,
-            windowRequest.fingerprint,
-            windowRequest.body
-          )
-        )
-      : await call(def, ctx.client, params, plan.requestId, plan.reason);
+    const body =
+      windowRequest &&
+      (await recordWindowIntent(
+        windowRequest.file,
+        windowRequest.fingerprint,
+        windowRequest.body
+      ));
+    if (plan.needsConfirmation) await ctx.recheckWrite();
+    const result =
+      body !== undefined
+        ? await ctx.client.sendVotingWindowIntent(body)
+        : await call(def, ctx.client, params, plan.requestId, plan.reason);
     await appendJournal(ctx.home, { ...entry, outcome: 'applied' });
     ctx.emit({
       applied: true,
@@ -578,7 +618,7 @@ async function runIncident(
     let audit: unknown[] = [];
     if (flags.audit === true) {
       const target = resolveTarget(flags, env);
-      const client = await signedInClient(
+      const { client } = await signedInClient(
         home,
         target,
         deps.fetch,

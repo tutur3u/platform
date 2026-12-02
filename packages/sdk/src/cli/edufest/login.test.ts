@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
+import { EdufestClient } from './client';
 import { confirmationCode, loginWithBrowser } from './login';
 
 /** Minimal authorization server for the loopback PKCE contract. */
@@ -90,6 +91,7 @@ describe('EduFest CLI login', () => {
     let state = '';
     await loginWithBrowser({
       baseUrl: server.origin,
+      fetch: globalThis.fetch,
       open: (url) => {
         state = new URL(url).searchParams.get('state')!;
         server.browser()(url);
@@ -105,6 +107,7 @@ describe('EduFest CLI login', () => {
     const opened: string[] = [];
     const session = await loginWithBrowser({
       baseUrl: server.origin,
+      fetch: globalThis.fetch,
       open: (url) => {
         opened.push(url);
         server.browser()(url);
@@ -130,6 +133,7 @@ describe('EduFest CLI login', () => {
     await expect(
       loginWithBrowser({
         baseUrl: server.origin,
+        fetch: globalThis.fetch,
         open: server.browser(),
         print: () => {},
       })
@@ -142,6 +146,7 @@ describe('EduFest CLI login', () => {
     let sent = 0;
     const login = loginWithBrowser({
       baseUrl: server.origin,
+      fetch: globalThis.fetch,
       open: (url) => {
         server.browser((redirect) =>
           redirect.searchParams.set('state', 'forged')
@@ -154,4 +159,13 @@ describe('EduFest CLI login', () => {
     await expect(login).resolves.toMatchObject({ user: { id: 'organiser-1' } });
     expect(sent).toBe(1);
   });
+
+  it.skipIf(Boolean(process.versions.bun))(
+    'refuses the default credential transport under Node before any request',
+    () => {
+      expect(() => new EdufestClient({ baseUrl: 'http://127.0.0.1' })).toThrow(
+        /requires Bun/u
+      );
+    }
+  );
 });

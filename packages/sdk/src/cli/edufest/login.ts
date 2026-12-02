@@ -122,6 +122,7 @@ export async function loginWithBrowser({
   print: (line: string) => void;
 }): Promise<StoredSession> {
   baseUrl = approvedLoginOrigin(baseUrl);
+  const client = new EdufestClient({ baseUrl, fetch });
   const state = randomBytes(24).toString('hex');
   const { codeChallenge, codeVerifier } = createCliPkce();
   const server = createServer();
@@ -138,7 +139,6 @@ export async function loginWithBrowser({
     'If the browser asks you to run login again after signing in, press Ctrl+C and rerun this command.'
   );
   open(url);
-  const client = new EdufestClient({ baseUrl, fetch });
   const payload = await client
     .request(
       'POST',
