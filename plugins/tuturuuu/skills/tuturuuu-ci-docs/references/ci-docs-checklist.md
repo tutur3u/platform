@@ -12,6 +12,8 @@ does not authorize promotion.
 
 For a Vinext retry after rollback, follow the secret inheritance check in the
 [hosted publication runbook](../../../../../apps/docs/build/devops/web-vinext-families.mdx#hosted-sealed-publication).
+Check both deployment and upload history when the inactive latest version
+would supply retained secrets.
 Run `node --test scripts/ci/web-vinext-hosted-provider.test.mjs` when changing
 the publisher's version history or settings checks.
 

@@ -111,6 +111,7 @@ const project = (projected, settings = settingsFor(projected)) =>
     settings,
     scriptSettings,
   });
+const INACTIVE_SECRETS = /Cannot verify secret inheritance/u;
 const NOT_CANDIDATE = /Latest upload is not an inactive Vinext candidate/u;
 
 test('settings may project the serving version', () => {
@@ -380,6 +381,7 @@ writeFileSync(process.env['${uploadTool.toUpperCase()}_OUTPUT_FILE_PATH'], JSON.
     [`versions/${baseline.id}`, baseline],
     [`versions/${projected.id}`, projected],
     ['versions?per_page=1', versions(projected.id)],
+    ['versions?per_page=2', versions(projected.id, baseline.id)],
     ['settings', settingsFor(projected)],
     ['script-settings', scriptSettings],
   ]);
@@ -464,12 +466,88 @@ test('snapshot stops before upload when matching secret bindings belong to diffe
       baseline,
       projected,
     });
-    await assert.rejects(
-      provider.snapshot(target),
-      /Cannot verify secret inheritance/u
-    );
+    await assert.rejects(provider.snapshot(target), INACTIVE_SECRETS);
     assert.equal(uploadRan(), false);
   }
+});
+
+function rollbackFixture(t, projected = leftover()) {
+  const fixture = providerFixture(t, { projected });
+  const stage = {
+    id: '00000000-0000-4000-8000-0000000000d2',
+    annotations: {
+      'workers/message': `hosted vinext stage 456 ${FAMILY} ${ORPHAN}`,
+    },
+    versions: [
+      ...deployment.versions,
+      { version_id: projected.id, percentage: 0 },
+    ],
+  };
+  const rollback = {
+    ...deployment,
+    annotations: {
+      'workers/message': `hosted vinext rollback 456 ${FAMILY} ${ORPHAN}`,
+    },
+  };
+  const history = [rollback, stage];
+  fixture.beforeUpload.set('deployments', { deployments: history });
+  return { ...fixture, projected, history };
+}
+
+test('upload can recover from the exact candidate named by the recorded rollback', async (t) => {
+  const { provider, target, upload, projected, candidate } = rollbackFixture(t);
+  const before = await provider.snapshot(target);
+  assert.equal(before.latestId, projected.id);
+  assert.equal((await upload(before)).id, candidate.id);
+});
+
+test('rollback after promotion must trace the same candidate back to staging', async (t) => {
+  const { provider, target, history, projected } = rollbackFixture(t);
+  history.splice(1, 0, {
+    id: '00000000-0000-4000-8000-0000000000d3',
+    annotations: {
+      'workers/message': `hosted vinext promote 456 ${FAMILY} ${ORPHAN}`,
+    },
+    versions: [{ version_id: projected.id, percentage: 100 }],
+  });
+  assert.equal((await provider.snapshot(target)).latestId, projected.id);
+  history[2].annotations['workers/message'] =
+    `hosted vinext stage 789 ${FAMILY} ${ORPHAN}`;
+  await assert.rejects(provider.snapshot(target), INACTIVE_SECRETS);
+});
+
+test('a candidate tag and matching secrets cannot authorize a different staged version', async (t) => {
+  const { provider, target, history, uploadRan } = rollbackFixture(t);
+  history[1].versions[1].version_id = '00000000-0000-4000-8000-000000000009';
+  await assert.rejects(provider.snapshot(target), INACTIVE_SECRETS);
+  assert.equal(uploadRan(), false);
+});
+
+test('snapshot rejects a mismatched rollback build or intervening upload', async (t) => {
+  const { provider, target, history, beforeUpload, projected, versions } =
+    rollbackFixture(t);
+  const original = history[0].annotations['workers/message'];
+  history[0].annotations['workers/message'] = original.replace(ORPHAN, NEXT);
+  await assert.rejects(provider.snapshot(target), INACTIVE_SECRETS);
+  history[0].annotations['workers/message'] = original;
+  beforeUpload.set(
+    'versions?per_page=2',
+    versions(projected.id, '00000000-0000-4000-8000-000000000009')
+  );
+  await assert.rejects(provider.snapshot(target), INACTIVE_SECRETS);
+});
+
+test('a recorded rollback cannot authorize a changed secret binding name', async (t) => {
+  const projected = leftover((next) => {
+    next.resources.bindings.find(({ name }) => name === 'TOKEN').name =
+      'OTHER_TOKEN';
+  });
+  const { provider, target, uploadRan } = rollbackFixture(t, projected);
+  await assert.rejects(
+    provider.snapshot(target),
+    /Version binding parity failed/u
+  );
+  assert.equal(uploadRan(), false);
 });
 
 test('snapshot accepts an inactive candidate without retained secrets and with reordered flags', async (t) => {
@@ -538,11 +616,12 @@ test('upload rejects a new latest version even when candidate history and settin
   assert.equal(uploadRan(), true);
 });
 
-function smokeProvider(identities) {
+function smokeProvider(identities, smokeWindowMs = 5000) {
   const seen = [];
   const provider = cloudflareProvider({
     token: 'test-token',
     smokeDelayMs: 1,
+    smokeWindowMs,
     fetcher: async (url, init) => {
       seen.push({ url: String(url), headers: init.headers });
       const identity =
@@ -562,23 +641,23 @@ function smokeProvider(identities) {
 const smokeTarget = { family: 'api-core', seal: { sha: NEXT } };
 const OVERRIDE = '00000000-0000-4000-8000-000000000002';
 
-test('staged smoke retries edge propagation up to four attempts', async () => {
-  const { provider, seen } = smokeProvider([PRIOR, PRIOR, PRIOR, NEXT]);
+test('staged smoke waits for slow edge propagation within its window', async () => {
+  const { provider, seen } = smokeProvider([...Array(8).fill(PRIOR), NEXT]);
   await provider.smoke(smokeTarget, PRIOR, { id: OVERRIDE });
-  assert.equal(seen.length, 4);
+  assert.equal(seen.length, 9);
   assert.equal(
     seen[0].headers['Cloudflare-Workers-Version-Overrides'],
     `tuturuuu-web-vinext-api-core="${OVERRIDE}"`
   );
 });
 
-test('smoke still fails closed after four prior-identity attempts', async () => {
-  const { provider, seen } = smokeProvider([PRIOR]);
+test('smoke still fails closed when the prior identity outlives the window', async () => {
+  const { provider, seen } = smokeProvider([PRIOR], 40);
   await assert.rejects(
     provider.smoke(smokeTarget, PRIOR),
     /failed to reach the sealed SHA/u
   );
-  assert.equal(seen.length, 4);
+  assert.ok(seen.length > 1);
 });
 
 test('smoke rejects an unexpected identity without retrying', async () => {
@@ -588,4 +667,25 @@ test('smoke rejects an unexpected identity without retrying', async () => {
     /unexpected build identity/u
   );
   assert.equal(seen.length, 1);
+});
+
+test('a smoke status mismatch carries only the probe path and statuses', async () => {
+  const provider = cloudflareProvider({
+    token: 'test-token',
+    smokeDelayMs: 1,
+    fetcher: async () =>
+      new Response('private body', {
+        status: 503,
+        headers: { 'x-gateway-family': 'api-core' },
+      }),
+  });
+  await assert.rejects(provider.smoke(smokeTarget, PRIOR), (error) => {
+    assert.equal(error.message, 'Canonical smoke status differs');
+    assert.deepEqual(error.probe, {
+      path: '/api/build-info',
+      expected: 200,
+      observed: 503,
+    });
+    return true;
+  });
 });

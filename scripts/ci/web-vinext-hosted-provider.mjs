@@ -14,25 +14,28 @@ import {
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 import {
   assertCandidate,
+  assertRollbackSecretSource,
   assertSettingsProjection,
   assertUploadedNext,
   bindingMap,
+  deploymentShares,
   expectedSettings,
   header,
   message,
   MESSAGE,
   normalizeCompatibilityFlags,
   STAMP,
+  UUID,
 } from './web-vinext-hosted-candidate.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
 const ORIGIN = 'https://tuturuuu.com';
-const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[0-9a-f]{40}$/u;
 const WRANGLER_VERSION = '4.152.0';
-// Staged and live probes retry edge propagation within one 30 s deadline.
-const SMOKE_ATTEMPTS = 4;
+// Staged and live probes retry only the known prior build, within one window.
+// Edge propagation can outlast a few quick retries.
+const SMOKE_WINDOW_MS = 120_000;
 const run = promisify(execFile);
 const routes = {
   'api-core': [['/api/build-info', 200]],
@@ -68,13 +71,20 @@ function serving(deployment) {
   return deployment.versions[0].version_id;
 }
 
-const shares = (deployment) =>
-  Object.fromEntries(
-    deployment.versions.map(({ version_id, percentage }) => [
-      version_id,
-      percentage,
-    ])
-  );
+export function smokeStatusProbe(family, probe) {
+  if (!Object.hasOwn(routes, family)) return;
+  const route = routes[family].find(([path]) => path === probe?.path);
+  if (
+    !route ||
+    probe.expected !== route[1] ||
+    !Number.isInteger(probe.observed) ||
+    probe.observed < 100 ||
+    probe.observed > 599
+  )
+    return;
+  return { path: route[0], expected: route[1], observed: probe.observed };
+}
+
 const modules = (target) =>
   Object.fromEntries(
     Object.entries(target.seal.files)
@@ -243,6 +253,7 @@ export function cloudflareProvider({
   wrangler = resolve('node_modules/wrangler/bin/wrangler.js'),
   fetcher = fetch,
   smokeDelayMs = 6000,
+  smokeWindowMs = SMOKE_WINDOW_MS,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -273,8 +284,10 @@ export function cloudflareProvider({
     );
     return data.result;
   }
+  const deployments = async (family) =>
+    (await request(family, 'deployments')).deployments;
   const active = async (family) => {
-    const deployment = (await request(family, 'deployments')).deployments[0];
+    const [deployment] = await deployments(family);
     assert.match(deployment?.id ?? '', UUID);
     return deployment;
   };
@@ -313,7 +326,9 @@ export function cloudflareProvider({
   }
   async function snapshot(target) {
     const { family } = target;
-    const deployment = await active(family);
+    const history = await deployments(family);
+    const [deployment] = history;
+    assert.match(deployment?.id ?? '', UUID);
     const versionId = serving(deployment);
     const [current, settings, scriptSettings, latestId] = await Promise.all([
       version(family, versionId),
@@ -324,7 +339,7 @@ export function cloudflareProvider({
     const projected =
       latestId === versionId ? current : await version(family, latestId);
     const sha = previousSha(target, current);
-    assertSettingsProjection({
+    const projectedSha = assertSettingsProjection({
       family,
       current,
       currentSha: sha,
@@ -332,15 +347,23 @@ export function cloudflareProvider({
       settings,
       scriptSettings,
     });
-    // The uploader keeps these types from the latest upload. Cloudflare's
-    // readback cannot establish that those values match the serving version.
-    assert.ok(
-      latestId === versionId ||
-        !current.resources.bindings.some(
-          ({ type }) => type === 'secret_text' || type === 'secret_key'
-        ),
-      'Cannot verify secret inheritance from the inactive latest version'
-    );
+    // The projection check above compares secret names and types. Establish
+    // provenance from rollback and upload history because values are opaque.
+    if (
+      latestId !== versionId &&
+      current.resources.bindings.some(
+        ({ type }) => type === 'secret_text' || type === 'secret_key'
+      )
+    ) {
+      assertRollbackSecretSource({
+        family,
+        current,
+        projected,
+        projectedSha,
+        history,
+        recent: await request(family, 'versions?per_page=2'),
+      });
+    }
     const before = {
       deployment,
       version: current,
@@ -476,7 +499,7 @@ export function cloudflareProvider({
       expected.id,
       'Active deployment changed before write'
     );
-    assert.deepEqual(shares(current), shares(expected));
+    assert.deepEqual(deploymentShares(current), deploymentShares(expected));
     if (!rollback) assertProductionGitRef(target.seal.sha);
     onSending?.();
     const accepted = await request(family, 'deployments', {
@@ -494,7 +517,7 @@ export function cloudflareProvider({
       if (after.id !== current.id) {
         assert.equal(after.id, accepted.id, 'Another deployment took effect');
         assert.deepEqual(
-          shares(after),
+          deploymentShares(after),
           versions,
           'Provider traffic readback differs'
         );
@@ -564,11 +587,7 @@ export function cloudflareProvider({
     deadline
   ) {
     const url = new URL(path, ORIGIN);
-    for (
-      let attempt = 0;
-      attempt < SMOKE_ATTEMPTS && performance.now() < deadline;
-      attempt += 1
-    ) {
+    while (performance.now() < deadline) {
       url.searchParams.set('vinext_probe', randomUUID());
       const response = await fetcher(url, {
         headers: {
@@ -583,7 +602,10 @@ export function cloudflareProvider({
         ),
       });
       const identity = response.headers.get('x-tuturuuu-build');
-      assert.equal(response.status, status, 'Canonical smoke status differs');
+      if (response.status !== status)
+        throw Object.assign(new Error('Canonical smoke status differs'), {
+          probe: { path, expected: status, observed: response.status },
+        });
       assert.equal(
         response.headers.get('x-gateway-family'),
         target.family,
@@ -607,7 +629,8 @@ export function cloudflareProvider({
           }
           await response.body?.cancel();
         }
-        return;
+        if (performance.now() < deadline) return;
+        break;
       }
       await response.body?.cancel();
       assert.equal(
@@ -615,10 +638,8 @@ export function cloudflareProvider({
         priorSha,
         'Canonical smoke saw an unexpected build identity'
       );
-      if (attempt < SMOKE_ATTEMPTS - 1)
-        await delay(
-          Math.max(0, Math.min(smokeDelayMs, deadline - performance.now()))
-        );
+      if (deadline - performance.now() <= smokeDelayMs) break;
+      await delay(smokeDelayMs);
     }
     throw new Error(
       'Canonical identity failed to reach the sealed SHA within the probe budget'
@@ -626,7 +647,7 @@ export function cloudflareProvider({
   }
 
   const smoke = (target, priorSha, candidate) => {
-    const deadline = performance.now() + 30_000;
+    const deadline = performance.now() + smokeWindowMs;
     return Promise.all(
       routes[target.family].map((probe) =>
         smokeOne(target, probe, priorSha, candidate, deadline)

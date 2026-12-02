@@ -214,9 +214,10 @@ The credential is stored in the environment and the workflow does not mint one.
 The publisher captures each preimage, uploads strict version-only payloads and
 checks the uploaded modules and settings against the seal and preimage. It
 places candidates at 0% and tests them through canonical version overrides
-before any candidate goes to 100%. Each probe can retry a known prior build
-once within 30 seconds. A live identity, module or provider mismatch restores
-the preimages this run owns. Automatic rollback requires the exact deployment
+before any candidate goes to 100%. Each family's probes retry only the known
+prior build, for up to 120 seconds while the edge catches up. Any other
+identity, status or family fails at once. A live identity, module or provider
+mismatch restores the preimages this run owns. Automatic rollback requires the exact deployment
 ID returned by a confirmed provider response. A timed-out write with no ID
 requires reconciliation even if an initial read still shows the preimage.
 A newer production ref stops new uploads and traffic assignments at the write
@@ -234,17 +235,24 @@ endpoints. The child receives the Cloudflare credential, so the environment
 token scope is the authorization boundary.
 
 Wrangler inherits secret bindings from the most recently uploaded version.
-After a rollback, that version can differ from the serving version even when
-their binding names and types match. For Workers with retained secret bindings,
-the publisher stops before uploading if the latest version differs from the
-serving version. The release owner must reconcile those versions and verify
-secret provenance before retrying. Readbacks and receipts do not expose secret
-values. Workers without retained secret bindings can continue from a verified
-inactive Vinext candidate. The publisher also checks that the new candidate
-immediately follows the version it checked before upload.
+For Workers with retained secrets, the publisher accepts an inactive latest
+version only if it immediately followed the serving upload and the provider's
+deployment history records that exact version at 0% under the same run and
+full build SHA as the active rollback. If a promotion intervened, it must
+record 100% on that same candidate under the same run and SHA. Version and
+settings parity still require matching secret binding names and types.
+Secret values are unavailable in readbacks and receipts. An upload with
+missing, mismatched or intervening history requires reconciliation before
+another attempt. The publisher checks that the new upload immediately follows
+the version it verified before upload.
 
 The `web-vinext-publish-receipt` artifact records per-family preimage and
-candidate IDs, stage and promotion IDs, verified time and rollback status.
+candidate IDs, stage and promotion IDs, verified time and rollback status. A
+failed family adds `failurePhase`, `failedAt` and a fixed `failureCheck` name
+(`smoke-propagation`, `smoke-status`, `parity-settings` and so on, or
+`unclassified`). A `smoke-status` failure also adds the probe path with its
+expected and observed status. Families that had passed show no failure fields
+and are rolled back with the rest.
 The workflow measures main-push-to-verified time from the exact main push's
 CI Register timestamp when available. Treat an interrupted upload or
 `rollback-needs-reconciliation` as a stop. Verify provider state and record

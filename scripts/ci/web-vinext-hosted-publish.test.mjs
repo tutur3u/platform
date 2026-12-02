@@ -145,6 +145,7 @@ function releaseFixture(
   {
     noOp = false,
     smokeFails = false,
+    smokeError = null,
     lostResponse = false,
     rollbackParityFails = false,
   } = {}
@@ -192,6 +193,7 @@ function releaseFixture(
         throw new Error('public settings changed');
     },
     smoke: async (_, __, override) => {
+      if (smokeError) throw smokeError;
       if (smokeFails && !override)
         throw new Error('canonical identity differs');
     },
@@ -246,6 +248,43 @@ test('a failed live smoke restores the captured preimage', async (t) => {
     { preimage: 100 },
   ]);
   assert.equal(f.receipt().families['api-core'].status, 'rolled-back');
+});
+
+test('the receipt names a known failed check and redacts anything else', async (t) => {
+  const probe = { path: '/api/build-info', expected: 200, observed: 503 };
+  const known = releaseFixture(t, {
+    smokeError: Object.assign(new Error('Canonical smoke status differs'), {
+      probe: { ...probe, response: 'secret-value' },
+    }),
+  });
+  await assert.rejects(known.execute());
+  const evidence = known.receipt().families['api-core'];
+  assert.equal(evidence.failurePhase, 'stage-intent');
+  assert.equal(evidence.failureCheck, 'smoke-status');
+  assert.deepEqual(evidence.failureProbe, probe);
+  assert.ok(Number.isFinite(Date.parse(evidence.failedAt)));
+  assert.doesNotMatch(JSON.stringify(known.receipt()), /secret-value/u);
+
+  const unknown = releaseFixture(t, {
+    smokeError: Object.assign(
+      new Error('secret-value in a provider response'),
+      { probe }
+    ),
+  });
+  await assert.rejects(unknown.execute());
+  const redacted = unknown.receipt();
+  assert.equal(redacted.families['api-core'].failureCheck, 'unclassified');
+  assert.equal(redacted.families['api-core'].failureProbe, undefined);
+  assert.doesNotMatch(JSON.stringify(redacted), /secret-value/u);
+
+  const foreign = releaseFixture(t, {
+    smokeError: Object.assign(new Error('Canonical smoke status differs'), {
+      probe: { path: '/secret-value', expected: 200, observed: 503 },
+    }),
+  });
+  await assert.rejects(foreign.execute());
+  assert.equal(foreign.receipt().families['api-core'].failureProbe, undefined);
+  assert.doesNotMatch(JSON.stringify(foreign.receipt()), /secret-value/u);
 });
 
 test('rollback parity is checked against the inactive candidate', async (t) => {

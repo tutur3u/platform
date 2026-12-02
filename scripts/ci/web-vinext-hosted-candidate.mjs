@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 export const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
 export const TAG = 'workers/tag';
 export const MESSAGE = 'workers/message';
+export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export const TRIGGER = 'workers/triggered_by';
+const SECRET_SOURCE =
+  'Cannot verify secret inheritance from the inactive latest version';
 
 export const message = ({ family, seal }) => `vinext ${family} ${seal.sha}`;
 export const header = (sha) => `/*\n  x-tuturuuu-build: ${sha}\n`;
@@ -107,6 +110,7 @@ export function assertSettingsProjection({
   settings,
   scriptSettings,
 }) {
+  let projectedSha = currentSha;
   if (projected.id !== current.id) {
     const annotations = projected.annotations;
     const leftover =
@@ -130,8 +134,9 @@ export function assertSettingsProjection({
         projected.number > current.number,
       'Latest upload is not an inactive Vinext candidate'
     );
+    projectedSha = leftover[1];
     assertCandidate(
-      { family, digest: annotations[TAG], seal: { sha: leftover[1] } },
+      { family, digest: annotations[TAG], seal: { sha: projectedSha } },
       { version: current, sha: currentSha },
       projected
     );
@@ -172,6 +177,65 @@ export function assertSettingsProjection({
     settings?.annotations,
     projected.annotations,
     'Latest version and settings differ'
+  );
+  return projectedSha;
+}
+
+export const deploymentShares = (deployment) =>
+  Object.fromEntries(
+    deployment.versions.map(({ version_id, percentage }) => [
+      version_id,
+      percentage,
+    ])
+  );
+
+export function assertRollbackSecretSource({
+  family,
+  current,
+  projected,
+  projectedSha,
+  history,
+  recent,
+}) {
+  const [rollback, priorWrite, earlierStage] = history;
+  const rollbackMessage = rollback.annotations?.[MESSAGE];
+  const run =
+    typeof rollbackMessage === 'string' &&
+    rollbackMessage.match(
+      new RegExp(
+        `^hosted vinext rollback ([1-9]\\d{0,19}) ${family} ${projectedSha}$`,
+        'u'
+      )
+    )?.[1];
+  assert.ok(run && priorWrite, SECRET_SOURCE);
+  const mark = (phase) =>
+    `hosted vinext ${phase} ${run} ${family} ${projectedSha}`;
+  const promoted = priorWrite.annotations?.[MESSAGE] === mark('promote');
+  const stage = promoted ? earlierStage : priorWrite;
+  assert.ok(stage?.annotations?.[MESSAGE] === mark('stage'), SECRET_SOURCE);
+  const writes = promoted ? [rollback, priorWrite, stage] : [rollback, stage];
+  assert.ok(
+    writes.every(({ id }) => UUID.test(id)) &&
+      new Set(writes.map(({ id }) => id)).size === writes.length,
+    SECRET_SOURCE
+  );
+  if (promoted)
+    assert.deepEqual(
+      priorWrite.versions,
+      [{ version_id: projected.id, percentage: 100 }],
+      SECRET_SOURCE
+    );
+  assert.equal(stage.versions?.length, 2, SECRET_SOURCE);
+  assert.deepEqual(
+    deploymentShares(stage),
+    { [current.id]: 100, [projected.id]: 0 },
+    SECRET_SOURCE
+  );
+  assert.equal(projected.number, current.number + 1, SECRET_SOURCE);
+  assert.deepEqual(
+    recent?.items?.map(({ id }) => id),
+    [projected.id, current.id],
+    SECRET_SOURCE
   );
 }
 

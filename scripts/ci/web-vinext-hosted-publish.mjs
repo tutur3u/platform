@@ -10,6 +10,7 @@ import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
   matchesDigest,
+  smokeStatusProbe,
   VINEXT_FAMILIES,
 } from './web-vinext-hosted-provider.mjs';
 
@@ -132,6 +133,29 @@ function now() {
   return new Date().toISOString();
 }
 
+// Fixed messages only: provider text and assertion values stay out of receipts.
+const FAILURE_CHECKS = new Map([
+  ['Another deployment took effect', 'deployment-foreign'],
+  ['Provider traffic readback differs', 'deployment-shares'],
+  ['Deployment readback did not settle', 'deployment-readback'],
+  ['Another version was uploaded', 'parity-latest-version'],
+  [
+    'Cannot verify secret inheritance from the inactive latest version',
+    'secret-inheritance',
+  ],
+  ['Public settings changed', 'parity-settings'],
+  ['Non-versioned settings changed', 'parity-script-settings'],
+  ['Canonical smoke status differs', 'smoke-status'],
+  ['Canonical route changed family', 'smoke-family'],
+  ['Canonical smoke saw an unexpected build identity', 'smoke-identity'],
+  [
+    'Canonical identity failed to reach the sealed SHA within the probe budget',
+    'smoke-propagation',
+  ],
+  ['Cloudflare request failed', 'provider-request'],
+  ['Production ref changed before write', 'production-ref'],
+]);
+
 async function allOrFail(states, action) {
   const results = await Promise.allSettled(
     states.map(async (state) => {
@@ -139,6 +163,13 @@ async function allOrFail(states, action) {
         await action(state);
       } catch (error) {
         state.evidence.failurePhase = state.evidence.status;
+        const check = FAILURE_CHECKS.get(error?.message) ?? 'unclassified';
+        state.evidence.failureCheck = check;
+        if (check === 'smoke-status') {
+          const probe = smokeStatusProbe(state.target.family, error.probe);
+          if (probe) state.evidence.failureProbe = probe;
+        }
+        state.evidence.failedAt = now();
         throw error;
       }
     })
