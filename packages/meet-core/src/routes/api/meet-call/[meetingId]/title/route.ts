@@ -1,4 +1,5 @@
 import { invalidateMeetGuestHostCache } from '@tuturuuu/utils/meet-guest-host-cache';
+import { sanitizeMeetingName } from '@tuturuuu/utils/meeting-name';
 import {
   getMeetCallAccess,
   MeetCallAccessError,
@@ -9,11 +10,16 @@ import { meetTitleSchema } from '@tuturuuu/realtime/meet';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 
-const titleSchema = z.object({ name: meetTitleSchema });
+const titleSchema = z.object({
+  name: z
+    .string()
+    .max(2048)
+    .transform(sanitizeMeetingName)
+    .pipe(meetTitleSchema),
+});
 
 /**
- * Renames a meeting. The host (its creator) and a co-host (a workspace admin
- * in the meeting's workspace) may rename it; the stored title is then
+ * The host and the room's co-hosts may rename a meeting. The stored title is
  * announced to the live room so everyone in the call sees it at once.
  */
 export async function PATCH(

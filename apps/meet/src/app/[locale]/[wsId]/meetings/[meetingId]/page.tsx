@@ -24,6 +24,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
+import { Suspense } from 'react';
 import { CALENDAR_URL } from '@/constants/common';
 import { CallEnded } from '@/features/call/components/call-ended';
 import { MeetingDurationInfo } from '@/features/call/components/meeting-duration-info';
@@ -36,6 +37,7 @@ import { MeetingNotesSection } from '@/features/meeting-notes/meeting-notes-sect
 import { getMeetWorkspaceContext } from '../../workspace-context';
 import { MeetingActions } from './meeting-actions';
 import { loadMeetingCalendarEvent } from './meeting-calendar-event';
+import { MeetingDetailRename } from './meeting-detail-rename';
 import { RecordingSessionsOverview } from './recording-sessions-overview';
 
 export const metadata: Metadata = {
@@ -83,6 +85,16 @@ export default async function MeetingDetailPage({
 
   const isHost = meeting.creator_id === user.id;
   const title = meetingDisplayName(meeting.name, t('untitled_meeting'));
+  const rename = (
+    <Suspense>
+      <MeetingDetailRename
+        accountId={user.id}
+        meetingId={meetingId}
+        name={meeting.name}
+        wsId={wsId}
+      />
+    </Suspense>
+  );
   // Permissions do not depend on room policy. Capture rejection immediately so
   // the ended-room shortcut and policy error precedence remain unchanged.
   const permissionsPromise = getPermissions({ user, wsId }).then(
@@ -107,6 +119,7 @@ export default async function MeetingDetailPage({
         meetingName={title}
         backHref={`/${workspaceSlug}/meetings`}
         initialShowNotes={policy.canReadNotes}
+        renameAction={rename}
         notes={
           <MeetingNotesSection
             wsId={wsId}
@@ -269,6 +282,7 @@ export default async function MeetingDetailPage({
           </Button>
         )}
         <MeetingActions wsId={wsId} meetingId={meetingId} />
+        {rename}
       </div>
     </div>
   );

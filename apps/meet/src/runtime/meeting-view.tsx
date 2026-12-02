@@ -27,6 +27,7 @@ import { buildCalendarEventUrl } from '@/features/call/lib/calendar-link';
 import { encodeRoomCode } from '@/features/call/lib/room-code';
 import { MeetingNotesSection } from '@/features/meeting-notes/meeting-notes-section';
 import { MeetingActions } from '../app/[locale]/[wsId]/meetings/[meetingId]/meeting-actions';
+import { MeetingDetailRenameButton } from '../app/[locale]/[wsId]/meetings/[meetingId]/meeting-detail-rename-button';
 import { RecordingSessionsOverview } from '../app/[locale]/[wsId]/meetings/[meetingId]/recording-sessions-overview';
 import { MeetingDurationInfo } from './meeting-duration-view';
 
@@ -36,12 +37,20 @@ type DetailModel = Extract<MeetPageModel, { kind: 'meeting' }>;
 export function MeetingView({ model }: { model: DetailModel }) {
   const {
     workspace: { user, workspaceSlug, wsId },
-    detail: { meeting, isHost, policy },
+    detail: { meeting, isHost, policy, canRename },
   } = model;
   const meetingId = meeting.id;
   const t = useTranslations('meet.call');
   const details = useTranslations('meet.details');
   const title = meetingDisplayName(meeting.name, t('untitled_meeting'));
+  const renameAction = canRename ? (
+    <MeetingDetailRenameButton
+      accountId={user.id}
+      meetingId={meetingId}
+      name={meeting.name}
+      wsId={wsId}
+    />
+  ) : null;
   if (model.detail.kind === 'ended')
     return (
       <CallEnded
@@ -55,6 +64,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
         meetingName={title}
         backHref={`/${workspaceSlug}/meetings`}
         initialShowNotes={policy.canReadNotes}
+        renameAction={renameAction}
         notes={
           <MeetingNotesSection
             wsId={wsId}
@@ -202,6 +212,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
           </Button>
         )}
         <MeetingActions wsId={wsId} meetingId={meetingId} />
+        {renameAction}
       </div>
     </div>
   );

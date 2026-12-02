@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   permissions: vi.fn(),
   calendarEvent: vi.fn(),
   duration: vi.fn(),
+  canRename: vi.fn(),
   eventRoom: vi.fn(),
   responseHeaders: new Headers(),
   tables: {} as Record<string, ReturnType<typeof vi.fn>>,
@@ -27,6 +28,9 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@tanstack/react-start/server-only', () => ({}));
 vi.mock('server-only', () => ({}));
+vi.mock('@/features/call/lib/meeting-detail-rename.server', () => ({
+  canRenameMeetingDetail: mocks.canRename,
+}));
 vi.mock(
   '@tuturuuu/meet-core/features/live-assistant/server/room-mira-evidence',
   () => ({
@@ -546,6 +550,7 @@ describe('workspace pages', () => {
 
   it('loads an active meeting detail with every lookup once', async () => {
     signIn('member');
+    mocks.canRename.mockResolvedValue(true);
     const model = await loadPageModel(`/workspace/meetings/${meetingId}`);
     expect(model).toMatchObject({
       kind: 'meeting',
@@ -553,6 +558,7 @@ describe('workspace pages', () => {
         kind: 'active',
         isHost: false,
         policy: guestPolicy,
+        canRename: true,
         calendarEvent: { id: 'event', start_at: 'soon' },
         durationSeconds: 3600,
       },
@@ -562,17 +568,27 @@ describe('workspace pages', () => {
     expect(mocks.calendarEvent).toHaveBeenCalledTimes(1);
     expect(mocks.duration).toHaveBeenCalledTimes(1);
     expect(mocks.duration).toHaveBeenCalledWith('host');
+    expect(mocks.canRename).toHaveBeenCalledExactlyOnceWith(
+      meetingId,
+      'workspace'
+    );
   });
 
   it('returns the ended detail without calendar or duration data', async () => {
     signIn('member');
+    mocks.canRename.mockResolvedValue(false);
     const endedPolicy = { ...guestPolicy, ended: true };
     mocks.policy.mockResolvedValue(endedPolicy);
     mocks.permissions.mockRejectedValue(new Error('permissions down'));
     const model = await loadPageModel(`/workspace/meetings/${meetingId}`);
     expect(model).toMatchObject({
       kind: 'meeting',
-      detail: { kind: 'ended', isHost: false, policy: endedPolicy },
+      detail: {
+        kind: 'ended',
+        isHost: false,
+        policy: endedPolicy,
+        canRename: false,
+      },
     });
     if (model.kind !== 'meeting') throw new Error('expected a meeting');
     expect(model.detail).not.toHaveProperty('calendarEvent');

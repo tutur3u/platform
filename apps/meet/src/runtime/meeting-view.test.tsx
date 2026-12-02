@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   ended: vi.fn(() => null),
   projects: vi.fn(() => null),
   record: vi.fn(() => null),
+  rename: vi.fn(() => null),
 }));
 vi.mock('@tuturuuu/meet-core/features/meeting-record/meeting-projects', () => ({
   MeetingProjects: mocks.projects,
@@ -47,6 +48,10 @@ vi.mock('@/features/meeting-notes/meeting-notes-section', () => ({
 vi.mock('../app/[locale]/[wsId]/meetings/[meetingId]/meeting-actions', () => ({
   MeetingActions: () => null,
 }));
+vi.mock(
+  '../app/[locale]/[wsId]/meetings/[meetingId]/meeting-detail-rename-button',
+  () => ({ MeetingDetailRenameButton: mocks.rename })
+);
 vi.mock(
   '../app/[locale]/[wsId]/meetings/[meetingId]/recording-sessions-overview',
   () => ({ RecordingSessionsOverview: () => null })
@@ -133,6 +138,31 @@ test('ended meetings keep notes closed for viewers the policy denies', () => {
   expect(view.props.canReadNotes).toBe(false);
   expect(view.props.initialShowNotes).toBe(false);
 });
+
+test.each(['active', 'ended'] as const)(
+  'the %s detail exposes rename only when the loader allows it',
+  (kind) => {
+    const detail = {
+      kind,
+      policy: { ended: kind === 'ended', canReadNotes: false },
+      calendarEvent: null,
+      durationSeconds: 0,
+    };
+    const rename = (canRename: boolean) => {
+      const view = MeetingView({ model: model({ ...detail, canRename }) });
+      return findByType(
+        kind === 'ended' ? view.props.renameAction : view,
+        mocks.rename
+      );
+    };
+    expect(rename(false)).toEqual([]);
+    expect(rename(true)[0]?.props).toMatchObject({
+      accountId: 'viewer-id',
+      meetingId,
+      wsId: 'canonical-workspace',
+    });
+  }
+);
 
 const recordProps = {
   wsId: 'canonical-workspace',

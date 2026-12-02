@@ -6101,6 +6101,7 @@
       "rejoin_call": "Rejoin",
       "remove_attachment": "Remove attachment",
       "remove_participant": "Remove from call",
+      "rename_meeting": "Rename meeting",
       "reporting_devices": "Devices reporting usage",
       "request_sent": "Request sent",
       "requests": "Join requests",

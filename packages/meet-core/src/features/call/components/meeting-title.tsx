@@ -1,4 +1,5 @@
 'use client';
+import { useMutation } from '@tanstack/react-query';
 import { Check, Circle, Leaf, Loader2, Pencil, X } from '@tuturuuu/icons';
 import { updateMeetCallTitle } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
@@ -13,8 +14,11 @@ import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useId, useState } from 'react';
-import { MEETING_NAME_MAX_LENGTH } from '../lib/meeting-display-name';
+import { type ReactElement, useId, useState } from 'react';
+import {
+  isStoredDefaultMeetingName,
+  MEETING_NAME_MAX_LENGTH,
+} from '../lib/meeting-display-name';
 import { MeetingActionHint } from './meeting-action-hint';
 
 export function MeetingTitle({
@@ -22,19 +26,31 @@ export function MeetingTitle({
   title,
   canManage,
   onSaved,
+  trigger,
 }: {
   meetingId: string;
   title: string;
   canManage: boolean;
   onSaved: (title: string) => void;
+  trigger?: ReactElement;
 }) {
   const t = useTranslations('meet.call');
   const id = useId();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(title);
   const [saved, setSaved] = useState<{ previous: string; name: string }>();
-  const [busy, setBusy] = useState(false);
   const displayed = saved?.previous === title ? saved.name : title;
+  const { isPending: busy, mutate: rename } = useMutation({
+    mutationKey: ['meet-call-title', meetingId],
+    mutationFn: ({ name }: { name: string; previousTitle: string }) =>
+      updateMeetCallTitle(meetingId, name),
+    onError: () => toast.error(t('title_save_failed')),
+    onSuccess: ({ name }, { previousTitle }) => {
+      setSaved({ previous: previousTitle, name });
+      onSaved(name);
+      setOpen(false);
+    },
+  });
   return (
     <div className="min-w-0 shrink">
       {canManage ? (
@@ -43,45 +59,39 @@ export function MeetingTitle({
           onOpenChange={(next) => {
             if (!busy) {
               setOpen(next);
-              if (next) setDraft(displayed);
+              if (next)
+                setDraft(
+                  isStoredDefaultMeetingName(displayed) ? '' : displayed
+                );
             }
           }}
         >
-          <MeetingActionHint label={t('edit_title')}>
-            <DialogTrigger asChild>
-              <button
-                type="button"
-                className="group flex max-w-full items-center gap-2 rounded-xl px-2 py-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label={t('edit_title_of', { title: displayed })}
-              >
-                <h1 className="truncate font-medium text-sm">{displayed}</h1>
-                <Pencil className="size-4 shrink-0 text-muted-foreground opacity-50 group-hover:opacity-100" />
-              </button>
-            </DialogTrigger>
-          </MeetingActionHint>
+          {trigger ? (
+            <DialogTrigger asChild>{trigger}</DialogTrigger>
+          ) : (
+            <MeetingActionHint label={t('edit_title')}>
+              <DialogTrigger asChild>
+                <button
+                  type="button"
+                  className="group flex max-w-full items-center gap-2 rounded-xl px-2 py-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label={t('edit_title_of', { title: displayed })}
+                >
+                  <h1 className="truncate font-medium text-sm">{displayed}</h1>
+                  <Pencil className="size-4 shrink-0 text-muted-foreground opacity-50 group-hover:opacity-100" />
+                </button>
+              </DialogTrigger>
+            </MeetingActionHint>
+          )}
           <DialogContent aria-describedby={undefined}>
             <DialogHeader>
               <DialogTitle>{t('edit_title')}</DialogTitle>
             </DialogHeader>
             <form
               className="space-y-4"
-              onSubmit={async (event) => {
+              onSubmit={(event) => {
                 event.preventDefault();
-                if (busy || !draft.trim()) return;
-                setBusy(true);
-                try {
-                  const result = await updateMeetCallTitle(
-                    meetingId,
-                    draft.trim()
-                  );
-                  setSaved({ previous: title, name: result.name });
-                  onSaved(result.name);
-                  setOpen(false);
-                } catch {
-                  toast.error(t('title_save_failed'));
-                } finally {
-                  setBusy(false);
-                }
+                const name = draft.trim();
+                if (!busy && name) rename({ name, previousTitle: title });
               }}
             >
               <div className="grid gap-2">

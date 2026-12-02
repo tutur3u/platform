@@ -57,7 +57,9 @@ beforeEach(() => {
   mocks.result.mockResolvedValue({ data: { name: 'Renamed' }, error: null });
 });
 it('changes only the name, scoped to the meeting workspace', async () => {
-  const response = await PATCH(request('{"name":" Renamed "}'), { params });
+  const response = await PATCH(request('{"name":" Re\\u00adnamed "}'), {
+    params,
+  });
   expect(response.status).toBe(200);
   expect(mocks.update).toHaveBeenCalledWith({ name: 'Renamed' });
   expect(mocks.eq).toHaveBeenCalledWith('id', 'meeting');
@@ -115,6 +117,7 @@ it('denies invited participants even though they can access the call', async () 
 });
 it.each([
   '{"name":" "}',
+  '{"name":" \\u200b "}',
   '{"name":1}',
   '{',
   JSON.stringify({ name: 'x'.repeat(256) }),

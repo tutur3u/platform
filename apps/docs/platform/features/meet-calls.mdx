@@ -698,8 +698,8 @@ otherwise, and stays "Untitled meeting" when neither exists. The title is stored
 as the meeting name like any other, so calendar events, notes and transcripts show
 it unchanged. The untitled label is rendered per viewer, see
 [Default meeting names](#default-meeting-names). The host
-can rename it inline on the pre-join stage; the host or a co-host can rename it
-from the in-call title or a meetings list, see
+can rename it inline on the pre-join stage. The host or a co-host can rename it
+from the in-call title, a meetings list, or the meeting detail page. See
 [Renaming a meeting](#renaming-a-meeting). The ended
 screen's New meeting button gets the saved name too. The meeting name is
 stripped of control and format characters and whitespace-collapsed both when the
@@ -735,29 +735,28 @@ Regression coverage: `meeting-display-name.test.ts` and
 
 ### Renaming a meeting
 
-- Rule: the meeting's host (its creator) and a room admin (see Room admins
-  and media locks) may rename it in the call, from the pencil beside the in-call
-  title or from **Edit** in a meetings list row. Other participants, guests
-  and members without admin rights are refused by the server (403), and the
-  list explains the refusal instead of a generic failure.
-- Validation: the name is trimmed, must not be empty and is at most 255
-  characters (`MEETING_NAME_MAX_LENGTH`, equal to the room's
-  `MEET_TITLE_MAX_LENGTH`). Requests over 4 KiB are rejected.
-- Live sync: the Meet title route stores the name and then announces it to the
-  live room through the room service (`room.title.set`), so a rename from a
-  list reaches everyone in the call. The renaming call also announces it over
-  its own socket. A room that cannot be reached keeps the stored rename; people
-  who join later read the stored name.
+- The meeting's host (its creator) and a room admin (see Room admins and media
+  locks) may rename it using the in-call pencil, **Edit** in a meetings list
+  row, or **Rename meeting** on the meeting detail page, including after the
+  meeting ends. The server returns 403 for other participants, guests, and
+  members without room admin rights.
+- Rename uses the same name normalization as meeting creation. The normalized
+  name must contain 1–255 characters. Requests over 4 KiB are rejected.
+- The Meet title route stores the name and announces it through the room service
+  (`room.title.set`). Renames from the list and detail page reach everyone in
+  the call. A call that starts a rename also announces it over its own socket.
+  If the room is unreachable, later joins read the stored name.
 - Lists: a rename changes only the name. A blank time field keeps the stored
   time (renaming never moves a meeting), and a stored untitled default shows as
   an empty field with a localized placeholder.
-- Surfaces: Meet's in-call header, the Meet meetings list, and the Web
-  meetings API (`PUT /api/v1/workspaces/{wsId}/meetings/{meetingId}`), which
-  allows the creator or a workspace admin and keeps the stored time when none
-  is sent.
+- Saving from the detail page refreshes the page and invalidates cached list
+  pages and search results for the current account and workspace. The Web
+  meetings API (`PUT /api/v1/workspaces/{wsId}/meetings/{meetingId}`) allows the
+  creator or a workspace admin and keeps the stored time when none is sent.
 
 Regression coverage: `apps/meet/src/app/api/meet-call/[meetingId]/title/route.test.ts`,
 `meeting-manage-dialogs.test.tsx` under `apps/meet/src/app/[locale]/[wsId]/meetings/components`,
+`meeting-detail-rename.test.tsx` under `apps/meet/src/app/[locale]/[wsId]/meetings/[meetingId]`,
 `rename.test.ts` under `apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]`,
 `room-title.test.ts` and `room-controls.test.ts` under `packages/realtime/src/meet`,
 and `room-do-workspace-defaults.test.ts` under `apps/meet-realtime/src`.

@@ -1,3 +1,4 @@
+import { canRenameMeetingDetail } from '@/features/call/lib/meeting-detail-rename.server';
 import { isMeetClassroomEnabled } from '@/features/classroom-tools/access.server';
 import '@tanstack/react-start/server-only';
 import { notFound, redirect } from '@tanstack/react-router';
@@ -370,6 +371,7 @@ async function detailModel(
     loadMeetingCalendarEvent({ supabase, permissions, wsId, meetingId })
   );
   const durationPromise = getHostMeetingDurationSeconds(meeting.creator_id);
+  const renamePromise = canRenameMeetingDetail(meetingId, wsId);
   const pending = [permissionsPromise, calendarPromise, durationPromise];
   for (const promise of pending) promise.catch(() => undefined);
   const settleThenThrow = async (error: unknown): Promise<never> => {
@@ -382,7 +384,14 @@ async function detailModel(
     userId: user.id,
     isHost,
   }).catch(settleThenThrow);
-  if (policy.ended) return { kind: 'ended' as const, meeting, isHost, policy };
+  if (policy.ended)
+    return {
+      kind: 'ended' as const,
+      meeting,
+      isHost,
+      policy,
+      canRename: await renamePromise,
+    };
   await permissionsPromise.catch(settleThenThrow);
   const calendarEvent = await calendarPromise.catch(settleThenThrow);
   const durationSeconds = await durationPromise;
@@ -391,6 +400,7 @@ async function detailModel(
     meeting,
     isHost,
     policy,
+    canRename: await renamePromise,
     calendarEvent,
     durationSeconds,
   };

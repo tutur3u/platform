@@ -40,6 +40,7 @@ export function CallEnded({
   saving = false,
   notes,
   record,
+  renameAction,
 }: {
   accountId: string;
   /** `ended` when the room closed; any other value means this device left. */
@@ -61,6 +62,8 @@ export function CallEnded({
   notes?: ReactNode;
   /** The meeting record, shown whether or not notes exist. */
   record?: ReactNode;
+  /** Meeting management action supplied by the workspace detail page. */
+  renameAction?: ReactNode;
 }) {
   const ended = lifecycle === 'ended';
   useEndedRoom(accountId, meetingId, ended);
@@ -183,22 +186,27 @@ export function CallEnded({
             }
             reader={inline ? content : undefined}
             more={
-              <EndedMoreMenu
-                accountId={accountId}
-                wsId={wsId}
-                meetingId={meetingId}
-                disabled={saving}
-                canRestore={ended && canManage}
-                canAddTask={
-                  canManage && MEETING_APP === 'meet' && availability === 'none'
-                }
-                canManage={canManage}
-                shareNotesAfterMeeting={shareAfter}
-                onShareNotesChange={setShareAfter}
-                reader={showReaderAction ? null : reader}
-                readerOpen={open}
-                onToggleReader={() => setShowNotes(!open)}
-              />
+              <>
+                {renameAction}
+                <EndedMoreMenu
+                  accountId={accountId}
+                  wsId={wsId}
+                  meetingId={meetingId}
+                  disabled={saving}
+                  canRestore={ended && canManage}
+                  canAddTask={
+                    canManage &&
+                    MEETING_APP === 'meet' &&
+                    availability === 'none'
+                  }
+                  canManage={canManage}
+                  shareNotesAfterMeeting={shareAfter}
+                  onShareNotesChange={setShareAfter}
+                  reader={showReaderAction ? null : reader}
+                  readerOpen={open}
+                  onToggleReader={() => setShowNotes(!open)}
+                />
+              </>
             }
           />
           {!wide && !inline && content}

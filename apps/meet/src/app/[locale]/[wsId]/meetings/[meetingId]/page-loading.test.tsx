@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   eq: vi.fn(),
   section: vi.fn(() => null),
   ended: vi.fn(() => null),
+  rename: vi.fn(() => null),
 }));
 vi.mock('../../workspace-context', () => ({
   getMeetWorkspaceContext: mocks.context,
@@ -81,6 +82,9 @@ vi.mock('@/features/meeting-notes/meeting-notes-section', () => ({
   MeetingNotesSection: mocks.section,
 }));
 vi.mock('./meeting-actions', () => ({ MeetingActions: () => null }));
+vi.mock('./meeting-detail-rename', () => ({
+  MeetingDetailRename: mocks.rename,
+}));
 vi.mock('./recording-sessions-overview', () => ({
   RecordingSessionsOverview: () => null,
 }));
@@ -261,6 +265,12 @@ test('active rooms hand the room policy to the shared notes section', async () =
     isHost: true,
     policy,
   });
+  expect(findByType(result, mocks.rename)[0]?.props).toEqual({
+    accountId: actor.id,
+    meetingId: '10000000-0000-4000-8000-000000000001',
+    name: 'Meeting',
+    wsId: 'canonical-workspace',
+  });
 });
 
 test('ended rooms open the notes and transcript tabs for readers', async () => {
@@ -273,6 +283,7 @@ test('ended rooms open the notes and transcript tabs for readers', async () => {
   const result = await MeetingDetailPage(props);
   expect(result.type).toBe(mocks.ended);
   expect(result.props.initialShowNotes).toBe(true);
+  expect(findByType(result.props.renameAction, mocks.rename)[0]).toBeDefined();
   expect(result.props.notes.type).toBe(mocks.section);
   expect(result.props.notes.props).toEqual({
     wsId: 'canonical-workspace',
