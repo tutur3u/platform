@@ -237,7 +237,8 @@ async function commitMarkitdownCredits(
 async function releaseMarkitdownCredits(
   sbAdmin: { rpc: unknown },
   reservationId: string,
-  metadata: Record<string, unknown>
+  metadata: Record<string, unknown>,
+  requestId: string
 ): Promise<void> {
   const result = await releaseFixedAiCreditReservation(
     reservationId,
@@ -251,8 +252,8 @@ async function releaseMarkitdownCredits(
 
   if (!result.success) {
     console.error('MarkItDown: failed to release AI credit reservation:', {
-      reservationId,
-      errorCode: result.errorCode,
+      category: 'credit release failed',
+      requestId,
     });
   }
 }
@@ -433,9 +434,7 @@ export async function executeConvertFileToMarkdown(
     targetPath = `${chatFolder}/${pickedFile.name}`;
   }
 
-  const sourceLabel = sourceUrl
-    ? sourceUrl
-    : stripTimestampPrefix(selectedFileName);
+  const requestId = ctx.requestId ?? crypto.randomUUID();
 
   const reservation = await reserveMarkitdownCredits(
     sbAdmin,
@@ -511,22 +510,26 @@ export async function executeConvertFileToMarkdown(
         signal: abortController.signal,
       });
     } catch (error) {
-      const message =
-        error instanceof Error && error.name === 'AbortError'
-          ? `MarkItDown conversion timed out after ${markitdownTimeoutMs}ms.`
-          : 'Failed to reach MarkItDown conversion service.';
-      console.error('MarkItDown conversion request failed:', error);
+      const timedOut = error instanceof Error && error.name === 'AbortError';
+      const message = timedOut
+        ? `MarkItDown conversion timed out after ${markitdownTimeoutMs}ms.`
+        : 'Failed to reach MarkItDown conversion service.';
+      console.error('MarkItDown conversion failed', {
+        category: timedOut ? 'timeout' : 'fetch error',
+        status: null,
+        requestId,
+      });
       return { ok: false, error: message };
     } finally {
       clearTimeout(timeoutId);
     }
 
     if (!conversionResponse.ok) {
-      const rawBody = await conversionResponse.text().catch(() => '');
-      const safeMessage = rawBody.replace(/\s+/g, ' ').trim().slice(0, 300);
-      console.error('MarkItDown conversion failed:', {
+      void conversionResponse.body?.cancel().catch(() => {});
+      console.error('MarkItDown conversion failed', {
+        category: 'HTTP error',
         status: conversionResponse.status,
-        body: safeMessage,
+        requestId,
       });
       return {
         ok: false,
@@ -541,8 +544,12 @@ export async function executeConvertFileToMarkdown(
         markdown?: unknown;
         title?: unknown;
       };
-    } catch (error) {
-      console.error('MarkItDown returned invalid JSON response:', error);
+    } catch {
+      console.error('MarkItDown conversion failed', {
+        category: 'JSON error',
+        status: conversionResponse.status,
+        requestId,
+      });
       return { ok: false, error: 'MarkItDown conversion failed.' };
     }
     const markdown =
@@ -576,11 +583,9 @@ export async function executeConvertFileToMarkdown(
       console.error(
         'MarkItDown: conversion succeeded but reserved credit commit failed:',
         {
-          wsId: ctx.wsId,
-          userId: ctx.userId,
-          source: sourceLabel,
-          reservationId,
-          error: deduction.error,
+          category: 'credit commit failed',
+          status: conversionResponse.status,
+          requestId,
         }
       );
 
@@ -615,18 +620,23 @@ export async function executeConvertFileToMarkdown(
     };
   } finally {
     if (shouldReleaseReservation) {
-      await releaseMarkitdownCredits(sbAdmin, reservationId, {
-        wsId: ctx.wsId,
-        userId: ctx.userId,
-        ...(sourceUrl
-          ? { sourceType: 'youtube_url', sourceUrl }
-          : {
-              sourceType: 'storage_file',
-              targetPath,
-              selectedFileName: stripTimestampPrefix(selectedFileName),
-            }),
-        reason: 'markitdown_execution_failed',
-      });
+      await releaseMarkitdownCredits(
+        sbAdmin,
+        reservationId,
+        {
+          wsId: ctx.wsId,
+          userId: ctx.userId,
+          ...(sourceUrl
+            ? { sourceType: 'youtube_url', sourceUrl }
+            : {
+                sourceType: 'storage_file',
+                targetPath,
+                selectedFileName: stripTimestampPrefix(selectedFileName),
+              }),
+          reason: 'markitdown_execution_failed',
+        },
+        requestId
+      );
     }
   }
 }

@@ -372,6 +372,7 @@ export function createPOST(callbacks: MindRouteCallbacks) {
           userGroupStorageAccessCache.set(groupId, allowed);
           return allowed;
         },
+        requestId,
         supabase: sbAdmin as never,
         timezone: parsedBody.timezone,
         userId: auth.user.id,

@@ -111,7 +111,8 @@ it('keeps the prompt out of the console when the provider errors mid-stream', as
   using captured = captureConsole();
 
   const response = await POST(request(true, prompt));
-  await response.text();
+  expect(response.status).toBe(200);
+  await expect(response.text()).resolves.toBe('Partial reply');
 
   captured.expectNoPrompt(prompt);
   expect(console.error).toHaveBeenCalledExactlyOnceWith(

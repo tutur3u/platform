@@ -1,3 +1,4 @@
+import { aiErrorName } from '../request-error-metadata';
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { PermissionId } from '@tuturuuu/types';
 import type { MiraSoulConfig } from '../chat/mira-system-instruction';
@@ -127,7 +128,7 @@ export async function buildMiraContext(
   } catch (err) {
     console.warn(
       'Failed to parse timezone for context builder, falling back to UTC',
-      err
+      { errorName: aiErrorName(err) }
     );
   }
 

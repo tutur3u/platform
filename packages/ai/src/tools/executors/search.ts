@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import { legacyGoogleModel } from '../../routing/legacy-provider';
 import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -324,7 +325,9 @@ export async function executeGoogleSearch(
         searchCount: searchInvocations,
       })
       .catch(() => undefined);
-    console.error('executeGoogleSearch provider error:', error);
+    console.error('executeGoogleSearch provider error:', {
+      errorName: aiErrorName(error),
+    });
     return {
       ok: false,
       query,

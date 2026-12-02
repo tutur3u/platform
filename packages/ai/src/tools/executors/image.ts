@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import {
   legacyGatewayImage,
   legacyGoogleImage,
@@ -203,9 +204,7 @@ export async function executeGenerateImage(
       if (!releaseResult.success) {
         console.error('Failed to release AI credit reservation', {
           reservationId: reservation.reservationId,
-          storagePath,
-          releaseResult,
-          commitResult,
+          category: 'credit release failed',
         });
         commitOrReleaseError = new Error(
           `AI credit reservation release failed (${releaseResult.errorCode ?? 'UNKNOWN'}): ${JSON.stringify(
@@ -219,11 +218,7 @@ export async function executeGenerateImage(
     } catch (releaseError) {
       console.error('Failed to release AI credit reservation', {
         reservationId: reservation.reservationId,
-        storagePath,
-        releaseError:
-          releaseError instanceof Error
-            ? releaseError.message
-            : String(releaseError),
+        errorName: aiErrorName(releaseError),
       });
       commitOrReleaseError = new Error(
         `Failed to release reservation: ${
@@ -246,8 +241,7 @@ export async function executeGenerateImage(
         .remove([storagePath]);
       if (removeError) {
         console.error('Failed to cleanup image upload', {
-          storagePath,
-          error: removeError.message,
+          errorName: aiErrorName(removeError),
         });
       }
     }

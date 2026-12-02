@@ -1,3 +1,4 @@
+import { aiErrorName } from '../request-error-metadata';
 import type {
   MindAiPatch,
   MindAiPatchRecord,
@@ -1258,10 +1259,9 @@ export function createMindStreamTools(
             wsId: ctx.wsId,
           })
           .catch((error) => {
-            console.error('Failed to apply Mind patch:', error);
+            console.error('Mind patch apply failed', aiErrorName(error));
             return { error: 'Patch application failed.' };
           });
-
         if (patch && 'error' in patch) {
           return { ok: false, reason: patch.error };
         }
@@ -1439,7 +1439,7 @@ export function createMindStreamTools(
             wsId: ctx.wsId,
           })
           .catch((error) => {
-            console.error('Failed to create Mind patch:', error);
+            console.error('Mind patch proposal failed', aiErrorName(error));
             return { error: 'Patch creation failed.' };
           });
 

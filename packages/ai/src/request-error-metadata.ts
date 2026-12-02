@@ -1,6 +1,15 @@
+export function aiErrorName(error: unknown) {
+  if (error instanceof TypeError) return 'TypeError';
+  return error instanceof Error ? 'Error' : 'UnknownError';
+}
+
 export function aiRequestErrorMetadata(error: unknown, requestId: string) {
-  let errorName = 'UnknownError';
-  if (error instanceof TypeError) errorName = 'TypeError';
-  else if (error instanceof Error) errorName = 'Error';
-  return { errorName, requestId };
+  return { errorName: aiErrorName(error), requestId };
+}
+
+export function databaseErrorCode(code: unknown) {
+  return typeof code === 'string' &&
+    /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code)
+    ? code
+    : null;
 }

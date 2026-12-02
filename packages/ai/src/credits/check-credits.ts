@@ -1,3 +1,4 @@
+import { databaseErrorCode } from '../request-error-metadata';
 import type {
   AiFeature,
   CreditErrorCode,
@@ -23,7 +24,7 @@ type DeductAiCreditsRpcRow = {
   error_code?: string | null;
 };
 
-type RpcError = { message?: string } | null;
+type RpcError = { code?: string; message?: string } | null;
 
 /**
  * Pre-flight check: can this workspace use AI credits for the given model/feature?
@@ -62,7 +63,9 @@ export async function checkAiCredits(
   });
 
   if (error) {
-    console.error('Error checking AI credits:', error);
+    console.error('Error checking AI credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       allowed: false,
       remainingCredits: 0,
@@ -177,7 +180,9 @@ export async function deductAiCredits(
   }
 
   if (error) {
-    console.error('Error deducting AI credits:', error);
+    console.error('Error deducting AI credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       creditsDeducted: 0,

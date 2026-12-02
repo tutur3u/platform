@@ -41,10 +41,8 @@ export async function lookupAiDataConsent(
       return false;
     }
     return data === true;
-  } catch (error) {
-    console.error('AI data consent lookup failed', {
-      message: error instanceof Error ? error.message : 'unknown',
-    });
+  } catch {
+    console.error('AI data consent lookup failed', { category: 'exception' });
     return false;
   }
 }

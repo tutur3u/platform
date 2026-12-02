@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import type { TablesUpdate } from '@tuturuuu/types';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
@@ -52,8 +53,10 @@ export async function executeGetUpcomingEvents(
     try {
       rangeStart = dayjs().tz(tz).startOf('day');
       rangeEnd = rangeStart.add(days, 'day').endOf('day');
-    } catch (_) {
-      console.warn(`Invalid timezone ${tz}, falling back to UTC`);
+    } catch (error) {
+      console.warn('Invalid timezone, falling back to UTC', {
+        errorName: aiErrorName(error),
+      });
       rangeStart = dayjs.utc().startOf('day');
       rangeEnd = rangeStart.add(days, 'day').endOf('day');
     }
@@ -157,7 +160,7 @@ export async function executeCreateEvent(
     } catch (err) {
       console.warn(
         'Failed to parse timezone dates, falling back to basic parsing',
-        err
+        { errorName: aiErrorName(err) }
       );
       // Fallback to basic Date parsing if timezone plugin fails
       startAt = new Date(args.startAt as string).toISOString();
@@ -242,7 +245,7 @@ export async function executeUpdateEvent(
       } catch (err) {
         console.warn(
           'Failed to parse timezone dates for update, falling back',
-          err
+          { errorName: aiErrorName(err) }
         );
         if (startAt) startAt = new Date(startAt).toISOString();
         if (endAt) endAt = new Date(endAt).toISOString();

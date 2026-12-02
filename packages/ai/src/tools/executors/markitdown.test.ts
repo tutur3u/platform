@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { captureConsole } from '../../test-fixtures/provider-stream-error';
 import type { MiraToolContext } from '../mira-tools';
 import { executeConvertFileToMarkdown } from './markitdown';
 
@@ -73,6 +74,48 @@ describe('executeConvertFileToMarkdown', () => {
       errorCode: null,
     });
   });
+
+  it.each([
+    ['fetch error', null, 'Failed to reach MarkItDown conversion service.'],
+    ['HTTP error', 502, 'MarkItDown conversion failed (status 502).'],
+    ['JSON error', 200, 'MarkItDown conversion failed.'],
+  ] as const)(
+    'keeps private upstream data out of logs on %s',
+    async (kind, status, expected) => {
+      const sentinel = 'private-document-sentinel';
+      createAdminClientMock.mockResolvedValue({ rpc: vi.fn() });
+      const fetchMock = vi.fn();
+      if (status === null) {
+        fetchMock.mockRejectedValue(new TypeError(sentinel));
+      } else {
+        const response = new Response(sentinel, { status });
+        if (status === 200) {
+          vi.spyOn(response, 'json').mockRejectedValue(
+            new SyntaxError(sentinel)
+          );
+        }
+        fetchMock.mockResolvedValue(response);
+      }
+      vi.stubGlobal('fetch', fetchMock);
+      using captured = captureConsole();
+
+      const result = await executeConvertFileToMarkdown(
+        { url: 'https://youtu.be/dQw4w9WgXcQ' },
+        createContext()
+      );
+
+      captured.expectNoPrompt(sentinel);
+      expect(result).toEqual({ ok: false, error: expected });
+      expect(console.error).toHaveBeenCalledExactlyOnceWith(
+        'MarkItDown conversion failed',
+        {
+          category: kind,
+          status,
+          requestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        }
+      );
+    }
+  );
 
   it('resolves a re-keyed chat attachment by its original filename', async () => {
     const rekeyed = '0b046a4f-8fc5-41bf-8b2b-1ec94abd0362-123456_report.docx';

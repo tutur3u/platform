@@ -211,7 +211,14 @@ describe('generate output accounting', () => {
     mocks.streamText.mockImplementationOnce(streamText);
     using captured = captureConsole();
 
-    await createPOST()(createRequest('key-1', prompt));
+    const response = await createPOST()(createRequest('key-1', prompt));
+    expect({
+      status: response.status,
+      body: await response.json(),
+    }).toMatchObject({
+      status: 200,
+      body: { output: 'Partial reply', finishReason: 'error' },
+    });
 
     captured.expectNoPrompt(prompt);
     expect(console.error).toHaveBeenCalledWith('AI generation stream failed', {

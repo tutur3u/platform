@@ -1,3 +1,4 @@
+import { databaseErrorCode } from '@tuturuuu/ai/request-error-metadata';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 
 export interface AIExecutionSummary {
@@ -91,7 +92,9 @@ export class AIExecutionAnalyticsService {
     );
 
     if (error) {
-      console.error('Error fetching AI execution summary:', error);
+      console.error('Error fetching AI execution summary:', {
+        code: databaseErrorCode(error.code),
+      });
       return null;
     }
 
@@ -128,7 +131,9 @@ export class AIExecutionAnalyticsService {
     );
 
     if (error) {
-      console.error('Error fetching AI execution daily stats:', error);
+      console.error('Error fetching AI execution daily stats:', {
+        code: databaseErrorCode(error.code),
+      });
       return [];
     }
 
@@ -165,7 +170,9 @@ export class AIExecutionAnalyticsService {
     );
 
     if (error) {
-      console.error('Error fetching AI execution model stats:', error);
+      console.error('Error fetching AI execution model stats:', {
+        code: databaseErrorCode(error.code),
+      });
       return [];
     }
 
@@ -201,7 +208,9 @@ export class AIExecutionAnalyticsService {
     );
 
     if (error) {
-      console.error('Error fetching AI execution monthly cost:', error);
+      console.error('Error fetching AI execution monthly cost:', {
+        code: databaseErrorCode(error.code),
+      });
       return null;
     }
 
@@ -303,7 +312,9 @@ export class AIExecutionAnalyticsService {
         })
         .then(({ data, error }) => {
           if (error) {
-            console.error('Error fetching AI execution summary:', error);
+            console.error('Error fetching AI execution summary:', {
+              code: databaseErrorCode(error.code),
+            });
             return null;
           }
           return data?.[0] || null;
@@ -316,7 +327,9 @@ export class AIExecutionAnalyticsService {
         })
         .then(({ data, error }) => {
           if (error) {
-            console.error('Error fetching AI execution daily stats:', error);
+            console.error('Error fetching AI execution daily stats:', {
+              code: databaseErrorCode(error.code),
+            });
             return [];
           }
           return data || [];
@@ -329,7 +342,9 @@ export class AIExecutionAnalyticsService {
         })
         .then(({ data, error }) => {
           if (error) {
-            console.error('Error fetching AI execution model stats:', error);
+            console.error('Error fetching AI execution model stats:', {
+              code: databaseErrorCode(error.code),
+            });
             return [];
           }
           return data || [];

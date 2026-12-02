@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { FilePart, ImagePart, ModelMessage, TextPart } from 'ai';
 import { canAccessAiChatAttachments } from '../attachment-access';
@@ -115,7 +116,7 @@ export async function listAllChatResourceFiles(
       });
 
     if (error) {
-      console.error('Error listing files:', error);
+      console.error('Error listing files:', { errorName: aiErrorName(error) });
       // Keep whatever paged in rather than dropping the whole set.
       return { files, truncated: false };
     }
@@ -192,7 +193,6 @@ async function getAllChatFiles(
           const declaredSize = Number(file.metadata?.size ?? 0);
           if (declaredSize > MAX_AI_CHAT_UPLOAD_BYTES) {
             console.warn('[Google Chat Files] skipped oversized file', {
-              fileName,
               sizeBytes: declaredSize,
             });
             continue;
@@ -203,12 +203,14 @@ async function getAllChatFiles(
             .download(`${storagePath}/${file.name}`);
 
           if (downloadError) {
-            console.error(`Error downloading file ${fileName}:`, downloadError);
+            console.error('Error downloading chat file:', {
+              errorName: aiErrorName(downloadError),
+            });
             continue;
           }
 
           if (!fileData) {
-            console.error(`No data received for file ${fileName}`);
+            console.error('No data received for chat file');
             continue;
           }
 
@@ -226,7 +228,6 @@ async function getAllChatFiles(
             }).ok
           ) {
             console.warn('[Google Chat Files] skipped unverified file', {
-              fileName,
               sizeBytes: bytes.byteLength,
             });
             continue;
@@ -255,7 +256,9 @@ async function getAllChatFiles(
 
     return fileContents;
   } catch (error) {
-    console.error('Error getting all chat files:', error);
+    console.error('Error getting all chat files:', {
+      errorName: aiErrorName(error),
+    });
     return [];
   }
 }

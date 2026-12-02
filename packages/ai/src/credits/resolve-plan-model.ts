@@ -1,3 +1,4 @@
+import { databaseErrorCode } from '../request-error-metadata';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { WorkspaceProductTier } from '@tuturuuu/types';
 import { getWorkspaceTier } from '@tuturuuu/utils/workspace-helper';
@@ -186,7 +187,9 @@ export async function resolvePlanModel(args: {
     .maybeSingle();
 
   if (allocationError) {
-    console.error('Failed to load AI credit allocation:', allocationError);
+    console.error('Failed to load AI credit allocation:', {
+      code: databaseErrorCode(allocationError.code),
+    });
     throw new PlanModelResolutionError(
       'NO_ALLOCATION',
       'AI credits are not enabled for this workspace plan.'
@@ -212,7 +215,9 @@ export async function resolvePlanModel(args: {
     // The schema and the consuming Worker can be rolled out independently.
     // Retain the built-in fallback if the preference is unavailable.
     if (error && error.code !== '42703') {
-      console.error('Failed to load global AI model preference:', error.code);
+      console.error('Failed to load global AI model preference:', {
+        code: databaseErrorCode(error.code),
+      });
     }
     globalDefault = data?.preferred_model ?? null;
   }
@@ -240,7 +245,9 @@ export async function resolvePlanModel(args: {
     .in('id', Array.from(candidateIds));
 
   if (modelsError) {
-    console.error('Failed to load AI gateway model details:', modelsError);
+    console.error('Failed to load AI gateway model details:', {
+      code: databaseErrorCode(modelsError.code),
+    });
     throw new PlanModelResolutionError(
       'DEFAULT_MODEL_INVALID',
       'Failed to load AI gateway model details.'

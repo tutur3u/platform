@@ -191,16 +191,9 @@ export function decryptField(
   const data = Buffer.from(ciphertext, 'base64');
 
   if (data.length < IV_LENGTH + AUTH_TAG_LENGTH) {
-    // Data too short to be encrypted - may indicate corruption or truncation
-    // Log a warning with diagnostic info (scrubbed to avoid leaking sensitive data)
-    const expectedMinLength = IV_LENGTH + AUTH_TAG_LENGTH;
-    const scrubbedSample = `${ciphertext.slice(0, 8)}...`;
-    console.warn(
-      `[decryptField] Data too short to decrypt: got ${data.length} bytes, ` +
-        `expected at least ${expectedMinLength} bytes. ` +
-        `Ciphertext sample: "${scrubbedSample}" (length: ${ciphertext.length}). ` +
-        `Returning original value for backward compatibility.`
-    );
+    console.warn('[decryptField] Data too short to decrypt', {
+      byteLength: data.length,
+    });
     return ciphertext;
   }
 
@@ -211,16 +204,8 @@ export function decryptField(
     const decipher = gcm(new Uint8Array(workspaceKey), new Uint8Array(iv));
     const decryptedBytes = decipher.decrypt(new Uint8Array(encryptedAndTag));
     return new TextDecoder().decode(decryptedBytes);
-  } catch (error) {
-    // Decryption failed - log scrubbed warning and return original for backward compatibility
-    const scrubbedSample = `${ciphertext.slice(0, 8)}...`;
-    const errorMessage =
-      error instanceof Error ? error.message : 'Unknown error';
-    console.warn(
-      `[decryptField] Decryption failed: ${errorMessage}. ` +
-        `Ciphertext sample: "${scrubbedSample}" (length: ${ciphertext.length}). ` +
-        `Returning original value for backward compatibility.`
-    );
+  } catch {
+    console.warn('[decryptField] Decryption failed');
     return ciphertext;
   }
 }

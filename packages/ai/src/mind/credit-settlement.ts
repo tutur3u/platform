@@ -1,3 +1,4 @@
+import { aiErrorName } from '../request-error-metadata';
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { LanguageModelUsage } from 'ai';
 import {
@@ -129,7 +130,9 @@ export function createMindSseStreamConsumer(
 ) {
   return createPersistingSseStreamConsumer(register, async () => {
     await onFinalize().catch((error) => {
-      console.error('Mind AI stream credit finalization failed:', error);
+      console.error('Mind AI stream credit finalization failed:', {
+        errorName: aiErrorName(error),
+      });
     });
   });
 }

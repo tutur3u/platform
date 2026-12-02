@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decryptField, encryptField } from '../encryption-service';
 import { generateWorkspaceKey } from './test-helpers';
 
@@ -195,11 +195,15 @@ describe('encryption-service', () => {
       workspaceKey = generateWorkspaceKey();
     });
 
-    it('should return original for too-short ciphertext', () => {
-      const shortCiphertext = 'abc'; // Too short to be valid encrypted data
+    it('returns short legacy plaintext without logging the input', () => {
+      const plaintext = 'secret42';
+      using warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      const result = decryptField(shortCiphertext, workspaceKey);
-      expect(result).toBe(shortCiphertext);
+      expect(decryptField(plaintext, workspaceKey)).toBe(plaintext);
+      expect(warning).toHaveBeenCalledExactlyOnceWith(
+        '[decryptField] Data too short to decrypt',
+        { byteLength: 6 }
+      );
     });
 
     it('should return original for invalid base64', () => {

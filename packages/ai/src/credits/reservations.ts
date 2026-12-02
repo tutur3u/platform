@@ -1,3 +1,4 @@
+import { databaseErrorCode } from '../request-error-metadata';
 import type { AiFeature } from '@tuturuuu/ai/credits/constants';
 import { resolveGatewayModelId } from '@tuturuuu/ai/credits/model-mapping';
 import type {
@@ -83,7 +84,7 @@ type ReleaseMeteredEmbeddingCreditsRpcParams = {
   p_metadata: Json;
 };
 
-type RpcError = { message: string } | null;
+type RpcError = { code?: string; message: string } | null;
 
 type CreditReservationRpcCaller = {
   rpc: unknown;
@@ -167,7 +168,9 @@ export async function reserveFixedAiCredits(
   }
 
   if (error) {
-    console.error('Error reserving AI credits:', error);
+    console.error('Error reserving AI credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       reservationId: null,
@@ -239,7 +242,9 @@ export async function reserveMeteredEmbeddingCredits(
   }
 
   if (error) {
-    console.error('Error reserving metered embedding credits:', error);
+    console.error('Error reserving metered embedding credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       reservationId: null,
@@ -305,7 +310,9 @@ export async function commitMeteredEmbeddingCredits(
   }
 
   if (error) {
-    console.error('Error committing metered embedding credits:', error);
+    console.error('Error committing metered embedding credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       creditsDeducted: 0,
@@ -369,7 +376,9 @@ export async function releaseMeteredEmbeddingCredits(
   }
 
   if (error) {
-    console.error('Error releasing metered embedding credits:', error);
+    console.error('Error releasing metered embedding credits:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       remainingCredits: 0,
@@ -435,7 +444,9 @@ export async function commitFixedAiCreditReservation(
   }
 
   if (error) {
-    console.error('Error committing AI credit reservation:', error);
+    console.error('Error committing AI credit reservation:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       creditsDeducted: 0,
@@ -490,7 +501,9 @@ export async function releaseFixedAiCreditReservation(
   });
 
   if (error) {
-    console.error('Error releasing AI credit reservation:', error);
+    console.error('Error releasing AI credit reservation:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       remainingCredits: 0,
@@ -572,7 +585,9 @@ export async function settleMeteredAiCreditReservation(
   }
 
   if (error) {
-    console.error('Error settling metered AI credit reservation:', error);
+    console.error('Error settling metered AI credit reservation:', {
+      code: databaseErrorCode(error.code),
+    });
     return {
       success: false,
       creditsDeducted: 0,

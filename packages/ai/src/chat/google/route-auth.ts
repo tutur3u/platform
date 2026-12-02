@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
 import {
   createAdminClient,
@@ -58,10 +59,9 @@ export async function authorizeAiWorkspace({
       request as never
     );
   } catch (error) {
-    console.error(
-      'Workspace ID normalization failed:',
-      error instanceof Error ? error.message : error
-    );
+    console.error('Workspace ID normalization failed:', {
+      errorName: aiErrorName(error),
+    });
     const status =
       error instanceof WorkspaceAuthError
         ? 401

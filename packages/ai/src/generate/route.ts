@@ -20,14 +20,10 @@ import { type FinishReason, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validateApiKeyHash } from '../api-key-hash';
 import { withAiMemory } from '../memory';
-import { aiRequestErrorMetadata } from '../request-error-metadata';
-
-function databaseErrorCode(code: unknown) {
-  return typeof code === 'string' &&
-    /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code)
-    ? code
-    : null;
-}
+import {
+  aiRequestErrorMetadata,
+  databaseErrorCode,
+} from '../request-error-metadata';
 
 const ALLOWED_MODELS = [
   {
@@ -348,7 +344,6 @@ export function createPOST(
 
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       for await (const _ of stream.textStream) {
-        // console.log(textPart);
       }
 
       // Calculate the cost of the request

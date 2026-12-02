@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import {
   deductAiCredits,
   recordUnbilledAiCharge,
@@ -60,7 +61,7 @@ export function createChatStreamCreditFinalizer(
         }
       } catch (error) {
         console.error('Failed to finalize AI chat credit reservation.', {
-          error,
+          errorName: aiErrorName(error),
         });
       }
     },
@@ -141,7 +142,7 @@ export async function settleOrReleaseChatCreditReservation({
             userId,
             chatMessageId,
             modelId,
-            error: deductError,
+            errorName: aiErrorName(deductError),
           });
           direct = {
             success: false,
@@ -239,7 +240,7 @@ export async function settleOrReleaseChatCreditReservation({
         chatMessageId,
         modelId,
         searchCount,
-        error: searchError,
+        errorName: aiErrorName(searchError),
       });
       searchDeduction = {
         success: false,
@@ -346,7 +347,7 @@ export function createChatReservationSettlement({
           userId,
           chatMessageId: charge.chatMessageId,
           modelId,
-          error: deductError,
+          errorName: aiErrorName(deductError),
         });
         direct = {
           success: false,

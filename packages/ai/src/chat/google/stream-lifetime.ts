@@ -1,3 +1,4 @@
+import { aiErrorName } from '../../request-error-metadata';
 import { consumeStream } from 'ai';
 import { after } from 'next/server';
 
@@ -31,7 +32,7 @@ export function createPersistingSseStreamConsumer(
       // Outside a request scope (or without a waitUntil binding) the stream is
       // still consumed; only the lifetime extension is unavailable.
       console.warn('AI chat stream persistence could not extend the request.', {
-        error,
+        errorName: aiErrorName(error),
       });
     }
     return consumption;
@@ -44,6 +45,8 @@ export async function disposeChatRequest(
 ) {
   await finalizeCreditReservation?.();
   await releaseClaimedPersistenceLease?.().catch((error) => {
-    console.error('Failed to release AI persistence request lease.', { error });
+    console.error('Failed to release AI persistence request lease.', {
+      errorName: aiErrorName(error),
+    });
   });
 }

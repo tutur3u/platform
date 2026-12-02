@@ -7,6 +7,7 @@ export interface MiraToolContext {
   userId: string;
   wsId: string;
   creditWsId?: string;
+  requestId?: string;
   workspaceContext?: MiraWorkspaceContextState;
   restrictToPersonalWorkspace?: boolean;
   chatId?: string;
