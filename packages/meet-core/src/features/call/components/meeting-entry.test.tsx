@@ -21,6 +21,7 @@ vi.mock('@tuturuuu/internal-api', () => ({
   createWorkspaceMeeting: mocks.create,
 }));
 vi.mock('next/navigation', () => ({
+  usePathname: () => '/ws/meetings',
   useRouter: () => ({ push: mocks.push, refresh: vi.fn() }),
 }));
 vi.mock('../lib/meeting-code-input', () => ({ parseMeetingCode: () => null }));

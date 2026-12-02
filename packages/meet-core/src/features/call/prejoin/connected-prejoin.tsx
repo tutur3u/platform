@@ -12,11 +12,17 @@ import { prepareParticipantName } from '../lib/participant-name';
 import { GuestAdmissionStage } from './guest-admission-stage';
 import { forgetGuestMedia, guestMediaRequest } from './guest-prejoin-media';
 import { PrejoinNameField } from './prejoin-name-field';
-import { usePrejoinInfo } from './prejoin-context';
+import {
+  usePrejoinInfo,
+  usePrejoinInstant,
+  usePrejoinJoinIntent,
+} from './prejoin-context';
 import { PrejoinParticipants } from './prejoin-participants';
 import { PrejoinStage, type PrejoinPhase } from './prejoin-stage';
-import { PrejoinTitle } from './prejoin-title';
+import { PrejoinTitle, PrejoinTitlePending } from './prejoin-title';
 import type { PrejoinCapture } from './use-prejoin-capture';
+import { roomSettingsKnown } from '../lib/presence-transport';
+import { useEarlyJoin } from './use-early-join';
 
 /**
  * The connected pre-join stage: the same room wiring as the original lobby
@@ -44,12 +50,16 @@ export function ConnectedPrejoin({
 }: ConnectedLobbyProps & { capture: PrejoinCapture }) {
   const t = useTranslations('meet.call');
   const viewer = room.state.role === 'viewer';
-  const presenceOnly = room.state.settings.transport === 'presence';
+  // Until the room reports its settings, `transport` is the fail-closed
+  // default rather than the room's choice: keep the preview and wait.
+  const settingsKnown = roomSettingsKnown(room.state);
+  const presenceOnly =
+    settingsKnown && room.state.settings.transport === 'presence';
   const { setLimit } = capture;
   const limit =
     presenceOnly || viewer
       ? 'blocked'
-      : room.state.role === null
+      : room.state.role === null || !settingsKnown
         ? 'pending'
         : 'none';
   useEffect(() => setLimit(limit), [limit, setLimit]);
@@ -108,6 +118,11 @@ export function ConnectedPrejoin({
     !!guestRequestMedia?.videoPermissionPending &&
     capture.videoPermissionPending;
   const started = useRef(false);
+  const joinIntent = usePrejoinJoinIntent();
+  const instant = usePrejoinInstant();
+  // Members may press Join while the room still connects; guests keep their
+  // own admission flow, which joins on its own.
+  const early = !guestRequest && joinIntent !== null;
 
   const phase: PrejoinPhase = connectionError
     ? {
@@ -117,7 +132,7 @@ export function ConnectedPrejoin({
       }
     : waiting
       ? { kind: 'waiting', label: t('waiting_for_host') }
-      : connecting || joined
+      : joined || (connecting && !early) || joinIntent?.requested
         ? { kind: 'connecting', label: t('join_now') }
         : { kind: 'ready', label: t('join_now'), disabled: !trimmed };
 
@@ -174,6 +189,20 @@ export function ConnectedPrejoin({
     trimmed,
     videoPending,
   ]);
+
+  useEarlyJoin({
+    intent: early ? joinIntent : null,
+    ready: admitted && canHandOff && !!trimmed && !joined,
+    failed: !!connectionError,
+    join,
+  });
+  const submit = () => {
+    if (early && !connectionError && !(admitted && canHandOff)) {
+      joinIntent?.request();
+      return;
+    }
+    join();
+  };
 
   useEffect(() => {
     if (!guestRequest || !admitted || joined || connectionError || !canHandOff)
@@ -314,7 +343,7 @@ export function ConnectedPrejoin({
         label: t(waiting ? 'join_cancel_request' : 'prejoin.back'),
         onClick: leave,
       }}
-      onSubmit={join}
+      onSubmit={submit}
       phase={phase}
       presenceOnly={presenceOnly}
       summary={
@@ -332,6 +361,8 @@ export function ConnectedPrejoin({
             onSaved={room.renameMeeting}
             title={room.state.title ?? meetingName}
           />
+        ) : instant && room.state.role === null ? (
+          <PrejoinTitlePending title={room.state.title ?? meetingName} />
         ) : undefined
       }
       viewer={viewer}

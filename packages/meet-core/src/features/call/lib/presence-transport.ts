@@ -70,3 +70,11 @@ export function stopLocalCapture(
   setLocal(null);
   setScreen(null);
 }
+
+/**
+ * Whether the room has reported its settings. Before that, `transport` holds
+ * the fail-closed `presence` default above, not the room's own choice.
+ */
+export function roomSettingsKnown(state: Pick<CallState, 'settingsFeatures'>) {
+  return state.settingsFeatures !== undefined;
+}

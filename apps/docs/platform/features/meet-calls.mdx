@@ -708,6 +708,38 @@ meetings see neither New meeting nor Schedule; Join meeting stays. Below the
 says once that the meeting is added to Tuturuuu Calendar, and the join dialog
 submits with **Join** and carries no explainer sentence.
 
+With the redesigned join flow (`MEET_UX_V2`), **New meeting** opens the room's
+pre-join stage on the click, before the meeting exists. The stage shows what
+the device already knows (the title, "Joining as" with the host's name and
+avatar from the loaded profile, and the local microphone and camera preview);
+only the participant line is a skeleton until the room answers. The meeting is
+created behind it, and the room route's loading screen keeps the same stage
+for that meeting, so there is no "Setting up your meeting" screen and nothing
+moves when the room takes over. **Join now** is enabled at once: pressed
+early, it turns pending and the room joins once by itself when it can, carrying
+the microphone and camera choices made on the stage, and the live preview carries over without
+restarting. A failed create, room load or device check drops an early Join, so
+joining after a retry takes a new press. A failed create, a room that fails to
+load, or a device session that cannot connect keeps the stage and shows an
+inline error with **Try again**; a missing room and sign-in, access or removal
+outcomes keep their own screens. **Back** (or Escape on the Meetings page)
+returns to the Meetings page with focus on **New meeting**, even once the
+address shows the room; browser navigation away from the Meetings page or from
+the room's loading screen ends the attempt, so a later visit to the room never
+picks up its Join, and a reply that arrives afterwards opens nothing. Outcomes
+that replace the stage (sign-in, access, removal, missing room) stop its camera
+and microphone. The new room opens with `native=0`, so on a phone it stays in
+the browser instead of offering the app over the stage; shared room links keep
+the offer. Until the room reports its
+settings the stage keeps the preview and controls rather than showing
+"Presence only"; a presence-only room still stops the preview once it says so.
+The microphone and camera controls stay usable while the room's role is still
+unknown; the room receives no media until it is. A host without a saved
+display name keeps the direct path (create, then open the room), because the
+room asks for the name before Join. Leaving an instant meeting, from its
+pre-join stage or after the call, returns to the Meetings page. Every other
+way into a room keeps the preparation screen while it loads.
+
 An instant meeting is titled "{name}'s meeting" (Vietnamese: "Cuộc họp của
 {name}") when the host has a saved display name, the account's metadata name
 otherwise, and stays "Untitled meeting" when neither exists. The title is stored
@@ -723,7 +755,14 @@ host name is read and in the create API, since a client can send any name. The M
 meeting form in web and workspace keeps its own pending label and its two-field
 form.
 
-Regression coverage: `meeting-entry.test.tsx`, `host-name.test.ts` and
+Regression coverage: `meeting-entry.test.tsx`,
+`meeting-entry-instant.test.tsx`, `early-join.test.tsx`,
+`preview-handoff.test.tsx`, `preview-handoff-strict.test.tsx` (stream
+ownership under StrictMode), `device-session-gate.test.tsx`,
+`prejoin-stage.test.tsx`, `leave-call.test.ts`,
+`apps/meet/src/runtime/instant-lobby-identity.test.ts`,
+`room-route-feedback.test.tsx`, `apps/web/e2e/meet-instant-lobby.fixture.ts`
+(skeleton and ready geometry), `host-name.test.ts` and
 `apps/web/e2e/meetings-page-geometry.fixture.ts` (split-button geometry, 44px
 touch targets and no horizontal scroll at 390px).
 

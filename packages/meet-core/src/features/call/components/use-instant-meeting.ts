@@ -1,0 +1,127 @@
+'use client';
+
+import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
+import { usePathname, useRouter } from 'next/navigation';
+import { useLocale, useMessages } from 'next-intl';
+import { useEffect, useRef, useState } from 'react';
+import { encodeRoomCode } from '../lib/room-code';
+import {
+  optimisticMeetings,
+  useOptimisticMeeting,
+} from '../prejoin/optimistic-meeting';
+import { preloadCallShell } from './device-session-gate';
+
+type CreatedMeeting = { meeting: { id: string } };
+
+/**
+ * New meeting with the pre-join stage shown at once: the stage covers the
+ * Meetings page while the meeting is created behind it, then the room route
+ * takes over. Returns the attempt this page started (never one left over)
+ * and its Back and Retry actions.
+ */
+export function useInstantMeeting({
+  identity,
+  onCreated,
+  title,
+  wsId,
+}: {
+  identity: { displayName: string; avatarUrl?: string } | undefined;
+  onCreated: () => void;
+  title: string;
+  wsId: string;
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const locale = useLocale();
+  const messages = useMessages();
+  const entry = useOptimisticMeeting();
+  const [ownAttempt, setOwnAttempt] = useState<number | null>(null);
+  const ownAttemptRef = useRef<number | null>(null);
+  // Leaving the page ends an attempt that has no room yet, so a late reply
+  // cannot pull the person back into a meeting.
+  useEffect(
+    () => () => {
+      const current = optimisticMeetings.read();
+      if (
+        current &&
+        current.attempt === ownAttemptRef.current &&
+        current.status.kind !== 'created'
+      )
+        optimisticMeetings.clear(current.attempt);
+    },
+    []
+  );
+
+  const own = entry && entry.attempt === ownAttempt ? entry : null;
+  // Browser navigation away from the Meetings page or the new room, or back
+  // from the room, ends the attempt, so the stage never covers another page.
+  const roomSeen = useRef<number | null>(null);
+  useEffect(() => {
+    if (!own || pathname == null) return;
+    const room =
+      own.status.kind === 'created' ? `/r/${own.status.code}` : undefined;
+    if (room && pathname.endsWith(room)) {
+      roomSeen.current = own.attempt;
+      return;
+    }
+    if (pathname === own.leaveHref && roomSeen.current !== own.attempt) return;
+    optimisticMeetings.clear(own.attempt);
+  }, [own, pathname]);
+
+  const create = async (attempt: number) => {
+    optimisticMeetings.update(attempt, { status: { kind: 'creating' } });
+    try {
+      const response = await createWorkspaceMeeting<CreatedMeeting>(wsId, {
+        name: title,
+        time: new Date().toISOString(),
+      });
+      onCreated();
+      // Back was pressed meanwhile: the meeting stays listed, nothing opens.
+      if (optimisticMeetings.read()?.attempt !== attempt) return;
+      const code = encodeRoomCode(response.meeting.id);
+      optimisticMeetings.update(attempt, {
+        status: { kind: 'created', meetingId: response.meeting.id, code },
+      });
+      // Started in this browser, so it stays here; on a phone, the room's
+      // offer to open the app would cover the stage.
+      router.push(`/r/${code}?native=0`);
+    } catch {
+      // A Join pressed before the failure does not carry over to a retry.
+      optimisticMeetings.update(attempt, {
+        status: { kind: 'failed' },
+        joinRequested: false,
+      });
+    }
+  };
+
+  return {
+    enabled: identity !== undefined && pathname != null,
+    entry: own,
+    preload: preloadCallShell,
+    start: () => {
+      if (!identity || pathname == null) return;
+      preloadCallShell();
+      const attempt = optimisticMeetings.begin({
+        title,
+        displayName: identity.displayName,
+        avatarUrl: identity.avatarUrl,
+        leaveHref: pathname,
+        intl: { locale, messages },
+      });
+      ownAttemptRef.current = attempt;
+      setOwnAttempt(attempt);
+      void create(attempt);
+    },
+    back: () => {
+      if (!own) return;
+      const opening = own.status.kind === 'created';
+      optimisticMeetings.clear(own.attempt);
+      // Supersede the room navigation already under way; the current path may
+      // already be the room's.
+      if (opening) router.push(own.leaveHref);
+    },
+    retry: () => {
+      if (own) void create(own.attempt);
+    },
+  };
+}

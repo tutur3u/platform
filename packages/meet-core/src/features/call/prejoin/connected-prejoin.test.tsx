@@ -69,6 +69,7 @@ function room(
     state: {
       role,
       settings: { transport: 'media' },
+      settingsFeatures: [],
       error: null,
       admission,
       title: 'Weekly sync',

@@ -16,6 +16,7 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 const mocks = vi.hoisted(() => ({
   token: vi.fn(() => new Promise(() => {})),
   saveName: vi.fn(),
+  push: vi.fn(),
 }));
 vi.mock('@tuturuuu/internal-api', () => ({
   createMeetCallRealtimeToken: mocks.token,
@@ -38,10 +39,12 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/r/abc',
-  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useRouter: () => ({ push: mocks.push, refresh: vi.fn() }),
 }));
 vi.mock('./call-shell', () => ({ ConnectedCallShell: () => null }));
 
+import { InternalApiError } from '@tuturuuu/internal-api';
+import { optimisticMeetings } from '../prejoin/optimistic-meeting';
 import { CallShell } from './device-session-gate';
 
 const call = messages.meet.call;
@@ -139,13 +142,118 @@ it('keeps the full-screen loading step while the redesigned flow is off', () => 
   ).toBeNull();
 });
 
-it('shows the pre-join stage with a spinner Join while the session loads', () => {
+it('keeps Join available while the session loads and holds an early press', () => {
   show({ meetUxV2: true });
   expect(mocks.token).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('heading', { name: 'Weekly sync' })).toBeTruthy();
-  const join = screen.getByRole('button', { name: new RegExp(call.join_now) });
-  expect(join).toHaveProperty('disabled', true);
-  expect(join.querySelector('svg.animate-spin')).toBeTruthy();
+  const join = screen.getByRole('button', { name: call.join_now });
+  expect(join).toHaveProperty('disabled', false);
+  fireEvent.click(join);
+  // Pressed early, Join turns pending until the room can take it.
+  const pending = screen.getByRole('button', {
+    name: new RegExp(call.join_now),
+  });
+  expect(pending).toHaveProperty('disabled', true);
+  expect(pending.querySelector('svg.animate-spin')).toBeTruthy();
+});
+
+/** A microphone whose track records when it is stopped. */
+function withMicrophone() {
+  const track = {
+    kind: 'audio',
+    readyState: 'live',
+    stop: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  };
+  const stream = {
+    getTracks: () => [track],
+    getAudioTracks: () => [track],
+    getVideoTracks: () => [],
+  };
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia: vi.fn(async () => stream),
+      enumerateDevices: vi.fn(async () => []),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    },
+  });
+  return track;
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+  optimisticMeetings.clear();
+});
+
+const captures = () =>
+  vi.mocked(navigator.mediaDevices.getUserMedia).mock.calls.length;
+
+it('keeps the pre-join stage with Retry inline when the session fails to load', async () => {
+  const mic = withMicrophone();
+  mocks.token.mockRejectedValueOnce(new InternalApiError('offline'));
+  show({ meetUxV2: true });
+  expect(await screen.findByText(call.startup_unavailable)).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Weekly sync' })).toBeTruthy();
+  expect(screen.queryByText(call.startup_failed)).toBeNull();
+  // The stage keeps its preview for the retry.
+  expect(mic.stop).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: call.join_retry }));
+  await waitFor(() => expect(mocks.token).toHaveBeenCalledTimes(2));
+});
+
+it('keeps the access outcome on its own screen', async () => {
+  mocks.token.mockRejectedValueOnce(
+    Object.assign(new InternalApiError('forbidden'), { status: 403 })
+  );
+  const mic = withMicrophone();
+  show({ meetUxV2: true });
+  expect(await screen.findByText(call.startup_blocked)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: call.join_retry })).toBeNull();
+  // The outcome hides the preview, so the microphone stops with it.
+  await waitFor(() => expect(mic.stop).toHaveBeenCalled());
+});
+
+it('brings the preview back when a retry after an access outcome succeeds', async () => {
+  mocks.token
+    .mockRejectedValueOnce(
+      Object.assign(new InternalApiError('forbidden'), { status: 403 })
+    )
+    .mockResolvedValueOnce({
+      token: 'token',
+      realtimeUrl: 'wss://realtime.example',
+      requiresDeviceChoice: false,
+    });
+  const mic = withMicrophone();
+  show({ meetUxV2: true });
+  expect(await screen.findByText(call.startup_blocked)).toBeTruthy();
+  await waitFor(() => expect(mic.stop).toHaveBeenCalled());
+  const before = captures();
+  fireEvent.click(
+    screen.getByRole('button', { name: call.connection_refresh })
+  );
+  // The pre-join stage returns with a live, unlocked microphone.
+  await waitFor(() => expect(captures()).toBeGreaterThan(before));
+  expect(
+    screen.getByRole('button', { name: call.mute }).hasAttribute('disabled')
+  ).toBe(false);
+});
+
+it('goes back to the Meetings page for a meeting started there', () => {
+  const attempt = optimisticMeetings.begin({
+    title: 'Weekly sync',
+    displayName: 'Linh Tran',
+    leaveHref: '/ws/meetings',
+  });
+  optimisticMeetings.update(attempt, {
+    status: { kind: 'created', meetingId: 'meeting', code: 'code' },
+  });
+  show({ meetUxV2: true });
+  fireEvent.click(screen.getByRole('button', { name: call.prejoin.back }));
+  expect(mocks.push).toHaveBeenCalledWith('/ws/meetings');
+  expect(mocks.push).not.toHaveBeenCalledWith('/home');
 });
 
 it('asks for the name before it opens a session', () => {

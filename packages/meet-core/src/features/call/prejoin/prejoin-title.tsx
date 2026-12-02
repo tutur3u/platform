@@ -6,6 +6,27 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 
+const TITLE_FIELD =
+  '-mx-3 h-auto w-auto bg-transparent px-3 py-1 font-semibold text-xl tracking-tight shadow-none [--field-stroke:transparent] hover:bg-muted/60 hover:[--field-stroke:var(--border)] focus-visible:bg-background focus-visible:[--field-stroke:var(--border)] md:text-xl';
+
+/**
+ * The host's title field before the room can save a rename: same box, read
+ * only, so the stage does not move when the editable field replaces it.
+ */
+export function PrejoinTitlePending({ title }: { title: string }) {
+  const t = useTranslations('meet.call');
+  return (
+    <Input
+      aria-label={t('meeting_title')}
+      className={TITLE_FIELD}
+      id="prejoin-title"
+      placeholder={t('meeting_title_placeholder')}
+      readOnly
+      value={title}
+    />
+  );
+}
+
 /**
  * The meeting title as an inline field for the host, so a new meeting can be
  * named before anyone joins. It saves when the field loses focus or Enter is
@@ -45,7 +66,7 @@ export function PrejoinTitle({
   return (
     <Input
       aria-label={t('meeting_title')}
-      className="-mx-3 h-auto w-auto bg-transparent px-3 py-1 font-semibold text-xl tracking-tight shadow-none [--field-stroke:transparent] hover:bg-muted/60 hover:[--field-stroke:var(--border)] focus-visible:bg-background focus-visible:[--field-stroke:var(--border)] md:text-xl"
+      className={TITLE_FIELD}
       disabled={busy}
       id="prejoin-title"
       maxLength={255}

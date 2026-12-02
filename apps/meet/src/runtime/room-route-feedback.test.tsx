@@ -14,12 +14,21 @@ import { isRoomPath, RoomRouteFeedback } from './room-route-feedback';
 
 const route = vi.hoisted(() => ({
   pathname: '/vi/r/code',
+  base: '',
   invalidate: vi.fn(async () => {}),
+  navigate: vi.fn(async () => {}),
 }));
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useLocation: () => route.pathname,
-  useRouter: () => ({ invalidate: route.invalidate }),
+  useRouter: () => ({
+    invalidate: route.invalidate,
+    navigate: route.navigate,
+  }),
+}));
+vi.mock('@tuturuuu/start-bridge/app-url', async (original) => ({
+  ...(await original<typeof import('@tuturuuu/start-bridge/app-url')>()),
+  withAppBase: (path: string) => `${route.base}${path}`,
 }));
 vi.mock('./app-providers', () => ({
   AppProviders: ({ children }: { children: React.ReactNode }) => children,
@@ -29,9 +38,12 @@ vi.mock('@tuturuuu/ui/custom/app-error-boundary', () => ({
 }));
 
 import { ErrorPage, NotFoundPage, Pending } from './router-shell';
+import { optimisticMeetings } from '@tuturuuu/meet-core/features/call/prejoin/optimistic-meeting';
 
 afterEach(() => {
   cleanup();
+  optimisticMeetings.clear();
+  route.base = '';
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.clearAllMocks();
@@ -112,3 +124,106 @@ it.each([
     );
   }
 );
+
+it('keeps a just-created meeting on its pre-join stage while the room loads', () => {
+  route.pathname = '/r/code';
+  const copy = en.meet.call;
+  const attempt = optimisticMeetings.begin({
+    title: "Minh Anh's meeting",
+    displayName: 'Minh Anh',
+    leaveHref: '/ws/meetings',
+    intl: { locale: 'en', messages: en },
+  });
+  optimisticMeetings.update(attempt, {
+    status: { kind: 'created', meetingId: 'meeting', code: 'code' },
+  });
+  const view = render(<Pending />);
+  expect(
+    screen.getByRole('textbox', { name: copy.meeting_title })
+  ).toHaveProperty('value', "Minh Anh's meeting");
+  expect(screen.getByRole('button', { name: copy.join_now })).toHaveProperty(
+    'disabled',
+    false
+  );
+  expect(screen.queryByText(copy.join_step_setup)).toBeNull();
+  expect(screen.queryByText(copy.presence_only)).toBeNull();
+  // Any other room keeps the preparation screen.
+  route.pathname = '/r/other';
+  view.rerender(<Pending />);
+  expect(
+    screen.getByRole('heading', { name: copy.join_step_setup })
+  ).toBeTruthy();
+});
+
+function createdMeeting() {
+  const attempt = optimisticMeetings.begin({
+    title: "Minh Anh's meeting",
+    displayName: 'Minh Anh',
+    leaveHref: '/ws/meetings',
+    intl: { locale: 'en', messages: en },
+  });
+  optimisticMeetings.update(attempt, {
+    joinRequested: true,
+    status: { kind: 'created', meetingId: 'meeting', code: 'code' },
+  });
+}
+
+it('returns to the Meetings page under the app mount on Back', () => {
+  route.pathname = '/r/code';
+  route.base = '/meet';
+  createdMeeting();
+  render(<Pending />);
+  fireEvent.click(
+    screen.getByRole('button', { name: en.meet.call.prejoin.back })
+  );
+  expect(route.navigate).toHaveBeenCalledWith({ href: '/meet/ws/meetings' });
+  expect(optimisticMeetings.read()).toBeNull();
+});
+
+it('keeps the stage with Retry inline when the room fails to load', () => {
+  const copy = en.meet.call;
+  createdMeeting();
+  const retry = vi.fn();
+  render(
+    <RoomRouteFeedback pathname="/r/code" state="error" onRetry={retry} />
+  );
+  expect(
+    screen.getByRole('textbox', { name: copy.meeting_title })
+  ).toHaveProperty('value', "Minh Anh's meeting");
+  expect(screen.getByText(copy.startup_unavailable)).toBeTruthy();
+  expect(screen.queryByText(copy.join_error_hint)).toBeNull();
+  // The early Join does not fire after the retry; it takes a new press.
+  expect(optimisticMeetings.read()?.joinRequested).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: copy.join_retry }));
+  expect(retry).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ['a missing room', 'missing', undefined],
+  ['a failure with no retry', 'error', undefined],
+] as const)('ends a just-created meeting for %s', (_case, state, onRetry) => {
+  createdMeeting();
+  render(
+    <RoomRouteFeedback pathname="/r/code" state={state} onRetry={onRetry} />
+  );
+  expect(optimisticMeetings.read()).toBeNull();
+});
+
+it.each([
+  [
+    'ends the attempt when browser navigation leaves the room',
+    '/ws/meetings',
+    true,
+  ],
+  ['keeps it when the room itself takes over', '/r/code', false],
+] as const)('%s', (_case, location, ends) => {
+  route.pathname = '/r/code';
+  createdMeeting();
+  window.history.pushState(null, '', '/r/code');
+  const view = render(<Pending />);
+  window.history.pushState(null, '', location);
+  view.unmount();
+  // A later visit to the room cannot pick up the early Join.
+  expect(optimisticMeetings.read() === null).toBe(ends);
+  window.history.pushState(null, '', '/');
+});

@@ -41,8 +41,13 @@ export async function leaveCall(
   else if (incomplete) toast.warning(t('partial'));
 }
 
+/**
+ * The workspace's Meetings list for a room's leave destination: a meeting's
+ * details path or the Meetings list itself (an instant meeting's start
+ * page). Anything else goes to the home page.
+ */
 export function meetingListHref(leaveHref: string) {
-  return leaveHref.includes('/meetings/')
-    ? `${leaveHref.split('/meetings/')[0]}/meetings`
-    : '/';
+  if (leaveHref.includes('/meetings/'))
+    return `${leaveHref.split('/meetings/')[0]}/meetings`;
+  return /^(?:\/[\w-]+)+\/meetings$/u.test(leaveHref) ? leaveHref : '/';
 }

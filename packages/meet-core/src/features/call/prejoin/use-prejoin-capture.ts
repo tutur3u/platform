@@ -73,7 +73,14 @@ export type PrejoinMediaPreferences = Omit<PrejoinJoinMedia, 'previewStream'>;
  * the mute and camera switches. Nothing is published until the stage hands the
  * preview to the room, so the stream stays on this device.
  */
-export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
+export function usePrejoinCapture(
+  initial?: PrejoinMediaPreferences,
+  /**
+   * Live streams an earlier stage of the same meeting left behind; taken in
+   * place of a fresh capture so the preview does not restart.
+   */
+  adopt?: (kind: 'audio' | 'video') => MediaStream | null
+) {
   const t = useTranslations('meet.call');
   const { devices, refreshDevices } = useLobbyMediaDevices();
   const [audioRequested, setAudioRequested] = useState(
@@ -102,6 +109,12 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const transferred = useRef<MediaStream | null>(null);
   const micStreamRef = useRef<MediaStream | null>(null);
+  // The camera stream as soon as it is acquired, ahead of the render state.
+  const videoStreamRef = useRef<MediaStream | null>(null);
+  const adoptRef = useRef(adopt);
+  // Streams handed to the next stage; cleanup leaves exactly these running.
+  // A stream leaves the set when this stage acquires or adopts it again.
+  const parkedStreams = useRef(new Set<MediaStream>());
 
   const blocked = limit === 'blocked';
   const audioEnabled = !blocked && audioRequested;
@@ -122,14 +135,26 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
           frameRate: { ideal: 24 },
         }
       : true;
-    navigator.mediaDevices
-      .getUserMedia({ video: videoConstraint })
+    const carried = adoptRef.current?.('video') ?? null;
+    if (carried) {
+      parkedStreams.current.delete(carried);
+      acquired = carried;
+      videoStreamRef.current = carried;
+    }
+    (carried
+      ? Promise.resolve(carried)
+      : navigator.mediaDevices.getUserMedia({ video: videoConstraint })
+    )
       .then((next) => {
         acquired = next;
         if (cancelled) {
-          stopMediaStream(next);
+          // An adopted stream was settled by the cleanup, and a later run
+          // of this effect may hold it again.
+          if (next !== carried && !parkedStreams.current.has(next))
+            stopMediaStream(next);
           return;
         }
+        videoStreamRef.current = next;
         setPreviewError(null);
         setStream(next);
         unwatch = watchTracksEnded(next, () => {
@@ -155,7 +180,13 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
     return () => {
       cancelled = true;
       unwatch?.();
-      if (transferred.current !== acquired) stopMediaStream(acquired);
+      if (
+        acquired &&
+        !parkedStreams.current.has(acquired) &&
+        transferred.current !== acquired
+      )
+        stopMediaStream(acquired);
+      if (videoStreamRef.current === acquired) videoStreamRef.current = null;
     };
   }, [
     cameraAttempt,
@@ -171,14 +202,25 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
     let cancelled = false;
     let acquired: MediaStream | null = null;
     let unwatch: (() => void) | undefined;
-    navigator.mediaDevices
-      .getUserMedia({
-        audio: audioDeviceId ? { deviceId: { exact: audioDeviceId } } : true,
-      })
+    const carried = adoptRef.current?.('audio') ?? null;
+    if (carried) {
+      parkedStreams.current.delete(carried);
+      acquired = carried;
+      micStreamRef.current = carried;
+    }
+    (carried
+      ? Promise.resolve(carried)
+      : navigator.mediaDevices.getUserMedia({
+          audio: audioDeviceId ? { deviceId: { exact: audioDeviceId } } : true,
+        })
+    )
       .then((next) => {
         acquired = next;
         if (cancelled) {
-          stopMediaStream(next);
+          // An adopted stream was settled by the cleanup, and a later run
+          // of this effect may hold it again.
+          if (next !== carried && !parkedStreams.current.has(next))
+            stopMediaStream(next);
           return;
         }
         setMicError(null);
@@ -206,7 +248,8 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
     return () => {
       cancelled = true;
       unwatch?.();
-      stopMediaStream(acquired);
+      if (acquired && !parkedStreams.current.has(acquired))
+        stopMediaStream(acquired);
       if (micStreamRef.current === acquired) micStreamRef.current = null;
       setMicStream((current) => (current === acquired ? null : current));
     };
@@ -277,12 +320,28 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
    */
   const finish = useCallback(() => setHandedOff(true), []);
 
+  /**
+   * Hands the live streams to the next stage of the same meeting, which
+   * adopts them; called as this stage unmounts, before its effects clean up.
+   * Only the streams held right now are kept; any acquired later stop as usual.
+   */
+  const park = useCallback(() => {
+    const media = {
+      audio: micStreamRef.current,
+      video: videoStreamRef.current,
+    };
+    for (const kept of [media.audio, media.video])
+      if (kept) parkedStreams.current.add(kept);
+    return media;
+  }, []);
+
   /** Leaving releases both local streams. */
   const release = useCallback(() => {
     stopMediaStream(micStreamRef.current);
     micStreamRef.current = null;
-    stopMediaStream(stream);
-  }, [stream]);
+    stopMediaStream(videoStreamRef.current);
+    videoStreamRef.current = null;
+  }, []);
 
   return {
     devices,
@@ -309,11 +368,14 @@ export function usePrejoinCapture(initial?: PrejoinMediaPreferences) {
       videoEnabled && !handedOff && !previewStream && canCapture(),
     handedOff,
     limited: limit !== 'none',
+    /** A viewer or presence-only room: the controls lock. */
+    blocked,
     setLimit,
     handOff,
     release,
     reset,
     finish,
+    park,
   };
 }
 

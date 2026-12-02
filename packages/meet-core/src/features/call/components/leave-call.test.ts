@@ -7,7 +7,7 @@ vi.mock('../../meeting-ai/failure-toast', () => ({
   showMeetingAiFailure: vi.fn(),
 }));
 
-import { leaveCall } from './leave-call';
+import { leaveCall, meetingListHref } from './leave-call';
 
 it('waits for both transcript drains and disconnects before notes finish', async () => {
   let completeSelf!: (complete: boolean) => void;
@@ -47,4 +47,17 @@ it('waits for both transcript drains and disconnects before notes finish', async
   expect(onDisconnected).toHaveBeenCalledOnce();
   completeNotes();
   await leaving;
+});
+
+it.each([
+  ['/ws/meetings/meeting-id?view=details', '/ws/meetings'],
+  ['/vi/ws/meetings/meeting-id', '/vi/ws/meetings'],
+  // An instant meeting leaves to the Meetings list it started from.
+  ['/ws/meetings', '/ws/meetings'],
+  ['/vi/ws/meetings', '/vi/ws/meetings'],
+  ['/', '/'],
+  ['/ws/plans', '/'],
+  ['//evil.example/meetings', '/'],
+])('sends a leave from %s to %s', (leaveHref, list) => {
+  expect(meetingListHref(leaveHref)).toBe(list);
 });

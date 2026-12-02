@@ -7,17 +7,26 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type ComponentProps, useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { useTabDeviceId } from '../hooks/use-tab-device-id';
 import { retryStartup, startupErrorKey } from '../lib/startup-error';
 import { NameSetupPrejoin } from '../prejoin/name-setup-prejoin';
 import { PrejoinConnecting } from '../prejoin/prejoin-connecting';
-import { PrejoinProvider } from '../prejoin/prejoin-context';
+import {
+  PrejoinProvider,
+  usePrejoin,
+  usePrejoinInfo,
+  usePrejoinJoinIntent,
+} from '../prejoin/prejoin-context';
 import { CallPreparation } from './call-preparation';
 import type { ConnectedCallShell as ConnectedCallShellType } from './call-shell';
 
 const loadCallShell = () =>
   import('./call-shell').then((module) => module.ConnectedCallShell);
+/** Starts downloading the call shell before the room page asks for it. */
+export function preloadCallShell() {
+  void loadCallShell().catch(() => {});
+}
 const ConnectedCallShell = dynamic(loadCallShell, {
   loading: () => <CallPreparation />,
 });
@@ -93,25 +102,61 @@ function DeviceSessionGate({
   const retry = () => {
     if (deviceId) void session.refetch();
   };
+  const choice = session.data?.requiresDeviceChoice;
+  const errorKey = session.error ? startupErrorKey(session.error) : null;
+  // A Join pressed while the device session loaded does not survive a failed
+  // startup or a device choice; joining after either takes a fresh press.
+  const cancelJoin = usePrejoinJoinIntent()?.cancel;
+  useEffect(() => {
+    if (choice || errorKey) cancelJoin?.();
+  }, [cancelJoin, choice, errorKey]);
+  // Sign-in, access, removal and missing-room outcomes replace the stage, so
+  // its camera and microphone stop; a connection failure keeps them. A
+  // retry that succeeds brings the preview back.
+  const capture = usePrejoin();
+  const finishCapture = capture?.finish;
+  const resumeCapture = capture?.reset;
+  const terminal = !!errorKey && errorKey !== 'startup_unavailable';
+  const stoppedForOutcome = useRef(false);
+  useEffect(() => {
+    if (terminal) {
+      stoppedForOutcome.current = true;
+      finishCapture?.();
+    } else if (stoppedForOutcome.current) {
+      stoppedForOutcome.current = false;
+      resumeCapture?.();
+    }
+  }, [finishCapture, resumeCapture, terminal]);
+  const leaveHref = usePrejoinInfo()?.leaveHref ?? props.leaveHref;
   if (nameSetup) return <NameSetupPrejoin {...nameSetup} />;
   if (session.data?.token && !session.data.requiresDeviceChoice) {
     const Shell = prejoin ? PrejoinCallShell : ConnectedCallShell;
     return (
       <Shell
         {...props}
+        leaveHref={leaveHref}
         token={session.data.token}
         realtimeUrl={session.data.realtimeUrl}
         deviceId={deviceId ?? undefined}
       />
     );
   }
-  const choice = session.data?.requiresDeviceChoice;
-  const errorKey = session.error ? startupErrorKey(session.error) : null;
-  if (prejoin && !choice && !errorKey) return <PrejoinConnecting />;
+  // A connection failure keeps the stage with Retry inline; sign-in, access
+  // and removal outcomes keep their own screens.
+  if (prejoin && !choice && (!errorKey || errorKey === 'startup_unavailable'))
+    return (
+      <PrejoinConnecting
+        error={
+          errorKey && !session.isFetching
+            ? { message: t(errorKey), onRetry: retry }
+            : undefined
+        }
+      />
+    );
   return (
     <CallPreparation
       meetingName={props.meetingName}
-      leaveHref={props.leaveHref}
+      leaveHref={leaveHref}
       busy={session.isFetching}
       onRetry={retry}
       title={

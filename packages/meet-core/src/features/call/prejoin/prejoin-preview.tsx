@@ -54,13 +54,15 @@ export function PrejoinPreview({
 }) {
   const t = useTranslations('meet.call');
   const videoRef = useRef<HTMLVideoElement>(null);
-  const { previewStream, handedOff, limited } = capture;
+  const { previewStream, handedOff, blocked } = capture;
   useEffect(() => {
     const element = videoRef.current;
     if (element && element.srcObject !== previewStream)
       element.srcObject = previewStream;
   }, [previewStream]);
-  const locked = handedOff || limited;
+  // While the room's role is still unknown the local preview stays usable;
+  // nothing reaches the room until it is known.
+  const locked = handedOff || blocked;
   const initial = personInitial(name);
   return (
     <section

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MeetingEntry } from '../../../meet-core/src/features/call/components/meeting-entry';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { NextIntlClientProvider } from 'next-intl';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -11,6 +12,7 @@ import type {
   PastController,
   ScheduledMeeting,
 } from '../../../../apps/meet/src/app/[locale]/[wsId]/meetings/components/types';
+import { LobbyFixture } from './lobby';
 import './fixture.css';
 
 const params = new URLSearchParams(location.search);
@@ -23,6 +25,23 @@ if (params.get('ui') === 'sorbet')
   document.documentElement.dataset.ui = 'sorbet';
 const empty = params.get('state') === 'empty';
 const canCreate = params.get('create') !== 'no';
+const view = params.get('view');
+// `instant`: New meeting opens the pre-join stage while a stubbed create
+// request answers after `delay` ms.
+if (view === 'instant') {
+  const delay = Number(params.get('delay') ?? 600);
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (init?.method === 'POST' && url.includes('/meetings')) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return Response.json({
+        meeting: { id: '10000000-0000-4000-8000-000000000001' },
+      });
+    }
+    return original(input, init);
+  };
+}
 const open = params.get('past') !== 'closed';
 const NOW = '2026-11-18T05:00:00.000Z';
 const accountId = 'account-fixture';
@@ -30,7 +49,9 @@ const router = {
   back() {},
   forward() {},
   refresh() {},
-  push() {},
+  push(href: string) {
+    (window as unknown as { __pushed?: string }).__pushed = href;
+  },
   replace() {},
   prefetch: async () => {},
 };
@@ -105,6 +126,9 @@ function App() {
       <h1 className="font-semibold text-2xl tracking-tight">Meetings</h1>
       <MeetingEntry
         canCreate={canCreate}
+        instantLobby={
+          view === 'instant' ? { displayName: 'Minh Anh' } : undefined
+        }
         onCreated={() => {}}
         onScheduleOpenChange={setScheduleOpen}
         scheduleOpen={scheduleOpen}
@@ -141,12 +165,18 @@ function App() {
 createRoot(document.getElementById('root') as HTMLElement).render(
   <QueryClientProvider client={client}>
     <AppRouterContext.Provider value={router as never}>
-      <NextIntlClientProvider
-        locale={locale}
-        messages={locale === 'vi' ? (vi as never) : (en as never)}
-      >
-        <App />
-      </NextIntlClientProvider>
+      <PathnameContext.Provider value="/ws/meetings">
+        <NextIntlClientProvider
+          locale={locale}
+          messages={locale === 'vi' ? (vi as never) : (en as never)}
+        >
+          {view === 'lobby' ? (
+            <LobbyFixture state={params.get('state')} />
+          ) : (
+            <App />
+          )}
+        </NextIntlClientProvider>
+      </PathnameContext.Provider>
     </AppRouterContext.Provider>
   </QueryClientProvider>
 );

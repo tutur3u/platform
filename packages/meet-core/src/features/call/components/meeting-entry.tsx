@@ -20,8 +20,10 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { parseMeetingCode } from '../lib/meeting-code-input';
 import { encodeRoomCode } from '../lib/room-code';
+import { OptimisticMeetingLobby } from '../prejoin/optimistic-meeting-lobby';
 import { NewMeetingSplitButton } from './new-meeting-split-button';
 import { ScheduleMeetingDialog } from './schedule-meeting-dialog';
+import { useInstantMeeting } from './use-instant-meeting';
 
 type CreatedMeeting = { meeting: { id: string } };
 
@@ -32,6 +34,7 @@ type CreatedMeeting = { meeting: { id: string } };
 export function MeetingEntry({
   canCreate,
   hostName,
+  instantLobby,
   onCreated,
   onScheduleOpenChange,
   scheduleOpen: controlledScheduleOpen,
@@ -40,6 +43,11 @@ export function MeetingEntry({
   canCreate: boolean;
   /** The host's display name, for the default title of an instant meeting. */
   hostName?: string;
+  /**
+   * Who joins an instant meeting. When set, New meeting shows the pre-join
+   * stage at once and creates the meeting behind it.
+   */
+  instantLobby?: { displayName: string; avatarUrl?: string };
   onCreated: () => void;
   /** Lets the page open the schedule dialog from elsewhere (an empty state). */
   onScheduleOpenChange?: (open: boolean) => void;
@@ -55,19 +63,32 @@ export function MeetingEntry({
   // to the chevron that opened the menu.
   const optionsRef = useRef<HTMLButtonElement>(null);
   const scheduleFromMenu = useRef(false);
+  const startRef = useRef<HTMLButtonElement>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const title = hostName?.trim()
+    ? t('default_title', { name: hostName.trim() })
+    : t('untitled');
+  const instant = useInstantMeeting({
+    identity: instantLobby,
+    onCreated,
+    title,
+    wsId,
+  });
+
   const startMeeting = async () => {
     if (busy || !canCreate) return;
+    if (instant.enabled) {
+      instant.start();
+      return;
+    }
     setBusy(true);
     try {
       const response = await createWorkspaceMeeting<CreatedMeeting>(wsId, {
-        name: hostName?.trim()
-          ? t('default_title', { name: hostName.trim() })
-          : t('untitled'),
+        name: title,
         time: new Date().toISOString(),
       });
       router.push(`/r/${encodeRoomCode(response.meeting.id)}`);
@@ -95,12 +116,14 @@ export function MeetingEntry({
         <>
           <NewMeetingSplitButton
             busy={busy}
+            onIntent={instant.enabled ? instant.preload : undefined}
             onSchedule={() => {
               scheduleFromMenu.current = true;
               setScheduleOpen(true);
             }}
             onStart={() => void startMeeting()}
             optionsRef={optionsRef}
+            startRef={startRef}
           />
           <ScheduleMeetingDialog
             onCreated={onCreated}
@@ -113,6 +136,15 @@ export function MeetingEntry({
             }}
             wsId={wsId}
           />
+          {instant.entry && (
+            <OptimisticMeetingLobby
+              entry={instant.entry}
+              onBack={instant.back}
+              onRetry={instant.retry}
+              overlay
+              returnFocusTo={() => startRef.current}
+            />
+          )}
         </>
       )}
 

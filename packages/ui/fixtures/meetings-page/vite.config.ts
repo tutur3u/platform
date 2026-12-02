@@ -14,11 +14,18 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\//u, replacement: meetSrc },
+      // Source, not a local `dist` that may predate the checkout.
       {
         find: /^@tuturuuu\/internal-api$/u,
         replacement: fileURLToPath(
           new URL('../../../internal-api/src/index.ts', import.meta.url)
         ),
+      },
+      {
+        find: /^@tuturuuu\/internal-api\/([\w-]+)$/u,
+        replacement: `${fileURLToPath(
+          new URL('../../../internal-api/src/', import.meta.url)
+        )}$1.ts`,
       },
     ],
   },

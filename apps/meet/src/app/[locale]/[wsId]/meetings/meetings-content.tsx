@@ -31,6 +31,8 @@ interface MeetingsContentProps {
   canCreate: boolean;
   /** The host's display name, for an instant meeting's default title. */
   hostName?: string;
+  /** Set when New meeting opens the pre-join stage before the room exists. */
+  instantLobby?: { displayName: string; avatarUrl?: string };
   wsId: string;
   /** Initial Past search, e.g. from `?search=`. */
   search: string;
@@ -42,6 +44,7 @@ export function MeetingsContent({
   accountId,
   canCreate,
   hostName,
+  instantLobby,
   wsId,
   search: initialSearch,
   initialPastChoice = DEFAULT_PAST_CHOICE,
@@ -135,6 +138,7 @@ export function MeetingsContent({
         <MeetingEntry
           canCreate={canCreate}
           hostName={hostName}
+          instantLobby={instantLobby}
           onCreated={() => void refresh()}
           onScheduleOpenChange={setScheduleOpen}
           scheduleOpen={scheduleOpen}

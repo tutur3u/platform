@@ -1,6 +1,7 @@
 import { useTranslations } from 'next-intl';
 import { lazy, Suspense } from 'react';
 import { MeetingsContent } from '../app/[locale]/[wsId]/meetings/meetings-content';
+import { instantLobbyIdentity } from './instant-lobby-identity';
 import type { MeetPageModel } from './page-model.server';
 import { WorkspaceView } from './workspace-view';
 
@@ -71,6 +72,11 @@ export default function WorkspacePage({
             <MeetingsContent
               accountId={model.workspace.user.id}
               canCreate={model.hosting.canCreate}
+              instantLobby={
+                model.hosting.instantLobby
+                  ? instantLobbyIdentity(model.workspace.profile)
+                  : undefined
+              }
               search={model.paging.search}
               wsId={model.workspace.wsId}
             />

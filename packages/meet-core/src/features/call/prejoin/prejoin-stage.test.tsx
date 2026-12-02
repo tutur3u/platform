@@ -169,9 +169,14 @@ it('shows the connecting stage from the provider before the room is ready', () =
   );
   expect(screen.getByRole('heading', { name: 'Weekly sync' })).toBeTruthy();
   expect(screen.getByText('Linh')).toBeTruthy();
+  // Join is available at once; a press is kept until the room can take it.
+  const join = screen.getByRole('button', { name: call.join_now });
+  expect(join).toHaveProperty('disabled', false);
+  fireEvent.click(join);
   expect(
     screen.getByRole('button', { name: new RegExp(call.join_now) })
   ).toHaveProperty('disabled', true);
+  expect(screen.getByRole('status').textContent).toBe(call.connecting);
   expect(screen.getByRole('button', { name: call.prejoin.back })).toBeTruthy();
 });
 
@@ -198,4 +203,17 @@ it('centres the block vertically without a fixed height', () => {
   expect(main.className).toContain('min-h-dvh');
   expect(main.firstElementChild?.className).toContain('content-center');
   expect(main.innerHTML).not.toMatch(/\bh-\[?\d+(vh|dvh)/);
+});
+
+it.each([
+  ['keeps the preview controls usable while the room role is pending', false],
+  ['locks the preview controls in a viewer or presence-only room', true],
+] as const)('%s', (_case, blocked) => {
+  show(
+    { kind: 'ready', label: call.join_now },
+    { capture: capture({ limited: true, blocked }) }
+  );
+  expect(
+    screen.getByRole('button', { name: call.mute }).hasAttribute('disabled')
+  ).toBe(blocked);
 });

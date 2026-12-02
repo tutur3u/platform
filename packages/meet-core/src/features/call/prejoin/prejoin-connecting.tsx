@@ -2,20 +2,35 @@
 
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { usePrejoin, usePrejoinInfo } from './prejoin-context';
+import {
+  usePrejoin,
+  usePrejoinInfo,
+  usePrejoinInstant,
+  usePrejoinJoinIntent,
+} from './prejoin-context';
+import { PrejoinParticipantsPending } from './prejoin-participants';
 import { PrejoinStage } from './prejoin-stage';
+import { PrejoinTitlePending } from './prejoin-title';
 
 /**
  * The pre-join layout while the device session and the call shell load. It is
- * the same stage the room shows next, so Join is a spinner button rather than
- * a separate loading screen.
+ * the same stage the room shows next. Join stays available to members:
+ * pressing it now keeps the request, shows it pending in the button, and the
+ * room joins as soon as it can. A guest's admission flow joins on its own.
+ * A load that can be retried shows its error inline, with Join as Retry.
  */
-export function PrejoinConnecting() {
+export function PrejoinConnecting({
+  error,
+}: {
+  error?: { message: string; onRetry: () => void };
+} = {}) {
   const t = useTranslations('meet.call');
   const router = useRouter();
   const capture = usePrejoin();
   const info = usePrejoinInfo();
-  if (!capture || !info) return null;
+  const joinIntent = usePrejoinJoinIntent();
+  const instant = usePrejoinInstant();
+  if (!capture || !info || !joinIntent) return null;
   return (
     <PrejoinStage
       avatarUrl={info.avatarUrl}
@@ -29,14 +44,25 @@ export function PrejoinConnecting() {
       back={{
         label: t('prejoin.back'),
         onClick: () => {
+          joinIntent.cancel();
           capture.release();
           router.push(info.leaveHref);
         },
       }}
       name={info.displayName}
-      onSubmit={() => undefined}
-      phase={{ kind: 'connecting', label: t('join_now') }}
+      onSubmit={error ? error.onRetry : joinIntent.request}
+      phase={
+        error
+          ? { kind: 'error', label: t('join_retry'), message: error.message }
+          : joinIntent.requested || info.guest
+            ? { kind: 'connecting', label: t('join_now') }
+            : { kind: 'ready', label: t('join_now') }
+      }
+      summary={error ? undefined : <PrejoinParticipantsPending />}
       title={info.meetingName}
+      titleEditor={
+        instant ? <PrejoinTitlePending title={info.meetingName} /> : undefined
+      }
     />
   );
 }

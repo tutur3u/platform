@@ -342,7 +342,12 @@ async function hostingModel(accountId: string) {
       unavailable = true;
       return false;
     }));
-  return { canCreate, unavailable };
+  // The redesigned pre-join stage can open before the meeting exists.
+  return {
+    canCreate,
+    unavailable,
+    instantLobby: canCreate && isMeetUxV2Enabled(),
+  };
 }
 
 async function detailModel(
@@ -594,7 +599,11 @@ async function loadResolvedPageModel(url: URL) {
   const hostingPromise =
     segments[1] === 'meetings' && segments.length === 2 && actor
       ? timeMeetPhase('hosting', hostingModel(actor.id))
-      : Promise.resolve({ canCreate: false, unavailable: false });
+      : Promise.resolve({
+          canCreate: false,
+          unavailable: false,
+          instantLobby: false,
+        });
   hostingPromise.catch(() => undefined);
   const loaded = await workspaceModel(workspaceId).catch(
     async (error: unknown) => {

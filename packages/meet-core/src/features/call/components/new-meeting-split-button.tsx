@@ -24,6 +24,7 @@ export function NewMeetingSplitButton({
   onSchedule,
   onStart,
   optionsRef,
+  startRef,
 }: {
   busy: boolean;
   /** Hover or focus on the main half, before a click commits to it. */
@@ -32,6 +33,8 @@ export function NewMeetingSplitButton({
   onStart: () => void;
   /** The chevron, so a dialog opened from its menu can return focus to it. */
   optionsRef?: Ref<HTMLButtonElement>;
+  /** New meeting itself, where focus returns when its pre-join stage closes. */
+  startRef?: Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations('meet.meetings');
   return (
@@ -43,6 +46,7 @@ export function NewMeetingSplitButton({
         onClick={onStart}
         onFocus={onIntent}
         onPointerEnter={onIntent}
+        ref={startRef}
         size="sm"
       >
         {busy ? (
