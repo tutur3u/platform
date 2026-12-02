@@ -4,19 +4,27 @@ import {
   Heart,
   Laugh,
   PartyPopper,
+  Plus,
   Smile,
   Sparkles,
   ThumbsUp,
 } from '@tuturuuu/icons';
-import type { MeetReaction } from '@tuturuuu/realtime/meet';
+import { type MeetReaction, toReactionEmoji } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ComponentType, useState } from 'react';
+import { type ComponentType, lazy, Suspense, useState } from 'react';
+import {
+  readRecentReactionEmoji,
+  rememberRecentReactionEmoji,
+} from '../reactions/recent-reactions';
+import { EmojiBrowserSkeleton } from '../reactions/emoji-browser-skeleton';
 import { controlButtonClass } from './control-bar';
 import { useCloseCallOverflow } from './control-button';
+
+const EmojiBrowser = lazy(() => import('../reactions/emoji-browser'));
 
 /** One icon and token tone per reaction, shared by the picker and the overlay. */
 export const REACTION_ICONS: Record<
@@ -44,48 +52,108 @@ export function ReactionIcon({
 }
 
 /**
- * The six reactions as icon buttons. A pick sends the reaction and closes the
- * menu it sits in. Buttons share the row's width and wrap onto a second line
- * before any would be clipped or scroll sideways.
+ * The six reactions as icon buttons, the person's recent custom emoji and a
+ * "+" that opens the full emoji set. Any pick sends the reaction and closes
+ * the menu it sits in. Buttons share the row's width and wrap onto a second
+ * line before any would be clipped or scroll sideways.
  */
 export function ReactionPicker({
   react,
+  reactEmoji,
   onPicked,
 }: {
   react: (reaction: MeetReaction) => void;
+  /** Sends a custom emoji; omitted where the room does not accept them. */
+  reactEmoji?: (emoji: string) => void;
   onPicked?: () => void;
 }) {
   const t = useTranslations('meet.call');
   const closeOverflow = useCloseCallOverflow();
+  const [recent, setRecent] = useState(readRecentReactionEmoji);
+  const [browsing, setBrowsing] = useState(false);
+  const done = () => (onPicked ?? closeOverflow)?.();
+  const sendEmoji = (picked: string) => {
+    const emoji = toReactionEmoji(picked);
+    if (!reactEmoji || !emoji) return;
+    reactEmoji(emoji);
+    setRecent(rememberRecentReactionEmoji(emoji));
+    setBrowsing(false);
+    done();
+  };
   return (
-    <fieldset className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1 border-0 p-0">
-      <legend className="sr-only">{t('reactions')}</legend>
-      {REACTIONS.map((reaction) => (
-        <Button
-          key={reaction}
-          type="button"
-          size="icon"
-          variant="ghost"
-          className="size-10 shrink-0 rounded-full"
-          aria-label={t(`reaction_${reaction}`)}
-          title={t(`reaction_${reaction}`)}
-          onClick={() => {
-            react(reaction);
-            (onPicked ?? closeOverflow)?.();
-          }}
+    <div className="grid min-w-0 gap-1">
+      <fieldset className="flex w-full min-w-0 flex-wrap items-center justify-between gap-1 border-0 p-0">
+        <legend className="sr-only">{t('reactions')}</legend>
+        {REACTIONS.map((reaction) => (
+          <Button
+            key={reaction}
+            type="button"
+            size="icon"
+            variant="ghost"
+            className="size-10 shrink-0 rounded-full"
+            aria-label={t(`reaction_${reaction}`)}
+            title={t(`reaction_${reaction}`)}
+            onClick={() => {
+              react(reaction);
+              done();
+            }}
+          >
+            <ReactionIcon reaction={reaction} className="size-5" />
+          </Button>
+        ))}
+        {reactEmoji && (
+          <>
+            {recent.map((emoji) => (
+              <Button
+                key={emoji}
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="size-10 shrink-0 rounded-full text-xl"
+                aria-label={t('reaction_custom', { emoji })}
+                onClick={() => sendEmoji(emoji)}
+              >
+                {emoji}
+              </Button>
+            ))}
+            <Button
+              type="button"
+              size="icon"
+              variant={browsing ? 'secondary' : 'ghost'}
+              className="size-10 shrink-0 rounded-full"
+              aria-label={t('reaction_more')}
+              title={t('reaction_more')}
+              aria-expanded={browsing}
+              onClick={() => setBrowsing((open) => !open)}
+            >
+              <Plus className="size-5" />
+            </Button>
+          </>
+        )}
+      </fieldset>
+      {reactEmoji && browsing && (
+        <Suspense
+          fallback={
+            <EmojiBrowserSkeleton
+              srLabel={t('reaction_loading')}
+              className="h-72 w-[min(18rem,calc(100vw-2.5rem))]"
+            />
+          }
         >
-          <ReactionIcon reaction={reaction} className="size-5" />
-        </Button>
-      ))}
-    </fieldset>
+          <EmojiBrowser onPick={sendEmoji} />
+        </Suspense>
+      )}
+    </div>
   );
 }
 
 /** Root-bar reactions entry: one round control that opens the picker above it. */
 export function CallReactionsMenu({
   react,
+  reactEmoji,
 }: {
   react: (reaction: MeetReaction) => void;
+  reactEmoji?: (emoji: string) => void;
 }) {
   const t = useTranslations('meet.call');
   const [open, setOpen] = useState(false);
@@ -109,11 +177,16 @@ export function CallReactionsMenu({
       </Tooltip>
       <PopoverContent
         aria-label={t('reactions')}
-        className="w-auto rounded-full p-1"
+        className="w-auto max-w-[calc(100vw-1.5rem)] rounded-3xl p-1 has-[[data-emoji-browser]]:rounded-2xl"
+        collisionPadding={12}
         side="top"
         sideOffset={8}
       >
-        <ReactionPicker react={react} onPicked={() => setOpen(false)} />
+        <ReactionPicker
+          react={react}
+          reactEmoji={reactEmoji}
+          onPicked={() => setOpen(false)}
+        />
       </PopoverContent>
     </Popover>
   );

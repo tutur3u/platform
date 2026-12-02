@@ -303,6 +303,15 @@ export function createRoomActions(
     },
     react: (reaction: MeetReaction) =>
       signaling.current?.send({ type: 'reaction.send', reaction }),
+    /**
+     * Sends one custom emoji, only to a room on the current socket that
+     * accepts them; the room refuses anything that is not one emoji.
+     */
+    reactEmoji: (emoji: string) => {
+      const connection = signaling.current;
+      if (!connection?.supports('reactionEmoji')) return;
+      connection.send({ type: 'reaction.emoji.send', emoji });
+    },
     /** Relays a manager's view or clears the sender's own follow state. */
     requestNavigation: (
       request:

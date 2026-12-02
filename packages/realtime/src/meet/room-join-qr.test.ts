@@ -119,7 +119,7 @@ describe('stage join QR settings', () => {
     );
     const expected = {
       type: 'room.settings',
-      features: ['joinQr', 'joinQrPin', 'assistantLanguage'],
+      features: ['joinQr', 'joinQrPin', 'assistantLanguage', 'reactionEmoji'],
       serverNow: later,
     };
     expect(result.reply).toEqual([

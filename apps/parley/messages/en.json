@@ -4469,6 +4469,11 @@
         "preview": "Camera preview"
       },
       "presence_only": "Presence only",
+      "reaction_custom": "{emoji} reaction",
+      "reaction_loading": "Loading emoji",
+      "reaction_more": "More emoji",
+      "reaction_no_match": "No emoji found",
+      "reaction_search": "Search emoji",
       "thumbnail_mode": "Thumbnail mode",
       "room_media_health": "Room media health",
       "room_media_health_unavailable": "Media health is unavailable right now.",

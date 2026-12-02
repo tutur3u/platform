@@ -1,3 +1,4 @@
+import { meetReactionEmojiSchema } from './reaction-emoji';
 import { z } from 'zod';
 import {
   liveActivityClientMessages,
@@ -160,6 +161,10 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('reaction.send'),
     reaction: meetReactionSchema,
+  }),
+  z.object({
+    type: z.literal('reaction.emoji.send'),
+    emoji: meetReactionEmojiSchema,
   }),
   z.object({
     type: z.literal('room.settings.update'),
@@ -401,6 +406,13 @@ export type MeetRealtimeServerMessage =
   | {
       type: 'reaction';
       reaction: MeetReaction;
+      userId: string;
+      createdAt: string;
+    }
+  | {
+      /** A custom reaction: one emoji, checked by the room before broadcast. */
+      type: 'reaction.emoji';
+      emoji: string;
       userId: string;
       createdAt: string;
     }

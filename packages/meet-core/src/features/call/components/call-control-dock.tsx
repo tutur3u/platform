@@ -1,5 +1,6 @@
 'use client';
 import { QrCode } from '@tuturuuu/icons';
+import { MEET_REACTION_EMOJI_SUPPORTED } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
@@ -141,6 +142,13 @@ export function CallControlDock({
   const [extrasDialog, setExtrasDialog] = useCallExtrasDialog();
   const navControls = useRoomNavigationControls(nav);
   const settingsDialog = useCallSettingsDialog();
+  // Custom emoji go only to rooms that say they accept them, from runtimes
+  // that can check one.
+  const reactEmoji =
+    MEET_REACTION_EMOJI_SUPPORTED &&
+    room.state.settingsFeatures?.includes('reactionEmoji')
+      ? room.reactEmoji
+      : undefined;
   // Only a call that links its settings dialog can open it from More.
   const settingsLinked = !!useOpenCallSettings();
   const pages = useCallActivityPages({
@@ -196,7 +204,9 @@ export function CallControlDock({
         }
         activePanel={panel}
         activities={activitiesMenu}
-        reactions={<CallReactionsMenu react={room.react} />}
+        reactions={
+          <CallReactionsMenu react={room.react} reactEmoji={reactEmoji} />
+        }
         navigation={navControls.menu}
         onOpenSettings={
           settingsLinked ? () => settingsDialog.setOpen(true) : undefined
@@ -259,7 +269,9 @@ export function CallControlDock({
             />
           ) : undefined
         }
-        reactionsMenu={<ReactionPicker react={room.react} />}
+        reactionsMenu={
+          <ReactionPicker react={room.react} reactEmoji={reactEmoji} />
+        }
         appearance={
           <CallExtras
             layout={layout}

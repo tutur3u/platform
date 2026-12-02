@@ -11,7 +11,7 @@ import {
   createMeetRoomSnapshot,
   releaseParticipant,
 } from './room';
-import { canReadRoomNotes } from './room-controls';
+import { canReadRoomNotes, roomSettingsMessage } from './room-controls';
 
 const hostId = '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691';
 const guestId = '4b320da6-6c8a-43fe-b1bf-09fbe77303f9';
@@ -287,6 +287,55 @@ describe('persistent room controls', () => {
         '2026-09-07T14:00:02.000Z'
       ).broadcast
     ).toHaveLength(1);
+  });
+  it('broadcasts one custom emoji and refuses text, markup or several emoji', () => {
+    for (const emoji of [
+      'hello',
+      '<img src=x>',
+      '\u{1F44D}\u{1F44D}',
+      '\u{1F44D} ',
+      '1',
+      '',
+    ])
+      expect(
+        meetRealtimeClientMessageSchema.safeParse({
+          type: 'reaction.emoji.send',
+          emoji,
+        }).success
+      ).toBe(false);
+    expect(
+      meetRealtimeClientMessageSchema.safeParse({
+        type: 'reaction.emoji.send',
+        emoji: '\u{1F469}\u{1F3FD}\u200d\u{1F4BB}',
+      }).success
+    ).toBe(true);
+    const first = run(
+      admitted(),
+      { type: 'reaction.emoji.send', emoji: '\u{1F984}' },
+      guest
+    );
+    expect(first.broadcast[0]).toEqual({
+      type: 'reaction.emoji',
+      emoji: '\u{1F984}',
+      userId: guestId,
+      createdAt: now,
+    });
+    // Custom and built-in reactions share the one-per-second limit.
+    expect(
+      run(first.state, { type: 'reaction.send', reaction: 'clap' }, guest)
+        .broadcast
+    ).toEqual([]);
+    expect(
+      run(
+        first.state,
+        { type: 'reaction.emoji.send', emoji: 'text' },
+        guest,
+        '2026-09-07T14:00:02.000Z'
+      ).broadcast
+    ).toEqual([]);
+  });
+  it('advertises custom reactions so clients offer them only to rooms that accept them', () => {
+    expect(roomSettingsMessage(admitted()).features).toContain('reactionEmoji');
   });
 });
 

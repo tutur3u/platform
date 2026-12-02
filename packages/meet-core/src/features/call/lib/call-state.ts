@@ -19,6 +19,7 @@ import type {
 import {
   applyPresenceDelta,
   clampMeetMedia,
+  isSingleEmoji,
   isMeetMediaLocked,
   isMeetRoomAdmin,
   retainRoomChat,
@@ -123,11 +124,11 @@ export interface CallState {
    */
   settingsClockSkew?: number;
   approved: MeetApprovedParticipant[];
-  reactions: Array<{
-    reaction: MeetReaction;
-    userId: string;
-    createdAt: string;
-  }>;
+  /** Built-in reactions carry `reaction`; custom ones carry one `emoji`. */
+  reactions: Array<
+    | { reaction: MeetReaction; userId: string; createdAt: string }
+    | { emoji: string; userId: string; createdAt: string }
+  >;
   /** Follow and Summon requests addressed to this person, newest last. */
   navigation: MeetNavigationEvent[];
   admission: CallAdmission;
@@ -248,7 +249,29 @@ export function reduceCallState(
     case 'reaction':
       return {
         ...state,
-        reactions: [...state.reactions, message].slice(-24),
+        reactions: [
+          ...state.reactions,
+          {
+            reaction: message.reaction,
+            userId: message.userId,
+            createdAt: message.createdAt,
+          },
+        ].slice(-24),
+      };
+    case 'reaction.emoji':
+      // The room checks custom reactions; this check keeps a client safe from
+      // a server that does not, or a frame altered on the way.
+      if (!isSingleEmoji(message.emoji)) return state;
+      return {
+        ...state,
+        reactions: [
+          ...state.reactions,
+          {
+            emoji: message.emoji,
+            userId: message.userId,
+            createdAt: message.createdAt,
+          },
+        ].slice(-24),
       };
     case 'navigation': {
       const event = { ...message, id: navigationEventId(message) };

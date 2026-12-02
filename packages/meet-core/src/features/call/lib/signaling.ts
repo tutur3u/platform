@@ -96,6 +96,8 @@ export class MeetSignaling {
   private lastPing = 0;
   private pingPending = false;
   private socketWatch: ReturnType<typeof setInterval> | null = null;
+  /** Features the current socket's room advertised; empty until it says. */
+  private features: readonly string[] = [];
 
   constructor(options: MeetSignalingOptions) {
     this.options = options;
@@ -141,6 +143,7 @@ export class MeetSignaling {
         return;
       }
       this.socket = socket;
+      this.features = [];
       this.watchClosingSocket(socket);
 
       socket.addEventListener('open', () => {
@@ -369,6 +372,8 @@ export class MeetSignaling {
       (message.type === 'participant.removed' &&
         message.userId === this.selfUserId);
     if (terminal) this.close();
+    if (message.type === 'room.settings')
+      this.features = message.features ?? [];
     this.options.onMessage(message);
   }
 
@@ -383,6 +388,14 @@ export class MeetSignaling {
 
   get isOpen() {
     return this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  /**
+   * Whether the room on the open socket advertised `feature`. A reconnect can
+   * reach an older room, so this resets with every new socket.
+   */
+  supports(feature: string) {
+    return this.isOpen && this.features.includes(feature);
   }
 
   /**

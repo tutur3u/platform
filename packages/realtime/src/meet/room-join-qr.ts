@@ -29,11 +29,14 @@ export type MeetJoinQrPlacement = (typeof MEET_JOIN_QR_PLACEMENTS)[number];
  * auto-hide; until a room lists it, clients offer the older menu only.
  * `assistantLanguage` stores Mira's meeting language; until a room lists it,
  * clients hide the language picker because older Workers drop the key.
+ * `reactionEmoji` accepts `reaction.emoji.send`; until a room lists it,
+ * clients send only the preset reactions.
  */
 export const MEET_ROOM_SETTINGS_FEATURES = [
   'joinQr',
   'joinQrPin',
   'assistantLanguage',
+  'reactionEmoji',
 ] as const;
 export type MeetRoomSettingsFeature =
   (typeof MEET_ROOM_SETTINGS_FEATURES)[number];

@@ -1365,7 +1365,26 @@ not face-aware cosmetic placement. Reactions are temporary and rate limited.
 #### Reactions
 
 Picking a reaction sends it and closes the reactions popover (or the More menu
-on phones). Regression coverage: `call-reactions.test.tsx`.
+on phones). Beside the six built-in reactions, **More emoji** opens a searchable
+emoji picker, loaded on demand with bundled English and Vietnamese emoji data
+(no CDN fetch). The last three custom emoji are remembered in this browser's
+local storage, and a read or write failure only drops the list. Custom
+reactions travel as `reaction.emoji.send` and broadcast as `reaction.emoji`,
+sharing the built-in reactions' one-per-second limit. The room accepts only a
+single RGI emoji of at most 32 UTF-16 units (`isSingleEmoji` in
+`packages/realtime/src/meet/reaction-emoji.ts`), and clients check each
+broadcast again before showing it, so no text, markup or second emoji can be
+sent. The picker brings every Emojibase value to its RGI form first
+(`toReactionEmoji` drops the extra variation selector Emojibase writes on emoji
+such as thumbs up) and leaves out emoji newer than the browser's Unicode data.
+Runtimes without RGI emoji matching (the regular-expression `v` flag) neither
+send nor show custom reactions. Rooms advertise the `reactionEmoji` feature in
+their settings; clients offer the picker only when it is present, and send only
+while the current socket's room has advertised it, so a reconnect to an older
+room never receives the new message. Regression coverage:
+`reaction-emoji.test.ts`, `room-controls.test.ts`, `emoji-data.test.ts`,
+`signaling-features.test.ts`, `call-reactions.test.tsx` and
+`call-state-reactions.test.ts`.
 
 In the web call, drag the divider beside Participants, Chat, Notes or another
 side panel to change the dock width. The dock starts at 360 px, and each account

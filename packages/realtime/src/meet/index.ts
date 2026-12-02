@@ -384,6 +384,13 @@ export {
 } from './event-admission';
 export { meetReactionSchema, meetRoomSettingsSchema } from './room-options';
 export {
+  isSingleEmoji,
+  MEET_REACTION_EMOJI_MAX_LENGTH,
+  MEET_REACTION_EMOJI_SUPPORTED,
+  meetReactionEmojiSchema,
+  toReactionEmoji,
+} from './reaction-emoji';
+export {
   type MeetingProgramming,
   meetingProgrammingSchema,
 } from './room-programming';

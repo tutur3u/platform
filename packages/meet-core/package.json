@@ -744,6 +744,8 @@
     "@types/negotiator": "^0.6.5",
     "date-fns": "^4.4.0",
     "dayjs": "^1.11.23",
+    "emojibase-data": "17.0.0",
+    "frimousse": "0.4.0",
     "nanoid": "^6.0.2",
     "negotiator": "^1.1.0",
     "next": "^16.4.0",

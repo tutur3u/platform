@@ -22,6 +22,7 @@ import {
   meetTrackKey,
   type MeetRoomSnapshot,
 } from './room';
+import { isSingleEmoji } from './reaction-emoji';
 import { startRoomBudget } from './room-budget';
 import {
   MEET_JOIN_QR_SETTING_KEYS,
@@ -97,11 +98,19 @@ export function applyRoomControl(
 ) {
   const transcription = applyTranscription(state, message, token);
   if (transcription) return transcription;
-  if (message.type === 'reaction.send') {
+  if (
+    message.type === 'reaction.send' ||
+    message.type === 'reaction.emoji.send'
+  ) {
     if (!state.presence[token.userId])
       return denied(state, 'awaiting_admission');
+    // Built-in and custom reactions share one per-person limit.
     const time = Date.parse(now);
     if (time - (state.lastReactionAt?.[token.userId] ?? 0) < 1000)
+      return outcome(state);
+    // The schema already refused anything but one emoji; this check keeps the
+    // broadcast safe if the message reaches here by another path.
+    if (message.type === 'reaction.emoji.send' && !isSingleEmoji(message.emoji))
       return outcome(state);
     return outcome(
       {
@@ -110,12 +119,19 @@ export function applyRoomControl(
       },
       {
         broadcast: [
-          {
-            type: 'reaction',
-            reaction: message.reaction,
-            userId: token.userId,
-            createdAt: now,
-          },
+          message.type === 'reaction.send'
+            ? {
+                type: 'reaction',
+                reaction: message.reaction,
+                userId: token.userId,
+                createdAt: now,
+              }
+            : {
+                type: 'reaction.emoji',
+                emoji: message.emoji,
+                userId: token.userId,
+                createdAt: now,
+              },
         ],
       }
     );
