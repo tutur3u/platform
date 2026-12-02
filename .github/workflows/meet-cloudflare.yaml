@@ -570,66 +570,9 @@ jobs:
           path: ${{ runner.temp }}/meet*release*.json
           retention-days: 7
           if-no-files-found: warn
-  prepare-approval:
-    name: Prepare Meet production approval
-    needs: [validate, restored-artifact, production-policy, affected-gate]
-    if: (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    environment: meet-cloudflare-production
-    outputs:
-      meet_approval: ${{ steps.meet-approval.outputs.tuple }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ env.SOURCE_SHA }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify immutable checkout identity
-        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-      - uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24.22.0
-      - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: meet-worker-${{ env.SOURCE_SHA }}
-          path: ${{ runner.temp }}/meet-worker
-      - name: Restore and verify exact frontend artifact
-        run: |
-          tar -xzf "$RUNNER_TEMP/meet-worker/meet-worker.tar.gz" -C apps/meet
-          GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js verify apps/meet apps/meet/meet-artifact.json
-      - name: Discover restored native Void Start output
-        id: meet-output
-        run: GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js config-restored apps/meet
-      - name: Prepare Meet release approval tuple
-        id: meet-approval
-        working-directory: apps/meet
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_CLOUDFLARE_READ_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
-          # Shared-origin mode and redirect status are repository variables so
-          # every release carries the current cutover stage.
-          TTR_ONE_ORIGIN_MEET: ${{ vars.TTR_ONE_ORIGIN_MEET || 'off' }}
-          TTR_ONE_ORIGIN_MEET_REDIRECT_STATUS: ${{ vars.TTR_ONE_ORIGIN_MEET_REDIRECT_STATUS || '302' }}
-          # Private Mira stays contained unless the release opts in.
-          MEET_AI_RELEASE: ${{ vars.MEET_AI_RELEASE || 'contained' }}
-          MEET_UX_V2: ${{ vars.MEET_UX_V2 || 'false' }}
-          MEET_GUEST_WHITEBOARD: ${{ vars.MEET_GUEST_WHITEBOARD || 'false' }}
-          MEET_GUEST_WHITEBOARD_DRAW: ${{ vars.MEET_GUEST_WHITEBOARD_DRAW || 'false' }}
-          MEET_AI_PER_SPEAKER_WORKSPACES: ${{ vars.MEET_AI_PER_SPEAKER_WORKSPACES || '' }}
-          MEET_EVENT_GUEST_JOIN_LIMIT: '150'
-          MEET_GUEST_JOIN_NETWORK_HOURLY_LIMIT: '600'
-          MEET_GUEST_JOIN_LIMIT: '200'
-          MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
-        run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" prepare
   deploy:
-    needs: [validate, restored-artifact, production-policy, prepare-approval]
-    if: (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && needs.prepare-approval.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    needs: [validate, restored-artifact, production-policy]
+    if: (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write
@@ -645,23 +588,6 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - name: Verify signed Meet release tuple
-        id: signed-approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
-          MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
-        run: |
-          test -n "$MEET_SCRIPT_API_APPROVAL" || { echo '::error::Missing Meet release approval'; exit 1; }
-          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          approval_source=$(mktemp -d "$RUNNER_TEMP/meet-approval-source.XXXXXX")
-          git -C "$approval_source" init --quiet
-          git -C "$approval_source" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git -C "$approval_source" -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --quiet --depth=1 origin "$SOURCE_SHA"
-          test "$(git -C "$approval_source" rev-parse FETCH_HEAD)" = "$SOURCE_SHA"
-          mkdir -p "$approval_source/scripts/ci"
-          git -C "$approval_source" show "$SOURCE_SHA:scripts/ci/meet-frontend-release-approval.mjs" > "$approval_source/scripts/ci/meet-frontend-release-approval.mjs"
-          node "$approval_source/scripts/ci/meet-frontend-release-approval.mjs" verify-tuple
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SOURCE_SHA }}
@@ -814,8 +740,8 @@ jobs:
               process.exitCode = 1;
             }
           '
-      - name: Verify Meet release approval before writes
-        id: meet-approval
+      - name: Prepare verified Meet frontend Build Output
+        id: meet-preflight
         if: steps.admission.outputs.superseded != 'true'
         working-directory: apps/meet
         env:
@@ -836,10 +762,9 @@ jobs:
           MEET_EVENT_GUEST_JOIN_LIMIT: '150'
           MEET_GUEST_JOIN_NETWORK_HOURLY_LIMIT: '600'
           MEET_GUEST_JOIN_LIMIT: '200'
-          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
-          MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
           MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
-        run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" verify
+          MEET_SERVING_VERSION_FILE: ${{ runner.temp }}/meet-frontend-serving.txt
+        run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" preflight
       - name: Deploy signaling before the frontend
         if: steps.admission.outputs.superseded != 'true'
         env:
@@ -852,8 +777,6 @@ jobs:
           MEET_GUEST_WHITEBOARD: ${{ vars.MEET_GUEST_WHITEBOARD || 'false' }}
           MEET_GUEST_WHITEBOARD_DRAW: ${{ vars.MEET_GUEST_WHITEBOARD_DRAW || 'false' }}
           MEET_AI_PER_SPEAKER_WORKSPACES: ${{ vars.MEET_AI_PER_SPEAKER_WORKSPACES || '' }}
-          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
-          MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
         id: signaling
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing Cloudflare deployment credential'; exit 1; }
@@ -866,8 +789,7 @@ jobs:
           set -o pipefail
           export MEET_REALTIME_RELEASE_MESSAGE="$SOURCE_SHA / meet-realtime / $GITHUB_RUN_ID / $GITHUB_RUN_ATTEMPT"
           bash scripts/ci/meet-release-operations.sh realtime-preimage
-          node scripts/ci/meet-frontend-release.mjs verify-live "$SOURCE_SHA"
-          unset MEET_SCRIPT_API_APPROVAL
+          node scripts/ci/meet-frontend-release.mjs verify-serving "$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")"
           bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
             --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")
@@ -878,16 +800,15 @@ jobs:
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN) ||
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY != 'true' && (secrets.MEET_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN)) || '' }}
           CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
-          MEET_SCRIPT_API_APPROVAL: ${{ secrets.MEET_SCRIPT_API_APPROVAL }}
-          MEET_APPROVAL_PREFLIGHT: ${{ needs.prepare-approval.outputs.meet_approval }}
         id: frontend
         working-directory: apps/meet
         timeout-minutes: 20
         run: |
           out="$RUNNER_TEMP/meet-cf-output"
+          expected_serving=$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")
           # Publish captures the serving version it verified against; traffic
           # moves only while that version is still serving.
-          node ../../scripts/ci/meet-frontend-release.mjs "$out" "$SOURCE_SHA" > "$RUNNER_TEMP/meet-cf-publish.json"
+          node ../../scripts/ci/meet-frontend-release.mjs "$out" "$SOURCE_SHA" "$expected_serving" > "$RUNNER_TEMP/meet-cf-publish.json"
           version=$(jq -er .versionId "$RUNNER_TEMP/meet-cf-publish.json")
           serving=$(jq -er .previousVersionId "$RUNNER_TEMP/meet-cf-publish.json")
           jq -n --arg previous "$serving" --arg activated "$version" \

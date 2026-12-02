@@ -90,7 +90,7 @@ test('Meet generates source metadata before dependency and Worker builds', () =>
 test('only the production deploy verifies canonical identity before its success marker', () => {
   assert.equal(
     workflow.jobs.deploy.if,
-    "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && needs.prepare-approval.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
+    "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
   );
   const steps = workflow.jobs.deploy.steps;
   const verify = steps.findIndex((step) =>
@@ -157,13 +157,13 @@ test('Meet qualifies the native artifact and restored runtime before publication
       signaling > rollback &&
       publish > signaling
   );
-  const approval = deploy.findIndex(
-    (step) => step.name === 'Verify Meet release approval before writes'
+  const preflight = deploy.findIndex(
+    (step) => step.name === 'Prepare verified Meet frontend Build Output'
   );
-  assert.ok(approval > rollback && approval < signaling);
+  assert.ok(preflight > rollback && preflight < signaling);
   assert.match(
-    deploy[approval].run,
-    /meet-frontend-release-output\.sh .* verify$/
+    deploy[preflight].run,
+    /meet-frontend-release-output\.sh .* preflight$/
   );
   assert.doesNotMatch(
     deploy[publish].run,

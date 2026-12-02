@@ -607,7 +607,7 @@ test('Supabase production migration requires Cloudflare Web deployment and succe
   assert.match(evaluateJob, /ref: \$\{\{ github\.sha \}\}/);
   assert.match(
     deployJob,
-    /needs: \[evaluate-prerequisites\][\s\S]*if: github\.repository == 'tutur3u\/platform' && github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/production' && inputs\.user_ok_record_id != '' && inputs\.migration_patch_id != '' && needs\.evaluate-prerequisites\.outputs\.trusted_trigger == 'true' && needs\.evaluate-prerequisites\.outputs\.should_deploy == 'true' && inputs\.list_only != true\r?\n/
+    /needs: \[evaluate-prerequisites\][\s\S]*if: github\.repository == 'tutur3u\/platform' && \(\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/production' && inputs\.list_only != true\) \|\| \(github\.event_name == 'workflow_run' && github\.ref == 'refs\/heads\/main'\)\) && needs\.evaluate-prerequisites\.outputs\.trusted_trigger == 'true' && needs\.evaluate-prerequisites\.outputs\.should_deploy == 'true'\r?\n/
   );
   assert.match(
     deployJob,

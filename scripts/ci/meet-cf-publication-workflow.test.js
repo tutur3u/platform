@@ -15,9 +15,9 @@ const outputBuilder = readFileSync(
   join(__dirname, 'meet-frontend-release-output.sh'),
   'utf8'
 );
-const verifyApproval = 'Verify Meet release approval before writes';
+const preflightOutput = 'Prepare verified Meet frontend Build Output';
 const frontendOutput = () => ({
-  ...step('deploy', verifyApproval),
+  ...step('deploy', preflightOutput),
   run: outputBuilder,
 });
 
@@ -29,16 +29,13 @@ test('Meet publishes the sealed frontend through the cf Void publisher', () => {
   );
   assert.match(
     publish.run,
-    /meet-frontend-release\.mjs "\$out" "\$SOURCE_SHA"/
+    /meet-frontend-release\.mjs "\$out" "\$SOURCE_SHA" "\$expected_serving"/
   );
   assert.match(
     publish.run,
     /void-cf-publisher\.mjs assign --worker tuturuuu-meet --version "\$version" --expect-current "\$serving" \\\n\s+--build-info-url https:\/\/meet\.tuturuuu\.com\/api\/build-info --expect-build "\$SOURCE_SHA"/
   );
-  assert.equal(
-    publish.env.MEET_SCRIPT_API_APPROVAL,
-    '${{ secrets.MEET_SCRIPT_API_APPROVAL }}'
-  );
+  assert.equal(publish.env.MEET_SCRIPT_API_APPROVAL, undefined);
   assert.doesNotMatch(publish.run, /deploy --no-bundle|--strict|exports/);
 });
 
@@ -331,73 +328,40 @@ test('Meet records each activation preimage and tags realtime by run attempt', (
   assert.ok(frontendPreimage >= 0 && frontendAssign > frontendPreimage);
 });
 
-test('approval preparation is read-only and uses the same Build Output inputs', () => {
-  const prepare = workflow.jobs['prepare-approval'];
-  assert.equal(prepare.environment, 'meet-cloudflare-production');
-  assert.deepEqual(prepare.permissions, { contents: 'read' });
+test('deploy runs automated Build Output preflight without manual approval jobs', () => {
+  assert.equal(workflow.jobs['prepare-approval'], undefined);
+  const deploy = workflow.jobs.deploy;
+  assert.deepEqual(deploy.needs, [
+    'validate',
+    'restored-artifact',
+    'production-policy',
+  ]);
+  const preflight = step('deploy', preflightOutput);
+  assert.match(preflight.run, /meet-frontend-release-output\.sh .* preflight$/);
   assert.equal(
-    prepare.steps.filter(({ env }) => env?.CLOUDFLARE_API_TOKEN).length,
-    1
+    preflight.env.MEET_SERVING_VERSION_FILE,
+    '${{ runner.temp }}/meet-frontend-serving.txt'
   );
-  assert.deepEqual(
-    prepare.steps.filter(({ run }) => run).map(({ name, run }) => name ?? run),
-    [
-      'Verify immutable checkout identity',
-      'bun install --frozen-lockfile',
-      'Restore and verify exact frontend artifact',
-      'Discover restored native Void Start output',
-      'Prepare Meet release approval tuple',
-    ]
-  );
-  const tuple = step('prepare-approval', 'Prepare Meet release approval tuple');
-  const verify = step('deploy', verifyApproval);
-  assert.match(tuple.run, /meet-frontend-release-output\.sh .* prepare$/);
-  assert.match(verify.run, /meet-frontend-release-output\.sh .* verify$/);
-  const { CLOUDFLARE_API_TOKEN, ...preparedVars } = tuple.env;
-  const { MEET_SCRIPT_API_APPROVAL, MEET_APPROVAL_PREFLIGHT, ...verifyVars } =
-    verify.env;
-  delete verifyVars.CLOUDFLARE_API_TOKEN;
-  assert.equal(
-    CLOUDFLARE_API_TOKEN,
-    '${{ secrets.MEET_CLOUDFLARE_READ_TOKEN }}'
-  );
-  assert.ok(MEET_SCRIPT_API_APPROVAL);
   assert.doesNotMatch(
-    JSON.stringify(prepare),
-    /MEET_DEDICATED_CLOUDFLARE_API_TOKEN|MEET_SCRIPT_API_APPROVAL/
-  );
-  assert.deepEqual(verifyVars, preparedVars);
-  assert.equal(
-    MEET_APPROVAL_PREFLIGHT,
-    '${{ needs.prepare-approval.outputs.meet_approval }}'
+    JSON.stringify(workflow),
+    /MEET_SCRIPT_API_APPROVAL|MEET_APPROVAL_PREFLIGHT/
   );
   assert.doesNotMatch(
     outputBuilder,
     /versions (?:create|deploy)|deploy --no-bundle/
   );
-});
-
-test('deploy checks the signed tuple first and confirms the live digest before writes', () => {
-  const deploy = workflow.jobs.deploy;
-  assert.ok(deploy.needs.includes('prepare-approval'));
-  assert.equal(deploy.steps[0].id, 'signed-approval');
-  assert.match(
-    deploy.steps[0].run,
-    /meet-frontend-release-approval\.mjs" verify-tuple/
-  );
   const position = (name) => deploy.steps.indexOf(step('deploy', name));
-  const verify = position(verifyApproval);
-  assert.ok(verify > 0);
-  assert.ok(verify < position('Deploy signaling before the frontend'));
-  assert.ok(verify < position('Deploy the verified frontend'));
+  const preflightPos = position(preflightOutput);
+  assert.ok(preflightPos > 0);
+  assert.ok(preflightPos < position('Deploy signaling before the frontend'));
+  assert.ok(preflightPos < position('Deploy the verified frontend'));
 });
 
 test('Meet passes artifact config paths as quoted data in every consumer', () => {
   const names = [
     ['validate', 'Generate emitted Worker binding types'],
     ['validate', 'Qualify the frontend cf Build Output without credentials'],
-    ['prepare-approval', 'Prepare Meet release approval tuple'],
-    ['deploy', verifyApproval],
+    ['deploy', preflightOutput],
   ];
   for (const [job, name] of names) {
     const action = step(job, name);
@@ -410,18 +374,12 @@ test('Meet passes artifact config paths as quoted data in every consumer', () =>
   }
 });
 
-test('signaling rechecks live approval after its preimage and before deploying', () => {
-  const { env, run } = step('deploy', 'Deploy signaling before the frontend');
+test('signaling rechecks live serving version after its preimage and before deploying', () => {
+  const { run } = step('deploy', 'Deploy signaling before the frontend');
   const preimage = run.indexOf('meet-release-operations.sh realtime-preimage');
-  const recheck = run.indexOf('verify-live "$SOURCE_SHA"');
+  const recheck = run.indexOf(
+    'verify-serving "$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")"'
+  );
   const write = run.indexOf('deploy --no-bundle -c');
   assert.ok(preimage >= 0 && preimage < recheck && recheck < write);
-  assert.equal(
-    env.MEET_APPROVAL_PREFLIGHT,
-    '${{ needs.prepare-approval.outputs.meet_approval }}'
-  );
-  assert.equal(
-    env.MEET_SCRIPT_API_APPROVAL,
-    '${{ secrets.MEET_SCRIPT_API_APPROVAL }}'
-  );
 });

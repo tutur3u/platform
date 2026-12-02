@@ -19,9 +19,11 @@ import {
   canonicalApproval,
 } from './meet-frontend-release-approval.mjs';
 import {
+  preflightMeetFrontend,
   publishMeetFrontend,
   verifyLiveApproval,
   verifyPreparedApproval,
+  verifyServingVersion,
 } from './meet-frontend-release.mjs';
 import { wave1CfPackagePath } from './wave1-cf-output.mjs';
 
@@ -340,4 +342,48 @@ test('the allowlist contains only the retired workspace flag and its reason', ()
     [DEPRECATED]
   );
   assert.match(entries[0].reason, /b9e9e9479d.*recorded Mira terms/u);
+});
+
+test('automated preflight checks bindings, records serving version, and detects drift', (t) => {
+  const build = mkdtempSync(join(tmpdir(), 'meet-preflight-'));
+  t.after(() => rmSync(build, { recursive: true, force: true }));
+  const configDir = join(build, '.cloudflare/output/v0/workers/default');
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(
+    join(configDir, 'worker.config.json'),
+    JSON.stringify({
+      name: 'tuturuuu-meet',
+      env: { FLAG: { type: 'text', value: 'on' } },
+    })
+  );
+  const versionFile = join(build, 'serving.txt');
+  const result = preflightMeetFrontend(
+    { build, source: 'a'.repeat(40), expectedVersion: CURRENT },
+    {
+      env: { CF_BIN: '/fixture/cf', MEET_SERVING_VERSION_FILE: versionFile },
+      sleep: () => {},
+      log: () => {},
+      run: (_command, args) => {
+        const cli = args.slice(args.indexOf('workers'));
+        if (cli[1] === 'deployments' && cli[2] === 'list') {
+          return JSON.stringify({
+            deployments: [
+              { versions: [{ version_id: CURRENT, percentage: 100 }] },
+            ],
+          });
+        }
+        return JSON.stringify({ bindings: [plain('FLAG', 'off'), secret] });
+      },
+    }
+  );
+  assert.deepEqual(result, { verified: true, version: CURRENT });
+  assert.equal(readFileSync(versionFile, 'utf8').trim(), CURRENT);
+  assert.equal(
+    verifyServingVersion(CURRENT, { readServing: () => CURRENT }),
+    CURRENT
+  );
+  assert.throws(
+    () => verifyServingVersion(CURRENT, { readServing: () => MOVED }),
+    /serving version changed/u
+  );
 });

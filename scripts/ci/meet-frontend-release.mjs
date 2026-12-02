@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  appendFileSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
@@ -241,8 +246,80 @@ export function verifyLiveApproval(
   );
 }
 
+export function verifyServingVersion(
+  expectedVersion,
+  { readServing = settledServing } = {}
+) {
+  assert.ok(
+    VERSION_ID.test(expectedVersion ?? ''),
+    'Invalid expected Meet serving version'
+  );
+  const serving = readServing(WORKER);
+  assert.ok(
+    serving === expectedVersion,
+    'Meet serving version changed before deploy'
+  );
+  return serving;
+}
+
+export function preflightMeetFrontend(
+  { build, source, expectedVersion },
+  { run = execFileSync, env = process.env, log = console.error, sleep } = {}
+) {
+  assert.ok(
+    build && /^[a-f0-9]{40}$/u.test(source ?? ''),
+    'Meet preflight requires Build Output and a 40-hex source SHA'
+  );
+  const [command, prefix] = cfCommand(env);
+  const childEnv = { ...env };
+  delete childEnv.MEET_CF_SCRIPT_CONFLICT_MODULE;
+  delete childEnv.MEET_SCRIPT_API_APPROVAL;
+  const exec = (_command, args, options) =>
+    run(command, [...prefix, ...args], options);
+
+  const workerConfig = JSON.parse(
+    readFileSync(
+      join(build, '.cloudflare/output/v0/workers/default/worker.config.json')
+    )
+  );
+  assert.equal(
+    workerConfig.name,
+    WORKER,
+    'Build Output targets another Worker'
+  );
+  const live = capture(WORKER, { exec, env: childEnv, sleep });
+  verifyMeetPreimage(live, workerConfig.env, expectedVersion, log);
+  const inheritedSecrets = live.version.bindings
+    .filter(({ type }) => type === 'secret_text')
+    .map(({ name }) => name);
+  assert.ok(
+    inheritedSecrets.every(
+      (name) =>
+        !Object.hasOwn(workerConfig.env, name) ||
+        workerConfig.env[name]?.type === 'secret'
+    ),
+    'Meet upload would replace a serving secret with another binding type'
+  );
+  if (env.MEET_SERVING_VERSION_FILE) {
+    writeFileSync(env.MEET_SERVING_VERSION_FILE, `${live.versionId}\n`, {
+      mode: 0o600,
+    });
+  }
+  return { verified: true, version: live.versionId };
+}
+
 function main([phase, build, source, version]) {
   if (phase === 'inspect') return inspectServing();
+  if (phase === 'verify-serving') {
+    return { verified: true, version: verifyServingVersion(build) };
+  }
+  if (phase === 'preflight') {
+    return preflightMeetFrontend({
+      build,
+      source,
+      expectedVersion: version,
+    });
+  }
   if (phase === 'verify-live') {
     verifyLiveApproval(
       process.env.MEET_SCRIPT_API_APPROVAL,
@@ -275,14 +352,11 @@ function main([phase, build, source, version]) {
 
   const uploadBuild = phase;
   const message = build;
-  const initial = inspectServing();
-  const checkApproval = () =>
-    checkPrepared(uploadBuild, message, initial.version);
+  const expectedVersion = source || inspectServing().version;
   return publishMeetFrontend({
     build: uploadBuild,
     message,
-    expectedVersion: checkApproval(),
-    recheckApproval: checkApproval,
+    expectedVersion,
   });
 }
 

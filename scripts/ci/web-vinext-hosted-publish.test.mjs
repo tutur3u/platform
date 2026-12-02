@@ -8,6 +8,7 @@ import {
   preparePublish,
   publishFamilies,
   readPublishPlan,
+  resolveTriggerAdmission,
   selectFamilies,
 } from './web-vinext-hosted-publish.mjs';
 import { fixtureApp, SHA } from './web-vinext-seal.fixture.mjs';
@@ -75,12 +76,7 @@ test('an unprotected or permissive environment fails admission', () => {
       custom_branch_policies: true,
       protected_branches: false,
     },
-    protection_rules: [
-      {
-        type: 'required_reviewers',
-        reviewers: [{ type: 'User', reviewer: { login: 'vhpx' } }],
-      },
-    ],
+    protection_rules: [{ type: 'branch_policy' }],
   };
   const policies = { branch_policies: [{ name: 'main', type: 'branch' }] };
   const gh =
@@ -92,7 +88,7 @@ test('an unprotected or permissive environment fails admission', () => {
   );
   assert.throws(() =>
     assertProtectedEnvironment(
-      gh({ ...protection, protection_rules: [] }, policies)
+      gh({ ...protection, deployment_branch_policy: null }, policies)
     )
   );
   assert.throws(() =>
@@ -100,6 +96,56 @@ test('an unprotected or permissive environment fails admission', () => {
       gh(protection, { branch_policies: [{ name: '*', type: 'branch' }] })
     )
   );
+});
+
+test('workflow_run trigger admission resolves exact production builds and skips stale refs', (t) => {
+  const f = fixtureApp(t);
+  const eventPath = join(f.root, 'event.json');
+  writeFileSync(
+    eventPath,
+    JSON.stringify({
+      workflow_run: {
+        id: Number(RUN),
+        head_branch: 'production',
+        display_title: `Web vinext families ${SHA}`,
+      },
+    })
+  );
+  const gh =
+    (prodSha) =>
+    ([, path]) => {
+      if (path.endsWith('deployment-branch-policies')) {
+        return { branch_policies: [{ name: 'main', type: 'branch' }] };
+      }
+      if (path.endsWith('environments/web-vinext-production-publish')) {
+        return {
+          name: 'web-vinext-production-publish',
+          deployment_branch_policy: {
+            custom_branch_policies: true,
+            protected_branches: false,
+          },
+        };
+      }
+      if (path.endsWith('git/ref/heads/production')) {
+        return ref(prodSha);
+      }
+      throw new Error(`unexpected gh path: ${path}`);
+    };
+  const env = {
+    GITHUB_EVENT_NAME: 'workflow_run',
+    GITHUB_EVENT_PATH: eventPath,
+    TRIGGER_HEAD_SHA: SHA,
+  };
+  const admitted = resolveTriggerAdmission(env, gh(SHA));
+  assert.equal(admitted.shouldPublish, true);
+  assert.equal(admitted.sha, SHA);
+  assert.equal(admitted.runId, RUN);
+  assert.equal(
+    admitted.families,
+    'api-core,api-ops,public-auth,dashboard,dashboard-apps,web-rest'
+  );
+  const stale = resolveTriggerAdmission(env, gh(BEFORE));
+  assert.equal(stale.shouldPublish, false);
 });
 
 test('a requested family must exist in the exact verified seal', () => {
@@ -330,9 +376,13 @@ test('the workflow uses trusted source and a single protected credential step', 
   assert.match(workflow, /environment: web-vinext-production-publish/u);
   assert.match(
     workflow,
-    /group: web-vinext-production-publish\n  cancel-in-progress: false/u
+    /web-vinext-production-publish[\s\S]*cancel-in-progress: false\n {2}queue: max/u
   );
   assert.equal((workflow.match(/secrets\./gu) ?? []).length, 1);
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
   assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);
+  assert.doesNotMatch(
+    workflow,
+    /github\.actor == 'vhpx'|triggering_actor == 'vhpx'/u
+  );
 });

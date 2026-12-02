@@ -1,17 +1,38 @@
 # Builds and seals the apps/web vinext family Workers for one exact commit.
-# Manual dispatch only: it never runs on push, pull request or schedule, holds
+# Runs automatically on production branch pushes touching web/shared build scope
+# and on manual dispatch from main; never runs on pull request or schedule, holds
 # no deploy credential and makes no Cloudflare account call (the cf dry run is
 # local and runs without credentials). The build env is the eight public
 # NEXT_PUBLIC_* variables of the `web-vinext-build` environment, which are
 # inlined into the public bundles anyway; the workflow reads no secret.
-# Publishing stays with the operator toolkit, which first checks origin with
-# scripts/ci/web-vinext-sealed-provenance.mjs (run, digests, attestation) and
-# then contents with scripts/ci/web-vinext-sealed-artifact.mjs. See
-# apps/docs/build/devops/web-vinext-families.mdx#ci-sealed-builds.
+# Publishing runs through web-vinext-families-publish.yaml, which first checks
+# origin with scripts/ci/web-vinext-sealed-provenance.mjs (run, digests,
+# attestation) and then contents with scripts/ci/web-vinext-sealed-artifact.mjs.
+# See apps/docs/build/devops/web-vinext-families.mdx#ci-sealed-builds.
 name: Web vinext Families Build
 # The run title names the pin; the provenance check requires it.
-run-name: Web vinext families ${{ inputs.sha }}
+run-name: Web vinext families ${{ inputs.sha || github.sha }}
 on:
+  push:
+    branches:
+      - production
+    paths:
+      - 'apps/web/**'
+      - 'apps/gateway/**'
+      - 'packages/**'
+      - 'scripts/active-app-mounts.mjs'
+      - 'scripts/ci/web-vinext-*'
+      - 'scripts/ci/generate-build-metadata.ts'
+      - 'bun.lock'
+      - 'package.json'
+      - 'patches/**'
+      - '.npmrc'
+      - '.node-version'
+      - 'tsconfig.json'
+      - 'turbo.json'
+      - 'tuturuuu.ts'
+      - 'tuturuuu.ci.ts'
+      - '.github/workflows/web-vinext-families-build.yaml'
   workflow_dispatch:
     inputs:
       sha:
@@ -26,11 +47,11 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: web-vinext-families-build-${{ inputs.sha }}
+  group: web-vinext-families-build-${{ inputs.sha || github.sha }}
   cancel-in-progress: false
 jobs:
   plan:
-    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    if: github.repository == 'tutur3u/platform' && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/production'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -43,7 +64,7 @@ jobs:
       - name: Validate the pin
         id: pin
         env:
-          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_SHA: ${{ inputs.sha || github.sha }}
         run: |
           if [[ ! "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::sha must be an exact 40-character lowercase commit" >&2
@@ -78,7 +99,7 @@ jobs:
       - name: Plan families
         id: plan
         env:
-          FAMILIES: ${{ inputs.families }}
+          FAMILIES: ${{ inputs.families || '' }}
         run: |
           families="$(node scripts/ci/web-vinext-seal.mjs plan \
             --config apps/web/cloudflare/vinext/families.json --families "$FAMILIES")"

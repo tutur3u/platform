@@ -35,31 +35,32 @@ test('production prerequisite tooling comes from the workflow revision, not the 
   assert.match(deploy.if, /outputs\.trusted_trigger == 'true'/u);
   assert.match(deploy.if, /outputs\.should_deploy == 'true'/u);
   assert.match(deploy.if, /github\.event_name == 'workflow_dispatch'/u);
+  assert.match(deploy.if, /github\.event_name == 'workflow_run'/u);
   assert.match(deploy.if, /github\.ref == 'refs\/heads\/production'/u);
-  assert.match(deploy.if, /inputs\.user_ok_record_id != ''/u);
-  assert.match(deploy.if, /inputs\.migration_patch_id != ''/u);
+  assert.match(deploy.if, /github\.ref == 'refs\/heads\/main'/u);
   assert.equal(
     workflow.on.workflow_dispatch.inputs.user_ok_record_id.required,
-    true
+    false
   );
   assert.equal(
     workflow.on.workflow_dispatch.inputs.migration_patch_id.required,
-    true
+    false
   );
   const push = deploy.steps.find((step) =>
     String(step.run).includes('supabase db push')
   );
-  const recordAt = push.run.indexOf('USER-OK record id');
-  const patchAt = push.run.indexOf('Migration patch-id');
+  const projectGuardAt = push.run.indexOf(
+    'PRODUCTION_PROJECT_ID" != "nzamlzqfdwaaxdefwraj"'
+  );
   const linkAt = push.run.indexOf('supabase link');
-  assert.ok(recordAt >= 0 && patchAt > recordAt && linkAt > patchAt);
+  assert.ok(projectGuardAt >= 0 && linkAt > projectGuardAt);
   assert.ok(
     push.run.includes(
-      '[[ "${USER_OK_RECORD_ID:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$ ]]'
+      '[[ "${USER_OK_RECORD_ID}" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$ ]]'
     )
   );
   assert.ok(
-    push.run.includes('[[ "${MIGRATION_PATCH_ID:-}" =~ ^[0-9a-f]{40}$ ]]')
+    push.run.includes('[[ "${MIGRATION_PATCH_ID}" =~ ^[0-9a-f]{40}$ ]]')
   );
   const staging = readWorkflow('supabase-staging.yaml');
   assert.deepEqual(staging.on.push.branches, ['main']);

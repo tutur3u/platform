@@ -35,16 +35,17 @@ function topLevelBlock(key) {
   return lines.slice(start + 1, end < 0 ? undefined : end);
 }
 
-test('the workflow runs on workflow_dispatch only', () => {
+test('the workflow runs on production push and workflow_dispatch only', () => {
   const triggers = topLevelBlock('on')
     .filter((line) => /^ {2}\S/u.test(line))
     .map((line) => line.trim());
-  assert.deepEqual(triggers, ['workflow_dispatch:']);
+  assert.deepEqual(triggers, ['push:', 'workflow_dispatch:']);
   assert.doesNotMatch(
     workflow,
-    /\b(?:pull_request|pull_request_target|push|schedule|workflow_run|workflow_call|repository_dispatch)\s*:/u
+    /\b(?:pull_request|pull_request_target|schedule|workflow_run|workflow_call|repository_dispatch)\s*:/u
   );
   const inputs = topLevelBlock('on').join('\n');
+  assert.match(inputs, /^ {4}branches:\n {6}- production$/mu);
   assert.match(inputs, /^ {6}sha:\n(?: {8}.*\n)*? {8}required: true/mu);
   assert.match(inputs, /^ {6}families:\n(?: {8}.*\n)*? {8}required: false/mu);
 });
@@ -92,7 +93,7 @@ test('only the attest job signs, and it runs no pin code', () => {
   assert.equal(writers.length, 2);
   assert.match(
     workflow,
-    /^run-name: Web vinext families \$\{\{ inputs\.sha \}\}$/mu
+    /^run-name: Web vinext families \$\{\{ inputs\.sha \|\| github\.sha \}\}$/mu
   );
 });
 
@@ -158,7 +159,7 @@ test('the pin is validated and checked out exactly', () => {
   }
   assert.match(
     workflow,
-    /if: github\.repository == 'tutur3u\/platform' && github\.ref == 'refs\/heads\/main'/u
+    /if: github\.repository == 'tutur3u\/platform' && \(\(github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'\) \|\| \(github\.event_name == 'push' && github\.ref == 'refs\/heads\/production'\)\)/u
   );
 });
 

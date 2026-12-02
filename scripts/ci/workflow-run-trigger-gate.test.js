@@ -122,6 +122,7 @@ test('every workflow_run consumer is gated by the canonical trust step', () => {
     'release-please-transient-retry.yaml',
     'supabase-production.yaml',
     'upskii-production-e2e.yaml',
+    'web-vinext-families-publish.yaml',
   ]);
   const scripts = new Set();
   for (const file of consumerFiles) {

@@ -194,7 +194,7 @@
   "web-cloudflare-production.yaml": ["always"],
   "web-opennext.yaml": ["path-filters"],
   "web-start-candidate.yaml": ["path-filters", "planner-affected-gate"],
-  "web-vinext-families-build.yaml": ["always"],
+  "web-vinext-families-build.yaml": ["path-filters"],
   "web-vinext-families-publish.yaml": ["always"],
   "whiteboards-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "whiteboards-worker-secrets.yaml": ["always"],
@@ -202,7 +202,7 @@
   "workspace-cloudflare.yaml": ["path-filters"],
   "workspace-permission-scope-contract.yaml": ["path-filters"],
   "workspace-review-plan-grant-production.yaml": ["always"],
-  "workspace-secrets-cloudflare.yaml": ["always"],
+  "workspace-secrets-cloudflare.yaml": ["path-filters"],
   "worlds-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "worlds-labs-readonly-inventory.yaml": ["always"]
 }

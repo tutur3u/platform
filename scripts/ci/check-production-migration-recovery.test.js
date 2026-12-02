@@ -528,7 +528,7 @@ test('workflow keeps default-off manual opt-in and full normal marker/staging/ap
   assert.match(yaml, /needs: \[evaluate-prerequisites\]/);
   assert.match(
     yaml,
-    /inputs\.user_ok_record_id != '' && inputs\.migration_patch_id != ''/
+    /needs\.evaluate-prerequisites\.outputs\.trusted_trigger == 'true' && needs\.evaluate-prerequisites\.outputs\.should_deploy == 'true'/
   );
   assert.match(yaml, /inputs\.list_only != true/);
 });

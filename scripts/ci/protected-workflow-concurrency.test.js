@@ -136,7 +136,11 @@ for (const file of serialized) {
     const ref =
       file.endsWith('-cloudflare.yaml') ||
       file === 'supabase-staging.yaml' ||
-      ['release-sdk-dev.yaml', 'upskii-production-e2e.yaml'].includes(file)
+      [
+        'release-sdk-dev.yaml',
+        'upskii-production-e2e.yaml',
+        'web-vinext-families-publish.yaml',
+      ].includes(file)
         ? 'refs/heads/main'
         : 'refs/heads/production';
     const first = context(ref, 'first', 1, 'workflow_dispatch');

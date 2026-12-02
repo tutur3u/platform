@@ -15,6 +15,7 @@ import {
   verifyProvenance,
   WORKFLOW_PATH,
   WORKFLOW_REF,
+  workflowRefForBranch,
 } from './web-vinext-sealed-provenance.mjs';
 
 const RUN_ID = '4242';
@@ -152,6 +153,115 @@ test('a main run with matching digests and attestations verifies', (t) => {
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
   );
   assert.equal(receipt.run.runId, RUN_ID);
+});
+
+test('a production push build with matching digests and attestations verifies', (t) => {
+  const prodRef = workflowRefForBranch('production');
+  const fixture = fixtureApp(t);
+  const identity = {
+    repository: REPOSITORY,
+    runId: RUN_ID,
+    runAttempt: '1',
+    workflowRef: prodRef,
+  };
+  sealFamily({
+    appDir: fixture.app,
+    family: fixture.family,
+    sha: SHA,
+    outDir: fixture.out,
+    build: identity,
+  });
+  const receiptPath = join(fixture.root, 'receipt', 'receipt.json');
+  writeReceipt({
+    sha: SHA,
+    familyDirs: { 'api-core': fixture.out },
+    outPath: receiptPath,
+    run: identity,
+  });
+  const zips = {
+    'web-vinext-sealed-api-core': Buffer.from('zip api-core'),
+    'web-vinext-sealed-receipt': Buffer.from('zip receipt'),
+  };
+  const artifacts = {
+    artifacts: Object.entries(zips).map(([name, bytes], index) => ({
+      id: index + 1,
+      name,
+      expired: false,
+      digest: `sha256:${digest(bytes)}`,
+    })),
+  };
+  const byId = Object.fromEntries(
+    artifacts.artifacts.map((artifact) => [String(artifact.id), artifact.name])
+  );
+  const verified = verifyProvenance({
+    runId: RUN_ID,
+    sha: SHA,
+    outDir: join(fixture.root, 'verify-prod'),
+    requireExactRunHead: true,
+    gh: (args) => {
+      if (args[0] === 'attestation') {
+        return [
+          {
+            verificationResult: {
+              signature: {
+                certificate: {
+                  sourceRepositoryRef: 'refs/heads/production',
+                  sourceRepositoryDigest: SHA,
+                  buildSignerURI: `https://github.com/${prodRef}`,
+                  runnerEnvironment: 'github-hosted',
+                  runInvocationURI: `https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}/attempts/1`,
+                },
+              },
+            },
+          },
+        ];
+      }
+      const path = args[1];
+      if (path.endsWith(`/actions/runs/${RUN_ID}`)) {
+        return {
+          repository: { full_name: REPOSITORY },
+          head_repository: { full_name: REPOSITORY },
+          path: WORKFLOW_PATH,
+          event: 'push',
+          head_branch: 'production',
+          head_sha: SHA,
+          status: 'completed',
+          conclusion: 'success',
+          display_title: runTitle(SHA),
+          run_attempt: 1,
+        };
+      }
+      if (path.includes('/compare/')) return { status: 'identical' };
+      if (path.endsWith('/deployment-branch-policies')) {
+        return {
+          branch_policies: [
+            { name: 'main', type: 'branch' },
+            { name: 'production', type: 'branch' },
+          ],
+        };
+      }
+      if (path.endsWith(`/environments/${ENVIRONMENT}`)) {
+        return {
+          name: ENVIRONMENT,
+          deployment_branch_policy: {
+            protected_branches: false,
+            custom_branch_policies: true,
+          },
+        };
+      }
+      if (path.includes('/artifacts?')) return artifacts;
+      const id = /\/actions\/artifacts\/(\d+)\/zip$/u.exec(path)?.[1];
+      if (id) return zips[byId[id]];
+      throw new Error(`unexpected gh call ${args.join(' ')}`);
+    },
+    unzip: (zipPath, dir) => {
+      if (basename(zipPath) === 'web-vinext-sealed-receipt.zip') {
+        cpSync(receiptPath, join(dir, 'receipt.json'));
+      } else cpSync(fixture.out, dir, { recursive: true });
+    },
+  });
+  assert.deepEqual(verified.families, ['api-core']);
+  assert.equal(verified.run.head_branch, 'production');
 });
 
 test('the hosted publisher refuses a seal with a different workflow head', (t) => {

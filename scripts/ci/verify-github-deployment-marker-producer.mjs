@@ -65,11 +65,17 @@ const PRODUCTION_WEB = {
     ],
     [
       '.github/workflows/web-cloudflare-production.yaml',
-      ['68a7063ba1f2c8e41d61f8096dadf82ff8b417d3'],
+      [
+        '68a7063ba1f2c8e41d61f8096dadf82ff8b417d3',
+        '64ff8288f8735d56a4f1616e60e78f40971c1d18',
+      ],
     ],
     [
       'scripts/ci/verify-cloudflare-web-production.mjs',
-      ['7967a7b8ab03bf53531ca73056529dfa4b70daae'],
+      [
+        '7967a7b8ab03bf53531ca73056529dfa4b70daae',
+        'cb965b8b18c00632eb3d5e6317cb8d6087906211',
+      ],
     ],
     [
       'scripts/ci/record-deployment-marker.ts',

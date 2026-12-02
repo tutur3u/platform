@@ -98,18 +98,13 @@ test('Cloudflare release relevance shares the existing config job and gates vali
     assert.deepEqual(
       workflow.jobs.deploy.needs,
       app === 'meet'
-        ? [
-            'validate',
-            'restored-artifact',
-            'production-policy',
-            'prepare-approval',
-          ]
+        ? ['validate', 'restored-artifact', 'production-policy']
         : 'validate'
     );
     assert.equal(
       workflow.jobs.deploy.if,
       app === 'meet'
-        ? "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && needs.prepare-approval.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
+        ? "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
         : "!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production'"
     );
     assert.equal(

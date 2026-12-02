@@ -30,7 +30,7 @@ const protectedProductionJobs = new Map([
   ],
   [
     'supabase-production.yaml:deploy',
-    `${repository} && ${dispatch} && ${productionRef} && inputs.user_ok_record_id != '' && inputs.migration_patch_id != '' && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true' && inputs.list_only != true`,
+    `${repository} && ((${dispatch} && ${productionRef} && inputs.list_only != true) || (github.event_name == 'workflow_run' && ${mainRef})) && needs.evaluate-prerequisites.outputs.trusted_trigger == 'true' && needs.evaluate-prerequisites.outputs.should_deploy == 'true'`,
   ],
   [
     'supabase-production.yaml:list-versions',

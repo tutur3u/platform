@@ -33,6 +33,9 @@ export const REPOSITORY = 'tutur3u/platform';
 export const WORKFLOW_PATH = '.github/workflows/web-vinext-families-build.yaml';
 export const SIGNER_WORKFLOW = `${REPOSITORY}/${WORKFLOW_PATH}`;
 export const WORKFLOW_REF = `${SIGNER_WORKFLOW}@refs/heads/main`;
+export const workflowRefForBranch = (branch = 'main') =>
+  `${SIGNER_WORKFLOW}@refs/heads/${branch}`;
+export const ALLOWED_BUILD_BRANCHES = new Set(['main', 'production']);
 export const ENVIRONMENT = 'web-vinext-build';
 export const ARTIFACT_PREFIX = 'web-vinext-sealed-';
 export const RECEIPT_ARTIFACT = `${ARTIFACT_PREFIX}receipt`;
@@ -56,21 +59,27 @@ const fail = (code, message) => {
 /** The run-name the workflow sets; it ties the run to its pin. */
 export const runTitle = (sha) => `Web vinext families ${sha}`;
 
-/** Refuses a run that is not this workflow on main, dispatched, green. */
+/** Refuses a run that is not this workflow on main dispatch or production push, green. */
 export function checkRun(run, sha) {
   const E = PROVENANCE_EXIT;
   if (run?.repository?.full_name !== REPOSITORY) fail(E.run, 'run repository');
   if (run.head_repository?.full_name !== REPOSITORY) {
     fail(E.run, 'run head repository is a fork');
   }
+  const branch = run.head_branch;
+  const trustedEvent =
+    (branch === 'main' && run.event === 'workflow_dispatch') ||
+    (branch === 'production' && run.event === 'push');
+  if (!ALLOWED_BUILD_BRANCHES.has(branch)) {
+    fail(E.run, 'run branch is not main or production');
+  }
+  if (!trustedEvent) fail(E.run, 'run event');
   if (
     run.path !== WORKFLOW_PATH &&
-    run.path !== `${WORKFLOW_PATH}@refs/heads/main`
+    run.path !== `${WORKFLOW_PATH}@refs/heads/${branch}`
   ) {
     fail(E.run, 'run workflow path');
   }
-  if (run.event !== 'workflow_dispatch') fail(E.run, 'run event');
-  if (run.head_branch !== 'main') fail(E.run, 'run branch is not main');
   if (run.status !== 'completed' || run.conclusion !== 'success') {
     fail(E.run, 'run did not succeed');
   }
@@ -86,19 +95,30 @@ export function contains(comparison) {
   return comparison?.status === 'ahead' || comparison?.status === 'identical';
 }
 
-/** Requires custom branch policies naming only the main branch. */
-export function checkEnvironment(environment, policies) {
+/** Requires custom branch policies naming only main and/or production. */
+export function checkEnvironment(environment, policies, branch = 'main') {
   const E = PROVENANCE_EXIT;
   const policy = environment?.deployment_branch_policy;
   if (environment?.name !== ENVIRONMENT) fail(E.environment, 'missing');
   if (!policy?.custom_branch_policies || policy.protected_branches) {
-    fail(E.environment, `${ENVIRONMENT} is not restricted to main`);
+    fail(
+      E.environment,
+      `${ENVIRONMENT} is not restricted to custom branch policies`
+    );
   }
   const names = (policies?.branch_policies ?? []).map(
     (entry) => `${entry.type ?? 'branch'}:${entry.name}`
   );
-  if (names.join(',') !== 'branch:main') {
-    fail(E.environment, `${ENVIRONMENT} branch policies are not exactly main`);
+  const allowed = new Set(['branch:main', 'branch:production']);
+  if (
+    names.length === 0 ||
+    !names.every((entry) => allowed.has(entry)) ||
+    !names.includes(`branch:${branch}`)
+  ) {
+    fail(
+      E.environment,
+      `${ENVIRONMENT} branch policies must admit only main/production including ${branch}`
+    );
   }
 }
 
@@ -132,18 +152,22 @@ export function checkArtifacts(list) {
 }
 
 /** Checks `gh attestation verify --format json` output against the run. */
-export function checkAttestation(results, { runId, headSha, attempt }) {
+export function checkAttestation(
+  results,
+  { runId, headSha, attempt, branch = 'main' }
+) {
   const E = PROVENANCE_EXIT;
   if (!Array.isArray(results) || results.length === 0) {
     fail(E.attestation, 'no verified attestation');
   }
+  const expectedWorkflowRef = workflowRefForBranch(branch);
   const ok = results.some((result) => {
     const cert = result?.verificationResult?.signature?.certificate ?? {};
     const invocation = `https://github.com/${REPOSITORY}/actions/runs/${runId}/attempts/`;
     return (
-      cert.sourceRepositoryRef === 'refs/heads/main' &&
+      cert.sourceRepositoryRef === `refs/heads/${branch}` &&
       cert.sourceRepositoryDigest === headSha &&
-      cert.buildSignerURI === `https://github.com/${WORKFLOW_REF}` &&
+      cert.buildSignerURI === `https://github.com/${expectedWorkflowRef}` &&
       cert.runnerEnvironment === 'github-hosted' &&
       (attempt === undefined
         ? String(cert.runInvocationURI ?? '').startsWith(invocation)
@@ -154,14 +178,15 @@ export function checkAttestation(results, { runId, headSha, attempt }) {
 }
 
 /** Every seal and the receipt must name this run and workflow. */
-export function checkRunBinding(sealedRoot, runId, attempt) {
+export function checkRunBinding(sealedRoot, runId, attempt, branch = 'main') {
   const E = PROVENANCE_EXIT;
+  const expectedWorkflowRef = workflowRefForBranch(branch);
   const matches = (identity) =>
     identity?.repository === REPOSITORY &&
     String(identity?.runId) === String(runId) &&
     (attempt === undefined ||
       String(identity?.runAttempt) === String(attempt)) &&
-    identity?.workflowRef === WORKFLOW_REF;
+    identity?.workflowRef === expectedWorkflowRef;
   const receipt = JSON.parse(
     readFileSync(join(sealedRoot, 'receipt.json'), 'utf8')
   );
@@ -217,17 +242,22 @@ export function verifyProvenance({
     }
   }
   const attempt = requireExactRunHead ? run.run_attempt : undefined;
+  const branch = run.head_branch;
   const compare = (base, head) =>
     contains(gh(['api', `${api}/compare/${base}...${head}`]));
-  if (!compare(run.head_sha, 'main')) {
-    fail(E.run, 'workflow commit is not on main');
+  if (!compare(run.head_sha, branch)) {
+    fail(E.run, `workflow commit is not on ${branch}`);
   }
   if (!compare(sha, 'main') && !compare(sha, 'production')) {
     fail(E.pin, 'pin is not on main or production');
   }
   checkEnvironment(
     gh(['api', `${api}/environments/${ENVIRONMENT}`]),
-    gh(['api', `${api}/environments/${ENVIRONMENT}/deployment-branch-policies`])
+    gh([
+      'api',
+      `${api}/environments/${ENVIRONMENT}/deployment-branch-policies`,
+    ]),
+    branch
   );
   const artifacts = checkArtifacts(
     gh(['api', `${api}/actions/runs/${runId}/artifacts?per_page=100`])
@@ -254,7 +284,7 @@ export function verifyProvenance({
         '--signer-workflow',
         SIGNER_WORKFLOW,
         '--source-ref',
-        'refs/heads/main',
+        `refs/heads/${branch}`,
         '--source-digest',
         run.head_sha,
         '--deny-self-hosted-runners',
@@ -265,7 +295,12 @@ export function verifyProvenance({
       if (error instanceof SealError) throw error;
       fail(E.attestation, `${name} has no valid attestation`);
     }
-    checkAttestation(results, { runId, headSha: run.head_sha, attempt });
+    checkAttestation(results, {
+      runId,
+      headSha: run.head_sha,
+      attempt,
+      branch,
+    });
   }
 
   const sealedRoot = join(out, 'sealed');
@@ -281,7 +316,7 @@ export function verifyProvenance({
       fail(E.artifact, `${name} did not extract cleanly`);
     }
   }
-  const dirs = checkRunBinding(sealedRoot, runId, attempt);
+  const dirs = checkRunBinding(sealedRoot, runId, attempt, branch);
   const receipt = verifyReceipt(join(sealedRoot, 'receipt.json'), dirs, sha);
   const listed = Object.keys(receipt.families).sort().join(',');
   if (listed !== Object.keys(dirs).sort().join(',')) {

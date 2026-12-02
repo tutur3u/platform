@@ -263,7 +263,7 @@ export async function verifyCloudflareWeb({
   );
   const waitSeconds = Number(env.WEB_SERVING_WAIT_SECONDS ?? 1200);
   assert(
-    Number.isInteger(waitSeconds) && waitSeconds >= 0 && waitSeconds <= 1200,
+    Number.isInteger(waitSeconds) && waitSeconds >= 0 && waitSeconds <= 2400,
     'verify-wait'
   );
   const pollMs = 120000;

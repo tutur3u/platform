@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -52,15 +58,8 @@ export function assertProtectedEnvironment(gh = ghCli) {
   assert.ok(
     env.name === ENVIRONMENT &&
       policy?.custom_branch_policies === true &&
-      policy.protected_branches === false &&
-      env.protection_rules?.some(
-        ({ type, reviewers }) =>
-          type === 'required_reviewers' &&
-          reviewers?.length === 1 &&
-          reviewers[0].type === 'User' &&
-          reviewers[0].reviewer?.login === 'vhpx'
-      ),
-    'Publish environment requires a main-only policy and vhpx reviewer'
+      policy.protected_branches === false,
+    'Publish environment requires a main-only custom branch policy'
   );
   const policies = gh(['api', `${api}/deployment-branch-policies`]);
   assert.deepEqual(
@@ -70,6 +69,49 @@ export function assertProtectedEnvironment(gh = ghCli) {
     ['branch:main'],
     'Publish environment must admit only main'
   );
+}
+
+export function resolveTriggerAdmission(env, gh = ghCli) {
+  if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
+    const sha = env.VINEXT_PRODUCTION_SHA;
+    const runId = env.VINEXT_SEAL_RUN_ID;
+    const families = selectFamilies(env.VINEXT_FAMILIES).join(',');
+    admitPublish({ sha, runId, families, gh });
+    return { shouldPublish: true, sha, runId, families };
+  }
+  assert.equal(
+    env.GITHUB_EVENT_NAME,
+    'workflow_run',
+    'Unsupported publish trigger event'
+  );
+  const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
+  const workflowRun = event?.workflow_run;
+  const runId = String(workflowRun?.id ?? '');
+  assert.match(runId, /^[1-9]\d{0,19}$/u, 'Invalid upstream seal run ID');
+  const match = /^Web vinext families ([0-9a-f]{40})$/u.exec(
+    workflowRun?.display_title ?? ''
+  );
+  assert.ok(match, 'Upstream seal run title does not name a 40-hex commit');
+  const sha = match[1];
+  if (workflowRun?.head_branch === 'production') {
+    assert.equal(
+      sha,
+      env.TRIGGER_HEAD_SHA,
+      'Production seal title does not match verified trigger SHA'
+    );
+  }
+  assertProtectedEnvironment(gh);
+  const ref = gh(['api', `${REPO}/git/ref/heads/production`]);
+  assert.ok(
+    ref.ref === 'refs/heads/production' && ref.object?.type === 'commit',
+    'Production ref did not resolve to a commit'
+  );
+  if (ref.object.sha !== sha) {
+    return { shouldPublish: false, sha, runId, families: '' };
+  }
+  const families = VINEXT_FAMILIES.join(',');
+  admitPublish({ sha, runId, families, gh });
+  return { shouldPublish: true, sha, runId, families };
 }
 
 export function admitPublish({ sha, runId, families, gh = ghCli }) {
@@ -379,6 +421,21 @@ async function main(mode, env) {
     families: env.VINEXT_FAMILIES,
     directory: join(env.RUNNER_TEMP, 'vinext-verified-seal'),
   };
+  if (mode === 'resolve') {
+    const resolved = resolveTriggerAdmission(env);
+    if (env.GITHUB_OUTPUT) {
+      appendFileSync(
+        env.GITHUB_OUTPUT,
+        [
+          `should_publish=${resolved.shouldPublish}`,
+          `sha=${resolved.sha}`,
+          `seal_run_id=${resolved.runId}`,
+          `families=${resolved.families}`,
+        ].join('\n') + '\n'
+      );
+    }
+    return resolved;
+  }
   if (mode === 'admit') return admitPublish(options);
   if (mode === 'prepare') return preparePublish(options);
   assert.equal(mode, 'publish', 'Unknown publisher command');
