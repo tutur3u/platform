@@ -781,10 +781,7 @@
             "group": "Learn",
             "pages": [
               "learn/overview",
-              {
-                "group": "Examples",
-                "pages": ["learn/examples/overview"]
-              },
+              "learn/examples/overview",
               {
                 "group": "Workshops",
                 "pages": [

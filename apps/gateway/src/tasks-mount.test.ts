@@ -52,7 +52,7 @@ describe('Tasks mount', () => {
       const headers =
         method === 'GET'
           ? { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
-          : undefined;
+          : { accept: 'text/html' };
       const response = await handler()(
         new Request(`https://tuturuuu.com/${locale}/tasks${query}`, {
           method,
@@ -76,6 +76,7 @@ describe('Tasks mount', () => {
     const response = await handler()(
       new Request('https://tuturuuu.com/vi/tasks?ref=a&ref=b', {
         method: 'POST',
+        headers: { accept: 'text/html' },
         body: 'fixture',
       }),
       env
@@ -86,14 +87,31 @@ describe('Tasks mount', () => {
   });
 
   it.each([
+    { kind: 'no document signal', headers: new Headers() },
+    {
+      kind: 'navigation mode alone',
+      headers: new Headers({ 'sec-fetch-mode': 'navigate' }),
+    },
+    {
+      kind: 'disabled HTML Accept',
+      headers: new Headers({ accept: 'text/html;q=0' }),
+    },
     { kind: 'CORS', headers: new Headers({ 'sec-fetch-mode': 'cors' }) },
     {
       kind: 'JSON Accept',
       headers: new Headers({ accept: 'application/json' }),
     },
     {
+      kind: 'problem JSON',
+      headers: new Headers({ accept: 'application/problem+json' }),
+    },
+    {
+      kind: 'event stream',
+      headers: new Headers({ accept: 'text/event-stream' }),
+    },
+    {
       kind: 'WebSocket upgrade',
-      headers: new Headers({ upgrade: 'websocket' }),
+      headers: new Headers({ accept: 'text/html', upgrade: 'websocket' }),
     },
     {
       kind: 'same-origin fetch',
@@ -132,7 +150,9 @@ describe('Tasks mount', () => {
     const { env, fetch } = tasksEnv('/tasks');
     const web = stubWeb();
     const response = await handler()(
-      new Request('https://tuturuuu.com/en/tasks'),
+      new Request('https://tuturuuu.com/en/tasks', {
+        headers: { accept: 'text/html' },
+      }),
       env
     );
     expect(response.headers.get('location')).toBeNull();
@@ -217,7 +237,9 @@ describe('Tasks mount', () => {
     stubWeb();
     await handler()(new Request('https://tasks.tuturuuu.com/tasks'), env);
     const foreignAlias = await handler()(
-      new Request('https://tasks.tuturuuu.com/vi/tasks'),
+      new Request('https://tasks.tuturuuu.com/vi/tasks', {
+        headers: { accept: 'text/html' },
+      }),
       env
     );
     expect(foreignAlias.headers.get('location')).toBeNull();

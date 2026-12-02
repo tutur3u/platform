@@ -16,6 +16,11 @@ callbacks continue to use the legacy Tasks Worker. The redirect Worker sends
 those requests to `APP_TASKS` without changing their URL, method, or headers.
 POST requests and non-navigation fetches also pass through.
 
+The apex Gateway serves `/en/tasks` and `/vi/tasks` with a `307` to
+`/tasks/en` and `/tasks/vi` when the mount is active and a GET or HEAD
+request has document Fetch Metadata or accepts `text/html`. Upgrade
+requests and requests with non-document Fetch Metadata remain with Web.
+
 ## Cutover
 
 Use the [Finance attachment procedure](/build/devops/finance-start-void#legacy-hostname)
@@ -57,3 +62,5 @@ preservation, lookalike mounts, disabled routes, and method boundaries.
 machine paths. The Tasks Worker's public asset test checks the manifest
 against the files under `apps/tasks/public`. The Tasks workspace model test
 checks the entry-board redirect when the root falls back to the task entrypoint.
+The page-route test covers the original query through the locale middleware
+rewrite and Start URL normalization.

@@ -1,7 +1,11 @@
 import { createMemoryHistory } from '@tanstack/react-router';
 import { getNormalizedURL } from '@tanstack/react-router/ssr/server';
 import { APP_BASE_GLOBAL } from '@tuturuuu/start-bridge/app-url';
+import { createBasePath } from '@tuturuuu/start-bridge/base-path';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
+import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
+import createIntlMiddleware from 'next-intl/middleware';
 import { afterEach, expect, it, vi } from 'vitest';
 
 const { loadTasksPage } = vi.hoisted(() => ({
@@ -67,5 +71,52 @@ it('passes the original document query to the board loader after Start normalize
     expect(loadTasksPage).toHaveBeenCalledExactlyOnceWith({
       data: { path: `/vi${query}`, preload: false },
     });
+  });
+});
+
+it('preserves the document query on an unlocalized board entry after the locale rewrite', async () => {
+  const query = '?ref=a%2fb&ref=a+b&ref=a%20b';
+  const handle = createBridgeHandler({
+    basePath: createBasePath({ app: 'tasks', basePath: '/tasks' }),
+    assets: () => undefined,
+    centralApiOrigin: () => 'https://tuturuuu.com',
+    proxy: createIntlMiddleware({
+      locales: ['en', 'vi'],
+      defaultLocale: 'en',
+      localeDetection: false,
+      localePrefix: 'as-needed',
+    }),
+    start: {
+      async fetch(document) {
+        expect(maybeBridgeRequest()?.request.url).toBe(
+          `https://tuturuuu.com/tasks/en/personal/boards${query}`
+        );
+
+        const { url } = getNormalizedURL(document.url);
+        const router = getRouter();
+        router.update({
+          history: createMemoryHistory({
+            initialEntries: [url.pathname + url.search],
+          }),
+        });
+        await router.load();
+
+        expect(router.state.location.searchStr).toBe(
+          '?ref=a%2Fb&ref=a+b&ref=a+b'
+        );
+        return new Response('board');
+      },
+    },
+  });
+
+  const response = await handle(
+    new Request(`https://tuturuuu.com/tasks/personal/boards${query}`),
+    {},
+    { waitUntil: () => undefined }
+  );
+
+  expect(await response.text()).toBe('board');
+  expect(loadTasksPage).toHaveBeenCalledExactlyOnceWith({
+    data: { path: `/personal/boards${query}`, preload: false },
   });
 });

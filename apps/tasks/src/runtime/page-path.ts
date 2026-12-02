@@ -39,8 +39,8 @@ export function tasksPageHref(href: string) {
   const routed = new URL(href, original.origin);
   if (
     routed.origin !== original.origin ||
-    appRelativePathname(routed.pathname) !==
-      appRelativePathname(original.pathname) ||
+    appPathname(routed.pathname).pathname !==
+      appPathname(original.pathname).pathname ||
     routed.searchParams.toString() !== original.searchParams.toString()
   ) {
     return href;
