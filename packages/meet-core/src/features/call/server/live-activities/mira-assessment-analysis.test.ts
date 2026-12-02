@@ -118,11 +118,13 @@ const optOut = () =>
 async function generate(
   _actor: unknown,
   input: {
+    acceptAnswer: (text: string) => Promise<void>;
     guardProvider?: (
       upstream: typeof fetch,
       model: unknown
     ) => { fetch: typeof fetch; withdrawn: () => Error | undefined };
-  }
+  },
+  text = report
 ) {
   const upstream = vi.fn(async () => {
     duringProvider?.();
@@ -136,7 +138,8 @@ async function generate(
   } catch (error) {
     throw guard?.withdrawn() ?? error;
   }
-  return { result: { text: report } };
+  await input.acceptAnswer(text);
+  return { result: { text } };
 }
 
 beforeEach(() => {
@@ -194,6 +197,7 @@ describe('analyzeMeetAssessment', () => {
     expect(result).toMatchObject({ kind: 'ready' });
     expect(actions()).toEqual([
       'activities.assessment.analysis',
+      'activities.assessment.analysis.prepare',
       'activities.assessment.analysis.dispatch',
       'activities.assessment.analysis.check',
       'activities.assessment.analysis.release',
@@ -254,6 +258,7 @@ describe('analyzeMeetAssessment', () => {
     });
     expect(actions()).toEqual([
       'activities.assessment.analysis',
+      'activities.assessment.analysis.prepare',
       'activities.assessment.analysis.dispatch',
       'activities.assessment.analysis.check',
       'activities.assessment.analysis.release',
@@ -269,6 +274,7 @@ describe('analyzeMeetAssessment', () => {
     ).rejects.toThrow('provider down');
     expect(actions()).toEqual([
       'activities.assessment.analysis',
+      'activities.assessment.analysis.prepare',
       'activities.assessment.analysis.finish',
     ]);
     expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
@@ -287,5 +293,46 @@ describe('analyzeMeetAssessment', () => {
     ).resolves.toEqual({ kind: 'empty' });
     expect(f.generate).not.toHaveBeenCalled();
     expect(room.assessmentAnalysis).toBeUndefined();
+  });
+
+  it('re-reads contributing choices before preparing the prompt', async () => {
+    f.call.mockImplementation(async (_access, command) => {
+      const response = apply(alice, command);
+      if (command.action === 'activities.assessment.analysis') optOut();
+      return response;
+    });
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).resolves.toEqual({ kind: 'empty' });
+    expect(f.generate).not.toHaveBeenCalled();
+    expect(actions()).toEqual([
+      'activities.assessment.analysis',
+      'activities.assessment.analysis.prepare',
+      'activities.assessment.analysis.finish',
+    ]);
+  });
+
+  it('clears the cached report immediately on a contributor withdrawal', async () => {
+    await analyzeMeetAssessment(access, { locale: 'en' });
+    optOut();
+    expect(room.assessmentAnalysisRelease?.report).toBeUndefined();
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).resolves.toEqual({ kind: 'empty' });
+    expect(f.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects invalid provider output before submitting a report to finish', async () => {
+    f.generate.mockImplementation((actor, input) =>
+      generate(actor, input, '{}')
+    );
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({ code: 'ASSESSMENT_ANALYSIS_UNAVAILABLE' });
+    expect(f.call.mock.calls.at(-1)?.[1]).toMatchObject({
+      action: 'activities.assessment.analysis.finish',
+    });
+    expect(f.call.mock.calls.at(-1)?.[1]).not.toHaveProperty('report');
+    expect(room.assessmentAnalysisRelease).toBeUndefined();
   });
 });

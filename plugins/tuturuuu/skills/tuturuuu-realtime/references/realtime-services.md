@@ -50,6 +50,15 @@ Environment-generated files and collaborative edits share one revision stream;
 review their behavior when a command and an editor both change the same file.
 Document limits and excluded dependency/cache directories explicitly.
 
+For live assessment analysis, keep slot reservation separate from prompt
+preparation. Read current choices in the preparation turn, check the
+prepared request at provider transport, and bind finish to the current
+assessment attempt. A revoked report leaves only the contributor baseline
+needed for the release threshold. Test withdrawal before preparation, after
+the provider lease, and after caching. The
+[Meet activities decision](../../../../../apps/docs/platform/features/meet-calls.mdx#assessment-analysis-with-mira)
+defines room-end cleanup and billing.
+
 ## Verify and operate
 
 Run focused protocol/document tests and app admission tests first. Replay schema

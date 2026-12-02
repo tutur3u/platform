@@ -8,6 +8,8 @@ const f = vi.hoisted(() => ({
   price: vi.fn(),
   privateRecovery: vi.fn(),
   checkpoint: vi.fn(),
+  keyInsert: vi.fn(),
+  keySettle: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('./private-chat-billing-receipt', { spy: true });
@@ -19,16 +21,20 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => {
     const query = {
       from: () => query,
+      insert: f.keyInsert,
       update: f.checkpoint,
       eq: () => query,
       in: () => query,
       is: () => query,
       select: () => query,
+      single: async () => ({ data: { id: 'key-run' } }),
+      rpc: f.keySettle,
       maybeSingle: async () => ({
         data: { id: 'run', status: 'failed', billed_credits: 0 },
       }),
     };
     f.checkpoint.mockReturnValue(query);
+    f.keyInsert.mockReturnValue(query);
     return { schema: () => query };
   },
 }));
@@ -51,6 +57,7 @@ vi.mock('@tuturuuu/ai/studio/metering', () => ({
 }));
 
 import { MeetAiProviderAttemptError } from '../../live-assistant/server/meet-ai-provider-failure';
+import { MeetCallAccessError } from '../lib/call-access';
 import { confirmPrivateChatCharge } from './private-chat-billing-receipt';
 import { streamAssistantResponse } from './assistant-stream';
 import { billMeetChat, withObservedUsage } from './chat-billing';
@@ -89,6 +96,79 @@ const fail = (observed: Parameters<typeof withObservedUsage>[1]) =>
   billMeetChat(input, async () => {
     throw withObservedUsage(new Error('consent withdrawn'), observed);
   });
+
+const measuredAnswer = {
+  text: 'A report',
+  costUsd: 0.0012,
+  searchCount: 0,
+  usage: { available: true as const, inputTokens: 200, outputTokens: 40 },
+};
+
+it('charges a result-gated run only after accepting its output', async () => {
+  vi.mocked(confirmPrivateChatCharge).mockResolvedValue('charged');
+  const acceptAnswer = vi.fn(async () => {
+    expect(f.begin).toHaveBeenCalledOnce();
+    expect(f.settle).not.toHaveBeenCalled();
+  });
+  await billMeetChat(
+    { ...input, privateChat: true, acceptAnswer },
+    async () => measuredAnswer
+  );
+  expect(acceptAnswer).toHaveBeenCalledWith(measuredAnswer.text);
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({ status: 'succeeded', actualCredits: 12 })
+  );
+  expect(f.checkpoint).not.toHaveBeenCalled();
+});
+
+it('releases the full reservation when a generated result cannot be accepted', async () => {
+  const refused = new MeetCallAccessError(409, 'finish refused');
+  const acceptAnswer = vi.fn(async () => {
+    throw refused;
+  });
+  await expect(
+    billMeetChat(
+      { ...input, privateChat: true, acceptAnswer },
+      async () => measuredAnswer
+    )
+  ).rejects.toBe(refused);
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({ status: 'failed', actualCredits: 0 })
+  );
+  expect(f.settle.mock.calls[0]?.[0]).not.toHaveProperty('providerCostUsd');
+});
+
+it('settles accepted workspace-key usage without a platform reservation', async () => {
+  vi.mocked(confirmPrivateChatCharge).mockResolvedValue('charged');
+  f.keySettle.mockResolvedValue({ data: true });
+  const acceptAnswer = vi.fn(async () => {
+    expect(f.keySettle).not.toHaveBeenCalled();
+  });
+  await billMeetChat(
+    {
+      ...input,
+      privateChat: true,
+      acceptAnswer,
+      credential: {
+        source: 'workspace',
+        billing: 'byok',
+        keyRef: 'workspace-key',
+      } as NonNullable<Parameters<typeof billMeetChat>[0]['credential']>,
+    },
+    async () => measuredAnswer
+  );
+  expect(acceptAnswer).toHaveBeenCalledWith(measuredAnswer.text);
+  expect(f.keyInsert).toHaveBeenCalledOnce();
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
+  expect(f.keySettle).toHaveBeenCalledWith(
+    'settle_meet_workspace_key_run',
+    expect.objectContaining({ p_run_id: 'key-run', p_status: 'succeeded' })
+  );
+  expect(f.step).toHaveBeenCalledWith(
+    expect.objectContaining({ billedCredits: 0 })
+  );
+});
 
 it('bills measured usage of answers received before a consent refusal', async () => {
   await expect(

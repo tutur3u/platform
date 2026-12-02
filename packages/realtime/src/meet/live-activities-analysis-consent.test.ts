@@ -4,6 +4,7 @@ import {
   assessmentAnalysisRead,
 } from './live-activities-analysis';
 import { reserveAssessmentAnalysis } from './live-activities-analysis-fence';
+import { assessmentAnalysisScope } from './live-activities-analysis-release';
 import {
   action as dispatch,
   guest,
@@ -188,7 +189,15 @@ describe('assessment analysis choice tallies', () => {
       true,
       t0
     );
-    expect(reply.state.assessmentAnalysis?.sources).toEqual(
+    const { requestId } = reply.body as { requestId: string };
+    const prepared = activityReply(
+      { action: 'activities.assessment.analysis.prepare', requestId },
+      reply.state,
+      server(host),
+      true,
+      t0
+    );
+    expect(prepared.state.assessmentAnalysis?.sources).toEqual(
       onFor(voters.slice(0, 5))
     );
   });
@@ -212,8 +221,8 @@ describe('assessment analysis choice tallies', () => {
     const { state: reserved, run } = reserveAssessmentAnalysis(
       state,
       server(host),
-      {},
-      t0
+      t0,
+      assessmentAnalysisScope(state, 1)
     );
     const reply = activityReply(
       {

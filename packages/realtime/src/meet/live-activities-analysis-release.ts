@@ -1,12 +1,14 @@
-import type { MiraRoomSources } from './room-mira-choices';
+import {
+  type MiraRoomSources,
+  miraRoomSourcesCurrent,
+} from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
 
 /**
  * Re-run limits for assessment analysis: a new report is released only when
  * the set of accounts it reads differs from the last released one by at
  * least `minChangedIdentities` accounts, or the assessment has closed since.
- * Otherwise the last report is returned again, so repeated runs cannot be
- * compared to learn one person's answer.
+ * Below that threshold only a still-eligible report can be reused.
  */
 export const ASSESSMENT_ANALYSIS_RELEASE = {
   minChangedIdentities: 5,
@@ -31,8 +33,8 @@ export type AssessmentAnalysisScope = {
  * restore resets the room, and it is replaced by the next released report.
  */
 export type AssessmentAnalysisRelease = AssessmentAnalysisScope & {
-  identities: string[];
-  report: unknown;
+  sources: MiraRoomSources;
+  report?: unknown;
   releasedAt: number;
 };
 
@@ -63,32 +65,70 @@ export function assessmentAnalysisScope(
   };
 }
 
-/**
- * The last released report when a new run would differ from it by fewer
- * than `minChangedIdentities` accounts and answers have not closed since.
- */
-export function cachedAssessmentReport(
+export function sameAssessmentAnalysisAttempt(
+  before: AssessmentAnalysisScope,
+  now: AssessmentAnalysisScope
+) {
+  return (
+    before.attempt === now.attempt &&
+    before.itemsKey === now.itemsKey &&
+    before.acceptance === now.acceptance
+  );
+}
+
+export function invalidateRevokedAssessmentReport(
+  state: RoomServiceState,
+  meetingId: string | undefined
+): RoomServiceState {
+  const released = state.assessmentAnalysisRelease;
+  if (
+    released?.report === undefined ||
+    miraRoomSourcesCurrent(state, meetingId, released.sources)
+  )
+    return state;
+  return {
+    ...state,
+    assessmentAnalysisRelease: { ...released, report: undefined },
+  };
+}
+
+/** A withdrawn report leaves its contributor set as the differencing baseline. */
+export function assessmentReportReuse(
   state: RoomServiceState,
   scope: AssessmentAnalysisScope,
   sources: MiraRoomSources
-) {
+): {
+  state: RoomServiceState;
+  decision: 'fresh' | 'withheld' | 'reuse';
+  report?: unknown;
+} {
   const released = state.assessmentAnalysisRelease;
+  if (!released) return { state, decision: 'fresh' };
+  if (!sameAssessmentAnalysisAttempt(released, scope) || !released.sources) {
+    return {
+      state: { ...state, assessmentAnalysisRelease: undefined },
+      decision: 'fresh',
+    };
+  }
+  const before = Object.keys(released.sources);
+  const invalid = before.some((id) => sources[id] !== released.sources[id]);
+  if (invalid && released.report !== undefined) {
+    state = {
+      ...state,
+      assessmentAnalysisRelease: { ...released, report: undefined },
+    };
+  }
+  const changed =
+    Object.keys(sources).filter((id) => !Object.hasOwn(released.sources, id))
+      .length + before.filter((id) => !Object.hasOwn(sources, id)).length;
   if (
-    !released ||
-    released.attempt !== scope.attempt ||
-    released.itemsKey !== scope.itemsKey ||
-    released.acceptance !== scope.acceptance ||
+    changed >= ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities ||
     (scope.closed && !released.closed)
   )
-    return undefined;
-  const before = new Set(released.identities);
-  const now = Object.keys(sources);
-  const changed =
-    now.filter((id) => !before.has(id)).length +
-    [...before].filter((id) => !(id in sources)).length;
-  return changed < ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities
-    ? released.report
-    : undefined;
+    return { state, decision: 'fresh' };
+  return invalid || released.report === undefined
+    ? { state, decision: 'withheld' }
+    : { state, decision: 'reuse', report: released.report };
 }
 
 /** A report small enough to keep, as JSON; anything else is not kept. */

@@ -1044,7 +1044,9 @@ one it was opened for. One person managing an assessment is not affected.
 
 ### Assessment analysis with Mira
 
-Once an assessment has answers, its managers can choose **Analyze with Mira**.
+Once an assessment has answers, a signed-in host or co-host with the
+`participants:manage` capability and a current room presence can choose
+**Analyze with Mira**.
 Mira returns an overall summary, each question's difficulty, likely
 misconceptions drawn from popular wrong options and written answers, and
 suggested follow-ups. A keyed choice question's difficulty is measured from its
@@ -1080,29 +1082,31 @@ Per-option counts reach Mira only when at least five consenting voters answered
 one (`shareableAssessmentCounts`, checked in the room and again before the
 prompt is built). Otherwise the question carries its options and key with
 `responses: "insufficient responses"` and no count, and its difficulty comes
-from the model rather than the correct rate. Names and participant ids never
-leave the room. Analysis
-runs only on request, under the same Private Mira gates as drafting (18+ notice,
-entitlement, consent checked before and after generation) and bills through the
-same Meet AI credit path for platform credits and workspace keys alike. An
-assessment with no answers returns an empty state, reserves nothing and bills
-nothing.
+from the model rather than the correct rate. The prompt omits participant
+identity fields. AI analysis of answers runs only while the meeting is live
+and uses currently consented authors. It runs on request under the Private
+Mira consent, 18+ notice and entitlement gates. An assessment with no
+eligible answers returns an empty state and reserves no credits.
 
 A new report is released only when the set of accounts it would read differs
 from the last released report's by at least five
 (`ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities`, counting accounts added
-and removed), or the assessment has closed since that report. Otherwise the
-read answers `{ cached: true, report }` with the last report, reserves nothing,
-calls no model and bills nothing, so repeated runs cannot be compared to
-isolate one person's answer. A kept report applies only to the same assessment
-attempt, questions and room acceptance.
+and removed), or the assessment has closed since that report. Under that
+threshold the room can return the last report without reserving credits or
+calling a model, as long as every contributor still appears under the same
+consent revision. A contributor withdrawal or removal invalidates that
+report. The room keeps the contributor baseline for the release threshold
+and withholds the report until a fresh run qualifies. Cache reuse also
+requires the same attempt, questions and room acceptance.
 
 The read is a reservation (`activities.assessment.analysis`): one analysis per
 room at a time, then a 60-second cooldown, for every payer. A second request
 answers 429 `ASSESSMENT_ANALYSIS_BUSY` with `Retry-After`; a run that never
-finishes frees the room after five minutes. The reservation binds every
-included author to their exact choice revision. Each provider request holds a
-room lease (`.dispatch` / `.release`, through the same `roomMiraProviderFetch`
+finishes frees the room after five minutes. Immediately before constructing
+the prompt, the Worker asks the room to re-read the submitted answers against
+current choices (`.prepare`). The read binds the exact choice revisions of
+the authors whose answers remain. Each provider request holds a room lease
+(`.dispatch` / `.release`, through the same `roomMiraProviderFetch`
 fence as room chat, at most four per run and one at a time) that is admitted
 only while those revisions and the acceptance hold. Immediately before the
 request leaves the Worker, the fence asks the room again (`.check`); a
@@ -1111,13 +1115,16 @@ lease and sends nothing. What remains is one request: a withdrawal that lands
 after the room answers `.check` but before that request reaches Google may
 still let it arrive there. That request's response is discarded, because the
 release reports the change, and no report is returned. An opt-out during a
-lease stays pending until it releases, as for room chat. `.finish` rechecks the revisions before any
-report is returned, ends the run and starts the cooldown, on failure too. A
-change anywhere in the run answers 409 `MIRA_ROOM_CONSENT_REQUIRED`; incurred
-provider cost still settles through the credit path.
+lease stays pending until it releases, as for room chat. `.finish` rechecks
+the current attempt and consent revisions, ends the run and starts the
+cooldown. A superseded attempt or a withdrawal after preparation makes the
+run refuse with 409 `MIRA_ROOM_CONSENT_REQUIRED`. Platform usage settles only
+after the output schema validates and the finish write accepts the report.
+A failed run releases its reservation. Workspace keys use zero platform
+credits.
 
-Retention: submitted answers live only in the room's live-activity state and
-are dropped when the meeting ends (`ENDED_ROOM_TOOLS` in
+Submitted answers and analysis inputs are deleted when the meeting ends
+(`ENDED_ROOM_TOOLS` in
 `packages/realtime/src/meet/room-outcome.ts`). Tuturuuu stores no copy of the
 prompt sent to the provider; settlement records only usage and cost. The last
 released report is kept in the room's state (`assessmentAnalysisRelease`, at
@@ -1133,7 +1140,7 @@ has not returned yet; a report already returned is not withdrawn. Coverage:
 release, report lifetime, pre-transport check),
 `room-mira-provider-fetch-check.test.ts`,
 `assessment-analysis-report.test.tsx` (bands),
-`mira-assessment-analysis.test.ts`, `meet-json-generation.test.ts`,
+`mira-assessment-analysis.test.ts`, `chat-billing.test.ts`, `meet-json-generation.test.ts`,
 `mira-assessment-analysis-schema.test.ts` and
 `apps/web/e2e/meet-activities-assessment.fixture.ts` (the model mocked).
 

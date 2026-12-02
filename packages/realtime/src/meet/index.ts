@@ -16,6 +16,7 @@ export {
 export {
   type AssessmentAnalysisInput,
   type AssessmentAnalysisItem,
+  type AssessmentAnalysisPreparation,
   type AssessmentAnalysisReply,
   type AssessmentCountBand,
   assessmentCountBand,

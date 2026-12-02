@@ -71,6 +71,7 @@ export async function runMeetChatAttempt(
     onSearchCreditsUnavailable?: () => void;
     timing?: AssistantTiming;
     credential: AiCredential;
+    acceptAnswer?: (text: string) => Promise<void>;
     finalizePrivateChat?: FinalizePrivateMeetChat;
     finalizeChat?: FinalizeMeetChat;
     roomBilling?: RoomBillingKey;

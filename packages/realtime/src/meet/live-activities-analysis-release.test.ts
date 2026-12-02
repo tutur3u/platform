@@ -131,12 +131,27 @@ const analyze = (state: RoomServiceState, now: number) =>
     now
   );
 
+function prepareRun(reply: ReturnType<typeof analyze>, now: number) {
+  const { requestId } = reply.body as { requestId: string };
+  const prepared = activityReply(
+    { action: 'activities.assessment.analysis.prepare', requestId },
+    reply.state,
+    server(host),
+    true,
+    now
+  );
+  return { ...prepared, requestId };
+}
+
 /** Reserves a run and finishes it with this report. */
 function released(state: RoomServiceState, report: unknown, now: number) {
-  const reply = analyze(state, now);
-  const { requestId } = reply.body as { requestId: string };
+  const reply = prepareRun(analyze(state, now), now);
   const finished = activityReply(
-    { action: 'activities.assessment.analysis.finish', requestId, report },
+    {
+      action: 'activities.assessment.analysis.finish',
+      requestId: reply.requestId,
+      report,
+    },
     reply.state,
     server(host),
     true,
@@ -164,7 +179,7 @@ describe('one vote per account', () => {
     state = vote(state, phone, 1);
     state = vote(state, laptop, 2);
     state = vote(state, others[0]!, 1);
-    const body = analyze(state, t0).body as {
+    const body = prepareRun(analyze(state, t0), t0).body as {
       items: Array<{ responseCount: number; counts?: number[] }>;
     };
     expect(body.items[0]).toMatchObject({
@@ -191,7 +206,7 @@ describe('released assessment reports', () => {
     state = withMira(state, people.slice(0, 11).map(accountOf));
     for (const token of people.slice(6, 11)) state = vote(state, token, 2);
     const again = analyze(state, later(1));
-    expect(again.body).toMatchObject({ empty: false });
+    expect(again.body).toMatchObject({ requestId: expect.any(String) });
     expect(again.body).not.toHaveProperty('cached');
     expect(again.state.assessmentAnalysis?.finishedAt).toBeUndefined();
   });
@@ -204,15 +219,18 @@ describe('released assessment reports', () => {
       status: 'closed',
     }).state as RoomServiceState;
     const again = analyze(state, later(1));
-    expect(again.body).toMatchObject({ empty: false, status: 'closed' });
+    expect(prepareRun(again, later(1)).body).toMatchObject({
+      empty: false,
+      status: 'closed',
+    });
     expect(again.body).not.toHaveProperty('cached');
   });
 
   it('keeps no report from a run that is no longer current', () => {
     const first = people.slice(0, 6);
     const state = voted(first, people);
-    const reply = analyze(state, t0);
-    const { requestId } = reply.body as { requestId: string };
+    const reply = prepareRun(analyze(state, t0), t0);
+    const { requestId } = reply;
     const withdrawn = withMira(reply.state, first.slice(1).map(accountOf));
     withdrawn.assessmentAnalysis = reply.state.assessmentAnalysis;
     const finished = activityReply(
@@ -235,14 +253,50 @@ describe('released assessment reports', () => {
     expect(state.assessmentAnalysisRelease).toBeDefined();
     const ended = endMeetRoom(state, new Date(later(1)).toISOString());
     expect(ended.assessmentAnalysisRelease).toBeUndefined();
+    expect(ended.assessmentAnalysis).toBeUndefined();
+    expect(ended.liveActivities).toBeUndefined();
+  });
+
+  it('evicts a report when a contributor withdraws below the release threshold', () => {
+    const first = people.slice(0, 6);
+    const state = released(voted(first, people), { summary: 'first' }, t0);
+    const withdrawn = withMira(state, first.slice(1).map(accountOf));
+    const again = analyze(withdrawn, later(1));
+    expect(again.status).toBe(409);
+    expect(again.body).not.toHaveProperty('report');
+    expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
+    expect(analyze(again.state, later(2)).status).toBe(409);
+  });
+
+  it('does not reuse a report for the same contributor under a new revision', () => {
+    const first = people.slice(0, 6);
+    let state = released(voted(first, people), { summary: 'first' }, t0);
+    const author = first[0]!;
+    const id = accountOf(author);
+    state.miraRoom!.choices[id] = {
+      ...state.miraRoom!.choices[id]!,
+      revision: 2,
+    };
+    state = vote(state, author, 1);
+    const again = analyze(state, later(1));
+    expect(again.status).toBe(409);
+    expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
+  });
+
+  it('invalidates the cached report if a contributing response drops out', () => {
+    const state = released(voted(people.slice(0, 6)), { summary: 'first' }, t0);
+    state.liveActivities!.assessment.responses.shift();
+    const again = analyze(state, later(1));
+    expect(again.status).toBe(409);
+    expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
   });
 });
 
 describe('transport check', () => {
   it('reports a withdrawal between the lease and transport', () => {
     const first = people.slice(0, 6);
-    const reply = analyze(voted(first, people), t0);
-    const { requestId } = reply.body as { requestId: string };
+    const reply = prepareRun(analyze(voted(first, people), t0), t0);
+    const { requestId } = reply;
     const leaseId = crypto.randomUUID();
     const leased = activityReply(
       { action: 'activities.assessment.analysis.dispatch', requestId, leaseId },
@@ -273,8 +327,11 @@ describe('transport check', () => {
   });
 
   it('admits one provider request of a run at a time', () => {
-    const reply = analyze(voted(people.slice(0, 6), people), t0);
-    const { requestId } = reply.body as { requestId: string };
+    const reply = prepareRun(
+      analyze(voted(people.slice(0, 6), people), t0),
+      t0
+    );
+    const { requestId } = reply;
     const lease = (state: RoomServiceState) =>
       activityReply(
         {

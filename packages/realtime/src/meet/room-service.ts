@@ -268,10 +268,8 @@ export function roomService(
   const { message } = parsed.data;
   // Manager checks live with the actions; a run's release and finish
   // settle even after its requester left or the meeting ended.
-  if (activities.isActivityAction(message)) {
-    const inRoom = admitted || !!snapshot.approved?.[accountId];
-    return activities.activityReply(input, snapshot, token, inRoom, Date.now());
-  }
+  if (activities.isActivityAction(message))
+    return activities.activityReply(input, snapshot, token, admitted);
   if (message.action === 'transcription.speaker') {
     if (!admin) return fail('Only the host can attribute transcription');
     if (locksClientTranscription(snapshot))

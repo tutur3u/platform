@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { invalidateRevokedAssessmentReport } from './live-activities-analysis-release';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   applyMiraRoomAcceptance,
@@ -150,7 +151,14 @@ export function applyMiraRoomConsent(
     input,
     now
   );
-  if (acceptance) return acceptance;
+  if (acceptance)
+    return {
+      ...acceptance,
+      state: invalidateRevokedAssessmentReport(
+        acceptance.state,
+        token.meetingId
+      ),
+    };
   const parsed = command.safeParse(input);
   if (!parsed.success) return null;
   if (!token.scopes.includes('meet:server'))
@@ -162,7 +170,7 @@ export function applyMiraRoomConsent(
     return miraRoomDispatch(state, token, accountId, parsed.data, now);
   const settled = expireMiraOn(settleMiraRoomWithdrawals(state, now), now);
   const reply = (next: RoomServiceState): Result => ({
-    state: next,
+    state: invalidateRevokedAssessmentReport(next, token.meetingId),
     body: miraRoomView(next, token, accountId, now, connectedUsers),
   });
   // Refusals of a confirm are 409 with no state change.

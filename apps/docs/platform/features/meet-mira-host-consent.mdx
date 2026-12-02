@@ -142,9 +142,12 @@ anyone's content available to Mira.
   uploads only its own microphone, is a later hardening of this path.
 
 - **Assessment analysis.** Each choice question counts one vote per account,
-  its latest. A new report needs at least five accounts added or left out since
-  the last one, or a closed assessment; otherwise the room returns the last
-  report. Totals reach the model and the host only as bands (fewer than 5, 5 to
+  its latest. The Worker reads current author consent when constructing a
+  live meeting's prompt. A new report needs at least five accounts added or
+  left out since the last one, or a closed assessment. The prior report can
+  be reused only while all original contributors remain eligible under their
+  original choice revisions. The room deletes answers and cached reports
+  at meeting end. Totals reach the model and the host only as bands (fewer than 5, 5 to
   9, 10 or more). Every provider request is checked against the room again
   immediately before transport (`.check`, through `roomMiraProviderFetch`),
   and a run sends one request at a time.
@@ -280,7 +283,7 @@ coverage:
 18. A Mira on has no effect until the server confirms it after storing its evidence; a confirm for another room, account or notice, or one that expired or was superseded, changes nothing; an off cancels a pending on; and a pending on is dropped when it expires, when the room restarts and when it is restored (`apps/meet-realtime/src/room-do-mira-pending.test.ts`).
 19. Final notes for an ended meeting use only the people in the notes consent snapshot taken when the room ended; a participant who turned Mira off or opted out before the end is excluded, and a room without a snapshot refuses notes (`packages/realtime/src/meet/room-mira-notes-consent.test.ts`).
 20. Notes leave selector-only, mixed and unattributed speech out of both the prompt and the room check, and refuse a run, or a room check, with no confirmed speaker (`sessions-notes-sources.test.ts`, `draft-notes.test.ts`, `transcript-fence.test.ts`, `room-transcript-mira-fence.test.ts`).
-21. Assessment analysis counts one account's votes from several devices once; returns the last report while fewer than five accounts changed and releases a new one after five changes or a close; carries only banded totals; and sends nothing when a withdrawal lands between the lease and transport (`live-activities-analysis-release.test.ts`, `room-mira-provider-fetch-check.test.ts`, `mira-assessment-analysis-schema.test.ts`, `assessment-analysis-report.test.tsx`).
+21. Assessment analysis counts one account's votes from several devices once, invalidates cached reports on a contributor withdrawal or removal, and releases a fresh report after five account changes or a close. It carries banded totals and sends nothing if a withdrawal lands between the lease and transport (`live-activities-analysis-release.test.ts`, `room-mira-provider-fetch-check.test.ts`, `mira-assessment-analysis-schema.test.ts`, `assessment-analysis-report.test.tsx`).
 
 ## Room Mira notice and the asker's own consent
 

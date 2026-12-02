@@ -113,6 +113,15 @@ const reserve = (state: RoomServiceState, now: number, token = host) =>
     now
   );
 
+const prepare = (state: RoomServiceState, requestId: string, now: number) =>
+  activityReply(
+    { action: 'activities.assessment.analysis.prepare', requestId },
+    state,
+    server(host),
+    true,
+    now
+  );
+
 const fence = (
   state: RoomServiceState,
   kind: 'dispatch' | 'release' | 'finish',
@@ -152,7 +161,12 @@ function reserved(choices: Record<string, Choice> = { [guest.userId]: {} }) {
   const result = reserve(answered(choices), t0);
   const body = result.body as { requestId?: string };
   if (!body.requestId) throw new Error('Expected a reservation');
-  return { state: result.state, requestId: body.requestId, body };
+  const prepared = prepare(result.state, body.requestId, t0);
+  return {
+    state: prepared.state,
+    requestId: body.requestId,
+    body: prepared.body,
+  };
 }
 
 describe('assessment analysis consent coverage', () => {
@@ -240,7 +254,10 @@ describe('activities.assessment.analysis reservation', () => {
 
   it('answers 429 while a run is in flight, for every manager', () => {
     const { state } = reserved();
-    for (const token of [host, cohost]) {
+    for (const token of [
+      host,
+      { ...cohost, scopes: [...cohost.scopes, 'participants:manage'] },
+    ]) {
       const busy = reserve(state, t0 + 1000, token);
       expect(busy.status).toBe(429);
       expect(busy.body).toMatchObject({ code: ASSESSMENT_ANALYSIS_BUSY });
@@ -271,6 +288,31 @@ describe('activities.assessment.analysis reservation', () => {
     const result = reserve(empty, t0);
     expect(result.body).toEqual({ empty: true });
     expect(result.state.assessmentAnalysis).toBeUndefined();
+  });
+
+  it('excludes a withdrawal between the reservation and prompt preparation', () => {
+    const held = reserve(
+      answered({ [guest.userId]: {}, [other.userId]: {} }),
+      t0
+    );
+    const { requestId } = held.body as { requestId: string };
+    expect(held.body).toEqual({ requestId });
+    expect(fence(held.state, 'dispatch', requestId, t0 + 1).status).toBe(409);
+    const prepared = prepare(
+      turnOff(held.state, guest, t0 + 2),
+      requestId,
+      t0 + 3
+    );
+    expect(prepared.body).toMatchObject({
+      empty: false,
+      items: [{ answers: ['other reasoning'] }],
+    });
+    expect(prepared.state.assessmentAnalysis?.sources).toEqual({
+      [other.userId]: 1,
+    });
+    expect(
+      fence(prepared.state, 'dispatch', requestId, t0 + 4).status
+    ).toBeUndefined();
   });
 });
 
@@ -319,6 +361,33 @@ describe('assessment analysis dispatch fence', () => {
     expect(fence(finished.state, 'dispatch', requestId, t0 + 3).status).toBe(
       409
     );
+  });
+
+  it('refuses to finish or cache a report after an attempt is superseded', () => {
+    const { state, requestId } = reserved();
+    const closed = action(state, host, {
+      kind: 'assessment.status',
+      status: 'closed',
+    }).state;
+    const restarted = action(closed, host, {
+      kind: 'assessment.restart',
+    }).state;
+    expect(restarted.liveActivities?.assessment.attempt).not.toBe(
+      state.liveActivities?.assessment.attempt
+    );
+    const finished = activityReply(
+      {
+        action: 'activities.assessment.analysis.finish',
+        requestId,
+        report: { summary: 'superseded' },
+      },
+      restarted,
+      server(host),
+      true,
+      t0 + 2
+    );
+    expect(finished.body).toEqual({ current: false });
+    expect(finished.state.assessmentAnalysisRelease).toBeUndefined();
   });
 
   it('settles a run after its requester left or the meeting ended', () => {

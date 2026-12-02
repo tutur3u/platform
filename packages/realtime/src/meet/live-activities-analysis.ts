@@ -5,18 +5,23 @@ import {
   applyAssessmentAnalysisFence,
   assessmentAnalysisAdmitsAt,
   assessmentAnalysisFenceCommand,
+  assessmentAnalysisToPrepare,
   busy,
   reserveAssessmentAnalysis,
 } from './live-activities-analysis-fence';
 import {
   assessmentAnalysisScope,
-  cachedAssessmentReport,
+  assessmentReportReuse,
 } from './live-activities-analysis-release';
-import { canMeetRealtimeRunActivities } from './permissions';
+import {
+  canMeetRealtimeManageParticipants,
+  canMeetRealtimeRunActivities,
+} from './permissions';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   currentMiraRoomOnRevision,
+  consentRequired,
   type MiraRoomSources,
 } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
@@ -81,16 +86,18 @@ export type AssessmentAnalysisInput =
        * off, or gave them under another choice than their current on.
        */
       withheld: AssessmentCountBand;
-      /** The reserved run; dispatch, release and finish name it. */
-      requestId?: string;
     };
 
 /**
- * The room's answer to an analysis request: what Mira may read for a new
- * run, or the last released report when a new run would differ from it by
- * too few accounts.
+ * The reservation returns a run id, an empty result or an eligible cached
+ * report. Only preparation returns submitted answers for a new prompt.
  */
 export type AssessmentAnalysisReply =
+  | Extract<AssessmentAnalysisInput, { empty: true }>
+  | { requestId: string }
+  | { cached: true; report: unknown };
+
+export type AssessmentAnalysisPreparation =
   | AssessmentAnalysisInput
   | { cached: true; report: unknown };
 
@@ -236,7 +243,9 @@ export const assessmentAnalysisInput = (
  */
 export const activityAction = z.enum([
   'activities.authorize',
+  'activities.assessment.analysis.authorize',
   'activities.assessment.analysis',
+  'activities.assessment.analysis.prepare',
   'activities.assessment.analysis.dispatch',
   'activities.assessment.analysis.check',
   'activities.assessment.analysis.release',
@@ -248,12 +257,9 @@ export const isActivityAction = <T extends { action: string }>(
 ): message is Extract<T, { action: z.infer<typeof activityAction> }> =>
   activityAction.safeParse(message.action).success;
 
-/**
- * Activity manager actions. Authorize and reserve need a live meeting, an
- * admitted or approved caller and `canMeetRealtimeRunActivities`; a busy
- * room answers 429 with `ASSESSMENT_ANALYSIS_BUSY`. An assessment with
- * nothing to read reserves nothing.
- */
+const prepareAnalysis = z.object({ requestId: z.uuid() });
+
+/** Analysis needs current presence and participant-management authority. */
 export function activityReply(
   input: unknown,
   state: RoomServiceState,
@@ -266,7 +272,11 @@ export function activityReply(
   status?: number;
   retryAfterSeconds?: number;
 } {
-  const manager = admitted && canMeetRealtimeRunActivities(token);
+  const manager =
+    admitted &&
+    !token.guest &&
+    token.participantKind !== 'guest' &&
+    canMeetRealtimeManageParticipants(token);
   const fence = assessmentAnalysisFenceCommand.safeParse(input);
   if (fence.success)
     return applyAssessmentAnalysisFence(
@@ -278,34 +288,51 @@ export function activityReply(
     );
   if (state.ended)
     return { state, body: { error: 'Meeting has ended' }, status: 409 };
-  if (!manager) return { state, body: { error: 'Forbidden' }, status: 403 };
   const action = activityAction.parse((input as { action?: unknown }).action);
+  const forbidden = { state, body: { error: 'Forbidden' }, status: 403 };
   if (action === 'activities.authorize')
+    return (admitted || state.approved?.[token.accountId ?? token.userId]) &&
+      canMeetRealtimeRunActivities(token)
+      ? { state, body: { ok: true, admitted: true } }
+      : forbidden;
+  if (!manager) return forbidden;
+  if (action === 'activities.assessment.analysis.authorize')
     return { state, body: { ok: true, admitted: true } };
-  if (action !== 'activities.assessment.analysis')
+  const preparing = action === 'activities.assessment.analysis.prepare';
+  const preparation = preparing ? prepareAnalysis.safeParse(input) : undefined;
+  const run = preparation?.success
+    ? assessmentAnalysisToPrepare(state, token, preparation.data.requestId, now)
+    : undefined;
+  if (preparing && !run) return consentRequired(state);
+  if (!preparing && action !== 'activities.assessment.analysis')
     return { state, body: { error: 'Invalid request' }, status: 400 };
+
   const read = assessmentAnalysisRead(state, token.meetingId);
-  if (read.input.empty) return { state, body: read.input };
-  // Too few accounts changed since the last released report: return it again
-  // instead of a new run, without reserving or spending anything.
   const scope = assessmentAnalysisScope(
     state,
     currentMiraRoomAcceptance(state)?.revision ?? 0
   );
-  const cached = cachedAssessmentReport(state, scope, read.sources);
-  if (cached !== undefined)
-    return { state, body: { cached: true, report: cached } };
+  const reuse = assessmentReportReuse(state, scope, read.sources);
+  state = reuse.state;
+  if (read.input.empty) return { state, body: read.input };
+  if (reuse.decision === 'withheld') return consentRequired(state);
+  if (reuse.decision === 'reuse')
+    return { state, body: { cached: true, report: reuse.report } };
+  // The Worker builds the prompt from this read and each transport verifies
+  // its exact sources. The reservation alone never carries submitted text.
+  if (run)
+    return {
+      state: {
+        ...state,
+        assessmentAnalysis: { ...run, prepared: true, sources: read.sources },
+      },
+      body: read.input,
+    };
   const admitsAt = assessmentAnalysisAdmitsAt(state, now);
   if (admitsAt) return busy(state, admitsAt, now);
-  const reserved = reserveAssessmentAnalysis(
-    state,
-    token,
-    read.sources,
-    now,
-    scope
-  );
+  const reserved = reserveAssessmentAnalysis(state, token, now, scope);
   return {
     state: reserved.state,
-    body: { ...read.input, requestId: reserved.run.requestId },
+    body: { requestId: reserved.run.requestId },
   };
 }

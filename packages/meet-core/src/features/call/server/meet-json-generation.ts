@@ -42,6 +42,7 @@ export async function generateMeetJson(
     environmentKey?: string;
     checkConsent: () => Promise<void>;
     guardProvider?: MeetJsonProviderGuard;
+    acceptAnswer?: (text: string) => Promise<void>;
   }
 ) {
   const { userId, meeting } = actor;
@@ -77,6 +78,7 @@ export async function generateMeetJson(
           allowSearch: false,
           model,
           credential,
+          acceptAnswer: input.acceptAnswer,
         },
         async (cap) => {
           await input.checkConsent();

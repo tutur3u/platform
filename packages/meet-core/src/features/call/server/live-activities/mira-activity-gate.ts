@@ -63,16 +63,18 @@ export type ActivityMiraGate = {
  * Private Mira for live-activity managers, fail closed at every step:
  * 1. Signed-in host or workspace co-host only (guests are rejected 401).
  * 2. Cloudflare configuration and runtime stop controls.
- * 3. Room DO authorization (`activities.authorize`: live meeting, admitted or
- *    approved caller, `canMeetRealtimeRunActivities`) before consent and
- *    again before and after generation.
+ * 3. Room DO authorization before consent and again before and after
+ *    generation. Analysis uses its own current-presence and capability check.
  * 4. Private Mira consent + 18+ adult-only workspace attestation and
  *    paid/staff entitlement via `readMiraDemoAuthority`.
  * The caller bills the meeting's credit source through `generateMeetJson`.
  */
 export async function runActivityMira<T>(
   access: SignedInMeetCallAccess,
-  run: (gate: ActivityMiraGate) => Promise<T>
+  run: (gate: ActivityMiraGate) => Promise<T>,
+  authorizeAction:
+    | 'activities.authorize'
+    | 'activities.assessment.analysis.authorize' = 'activities.authorize'
 ): Promise<T> {
   if (!(await canDraftMiraActivity(access))) {
     throw unavailableError();
@@ -91,7 +93,7 @@ export async function runActivityMira<T>(
   const authorizeRoom = async () => {
     const raw = await callRoomService(
       access,
-      { action: 'activities.authorize' },
+      { action: authorizeAction },
       access.isHost ? undefined : { coHost: true }
     );
     const parsed = roomAuthSchema.safeParse(raw);

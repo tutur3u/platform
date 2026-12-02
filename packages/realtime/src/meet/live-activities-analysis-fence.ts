@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  assessmentAnalysisScope,
   type AssessmentAnalysisScope,
   keepableReport,
+  sameAssessmentAnalysisAttempt,
 } from './live-activities-analysis-release';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
@@ -45,6 +47,8 @@ export type AssessmentAnalysisRun = {
   acceptance: number;
   /** The attempt, questions and answer state the sources were read from. */
   scope?: AssessmentAnalysisScope;
+  /** The prompt read has fixed the contributor set for this run. */
+  prepared?: true;
   sources: MiraRoomSources;
   /** Active provider requests: lease id -> admitted at. */
   leases: Record<string, number>;
@@ -132,16 +136,15 @@ export function busy(state: RoomServiceState, admitsAt: number, now: number) {
 export function reserveAssessmentAnalysis(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
-  sources: MiraRoomSources,
   now: number,
-  scope?: AssessmentAnalysisScope
+  scope: AssessmentAnalysisScope
 ): { state: RoomServiceState; run: AssessmentAnalysisRun } {
   const run: AssessmentAnalysisRun = {
     requestId: crypto.randomUUID(),
     requesterId: accountOf(token),
-    acceptance: currentMiraRoomAcceptance(state)?.revision ?? 0,
-    ...(scope ? { scope } : {}),
-    sources,
+    acceptance: scope.acceptance,
+    scope,
+    sources: {},
     leases: {},
     dispatched: 0,
     startedAt: now,
@@ -149,12 +152,44 @@ export function reserveAssessmentAnalysis(
   return { state: { ...state, assessmentAnalysis: run }, run };
 }
 
-/**
- * Whether a run may still send and return what it read: it is the
- * requester's unfinished, unexpired run, it has at least one source, the
- * same acceptance holds and every source keeps its exact on revision (a
- * pending opt-out already fails).
- */
+function assessmentAnalysisScopeCurrent(
+  state: RoomServiceState,
+  run: AssessmentAnalysisRun | undefined,
+  now: number
+): run is AssessmentAnalysisRun {
+  if (
+    state.ended ||
+    !run?.scope ||
+    run.finishedAt !== undefined ||
+    now - run.startedAt >= ASSESSMENT_ANALYSIS_ADMISSION.ttlMs ||
+    !run.acceptance ||
+    currentMiraRoomAcceptance(state)?.revision !== run.acceptance
+  )
+    return false;
+  const scope = assessmentAnalysisScope(state, run.acceptance);
+  return (
+    sameAssessmentAnalysisAttempt(run.scope, scope) &&
+    run.scope.closed === scope.closed
+  );
+}
+
+export function assessmentAnalysisToPrepare(
+  state: RoomServiceState,
+  token: MeetRealtimeTokenPayload,
+  requestId: string,
+  now: number
+) {
+  const run = state.assessmentAnalysis;
+  if (
+    assessmentAnalysisScopeCurrent(state, run, now) &&
+    run.requestId === requestId &&
+    run.requesterId === accountOf(token) &&
+    !run.prepared
+  )
+    return run;
+}
+
+/** Only a prepared run of the current attempt and consent can send or finish. */
 export function assessmentAnalysisCurrent(
   state: RoomServiceState,
   meetingId: string | undefined,
@@ -163,17 +198,11 @@ export function assessmentAnalysisCurrent(
   accountId: string,
   now: number
 ): boolean {
-  if (
-    !run ||
-    run.requestId !== requestId ||
-    run.requesterId !== accountId ||
-    run.finishedAt !== undefined ||
-    now - run.startedAt >= ASSESSMENT_ANALYSIS_ADMISSION.ttlMs
-  )
-    return false;
   return (
-    !!run.acceptance &&
-    currentMiraRoomAcceptance(state)?.revision === run.acceptance &&
+    assessmentAnalysisScopeCurrent(state, run, now) &&
+    run.requestId === requestId &&
+    run.requesterId === accountId &&
+    run.prepared === true &&
     miraRoomSourcesCurrent(state, meetingId, run.sources)
   );
 }
@@ -202,14 +231,16 @@ export function applyAssessmentAnalysisFence(
     stored?.requestId === input.requestId && stored.requesterId === accountId
       ? stored
       : undefined;
-  const current = assessmentAnalysisCurrent(
-    state,
-    token.meetingId,
-    run,
-    input.requestId,
-    accountId,
-    now
-  );
+  const current =
+    manager &&
+    assessmentAnalysisCurrent(
+      state,
+      token.meetingId,
+      run,
+      input.requestId,
+      accountId,
+      now
+    );
   if (input.action === 'activities.assessment.analysis.finish') {
     if (!run || run.finishedAt !== undefined)
       return { state, body: { current: false } };
@@ -224,7 +255,7 @@ export function applyAssessmentAnalysisFence(
             ? {
                 assessmentAnalysisRelease: {
                   ...run.scope,
-                  identities: Object.keys(run.sources),
+                  sources: run.sources,
                   report,
                   releasedAt: now,
                 },

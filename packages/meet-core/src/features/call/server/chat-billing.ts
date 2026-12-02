@@ -90,6 +90,8 @@ export async function billMeetChat(
     onReserved?: () => void;
     onSearchCreditsUnavailable?: () => void;
     timing?: AssistantTiming;
+    /** The operation must validate and commit the answer to earn a charge. */
+    acceptAnswer?: (text: string) => Promise<void>;
   },
   generate: (
     allowSearch: boolean,
@@ -168,19 +170,23 @@ export async function billMeetChat(
     metadata,
   });
   input.timing?.record('billing_reserve', performance.now() - reserveStarted);
-  const tracking = input.roomBilling
-    ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
-    : recovery === 'ready'
-      ? trackMeetChatBilling(
-          {
-            workspaceId: input.workspaceId,
-            actorId: input.userId,
-            requestId: input.requestId,
-          },
-          run.runId,
-          metadata
-        )
-      : undefined;
+  // A result-gated reservation expires uncharged if the operation cannot
+  // validate and commit the answer. There is no provider-dispatch charge.
+  const tracking = input.acceptAnswer
+    ? undefined
+    : input.roomBilling
+      ? trackRoomChatBilling(input.roomBilling, run.runId, metadata)
+      : recovery === 'ready'
+        ? trackMeetChatBilling(
+            {
+              workspaceId: input.workspaceId,
+              actorId: input.userId,
+              requestId: input.requestId,
+            },
+            run.runId,
+            metadata
+          )
+        : undefined;
   const started = Date.now();
   const held = Math.max(1, Math.ceil(reservedCredits));
   let observed: ObservedMeetUsage | undefined;
@@ -228,6 +234,7 @@ export async function billMeetChat(
       answer.text.trim() &&
       priced.billedCredits <= 0
     );
+    await input.acceptAnswer?.(answer.text);
     success = {
       answer,
       usageFallback,
@@ -263,8 +270,9 @@ export async function billMeetChat(
     const billable =
       !success && tracking ? tracking.completedUsage() : observed;
     const usage = billable?.usage;
+    const rejectedAnswer = !!input.acceptAnswer && !success;
     const measured =
-      !tracking && attemptFailure?.dispatchUncertain
+      rejectedAnswer || (!tracking && attemptFailure?.dispatchUncertain)
         ? undefined
         : (success?.priced ??
           (billable && usage?.available === true
@@ -272,13 +280,14 @@ export async function billMeetChat(
                 .then(() => price(usage, billable.searchCount))
                 .catch(() => undefined)
             : undefined));
-    const actualCredits = workspaceKey
-      ? 0
-      : measured
-        ? Math.min(measured.billedCredits, held)
-        : mayHaveIncurredCost
-          ? held
-          : 0;
+    const actualCredits =
+      workspaceKey || rejectedAnswer
+        ? 0
+        : measured
+          ? Math.min(measured.billedCredits, held)
+          : mayHaveIncurredCost
+            ? held
+            : 0;
     settlement = {
       runId: run.runId,
       status: success ? 'succeeded' : 'failed',
@@ -302,7 +311,7 @@ export async function billMeetChat(
           ? success.usageFallback
             ? 'unpriced_partial'
             : 'provider'
-          : !mayHaveIncurredCost
+          : rejectedAnswer || !mayHaveIncurredCost
             ? 'unavailable'
             : measured
               ? 'observed_partial'

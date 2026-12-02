@@ -5,6 +5,7 @@ import {
 } from './live-activities-analysis';
 import {
   action as dispatch,
+  cohost,
   guest,
   host,
   other,
@@ -183,9 +184,51 @@ describe('roomService activities.assessment.analysis', () => {
     expect(res.status).toBe(409);
   });
 
-  it('answers a present host with the readable input', () => {
-    const res = roomService(answered([guest.userId]), server(host), {
+  it('refuses a present co-host without participant-management scope', () => {
+    const state = answered([guest.userId]);
+    for (const action of [
+      'activities.assessment.analysis.authorize',
+      'activities.assessment.analysis',
+    ]) {
+      const result = roomService(state, server(cohost), { action });
+      expect(result.status).toBe(403);
+      expect(result.state.assessmentAnalysis).toBeUndefined();
+    }
+  });
+
+  it('refuses an approved but absent co-host with participant-management scope', () => {
+    const state = answered([guest.userId]);
+    const { [cohost.userId]: _absent, ...presence } = state.presence;
+    const token = server({
+      ...cohost,
+      scopes: [...cohost.scopes, 'participants:manage'],
+    });
+    const absent = {
+      ...state,
+      presence,
+      approved: {
+        [cohost.userId]: { userId: cohost.userId, displayName: 'Co-host' },
+      },
+    };
+    for (const action of [
+      'activities.assessment.analysis.authorize',
+      'activities.assessment.analysis',
+    ]) {
+      const result = roomService(absent, token, { action });
+      expect(result.status).toBe(403);
+      expect(result.state.assessmentAnalysis).toBeUndefined();
+    }
+  });
+
+  it('answers a present host with the current input at prompt preparation', () => {
+    const reserved = roomService(answered([guest.userId]), server(host), {
       action: 'activities.assessment.analysis',
+    });
+    const { requestId } = reserved.body as { requestId: string };
+    expect(reserved.body).toEqual({ requestId: expect.any(String) });
+    const res = roomService(reserved.state, server(host), {
+      action: 'activities.assessment.analysis.prepare',
+      requestId,
     });
     expect(res.status).toBeUndefined();
     expect(res.body).toMatchObject({

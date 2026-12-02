@@ -5,6 +5,7 @@ import {
 } from '../../../packages/meet-core/src/features/call/server/live-activities/mira-assessment-analysis-schema';
 import type {
   AssessmentAnalysisInput,
+  AssessmentAnalysisPreparation,
   AssessmentAnalysisReply,
 } from '../../../packages/realtime/src/meet/live-activities-analysis';
 import { applyLiveActivities } from '../../../packages/realtime/src/meet/live-activities';
@@ -122,12 +123,10 @@ export function createLiveRoom(
     const reply = read.body as AssessmentAnalysisReply;
     if ('cached' in reply)
       return { ...read, body: { kind: 'ready', analysis: reply.report } };
-    const input = reply;
-    if (input.empty) return { ...read, body: { kind: 'empty' } };
-    // The Worker's room fence: one lease around the model call, a check just
-    // before transport, then a finish that must still be current before the
-    // report is returned and kept.
-    const { requestId } = input;
+    if ('empty' in reply) return { ...read, body: { kind: 'empty' } };
+    // The Worker reads current choices during preparation, checks one
+    // transport lease, and finishes the current attempt before returning.
+    const { requestId } = reply;
     const leaseId = crypto.randomUUID();
     const fence = (kind: string, extra = {}) =>
       command(token, {
@@ -135,6 +134,20 @@ export function createLiveRoom(
         requestId,
         ...extra,
       });
+    const prepared = fence('prepare');
+    if (prepared.status) {
+      fence('finish');
+      return prepared;
+    }
+    const input = prepared.body as AssessmentAnalysisPreparation;
+    if ('cached' in input) {
+      fence('finish');
+      return { ...prepared, body: { kind: 'ready', analysis: input.report } };
+    }
+    if (input.empty) {
+      fence('finish');
+      return { ...prepared, body: { kind: 'empty' } };
+    }
     const admitted = fence('dispatch', { leaseId });
     if (admitted.status) {
       fence('finish');
