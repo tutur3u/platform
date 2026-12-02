@@ -69,4 +69,19 @@ describe('Mira room voice state', () => {
     state = reduceCallState(state, { type: 'mira.voice', voice });
     expect(state.miraVoice).toEqual(voice);
   });
+
+  it('preserves live phase, inputLevel, and consentedCount telemetry on mira.voice updates', () => {
+    const detailed = {
+      ...voice,
+      speaking: false,
+      phase: 'hearing-you' as const,
+      inputLevel: 58,
+      consentedCount: 2,
+    };
+    const state = reduceCallState(INITIAL_CALL_STATE, {
+      type: 'mira.voice',
+      voice: detailed,
+    });
+    expect(state.miraVoice).toEqual(detailed);
+  });
 });

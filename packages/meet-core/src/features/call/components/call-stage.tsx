@@ -481,43 +481,42 @@ export function CallStage({
           </Button>
         </nav>
       )}
-      {useStageAudio &&
-        Object.entries(room.remoteMedia)
-          .flatMap(([userId, tracks]) =>
-            (['audio', 'screen_audio'] as const).flatMap((kind) =>
-              tracks[kind]
-                ? [
-                    {
-                      userId,
-                      kind,
-                      track: tracks[kind],
-                      key: `${userId}:${kind === 'audio' ? 'camera' : 'screen'}`,
-                    },
-                  ]
-                : []
-            )
+      {Object.entries(room.remoteMedia)
+        .filter(([userId]) => useStageAudio || !room.state.participants[userId])
+        .flatMap(([userId, tracks]) =>
+          (['audio', 'screen_audio'] as const).flatMap((kind) =>
+            tracks[kind]
+              ? [
+                  {
+                    userId,
+                    kind,
+                    track: tracks[kind],
+                    key: `${userId}:${kind === 'audio' ? 'camera' : 'screen'}`,
+                  },
+                ]
+              : []
           )
-          .map((tile) => (
-            <StageAudio
-              key={tile.key}
-              id={tile.key}
-              userId={tile.userId}
-              track={tile.track}
-              muted={
-                audioSuppressed ||
-                silenced.has(tile.key) ||
-                (tile.kind === 'audio' &&
-                  Boolean(
-                    trialMutedMics?.has(tile.userId) ||
-                    sameRoomMutedMics?.has(tile.userId)
-                  ))
-              }
-              outputDeviceId={outputDeviceId}
-              onBlocked={onAudioBlocked}
-            />
-          ))}
-      {((useStageAudio && blockedAudio.size > 0) ||
-        (phone && tileBlocked > 0)) && (
+        )
+        .map((tile) => (
+          <StageAudio
+            key={tile.key}
+            id={tile.key}
+            userId={tile.userId}
+            track={tile.track}
+            muted={
+              audioSuppressed ||
+              silenced.has(tile.key) ||
+              (tile.kind === 'audio' &&
+                Boolean(
+                  trialMutedMics?.has(tile.userId) ||
+                  sameRoomMutedMics?.has(tile.userId)
+                ))
+            }
+            outputDeviceId={outputDeviceId}
+            onBlocked={onAudioBlocked}
+          />
+        ))}
+      {(blockedAudio.size > 0 || (phone && tileBlocked > 0)) && (
         <Button
           size="sm"
           className={cn('mx-auto shrink-0', phone && 'h-11')}

@@ -1,4 +1,7 @@
-import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
+import {
+  MEET_ASSISTANT_USER_ID,
+  type MeetRealtimePresence,
+} from '@tuturuuu/realtime/meet';
 import type { RemoteMedia } from '../call/lib/remote-streams';
 import type { MeetAudioSource } from './audio';
 
@@ -34,6 +37,7 @@ export function meetingAudioSources(input: {
         ]
       : []),
     ...Object.entries(input.remoteMedia).flatMap(([id, tracks]) => {
+      if (id === MEET_ASSISTANT_USER_ID) return [];
       const person = input.participants[id];
       return [
         ...(tracks.audio

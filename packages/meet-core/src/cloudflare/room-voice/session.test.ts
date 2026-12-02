@@ -39,7 +39,7 @@ function makeObject(data = new Map<string, unknown>()) {
       data.set(key, structuredClone(value));
     },
     delete: async (key: string) => data.delete(key),
-    setAlarm: vi.fn(async () => undefined),
+    setAlarm: vi.fn(async (_scheduledTime: number) => undefined),
     deleteAlarm: vi.fn(async () => undefined),
     transaction: async (
       run: (txn: unknown) => Promise<unknown>
@@ -222,4 +222,56 @@ it('stops the provider and tears down media when a credit reservation runs out',
   ]);
   expect(close).toHaveBeenCalledOnce();
   expect(data.has('voice')).toBe(false);
+});
+
+it('computes the media lease after async connect so immediate audio is not dropped', async () => {
+  vi.useFakeTimers();
+  try {
+    const startTime = 1_700_000_000_000;
+    vi.setSystemTime(startTime);
+    operations.room.mockClear();
+    operations.adapter.mockClear();
+    operations.connect.mockClear();
+    operations.begin.mockClear();
+    const ticket = makeTicket();
+    operations.room.mockImplementation(async (_env, _t, action) =>
+      action === 'sync'
+        ? {
+            voice: {
+              id: ticket.id,
+              expiresAt: ticket.expiresAt,
+              muted: false,
+              speaking: false,
+              mode: 'addressed',
+            },
+            sources: [{ sessionId: 'mic-session', trackName: 'speaker-audio' }],
+          }
+        : {}
+    );
+    operations.adapter.mockResolvedValue({
+      adapterId: 'media-id',
+      closeProof: 'f'.repeat(64),
+      sessionId: 'media-session',
+    });
+    operations.begin.mockResolvedValue({ usage: {}, incomplete: true });
+    const sendRealtimeInput = vi.fn();
+    operations.connect.mockImplementationOnce(async () => {
+      // Simulate 5.5s across billing + adapter + provider setup.
+      vi.advanceTimersByTime(5_500);
+      return { close: vi.fn(), sendRealtimeInput };
+    });
+    const { object, loaded, storage } = makeObject();
+    await loaded;
+    await object.fetch(
+      new Request('https://room-voice.internal/start', {
+        method: 'POST',
+        body: JSON.stringify(ticket),
+      })
+    );
+    await object.alarm();
+    const nextAlarm = storage.setAlarm.mock.calls.at(-1)?.[0];
+    expect(nextAlarm).toBeGreaterThan(Date.now());
+  } finally {
+    vi.useRealTimers();
+  }
 });

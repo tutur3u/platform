@@ -31,3 +31,18 @@ it('downmixes signed little-endian PCM and converts Gemini audio for the SFU', (
     Uint8Array.of(253, 255, 253, 255, 253, 255, 253, 255)
   );
 });
+
+it('encodes protobuf sequenceNumber and timestamp headers and skips fixed wire types', () => {
+  const pcm = new Uint8Array(3840).fill(5);
+  const framed = encodeSfuPcm(pcm, 7, 6720);
+  expect(framed[0]).toBe(8);
+  expect(framed[1]).toBe(7);
+  expect(sfuPcmPayload(framed.buffer)).toEqual(pcm);
+
+  // Wire type 5 (fixed32, field 3 => tag 29) and wire type 1 (fixed64, field 4 => tag 33)
+  const payloadOnly = encodeSfuPcm(pcm);
+  const withFixed = new Uint8Array(1 + 4 + 1 + 8 + payloadOnly.length);
+  withFixed.set([29, 1, 2, 3, 4, 33, 1, 2, 3, 4, 5, 6, 7, 8], 0);
+  withFixed.set(payloadOnly, 14);
+  expect(sfuPcmPayload(withFixed.buffer)).toEqual(pcm);
+});

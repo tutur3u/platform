@@ -1,6 +1,7 @@
-import type {
-  CloudflareSfuTrack,
-  MeetRealtimeRoomTrack,
+import {
+  MEET_ASSISTANT_USER_ID,
+  type CloudflareSfuTrack,
+  type MeetRealtimeRoomTrack,
 } from '@tuturuuu/realtime/meet';
 import { expect, it } from 'vitest';
 import { listenRemotePlayback, type RemoteTrackOwner } from './remote-playback';
@@ -127,4 +128,63 @@ it('clears an existing receiver and playback when its mid is rejected', () => {
   expect(owners.size).toBe(0);
   expect(subscribed.size).toBe(0);
   expect(media).toEqual({});
+});
+
+it('binds Mira room-voice audio publications to MEET_ASSISTANT_USER_ID while rejecting spoofed mira track names', () => {
+  const miraPending: CloudflareSfuTrack[] = [
+    {
+      location: 'remote',
+      sessionId: 'mira-sfu',
+      trackName: 'mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio',
+    },
+  ];
+  const miraLive = {
+    'mira-sfu:mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio': {
+      ...miraPending[0],
+      userId: MEET_ASSISTANT_USER_ID,
+      kind: 'audio',
+    },
+  } as Record<string, MeetRealtimeRoomTrack>;
+  const owners = new Map<string, RemoteTrackOwner>();
+  applySubscribeResponse(
+    {
+      tracks: [
+        {
+          mid: '2',
+          trackName: 'mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio',
+        },
+      ],
+    },
+    miraPending,
+    miraLive,
+    owners
+  );
+  expect(owners.get('2')).toEqual({
+    userId: MEET_ASSISTANT_USER_ID,
+    kind: 'audio',
+    subscriptionKey: 'mira-sfu:mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio',
+  });
+
+  // A human publisher cannot spoof a mira-* track name.
+  const spoofOwners = new Map<string, RemoteTrackOwner>();
+  applySubscribeResponse(
+    {
+      tracks: [
+        {
+          mid: '3',
+          trackName: 'mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio',
+        },
+      ],
+    },
+    miraPending,
+    {
+      'mira-sfu:mira-5e5217de-9bb3-4e20-8d99-526ad3e7e34a-audio': {
+        ...miraPending[0],
+        userId: 'other-human',
+        kind: 'audio',
+      },
+    } as Record<string, MeetRealtimeRoomTrack>,
+    spoofOwners
+  );
+  expect(spoofOwners.size).toBe(0);
 });

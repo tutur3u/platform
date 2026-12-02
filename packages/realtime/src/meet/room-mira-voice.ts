@@ -23,6 +23,11 @@ export function isMeetRoomVoiceEnabled(value: string | undefined) {
 }
 
 type VoiceMode = 'addressed' | 'proactive';
+export type RoomMiraVoicePhase =
+  | 'listening'
+  | 'hearing-you'
+  | 'thinking'
+  | 'speaking';
 
 export type RoomMiraVoiceState = {
   id: string;
@@ -33,14 +38,18 @@ export type RoomMiraVoiceState = {
   mode: VoiceMode;
   muted: boolean;
   speaking: boolean;
+  phase?: RoomMiraVoicePhase;
+  inputLevel?: number;
   consent: Record<string, number>;
   publication?: MeetRealtimeRoomTrack;
 };
 
 export type RoomMiraVoiceView = Pick<
   RoomMiraVoiceState,
-  'id' | 'expiresAt' | 'mode' | 'muted' | 'speaking'
->;
+  'id' | 'expiresAt' | 'mode' | 'muted' | 'speaking' | 'phase' | 'inputLevel'
+> & {
+  consentedCount?: number;
+};
 
 export type RoomMiraVoiceMessage =
   | { type: 'mira.voice'; voice: RoomMiraVoiceView | null }
@@ -100,6 +109,10 @@ const voiceCommand = z.discriminatedUnion('action', [
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
     speaking: z.boolean(),
+    phase: z
+      .enum(['listening', 'hearing-you', 'thinking', 'speaking'])
+      .optional(),
+    inputLevel: z.number().int().min(0).max(100).optional(),
     caption: z.string().trim().min(1).max(500).optional(),
   }),
   z.strictObject({
@@ -112,8 +125,18 @@ const voiceCommand = z.discriminatedUnion('action', [
 export function roomMiraVoiceView(
   voice: RoomMiraVoiceState
 ): RoomMiraVoiceView {
-  const { id, expiresAt, mode, muted, speaking } = voice;
-  return { id, expiresAt, mode, muted, speaking };
+  const { id, expiresAt, mode, muted, speaking, phase, inputLevel } = voice;
+  const consentedCount = Object.keys(voice.consent).length;
+  return {
+    id,
+    expiresAt,
+    mode,
+    muted,
+    speaking,
+    ...(phase !== undefined ? { phase } : {}),
+    ...(inputLevel !== undefined ? { inputLevel } : {}),
+    ...(consentedCount > 0 ? { consentedCount } : {}),
+  };
 }
 
 export function closeRoomMiraVoice(state: RoomServiceState): RoomServiceResult {
@@ -277,7 +300,14 @@ export function applyRoomMiraVoice(
     if (command.action === 'remove') return closeRoomMiraVoice(state);
     return withVoice(
       command.action === 'mute'
-        ? { ...current, muted: command.muted, speaking: false }
+        ? {
+            ...current,
+            muted: command.muted,
+            speaking: false,
+            ...(current.phase !== undefined
+              ? { phase: 'listening' as const, inputLevel: 0 }
+              : {}),
+          }
         : { ...current, mode: command.mode }
     );
   }
@@ -322,8 +352,19 @@ export function applyRoomMiraVoice(
   if (command.action === 'activity') {
     if (current.muted)
       return { state, body: { voice: roomMiraVoiceView(current) } };
+    const phase: RoomMiraVoicePhase =
+      command.phase ?? (command.speaking ? 'speaking' : 'listening');
     return withVoice(
-      { ...current, speaking: command.speaking },
+      {
+        ...current,
+        speaking: command.speaking,
+        phase,
+        ...(command.inputLevel !== undefined
+          ? { inputLevel: command.inputLevel }
+          : current.inputLevel !== undefined
+            ? { inputLevel: 0 }
+            : {}),
+      },
       command.caption
         ? [
             {

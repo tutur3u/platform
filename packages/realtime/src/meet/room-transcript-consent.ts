@@ -1,5 +1,6 @@
 import { admittedMeetAccounts } from './room-presence-accounts';
 import { z } from 'zod';
+import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { isMeetRoomAdmin } from './room-admins';
 import { isMiraNoticeStale } from './room-mira-choices';
@@ -132,6 +133,7 @@ function retainedAudio(
     return state.budget.cleanupStopped ? 'retirement_timeout' : 'retiring';
   return Object.values(state.tracks).some(
     (track) =>
+      track.userId !== MEET_ASSISTANT_USER_ID &&
       track.kind !== 'video' &&
       track.kind !== 'screen' &&
       !connectedUsers.has(track.userId)

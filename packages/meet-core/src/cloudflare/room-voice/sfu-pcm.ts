@@ -1,5 +1,14 @@
 const MAX_PACKET_BYTES = 32 * 1024;
-const MAX_PCM_BYTES = MAX_PACKET_BYTES - 4;
+const MAX_PCM_BYTES = MAX_PACKET_BYTES - 16;
+
+function pushVarint(target: number[], value: number) {
+  let rest = value >>> 0;
+  for (;;) {
+    target.push((rest & 127) | (rest >= 128 ? 128 : 0));
+    if (rest < 128) break;
+    rest >>>= 7;
+  }
+}
 
 /** Cloudflare's Packet message uses protobuf field 5 for the PCM payload. */
 export function sfuPcmPayload(buffer: ArrayBuffer) {
@@ -22,6 +31,9 @@ export function sfuPcmPayload(buffer: ArrayBuffer) {
     const wire = tag % 8;
     if (wire === 0) {
       if (readVarint() === undefined) return;
+    } else if (wire === 1) {
+      if (offset + 8 > bytes.length) return;
+      offset += 8;
     } else if (wire === 2) {
       const length = readVarint();
       if (length === undefined || offset + length > bytes.length) return;
@@ -30,6 +42,9 @@ export function sfuPcmPayload(buffer: ArrayBuffer) {
         payload = bytes.subarray(offset, offset + length);
       }
       offset += length;
+    } else if (wire === 5) {
+      if (offset + 4 > bytes.length) return;
+      offset += 4;
     } else {
       return;
     }
@@ -37,16 +52,25 @@ export function sfuPcmPayload(buffer: ArrayBuffer) {
   return payload;
 }
 
-export function encodeSfuPcm(pcm: Uint8Array) {
+export function encodeSfuPcm(
+  pcm: Uint8Array,
+  sequenceNumber?: number,
+  timestamp?: number
+) {
   if (pcm.length === 0 || pcm.length > MAX_PCM_BYTES || pcm.length % 4)
     throw new RangeError('Invalid SFU PCM payload');
-  const length = pcm.length;
-  const header = [42];
-  for (let rest = length; ; rest >>>= 7) {
-    header.push((rest & 127) | (rest >= 128 ? 128 : 0));
-    if (rest < 128) break;
+  const header: number[] = [];
+  if (sequenceNumber !== undefined) {
+    header.push(8);
+    pushVarint(header, sequenceNumber);
   }
-  const packet = new Uint8Array(header.length + length);
+  if (timestamp !== undefined) {
+    header.push(16);
+    pushVarint(header, timestamp);
+  }
+  header.push(42);
+  pushVarint(header, pcm.length);
+  const packet = new Uint8Array(header.length + pcm.length);
   packet.set(header);
   packet.set(pcm, header.length);
   return packet;

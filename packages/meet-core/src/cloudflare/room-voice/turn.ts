@@ -1,23 +1,53 @@
 import type { LiveServerMessage, Session } from '@google/genai/web';
+import type { RoomMiraVoicePhase } from '@tuturuuu/realtime/meet';
 import { encodeSfuPcm, toSfuPcm } from './sfu-pcm';
 
 export const ROOM_VOICE_SILENCE_MS = 700;
 const MAX_TURN_INPUT_MS = 22_000;
-const MAX_OUTPUT_BYTES = 24_000 * 2 * 14;
+const MAX_OUTPUT_BYTES = 24_000 * 2 * 24;
 const MAX_INPUT_BYTES = 16_000 * 2 * 120;
+const MAX_AUDIO_PART_B64_CHARS = 512_000;
+const BARGE_IN_FRAMES = 5;
+const LEVEL_THROTTLE_MS = 400;
+const SFU_FRAME_BYTES = 3840;
+const SFU_FRAME_TIMESTAMP_STEP = 960;
+
+export type RoomVoiceActivity = {
+  phase: RoomMiraVoicePhase;
+  inputLevel: number;
+};
 
 export function containsMiraWake(text: string) {
-  return /(?:^|[^\p{L}\p{N}])mira(?:$|[^\p{L}\p{N}])/iu.test(
+  return /(?:^|[^\p{L}\p{N}])m[iíìỉĩị][\s-]?ra(?:$|[^\p{L}\p{N}])/iu.test(
     text.normalize('NFKC')
   );
 }
 
-export function containsSpeech(pcm: Uint8Array) {
+function meanAbsAmplitude(pcm: Uint8Array) {
+  if (pcm.length < 2) return 0;
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
   let energy = 0;
-  for (let index = 0; index < pcm.length; index += 2)
+  const samples = Math.floor(pcm.length / 2);
+  for (let index = 0; index < samples * 2; index += 2)
     energy += Math.abs(view.getInt16(index, true));
-  return energy / (pcm.length / 2) > 380;
+  return energy / samples;
+}
+
+export function speechLevel(pcm: Uint8Array) {
+  const mean = meanAbsAmplitude(pcm);
+  return Math.min(100, Math.round((mean / 6000) * 100));
+}
+
+export function containsSpeech(pcm: Uint8Array) {
+  return meanAbsAmplitude(pcm) > 380;
+}
+
+function toBase64(bytes: Uint8Array) {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  }
+  return btoa(binary);
 }
 
 type VoiceTurn = {
@@ -39,6 +69,11 @@ export class RoomVoiceTurn {
   private inputBytes = 0;
   private generation = 0;
   private speaking = false;
+  private bargeInFrames = 0;
+  private phase: RoomMiraVoicePhase = 'listening';
+  private lastLevelAt = 0;
+  private packetSequence = 0;
+  private packetTimestamp = 0;
 
   constructor(
     private readonly session: Pick<Session, 'sendRealtimeInput' | 'close'>,
@@ -47,24 +82,42 @@ export class RoomVoiceTurn {
     private readonly output: (packet: Uint8Array) => void,
     private readonly caption: (
       text: string | undefined,
-      speaking: boolean
+      speaking: boolean,
+      activity?: RoomVoiceActivity
     ) => void,
     private readonly stop: () => void
   ) {}
 
+  private emitActivity(
+    phase: RoomMiraVoicePhase,
+    inputLevel: number,
+    text?: string
+  ) {
+    this.phase = phase;
+    this.caption(text, phase === 'speaking', { phase, inputLevel });
+  }
+
   push(source: string, pcm: Uint8Array, now: number) {
     if (!this.current()) return;
     const voiced = containsSpeech(pcm);
+    const level = voiced ? Math.max(12, speechLevel(pcm)) : 0;
     let turn = this.turn;
-    if (voiced && this.speaking) this.clearPlayback();
-    if (turn?.phase === 'response') {
-      // Finish or interrupt the current generation before taking new input.
-      // Dropping its buffer keeps open speech from turning into an audible reply.
-      if (voiced) turn.generation = -1;
-      return;
+    if (this.speaking || turn?.phase === 'response') {
+      if (voiced) {
+        this.bargeInFrames += 1;
+        if (this.bargeInFrames >= BARGE_IN_FRAMES) {
+          this.bargeInFrames = 0;
+          if (this.speaking) this.clearPlayback();
+          if (turn?.phase === 'response') turn.generation = -1;
+        }
+      } else {
+        this.bargeInFrames = 0;
+      }
+      if (turn?.phase === 'response') return;
     }
     if (!turn) {
       if (!voiced) return;
+      this.bargeInFrames = 0;
       turn = {
         source,
         started: now,
@@ -77,6 +130,15 @@ export class RoomVoiceTurn {
       };
       this.turn = turn;
       this.session.sendRealtimeInput({ activityStart: {} });
+      this.lastLevelAt = now;
+      this.emitActivity('hearing-you', level);
+    } else if (
+      turn.source === source &&
+      voiced &&
+      now - this.lastLevelAt >= LEVEL_THROTTLE_MS
+    ) {
+      this.lastLevelAt = now;
+      this.emitActivity('hearing-you', level);
     }
     if (turn.source !== source) return;
     if (now - turn.started >= MAX_TURN_INPUT_MS) return this.endInput(turn);
@@ -85,7 +147,7 @@ export class RoomVoiceTurn {
     // Inputs are one small SFU packet at a time.
     this.session.sendRealtimeInput({
       audio: {
-        data: btoa(String.fromCharCode(...pcm)),
+        data: toBase64(pcm),
         mimeType: 'audio/pcm;rate=16000',
       },
     });
@@ -102,9 +164,13 @@ export class RoomVoiceTurn {
     if (this.turn !== turn || turn.phase !== 'input') return;
     if (!this.current()) turn.generation = -1;
     turn.phase = 'response';
+    this.bargeInFrames = 0;
     clearTimeout(this.silence);
     this.silence = setTimeout(this.stop, 18_000);
     this.session.sendRealtimeInput({ activityEnd: {} });
+    if (turn.generation === this.generation && this.current()) {
+      this.emitActivity('thinking', 0);
+    }
   }
 
   message(message: Pick<LiveServerMessage, 'serverContent'>) {
@@ -115,6 +181,9 @@ export class RoomVoiceTurn {
       if (content.turnComplete) {
         clearTimeout(this.silence);
         this.turn = undefined;
+        if (this.current() && !this.speaking && this.phase !== 'listening') {
+          this.emitActivity('listening', 0);
+        }
       }
       return;
     }
@@ -128,16 +197,28 @@ export class RoomVoiceTurn {
     for (const part of content.modelTurn?.parts ?? []) {
       const data = part.inlineData;
       if (!data?.mimeType?.startsWith('audio/pcm') || !data.data) continue;
-      if (data.data.length > 120_000) return this.stop();
+      if (data.data.length > MAX_AUDIO_PART_B64_CHARS) return this.stop();
+      if (turn.bytes >= MAX_OUTPUT_BYTES) continue;
       const pcm = Uint8Array.from(atob(data.data), (char) =>
         char.charCodeAt(0)
       );
-      turn.bytes += pcm.length;
-      if (turn.bytes > MAX_OUTPUT_BYTES) return this.stop();
-      const stereo = toSfuPcm(pcm);
+      const remaining = MAX_OUTPUT_BYTES - turn.bytes;
+      const clipped =
+        pcm.length > remaining
+          ? pcm.subarray(0, remaining - (remaining % 2))
+          : pcm;
+      if (!clipped.length) continue;
+      turn.bytes += clipped.length;
+      const stereo = toSfuPcm(clipped);
       if (!stereo) return this.stop();
-      for (let offset = 0; offset < stereo.length; offset += 3840)
-        turn.audio.push(encodeSfuPcm(stereo.subarray(offset, offset + 3840)));
+      for (let offset = 0; offset < stereo.length; offset += SFU_FRAME_BYTES) {
+        const frame = stereo.subarray(offset, offset + SFU_FRAME_BYTES);
+        this.packetSequence = (this.packetSequence + 1) >>> 0;
+        const ts = this.packetTimestamp;
+        this.packetTimestamp =
+          (this.packetTimestamp + SFU_FRAME_TIMESTAMP_STEP) >>> 0;
+        turn.audio.push(encodeSfuPcm(frame, this.packetSequence, ts));
+      }
     }
     if (!content.turnComplete) return;
     clearTimeout(this.silence);
@@ -146,16 +227,21 @@ export class RoomVoiceTurn {
       turn.generation !== this.generation ||
       !turn.audio.length ||
       (this.mode() !== 'proactive' && !containsMiraWake(turn.heard))
-    )
+    ) {
+      if (this.current() && !this.speaking && this.phase !== 'listening') {
+        this.emitActivity('listening', 0);
+      }
       return;
+    }
     this.play(turn);
   }
 
   private play(turn: VoiceTurn) {
     let offset = 0;
-    this.clearPlayback();
+    this.clearPlayback(false);
     this.speaking = true;
-    this.caption(turn.caption || undefined, true);
+    this.bargeInFrames = 0;
+    this.emitActivity('speaking', 0, turn.caption || undefined);
     const write = () => {
       const packet = turn.audio[offset++];
       if (!this.current() || !packet) return this.clearPlayback();
@@ -165,9 +251,9 @@ export class RoomVoiceTurn {
     write();
   }
 
-  private clearPlayback() {
+  private clearPlayback(announce = true) {
     clearTimeout(this.playback);
-    if (this.speaking) this.caption(undefined, false);
+    if (this.speaking && announce) this.emitActivity('listening', 0);
     this.speaking = false;
   }
 
@@ -180,7 +266,7 @@ export class RoomVoiceTurn {
 
   close() {
     clearTimeout(this.silence);
-    this.clearPlayback();
+    this.clearPlayback(false);
     this.turn = undefined;
     this.session.close();
   }

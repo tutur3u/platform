@@ -33,8 +33,10 @@ function controller() {
 
 afterEach(() => vi.useRealTimers());
 
-it('recognizes Mira as a name on word boundaries', () => {
+it('recognizes Mira as a name on word boundaries including spaced Vietnamese forms', () => {
   expect(containsMiraWake('Mira, cho mình hỏi')).toBe(true);
+  expect(containsMiraWake('Mi ra ơi giúp mình với')).toBe(true);
+  expect(containsMiraWake('Mi-ra can you hear me?')).toBe(true);
   expect(containsMiraWake('A miracle')).toBe(false);
 });
 
@@ -48,15 +50,34 @@ it('holds the floor until silence and refuses unaddressed model audio', () => {
   expect(sendRealtimeInput).toHaveBeenLastCalledWith({ activityEnd: {} });
   respond('Just talking');
   expect(output).not.toHaveBeenCalled();
-  expect(caption).not.toHaveBeenCalled();
+  expect(caption).not.toHaveBeenCalledWith(
+    expect.any(String),
+    expect.anything(),
+    expect.anything()
+  );
+  expect(caption).not.toHaveBeenCalledWith(
+    expect.anything(),
+    true,
+    expect.anything()
+  );
+  expect(caption).toHaveBeenLastCalledWith(undefined, false, {
+    phase: 'listening',
+    inputLevel: 0,
+  });
 
   turn.push('second', speech, 701);
   vi.advanceTimersByTime(700);
   respond('Mira, can you help?');
   expect(output).toHaveBeenCalledOnce();
-  expect(caption).toHaveBeenCalledWith('Hello', true);
+  expect(caption).toHaveBeenCalledWith('Hello', true, {
+    phase: 'speaking',
+    inputLevel: 0,
+  });
   vi.advanceTimersByTime(20);
-  expect(caption).toHaveBeenLastCalledWith(undefined, false);
+  expect(caption).toHaveBeenLastCalledWith(undefined, false, {
+    phase: 'listening',
+    inputLevel: 0,
+  });
   turn.close();
 });
 
@@ -73,5 +94,101 @@ it('discards a pending answer on mute and accepts a fresh turn after unmute', ()
   vi.advanceTimersByTime(700);
   respond('Mira, new question');
   expect(output).toHaveBeenCalledOnce();
+  turn.close();
+});
+
+it('ignores brief noise spikes during response generation while still allowing sustained barge-in', () => {
+  vi.useFakeTimers();
+  const { turn, respond, output, caption } = controller();
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(700);
+  // Single transient click while Gemini is thinking must not silently discard the reply.
+  turn.push('speaker', speech, 750);
+  respond('Mira, what is two plus two?');
+  expect(output).toHaveBeenCalledOnce();
+  expect(caption).toHaveBeenCalledWith(
+    'Hello',
+    true,
+    expect.objectContaining({ phase: 'speaking' })
+  );
+
+  // Advance past playback, start a new turn, and confirm sustained speech DOES cancel.
+  vi.advanceTimersByTime(40);
+  turn.push('speaker', speech, 900);
+  vi.advanceTimersByTime(700);
+  for (let i = 0; i < 6; i++) turn.push('speaker', speech, 1620 + i * 20);
+  respond('Mira, interrupted answer');
+  expect(output).toHaveBeenCalledOnce();
+  turn.close();
+});
+
+it('emits hearing-you, thinking, speaking, and listening phase telemetry', () => {
+  vi.useFakeTimers();
+  const { turn, respond, caption } = controller();
+  turn.push('speaker', speech, 1);
+  expect(caption).toHaveBeenCalledWith(
+    undefined,
+    false,
+    expect.objectContaining({
+      phase: 'hearing-you',
+      inputLevel: expect.any(Number),
+    })
+  );
+  vi.advanceTimersByTime(700);
+  expect(caption).toHaveBeenCalledWith(
+    undefined,
+    false,
+    expect.objectContaining({ phase: 'thinking', inputLevel: 0 })
+  );
+  respond('Mira, say hi');
+  expect(caption).toHaveBeenCalledWith(
+    'Hello',
+    true,
+    expect.objectContaining({ phase: 'speaking' })
+  );
+  vi.advanceTimersByTime(20);
+  expect(caption).toHaveBeenLastCalledWith(
+    undefined,
+    false,
+    expect.objectContaining({ phase: 'listening', inputLevel: 0 })
+  );
+  turn.close();
+});
+
+it('caps extra-long model audio gracefully without terminating the room voice session', () => {
+  vi.useFakeTimers();
+  const output = vi.fn();
+  const caption = vi.fn();
+  const stop = vi.fn();
+  const turn = new RoomVoiceTurn(
+    { sendRealtimeInput: vi.fn(), close: vi.fn() },
+    () => true,
+    () => 'proactive',
+    output,
+    caption,
+    stop
+  );
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(700);
+  const chunk = btoa(String.fromCharCode(...new Uint8Array(48_000).fill(4)));
+  for (let i = 0; i < 30; i++) {
+    turn.message({
+      serverContent: {
+        modelTurn: {
+          parts: [
+            { inlineData: { data: chunk, mimeType: 'audio/pcm;rate=24000' } },
+          ],
+        },
+      },
+    });
+  }
+  turn.message({
+    serverContent: {
+      outputTranscription: { text: 'Long answer' },
+      turnComplete: true,
+    },
+  });
+  expect(stop).not.toHaveBeenCalled();
+  expect(output).toHaveBeenCalled();
   turn.close();
 });

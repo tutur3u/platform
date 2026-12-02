@@ -9,6 +9,7 @@ import {
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { MEET_ASSISTANT_USER_ID } from '@tuturuuu/realtime/meet';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallStage } from './call-stage';
@@ -134,4 +135,43 @@ it('is absent off a phone layout, where tiles keep their own chip', () => {
   renderStage();
   expect(screen.queryByRole('button', { name: /block/ })).toBeNull();
   expect(resume()).toBeNull();
+});
+
+it('always mounts StageAudio for Mira room voice on desktop even when the stage is not paged', () => {
+  mocks.phone = false;
+  vi.stubGlobal(
+    'MediaStream',
+    class {
+      constructor(public tracks: MediaStreamTrack[]) {}
+    }
+  );
+  const play = vi
+    .fn()
+    .mockRejectedValue(
+      Object.assign(new Error('blocked'), { name: 'NotAllowedError' })
+    );
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(play);
+  const miraTrack = new EventTarget() as MediaStreamTrack;
+  const room = {
+    remoteMedia: {
+      [MEET_ASSISTANT_USER_ID]: { audio: miraTrack },
+    },
+    state: {
+      ...INITIAL_CALL_STATE,
+      selfUserId: 'me',
+      participants: { me: person('me') },
+    },
+  } as unknown as MeetRoomController;
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallStage
+        focus={null}
+        layout="auto"
+        onChat={vi.fn()}
+        onFocus={vi.fn()}
+        room={room}
+      />
+    </NextIntlClientProvider>
+  );
+  expect(container.querySelectorAll('audio[data-stage-audio]').length).toBe(1);
 });

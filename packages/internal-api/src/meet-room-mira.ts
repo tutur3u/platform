@@ -83,12 +83,21 @@ export type RoomMiraChoiceInput = {
 const roomMiraPath = (meetingId: string) =>
   `/api/meet-call/${encodePathSegment(meetingId)}/mira-room`;
 
+export type MeetRoomVoicePhase =
+  | 'listening'
+  | 'hearing-you'
+  | 'thinking'
+  | 'speaking';
+
 export type MeetRoomVoice = {
   id: string;
   expiresAt: number;
   mode: 'addressed' | 'proactive';
   muted: boolean;
   speaking: boolean;
+  phase?: MeetRoomVoicePhase;
+  inputLevel?: number;
+  consentedCount?: number;
 };
 
 export type MeetRoomVoiceControl =

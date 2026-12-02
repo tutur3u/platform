@@ -213,24 +213,28 @@ export class MeetRoomVoiceDurableObject {
       if (!frame) return;
       const now = Date.now();
       slot.receivedBytes += frame.byteLength;
-      if (slot.receivedBytes > (now - (slot.connectedAt ?? now) + 500) * 192)
-        return this.abort();
+      if (slot.receivedBytes > (now - (slot.connectedAt ?? now) + 1500) * 192)
+        return this.abort('media_rate_exceeded');
       const pcm = toGeminiPcm(frame);
       if (!pcm) return;
       if (containsSpeech(pcm)) this.lastSoundAt = now;
       try {
         this.turn.push(sourceKey(slot.source), pcm, now);
-      } catch {
-        this.abort();
+      } catch (error) {
+        console.warn('Meet room voice turn push failed', {
+          error: error instanceof Error ? error.message : String(error),
+        });
+        this.abort('turn_push_failed');
       }
     });
-    socket.addEventListener('close', () => this.abort());
-    socket.addEventListener('error', () => this.abort());
+    socket.addEventListener('close', () => this.abort('media_socket_closed'));
+    socket.addEventListener('error', () => this.abort('media_socket_error'));
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private abort() {
+  private abort(reason?: string) {
     if (!this.running) return;
+    if (reason) console.warn('Meet room voice aborting', { reason });
     this.leaseUntil = 0;
     this.running = false;
     this.providerAbort?.abort();
@@ -285,7 +289,7 @@ export class MeetRoomVoiceDurableObject {
       apiKey,
       ephemeral: !!ticket.keyRef,
       signal: controller.signal,
-      close: () => this.abort(),
+      close: () => this.abort('provider_closed'),
       message: (message) => {
         if (saved.billing && message.usageMetadata) {
           const usage = accumulateLiveUsage(
@@ -297,11 +301,15 @@ export class MeetRoomVoiceDurableObject {
           saved.billing.incomplete = this.usageCoverageGap;
           this.unsettledUsage = true;
         }
-        if (message.goAway) return this.abort();
+        if (message.goAway) return this.abort('provider_go_away');
+        if (message.serverContent) this.lastSoundAt = Date.now();
         try {
           this.turn?.message(message);
-        } catch {
-          this.abort();
+        } catch (error) {
+          console.warn('Meet room voice provider message failed', {
+            error: error instanceof Error ? error.message : String(error),
+          });
+          this.abort('provider_message_failed');
         }
       },
     });
@@ -313,20 +321,32 @@ export class MeetRoomVoiceDurableObject {
         const socket = this.media.find((slot) => !slot.source)?.socket;
         if (socket?.readyState === WebSocket.OPEN) socket.send(packet);
       },
-      (caption, speaking) => {
+      (caption, speaking, activity) => {
+        if (speaking || activity?.phase === 'hearing-you') {
+          this.lastSoundAt = Date.now();
+        }
         this.statusQueue = this.statusQueue
           .then(async () => {
             if (this.current())
               await roomVoiceRequest(this.env, ticket, 'activity', {
                 caption,
                 speaking,
+                ...(activity
+                  ? { phase: activity.phase, inputLevel: activity.inputLevel }
+                  : {}),
               });
           })
-          .catch(() => this.abort());
+          .catch((error) => {
+            console.warn('Meet room voice activity update failed', {
+              error: error instanceof Error ? error.message : String(error),
+            });
+            this.abort('activity_update_failed');
+          });
         this.state.waitUntil(this.statusQueue);
       },
-      () => this.abort()
+      () => this.abort('turn_stopped')
     );
+    this.lastSoundAt = Date.now();
   }
 
   private async check() {
@@ -412,9 +432,16 @@ export class MeetRoomVoiceDurableObject {
           if (!connected.has(sourceKey(source)))
             await this.addAdapter(saved, source);
       }
-      this.leaseUntil = Math.min(ticket.expiresAt, now + LEASE_MS);
+      const leasedAt = Date.now();
+      this.leaseUntil = Math.min(ticket.expiresAt, leasedAt + LEASE_MS);
+      await this.state.storage.setAlarm(
+        Math.min(ticket.expiresAt, leasedAt + CHECK_MS)
+      );
       if (saved.billing) await this.persist();
-    } catch {
+    } catch (error) {
+      console.error('Meet room voice check failed', {
+        error: error instanceof Error ? error.message : String(error),
+      });
       await this.stop();
     }
   }

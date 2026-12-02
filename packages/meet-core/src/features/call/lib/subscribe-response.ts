@@ -1,5 +1,6 @@
 import {
   type CloudflareSfuTrack,
+  MEET_ASSISTANT_USER_ID,
   type MeetRealtimeRoomTrack,
   meetRealtimeTrackKindSchema,
 } from '@tuturuuu/realtime/meet';
@@ -11,6 +12,8 @@ import {
 } from './remote-playback';
 import type { RemoteMedia } from './remote-streams';
 import type { SfuTracksResponse } from './sfu-response';
+
+const miraVoiceTrackName = /^mira-[a-z0-9-]{1,80}-audio$/u;
 
 /** Only successful, still-authoritative publications may bind a receiver. */
 export function applySubscribeResponse(
@@ -43,8 +46,7 @@ export function applySubscribeResponse(
     const requested = pending.find(
       (entry) => entry.trackName === track.trackName
     );
-    const userId = userIdFromTrackName(track.trackName);
-    if (!requested?.sessionId || !userId) {
+    if (!requested?.sessionId) {
       reject(track.mid);
       continue;
     }
@@ -53,7 +55,13 @@ export function applySubscribeResponse(
       trackName: track.trackName,
     } as MeetRealtimeRoomTrack);
     const publication = live[subscriptionKey];
-    if (!publication || publication.userId !== userId) {
+    const isMiraVoice =
+      publication?.userId === MEET_ASSISTANT_USER_ID &&
+      miraVoiceTrackName.test(track.trackName);
+    const userId = isMiraVoice
+      ? MEET_ASSISTANT_USER_ID
+      : userIdFromTrackName(track.trackName);
+    if (!publication || !userId || publication.userId !== userId) {
       reject(track.mid);
       continue;
     }

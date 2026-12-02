@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
   deferBudgetCleanup,
   MEET_MEDIA_CLEANUP_MAX_ATTEMPTS,
@@ -126,6 +127,46 @@ describe('meeting transcript all-participant fence', () => {
       meetTranscriptFence({ ...retained, tracks: {} }, meetingId, connected)
         .ready
     ).toBe(true);
+  });
+
+  it('keeps the transcript fence ready when Mira room voice publishes an assistant audio track', () => {
+    const state = choose(
+      admit(createMeetRoomSnapshot(), host),
+      host,
+      'allow'
+    ).state;
+    const connected = new Set([host]);
+    const withMiraVoice = {
+      ...state,
+      tracks: {
+        mira: {
+          kind: 'audio' as const,
+          sessionId: 'mira-sfu-session',
+          trackName: 'mira-voice-1-audio',
+          userId: MEET_ASSISTANT_USER_ID,
+        },
+      },
+    };
+    expect(
+      meetTranscriptFence(withMiraVoice, meetingId, connected)
+    ).toMatchObject({
+      ready: true,
+      pending: 0,
+      declined: 0,
+      admitted: 1,
+    });
+    const hostToken = { ...token(host), role: 'host' as const };
+    const started = applyMeetTranscriptConsent(
+      withMiraVoice,
+      hostToken,
+      { action: 'transcript.session', sessionId, active: true },
+      1000,
+      connected
+    );
+    expect(started?.body).toMatchObject({
+      fence: { ready: true },
+      captureGrant: { participantIds: [host] },
+    });
   });
 
   it('waits for provider confirmation after the room drops its audio publication', async () => {

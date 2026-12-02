@@ -63,6 +63,9 @@ export function useProactiveMira({
       seen.current = new Set(chat.map(({ id }) => id));
       return;
     }
+    // Wait until initial consent state resolves so early questions are not
+    // permanently discarded before room readiness is known.
+    if (roomEnabled && consent.data === undefined) return;
     const known = seen.current;
     for (const message of chat) {
       if (known.has(message.id)) continue;
@@ -81,5 +84,5 @@ export function useProactiveMira({
         continue;
       mutate(message.id);
     }
-  }, [chat, ready, selfUserId, accountId, mutate]);
+  }, [chat, consent.data, ready, roomEnabled, selfUserId, accountId, mutate]);
 }

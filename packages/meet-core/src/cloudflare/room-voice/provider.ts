@@ -1,7 +1,9 @@
 import {
-  Modality,
   GoogleGenAI,
   type LiveServerMessage,
+  Modality,
+  type Session,
+  ThinkingLevel,
 } from '@google/genai/web';
 import { MEET_LIVE_MODEL } from '../../features/live-assistant/contracts';
 
@@ -25,42 +27,74 @@ export async function connectRoomVoiceProvider(input: {
     apiKey: input.apiKey,
     httpOptions: { apiVersion: input.ephemeral ? 'v1alpha' : 'v1beta' },
   });
-  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(8_000)]);
+  const signal = AbortSignal.any([input.signal, AbortSignal.timeout(12_000)]);
+  let session: Session | undefined;
+  let abandoned = false;
+  let closed = false;
+  const notifyClose = (reason: string) => {
+    if (closed || abandoned) return;
+    closed = true;
+    console.warn('Meet room voice provider closed', { reason });
+    input.close();
+  };
+  let ready!: () => void;
+  let failSetup!: (error: Error) => void;
+  const setup = new Promise<void>((resolve, reject) => {
+    ready = resolve;
+    failSetup = reject;
+  });
+  const onAbort = () => failSetup(new Error('Room voice setup expired'));
+  if (signal.aborted) onAbort();
+  else signal.addEventListener('abort', onAbort, { once: true });
   const connection = client.live
     .connect({
       model: MEET_LIVE_MODEL,
       config: {
         responseModalities: [Modality.AUDIO],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: { voiceName: 'Aoede' },
+          },
+        },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         maxOutputTokens: 512,
+        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
         realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
         systemInstruction: instructions,
       },
       callbacks: {
-        onmessage: input.message,
-        onerror: input.close,
-        onclose: input.close,
+        onmessage: (message) => {
+          if (abandoned) return;
+          if (message.setupComplete) ready();
+          input.message(message);
+        },
+        onerror: () => {
+          failSetup(new Error('Room voice provider error'));
+          notifyClose('error');
+        },
+        onclose: () => {
+          failSetup(new Error('Room voice provider closed'));
+          notifyClose('close');
+        },
       },
     })
-    .then((session) => {
-      if (signal.aborted) {
-        session.close();
+    .then((connected) => {
+      session = connected;
+      if (abandoned || signal.aborted) {
+        connected.close();
         throw new Error('Room voice setup expired');
       }
-      return session;
+      return connected;
     });
-  let fail: (() => void) | undefined;
   try {
-    return await Promise.race([
-      connection,
-      new Promise<never>((_, reject) => {
-        fail = () => reject(new Error('Room voice setup expired'));
-        if (signal.aborted) fail();
-        else signal.addEventListener('abort', fail, { once: true });
-      }),
-    ]);
+    const [connected] = await Promise.all([connection, setup]);
+    return connected;
+  } catch (error) {
+    abandoned = true;
+    session?.close();
+    throw error;
   } finally {
-    if (fail) signal.removeEventListener('abort', fail);
+    signal.removeEventListener('abort', onAbort);
   }
 }

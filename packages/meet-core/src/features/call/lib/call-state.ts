@@ -12,6 +12,7 @@ import type {
   MeetRoomSettings,
   MeetSameRoomAudioGroup,
   MeetStreamEntitlement,
+  RoomMiraVoicePhase,
   ClassTimer,
 } from '@tuturuuu/realtime/meet';
 import {
@@ -72,6 +73,8 @@ export function navigationEventId(
   return `${message.createdAt}:${message.from}:${message.mode}`;
 }
 
+export type { RoomMiraVoicePhase };
+
 /** Mira speaking in the room as a voice participant, as the room reports it. */
 export type CallMiraVoice = {
   id: string;
@@ -79,6 +82,9 @@ export type CallMiraVoice = {
   mode: 'addressed' | 'proactive';
   muted: boolean;
   speaking: boolean;
+  phase?: RoomMiraVoicePhase;
+  inputLevel?: number;
+  consentedCount?: number;
 };
 
 export interface CallState {

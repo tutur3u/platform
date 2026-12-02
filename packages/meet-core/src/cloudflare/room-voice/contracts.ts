@@ -32,6 +32,7 @@ export const voiceSource = z.object({
   trackName: z.string().min(1).max(256),
 });
 export type VoiceSource = z.infer<typeof voiceSource>;
+const phase = z.enum(['listening', 'hearing-you', 'thinking', 'speaking']);
 export const voiceRoomSync = z.strictObject({
   voice: z.object({
     id: z.uuid(),
@@ -39,6 +40,9 @@ export const voiceRoomSync = z.strictObject({
     mode,
     muted: z.boolean(),
     speaking: z.boolean(),
+    phase: phase.optional(),
+    inputLevel: z.number().int().min(0).max(100).optional(),
+    consentedCount: z.number().int().nonnegative().optional(),
   }),
   sources: z.array(voiceSource).max(4),
 });

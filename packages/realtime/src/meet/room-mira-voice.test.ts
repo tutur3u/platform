@@ -230,3 +230,55 @@ it('rejects subscribing to Mira in a different room', () => {
     applySfuCommand(createMeetRoomSnapshot(), subscribe, subscriber).sfu
   ).toBeNull();
 });
+
+it('tracks live hearing/thinking/speaking phase, input level, and consented count', () => {
+  const room = fixture();
+  room.run(host, { action: 'invite', sessionId, mode: 'addressed' });
+  const consented = room.run(attendee, {
+    action: 'consent',
+    sessionId,
+    allowed: true,
+  });
+  expect(consented.body).toMatchObject({
+    voice: { consentedCount: 1 },
+  });
+  const hearing = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: false,
+    phase: 'hearing-you',
+    inputLevel: 64,
+  });
+  expect(hearing.messages).toEqual([
+    {
+      type: 'mira.voice',
+      voice: expect.objectContaining({
+        id: sessionId,
+        speaking: false,
+        phase: 'hearing-you',
+        inputLevel: 64,
+        consentedCount: 1,
+      }),
+    },
+  ]);
+  const thinking = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: false,
+    phase: 'thinking',
+    inputLevel: 0,
+  });
+  expect(thinking.body).toMatchObject({
+    voice: { speaking: false, phase: 'thinking', inputLevel: 0 },
+  });
+  const speaking = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: true,
+    phase: 'speaking',
+    caption: 'I heard you!',
+  });
+  expect(speaking.body).toMatchObject({
+    voice: { speaking: true, phase: 'speaking' },
+  });
+});
