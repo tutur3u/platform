@@ -11,23 +11,51 @@ export function meetEventClientIp(headers: Headers) {
   return ip === UNKNOWN_CLIENT_IP ? undefined : ip;
 }
 
-export async function meetEventNetworkAllowed(ip: string | undefined) {
-  if (!ip) return false;
+/**
+ * The block state of a client network: `blocked` when an IP or proxy block is
+ * active (or there is no IP), `unavailable` when a block store could not be
+ * read and no block was found, else `allowed`. A known block wins over a
+ * failed read.
+ */
+export type MeetEventNetworkState = 'allowed' | 'blocked' | 'unavailable';
+
+async function subjectState(
+  admin: Awaited<ReturnType<typeof createAdminClient>>,
+  subject: string
+): Promise<MeetEventNetworkState> {
+  const [proxy, persisted] = await Promise.allSettled([
+    hasRequiredProxyIpBlock(subject),
+    admin.rpc('get_active_ip_block', { p_ip_address: subject }),
+  ]);
+  const proxyBlocked = proxy.status === 'fulfilled' ? proxy.value : null;
+  const rows =
+    persisted.status === 'fulfilled' &&
+    !persisted.value.error &&
+    Array.isArray(persisted.value.data)
+      ? persisted.value.data
+      : null;
+  if (proxyBlocked || (rows && rows.length > 0)) return 'blocked';
+  return proxyBlocked === null || rows === null ? 'unavailable' : 'allowed';
+}
+
+export async function meetEventNetworkState(
+  ip: string | undefined
+): Promise<MeetEventNetworkState> {
+  if (!ip) return 'blocked';
   try {
     const admin = await createAdminClient({ noCookie: true });
     const subjects = [...new Set([ip, networkSubject(ip)])];
-    const blocked = await Promise.all(
-      subjects.map(async (subject) => {
-        const [proxy, persisted] = await Promise.all([
-          hasRequiredProxyIpBlock(subject),
-          admin.rpc('get_active_ip_block', { p_ip_address: subject }),
-        ]);
-        if (persisted.error || !Array.isArray(persisted.data)) return true;
-        return proxy || persisted.data.length > 0;
-      })
+    const states = await Promise.all(
+      subjects.map((subject) => subjectState(admin, subject))
     );
-    return blocked.every((value) => !value);
+    if (states.includes('blocked')) return 'blocked';
+    return states.includes('unavailable') ? 'unavailable' : 'allowed';
   } catch {
-    return false;
+    return 'unavailable';
   }
+}
+
+/** Whether a network may proceed; a failed block read refuses it. */
+export async function meetEventNetworkAllowed(ip: string | undefined) {
+  return (await meetEventNetworkState(ip)) === 'allowed';
 }

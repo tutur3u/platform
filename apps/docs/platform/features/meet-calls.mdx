@@ -1692,13 +1692,19 @@ an unverified lobby session that only a host can admit.
   try another network or browser; the guest access recheck ends the
   session's access. A Cloudflare zone can strip `cf-connecting-ip`, so its
   absence is never treated as safe. The only exception is an ordinary room
-  when both `MEET_ALLOW_UNTRUSTED_LOCAL_IP=1` is set and the request host is
-  `localhost`, `127.0.0.1` or `*.localhost`; there ordinary rooms share one
-  `unknown` budget, skip the block lookup and send Turnstile no `remoteip`.
-  `NODE_ENV=development` alone never enables it. A developer sets the flag in
-  a gitignored local env file only; no script, Worker configuration,
-  workflow, Vercel, CI or env example file may set it, which
-  `guest-local-ip-config.test.ts` enforces. Event rooms refuse a missing trusted IP before any reputation
+  in a build whose `NODE_ENV` is not `production`, with
+  `MEET_ALLOW_UNTRUSTED_LOCAL_IP=1` set and a request host of `localhost`,
+  `127.0.0.1` or `*.localhost`; there ordinary rooms share one `unknown`
+  budget, skip the block lookup and send Turnstile no `remoteip`. All three
+  conditions are required: `NODE_ENV=development` alone, the flag alone or a
+  local host alone never enables it, and a production build refuses even
+  with the flag on a local host. A developer sets the flag in a gitignored
+  local env file only. `guest-local-ip-config.test.ts` fails when any tracked
+  TOML, JSON, JSONC, YAML (workflows included), shell script, Dockerfile,
+  `*.ci.ts` file, env file (`.env*`, `*.env`, `*.env.*`) or `.dev.vars*`
+  file contains it;
+  other tracked source, such as JavaScript and TypeScript scripts, is not
+  scanned. Event rooms refuse a missing trusted IP before any reputation
   lookup, even under the local rule.
 - Recheck layers (decision, 2 December 2026): the guest access recheck for an
   unverified or event guest session (room page loads, call tokens and
@@ -1711,16 +1717,24 @@ an unverified lobby session that only a host can admit.
     read at most once per network subject (an IPv4 address or an IPv6 /64)
     every 60 seconds per server instance, across every guest on that
     network; within the window each request reuses the network's last facts,
-    including an unavailable reputation row, with no retry. The request's own
-    user agent is then scored over the cached row locally, so one guest's
-    browser never sets the tier for another guest on the same network. An
-    unavailable row refuses an event session and keeps an ordinary session on
-    the base fallback.
+    including an unavailable reputation row, with no retry, and concurrent
+    requests share one in-flight lookup. A failed IP or proxy block read
+    (with no block found in the other store) also refuses, but only for a
+    2-second retry window from the lookup's start, so a passing database or
+    store failure does not lock a venue's shared address out for a full
+    minute; repeated failures still cost at most one lookup set per network
+    per retry window. An active block holds for the full 60 seconds. The
+    request's own user agent is then scored over the cached row locally, so
+    one guest's browser never sets the tier for another guest on the same
+    network. An unavailable row refuses an event session and keeps an
+    ordinary session on the base fallback.
   - Bounds: guest sessions are remembered in a least-recently-used cache of
     5,000 per instance; a session that falls out still goes through its
     network's budget, so eviction never adds a lookup. Live network budgets
     are capped at 20,000 per instance, and a new network beyond that is
-    refused without a lookup until a window expires.
+    refused without a lookup until a window expires. A failed lookup's slot
+    is reused by its network's next lookup and is otherwise freed within a
+    full window.
   - In an IPv6 /64 the facts come from the address whose request opened the
     window; a row or block on another single address in that /64 applies
     once its request opens a window. Blocks on the /64 itself apply to all.
@@ -1731,8 +1745,8 @@ an unverified lobby session that only a host can admit.
   `route.override.test.ts`, `route.hard-block.test.ts`, the puzzle
   `verify/route.test.ts`, `guest-unverified-risk.test.ts`,
   `guest-unverified-limit.test.ts`, `guest-recheck-window.test.ts`,
-  `guest-local-ip-config.test.ts`, `guest-access.test.ts`,
-  `guest-access.recheck.test.ts`, the Meet
+  `guest-event-network.test.ts`, `guest-local-ip-config.test.ts`,
+  `guest-access.test.ts`, `guest-access.recheck.test.ts`, the Meet
   `page-model.server.guest-recheck.test.ts`,
   `guest-lobby-upgrade.test.tsx`, `guest-join.test.tsx`,
   `participants-waiting-group.test.tsx`, `room-host-admission-only.test.ts`

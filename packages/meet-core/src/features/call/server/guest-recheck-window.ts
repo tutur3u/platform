@@ -2,6 +2,8 @@ import type { ServerTrustDecision } from '@tuturuuu/utils/abuse-protection/reput
 
 /** How long one network's backend facts are reused. */
 export const MEET_GUEST_RECHECK_WINDOW_MS = 60_000;
+/** How long a failed block lookup refuses its network before a retry. */
+export const MEET_GUEST_FAILED_LOOKUP_RETRY_MS = 2_000;
 /** Guest sessions remembered per server instance, least recently used out. */
 export const MEET_GUEST_SESSION_CACHE_LIMIT = 5_000;
 /** Networks with a live budget per server instance; beyond it, refuse. */
@@ -11,14 +13,22 @@ export const MEET_GUEST_NETWORK_BUDGET_LIMIT = 20_000;
 export type MeetGuestNetworkFacts = {
   /** The authoritative reputation row, or null when it was unavailable. */
   trust: ServerTrustDecision | null;
-  /** False when the IP or its network has an active IP or proxy block. */
+  /** False when the IP or its network is blocked or its block lookup failed. */
   networkAllowed: boolean;
+  /** The block lookup failed: refused, and retried after a short window. */
+  lookupFailed?: true;
 };
 
 type Window = { expiresAt: number; facts: Promise<MeetGuestNetworkFacts> };
 
-/** No backend read was allowed or it failed: fail closed. */
+/** No backend read was allowed: fail closed. */
 const REFUSED: MeetGuestNetworkFacts = { trust: null, networkAllowed: false };
+/** The backend read failed: fail closed until the short retry window ends. */
+const FAILED: MeetGuestNetworkFacts = {
+  trust: null,
+  networkAllowed: false,
+  lookupFailed: true,
+};
 
 const sessions = new Map<string, Window>();
 const networks = new Map<string, Window>();
@@ -42,9 +52,17 @@ export function meetGuestSessionKey(input: {
  * The per-network budget: one backend lookup set per network subject (an
  * IPv4 address or an IPv6 /64) per window, across every guest. Within the
  * window the network's last facts are reused, including an unavailable
- * reputation row. Entries expire in insertion order, so expired ones are
- * swept from the front; when every slot holds a live window, a new network
- * is refused without a lookup.
+ * reputation row, and concurrent requests share the one in-flight load.
+ *
+ * A failed block lookup refuses the network too, but only until a short
+ * retry window from the load's start ends, so a passing backend failure
+ * cannot lock a venue's shared address out for a full window, while repeated
+ * failures still cost at most one lookup set per retry window.
+ *
+ * Full windows expire in insertion order and are swept from the front; a
+ * failed window is replaced once it expires and otherwise frees its slot
+ * when the sweep reaches it. When every slot is taken, a new network is
+ * refused without a lookup.
  */
 function networkWindow(
   subject: string,
@@ -56,11 +74,19 @@ function networkWindow(
     networks.delete(stale);
   }
   const current = networks.get(subject);
-  if (current) return current;
+  if (current && current.expiresAt > now) return current;
+  if (current) networks.delete(subject);
   if (networks.size >= MEET_GUEST_NETWORK_BUDGET_LIMIT) return null;
-  const entry = {
+  const retryAt = now + MEET_GUEST_FAILED_LOOKUP_RETRY_MS;
+  const entry: Window = {
     expiresAt: now + MEET_GUEST_RECHECK_WINDOW_MS,
-    facts: load().catch(() => REFUSED),
+    facts: load()
+      .catch(() => FAILED)
+      .then((facts) => {
+        if (facts.lookupFailed)
+          entry.expiresAt = Math.min(entry.expiresAt, retryAt);
+        return facts;
+      }),
   };
   networks.set(subject, entry);
   return entry;

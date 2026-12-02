@@ -6,7 +6,7 @@ import {
 import { networkSubject } from '@tuturuuu/utils/network-subject';
 import {
   meetEventClientIp,
-  meetEventNetworkAllowed,
+  meetEventNetworkState,
 } from './guest-event-network';
 import {
   type MeetGuestNetworkFacts,
@@ -30,7 +30,7 @@ const LOCAL_FACTS: MeetGuestNetworkFacts = {
 
 type RecheckSources = {
   loadTrust?: typeof loadAuthoritativeTrustDecision;
-  networkAllowed?: typeof meetEventNetworkAllowed;
+  networkState?: typeof meetEventNetworkState;
   resolve?: typeof resolveAbuseRiskDecision;
   allowUntrustedLocalIp?: (host: string | null | undefined) => boolean;
   now?: () => number;
@@ -48,7 +48,7 @@ type RecheckSources = {
  * Backend facts that do not depend on the browser (the authoritative
  * reputation row and the IP and proxy blocks) come from the per-network
  * window, at most one lookup set per network each window across every
- * guest. The request's own user agent is then scored over the cached row
+ * guest; a failed block lookup refuses only for the short retry window. The request's own user agent is then scored over the cached row
  * locally, so one guest's browser never sets the tier for another.
  *
  * An unavailable reputation row is a fact for the window: an event room
@@ -78,7 +78,7 @@ export async function recheckMeetGuestSession(
   if (meetGuestUserAgentBlocked(headers))
     return meetGuestRiskVerdict({ decision: null, hardBlocked: true });
   const loadTrust = sources.loadTrust ?? loadAuthoritativeTrustDecision;
-  const networkAllowed = sources.networkAllowed ?? meetEventNetworkAllowed;
+  const networkState = sources.networkState ?? meetEventNetworkState;
   const facts = network
     ? await readMeetGuestNetworkFacts({
         sessionKey: meetGuestSessionKey({
@@ -89,11 +89,15 @@ export async function recheckMeetGuestSession(
         }),
         networkSubject: networkSubject(network),
         load: async () => {
-          const [trust, allowed] = await Promise.all([
+          const [trust, state] = await Promise.all([
             loadTrust(network).catch(() => null),
-            networkAllowed(network),
+            networkState(network),
           ]);
-          return { trust, networkAllowed: allowed };
+          return {
+            trust,
+            networkAllowed: state === 'allowed',
+            ...(state === 'unavailable' ? { lookupFailed: true as const } : {}),
+          };
         },
         now: sources.now,
       })

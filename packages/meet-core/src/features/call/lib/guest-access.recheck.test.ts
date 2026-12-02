@@ -14,6 +14,14 @@ vi.mock('../server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('fixture-ip') ?? undefined,
   meetEventNetworkAllowed: mocks.networkAllowed,
+  meetEventNetworkState: async (ip: string) => {
+    const allowed = await mocks.networkAllowed(ip);
+    return allowed === 'unavailable'
+      ? allowed
+      : allowed
+        ? 'allowed'
+        : 'blocked';
+  },
 }));
 vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
@@ -34,6 +42,7 @@ vi.mock('./guest-admission', () => ({
 
 import {
   clearMeetGuestRecheckWindow,
+  MEET_GUEST_FAILED_LOOKUP_RETRY_MS,
   MEET_GUEST_RECHECK_WINDOW_MS,
   readMeetGuestNetworkFacts,
 } from '../server/guest-recheck-window';
@@ -292,10 +301,90 @@ describe('the local untrusted-IP rule', () => {
     expect(lookups()).toBe(0);
   });
 
+  it('never follows the flag on a local host in a production build', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('MEET_REALTIME_TOKEN_SECRET', secret);
+    vi.stubEnv('MEET_ALLOW_UNTRUSTED_LOCAL_IP', '1');
+    const value = await cookie('33333333-3333-4333-8333-333333333333');
+    await expect(load(value, local)).resolves.toBeNull();
+    expect(lookups()).toBe(0);
+  });
+
   it('refuses an event room before any reputation lookup', async () => {
     vi.stubEnv('MEET_ALLOW_UNTRUSTED_LOCAL_IP', '1');
     const value = await cookie('33333333-3333-4333-8333-333333333333', true);
     await expect(load(value, local, Date.now() + 360_000)).resolves.toBeNull();
     expect(lookups()).toBe(0);
+  });
+});
+
+describe('a failed block lookup', () => {
+  // The documented retry window, pinned so a longer failure cache fails here.
+  const RETRY_MS = 2_000;
+  const venue = { 'fixture-ip': '203.0.113.4', 'user-agent': SAFARI };
+
+  it('refuses at once and admits again after the short retry window', async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const value = await cookie('33333333-3333-4333-8333-333333333333');
+    mocks.networkAllowed.mockResolvedValueOnce('unavailable');
+    await expect(load(value, venue)).resolves.toBeNull();
+    now.mockReturnValue(start + RETRY_MS - 1);
+    await expect(load(value, venue)).resolves.toBeNull();
+    expect(lookups()).toBe(1);
+    // Recovery: the next lookup admits, long before a full window ends.
+    now.mockReturnValue(start + RETRY_MS);
+    await expect(load(value, venue)).resolves.toMatchObject({
+      admission: 'lobby',
+    });
+    expect(lookups()).toBe(2);
+    // A good lookup then holds for the full window.
+    now.mockReturnValue(start + RETRY_MS + MEET_GUEST_RECHECK_WINDOW_MS - 1);
+    await expect(load(value, venue)).resolves.toMatchObject({
+      admission: 'lobby',
+    });
+    expect(lookups()).toBe(2);
+  });
+
+  it('costs one shared lookup set per retry window while failures repeat', async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    mocks.networkAllowed.mockResolvedValue('unavailable');
+    const guests = await Promise.all(
+      [
+        '33333333-3333-4333-8333-333333333333',
+        '44444444-4444-4444-8444-444444444444',
+      ].map((guestId) => cookie(guestId))
+    );
+    const burst = () =>
+      Promise.all(
+        Array.from({ length: 10 }, (_, index) =>
+          load(guests[index % 2] as string, venue)
+        )
+      );
+    for (let round = 0; round < 5; round++) {
+      const opened = start + round * MEET_GUEST_FAILED_LOOKUP_RETRY_MS;
+      now.mockReturnValue(opened);
+      for (const access of await burst()) expect(access).toBeNull();
+      now.mockReturnValue(opened + MEET_GUEST_FAILED_LOOKUP_RETRY_MS - 1);
+      for (const access of await burst()) expect(access).toBeNull();
+      expect(lookups()).toBe(round + 1);
+    }
+  });
+
+  it('keeps a real block for the full window', async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    const value = await cookie('33333333-3333-4333-8333-333333333333');
+    mocks.networkAllowed.mockResolvedValueOnce(false);
+    await expect(load(value, venue)).resolves.toBeNull();
+    now.mockReturnValue(start + MEET_GUEST_RECHECK_WINDOW_MS - 1);
+    await expect(load(value, venue)).resolves.toBeNull();
+    expect(lookups()).toBe(1);
+    now.mockReturnValue(start + MEET_GUEST_RECHECK_WINDOW_MS);
+    await expect(load(value, venue)).resolves.toMatchObject({
+      admission: 'lobby',
+    });
+    expect(lookups()).toBe(2);
   });
 });

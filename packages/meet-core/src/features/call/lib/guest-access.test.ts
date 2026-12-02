@@ -13,6 +13,14 @@ vi.mock('../server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('fixture-ip') ?? undefined,
   meetEventNetworkAllowed: networkAllowed,
+  meetEventNetworkState: async (ip: string) => {
+    const allowed = await networkAllowed(ip);
+    return allowed === 'unavailable'
+      ? allowed
+      : allowed
+        ? 'allowed'
+        : 'blocked';
+  },
 }));
 vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({

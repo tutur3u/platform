@@ -133,6 +133,11 @@ describe('a request without a trusted client IP', () => {
     const response = await POST(askHost('http://localhost:3000'), params);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, verified: false });
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('MEET_REALTIME_TOKEN_SECRET', 'meet-production-token-secret');
+    const refused = await POST(askHost('http://localhost:3000'), params);
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).code).toBe('MEET_GUEST_NETWORK_UNTRUSTED');
     expect(mocks.networkAllowed).not.toHaveBeenCalled();
   });
 });

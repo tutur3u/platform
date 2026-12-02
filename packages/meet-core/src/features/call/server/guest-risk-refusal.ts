@@ -16,15 +16,17 @@ function hostName(host: string | null | undefined) {
 }
 
 /**
- * A missing trusted client IP is accepted only when both the local flag is
- * `1` and the request host is `localhost`, `127.0.0.1` or `*.localhost`. A
- * Cloudflare zone can strip `cf-connecting-ip`, so its absence alone, or a
- * development build alone, is never treated as safe.
+ * A missing trusted client IP is accepted only outside a production build,
+ * with the local flag set to `1` and a request host of `localhost`,
+ * `127.0.0.1` or `*.localhost`. A Cloudflare zone can strip
+ * `cf-connecting-ip`, so its absence alone, or a development build alone, is
+ * never treated as safe.
  */
 export function meetGuestLocalUntrustedIpAllowed(
   host: string | null | undefined,
   env: Record<string, string | undefined> = process.env
 ) {
+  if (env.NODE_ENV === 'production') return false;
   if (env[MEET_ALLOW_UNTRUSTED_LOCAL_IP] !== '1') return false;
   const name = hostName(host);
   return LOCAL_HOSTS.has(name) || name.endsWith('.localhost');

@@ -1,5 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { meetEventNetworkAllowed } from './guest-event-network';
+import {
+  meetEventNetworkAllowed,
+  meetEventNetworkState,
+} from './guest-event-network';
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), proxy: vi.fn() }));
 
@@ -38,4 +41,17 @@ it('refuses missing provenance and unavailable or blocked stores', async () => {
   expect(await meetEventNetworkAllowed('203.0.113.4')).toBe(false);
   mocks.rpc.mockResolvedValueOnce({ data: [{ id: 'blocked' }], error: null });
   expect(await meetEventNetworkAllowed('203.0.113.4')).toBe(false);
+});
+
+it('tells a failed block read from an active block', async () => {
+  expect(await meetEventNetworkState(undefined)).toBe('blocked');
+  mocks.proxy.mockRejectedValueOnce(new Error('store unavailable'));
+  expect(await meetEventNetworkState('203.0.113.4')).toBe('unavailable');
+  mocks.rpc.mockResolvedValueOnce({ data: null, error: new Error('down') });
+  expect(await meetEventNetworkState('203.0.113.4')).toBe('unavailable');
+  // A block found in one store wins over the other store failing.
+  mocks.proxy.mockRejectedValueOnce(new Error('store unavailable'));
+  mocks.rpc.mockResolvedValueOnce({ data: [{ id: 'blocked' }], error: null });
+  expect(await meetEventNetworkState('203.0.113.4')).toBe('blocked');
+  expect(await meetEventNetworkState('203.0.113.4')).toBe('allowed');
 });
