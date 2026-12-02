@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Runs the real risk assessment and reputation resolver; only storage, the
 // block list and the pass store are replaced.
@@ -61,17 +61,25 @@ const trustRow = (limitMode = 'inherit_multiplier') => ({
   limit_mode: limitMode,
 });
 
-function redeemPass(userAgent = SAFARI) {
+function guestRequest(body: unknown, userAgent: string, ip?: string | null) {
   return new Request(`https://meet.test/api/meet-call/${meetingId}/guest`, {
     method: 'POST',
     headers: {
       origin: 'https://meet.test',
       'content-type': 'application/json',
-      'cf-connecting-ip': '203.0.113.4',
+      ...(ip ? { 'cf-connecting-ip': ip } : {}),
       'user-agent': userAgent,
     },
-    body: JSON.stringify({ displayName: 'An', humanPassToken: 'pass' }),
+    body: JSON.stringify(body),
   });
+}
+
+function redeemPass(userAgent = SAFARI, ip: string | null = '203.0.113.4') {
+  return guestRequest(
+    { displayName: 'An', humanPassToken: 'pass' },
+    userAgent,
+    ip
+  );
 }
 
 beforeEach(() => {
@@ -84,6 +92,34 @@ beforeEach(() => {
       : { data: null, error: null }
   );
   mocks.redeem.mockResolvedValue({ ok: true, jti: 'jti-1' });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('a request without a trusted client IP', () => {
+  const askHost = () =>
+    guestRequest({ displayName: 'An', hostApproval: true }, SAFARI);
+
+  it('is refused outside local development before any lookup', async () => {
+    for (const response of [
+      await POST(askHost(), params),
+      await POST(redeemPass(SAFARI, null), params),
+    ]) {
+      expect(response.status).toBe(403);
+      expect((await response.json()).code).toBe('MEET_GUEST_NETWORK_UNTRUSTED');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.networkAllowed).not.toHaveBeenCalled();
+    expect(mocks.redeem).not.toHaveBeenCalled();
+  });
+
+  it('reaches the lobby only in local development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const response = await POST(askHost(), params);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, verified: false });
+    expect(mocks.networkAllowed).not.toHaveBeenCalled();
+  });
 });
 
 describe('puzzle pass redemption in an ordinary room', () => {

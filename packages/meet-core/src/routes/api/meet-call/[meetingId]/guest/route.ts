@@ -34,6 +34,10 @@ import {
   redeemMeetGuestWork,
 } from '../../../../../features/call/server/guest-event-challenge';
 import { meetEventClientIp } from '../../../../../features/call/server/guest-event-network';
+import {
+  meetGuestNetworkUntrusted,
+  meetGuestRiskRefusal,
+} from '../../../../../features/call/server/guest-risk-refusal';
 import { networkSubject } from '@tuturuuu/utils/network-subject';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
@@ -141,13 +145,7 @@ export async function handleMeetGuestJoinPost(
   // `cf-connecting-ip`, never a caller-supplied forwarding header.
   const network = meetEventClientIp(request.headers);
   if (event && !network && !verificationDisabled)
-    return Response.json(
-      {
-        error: 'Verification required',
-        code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-      },
-      { status: 403, headers }
-    );
+    return meetGuestRiskRefusal({ untrustedNetwork: true }, headers);
   const limiter = await guestJoinLimiter();
   const limit = await checkMeetGuestJoinLimit(
     { meetingId, network, ...(event ? { requireSharedStore: true } : {}) },
@@ -236,6 +234,10 @@ export async function handleMeetGuestJoinPost(
   };
   /** The unverified, host-admission-only fallback described above. */
   const holdForHost = async (assessed?: MeetGuestUnverifiedRisk) => {
+    // Without a trusted client IP the fallback has no network to budget or
+    // look up, so it is refused outside local development.
+    if (meetGuestNetworkUntrusted(network, event))
+      return meetGuestRiskRefusal({ untrustedNetwork: true }, headers);
     const risk =
       assessed ??
       (await assessMeetGuestUnverifiedJoin(request, {
@@ -248,13 +250,7 @@ export async function handleMeetGuestJoinPost(
       ? risk.networkLimit
       : risk.hostAdmission?.networkLimit;
     if (networkLimit === undefined)
-      return Response.json(
-        {
-          error: 'Verification required',
-          code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-        },
-        { status: 403, headers }
-      );
+      return meetGuestRiskRefusal(risk.allowed ? undefined : risk, headers);
     const unverifiedLimit = await checkMeetGuestUnverifiedLimit(
       { meetingId, network, networkLimit },
       limiter
@@ -323,7 +319,13 @@ export async function handleMeetGuestJoinPost(
       (event && existing?.eventProof === event))
   )
     return Response.json(
-      { ok: true, verified: !manualProof && !!existing?.turnstileVerified },
+      {
+        ok: true,
+        verified: !manualProof && !!existing?.turnstileVerified,
+        ...(event && existing?.eventProof === event
+          ? { proofAccepted: true }
+          : {}),
+      },
       { headers }
     );
   if (eventWork || beginEventWork || (event && requestWork)) {
@@ -388,13 +390,7 @@ export async function handleMeetGuestJoinPost(
         recheck: true,
       });
       if (!risk.allowed && !risk.hostAdmission)
-        return Response.json(
-          {
-            error: 'Verification required',
-            code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-          },
-          { status: 403, headers }
-        );
+        return meetGuestRiskRefusal(risk, headers);
     }
     const secret = meetHumanCheckSecret();
     const pass = secret
@@ -481,9 +477,10 @@ async function guestSessionResponse({
     secret
   );
   // `verified` tells a waiting guest whether the session passed a check, so
-  // a lobby fallback never reads as an upgrade.
+  // a lobby fallback never reads as an upgrade. `proofAccepted` marks a
+  // renewed event proof that still waits for an individual admission.
   return Response.json(
-    { ok: true, verified },
+    { ok: true, verified, ...(eventProof ? { proofAccepted: true } : {}) },
     {
       headers: {
         ...headers,

@@ -1599,7 +1599,10 @@ next token.
   **Verified** only when the server answers with `verified: true`; a response
   that keeps the session unverified counts as a failed attempt. After three
   failed attempts the lobby stops offering the check and the guest keeps
-  waiting unverified.
+  waiting unverified. On an event network that requires a challenge, a
+  passed check renews the session with an event proof but the guest stays
+  unverified: the server answers `verified: false, proofAccepted: true`, the
+  call reconnects, and the guest still waits for an individual admission.
 - **Admit everyone automatically** (the host's automatic admission setting)
   admits signed-in people and guests who passed Turnstile or the puzzle without
   waiting, and turning it on admits those already waiting. Guests who could
@@ -1669,7 +1672,8 @@ an unverified lobby session that only a host can admit.
   `blocked` limit mode. No host decision can lift these.
 - Hard-block recheck: these blocks are checked again, in every room, at each
   step an unverified guest takes after the join request: every guest session
-  and call token check, every puzzle placement, and every puzzle pass
+  and call token check (through the recheck window below), every puzzle
+  placement, and every puzzle pass
   redemption. A network or reputation block added after the guest joined the
   lobby removes the session. The one exception is the staff QA session route,
   which redeems a pass the server issued for itself and never accepts a pass
@@ -1678,14 +1682,33 @@ an unverified lobby session that only a host can admit.
   reputation, puzzle subject and the Turnstile `remoteip` hint) uses the
   trusted-proxy client IP. On Cloudflare Workers that is `cf-connecting-ip`
   only; `true-client-ip` and `x-forwarded-for` are ignored. Forwarding headers
-  are read only in the explicit trusted-hop forwarding mode. Without a
-  trusted IP (local development), ordinary rooms share one `unknown` budget,
-  skip the block lookup, and send Turnstile no `remoteip`; event rooms refuse
-  the request.
+  are read only in the explicit trusted-hop forwarding mode.
+- Missing trusted client IP (decision, 2 December 2026): every unverified
+  step fails closed without one, before any reputation or block lookup. The
+  lobby fallback, puzzle issue and placement, and pass redemption answer
+  `403` `MEET_GUEST_NETWORK_UNTRUSTED`, and the join page asks the guest to
+  try another network or browser; the guest access recheck ends the
+  session's access. A Cloudflare zone can strip `cf-connecting-ip`, so its absence is
+  never treated as safe. The only exception is an explicit local development
+  build (`NODE_ENV=development`), where ordinary rooms share one `unknown`
+  budget, skip the block lookup and send Turnstile no `remoteip`; event rooms
+  refuse the request even there.
+- Recheck window (decision, 2 December 2026): the hard-block recheck for an
+  unverified or event guest session runs at most one backend lookup set
+  (reputation, persisted IP block and proxy block) per guest session, trusted
+  client network, user agent and event window every 60 seconds. It covers
+  every caller of the guest access check: room page loads, call tokens and
+  guest-enabled API calls. Concurrent requests share one pending check. A
+  block that appears inside the window ends access once it expires; a new
+  network or browser is checked at once. An event decision that was
+  unavailable is not reused, so the next request asks again. The window is
+  kept per server instance and bounded to 5,000 sessions, so a burst spread
+  across instances costs one lookup set per instance.
 - Regression coverage: the guest `route.test.ts` and
   `route.override.test.ts`, `route.hard-block.test.ts`, the puzzle
   `verify/route.test.ts`, `guest-unverified-risk.test.ts`,
-  `guest-unverified-limit.test.ts`, `guest-access.test.ts`,
+  `guest-unverified-limit.test.ts`, `guest-recheck-window.test.ts`,
+  `guest-access.test.ts`, the Meet `page-model.server.guest-recheck.test.ts`,
   `guest-lobby-upgrade.test.tsx`, `guest-join.test.tsx`,
   `participants-waiting-group.test.tsx`, `room-host-admission-only.test.ts`
   and `room-skip-lobby.test.ts`.

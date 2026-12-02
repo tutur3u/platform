@@ -445,6 +445,11 @@ it('maps the verification-required refusal', () => {
       new mocks.InternalApiError('x', 403, 'MEET_GUEST_VERIFICATION_REQUIRED')
     )
   ).toBe('verification_required');
+  expect(
+    guestJoinFailure(
+      new mocks.InternalApiError('x', 403, 'MEET_GUEST_NETWORK_UNTRUSTED')
+    )
+  ).toBe('untrusted_network');
 });
 
 it('offers the Tuturuuu puzzle when Turnstile cannot run and joins with its pass', async () => {

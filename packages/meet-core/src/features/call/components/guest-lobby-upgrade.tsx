@@ -17,9 +17,11 @@ export const MAX_LOBBY_UPGRADE_ATTEMPTS = 3;
  * session and reconnects, so the host's lobby drops the Not verified badge
  * and a room that admits verified guests lets them in without another click.
  * Only a response that confirms a verified session counts: the server may
- * answer a failed check with an unverified lobby session instead. Failed
- * attempts offer a fresh check up to a fixed number of times; the guest keeps
- * waiting for the host either way.
+ * answer a failed check with an unverified lobby session instead. An event
+ * proof (`proofAccepted`) renews the session but the guest stays unverified
+ * and keeps waiting for an individual admission. Failed attempts offer a
+ * fresh check up to a fixed number of times; the guest keeps waiting for the
+ * host either way.
  */
 export function GuestLobbyUpgrade({
   room,
@@ -31,7 +33,7 @@ export function GuestLobbyUpgrade({
   const t = useTranslations('meet.call.guest_join');
   const guest = useGuestVerification();
   const [phase, setPhase] = useState<
-    'idle' | 'sending' | 'verified' | 'failed'
+    'idle' | 'sending' | 'verified' | 'proof' | 'failed'
   >('idle');
   const [widget, setWidget] = useState(0);
   const [failures, setFailures] = useState(0);
@@ -45,9 +47,10 @@ export function GuestLobbyUpgrade({
           displayName: displayName.trim() || 'Guest',
           ...proof,
         });
-        if (!('ok' in result) || result.verified !== true)
-          throw new Error('The session was not verified');
-        setPhase('verified');
+        if (!('ok' in result)) throw new Error('The session was not verified');
+        if (result.verified === true) setPhase('verified');
+        else if (result.proofAccepted === true) setPhase('proof');
+        else throw new Error('The session was not verified');
         room.renewSession();
       } catch {
         setPhase('failed');
@@ -60,14 +63,16 @@ export function GuestLobbyUpgrade({
   const noop = useCallback(() => {}, []);
 
   if (!guest || guest.verified) return null;
-  if (phase === 'verified')
+  if (phase === 'verified' || phase === 'proof')
     return (
       <p
         aria-live="polite"
         className="mt-3 flex items-center gap-1.5 text-muted-foreground text-sm"
       >
-        <ShieldCheck aria-hidden="true" className="size-4" />
-        {t('lobby_upgrade_done')}
+        {phase === 'verified' && (
+          <ShieldCheck aria-hidden="true" className="size-4" />
+        )}
+        {t(phase === 'verified' ? 'lobby_upgrade_done' : 'lobby_upgrade_proof')}
       </p>
     );
   return (

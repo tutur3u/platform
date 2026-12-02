@@ -89,6 +89,21 @@ it('keeps the guest unverified when the server answers with a lobby session', as
   expect(screen.getByTestId('widget')).toBeTruthy();
 });
 
+it('renews an accepted event proof without claiming Verified', async () => {
+  mocks.join.mockResolvedValue({
+    ok: true,
+    verified: false,
+    proofAccepted: true,
+  });
+  const room = setup();
+  act(() => mocks.widget?.onToken('token-1'));
+  await waitFor(() => expect(room.renewSession).toHaveBeenCalledOnce());
+  expect(screen.getByText('lobby_upgrade_proof')).toBeTruthy();
+  expect(screen.queryByText('lobby_upgrade_done')).toBeNull();
+  expect(screen.queryByText('error_turnstile')).toBeNull();
+  expect(screen.queryByTestId('widget')).toBeNull();
+});
+
 it('stops offering a fresh check after the bounded attempts', async () => {
   mocks.join.mockResolvedValue({ ok: true, verified: false });
   const room = setup();

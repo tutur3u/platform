@@ -535,6 +535,33 @@ const eventRoom = () =>
     eventExpiresAt: Date.now() + 360_000,
   });
 
+it('marks an accepted event proof apart from a verified session', async () => {
+  eventRoom();
+  mocks.risk.mockResolvedValue({
+    allowed: true,
+    decision: { tier: 'challenge_required' },
+  });
+  const proof = await POST(
+    request({ displayName: 'An', turnstileToken: 't' }),
+    params
+  );
+  expect(await proof.json()).toEqual({
+    ok: true,
+    verified: false,
+    proofAccepted: true,
+  });
+  expect((await cookieSession(proof))?.turnstileVerified).toBeUndefined();
+  mocks.risk.mockResolvedValue({
+    allowed: true,
+    decision: { tier: 'standard' },
+  });
+  const verified = await POST(
+    request({ displayName: 'An', turnstileToken: 't' }),
+    params
+  );
+  expect(await verified.json()).toEqual({ ok: true, verified: true });
+});
+
 it('holds an event guest on a restricted network for the host instead of issuing work', async () => {
   eventRoom();
   mocks.risk.mockResolvedValue({

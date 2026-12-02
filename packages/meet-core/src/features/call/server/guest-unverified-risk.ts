@@ -11,6 +11,7 @@ import {
 import { MEET_GUEST_UNVERIFIED_NETWORK_LIMIT } from '../lib/guest-unverified-limit';
 
 import { meetEventNetworkAllowed } from './guest-event-network';
+import { meetGuestLocalDevelopment } from './guest-risk-refusal';
 
 export const MEET_GUEST_UNVERIFIED_ROUTE = '/api/meet-call/guest/unverified';
 export const MEET_GUEST_HUMAN_CHECK_ROUTE = '/api/meet-call/guest/human-check';
@@ -33,6 +34,8 @@ export type MeetGuestUnverifiedRisk =
        * outright, which no host decision can lift.
        */
       hostAdmission: { networkLimit: number } | null;
+      /** No trusted client IP outside local development. */
+      untrustedNetwork?: true;
     };
 
 type RiskSources = {
@@ -40,6 +43,7 @@ type RiskSources = {
   record?: typeof recordAbuseActivitySignal;
   /** The IP and proxy block check, for every room despite its name. */
   eventNetworkAllowed?: typeof meetEventNetworkAllowed;
+  localDevelopment?: () => boolean;
 };
 
 /**
@@ -60,6 +64,9 @@ type RiskSources = {
  *
  * When the reputation store is unreachable the request keeps the base
  * budget: the rate limits and the host's lobby approval still apply.
+ *
+ * A request without a trusted client IP is a hard block outside local
+ * development, refused before any reputation or block lookup.
  */
 export async function assessMeetGuestUnverifiedJoin(
   request: Pick<Request, 'headers'>,
@@ -80,6 +87,16 @@ export async function assessMeetGuestUnverifiedJoin(
   const prefix = humanCheck
     ? 'meet_guest_human_check'
     : 'meet_guest_unverified';
+  if (
+    !input.network &&
+    !(sources.localDevelopment ?? meetGuestLocalDevelopment)()
+  )
+    return {
+      allowed: false,
+      decision: null,
+      hostAdmission: null,
+      untrustedNetwork: true,
+    };
   const resolve = sources.resolve ?? resolveAbuseRiskDecision;
   const record = sources.record ?? recordAbuseActivitySignal;
   let decision: AbuseRiskDecision | null = null;
@@ -99,8 +116,8 @@ export async function assessMeetGuestUnverifiedJoin(
     });
   }
   // A blocked browser, network or reputation row is refused in every room,
-  // because no host decision can lift it. An ordinary room without a client
-  // IP has no network to look up; an event room requires one.
+  // because no host decision can lift it. Only a local development ordinary
+  // room reaches this without a client IP; an event room requires one.
   const networkAllowed = sources.eventNetworkAllowed ?? meetEventNetworkAllowed;
   const hardBlocked =
     classifyPotentialSpamUserAgent(extractUserAgentFromHeaders(request.headers))

@@ -52,7 +52,7 @@ const trustRow = (limitMode = 'inherit_multiplier') => ({
   limit_mode: limitMode,
 });
 
-function placement(userAgent = SAFARI) {
+function placement(userAgent = SAFARI, ip: string | null = '203.0.113.4') {
   return new Request(
     `https://meet.test/api/meet-call/${meetingId}/guest/human-check/verify`,
     {
@@ -60,7 +60,7 @@ function placement(userAgent = SAFARI) {
       headers: {
         origin: 'https://meet.test',
         'content-type': 'application/json',
-        'cf-connecting-ip': '203.0.113.4',
+        ...(ip ? { 'cf-connecting-ip': ip } : {}),
         'user-agent': userAgent,
       },
       body: JSON.stringify({
@@ -112,6 +112,15 @@ describe('puzzle placement in an ordinary room', () => {
         : { data: null, error: null }
     );
     await expectRefused(await POST(placement(), params));
+  });
+
+  it('refuses a placement without a trusted client IP before charging it', async () => {
+    const response = await POST(placement(SAFARI, null), params);
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe('MEET_GUEST_NETWORK_UNTRUSTED');
+    expect(mocks.place).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.attempt).not.toHaveBeenCalled();
   });
 
   it('checks a clean browser placement on the trusted client IP', async () => {

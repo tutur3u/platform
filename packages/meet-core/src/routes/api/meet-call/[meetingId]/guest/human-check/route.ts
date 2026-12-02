@@ -8,6 +8,10 @@ import {
 } from '@tuturuuu/meet-core/features/call/server/guest-human-check';
 import { assessMeetGuestUnverifiedJoin } from '@tuturuuu/meet-core/features/call/server/guest-unverified-risk';
 import { meetEventClientIp } from '../../../../../../features/call/server/guest-event-network';
+import {
+  meetGuestNetworkUntrusted,
+  meetGuestRiskRefusal,
+} from '../../../../../../features/call/server/guest-risk-refusal';
 import { networkSubject } from '@tuturuuu/utils/network-subject';
 import { z } from 'zod';
 
@@ -46,14 +50,8 @@ export async function POST(
   const event = state.eventExpiresAt;
   // The trusted-proxy client IP in every room (`cf-connecting-ip` on Workers).
   const ip = meetEventClientIp(request.headers);
-  if (event && !ip)
-    return Response.json(
-      {
-        error: 'Verification required',
-        code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-      },
-      { status: 403, headers }
-    );
+  if (meetGuestNetworkUntrusted(ip, event))
+    return meetGuestRiskRefusal({ untrustedNetwork: true }, headers);
   const network = event && ip ? networkSubject(ip) : ip;
   const charge = await chargeMeetHumanCheck(
     { meetingId, network, ...(event ? { event: true } : {}) },
@@ -77,13 +75,7 @@ export async function POST(
     ...(state.eventExpiresAt ? { event: true } : {}),
   });
   if (!risk.allowed || (event && !risk.decision))
-    return Response.json(
-      {
-        error: 'Verification required',
-        code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-      },
-      { status: 403, headers }
-    );
+    return meetGuestRiskRefusal(risk.allowed ? undefined : risk, headers);
   const challenge = await createJigsawChallenge({
     secret,
     scope: meetHumanCheckScope(meetingId, event),

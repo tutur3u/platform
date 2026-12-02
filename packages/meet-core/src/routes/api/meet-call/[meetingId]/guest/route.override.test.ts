@@ -18,6 +18,11 @@ vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
   verifyTurnstileToken: mocks.verifyTurnstileToken,
 }));
 
+vi.mock('../../../../../features/call/server/guest-event-network', () => ({
+  meetEventClientIp: (headers: Headers) =>
+    headers.get('cf-connecting-ip') ?? undefined,
+}));
+
 vi.mock('@tuturuuu/meet-core/features/call/lib/guest-access', () => ({
   resolveMeetGuestJoin: mocks.resolveMeetGuestJoin,
 }));
@@ -93,6 +98,7 @@ describe('POST /api/meet-call/[meetingId]/guest with staff guest-verification ov
           headers: {
             origin: 'https://meet.tuturuuu.com',
             'content-type': 'application/json',
+            'cf-connecting-ip': '203.0.113.4',
           },
           body: JSON.stringify({ displayName: 'Event Guest' }),
         }
@@ -122,6 +128,7 @@ describe('POST /api/meet-call/[meetingId]/guest with staff guest-verification ov
           headers: {
             origin: 'https://meet.tuturuuu.com',
             'content-type': 'application/json',
+            'cf-connecting-ip': '203.0.113.4',
           },
           body: JSON.stringify({ displayName: 'Event Guest' }),
         }

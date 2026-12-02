@@ -42,6 +42,7 @@ export type GuestJoinState =
       reason:
         | 'turnstile'
         | 'verification_required'
+        | 'untrusted_network'
         | 'rate_limited'
         | 'removed'
         | 'unavailable'
@@ -57,6 +58,7 @@ export function guestJoinFailure(
   if (code === 'MEET_GUEST_TURNSTILE_FAILED') return 'turnstile';
   if (code === 'MEET_GUEST_VERIFICATION_REQUIRED')
     return 'verification_required';
+  if (code === 'MEET_GUEST_NETWORK_UNTRUSTED') return 'untrusted_network';
   if (code === 'MEET_GUEST_REMOVED') return 'removed';
   if (status === 403 || status === 404) return 'unavailable';
   return 'network';

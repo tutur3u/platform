@@ -15,6 +15,10 @@ import type {
   GuestVerificationPolicy,
 } from '@tuturuuu/utils/guest-verification-override';
 import { meetEventClientIp } from '../server/guest-event-network';
+import {
+  meetGuestRecheckKey,
+  withinMeetGuestRecheckWindow,
+} from '../server/guest-recheck-window';
 import { assessMeetGuestUnverifiedJoin } from '../server/guest-unverified-risk';
 import {
   isMeetQaGuestSessionActive,
@@ -256,17 +260,37 @@ export async function getMeetGuestCallAccess(
     session.turnstileVerified
   );
   // Every event session, and an unverified session in any room, is checked
-  // again on each page load and token: a hard block (browser, network or
-  // reputation) that appeared after the session was signed ends its access.
+  // again on page loads, tokens and guest API calls: a hard block (browser,
+  // network or reputation) that appeared after the session was signed ends
+  // its access. One lookup set serves the session for a short window; an
+  // event decision that was unavailable is asked for again.
   if (!verificationDisabled && (state.eventExpiresAt || hostAdmissionOnly)) {
     if (!requestHeaders) return null;
-    const risk = await assessMeetGuestUnverifiedJoin(
-      { headers: requestHeaders },
-      {
+    const network = meetEventClientIp(requestHeaders);
+    const event = state.eventExpiresAt;
+    const risk = await withinMeetGuestRecheckWindow(
+      meetGuestRecheckKey({
         meetingId,
-        network: meetEventClientIp(requestHeaders),
-        ...(state.eventExpiresAt ? { event: true as const } : {}),
-        recheck: true,
+        guestId: session.guestId,
+        network,
+        eventExpiresAt: event,
+        userAgent: requestHeaders.get('user-agent'),
+      }),
+      () =>
+        assessMeetGuestUnverifiedJoin(
+          { headers: requestHeaders },
+          {
+            meetingId,
+            network,
+            ...(event ? { event: true as const } : {}),
+            recheck: true,
+          }
+        ),
+      {
+        reusable: (result) =>
+          !event ||
+          !!result.decision ||
+          (!result.allowed && !result.hostAdmission),
       }
     );
     if (
