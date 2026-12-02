@@ -6063,6 +6063,10 @@
       "error_start_failed": "Mira could not start. Try again.",
       "failed": "Could not complete — nothing will be retried automatically",
       "hearing_mira": "Listening to Mira",
+      "language": "Meeting language",
+      "language_applies_next": "Changes apply the next time Mira joins the call.",
+      "language_hint": "Mira listens, speaks and responds in this language.",
+      "language_readonly": "Hosts and co-hosts choose it.",
       "loading": "Loading…",
       "meeting_mic_off": "Mira input allowed; meeting microphone off",
       "memory_content": "Memory details",
@@ -6133,11 +6137,7 @@
       "title": "Mira",
       "unmute_to_mira": "Talk to Mira",
       "voice": "Mira’s voice",
-      "you": "You",
-      "language": "Meeting language",
-      "language_hint": "Mira listens, speaks and responds in this language.",
-      "language_applies_next": "Changes apply the next time Mira joins the call.",
-      "language_readonly": "Hosts and co-hosts choose it."
+      "you": "You"
     },
     "loading": {
       "hint": "Your next conversation starts here.",

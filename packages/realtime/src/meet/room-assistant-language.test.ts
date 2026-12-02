@@ -10,6 +10,8 @@ import {
   applyMeetRoomCommand,
   createMeetRoomSnapshot,
 } from './room';
+import { MEET_CLASS_COHOST_SCOPE } from './room-admins';
+import { canAcceptMiraRoom } from './room-mira-acceptance';
 import { roomService } from './room-service';
 
 const hostId = '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691';
@@ -30,7 +32,12 @@ const token = (role: 'host' | 'speaker') =>
   });
 const host = token('host');
 const guest = token('speaker');
-const cohost = { ...guest, scopes: [...guest.scopes, 'participants:manage'] };
+// An event-room co-host or a host-assigned room admin: Mira's own authority.
+const cohost = { ...guest, scopes: [...guest.scopes, MEET_CLASS_COHOST_SCOPE] };
+const manager = {
+  ...guest,
+  scopes: [...guest.scopes, 'participants:manage'],
+};
 const run = (
   state: ReturnType<typeof createMeetRoomSnapshot>,
   message: MeetRealtimeClientMessage,
@@ -52,7 +59,7 @@ function admitted() {
 }
 
 describe('Mira meeting language room setting', () => {
-  it('lets hosts and co-hosts set it and announces it to everyone', () => {
+  it('lets hosts and room co-hosts set it and announces it to everyone', () => {
     const byHost = run(admitted(), setLanguage('vi-VN'));
     expect(byHost.state.settings?.assistantLanguage).toBe('vi-VN');
     expect(byHost.broadcast).toContainEqual(
@@ -66,6 +73,36 @@ describe('Mira meeting language room setting', () => {
       run(admitted(), setLanguage('ja-JP'), cohost).state.settings
         ?.assistantLanguage
     ).toBe('ja-JP');
+  });
+
+  it('matches who can invite or control Mira', () => {
+    const state = admitted();
+    for (const actor of [host, cohost, manager, guest]) {
+      const result = run(state, setLanguage('ko-KR'), actor);
+      expect(result.state.settings?.assistantLanguage === 'ko-KR').toBe(
+        canAcceptMiraRoom(state, actor)
+      );
+    }
+    expect(canAcceptMiraRoom(state, cohost)).toBe(true);
+    expect(canAcceptMiraRoom(state, manager)).toBe(false);
+  });
+
+  it('refuses room admins once the meeting has ended or they left', () => {
+    const ended = run(admitted(), setLanguage('vi-VN'), cohost).state;
+    const afterEnd = run(
+      { ...ended, ended: true },
+      setLanguage('th-TH'),
+      cohost
+    );
+    expect(afterEnd.state.settings?.assistantLanguage).toBe('vi-VN');
+    expect(afterEnd.reply[0]).toMatchObject({ type: 'room.ended' });
+    const absent = run(
+      admitOrHold(createMeetRoomSnapshot(), host, now).state,
+      setLanguage('th-TH'),
+      cohost
+    );
+    expect(absent.state.settings?.assistantLanguage).toBeUndefined();
+    expect(absent.reply[0]).toMatchObject({ error: 'permission_denied' });
   });
 
   it('refuses participants who do not manage the room', () => {

@@ -3681,9 +3681,12 @@ setting in the room Durable Object and broadcast with the other room settings.
 
 - **Scope.** Room voice (the Mira participant) and Private Mira Live voice, in
   Meet and Parley.
-- **Who sets it.** Hosts and co-hosts set it in **Meeting settings → Mira**,
-  with the same authority as the activity settings. Other participants see it
-  read-only.
+- **Who sets it.** Whoever can invite or control Mira's room voice sets it in
+  **Meeting settings → Mira**: the host and room co-hosts (event-room co-hosts
+  and host-assigned room admins), signed in and present while the meeting is
+  active. The room checks it with the same rule as Mira room voice
+  (`canAcceptMiraRoom`). Managing participants alone does not grant it. Other
+  participants see it read-only.
 - **Default.** With no room setting, a session uses the starter's UI locale
   from the `NEXT_LOCALE` cookie. `vi` becomes `vi-VN`, and anything
   unsupported becomes `en-US`. A room voice session is started by the inviting
@@ -3698,15 +3701,16 @@ setting in the room Durable Object and broadcast with the other room settings.
   Private Mira starts, and stays fixed for that session. Changing the setting
   during a session applies the next time Mira joins, and the settings card says
   so.
-- **How it applies.** Room voice carries the language in its signed invite
-  ticket. Private Mira reads only the language through `mira.private.read`, so
+- **How it applies.** Room voice carries the language in its start ticket, an
+  internal Durable Object binding payload that the room voice object validates
+  with the strict `roomVoiceTicket` schema. Private Mira reads only the language through `mira.private.read`, so
   it still receives no room content. Both providers put an explicit rule to
   listen, speak and respond only in that language ahead of all meeting data.
   Both also send the code as `languageCodes` hints for input and output
   transcription.
-- **Root cause.** Mira was previously told to "speak in the language of the
-  person addressing you", with no language hint. In mixed room audio that let
-  replies in Vietnamese calls drift into another language. Native-audio Live
+- **Root cause.** An instruction to "speak in the language of the person
+  addressing you", with no language hint, let replies in Vietnamese calls drift
+  into another language in mixed room audio. Native-audio Live
   models reject `speechConfig.languageCode`, so the language belongs in the
   instruction, not the speech config.
 - **Older Workers.** A room on an older realtime Worker does not announce the
@@ -3726,7 +3730,10 @@ Regression coverage:
   folder
 - `packages/meet-core/src/cloudflare/room-voice/provider.test.ts` and
   `session.test.ts`
-- `packages/meet-core/src/features/live-assistant/language.test.ts`
+- `packages/meet-core/src/features/live-assistant/language.test.ts`,
+  `assistant-language-setting.test.tsx` and
+  `server/room-voice-route.test.ts`
+- `packages/meet-core/src/features/call/components/call-settings-language.test.tsx`
 
 ### Mira attendee answer expiry
 

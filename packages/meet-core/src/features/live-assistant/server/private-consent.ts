@@ -1,7 +1,10 @@
 import 'server-only';
 import type { DurableObjectNamespace } from '@cloudflare/workers-types';
 import { getCloudflareContext } from '@opennextjs/cloudflare';
-import { MIRA_PRIVATE_NOTICE_VERSION } from '@tuturuuu/realtime/meet';
+import {
+  meetAssistantLanguageSchema,
+  MIRA_PRIVATE_NOTICE_VERSION,
+} from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../../call/lib/call-access';
 import {
@@ -33,7 +36,7 @@ const snapshot = z.object({
   /** When that share was turned on. */
   sharedAt: z.number().optional(),
   /** The room's meeting language, when a host has set one. */
-  language: z.string().max(16).optional(),
+  language: meetAssistantLanguageSchema.optional(),
 });
 
 export async function readPrivateMiraChoice(access: Access) {

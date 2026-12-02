@@ -1,6 +1,7 @@
 'use client';
 import { Languages } from '@tuturuuu/icons';
 import {
+  isMeetRoomAdmin,
   MEET_ASSISTANT_LANGUAGES,
   type MeetAssistantLanguage,
   meetAssistantLanguageSchema,
@@ -44,6 +45,22 @@ export function roomSupportsAssistantLanguage(
   state: Pick<MeetRoomController['state'], 'settingsFeatures'>
 ) {
   return state.settingsFeatures?.includes('assistantLanguage') ?? false;
+}
+
+/**
+ * Whoever can invite or control Mira's room voice sets its language: the host
+ * and room co-hosts (event-room co-hosts and host-assigned room admins).
+ */
+export function canSetAssistantLanguage(
+  state: Pick<MeetRoomController['state'], 'role' | 'classRole' | 'ended'>
+) {
+  return (
+    !state.ended &&
+    isMeetRoomAdmin({
+      role: state.role ?? 'speaker',
+      roomAdmin: state.classRole === 'cohost',
+    })
+  );
 }
 
 /**

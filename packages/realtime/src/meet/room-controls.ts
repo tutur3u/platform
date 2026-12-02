@@ -34,6 +34,7 @@ import { publicationCleanupKey } from './room-tracks';
 import { recordRoomSettingOverrides } from './room-workspace-defaults';
 import { meetClassFeatures } from './class-features';
 import { endMeetRoom } from './room-ending';
+import { canAcceptMiraRoom } from './room-mira-acceptance';
 import { denied, outcome } from './room-outcome';
 import { applyTranscription } from './transcription';
 
@@ -143,6 +144,17 @@ export function applyRoomControl(
   const activityKeys = Object.keys(
     message.type === 'room.settings.update' ? message.settings : {}
   );
+  // Mira's meeting language follows Mira's own room authority: whoever can
+  // invite or control Mira's room voice sets the language it speaks.
+  const setsAssistantLanguage =
+    activityKeys.length > 0 &&
+    activityKeys.every((key) => key === 'assistantLanguage');
+  if (setsAssistantLanguage && !canAcceptMiraRoom(state, token))
+    return denied(
+      state,
+      'permission_denied',
+      'requestId' in message ? message.requestId : undefined
+    );
   const managesAdvancedTools =
     activityKeys.length > 0 &&
     activityKeys.every((key) =>
@@ -150,8 +162,6 @@ export function applyRoomControl(
         'advancedTools',
         'navigationAutoAccept',
         'defaultActivity',
-        // Mira's meeting language follows the same host/co-host authority.
-        'assistantLanguage',
         ...MEET_JOIN_QR_SETTING_KEYS,
       ].includes(key)
     );
@@ -167,7 +177,8 @@ export function applyRoomControl(
         !canMeetRealtimeManageParticipants(token))) ||
     (!requiresParticipantManagement &&
       token.role !== 'host' &&
-      !renamesAsCoHost)
+      !renamesAsCoHost &&
+      !setsAssistantLanguage)
   )
     return denied(
       state,

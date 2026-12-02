@@ -35,6 +35,7 @@ import { useEffect, useId, useState } from 'react';
 import { MEETING_APP } from '../../../runtime';
 import {
   AssistantLanguageSetting,
+  canSetAssistantLanguage,
   roomSupportsAssistantLanguage,
 } from '../../live-assistant/assistant-language-setting';
 import { MiraAudienceSettings } from '../../live-assistant/mira-audience-settings';
@@ -385,7 +386,10 @@ export function CallSettings({
         {activeTab === MIRA_SETTINGS_TAB && miraWorkspaceId && (
           <MeetSettingsStack>
             {roomSupportsAssistantLanguage(room.state) && (
-              <AssistantLanguageSetting room={room} canManage={managesMedia} />
+              <AssistantLanguageSetting
+                room={room}
+                canManage={canSetAssistantLanguage(room.state)}
+              />
             )}
             <MiraAudienceSettings wsId={miraWorkspaceId} />
             <RoomAiSettings
