@@ -11,6 +11,7 @@ import {
   parseJsonc,
   readCommittedConfig,
   readRedirectConfig,
+  readTasksRedirectConfig,
   resolveActiveMounts,
 } from './active-app-mounts.mjs';
 
@@ -204,6 +205,39 @@ test('every candidate legacy redirect has a binding to its mounted Worker', () =
     assert.ok(upstream && legacy, `Missing service binding for ${host}`);
     assert.equal(legacy.service, upstream.service);
   }
+});
+
+test('renders an unattached Tasks-only redirect Worker with an explicit status', () => {
+  const temporary = JSON.parse(
+    execFileSync('node', [SCRIPT, '--render-tasks-redirect'], {
+      encoding: 'utf8',
+    })
+  );
+  const permanent = JSON.parse(
+    execFileSync('node', [SCRIPT, '--render-tasks-redirect', '--permanent'], {
+      encoding: 'utf8',
+    })
+  );
+
+  assert.deepEqual(temporary, readTasksRedirectConfig());
+  assert.equal(temporary.name, 'tuturuuu-tasks-legacy-redirect');
+  assert.equal(temporary.main, 'src/subdomain-redirect-worker.ts');
+  assert.equal(temporary.workers_dev, false);
+  assert.equal(temporary.preview_urls, false);
+  assert.equal(Object.hasOwn(temporary, 'routes'), false);
+  assert.equal(Object.hasOwn(temporary, 'route'), false);
+  assert.deepEqual(temporary.vars, {
+    SHARED_HOST: 'tuturuuu.com',
+    SUBDOMAIN_REDIRECT_APPS: 'tasks',
+    TASKS_LEGACY_REDIRECT_STATUS: '307',
+  });
+  assert.deepEqual(temporary.services, [
+    { binding: 'APP_TASKS', service: 'tuturuuu-tasks' },
+  ]);
+  assert.deepEqual(permanent, {
+    ...temporary,
+    vars: { ...temporary.vars, TASKS_LEGACY_REDIRECT_STATUS: '301' },
+  });
 });
 
 test('renamed apps keep their legacy host binding but no mount', () => {

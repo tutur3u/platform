@@ -1,5 +1,8 @@
 import { getAppBasePath } from '../../../packages/utils/src/app-mounts';
-import { decideOneOriginRequest } from '../../../packages/utils/src/one-origin-routing';
+import {
+  decideOneOriginRequest,
+  parseOneOriginRedirectStatus,
+} from '../../../packages/utils/src/one-origin-routing';
 import {
   handleRenamedAppRequest,
   RENAMED_APP_DESTINATIONS,
@@ -19,12 +22,14 @@ export interface SubdomainRedirectEnv {
   /** The shared origin's host. Default `tuturuuu.com`. */
   SHARED_HOST?: string;
   /**
-   * Comma-separated apps whose subdomain navigations answer `301` to
+   * Comma-separated apps whose subdomain navigations redirect to
    * `https://<SHARED_HOST>/<app><path><query>`. A listed app needs its
    * `APP_<APP>` binding. Removing an app keeps its subdomain served by its
    * own Worker through the binding.
    */
   SUBDOMAIN_REDIRECT_APPS?: string;
+  /** Set to `301` after the Tasks `307` soak passes. */
+  TASKS_LEGACY_REDIRECT_STATUS?: string;
   [name: string]: string | ServiceBinding | undefined;
 }
 
@@ -71,6 +76,7 @@ const APP_MACHINE_PATHS = new Map([
   ['ai', localizedPrefixes(['/v1'])],
   ['calendar', localizedPrefixes(['/_calendar/functions'])],
   ['mail', localizedPrefixes(['/_mail'])],
+  ['tasks', localizedPrefixes(['/webhooks'])],
   [
     'meet',
     localizedPrefixes([
@@ -149,7 +155,10 @@ export async function handleSubdomainRedirect(
       sharedOrigin,
       subdomainOrigin: `https://${url.host.toLowerCase()}`,
       mode: 'on',
-      redirectStatus: 301,
+      redirectStatus:
+        target.app === 'tasks'
+          ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
+          : 301,
       basePathReady: true,
       preserveTrailingSlash: target.app === 'tasks',
       machinePathPrefixes: [

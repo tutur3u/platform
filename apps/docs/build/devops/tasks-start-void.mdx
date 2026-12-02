@@ -11,7 +11,8 @@ describes the runtime and artifact format.
 | Item | Value |
 | --- | --- |
 | Worker | `tuturuuu-tasks` |
-| Canonical route | `tasks.tuturuuu.com/*`, root mode |
+| Canonical route | `tuturuuu.com/tasks` and `tuturuuu.com/tasks/*` through the Gateway |
+| Legacy hostname | `tasks.tuturuuu.com`, with the Tasks Worker serving machine requests in root mode |
 | Assets | `ASSETS` with worker-first routing and `html_handling: none` |
 | Runtime public inputs | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` |
 | Required secrets | `SUPABASE_SECRET_KEY`, `TUTURUUU_APP_COORDINATION_SECRET`. Optional bindings are listed in `apps/tasks/env.example`. |
@@ -82,6 +83,35 @@ Review the retained per-route results during release verification.
 The publisher accepts only the same-run production artifact
 `tasks-cutover-production-<sha>`. Its digest, source ref and production profile
 must all match the release.
+
+## Legacy hostname cutover
+
+Use the [Finance attachment procedure](/build/devops/finance-start-void#legacy-hostname)
+and the gateway's [legacy redirect handler](/build/devops/gateway-worker#legacy-subdomain-redirect).
+Tasks has a dedicated `tuturuuu-tasks-legacy-redirect` deployment so its
+redirect status can change independently. Generate the unattached configuration
+with `node scripts/active-app-mounts.mjs --render-tasks-redirect`. The generated
+config's entry path is relative to `apps/gateway`.
+
+1. Complete signed-in apex QA in a disposable workspace. Check central profile
+   and `verify-token` returns, a deep board link, both locale aliases, a
+   referenced asset, and the board API. Keep the query intact on redirects.
+2. Capture the Tasks custom domain, any matching zone route and the active
+   Worker deployment and version. Stage the reviewed redirect candidate at
+   0% where supported, or verify it before attaching the first version. Move
+   only `tasks.tuturuuu.com` to the redirect Worker. Its `APP_TASKS` binding
+   forwards API, asset, callback, webhook and other machine requests unchanged.
+3. Verify at the edge that GET and HEAD navigations get a `307` to the mount
+   with the expected path and query. Verify machine paths and record the
+   first successful readback time. Observe for at least two hours without
+   routing, asset, session or API regressions.
+4. After the soak, add `--permanent` to render the `301` configuration. Stage
+   and verify it before shifting traffic and repeat the same smoke. Both
+   versions use `Cache-Control: no-store`.
+
+To roll back the cutover, restore the captured Tasks custom domain attachment
+and verify the app Worker handles the hostname again. To undo only the `301`
+promotion, restore the verified `307` version.
 
 ## Smoke and rollback
 

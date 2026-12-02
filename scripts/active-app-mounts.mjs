@@ -11,6 +11,7 @@
 //   node scripts/active-app-mounts.mjs
 //   node scripts/active-app-mounts.mjs --live <version.json>
 //   node scripts/active-app-mounts.mjs --render-redirect
+//   node scripts/active-app-mounts.mjs --render-tasks-redirect [--permanent]
 //
 // `--live` takes a captured gateway version (the Workers versions API result,
 // or its `result`) and exits non-zero unless every committed mount path is
@@ -199,12 +200,41 @@ export function readRedirectConfig(active = apexMigrationActive) {
     : config;
 }
 
+/** Render the Tasks redirect Worker without attaching any hostname. */
+export function readTasksRedirectConfig(permanent = false) {
+  const config = readRedirectConfig(false);
+  const tasks = config.services.find((entry) => entry.binding === 'APP_TASKS');
+  if (!tasks) throw new Error('Missing APP_TASKS legacy redirect binding');
+
+  return {
+    name: 'tuturuuu-tasks-legacy-redirect',
+    main: config.main,
+    compatibility_date: config.compatibility_date,
+    compatibility_flags: config.compatibility_flags,
+    workers_dev: false,
+    preview_urls: false,
+    limits: config.limits,
+    observability: config.observability,
+    vars: {
+      SHARED_HOST: config.vars.SHARED_HOST,
+      SUBDOMAIN_REDIRECT_APPS: 'tasks',
+      TASKS_LEGACY_REDIRECT_STATUS: permanent ? '301' : '307',
+    },
+    services: [tasks],
+  };
+}
+
 async function main(argv) {
-  const config = readCommittedConfig();
+  if (argv.includes('--render-tasks-redirect')) {
+    const tasks = readTasksRedirectConfig(argv.includes('--permanent'));
+    process.stdout.write(`${JSON.stringify(tasks, null, 2)}\n`);
+    return;
+  }
   if (argv.includes('--render-redirect')) {
     process.stdout.write(`${JSON.stringify(readRedirectConfig(), null, 2)}\n`);
     return;
   }
+  const config = readCommittedConfig();
   const liveIndex = argv.indexOf('--live');
   if (liveIndex !== -1) {
     const file = argv[liveIndex + 1];

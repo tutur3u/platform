@@ -163,7 +163,7 @@ describe('handleSubdomainRedirect', () => {
     }
   });
 
-  it('301s a listed app navigation to its mount with path and query', async () => {
+  it('307s a Tasks navigation to its mount with path and query', async () => {
     const { env, fetch } = setup();
     const response = await handleSubdomainRedirect(
       new Request('https://tasks.tuturuuu.com/en/ws/boards/b1?x=1&y=2', {
@@ -171,9 +171,26 @@ describe('handleSubdomainRedirect', () => {
       }),
       env
     );
-    expect(response.status).toBe(301);
+    expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe(
       'https://tuturuuu.com/tasks/en/ws/boards/b1?x=1&y=2'
+    );
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('switches only Tasks to a permanent redirect when explicitly configured', async () => {
+    const { env, fetch } = setup();
+    const response = await handleSubdomainRedirect(
+      new Request('https://tasks.tuturuuu.com/vi/personal?x=1&x=2', {
+        headers: navigation,
+      }),
+      { ...env, TASKS_LEGACY_REDIRECT_STATUS: '301' }
+    );
+
+    expect(response.status).toBe(301);
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/tasks/vi/personal?x=1&x=2'
     );
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(fetch).not.toHaveBeenCalled();
@@ -189,7 +206,7 @@ describe('handleSubdomainRedirect', () => {
         }),
         env
       );
-      expect(response.status).toBe(301);
+      expect(response.status).toBe(app === 'tasks' ? 307 : 301);
       expect(response.headers.get('location')).toBe(
         `https://tuturuuu.com/${app}?q=1`
       );
@@ -224,7 +241,7 @@ describe('handleSubdomainRedirect', () => {
         }),
         env
       );
-      expect(response.status).toBe(301);
+      expect(response.status).toBe(307);
       expect(response.headers.get('location')).toBe(
         `https://tuturuuu.com/tasks${path}${query}`
       );
@@ -255,7 +272,7 @@ describe('handleSubdomainRedirect', () => {
         env
       );
 
-      expect(response.status).toBe(301);
+      expect(response.status).toBe(307);
       expect(response.headers.get('location')).toBe(
         `https://tuturuuu.com/tasks${suffix}`
       );
@@ -273,7 +290,7 @@ describe('handleSubdomainRedirect', () => {
       env
     );
 
-    expect(response.status).toBe(301);
+    expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe(
       'https://tuturuuu.com/tasks/en/workspace'
     );
@@ -320,6 +337,18 @@ describe('handleSubdomainRedirect', () => {
     }
   );
 
+  it('forwards a Tasks write to a document path unchanged', async () => {
+    const { env, fetch } = setup();
+    const request = new Request('https://tasks.tuturuuu.com/vi/personal', {
+      method: 'POST',
+      headers: navigation,
+      body: 'fixture',
+    });
+
+    expect((await handleSubdomainRedirect(request, env)).status).toBe(200);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+  });
+
   it.each(['/?tab=board', '/vi/personal?tab=board'])(
     'routes the Tasks destination for %s to the apex binding without a loop',
     async (suffix) => {
@@ -330,7 +359,7 @@ describe('handleSubdomainRedirect', () => {
         }),
         env
       );
-      expect(redirect.status).toBe(301);
+      expect(redirect.status).toBe(307);
       const destination = new Request(redirect.headers.get('location') ?? '', {
         headers: navigation,
       });
@@ -361,6 +390,7 @@ describe('handleSubdomainRedirect', () => {
     'https://tasks.tuturuuu.com/api/v1/workspaces/w/tasks',
     'https://tasks.tuturuuu.com/_serverFn/abc',
     'https://tasks.tuturuuu.com/assets/index-abcdef12.js',
+    'https://tasks.tuturuuu.com/vi/webhooks/fixture',
     'https://tasks.tuturuuu.com/verify-token?token=t&nextUrl=%2F',
     'https://tasks.tuturuuu.com/en/verify-token?token=t',
     'https://tasks.tuturuuu.com/vi/verify-token?token=t',
