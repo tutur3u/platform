@@ -1,24 +1,26 @@
 import { EdufestApiError, type EdufestClient } from './client';
+import { projectAction, projectMonitor, projectWindow } from './output';
 
 /**
  * One status round costs six CLI reads, including one vote-monitor call.
  * Watch rounds stay at least 30 seconds apart.
  */
 export const MIN_WATCH_SECONDS = 30;
+export const MAX_WATCH_SECONDS = 10 * 60;
 
 type Section<T> =
   | { ok: true; data: T }
-  | { ok: false; error: string; code?: string };
+  | { ok: false; error: string; code?: string; retryAfterSeconds?: number };
 
 export interface StatusSnapshot {
   at: number;
-  health: Section<Record<string, unknown>>;
-  mix: Section<Record<string, unknown>>;
+  health: Section<unknown>;
+  mix: Section<unknown>;
   monitor: Section<unknown>;
-  settings: Section<Record<string, unknown>>;
+  settings: Section<unknown>;
   target: string;
-  votes: Section<Record<string, unknown>>;
-  window: Section<Record<string, unknown>>;
+  votes: Section<unknown>;
+  window: Section<unknown>;
 }
 
 async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
@@ -27,17 +29,21 @@ async function section<T>(load: () => Promise<T>): Promise<Section<T>> {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
-      ...(error instanceof EdufestApiError ? { code: error.code } : {}),
+      error:
+        error instanceof EdufestApiError
+          ? error.message
+          : 'EduFest status read failed.',
+      ...(error instanceof EdufestApiError
+        ? { code: error.code, retryAfterSeconds: error.retryAfterSeconds }
+        : {}),
     };
   }
 }
 
 const SESSION_ENDED = new Set(['unauthenticated', 'forbidden']);
 
-/** True when every read was refused for the session itself (expired, revoked or role removed). */
-export function sessionEnded(snapshot: StatusSnapshot) {
-  const sections = [
+function statusSections(snapshot: StatusSnapshot) {
+  return [
     snapshot.health,
     snapshot.mix,
     snapshot.monitor,
@@ -45,7 +51,22 @@ export function sessionEnded(snapshot: StatusSnapshot) {
     snapshot.votes,
     snapshot.window,
   ];
-  return sections.every(
+}
+
+export function pollingFailures(snapshot: StatusSnapshot) {
+  const failures = statusSections(snapshot).filter((part) => !part.ok);
+  return {
+    failed: failures.length > 0,
+    retryAfterSeconds: Math.max(
+      0,
+      ...failures.map((part) => part.retryAfterSeconds ?? 0)
+    ),
+  };
+}
+
+/** True when every read was refused for the session itself (expired, revoked or role removed). */
+export function sessionEnded(snapshot: StatusSnapshot) {
+  return statusSections(snapshot).every(
     (section) => !section.ok && SESSION_ENDED.has(section.code ?? '')
   );
 }
@@ -56,14 +77,22 @@ export async function collectStatus(
   now = Date.now()
 ): Promise<StatusSnapshot> {
   const [health, settings, votes, mix, window, monitor] = await Promise.all([
-    section(() => client.action<Record<string, unknown>>('health.read')),
-    section(() => client.action<Record<string, unknown>>('settings.read')),
-    section(() => client.action<Record<string, unknown>>('votes.status')),
-    section(() => client.action<Record<string, unknown>>('players.mix')),
-    section(() =>
-      client.votingWindow<Record<string, unknown>>({ op: 'status' })
+    section(async () =>
+      projectAction('health.read', await client.action('health.read'))
     ),
-    section(() => client.voteMonitor()),
+    section(async () =>
+      projectAction('settings.read', await client.action('settings.read'))
+    ),
+    section(async () =>
+      projectAction('votes.status', await client.action('votes.status'))
+    ),
+    section(async () =>
+      projectAction('players.mix', await client.action('players.mix'))
+    ),
+    section(async () =>
+      projectWindow(await client.votingWindow({ op: 'status' }))
+    ),
+    section(async () => projectMonitor(await client.voteMonitor())),
   ]);
   return { at: now, health, mix, monitor, settings, target, votes, window };
 }

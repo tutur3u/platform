@@ -47,7 +47,7 @@ export function edufestHelp(group?: string) {
     'ttr edufest - EduFest event-day control and monitoring',
     '',
     'Session:',
-    '  login | logout | whoami                        sign in through ieeai.net admin (organisers with platform admin)',
+    '  login | logout [--retry|--force-local] | whoami  manage the EduFest organiser session',
     '',
     'Monitoring:',
     '  status [--watch] [--interval <s>] [--json]     one-screen health with anomaly checks (exit 4 on critical)',

@@ -39,7 +39,7 @@ export class GuardError extends Error {
 export function cleanReason(value: unknown) {
   if (typeof value !== 'string') return '';
   return value
-    .replace(/[\u0000-\u001f\u007f]/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
     .replace(/\s+/gu, ' ')
     .trim();
 }
@@ -105,5 +105,10 @@ export function retryHint(argv: string[], requestId: string) {
     if (arg.startsWith('--request-id')) return false;
     return argv[index - 1] !== '--request-id';
   });
-  return `Retry safely with the same id: ttr edufest ${kept.join(' ')} --request-id ${requestId}`;
+  const command = kept
+    .map((arg) =>
+      /^[\w./:=+,-]+$/u.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`
+    )
+    .join(' ');
+  return `Retry safely with the same id: ttr edufest ${command} --request-id ${requestId}`;
 }

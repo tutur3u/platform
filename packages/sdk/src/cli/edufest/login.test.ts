@@ -61,6 +61,24 @@ let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
 
 describe('EduFest CLI login', () => {
+  it('rejects an unapproved origin before opening a browser or starting an exchange', async () => {
+    let touched = false;
+    await expect(
+      loginWithBrowser({
+        baseUrl: 'https://unapproved.example',
+        open: () => {
+          touched = true;
+        },
+        fetch: async () => {
+          touched = true;
+          return Response.json({});
+        },
+        print: () => {},
+      })
+    ).rejects.toThrow(/not approved/u);
+    expect(touched).toBe(false);
+  });
+
   it('derives the approval code the admin page shows from the request state', () => {
     expect(confirmationCode('a1b2c3d4e5f6')).toBe('A1B2-C3D4');
   });

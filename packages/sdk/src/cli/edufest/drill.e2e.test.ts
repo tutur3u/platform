@@ -198,4 +198,33 @@ describe('event-day drill through ttr', () => {
     const usage = await ttr(['votes', 'revoke', 'booth-7', REASON, '--yes']);
     expect(usage.code).toBe(2);
   }, 120_000);
+
+  it('replays the identical voting-window request after the server response is lost', async () => {
+    const id = '6a4bb0ad-3ff7-4607-8257-cb7235ec35f0';
+    const original = admin.state.window.revision;
+    const args = [
+      'votes',
+      'extend',
+      '--until',
+      '+120',
+      REASON,
+      '--request-id',
+      id,
+      '--json',
+    ];
+    admin.loseNextWindowResponse();
+    const first = await ttr(args);
+    expect(first.code).toBe(1);
+    expect(first.stderr).toContain(id);
+    expect(admin.state.window.revision).toBe(original + 1);
+    const retry = await ttr(args);
+    expect(retry.code).toBe(0);
+    expect(admin.state.window.revision).toBe(original + 1);
+    const [before, after] = admin.windowWrites.slice(-2);
+    expect(after).toBe(before);
+    expect(JSON.parse(after!)).toMatchObject({
+      requestId: id,
+      revision: original,
+    });
+  }, 120_000);
 });

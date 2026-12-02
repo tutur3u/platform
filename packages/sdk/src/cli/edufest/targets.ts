@@ -1,6 +1,7 @@
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { getDefaultConfigPath } from '../config';
+import { readPrivateFile, writePrivateFile } from './private-files';
 
 /**
  * EduFest event-day operations go through the ieeai-admin Worker, which
@@ -13,10 +14,10 @@ export type EdufestTarget = (typeof EDUFEST_TARGETS)[number];
 
 export const EDUFEST_TARGET_URLS: Record<EdufestTarget, string | undefined> = {
   local: 'http://127.0.0.1:8787',
-  // Rehearsal has no fixed origin; operators set EDUFEST_REHEARSAL_URL.
   rehearsal: undefined,
   production: 'https://ieeai.net',
 };
+const APPROVED_REHEARSAL_ORIGINS: ReadonlySet<string> = new Set();
 
 export interface ResolvedTarget {
   baseUrl: string;
@@ -32,7 +33,7 @@ export function normalizeOrigin(value: string) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`Invalid EduFest admin URL: ${value}`);
+    throw new Error('Invalid EduFest admin URL.');
   }
   if (
     url.protocol !== 'https:' &&
@@ -41,33 +42,62 @@ export function normalizeOrigin(value: string) {
     throw new Error('EduFest admin URLs must use HTTPS except on loopback.');
   if (url.username || url.password)
     throw new Error('EduFest admin URLs must not contain credentials.');
+  if (url.pathname !== '/' || url.search || url.hash)
+    throw new Error('Pass only the EduFest admin origin.');
   return url.origin;
 }
 
+function isLocalOrigin(origin: string) {
+  const url = new URL(origin);
+  return url.protocol === 'http:' && isLoopback(url);
+}
+
+export function approvedLoginOrigin(value: string) {
+  const origin = normalizeOrigin(value);
+  if (isLocalOrigin(origin) || origin === EDUFEST_TARGET_URLS.production)
+    return origin;
+  if (APPROVED_REHEARSAL_ORIGINS.has(origin) && origin.startsWith('https://'))
+    return origin;
+  throw new Error('The EduFest admin origin is not approved for login.');
+}
+
 export function resolveTarget(
-  flags: { target?: string; 'base-url'?: string },
+  flags: { target?: string | boolean; 'base-url'?: string | boolean },
   env: NodeJS.ProcessEnv = process.env
 ): ResolvedTarget {
-  const raw = flags.target ?? env.TTR_EDUFEST_TARGET ?? 'local';
+  const raw =
+    typeof flags.target === 'string'
+      ? flags.target
+      : (env.TTR_EDUFEST_TARGET ?? 'local');
   if (!(EDUFEST_TARGETS as readonly string[]).includes(raw))
     throw new Error(
       `Unknown target "${raw}". Use one of: ${EDUFEST_TARGETS.join(', ')}.`
     );
   const name = raw as EdufestTarget;
-  const override =
-    flags['base-url'] ??
-    (name === 'rehearsal' ? env.EDUFEST_REHEARSAL_URL : undefined) ??
-    (name === 'local' ? env.EDUFEST_LOCAL_URL : undefined);
-  if (name === 'production' && flags['base-url'])
+  if (name === 'rehearsal' && !APPROVED_REHEARSAL_ORIGINS.size)
+    throw new Error('No approved rehearsal origin for EduFest.');
+  if (name === 'production' && flags['base-url'] !== undefined)
     throw new Error('Production always uses https://ieeai.net.');
-  const base = override ?? EDUFEST_TARGET_URLS[name];
-  if (!base)
-    throw new Error(
-      'Set EDUFEST_REHEARSAL_URL or pass --base-url for the rehearsal target.'
-    );
+  const override =
+    name === 'local' ? env.EDUFEST_LOCAL_URL : env.EDUFEST_REHEARSAL_URL;
+  const selectedOrigin =
+    typeof flags['base-url'] === 'string' ? flags['base-url'] : undefined;
+  const base =
+    selectedOrigin ??
+    (name === 'production' ? undefined : override) ??
+    EDUFEST_TARGET_URLS[name];
+  if (!base) throw new Error('Select an approved EduFest rehearsal origin.');
   const baseUrl = normalizeOrigin(base);
-  if (name !== 'production' && baseUrl === EDUFEST_TARGET_URLS.production)
-    throw new Error('Use --target production to reach the production admin.');
+  if (name === 'local' && !isLocalOrigin(baseUrl))
+    throw new Error(
+      'The local EduFest target requires an HTTP loopback origin.'
+    );
+  if (
+    name === 'rehearsal' &&
+    (!baseUrl.startsWith('https://') ||
+      !APPROVED_REHEARSAL_ORIGINS.has(baseUrl))
+  )
+    throw new Error('The EduFest rehearsal origin is not approved.');
   return { baseUrl, name };
 }
 
@@ -82,52 +112,80 @@ export interface StoredSession {
   baseUrl: string;
   expiresAt: number;
   token: string;
+  revokePending?: true;
   user?: { email?: string | null; id: string };
 }
 
 type SessionFile = Record<string, StoredSession>;
 
 async function readSessions(home: string): Promise<SessionFile> {
+  const text = await readPrivateFile(
+    join(home, 'sessions.json'),
+    'EduFest session file'
+  );
+  if (text === undefined) return {};
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(
-      await readFile(join(home, 'sessions.json'), 'utf8')
-    ) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as SessionFile) : {};
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw new Error(
-      'EduFest session file is unreadable. Run ttr edufest logout.'
-    );
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error('Invalid EduFest session file.');
   }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    throw new Error('Invalid EduFest session file.');
+  return parsed as SessionFile;
 }
 
 async function writeSessions(home: string, sessions: SessionFile) {
   await mkdir(home, { recursive: true, mode: 0o700 });
-  const path = join(home, 'sessions.json');
-  await writeFile(path, `${JSON.stringify(sessions, null, 2)}\n`, {
-    mode: 0o600,
-  });
-  await chmod(path, 0o600);
+  await writePrivateFile(join(home, 'sessions.json'), JSON.stringify(sessions));
 }
 
 export async function loadSession(home: string, baseUrl: string) {
   const session = (await readSessions(home))[baseUrl];
-  if (!session || typeof session.token !== 'string') return undefined;
+  if (
+    !session ||
+    typeof session.token !== 'string' ||
+    !Number.isFinite(session.expiresAt) ||
+    session.baseUrl !== baseUrl
+  )
+    return undefined;
   return session;
 }
 
 export async function saveSession(home: string, session: StoredSession) {
   const sessions = await readSessions(home);
+  if (sessions[session.baseUrl]?.revokePending)
+    throw new Error(
+      'A revocation is pending. Run ttr edufest logout --retry before signing in.'
+    );
   sessions[session.baseUrl] = session;
   await writeSessions(home, sessions);
 }
 
-export async function clearSession(home: string, baseUrl?: string) {
+export async function markRevokePending(home: string, session: StoredSession) {
+  const sessions = await readSessions(home);
+  const current = sessions[session.baseUrl];
+  if (current?.token !== session.token)
+    throw new Error('The EduFest session changed. Run logout again.');
+  sessions[session.baseUrl] = { ...current, revokePending: true };
+  await writeSessions(home, sessions);
+}
+
+export async function clearSession(
+  home: string,
+  baseUrl?: string,
+  expectedToken?: string
+) {
   if (!baseUrl) {
     await rm(join(home, 'sessions.json'), { force: true });
     return;
   }
   const sessions = await readSessions(home);
+  if (expectedToken !== undefined && sessions[baseUrl]?.token !== expectedToken)
+    throw new Error(
+      'The EduFest session changed while logout was in progress.'
+    );
+  if (!Object.hasOwn(sessions, baseUrl)) return;
   delete sessions[baseUrl];
   await writeSessions(home, sessions);
 }

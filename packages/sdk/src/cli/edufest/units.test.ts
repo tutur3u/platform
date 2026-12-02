@@ -260,11 +260,21 @@ describe('targets and tokens', () => {
       )
     ).toThrow();
     expect(() => resolveTarget({ target: 'rehearsal' }, {})).toThrow(
-      /EDUFEST_REHEARSAL_URL/u
+      /No approved rehearsal origin/u
     );
     expect(() =>
       resolveTarget({ target: 'local', 'base-url': 'https://ieeai.net' }, {})
-    ).toThrow(/production/u);
+    ).toThrow(/HTTP loopback/u);
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      const origin = `http://${host}:9876`;
+      expect(resolveTarget({ 'base-url': origin }, {}).baseUrl).toBe(origin);
+    }
+    expect(() =>
+      resolveTarget(
+        { target: 'rehearsal', 'base-url': 'https://example.test' },
+        {}
+      )
+    ).toThrow(/No approved rehearsal origin/u);
     expect(() => normalizeOrigin('http://example.com')).toThrow(/HTTPS/u);
     expect(() => normalizeOrigin('https://user:pw@example.com')).toThrow(
       /credentials/u

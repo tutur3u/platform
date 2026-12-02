@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { cleanReason, type JournalEntry } from './guard';
+import { cleanServerText } from './output';
 
 /**
  * A local incident timeline: operator notes plus every journal entry recorded
@@ -139,16 +140,22 @@ export async function incidentTimeline(
     ...audit.flatMap((row) => {
       if (!row || typeof row !== 'object') return [];
       const record = row as Record<string, unknown>;
+      const timestamp =
+        typeof record.at === 'number' ? new Date(record.at) : undefined;
       const at =
-        typeof record.at === 'number'
-          ? new Date(record.at).toISOString()
+        timestamp && Number.isFinite(timestamp.getTime())
+          ? timestamp.toISOString()
           : undefined;
       if (!at || at < start || at > end) return [];
+      const text = [record.actor, record.action, record.target]
+        .filter((field): field is string => typeof field === 'string')
+        .map(cleanServerText)
+        .join(' ');
       return [
         {
           at,
           source: 'audit' as const,
-          text: `${String(record.actor ?? '?')} ${String(record.action ?? '?')} ${String(record.target ?? '')}`.trim(),
+          text,
         },
       ];
     }),

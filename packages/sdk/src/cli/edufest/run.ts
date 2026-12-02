@@ -16,9 +16,19 @@ import {
 } from './incident';
 import { loginWithBrowser } from './login';
 import {
+  cleanServerText,
+  projectAction,
+  projectMonitor,
+  projectMutation,
+  projectSession,
+  projectWindow,
+} from './output';
+import {
   collectStatus,
   detectAnomalies,
+  MAX_WATCH_SECONDS,
   MIN_WATCH_SECONDS,
+  pollingFailures,
   renderStatus,
   sessionEnded,
   type StatusSnapshot,
@@ -27,10 +37,16 @@ import {
   clearSession,
   edufestHome,
   loadSession,
+  markRevokePending,
   type ResolvedTarget,
   resolveTarget,
   saveSession,
 } from './targets';
+import {
+  readWindowIntent,
+  recordWindowIntent,
+  windowIntentFile,
+} from './window-intents';
 
 export interface EdufestDeps {
   /** Interactive confirmation for destructive changes; undefined means no terminal. */
@@ -39,6 +55,7 @@ export interface EdufestDeps {
   fetch?: typeof globalThis.fetch;
   now?: () => number;
   open?: (url: string) => void;
+  random?: () => number;
   sleep?: (ms: number) => Promise<void>;
   stderr?: (text: string) => void;
   stdout?: (text: string) => void;
@@ -52,7 +69,9 @@ export async function runEdufestCommand(
   deps: EdufestDeps = {}
 ) {
   const stdout = deps.stdout ?? ((text) => process.stdout.write(text));
-  const stderr = deps.stderr ?? ((text) => process.stderr.write(text));
+  const writeError = deps.stderr ?? ((text) => process.stderr.write(text));
+  const stderr = (text: string) =>
+    writeError(text.split('\n').map(cleanServerText).join('\n'));
   const env = deps.env ?? process.env;
   const now = deps.now ?? Date.now;
   let parsed: ReturnType<typeof parseEdufestArgs>;
@@ -84,8 +103,12 @@ export async function runEdufestCommand(
       return 0;
     }
 
-    const target = resolveTarget(flags as never, env);
+    const target = resolveTarget(flags, env);
     if (group === 'login') {
+      if ((await loadSession(home, target.baseUrl))?.revokePending)
+        throw new GuardError(
+          'A revocation is pending. Run ttr edufest logout --retry before signing in.'
+        );
       const session = await loginWithBrowser({
         baseUrl: target.baseUrl,
         fetch: deps.fetch,
@@ -97,32 +120,27 @@ export async function runEdufestCommand(
         json
           ? {
               target: target.name,
-              user: session.user,
+              user: session.user && {
+                id: cleanServerText(session.user.id),
+                email:
+                  typeof session.user?.email === 'string'
+                    ? cleanServerText(session.user.email)
+                    : undefined,
+              },
               expiresAt: session.expiresAt,
             }
-          : `Signed in to EduFest ${target.name} as ${session.user?.email ?? session.user?.id ?? 'organiser'}.`
+          : `Signed in to EduFest ${target.name} as ${cleanServerText(session.user?.email ?? session.user?.id ?? 'organiser')}.`
       );
       return 0;
     }
     if (group === 'logout') {
-      const session = await loadSession(home, target.baseUrl);
-      if (session) {
-        await new EdufestClient({
-          baseUrl: target.baseUrl,
-          fetch: deps.fetch,
-          token: session.token,
-        })
-          .revoke()
-          .catch(() => undefined);
-      }
-      await clearSession(home, target.baseUrl);
-      emit(`Signed out of EduFest ${target.name}.`);
+      emit(await signOut(home, target, flags, deps.fetch));
       return 0;
     }
 
     const client = await signedInClient(home, target, deps.fetch, now());
     if (group === 'whoami') {
-      emit(await client.whoami());
+      emit(projectSession(await client.whoami()));
       return 0;
     }
     if (group === 'status')
@@ -195,6 +213,10 @@ async function signedInClient(
       `Not signed in to EduFest ${target.name}. Run ttr edufest login --target ${target.name}.`,
       401
     );
+  if (session.revokePending)
+    throw new GuardError(
+      'A revocation is pending. Run ttr edufest logout --retry.'
+    );
   if (session.expiresAt <= now)
     throw new EdufestApiError(
       'unauthenticated',
@@ -206,6 +228,46 @@ async function signedInClient(
     fetch,
     token: session.token,
   });
+}
+
+async function signOut(
+  home: string,
+  target: ResolvedTarget,
+  flags: Record<string, string | boolean>,
+  fetch: typeof globalThis.fetch | undefined
+) {
+  const force = flags['force-local'] === true;
+  const retry = flags.retry === true;
+  if (force && retry)
+    throw new UsageError('Use either --retry or --force-local.');
+  const session = await loadSession(home, target.baseUrl);
+  if (!session) return `No local EduFest ${target.name} session.`;
+  if (force) {
+    await clearSession(home, target.baseUrl, session.token);
+    return `Removed the local EduFest ${target.name} session. Server revocation was not confirmed.`;
+  }
+  if (session.revokePending && !retry)
+    throw new Error(
+      'EduFest revocation is pending. Run logout --retry or --force-local.'
+    );
+  if (retry && !session.revokePending)
+    throw new UsageError(
+      'No EduFest revocation is pending. Run logout to sign out.'
+    );
+  await markRevokePending(home, session);
+  try {
+    await new EdufestClient({
+      baseUrl: target.baseUrl,
+      fetch,
+      token: session.token,
+    }).revoke();
+  } catch {
+    throw new Error(
+      `EduFest admin did not confirm revocation. Run ttr edufest logout --retry --target ${target.name}, or use --force-local to discard the local token.`
+    );
+  }
+  await clearSession(home, target.baseUrl, session.token);
+  return `Signed out of EduFest ${target.name}.`;
 }
 
 interface RunContext {
@@ -228,8 +290,7 @@ async function call(
 ) {
   if (def.call.kind === 'monitor') return client.voteMonitor();
   if (def.call.kind === 'window') {
-    if (!requestId) return client.votingWindow(params);
-    return client.votingWindow({ ...params, requestId });
+    return client.votingWindow(params);
   }
   return client.action(def.call.name, params, requestId, reason);
 }
@@ -239,46 +300,94 @@ async function runCatalogCommand(
   input: { args: string[]; flags: Record<string, string | boolean> },
   ctx: RunContext
 ) {
-  let params = def.build?.(input) ?? {};
+  let params =
+    def.call.kind === 'window' && def.write ? {} : (def.build?.(input) ?? {});
   if (!def.write) {
     const result = await call(def, ctx.client, params);
-    ctx.emit(def.view ? def.view(result, input) : result);
+    const projected =
+      def.call.kind === 'action'
+        ? projectAction(def.call.name, result)
+        : def.call.kind === 'window'
+          ? projectWindow(result)
+          : projectMonitor(result);
+    ctx.emit(def.view ? def.view(projected, input) : projected);
     return 0;
   }
-  const plan = planMutation(def.write, input.flags, ctx.target.name);
+  const closesHall =
+    def.call.kind === 'action' &&
+    def.call.name === 'settings.update' &&
+    params.open === false;
+  const destructive = def.write.destructive || closesHall;
+  const plan = planMutation({ destructive }, input.flags, ctx.target.name);
   if (def.reasonInParams) params = { ...params, reason: plan.reason };
+  let windowRequest:
+    | {
+        file: ReturnType<typeof windowIntentFile>;
+        fingerprint: string;
+        body: string;
+      }
+    | undefined;
   if (def.call.kind === 'window') {
-    const revision = input.flags.revision;
-    params = {
-      ...params,
-      revision:
-        typeof revision === 'string'
-          ? Number(revision)
-          : await windowRevision(ctx.client),
+    const file = windowIntentFile(ctx.home, ctx.target.baseUrl, plan.requestId);
+    const fingerprint = JSON.stringify({
+      action: def.action,
+      args: input.args,
+      revision: input.flags.revision,
+      until: input.flags.until,
+      reason: plan.reason,
+    });
+    const previousBody = plan.dryRun
+      ? undefined
+      : await readWindowIntent(file.filename, fingerprint);
+    if (previousBody !== undefined) {
+      const { requestId: _requestId, ...original } = JSON.parse(
+        previousBody
+      ) as Record<string, unknown>;
+      params = original;
+    } else {
+      const suppliedRevision = input.flags.revision;
+      const revision =
+        typeof suppliedRevision === 'string' && suppliedRevision.trim() !== ''
+          ? Number(suppliedRevision)
+          : suppliedRevision === undefined
+            ? await windowRevision(ctx.client)
+            : NaN;
+      if (!Number.isSafeInteger(revision) || revision < 0)
+        throw new UsageError('--revision must be a non-negative integer.');
+      params = { ...def.build?.(input), revision };
+    }
+    windowRequest = {
+      file,
+      fingerprint,
+      body:
+        previousBody ??
+        JSON.stringify({ ...params, requestId: plan.requestId }),
     };
   }
   const label =
     def.call.kind === 'action'
       ? def.call.name
       : `voting-window.${String(params.op)}`;
+  const screenRotation = label === 'screens.rotate';
   const entry = {
     action: label,
     at: new Date(ctx.now()).toISOString(),
     dryRun: plan.dryRun,
-    params,
+    params: screenRotation ? {} : params,
     reason: plan.reason,
     requestId: plan.requestId,
     target: ctx.target.name,
   };
   if (plan.needsConfirmation) {
+    const confirmation = closesHall ? 'close' : def.action;
     const answer = await ctx.confirm(
-      `${label} on ${ctx.target.name} ${JSON.stringify(params)} is destructive. Type "${def.action}" to continue: `
+      `${label} on ${ctx.target.name} ${JSON.stringify(entry.params)} is destructive. Type "${confirmation}" to continue: `
     );
     if (answer === undefined)
       throw new GuardError(
         'This change is destructive. Review it with --dry-run, then pass --yes (no terminal to confirm in).'
       );
-    if (answer.trim() !== def.action)
+    if (answer.trim() !== confirmation)
       throw new GuardError('Not confirmed; nothing was sent.');
   }
   if (plan.dryRun) {
@@ -287,27 +396,29 @@ async function runCatalogCommand(
       dryRun: true,
       target: ctx.target.name,
       action: label,
-      destructive: def.write.destructive,
-      params,
+      destructive,
+      ...(screenRotation ? {} : { params }),
       reason: plan.reason,
       requestId: plan.requestId,
     });
     return 0;
   }
   try {
-    const result = await call(
-      def,
-      ctx.client,
-      params,
-      plan.requestId,
-      plan.reason
-    );
+    const result = windowRequest
+      ? await ctx.client.sendVotingWindowIntent(
+          await recordWindowIntent(
+            windowRequest.file,
+            windowRequest.fingerprint,
+            windowRequest.body
+          )
+        )
+      : await call(def, ctx.client, params, plan.requestId, plan.reason);
     await appendJournal(ctx.home, { ...entry, outcome: 'applied' });
     ctx.emit({
       applied: true,
       action: label,
       requestId: plan.requestId,
-      result,
+      result: projectMutation(label, result),
     });
     return 0;
   } catch (error) {
@@ -322,7 +433,11 @@ async function runCatalogCommand(
         error.code === 'server' ||
         error.code === 'rate_limited')
     )
-      ctx.stderr(`${retryHint(ctx.argv, plan.requestId)}\n`);
+      ctx.stderr(
+        screenRotation
+          ? `Retry with --request-id ${plan.requestId}.\n`
+          : `${retryHint(ctx.argv, plan.requestId)}\n`
+      );
     throw error;
   }
 }
@@ -378,14 +493,21 @@ async function runStatus(
     return anomalies.some((a) => a.level === 'critical') ? 4 : 0;
   }
   const requested = Number(flags.interval ?? MIN_WATCH_SECONDS);
-  const seconds = Number.isFinite(requested)
-    ? Math.max(MIN_WATCH_SECONDS, requested)
-    : MIN_WATCH_SECONDS;
+  if (
+    !Number.isInteger(requested) ||
+    requested < 1 ||
+    requested > MAX_WATCH_SECONDS
+  )
+    throw new UsageError(
+      `--interval must be between 1 and ${MAX_WATCH_SECONDS} seconds.`
+    );
+  const seconds = Math.max(MIN_WATCH_SECONDS, requested);
   const sleep =
     deps.sleep ??
     ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const keep = deps.keepWatching ?? (() => true);
   let previous: StatusSnapshot | undefined;
+  let failures = 0;
   for (let round = 0; keep(round); round++) {
     const snapshot = await collectStatus(client, target.name, now());
     // CLI tokens last at most 15 minutes and are never renewed silently.
@@ -396,10 +518,27 @@ async function runStatus(
     emit(
       json
         ? { ...snapshot, anomalies: detectAnomalies(snapshot, previous) }
-        : `\u001b[2J\u001b[H${renderStatus(snapshot, previous)}`
+        : renderStatus(snapshot, previous)
     );
     previous = snapshot;
-    await sleep(seconds * 1000);
+    const { failed, retryAfterSeconds } = pollingFailures(snapshot);
+    failures = failed ? failures + 1 : 0;
+    const delay = failures
+      ? Math.min(
+          MAX_WATCH_SECONDS,
+          Math.max(
+            seconds,
+            seconds *
+              2 ** Math.min(failures, 6) *
+              (0.5 + (deps.random ?? Math.random)())
+          )
+        )
+      : seconds;
+    if (retryAfterSeconds > MAX_WATCH_SECONDS)
+      throw new Error(
+        'EduFest admin requested a retry in more than ten minutes. The watch has stopped.'
+      );
+    await sleep(Math.ceil(Math.max(delay, retryAfterSeconds) * 1000));
   }
   return 0;
 }
@@ -429,7 +568,7 @@ async function runIncident(
     if (!id) throw new UsageError('Pass --id <incident> or start one.');
     let audit: unknown[] = [];
     if (flags.audit === true) {
-      const target = resolveTarget(flags as never, env);
+      const target = resolveTarget(flags, env);
       const client = await signedInClient(
         home,
         target,

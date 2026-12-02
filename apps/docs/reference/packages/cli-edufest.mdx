@@ -21,7 +21,7 @@ ttr edufest whoami --target production
 ttr edufest logout --target production
 ```
 
-`login` opens the ieeai.net admin in the browser, where an organiser approves a
+`login` opens the approved admin origin in the browser, where an organiser approves a
 loopback PKCE request. Approve it only when the page shows the same code the
 terminal printed (for example `A1B2-C3D4`). If the browser is not signed in to the admin yet, it signs in first
 and then shows a page asking you to run `login` again; stop the waiting command
@@ -35,17 +35,23 @@ change and at least every 60 seconds on reads, and revokes the token on
 `logout`, browser sign-out or loss of the admin role. The token is stored per origin in the EduFest state directory next to
 the CLI config (`TTR_EDUFEST_HOME` overrides it) with mode `0600`. A missing,
 expired or revoked session exits with code 1 and asks for `login`. A signed-in
-account without the organiser grant is refused the same way.
+account without the organiser grant is refused the same way. Session files
+must be owned by the current user with mode `0600`.
+
+If the admin cannot confirm revocation, logout exits 1 and keeps a pending
+record. Use `logout --retry` for that target to resend the revocation.
+`logout --force-local` discards the local token without confirming server
+revocation.
 
 Targets:
 
 | `--target` | Origin |
 | --- | --- |
-| `local` (default) | `http://127.0.0.1:8787`, or `EDUFEST_LOCAL_URL` / `--base-url` |
-| `rehearsal` | `EDUFEST_REHEARSAL_URL` or `--base-url` (required) |
-| `production` | `https://ieeai.net`, never overridable |
+| `local` (default) | `http://127.0.0.1:8787`. `EDUFEST_LOCAL_URL` or `--base-url` accepts HTTP on `127.0.0.1`, `localhost`, or `[::1]` at any port. |
+| `rehearsal` | Unavailable until the CLI has a reviewed, approved HTTPS origin. |
+| `production` | `https://ieeai.net` |
 
-Local and rehearsal targets refuse the production origin.
+The production origin is fixed. Local and rehearsal selections cannot use it.
 
 ## Monitor
 
@@ -75,8 +81,10 @@ It lists anomalies:
 - vote rates above 600 per minute, or counted votes falling between reads.
 
 A critical anomaly makes the one-shot form exit 4, so monitors can alert on it.
-`--watch` never polls faster than every 30 seconds. One round costs six CLI
-reads, including one vote-monitor call. The CLI vote-monitor allowance is
+`--watch` accepts intervals through 600 seconds and never polls faster than
+every 30 seconds. It backs off after read failures and honours `Retry-After`.
+If the admin requests a delay longer than ten minutes, the watch stops.
+One round costs six CLI reads, including one vote-monitor call. The CLI vote-monitor allowance is
 separate from browser monitoring. The watch stops with exit code 1 when the
 session ends. Run `login` and restart the watch to continue.
 
@@ -116,9 +124,11 @@ and boolean flags never take a value, so `--yes b07` keeps `b07` as the booth.
 | Recovery | `recover health`, `mix`, `version`, `restart-room <n>`, `restart-shard <n>`, `rollback <version-id>` |
 | Incidents | `incident start <title>`, `note <text>`, `end [summary]`, `export [--id] [--audit] [--json]` |
 
-Voting-window changes read the window's current revision first, unless
-`--revision` is given, and the server refuses a stale revision instead of
-overwriting it. While the scoring lock is on, score-changing actions return
+Voting-window changes read the current revision unless `--revision` is
+given. The CLI saves the exact request before sending the change. A retry
+with the same ID reuses the saved payload, including the original revision
+and the resolved end time. The server refuses a stale revision for a new
+request. While the scoring lock is on, score-changing actions return
 `approval_required`. Request them through `changes request`; a second organiser
 then runs `changes approve`.
 

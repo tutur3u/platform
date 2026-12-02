@@ -10,10 +10,12 @@ export const BOOLEAN_FLAGS = new Set([
   'audit',
   'confirm-production',
   'dry-run',
+  'force-local',
   'help',
   'json',
   'no-update-check',
   'off',
+  'retry',
   'watch',
   'yes',
 ]);

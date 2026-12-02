@@ -8,7 +8,7 @@ import {
   EdufestApiError,
   EdufestClient,
 } from './client';
-import type { StoredSession } from './targets';
+import { approvedLoginOrigin, type StoredSession } from './targets';
 
 const LOGIN_TIMEOUT_MS = 5 * 60_000;
 const MAX_SESSION_MS = 12 * 3_600_000;
@@ -99,7 +99,14 @@ export function parseTokenResponse(
     expiresAt: Math.min(value.expiresAt, now + MAX_SESSION_MS),
     token: value.token,
     user:
-      value.user && typeof value.user.id === 'string' ? value.user : undefined,
+      value.user && typeof value.user.id === 'string'
+        ? {
+            id: value.user.id,
+            ...(typeof value.user.email === 'string'
+              ? { email: value.user.email }
+              : {}),
+          }
+        : undefined,
   };
 }
 
@@ -114,6 +121,7 @@ export async function loginWithBrowser({
   open: (url: string) => void;
   print: (line: string) => void;
 }): Promise<StoredSession> {
+  baseUrl = approvedLoginOrigin(baseUrl);
   const state = randomBytes(24).toString('hex');
   const { codeChallenge, codeVerifier } = createCliPkce();
   const server = createServer();
@@ -126,7 +134,9 @@ export async function loginWithBrowser({
     `Opening ${new URL(baseUrl).host} to sign in. If nothing opens, visit:\n${url}`
   );
   print(`Approve only if the page shows the code ${confirmationCode(state)}.`);
-  print('If the browser asks you to run login again after signing in, press Ctrl+C and rerun this command.');
+  print(
+    'If the browser asks you to run login again after signing in, press Ctrl+C and rerun this command.'
+  );
   open(url);
   const client = new EdufestClient({ baseUrl, fetch });
   const payload = await client

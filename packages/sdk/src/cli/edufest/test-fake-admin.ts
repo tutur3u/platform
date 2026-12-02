@@ -24,7 +24,9 @@ export interface FakeAdmin {
     requestId?: string;
   }[];
   close: () => Promise<void>;
+  loseNextWindowResponse: () => void;
   origin: string;
+  windowWrites: string[];
   /**
    * Actions whoami advertises; undefined omits the field (an older relay).
    * `readOnly` refuses every bearer write with 403 cli_read_only.
@@ -94,9 +96,14 @@ const READ_ACTIONS = new Set([
   'votes.tally',
 ]);
 
-async function body(request: IncomingMessage) {
+async function bodyText(request: IncomingMessage) {
   let text = '';
   for await (const chunk of request) text += chunk;
+  return text;
+}
+
+async function body(request: IncomingMessage) {
+  const text = await bodyText(request);
   return text ? (JSON.parse(text) as Record<string, unknown>) : {};
 }
 
@@ -104,6 +111,8 @@ export async function startFakeAdmin(
   now: () => number = Date.now
 ): Promise<FakeAdmin> {
   const calls: FakeAdmin['calls'] = [];
+  const windowWrites: string[] = [];
+  let loseWindowResponse = false;
   const intents = new Map<string, { body: string; response: unknown }>();
   const audit: { at: number; actor: string; action: string; target: string }[] =
     [];
@@ -264,7 +273,8 @@ export async function startFakeAdmin(
       url.pathname === '/admin/api/edufest/voting-window' &&
       request.method === 'POST'
     ) {
-      const input = await body(request);
+      const wire = await bodyText(request);
+      const input = JSON.parse(wire) as Record<string, unknown>;
       const effective = {
         ...state.window,
         accepting: state.window.phase === 'open',
@@ -276,6 +286,13 @@ export async function startFakeAdmin(
       if (relayed.readOnly) return send(403, { error: 'cli_read_only' });
       if (!UUID.test(String(input.requestId)))
         return send(400, { error: 'bad_request' });
+      windowWrites.push(wire);
+      const key = JSON.stringify([user.id, 'voting-window', input.requestId]);
+      const previous = intents.get(key);
+      if (previous)
+        return previous.body === wire
+          ? send(200, previous.response)
+          : send(409, { error: 'idempotency_conflict' });
       if (input.revision !== state.window.revision)
         return send(409, { error: 'revision_conflict' });
       if (input.op === 'close') state.window.phase = 'closed';
@@ -284,10 +301,16 @@ export async function startFakeAdmin(
         state.window.closesAt = input.endsAt;
       else return send(400, { error: 'bad_request' });
       state.window.revision++;
-      return send(200, {
+      const applied = {
         revision: state.window.revision,
         effective: { ...state.window },
-      });
+      };
+      intents.set(key, { body: wire, response: applied });
+      if (loseWindowResponse) {
+        loseWindowResponse = false;
+        return response.destroy();
+      }
+      return send(200, applied);
     }
     if (
       url.pathname !== '/admin/api/edufest/action' ||
@@ -353,6 +376,10 @@ export async function startFakeAdmin(
   const { port } = server.address() as AddressInfo;
   return {
     calls,
+    loseNextWindowResponse: () => {
+      loseWindowResponse = true;
+    },
+    windowWrites,
     relayed,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
     origin: `http://127.0.0.1:${port}`,

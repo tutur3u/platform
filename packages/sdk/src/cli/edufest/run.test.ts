@@ -1,9 +1,16 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  readdir,
+  stat,
+  symlink,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type EdufestDeps, runEdufestCommand } from './run';
-import { saveSession } from './targets';
+import { loadSession, saveSession } from './targets';
 import { type FakeAdmin, startFakeAdmin } from './test-fake-admin';
 
 const ORGANISER = 'tok_organiser_0123456789abcdef0123456789abcdef';
@@ -57,6 +64,46 @@ beforeEach(async () => {
 afterEach(() => admin.close());
 
 describe('authorization', () => {
+  it('keeps an unconfirmed revocation pending and retries it explicitly', async () => {
+    await signIn(ORGANISER);
+    const fetch = async () => Response.json({ ok: true });
+    expect(await run(['logout'], { fetch })).toBe(1);
+    expect(err.join('')).toMatch(/did not confirm revocation/u);
+    expect(await loadSession(home, admin.origin)).toMatchObject({
+      token: ORGANISER,
+      revokePending: true,
+    });
+    expect(await run(['whoami'])).toBe(2);
+    expect(await run(['logout', '--retry'])).toBe(0);
+    expect(admin.state.tokens.get(ORGANISER)?.revoked).toBe(true);
+    expect(await loadSession(home, admin.origin)).toBeUndefined();
+  });
+
+  it('discards the local token only when force-local is explicit', async () => {
+    await signIn(ORGANISER);
+    expect(await run(['logout', '--force-local'])).toBe(0);
+    expect(admin.state.tokens.get(ORGANISER)?.revoked).toBeUndefined();
+    expect(await loadSession(home, admin.origin)).toBeUndefined();
+    expect(out.at(-1)).toMatch(/Server revocation was not confirmed/u);
+  });
+
+  it('writes private session files and refuses public files and symbolic links', async () => {
+    await signIn(ORGANISER);
+    const file = join(home, 'sessions.json');
+    const first = await stat(file);
+    expect(first.mode & 0o777).toBe(0o600);
+    await signIn(ORGANISER);
+    expect((await stat(file)).ino).not.toBe(first.ino);
+    expect(await readdir(home)).toEqual(['sessions.json']);
+    await chmod(file, 0o640);
+    await expect(loadSession(home, admin.origin)).rejects.toThrow(/private/u);
+    const linkHome = await mkdtemp(join(tmpdir(), 'ttr-edufest-link-'));
+    await symlink(file, join(linkHome, 'sessions.json'));
+    await expect(loadSession(linkHome, admin.origin)).rejects.toThrow(
+      /symbolic link/u
+    );
+  });
+
   it('refuses every command before login without contacting the server', async () => {
     expect(await run(['players', 'list'])).toBe(1);
     expect(err.join('')).toMatch(/Not signed in/u);
@@ -316,6 +363,85 @@ describe('event-day operations', () => {
       })
     ).toBe(0);
     expect(sleeps).toEqual([30_000, 30_000, 30_000]);
+  });
+
+  it('backs off on errors, honours Retry-After and rejects oversized intervals', async () => {
+    const sleeps: number[] = [];
+    let round = 0;
+    const fetch = async () =>
+      new Response('{}', {
+        status: round === 0 ? 429 : 503,
+        headers: round === 0 ? { 'retry-after': '90' } : undefined,
+      });
+    expect(
+      await run(['status', '--watch'], {
+        fetch,
+        random: () => 0.5,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          round++;
+        },
+        keepWatching: (attempt) => attempt < 3,
+      })
+    ).toBe(0);
+    expect(sleeps).toEqual([90_000, 120_000, 240_000]);
+    expect(
+      await run(['status', '--watch', '--interval', '601'], { fetch })
+    ).toBe(2);
+  });
+
+  it('projects player JSON and strips control characters from approved fields', async () => {
+    const fetch = async () =>
+      Response.json({
+        internal: 'private marker',
+        players: [
+          {
+            sid: 'g:1',
+            name: 'A\u001b\u0007lice',
+            token: 'secret marker',
+            ip: '192.0.2.1',
+          },
+        ],
+      });
+    await signIn(ORGANISER);
+    expect(await run(['players', 'list', '--json'], { fetch })).toBe(0);
+    expect(lastJson()).toEqual({ players: [{ sid: 'g:1', name: 'Alice' }] });
+  });
+
+  it('uses the hall-close confirmation for settings set open=false', async () => {
+    await signIn(ORGANISER);
+    expect(await run(['settings', 'set', 'open=false', REASON])).toBe(2);
+    expect(admin.state.settings.open).toBe(true);
+    expect(
+      await run(['settings', 'set', 'open=false', REASON], {
+        confirm: async (prompt) => {
+          expect(prompt).toContain('Type "close"');
+          return 'close';
+        },
+      })
+    ).toBe(0);
+    expect(admin.state.settings.open).toBe(false);
+  });
+
+  it('emits no credential fields for a screen rotation', async () => {
+    const fetch = async () =>
+      Response.json({
+        actions: ['screens.rotate'],
+        key: 'private screen key',
+        url: 'private url',
+        id: 'private id',
+      });
+    await signIn(ORGANISER);
+    expect(
+      await run(['screens', 'rotate', 'screen1', REASON, '--yes', '--json'], {
+        fetch,
+      })
+    ).toBe(0);
+    expect(lastJson()).toEqual({
+      applied: true,
+      action: 'screens.rotate',
+      requestId: expect.any(String),
+    });
   });
 
   it('watch mode stops and asks for login when the session ends', async () => {

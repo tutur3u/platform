@@ -48,9 +48,20 @@ export interface EdufestClientOptions {
 }
 
 function serverCode(body: unknown) {
-  return body && typeof body === 'object' && 'error' in body
-    ? String((body as { error: unknown }).error)
+  return body &&
+    typeof body === 'object' &&
+    'error' in body &&
+    typeof body.error === 'string'
+    ? body.error
     : undefined;
+}
+
+function retryAfterSeconds(value: string | null | undefined) {
+  if (!value) return undefined;
+  const seconds = /^\d+$/u.test(value)
+    ? Number(value)
+    : Math.ceil((Date.parse(value) - Date.now()) / 1000);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 /** Shown when the deployment serves the CLI read-only and a change was attempted. */
@@ -95,13 +106,12 @@ export function toApiError(
       status
     );
   if (status === 429) {
-    const seconds = Number(retryAfter);
     return new EdufestApiError(
       'rate_limited',
       'EduFest admin rate limit reached. Slow down and retry.',
       status,
-      body,
-      Number.isFinite(seconds) && seconds > 0 ? seconds : undefined
+      undefined,
+      retryAfterSeconds(retryAfter)
     );
   }
   if (status === 409) {
@@ -121,7 +131,9 @@ export function toApiError(
       );
     return new EdufestApiError(
       'conflict',
-      `The Hall refused the change (${code ?? 'conflict'}).`,
+      code === 'revision_conflict'
+        ? 'The Hall refused the change (revision_conflict).'
+        : 'The Hall refused the change (conflict).',
       status,
       body
     );
@@ -136,7 +148,7 @@ export function toApiError(
   if (status === 400 || status === 422)
     return new EdufestApiError(
       'bad_request',
-      `The Hall rejected the parameters (${code ?? 'bad_request'}).`,
+      'The Hall rejected the parameters (bad_request).',
       status,
       body
     );
@@ -146,7 +158,8 @@ export function toApiError(
     'server',
     `EduFest admin is unavailable (HTTP ${status}).`,
     status,
-    body
+    undefined,
+    retryAfterSeconds(retryAfter)
   );
 }
 
@@ -180,7 +193,7 @@ export class EdufestClient {
     method: 'GET' | 'POST',
     path: string,
     body?: unknown,
-    { auth = true }: { auth?: boolean } = {}
+    { auth = true, encodedBody }: { auth?: boolean; encodedBody?: string } = {}
   ): Promise<T> {
     const headers = new Headers({ accept: 'application/json' });
     if (auth) {
@@ -192,20 +205,23 @@ export class EdufestClient {
         );
       headers.set('authorization', `Bearer ${this.options.token}`);
     }
-    if (body !== undefined) headers.set('content-type', 'application/json');
+    if (body !== undefined || encodedBody !== undefined)
+      headers.set('content-type', 'application/json');
     let response: Response;
     try {
       response = await this.fetchImpl(new URL(path, this.options.baseUrl), {
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+          encodedBody ??
+          (body === undefined ? undefined : JSON.stringify(body)),
         headers,
         method,
         redirect: 'manual',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-    } catch (error) {
+    } catch {
       throw new EdufestApiError(
         'network',
-        `Could not reach ${this.options.baseUrl}: ${error instanceof Error ? error.message : String(error)}`,
+        'Could not reach the EduFest admin.',
         0
       );
     }
@@ -216,7 +232,17 @@ export class EdufestClient {
         'EduFest admin redirected the request. Run `ttr edufest login`.',
         response.status
       );
-    const data = await readBody(response);
+    let data: unknown;
+    try {
+      data = await readBody(response);
+    } catch (error) {
+      if (error instanceof EdufestApiError) throw error;
+      throw new EdufestApiError(
+        'network',
+        'The EduFest admin response was interrupted.',
+        response.status
+      );
+    }
     if (!response.ok)
       throw toApiError(
         response.status,
@@ -244,6 +270,12 @@ export class EdufestClient {
     return this.request<T>('POST', VOTING_WINDOW_PATH, body);
   }
 
+  sendVotingWindowIntent(body: string) {
+    return this.request('POST', VOTING_WINDOW_PATH, undefined, {
+      encodedBody: body,
+    });
+  }
+
   voteMonitor<T = unknown>() {
     return this.request<T>('GET', VOTE_MONITOR_PATH);
   }
@@ -252,7 +284,13 @@ export class EdufestClient {
     return this.request<T>('GET', CLI_WHOAMI_PATH);
   }
 
-  revoke() {
-    return this.request('POST', CLI_REVOKE_PATH, {});
+  async revoke() {
+    const result = await this.request<{ revoked?: unknown } | null>(
+      'POST',
+      CLI_REVOKE_PATH,
+      {}
+    );
+    if (result?.revoked !== true)
+      throw new Error('EduFest admin did not confirm revocation.');
   }
 }
