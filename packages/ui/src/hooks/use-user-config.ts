@@ -68,13 +68,16 @@ export function useUpdateUserConfig() {
       return { previousValue, configId };
     },
     onError: (_error, _variables, context) => {
-      // Rollback on error
-      if (context?.previousValue !== undefined) {
-        queryClient.setQueryData(
-          ['user-config', context.configId],
-          context.previousValue
-        );
+      if (!context) return;
+      const queryKey = ['user-config', context.configId];
+      if (context.previousValue !== undefined) {
+        queryClient.setQueryData(queryKey, context.previousValue);
+        return;
       }
+      // Nothing was cached (the read failed too): drop the optimistic value
+      // so the control falls back to its default instead of showing a save
+      // that never happened.
+      void queryClient.resetQueries({ queryKey, exact: true });
     },
     onSettled: (_data, _error, variables) => {
       // Invalidate to refetch
