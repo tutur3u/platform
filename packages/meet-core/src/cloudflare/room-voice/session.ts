@@ -64,6 +64,7 @@ export class MeetRoomVoiceDurableObject {
   private usageCoverageGap = false;
   private running = false;
   private leaseUntil = 0;
+  private leaseGeneration = 0;
   private lastSoundAt = 0;
   private muted = true;
   private mode: 'addressed' | 'proactive' = 'addressed';
@@ -177,6 +178,7 @@ export class MeetRoomVoiceDurableObject {
       return new Response(null, { status: 204 });
     }
     if (path === '/refresh') {
+      this.leaseGeneration += 1;
       this.leaseUntil = 0;
       await this.state.storage.setAlarm(Date.now());
       return new Response(null, { status: 204 });
@@ -350,6 +352,7 @@ export class MeetRoomVoiceDurableObject {
   }
 
   private async check() {
+    const generation = this.leaseGeneration;
     const saved = this.saved;
     if (!saved) return;
     const { ticket } = saved;
@@ -371,6 +374,7 @@ export class MeetRoomVoiceDurableObject {
         liveWorkspaceRefusal(this.env, ticket.workspaceId),
         requireRoomVoicePayer(this.env, ticket),
       ]);
+      if (generation !== this.leaseGeneration) return;
       if (workspace) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
       const { voice, sources } = voiceRoomSync.parse(sync);
       if (
@@ -392,6 +396,7 @@ export class MeetRoomVoiceDurableObject {
         await this.persist();
         if (settled.exhausted || settled.closed || !this.running)
           return this.stop();
+        if (generation !== this.leaseGeneration) return;
       }
       this.mode = voice.mode;
       this.muted = voice.muted;
@@ -432,6 +437,7 @@ export class MeetRoomVoiceDurableObject {
           if (!connected.has(sourceKey(source)))
             await this.addAdapter(saved, source);
       }
+      if (!this.running || generation !== this.leaseGeneration) return;
       const leasedAt = Date.now();
       this.leaseUntil = Math.min(ticket.expiresAt, leasedAt + LEASE_MS);
       await this.state.storage.setAlarm(

@@ -275,3 +275,49 @@ it('computes the media lease after async connect so immediate audio is not dropp
     vi.useRealTimers();
   }
 });
+
+function syncFor(ticket: RoomVoiceTicket, sources: unknown[] = []) {
+  return {
+    voice: {
+      id: ticket.id,
+      expiresAt: ticket.expiresAt,
+      muted: false,
+      speaking: false,
+      mode: 'addressed',
+    },
+    sources,
+  };
+}
+
+function command(
+  object: MeetRoomVoiceDurableObject,
+  action: string,
+  body: unknown
+) {
+  return object.fetch(
+    new Request(`https://room-voice.internal/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+  );
+}
+
+it('does not renew from a sync that began before a refresh', async () => {
+  const ticket = makeTicket();
+  const pendingSync = Promise.withResolvers<unknown>();
+  const syncing = Promise.withResolvers<void>();
+  operations.room.mockImplementationOnce(async () => {
+    syncing.resolve();
+    return pendingSync.promise;
+  });
+  const { object, loaded, storage } = makeObject();
+  await loaded;
+  expect((await command(object, 'start', ticket)).status).toBe(202);
+  const alarm = object.alarm();
+  await syncing.promise;
+  await command(object, 'refresh', { sessionId: ticket.id });
+  const refreshAlarm = storage.setAlarm.mock.calls.at(-1)?.[0];
+  pendingSync.resolve(syncFor(ticket, []));
+  await alarm;
+  expect(storage.setAlarm.mock.calls.at(-1)?.[0]).toBe(refreshAlarm);
+});
