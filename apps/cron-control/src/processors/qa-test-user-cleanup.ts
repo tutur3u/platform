@@ -16,7 +16,10 @@ import type { ProcessorContext, ProcessorResult } from './types';
 // cleanup through the web API erases them immediately.
 
 export const QA_CLEANUP_LIMIT = 25;
+export const QA_ADMIN_GRANT_CLEANUP_LIMIT = 50;
 export const QA_LIST_EXPIRED_RPC = 'qa_test_list_expired';
+export const QA_CLEANUP_ADMIN_GRANTS_RPC =
+  'qa_test_cleanup_workspace_admin_grants';
 const QA_DELETION_BAN = '876000h';
 const AUTH_TIMEOUT_MS = 15_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
@@ -221,6 +224,54 @@ async function deleteOne(
   return finished.state === 'deleted' ? 'deleted' : 'failed';
 }
 
+async function cleanupExpiredAdminGrants(
+  context: ProcessorContext
+): Promise<
+  | { kind: 'ok'; revokedCount: number }
+  | { kind: 'fenced' }
+  | { kind: 'stopped' | 'failed' | 'unknown' }
+> {
+  if (!(await fenceOpen(context))) return { kind: 'stopped' };
+  const result = await postPrivateRpc(
+    context,
+    QA_CLEANUP_ADMIN_GRANTS_RPC,
+    {
+      p_run_id: null,
+      p_expired_only: true,
+      p_actor: 'cron',
+      p_actor_user: null,
+      p_limit: QA_ADMIN_GRANT_CLEANUP_LIMIT,
+    },
+    4_096,
+    { readErrorCode: true }
+  );
+  // Migration rollout grace: PGRST202 means the migration trails this deploy.
+  if (
+    result.kind === 'http' &&
+    result.status === 404 &&
+    result.code === 'PGRST202'
+  ) {
+    return { kind: 'ok', revokedCount: 0 };
+  }
+  const body = rpcObject(result);
+  if (!body) {
+    return {
+      kind:
+        result.kind === 'http' && refused(result.status) ? 'failed' : 'unknown',
+    };
+  }
+  if (body.fenced === true) return { kind: 'fenced' };
+  const revokedCount = body.revokedCount;
+  if (
+    typeof revokedCount !== 'number' ||
+    !Number.isInteger(revokedCount) ||
+    revokedCount < 0
+  ) {
+    return { kind: 'unknown' };
+  }
+  return { kind: 'ok', revokedCount };
+}
+
 export async function cleanupQaTestUsers(
   context: ProcessorContext
 ): Promise<ProcessorResult> {
@@ -244,7 +295,11 @@ export async function cleanupQaTestUsers(
   )
     return { detail: {}, outcome: 'unknown' };
 
-  const detail = { deleted: 0, unsettled: 0, skipped: 0 };
+  const detail: Record<string, number> = {
+    deleted: 0,
+    unsettled: 0,
+    skipped: 0,
+  };
   for (const [index, userId] of (userIds as string[]).entries()) {
     let step: Step;
     try {
@@ -257,12 +312,35 @@ export async function cleanupQaTestUsers(
       step = 'unknown';
     }
     if (step === 'stopped' || step === 'unknown') {
-      detail.skipped += userIds.length - index - (step === 'unknown' ? 1 : 0);
-      if (step === 'unknown') detail.unsettled += 1;
+      detail.skipped =
+        (detail.skipped ?? 0) +
+        (userIds.length - index - (step === 'unknown' ? 1 : 0));
+      if (step === 'unknown') detail.unsettled = (detail.unsettled ?? 0) + 1;
       return { detail, outcome: step };
     }
-    if (step === 'failed') detail.unsettled += 1;
-    else detail[step] += 1;
+    if (step === 'failed') detail.unsettled = (detail.unsettled ?? 0) + 1;
+    else detail[step] = (detail[step] ?? 0) + 1;
+  }
+
+  let grants: Awaited<ReturnType<typeof cleanupExpiredAdminGrants>>;
+  try {
+    grants = await cleanupExpiredAdminGrants(context);
+  } catch {
+    grants = { kind: 'unknown' };
+  }
+  if (grants.kind === 'stopped' || grants.kind === 'unknown') {
+    if (grants.kind === 'unknown')
+      detail.unsettled = (detail.unsettled ?? 0) + 1;
+    return { detail, outcome: grants.kind };
+  }
+  if (grants.kind === 'fenced') {
+    detail.fenced = 1;
+    return { detail, outcome: detail.unsettled === 0 ? 'ok' : 'failed' };
+  }
+  if (grants.kind === 'failed') {
+    detail.unsettled = (detail.unsettled ?? 0) + 1;
+  } else if (grants.kind === 'ok' && grants.revokedCount > 0) {
+    detail.revokedAdminGrants = grants.revokedCount;
   }
   return { detail, outcome: detail.unsettled === 0 ? 'ok' : 'failed' };
 }

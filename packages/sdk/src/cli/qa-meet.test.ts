@@ -258,4 +258,142 @@ describe('ttr qa session --product meet & --guest-verified', () => {
     expect(summary.excludeBilling).toBe(true);
     expect(output.join('')).not.toContain(SECRET_COOKIE);
   });
+
+  it('issues a non-owner Meet QA admin session on an existing run and refuses --role admin without --run', async () => {
+    const outPath = join(home, 'admin-state.json');
+    const wsId = '55555555-5555-4555-8555-555555555555';
+    const grantId = '66666666-6666-4666-8666-666666666666';
+    const roleId = '77777777-7777-4777-8777-777777777777';
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const target = String(url);
+      if (target.endsWith('/workspace-admin')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(String(init?.body))).toEqual({
+          workspaceId: wsId,
+          ttlSeconds: 7200,
+        });
+        return Response.json(
+          {
+            grantId,
+            runId: RUN,
+            workspaceId: wsId,
+            userId: USER,
+            email: `qa+${RUN}-2@tutur3u.com`,
+            roleId,
+            role: 'admin',
+            grantedAt: new Date(NOW).toISOString(),
+            expiresAt: new Date(NOW + 7200_000).toISOString(),
+          },
+          { status: 201 }
+        );
+      }
+      if (target.endsWith('/session')) {
+        return Response.json({
+          userId: USER,
+          email: `qa+${RUN}-2@tutur3u.com`,
+          runId: RUN,
+          expiresAt: new Date(NOW + 7200_000).toISOString(),
+          origin: 'https://meet.tuturuuu.com',
+          cookies: [
+            {
+              name: 'sb-auth-token',
+              value: SECRET_COOKIE,
+              domain: '.tuturuuu.com',
+              path: '/',
+              sameSite: 'Lax',
+              secure: true,
+              httpOnly: true,
+              maxAge: 7200,
+            },
+          ],
+          session: {
+            accessToken: 'at',
+            refreshToken: 'rt',
+            expiresAt: Math.floor((NOW + 7200_000) / 1000),
+          },
+        });
+      }
+      return Response.json(
+        {
+          runId: RUN,
+          purpose: 'fleet-meet',
+          expiresAt: new Date(NOW + 7200_000).toISOString(),
+          runWorkspaceId: wsId,
+          users: [
+            {
+              userId: USER,
+              email: `qa+${RUN}-2@tutur3u.com`,
+              ordinal: 2,
+              staff: false,
+              tier: 'FREE',
+              password: 'SyntheticPassword12345-_',
+            },
+          ],
+          failed: [],
+        },
+        { status: 201 }
+      );
+    });
+    const client = {
+      qa: {
+        users: new QaUsersAdminClient({
+          baseUrl: 'https://tuturuuu.com',
+          fetch: fetchMock as unknown as typeof fetch,
+        }),
+      },
+      getClientOptions: (baseUrlOverride?: string) => ({
+        baseUrl: baseUrlOverride ?? 'https://tuturuuu.com',
+        fetch: fetchMock as unknown as typeof fetch,
+      }),
+    };
+
+    await expect(
+      runQaCommand(
+        {
+          client,
+          json: true,
+          positionals: ['session'],
+          flags: { product: 'meet', role: 'admin', out: outPath },
+        },
+        {
+          secrets: createQaSecretStore(),
+          keychain: false,
+          write: () => {},
+          now: () => NOW,
+        }
+      )
+    ).rejects.toThrow(/--run/u);
+
+    const output: string[] = [];
+    await runQaCommand(
+      {
+        client,
+        json: true,
+        positionals: ['session'],
+        flags: {
+          product: 'meet',
+          role: 'admin',
+          run: RUN,
+          ttl: '2h',
+          out: outPath,
+        },
+      },
+      {
+        secrets: createQaSecretStore(),
+        keychain: false,
+        write: (t) => output.push(t),
+        now: () => NOW,
+      }
+    );
+    const summary = JSON.parse(output.join(''));
+    expect(summary).toMatchObject({
+      mode: 'member',
+      role: 'admin',
+      runId: RUN,
+      userId: USER,
+      workspaceId: wsId,
+      adminGrantId: grantId,
+    });
+    expect(output.join('')).not.toContain(SECRET_COOKIE);
+  });
 });

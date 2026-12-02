@@ -27,18 +27,23 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 export const MEET_QA_MIN_TTL_SECONDS = 60;
 export const MEET_QA_MEMBER_MIN_TTL_SECONDS = 15 * 60;
 export const MEET_QA_MAX_TTL_SECONDS = 60 * 60;
+export const MEET_QA_ADMIN_MAX_TTL_SECONDS = 4 * 60 * 60;
 /** Minimum remaining lifetime required to reuse a cached session without re-verifying. */
 const CACHE_HEADROOM_MS = 5 * 60 * 1000;
 
 export interface MeetQaCachedSession {
   version: 1;
   mode: 'member' | 'guest-verified';
+  role?: 'member' | 'admin' | 'guest';
   origin: string;
   runId: string;
   expiresAt: string;
   accessTokenExpiresAt?: string;
   userId?: string;
   email?: string;
+  workspaceId?: string;
+  adminGrantId?: string;
+  adminGrantExpiresAt?: string;
   sessionId?: string;
   meetingId?: string;
   guestId?: string;
@@ -62,6 +67,13 @@ export interface MeetQaCachedSession {
   };
 }
 
+export interface MeetQaMintedMemberSession {
+  session: QaSessionResult;
+  workspaceId?: string;
+  adminGrantId?: string;
+  adminGrantExpiresAt?: string;
+}
+
 export interface MeetQaCommandOptions {
   client: {
     qa: { users: QaUsersAdminClient };
@@ -81,10 +93,15 @@ export interface MeetQaCommandOptions {
     displayName?: string;
     origin: string;
     runId?: string;
-  }) => Promise<QaSessionResult>;
+    role: 'member' | 'admin';
+  }) => Promise<MeetQaMintedMemberSession>;
 }
 
-export function parseMeetQaTtl(value: string, guestVerified: boolean): number {
+export function parseMeetQaTtl(
+  value: string,
+  guestVerified: boolean,
+  workspaceAdmin = false
+): number {
   const match = value.trim().match(/^(\d{1,4})([mh])$/u);
   if (!match) {
     throw new Error('Invalid --ttl for Meet QA. Use e.g. 15m, 30m, or 60m.');
@@ -93,11 +110,16 @@ export function parseMeetQaTtl(value: string, guestVerified: boolean): number {
   const min = guestVerified
     ? MEET_QA_MIN_TTL_SECONDS
     : MEET_QA_MEMBER_MIN_TTL_SECONDS;
-  if (seconds < min || seconds > MEET_QA_MAX_TTL_SECONDS) {
+  const max = workspaceAdmin
+    ? MEET_QA_ADMIN_MAX_TTL_SECONDS
+    : MEET_QA_MAX_TTL_SECONDS;
+  if (seconds < min || seconds > max) {
     throw new Error(
       guestVerified
         ? 'Meet QA guest --ttl must be between 1m and 60m.'
-        : 'Meet QA member --ttl must be between 15m and 60m.'
+        : workspaceAdmin
+          ? 'Meet QA admin --ttl must be between 15m and 4h.'
+          : 'Meet QA member --ttl must be between 15m and 60m.'
     );
   }
   return seconds;
@@ -277,8 +299,10 @@ export async function runMeetQaSession(options: MeetQaCommandOptions) {
       '--guest-verified only supports --role guest (or omit --role).'
     );
   }
-  if (!guestVerified && role !== 'member') {
-    throw new Error('Meet signed-in QA sessions support --role member.');
+  if (!guestVerified && role !== 'member' && role !== 'admin') {
+    throw new Error(
+      'Meet signed-in QA sessions support --role member or --role admin.'
+    );
   }
   if ((getFlag(flags, 'workspace') ?? 'qa') !== 'qa') {
     throw new Error('Only --workspace qa is supported.');
@@ -286,6 +310,11 @@ export async function runMeetQaSession(options: MeetQaCommandOptions) {
 
   const runId = getFlag(flags, 'run');
   if (runId && !RUN_ID.test(runId)) throw new Error('Invalid --run ID.');
+  if (!guestVerified && role === 'admin' && !runId) {
+    throw new Error(
+      'Meet QA --role admin requires --run <id> targeting an existing QA run workspace owned by another QA account.'
+    );
+  }
 
   const meetingId = getFlag(flags, 'meeting');
   if (guestVerified) {
@@ -297,7 +326,7 @@ export async function runMeetQaSession(options: MeetQaCommandOptions) {
   }
 
   const rawTtl = getFlag(flags, 'ttl') ?? '60m';
-  const ttlSeconds = parseMeetQaTtl(rawTtl, guestVerified);
+  const ttlSeconds = parseMeetQaTtl(rawTtl, guestVerified, role === 'admin');
   const displayName = getFlag(flags, 'display-name')?.trim();
   if (flags['display-name'] !== undefined && !displayName) {
     throw new Error('Pass a non-empty --display-name.');
@@ -344,21 +373,36 @@ export async function runMeetQaSession(options: MeetQaCommandOptions) {
         ),
       };
     } else {
-      const minted = await options.mintMemberSession({
+      const mintedResult = await options.mintMemberSession({
         ttlSeconds,
         ...(displayName ? { displayName } : {}),
         origin,
         ...(runId ? { runId } : {}),
+        role: role as 'member' | 'admin',
       });
+      const minted = mintedResult.session;
       entry = {
         version: 1,
         mode: 'member',
+        role: role as 'member' | 'admin',
         origin: minted.origin,
         runId: minted.runId,
         userId: minted.userId,
         email: minted.email,
-        qaTag: `qa-meet-member:${minted.runId}`,
-        expiresAt: minted.expiresAt,
+        ...(mintedResult.workspaceId
+          ? { workspaceId: mintedResult.workspaceId }
+          : {}),
+        ...(mintedResult.adminGrantId
+          ? {
+              adminGrantId: mintedResult.adminGrantId,
+              adminGrantExpiresAt: mintedResult.adminGrantExpiresAt,
+            }
+          : {}),
+        qaTag:
+          role === 'admin'
+            ? `qa-meet-admin:${minted.runId}`
+            : `qa-meet-member:${minted.runId}`,
+        expiresAt: mintedResult.adminGrantExpiresAt ?? minted.expiresAt,
         accessTokenExpiresAt: new Date(
           minted.session.expiresAt * 1000
         ).toISOString(),
@@ -383,8 +427,16 @@ export async function runMeetQaSession(options: MeetQaCommandOptions) {
   const summary = {
     product: 'meet',
     mode: entry.mode,
+    ...(entry.role ? { role: entry.role } : {}),
     runId: entry.runId,
     ...(entry.userId ? { userId: entry.userId, email: entry.email } : {}),
+    ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {}),
+    ...(entry.adminGrantId
+      ? {
+          adminGrantId: entry.adminGrantId,
+          adminGrantExpiresAt: entry.adminGrantExpiresAt,
+        }
+      : {}),
     ...(entry.sessionId
       ? {
           sessionId: entry.sessionId,
@@ -516,16 +568,18 @@ export async function runMeetQaCleanup(
   const usersResult = await options.client.qa.users.cleanup(
     runId ? { runId } : { expired: true }
   );
+  const revokedAdminGrants = usersResult.revokedAdminGrants ?? 0;
   const summary = {
     product: 'meet',
     revokedGuestSessions: revokedGuests,
+    revokedAdminGrants,
     removedCacheFiles,
     users: usersResult,
   };
   options.write(
     options.json
       ? `${JSON.stringify(summary, null, 2)}\n`
-      : `Meet QA cleanup complete: revoked ${revokedGuests} guest session(s), removed ${removedCacheFiles} cache file(s), deleted ${usersResult.deleted.length} QA user(s).\n`
+      : `Meet QA cleanup complete: revoked ${revokedGuests} guest session(s), ${revokedAdminGrants} workspace admin grant(s), removed ${removedCacheFiles} cache file(s), deleted ${usersResult.deleted.length} QA user(s).\n`
   );
   return summary;
 }

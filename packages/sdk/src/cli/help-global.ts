@@ -39,6 +39,7 @@ export function getGlobalHelp() {
     '  qa <account issue|session|list|cleanup|users>  disposable QA accounts and sessions',
     '  ai models                  list, inspect, and manage AI models',
     '  meet rooms                 manage persistent Meet event rooms (platform admins)',
+    '  meet ai <status|fix>       inspect or fix blocked Meet Mira workspace terms',
     '  employees create <address> --name <name>  staff account with a mailbox',
     '  calendar <events|schedule|sources|calendars|categories|accounts|auth|provider-calendars|connections>',
     '  finance <wallets|checkpoints|transactions|transfers|categories|tags|budgets|recurring>',

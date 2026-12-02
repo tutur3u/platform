@@ -33,9 +33,12 @@ const TOP_LEVEL = [
   'people',
   'employees',
   'feedback',
+  'meet',
 ] as const;
 
 const ENV_ACTIONS = ['current', 'list', 'use'] as const;
+const MEET = ['rooms', 'ai'] as const;
+const MEET_AI = ['status', 'fix'] as const;
 const DOCTOR_FAMILIES = ['all', 'upskii', 'infra', 'db', 'local'] as const;
 const UPSKII = [
   'auth',
@@ -133,6 +136,13 @@ function zshScript(): string {
     '      ;;',
     `    infra) compadd ${joinWords(INFRA)} ;;`,
     `    db) compadd ${joinWords(DB)} ;;`,
+    '    meet)',
+    '      if [[ $words[3] == ai ]]; then',
+    `        compadd ${joinWords(MEET_AI)}`,
+    '      else',
+    `        compadd ${joinWords(MEET)}`,
+    '      fi',
+    '      ;;',
     `    drive) if (( CURRENT == 3 )); then compadd ${joinWords(DRIVE_ACTIONS)}; else _files; fi ;;`,
     `    completions) compadd ${joinWords(COMPLETION_SHELLS)} ;;`,
     `    *) compadd ${joinWords(TOP_LEVEL)} ;;`,
@@ -186,6 +196,13 @@ function bashScript(): string {
     '      ;;',
     `    infra) COMPREPLY=( $(compgen -W "${joinWords(INFRA)}" -- "\${cur}") ) ;;`,
     `    db) COMPREPLY=( $(compgen -W "${joinWords(DB)}" -- "\${cur}") ) ;;`,
+    '    meet)',
+    '      if [[ "${sub}" == "ai" ]]; then',
+    `        COMPREPLY=( $(compgen -W "${joinWords(MEET_AI)}" -- "\${cur}") )`,
+    '      else',
+    `        COMPREPLY=( $(compgen -W "${joinWords(MEET)}" -- "\${cur}") )`,
+    '      fi',
+    '      ;;',
     '    drive)',
     '      if [[ -z "${sub}" ]]; then',
     `        COMPREPLY=( $(compgen -W "${joinWords(DRIVE_ACTIONS)}" -- "\${cur}") )`,
@@ -218,6 +235,14 @@ function fishScript(): string {
     ['__fish_seen_subcommand_from upskii', joinWords(UPSKII)],
     ['__fish_seen_subcommand_from infra', joinWords(INFRA)],
     ['__fish_seen_subcommand_from db', joinWords(DB)],
+    [
+      '__fish_seen_subcommand_from meet; and not __fish_seen_subcommand_from rooms ai',
+      joinWords(MEET),
+    ],
+    [
+      '__fish_seen_subcommand_from meet; and __fish_seen_subcommand_from ai',
+      joinWords(MEET_AI),
+    ],
     [
       `__fish_seen_subcommand_from drive; and not __fish_seen_subcommand_from ${joinWords(DRIVE_ACTIONS)}`,
       joinWords(DRIVE_ACTIONS),

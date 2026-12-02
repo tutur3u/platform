@@ -90,6 +90,47 @@ export interface QaCleanupResult {
   deleted: string[];
   pending: string[];
   skipped: string[];
+  revokedAdminGrants?: number;
+}
+
+export interface QaWorkspaceAdminGrantResult {
+  grantId: string;
+  runId: string;
+  workspaceId: string;
+  userId: string;
+  email: string;
+  roleId: string;
+  role: 'admin';
+  grantedAt: string;
+  expiresAt: string;
+}
+
+export interface QaWorkspaceAdminRevokeResult {
+  revokedCount: number;
+  grants: Array<{
+    grantId: string;
+    runId: string;
+    workspaceId: string;
+    userId: string;
+    roleId: string;
+    revokedAt: string;
+    revokeReason: 'manual' | 'expired' | 'cleanup' | 'user_delete';
+  }>;
+}
+
+export interface QaWorkspaceAdminGrantRow {
+  grantId: string;
+  runId: string;
+  workspaceId: string;
+  userId: string;
+  email: string;
+  roleId: string;
+  operatorUserId: string;
+  grantedAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  revokeReason: 'manual' | 'expired' | 'cleanup' | 'user_delete' | null;
+  active: boolean;
 }
 
 const BASE = '/api/v1/admin/qa/test-users';
@@ -188,6 +229,34 @@ export class QaUsersAdminClient {
     return this.api.json<QaCleanupResult>(
       `${BASE}/cleanup`,
       jsonInit('POST', target)
+    );
+  }
+
+  grantWorkspaceAdmin(
+    userId: string,
+    payload: { workspaceId: string; ttlSeconds?: number }
+  ) {
+    return this.api.json<QaWorkspaceAdminGrantResult>(
+      `${BASE}/${encodePathSegment(userId)}/workspace-admin`,
+      jsonInit('POST', payload)
+    );
+  }
+
+  revokeWorkspaceAdmin(userId: string, payload: { workspaceId?: string } = {}) {
+    return this.api.json<QaWorkspaceAdminRevokeResult>(
+      `${BASE}/${encodePathSegment(userId)}/workspace-admin`,
+      jsonInit('DELETE', payload)
+    );
+  }
+
+  listWorkspaceAdminGrants(
+    userId: string,
+    options: { includeRevoked?: boolean } = {}
+  ) {
+    const suffix = options.includeRevoked ? '?includeRevoked=1' : '';
+    return this.api.json<{ grants: QaWorkspaceAdminGrantRow[] }>(
+      `${BASE}/${encodePathSegment(userId)}/workspace-admin${suffix}`,
+      { cache: 'no-store' }
     );
   }
 }

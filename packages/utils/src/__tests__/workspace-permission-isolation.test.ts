@@ -98,6 +98,7 @@ function fixture({ creator = false, guest = false } = {}) {
     }
   });
   const client = {
+    schema: () => ({ rpc: async () => ({ error: { code: 'PGRST202' } }) }),
     from,
     auth: {
       getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),

@@ -30,6 +30,7 @@ const TOP_LEVEL = [
   'people',
   'employees',
   'feedback',
+  'meet',
 ];
 
 const GROUPS: Record<string, string[]> = {
@@ -37,6 +38,7 @@ const GROUPS: Record<string, string[]> = {
   drive: ['upload', 'list', 'stat'],
   doctor: ['all', 'upskii', 'infra', 'db', 'local'],
   env: ['current', 'list', 'use'],
+  meet: ['rooms', 'ai'],
   infra: [
     'cloudflare',
     'workers',

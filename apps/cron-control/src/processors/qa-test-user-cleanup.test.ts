@@ -68,6 +68,11 @@ function ledger({
   },
   workspaceRecorded = true as unknown,
   workspaceDelete = 'deleted' as unknown,
+  adminGrantCleanup = {
+    fenced: false,
+    revokedCount: 0,
+    grantIds: [],
+  } as unknown,
   authDelete = 200,
   authAfterDelete = 404,
 }: {
@@ -76,6 +81,7 @@ function ledger({
   workspaceRecorded?: unknown;
   /** What the erase-and-delete RPC answers: a JSON value or a Response. */
   workspaceDelete?: unknown;
+  adminGrantCleanup?: unknown;
   authDelete?: number;
   authAfterDelete?: number;
 } = {}): Route {
@@ -95,6 +101,10 @@ function ledger({
           : Response.json(workspaceRecorded);
       case 'qa_test_finish_delete':
         return Response.json({ state: 'deleted' });
+      case 'qa_test_cleanup_workspace_admin_grants':
+        return adminGrantCleanup instanceof Response
+          ? adminGrantCleanup.clone()
+          : Response.json(adminGrantCleanup);
     }
     // A bare table delete must never be used: Mira evidence would refuse it.
     if (url.pathname === '/rest/v1/workspaces')
@@ -172,6 +182,7 @@ it('removes and records the run workspace, bans then deletes the account, and se
     `DELETE /auth/v1/admin/users/${USER}`,
     `GET /auth/v1/admin/users/${USER}`,
     'POST /rest/v1/rpc/qa_test_finish_delete',
+    'POST /rest/v1/rpc/qa_test_cleanup_workspace_admin_grants',
   ]);
   expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
     p_user_id: USER,
@@ -420,4 +431,58 @@ it('stops before the fallback delete when the Cron Control fence closes', async 
   expect(
     calls.some((call) => call.path.startsWith('/rest/v1/workspaces'))
   ).toBe(false);
+});
+
+it('revokes expired QA workspace admin grants even when no QA users expired yet', async () => {
+  const { state, calls } = context(
+    ledger({
+      userIds: [],
+      adminGrantCleanup: {
+        fenced: false,
+        revokedCount: 2,
+        grantIds: [USER, OTHER],
+      },
+    })
+  );
+  await expect(cleanupQaTestUsers(state)).resolves.toEqual({
+    detail: { deleted: 0, unsettled: 0, skipped: 0, revokedAdminGrants: 2 },
+    outcome: 'ok',
+  });
+  expect(sequence(calls)).toEqual([
+    'POST /rest/v1/rpc/qa_test_list_expired',
+    'POST /rest/v1/rpc/qa_test_cleanup_workspace_admin_grants',
+  ]);
+  expect(JSON.parse(String(calls[1]?.init.body))).toEqual({
+    p_run_id: null,
+    p_expired_only: true,
+    p_actor: 'cron',
+    p_actor_user: null,
+    p_limit: 50,
+  });
+});
+
+it('tolerates PGRST202 while the QA workspace admin migration trails deploy', async () => {
+  const { state } = context(
+    ledger({
+      userIds: [],
+      adminGrantCleanup: missingFunction(),
+    })
+  );
+  await expect(cleanupQaTestUsers(state)).resolves.toEqual({
+    detail: { deleted: 0, unsettled: 0, skipped: 0 },
+    outcome: 'ok',
+  });
+});
+
+it('honors the ledger cleanup fence when sweeping expired QA workspace admin grants', async () => {
+  const { state } = context(
+    ledger({
+      userIds: [],
+      adminGrantCleanup: { fenced: true, revokedCount: 0, grantIds: [] },
+    })
+  );
+  await expect(cleanupQaTestUsers(state)).resolves.toEqual({
+    detail: { deleted: 0, unsettled: 0, skipped: 0, fenced: 1 },
+    outcome: 'ok',
+  });
 });

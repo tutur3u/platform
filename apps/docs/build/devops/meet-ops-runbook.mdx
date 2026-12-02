@@ -61,19 +61,32 @@ per run so retries stay inside Supabase Auth token verification limits.
 
 ```sh
 ttr qa session --product meet --role member --ttl 60m --run <run> --out ./storageState.json --json
+ttr qa session --product meet --role admin --ttl 60m --run <run> --out ./adminState.json --json
 ttr qa session --product meet --guest-verified --meeting <meeting-uuid> --ttl 60m --out ./guestState.json --json
+ttr qa users grant-workspace-admin <userId> --workspace <qaWorkspaceId> --ttl 60m --json
+ttr qa users revoke-workspace-admin <userId> --workspace <qaWorkspaceId> --json
 ttr qa list --product meet
 ttr qa cleanup --product meet --run <run>
 ttr qa cleanup --product meet --meeting <meeting-uuid>
+ttr meet ai status <workspace-id | room:<meeting-id>> --json
+ttr meet ai fix <workspace-id | room:<meeting-id>> --apply --confirm-adults-only --json
 ```
 
 Rules from the CLI:
 
-- Signed-in Meet QA supports `--role member` only. `--workspace` must be `qa`.
+- Signed-in Meet QA supports `--role member` (15m to 60m) and `--role admin`
+  (15m to 4h, default 60m, requiring `--run <id>` with an existing QA run
+  workspace owned by another QA account). `--workspace` must be `qa`.
+- `--role admin` and `ttr qa users grant-workspace-admin` issue a temporary,
+  audited, non-owner workspace `admin` role confined to that QA user and QA run
+  workspace; it fails closed at read time on TTL expiry and is purged by
+  `ttr qa cleanup`, user deletion, and the 15-minute `qa-test-user-cleanup`
+  Cron Control job.
 - `--guest-verified` redeems one human-check pass through
   `POST /api/meet-call/[meetingId]/guest`. It requires a meeting UUID. The
   role is guest. The tag is `qa-meet-guest:<run>`. Member sessions use
-  `qa-meet-member:<run>`. Both are excluded from analytics and billing.
+  `qa-meet-member:<run>` and admin sessions use `qa-meet-admin:<run>`. All are
+  excluded from analytics and billing.
 - `--meeting` applies only with `--guest-verified` on issue. On cleanup,
   `--meeting` revokes guest sessions for that room.
 - Cleanup with no `--run`, `--meeting`, or `--session` acts on expired cached

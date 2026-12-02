@@ -5,7 +5,11 @@ const { mockCreateAdminClient } = vi.hoisted(() => ({
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: mockCreateAdminClient,
+  createAdminClient: async (...args: unknown[]) => ({
+    schema: () => ({ rpc: async () => ({ error: { code: 'PGRST202' } }) }),
+    rpc: async () => ({ data: true, error: null }),
+    ...(await mockCreateAdminClient(...args)),
+  }),
   createClient: vi.fn(),
 }));
 

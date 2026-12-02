@@ -16,7 +16,9 @@ session, or legacy users create to choose a name for new fixtures.
 ```sh
 ttr qa account issue --product tuturuuu --role member --ttl 2h --workspace qa --json
 ttr qa session --product meet --role member --ttl 60m --out ./storageState.json --json
+ttr qa session --product meet --role admin --run <run> --ttl 60m --out ./adminState.json --json
 ttr qa session --product meet --guest-verified --meeting <meeting-uuid> --ttl 60m --out ./guestState.json --json
+ttr qa users grant-workspace-admin <user-id> --workspace <qa-ws-id> --ttl 60m --json
 ttr qa list
 ttr qa cleanup
 ```
@@ -50,7 +52,23 @@ ttr guest-verification enable --product meet --room <meeting-uuid> --reason "Inc
 
 The internal Admin console also provides the same control under **Security → Guest Verification**.
 
-The product commands currently support the member role on Tuturuuu and Meet.
+The Tuturuuu product commands support `--role member`; Meet sessions support
+`--role member` and `--role admin` (with `--run <id>` targeting an existing QA
+run workspace owned by another QA user; TTL `15m..4h`, default `60m`).
+
+## Meet Mira workspace terms CLI
+
+Workspace owners, current workspace admins, and verified Tuturuuu staff can
+inspect and fix a workspace blocked on the Meet Mira 18+ declaration and terms:
+
+```sh
+ttr meet ai status <workspace-id | room:<meeting-id>> [--json]
+ttr meet ai fix <workspace-id | room:<meeting-id>> [--json]
+ttr meet ai fix <workspace-id | room:<meeting-id>> --apply --confirm-adults-only [--json]
+```
+
+`ttr meet ai fix` runs as a dry run until `--apply --confirm-adults-only` is
+passed. Every acceptance is recorded in the caller's own name and audited.
 
 ## Upskii disposable fixtures
 

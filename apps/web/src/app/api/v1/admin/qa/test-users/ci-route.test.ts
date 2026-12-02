@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   listUsers: vi.fn(),
   listExpired: vi.fn(),
+  cleanupWorkspaceAdminGrants: vi.fn(),
   deleteOne: vi.fn(),
   deleteMany: vi.fn(),
   mint: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/lib/qa-test-users/store', async (original) => ({
   createQaStore: () => ({
     listUsers: mocks.listUsers,
     listExpired: mocks.listExpired,
+    cleanupWorkspaceAdminGrants: mocks.cleanupWorkspaceAdminGrants,
   }),
 }));
 vi.mock('next/server', async (original) => ({
@@ -102,6 +104,11 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.cleanupWorkspaceAdminGrants.mockResolvedValue({
+    fenced: false,
+    revokedCount: 0,
+    grantIds: [],
+  });
   mocks.access.mockResolvedValue({
     ok: true,
     admin: { auth: { admin: { getUserById: mocks.getUserById } } },

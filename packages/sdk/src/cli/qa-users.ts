@@ -14,6 +14,11 @@ import type {
 import { type FlagValue, getFlag } from './args';
 import { runMeetQaCleanup, runMeetQaSession } from './qa-meet';
 import {
+  grantQaWorkspaceAdminCommand,
+  listQaWorkspaceAdminCommand,
+  revokeQaWorkspaceAdminCommand,
+} from './qa-workspace-admin';
+import {
   createQaSecretStore,
   keychainAvailable,
   type PasswordStore,
@@ -329,7 +334,7 @@ async function cleanup(options: QaCliOptions, deps: QaCliDeps) {
     result,
     result.fenced
       ? 'Cleanup is fenced (disabled in private.qa_test_user_control).'
-      : `Deleted ${result.deleted.length}, pending ${result.pending.length}, skipped ${result.skipped.length}.`
+      : `Deleted ${result.deleted.length}, pending ${result.pending.length}, skipped ${result.skipped.length}${typeof result.revokedAdminGrants === 'number' && result.revokedAdminGrants > 0 ? `, revoked ${result.revokedAdminGrants} admin grant(s)` : ''}.`
   );
   if (result.pending.length || result.skipped.length) process.exitCode = 1;
 }
@@ -429,6 +434,7 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
         displayName,
         origin,
         runId: existingRunId,
+        role,
       }) => {
         const account = await create(
           {
@@ -446,19 +452,75 @@ async function runProductQaCommand(options: QaCliOptions, deps: QaCliDeps) {
             },
           },
           { ...deps, write: () => {} },
-          true
+          role !== 'admin'
         );
-        const user = account.users[0];
+        const [user] = account.users;
         if (!user) throw new Error('The QA account could not be created.');
+        const rollbackAdminUser = async (cause: unknown): Promise<never> => {
+          const deletion = await options.client.qa.users
+            .delete(user.userId)
+            .catch(() => null);
+          if (
+            deletion?.outcome !== 'deleted' &&
+            deletion?.outcome !== 'not_found'
+          ) {
+            throw new Error(
+              `Meet QA admin session failed and user cleanup is unconfirmed. Check run ${account.runId} and clean up user ${user.userId}.`,
+              { cause }
+            );
+          }
+          await deps.secrets.removeUser(account.runId, user.userId, user.email);
+          throw cause;
+        };
+
+        if (role === 'admin' && !account.runWorkspaceId) {
+          return rollbackAdminUser(
+            new Error(`QA run ${account.runId} has no isolated workspace.`)
+          );
+        }
+
+        let adminGrant:
+          | Awaited<ReturnType<QaUsersAdminClient['grantWorkspaceAdmin']>>
+          | undefined;
+        if (role === 'admin' && account.runWorkspaceId) {
+          try {
+            adminGrant = await options.client.qa.users.grantWorkspaceAdmin(
+              user.userId,
+              { workspaceId: account.runWorkspaceId, ttlSeconds }
+            );
+          } catch (error) {
+            return rollbackAdminUser(error);
+          }
+        }
+
         try {
-          return await mintSessionWithRetry(
+          const minted = await mintSessionWithRetry(
             options.client,
             user.userId,
             origin
           );
-        } catch {
+          return {
+            session: minted,
+            workspaceId: account.runWorkspaceId ?? undefined,
+            ...(adminGrant
+              ? {
+                  adminGrantId: adminGrant.grantId,
+                  adminGrantExpiresAt: adminGrant.expiresAt,
+                }
+              : {}),
+          };
+        } catch (cause) {
+          if (role === 'admin') {
+            return rollbackAdminUser(
+              new Error(
+                'Meet QA admin session issuance failed. The temporary user was cleaned up.',
+                { cause }
+              )
+            );
+          }
           throw new Error(
-            `Session issuance failed for QA user ${user.userId} in run ${account.runId}. Recover with \`ttr qa users session\` or clean up the run.`
+            `Session issuance failed for QA user ${user.userId} in run ${account.runId}. Recover with \`ttr qa users session\` or clean up the run.`,
+            { cause }
           );
         }
       },
@@ -583,6 +645,12 @@ export async function runQaCommand(
   if (action === 'cleanup') return cleanup(options, deps);
   if (action === 'grant-upskii-class')
     return grantLinkedUpskiiClass(options, deps, id);
+  if (action === 'grant-workspace-admin')
+    return grantQaWorkspaceAdminCommand(options, deps, id);
+  if (action === 'revoke-workspace-admin')
+    return revokeQaWorkspaceAdminCommand(options, deps, id);
+  if (action === 'list-workspace-admin')
+    return listQaWorkspaceAdminCommand(options, deps, id);
   throw new Error(`Unknown qa users action: ${action}`);
 }
 
@@ -592,6 +660,12 @@ export function qaHelp(action?: string) {
       'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--display-name <name>] [--password-store keychain|file] [--json]',
     'grant-upskii-class':
       'ttr qa users grant-upskii-class <host-id> --upskii-user-id <teacher-id> --class-id <class-id> --link-id <link-id> --operation-id <uuid> [--json]',
+    'grant-workspace-admin':
+      'ttr qa users grant-workspace-admin <user-id> --workspace <ws-id> [--ttl <1m..4h>] [--json]',
+    'revoke-workspace-admin':
+      'ttr qa users revoke-workspace-admin <user-id> [--workspace <ws-id>] [--json]',
+    'list-workspace-admin':
+      'ttr qa users list-workspace-admin <user-id> [--include-revoked] [--json]',
     list: 'ttr qa users list [--run <id>] [--include-deleted] [--json]',
     session:
       'ttr qa users session <user-id> [--origin <https-url>] [--format storage-state|tokens] [--out <path>] [--json]',
@@ -606,7 +680,7 @@ export function qaHelp(action?: string) {
 
   ttr qa account issue --product <tuturuuu|meet> --role member [--ttl 2h] [--workspace qa] [--display-name <name>] [--json]
   ttr qa session --product tuturuuu --role member --out <storageState.json> [--display-name <name>] [--json]
-  ttr qa session --product meet [--role member] [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
+  ttr qa session --product meet [--role <member|admin>] [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
   ttr qa session --product meet --guest-verified --meeting <meeting-id> [--ttl 60m] [--run <id>] [--fresh] [--exec "<cmd>"] --out <storageState.json> [--display-name <name>] [--json]
   ttr qa upskii --help
   ttr qa account issue --product upskii --role <teacher|student> [--json]

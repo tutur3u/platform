@@ -64,6 +64,66 @@ export const qaUserRowSchema = z.object({
 });
 export type QaUserRow = z.infer<typeof qaUserRowSchema>;
 
+export const qaWorkspaceAdminGrantSchema = z.object({
+  grantId: z.uuid(),
+  runId: z.string(),
+  workspaceId: z.uuid(),
+  userId: z.uuid(),
+  email: z.string(),
+  roleId: z.uuid(),
+  role: z.literal('admin'),
+  grantedAt: z.string(),
+  expiresAt: z.string(),
+});
+export type QaWorkspaceAdminGrant = z.infer<typeof qaWorkspaceAdminGrantSchema>;
+
+export const qaWorkspaceAdminRevokeSchema = z.object({
+  revokedCount: z.number().int().nonnegative(),
+  grants: z.array(
+    z.object({
+      grantId: z.uuid(),
+      runId: z.string(),
+      workspaceId: z.uuid(),
+      userId: z.uuid(),
+      roleId: z.uuid(),
+      revokedAt: z.string(),
+      revokeReason: z.enum(['manual', 'expired', 'cleanup', 'user_delete']),
+    })
+  ),
+});
+export type QaWorkspaceAdminRevokeResult = z.infer<
+  typeof qaWorkspaceAdminRevokeSchema
+>;
+
+export const qaWorkspaceAdminCleanupSchema = z.object({
+  fenced: z.boolean(),
+  revokedCount: z.number().int().nonnegative(),
+  grantIds: z.array(z.uuid()),
+});
+export type QaWorkspaceAdminCleanupResult = z.infer<
+  typeof qaWorkspaceAdminCleanupSchema
+>;
+
+export const qaWorkspaceAdminGrantRowSchema = z.object({
+  grantId: z.uuid(),
+  runId: z.string(),
+  workspaceId: z.uuid(),
+  userId: z.uuid(),
+  email: z.string(),
+  roleId: z.uuid(),
+  operatorUserId: z.uuid(),
+  grantedAt: z.string(),
+  expiresAt: z.string(),
+  revokedAt: z.string().nullable(),
+  revokeReason: z
+    .enum(['manual', 'expired', 'cleanup', 'user_delete'])
+    .nullable(),
+  active: z.boolean(),
+});
+export type QaWorkspaceAdminGrantRow = z.infer<
+  typeof qaWorkspaceAdminGrantRowSchema
+>;
+
 export interface ReserveQaUsers {
   operatorUserId: string;
   runId: string | null;
@@ -106,6 +166,31 @@ export interface QaStore {
     runId: string | null,
     includeDeleted: boolean
   ): Promise<QaUserRow[]>;
+  grantWorkspaceAdmin(input: {
+    userId: string;
+    workspaceId: string;
+    operatorUserId: string;
+    ttlSeconds: number;
+  }): Promise<QaWorkspaceAdminGrant>;
+  revokeWorkspaceAdmin(input: {
+    userId: string;
+    workspaceId: string | null;
+    actor: QaActor;
+    actorUserId: string | null;
+    reason: 'manual' | 'expired' | 'cleanup' | 'user_delete';
+  }): Promise<QaWorkspaceAdminRevokeResult>;
+  cleanupWorkspaceAdminGrants(input: {
+    runId: string | null;
+    expiredOnly: boolean;
+    actor: QaActor;
+    actorUserId: string | null;
+    limit?: number;
+  }): Promise<QaWorkspaceAdminCleanupResult>;
+  listWorkspaceAdminGrants(input: {
+    runId: string | null;
+    userId: string | null;
+    includeRevoked: boolean;
+  }): Promise<QaWorkspaceAdminGrantRow[]>;
 }
 
 export class QaStoreError extends Error {
@@ -230,6 +315,51 @@ export function createQaStore(admin: TypedSupabaseClient): QaStore {
           p_include_deleted: includeDeleted,
         }),
         z.array(qaUserRowSchema)
+      );
+    },
+    async grantWorkspaceAdmin(input) {
+      return unwrap(
+        await rpc.rpc('qa_test_grant_workspace_admin', {
+          p_user_id: input.userId,
+          p_ws_id: input.workspaceId,
+          p_operator: input.operatorUserId,
+          p_ttl_seconds: input.ttlSeconds,
+        }),
+        qaWorkspaceAdminGrantSchema
+      );
+    },
+    async revokeWorkspaceAdmin(input) {
+      return unwrap(
+        await rpc.rpc('qa_test_revoke_workspace_admin', {
+          p_user_id: input.userId,
+          p_ws_id: input.workspaceId as string,
+          p_actor: input.actor,
+          p_actor_user: input.actorUserId as string,
+          p_reason: input.reason,
+        }),
+        qaWorkspaceAdminRevokeSchema
+      );
+    },
+    async cleanupWorkspaceAdminGrants(input) {
+      return unwrap(
+        await rpc.rpc('qa_test_cleanup_workspace_admin_grants', {
+          p_run_id: input.runId as string,
+          p_expired_only: input.expiredOnly,
+          p_actor: input.actor,
+          p_actor_user: input.actorUserId as string,
+          p_limit: input.limit ?? 100,
+        }),
+        qaWorkspaceAdminCleanupSchema
+      );
+    },
+    async listWorkspaceAdminGrants(input) {
+      return unwrap(
+        await rpc.rpc('qa_test_list_workspace_admin_grants', {
+          p_run_id: input.runId as string,
+          p_user_id: input.userId as string,
+          p_include_revoked: input.includeRevoked,
+        }),
+        z.array(qaWorkspaceAdminGrantRowSchema)
       );
     },
   };

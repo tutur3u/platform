@@ -8,7 +8,7 @@ import { deleteQaUsers } from '@/lib/qa-test-users/deletion';
 import { qaErrorResponse, qaJson, readQaJson } from '@/lib/qa-test-users/http';
 import { cleanupQaUsersSchema } from '@/lib/qa-test-users/policy';
 import { createQaDeletionDeps } from '@/lib/qa-test-users/runtime';
-import { createQaStore } from '@/lib/qa-test-users/store';
+import { createQaStore, QaStoreError } from '@/lib/qa-test-users/store';
 
 // Leaves margin inside the platform request timeout; the rest is retried.
 const CLEANUP_BUDGET_MS = 45_000;
@@ -46,8 +46,37 @@ export async function POST(request: Request) {
     } else {
       const due = await store.listExpired(25);
       if (due.mode === 'fenced')
-        return qaJson({ fenced: true, deleted: [], pending: [], skipped: [] });
+        return qaJson({
+          fenced: true,
+          deleted: [],
+          pending: [],
+          skipped: [],
+          revokedAdminGrants: 0,
+        });
       userIds = due.userIds;
+    }
+    const adminCleanup = await store
+      .cleanupWorkspaceAdminGrants({
+        runId: qaRunId,
+        expiredOnly: qaRunId === null,
+        actor: 'operator',
+        actorUserId: operator.id,
+        limit: 100,
+      })
+      .catch((error: unknown) => {
+        if (error instanceof QaStoreError && error.code === 'PGRST202') {
+          return { fenced: false, revokedCount: 0, grantIds: [] };
+        }
+        throw error;
+      });
+    if (adminCleanup.fenced) {
+      return qaJson({
+        fenced: true,
+        deleted: [],
+        pending: [],
+        skipped: [],
+        revokedAdminGrants: 0,
+      });
     }
     const result = await deleteQaUsers(
       createQaDeletionDeps(access.admin),
@@ -56,6 +85,10 @@ export async function POST(request: Request) {
       operator.id,
       { deadline: Date.now() + CLEANUP_BUDGET_MS }
     );
+    const body = {
+      ...result,
+      revokedAdminGrants: adminCleanup.revokedCount,
+    };
     if (principal.kind === 'github-ci')
       auditCi('cleanup', principal.claims, {
         outcome: 'ok',
@@ -63,8 +96,9 @@ export async function POST(request: Request) {
         deleted: result.deleted.length,
         pending: result.pending.length,
         skipped: result.skipped.length,
+        revokedAdminGrants: adminCleanup.revokedCount,
       });
-    return qaJson(result);
+    return qaJson(body);
   } catch (error) {
     if (principal.kind === 'github-ci')
       auditCi(

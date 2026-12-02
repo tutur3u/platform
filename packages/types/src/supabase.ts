@@ -22901,6 +22901,67 @@ export type Database = {
           },
         ];
       };
+      qa_workspace_admin_grants: {
+        Row: {
+          expires_at: string;
+          granted_at: string;
+          id: string;
+          operator_user_id: string;
+          revoke_reason: string | null;
+          revoked_at: string | null;
+          revoked_by_actor: string | null;
+          revoked_by_user_id: string | null;
+          role_id: string;
+          run_id: string;
+          user_id: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          expires_at: string;
+          granted_at?: string;
+          id?: string;
+          operator_user_id: string;
+          revoke_reason?: string | null;
+          revoked_at?: string | null;
+          revoked_by_actor?: string | null;
+          revoked_by_user_id?: string | null;
+          role_id: string;
+          run_id: string;
+          user_id: string;
+          ws_id: string;
+        };
+        Update: {
+          expires_at?: string;
+          granted_at?: string;
+          id?: string;
+          operator_user_id?: string;
+          revoke_reason?: string | null;
+          revoked_at?: string | null;
+          revoked_by_actor?: string | null;
+          revoked_by_user_id?: string | null;
+          role_id?: string;
+          run_id?: string;
+          user_id?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'qa_workspace_admin_grants_run_id_fkey';
+            columns: ['run_id'];
+            isOneToOne: false;
+            referencedRelation: 'qa_test_runs';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'qa_workspace_admin_grants_user_id_fkey';
+            columns: ['user_id'];
+            isOneToOne: false;
+            referencedRelation: 'qa_test_users';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       rate_limit_counters: {
         Row: {
           bucket: string;
@@ -36893,6 +36954,16 @@ export type Database = {
         Args: { p_actor: string; p_actor_user: string; p_user_id: string };
         Returns: Json;
       };
+      qa_test_cleanup_workspace_admin_grants: {
+        Args: {
+          p_actor: string;
+          p_actor_user: string;
+          p_expired_only: boolean;
+          p_limit?: number;
+          p_run_id: string;
+        };
+        Returns: Json;
+      };
       qa_test_finish_delete: {
         Args: { p_actor: string; p_actor_user: string; p_user_id: string };
         Returns: Json;
@@ -36910,9 +36981,26 @@ export type Database = {
         };
         Returns: string;
       };
+      qa_test_grant_workspace_admin: {
+        Args: {
+          p_operator: string;
+          p_ttl_seconds?: number;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
       qa_test_list_expired: { Args: { p_limit: number }; Returns: Json };
       qa_test_list_users: {
         Args: { p_include_deleted: boolean; p_run_id: string };
+        Returns: Json;
+      };
+      qa_test_list_workspace_admin_grants: {
+        Args: {
+          p_include_revoked?: boolean;
+          p_run_id: string;
+          p_user_id: string;
+        };
         Returns: Json;
       };
       qa_test_marker: { Args: { p_meta: Json }; Returns: Json };
@@ -36936,6 +37024,28 @@ export type Database = {
           p_workspace: boolean;
         };
         Returns: Json;
+      };
+      qa_test_revoke_workspace_admin: {
+        Args: {
+          p_actor: string;
+          p_actor_user: string;
+          p_reason?: string;
+          p_user_id: string;
+          p_ws_id: string;
+        };
+        Returns: Json;
+      };
+      qa_test_revoke_workspace_admin_row: {
+        Args: {
+          p_actor: string;
+          p_actor_user: string;
+          p_grant: Omit<
+            Database['private']['Tables']['qa_workspace_admin_grants']['Row'],
+            Database['private']['Tables']['qa_workspace_admin_grants']['ComputedFields']
+          >;
+          p_reason: string;
+        };
+        Returns: string;
       };
       qa_test_tier_rank: {
         Args: { p_tier: Database['public']['Enums']['workspace_product_tier'] };
@@ -37388,6 +37498,10 @@ export type Database = {
       };
       require_read_committed: {
         Args: Record<PropertyKey, never>;
+        Returns: undefined;
+      };
+      require_tracked_qa_workspace_admin: {
+        Args: { p_role_id: string; p_ws_id: string };
         Returns: undefined;
       };
       reserve_cite_budget: {
@@ -39041,6 +39155,10 @@ export type Database = {
       withdraw_finance_contact_bank_account: {
         Args: { p_actor_id: string; p_contact_id: string; p_ws_id: string };
         Returns: undefined;
+      };
+      workspace_active_role_permissions: {
+        Args: { p_user_id: string; p_ws_id: string };
+        Returns: Database['public']['Enums']['workspace_role_permission'][];
       };
       workspace_domain_entitlement: {
         Args: { p_actor_id: string; p_ws_id: string };

@@ -116,6 +116,10 @@ export function parseMeetRoomsCommand(argv: string[]) {
 }
 
 export async function runMeetRoomsCli(argv: string[]) {
+  if (argv[0] === 'help' && argv[1] === 'meet' && argv[2] === 'ai')
+    return import('./meet-ai.js').then(({ runMeetAiCli }) =>
+      runMeetAiCli(['ai', '--help'])
+    );
   if (argv[1] === 'ai')
     return import('./meet-ai.js').then(({ runMeetAiCli }) =>
       runMeetAiCli(argv.slice(1))

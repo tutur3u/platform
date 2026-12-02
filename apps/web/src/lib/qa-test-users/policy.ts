@@ -10,6 +10,9 @@ export const QA_RUN_ID = /^[a-z0-9]{8}$/u;
 export const QA_PURPOSE = /^[a-z0-9][a-z0-9-]{1,47}$/u;
 export const QA_MIN_TTL_SECONDS = 15 * 60;
 export const QA_MAX_TTL_SECONDS = 72 * 60 * 60;
+export const QA_WORKSPACE_ADMIN_MIN_TTL_SECONDS = 60;
+export const QA_WORKSPACE_ADMIN_DEFAULT_TTL_SECONDS = 60 * 60;
+export const QA_WORKSPACE_ADMIN_MAX_TTL_SECONDS = 4 * 60 * 60;
 export const QA_MAX_CREATE_COUNT = 50;
 /** Accounts created concurrently per request; Auth admin calls are serialized beyond this. */
 export const QA_CREATE_CONCURRENCY = 5;
@@ -61,6 +64,24 @@ export const cleanupQaUsersSchema = z.union([
 
 export const mintQaSessionSchema = z
   .object({ origin: z.url().max(512).optional() })
+  .strict();
+
+export const grantQaWorkspaceAdminSchema = z
+  .object({
+    workspaceId: z.uuid(),
+    ttlSeconds: z
+      .number()
+      .int()
+      .min(QA_WORKSPACE_ADMIN_MIN_TTL_SECONDS)
+      .max(QA_WORKSPACE_ADMIN_MAX_TTL_SECONDS)
+      .default(QA_WORKSPACE_ADMIN_DEFAULT_TTL_SECONDS),
+  })
+  .strict();
+
+export const revokeQaWorkspaceAdminSchema = z
+  .object({
+    workspaceId: z.uuid().optional(),
+  })
   .strict();
 
 /**

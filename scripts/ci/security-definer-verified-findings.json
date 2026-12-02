@@ -262,6 +262,17 @@
     "reason": "Recreates the 20261121141020 definition verbatim with one added branch that answers manage_courses only from an enabled grant on a role the member holds, after the creator and member checks; admin and default permissions never imply it. Preserves the existing PUBLIC EXECUTE contract required by PUBLIC-targeted RLS policy dependencies; end-user JWT calls bind targets to auth.uid() outside triggers, and the same-file REVOKE precedes the explicit reviewed grant. has-workspace-permission-caller-scope, security-definer-policy-callers and lms-course-publication-permissions pgTAP cover positive and negative controls."
   },
   {
+    "file": "apps/database/supabase/migrations/20261202141608_qa_workspace_admin_grants.sql",
+    "signature": "public.has_workspace_permission(uuid,uuid,text)",
+    "rule": "public-execute",
+    "line": 228,
+    "digest": "99aa98129ed7196eb9e50766d6bbb166bd3c812d5b446b5c1aa19a8b1c4ed815",
+    "sourceDigest": "51638b0982670a803d39b7de75d13838ce30728f73a3958160829b215f5e6be6",
+    "classification": "verified false positive",
+    "effectiveRoles": ["PUBLIC", "anon", "authenticated", "service_role"],
+    "reason": "Recreates the 20261124133000 definition verbatim while excluding expired or revoked QA workspace admin grant roles (private.qa_workspace_admin_grants) from both the admin and explicit role-permission branches so temporary QA admin grants fail closed immediately on expiry. Preserves the existing PUBLIC EXECUTE contract required by PUBLIC-targeted RLS policy dependencies; end-user JWT calls bind targets to auth.uid() outside triggers, and the same-file REVOKE precedes the explicit reviewed grant. has-workspace-permission-caller-scope and qa-workspace-admin-grants pgTAP cover positive and negative controls."
+  },
+  {
     "file": "apps/database/supabase/migrations/20261121140000_people_registry_schema.sql",
     "line": 349,
     "sourceDigest": "cf600510347289c7ee452ac916850d7b0efbc057bf497e90d7461b6b85d07369",

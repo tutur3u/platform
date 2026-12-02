@@ -697,6 +697,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/admin/qa/test-users/[userId]/workspace-admin"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/admin/qa/test-users/cleanup"
     },
     {

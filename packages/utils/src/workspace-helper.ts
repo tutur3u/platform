@@ -22,6 +22,7 @@ import {
   createPermissionCheck,
 } from './explicit-grant-permissions';
 import { logWorkspaceError } from './workspace-error-log';
+import { readWorkspaceRolePermissions } from './workspace-role-permissions';
 import { permissions as rolePermissions } from './permissions';
 import { getWorkspaceTierMap, readWorkspaceTier } from './workspace-tier';
 
@@ -652,19 +653,8 @@ async function getPermissionsImpl({
   const permissionsQuery =
     membershipType === 'MEMBER' &&
     (!isCreator || resolvedWorkspaceId === ROOT_WORKSPACE_ID)
-      ? sbAdmin
-          .from('workspace_role_members')
-          .select(
-            'workspace_roles!inner(workspace_role_permissions(permission))'
-          )
-          .eq('user_id', userId)
-          .eq('workspace_roles.ws_id', resolvedWorkspaceId)
-          .eq(
-            'workspace_roles.workspace_role_permissions.ws_id',
-            resolvedWorkspaceId
-          )
-          .eq('workspace_roles.workspace_role_permissions.enabled', true)
-      : Promise.resolve({ data: [], error: null });
+      ? readWorkspaceRolePermissions(sbAdmin, resolvedWorkspaceId, userId)
+      : Promise.resolve([]);
 
   const defaultQuery = isCreator
     ? Promise.resolve({ data: [], error: null })
@@ -675,20 +665,12 @@ async function getPermissionsImpl({
         .eq('member_type', membershipType)
         .eq('enabled', true);
 
-  const [permissionsRes, defaultRes] = await Promise.all([
+  const [roleGranted, defaultRes] = await Promise.all([
     permissionsQuery,
     defaultQuery,
   ]);
-
-  const { data: permissionsData, error: permissionsError } = permissionsRes;
   const { data: defaultData, error: defaultError } = defaultRes;
-  if (permissionsError || defaultError) return null;
-
-  const roleGranted: PermissionId[] = permissionsData.flatMap(
-    (m) =>
-      m.workspace_roles?.workspace_role_permissions?.map((p) => p.permission) ||
-      []
-  );
+  if (!roleGranted || defaultError) return null;
   const { explicitGrants, permissions } = applyExplicitGrants(
     resolvedWorkspaceId,
     roleGranted,

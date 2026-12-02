@@ -145,6 +145,7 @@ export const argumentFlags: ReadonlySet<string> = new Set([
   'include-done',
   'include-expired',
   'include-review',
+  'include-revoked',
   'income',
   'input',
   'install',

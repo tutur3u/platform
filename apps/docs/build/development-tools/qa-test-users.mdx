@@ -170,7 +170,46 @@ ttr qa users session <userId> [--origin https://meet.tuturuuu.com] [--format sto
 ttr qa users delete <userId>
 ttr qa users cleanup --run <run>
 ttr qa users cleanup --expired
+
+# Temporary non-owner workspace admin role inside a QA run workspace (default 60m, max 4h).
+ttr qa users grant-workspace-admin <userId> --workspace <qaWorkspaceId> [--ttl 60m] [--json]
+ttr qa users list-workspace-admin <userId> [--include-revoked] [--json]
+ttr qa users revoke-workspace-admin <userId> [--workspace <qaWorkspaceId>] [--json]
 ```
+
+### Non-owner QA workspace admin grants
+
+`ttr qa users grant-workspace-admin` grants a temporary `admin` workspace role
+to an active, non-owner QA test user inside that user's own `[QA]` run
+workspace so agents can exercise non-owner admin flows (for example accepting
+Mira 18+ workspace terms in Meet) without touching real users or workspaces.
+
+- Requires a verified staff operator session holding `manage_qa_test_users`;
+  GitHub Actions CI principals are refused (`403`).
+- Refuses non-QA accounts, fleet-smoke accounts, non-QA workspaces, personal
+  workspaces, the root workspace, cross-run targets, and the QA workspace
+  creator/owner.
+- TTL is bounded to `1m..4h` (default `60m`) and clamped to the parent QA run's
+  expiry.
+- Each grant creates a dedicated `public.workspace_roles` row holding only
+  `admin` (never `manage_subscription`, `manage_courses`,
+  `operate_mira_channels`, or `manage_mastermind`). Guard triggers confine that
+  role to its single active QA user and permission.
+- The database and server permission readers deny expired and revoked grants
+  before cleanup sweeps the role row. A registered QA run workspace only
+  permits a tracked grant to assign role-based admin. The database rejects
+  writes that enable default admin in these workspaces.
+- The grant RPC verifies that the operator is a current verified root staff
+  member. Web cleanup tolerates a missing grant-sweep RPC during an app-first
+  rollout and still deletes the admitted QA users.
+- If the Meet CLI cannot grant admin or mint the session, it requests deletion
+  of the newly created QA account. The CLI reports its user and run when the
+  deletion outcome requires follow-up.
+- `ttr qa users revoke-workspace-admin`, `ttr qa cleanup`,
+  `ttr qa users cleanup`, user deletion (`qa_test_begin_delete`), and the
+  15-minute `qa-test-user-cleanup` Cron Control job revoke active grants,
+  delete their dedicated workspace role rows, and write `workspace_admin_revoke`
+  audit events.
 
 Passwords, cookies and tokens are never printed or returned in `--json`
 output. Passwords go to the macOS Keychain (service `tuturuuu-qa`, account =
@@ -275,7 +314,8 @@ minutes. Auth does not expire the accounts by itself; `ttr qa users cleanup
 ## Audit
 
 `private.qa_test_user_events` records `create`, `session`, `delete`,
-`workspace_create` and `workspace_delete` with the actor (`operator` with user
+`workspace_create`, `workspace_delete`, `workspace_admin_grant` and
+`workspace_admin_revoke` with the actor (`operator` with user
 ID, or `cron`), run and account. It holds IDs, tier, purpose and timestamps
 only.
 
@@ -284,6 +324,12 @@ only.
 - `apps/database/supabase/tests/qa-test-users.sql`: reserved addresses, marker
   immutability, the Auth insert-then-update ordering, staff exclusion, root and
   platform-role confinement, tier grants, leased deletion, stop fence.
+- `apps/database/supabase/tests/qa-workspace-admin-grants.sql`: real-user,
+  real-workspace, root-workspace, cross-run, owner-target and TTL refusals;
+  non-owner `admin` grant and `manage_subscription` exclusion; role-member and
+  role-permission guard triggers; immediate read-time expiry in
+  `public.has_workspace_permission`; fenced and expired cleanup; and
+  auto-revocation during `qa_test_begin_delete`.
 - Auth admin ordering is verified once against the local Auth server: reserve,
   `auth/v1/admin/users` create, activate, magic-link verify, ban (refresh
   refused), workspace and account delete, settle.

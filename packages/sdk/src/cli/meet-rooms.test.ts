@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest';
-import { parseMeetRoomsCommand } from './meet-rooms';
+import { expect, it, vi } from 'vitest';
+import { getGlobalHelp } from './help-global';
+import { MEET_AI_HELP } from './meet-ai';
+import { parseMeetRoomsCommand, runMeetRoomsCli } from './meet-rooms';
 
 const wsId = '8ea00000-0000-4000-8000-000000000003';
 
@@ -65,4 +67,21 @@ it('does not send an empty update or allow slug changes', () => {
       '{"slug":"new-room"}',
     ])
   ).toThrow();
+});
+
+it('dispatches `ttr help meet ai` to Meet AI help and lists meet ai in global help', async () => {
+  const chunks: string[] = [];
+  const spy = vi
+    .spyOn(process.stdout, 'write')
+    .mockImplementation((chunk: string | Uint8Array) => {
+      chunks.push(String(chunk));
+      return true;
+    });
+  try {
+    await runMeetRoomsCli(['help', 'meet', 'ai']);
+  } finally {
+    spy.mockRestore();
+  }
+  expect(chunks.join('')).toBe(MEET_AI_HELP);
+  expect(getGlobalHelp()).toContain('meet ai <status|fix>');
 });

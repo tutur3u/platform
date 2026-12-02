@@ -96,6 +96,13 @@ export function parseArgs(
       throw InvalidFlagError.unknown(key, allowedFlags, precedingFlag);
     precedingFlag = undefined;
 
+    if (key === 'include-revoked') {
+      if (inlineValue !== undefined)
+        throw new InvalidFlagError('Pass --include-revoked without a value.');
+      flags[key] = true;
+      continue;
+    }
+
     if (inlineValue !== undefined) {
       flags[key] = inlineValue;
       continue;
