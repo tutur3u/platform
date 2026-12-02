@@ -20,6 +20,14 @@ import { type FinishReason, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validateApiKeyHash } from '../api-key-hash';
 import { withAiMemory } from '../memory';
+import { aiRequestErrorMetadata } from '../request-error-metadata';
+
+function databaseErrorCode(code: unknown) {
+  return typeof code === 'string' &&
+    /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code)
+    ? code
+    : null;
+}
 
 const ALLOWED_MODELS = [
   {
@@ -80,6 +88,7 @@ export function createPOST(
   return async function handler(req: NextRequest): Promise<Response> {
     const providerRefusal = legacyAiProviderRefusal();
     if (providerRefusal) return providerRefusal;
+    const requestId = crypto.randomUUID();
     const sbAdmin = await createAdminClient();
 
     const {
@@ -151,7 +160,8 @@ export function createPOST(
       if (!isValidAccessKey || !apiKeyData) {
         // A Postgres error can echo the request's ids, so only its code is logged.
         console.error('Invalid accessId or accessKey', {
-          code: apiKeyError?.code ?? null,
+          code: databaseErrorCode(apiKeyError?.code),
+          requestId,
         });
         return new Response('Invalid accessId or accessKey', { status: 400 });
       }
@@ -299,8 +309,10 @@ export function createPOST(
             .single();
 
           if (saveError) {
-            console.error('Error saving AI execution');
-            console.error(saveError);
+            console.error('Error saving AI execution', {
+              code: databaseErrorCode(saveError.code),
+              requestId,
+            });
           }
 
           // Deduct AI credits (no userId for API key auth)
@@ -310,7 +322,12 @@ export function createPOST(
             ...normalizedUsage,
             feature: 'generate',
             executionId: execData?.id,
-          }).catch((err) => console.error('Failed to deduct AI credits:', err));
+          }).catch((error: unknown) =>
+            console.error(
+              'Failed to deduct AI credits:',
+              aiRequestErrorMetadata(error, requestId)
+            )
+          );
         },
         providerOptions: {
           google: {
@@ -402,8 +419,10 @@ export function createPOST(
         },
       });
     } catch (error) {
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI request failed', error);
+      console.error(
+        'AI request failed',
+        aiRequestErrorMetadata(error, requestId)
+      );
       return NextResponse.json(
         {
           error: 'Could not complete the request. Please try again.',

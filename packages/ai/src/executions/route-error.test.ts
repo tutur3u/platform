@@ -24,11 +24,14 @@ import { createPOST } from './route';
 
 describe('executions route errors', () => {
   it('returns a generic 500 without the server stack trace', async () => {
-    const error = new Error('db exploded');
+    const error = Object.assign(new Error('db exploded'), {
+      name: 'synthetic-private-content',
+      details: 'synthetic-sql-detail',
+    });
     error.stack =
       'Error: db exploded\n    at internal (/srv/app/secret.ts:1:1)';
     validateApiKeyHash.mockRejectedValue(error);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const handler = createPOST({
       getLast30DaysStats: vi.fn(),
@@ -45,6 +48,17 @@ describe('executions route errors', () => {
     );
     const body = await response.text();
     expect(response.status).toBe(500);
+    expect(logged.mock.calls).toEqual([
+      [
+        'AI request failed',
+        {
+          errorName: 'Error',
+          requestId: expect.stringMatching(
+            /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+          ),
+        },
+      ],
+    ]);
     expect(body).not.toContain('secret.ts');
     expect(body).not.toContain('db exploded');
     expect(JSON.parse(body)).toEqual({

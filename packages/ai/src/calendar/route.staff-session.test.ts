@@ -40,11 +40,11 @@ beforeEach(() => {
     toTextStreamResponse: () => Response.json({ ok: true }),
   });
 });
-function request(withWorkspace = true) {
+function request(withWorkspace = true, prompt: unknown = 'Schedule a meeting') {
   return new Request('https://calendar.test/api/events/generate', {
     method: 'POST',
     body: JSON.stringify({
-      prompt: 'Schedule a meeting',
+      prompt,
       current_time: '2026-01-01T00:00:00Z',
       ...(withWorkspace ? { wsId: 'personal' } : {}),
     }),
@@ -77,6 +77,22 @@ it('uses the canonical authorized workspace for memory attribution', async () =>
   expect(response.status).toBe(200);
   expect(f.memory).toHaveBeenCalledWith(
     expect.objectContaining({ wsId: workspace, userId: staff.id })
+  );
+});
+it('logs only a safe error name and request id when prompt extraction fails', async () => {
+  f.member.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
+  using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const requestId = expect.stringMatching(/^[0-9a-f-]{36}$/);
+
+  const response = await POST(request(true, { private: 'Synthetic prompt' }));
+
+  expect(response.status).toBe(200);
+  expect(logged.mock.calls).toEqual([
+    ['Error extracting timezone:', { errorName: 'TypeError', requestId }],
+    ['Error extracting priority:', { errorName: 'TypeError', requestId }],
+  ]);
+  expect(logged.mock.calls[0]?.[1].requestId).toBe(
+    logged.mock.calls[1]?.[1].requestId
   );
 });
 it('checks membership for the default workspace too', async () => {

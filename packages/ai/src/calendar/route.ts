@@ -7,6 +7,7 @@ import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-sess
 import { Output, streamText } from 'ai';
 import { authorizeAiWorkspace } from '../chat/google/route-auth';
 import { withAiMemory } from '../memory';
+import { aiRequestErrorMetadata } from '../request-error-metadata';
 import { calendarEventsSchema } from './events';
 
 export async function POST(req: Request) {
@@ -46,11 +47,12 @@ export async function POST(req: Request) {
 
   const providerRefusal = legacyAiProviderRefusal();
   if (providerRefusal) return providerRefusal;
+  const requestId = crypto.randomUUID();
   // Extract timezone information from context if available
-  const userTimezone = extractTimezone(context.prompt);
+  const userTimezone = extractTimezone(context.prompt, requestId);
 
   // Extract priority information from the prompt
-  const priority = extractPriority(context.prompt) || 'medium';
+  const priority = extractPriority(context.prompt, requestId) || 'medium';
 
   // Build the prompt based on whether smart scheduling is enabled
   let promptText =
@@ -96,7 +98,7 @@ For example:
 }
 
 // Helper function to extract timezone information from the context
-function extractTimezone(context: string): string {
+function extractTimezone(context: string, requestId: string): string {
   // Default to UTC if no timezone found
   let timezone = 'UTC';
 
@@ -107,14 +109,17 @@ function extractTimezone(context: string): string {
       timezone = timezoneMatch[1].trim();
     }
   } catch (error) {
-    console.error('Error extracting timezone:', error);
+    console.error(
+      'Error extracting timezone:',
+      aiRequestErrorMetadata(error, requestId)
+    );
   }
 
   return timezone;
 }
 
 // Helper function to extract priority information from the context
-function extractPriority(context: string): string | null {
+function extractPriority(context: string, requestId: string): string | null {
   try {
     // Look for the priority pattern in the context
     const priorityMatch = context.match(/Priority:\s*(low|medium|high)/i);
@@ -122,7 +127,10 @@ function extractPriority(context: string): string | null {
       return priorityMatch[1].toLowerCase().trim();
     }
   } catch (error) {
-    console.error('Error extracting priority:', error);
+    console.error(
+      'Error extracting priority:',
+      aiRequestErrorMetadata(error, requestId)
+    );
   }
 
   return null;

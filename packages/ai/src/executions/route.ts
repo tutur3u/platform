@@ -3,6 +3,7 @@ import type { WorkspaceAIExecution } from '@tuturuuu/types';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validateApiKeyHash } from '../api-key-hash';
+import { aiRequestErrorMetadata } from '../request-error-metadata';
 
 export function createPOST({
   getLast30DaysStats,
@@ -21,6 +22,7 @@ export function createPOST({
 }) {
   // Higher-order function that returns the actual request handler
   return async function handler(req: NextRequest): Promise<Response> {
+    const requestId = crypto.randomUUID();
     const sbAdmin = await createAdminClient();
 
     const {
@@ -79,8 +81,10 @@ export function createPOST({
         allTimeStats,
       });
     } catch (error) {
-      // Keep stack traces in server logs; never return them to the client.
-      console.error('AI request failed', error);
+      console.error(
+        'AI request failed',
+        aiRequestErrorMetadata(error, requestId)
+      );
       return NextResponse.json(
         {
           error: 'Could not complete the request. Please try again.',

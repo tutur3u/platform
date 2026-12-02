@@ -3,12 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
+  withAiMemory: vi.fn(),
   deduct: vi.fn(),
   reasoning: 8 as number | undefined,
-  keyLookup: null as null | { data: null; error: Record<string, string> },
+  keyLookup: null as null | { data: null; error: Record<string, unknown> },
 }));
 vi.mock('@ai-sdk/google', () => ({ google: vi.fn() }));
-vi.mock('../memory', () => ({ withAiMemory: vi.fn() }));
+vi.mock('../memory', () => ({ withAiMemory: mocks.withAiMemory }));
 vi.mock('../api-key-hash', () => ({ validateApiKeyHash: async () => true }));
 vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
   capMaxOutputTokensByCredits: async () => 100,
@@ -66,9 +67,26 @@ vi.mock('ai', () => ({
 
 import { createPOST } from './route';
 
+function createRequest(accessId = 'key-1') {
+  return new Request('https://example.test/api/ai/generate', {
+    method: 'POST',
+    headers: { 'x-request-id': 'synthetic-client-content' },
+    body: JSON.stringify({
+      prompt: 'Synthetic prompt',
+      accessKey: { id: accessId, value: 'synthetic-key-value' },
+      configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
+    }),
+  }) as NextRequest;
+}
+
+const requestId = expect.stringMatching(
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+);
+
 describe('generate output accounting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.withAiMemory.mockReset();
     mocks.keyLookup = null;
     mocks.deduct.mockResolvedValue({ success: true });
     mocks.insert.mockReturnValue({
@@ -85,15 +103,7 @@ describe('generate output accounting', () => {
     'keeps total output in the API and prices %s reasoning tokens once',
     async (reasoning) => {
       mocks.reasoning = reasoning;
-      const request = new Request('https://example.test/api/ai/generate', {
-        method: 'POST',
-        body: JSON.stringify({
-          prompt: 'Synthetic prompt',
-          accessKey: { id: 'key-1', value: 'synthetic-key' },
-          configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
-        }),
-      });
-      const response = await createPOST()(request as NextRequest);
+      const response = await createPOST()(createRequest());
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.usage).toEqual({
@@ -119,7 +129,7 @@ describe('generate output accounting', () => {
     }
   );
 
-  it('logs only the error code when the access key lookup fails', async () => {
+  it('logs only the error code and request id when the access key lookup fails', async () => {
     const accessId = 'not-a-uuid-synthetic-id';
     mocks.keyLookup = {
       data: null,
@@ -130,25 +140,78 @@ describe('generate output accounting', () => {
         hint: '',
       },
     };
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const request = new Request('https://example.test/api/ai/generate', {
-      method: 'POST',
-      body: JSON.stringify({
-        prompt: 'Synthetic prompt',
-        accessKey: { id: accessId, value: 'synthetic-key-value' },
-        configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
-      }),
-    });
-
-    const response = await createPOST()(request as NextRequest);
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await createPOST()(createRequest(accessId));
 
     expect(response.status).toBe(400);
-    expect(logged).toHaveBeenCalledWith('Invalid accessId or accessKey', {
-      code: '22P02',
+    expect(logged.mock.calls).toEqual([
+      ['Invalid accessId or accessKey', { code: '22P02', requestId }],
+    ]);
+  });
+
+  it('omits malformed database codes without coercing them', async () => {
+    mocks.keyLookup = {
+      data: null,
+      error: { code: ['22P02'], details: 'Synthetic private input' },
+    };
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await createPOST()(createRequest());
+
+    expect(response.status).toBe(400);
+    expect(logged.mock.calls).toEqual([
+      ['Invalid accessId or accessKey', { code: null, requestId }],
+    ]);
+  });
+
+  it('correlates save and credit deduction failures without logging private fields', async () => {
+    mocks.insert.mockReturnValue({
+      select: () => ({
+        single: async () => ({
+          data: null,
+          error: {
+            code: '23514',
+            message: 'Synthetic constraint failure',
+            details: 'Synthetic prompt',
+            hint: 'Synthetic output',
+          },
+        }),
+      }),
     });
-    const output = JSON.stringify(logged.mock.calls);
-    expect(output).not.toContain(accessId);
-    expect(output).not.toContain('synthetic-key-value');
-    logged.mockRestore();
+    mocks.deduct.mockRejectedValue(
+      Object.assign(new Error('Synthetic deduction failure'), {
+        name: 'Synthetic private content',
+        code: 'synthetic-key-value',
+      })
+    );
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await createPOST()(createRequest());
+
+    expect(response.status).toBe(200);
+    expect(logged.mock.calls).toEqual([
+      ['Error saving AI execution', { code: '23514', requestId }],
+      ['Failed to deduct AI credits:', { errorName: 'Error', requestId }],
+    ]);
+    expect(logged.mock.calls[0]?.[1].requestId).toBe(
+      logged.mock.calls[1]?.[1].requestId
+    );
+  });
+
+  it('logs only a safe exception name and request id for a failed generation', async () => {
+    mocks.withAiMemory.mockRejectedValue(
+      Object.assign(new Error('Synthetic provider request failed'), {
+        name: 'synthetic-key-value',
+        responseBody: 'Synthetic prompt',
+      })
+    );
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await createPOST()(createRequest());
+
+    expect(response.status).toBe(500);
+    expect(logged.mock.calls).toEqual([
+      ['AI request failed', { errorName: 'Error', requestId }],
+    ]);
   });
 });

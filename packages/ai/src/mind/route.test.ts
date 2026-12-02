@@ -508,18 +508,16 @@ describe('mind route payload validation', () => {
       ...createAcceptedCallbacks(),
       persistMessage,
     });
-    const deniedRes = await deniedRoute(
-      createRequest({
-        boardId: null,
-        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
-        model: 'google/gemini-2.5-flash',
-        threadId: '00000000-0000-4000-8000-000000000001',
-        wsId: 'workspace-1',
-      })
-    );
+    const body = {
+      boardId: null,
+      messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
+      model: 'google/gemini-2.5-flash',
+      threadId: '00000000-0000-4000-8000-000000000001',
+      wsId: 'workspace-1',
+    };
+    const deniedRes = await deniedRoute(createRequest(body));
     expect(deniedRes.status).toBe(403);
     expect(persistMessage).not.toHaveBeenCalled();
-
     mocks.createChatReservationSettlement.mockReturnValue({
       release: mocks.releaseReservation,
       settle: mocks.settleReservation,
@@ -534,15 +532,7 @@ describe('mind route payload validation', () => {
       },
     });
     const activeRoute = createPOST(createAcceptedCallbacks());
-    await activeRoute(
-      createRequest({
-        boardId: null,
-        messages: [{ parts: [{ text: 'hello', type: 'text' }], role: 'user' }],
-        model: 'google/gemini-2.5-flash',
-        threadId: '00000000-0000-4000-8000-000000000001',
-        wsId: 'workspace-1',
-      })
-    );
+    await activeRoute(createRequest(body));
     expect(mocks.performCreditPreflight).toHaveBeenLastCalledWith(
       expect.objectContaining({
         estimatedInputTokens: 42,
@@ -567,10 +557,21 @@ describe('mind route payload validation', () => {
       reasoningTokens: 2,
       searchCount: 0,
     });
-    expect(capturedOnError?.(new Error('internal_rpc_secret_detail'))).toBe(
+    using logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = new Error('Synthetic private provider detail');
+    await streamOptions?.onError?.({ error });
+    expect(capturedOnError?.(error)).toBe(
       'Mind AI could not finish this request.'
     );
+    const requestId = logged.mock.calls[0]?.[1].requestId;
+    expect(requestId).toMatch(/^[0-9a-f-]{36}$/);
+    const metadata = { errorName: 'Error', requestId };
+    expect(logged.mock.calls).toEqual([
+      ['Mind AI streamText error:', metadata],
+      ['Mind AI stream error:', metadata],
+    ]);
 
+    mocks.releaseReservation.mockClear();
     mocks.streamText.mockImplementationOnce(() => {
       throw new Error('boom');
     });
@@ -586,7 +587,6 @@ describe('mind route payload validation', () => {
     expect(failedRes.status).toBe(500);
     expect(mocks.releaseReservation).toHaveBeenCalled();
   });
-
   it('releases reservations on async pre-stream errors and settles completed steps on mid-stream stream termination without double-charging', async () => {
     mocks.createChatReservationSettlement.mockReturnValue({
       release: mocks.releaseReservation,

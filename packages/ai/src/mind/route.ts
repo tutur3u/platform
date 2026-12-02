@@ -36,6 +36,7 @@ import {
   resolvePlanModel,
 } from '../credits/resolve-plan-model';
 import { withAiMemory } from '../memory';
+import { aiRequestErrorMetadata } from '../request-error-metadata';
 import { createMiraStreamTools } from '../tools/mira-tools';
 import {
   buildCompactMindContext,
@@ -110,13 +111,9 @@ function collectTextFromMessages(messages: ReturnType<typeof mapToUIMessages>) {
     .join('\n\n');
 }
 
-function getMindStreamErrorMessage(error: unknown) {
-  console.error('Mind AI stream error:', error);
-  return 'Mind AI could not finish this request.';
-}
-
 export function createPOST(callbacks: MindRouteCallbacks) {
   return async function POST(request: NextRequest): Promise<Response> {
+    const requestId = crypto.randomUUID();
     let parsedBody: z.infer<typeof MindChatBodySchema>;
     try {
       parsedBody = MindChatBodySchema.parse(await request.json());
@@ -512,7 +509,10 @@ export function createPOST(callbacks: MindRouteCallbacks) {
           completedSteps.push({ usage: step.usage });
         },
         onError: async ({ error }) => {
-          console.error('Mind AI streamText error:', error);
+          console.error(
+            'Mind AI streamText error:',
+            aiRequestErrorMetadata(error, requestId)
+          );
           await finalizeUnsettled().catch(() => undefined);
         },
         onAbort: async ({ steps }) => {
@@ -560,7 +560,13 @@ export function createPOST(callbacks: MindRouteCallbacks) {
 
       return result.toUIMessageStreamResponse({
         consumeSseStream: createMindSseStreamConsumer(finalizeUnsettled),
-        onError: getMindStreamErrorMessage,
+        onError: (error) => {
+          console.error(
+            'Mind AI stream error:',
+            aiRequestErrorMetadata(error, requestId)
+          );
+          return 'Mind AI could not finish this request.';
+        },
         sendReasoning: true,
         sendSources: true,
       });
