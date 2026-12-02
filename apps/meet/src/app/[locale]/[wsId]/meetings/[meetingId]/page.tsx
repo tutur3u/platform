@@ -6,6 +6,7 @@ import {
   Users,
   Video,
 } from '@tuturuuu/icons';
+import { ActivityResultsPanel } from '@tuturuuu/meet-core/features/call/components/activity-results-panel';
 import { meetingDisplayName } from '@tuturuuu/meet-core/features/call/lib/meeting-display-name';
 import { MeetingProjects } from '@tuturuuu/meet-core/features/meeting-record/meeting-projects';
 import { MeetingRecordSection } from '@tuturuuu/meet-core/features/meeting-record/meeting-record-section';
@@ -143,12 +144,15 @@ export default async function MeetingDetailPage({
           />
         }
         record={
-          <MeetingRecordSection
-            meetingId={meetingId}
-            withProjects
-            workspaceSlug={workspaceSlug}
-            wsId={wsId}
-          />
+          <>
+            <MeetingRecordSection
+              meetingId={meetingId}
+              withProjects
+              workspaceSlug={workspaceSlug}
+              wsId={wsId}
+            />
+            <ActivityResultsPanel meetingId={meetingId} />
+          </>
         }
       />
     );
@@ -216,6 +220,7 @@ export default async function MeetingDetailPage({
           wsId={wsId}
         />
       </div>
+      <ActivityResultsPanel className="mb-6" meetingId={meetingId} />
       {/* Meeting Details */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Meeting Info */}

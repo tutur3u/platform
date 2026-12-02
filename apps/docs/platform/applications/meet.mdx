@@ -114,6 +114,38 @@ Afterward, review notes and proposed follow-ups before writing to Tasks or
 Calendar. A proposal is not an executed action, and a room URL is not broad
 workspace authority.
 
+## Activity results
+
+Graded live activities (live assessment, Quiz Arena and live games) keep their
+per-participant answers in `private.meet_activity_results` after the room ends
+(decided 2026-12-03). The meeting page shows them in the Meet app, in both the
+ended-call view and the meeting detail view:
+
+- **Managers** (the meeting creator, or an active workspace admin) see an
+  Overview (participants, activities, answers waiting for a mark, the class
+  average and grade distribution) and a Results table with a per-participant
+  sheet for marking. The class average and distribution weigh each
+  participant once, using the mean of their marked answers.
+- **Learners** see only their own answers, marks and teacher feedback, and
+  only after a manager releases that activity. A learner with nothing
+  released sees no section at all. Class figures and AI drafts never reach
+  them.
+- Marking and release work only on an activity the room has sealed with its
+  final snapshot, so app writes never race the room. Each mark names the
+  answer revision it read; a changed answer is refused until reloaded.
+  Release is per activity and can be withdrawn.
+- AI feedback is a manager-only draft; a learner sees feedback only after a
+  manager copies it into a mark and releases the activity.
+- Deleting an account deletes the results that name it. Guest results follow
+  normal retention.
+
+The database decides the role for every request (`list_meet_activity_results`),
+so the client never infers access. Regression coverage:
+`apps/database/supabase/tests/meet-activity-results.sql` (RLS, role payloads,
+seal and revision fences, erasure), `activity-results/route.test.ts` (status
+mapping, validation, rate limit) and `activity-results-panel.test.tsx`
+(learner visibility, marking, release).
+
 ## Transcription credit admission
 
 Live transcription bills Gemini usage to the host's personal workspace. Each
