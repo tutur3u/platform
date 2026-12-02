@@ -63,6 +63,145 @@ export type PollChangedMessage = Extract<
   { type: 'polls.changed' }
 >;
 
+/**
+ * A participant's copy of a poll that is not closed: no model answer and no
+ * quiz key, as the room projects it.
+ */
+function withoutAnswerKey(poll: ProjectedPoll): ProjectedPoll {
+  const model = 'modelAnswer' in poll && poll.modelAnswer !== undefined;
+  const meta = poll.quizMeta;
+  const key =
+    !!meta &&
+    (meta.explanation !== undefined || meta.correctOptionIds !== undefined);
+  if (!model && !key) return poll;
+  return {
+    ...poll,
+    ...(model ? { modelAnswer: undefined } : {}),
+    ...(key
+      ? { quizMeta: { timeLimitSec: meta.timeLimitSec, points: meta.points } }
+      : {}),
+  } as ProjectedPoll;
+}
+
+/**
+ * Applies a realtime poll change to a view without a read. Hiding results,
+ * reopening a poll or unsharing the analysis drops what participants lose:
+ * results, the report, the model answer and the quiz key.
+ */
+export function applyPollPatch(
+  current: PollsView | undefined,
+  event: PollChangedMessage
+): PollsView | undefined {
+  if (!current) return current;
+  if (event.deleted) {
+    const next = current.polls.filter((poll) => poll.id !== event.pollId);
+    return next.length === current.polls.length
+      ? current
+      : { ...current, polls: next };
+  }
+  let changed = false;
+  const participant = !current.canManage;
+  const polls = current.polls.map((poll) => {
+    if (poll.id !== event.pollId) return poll;
+    // A launched draft's text, options and settings come from the next read,
+    // so the cached draft stays a draft until then.
+    if (poll.status === 'draft') return poll;
+    const status = event.status ?? poll.status;
+    const resultsVisible = event.resultsVisible ?? poll.resultsVisible;
+    const hidden = status !== 'closed' && !resultsVisible;
+    let next: ProjectedPoll = poll;
+    if (status !== poll.status || resultsVisible !== poll.resultsVisible)
+      next = { ...next, status, resultsVisible };
+    if (participant && hidden && next.results !== null)
+      next = { ...next, results: null };
+    // The report participants get, withdrawn until the next read says
+    // otherwise.
+    const report = participant ? 'analysis' : 'roomAnalysis';
+    if ((hidden || event.analysisWithdrawn) && next[report] !== undefined)
+      next = participant
+        ? { ...next, analysis: undefined }
+        : { ...next, roomAnalysis: undefined };
+    if (participant && status !== 'closed') next = withoutAnswerKey(next);
+    if (next === poll) return poll;
+    changed = true;
+    return next;
+  });
+  return changed ? { ...current, polls } : current;
+}
+
+/** Whether a change withdraws something participants could see. */
+const withdraws = (event: PollChangedMessage) =>
+  !!event.deleted ||
+  event.resultsVisible === false ||
+  event.status === 'active' ||
+  !!event.analysisWithdrawn;
+
+/** A change without the parts that would show more than a read did. */
+function hidingHalf(event: PollChangedMessage): PollChangedMessage {
+  const { resultsVisible, status, ...rest } = event;
+  return {
+    ...rest,
+    ...(resultsVisible === false ? { resultsVisible } : {}),
+    ...(status === 'active' ? { status } : {}),
+  };
+}
+
+/** Whether a change moves a poll's status, visibility or report. */
+const moves = (event: PollChangedMessage) =>
+  withdraws(event) ||
+  event.status !== undefined ||
+  event.resultsVisible !== undefined;
+
+/** Changes kept per meeting for reads still in flight. */
+const FENCE_LIMIT = 64;
+
+/**
+ * Status, visibility and report changes per meeting, numbered in arrival
+ * order. A read that started before a withdrawing change may still carry
+ * what it withdrew, so the hiding half of every later change is applied
+ * again over it, in order. A later reveal is not replayed: showing results
+ * or closing a poll waits for the re-read that follows a fenced read.
+ */
+const pollFences = new Map<
+  string,
+  { seq: number; event: PollChangedMessage }[]
+>();
+// One counter for every meeting, so dropping a meeting's changes when its
+// last panel closes never rewinds the number a read in flight compares to.
+let fenceSeq = 0;
+
+export function recordPollFence(meetingId: string, event: PollChangedMessage) {
+  if (!moves(event)) return;
+  fenceSeq += 1;
+  const events = pollFences.get(meetingId) ?? [];
+  events.push({ seq: fenceSeq, event });
+  if (events.length > FENCE_LIMIT) events.shift();
+  pollFences.set(meetingId, events);
+}
+
+export const pollFenceSeq = () => fenceSeq;
+
+/**
+ * A read that started at `startedSeq`, with the changes since applied when
+ * any of them withdraws something. The result is the read itself when
+ * nothing was applied; otherwise the caller reads again, since a patch only
+ * ever hides.
+ */
+export function fencePollRead(
+  meetingId: string,
+  startedSeq: number,
+  read: PollsView
+): PollsView {
+  const later = (pollFences.get(meetingId) ?? []).filter(
+    ({ seq }) => seq > startedSeq
+  );
+  if (!later.some(({ event }) => withdraws(event))) return read;
+  return later.reduce(
+    (view, { event }) => applyPollPatch(view, hidingHalf(event)) ?? view,
+    read
+  );
+}
+
 type PollSubscriber = {
   accountId: string;
   client: ReturnType<typeof useQueryClient>;
@@ -114,6 +253,7 @@ export function handleRoomPollsMessage(
   message: MeetRealtimeServerMessage
 ) {
   if (message.type !== 'polls.changed') return;
+  recordPollFence(meetingId, message);
   const listeners = pollListeners.get(meetingId);
   if (!listeners || listeners.size === 0) return;
   forEachUniqueTarget(listeners, (subscriber) => subscriber.patch(message));
@@ -147,41 +287,9 @@ export function useCallPolls(
       accountId,
       client,
       patch: (event) => {
-        client.setQueryData<PollsView>(key, (current) => {
-          if (!current) return current;
-          if (event.deleted) {
-            const next = current.polls.filter(
-              (poll) => poll.id !== event.pollId
-            );
-            return next.length === current.polls.length
-              ? current
-              : { ...current, polls: next };
-          }
-          let changed = false;
-          const polls = current.polls.map((poll) => {
-            if (poll.id !== event.pollId) return poll;
-            const nextStatus = event.status ?? poll.status;
-            const nextVisible = event.resultsVisible ?? poll.resultsVisible;
-            const nextResults =
-              !current.canManage && nextStatus !== 'closed' && !nextVisible
-                ? null
-                : poll.results;
-            if (
-              nextStatus === poll.status &&
-              nextVisible === poll.resultsVisible &&
-              nextResults === poll.results
-            )
-              return poll;
-            changed = true;
-            return {
-              ...poll,
-              status: nextStatus,
-              resultsVisible: nextVisible,
-              results: nextResults,
-            };
-          });
-          return changed ? { ...current, polls } : current;
-        });
+        client.setQueryData<PollsView>(key, (current) =>
+          applyPollPatch(current, event)
+        );
       },
     };
     let listeners = pollListeners.get(meetingId);
@@ -200,6 +308,7 @@ export function useCallPolls(
       listeners.delete(subscriber);
       if (listeners.size === 0) {
         pollListeners.delete(meetingId);
+        pollFences.delete(meetingId);
         const pending = pollRefetchTimers.get(meetingId);
         if (pending !== undefined) {
           clearTimeout(pending);
@@ -212,8 +321,22 @@ export function useCallPolls(
 
   return useQuery<PollsView>({
     queryKey: pollsKey(meetingId, accountId),
-    queryFn: ({ signal }) =>
-      getInternalApiClient().json<PollsView>(pollsPath(meetingId), { signal }),
+    queryFn: async ({ signal }) => {
+      const started = pollFenceSeq();
+      const read = await getInternalApiClient().json<PollsView>(
+        pollsPath(meetingId),
+        { signal }
+      );
+      const fenced = fencePollRead(meetingId, started, read);
+      // A patched read may hide more than the room does now; read again.
+      if (fenced !== read)
+        setTimeout(() => {
+          void client.invalidateQueries({
+            queryKey: pollsKey(meetingId, accountId),
+          });
+        }, 0);
+      return fenced;
+    },
     enabled,
     refetchInterval: (query) =>
       pollsRefreshInterval(

@@ -4748,6 +4748,14 @@
       "participant_limit_reached": "This room has reached its participant limit. Try again after someone leaves.",
       "participant_minutes": "Server-accounted participant minutes: {minutes}. This is usage, not a final invoice.",
       "participant_volume": "{name} volume",
+      "participant_preview": {
+        "hide": "Hide preview",
+        "live": "Live",
+        "read_only": "Read-only. This is what participants who haven't answered see right now.",
+        "show": "Preview",
+        "stale": "Not up to date",
+        "title": "Participant view"
+      },
       "participants": "People ({count})",
       "people_panel": {
         "camera_off": "Camera off",

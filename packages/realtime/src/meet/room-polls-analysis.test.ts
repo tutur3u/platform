@@ -289,6 +289,24 @@ describe('free-text answer analysis', () => {
         responseId: 'unknown',
       }).status
     ).toBe(404);
+    // Unsharing tells every client to drop the participants' report now.
+    const unshared = applyRoomPolls(state, host, {
+      action: 'poll.analysis_share',
+      pollId,
+      shared: false,
+    });
+    expect(unshared).toMatchObject({
+      messages: [{ type: 'polls.changed', pollId, analysisWithdrawn: true }],
+    });
+    const reshared = applyRoomPolls(unshared.state, host, {
+      action: 'poll.analysis_share',
+      pollId,
+      shared: true,
+    });
+    expect(reshared).toMatchObject({
+      messages: [{ type: 'polls.changed', pollId }],
+    });
+    expect(JSON.stringify(reshared)).not.toContain('analysisWithdrawn');
   });
 
   it('withdraws an answer from a saved analysis once its author turns Mira off', () => {

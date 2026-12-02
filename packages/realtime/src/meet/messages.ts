@@ -450,6 +450,8 @@ export type MeetRealtimeServerMessage =
       status?: 'active' | 'closed';
       resultsVisible?: boolean;
       deleted?: true;
+      /** The participants' copy of the poll's analysis was withdrawn. */
+      analysisWithdrawn?: true;
     }
   | { type: 'admission.approved'; participants: MeetApprovedParticipant[] }
   | {

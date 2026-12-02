@@ -19,6 +19,7 @@ import { ActivityPanel, type ActivityState } from '../activity-panel';
 import { ToolAction } from '../tool-ui';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
+import { PollsParticipantPreview } from './polls-participant-preview';
 import { MiraBlockedNotice } from '../../../meet-ai-refusal/mira-blocked-notice';
 
 const STATUS_ORDER: Record<ProjectedPoll['status'], number> = {
@@ -141,6 +142,14 @@ export function PollsToolPanel() {
             busy={busy}
             locale={locale}
             onSubmit={mutation.mutateAsync}
+          />
+        )}
+        {canManage && (
+          <PollsParticipantPreview
+            polls={orderPolls(polls)}
+            meetingId={meetingId}
+            locale={locale}
+            live={!query.isError}
           />
         )}
         {polls.length === 0 && (

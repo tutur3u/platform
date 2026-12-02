@@ -5562,6 +5562,14 @@
       "participant_limit_reached": "Phòng đã đạt giới hạn người tham gia. Vui lòng thử lại khi có người rời phòng.",
       "participant_minutes": "Số phút người tham gia được máy chủ ghi nhận: {minutes}. Đây là mức dùng, không phải hóa đơn cuối cùng.",
       "participant_minutes_label": "Số phút tham gia",
+      "participant_preview": {
+        "hide": "Ẩn xem trước",
+        "live": "Trực tiếp",
+        "read_only": "Chỉ xem. Đây là những gì người tham gia chưa trả lời đang thấy.",
+        "show": "Xem trước",
+        "stale": "Chưa cập nhật",
+        "title": "Góc nhìn người tham gia"
+      },
       "participant_volume": "Âm lượng của {name}",
       "participants": "Người tham gia ({count})",
       "people_panel": {

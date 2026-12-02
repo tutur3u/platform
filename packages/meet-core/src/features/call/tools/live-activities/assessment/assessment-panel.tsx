@@ -9,6 +9,7 @@ import { AssessmentBuilder } from './assessment-builder';
 import { draftItems } from './assessment-draft';
 import { AssessmentHost } from './assessment-host';
 import { AssessmentParticipant } from './assessment-participant';
+import { AssessmentParticipantPreview } from './assessment-participant-preview';
 
 /**
  * A room-shared check for understanding. Hosts and co-hosts write the
@@ -39,7 +40,10 @@ export function AssessmentPanel({ onClose }: MeetToolPanelProps) {
           canDraftWithMira={activity.canDraftWithMira}
         />
       ) : (
-        <AssessmentHost activity={activity} />
+        <>
+          <AssessmentParticipantPreview activity={activity} />
+          <AssessmentHost activity={activity} />
+        </>
       )}
       <ActivityNotice error={activity.error} stale={activity.stale} />
     </LiveActivityPanelFrame>

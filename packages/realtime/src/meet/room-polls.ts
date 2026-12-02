@@ -9,6 +9,7 @@ import { isGuestRemovalBlocked } from './room-removed-guests';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import {
   applyPollAnalysis,
+  pollAnalysisEvents,
   isAnswerPollType,
   LONG_ANSWER_MAX,
   pollAnalysisCommands,
@@ -195,6 +196,8 @@ export type ProjectedPoll = PollQuestion &
     myResponse: PollResponse | null;
     results: PollResults | null;
     analysis?: ProjectedPollAnalysis;
+    /** Managers only: the report exactly as participants receive it. */
+    roomAnalysis?: ProjectedPollAnalysis;
   };
 export type PollsView = { canManage: boolean; polls: ProjectedPoll[] };
 
@@ -347,6 +350,8 @@ export function projectPollsForUser(
             timeLimitSec: quizMeta.timeLimitSec,
             points: quizMeta.points,
           };
+    const report = (manage: boolean) =>
+      projectPollAnalysis(analysis, responses, manage, poll, canRead);
     return [
       {
         ...fields,
@@ -358,13 +363,8 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
-        analysis: projectPollAnalysis(
-          analysis,
-          responses,
-          canManage,
-          poll,
-          canRead
-        ),
+        analysis: report(canManage),
+        ...(canManage ? { roomAnalysis: report(false) } : {}),
       },
     ];
   });
@@ -629,11 +629,10 @@ export function applyRoomPolls(
       if ('error' in result) return fail(result.error, result.status);
       if (!result.poll)
         return { state: snapshot, body: 'body' in result ? result.body : null };
-      const quiet = 'quiet' in result && result.quiet;
       return save(
         polls.map((item) => (item === poll ? result.poll! : item)),
         'body' in result ? result.body : { ok: true },
-        quiet ? undefined : [{ type: 'polls.changed', pollId: poll.id }]
+        pollAnalysisEvents(poll.id, result)
       );
     }
     case 'poll.summary':

@@ -254,7 +254,23 @@ type AnalysisCommand = z.infer<(typeof pollAnalysisCommands)[number]>;
 type AnalysisResult =
   | { error: string; status: number }
   | { body: unknown; poll?: RoomPoll; quiet?: true }
-  | { poll: RoomPoll };
+  | { poll: RoomPoll; withdrawn?: true };
+
+/**
+ * The room event for an analysis change. Unsharing says so, so every client
+ * drops the participants' report at once instead of after its next read.
+ */
+export function pollAnalysisEvents(pollId: string, result: AnalysisResult) {
+  if ('quiet' in result && result.quiet) return undefined;
+  const withdrawn = 'withdrawn' in result && result.withdrawn;
+  return [
+    {
+      type: 'polls.changed' as const,
+      pollId,
+      ...(withdrawn ? { analysisWithdrawn: true as const } : {}),
+    },
+  ];
+}
 
 /**
  * Room-side analysis commands. The room's poll managers reach them; the
@@ -355,6 +371,9 @@ export function applyPollAnalysis(
           ...poll,
           analysis: { ...poll.analysis, shared: command.shared },
         },
+        ...(poll.analysis.shared && !command.shared
+          ? { withdrawn: true as const }
+          : {}),
       };
     case 'poll.analysis_reveal':
       // Only a current outstanding answer can be named.
