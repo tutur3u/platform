@@ -101,7 +101,7 @@ it('refuses an unresponsive Live workspace broker within the lookup deadline', a
       {
         fetch: vi.fn(),
         mintMeetLiveKeyToken: vi.fn(),
-        resolveAiProvider: vi.fn(() => new Promise(() => {})),
+        resolveAiProvider: vi.fn(() => new Promise<never>(() => {})),
       },
       'ws'
     );

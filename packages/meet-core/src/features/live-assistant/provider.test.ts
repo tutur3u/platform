@@ -1,12 +1,19 @@
 import type { LiveServerMessage, Session } from '@google/genai/web';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ connect: vi.fn(), memory: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  connect: vi.fn(),
+  memory: vi.fn(),
+  providerOptions: vi.fn(),
+}));
 vi.mock('@google/genai/web', () => ({
   Modality: { AUDIO: 'AUDIO' },
   ThinkingLevel: { MINIMAL: 'MINIMAL' },
   Type: { OBJECT: 'OBJECT', STRING: 'STRING', ARRAY: 'ARRAY' },
   GoogleGenAI: class {
+    constructor(options: unknown) {
+      mocks.providerOptions(options);
+    }
     live = { connect: mocks.connect };
   },
 }));
@@ -23,10 +30,13 @@ type Callbacks = {
   onclose: () => void;
 };
 const input = () => ({
-  env: { MEET_AI_DISABLED: 'false' } as Parameters<
-    typeof connectLiveProvider
-  >[0]['env'],
+  env: {
+    MEET_AI_DISABLED: 'false',
+    GOOGLE_GENERATIVE_AI_API_KEY: 'fixture-legacy-key',
+  } as Parameters<typeof connectLiveProvider>[0]['env'],
   claims: {
+    billingWorkspaceId: 'fixture-payer',
+    ownerId: 'fixture-actor',
     mode: 'personal',
     inputSource: 'private-microphone',
     consentVersion: 'synthetic-v1',
@@ -108,4 +118,39 @@ it('denies room and absent-switch provider paths before SDK connection', async (
     'Private Mira is unavailable'
   );
   expect(mocks.connect).not.toHaveBeenCalled();
+});
+
+it('connects with a managed ephemeral token when the broker is bound', async () => {
+  const options = input();
+  const mintMeetLiveKeyToken = vi.fn().mockResolvedValue({
+    status: 'ok',
+    token: 'auth_tokens/managed-fixture',
+  });
+  options.env.AI_PROVIDER_BROKER = {
+    fetch: vi.fn(),
+    resolveAiProvider: vi.fn().mockResolvedValue({
+      status: 'ok',
+      resolution: { platform: { state: 'active', keyRef: 'platform:1' } },
+    }),
+    mintMeetLiveKeyToken,
+  };
+  const session = { close: vi.fn() } as unknown as Session;
+  mocks.connect.mockImplementation(
+    ({ callbacks }: { callbacks: Callbacks }) => {
+      callbacks.onmessage({ setupComplete: {} } as LiveServerMessage);
+      return Promise.resolve(session);
+    }
+  );
+  await expect(connectLiveProvider(options)).resolves.toBe(session);
+  expect(mintMeetLiveKeyToken).toHaveBeenCalledWith({
+    wsId: 'fixture-payer',
+    actorId: 'fixture-actor',
+    keyRef: 'platform:1',
+    source: 'platform',
+    feature: 'meet_live_private',
+  });
+  expect(mocks.providerOptions).toHaveBeenCalledWith({
+    apiKey: 'auth_tokens/managed-fixture',
+    httpOptions: { apiVersion: 'v1alpha' },
+  });
 });
