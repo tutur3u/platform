@@ -22,6 +22,7 @@ document.documentElement.classList.toggle(
 if (params.get('ui') === 'sorbet')
   document.documentElement.dataset.ui = 'sorbet';
 const empty = params.get('state') === 'empty';
+const canCreate = params.get('create') !== 'no';
 const open = params.get('past') !== 'closed';
 const NOW = '2026-11-18T05:00:00.000Z';
 const accountId = 'account-fixture';
@@ -103,7 +104,7 @@ function App() {
     <div className="mx-auto max-w-4xl space-y-8 p-6">
       <h1 className="font-semibold text-2xl tracking-tight">Meetings</h1>
       <MeetingEntry
-        canCreate
+        canCreate={canCreate}
         onCreated={() => {}}
         onScheduleOpenChange={setScheduleOpen}
         scheduleOpen={scheduleOpen}
@@ -113,7 +114,7 @@ function App() {
         accountId={accountId}
         management={{ onDelete() {}, onEdit() {} }}
         onRetry={() => {}}
-        onSchedule={() => setScheduleOpen(true)}
+        onSchedule={canCreate ? () => setScheduleOpen(true) : undefined}
         past={controller}
         state={{
           kind: 'ready',

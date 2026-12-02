@@ -177,9 +177,11 @@ padding, control heights and divider spacing in light, dark and Sorbet against
 A split button is two `Button`s that read as one control: outer corners use the
 same radius as the sibling buttons, the seam corners are square, a 1px divider
 separates the halves, and both halves have the neighbouring controls' height.
-Sorbet's pill rule (`[data-slot="button"]`) sets all four corners and defeats
-side utilities such as `rounded-r-none`, so the halves carry
-`data-sorbet-shape="keep"`. A filter is the shared `ToggleGroup` with
+Sorbet supplies the pill through `--button-radius` in `@layer components`, so a
+half's `rounded-r-none` or `rounded-l-none` utility squares the seam while the
+outer corners keep the sibling buttons' pill. A chevron half carries an
+`aria-label` and opens a `DropdownMenu` with `modal={false}`, so a dialog opened
+from a menu item does not inherit the menu's pointer lock. A filter is the shared `ToggleGroup` with
 `variant="default"` (a segmented track with inner padding and gap), kept 8px or
 more from an adjacent search box and at its height. Meet's Meetings page
 applies both.

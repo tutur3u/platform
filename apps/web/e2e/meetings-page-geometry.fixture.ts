@@ -22,8 +22,8 @@ function measure(page: Page) {
           `${button.getAttribute('aria-label') ?? ''}${button.textContent ?? ''}`
         )
       );
-    const create = byName(/Create meeting/);
-    const options = byName(/Meeting creation options/);
+    const create = byName(/^New meeting$/);
+    const options = byName(/More new meeting options/);
     const join = byName(/Join meeting/);
     if (!create || !options || !join) {
       errors.push('create, options or join button is missing');
@@ -66,6 +66,13 @@ function measure(page: Page) {
       errors.push('seam divider is not 1px');
     if (joinBox.left - optionsBox.right < 8)
       errors.push('split button and Join are closer than 8px');
+    // Touch targets below the sm breakpoint.
+    if (window.innerWidth < 640)
+      for (const box of [createBox, optionsBox, joinBox])
+        if (box.height < 44 || box.width < 44)
+          errors.push(`touch target ${box.width}x${box.height} is under 44px`);
+    if (document.documentElement.scrollWidth > window.innerWidth)
+      errors.push('the page scrolls horizontally');
 
     // Past filter: a segmented control with a gap from the search box.
     const search = document.querySelector<HTMLElement>('input[type="search"]');

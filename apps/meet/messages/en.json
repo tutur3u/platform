@@ -6969,6 +6969,7 @@
       "code_placeholder": "Paste a meeting link or code",
       "create": "New meeting",
       "create_failed": "Could not create the meeting. Please try again.",
+      "create_options": "More new meeting options",
       "default_title": "{name}'s meeting",
       "delete": "Delete",
       "delete_blocked": "This meeting can't be deleted yet. End any transcript capture running in it, then try again.",

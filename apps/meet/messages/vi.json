@@ -6969,6 +6969,7 @@
       "code_placeholder": "Dán liên kết hoặc mã cuộc họp",
       "create": "Cuộc họp mới",
       "create_failed": "Không thể tạo cuộc họp. Vui lòng thử lại.",
+      "create_options": "Thêm tùy chọn tạo cuộc họp",
       "default_title": "Cuộc họp của {name}",
       "delete": "Xóa",
       "delete_blocked": "Chưa thể xóa cuộc họp này. Hãy dừng việc ghi lời thoại đang chạy trong cuộc họp rồi thử lại.",

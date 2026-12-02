@@ -32,14 +32,14 @@ import { MeetingEntry } from './meeting-entry';
 
 const m = messages.meet.meetings;
 
-function show(hostName?: string, locale: 'en' | 'vi' = 'en') {
+function show(hostName?: string, locale: 'en' | 'vi' = 'en', canCreate = true) {
   render(
     <NextIntlClientProvider
       locale={locale}
       messages={locale === 'en' ? messages : vietnamese}
     >
       <MeetingEntry
-        canCreate
+        canCreate={canCreate}
         hostName={hostName}
         onCreated={vi.fn()}
         wsId="ws"
@@ -88,13 +88,54 @@ it('titles it in Vietnamese and falls back to untitled without a name', async ()
   );
 });
 
-it('offers New meeting and a plain Schedule button instead of a one-item menu', () => {
+it('keeps Schedule in the New meeting menu instead of a separate button', () => {
   show();
-  expect(screen.getByRole('button', { name: m.schedule_later })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /options/i })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: m.schedule_later }));
+  expect(screen.queryByRole('button', { name: m.schedule_later })).toBeNull();
+  const options = screen.getByRole('button', { name: m.create_options });
+  expect(options.getAttribute('aria-haspopup')).toBe('menu');
+  fireEvent.keyDown(options, { key: 'Enter' });
+  const items = screen.getAllByRole('menuitem');
+  expect(items.map((item) => item.textContent)).toEqual([m.schedule_later]);
+  fireEvent.click(items[0]!);
   expect(screen.getByText(m.schedule_later_hint)).toBeTruthy();
   expect(screen.getByRole('button', { name: m.save })).toBeTruthy();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('opens Schedule from the keyboard alone', async () => {
+  show();
+  const options = screen.getByRole('button', { name: m.create_options });
+  options.focus();
+  fireEvent.keyDown(options, { key: 'ArrowDown' });
+  const item = await screen.findByRole('menuitem', { name: m.schedule_later });
+  await waitFor(() => expect(document.activeElement).toBe(item));
+  fireEvent.keyDown(item, { key: 'Enter' });
+  expect(await screen.findByText(m.schedule_later_hint)).toBeTruthy();
+  // Escape closes it and focus goes back to the chevron, not the page.
+  fireEvent.keyDown(document.activeElement ?? document.body, {
+    key: 'Escape',
+  });
+  await waitFor(() =>
+    expect(screen.queryByText(m.schedule_later_hint)).toBeNull()
+  );
+  await waitFor(() => expect(document.activeElement).toBe(options));
+});
+
+it('labels the menu trigger in Vietnamese', () => {
+  show(undefined, 'vi');
+  expect(
+    screen.getByRole('button', {
+      name: vietnamese.meet.meetings.create_options,
+    })
+  ).toBeTruthy();
+});
+
+it('hides New meeting and Schedule from viewers who cannot create meetings', () => {
+  show(undefined, 'en', false);
+  expect(screen.queryByRole('button', { name: m.create })).toBeNull();
+  expect(screen.queryByRole('button', { name: m.create_options })).toBeNull();
+  expect(screen.queryByRole('button', { name: m.schedule_later })).toBeNull();
+  expect(screen.getByRole('button', { name: m.join })).toBeTruthy();
 });
 
 it('submits the join dialog with Join and no explainer', () => {

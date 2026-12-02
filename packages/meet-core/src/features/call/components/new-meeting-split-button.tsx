@@ -1,0 +1,79 @@
+'use client';
+
+import { CalendarClock, ChevronDown, Loader2, Video } from '@tuturuuu/icons';
+import { Button } from '@tuturuuu/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@tuturuuu/ui/dropdown-menu';
+import { useTranslations } from 'next-intl';
+import type { Ref } from 'react';
+
+/**
+ * One split control for creating meetings: the main half starts an instant
+ * meeting and the chevron opens the other ways to create one (Schedule).
+ * Both halves share the Button height and the outer radius of their sibling
+ * buttons; the seam corners are square and a 1px divider separates them.
+ * Below `sm` each half is at least 44px tall for touch.
+ */
+export function NewMeetingSplitButton({
+  busy,
+  onIntent,
+  onSchedule,
+  onStart,
+  optionsRef,
+}: {
+  busy: boolean;
+  /** Hover or focus on the main half, before a click commits to it. */
+  onIntent?: () => void;
+  onSchedule: () => void;
+  onStart: () => void;
+  /** The chevron, so a dialog opened from its menu can return focus to it. */
+  optionsRef?: Ref<HTMLButtonElement>;
+}) {
+  const t = useTranslations('meet.meetings');
+  return (
+    <div className="inline-flex items-center" data-slot="split-button">
+      <Button
+        aria-busy={busy}
+        className="rounded-r-none focus-visible:z-10 max-sm:h-11"
+        disabled={busy}
+        onClick={onStart}
+        onFocus={onIntent}
+        onPointerEnter={onIntent}
+        size="sm"
+      >
+        {busy ? (
+          <Loader2
+            aria-hidden
+            className="size-4 animate-spin motion-reduce:animate-none"
+          />
+        ) : (
+          <Video aria-hidden className="size-4" />
+        )}
+        {t('create')}
+      </Button>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={t('create_options')}
+            ref={optionsRef}
+            className="w-8 rounded-l-none border-primary-foreground/20 border-l px-0 focus-visible:z-10 max-sm:h-11 max-sm:w-11"
+            disabled={busy}
+            size="sm"
+          >
+            <ChevronDown aria-hidden className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-36">
+          <DropdownMenuItem className="max-sm:min-h-11" onSelect={onSchedule}>
+            <CalendarClock aria-hidden className="size-4" />
+            {t('schedule_later')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
