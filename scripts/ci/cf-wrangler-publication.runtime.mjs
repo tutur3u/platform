@@ -87,8 +87,8 @@ test('real output rejects a manifest symlink and a metadata directory symlink', 
   writeFileSync(join(outside, 'manifest.json'), '{}');
   rmSync(metadata);
   symlinkSync(join(outside, 'manifest.json'), metadata);
-  assert.throws(run, /metadata is symlinked/);
+  assert.throws(run, /Build Output symlinks are not permitted/);
   rmSync(join(bundle, '.vite'), { recursive: true });
   symlinkSync(outside, join(bundle, '.vite'), 'dir');
-  assert.throws(run, /metadata is symlinked/);
+  assert.throws(run, /Build Output symlinks are not permitted/);
 });
