@@ -35,6 +35,23 @@ describe('Gmail and Outlook MIME transport', () => {
       Array.from(new Uint8Array(message.attachments[0]!.content as ArrayBuffer))
     ).toEqual([0, 128, 255]);
   });
+  it('percent-encodes reserved filename characters and round-trips the name', async () => {
+    const filename = "O'Brien (draft)*.pdf";
+    const raw = buildMime('sender@example.test', payload, [
+      {
+        filename,
+        contentType: 'application/pdf',
+        content: new Uint8Array([0, 128, 255]),
+      },
+    ]);
+
+    expect(raw.toString()).toContain(
+      "filename*=UTF-8''O%27Brien%20%28draft%29%2A.pdf"
+    );
+    expect((await PostalMime.parse(raw)).attachments[0]?.filename).toBe(
+      filename
+    );
+  });
   it('retains scheduling content type and method for all RSVP responses', async () => {
     const raw = buildMime('sender@example.test', payload, [
       {

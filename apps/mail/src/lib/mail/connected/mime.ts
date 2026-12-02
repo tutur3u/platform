@@ -130,12 +130,16 @@ export function buildMime(
     const contentId = file.contentId?.replace(/^<|>$/gu, '');
     if (contentId !== undefined && !/^[^\s<>]+$/u.test(contentId))
       throw new Error('Invalid attachment content identity');
+    const encodedFilename = encodeURIComponent(file.filename).replaceAll(
+      /['()*]/gu,
+      (character) => '%' + character.charCodeAt(0).toString(16).toUpperCase()
+    );
     headers.push(
       `--${boundary}`,
       `Content-Type: ${file.contentType}`,
       'Content-Transfer-Encoding: base64',
       ...(contentId ? [`Content-ID: <${contentId}>`] : []),
-      `Content-Disposition: ${contentId ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      `Content-Disposition: ${contentId ? 'inline' : 'attachment'}; filename*=UTF-8''${encodedFilename}`,
       '',
       base64Lines(file.content)
     );
