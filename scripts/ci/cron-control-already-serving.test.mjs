@@ -405,7 +405,7 @@ for (const [name, mutate, diagnostic] of [
   [
     'missing qualified module',
     (s) => rmSync(join(s.bundle, 'index.js')),
-    /module inventory differs/,
+    { code: 'ENOENT' },
   ],
   [
     'unapproved qualified digest',
@@ -530,12 +530,10 @@ test('refuses directory and symlink modules with the expected filename', async (
   writeFileSync(target, BYTES);
   rmSync(path);
   mkdirSync(path);
-  await assert.rejects(check(state), /module bytes unavailable/);
+  await assert.rejects(check(state), /regular emitted module/);
   rmSync(path, { recursive: true });
   symlinkSync(target, path);
-  await assert.rejects(check(state), ({ code }) =>
-    ['ELOOP', 'EMLINK'].includes(code)
-  );
+  await assert.rejects(check(state), /Build Output symlinks are not permitted/);
   assert.deepEqual(state.calls, ['lease', 'lease']);
 });
 
@@ -639,7 +637,10 @@ test('refuses a FIFO module without blocking', async (t) => {
   rmSync(path);
   const made = spawnSync('mkfifo', [path]);
   if (made.error || made.status !== 0) return t.skip('mkfifo unavailable');
-  await assert.rejects(check(state), /module bytes unavailable/);
+  await assert.rejects(
+    check(state),
+    /Build Output entry is not a regular file/
+  );
 });
 
 test('the verifier requires exactly the exports cloudflare.config.ts declares', () => {
