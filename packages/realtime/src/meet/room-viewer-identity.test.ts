@@ -302,6 +302,40 @@ describe('socket delivery', () => {
     expect(wires('member').join('')).toContain(account.host);
   });
 
+  it('replays Mira voice for the participant manually admitted from the lobby', () => {
+    const announcement = {
+      type: 'mira.voice',
+      voice: {
+        id: 'voice-id',
+        expiresAt: Date.now() + 60_000,
+        mode: 'addressed',
+        muted: false,
+        speaking: false,
+      },
+    } satisfies MeetRealtimeServerMessage;
+    const { delivery, wires } = setup({ announcements: [announcement] });
+    delivery.sendToUser(tokens.guest.userId, [
+      {
+        type: 'admission.result',
+        admitted: true,
+        decidedBy: tokens.host.userId,
+      },
+    ]);
+    delivery.sendToUser(tokens.otherGuest.userId, [
+      {
+        type: 'admission.result',
+        admitted: false,
+        decidedBy: tokens.host.userId,
+      },
+    ]);
+    expect(wires('guest').map((wire) => JSON.parse(wire))).toContainEqual(
+      announcement
+    );
+    expect(wires('otherGuest').map((wire) => JSON.parse(wire))).not.toContainEqual(
+      announcement
+    );
+  });
+
   it('resyncs restored sockets with the projected snapshot', () => {
     const { delivery, wires } = setup({ seq: 1 });
     delivery.resyncRestoredSockets();

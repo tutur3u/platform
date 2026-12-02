@@ -503,6 +503,7 @@ export function createMeetRoomSocketDelivery<Socket extends MeetRoomSocket>({
       }
       if (
         message.type === 'admission.approved' ||
+        (message.type === 'admission.result' && message.admitted) ||
         (message.type === 'ready' && message.admission === 'admitted')
       )
         // Through sendTo, so tool filtering and viewer projection still apply.
