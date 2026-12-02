@@ -681,7 +681,10 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   manifests. Package release workflows must use workflow-level concurrency for
   `${{ github.workflow }}-${{ github.ref }}` and run
   `node scripts/ci/package-release-readiness.js gate-package-release packages/<name>`
-  before build, pack, or publish work starts. The gate checks the package's own
+  before build, pack, or publish work starts. The gate job installs no
+  dependencies, so every module it imports (including shared ones under
+  `packages/`) must require installed packages lazily, outside the gate path;
+  `scripts/ci/package-release-gate-dependencies.test.js` enforces this. The gate checks the package's own
   npm version and each publishable `workspace:*` dependency exactly once. When a
   dependency is missing from npm, the gate inspects the dependency package
   workflow for the same SHA; it dispatches missing dependency workflows once,

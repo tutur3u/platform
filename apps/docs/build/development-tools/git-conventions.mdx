@@ -211,6 +211,11 @@ package export to those immutable bytes, and removes the install-time dependency
 edge. Do not rewrite the vetted archive to a mutable external tarball URL.
 Before any build or pack work starts, package workflows run
 `scripts/ci/package-release-readiness.js gate-package-release packages/<name>`.
+The gate job installs no dependencies: every module it imports, including shared
+ones under `packages/`, must load with Node built-ins only. Require installed
+packages lazily, inside the functions that run after `bun install`.
+`scripts/ci/package-release-gate-dependencies.test.js` runs every package gate
+with installed packages blocked.
 The gate checks publishable Tuturuuu workspace dependency versions on npm once,
 dispatches missing dependency workflows, and exits green without occupying a
 runner while dependencies are pending. If the related dependency workflow for

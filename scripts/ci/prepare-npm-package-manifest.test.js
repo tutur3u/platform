@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {
+  isRegistryDependencySpec,
   preparePackageManifest,
   resolveWorkspaceDependencyVersion,
 } = require('./prepare-npm-package-manifest.js');
@@ -126,6 +127,37 @@ test('workspace dependency versions resolve to npm-compatible ranges', () => {
     resolveWorkspaceDependencyVersion('workspace:^1.2.0', '1.2.3'),
     '^1.2.0'
   );
+});
+
+test('registry dependency specs accept semver ranges and dist-tags only', () => {
+  for (const spec of [
+    '1.2.3',
+    'v1.2.3',
+    '^1',
+    '~1.2.x',
+    '>=1.0.0 <2.0.0 || 3.x',
+    '1.2 - 2',
+    '*',
+    'latest',
+    ' next ',
+  ]) {
+    assert.equal(isRegistryDependencySpec(spec), true, spec);
+  }
+  for (const spec of [
+    undefined,
+    null,
+    1,
+    '',
+    '   ',
+    'workspace:*',
+    'file:../fixture',
+    'owner/fixture',
+    'https://example.test/fixture',
+    'latest.tgz',
+    '.hidden',
+  ]) {
+    assert.equal(isRegistryDependencySpec(spec), false, String(spec));
+  }
 });
 
 test('preparePackageManifest rewrites workspace protocol dependencies', () => {
