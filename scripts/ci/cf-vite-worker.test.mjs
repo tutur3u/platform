@@ -4,7 +4,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -118,6 +120,24 @@ async function fakeVite(root, { fail, failClose = false } = {}) {
   );
   return import(pathToFileURL(file).href);
 }
+
+test('build-output preview accepts an in-tree configuration symlink', async (t) => {
+  const { root } = fixture(t);
+  const config = join(root, BUILD_OUTPUT_ROOT, 'config.json');
+  renameSync(config, join(root, 'emitted-config.json'));
+  symlinkSync(join(root, 'emitted-config.json'), config);
+  const vite = await fakeVite(root);
+  const running = await startCfViteWorker({
+    root,
+    mode: 'build-output',
+    secrets: FIXTURE_SECRETS,
+  });
+  try {
+    assert.equal(vite.calls[0]?.name, 'preview');
+  } finally {
+    await running.close();
+  }
+});
 
 for (const mode of ['source', 'build-output']) {
   for (const location of ['root', 'cwd']) {

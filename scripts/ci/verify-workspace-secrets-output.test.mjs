@@ -308,6 +308,21 @@ test('the CLI rejects in-tree configuration and ancestor symlinks', (t) => {
   assert.equal(result.stderr.trim(), REJECTED);
 });
 
+test('Vault rejects the in-tree root configuration symlink allowed for preview', (t) => {
+  const { fixture, rootConfig } = outputFixture(t);
+  const target = path.join(fixture, 'emitted-config.json');
+  fs.renameSync(rootConfig, target);
+  fs.symlinkSync(target, rootConfig);
+  const result = spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+    encoding: 'utf8',
+    env: {},
+    timeout: 5000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), REJECTED);
+});
+
 test('the CLI keeps invalid artifact values and parser errors out of output', (t) => {
   const { fixture, rootConfig } = outputFixture(t);
   const sentinel = 'synthetic-do-not-print-artifact-value';

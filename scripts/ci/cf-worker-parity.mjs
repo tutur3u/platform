@@ -20,7 +20,7 @@ import {
   readFileSync,
   realpathSync,
 } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readRegularFileSync } from '../safe-fs.js';
 
@@ -492,15 +492,18 @@ export function readBuildOutputConfig(
   appDir,
   { verifyEntrypoint = false } = {}
 ) {
-  assert.ok(
-    lstatSync(resolve(appDir)).isDirectory(),
-    'Build Output app directory'
-  );
+  if (verifyEntrypoint) {
+    assert.ok(
+      lstatSync(resolve(appDir)).isDirectory(),
+      'Build Output app directory'
+    );
+  }
   const root = realpathSync(resolve(appDir));
   let directory = root;
   for (const part of ['.cloudflare', 'output', 'v0', 'workers', 'default']) {
     directory = join(directory, part);
-    assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
+    if (verifyEntrypoint)
+      assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
   }
   const workersDir = dirname(directory);
   const output = dirname(workersDir);
@@ -509,14 +512,17 @@ export function readBuildOutputConfig(
     ['default'],
     'Build Output must contain only the default Worker'
   );
-  const rootConfig = JSON.parse(
-    readRegularFileSync(join(output, 'config.json'), { encoding: 'utf8' })
-  );
-  const worker = JSON.parse(
-    readRegularFileSync(join(directory, 'worker.config.json'), {
-      encoding: 'utf8',
-    })
-  );
+  const readConfig = (file) => {
+    if (verifyEntrypoint) {
+      return JSON.parse(readRegularFileSync(file, { encoding: 'utf8' }));
+    }
+    const real = realpathSync(file);
+    assert.ok(real.startsWith(root + sep), `${file} escapes ${root}`);
+    assert.ok(lstatSync(real).isFile(), `${file} is not a regular file`);
+    return readJson(real);
+  };
+  const rootConfig = readConfig(join(output, 'config.json'));
+  const worker = readConfig(join(directory, 'worker.config.json'));
   assert.equal(worker.manifest?.type, 'complete', 'complete bundle manifest');
   assert.ok(worker.manifest.mainModule, 'emitted main module');
   if (verifyEntrypoint)
