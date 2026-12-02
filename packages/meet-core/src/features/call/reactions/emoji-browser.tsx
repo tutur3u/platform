@@ -30,7 +30,7 @@ export default function EmojiBrowser({
         autoFocus
         aria-label={t('reaction_search')}
         placeholder={t('reaction_search')}
-        className="z-10 mx-1 mt-1 h-8 appearance-none rounded-md border bg-background px-2.5 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="z-10 mx-1 mt-1 h-8 appearance-none rounded-md border bg-background px-2.5 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
       />
       <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
         <EmojiPicker.Loading className="absolute inset-0">

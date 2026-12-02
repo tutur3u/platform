@@ -167,6 +167,10 @@ it('shows one compact status row and reserves the host section for hosts', async
   expect(
     await screen.findByRole('region', { name: m.host_section })
   ).toBeTruthy();
+  // A visible scope sets it apart from the personal switch.
+  expect(
+    screen.getByRole('region', { name: m.host_section }).textContent
+  ).toContain(m.host_switch_scope);
   // One stable name; the checked state says whether Mira is on.
   expect(
     screen

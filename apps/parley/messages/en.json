@@ -6288,6 +6288,7 @@
       "host_confirm": "Accept and turn on",
       "host_failed": "Couldn't update Mira for this meeting",
       "host_switch": "Mira for everyone",
+      "host_switch_scope": "Everyone",
       "host_terms": "You accept the Terms of Service and AI use for this meeting and are responsible for it. Everyone sees that you turned Mira on, and each person chooses for themselves.",
       "host_title": "Turn on Mira for this meeting",
       "host_turn_off": "Turn off Mira for everyone",

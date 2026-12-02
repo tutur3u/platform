@@ -37,7 +37,7 @@ export function AttendeesFilterChips({
           key={filter}
           value={filter}
           // oxlint-disable-next-line shadcn/no-restyle -- chips: rounded, count-carrying toggle items
-          className="h-7 shrink-0 gap-1 rounded-full border px-2.5 text-xs data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary pointer-coarse:h-9"
+          className="h-7 shrink-0 gap-1 rounded-full border first:rounded-full last:rounded-full px-2.5 text-xs data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary pointer-coarse:h-9"
         >
           {t(`filter_${filter}`)}
           <span className="text-muted-foreground tabular-nums">

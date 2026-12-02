@@ -40,7 +40,14 @@ export function RoomMiraStatusRow({
         </Badge>
       )}
       {host && (
-        <section aria-label={t('host_section')} className="flex shrink-0">
+        <section
+          aria-label={t('host_section')}
+          className="flex shrink-0 items-center gap-1.5"
+        >
+          {/* Visible scope, so it never reads as the personal switch below. */}
+          <span aria-hidden className="text-muted-foreground text-xs">
+            {t('host_switch_scope')}
+          </span>
           <Switch
             aria-label={t('host_switch')}
             checked={on}

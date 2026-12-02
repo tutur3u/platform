@@ -100,7 +100,7 @@ export function PlaybackVolumeSection({
           <span className="flex-1 text-left">{t('individual_volumes')}</span>
           <span className="tabular-nums">{others.length + 1}</span>
         </CollapsibleTrigger>
-        <CollapsibleContent className="max-h-56 space-y-3 overflow-y-auto pt-2 pb-1">
+        <CollapsibleContent className="space-y-3 pt-2 pb-1">
           <VolumeSlider
             label={t('mira_volume')}
             value={volume.levels[MIRA_VOLUME_ID] ?? 100}

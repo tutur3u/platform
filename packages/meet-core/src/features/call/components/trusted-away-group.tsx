@@ -56,7 +56,7 @@ export function TrustedAwayGroup({
               type="button"
               variant="ghost"
               size="icon"
-              className="size-8 shrink-0 pointer-coarse:size-11"
+              className="size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
               aria-label={`${t('forget_approval')}: ${name}`}
               title={t('forget_approval')}
               onClick={() => onForget(person.userId)}
