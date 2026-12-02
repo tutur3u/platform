@@ -12,16 +12,20 @@ import {
   verifyRelayProof,
 } from '../../src/lib/live/dashboard-relay-protocol';
 
-const require = createRequire(import.meta.url);
-const wranglerRequire = createRequire(require.resolve('wrangler/package.json'));
-const { Miniflare, convertV4MiniflareOptions } = wranglerRequire('miniflare');
-const { build } = wranglerRequire('esbuild');
+const workerTools = createRequire(
+  import.meta.resolve('@cloudflare/vite-plugin')
+);
+const { Miniflare, convertV4MiniflareOptions } = workerTools('miniflare');
+const { build } = workerTools('esbuild');
 const origin = 'http://localhost';
 const fixtureKey = 'local-fixture-signed-live-relay-secret';
 const provider = `
 export default {
   fetch(request) {
     const token = new URL(request.url).searchParams.get('access_token');
+    if (token === 'auth_tokens/redirected') {
+      return Response.redirect('https://relay.invalid/', 307);
+    }
     const pair = new WebSocketPair();
     const socket = pair[1];
     socket.accept();
@@ -221,6 +225,21 @@ it('rejects forged setup reports and declines fallback for generic 1007', async 
     body: JSON.stringify(first),
   });
   expect(forged.status).toBe(403);
+  expect((await prepare(relay, first)).status).toBe('failed');
+  expect(
+    (
+      await prepare(relay, {
+        ...first,
+        token: 'auth_tokens/previous',
+        model: 'gemini-3.8-live',
+      })
+    ).status
+  ).toBe('failed');
+}, 20_000);
+
+it('declines a provider redirect without admitting a replacement', async () => {
+  const relay = await start();
+  const first = { ...input(), token: 'auth_tokens/redirected' };
   expect((await prepare(relay, first)).status).toBe('failed');
   expect(
     (

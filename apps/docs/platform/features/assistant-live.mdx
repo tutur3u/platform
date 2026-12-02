@@ -291,7 +291,9 @@ dashboard Flash uses Gemini 3.8 Live. Enable the QA path with
 `GOOGLE_LIVE_MODEL=gemini-4-live` and the loopback relay under
 `apps/web/cloudflare/live-qa`. Use `WEB_LIVE_QA_RELAY_URL` for the relay
 origin and one private `WEB_LIVE_QA_RELAY_KEY` in both local processes. The
-relay config listens on port 8799. Use a local Wave 1-compatible test database,
+relay config listens on port 8799. From the relay directory, start it with
+`bun x --no-install vp dev` and provide its key through the local secret file.
+Use a local Wave 1-compatible test database,
 an eligible QA account and the exact model prices needed by the admission RPC.
 
 The relay opens the Google session before issuing a browser ticket. A signed,

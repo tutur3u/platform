@@ -47,9 +47,10 @@ export async function establishProvider({
   try {
     const response = await fetch(endpoint, {
       headers: { Upgrade: 'websocket' },
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(relaySetupTimeoutMs / 2),
     });
+    if (response.status !== 101) return { status: 'failed' };
     upstream = response.webSocket ?? undefined;
     if (!upstream) return { status: 'failed' };
     const socket = upstream;
