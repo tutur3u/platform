@@ -80,10 +80,7 @@ import {
 
 export function createPOST(_options: CreatePostOptions) {
   const defaultProvider = _options.defaultProvider ?? 'google';
-  async function handler(
-    req: NextRequest,
-    brokerPolicy: AiProviderBrokerPolicy
-  ): Promise<Response> {
+  async function handler(req: NextRequest, policy: AiProviderBrokerPolicy) {
     let releaseClaimedPersistenceLease: (() => Promise<void>) | null = null;
     let finalizeCreditReservation: (() => Promise<void>) | null = null;
     const dispose = () =>
@@ -453,7 +450,7 @@ export function createPOST(_options: CreatePostOptions) {
             isMiraMode === true,
             billingWsId,
             resolvedModelId,
-            brokerPolicy,
+            policy,
             { broker: _options.resolveProviderBroker?.() }
           );
       if (chat && 'response' in chat) return chat.response;
