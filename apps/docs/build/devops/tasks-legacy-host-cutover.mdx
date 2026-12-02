@@ -15,13 +15,14 @@ API requests, assets in the Tasks public inventory, webhooks, and auth
 callbacks continue to use the legacy Tasks Worker. The redirect Worker sends
 those requests to `APP_TASKS` without changing their URL, method, or headers.
 POST requests and non-navigation fetches also pass through.
-The legacy host and apex aliases both honor `Accept` preferences. JSON
-requests and requests that reject HTML stay with their serving Workers,
-even when Fetch Metadata indicates a document.
+The legacy host and apex aliases both require an `Accept` preference for
+UTF-8 HTML over JSON. A missing header, a tie, or rejection of UTF-8 HTML
+keeps the request with its serving Worker even when Fetch Metadata
+indicates a document.
 
 The apex Gateway serves `/en/tasks` and `/vi/tasks` with a `307` to
 `/tasks/en` and `/tasks/vi` when the mount is active and a GET or HEAD
-request has document Fetch Metadata or accepts `text/html`. Requests
+request prefers `text/html`. Requests
 asking for a non-HTML representation, upgrading the connection, or
 carrying non-document Fetch Metadata remain with Web.
 

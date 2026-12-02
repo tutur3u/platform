@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { manifest } from './manifest';
+import {
+  tasksAcceptCases,
+  tasksDocumentHeaders,
+} from './tasks-accept.test-fixtures';
 import { withWebRest } from './web-rest.test-helper';
 import { type CacheLike, createHandler, type Env } from './worker';
 
@@ -51,7 +55,7 @@ describe('Tasks mount', () => {
       const query = '?ref=a%2Fb&ref=a+b';
       const headers =
         method === 'GET'
-          ? { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+          ? tasksDocumentHeaders('text/html')
           : { accept: 'text/html' };
       const response = await handler()(
         new Request(`https://tuturuuu.com/${locale}/tasks${query}`, {
@@ -86,16 +90,27 @@ describe('Tasks mount', () => {
     expect(web).toHaveBeenCalledOnce();
   });
 
-  it('accepts a wildcard Accept on a document request', async () => {
-    const { env } = tasksEnv();
-    const response = await handler()(
-      new Request('https://tuturuuu.com/vi/tasks', {
-        headers: { accept: '*/*', 'sec-fetch-dest': 'document' },
-      }),
-      env
-    );
-    expect(response.status).toBe(307);
-  });
+  it.each(tasksAcceptCases)(
+    'apex Tasks alias negotiates $name',
+    async ({ accept, redirect }) => {
+      const { env, fetch } = tasksEnv();
+      const web = stubWeb();
+      const query = '?ref=a%2fb&ref=a+b';
+      const response = await handler()(
+        new Request(`https://tuturuuu.com/vi/tasks${query}`, {
+          headers: tasksDocumentHeaders(accept),
+        }),
+        env
+      );
+
+      expect(response.status).toBe(redirect ? 307 : 200);
+      expect(response.headers.get('location')).toBe(
+        redirect ? `https://tuturuuu.com/tasks/vi${query}` : null
+      );
+      expect(fetch).not.toHaveBeenCalled();
+      expect(web).toHaveBeenCalledTimes(redirect ? 0 : 1);
+    }
+  );
 
   it.each([
     'application/json',
@@ -103,7 +118,6 @@ describe('Tasks mount', () => {
     'text/event-stream',
     'text/html;q=0, */*',
     'text/html;q=0.4, application/json;q=0.9',
-    'text/html;q=0.8, application/json, application/json;profile="other";q=0',
   ])(
     'keeps a document-marked alias with Web for Accept: %s',
     async (accept) => {

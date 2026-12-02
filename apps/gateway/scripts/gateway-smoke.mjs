@@ -160,6 +160,10 @@ if (tasksLegacyBase) {
       },
     ],
     ['HTML q=0 without Fetch Metadata', { accept: 'text/html;q=0' }],
+    [
+      'document rejecting UTF-8 HTML',
+      { ...document, accept: 'text/html, text/html;charset=utf-8;q=0' },
+    ],
   ]) {
     const response = await fetch(url, { redirect: 'manual', headers });
     if (

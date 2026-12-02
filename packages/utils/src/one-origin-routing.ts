@@ -100,16 +100,99 @@ export function isOneOriginNavigation(request: Request) {
   return (request.headers.get('accept') ?? '').includes('text/html');
 }
 
-function unparameterizedRangeQuality(parameters: string[]) {
-  let quality = 1;
-  for (const parameter of parameters) {
-    const token = parameter.trim();
-    if (!token) continue;
-    const weight = /^q\s*=\s*(.*)$/iu.exec(token);
-    if (!weight) return undefined;
-    const value = weight[1] ?? '';
-    if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value)) return 0;
-    quality = Math.min(quality, Number(value));
+interface AcceptRange {
+  type: string;
+  quality: number;
+  parameters: ReadonlyMap<string, string>;
+}
+
+function splitAccept(value: string, delimiter: ',' | ';') {
+  const parts: string[] = [];
+  let start = 0;
+  let quoted = false;
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index];
+    if (quoted && char === '\\') index++;
+    else if (char === '"') quoted = !quoted;
+    else if (!quoted && char === delimiter) {
+      parts.push(value.slice(start, index));
+      start = index + 1;
+    }
+  }
+  if (quoted) return null;
+  parts.push(value.slice(start));
+  return parts;
+}
+
+function parseAccept(accept: string): AcceptRange[] | null {
+  const entries = splitAccept(accept, ',');
+  if (!entries) return null;
+  const ranges: AcceptRange[] = [];
+  for (const entry of entries) {
+    const [media, ...attributes] = splitAccept(entry, ';') ?? [];
+    const type = media?.trim().toLowerCase();
+    if (!type) continue;
+    const parameters = new Map<string, string>();
+    let quality = 1;
+    let weighted = false;
+    for (const attribute of attributes) {
+      if (!attribute.trim()) continue;
+      const pair = /^([^=]+)=(.*)$/u.exec(attribute);
+      if (!pair) return null;
+      const name = (pair[1] ?? '').trim().toLowerCase();
+      const rawValue = (pair[2] ?? '').trim();
+      if (name === 'q') {
+        if (weighted || !/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(rawValue))
+          return null;
+        quality = Number(rawValue);
+        weighted = true;
+        continue;
+      }
+      if (parameters.has(name)) return null;
+      const quoted = /^"((?:[^"\\]|\\.)*)"$/u.exec(rawValue);
+      const value = quoted
+        ? (quoted[1] ?? '').replace(/\\(.)/gu, '$1')
+        : rawValue;
+      parameters.set(name, name === 'charset' ? value.toLowerCase() : value);
+    }
+    ranges.push({ type, quality, parameters });
+  }
+  return ranges;
+}
+
+function representationQuality(
+  ranges: readonly AcceptRange[],
+  type: string,
+  charset?: string
+) {
+  const wildcard = `${type.split('/')[0]}/*`;
+  let specificity = -1;
+  let parameterCount = -1;
+  let quality: number | undefined = 0;
+  for (const range of ranges) {
+    const rank = range.type === type ? 2 : range.type === wildcard ? 1 : 0;
+    if (rank === 0 && range.type !== '*/*') continue;
+    if (
+      [...range.parameters].some(
+        ([name, value]) => name !== 'charset' || charset !== value
+      )
+    )
+      continue;
+    const count = range.parameters.size;
+    if (
+      rank > specificity ||
+      (rank === specificity && count > parameterCount)
+    ) {
+      specificity = rank;
+      parameterCount = count;
+      quality = range.quality;
+    } else if (
+      rank === specificity &&
+      count === parameterCount &&
+      quality !== range.quality
+    ) {
+      quality = undefined;
+    }
   }
   return quality;
 }
@@ -129,44 +212,20 @@ export function isOneOriginDocumentNavigation(request: Request) {
   }
 
   const accept = headers.get('accept');
-  if (accept === null) return dest === 'document';
-  const qualities = new Map<string, number>();
-  // Separators inside quoted media parameters do not delimit ranges.
-  const unquoted = accept.replace(/"(?:[^"\\]|\\.)*"/gu, '""');
-  if (unquoted.replaceAll('""', '').includes('"')) return false;
-  for (const range of unquoted.split(',')) {
-    const [media, ...parameters] = range.split(';');
-    const type = media?.trim().toLowerCase();
-    if (!type) continue;
-    // Compare unqualified representations. Media parameters narrow the match
-    // and cannot override a separate range for the bare media type.
-    const quality = unparameterizedRangeQuality(parameters);
-    if (quality === undefined) continue;
-    qualities.set(type, Math.min(qualities.get(type) ?? 1, quality));
-  }
+  if (accept === null) return false;
+  const ranges = parseAccept(accept);
+  if (!ranges) return false;
+  // Start documents and the native Worker JSON representation use UTF-8.
+  const html = representationQuality(ranges, 'text/html', 'utf-8');
+  const json = representationQuality(ranges, 'application/json', 'utf-8');
+  if (html === undefined || json === undefined || html <= 0 || html <= json)
+    return false;
 
-  const html = qualities.get('text/html');
-  if (html === undefined) {
-    return (
-      dest === 'document' &&
-      (qualities.get('text/*') ?? qualities.get('*/*') ?? 0) > 0 &&
-      [...qualities].every(
-        ([type, quality]) =>
-          quality === 0 || type === 'text/*' || type === '*/*'
-      )
-    );
-  }
-  if (html === 0) return false;
-  return [...qualities].every(([type, quality]) => {
-    if (type.includes('*')) return true;
-    if (
-      type === 'application/json' ||
-      type.endsWith('+json') ||
-      type === 'text/event-stream'
-    ) {
-      return quality < html;
-    }
-    return quality <= html;
+  // Explicit machine media types also keep their existing serving route.
+  return ['application/problem+json', 'text/event-stream'].every((type) => {
+    const explicit = ranges.filter((range) => range.type === type);
+    const quality = representationQuality(explicit, type);
+    return quality !== undefined && html > quality;
   });
 }
 

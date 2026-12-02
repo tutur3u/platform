@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { manifest } from './manifest';
 import { handleSubdomainRedirect } from './subdomain-redirect';
+import {
+  tasksAcceptCases,
+  tasksDocumentHeaders,
+} from './tasks-accept.test-fixtures';
 import { createHandler } from './worker';
 
 function setup(apps = 'tasks', app = 'tasks') {
@@ -454,12 +458,6 @@ describe('handleSubdomainRedirect', () => {
       accept: 'text/html;q=0.4, application/problem+json;q=0.9',
       'sec-fetch-dest': 'document',
     },
-    {
-      ...navigation,
-      accept:
-        'text/html;q=0.8, application/json, application/json;profile="other";q=0',
-      'sec-fetch-dest': 'document',
-    },
     { accept: 'text/html;q=0' },
     { accept: 'text/html;profile="a,b";q=0' },
   ])(
@@ -477,6 +475,25 @@ describe('handleSubdomainRedirect', () => {
       expect(response.status).toBe(200);
       expect(response.headers.has('location')).toBe(false);
       expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
+    }
+  );
+
+  it.each(tasksAcceptCases)(
+    'legacy Tasks negotiates $name',
+    async ({ accept, redirect }) => {
+      const { env, fetch } = setup();
+      const path = '/en/personal/boards?x=%2f&x=a+b';
+      const request = new Request(`https://tasks.tuturuuu.com${path}`, {
+        headers: tasksDocumentHeaders(accept),
+      });
+      const response = await handleSubdomainRedirect(request, env);
+
+      expect(response.status).toBe(redirect ? 307 : 200);
+      expect(response.headers.get('location')).toBe(
+        redirect ? `https://tuturuuu.com/tasks${path}` : null
+      );
+      if (redirect) expect(fetch).not.toHaveBeenCalled();
+      else expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
     }
   );
 
