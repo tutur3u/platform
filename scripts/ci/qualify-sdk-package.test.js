@@ -550,19 +550,20 @@ test('injected mismatched pack/archive/install/lock metadata never qualifies', a
   }
 });
 
-test('qualification blocks private runtime packages and dev entries in the tarball', async (t) => {
+test('qualification rejects unsafe manifests before pack or install', async (t) => {
   const unpublished = { '@tuturuuu/unpublished': '1.2.3' };
   for (const inputs of [
-    {
-      privateWorkspace: true,
-      manifest: { dependencies: unpublished },
-    },
+    { privateWorkspace: true, manifest: { dependencies: unpublished } },
+    { manifest: { bundleDependencies: ['fixture'] } },
     { archiveManifest: { devDependencies: unpublished } },
+    { archiveManifest: { optionalDependencies: { fixture: 'FILE:../x' } } },
   ]) {
     const { receipt, commands } = await injectedPipeline(t, inputs);
     assert.equal(receipt.qualified, false);
     assert.equal(receipt.blocker.code, 'UNPUBLISHABLE_SDK_MANIFEST');
-    assert.ok(!commands.some(([, args]) => args[0] === 'install'));
+    const actions = commands.map(([, args]) => args[0]);
+    assert.equal(actions.includes('pack'), Boolean(inputs.archiveManifest));
+    assert.ok(!actions.includes('install'));
   }
 });
 

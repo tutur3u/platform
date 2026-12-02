@@ -11,6 +11,7 @@ import {
   realpath,
   rename,
   rm,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -19,6 +20,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   activateRelease,
+  currentVersion,
   installRelease,
   listReleases,
   pruneReleases,
@@ -26,6 +28,7 @@ import {
   runCommand,
   verifyInstalled,
 } from './cli-versions';
+import { writeCliState } from './cli-versions-state';
 import { realExecutable } from './resources-command';
 
 const bun = realExecutable('bun', '/nonexistent');
@@ -46,13 +49,7 @@ async function temporary() {
 
 // A dependency-free stand-in for the published package: its CLI prints its
 // version, and records (or refuses) `resources setup` like a release would.
-async function release(
-  version: string,
-  dependencies?: {
-    dependencies: Record<string, string>;
-    devDependencies: Record<string, string>;
-  }
-) {
+async function release(version: string, manifest?: Record<string, unknown>) {
   const root = await temporary();
   const pkg = join(root, 'package');
   await mkdir(join(pkg, 'dist', 'cli'), { recursive: true });
@@ -62,7 +59,7 @@ async function release(
       name: 'tuturuuu',
       version,
       bin: { ttr: './dist/cli/index.js' },
-      ...dependencies,
+      ...manifest,
     })
   );
   await writeFile(
@@ -151,19 +148,30 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     if (!address || typeof address === 'string')
       throw new Error('Fixture registry did not bind to TCP.');
 
+    const scriptMarker = join(store, 'lifecycle-ran');
+    const postinstall = `node -e 'require("node:fs").writeFileSync(${JSON.stringify(scriptMarker)}, "ran")'`;
     const runtime = join(store, 'runtime-fixture');
     await mkdir(runtime);
     await writeFile(
       join(runtime, 'package.json'),
-      JSON.stringify({ name: 'runtime-fixture', version: '1.0.0' })
+      JSON.stringify({
+        name: 'runtime-fixture',
+        version: '1.0.0',
+        scripts: { postinstall },
+      })
     );
     await writeFile(join(runtime, 'index.js'), 'module.exports = "runtime";');
     const dependencies = {
       dependencies: { 'runtime-fixture': `file:${runtime}` },
       devDependencies: { '@tuturuuu/wiki-core': '0.0.0' },
+      scripts: { preinstall: postinstall, postinstall },
+      postinstall,
+      overrides: { 'unused-fixture': '1.0.0' },
+      trustedDependencies: ['runtime-fixture'],
     };
     const version = '9.9.1-dev.1';
     const entry = await release(version, dependencies);
+    let stagedManifest: unknown;
     const { path } = await installRelease({
       spec: version,
       store,
@@ -171,6 +179,10 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
       bun,
       fetchImpl: registryFetch([entry]),
       run: async (command, args, cwd) => {
+        stagedManifest = JSON.parse(
+          await readFile(join(cwd, 'package.json'), 'utf8')
+        );
+        expect(args).toEqual(['install', '--production', '--ignore-scripts']);
         await writeFile(
           join(cwd, 'bunfig.toml'),
           `[install]\nregistry = "http://127.0.0.1:${address.port}"\ncache = false\n`
@@ -179,6 +191,13 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
       },
     });
 
+    expect(stagedManifest).toEqual({
+      private: true,
+      dependencies: dependencies.dependencies,
+    });
+    await expect(readFile(scriptMarker)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
     expect(requests).toEqual([]);
     expect(await verifyInstalled(path)).toMatchObject({ version });
     const pkg = join(path, 'node_modules/tuturuuu/package.json');
@@ -193,6 +212,67 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
         { encoding: 'utf8' }
       ).trim()
     ).toBe('runtime');
+  });
+
+  it('rejects invalid npm dependency names before starting the installer', async () => {
+    const store = await temporary();
+    for (const [index, name] of [
+      '../fixture',
+      '@scope/../fixture',
+      '@scope',
+      'plain/slash',
+      'UPPERCASE',
+      '_private',
+      'with space',
+      'node_modules',
+      'favicon.ico',
+      'a'.repeat(215),
+    ].entries()) {
+      const entry = await release(`9.9.${index}`, {
+        dependencies: { [name]: '^1.0.0' },
+      });
+      await expect(
+        installRelease({
+          spec: entry.version,
+          store,
+          registry,
+          bun,
+          fetchImpl: registryFetch([entry]),
+          run: async () => {
+            throw new Error('installer ran');
+          },
+        })
+      ).rejects.toThrow(/invalid_key/u);
+    }
+  });
+
+  it('recognizes only canonical current symlinks to version directories', async () => {
+    for (const target of [
+      '/outside/versions/9.9.1',
+      '../versions/9.9.1',
+      './versions/9.9.1',
+      'versions//9.9.1',
+      'versions/9.9.1/',
+      'versions/latest',
+    ]) {
+      const store = await temporary();
+      await symlink(target, join(store, 'current'));
+      expect(await currentVersion(store), target).toBeUndefined();
+    }
+    const store = await temporary();
+    await symlink(join('versions', '9.9.1-dev.1'), join(store, 'current'));
+    expect(await currentVersion(store)).toBe('9.9.1-dev.1');
+  });
+
+  it('preserves activation state when a write has an invalid previous version', async () => {
+    const store = await temporary();
+    await writeCliState(store, { current: '9.9.2', previous: '9.9.1' });
+    const before = await readFile(join(store, 'state.json'), 'utf8');
+    await expect(
+      writeCliState(store, { current: '9.9.3', previous: '../9.9.2' })
+    ).rejects.toThrow();
+    expect(await readFile(join(store, 'state.json'), 'utf8')).toBe(before);
+    expect(await readdir(store)).toEqual(['state.json']);
   });
 
   it('installs only integrity-verified bytes and reuses a verified install', async () => {

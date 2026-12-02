@@ -21,6 +21,7 @@
         "portless": "^0.17.0",
         "react": "19.2.9",
         "react-dom": "19.2.9",
+        "semver": "7.8.5",
         "smol-toml": "1.9.0",
         "turbo": "^2.11.10",
         "typescript": "7.0.2",

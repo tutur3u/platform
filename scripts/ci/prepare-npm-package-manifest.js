@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { validRange } = require('semver');
 
 const dependencyFields = [
   'dependencies',
@@ -8,6 +9,14 @@ const dependencyFields = [
   'optionalDependencies',
   'peerDependencies',
 ];
+
+function isRegistryDependencySpec(value) {
+  if (typeof value !== 'string') return false;
+  const spec = value.trim();
+  // npm treats archive suffixes as local files before parsing semver or tags.
+  if (!spec || /\.(?:tgz|tar\.gz|tar)$/i.test(spec)) return false;
+  return validRange(spec) !== null || /^[a-z0-9_-][a-z0-9._-]*$/i.test(spec);
+}
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
@@ -203,10 +212,7 @@ function preparePackageManifest({
     for (const [dependencyName, dependencyVersion] of Object.entries(
       packageJson[field] ?? {}
     )) {
-      if (
-        typeof dependencyVersion === 'string' &&
-        dependencyVersion.startsWith('file:')
-      ) {
+      if (!isRegistryDependencySpec(dependencyVersion)) {
         throw new Error(
           `${packageDir} cannot publish ${field}.${dependencyName} as ` +
             `${dependencyVersion}; embed the vendored dependency or publish it ` +
@@ -263,6 +269,7 @@ module.exports = {
   dependencyFields,
   extractVendoredTarball,
   getWorkspaceVersions,
+  isRegistryDependencySpec,
   preparePackageManifest,
   resolveWorkspaceDependencyVersion,
 };

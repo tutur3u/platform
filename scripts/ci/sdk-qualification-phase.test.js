@@ -9,6 +9,7 @@ const vm = require('node:vm');
 const {
   workflowPhase,
   registryRewrites,
+  assertPublishableSdkManifest,
   requireInstalledDependencies,
   verifyPublishReceipt,
 } = require('./sdk-qualification-phase');
@@ -112,6 +113,47 @@ test('runtime, peer and optional requirements survive dev-only exclusion', () =>
     registryRewrites(entries).map(({ field }) => field),
     ['dependencies', 'peerDependencies', 'optionalDependencies']
   );
+});
+
+test('SDK publish manifests reject private workspaces and non-registry specs in runtime fields', () => {
+  const workspace = new Map([['private-package', { private: true }]]);
+  for (const field of [
+    'dependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ]) {
+    for (const entry of [
+      { 'private-package': '^1.0.0' },
+      { runtime: '  GIT+FILE:../fixture  ' },
+    ]) {
+      assert.throws(
+        () => assertPublishableSdkManifest({ [field]: entry }, workspace),
+        { code: 'UNPUBLISHABLE_SDK_MANIFEST' },
+        field
+      );
+    }
+  }
+});
+
+test('SDK publish manifests forbid both spellings of bundled dependencies', () => {
+  for (const field of ['bundledDependencies', 'bundleDependencies']) {
+    for (const value of [
+      [],
+      ['private-package'],
+      ['public-package'],
+      true,
+      false,
+      {},
+      'private-package',
+      null,
+    ]) {
+      assert.throws(
+        () => assertPublishableSdkManifest({ [field]: value }, new Map()),
+        { code: 'UNPUBLISHABLE_SDK_MANIFEST' },
+        JSON.stringify({ [field]: value })
+      );
+    }
+  }
 });
 
 test('publication requires strict successful public receipt for exact SHA and identical tarball', (t) => {
@@ -327,35 +369,41 @@ test('publication closes its descriptor after stat, read or digest failure', (t)
   }
 });
 
-test('npm cannot silently omit a declared optional or peer runtime package', (t) => {
-  const consumer = fixture(t);
-  const manifest = { optionalDependencies: { 'optional-runtime': '^1.0.0' } };
-  const lock = {
-    packages: {
-      'node_modules/optional-runtime': {
-        version: '1.0.0',
-        integrity: 'sha512-YWJj',
-        resolved: 'https://registry.npmjs.org/optional-runtime/-/runtime.tgz',
+for (const field of [
+  'dependencies',
+  'optionalDependencies',
+  'peerDependencies',
+]) {
+  test(`npm cannot silently omit a declared ${field} package`, (t) => {
+    const consumer = fixture(t);
+    const manifest = { [field]: { 'runtime-fixture': '^1.0.0' } };
+    const lock = {
+      packages: {
+        'node_modules/runtime-fixture': {
+          version: '1.0.0',
+          integrity: 'sha512-YWJj',
+          resolved: 'https://registry.npmjs.org/runtime-fixture/-/runtime.tgz',
+        },
       },
-    },
-  };
-  assert.throws(
-    () => requireInstalledDependencies(manifest, consumer, lock),
-    /INSTALLED_DEPENDENCY_MISSING/
-  );
-  const directory = path.join(consumer, 'node_modules/optional-runtime');
-  fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(
-    path.join(directory, 'package.json'),
-    JSON.stringify({ name: 'optional-runtime', version: '1.0.0' })
-  );
-  requireInstalledDependencies(manifest, consumer, lock);
-  lock.packages['node_modules/optional-runtime'].version = '2.0.0';
-  assert.throws(
-    () => requireInstalledDependencies(manifest, consumer, lock),
-    /INSTALLED_DEPENDENCY_MISMATCH/
-  );
-});
+    };
+    assert.throws(
+      () => requireInstalledDependencies(manifest, consumer, lock),
+      /INSTALLED_DEPENDENCY_MISSING/
+    );
+    const directory = path.join(consumer, 'node_modules/runtime-fixture');
+    fs.mkdirSync(directory, { recursive: true });
+    fs.writeFileSync(
+      path.join(directory, 'package.json'),
+      JSON.stringify({ name: 'runtime-fixture', version: '1.0.0' })
+    );
+    requireInstalledDependencies(manifest, consumer, lock);
+    lock.packages['node_modules/runtime-fixture'].version = '2.0.0';
+    assert.throws(
+      () => requireInstalledDependencies(manifest, consumer, lock),
+      /INSTALLED_DEPENDENCY_MISMATCH/
+    );
+  });
+}
 
 test('OIDC verifier is inline trusted workflow code and consumes artifacts only as data', () => {
   const workflow = fs.readFileSync(

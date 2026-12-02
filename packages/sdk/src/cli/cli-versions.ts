@@ -29,7 +29,7 @@ import {
   readVerifiedFile,
   requireDirectory,
 } from './cli-versions-manifest';
-import { readCliState, writeCliState } from './cli-versions-state';
+import { readCliState, VERSION, writeCliState } from './cli-versions-state';
 import { acquireUpgradeLock } from './devbox-upgrade-lock';
 import { realExecutable } from './resources-command';
 import { resourceHome } from './resources-config';
@@ -43,7 +43,6 @@ import { resourceHome } from './resources-config';
 
 export const cliStore = (home = homedir()) => join(home, '.tuturuuu', 'cli');
 const REGISTRY = 'https://registry.npmjs.org';
-const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/u;
 const launcherNames = ['ttr', 'tuturuuu', 'tutur3u'] as const;
 
 const releaseSchema = z.object({
@@ -57,13 +56,18 @@ const releaseSchema = z.object({
 });
 export type InstalledRelease = z.infer<typeof releaseSchema>;
 
-const dependencyRanges = z.record(z.string(), z.string()).optional();
+const npmPackageName = z
+  .string()
+  .max(214)
+  .regex(/^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*$/u)
+  .refine((name) => name !== 'node_modules' && name !== 'favicon.ico');
+const dependencyRanges = z.record(npmPackageName, z.string()).optional();
 const runtimeDependenciesSchema = z.object({
   dependencies: dependencyRanges,
   optionalDependencies: dependencyRanges,
   peerDependencies: dependencyRanges,
   peerDependenciesMeta: z
-    .record(z.string(), z.object({ optional: z.boolean().optional() }))
+    .record(npmPackageName, z.object({ optional: z.boolean().optional() }))
     .optional(),
 });
 
@@ -314,7 +318,9 @@ export async function installRelease({
 export async function currentVersion(store = cliStore()) {
   try {
     const link = await readlink(join(store, 'current'));
-    return link.split('/').at(-1);
+    const candidate = basename(link);
+    if (link === join('versions', candidate) && VERSION.test(candidate))
+      return candidate;
   } catch {
     return undefined;
   }
@@ -347,7 +353,7 @@ export async function activateRelease({
   return withInstallLock(store, async () => {
     const target = join(store, 'versions', version);
     const release = await verifyInstalled(target);
-    const priorState = await readCliState(store, VERSION);
+    const priorState = await readCliState(store);
     const config = JSON.parse(
       await readFile(join(resourcesHome, 'config.json'), 'utf8').catch(
         () => 'null'
@@ -407,7 +413,7 @@ export async function activateRelease({
 
 export async function listReleases(store = cliStore()) {
   const current = await currentVersion(store);
-  const { previous } = await readCliState(store, VERSION);
+  const { previous } = await readCliState(store);
   const names = await readdir(join(store, 'versions')).catch(
     () => [] as string[]
   );

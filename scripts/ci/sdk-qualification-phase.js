@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { createRequire } = require('node:module');
+const { isRegistryDependencySpec } = require('./prepare-npm-package-manifest');
 const { devVersion } = require('./sdk-dev-identity');
 
 function stageSdkRuntime(root, stageSdk, inventory) {
@@ -74,14 +75,18 @@ function assertPublishableSdkManifest(manifest, workspaceVersions) {
   };
   if (Object.hasOwn(manifest, 'devDependencies'))
     fail('The SDK publish manifest includes devDependencies.');
+  for (const field of ['bundledDependencies', 'bundleDependencies']) {
+    if (Object.hasOwn(manifest, field))
+      fail(`The SDK publish manifest includes ${field}.`);
+  }
   for (const field of runtimeDependencyFields) {
     for (const [name, range] of Object.entries(manifest[field] ?? {})) {
       if (
         workspaceVersions.get(name)?.private ||
-        /^(workspace|file|link):/.test(range)
+        !isRegistryDependencySpec(range)
       ) {
         fail(
-          `The SDK publish manifest includes a local dependency in ${field}.${name}.`
+          `The SDK publish manifest includes a private or non-registry dependency in ${field}.${name}.`
         );
       }
     }

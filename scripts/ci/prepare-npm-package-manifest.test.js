@@ -283,17 +283,84 @@ test('preparePackageManifest rejects a vendored dependency source mismatch', () 
   );
 });
 
-test('preparePackageManifest rejects unhandled file dependencies', () => {
+test('preparePackageManifest allows registry ranges and tags', (t) => {
   const repoRoot = createFixture();
-  const packageJson = readJson(repoRoot, 'packages/api/package.json');
-
-  packageJson.dependencies.fixture = 'file:vendor/fixture.tgz';
-  writeJson(repoRoot, 'packages/api/package.json', packageJson);
-
-  assert.throws(
-    () => preparePackageManifest({ packageDir: 'packages/api', repoRoot }),
-    /cannot publish dependencies\.fixture as file:vendor\/fixture\.tgz/
+  t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
+  const manifestPath = 'packages/api/package.json';
+  const packageJson = readJson(repoRoot, manifestPath);
+  Object.assign(packageJson.dependencies, {
+    exact: '1.2.3-beta.1+build',
+    ranges: '  ^1.2 || >=2 <3  ',
+    hyphen: '1.2.3 - 2.3.4',
+    wildcard: '*',
+    tag: 'Next-Canary.1',
+  });
+  writeJson(repoRoot, manifestPath, packageJson);
+  assert.doesNotThrow(() =>
+    preparePackageManifest({ packageDir: 'packages/api', repoRoot })
   );
+});
+
+test('preparePackageManifest rejects non-registry dependency specs across fields', (t) => {
+  const repoRoot = createFixture();
+  t.after(() => fs.rmSync(repoRoot, { recursive: true, force: true }));
+  const manifestPath = 'packages/api/package.json';
+  const packageJson = readJson(repoRoot, manifestPath);
+  const specs = [
+    'file:vendor/fixture.tgz',
+    'link:../fixture',
+    'workspace:../fixture',
+    'portal:../fixture',
+    'git+file:../fixture',
+    'git+https://example.test/fixture.git',
+    'git+http://example.test/fixture.git',
+    'git+ssh://git@example.test/fixture.git',
+    'git://example.test/fixture.git',
+    'ssh://git@example.test/fixture.git',
+    'git@example.test:owner/fixture.git',
+    'github:owner/fixture',
+    'gitlab:owner/fixture',
+    'bitbucket:owner/fixture',
+    'gist:fixture',
+    'owner/fixture',
+    'http://example.test/fixture.tgz',
+    'https://example.test/fixture.tgz',
+    './fixture',
+    '../fixture',
+    '/fixture',
+    '~/fixture',
+    '~',
+    'C:\\fixture',
+    'fixture.tgz',
+    'fixture.tar.gz',
+    'fixture.tar',
+    '1.2.3-prerelease.tar.gz',
+    'npm:fixture@latest',
+  ];
+  const badSpecs = specs.flatMap((spec) => [
+    spec,
+    spec.toUpperCase(),
+    ` \t${spec}\t `,
+    ` \t${spec.toUpperCase()}\t `,
+  ]);
+  for (const field of [
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+  ]) {
+    for (const spec of [...badSpecs, '', '  ', 123, null]) {
+      writeJson(repoRoot, manifestPath, {
+        ...packageJson,
+        [field]: { ...packageJson[field], '@tuturuuu/types': spec },
+      });
+      assert.throws(
+        () => preparePackageManifest({ packageDir: 'packages/api', repoRoot }),
+        /cannot publish/,
+        JSON.stringify({ field, spec })
+      );
+    }
+  }
 });
 
 test('preparePackageManifest rejects unknown workspace protocol dependencies', () => {
