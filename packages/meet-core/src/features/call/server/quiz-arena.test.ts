@@ -644,3 +644,23 @@ it('rejects browser-chosen provenance and stamps host and manual on forwarded ac
     board: { source: 'manual' },
   });
 });
+
+it('forwards the game a reveal names, and takes no epoch on setup or picks', async () => {
+  const tileId = '55555555-5555-4555-8555-555555555555';
+  const expectedEpoch = '66666666-6666-4666-8666-666666666666';
+  await runQuizArenaAction(
+    access,
+    quizArenaActionSchema.parse({ action: 'revealTile', tileId, expectedEpoch })
+  );
+  expect(mocks.room.mock.calls.at(-1)?.[1]).toEqual({
+    action: 'arena.revealTile',
+    tileId,
+    expectedEpoch,
+  });
+  // Board-level epochs stay with the live server, never the browser.
+  for (const action of [
+    { action: 'pickTile', tileId, expectedEpoch },
+    { action: 'reset', expectedEpoch },
+  ])
+    expect(quizArenaActionSchema.safeParse(action).success).toBe(false);
+});

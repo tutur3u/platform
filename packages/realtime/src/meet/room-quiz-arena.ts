@@ -223,6 +223,14 @@ export function applyRoomQuizArena(
     if ((arena?.epoch ?? null) !== command.expectedEpoch)
       return fail('quiz_arena_board_changed', 409);
   }
+  // A host's reveal may name the game it was meant for; a reset since then
+  // makes it refer to a game that no longer exists, so it changes nothing.
+  if (
+    command.action === 'revealTile' &&
+    command.expectedEpoch !== undefined &&
+    (arena?.epoch ?? null) !== command.expectedEpoch
+  )
+    return fail('quiz_arena_board_changed', 409);
 
   const save = (
     next: RoomQuizArenaState,

@@ -159,7 +159,13 @@ export const quizArenaMutationSchema = z.discriminatedUnion('action', [
     userId: z.string().min(1).max(64),
     correct: z.boolean(),
   }),
-  z.strictObject({ action: z.literal('revealTile'), tileId }),
+  z.strictObject({
+    action: z.literal('revealTile'),
+    tileId,
+    // Tile ids survive a reset, so a reveal sent from a screen showing an
+    // earlier game names the game it meant and is refused once it is gone.
+    expectedEpoch: z.uuid().optional(),
+  }),
   z.strictObject({ action: z.literal('skipTile'), tileId }),
   z.strictObject({
     action: z.literal('adjustPoints'),
@@ -212,7 +218,11 @@ export const quizArenaRoomCommandSchema = z.union([
         action: input.action.slice(6),
       });
       if (parsed.success) {
-        if (parsed.data.action === 'setup' || parsed.data.action === 'pickTile')
+        if (
+          parsed.data.action === 'setup' ||
+          parsed.data.action === 'pickTile' ||
+          parsed.data.action === 'revealTile'
+        )
           return { ...parsed.data, expectedEpoch };
         if (expectedEpoch === undefined) return parsed.data;
       }

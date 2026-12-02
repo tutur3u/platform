@@ -2935,27 +2935,31 @@ media, or tool access.
   between panes. Closing an activity removes its tab, and its pane when it was
   the last one.
 - **Closing for everyone.** A pane's close control asks **Close for me** or,
-  for hosts and co-hosts, **Close for everyone**. While Polls has an open poll
-  or Assessment an open attempt, it also offers **Stop and close for
-  everyone**: it closes the poll or closes answers, then closes the activity
-  for the room. Polls first lets a poll action already under way (such as a
-  launch) finish and takes no new one until the close settles; it closes
-  every poll the server reports running, and closes the activity only once
-  every close has answered and a second server read shows none running.
-  Assessment closes only once the room reports that same attempt closed,
-  within a few seconds. A poll reopened or an attempt started meanwhile, a
-  refused close, or no confirmation keeps the activity open, and a notice
-  says so. The stop keeps the activity it was chosen for while the pane
-  switches or remounts, takes no second choice until it settles, and closes
-  with the room as it is when it ends; a notice says so when the room
-  declines the close, for example during the close cooldown. A stop that
-  settles after the person has left the call closes nothing. With nobody
-  else in the call, the close control asks nothing, even during the
+  for hosts and co-hosts, **Close for everyone**. While Polls has an open
+  poll, Quiz Arena a question taking answers, or Assessment an open attempt,
+  it also offers **Stop and close for everyone**: it closes the poll, reveals
+  the question or closes answers, then closes the activity for the room.
+  Revealing the final question ends the game; the final wager offers no stop.
+  Polls first lets a poll action already under way (such as a launch) finish
+  and takes no new one until the close settles; it closes every poll the
+  server reports running, and closes the activity only once every close has
+  answered and a second server read shows none running. Quiz Arena's reveal
+  names the game on screen, and the room refuses it once a reset has started
+  another. Assessment closes only once the room reports that same attempt
+  closed, within a few seconds. A poll reopened, a game reset or an attempt
+  started meanwhile, a refused close, or no confirmation keeps the activity
+  open, and a notice says so. The stop keeps the activity it was chosen for
+  while the pane switches or remounts, takes no second choice until it
+  settles, and closes with the room as it is when it ends; a notice says so
+  when the room declines the close, for example during the close cooldown. A
+  stop that settles after the person has left the call closes nothing. With
+  nobody else in the call, the close control asks nothing, even during the
   cooldown: it stops what runs and closes for everyone at once, or just
   closes for a participant without host controls.
   Covered by `pane-close-menu.test.tsx`, `activity-stop.test.tsx`,
-  `close-answers.test.ts`, `stage-follow.test.tsx`, `activity-placement-setting.test.tsx` and
-  `polls-tool-panel.test.tsx`.
+  `close-answers.test.ts`, `use-quiz-arena-stop.test.ts`,
+  `room-quiz-arena-epoch.test.ts`, `stage-follow.test.tsx`,
+  `activity-placement-setting.test.tsx` and `polls-tool-panel.test.tsx`.
 - **Video.** In Meet with `MEET_UX_V2` on, video sits in a scrolling strip to
   the right of open activities on desktop and landscape tablets. Narrow
   screens and portrait tablets use a scrolling rail below the activities.
@@ -5198,6 +5202,11 @@ check, 64 KiB body bound, call access check and `private, no-store` responses.
   by classmates. A participant polls once a minute for recovery and an open
   host panel checks scores every ten seconds.
   A reset starts a new epoch so stale deltas fall back to a full read.
+- **Reveals from an earlier game.** Tile ids survive a reset, so a host's
+  reveal may name the epoch on screen (`expectedEpoch`). The room refuses a
+  reveal for an epoch that is no longer current with
+  `quiz_arena_board_changed` and changes nothing. Any manager may name one on
+  a reveal; on setup and picks it stays reserved to the live server.
 - **Sound.** Web Audio cues are off when the player mutes them or prefers
   reduced motion; animations use `motion-safe` variants.
 - **Instant actions.** A host's tile pick and a participant's answer show on
@@ -5244,8 +5253,9 @@ check, 64 KiB body bound, call access check and `private, no-store` responses.
 Coverage: `room-quiz-arena.test.ts` (modes, secrecy, host-only commands, teams,
 wagers, final round, exports, deltas and a 50-player scale run),
 `room-quiz-arena-integrity.test.ts` (immutable wagers, wager-before-answer,
-provenance and stale approval rejection), `server/quiz-arena.test.ts` (Mira
-guards, starter fallback, Upskii scoping), `quiz-arena/route.test.ts`,
+provenance and stale approval rejection),
+`room-quiz-arena-epoch.test.ts` (stale reveals after a reset, same tile),
+`server/quiz-arena.test.ts` (Mira guards, starter fallback, Upskii scoping), `quiz-arena/route.test.ts`,
 `cloudflare/live/quiz-arena.test.ts`, `room-quiz-arena-guest.test.ts`
 (admission, name binding, rate limits and announcements),
 `call-activities.test.tsx` (guest discovery), `quiz-arena-panel.test.tsx`
