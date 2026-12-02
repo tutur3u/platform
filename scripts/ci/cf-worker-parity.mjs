@@ -18,6 +18,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -456,15 +457,20 @@ function readJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
-function requireBundleEntrypoint(workerDir, mainModule) {
-  assert.equal(typeof mainModule, 'string', 'emitted main module');
-  const parts = mainModule.split('/');
+function bundleFileParts(name) {
+  assert.equal(typeof name, 'string', 'emitted module path');
+  const parts = name.split('/');
   assert.ok(
     parts.every(
       (part) => part && part !== '.' && part !== '..' && !/[\\:\0]/u.test(part)
     ),
-    'relative main module'
+    'module escapes bundle'
   );
+  return parts;
+}
+
+function requireBundleFile(workerDir, name) {
+  const parts = bundleFileParts(name);
   let directory = join(workerDir, 'bundle');
   assert.ok(lstatSync(directory).isDirectory(), 'Build Output bundle');
   for (const part of parts.slice(0, -1)) {
@@ -474,17 +480,34 @@ function requireBundleEntrypoint(workerDir, mainModule) {
   const entry = join(directory, parts.at(-1));
   assert.ok(
     !lstatSync(entry).isSymbolicLink(),
-    'main module escapes bundle or is symlinked'
+    'module escapes bundle or is symlinked'
   );
   const descriptor = openSync(
     entry,
     constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
   );
   try {
-    assert.ok(fstatSync(descriptor).isFile(), 'regular main module');
+    assert.ok(fstatSync(descriptor).isFile(), 'regular emitted module');
   } finally {
     closeSync(descriptor);
   }
+}
+
+function readRootConfig(output, allowFinalSymlink) {
+  const file = join(output, 'config.json');
+  if (!allowFinalSymlink || !lstatSync(file).isSymbolicLink()) {
+    return JSON.parse(readRegularFileSync(file, { encoding: 'utf8' }));
+  }
+  const target = resolve(output, readlinkSync(file));
+  assert.ok(
+    target.startsWith(output + sep),
+    'config.json escapes Build Output'
+  );
+  assert.ok(
+    realpathSync(file) === target,
+    'config.json target contains another symlink'
+  );
+  return JSON.parse(readRegularFileSync(target, { encoding: 'utf8' }));
 }
 
 /** Read the default Worker of an emitted Build Output tree, rejecting escapes. */
@@ -492,41 +515,46 @@ export function readBuildOutputConfig(
   appDir,
   { verifyEntrypoint = false } = {}
 ) {
-  if (verifyEntrypoint) {
-    assert.ok(
-      lstatSync(resolve(appDir)).isDirectory(),
-      'Build Output app directory'
-    );
-  }
+  assert.ok(
+    lstatSync(resolve(appDir)).isDirectory(),
+    'Build Output app directory'
+  );
   const root = realpathSync(resolve(appDir));
   let directory = root;
   for (const part of ['.cloudflare', 'output', 'v0', 'workers', 'default']) {
     directory = join(directory, part);
-    if (verifyEntrypoint)
-      assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
+    assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
   }
   const workersDir = dirname(directory);
-  const output = dirname(workersDir);
+  const output = realpathSync(dirname(workersDir));
   assert.deepEqual(
     readdirSync(workersDir).sort(),
     ['default'],
     'Build Output must contain only the default Worker'
   );
-  const readConfig = (file) => {
-    if (verifyEntrypoint) {
-      return JSON.parse(readRegularFileSync(file, { encoding: 'utf8' }));
-    }
-    const real = realpathSync(file);
-    assert.ok(real.startsWith(root + sep), `${file} escapes ${root}`);
-    assert.ok(lstatSync(real).isFile(), `${file} is not a regular file`);
-    return readJson(real);
-  };
-  const rootConfig = readConfig(join(output, 'config.json'));
-  const worker = readConfig(join(directory, 'worker.config.json'));
+  const rootConfig = readRootConfig(output, !verifyEntrypoint);
+  const worker = JSON.parse(
+    readRegularFileSync(join(directory, 'worker.config.json'), {
+      encoding: 'utf8',
+    })
+  );
   assert.equal(worker.manifest?.type, 'complete', 'complete bundle manifest');
   assert.ok(worker.manifest.mainModule, 'emitted main module');
-  if (verifyEntrypoint)
-    requireBundleEntrypoint(directory, worker.manifest.mainModule);
+  if (verifyEntrypoint) {
+    requireBundleFile(directory, worker.manifest.mainModule);
+  } else {
+    const modules = Object.keys(worker.manifest.modules ?? {});
+    const bundle = lstatSync(join(directory, 'bundle'), {
+      throwIfNoEntry: false,
+    });
+    if (bundle || modules.length) {
+      for (const name of new Set([worker.manifest.mainModule, ...modules])) {
+        requireBundleFile(directory, name);
+      }
+    } else {
+      bundleFileParts(worker.manifest.mainModule);
+    }
+  }
   return { ...rootConfig, worker, buildContext: rootConfig.buildContext };
 }
 

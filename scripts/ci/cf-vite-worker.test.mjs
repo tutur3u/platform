@@ -121,11 +121,12 @@ async function fakeVite(root, { fail, failClose = false } = {}) {
   return import(pathToFileURL(file).href);
 }
 
-test('build-output preview accepts an in-tree configuration symlink', async (t) => {
+test('build-output preview accepts a final symlink within the output tree', async (t) => {
   const { root } = fixture(t);
-  const config = join(root, BUILD_OUTPUT_ROOT, 'config.json');
-  renameSync(config, join(root, 'emitted-config.json'));
-  symlinkSync(join(root, 'emitted-config.json'), config);
+  const output = join(root, BUILD_OUTPUT_ROOT);
+  const config = join(output, 'config.json');
+  renameSync(config, join(output, 'emitted-config.json'));
+  symlinkSync('emitted-config.json', config);
   const vite = await fakeVite(root);
   const running = await startCfViteWorker({
     root,
@@ -137,6 +138,62 @@ test('build-output preview accepts an in-tree configuration symlink', async (t) 
   } finally {
     await running.close();
   }
+});
+
+test('build-output preview refuses a config symlink outside the output tree', async (t) => {
+  const { root } = fixture(t);
+  const config = join(root, BUILD_OUTPUT_ROOT, 'config.json');
+  const outside = join(root, 'emitted-config.json');
+  renameSync(config, outside);
+  symlinkSync(outside, config);
+  const vite = await fakeVite(root);
+  await assert.rejects(
+    startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
+    /escapes Build Output/
+  );
+  assert.deepEqual(vite.calls, []);
+});
+
+test('build-output preview refuses a symlinked output ancestor', async (t) => {
+  const { root } = fixture(t);
+  const ancestor = join(root, '.cloudflare', 'output');
+  const moved = join(root, '.cloudflare', 'moved-output');
+  renameSync(ancestor, moved);
+  symlinkSync(moved, ancestor);
+  const vite = await fakeVite(root);
+  await assert.rejects(
+    startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
+    /Build Output directory/
+  );
+  assert.deepEqual(vite.calls, []);
+});
+
+test('build-output preview refuses a manifest module outside the output tree', async (t) => {
+  const { root } = fixture(t);
+  const worker = join(root, BUILD_OUTPUT_ROOT, 'workers', 'default');
+  const bundle = join(worker, 'bundle');
+  mkdirSync(bundle);
+  writeFileSync(join(bundle, 'index.js'), '');
+  const outside = join(root, 'outside.js');
+  writeFileSync(outside, '');
+  symlinkSync(outside, join(bundle, 'second.js'));
+  writeFileSync(
+    join(worker, 'worker.config.json'),
+    JSON.stringify({
+      env: DEFAULT_BINDINGS,
+      manifest: {
+        type: 'complete',
+        mainModule: 'index.js',
+        modules: { 'second.js': { type: 'esm' } },
+      },
+    })
+  );
+  const vite = await fakeVite(root);
+  await assert.rejects(
+    startCfViteWorker({ root, mode: 'build-output', secrets: FIXTURE_SECRETS }),
+    /module escapes bundle or is symlinked/
+  );
+  assert.deepEqual(vite.calls, []);
 });
 
 for (const mode of ['source', 'build-output']) {
