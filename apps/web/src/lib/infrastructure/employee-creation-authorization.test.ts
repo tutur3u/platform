@@ -10,6 +10,8 @@ const mock = vi.hoisted(() => ({
   admin: vi.fn(),
   identity: vi.fn(),
   from: vi.fn(),
+  schema: vi.fn(),
+  permissionRpc: vi.fn(),
   member: vi.fn(),
   filters: [] as [string, unknown][],
   mfa: vi.fn(),
@@ -56,12 +58,6 @@ beforeEach(() => {
       select: vi.fn(() => query),
       eq: vi.fn((key: string, value: unknown) => {
         mock.filters.push([key, value]);
-        if (
-          table === 'workspace_role_members' &&
-          key === 'workspace_roles.workspace_role_permissions.enabled'
-        ) {
-          return Promise.resolve({ data: [], error: null });
-        }
         return query;
       }),
       maybeSingle: mock.member,
@@ -70,16 +66,22 @@ beforeEach(() => {
         error: null,
       })),
     };
-    if (
-      table !== 'workspace_members' &&
-      table !== 'workspaces' &&
-      table !== 'workspace_role_members'
-    )
+    if (table !== 'workspace_members' && table !== 'workspaces')
       throw new Error('Unexpected authority query');
     return query;
   });
+  mock.schema.mockImplementation((name: string) => {
+    expect(name).toBe('private');
+    return { rpc: mock.permissionRpc };
+  });
+  mock.permissionRpc.mockImplementation(async (name: string, args: unknown) => {
+    expect(name).toBe('workspace_active_role_permissions');
+    expect(args).toEqual({ p_ws_id: ROOT_WORKSPACE_ID, p_user_id: user.id });
+    return { data: [], error: null };
+  });
   mock.admin.mockResolvedValue({
     from: mock.from,
+    schema: mock.schema,
     auth: { admin: { getUserById: mock.identity } },
   });
   mock.identity.mockResolvedValue({
@@ -178,19 +180,11 @@ describe('fresh root employee creation authority', () => {
       await authorizeEmployeeCreation(new Request('https://web.test/employees'))
     ).toEqual({ authorized: true, actorUserId: user.id });
     expect(mock.from).not.toHaveBeenCalledWith('workspace_default_permissions');
-    expect(mock.from).toHaveBeenCalledWith('workspace_role_members');
-    expect(mock.filters).toContainEqual([
-      'workspace_roles.ws_id',
-      ROOT_WORKSPACE_ID,
-    ]);
-    expect(mock.filters).toContainEqual([
-      'workspace_roles.workspace_role_permissions.ws_id',
-      ROOT_WORKSPACE_ID,
-    ]);
-    expect(mock.filters).toContainEqual([
-      'workspace_roles.workspace_role_permissions.enabled',
-      true,
-    ]);
+    expect(mock.schema).toHaveBeenCalledWith('private');
+    expect(mock.permissionRpc).toHaveBeenCalledWith(
+      'workspace_active_role_permissions',
+      { p_ws_id: ROOT_WORKSPACE_ID, p_user_id: user.id }
+    );
   });
 
   it('uses the registered infra session and server actor', async () => {
