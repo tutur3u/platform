@@ -1,7 +1,7 @@
 ---
 title: "Native Start migration runbook"
 description: "How each web app except apps/web moves to TanStack Start + Void + Vite+ on Cloudflare Workers: ownership, the bridge, basePath readiness, acceptance gates, held publication, direct cutover with an instant rollback, and the post-deploy watch."
-updatedAt: '2026-11-20'
+updatedAt: '2026-12-03'
 audience: developers
 ---
 
@@ -32,8 +32,10 @@ evidence and ownership.
 Use a 30–60 minute post-deploy watch with immediate rollback on any regression.
 Do not use a 5-minute watch.
 The retired `apps/tanstack-web` tree is not part of this program and is not
-revived. Current hosting (Vercel, or Next.js/OpenNext Workers) stays canonical
-for an app until its explicit cutover PR merges.
+revived. An app's current Cloudflare Worker (Next.js through OpenNext or
+vinext) stays canonical until its explicit cutover PR merges. An app that still
+answers from Vercel moves to a Cloudflare Worker; Vercel is never a rollback
+target.
 
 ## Hosted satellite republication
 
@@ -302,9 +304,19 @@ An app is cutover-ready only with all of the following for the exact commit:
 3. Staging acceptance on the owner-provisioned staging Worker: authentication
    and session refresh, MFA, workspace permissions, bilingual hydration, the
    app's primary flows, and both the subdomain and `/<app>` mounts.
-4. A rollback record: the immutable prior deployment (artifact or deployment
-   ID) and the captured routing (routes, custom domains and DNS records) that
-   cutover replaces.
+4. Signed-in QA with `ttr` QA accounts on the 0% staged production version
+   through the version-override header, covering the same flows.
+5. A rollback record: the previous Cloudflare Worker version ID and the
+   captured routing (routes, custom domains and DNS records) that cutover
+   replaces.
+
+### QA and regression rollback
+
+Signed-in QA runs on the 0% staged Worker version through the version-override
+header, with QA accounts issued by `ttr`. Owner-provisioned staging acceptance
+stays required wherever this runbook requires it. Any user-visible regression
+triggers an immediate rollback to the previous Cloudflare Worker version, then
+a fix forward. A Vercel deployment is never a rollback target.
 
 ## Held publication and cutover
 
@@ -328,8 +340,8 @@ the gates above pass. There are no staged canaries or traffic percentages.
 
 **Before the flip**, prepare and record an instant one-step rollback:
 
-- the immutable prior deployment (the current Vercel deployment ID, or the
-  prior Worker version), confirmed still serving;
+- the previous Cloudflare Worker version, confirmed still serving (never a
+  Vercel deployment);
 - the captured routing it replaces (routes, custom domains, DNS records and
   any zone rules), with the exact command or API call that restores it;
 - who executes the rollback during the watch.
@@ -341,8 +353,9 @@ the gates above pass. There are no staged canaries or traffic percentages.
 1. Run the post-deploy smoke within minutes: sign-in and session refresh,
    the app's primary flows, both the subdomain and `/<app>` mounts, and a
    check that responses carry `x-tuturuuu-runtime: native`.
-2. Watch for 30–60 minutes. Roll back immediately, without waiting for a
-   diagnosis, on any regression:
+2. Watch for 30–60 minutes. On any user-visible regression, roll back
+   immediately to the previous Cloudflare Worker version without waiting for a
+   diagnosis, then fix forward:
 
    | Signal | Rollback when |
    | --- | --- |
@@ -358,27 +371,30 @@ the gates above pass. There are no staged canaries or traffic percentages.
 
 ## Rollback
 
-Rolling back an app restores the captured routing to the immutable prior
-deployment in one step. Never delete the prior deployment or its routing record until the native
+Rolling back an app restores the previous Cloudflare Worker version and the
+captured routing in one step. Never delete the prior deployment or its routing record until the native
 runtime has served all traffic through a full release cycle.
 
 ### Retiring an app's Vercel project
+
+Vercel projects are an archived record only. Nothing serves from them, and no
+rollback, fallback or DNS change points back to them.
 
 Verify all production subdomains, custom domains, legacy redirects and active
 gateway mounts against the Cloudflare route table and Vercel project domains.
 Check the first response from each host and the app's build-info endpoint.
 `cf-ray` identifies Cloudflare's edge. A response with `x-vercel-id` still
-depends on Vercel. Confirm replacement ownership for every scheduled job.
+depends on Vercel: move that host to its Cloudflare Worker before retirement
+continues. Confirm replacement ownership for every scheduled job.
 
 1. Confirm the production planner contains only Cloudflare publishers and
    the app's Vercel publisher is absent.
 2. Verify that the production ref contains the change and Git-triggered Vercel
    deployments are disabled. Active apps set `git.deploymentEnabled: false` in
-   their `vercel.json`. Keep the immutable Vercel deployment serving as the
-   rollback target and record the provider deployment ID and routing snapshot.
-3. Keep the Vercel project and its fallback for 14 consecutive stable days
-   after retirement begins. Restart the window after a material regression.
-   Obtain approval before deleting the project and retiring its preview
+   their `vercel.json`. Record the previous Cloudflare Worker version ID and
+   the routing snapshot as the rollback target.
+3. Remove the Vercel project's production domains, so no host can resolve to
+   it. Obtain approval before deleting the project and retiring its preview
    workflow and environment secrets.
 
 ### Rewise anonymous smoke diagnostics

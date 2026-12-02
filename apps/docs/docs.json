@@ -257,6 +257,7 @@
                   "build/devops/active-runtime",
                   "build/devops/standalone-api",
                   "build/devops/native-start-migration",
+                  "build/devops/start-migration-program",
                   "build/devops/office-satellites",
                   "build/devops/serving-workers-publication",
                   "build/devops/production-auto-publish-reconciler",

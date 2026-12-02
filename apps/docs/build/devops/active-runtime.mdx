@@ -1,7 +1,7 @@
 ---
 title: "Active runtime and scheduler ownership"
 description: "The live Next.js path, retired Docker cron runner, inactive migration targets, and current scheduling evidence."
-updatedAt: '2026-11-25'
+updatedAt: '2026-12-03'
 audience: developers
 ---
 
@@ -25,9 +25,11 @@ become a prerequisite for the active path.
 
 TanStack **Query** remains in use for client fetching/caching. Per-app
 TanStack **Start** on Cloudflare Workers is the active target for every web app,
-including `apps/web` (scheduled); it is unrelated to the retired
-`apps/tanstack-web` tree, whose source refreshes, tests, dependency updates and
-CI stay disabled. Shared contracts still belong in reusable packages; do not
+including `apps/web` (final wave, migrating in place through its Start
+candidate). The [Start migration program](/build/devops/start-migration-program)
+holds the inventory, waves and acceptance. The paused `apps/tanstack-web`
+hand-port is not the vehicle; its source refreshes, tests, dependency updates
+and CI stay disabled. Shared contracts still belong in reusable packages; do not
 require updates to the retired trees for a live change.
 
 Each app migrates under the [native Start migration runbook](/build/devops/native-start-migration):

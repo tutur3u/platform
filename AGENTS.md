@@ -242,15 +242,27 @@ time.
 - Add new dashboard routes to the relevant `navigation.tsx` aliases, children,
   icons, and permissions.
 - Active runtime policy: Docker setup and `apps/backend` (Rust) are not in use
-  until explicitly resumed. `apps/tanstack-web` and the Docker cron runner are
-  retired; do not revive them. Do not run, update dependencies for, or require
+  until explicitly resumed, and the Docker cron runner is retired. TanStack Start
+  is the resumed migration target for every web app; the
+  [Start migration program](apps/docs/build/devops/start-migration-program.mdx)
+  owns the inventory, waves and per-app acceptance. The `apps/tanstack-web`
+  hand-port stays paused as reference only: it predates `@tuturuuu/start-bridge`
+  and binds the paused Rust backend. `apps/web` migrates in place through its
+  Start candidate in `apps/web/cloudflare`. Do not run, update dependencies for, or require
   implementation tests/builds/CI for these inactive runtimes, or refresh their
   route trees, migration manifests, or runtime/version docs. The pause is enforced
   by root command guards, test discovery, CI job/switchboard gates, and dependency
   policy; see `apps/docs/build/devops/active-runtime.mdx`.
   - Per-app TanStack Start + Void + Vite+ on Cloudflare Workers is the active
-    target for every web app, including `apps/web` (scheduled), delivered under
+    target for every web app, including `apps/web` (final wave), delivered under
     the [native Start migration runbook](apps/docs/build/devops/native-start-migration.mdx).
+    Target: every app is served at `tuturuuu.com/<app>` with one central
+    session, and its legacy subdomain answers `301` through
+    `tuturuuu-apex-redirect`. Current: only apps whose cutover packet records
+    the attachment have their legacy host on the redirect Worker; every other
+    legacy host still reaches its own Worker. Rollback
+    targets are the prior Worker version and captured hostname attachment,
+    never a Vercel deployment.
     Each app has one integration writer, reaches `next/*` only through
     `@tuturuuu/start-bridge`, and is basePath-ready (its subdomain and
     `tuturuuu.com/<app>`). Require exact-commit CI, sealed emitted-Worker
@@ -258,16 +270,17 @@ time.
     stays held per app in `tuturuuu.ci.ts` until an explicit cutover PR; retain
     the immutable prior deployment and captured routing for rollback. Every
     cutover has an instant one-step rollback prepared before the flip and a
-    post-deploy watch that fixes forward on regression, rolling back only when
-    a fix cannot ship quickly or an active exploit/secret leak is involved, per
-    the runbook.
+    post-deploy watch: any user-visible regression rolls back immediately to
+    the previous Cloudflare Worker version, then fixes forward, per the
+    runbook. Signed-in QA uses `ttr` QA accounts on the 0% staged version.
     DNS, zone, canonical-route and staging provider changes need
     release-authority approval. Production database migrations are auto-approved by the fleet under the USER's standing decision; they still require an exact-SQL security review, green CI and staging, and the gated supabase-production workflow. Do not ask the USER per migration.
   - Live API/page behavior belongs to `apps/web` (Next.js) and the owning
     satellite, whether Next.js or native Start. Keep shared data access in
     `packages/internal-api`, keep domain libraries framework-independent, and
     preserve active app contracts; TanStack Query remains the active client
-    library. `apps/web` stays on Next.js until separately scheduled.
+    library. `apps/web` serves on Next.js until each route family cuts over
+    to its Start candidate.
   - Target platform is Cloudflare (Workers, Hyperdrive→Postgres, R2, DOs, Queues);
     Supabase and Vercel are transitional. Follow the [stop-list](docs-internal/build/devops/cloudflare-backend-ownership.mdx#stop-list):
     no new Supabase-only features, Vercel crons/edge config or mobile direct-Supabase calls.
