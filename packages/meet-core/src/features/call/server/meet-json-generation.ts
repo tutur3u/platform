@@ -1,5 +1,6 @@
 import 'server-only';
 import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
+import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
 import { MEETING_APP } from '../../../runtime';
 import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
 import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
@@ -10,6 +11,22 @@ import {
 import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
 import { getMeetChatModel } from './chat-model';
 import { runMeetChatAttempt } from './meet-chat-attempt';
+import { type ObservedMeetUsage, withObservedUsage } from './chat-billing';
+
+/**
+ * Wraps each attempt's provider fetch, for example in a room dispatch fence.
+ * `withdrawn` names the refusal that stopped it, and `observed` the usage of
+ * every response it saw, so a refused attempt still settles what it cost.
+ */
+export type MeetJsonProviderGuard = (
+  upstream: typeof fetch,
+  model: MeetChatModel
+) => {
+  fetch: typeof fetch;
+  signal: AbortSignal;
+  withdrawn: () => Error | undefined;
+  observed: () => ObservedMeetUsage | null;
+};
 
 export async function generateMeetJson(
   actor: {
@@ -24,6 +41,7 @@ export async function generateMeetJson(
     outputBudget: number;
     environmentKey?: string;
     checkConsent: () => Promise<void>;
+    guardProvider?: MeetJsonProviderGuard;
   }
 ) {
   const { userId, meeting } = actor;
@@ -65,6 +83,7 @@ export async function generateMeetJson(
           const tracked = trackMeetProviderRequest(
             credential.providerOptions.fetch
           );
+          const guard = input.guardProvider?.(tracked.fetch, model);
           return answerMeetChat(
             [],
             cap,
@@ -82,13 +101,19 @@ export async function generateMeetJson(
               audience: 'private',
               provider: {
                 ...credential.providerOptions,
-                fetch: tracked.fetch,
-                signal: tracked.signal,
+                fetch: guard?.fetch ?? tracked.fetch,
+                signal: guard
+                  ? AbortSignal.any([tracked.signal, guard.signal])
+                  : tracked.signal,
               },
               allowSearch: false,
               jsonOnly: true,
             }
           ).catch((cause: unknown) => {
+            // A fence refusal is the answer, carrying what was spent.
+            const withdrawn = guard?.withdrawn();
+            if (withdrawn)
+              throw withObservedUsage(withdrawn, guard?.observed());
             throw meetProviderFailure(
               cause,
               tracked.beforeOutput(),

@@ -24,7 +24,7 @@ export const roomOn = (revision = 1): RoomMiraConsent =>
       acceptorAccountId: 'owner-account',
       acceptorName: 'Owner',
       capabilities: ['chat', 'captions', 'notes'],
-      noticeVersion: '2026-11-24-room-v2',
+      noticeVersion: '2026-12-03-room-v3',
       acceptedAt: 1_700_000_000_000,
       accountConfirmationRequired: true,
     },

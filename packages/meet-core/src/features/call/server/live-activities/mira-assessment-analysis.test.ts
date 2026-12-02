@@ -1,0 +1,275 @@
+import {
+  admitOrHold,
+  createMeetRoomSnapshot,
+  MIRA_ROOM_NOTICE_VERSION as version,
+  meetRealtimeTokenPayloadSchema,
+} from '@tuturuuu/realtime/meet';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type RoomServiceState,
+  roomService,
+} from '../../../../../../../apps/meet-realtime/src/room-service';
+import { EMPTY_ACTIVITIES } from '../../../../../../realtime/src/meet/live-activity-views';
+
+const f = vi.hoisted(() => ({
+  call: vi.fn(),
+  generate: vi.fn(),
+  checkConsent: vi.fn(),
+}));
+vi.mock('server-only', () => ({}));
+vi.mock('../room-service', () => ({ callRoomService: f.call }));
+vi.mock('../../lib/call-access', () => ({
+  MeetCallAccessError: class extends Error {
+    constructor(
+      public status: number,
+      message: string,
+      public code?: string
+    ) {
+      super(message);
+    }
+  },
+}));
+vi.mock('./mira-activity-gate', () => ({
+  requireSignedInAccess: (access: unknown) => access,
+  runActivityMira: (
+    access: unknown,
+    run: (gate: unknown) => Promise<unknown>
+  ) => run({ access, userId: alice, checkConsent: f.checkConsent }) as unknown,
+}));
+vi.mock('../meet-json-generation', () => ({ generateMeetJson: f.generate }));
+
+import { analyzeMeetAssessment } from './mira-assessment-analysis';
+
+const alice = '00000000-0000-4000-8000-0000000000a1';
+const bob = '00000000-0000-4000-8000-0000000000b2';
+const meetingId = '00000000-0000-4000-8000-000000000002';
+const model = {
+  id: 'google/gemini-3.1-flash-lite',
+  providerModelId: 'gemini-3.1-flash-lite',
+  inputPricePerToken: 0.25 / 1e6,
+  outputPricePerToken: 1.5 / 1e6,
+  cacheReadPricePerToken: null,
+  tieredPricing: false,
+};
+const token = (id: string, role: 'host' | 'speaker' = 'speaker') =>
+  meetRealtimeTokenPayloadSchema.parse({
+    exp: 2000000000,
+    limits: {},
+    meetingId,
+    mode: 'call',
+    role,
+    roomId: 'room',
+    scopes: ['meet:server'],
+    userId: id,
+    accountId: id,
+    wsId: '00000000-0000-4000-8000-000000000003',
+  });
+const access = {
+  user: { id: alice },
+  isHost: true,
+  meeting: { id: meetingId, ws_id: 'ws' },
+} as never;
+const report = JSON.stringify({
+  summary: 'Most people understood.',
+  items: [],
+  misconceptions: [],
+  followUps: [],
+});
+const providerReply = () =>
+  new Response(
+    JSON.stringify({
+      candidates: [{}],
+      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 },
+    }),
+    { status: 200 }
+  );
+
+/** The room as one serialized authority, as in the room Durable Object. */
+let room: RoomServiceState;
+/** Runs between the provider sending and answering, inside the lease. */
+let duringProvider: (() => void) | undefined;
+function apply(id: string, command: unknown) {
+  const result = roomService(
+    room,
+    token(id, id === alice ? 'host' : 'speaker'),
+    command
+  );
+  room = result.state;
+  if ((result.status ?? 200) >= 400)
+    throw Object.assign(new Error('room refused'), {
+      status: result.status,
+      code: (result.body as { code?: string } | null)?.code,
+    });
+  return result.body;
+}
+const actions = () =>
+  f.call.mock.calls.map(
+    ([, command]) => (command as { action: string }).action
+  );
+const optOut = () =>
+  apply(bob, {
+    action: 'mira.room.choice',
+    choice: 'off',
+    version,
+    acceptanceRevision: 1,
+  });
+
+/** generateMeetJson as the shared credit path runs it, guard included. */
+async function generate(
+  _actor: unknown,
+  input: {
+    guardProvider?: (
+      upstream: typeof fetch,
+      model: unknown
+    ) => { fetch: typeof fetch; withdrawn: () => Error | undefined };
+  }
+) {
+  const upstream = vi.fn(async () => {
+    duringProvider?.();
+    return providerReply();
+  });
+  const guard = input.guardProvider?.(upstream as never, model);
+  try {
+    await (guard?.fetch ?? upstream)('https://provider.test/x', {
+      method: 'POST',
+    });
+  } catch (error) {
+    throw guard?.withdrawn() ?? error;
+  }
+  return { result: { text: report } };
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  duringProvider = undefined;
+  f.checkConsent.mockResolvedValue(undefined);
+  f.generate.mockImplementation(generate);
+  f.call.mockImplementation(async (_access, command) => apply(alice, command));
+  room = createMeetRoomSnapshot();
+  for (const id of [alice, bob])
+    room = admitOrHold(room, token(id), '2026-11-20T00:00:00Z').state;
+  apply(alice, {
+    action: 'mira.room.accept',
+    revision: 1,
+    capabilities: ['chat'],
+    noticeVersion: version,
+    audienceAdultConfirmed: true,
+  });
+  const staged = apply(bob, {
+    action: 'mira.room.choice',
+    choice: 'on',
+    version,
+    acceptanceRevision: 1,
+  }) as { pendingId?: string };
+  apply(bob, { action: 'mira.room.confirm', pendingId: staged.pendingId });
+  room = {
+    ...room,
+    liveActivities: {
+      ...EMPTY_ACTIVITIES,
+      assessment: {
+        status: 'closed',
+        released: false,
+        items: [{ id: 'q1', prompt: 'Explain why', kind: 'long' }],
+        responses: [
+          {
+            participantId: bob,
+            itemId: 'q1',
+            answer: 'Something only Bob wrote',
+            revision: 0,
+            submittedAt: Date.now() + 1000,
+          },
+        ],
+      },
+    },
+  };
+});
+
+describe('analyzeMeetAssessment', () => {
+  it('returns the report when every author stays on, and starts the cooldown', async () => {
+    const result = await analyzeMeetAssessment(access, { locale: 'en' });
+    expect(result).toMatchObject({ kind: 'ready' });
+    expect(actions()).toEqual([
+      'activities.assessment.analysis',
+      'activities.assessment.analysis.dispatch',
+      'activities.assessment.analysis.release',
+      'activities.assessment.analysis.finish',
+    ]);
+    expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({ status: 429, code: 'ASSESSMENT_ANALYSIS_BUSY' });
+  });
+
+  it('never sends the answers once an author opts out before dispatch', async () => {
+    f.generate.mockImplementation(async (actor, input) => {
+      optOut();
+      return generate(actor, input);
+    });
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'MIRA_ROOM_CONSENT_REQUIRED',
+    });
+    expect(actions()).not.toContain('activities.assessment.analysis.release');
+    expect(actions().at(-1)).toBe('activities.assessment.analysis.finish');
+  });
+
+  it('discards the response when an author opts out during the lease', async () => {
+    duringProvider = optOut;
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'MIRA_ROOM_CONSENT_REQUIRED',
+    });
+    // The opt-out waited for the lease, then took effect at its release.
+    expect(room.miraRoom?.choices[bob]?.choice).toBe('off');
+    expect(actions().at(-1)).toBe('activities.assessment.analysis.finish');
+  });
+
+  it('withholds the report when consent changes after generation', async () => {
+    f.checkConsent.mockImplementation(async () => {
+      if (f.generate.mock.calls.length) optOut();
+    });
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'MIRA_ROOM_CONSENT_REQUIRED',
+    });
+    expect(actions()).toEqual([
+      'activities.assessment.analysis',
+      'activities.assessment.analysis.dispatch',
+      'activities.assessment.analysis.release',
+      'activities.assessment.analysis.finish',
+    ]);
+  });
+
+  it('finishes the run when generation fails', async () => {
+    f.generate.mockRejectedValue(new Error('provider down'));
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toThrow('provider down');
+    expect(actions()).toEqual([
+      'activities.assessment.analysis',
+      'activities.assessment.analysis.finish',
+    ]);
+    expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
+  });
+
+  it('reserves and bills nothing when nobody answered', async () => {
+    room = {
+      ...room,
+      liveActivities: {
+        ...room.liveActivities!,
+        assessment: { ...room.liveActivities!.assessment, responses: [] },
+      },
+    };
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).resolves.toEqual({ kind: 'empty' });
+    expect(f.generate).not.toHaveBeenCalled();
+    expect(room.assessmentAnalysis).toBeUndefined();
+  });
+});

@@ -1052,15 +1052,37 @@ correct rate (80% or more easy, 50% or more medium, otherwise hard), not taken
 from the model.
 
 The room service decides what Mira reads: questions, answer keys and anonymous
-per-option counts, plus written answers only from people whose room Mira choice
-is on, at most 60 per question and 400 characters each. Names and participant
-ids never leave the room; the report says how many written answers were left
-out. Analysis runs only on request, under the same Private Mira gates as
-drafting (18+ notice, entitlement, consent checked before and after generation)
-and bills through the same Meet AI credit path. An assessment with no answers
-returns an empty state and bills nothing. Coverage:
-`live-activities-analysis.test.ts`, `mira-assessment-analysis-schema.test.ts`
-and `apps/web/e2e/meet-activities-assessment.fixture.ts` (the model mocked).
+per-option counts, plus the written answers its room Mira notice covers, at most
+60 per question and 400 characters each. A written answer is read only when its
+author's current room Mira choice is on under notice `2026-12-03-room-v3` or
+later, which discloses that written assessment answers go to Google Gemini for a
+host-only report, and was recorded before the answer was submitted (the room
+stamps each answer revision with `submittedAt`). Answers written before the
+author opted in, under an older notice or with Mira off count as withheld; the
+report says how many. Names and participant ids never leave the room. Analysis
+runs only on request, under the same Private Mira gates as drafting (18+ notice,
+entitlement, consent checked before and after generation) and bills through the
+same Meet AI credit path for platform credits and workspace keys alike. An
+assessment with no answers returns an empty state, reserves nothing and bills
+nothing.
+
+The read is a reservation (`activities.assessment.analysis`): one analysis per
+room at a time, then a 60-second cooldown, for every payer. A second request
+answers 429 `ASSESSMENT_ANALYSIS_BUSY` with `Retry-After`; a run that never
+finishes frees the room after five minutes. The reservation binds every
+included author to their exact choice revision. Each provider request holds a
+room lease (`.dispatch` / `.release`, through the same `roomMiraProviderFetch`
+fence as room chat, at most four per run and two at once) that is admitted only
+while those revisions and the acceptance hold. An opt-out during a lease stays
+pending until it releases, as for room chat, and the release reports the change
+so the response is discarded. `.finish` rechecks the revisions before any
+report is returned, ends the run and starts the cooldown, on failure too. A
+change anywhere in the run answers 409 `MIRA_ROOM_CONSENT_REQUIRED`; incurred
+provider cost still settles through the credit path. Coverage:
+`live-activities-analysis.test.ts`, `live-activities-analysis-fence.test.ts`,
+`mira-assessment-analysis.test.ts`, `meet-json-generation.test.ts`,
+`mira-assessment-analysis-schema.test.ts` and
+`apps/web/e2e/meet-activities-assessment.fixture.ts` (the model mocked).
 
 ### Participant view preview
 

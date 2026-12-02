@@ -2,6 +2,7 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { RefreshCw, Sparkles } from '@tuturuuu/icons';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
 import {
   analyzeMeetAssessment,
   type MeetAssessmentAnalysis,
@@ -15,6 +16,14 @@ import { ToolAction } from '../../tool-ui';
 import { AssessmentAnalysisReport } from './assessment-analysis-report';
 
 type Item = { id: string; prompt: string };
+
+/** The room's own refusals name what happened; anything else is generic. */
+function errorKey(error: unknown) {
+  if (!(error instanceof InternalApiError)) return 'error';
+  if (error.code === 'ASSESSMENT_ANALYSIS_BUSY') return 'busy';
+  if (error.code === 'MIRA_ROOM_CONSENT_REQUIRED') return 'consent_changed';
+  return 'error';
+}
 
 /**
  * Mira's reading of the assessment for its managers: per-question
@@ -70,7 +79,7 @@ export function AssessmentAnalysis({
           retry={() => mutation.mutate()}
         >
           <p role="alert" className="text-destructive text-sm">
-            {t('error')}
+            {t(errorKey(mutation.error))}
           </p>
         </MiraBlockedNotice>
       )}

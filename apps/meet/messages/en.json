@@ -5001,7 +5001,9 @@
           "add_question": "Add question",
           "analysis": {
             "breakdown": "Breakdown by question",
+            "busy": "Mira is analyzing these answers or just did. Try again in a minute.",
             "common_misconceptions": "Common misconceptions",
+            "consent_changed": "Someone turned Mira off while it was reading the answers, so the analysis stopped. Try again.",
             "difficulty_easy": "Easy",
             "difficulty_hard": "Hard",
             "difficulty_medium": "Medium",
@@ -5012,7 +5014,7 @@
             "refresh": "Refresh analysis",
             "run": "Analyze with Mira",
             "title": "Mira analysis",
-            "withheld": "{count, plural, one {# written answer was} other {# written answers were}} left out because the people who wrote them turned Mira off."
+            "withheld": "{count, plural, one {# written answer was} other {# written answers were}} left out because Mira wasn't on for the people who wrote them when they answered."
           },
           "close_answers": "Close answers",
           "closed_note": "Answers are closed. Results appear here when the host releases them.",
@@ -7079,7 +7081,7 @@
       "indicator_on": "Mira is on, turned on by {name}",
       "info_button": "About Mira in this meeting",
       "info_controller": "The meeting's workspace decides how Mira is used. Tuturuuu runs Mira for it, and Google Gemini processes requests, which can transfer data outside Vietnam.",
-      "info_data": "Mira uses your speech, transcripts and chat messages only to help in this meeting.",
+      "info_data": "Mira uses your speech, transcripts, chat messages and written assessment answers only to help in this meeting.",
       "info_limits": "Mira may still process other people's speech or messages that mention you, and your voice can be picked up by someone else's microphone.",
       "info_off": "You can turn Mira off for yourself at any time from the Mira indicator. Turning it off pauses the live transcript for everyone. You can ask the workspace to access or erase your data.",
       "info_off_self": "Turning it off stops only your voice from being transcribed; the transcript continues for others.",
@@ -7100,7 +7102,7 @@
       "report_minor": "Report someone under 18",
       "report_minor_confirm": "Confirm report",
       "report_minor_hint": "This turns Mira off for everyone in this meeting.",
-      "room_notice": "When someone asks Mira, Google Gemini may read this room's chat messages to answer.",
+      "room_notice": "When someone asks Mira, Google Gemini may read this room's chat messages to answer. When a host asks Mira to analyze an assessment, Gemini also reads the written answers you submit while Mira is on, for a report only hosts see.",
       "save_failed": "Couldn't save your Mira choice",
       "start_with_mira": "Turn on Mira for this meeting and start the transcript",
       "status_by": "On · by {name}",

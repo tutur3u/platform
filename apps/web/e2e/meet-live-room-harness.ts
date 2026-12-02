@@ -118,7 +118,33 @@ export function createLiveRoom(
     if (read.status) return read;
     const input = read.body as AssessmentAnalysisInput;
     if (input.empty) return { ...read, body: { kind: 'empty' } };
+    // The Worker's room fence: one lease around the model call, then a
+    // finish that must still be current before the report is returned.
+    const { requestId } = input;
+    const leaseId = crypto.randomUUID();
+    const fence = (kind: string, extra = {}) =>
+      command(token, {
+        action: `activities.assessment.analysis.${kind}`,
+        requestId,
+        ...extra,
+      });
+    const admitted = fence('dispatch', { leaseId });
+    if (admitted.status) {
+      fence('finish');
+      return admitted;
+    }
     modelInputs.push(input);
+    const released = fence('release', { leaseId });
+    const finished = fence('finish');
+    if (
+      (released.body as { current?: boolean }).current !== true ||
+      (finished.body as { current?: boolean }).current !== true
+    )
+      return {
+        ...finished,
+        status: 409,
+        body: { code: 'MIRA_ROOM_CONSENT_REQUIRED' },
+      };
     const output = assessmentAnalysisOutputSchema.parse(
       mockedModelReply(input)
     );

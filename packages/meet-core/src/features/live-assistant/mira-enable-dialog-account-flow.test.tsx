@@ -99,7 +99,7 @@ function availableRoom(
 ): RoomMiraConsent {
   return {
     available: true,
-    version: '2026-11-24-room-v2',
+    version: '2026-12-03-room-v3',
     acceptance: accepted
       ? {
           revision: 1,

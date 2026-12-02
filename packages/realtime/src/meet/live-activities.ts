@@ -159,6 +159,9 @@ function applyActivity(
         answer: command.answer,
         choice: command.choice,
         revision: existing ? (existing.revision ?? 0) + 1 : 0,
+        // Mira reads a written answer only when it postdates its author's
+        // current on choice; the time stays in the room.
+        submittedAt: now,
       };
       const responses = existing
         ? assessment.responses.map((entry) =>

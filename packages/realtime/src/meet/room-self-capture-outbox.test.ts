@@ -227,7 +227,7 @@ describe('open-stream epoch race', () => {
         action: 'mira.room.accept',
         revision: 2,
         capabilities: ['chat'],
-        noticeVersion: '2026-11-24-room-v2',
+        noticeVersion: '2026-12-03-room-v3',
         audienceAdultConfirmed: true,
       },
       T

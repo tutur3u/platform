@@ -22,7 +22,11 @@ type AssessmentItem = Extract<
 type AssessmentResponse = Omit<
   LiveActivitiesHost['assessment']['responses'][number],
   'revision'
-> & { revision?: number };
+> & {
+  revision?: number;
+  /** When the room stored this revision; absent in older state. */
+  submittedAt?: number;
+};
 type IcebreakerResponse = LiveActivitiesHost['icebreaker']['hidden'][number] & {
   hidden: boolean;
 };
@@ -205,10 +209,12 @@ export function hostView({
 }: Activities): LiveActivitiesHost {
   return {
     assessment: {
-      responses: assessment.responses.map((response) => ({
-        ...response,
-        revision: response.revision ?? 0,
-      })),
+      responses: assessment.responses.map(
+        ({ submittedAt: _submittedAt, ...response }) => ({
+          ...response,
+          revision: response.revision ?? 0,
+        })
+      ),
       answers: Object.fromEntries(
         assessment.items.flatMap(({ id, answer }) =>
           answer === undefined ? [] : [[id, answer]]

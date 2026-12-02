@@ -83,7 +83,7 @@ test('participants answer, the host previews their view and reads Mira’s analy
   await expect(analysis(host)).toContainText('Mocked shared misconception');
   await expect(analysis(host)).toContainText('Mocked follow-up');
   await expect(analysis(host)).toContainText(
-    '1 written answer was left out because the people who wrote them turned Mira off.'
+    "1 written answer was left out because Mira wasn't on for the people who wrote them when they answered."
   );
   await expect(
     analysis(host).getByRole('button', { name: 'Refresh analysis' })

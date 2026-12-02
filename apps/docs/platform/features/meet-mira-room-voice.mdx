@@ -292,10 +292,12 @@ hashed notice text.
 The room notice names Google Gemini as the only model sub-processor. Naming
 Anthropic Claude and OpenAI as model sub-processors, and adding the voice
 purpose, ship as **one** notice change together with room voice, under a single
-`room-v3` bump, so every participant consents again only once.
+`room-v4` bump, so every participant consents again only once for that change.
+(`room-v3` added written assessment answers to the data Mira may read.)
 
 - **Until room voice ships**, the hashed keys and `MIRA_ROOM_NOTICE_VERSION`
-  stay unchanged. The Anthropic or OpenAI wording never ships alone.
+  carry no sub-processor or voice wording. The Anthropic or OpenAI wording never
+  ships alone.
 - **Before any hashed-text change**, the complete combined EN and VI text, the
   new notice version and the updated
   [required notice content](/platform/features/meet-mira-host-consent#required-notice-content)
@@ -311,7 +313,7 @@ the same keys.
 | Key | `meet.mira_consent.info_controller` in `apps/meet/messages/en.json` and `vi.json` | Same key |
 | EN | The meeting's workspace decides how Mira is used. Tuturuuu runs Mira for it, and Google Gemini processes requests, which can transfer data outside Vietnam. | The meeting's workspace decides how Mira is used. Tuturuuu runs Mira for it, and Google Gemini or Anthropic Claude, as the host chooses, processes requests, which can transfer data outside Vietnam. |
 | VI | Không gian làm việc của cuộc họp quyết định cách dùng Mira. Tuturuuu vận hành Mira cho không gian đó, và Google Gemini xử lý các yêu cầu, có thể chuyển dữ liệu ra ngoài Việt Nam. | Không gian làm việc của cuộc họp quyết định cách dùng Mira. Tuturuuu vận hành Mira cho không gian đó, và Google Gemini hoặc Anthropic Claude, tùy người chủ trì chọn, xử lý các yêu cầu, có thể chuyển dữ liệu ra ngoài Việt Nam. |
-| Notice version | `MIRA_ROOM_NOTICE_VERSION = '2026-11-24-room-v2'` (`packages/realtime/src/meet/room-mira-acceptance.ts`) | `'<ship-date>-room-v3'`, which ends every current acceptance and forces re-consent |
+| Notice version | `MIRA_ROOM_NOTICE_VERSION = '2026-12-03-room-v3'` (`packages/realtime/src/meet/room-mira-acceptance.ts`) | `'<ship-date>-room-v4'`, which ends every current acceptance and forces re-consent |
 | Docs | [Required notice content](/platform/features/meet-mira-host-consent#required-notice-content) names Google Gemini | Names Google Gemini or Anthropic Claude |
 
 ## Consent

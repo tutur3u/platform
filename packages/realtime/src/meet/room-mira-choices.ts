@@ -183,15 +183,26 @@ export function recordMiraRoomChoice(
   };
 }
 
-/** Unexpired dispatch leases on requests that carry this account's words. */
+/**
+ * Unexpired dispatch leases on requests that carry this account's words:
+ * room chat requests and an unfinished assessment analysis that includes
+ * the account's written answers.
+ */
 export function activeMiraRoomLeases(
   state: RoomServiceState,
   accountId: string,
   now: number
 ) {
+  const analysis = state.assessmentAnalysis;
+  const analysisLeases =
+    analysis?.sources[accountId] !== undefined &&
+    analysis.finishedAt === undefined
+      ? Object.values(analysis.leases)
+      : [];
   return Object.values(state.aiRequests ?? {})
     .filter((request) => request.miraRoomSources?.[accountId] !== undefined)
     .flatMap((request) => Object.values(request.miraDispatches ?? {}))
+    .concat(analysisLeases)
     .filter((admittedAt) => now - admittedAt < DISPATCH_TTL_MS).length;
 }
 

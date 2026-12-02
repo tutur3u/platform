@@ -80,7 +80,10 @@ export type MeetAssessmentAnalysis = {
   misconceptions: string[];
   followUps: string[];
   answered: number;
-  /** Written answers Mira did not read because their author has it off. */
+  /**
+   * Written answers Mira did not read: their author has room Mira off, or
+   * wrote them before turning it on under the current notice.
+   */
   withheld: number;
 };
 

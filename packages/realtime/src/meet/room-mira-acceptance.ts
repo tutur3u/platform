@@ -13,7 +13,7 @@ import type { RoomChatMessage, RoomServiceState } from './room-service';
  * and role and keeps revisions monotonic. Ending an acceptance, a new notice
  * version or any expansion makes every earlier choice stale.
  */
-export const MIRA_ROOM_NOTICE_VERSION = '2026-11-24-room-v2';
+export const MIRA_ROOM_NOTICE_VERSION = '2026-12-03-room-v3';
 export const MIRA_ROOM_CAPABILITIES = ['chat', 'captions', 'notes'] as const;
 export type MiraRoomCapability = (typeof MIRA_ROOM_CAPABILITIES)[number];
 

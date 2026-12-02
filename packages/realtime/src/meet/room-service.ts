@@ -22,7 +22,6 @@ import {
   personalChatReceipt,
   personalChatReceiptCommand,
 } from './personal-chat-receipts';
-import { canMeetRealtimeRunActivities } from './permissions';
 import type { RoomBreakouts } from './room-breakouts';
 import type { RoomWhiteboard } from './room-whiteboard';
 import { roomBudgetSummary } from './room-budget';
@@ -267,11 +266,11 @@ export function roomService(
     token.scopes.includes('meet:workspace-member');
   const admin = token.role === 'host';
   const { message } = parsed.data;
+  // Manager checks live with the actions; a run's release and finish
+  // settle even after its requester left or the meeting ended.
   if (activities.isActivityAction(message)) {
-    if (snapshot.ended) return fail('Meeting has ended', 409);
-    if (!admitted && !snapshot.approved?.[accountId]) return fail('Forbidden');
-    if (!canMeetRealtimeRunActivities(token)) return fail('Forbidden');
-    return activities.activityReply(message.action, snapshot, token.meetingId);
+    const inRoom = admitted || !!snapshot.approved?.[accountId];
+    return activities.activityReply(input, snapshot, token, inRoom, Date.now());
   }
   if (message.action === 'transcription.speaker') {
     if (!admin) return fail('Only the host can attribute transcription');

@@ -82,14 +82,39 @@ async function within<T>(work: Promise<T>, ms: number) {
   }
 }
 
+/**
+ * Room actions that admit and release one lease. Room chat leases name the
+ * chat message; an assessment analysis names its reserved run and is called
+ * with the co-host token when the caller is not the host.
+ */
+export type RoomMiraDispatchFence = {
+  dispatch: string;
+  release: string;
+  key: 'messageId' | 'requestId';
+  options?: Parameters<typeof callRoomService>[2];
+};
+
+const ROOM_CHAT_FENCE: RoomMiraDispatchFence = {
+  dispatch: 'mira.room.dispatch',
+  release: 'mira.room.release',
+  key: 'messageId',
+};
+
 export function roomMiraProviderFetch(
   access: MeetCallRouteAccess,
   messageId: string,
   model: MeetChatModel,
   brokerFetch?: typeof fetch,
-  billing?: RoomChatProviderBilling
+  billing?: RoomChatProviderBilling,
+  fence: RoomMiraDispatchFence = ROOM_CHAT_FENCE
 ) {
   const upstream = brokerFetch ?? fetch;
+  const lease = (action: string, leaseId: string) =>
+    callRoomService<{ current?: boolean; expiresInMs?: unknown }>(
+      access,
+      { action, [fence.key]: messageId, leaseId },
+      fence.options
+    );
   const dispatch = new AbortController();
   let refused: MeetCallAccessError | undefined;
   const steps: MeetGenerationStep[] = [];
@@ -98,11 +123,7 @@ export function roomMiraProviderFetch(
     dispatch.signal.throwIfAborted();
     const leaseId = crypto.randomUUID();
     const release = () =>
-      callRoomService<{ current?: boolean }>(access, {
-        action: 'mira.room.release',
-        messageId,
-        leaseId,
-      }).catch(() => ({ current: false }));
+      lease(fence.release, leaseId).catch(() => ({ current: false }));
     const expire = async () => {
       await release();
       refused = leaseExpired();
@@ -112,13 +133,7 @@ export function roomMiraProviderFetch(
     const requestedAt = Date.now();
     let lifetime: unknown;
     try {
-      lifetime = (
-        await callRoomService<{ expiresInMs?: unknown }>(access, {
-          action: 'mira.room.dispatch',
-          messageId,
-          leaseId,
-        })
-      ).expiresInMs;
+      lifetime = (await lease(fence.dispatch, leaseId)).expiresInMs;
     } catch {
       refused = consentRequired();
       throw refused;
