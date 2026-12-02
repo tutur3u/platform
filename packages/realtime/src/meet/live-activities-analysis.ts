@@ -8,7 +8,12 @@ import {
   busy,
   reserveAssessmentAnalysis,
 } from './live-activities-analysis-fence';
+import {
+  assessmentAnalysisScope,
+  cachedAssessmentReport,
+} from './live-activities-analysis-release';
 import { canMeetRealtimeRunActivities } from './permissions';
+import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   currentMiraRoomOnRevision,
@@ -27,6 +32,16 @@ export const ASSESSMENT_ANALYSIS_LIMITS = {
   minVoters: 5,
 } as const;
 
+/**
+ * A count shown or sent only as a coarse band, so repeated runs cannot be
+ * compared to find one person's change.
+ */
+export type AssessmentCountBand = '<5' | '5-9' | '10+';
+
+export function assessmentCountBand(count: number): AssessmentCountBand {
+  return count < 5 ? '<5' : count < 10 ? '5-9' : '10+';
+}
+
 export type AssessmentAnalysisItem = {
   id: string;
   kind: 'short' | 'long' | 'choice';
@@ -34,7 +49,11 @@ export type AssessmentAnalysisItem = {
   options?: string[];
   /** The answer key of a choice question, when it has one. */
   correct: number | null;
-  /** Responses Mira reads: from authors whose current choice covers them. */
+  /**
+   * Responses Mira reads, from authors whose current choice covers them: one
+   * vote per account for a choice question, and every covered written
+   * answer. Excluded responses never count here.
+   */
   responseCount: number;
   /**
    * Anonymous votes per option, sent only when enough consenting voters
@@ -45,32 +64,57 @@ export type AssessmentAnalysisItem = {
   breakdown?: 'insufficient';
   /** Written answers Mira's room notice covers, unnamed. */
   answers?: string[];
-  /**
-   * Responses left out: their author has Mira off, or submitted them under
-   * another choice than their current on under the current notice.
-   */
-  withheld?: number;
 };
 
 export type AssessmentAnalysisInput =
   | {
       empty: true;
-      /** Responses that exist but that no current choice covers. */
-      withheld?: number;
+      /** Responses that exist but that no current choice covers, banded. */
+      withheld?: AssessmentCountBand;
     }
   | {
       empty: false;
       status: 'open' | 'closed';
       items: AssessmentAnalysisItem[];
+      /**
+       * Responses left out across questions, banded: their author has Mira
+       * off, or gave them under another choice than their current on.
+       */
+      withheld: AssessmentCountBand;
       /** The reserved run; dispatch, release and finish name it. */
       requestId?: string;
     };
 
+/**
+ * The room's answer to an analysis request: what Mira may read for a new
+ * run, or the last released report when a new run would differ from it by
+ * too few accounts.
+ */
+export type AssessmentAnalysisReply =
+  | AssessmentAnalysisInput
+  | { cached: true; report: unknown };
+
 type Response = NonNullable<
   RoomServiceState['liveActivities']
 >['assessment']['responses'][number] & {
-  mira?: { accountId: string; revision: number };
+  mira?: { accountId: string; revision: number; order?: number };
 };
+
+/**
+ * One vote per account: an account voting from several devices counts once,
+ * with its latest submission (the highest room submission order, then the
+ * later stored entry).
+ */
+function latestPerAccount(read: Response[]) {
+  const latest = new Map<string, Response>();
+  for (const response of read) {
+    const accountId = response.mira!.accountId;
+    const held = latest.get(accountId);
+    if (!held || (response.mira!.order ?? -1) >= (held.mira!.order ?? -1))
+      latest.set(accountId, response);
+  }
+  return [...latest.values()];
+}
 
 /**
  * Per-option counts that cannot single anyone out: at least `minVoters`
@@ -133,9 +177,10 @@ export function assessmentAnalysisRead(
     if (item.kind === 'choice') {
       const options = item.options ?? [];
       const voted = given.filter(({ choice }) => choice !== undefined);
-      const read = voted.filter(covered);
+      const covering = voted.filter(covered);
+      const read = latestPerAccount(covering);
       bind(read);
-      withheld += voted.length - read.length;
+      withheld += voted.length - covering.length;
       const counts = shareableAssessmentCounts(
         options.map(
           (_, index) => read.filter(({ choice }) => choice === index).length
@@ -147,26 +192,33 @@ export function assessmentAnalysisRead(
         options,
         responseCount: read.length,
         ...(counts ? { counts } : { breakdown: 'insufficient' as const }),
-        withheld: voted.length - read.length,
       };
     }
     const written = given.filter(({ answer }) => !!answer?.trim());
-    const read = written.filter(covered).slice(-answersPerItem);
+    const covering = written.filter(covered);
+    const read = covering.slice(-answersPerItem);
     bind(read);
-    withheld += written.length - read.length;
+    withheld += written.length - covering.length;
     return {
       ...base,
-      responseCount: given.length,
+      responseCount: covering.length,
       answers: read.map(({ answer }) =>
         (answer ?? '').trim().slice(0, answerChars)
       ),
-      withheld: written.length - read.length,
     };
   });
   if (!Object.keys(sources).length)
-    return { input: { empty: true, withheld }, sources };
+    return {
+      input: { empty: true, withheld: assessmentCountBand(withheld) },
+      sources,
+    };
   return {
-    input: { empty: false, status: assessment.status, items },
+    input: {
+      empty: false,
+      status: assessment.status,
+      items,
+      withheld: assessmentCountBand(withheld),
+    },
     sources,
   };
 }
@@ -186,6 +238,7 @@ export const activityAction = z.enum([
   'activities.authorize',
   'activities.assessment.analysis',
   'activities.assessment.analysis.dispatch',
+  'activities.assessment.analysis.check',
   'activities.assessment.analysis.release',
   'activities.assessment.analysis.finish',
 ]);
@@ -231,11 +284,26 @@ export function activityReply(
     return { state, body: { ok: true, admitted: true } };
   if (action !== 'activities.assessment.analysis')
     return { state, body: { error: 'Invalid request' }, status: 400 };
-  const admitsAt = assessmentAnalysisAdmitsAt(state, now);
-  if (admitsAt) return busy(state, admitsAt, now);
   const read = assessmentAnalysisRead(state, token.meetingId);
   if (read.input.empty) return { state, body: read.input };
-  const reserved = reserveAssessmentAnalysis(state, token, read.sources, now);
+  // Too few accounts changed since the last released report: return it again
+  // instead of a new run, without reserving or spending anything.
+  const scope = assessmentAnalysisScope(
+    state,
+    currentMiraRoomAcceptance(state)?.revision ?? 0
+  );
+  const cached = cachedAssessmentReport(state, scope, read.sources);
+  if (cached !== undefined)
+    return { state, body: { cached: true, report: cached } };
+  const admitsAt = assessmentAnalysisAdmitsAt(state, now);
+  if (admitsAt) return busy(state, admitsAt, now);
+  const reserved = reserveAssessmentAnalysis(
+    state,
+    token,
+    read.sources,
+    now,
+    scope
+  );
   return {
     state: reserved.state,
     body: { ...read.input, requestId: reserved.run.requestId },

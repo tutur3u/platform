@@ -51,6 +51,11 @@ async function observeStep(response: Response): Promise<MeetGenerationStep> {
  * refuses every later request. The provider key and destination stay in
  * this Worker; the room only records admission.
  *
+ * With a `check` action, the room is asked again right before transport,
+ * after any billing step, and a withdrawal recorded by then stops the send.
+ * What remains is the time from that answer to the request leaving this
+ * Worker, for the one request a run may have in flight.
+ *
  * The lease lifetime the room returns bounds each request: nothing is sent
  * once the caller's signal is aborted or the lease has expired, transport
  * aborts at the deadline, and usage observation stops there too, after which
@@ -89,6 +94,11 @@ async function within<T>(work: Promise<T>, ms: number) {
  */
 export type RoomMiraDispatchFence = {
   dispatch: string;
+  /**
+   * Asked immediately before transport for a held lease; a withdrawal that
+   * reached the room after admission stops the send.
+   */
+  check?: string;
   release: string;
   key: 'messageId' | 'requestId';
   options?: Parameters<typeof callRoomService>[2];
@@ -160,6 +170,20 @@ export function roomMiraProviderFetch(
       } catch (error) {
         await release();
         throw error;
+      }
+    }
+    if (fence.check) {
+      let checked: { current?: boolean } | undefined;
+      try {
+        checked = await within(lease(fence.check, leaseId), remaining());
+      } catch {
+        checked = { current: false };
+      }
+      if (!checked) return expire();
+      if (checked.current !== true) {
+        await release();
+        refused = consentRequired();
+        throw refused;
       }
     }
     // Remaining lease time, computed once right before the timeout exists.

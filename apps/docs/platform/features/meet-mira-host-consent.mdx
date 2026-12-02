@@ -37,6 +37,25 @@ and accepts the terms for that meeting.
 | Guests | Guest choices are keyed to the server-issued guest participant id, never to a display name or label. A new guest join always starts without a choice. |
 | Reporting a minor | Any participant can report that someone under 18 is present. The report ends the acceptance; turning Mira on again needs a new acceptance and new choices. |
 
+### Account flow: each person turns Mira on
+
+Decision (3 December 2026). Status: implemented.
+
+Scope: Meet with `MEET_UX_V2` (the
+[account confirmation flow](/platform/features/meet-calls#one-mira-confirmation-per-meet-account)).
+Default: every participant, the host included, is off in each acceptance until
+they turn Mira on for themselves in the Mira control. Confirming the Meet
+account, or the host accepting Mira for the meeting, records no room Mira on
+and no transcript Allow, and nothing turns Mira on automatically. Surfaces: the
+Mira control's host section shows **Each person turns Mira on for themselves.**
+(VI: **Mỗi người tự bật Mira cho mình.**) under the host's turn-on and turn-off
+button, and the account flow's choice prompt asks each confirmed participant to
+choose. Exceptions: Parley and Meet without `MEET_UX_V2` keep the join tick box
+of the original flow, which records the choice and transcript Allow at join.
+Regression coverage: `room-mira-popover.test.tsx` (the host line, and confirmed
+accounts asked to choose without Mira turning on) and `route-account.test.ts`
+(an automatic on refused).
+
 ### Required notice content
 
 The notice (EN and VI) names the controller (the meeting workspace), the
@@ -45,9 +64,13 @@ cross-border transfer; the purpose; the data types (speech, transcripts, chat
 messages and assessment answers, which a host or co-host can have Mira analyze
 for a report only hosts and co-hosts see, read only from answers given after the
 participant turns Mira on and only while it stays on, with per-option totals
-only above the response thresholds); assessment retention (answers kept in the
-meeting until it ends, no stored copy of what is sent to Gemini, the report not
-saved, and an opt-out not withdrawing a report already shown); retention (transcripts as configured, audio not kept); who can read
+only above the response thresholds and other totals only in ranges, and a new
+report made only after at least 5 people's answers are added or left out, or
+the assessment closes); assessment retention (answers and the last report kept
+in the meeting until it ends, no stored copy of what is sent to Gemini, and an
+opt-out not withdrawing a report already shown); the one residual window (a
+request already on its way to Gemini when someone turns Mira off may still
+arrive there, and its result is discarded); retention (transcripts as configured, audio not kept); who can read
 transcripts and notes (the host and workspace admins); the participant's rights and how to turn Mira off; and a reminder not to
 share sensitive data. It also states two limits: other participants' speech or
 messages that mention you are processed, and your voice can be picked up by
@@ -105,11 +128,30 @@ anyone's content available to Mira.
   per-account notes request reaches the model, the room confirms that the
   acceptance is current and that every speaker in the source lines has a
   current Allow under a current room Mira on (`transcript.consent.read` with
-  `notes: true`); otherwise the request answers 409 and nothing is sent. Once
-  the room has ended this check cannot pass, so final notes are not retried
-  after the meeting ends. Erasing anyone's content redacts the
+  `notes: true`); otherwise the request answers 409 and nothing is sent. Speech
+  whose speaker cannot be confirmed as one account (selector-only speech, and
+  legacy mixed or unattributed lines) never reaches the model: it is left out of
+  both the prompt and that check, and the prompt says some speech was left out.
+  The prompt holds exactly the lines checked, and a run with no confirmed
+  speaker is refused before the room is asked. After
+  the meeting ends, the check uses the notes consent snapshot the room took
+  when it ended (see
+  [Meet Live assistants](/platform/features/meet-live-assistants#transcript-and-notes-panel)).
+  Erasing anyone's content redacts the
   whole mixed notes. Per-account capture (`self_v1`), where each account
   uploads only its own microphone, is a later hardening of this path.
+
+- **Assessment analysis.** Each choice question counts one vote per account,
+  its latest. A new report needs at least five accounts added or left out since
+  the last one, or a closed assessment; otherwise the room returns the last
+  report. Totals reach the model and the host only as bands (fewer than 5, 5 to
+  9, 10 or more). Every provider request is checked against the room again
+  immediately before transport (`.check`, through `roomMiraProviderFetch`),
+  and a run sends one request at a time.
+- **Residual window.** A participant who turns Mira off after the room answers
+  that last check, but before the request reaches the provider, cannot stop
+  that one request. Its response is discarded at release and no report is
+  returned. The notice states this window.
 
 Room Live voice (mixed room audio) remains denied on the server; this decision
 does not enable it.
@@ -194,7 +236,9 @@ no content columns and removes the originals; the receipt; anonymization of proo
 rows on account deletion; proof immutable and kept until its purge date; a
 failing delete keeps the evidence; the Personal guard; settings and grants kept;
 client roles denied), `packages/realtime/src/meet/room-mira-end.test.ts` (an
-ended room keeps no Mira state), and the web, Cron Control and API tests for the
+ended room keeps no acceptor or per-account choices),
+`packages/realtime/src/meet/room-mira-notes-consent.test.ts` (an ended room
+keeps only the notes consent snapshot), and the web, Cron Control and API tests for the
 wrappers, the meeting route and the QA cleanup.
 
 ### Affected surfaces
@@ -234,6 +278,9 @@ coverage:
 16. Someone in the lobby or waiting room sees that Mira is on without the acceptor's name, and a read before admission returns only the open revision, the workspace default and the caller's own last choice.
 17. A rejoin in a new acceptance starts the box unticked when the caller's own durable last choice in the meeting was off, and an unknown lookup starts it unticked.
 18. A Mira on has no effect until the server confirms it after storing its evidence; a confirm for another room, account or notice, or one that expired or was superseded, changes nothing; an off cancels a pending on; and a pending on is dropped when it expires, when the room restarts and when it is restored (`apps/meet-realtime/src/room-do-mira-pending.test.ts`).
+19. Final notes for an ended meeting use only the people in the notes consent snapshot taken when the room ended; a participant who turned Mira off or opted out before the end is excluded, and a room without a snapshot refuses notes (`packages/realtime/src/meet/room-mira-notes-consent.test.ts`).
+20. Notes leave selector-only, mixed and unattributed speech out of both the prompt and the room check, and refuse a run, or a room check, with no confirmed speaker (`sessions-notes-sources.test.ts`, `draft-notes.test.ts`, `transcript-fence.test.ts`, `room-transcript-mira-fence.test.ts`).
+21. Assessment analysis counts one account's votes from several devices once; returns the last report while fewer than five accounts changed and releases a new one after five changes or a close; carries only banded totals; and sends nothing when a withdrawal lands between the lease and transport (`live-activities-analysis-release.test.ts`, `room-mira-provider-fetch-check.test.ts`, `mira-assessment-analysis-schema.test.ts`, `assessment-analysis-report.test.tsx`).
 
 ## Room Mira notice and the asker's own consent
 

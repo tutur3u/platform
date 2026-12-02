@@ -79,12 +79,12 @@ export type MeetAssessmentAnalysis = {
   }>;
   misconceptions: string[];
   followUps: string[];
-  answered: number;
   /**
-   * Written answers Mira did not read: their author has room Mira off, or
-   * wrote them before turning it on under the current notice.
+   * Responses Mira read, and responses it left out because their author has
+   * room Mira off or gave them under another choice, as bands only.
    */
-  withheld: number;
+  answered: '<5' | '5-9' | '10+';
+  withheld: '<5' | '5-9' | '10+';
 };
 
 export type MeetAssessmentAnalysisResult =

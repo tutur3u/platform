@@ -18,26 +18,26 @@ import { miraRoomChoiceText } from './mira-notice-text';
 const PINNED = {
   en: {
     room: {
-      box: '623a73c1e0c56b4080e7ecc736f7a74558348df94f58adef0318078b7a55b226',
+      box: '2052cf2c4917b88ce248eaf880539df147f07fb6f52651e7764977537e4ef21e',
       account:
-        '64b0766827d359e71b6f27c5d47a0f1a0a3c8b9f6bc5744549bdbff72edf0882',
+        'f3e4cafd83cb31f72d2b2ce45145a83f9e61e324635af8ec2ae18e062230d3be',
     },
     self: {
-      box: '80fac94e421bdd24f560bb19f33a079d342696d6b663263b1f8492badccf42b8',
+      box: '8920bce0a62831729c223d2d4248a65631841ea7c6568ee3b4d94f48310e6c4a',
       account:
-        '14374b9c470587e8e4642c4c4e96ccb292c808b6c34b927558897211911e3792',
+        'd2b429b121ea93448f73c41bb3cd7a7e61e2578ec858fb82431243d28eae0c84',
     },
   },
   vi: {
     room: {
-      box: 'e21133e2f040cc927132d20fa3f659b8169f89634ceafaf53132a20e4c352361',
+      box: '91c16f4a64133d358496ad5c1f033402039f40b8595c2fdaa7e05cd637a84bae',
       account:
-        '119856d499d03e433bb90085fdbc072159cfb6d88c5e8f0f46049879ad21c5e5',
+        'c4aea191ba13b71510944e3d928ef46dc335d36648e9fcd848535f490c5ebd16',
     },
     self: {
-      box: '4ffbee59453dd7515f2f52926b55de2f0d43105c0048dba44152e24dec3c69e5',
+      box: 'baf6dc7e69058a9abb58646c1c2b1fb25b27456ebd76c72ef4bad0e61d53d05d',
       account:
-        'e805b6d39ad207acfc71b4085de32b9e3ef44f26bbd3e65b3a048550e7bb0ecb',
+        '3abd8c572b45c36cf534060810d8407759cdf5b899e3bb0fba5dfdca560089e5',
     },
   },
 } as const;

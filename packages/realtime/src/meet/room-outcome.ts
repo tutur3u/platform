@@ -23,9 +23,10 @@ export function denied(
 }
 
 /**
- * Room-shared activity and pen-board state with their rate buckets. A room
- * that ends drops all of it, whether someone ended it or its time ran out, so
- * no answer, key or drawing outlives the room.
+ * Room-shared activity and pen-board state with their rate buckets, and the
+ * last released assessment analysis report. A room that ends drops all of
+ * it, whether someone ended it or its time ran out, so no answer, key,
+ * report or drawing outlives the room.
  */
 export const ENDED_ROOM_TOOLS = {
   liveActivities: undefined,
@@ -36,4 +37,5 @@ export const ENDED_ROOM_TOOLS = {
   upskiiLive: undefined,
   upskiiPresentationLimits: undefined,
   upskiiNativeMutationBudget: undefined,
+  assessmentAnalysisRelease: undefined,
 } satisfies Partial<MeetRoomSnapshot>;

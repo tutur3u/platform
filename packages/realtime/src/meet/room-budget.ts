@@ -4,6 +4,7 @@ import { type MeetClassFeatures, meetClassFeatures } from './class-features';
 import type { MeetRealtimeRoomTrack } from './messages';
 import type { MeetRealtimeRole, MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
+import { endedMiraNotesConsent } from './room-mira-notes-consent';
 import { ENDED_ROOM_TOOLS, outcome } from './room-outcome';
 import { failActiveRecording } from './room-recording';
 import { publicationCleanupKey } from './room-tracks';
@@ -282,6 +283,7 @@ export function expireRoomBudget(
       ...failActiveRecording(accounted, leftAt),
       ...(attendance === undefined ? {} : { attendance }),
       endedAt: accounted.endedAt ?? leftAt,
+      miraNotesConsent: endedMiraNotesConsent(accounted, now),
       budget,
       ended: true,
       miraAttendee: stopMiraAttendee(accounted),

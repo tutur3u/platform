@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type { RoomMiraConsent } from '@tuturuuu/internal-api';
 import { NextIntlClientProvider } from 'next-intl';
@@ -167,6 +168,24 @@ it('shows one compact status row and reserves the host section for hosts', async
     await screen.findByRole('region', { name: m.host_section })
   ).toBeTruthy();
   expect(screen.getByRole('button', { name: m.host_turn_off })).toBeTruthy();
+});
+
+it('tells only the host that each person turns Mira on for themselves', async () => {
+  const off: View = { ...base, accountConfirmation: 'confirmed' };
+  const update = show(off);
+  fireEvent.click(
+    await screen.findByRole('button', { name: messages.meet.live.title })
+  );
+  expect(screen.queryByText(m.host_each_person)).toBeNull();
+  update({ ...off, canAccept: true });
+  const host = await screen.findByRole('region', { name: m.host_section });
+  expect(within(host).getByText(m.host_each_person)).toBeTruthy();
+  update({ ...off, canAccept: true, acceptance: null });
+  expect(
+    within(
+      await screen.findByRole('region', { name: m.host_section })
+    ).getByText(m.host_each_person)
+  ).toBeTruthy();
 });
 
 it('keeps a recorded opt-out and opens the one dialog when the person tries turning Mira on', async () => {

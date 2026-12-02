@@ -144,6 +144,12 @@ describe('transcript-derived notes sources', () => {
     ).toBe(false);
   });
 
+  it('refuses a notes read that names no source, even with a current acceptance', () => {
+    expect(
+      read(consenting(), { accounts: [], notes: true }).sourcesAllowed
+    ).toBe(false);
+  });
+
   it('refuses notes without a current acceptance, even with no attributed source', () => {
     const state = consenting();
     state.miraRoom!.acceptance = null;

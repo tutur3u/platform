@@ -11,3 +11,14 @@ export const finishSessionRequest = (
       ...overrides,
     }),
   });
+
+/** A saved speech chunk attributed to one account, as notes require. */
+export const spokenBy = (accountId: string) => ({
+  speaker: { accountId, displayName: 'Host', kind: 'microphone' },
+});
+export const spokenChunk = (accountId: string, transcript: string) => ({
+  status: 'completed',
+  start_seconds: 0,
+  transcript,
+  usage: spokenBy(accountId),
+});

@@ -146,6 +146,8 @@ export interface MeetRoomSnapshot
   roomName?: string;
   attendanceIndex?: import('./attendance-directory').AttendanceIndexState;
   endedAt?: string;
+  /** Notes sources that held a current Mira on when the room ended. */
+  miraNotesConsent?: import('./room-mira-notes-consent').MiraNotesConsentSnapshot;
   serviceLimits?: Record<string, { resetAt: number; count: number }>;
 }
 

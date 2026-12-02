@@ -157,6 +157,7 @@ export function applyRoomRestore(
     miraShares: undefined,
     miraSharePending: undefined,
     transcriptConsent: undefined,
+    miraNotesConsent: undefined,
     liveShares: {},
     budget: {
       ...clean.budget!,

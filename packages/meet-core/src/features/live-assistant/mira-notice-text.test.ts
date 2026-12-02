@@ -66,6 +66,10 @@ describe('assessment analysis disclosure copy', () => {
       expect(text).toMatch(/until the meeting ends/);
       expect(text).toMatch(/stores no copy/);
       expect(text).toMatch(/already shown/);
+      expect(text).toMatch(/only in ranges/);
+      expect(text).toMatch(/at least 5 people's answers/);
+      expect(text).toMatch(/last report/);
+      expect(text).toMatch(/on its way to Gemini may still arrive/);
       expect(strings.room_notice).toMatch(/co-host/);
     }
   );
@@ -80,6 +84,9 @@ describe('assessment analysis disclosure copy', () => {
       expect(text).toMatch(/ít nhất 5/);
       expect(text).toMatch(/cho đến khi cuộc họp kết thúc/);
       expect(text).toMatch(/không lưu/);
+      expect(text).toMatch(/theo khoảng/);
+      expect(text).toMatch(/báo cáo gần nhất/);
+      expect(text).toMatch(/đang trên đường tới Gemini/);
       expect(strings.room_notice).toMatch(/đồng chủ trì/);
     }
   );

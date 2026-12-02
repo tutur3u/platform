@@ -68,7 +68,7 @@ export async function requireMeetTranscriptFence(input: {
 /** The most accounts one room read checks. */
 const NOTES_SOURCES_PER_READ = 256;
 
-const consentRequired = () =>
+export const consentRequired = () =>
   new MeetAiError(
     409,
     MEET_TRANSCRIPT_CONSENT_REQUIRED,
@@ -76,12 +76,15 @@ const consentRequired = () =>
   );
 
 /**
- * Throws unless the room's Mira acceptance is current and every account
- * attributed in transcript-derived notes, present or not, holds a current
+ * Throws unless at least one source is named, the room's Mira acceptance is
+ * current and every account attributed in transcript-derived notes, present
+ * or not, holds a current
  * transcript Allow and a current room Mira on under the current room notice.
- * Notes runs call it before any paid work and again at every provider
- * dispatch. A room that cannot answer for the caller (they left, or the
- * meeting ended) refuses the run; it is never treated as consent.
+ * After the meeting ends, the room answers the host from the consent snapshot
+ * it took when it ended: only accounts on at that moment count, and a room
+ * that ended without a snapshot refuses. Notes runs call it before any paid
+ * work and again at every provider dispatch. A room that cannot answer for
+ * the caller refuses the run; it is never treated as consent.
  */
 export async function requireMeetNotesSources(input: {
   meetingId: string;
@@ -89,9 +92,10 @@ export async function requireMeetNotesSources(input: {
   sourceAccountIds: string[];
 }) {
   const sources = [...new Set(input.sourceAccountIds)];
+  // Speech sent to a model always has a checked source; none is a refusal.
+  if (!sources.length) throw consentRequired();
   try {
     const room = await hostRoom(input.meetingId, input.actorId);
-    // Notes without an attributed source still need a current acceptance.
     let start = 0;
     do {
       const accounts = sources.slice(start, start + NOTES_SOURCES_PER_READ);

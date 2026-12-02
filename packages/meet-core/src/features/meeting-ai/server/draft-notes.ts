@@ -10,10 +10,11 @@ import { MeetAiError } from './access';
 import { generateRoutedMeetNotes } from './routed-notes';
 import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { requireMeetTranscriptPayer } from './transcript-authority';
-import { requireMeetNotesSources } from './transcript-fence';
+import { consentRequired, requireMeetNotesSources } from './transcript-fence';
 import {
+  consentCheckedTranscript,
+  OMITTED_SPEECH_LINE,
   readTranscriptRoster,
-  transcriptSourceAccounts,
 } from './transcript-roster';
 import { enforceMeetAiUsage } from './usage-limit';
 
@@ -83,13 +84,19 @@ export async function draftMeetAiNotes(input: {
   const chunks = (data ?? []) as unknown as Chunk[];
   if (!chunks.some(hasTranscriptSpeech))
     return { sessionId, basedOnChunks: chunks.length, notes: null };
-  const transcript = [...chunks]
-    .sort(
-      (a, b) => a.start_seconds - b.start_seconds || a.sequence - b.sequence
-    )
-    .map((chunk) => formatTranscriptChunk(chunk))
-    .filter(Boolean)
-    .join('\n');
+  // Only speech attributed to an account reaches the model, and exactly those
+  // accounts are checked with the room.
+  const checked = consentCheckedTranscript(chunks);
+  if (!checked.speech) throw consentRequired();
+  const transcript =
+    (checked.omitted ? OMITTED_SPEECH_LINE : '') +
+    [...checked.chunks]
+      .sort(
+        (a, b) => a.start_seconds - b.start_seconds || a.sequence - b.sequence
+      )
+      .map((chunk) => formatTranscriptChunk(chunk))
+      .filter(Boolean)
+      .join('\n');
   if (transcript.length > 500_000)
     throw new MeetAiError(413, 'Transcript exceeds notes limit');
   // Every attributed speaker, not only the host, must still hold a current
@@ -98,7 +105,7 @@ export async function draftMeetAiNotes(input: {
     requireMeetNotesSources({
       meetingId,
       actorId: input.userId,
-      sourceAccountIds: transcriptSourceAccounts(chunks),
+      sourceAccountIds: checked.sources,
     });
   await requireSources();
   await enforceMeetAiUsage({

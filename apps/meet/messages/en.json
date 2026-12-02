@@ -5014,7 +5014,7 @@
             "refresh": "Refresh analysis",
             "run": "Analyze with Mira",
             "title": "Mira analysis",
-            "withheld": "{count, plural, one {# answer was} other {# answers were}} left out because Mira wasn't on for the people who gave them when they answered."
+            "withheld": "{band, select, few {Fewer than 5 answers were} some {5 to 9 answers were} other {10 or more answers were}} left out because Mira wasn't on for the people who gave them when they answered."
           },
           "close_answers": "Close answers",
           "closed_note": "Answers are closed. Results appear here when the host releases them.",
@@ -7072,6 +7072,7 @@
       "dismiss_line": "Dismiss",
       "host_adults": "Everyone in this meeting is 18 or older",
       "host_confirm": "Accept and turn on",
+      "host_each_person": "Each person turns Mira on for themselves.",
       "host_failed": "Couldn't update Mira for this meeting",
       "host_reaccept_required": "Ask the host to turn Mira off and accept again before confirming.",
       "host_section": "Host",
@@ -7081,7 +7082,7 @@
       "host_turn_off": "Turn off Mira for everyone",
       "host_turn_on": "Turn on Mira",
       "indicator_on": "Mira is on, turned on by {name}",
-      "info_assessment": "Assessments: when a host or co-host asks Mira to analyze one, Google Gemini reads only the answers you submit after you turn Mira on, and only while it stays on for you, so turning it off and on again leaves earlier answers out. For choice questions it gets per-option totals only when at least 5 people with Mira on answered and no option holds every answer but one; otherwise it is told there are too few responses. Names are never sent, and only the host and co-hosts see the report. Your answers stay in the meeting until the meeting ends. Tuturuuu stores no copy of what it sends to Gemini, and the report is not saved. Turning Mira off stops an analysis that has not reached the host yet; a report already shown is not withdrawn.",
+      "info_assessment": "Assessments: when a host or co-host asks Mira to analyze one, Google Gemini reads only the answers you submit after you turn Mira on, and only while it stays on for you, so turning it off and on again leaves earlier answers out. For choice questions it gets per-option totals only when at least 5 people with Mira on answered and no option holds every answer but one; otherwise it is told there are too few responses. Names are never sent, other totals are shown only in ranges, and only the host and co-hosts see the report. A new report is made only after at least 5 people's answers are added or left out, or the assessment closes; otherwise the last report is shown again. Your answers and the last report stay in the meeting until the meeting ends, and Tuturuuu stores no copy of what it sends to Gemini. Turning Mira off stops an analysis that has not reached the host yet, though a request already on its way to Gemini may still arrive there, and its result is discarded; a report already shown is not withdrawn.",
       "info_button": "About Mira in this meeting",
       "info_controller": "The meeting's workspace decides how Mira is used. Tuturuuu runs Mira for it, and Google Gemini processes requests, which can transfer data outside Vietnam.",
       "info_data": "Mira uses your speech, transcripts, chat messages and assessment answers only to help in this meeting.",

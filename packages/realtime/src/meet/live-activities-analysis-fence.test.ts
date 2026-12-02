@@ -168,8 +168,9 @@ describe('assessment analysis consent coverage', () => {
     if (input.empty) throw new Error('Expected answers');
     expect(input.items[0]).toMatchObject({
       answers: ['other reasoning'],
-      withheld: 1,
+      responseCount: 1,
     });
+    expect(input.withheld).toBe('<5');
   });
 
   it('leaves out answers stored without a consent binding', () => {
@@ -191,7 +192,7 @@ describe('assessment analysis consent coverage', () => {
       meetingId,
       true
     );
-    expect(input).toEqual({ empty: true, withheld: 2 });
+    expect(input).toEqual({ empty: true, withheld: '<5' });
   });
 });
 
@@ -202,7 +203,8 @@ describe('activities.assessment.analysis reservation', () => {
     });
     expect(body).toMatchObject({
       empty: false,
-      items: [{ answers: ['guest reasoning'], withheld: 1 }],
+      items: [{ answers: ['guest reasoning'], responseCount: 1 }],
+      withheld: '<5',
     });
     expect(state.assessmentAnalysis).toMatchObject({
       requesterId: host.userId,

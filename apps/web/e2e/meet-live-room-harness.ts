@@ -3,7 +3,10 @@ import {
   assessmentAnalysisOutputSchema,
   settleAssessmentAnalysis,
 } from '../../../packages/meet-core/src/features/call/server/live-activities/mira-assessment-analysis-schema';
-import type { AssessmentAnalysisInput } from '../../../packages/realtime/src/meet/live-activities-analysis';
+import type {
+  AssessmentAnalysisInput,
+  AssessmentAnalysisReply,
+} from '../../../packages/realtime/src/meet/live-activities-analysis';
 import { applyLiveActivities } from '../../../packages/realtime/src/meet/live-activities';
 import type { MeetRealtimeClientMessage } from '../../../packages/realtime/src/meet/messages';
 import { createMeetPresence } from '../../../packages/realtime/src/meet/room';
@@ -116,10 +119,14 @@ export function createLiveRoom(
   const analysis = (token: Token) => {
     const read = command(token, { action: 'activities.assessment.analysis' });
     if (read.status) return read;
-    const input = read.body as AssessmentAnalysisInput;
+    const reply = read.body as AssessmentAnalysisReply;
+    if ('cached' in reply)
+      return { ...read, body: { kind: 'ready', analysis: reply.report } };
+    const input = reply;
     if (input.empty) return { ...read, body: { kind: 'empty' } };
-    // The Worker's room fence: one lease around the model call, then a
-    // finish that must still be current before the report is returned.
+    // The Worker's room fence: one lease around the model call, a check just
+    // before transport, then a finish that must still be current before the
+    // report is returned and kept.
     const { requestId } = input;
     const leaseId = crypto.randomUUID();
     const fence = (kind: string, extra = {}) =>
@@ -133,28 +140,29 @@ export function createLiveRoom(
       fence('finish');
       return admitted;
     }
+    const refused = (result: object) => ({
+      ...result,
+      status: 409,
+      body: { code: 'MIRA_ROOM_CONSENT_REQUIRED' },
+    });
+    const checked = fence('check', { leaseId });
+    if ((checked.body as { current?: boolean }).current !== true) {
+      fence('release', { leaseId });
+      return refused(fence('finish'));
+    }
     modelInputs.push(input);
     const released = fence('release', { leaseId });
-    const finished = fence('finish');
+    const analysis = settleAssessmentAnalysis(
+      input,
+      assessmentAnalysisOutputSchema.parse(mockedModelReply(input))
+    );
+    const finished = fence('finish', { report: analysis });
     if (
       (released.body as { current?: boolean }).current !== true ||
       (finished.body as { current?: boolean }).current !== true
     )
-      return {
-        ...finished,
-        status: 409,
-        body: { code: 'MIRA_ROOM_CONSENT_REQUIRED' },
-      };
-    const output = assessmentAnalysisOutputSchema.parse(
-      mockedModelReply(input)
-    );
-    return {
-      ...read,
-      body: {
-        kind: 'ready',
-        analysis: settleAssessmentAnalysis(input, output),
-      },
-    };
+      return refused(finished);
+    return { ...read, body: { kind: 'ready', analysis } };
   };
 
   const push = (message: Message) => {

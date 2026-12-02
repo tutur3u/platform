@@ -17,6 +17,11 @@ vi.mock('./transcript-authority', () => ({
   }),
 }));
 vi.mock('./transcript-fence', () => ({
+  consentRequired: () =>
+    Object.assign(new Error('MEET_TRANSCRIPT_CONSENT_REQUIRED'), {
+      status: 409,
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    }),
   requireMeetTranscriptFence: async () => {},
   recordMeetTranscriptSession: async () => {},
   requireMeetNotesSources: mocks.sources,
@@ -148,4 +153,95 @@ it('stops the dispatch when a source opts out after the claim', async () => {
   await expect(finish()).rejects.toMatchObject({ status: 409 });
   expect(provider).not.toHaveBeenCalled();
   expect(writes.at(-1)).toMatchObject({ notes_status: 'failed' });
+});
+
+const selectorOnly = (sequence: number) => ({
+  status: 'completed',
+  start_seconds: sequence,
+  sequence,
+  transcript: 'selector words',
+  usage: {
+    segments: [
+      {
+        speaker: { selector: bob, kind: 'shared_audio' },
+        kind: 'shared_audio',
+        startSeconds: sequence,
+        transcript: 'selector words',
+      },
+      {
+        speaker: { accountId: alice, displayName: 'A', kind: 'microphone' },
+        kind: 'microphone',
+        startSeconds: sequence,
+        transcript: 'alice segment words',
+      },
+    ],
+  },
+});
+const unattributed = (sequence: number) => ({
+  status: 'completed',
+  start_seconds: sequence,
+  sequence,
+  transcript: 'mixed room words',
+  usage: {},
+});
+const sentTranscript = () =>
+  (mocks.generate.mock.calls[0]![0] as { transcript: string }).transcript;
+const runs = () =>
+  mocks.generate.mockImplementation(
+    async (_input, _run, _billing, { beforeProvider }) => {
+      await beforeProvider();
+      return { notes: null, usage: null, costUsd: 0 };
+    }
+  );
+
+it('leaves selector-only speech out of the prompt and the room check', async () => {
+  dbWith([
+    session,
+    null,
+    [spoken(0, alice), selectorOnly(1), spoken(2, alice)],
+    { id },
+    { id },
+  ]);
+  runs();
+  expect(await finish()).toEqual({ sessionId: id });
+  expect(sentTranscript()).toContain('alice segment words');
+  expect(sentTranscript()).not.toContain('selector words');
+  expect(sentTranscript()).toContain('speaker could not be confirmed');
+  for (const [input] of mocks.sources.mock.calls)
+    expect(input.sourceAccountIds).toEqual([alice]);
+});
+
+it('leaves mixed speech with no speaker out of the prompt', async () => {
+  dbWith([
+    session,
+    null,
+    [spoken(0, alice), unattributed(1), spoken(2, alice)],
+    { id },
+    { id },
+  ]);
+  runs();
+  expect(await finish()).toEqual({ sessionId: id });
+  expect(sentTranscript()).toContain(`${alice} spoke`);
+  expect(sentTranscript()).not.toContain('mixed room words');
+  for (const [input] of mocks.sources.mock.calls)
+    expect(input.sourceAccountIds).toEqual([alice]);
+});
+
+it('refuses a run whose speech has no checkable speaker', async () => {
+  const writes = dbWith([
+    session,
+    null,
+    [unattributed(0), unattributed(1), unattributed(2)],
+    { id },
+    { id },
+  ]);
+  runs();
+  await expect(finish()).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  expect(mocks.generate).not.toHaveBeenCalled();
+  expect(writes).not.toContainEqual(
+    expect.objectContaining({ notes_status: 'processing' })
+  );
 });

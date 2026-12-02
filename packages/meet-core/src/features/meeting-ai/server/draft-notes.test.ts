@@ -23,6 +23,11 @@ vi.mock('./transcript-roster', async (original) => ({
   readTranscriptRoster: async () => new Map(),
 }));
 vi.mock('./transcript-fence', () => ({
+  consentRequired: () =>
+    Object.assign(new Error('MEET_TRANSCRIPT_CONSENT_REQUIRED'), {
+      status: 409,
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    }),
   requireMeetNotesSources: mocks.sources,
 }));
 
@@ -36,14 +41,16 @@ const notes = {
   actionItems: [],
   openQuestions: [],
 };
+/** A saved chunk spoken by the host's own account. */
 const chunk = (sequence: number, transcript: string | null) => ({
   id: `c${sequence}`,
   sequence,
   start_seconds: sequence * 10,
   status: 'completed',
   transcript,
-  usage: null,
-  speaker: null,
+  usage: {
+    speaker: { accountId: id, displayName: 'Host', kind: 'microphone' },
+  },
 });
 
 function db(session: unknown, chunks: unknown[]) {
@@ -184,6 +191,23 @@ it('sends nothing once a source no longer holds a current choice', async () => {
   const again = db({ id, ended_at: null }, [spoken(0, bob)]);
   await expect(draft(again.client)).rejects.toMatchObject({ status: 409 });
   expect(provider).not.toHaveBeenCalled();
+});
+
+it('refuses a draft whose speech has no checkable speaker', async () => {
+  const { client } = db({ id, ended_at: null }, [
+    { ...chunk(0, 'mixed room words'), usage: null },
+    {
+      ...chunk(1, 'selector words'),
+      usage: { speaker: { selector: alice, kind: 'shared_audio' } },
+    },
+  ]);
+  await expect(draft(client)).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  expect(mocks.sources).not.toHaveBeenCalled();
+  expect(mocks.enforce).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
 });
 
 it('spends nothing when no saved speech exists yet', async () => {

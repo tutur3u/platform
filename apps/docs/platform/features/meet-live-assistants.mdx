@@ -126,6 +126,28 @@ answers only while the acceptance is current and every speaker has a current
 transcript Allow and room Mira on; otherwise it answers 409
 `MEET_TRANSCRIPT_CONSENT_REQUIRED` before any provider call.
 
+When the room ends, by the host, an empty-room timeout or the room's time
+running out, it records a notes consent snapshot (`miraNotesConsent`): every
+account that held a current transcript Allow under a current room Mira on and
+acceptance at that moment, with its choice revisions. After the end the room
+answers notes reads from that snapshot only, and only to the meeting host, so
+final notes for an ended meeting (**Generate missing notes** included) use
+exactly the people who were on when it ended. Someone who turned Mira off or
+had an opt-out pending before the end is not in it, and a room that ended
+without a current acceptance has no snapshot and refuses every notes run. The
+snapshot lives in the room's Durable Object state (storage key `snapshot`),
+holds account ids and revisions only, and has no expiry: it stays while the
+ended room's state does, an ended room ended again keeps it, and a host restore
+of the meeting drops it.
+
+Notes read only speech whose speaker is a confirmed account. Lines attributed
+only to a device selector, and legacy mixed or unattributed lines, are left out
+of the prompt and of the room check, and the transcript given to the model
+starts with a line saying some speech was left out (`consentCheckedTranscript` in `transcript-roster.ts`). The
+prompt holds exactly the lines the room checked. A run with speech but no
+confirmed speaker answers 409 before the room is asked, and the room refuses a
+notes read that names no source.
+
 The fixture scene `?scene=transcript-panel&view=<live|idle|blocked|dialog|dialog-room>`
 in `packages/meet-core/fixtures/meet-activities` renders each state.
 

@@ -63,7 +63,16 @@ function newAttempt(
 }
 
 /** The submitting account's current room Mira on revision, if any. */
-type AssessmentMiraBinding = { accountId: string; revision: number };
+/**
+ * The author's room Mira on revision a response was stored under, and its
+ * room-wide submission order, which picks an account's latest vote when it
+ * answered from several devices. Both stay in the room.
+ */
+type AssessmentMiraBinding = {
+  accountId: string;
+  revision: number;
+  order?: number;
+};
 
 function assessmentMiraBinding(
   state: RoomServiceState,
@@ -177,7 +186,20 @@ function applyActivity(
         // The author's room Mira on revision when this revision was stored;
         // Mira reads the response only while that exact choice holds. It
         // stays in the room.
-        ...(mira ? { mira } : {}),
+        ...(mira
+          ? {
+              mira: {
+                ...mira,
+                order:
+                  Math.max(
+                    -1,
+                    ...assessment.responses.map(
+                      (entry) => entry.mira?.order ?? -1
+                    )
+                  ) + 1,
+              },
+            }
+          : {}),
       };
       const responses = existing
         ? assessment.responses.map((entry) =>

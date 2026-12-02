@@ -28,7 +28,7 @@ type AssessmentResponse = Omit<
    * The author's room Mira on revision this response was stored under; the
    * assessment analysis reads the response only while it is still current.
    */
-  mira?: { accountId: string; revision: number };
+  mira?: { accountId: string; revision: number; order?: number };
 };
 type IcebreakerResponse = LiveActivitiesHost['icebreaker']['hidden'][number] & {
   hidden: boolean;

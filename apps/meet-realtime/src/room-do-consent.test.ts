@@ -137,9 +137,18 @@ test.each(['lapse', 'quiet-renewal', 'boundary'] as const)(
     setSystemTime(now);
     try {
       const seed = selfRoom(now);
-      const { selfCapture: _self, miraRoom: _mira, ...room } = seed;
+      const { selfCapture: _self, ...room } = seed;
+      // Room capture counts each Allow only under a room Mira on given with
+      // the room-capture notice.
+      const choices = Object.fromEntries(
+        Object.entries(seed.miraRoom!.choices).map(([id, choice]) => [
+          id,
+          { ...choice, noticeMode: 'room' as const },
+        ])
+      );
       const f = fixture({
         ...room,
+        miraRoom: { ...seed.miraRoom!, choices },
         selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
         transcriptConsent: {
           ...seed.transcriptConsent!,

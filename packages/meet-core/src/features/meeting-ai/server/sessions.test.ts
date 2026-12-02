@@ -22,6 +22,7 @@ vi.mock('./transcript-authority', () => ({
   }),
 }));
 vi.mock('./transcript-fence', () => ({
+  consentRequired: () => new Error('MEET_TRANSCRIPT_CONSENT_REQUIRED'),
   requireMeetTranscriptFence: async () => {},
   recordMeetTranscriptSession: async () => {},
   requireMeetNotesSources: async () => {},
@@ -45,7 +46,11 @@ vi.mock('./access', async (original) => ({
 
 import { meetAiResponse } from './access';
 import { changeMeetAi, readMeetAi } from './sessions';
-import { finishSessionRequest } from './sessions-test-fixtures';
+import {
+  finishSessionRequest,
+  spokenBy,
+  spokenChunk,
+} from './sessions-test-fixtures';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const params = { params: Promise.resolve({ wsId: id, meetingId: id }) };
@@ -209,13 +214,13 @@ describe('Meet notes finalization', () => {
     }
   );
   it.each([
-    { transcript: 'Discuss the next release.' },
+    { transcript: 'Discuss the next release.', usage: spokenBy(id) },
     {
       transcript: null,
       usage: {
         segments: [
           {
-            speaker: null,
+            speaker: spokenBy(id).speaker,
             kind: 'shared_audio',
             startSeconds: 0,
             transcript: 'Discuss the next release.',
@@ -261,13 +266,7 @@ describe('Meet notes finalization', () => {
     const writes = dbWith([
       result(session),
       result(null),
-      result([
-        {
-          status: 'completed',
-          start_seconds: 0,
-          transcript: 'We will ship tomorrow.',
-        },
-      ]),
+      result([spokenChunk(id, 'We will ship tomorrow.')]),
       result({ id }),
       result({ id }),
     ]);
@@ -292,13 +291,7 @@ describe('Meet notes finalization', () => {
     const writes = dbWith([
       result(session),
       result(null),
-      result([
-        {
-          status: 'completed',
-          start_seconds: 0,
-          transcript: 'Discuss release.',
-        },
-      ]),
+      result([spokenChunk(id, 'Discuss release.')]),
       result({ id }),
       result({ id }),
     ]);
@@ -375,7 +368,7 @@ it('redacts all costs and raw usage from a shared-notes reader', async () => {
         status: 'completed',
         transcript: 'Hello',
         cost_usd: 4,
-        usage: { outputTokens: 200 },
+        usage: { ...spokenBy(id), outputTokens: 200 },
       },
     ]),
   ]);
@@ -404,7 +397,7 @@ it('retries failed ended-session notes from saved chunks without changing transc
       start_seconds: 0,
       sequence: 0,
       transcript: 'Synthetic saved discussion.',
-      usage: null,
+      usage: spokenBy(id),
     },
   ];
   const originalChunks = structuredClone(chunks);
@@ -482,7 +475,7 @@ describe('generated Meet notes persistence recovery', () => {
           start_seconds: 0,
           sequence: 0,
           transcript: 'Synthetic saved speech.',
-          usage: null,
+          usage: spokenBy(id),
         },
       ];
       const original = structuredClone(chunks);
@@ -551,13 +544,7 @@ describe('generated Meet notes persistence recovery', () => {
       const writes = dbWith([
         result(session),
         result(null),
-        result([
-          {
-            status: 'completed',
-            start_seconds: 0,
-            transcript: 'Synthetic speech.',
-          },
-        ]),
+        result([spokenChunk(id, 'Synthetic speech.')]),
         result({ id }),
         failure,
         failure,
@@ -603,13 +590,7 @@ describe('generated Meet notes persistence recovery', () => {
     const writes = dbWith([
       result(session),
       result(null),
-      result([
-        {
-          status: 'completed',
-          start_seconds: 0,
-          transcript: 'Synthetic speech.',
-        },
-      ]),
+      result([spokenChunk(id, 'Synthetic speech.')]),
       result({ id }),
       result(null),
       result(null),
@@ -645,7 +626,7 @@ it('persists action owners only from the current roster', async () => {
         status: 'completed',
         start_seconds: 0,
         transcript: 'Speech',
-        usage: null,
+        usage: spokenBy(id),
       },
     ]),
     result({ id }),

@@ -111,16 +111,17 @@ describe('assessmentAnalysisInput', () => {
       correct: 1,
       responseCount: 1,
       breakdown: 'insufficient',
-      withheld: 1,
     });
+    expect(input.withheld).toBe('<5');
     expect(choice?.counts).toBeUndefined();
     expect(choice?.answers).toBeUndefined();
+    // The written count covers only the answers Mira may read.
     expect(written).toMatchObject({
       kind: 'long',
-      responseCount: 2,
+      responseCount: 1,
       answers: ['guest private reasoning'],
-      withheld: 1,
     });
+    expect(JSON.stringify(input)).not.toMatch(/"withheld":\d/);
     const text = JSON.stringify(input);
     for (const token of [guest, other, host]) {
       expect(text).not.toContain(token.userId);
@@ -138,7 +139,7 @@ describe('assessmentAnalysisInput', () => {
       ),
       assessmentAnalysisInput(state, undefined, true),
     ])
-      expect(input).toEqual({ empty: true, withheld: 4 });
+      expect(input).toEqual({ empty: true, withheld: '<5' });
   });
 
   it('bounds each written answer', () => {
@@ -191,7 +192,7 @@ describe('roomService activities.assessment.analysis', () => {
       empty: false,
       items: [
         { breakdown: 'insufficient', responseCount: 1 },
-        { answers: ['guest private reasoning'], withheld: 1 },
+        { answers: ['guest private reasoning'], responseCount: 1 },
       ],
     });
   });

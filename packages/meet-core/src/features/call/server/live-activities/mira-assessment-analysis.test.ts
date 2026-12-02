@@ -195,13 +195,23 @@ describe('analyzeMeetAssessment', () => {
     expect(actions()).toEqual([
       'activities.assessment.analysis',
       'activities.assessment.analysis.dispatch',
+      'activities.assessment.analysis.check',
       'activities.assessment.analysis.release',
       'activities.assessment.analysis.finish',
     ]);
     expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
-    await expect(
-      analyzeMeetAssessment(access, { locale: 'en' })
-    ).rejects.toMatchObject({ status: 429, code: 'ASSESSMENT_ANALYSIS_BUSY' });
+    if (result.kind !== 'ready') throw new Error('Expected a report');
+    expect(result.analysis).toMatchObject({ answered: '<5', withheld: '<5' });
+    expect(room.assessmentAnalysisRelease?.report).toEqual(result.analysis);
+  });
+
+  it('returns the kept report again, unbilled, while too few accounts changed', async () => {
+    const first = await analyzeMeetAssessment(access, { locale: 'en' });
+    const generated = f.generate.mock.calls.length;
+    const again = await analyzeMeetAssessment(access, { locale: 'en' });
+    expect(again).toEqual(first);
+    expect(f.generate.mock.calls.length).toBe(generated);
+    expect(actions().slice(-1)).toEqual(['activities.assessment.analysis']);
   });
 
   it('never sends the answers once an author opts out before dispatch', async () => {
@@ -245,9 +255,11 @@ describe('analyzeMeetAssessment', () => {
     expect(actions()).toEqual([
       'activities.assessment.analysis',
       'activities.assessment.analysis.dispatch',
+      'activities.assessment.analysis.check',
       'activities.assessment.analysis.release',
       'activities.assessment.analysis.finish',
     ]);
+    expect(room.assessmentAnalysisRelease).toBeUndefined();
   });
 
   it('finishes the run when generation fails', async () => {

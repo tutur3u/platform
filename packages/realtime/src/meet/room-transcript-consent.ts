@@ -5,6 +5,7 @@ import type { MeetRealtimeTokenPayload } from './primitives';
 import { isMeetRoomAdmin } from './room-admins';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import { isCurrentMiraRoomOn, isMiraNoticeStale } from './room-mira-choices';
+import { endedNotesSourcesAllowed } from './room-mira-notes-consent';
 import type { RoomServiceState } from './room-service';
 import {
   isSelfSessionCapturing,
@@ -83,7 +84,8 @@ const command = z.discriminatedUnion('action', [
     action: z.literal('transcript.consent.read'),
     accounts: z.array(z.uuid()).max(256).optional(),
     // `accounts` are the attributed sources of transcript lines going into
-    // notes: each needs a current Allow and Mira on, present or not.
+    // notes: each needs a current Allow and Mira on, present or not, and an
+    // empty list is refused.
     notes: z.literal(true).optional(),
     // The chunk's session; it must be the room's running recording.
     sessionId: z.uuid().optional(),
@@ -363,6 +365,24 @@ export function applyMeetTranscriptConsent(
       },
     });
   }
+  // Once the room has ended, notes sources are answered to the meeting host
+  // from the snapshot the room took when it ended, and from nothing else.
+  if (
+    state.ended &&
+    token.role === 'host' &&
+    parsed.data.action === 'transcript.consent.read' &&
+    parsed.data.notes
+  )
+    return {
+      state,
+      body: {
+        sourcesAllowed: endedNotesSourcesAllowed(
+          state,
+          token,
+          parsed.data.accounts ?? []
+        ),
+      },
+    };
   const admitted = admittedMeetAccounts(state).includes(accountId);
   if (!admitted || state.ended)
     return {
@@ -380,6 +400,7 @@ export function applyMeetTranscriptConsent(
           ...result.body,
           sourcesAllowed:
             !!currentMiraRoomAcceptance(state) &&
+            sources.length > 0 &&
             sources.every((source) =>
               isCurrentTranscriptAllow(state, meetingId, source)
             ),

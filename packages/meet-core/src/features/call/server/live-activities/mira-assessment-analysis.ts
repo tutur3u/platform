@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  type AssessmentAnalysisInput,
+  type AssessmentAnalysisReply,
   MIRA_ROOM_CONSENT_REQUIRED,
 } from '@tuturuuu/realtime/meet';
 import { roomMiraProviderFetch } from '../../../live-assistant/server/room-mira-provider-fetch';
@@ -10,8 +10,10 @@ import { generateMeetJson } from '../meet-json-generation';
 import { callRoomService, type MeetCallRouteAccess } from '../room-service';
 import { requireSignedInAccess, runActivityMira } from './mira-activity-gate';
 import {
+  type AssessmentAnalysis,
   type AssessmentAnalysisResult,
   assessmentAnalysisOutputSchema,
+  cachedAnalysisSchema,
   assessmentAnalysisRequestSchema,
   buildAssessmentAnalysisPrompt,
   settleAssessmentAnalysis,
@@ -20,6 +22,7 @@ import {
 /** Room actions that fence one reserved analysis run. */
 const ANALYSIS_FENCE = {
   dispatch: 'activities.assessment.analysis.dispatch',
+  check: 'activities.assessment.analysis.check',
   release: 'activities.assessment.analysis.release',
   key: 'requestId',
 } as const;
@@ -35,19 +38,22 @@ const consentChanged = () =>
  * Reads the room's assessment with Private Mira for its managers: difficulty
  * per question, misconceptions from wrong options and written answers, a
  * summary and follow-ups. The room supplies the questions and only the
- * votes and written answers whose authors currently have room Mira on under
- * its notice, with per-option counts only above its response thresholds, so
- * the browser never chooses what Mira reads. Every Private Mira gate of activity drafting
- * applies, and the meeting's credit source is billed through
- * `generateMeetJson`. Nothing is billed when there are no answers.
+ * votes (one per account) and written answers whose authors currently have
+ * room Mira on under its notice, with per-option counts only above its
+ * response thresholds and totals only as bands, so the browser never chooses
+ * what Mira reads. Every Private Mira gate of activity drafting applies, and
+ * the meeting's credit source is billed through `generateMeetJson`. Nothing
+ * is billed when there are no answers, or when fewer than five accounts
+ * changed since the last report, which the room then returns again.
  *
  * The read reserves the room's one analysis slot (429 while another runs or
  * during its cooldown) and binds each included author to their exact room
  * Mira choice revision. Every provider request holds a room lease admitted
- * only while those revisions hold, and the run is finished in the room,
- * which checks them again, before a report is returned. An author who opts
- * out at any point stops the run with 409 `MIRA_ROOM_CONSENT_REQUIRED`;
- * incurred cost still settles.
+ * only while those revisions hold and is checked again immediately before
+ * transport, and the run is finished in the room, which checks them again
+ * and keeps the report, before it is returned. An author who opts out at any
+ * point stops the run with 409 `MIRA_ROOM_CONSENT_REQUIRED`; incurred cost
+ * still settles.
  */
 export async function analyzeMeetAssessment(
   rawAccess: MeetCallRouteAccess,
@@ -59,18 +65,29 @@ export async function analyzeMeetAssessment(
   return runActivityMira(
     access,
     async ({ userId, environmentKey, checkConsent }) => {
-      const input = await callRoomService<AssessmentAnalysisInput>(
+      const input = await callRoomService<AssessmentAnalysisReply>(
         access,
         { action: 'activities.assessment.analysis' },
         roomOptions
       );
+      // Too few accounts changed since the last report: the room returns it
+      // again, and nothing is generated or billed.
+      if ('cached' in input) {
+        const cached = cachedAnalysisSchema.safeParse(input.report);
+        if (!cached.success) throw consentChanged();
+        return { kind: 'ready', analysis: cached.data };
+      }
       if (input.empty) return { kind: 'empty' };
       const { requestId } = input;
       if (!requestId) throw consentChanged();
-      const finish = () =>
+      const finish = (report?: AssessmentAnalysis) =>
         callRoomService<{ current?: boolean }>(
           access,
-          { action: 'activities.assessment.analysis.finish', requestId },
+          {
+            action: 'activities.assessment.analysis.finish',
+            requestId,
+            ...(report ? { report } : {}),
+          },
           roomOptions
         );
       let finished: Promise<{ current?: boolean }> | undefined;
@@ -97,21 +114,22 @@ export async function analyzeMeetAssessment(
           }
         );
         await checkConsent();
-        finished = finish();
-        if ((await finished).current !== true) throw consentChanged();
         const parsed = assessmentAnalysisOutputSchema.safeParse(
           readJson(answer.text)
         );
-        if (!parsed.success)
+        const analysis = parsed.success
+          ? settleAssessmentAnalysis(input, parsed.data)
+          : undefined;
+        // The room keeps a current run's report for re-runs.
+        finished = finish(analysis);
+        if ((await finished).current !== true) throw consentChanged();
+        if (!analysis)
           throw new MeetCallAccessError(
             503,
             'Mira could not analyze the answers. Try again.',
             'ASSESSMENT_ANALYSIS_UNAVAILABLE'
           );
-        return {
-          kind: 'ready',
-          analysis: settleAssessmentAnalysis(input, parsed.data),
-        };
+        return { kind: 'ready', analysis };
       } finally {
         // A failed run still ends its slot and starts the cooldown.
         if (!finished) await finish().catch(() => undefined);

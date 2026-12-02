@@ -16,6 +16,9 @@ export {
 export {
   type AssessmentAnalysisInput,
   type AssessmentAnalysisItem,
+  type AssessmentAnalysisReply,
+  type AssessmentCountBand,
+  assessmentCountBand,
   shareableAssessmentCounts,
 } from './live-activities-analysis';
 export {

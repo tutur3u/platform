@@ -148,10 +148,19 @@ describe('transcript-derived notes sources', () => {
     mocks.room.mockRejectedValue(
       Object.assign(new Error('x'), { status: 403 })
     );
+    await expect(notes([guest])).rejects.toMatchObject({
+      status: 409,
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    });
+  });
+
+  it('refuses an empty source list without asking the room', async () => {
+    mocks.room.mockResolvedValue({ sourcesAllowed: true });
     await expect(notes([])).rejects.toMatchObject({
       status: 409,
       code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
     });
+    expect(mocks.room).not.toHaveBeenCalled();
   });
 
   it('checks a long roster in room-sized batches', async () => {

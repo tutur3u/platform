@@ -9,12 +9,14 @@ import { draftMeetAiNotes } from './draft-notes';
 import { readMeetingRoomPolicy } from './room-access';
 import { requireMeetTranscriptPayer } from './transcript-authority';
 import {
+  consentRequired,
   recordMeetTranscriptSession,
   requireMeetNotesSources,
 } from './transcript-fence';
 import {
+  consentCheckedTranscript,
+  OMITTED_SPEECH_LINE,
   readTranscriptRoster,
-  transcriptSourceAccounts,
 } from './transcript-roster';
 import 'server-only';
 import type { Json } from '@tuturuuu/types';
@@ -225,15 +227,20 @@ export async function changeMeetAi(
   ) {
     throw new MeetAiError(409, 'Audio is still processing');
   }
-  // Every attributed speaker must still hold a current choice in the room,
-  // before the claim and again at each provider dispatch.
+  // Only speech attributed to an account reaches the model. Every such
+  // speaker must still hold a current choice in the room, before the claim
+  // and again at each provider dispatch; speech with no checkable speaker
+  // and nothing else refuses the run.
+  const checked = consentCheckedTranscript(chunks);
+  if (chunks.some(hasTranscriptSpeech) && !checked.speech)
+    throw consentRequired();
   const requireSources = () =>
     requireMeetNotesSources({
       meetingId,
       actorId: user.id,
-      sourceAccountIds: transcriptSourceAccounts(chunks),
+      sourceAccountIds: checked.sources,
     });
-  await requireSources();
+  if (checked.speech) await requireSources();
   // Notes-run limits per user, meeting and workspace, before the claim and
   // any provider call. Fails closed (503) when the limiter cannot decide.
   await enforceMeetAiUsage({
@@ -270,12 +277,13 @@ export async function changeMeetAi(
       parsed.data.expectedChunks !== chunks.length ||
       chunks.some((chunk) => chunk.status !== 'completed');
     // Metadata and missing-audio warnings are not saved speech to bill for.
-    const hasSavedSpeech = chunks.some(hasTranscriptSpeech);
+    const hasSavedSpeech = checked.speech;
     const transcript =
       (incomplete
         ? '[This transcript is incomplete. Audio was lost or capture was interrupted.]\n'
         : '') +
-      [...chunks]
+      (checked.omitted ? OMITTED_SPEECH_LINE : '') +
+      [...checked.chunks]
         .sort(
           (a, b) => a.start_seconds - b.start_seconds || a.sequence - b.sequence
         )
@@ -319,7 +327,7 @@ export async function changeMeetAi(
           : {}),
       };
     if (result?.notes) {
-      const roster = await readTranscriptRoster(db, chunks);
+      const roster = await readTranscriptRoster(db, checked.chunks);
       result.notes.actionItems = resolveTranscriptActionOwners(
         result.notes.actionItems,
         roster

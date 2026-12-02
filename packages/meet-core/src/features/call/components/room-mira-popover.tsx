@@ -216,6 +216,9 @@ export function RoomMiraPopover({
               <Power aria-hidden className="size-4" />
               {t(active ? 'host_turn_off' : 'host_turn_on')}
             </Button>
+            <p className="text-muted-foreground text-xs">
+              {t('host_each_person')}
+            </p>
           </section>
         )}
         <MiraAbout mode={mira.noticeMode} showAdultNotice={false}>

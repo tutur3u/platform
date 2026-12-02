@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  type AssessmentAnalysisScope,
+  keepableReport,
+} from './live-activities-analysis-release';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import {
@@ -18,9 +22,12 @@ import type { RoomServiceState } from './room-service';
 export const ASSESSMENT_ANALYSIS_ADMISSION = {
   ttlMs: 300_000,
   cooldownMs: 60_000,
-  /** Provider requests one run may send in total, and at the same time. */
+  /**
+   * Provider requests one run may send in total, and at the same time. One
+   * at a time bounds what a withdrawal can race to a single request.
+   */
   dispatches: 4,
-  concurrent: 2,
+  concurrent: 1,
 } as const;
 
 export const ASSESSMENT_ANALYSIS_BUSY = 'ASSESSMENT_ANALYSIS_BUSY';
@@ -36,6 +43,8 @@ export type AssessmentAnalysisRun = {
   requesterId: string;
   /** Room Mira acceptance the sources were read under. */
   acceptance: number;
+  /** The attempt, questions and answer state the sources were read from. */
+  scope?: AssessmentAnalysisScope;
   sources: MiraRoomSources;
   /** Active provider requests: lease id -> admitted at. */
   leases: Record<string, number>;
@@ -58,6 +67,11 @@ export const assessmentAnalysisFenceCommand = z.discriminatedUnion('action', [
     leaseId: z.uuid(),
   }),
   z.object({
+    action: z.literal('activities.assessment.analysis.check'),
+    requestId,
+    leaseId: z.uuid(),
+  }),
+  z.object({
     action: z.literal('activities.assessment.analysis.release'),
     requestId,
     leaseId: z.uuid(),
@@ -65,6 +79,8 @@ export const assessmentAnalysisFenceCommand = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('activities.assessment.analysis.finish'),
     requestId,
+    /** The settled report, kept for re-runs only when the run is current. */
+    report: z.unknown().optional(),
   }),
 ]);
 
@@ -117,12 +133,14 @@ export function reserveAssessmentAnalysis(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
   sources: MiraRoomSources,
-  now: number
+  now: number,
+  scope?: AssessmentAnalysisScope
 ): { state: RoomServiceState; run: AssessmentAnalysisRun } {
   const run: AssessmentAnalysisRun = {
     requestId: crypto.randomUUID(),
     requesterId: accountOf(token),
     acceptance: currentMiraRoomAcceptance(state)?.revision ?? 0,
+    ...(scope ? { scope } : {}),
     sources,
     leases: {},
     dispatched: 0,
@@ -162,10 +180,13 @@ export function assessmentAnalysisCurrent(
 
 /**
  * `dispatch` admits one provider request while the run is current and
- * records a lease; `release` ends it and reports whether the run stayed
- * current for the whole lease, settling any opt-out that waited for it;
- * `finish` ends the run, starts the cooldown and reports whether the run
- * was still current, which the Worker requires before returning a report.
+ * records a lease; `check` answers whether the run is still current for a
+ * held lease, which the Worker asks immediately before transport so a
+ * withdrawal after admission stops the send; `release` ends the lease and
+ * reports whether the run stayed current for the whole lease, settling any
+ * opt-out that waited for it; `finish` ends the run, starts the cooldown and
+ * reports whether the run was still current, which the Worker requires
+ * before returning a report, and keeps that report for re-runs when it was.
  * Release and finish need only the requester, so a run always settles.
  */
 export function applyAssessmentAnalysisFence(
@@ -193,9 +214,23 @@ export function applyAssessmentAnalysisFence(
     if (!run || run.finishedAt !== undefined)
       return { state, body: { current: false } };
     const finished = { ...run, leases: {}, finishedAt: now };
+    const report = current ? keepableReport(input.report) : undefined;
     return {
       state: settleMiraRoomWithdrawals(
-        { ...state, assessmentAnalysis: finished },
+        {
+          ...state,
+          assessmentAnalysis: finished,
+          ...(report !== undefined && run.scope
+            ? {
+                assessmentAnalysisRelease: {
+                  ...run.scope,
+                  identities: Object.keys(run.sources),
+                  report,
+                  releasedAt: now,
+                },
+              }
+            : {}),
+        },
         now
       ),
       body: { current },
@@ -205,6 +240,8 @@ export function applyAssessmentAnalysisFence(
   const leases = activeLeases(run, now);
   const held = leases[input.leaseId];
   const { [input.leaseId]: _ended, ...others } = leases;
+  if (input.action === 'activities.assessment.analysis.check')
+    return { state, body: { current: current && held !== undefined } };
   if (input.action === 'activities.assessment.analysis.release')
     return {
       state: settleMiraRoomWithdrawals(

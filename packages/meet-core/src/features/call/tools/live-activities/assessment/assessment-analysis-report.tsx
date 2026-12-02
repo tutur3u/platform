@@ -4,6 +4,9 @@ import type { MeetAssessmentAnalysis } from '@tuturuuu/internal-api/meet-live-ac
 import { Badge } from '@tuturuuu/ui/badge';
 import { useTranslations } from 'next-intl';
 
+/** Message keys for the left-out band; the exact number never leaves the room. */
+const WITHHELD_BAND = { '<5': 'few', '5-9': 'some', '10+': 'many' } as const;
+
 const DIFFICULTY_BADGE = {
   easy: 'success',
   medium: 'warning',
@@ -39,11 +42,9 @@ export function AssessmentAnalysisReport({
   return (
     <div className="flex flex-col gap-3">
       <p className="wrap-break-word text-sm">{analysis.summary}</p>
-      {analysis.withheld > 0 && (
-        <p className="text-muted-foreground text-xs">
-          {t('withheld', { count: analysis.withheld })}
-        </p>
-      )}
+      <p className="text-muted-foreground text-xs">
+        {t('withheld', { band: WITHHELD_BAND[analysis.withheld] })}
+      </p>
       <ol aria-label={t('breakdown')} className="flex flex-col gap-2">
         {items.map((item, index) => {
           const read = byId.get(item.id);

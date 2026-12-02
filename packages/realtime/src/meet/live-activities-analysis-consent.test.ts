@@ -150,7 +150,6 @@ describe('assessment analysis choice tallies', () => {
     const { item, sources } = choiceRead(state);
     // Voter 6 never turned Mira on: their vote is not tallied.
     expect(item).toMatchObject({ responseCount: 6, counts: [4, 2] });
-    expect(item.withheld).toBe(1);
     expect(sources).toEqual(onFor(voters.slice(0, 6)));
   });
 
@@ -204,7 +203,7 @@ describe('assessment analysis choice tallies', () => {
       true,
       t0
     );
-    expect(reply.body).toEqual({ empty: true, withheld: voters.length });
+    expect(reply.body).toEqual({ empty: true, withheld: '5-9' });
     expect(reply.state.assessmentAnalysis).toBeUndefined();
   });
 
@@ -252,7 +251,7 @@ describe('assessment analysis consent revision binding', () => {
     // Off and on again: a new revision, so the earlier answer is withheld.
     state = withMira(state, { [author!.userId]: 3 });
     const read = assessmentAnalysisRead(state, meetingId, true);
-    expect(read.input).toEqual({ empty: true, withheld: 1 });
+    expect(read.input).toEqual({ empty: true, withheld: '<5' });
   });
 
   it('withholds an answer submitted before an on recorded in the same instant', () => {
@@ -263,7 +262,7 @@ describe('assessment analysis consent revision binding', () => {
     state = withMira(state, { [author!.userId]: 1 });
     state.miraRoom!.choices[author!.userId]!.recordedAt = time;
     const read = assessmentAnalysisRead(state, meetingId, true);
-    expect(read.input).toEqual({ empty: true, withheld: 1 });
+    expect(read.input).toEqual({ empty: true, withheld: '<5' });
   });
 
   it('withholds an answer submitted under an older notice choice', () => {
@@ -273,7 +272,7 @@ describe('assessment analysis consent revision binding', () => {
     state = withMira(state, { [author!.userId]: 1 });
     expect(assessmentAnalysisRead(state, meetingId, true).input).toEqual({
       empty: true,
-      withheld: 1,
+      withheld: '<5',
     });
   });
 

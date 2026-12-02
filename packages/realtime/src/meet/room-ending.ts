@@ -2,6 +2,7 @@ import { stopMiraAttendee } from './room-mira-attendee';
 import { closeOpenAttendanceIntervals } from './attendance-ledger';
 import { type MeetClassFeatures, meetClassFeatures } from './class-features';
 import type { MeetRoomSnapshot } from './room';
+import { endedMiraNotesConsent } from './room-mira-notes-consent';
 import { ENDED_ROOM_TOOLS } from './room-outcome';
 import { failActiveRecording } from './room-recording';
 import { endSelfCaptureSession } from './room-self-capture-state';
@@ -15,8 +16,9 @@ export function endMeetRoom(
 ) {
   // Room Mira state names the acceptor and keys every choice by account id.
   // A room that has ended cannot run Mira, so it keeps none of it; the durable
-  // evidence in the database is what remains. Tutor chat shared with a
-  // person's own Private Mira never outlives the meeting either.
+  // evidence in the database is what remains, plus the notes sources that
+  // were on when the room ended. Tutor chat shared with a person's own
+  // Private Mira never outlives the meeting either.
   const {
     miraRoom: _miraRoom,
     miraShares: _miraShares,
@@ -33,6 +35,7 @@ export function endMeetRoom(
     ...failActiveRecording(kept, now),
     ...(attendance === undefined ? {} : { attendance }),
     endedAt: state.endedAt ?? now,
+    miraNotesConsent: endedMiraNotesConsent(state, Date.parse(now)),
     budget: state.budget
       ? {
           ...state.budget,

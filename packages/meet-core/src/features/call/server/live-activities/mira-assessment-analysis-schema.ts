@@ -1,6 +1,8 @@
 import {
   type AssessmentAnalysisInput,
   type AssessmentAnalysisItem,
+  type AssessmentCountBand,
+  assessmentCountBand,
   shareableAssessmentCounts,
 } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
@@ -46,11 +48,20 @@ export type AssessmentAnalysis = z.infer<
 > & {
   /**
    * Responses read across questions, and responses left out because their
-   * author's current Mira choice does not cover them.
+   * author's current Mira choice does not cover them, as coarse bands only,
+   * so reports from repeated runs cannot be compared to single anyone out.
    */
-  answered: number;
-  withheld: number;
+  answered: AssessmentCountBand;
+  withheld: AssessmentCountBand;
 };
+
+const band = z.enum(['<5', '5-9', '10+']);
+
+/** A report the room kept from an earlier current run, read back strictly. */
+export const cachedAnalysisSchema = assessmentAnalysisOutputSchema.extend({
+  answered: band,
+  withheld: band,
+});
 
 export type AssessmentAnalysisResult =
   | { kind: 'empty' }
@@ -82,20 +93,15 @@ export function measuredDifficulty(
 }
 
 /**
- * One question as Mira reads it. A choice question without a shared
- * breakdown carries its options and key, and only "insufficient responses"
- * in place of any count.
+ * One question as Mira reads it, with no response total: a written question
+ * carries only the answers Mira may read, a choice question its shared
+ * per-option counts, or only "insufficient responses" in place of any count.
  */
 function promptQuestion(item: AssessmentAnalysisItem) {
   const base = { id: item.id, kind: item.kind, prompt: item.prompt };
   const measured = { measuredDifficulty: measuredDifficulty(item) };
   if (!item.options)
-    return {
-      ...base,
-      responseCount: item.responseCount,
-      answers: item.answers ?? [],
-      ...measured,
-    };
+    return { ...base, answers: item.answers ?? [], ...measured };
   const counts = sharedCounts(item);
   const options = item.options.map((label, index) => ({
     label,
@@ -103,7 +109,7 @@ function promptQuestion(item: AssessmentAnalysisItem) {
     correct: item.correct === index,
   }));
   return counts
-    ? { ...base, responseCount: item.responseCount, options, ...measured }
+    ? { ...base, options, ...measured }
     : { ...base, options, responses: 'insufficient responses', ...measured };
 }
 
@@ -155,7 +161,9 @@ export function settleAssessmentAnalysis(
         },
       ];
     }),
-    answered: input.items.reduce((sum, item) => sum + item.responseCount, 0),
-    withheld: input.items.reduce((sum, item) => sum + (item.withheld ?? 0), 0),
+    answered: assessmentCountBand(
+      input.items.reduce((sum, item) => sum + item.responseCount, 0)
+    ),
+    withheld: input.withheld,
   };
 }
