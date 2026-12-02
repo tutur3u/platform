@@ -1,7 +1,7 @@
 import 'server-only';
-import type { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 
-type Db = Awaited<ReturnType<typeof createAdminClient>>;
+type Db = TypedSupabaseClient;
 
 /**
  * The most linked projects the web search guard reads for one meeting. A
