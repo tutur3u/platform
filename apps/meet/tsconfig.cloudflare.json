@@ -199,6 +199,7 @@
     "../../packages/realtime/src/meet/room-outcome.ts",
     "../../packages/realtime/src/meet/room-polls.ts",
     "../../packages/realtime/src/meet/room-rating.ts",
+    "../../packages/realtime/src/meet/room-reactions.ts",
     "../../packages/realtime/src/meet/room-presence-accounts.ts",
     "../../packages/realtime/src/meet/room-presence-diff.ts",
     "../../packages/realtime/src/meet/room-programming-mira.ts",
