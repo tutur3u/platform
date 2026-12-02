@@ -1,5 +1,6 @@
 'use client';
 
+import { transcriptNoiseKind } from '@tuturuuu/ai/meetings/transcript-noise';
 import { Copy, Download, EarOff, Search } from '@tuturuuu/icons';
 import {
   isTranscriptQuiet,
@@ -40,6 +41,7 @@ export function MeetingTranscriptTab({
   focus: TranscriptFocus;
 }) {
   const t = useTranslations('meet.notes_page');
+  const aiT = useTranslations('meet.ai');
   const container = useRef<HTMLOListElement>(null);
   const { showNoise, setShowNoise } = useTranscriptNoise(
     transcriptNoisePreferenceKey(accountId ?? 'local')
@@ -56,6 +58,11 @@ export function MeetingTranscriptTab({
         query
       ),
     [lines, query, showNoise]
+  );
+  const searching = Boolean(query.trim());
+  const rows = useMemo(
+    () => transcriptRows(visible, showNoise && !searching),
+    [visible, showNoise, searching]
   );
   const hasText = lines.some((line) => line.text);
 
@@ -123,7 +130,7 @@ export function MeetingTranscriptTab({
           setShowNoise={setShowNoise}
         />
       )}
-      {query.trim() ? (
+      {searching ? (
         <output className="block text-muted-foreground text-xs">
           {t('search_results', { count: visible.length })}
         </output>
@@ -133,21 +140,37 @@ export function MeetingTranscriptTab({
         aria-label={t('tab_transcript')}
         className="max-h-[32rem] space-y-1 overflow-y-auto pr-1"
       >
-        {visible.map((line) =>
-          line.status === 'failed' ? (
-            <li
-              key={line.id}
-              className="grid grid-cols-[4rem_1fr] items-center gap-3 p-2 text-muted-foreground text-xs"
-            >
-              <time className="tabular-nums">
-                {formatTimestamp(line.startSeconds)}
-              </time>
-              <span className="flex items-center gap-1.5">
-                <EarOff aria-hidden className="size-3.5 shrink-0" />
-                {t('line_missing')}
-              </span>
-            </li>
-          ) : (
+        {rows.map(({ line, silenceUntil }) => {
+          const time = formatTimestamp(line.startSeconds);
+          if (line.status === 'failed')
+            return (
+              <li
+                key={line.id}
+                className="grid grid-cols-[4rem_1fr] items-center gap-3 p-2 text-muted-foreground text-xs"
+              >
+                <time className="tabular-nums">{time}</time>
+                <span className="flex items-center gap-1.5">
+                  <EarOff aria-hidden className="size-3.5 shrink-0" />
+                  {t('line_missing')}
+                </span>
+              </li>
+            );
+          if (silenceUntil !== null) {
+            const end = formatTimestamp(silenceUntil);
+            return (
+              <li
+                key={line.id}
+                className="grid grid-cols-[4rem_1fr] items-center gap-3 p-2 text-muted-foreground text-xs"
+              >
+                <time className="tabular-nums">{time}</time>
+                <span>
+                  {t('line_silence')}
+                  {time !== end && ` · ${aiT('noise_until', { time: end })}`}
+                </span>
+              </li>
+            );
+          }
+          return (
             <li
               key={line.id}
               data-line-id={line.id}
@@ -159,7 +182,7 @@ export function MeetingTranscriptTab({
               )}
             >
               <time className="pt-0.5 font-mono text-muted-foreground text-xs tabular-nums">
-                {formatTimestamp(line.startSeconds)}
+                {time}
               </time>
               <div className="min-w-0">
                 <p className="break-words font-medium">
@@ -180,11 +203,28 @@ export function MeetingTranscriptTab({
                 </p>
               </div>
             </li>
-          )
-        )}
+          );
+        })}
       </ol>
     </div>
   );
+}
+
+function transcriptRows(lines: TranscriptLine[], foldSilence: boolean) {
+  const rows: { line: TranscriptLine; silenceUntil: number | null }[] = [];
+  for (const line of lines) {
+    const silent =
+      foldSilence &&
+      line.status === 'completed' &&
+      (!line.text || transcriptNoiseKind(line.text) === 'silence');
+    const previous = rows.at(-1);
+    if (silent && previous && previous.silenceUntil !== null) {
+      previous.silenceUntil = line.startSeconds;
+    } else {
+      rows.push({ line, silenceUntil: silent ? line.startSeconds : null });
+    }
+  }
+  return rows;
 }
 
 function lineStatusKey(status: string) {

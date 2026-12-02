@@ -94,6 +94,10 @@ includes timestamps when failed audio identifies a single continuous interval
 in one session. The Transcript tab shows missing audio inline. Recorded speech
 without a speaker label stays visible. Silence and noise start hidden, and
 the switch remembers each account’s choice on this device.
+In meeting details, showing silence groups consecutive no-speech entries into
+one time range. Speech and missing audio keep their own rows. Search and export
+use the individual transcript lines. `meeting-notes-view.test.tsx` covers
+grouping Vietnamese and English no-speech markers around a missing window.
 
 Room audio is buffered in order for up to five minutes per chunk. An expired
 chunk leaves the queue, and capture can continue as buffer space opens up.

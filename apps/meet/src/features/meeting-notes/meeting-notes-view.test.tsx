@@ -259,14 +259,53 @@ it('shows failed windows inline and hides silence on the detail transcript', asy
           transcript: null,
           cost_usd: null,
         },
+        {
+          id: 'quiet-vi',
+          sequence: 4,
+          start_seconds: 150,
+          duration_seconds: 10,
+          status: 'completed',
+          transcript: '[Không có lời nói nghe được]',
+          cost_usd: null,
+        },
+        {
+          id: 'quiet-en',
+          sequence: 5,
+          start_seconds: 160,
+          duration_seconds: 10,
+          status: 'completed',
+          transcript: '[No audible speech]',
+          cost_usd: null,
+        },
+        {
+          id: 'later-gap',
+          sequence: 6,
+          start_seconds: 170,
+          duration_seconds: 10,
+          status: 'failed',
+          transcript: null,
+          cost_usd: null,
+        },
+        {
+          id: 'quiet-after-gap',
+          sequence: 7,
+          start_seconds: 180,
+          duration_seconds: 10,
+          status: 'completed',
+          transcript: null,
+          cost_usd: null,
+        },
       ],
     },
   });
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Transcript' }), {
     button: 0,
   });
-  const gap = await screen.findByText(messages.meet.notes_page.line_missing);
-  expect(gap.closest('li')?.textContent).not.toContain(
+  const gaps = await screen.findAllByText(
+    messages.meet.notes_page.line_missing
+  );
+  expect(gaps).toHaveLength(2);
+  expect(gaps[0]?.closest('li')?.textContent).not.toContain(
     messages.meet.notes_page.speaker_unknown
   );
   const hide = screen.getByRole('switch', {
@@ -275,5 +314,11 @@ it('shows failed windows inline and hides silence on the detail transcript', asy
   expect(hide.getAttribute('aria-checked')).toBe('true');
   expect(screen.queryByText(messages.meet.notes_page.line_silence)).toBeNull();
   fireEvent.click(hide);
-  expect(screen.getByText(messages.meet.notes_page.line_silence)).toBeTruthy();
+  const quiet = screen.getAllByText(/No speech detected/);
+  expect(quiet).toHaveLength(2);
+  expect(quiet[0]?.closest('li')?.textContent).toContain('2:20');
+  expect(quiet[0]?.textContent).toContain('until 2:40');
+  expect(quiet[1]?.closest('li')?.textContent).toContain('3:00');
+  const list = screen.getByRole('list', { name: 'Transcript' });
+  expect(within(list).getAllByRole('listitem')).toHaveLength(6);
 });
