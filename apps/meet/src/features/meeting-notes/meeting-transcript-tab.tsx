@@ -60,20 +60,21 @@ export function MeetingTranscriptTab({
     [lines, query, showNoise]
   );
   const searching = Boolean(query.trim());
+  const focusedLineId = focus?.lineId;
   const rows = useMemo(
-    () => transcriptRows(visible, showNoise && !searching),
-    [visible, showNoise, searching]
+    () => transcriptRows(visible, showNoise && !searching, focusedLineId),
+    [visible, showNoise, searching, focusedLineId]
   );
+  const focusedRowId = rows.find(({ focused }) => focused)?.line.id;
   const hasText = lines.some((line) => line.text);
 
   useEffect(() => {
-    if (!focus) return;
-    const target = Array.from(
-      container.current?.querySelectorAll<HTMLElement>('[data-line-id]') ?? []
-    ).find((element) => element.dataset.lineId === focus.lineId);
+    if (!focus || !focusedRowId) return;
+    const target =
+      container.current?.querySelector<HTMLElement>('[data-focused]');
     target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
     target?.focus({ preventScroll: true });
-  }, [focus]);
+  }, [focus, focusedRowId]);
 
   const copy = () => {
     void navigator.clipboard
@@ -140,7 +141,7 @@ export function MeetingTranscriptTab({
         aria-label={t('tab_transcript')}
         className="max-h-[32rem] space-y-1 overflow-y-auto pr-1"
       >
-        {rows.map(({ line, silenceUntil }) => {
+        {rows.map(({ line, silenceUntil, focused }) => {
           const time = formatTimestamp(line.startSeconds);
           if (line.status === 'failed')
             return (
@@ -155,12 +156,22 @@ export function MeetingTranscriptTab({
                 </span>
               </li>
             );
+          const focusAttributes = {
+            'data-line-id': line.id,
+            'data-focused': focused || undefined,
+            tabIndex: -1,
+          };
+          const focusRing = focused && 'bg-primary/10 ring-1 ring-primary';
           if (silenceUntil !== null) {
             const end = formatTimestamp(silenceUntil);
             return (
               <li
                 key={line.id}
-                className="grid grid-cols-[4rem_1fr] items-center gap-3 p-2 text-muted-foreground text-xs"
+                {...focusAttributes}
+                className={cn(
+                  'grid grid-cols-[4rem_1fr] items-center gap-3 rounded-lg p-2 text-muted-foreground text-xs outline-none',
+                  focusRing
+                )}
               >
                 <time className="tabular-nums">{time}</time>
                 <span>
@@ -173,12 +184,10 @@ export function MeetingTranscriptTab({
           return (
             <li
               key={line.id}
-              data-line-id={line.id}
-              data-focused={focus?.lineId === line.id || undefined}
-              tabIndex={-1}
+              {...focusAttributes}
               className={cn(
                 'grid grid-cols-[4rem_1fr] gap-3 rounded-lg p-2 text-sm outline-none',
-                focus?.lineId === line.id && 'bg-primary/10 ring-1 ring-primary'
+                focusRing
               )}
             >
               <time className="pt-0.5 font-mono text-muted-foreground text-xs tabular-nums">
@@ -210,9 +219,18 @@ export function MeetingTranscriptTab({
   );
 }
 
-function transcriptRows(lines: TranscriptLine[], foldSilence: boolean) {
-  const rows: { line: TranscriptLine; silenceUntil: number | null }[] = [];
+function transcriptRows(
+  lines: TranscriptLine[],
+  foldSilence: boolean,
+  focusedLineId: string | undefined
+) {
+  const rows: {
+    line: TranscriptLine;
+    silenceUntil: number | null;
+    focused: boolean;
+  }[] = [];
   for (const line of lines) {
+    const focused = line.id === focusedLineId;
     const silent =
       foldSilence &&
       line.status === 'completed' &&
@@ -220,8 +238,13 @@ function transcriptRows(lines: TranscriptLine[], foldSilence: boolean) {
     const previous = rows.at(-1);
     if (silent && previous && previous.silenceUntil !== null) {
       previous.silenceUntil = line.startSeconds;
+      previous.focused ||= focused;
     } else {
-      rows.push({ line, silenceUntil: silent ? line.startSeconds : null });
+      rows.push({
+        line,
+        silenceUntil: silent ? line.startSeconds : null,
+        focused,
+      });
     }
   }
   return rows;

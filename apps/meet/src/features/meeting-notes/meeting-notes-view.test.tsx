@@ -150,6 +150,52 @@ it('jumps from an evidence quote to the matching transcript line', async () => {
   await waitFor(() => expect(document.activeElement).toBe(focused));
 });
 
+it('focuses the folded silence row when an evidence quote points inside it', async () => {
+  const session = state.sessions[0]!;
+  const notes = session.notes!;
+  const silence = '[Không có lời nói nghe được]';
+  const suggestion = { ...notes.calendarSuggestions![0]!, evidence: silence };
+  renderView({
+    accountId: 'silence-quote-viewer',
+    data: {
+      ...state,
+      sessions: [
+        { ...session, notes: { ...notes, calendarSuggestions: [suggestion] } },
+      ],
+      chunks: [
+        ...state.chunks,
+        {
+          ...state.chunks[1]!,
+          id: 'silence-start',
+          sequence: 2,
+          start_seconds: 110,
+          transcript: '[No audible speech]',
+        },
+        {
+          ...state.chunks[1]!,
+          id: 'silence-quote',
+          sequence: 3,
+          start_seconds: 120,
+          transcript: silence,
+        },
+      ],
+    },
+  });
+  openTab('Transcript');
+  fireEvent.click(
+    await screen.findByRole('switch', { name: messages.meet.ai.noise_hide })
+  );
+  openTab('Notes');
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Show in transcript' })
+  );
+  const row = (await screen.findByText(/No speech detected/)).closest('li');
+  expect(row?.textContent).toContain('1:50');
+  expect(row?.textContent).toContain('until 2:00');
+  expect(row?.hasAttribute('data-focused')).toBe(true);
+  await waitFor(() => expect(document.activeElement).toBe(row));
+});
+
 it('searches transcript lines and reports the match count', async () => {
   renderView({});
   openTab('Transcript');
