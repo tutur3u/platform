@@ -14,7 +14,7 @@ import { type WhiteboardPresenceMember } from '@tuturuuu/whiteboard';
 import { WhiteboardEditor } from '@tuturuuu/whiteboard/react';
 import { useTheme } from 'next-themes';
 import { useTranslations } from 'next-intl';
-import { useMemo, useRef, useState } from 'react';
+import { type RefObject, useMemo, useRef, useState } from 'react';
 import { useActivityPane } from '../stage-layout/activity-pane-context';
 import {
   ActivityStatus,
@@ -39,14 +39,16 @@ export function BoardRoom({
   onBack,
   onClosed,
   onCreate,
+  createRef,
 }: {
   meetingId: string;
   boardId: string;
   title: string;
   onBack: () => void;
   onClosed: () => void;
-  /** Opens the create dialog; `from` is the button that opened it. */
-  onCreate?: (from: HTMLElement) => void;
+  onCreate?: () => void;
+  /** The canvas New board button, where the create dialog returns focus. */
+  createRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useTranslations('meet.collaboration');
   const { resolvedTheme } = useTheme();
@@ -81,6 +83,7 @@ export function BoardRoom({
       onBack={onBack}
       onClosed={onClosed}
       onCreate={onCreate}
+      createRef={createRef}
     />
   );
 }
@@ -94,6 +97,7 @@ function LiveBoard({
   onBack,
   onClosed,
   onCreate,
+  createRef,
 }: {
   meetingId: string;
   boardId: string;
@@ -102,7 +106,8 @@ function LiveBoard({
   dark: boolean;
   onBack: () => void;
   onClosed: () => void;
-  onCreate?: (from: HTMLElement) => void;
+  onCreate?: () => void;
+  createRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const t = useTranslations('meet.collaboration');
   // The board's name is the pane's title, so the canvas needs no second bar.
@@ -155,12 +160,13 @@ function LiveBoard({
       )}
       {onCreate && (
         <Button
+          ref={createRef}
           type="button"
           size={iconOnly ? 'icon' : 'sm'}
           variant="ghost"
           aria-label={t('board_start_fresh')}
           title={t('board_start_fresh')}
-          onClick={(event) => onCreate(event.currentTarget)}
+          onClick={onCreate}
         >
           <Plus aria-hidden="true" className="h-4 w-4" />
           {!iconOnly && t('board_start_fresh')}

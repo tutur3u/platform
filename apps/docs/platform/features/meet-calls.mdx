@@ -4486,7 +4486,8 @@ in the workspace after the call, unlike the classroom and pen whiteboards, which
   **New board** and **Link existing** sit in its title row and each opens a
   dialog. Link existing shows only while the workspace has another board.
   Dismissing a dialog returns focus to the button that opened it, in the list
-  or on the canvas, or to New board when a refresh removed Link existing. A
+  or on the canvas. When a refresh removed that button, focus goes to the New
+  board button on screen, such as the list's after the open board closed. A
   board someone else links meanwhile drops out of the choices and stays
   unselected if it returns (`board-panel.test.tsx`).
 - Workspace members draw. Guests and signed-in people outside the workspace see

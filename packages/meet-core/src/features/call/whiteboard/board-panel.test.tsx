@@ -297,10 +297,15 @@ describe('BoardPanel', () => {
     await waitFor(() => expect(link.hasAttribute('disabled')).toBe(true));
     fireEvent.click(link);
     expect(api.update).not.toHaveBeenCalled();
-    // Someone unlinks it again; the cleared choice stays cleared.
+    // Someone unlinks it again; it is offered once more but stays unchosen.
     api.list.mockResolvedValue(lists);
     await view.client.invalidateQueries();
-    await within(dialog).findByText('Choose a whiteboard');
+    fireEvent.keyDown(
+      within(dialog).getByRole('combobox', { name: c.board_pick }),
+      { key: 'ArrowDown' }
+    );
+    const spare = await screen.findByRole('option', { name: 'Spare' });
+    expect(spare.getAttribute('aria-selected')).toBe('false');
     expect(link.hasAttribute('disabled')).toBe(true);
   });
 
@@ -333,6 +338,31 @@ describe('BoardPanel', () => {
       await waitFor(() => expect(document.activeElement).toBe(opener));
     }
   );
+
+  it('returns focus to the list New board when the canvas behind the dialog closes', async () => {
+    api.list.mockResolvedValue({
+      canManage: true,
+      activeBoardId: boardId,
+      links: [{ boardId, title: 'Plan', role: 'edit', guestAccess: 'view' }],
+      available: [],
+    });
+    const view = mount();
+    await screen.findByTestId('editor');
+    fireEvent.click(screen.getByRole('button', { name: 'New board' }));
+    await screen.findByRole('dialog', { name: 'New board' });
+    // The board is unlinked elsewhere and none replaces it, so the list shows.
+    api.list.mockResolvedValue({ canManage: true, links: [], available: [] });
+    api.update.mockRejectedValue(new Error('offline'));
+    await view.client.invalidateQueries();
+    await screen.findByText('Boards in this meeting');
+    fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'New board' })
+      )
+    );
+  });
 
   it('moves focus to New board when someone else links the last spare board', async () => {
     const lists = {

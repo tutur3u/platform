@@ -38,12 +38,10 @@ export function BoardPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [creating, setCreating] = useState(false);
-  // The New board button that opened the dialog, in the list or the canvas.
-  const createOpener = useRef<HTMLElement | null>(null);
-  const openCreate = (from: HTMLElement) => {
-    createOpener.current = from;
-    setCreating(true);
-  };
+  // The New board button on screen, in the list or on the canvas. Dismissing
+  // the create dialog returns focus there, even after the pane switched views.
+  const newBoardButton = useRef<HTMLButtonElement | null>(null);
+  const openCreate = () => setCreating(true);
 
   const list = useQuery({
     queryKey: key,
@@ -132,7 +130,7 @@ export function BoardPanel({
       }).slice(0, 120)}
       pending={change.isPending}
       drawHeld={drawHeld}
-      returnFocus={() => createOpener.current}
+      returnFocus={() => newBoardButton.current}
       onCreate={(title, guestAccess) =>
         change.mutate(
           { action: 'create', title, guestAccess },
@@ -161,6 +159,7 @@ export function BoardPanel({
             void client.invalidateQueries({ queryKey: key });
           }}
           onCreate={canManage ? openCreate : undefined}
+          createRef={newBoardButton}
         />
         {createDialog}
       </section>
@@ -192,6 +191,7 @@ export function BoardPanel({
         drawHeld={drawHeld}
         onOpen={openBoard}
         onCreate={openCreate}
+        createRef={newBoardButton}
         onLink={(boardId, guestAccess, done) =>
           change.mutate(
             { action: 'link', boardId, guestAccess },
