@@ -510,7 +510,7 @@ function CallShellContent({
                 wsId={wsId}
                 accountId={accountId}
                 canManage={canManage}
-                admitted={state.admission === 'admitted'}
+                room={room}
                 programmingSelection={state.settings.programming ?? null}
                 guestBoard={whiteboard.guestBoard}
                 onRequestDocumentAccess={() =>

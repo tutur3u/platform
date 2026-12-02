@@ -189,6 +189,11 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     media: meetMediaStateSchema,
     activeActivityId: meetActiveActivityIdSchema.nullable().optional(),
+    /**
+     * The board ticket's signed presence claim for the board this person
+     * joined; the room verifies it before naming the board. `null` clears it.
+     */
+    activeBoardClaim: z.string().min(1).max(2048).nullable().optional(),
     followingUserId: z.string().uuid().nullable().optional(),
     type: z.literal('presence.update'),
   }),

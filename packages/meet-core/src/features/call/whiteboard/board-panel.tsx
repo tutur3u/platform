@@ -10,6 +10,11 @@ import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { BoardCreateDialog } from './board-create-dialog';
 import { BoardError, boardErrorStatus } from './board-error';
+import {
+  type BoardFollow,
+  boardForKey,
+  useStartBoardKey,
+} from './board-follow';
 import { BoardList } from './board-list';
 import { BOARD_LIST_REFRESH_MS } from './board-refresh';
 import { BoardRoom } from './board-room';
@@ -18,17 +23,20 @@ import { BoardRoom } from './board-room';
  * The saved whiteboard activity: auto-creates or reuses the meeting/series
  * whiteboard on open so managers land directly on a live canvas, while letting
  * them switch to another linked/workspace board or create one in a dialog.
+ * It opens on the board the room's lead has open, where this person may see it.
  */
 export function BoardPanel({
   meetingId,
   accountId,
   admitted = true,
   meetingName,
+  follow,
 }: {
   meetingId: string;
   accountId: string;
   admitted?: boolean;
   meetingName?: string;
+  follow?: BoardFollow;
 }) {
   const t = useTranslations('meet.collaboration');
   const client = useQueryClient();
@@ -42,6 +50,7 @@ export function BoardPanel({
   // the create dialog returns focus there, even after the pane switched views.
   const newBoardButton = useRef<HTMLButtonElement | null>(null);
   const openCreate = () => setCreating(true);
+  const startKey = useStartBoardKey(follow);
 
   const list = useQuery({
     queryKey: key,
@@ -102,12 +111,21 @@ export function BoardPanel({
   });
 
   const links = list.data?.links ?? [];
+  // Only a board this person can list carries a key they can match.
+  const followed = boardForKey(links, startKey);
   const resolvedId = showPicker
     ? null
-    : (selectedId ?? list.data?.activeBoardId ?? links[0]?.boardId ?? null);
+    : (selectedId ??
+      followed ??
+      list.data?.activeBoardId ??
+      links[0]?.boardId ??
+      null);
   const active = resolvedId
     ? links.find((link) => link.boardId === resolvedId)
     : undefined;
+  // Keep the board once it is on screen, so a later list refresh or a new
+  // room board never swaps the canvas under someone working on it.
+  if (active && !selectedId) setSelectedId(active.boardId);
 
   const showAllBoards = () => {
     setShowPicker(true);
@@ -152,6 +170,7 @@ export function BoardPanel({
           meetingId={meetingId}
           boardId={active.boardId}
           title={active.title}
+          follow={follow}
           onBack={showAllBoards}
           onClosed={() => {
             setSelectedId(null);

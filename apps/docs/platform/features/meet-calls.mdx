@@ -2441,7 +2441,10 @@ Scope: one Meet or Parley room, on the web.
 - **The host's activity first.** A person who joins opens the activity the host
   is in at that moment; when no host is in one, a co-host's. Everyone lands in
   the same place without a Summon. The activity comes from presence, where the
-  room itself sets each person's role, so a participant cannot lead.
+  room itself sets each person's role, so a participant cannot lead. When no
+  host or co-host is in an activity, the board still opens if anyone else has
+  it open, so a joiner lands where the room is drawing; a participant's other
+  activities never open for others (`use-join-activity.test.tsx`).
 - **Same access as a Summon.** A room tool or the saved whiteboard opens as if
   the host had summoned the person, including when Activity visibility is Hosts
   and co-hosts; whatever a Summon refuses them (an activity their account, guest
@@ -2456,7 +2459,29 @@ Scope: one Meet or Parley room, on the web.
 - **Leaders.** A host leads; otherwise a co-host, which is a room admin or
   anyone the room lets manage participants.
 - **Board.** The whiteboard opens only where the room offers one, and for a
-  guest only where the room opens its board to guests.
+  guest only where the room opens its board to guests. It opens on the board
+  the host has open, else a room admin's or co-host's, else the board most
+  others have open, when that board is open to the person; otherwise on the
+  meeting's active board. Presence names a board by `activeBoardKey`, an HMAC
+  of the meeting and board ids under the realtime secret. The Meet API hands a
+  key out only with the boards a person's list shows, so nobody else can tell
+  which board it stands for. Joining a board also returns a claim the API
+  signs for that room, account and board, lapsing with the board ticket; the
+  browser sends the claim, never a key, and the room sets `activeBoardKey` only
+  from a claim it verifies for the sender, so nobody can appear on a board they
+  never joined. Anonymous guests get no claim and the room refuses one from
+  them. The key carries its claim's expiry (`activeBoardExpiresAt`): the room
+  drops it on the next presence update past that time, and clients ignore an
+  expired key before then. An open board renews its claim with each ticket renewal. A key
+  matching exactly one listed board opens it; anything else is ignored.
+  Joining follows a participant onto the board view only when their presence
+  carries an unexpired key. The lead's key is read once as the pane opens, and
+  the shown board stays put, so neither the lead switching boards nor a list
+  refresh moves anyone. Presence updates are limited to 120 a minute per
+  account across its devices (per device for anonymous guests), checked before
+  any claim is verified (`board-follow.test.ts`, `board-panel.test.tsx`,
+  `use-join-activity.test.tsx`, `presence-board.test.ts`,
+  `whiteboard-presence.test.ts`).
 - **Exception.** Where the room does not move people automatically
   (`navigationAutoAccept` off), the host's activity does not open; the default
   activity below still does.

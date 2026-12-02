@@ -107,6 +107,43 @@ it('never follows a participant', () => {
   expect(mount(room([me, other, host()])).open).not.toHaveBeenCalled();
 });
 
+it('opens the board someone else joined when no host leads', () => {
+  const drawing = person('you', {
+    activeActivityId: 'board',
+    activeBoardKey: 'a'.repeat(32),
+    activeBoardExpiresAt: Math.floor(Date.now() / 1000) + 600,
+  });
+  const lapsed = person('you', {
+    activeActivityId: 'board',
+    activeBoardKey: 'a'.repeat(32),
+    activeBoardExpiresAt: Math.floor(Date.now() / 1000) - 1,
+  });
+  // A claim that lapsed while its holder stayed in the call moves nobody.
+  expect(mount(room([me, lapsed, host()])).open).not.toHaveBeenCalled();
+  // A bare activity id is the participant's own say-so, so it moves nobody.
+  expect(
+    mount(room([me, person('you', { activeActivityId: 'board' }), host()])).open
+  ).not.toHaveBeenCalled();
+  expect(
+    mount(room([me, drawing, host()])).open
+  ).toHaveBeenCalledExactlyOnceWith('board');
+  expect(
+    mount(room([me, drawing, host('tool:polls')])).open
+  ).toHaveBeenCalledExactlyOnceWith('tool:polls');
+  expect(
+    mount(room([me, drawing, host()]), {
+      access: { ...access, account: false },
+    }).open
+  ).not.toHaveBeenCalled();
+  expect(
+    mount(
+      room([me, drawing, host()], {
+        settings: { shareNotes: false, navigationAutoAccept: false },
+      })
+    ).open
+  ).not.toHaveBeenCalled();
+});
+
 it('opens nothing the person may not open', () => {
   const guest = { ...access, account: false };
   for (const id of ['board', 'document', 'programming', 'breakouts'] as const)

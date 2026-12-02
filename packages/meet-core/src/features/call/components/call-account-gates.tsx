@@ -7,6 +7,8 @@ import { useTranslations } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { AccountRequiredState } from './account-required-state';
+import type { MeetRoomController } from '../lib/room-controller';
+import { leadBoardKey } from '../whiteboard/board-follow';
 import { BoardPanel } from '../whiteboard/board-panel';
 import { DocumentPanel } from './document-panel';
 import { PersonalToolsPanel } from './personal-tools-panel';
@@ -58,7 +60,7 @@ export function CallCollaborationPane({
   wsId,
   accountId,
   canManage,
-  admitted,
+  room,
   programmingSelection,
   guestBoard,
   onRequestDocumentAccess,
@@ -70,11 +72,16 @@ export function CallCollaborationPane({
   wsId: string;
   accountId: string;
   canManage: boolean;
-  admitted: boolean;
+  room: Pick<
+    MeetRoomController,
+    'state' | 'connectionStatus' | 'updateActivityPresence'
+  >;
   programmingSelection: ProgrammingProps['selection'];
   guestBoard: boolean;
   onRequestDocumentAccess: () => Promise<unknown>;
 }) {
+  const { state } = room;
+  const admitted = state.admission === 'admitted';
   return accountGatedCollaboration(
     requiresAccount,
     activityId === 'programming',
@@ -95,7 +102,18 @@ export function CallCollaborationPane({
     {
       show: activityId === 'board',
       guests: guestBoard,
-      props: { meetingId, accountId, admitted, meetingName },
+      props: {
+        meetingId,
+        accountId,
+        admitted,
+        meetingName,
+        follow: {
+          leadBoardKey: leadBoardKey(state.participants, state.selfUserId),
+          connected: room.connectionStatus === 'open',
+          publish: (activeBoardClaim) =>
+            room.updateActivityPresence({ activeBoardClaim }),
+        },
+      },
     }
   );
 }

@@ -22,6 +22,7 @@ import {
   usePaneHeaderTitle,
 } from '../stage-layout/activity-shell';
 import { BoardError } from './board-error';
+import { type BoardFollow, usePublishBoard } from './board-follow';
 import { createBoardSocketTransport } from './socket-transport';
 
 type Connection = 'connecting' | 'live' | 'offline' | 'failed';
@@ -40,6 +41,7 @@ export function BoardRoom({
   onClosed,
   onCreate,
   createRef,
+  follow,
 }: {
   meetingId: string;
   boardId: string;
@@ -49,6 +51,7 @@ export function BoardRoom({
   onCreate?: () => void;
   /** The canvas New board button, where the create dialog returns focus. */
   createRef?: RefObject<HTMLButtonElement | null>;
+  follow?: BoardFollow;
 }) {
   const t = useTranslations('meet.collaboration');
   const { resolvedTheme } = useTheme();
@@ -84,6 +87,7 @@ export function BoardRoom({
       onClosed={onClosed}
       onCreate={onCreate}
       createRef={createRef}
+      follow={follow}
     />
   );
 }
@@ -98,6 +102,7 @@ function LiveBoard({
   onClosed,
   onCreate,
   createRef,
+  follow,
 }: {
   meetingId: string;
   boardId: string;
@@ -108,6 +113,7 @@ function LiveBoard({
   onClosed: () => void;
   onCreate?: () => void;
   createRef?: RefObject<HTMLButtonElement | null>;
+  follow?: BoardFollow;
 }) {
   const t = useTranslations('meet.collaboration');
   // The board's name is the pane's title, so the canvas needs no second bar.
@@ -117,6 +123,10 @@ function LiveBoard({
   const [members, setMembers] = useState<WhiteboardPresenceMember[]>([]);
   const [connection, setConnection] = useState<Connection>('connecting');
   const [failed, setFailed] = useState(false);
+  // Each ticket carries a fresh signed claim, so the room only hears about a
+  // board this person joined, and never one whose connection failed.
+  const [claim, setClaim] = useState(initial.presenceClaim ?? null);
+  usePublishBoard(follow, failed ? null : claim);
   const unused = useRef<MeetWhiteboardJoin | null>(initial);
   const closedRef = useRef(onClosed);
   closedRef.current = onClosed;
@@ -126,6 +136,7 @@ function LiveBoard({
         const ready =
           unused.current ?? (await joinMeetWhiteboard(meetingId, boardId));
         unused.current = null;
+        setClaim(ready.presenceClaim ?? null);
         return ready;
       },
       onRole: setRole,

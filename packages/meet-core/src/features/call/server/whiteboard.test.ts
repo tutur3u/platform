@@ -1,4 +1,5 @@
 import { verifyRealtimePayload } from '@tuturuuu/realtime/core/token';
+import { boardPresenceKey } from '@tuturuuu/realtime/meet/board-presence';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fx = vi.hoisted(() => ({
@@ -75,6 +76,7 @@ const limits = await import('../lib/guest-whiteboard-limit');
 const meetingId = '11111111-2222-4333-8444-555555555555';
 const wsId = '22222222-3333-4444-8555-666666666666';
 const b1 = '33333333-4444-4555-8666-777777777777';
+const presenceKey = boardPresenceKey('disposable-test-secret', meetingId, b1);
 const member = (over: object = {}) =>
   ({
     user: { id: 'actor' },
@@ -375,7 +377,13 @@ describe('list', () => {
     const result = await mod.listMeetingWhiteboards(member());
     expect(result.canManage).toBe(true);
     expect(result.links).toEqual([
-      { boardId: b1, title: 'Plan', role: 'edit', guestAccess: 'view' },
+      {
+        boardId: b1,
+        title: 'Plan',
+        role: 'edit',
+        guestAccess: 'view',
+        presenceKey,
+      },
     ]);
     expect(result.available.map((b) => b.id)).toEqual(['other']);
   });
@@ -384,7 +392,7 @@ describe('list', () => {
     const result = await mod.listMeetingWhiteboards(guest());
     expect(result.canManage).toBe(false);
     expect(result.links).toEqual([
-      { boardId: b1, title: 'Plan', role: 'view' },
+      { boardId: b1, title: 'Plan', role: 'view', presenceKey },
     ]);
     expect(result.available).toEqual([]);
     fx.links[0]!.guest_access = 'none';

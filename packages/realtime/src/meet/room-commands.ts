@@ -44,6 +44,7 @@ import {
 } from './room-media-role';
 import { retireIdlePublication } from './room-idle';
 import { applyRoomAdminCommand } from './room-admin-command';
+import { dropExpiredBoardKeys } from './room-board-presence';
 import { denied, outcome } from './room-outcome';
 import { applyRecording } from './room-recording';
 import { applyParticipantRename } from './room-rename';
@@ -102,6 +103,7 @@ function dispatchMeetRoomCommand(
     canCloseSubscriptions,
     requireAdmission,
     classFeatures = meetClassFeatures(),
+    boardClaim,
   }: MeetRoomCommand
 ): MeetRoomOutcome {
   const token = resolveMeetRoomMediaRole(state, signedToken);
@@ -283,6 +285,19 @@ function dispatchMeetRoomCommand(
       if (message.activeActivityId === null) delete updated.activeActivityId;
       else if (message.activeActivityId !== undefined)
         updated.activeActivityId = message.activeActivityId;
+      // Only a claim the runtime verified names a board; any other claim
+      // clears it, so nobody can say they are on a board they never joined.
+      const verified =
+        typeof message.activeBoardClaim === 'string'
+          ? (boardClaim?.() ?? null)
+          : message.activeBoardClaim;
+      if (verified === null) {
+        delete updated.activeBoardKey;
+        delete updated.activeBoardExpiresAt;
+      } else if (verified !== undefined) {
+        updated.activeBoardKey = verified.key;
+        updated.activeBoardExpiresAt = verified.exp;
+      }
       if (message.followingUserId === null) delete updated.followingUserId;
       else if (message.followingUserId !== undefined) {
         if (
@@ -295,10 +310,10 @@ function dispatchMeetRoomCommand(
       }
       const next = {
         ...state,
-        presence: {
-          ...state.presence,
-          [userId]: updated,
-        },
+        presence: dropExpiredBoardKeys(
+          { ...state.presence, [userId]: updated },
+          Math.floor(Date.parse(now) / 1000)
+        ),
       };
       return outcome(next, {
         broadcast: [meetPresenceMessage(next, roomId)],

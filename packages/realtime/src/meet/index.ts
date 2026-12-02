@@ -269,6 +269,7 @@ export {
   MEET_TITLE_MAX_LENGTH,
   meetTitleSchema,
   meetVideoLimitsSchema,
+  liveMeetBoardKey,
 } from './primitives';
 export type {
   MeetRoomCommand,

@@ -26,6 +26,7 @@
     "./hive": "./src/hive/index.ts",
     "./hive/yjs": "./src/hive/yjs.ts",
     "./meet": "./src/meet/index.ts",
+    "./meet/board-presence": "./src/meet/board-presence.ts",
     "./meet/board-sync-access": "./src/meet/board-sync-access.ts",
     "./meet/board-sync-actor": "./src/meet/board-sync-actor.ts",
     "./meet/board-sync-guest": "./src/meet/board-sync-guest.ts",

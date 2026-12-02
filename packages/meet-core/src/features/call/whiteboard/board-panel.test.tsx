@@ -43,15 +43,34 @@ function choose(trigger: HTMLElement, option: string) {
 const { BoardPanel } = await import('./board-panel');
 const boardId = '33333333-4444-4555-8666-777777777777';
 const secondBoardId = '44444444-5555-4666-8777-888888888888';
+// Presence keys come from the Meet API with each listed board.
+const firstKey = 'a'.repeat(32);
+const secondKey = 'b'.repeat(32);
+const claimFor = (id: string) => `signed-claim-for-${id}`;
+function joinsWithClaims() {
+  const base = api.join.getMockImplementation();
+  api.join.mockImplementation(async (meeting: string, id: string) => ({
+    ...(await base?.(meeting, id)),
+    presenceClaim: claimFor(id),
+  }));
+}
 
-function mount(meetingName = 'Weekly Sync') {
+function mount(
+  meetingName = 'Weekly Sync',
+  follow?: Parameters<typeof BoardPanel>[0]['follow']
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   const view = render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <BoardPanel meetingId="m" accountId="a" meetingName={meetingName} />
+        <BoardPanel
+          meetingId="m"
+          accountId="a"
+          meetingName={meetingName}
+          follow={follow}
+        />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -439,6 +458,123 @@ describe('BoardPanel', () => {
     await screen.findByText('Boards in this meeting');
     expect(screen.queryByRole('button', { name: 'Link existing' })).toBeNull();
     expect(screen.getByRole('button', { name: 'New board' })).toBeTruthy();
+  });
+
+  it('opens the board the room’s lead has open and tells the room which one it shows', async () => {
+    const links = [
+      { boardId, title: 'Plan', role: 'edit', presenceKey: firstKey },
+      {
+        boardId: secondBoardId,
+        title: 'Retro',
+        role: 'edit',
+        presenceKey: secondKey,
+      },
+    ];
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: boardId,
+      links,
+      available: [],
+    });
+    joinsWithClaims();
+    const publish = vi.fn();
+    const view = mount('Weekly Sync', {
+      leadBoardKey: secondKey,
+      connected: true,
+      publish,
+    });
+    await screen.findByTestId('editor');
+    expect(api.join).toHaveBeenCalledWith('m', secondBoardId);
+    // The room hears the ticket's signed claim, never a board id or key.
+    await waitFor(() =>
+      expect(publish).toHaveBeenLastCalledWith(claimFor(secondBoardId))
+    );
+    fireEvent.click(screen.getByLabelText('All boards'));
+    await screen.findByText('Retro');
+    expect(publish).toHaveBeenLastCalledWith(null);
+    view.unmount();
+    expect(publish).toHaveBeenLastCalledWith(null);
+  });
+
+  it('keeps the room’s board when the lead’s board is not open to this person', async () => {
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: boardId,
+      links: [{ boardId, title: 'Plan', role: 'view', presenceKey: firstKey }],
+      available: [],
+    });
+    mount('Weekly Sync', {
+      leadBoardKey: secondKey,
+      connected: false,
+      publish: vi.fn(),
+    });
+    await screen.findByTestId('editor');
+    expect(api.join).toHaveBeenCalledWith('m', boardId);
+  });
+
+  it('follows a key only when it matches exactly one listed board', async () => {
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: boardId,
+      links: [
+        { boardId, title: 'Plan', role: 'edit', presenceKey: firstKey },
+        {
+          boardId: secondBoardId,
+          title: 'Retro',
+          role: 'edit',
+          presenceKey: firstKey,
+        },
+      ],
+      available: [],
+    });
+    mount('Weekly Sync', {
+      leadBoardKey: firstKey,
+      connected: false,
+      publish: vi.fn(),
+    });
+    await screen.findByTestId('editor');
+    // An ambiguous key is ignored; the room's own board opens.
+    expect(api.join).toHaveBeenCalledWith('m', boardId);
+    expect(api.join).not.toHaveBeenCalledWith('m', secondBoardId);
+  });
+
+  it('names a board to the room only after joining it', async () => {
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: boardId,
+      links: [{ boardId, title: 'Plan', role: 'edit' }],
+      available: [],
+    });
+    api.join.mockRejectedValue(new Error('denied'));
+    const publish = vi.fn();
+    mount('Weekly Sync', { leadBoardKey: null, connected: true, publish });
+    await waitFor(() => expect(api.join).toHaveBeenCalledWith('m', boardId));
+    await screen.findByText(messages.meet.collaboration.board_retry);
+    expect(publish.mock.calls.every(([claim]) => claim === null)).toBe(true);
+  });
+
+  it('keeps the open board when the room later points at another one', async () => {
+    const links = [
+      { boardId, title: 'Plan', role: 'edit' },
+      { boardId: secondBoardId, title: 'Retro', role: 'edit' },
+    ];
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: boardId,
+      links,
+      available: [],
+    });
+    const view = mount();
+    await screen.findByTestId('editor');
+    api.list.mockResolvedValue({
+      canManage: false,
+      activeBoardId: secondBoardId,
+      links,
+      available: [],
+    });
+    await view.client.invalidateQueries();
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    expect(api.join).not.toHaveBeenCalledWith('m', secondBoardId);
   });
 
   it('tells a manager that draw access is view-only while drawing is held', async () => {

@@ -176,6 +176,12 @@ export interface MeetRoomCommand {
   canCloseSubscriptions?: () => boolean;
   /** Absent uses the process environment. An omitted switch stays off. */
   classFeatures?: MeetClassFeatures;
+  /**
+   * Verifies a `presence.update` board claim for this sender, returning its
+   * key and expiry or `null`. The room calls it only for an update it
+   * applies, so updates over the rate limit cost no signature check.
+   */
+  boardClaim?: () => { key: string; exp: number } | null;
 }
 
 export function createMeetRoomSnapshot(): MeetRoomSnapshot {

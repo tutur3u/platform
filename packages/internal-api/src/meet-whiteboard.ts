@@ -12,6 +12,8 @@ export interface MeetWhiteboardLink {
   role: MeetWhiteboardRole;
   /** Present only for people who can manage links. */
   guestAccess?: MeetWhiteboardGuestAccess;
+  /** The key room presence names this board by, for following the room. */
+  presenceKey?: string;
 }
 export interface MeetWhiteboardList {
   canManage: boolean;
@@ -33,6 +35,8 @@ export interface MeetWhiteboardJoin {
   refreshSeconds: number;
   board: { id: string; title: string };
   user: { id: string; displayName: string };
+  /** Signed proof for room presence that this person joined the board. */
+  presenceClaim?: string;
 }
 export type MeetWhiteboardCommand =
   | { action: 'join'; boardId: string }

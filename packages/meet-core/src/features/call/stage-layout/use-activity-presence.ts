@@ -46,7 +46,10 @@ export function usePresence({
   const { updateActivityPresence } = room;
   useEffect(() => {
     if (!live || !isOpen) return;
-    updateActivityPresence(focusedActivityId, followingLeaderId);
+    updateActivityPresence({
+      activeActivityId: focusedActivityId,
+      followingUserId: followingLeaderId,
+    });
   }, [
     live,
     isOpen,

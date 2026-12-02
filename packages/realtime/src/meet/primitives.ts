@@ -175,6 +175,13 @@ export const meetAssistantAudioSchema = z.object({
   speakerEnabled: z.boolean(),
 });
 
+/**
+ * A saved board as presence names it: a server-keyed digest of the meeting
+ * and board ids (`boardPresenceKey`), never the board's id. Only people the
+ * Meet API lists the board to learn which board a key stands for.
+ */
+export const meetBoardKeySchema = z.string().regex(/^[0-9a-f]{32}$/);
+
 /** Known Meet activity surface ids accepted on room presence updates. */
 export const meetActiveActivityIdSchema = z
   .string()
@@ -184,6 +191,13 @@ export const meetActiveActivityIdSchema = z
 
 export const meetRealtimePresenceSchema = z.object({
   activeActivityId: meetActiveActivityIdSchema.optional(),
+  /**
+   * The saved board this person joined, set only from a claim the room
+   * verified, so joiners can open the same board.
+   */
+  activeBoardKey: meetBoardKeySchema.optional(),
+  /** When the claim behind `activeBoardKey` lapses, in epoch seconds. */
+  activeBoardExpiresAt: z.number().int().positive().optional(),
   followingUserId: z.string().uuid().optional(),
   canManageParticipants: z.boolean().optional(),
   /** A room admin who is not the host; see `isMeetRoomAdmin`. */
@@ -211,6 +225,20 @@ export const meetRealtimePresenceSchema = z.object({
 });
 
 export type MeetRealtimePresence = z.infer<typeof meetRealtimePresenceSchema>;
+
+/**
+ * The board a person is on, while the claim that put it in presence holds.
+ * An expired key names no board, even before the room sweeps it.
+ */
+export function liveMeetBoardKey(
+  person: Pick<MeetRealtimePresence, 'activeBoardKey' | 'activeBoardExpiresAt'>,
+  nowSeconds: number
+): string | undefined {
+  return person.activeBoardKey &&
+    (person.activeBoardExpiresAt ?? 0) > nowSeconds
+    ? person.activeBoardKey
+    : undefined;
+}
 
 export const meetRealtimeWaitingParticipantSchema = z.object({
   canManageParticipants: z.boolean().optional(),

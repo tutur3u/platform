@@ -38,10 +38,9 @@ export interface MeetRoomController extends ReturnType<
   selectDevice: (kind: 'audio' | 'video', deviceId: string) => Promise<void>;
   setBandwidthMode: (mode: import('./bandwidth').BandwidthMode) => void;
   leave: () => void;
-  /** Publishes the focused activity and follow target on the presence channel. */
+  /** Publishes the focused activity, follow target and open board as presence. */
   updateActivityPresence: (
-    activeActivityId: string | null,
-    followingUserId: string | null
+    update: import('../hooks/use-presence-publisher').ActivityPresenceUpdate
   ) => void;
   adoptPreview: (stream: MediaStream | null) => Promise<void>;
   cameraLook: CameraLook;

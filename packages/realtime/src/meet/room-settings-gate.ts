@@ -2,6 +2,7 @@ import {
   passesMeetAiOperatorControls,
   type MeetAiGateEnv,
 } from './ai-workspace-gate';
+import { verifyBoardPresenceClaim } from './board-presence';
 import { changesEventRoomPolicy } from './event-room-controls';
 import { meetClassFeatures } from './class-features';
 import type { MeetRealtimeClientMessage } from './messages';
@@ -66,16 +67,42 @@ export function resolveRoomSettingsPatch(
   );
 }
 
-/** Browser sockets cannot enable sharing. The signed room-state PATCH can. */
+/**
+ * Browser sockets cannot enable sharing. The signed room-state PATCH can.
+ * A presence board claim is verified here, where the realtime secret is, so
+ * the room only ever sees a board key the Meet API issued to this sender.
+ */
 export function roomCommand(
   message: MeetRealtimeClientMessage,
   token: MeetRealtimeTokenPayload,
   env: MeetAiGateEnv
 ): MeetRoomCommand {
+  const now = new Date();
+  const claim =
+    message.type === 'presence.update' ? message.activeBoardClaim : undefined;
   return {
     message,
-    now: new Date().toISOString(),
+    now: now.toISOString(),
     token,
     classFeatures: meetClassFeatures(env),
+    ...(typeof claim === 'string'
+      ? {
+          boardClaim: () =>
+            verifyBoardPresenceClaim(claim, realtimeSecret(env), {
+              roomId: token.roomId,
+              accountId: token.accountId,
+              guest: token.guest === true,
+              nowSeconds: Math.floor(now.getTime() / 1000),
+            }),
+        }
+      : {}),
   };
+}
+
+function realtimeSecret(env: MeetAiGateEnv) {
+  const secret =
+    env && Object.hasOwn(env, 'MEET_REALTIME_TOKEN_SECRET')
+      ? Reflect.get(env, 'MEET_REALTIME_TOKEN_SECRET')
+      : undefined;
+  return typeof secret === 'string' ? secret : undefined;
 }

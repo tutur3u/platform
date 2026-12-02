@@ -3,6 +3,10 @@ import {
   boardRoleFor,
   checkBoardOpen,
 } from '@tuturuuu/realtime/meet/board-sync-access';
+import {
+  boardPresenceKey,
+  signBoardPresenceClaim,
+} from '@tuturuuu/realtime/meet/board-presence';
 import { boardActorId } from '@tuturuuu/realtime/meet/board-sync-actor';
 import {
   BOARD_TICKET_AUDIENCE,
@@ -182,6 +186,7 @@ export async function listMeetingWhiteboards(access: Access) {
       )
     ).map((board) => [board.id as string, board])
   );
+  const secret = process.env.MEET_REALTIME_TOKEN_SECRET?.trim();
   const visible = links.flatMap((link) => {
     const board = boards.get(link.whiteboard_id);
     const role = roleOf(access, link.guest_access);
@@ -192,6 +197,16 @@ export async function listMeetingWhiteboards(access: Access) {
         title: board.title as string,
         role,
         ...(manage ? { guestAccess: link.guest_access } : {}),
+        // Only people who may open a board learn the key presence names it by.
+        ...(secret
+          ? {
+              presenceKey: boardPresenceKey(
+                secret,
+                meetingId,
+                link.whiteboard_id
+              ),
+            }
+          : {}),
       },
     ];
   });
@@ -267,9 +282,20 @@ export async function joinMeetingWhiteboard(access: Access, id: string) {
     role,
     exp: Math.floor(Date.now() / 1000) + ticketTtlSeconds,
   });
+  // Anonymous guests never name a board in room presence.
+  const presenceClaim =
+    secret?.trim() && !isGuest(access)
+      ? signBoardPresenceClaim(secret, {
+          roomId: `${wsId}:${meetingId}`,
+          accountId: access.user.id,
+          key: boardPresenceKey(secret, meetingId, id),
+          exp: ticket.exp,
+        })
+      : undefined;
   return {
     endpoint: whiteboardEndpoint().toString(),
     token: signRealtimePayload(ticket, secret),
+    ...(presenceClaim ? { presenceClaim } : {}),
     role,
     refreshSeconds: Math.floor(ticketTtlSeconds / 2),
     board: { id, title: board.title as string },

@@ -1,5 +1,6 @@
 'use client';
 
+import { liveMeetBoardKey } from '@tuturuuu/realtime/meet';
 import { useEffect, useRef } from 'react';
 import {
   canOpenRoomView,
@@ -7,7 +8,12 @@ import {
 } from '../components/room-navigation-policy';
 import type { CallState } from '../lib/call-state';
 import { findMeetTool } from '../tools/registry';
-import { toolActivityId, toolIdOf, viewOfActivity } from './activity-ids';
+import {
+  BOARD_ACTIVITY,
+  toolActivityId,
+  toolIdOf,
+  viewOfActivity,
+} from './activity-ids';
 
 type JoinState = Pick<
   CallState,
@@ -33,17 +39,31 @@ type JoinBoard = {
 };
 
 /**
- * The activity the room's host is in, or a co-host's when no host is in one.
+ * The activity the room's host is in, or a co-host's when no host is in one,
+ * else the board when someone else has joined a board, so a joiner lands
+ * where the room is drawing. A participant's other activities never lead.
  * The room sets every role in presence, so nobody else can claim to lead.
  */
-export function leadActivityId({ participants, selfUserId }: JoinState) {
+export function leadActivityId(
+  { participants, selfUserId }: JoinState,
+  nowSeconds = Math.floor(Date.now() / 1000)
+) {
   const leads = Object.values(participants).filter(
     (person) => person.userId !== selfUserId && person.activeActivityId
   );
   const lead =
     leads.find((person) => person.role === 'host') ??
     leads.find((person) => person.roomAdmin || person.canManageParticipants);
-  return lead?.activeActivityId ?? null;
+  if (lead?.activeActivityId) return lead.activeActivityId;
+  // A board key reaches presence only with a claim the room verified, so a
+  // bare activity id or a lapsed claim from a participant moves nobody.
+  return leads.some(
+    (person) =>
+      person.activeActivityId === BOARD_ACTIVITY &&
+      !!liveMeetBoardKey(person, nowSeconds)
+  )
+    ? BOARD_ACTIVITY
+    : null;
 }
 
 /**

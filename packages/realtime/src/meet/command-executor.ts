@@ -26,6 +26,13 @@ import {
 export const MEET_LAYER_UPDATES_PER_MINUTE = 40;
 /** Room media health reads a manager may make per minute (UI polls at 15 s). */
 export const MEET_MEDIA_QUALITY_READS_PER_MINUTE = 10;
+/**
+ * Presence updates one account may send per minute, across its devices;
+ * anonymous guests count per device. Clients send one per media toggle or
+ * activity change, so this only stops a flood. It runs before the room
+ * verifies a board claim, so a refused update costs no signature check.
+ */
+export const MEET_PRESENCE_UPDATES_PER_MINUTE = 120;
 
 /** Replies for a request over its per-actor limit, or undefined to admit it. */
 function admissionRefusal(
@@ -41,11 +48,17 @@ function admissionRefusal(
           ? MEET_MEDIA_QUALITY_READS_PER_MINUTE
           : message.type === 'participant.rename'
             ? MEET_RENAMES_PER_MINUTE
-            : null;
+            : message.type === 'presence.update'
+              ? MEET_PRESENCE_UPDATES_PER_MINUTE
+              : null;
+  const actor =
+    message.type === 'presence.update' && !token.guest && token.accountId
+      ? `account:${token.accountId}`
+      : token.userId;
   if (
     limit === null ||
     takeActorRateLimit(
-      `${message.type}:${token.roomId}:${token.userId}`,
+      `${message.type}:${token.roomId}:${actor}`,
       limit,
       60_000
     )
