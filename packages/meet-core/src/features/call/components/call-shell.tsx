@@ -10,7 +10,7 @@ import { useTranslations } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canTranscribeMeet } from '../../meeting-ai/eligibility';
-import { showMeetingAiFailure } from '../../meeting-ai/failure-toast';
+import { leaveCall, meetingListHref, type SelfDrain } from './leave-call';
 import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
 import { useCallNotifications } from '../hooks/use-call-notifications';
 import { useCallMediaActions } from '../hooks/call-media-actions';
@@ -105,6 +105,7 @@ function CallShellContent({
   const [joined, setJoined] = useState(false);
   const [left, setLeft] = useState(false);
   const leftRef = useRef(false);
+  const drainSelf = useRef<SelfDrain | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaveDialog, setLeaveDialog] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -233,9 +234,6 @@ function CallShellContent({
     : false;
   const others = useMemo(() => selectOthers(state), [state]);
   const participants = self ? [self, ...others] : others;
-  const backHref = leaveHref.includes('/meetings/')
-    ? `${leaveHref.split('/meetings/')[0]}/meetings`
-    : '/';
   const { busyDevices, runMediaAction } = useCallMediaActions(
     meetingId,
     leftRef
@@ -245,19 +243,19 @@ function CallShellContent({
     leftRef.current = true;
     flushUsage();
     sharedAudio.flushTelemetry();
-    room.leave();
-    setLeft(true);
-    setLeaveDialog(false);
     setSaving(true);
-    void Promise.allSettled([ai.finish(), recording.stop()]).then(
-      ([aiResult, recordingResult]) => {
-        if (aiResult.status === 'rejected')
-          showMeetingAiFailure(aiT, aiResult.reason);
-        else if (recordingResult.status === 'rejected')
-          toast.error(aiT('failed'));
-        setSaving(false);
-      }
-    );
+    setLeaveDialog(false);
+    void leaveCall(
+      {
+        drainRoom: ai.drainForLeave,
+        drainSelf: drainSelf.current,
+        disconnect: room.leave,
+        onDisconnected: () => setLeft(true),
+        finish: (incomplete) => ai.finish(undefined, incomplete),
+        stopRecording: recording.stop,
+      },
+      aiT
+    ).finally(() => setSaving(false));
   }, [room, ai, recording, aiT, flushUsage, sharedAudio]);
   if (panel === 'chat' && lastReadChatId !== newestChatId)
     setLastReadChatId(newestChatId);
@@ -382,7 +380,7 @@ function CallShellContent({
         wsId={wsId}
         meetingId={meetingId}
         meetingName={state.title ?? meetingName}
-        backHref={backHref}
+        backHref={meetingListHref(leaveHref)}
         saving={saving}
       />
     );
@@ -444,6 +442,7 @@ function CallShellContent({
         }
         actions={
           <CallHeaderControls
+            drainSelf={drainSelf}
             accountId={accountId}
             ai={ai}
             busyDevices={busyDevices}

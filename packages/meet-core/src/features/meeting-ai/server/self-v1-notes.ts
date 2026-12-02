@@ -36,6 +36,7 @@ export async function generateSelfNotes(input: {
   meetingId: string;
   meetingStartedAt: string;
   timezone?: string;
+  captureIncomplete?: boolean;
   /** Rechecked before each provider dispatch of the notes run. */
   requireAiConsent: () => Promise<void>;
 }) {
@@ -84,7 +85,9 @@ export async function generateSelfNotes(input: {
       listSelfSegments(db, session.id, hostId),
       listSelfCoverage(db, session.id, hostId),
     ]);
-    const incomplete = coverage.some((row) => row.coverage !== 'contributing');
+    const incomplete =
+      !!input.captureIncomplete ||
+      coverage.some((row) => row.coverage !== 'contributing');
     const spoken = segments.filter(
       (segment) =>
         segment.transcript.trim() && !isTranscriptNoise(segment.transcript)

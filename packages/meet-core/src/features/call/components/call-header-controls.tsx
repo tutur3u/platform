@@ -1,6 +1,8 @@
 'use client';
 import { MeetLivePanel } from '@tuturuuu/meet-core/features/live-assistant/live-panel';
 import type { ComponentProps } from 'react';
+import { SelfCaptureLeaveContext } from '../../meeting-ai/use-self-speaker-capture';
+import type { ContextType } from 'react';
 import { TranscriptControls } from '../../meeting-ai/transcript-controls';
 import type { CallState } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -23,6 +25,7 @@ export function CallHeaderControls({
   canManage,
   canReadWorkspace,
   guest,
+  drainSelf,
   meetingId,
   meetingName,
   notifications,
@@ -47,6 +50,7 @@ export function CallHeaderControls({
   canReadWorkspace: boolean;
   /** The viewer has no account, so transcript consent offers the guest path. */
   guest: boolean;
+  drainSelf?: ContextType<typeof SelfCaptureLeaveContext>;
   meetingId: string;
   meetingName: string;
   notifications: { sound: boolean; toggleSound: () => void };
@@ -69,12 +73,14 @@ export function CallHeaderControls({
   return (
     <CallHeaderActions
       notice={
-        <TranscriptControls
-          guest={guest}
-          meetingId={meetingId}
-          room={room}
-          wsId={wsId}
-        />
+        <SelfCaptureLeaveContext.Provider value={drainSelf ?? null}>
+          <TranscriptControls
+            guest={guest}
+            meetingId={meetingId}
+            room={room}
+            wsId={wsId}
+          />
+        </SelfCaptureLeaveContext.Provider>
       }
       mira={
         presenceOnly ? undefined : (

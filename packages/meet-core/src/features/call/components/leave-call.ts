@@ -1,0 +1,47 @@
+import { toast } from '@tuturuuu/ui/sonner';
+import { showMeetingAiFailure } from '../../meeting-ai/failure-toast';
+import { LEAVE_AUDIO_DRAIN_MS } from '../../meeting-ai/leave-drain';
+
+export type SelfDrain = (deadlineMs: number) => Promise<boolean>;
+
+/** Freeze the transcript while consent and the room connection still exist. */
+export async function leaveCall(
+  {
+    drainRoom,
+    drainSelf,
+    disconnect,
+    onDisconnected,
+    finish,
+    stopRecording,
+  }: {
+    drainRoom: (deadlineMs: number) => Promise<void>;
+    drainSelf: SelfDrain | null;
+    disconnect: () => void;
+    onDisconnected: () => void;
+    finish: (selfTailIncomplete: boolean) => Promise<unknown>;
+    stopRecording: () => Promise<unknown>;
+  },
+  t: Parameters<typeof showMeetingAiFailure>[0]
+) {
+  const [room, self] = await Promise.allSettled([
+    Promise.resolve().then(() => drainRoom(LEAVE_AUDIO_DRAIN_MS)),
+    Promise.resolve().then(() => drainSelf?.(LEAVE_AUDIO_DRAIN_MS)),
+  ]);
+  const incomplete =
+    room.status === 'rejected' ||
+    self.status === 'rejected' ||
+    self.value === false;
+  const result = Promise.allSettled([finish(incomplete), stopRecording()]);
+  disconnect();
+  onDisconnected();
+  const [aiResult, recordingResult] = await result;
+  if (aiResult.status === 'rejected') showMeetingAiFailure(t, aiResult.reason);
+  else if (recordingResult.status === 'rejected') toast.error(t('failed'));
+  else if (incomplete) toast.warning(t('partial'));
+}
+
+export function meetingListHref(leaveHref: string) {
+  return leaveHref.includes('/meetings/')
+    ? `${leaveHref.split('/meetings/')[0]}/meetings`
+    : '/';
+}

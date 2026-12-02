@@ -1,6 +1,9 @@
 'use client';
 
 import {
+  createContext,
+  type RefObject,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -23,6 +26,10 @@ import {
 import type { SelfCaptureState } from './self-lifecycle';
 import { readSelfRoom, type SelfRoomView } from './self-room';
 import { useTranscriptConsent } from './use-transcript-consent';
+
+export const SelfCaptureLeaveContext = createContext<RefObject<
+  SelfCaptureController['drainForLeave'] | null
+> | null>(null);
 
 const OFF: SelfCaptureState = { kind: 'off' };
 
@@ -78,6 +85,15 @@ export function useSelfSpeakerCapture({
       }),
     [wsId, meetingId]
   );
+  const leaveRef = useContext(SelfCaptureLeaveContext);
+  useEffect(() => {
+    if (!leaveRef) return;
+    leaveRef.current = controller.drainForLeave;
+    return () => {
+      if (leaveRef.current === controller.drainForLeave)
+        leaveRef.current = null;
+    };
+  }, [controller, leaveRef]);
   const latest = useRef<SelfCaptureInputs>(SELF_IDLE_INPUTS);
   const sessionId = room.session?.sessionId;
   const protocol = room.session?.protocol;

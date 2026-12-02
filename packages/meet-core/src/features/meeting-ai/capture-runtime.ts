@@ -18,6 +18,8 @@ export function createMeetCaptureRuntime(scope: {
     streams: slot<MeetAudioSource[]>([]),
     busyRef: slot(false),
     mounted: slot(false),
+    draining: slot<Promise<boolean> | null>(null),
+    leaving: slot(false),
     starting: slot<Promise<void> | null>(null),
     errorRef: slot(false),
     capture: slot<MeetAudioCapture | null>(null),

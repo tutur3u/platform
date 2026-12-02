@@ -4,6 +4,7 @@ import {
   type SelfFailure,
   selfRetryDelay,
 } from './self-api';
+import { drainBeforeDeadline } from './leave-drain';
 import { SELF_FRAME_SAMPLES, SelfChunker } from './self-chunker';
 import {
   createSelfEngine,
@@ -71,7 +72,7 @@ const MAX_LEASE_REOPENS = 3;
 /**
  * Per-speaker capture for the local microphone. It opens a stream only while
  * the server reports a per-speaker session and this participant has allowed
- * it, taps nothing before that, and drops all buffered audio on any stop.
+ * it, taps nothing before that, and drops buffered audio when consent ends.
  */
 export class SelfCaptureController {
   private inputs = SELF_IDLE_INPUTS;
@@ -81,6 +82,7 @@ export class SelfCaptureController {
   private listeners = new Set<() => void>();
   private token = 0;
   private opening = false;
+  private leaveDrain: Promise<boolean> | null = null;
   private engine: SelfEngine | null = null;
   private track: MediaStreamTrack | null = null;
   private chunker: SelfChunker | null = null;
@@ -124,6 +126,7 @@ export class SelfCaptureController {
     if (!hasConfirmedEchoCancellation(own))
       return this.halt({ kind: 'unsupported' });
     if (!inputs.connected) return this.halt({ kind: 'paused' });
+    if (this.leaveDrain) return;
     this.override = null;
     if (this.engine && own && own !== this.track) {
       this.track = own;
@@ -134,6 +137,30 @@ export class SelfCaptureController {
       key: `${session.sessionId}:${inputs.joinEpoch}`,
     });
   }
+
+  /** Stop sampling immediately and drain only under the existing lease and consent. */
+  drainForLeave = (timeoutMs: number) => {
+    if (this.leaveDrain) return this.leaveDrain;
+    this.engine?.dispose();
+    this.engine = null;
+    if (this.timer) clearTimeout(this.timer);
+    if (this.backoff) clearTimeout(this.backoff);
+    this.timer = this.backoff = null;
+    // Ignore frames or completions from an engine or lease still opening.
+    this.token++;
+    const chunker = this.chunker;
+    const uploader = this.uploader;
+    this.chunker = null;
+    const dropped = chunker?.dropped ?? 0;
+    chunker?.flush();
+    this.leaveDrain = drainBeforeDeadline(
+      uploader?.drain() ?? Promise.resolve(true),
+      timeoutMs
+    )
+      .then((complete) => complete && (chunker?.dropped ?? 0) === dropped)
+      .finally(() => this.halt({ kind: 'off' }));
+    return this.leaveDrain;
+  };
 
   /**
    * Stops and drops everything when the page is hidden for good, so nothing
@@ -308,7 +335,7 @@ export class SelfCaptureController {
   }
 
   private onFrame(frame: Float32Array) {
-    if (frame.length !== SELF_FRAME_SAMPLES) return;
+    if (this.leaveDrain || frame.length !== SELF_FRAME_SAMPLES) return;
     this.chunker?.push(frame);
     if (++this.frames % AEC_CHECK_FRAMES === 0) this.update(this.inputs);
   }

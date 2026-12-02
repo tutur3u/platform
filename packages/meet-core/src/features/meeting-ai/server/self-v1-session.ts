@@ -186,6 +186,7 @@ export async function finishSelfSession(
     meetingStartedAt: string;
     timezone?: string;
     checkAvailability?: () => Promise<void>;
+    captureIncomplete?: boolean;
     /** Runs after capture stops, before the transcript goes to Gemini. */
     requireAiConsent?: () => Promise<void>;
   }
@@ -233,6 +234,7 @@ export async function finishSelfSession(
     meetingId,
     meetingStartedAt: input.meetingStartedAt,
     timezone: input.timezone,
+    captureIncomplete: input.captureIncomplete,
     requireAiConsent,
   });
 }

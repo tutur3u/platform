@@ -154,6 +154,7 @@ export async function changeMeetAi(
       session,
       meetingStartedAt,
       checkAvailability,
+      captureIncomplete: parsed.data.captureIncomplete,
       timezone: parsed.data.timezone,
       requireAiConsent: recheckAiConsent,
     });

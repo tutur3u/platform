@@ -26,6 +26,7 @@ import { MeetAudioCapture, type MeetAudioSource } from './audio';
 import { MeetAudioBatcher } from './audio-batches';
 import { createMeetCaptureRuntime } from './capture-runtime';
 import { recoverMeetChunk } from './chunk-recovery';
+import { drainBeforeDeadline } from './leave-drain';
 import {
   isTranscriptConsentRefusal,
   type MeetingAiCreditReason,
@@ -313,11 +314,17 @@ export function useMeetingAi(
   const start = useCallback(async () => {
     const epoch = runtime.epoch;
     const current = () => admitted(epoch);
-    if (!current() || runtime.capture.current || runtime.busyRef.current)
+    if (
+      !current() ||
+      runtime.leaving.current ||
+      runtime.capture.current ||
+      runtime.busyRef.current
+    )
       return;
     if (runtime.pending.current)
       throw new Error('Previous transcription is still finishing');
     runtime.recovery.current = new AbortController();
+    runtime.draining.current = null;
     runtime.busyRef.current = true;
     setPhase('starting');
     let finishStarting!: () => void;
@@ -502,6 +509,12 @@ export function useMeetingAi(
       runtime.session.current = result.sessionId;
       setOwnsSession(true);
       runtime.sequence.current = 0;
+      if (runtime.leaving.current) {
+        recorder.dispose();
+        batcher.dispose();
+        runtime.errorRef.current = true;
+        return;
+      }
       runtime.capture.current = recorder;
       runtime.batches.current = batcher;
       batcher.start();
@@ -543,8 +556,43 @@ export function useMeetingAi(
     }
   }, [query.refetch, startSession, uploadChunk, runtime, admitted]);
 
+  const drainCapture = useCallback(() => {
+    runtime.draining.current ??= (async () => {
+      if (runtime.durationTimer.current)
+        clearTimeout(runtime.durationTimer.current);
+      runtime.durationTimer.current = null;
+      runtime.batches.current?.flush();
+      const capture = runtime.capture.current;
+      const flushed = !capture || (await capture.stop());
+      if (!admitted() || runtime.recovery.current.signal.aborted) return false;
+      runtime.capture.current = null;
+      runtime.batches.current?.stop();
+      runtime.batches.current = null;
+      setCapturing(false);
+      await runtime.queue.current;
+      return flushed;
+    })();
+    return runtime.draining.current;
+  }, [admitted, runtime]);
+
+  const drainForLeave = async (timeoutMs: number) => {
+    runtime.leaving.current = true;
+    if (!admitted()) return;
+    const drained = await drainBeforeDeadline(drainCapture(), timeoutMs).catch(
+      () => false
+    );
+    if (drained) return;
+    runtime.errorRef.current = true;
+    runtime.recovery.current.abort();
+    runtime.capture.current?.dispose();
+    runtime.capture.current = null;
+    runtime.batches.current?.dispose();
+    runtime.batches.current = null;
+    if (admitted()) setCapturing(false);
+  };
+
   const finish = useCallback(
-    async (sessionId?: string) => {
+    async (sessionId?: string, missingTail = false) => {
       const epoch = runtime.epoch;
       const current = () => admitted(epoch);
       if (!current()) return;
@@ -558,24 +606,13 @@ export function useMeetingAi(
       setBusy(true);
       setPhase('finishing');
       try {
-        if (target === runtime.session.current) {
-          if (runtime.durationTimer.current)
-            clearTimeout(runtime.durationTimer.current);
-          runtime.durationTimer.current = null;
-          runtime.batches.current?.flush();
-          const flushed =
-            !runtime.capture.current || (await runtime.capture.current.stop());
+        if (target === runtime.session.current && !runtime.leaving.current) {
+          const flushed = await drainCapture();
           if (!current()) return;
           if (!flushed) {
-            if (current()) runtime.errorRef.current = true;
+            runtime.errorRef.current = true;
             setCaptureError(true);
           }
-          runtime.capture.current = null;
-          runtime.batches.current?.stop();
-          runtime.batches.current = null;
-          setCapturing(false);
-          await runtime.queue.current;
-          if (!current()) return;
         }
         const response = await finishSession({
           epoch,
@@ -589,7 +626,7 @@ export function useMeetingAi(
                 : undefined,
             captureIncomplete:
               target === runtime.session.current
-                ? runtime.errorRef.current
+                ? missingTail || runtime.errorRef.current
                 : true,
           },
         });
@@ -611,7 +648,7 @@ export function useMeetingAi(
         }
       }
     },
-    [query.refetch, finishSession, runtime, admitted]
+    [query.refetch, finishSession, runtime, admitted, drainCapture]
   );
   useLayoutEffect(() => {
     runtime.finishRef.current = finish;
@@ -631,6 +668,7 @@ export function useMeetingAi(
     pendingChunks,
     start,
     finish,
+    drainForLeave,
     ownsSession,
   };
 }

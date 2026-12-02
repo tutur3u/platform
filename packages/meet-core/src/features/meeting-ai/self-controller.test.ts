@@ -549,3 +549,29 @@ describe('per-speaker capture controller, notice and engine readiness', () => {
     expect(controller.getState()).not.toEqual({ kind: 'stopped' });
   });
 });
+
+it('freezes per-speaker capture and flushes the last consented speech before leaving', async () => {
+  const { api, controller, frames, engine } = setup();
+  controller.update(eligibleInputs(fakeTrack()));
+  await settle();
+  for (let index = 0; index < 75; index++)
+    frames.push(new Float32Array(SELF_FRAME_SAMPLES).fill(0.1));
+  expect(api.upload).not.toHaveBeenCalled();
+  const drain = controller.drainForLeave(100);
+  expect(engine.dispose).toHaveBeenCalledOnce();
+  expect(await drain).toBe(true);
+  expect(api.upload).toHaveBeenCalledOnce();
+});
+
+it('aborts a leave drain when consent is withdrawn before delivery', async () => {
+  const api = fakeApi({ upload: vi.fn(() => new Promise(() => {})) });
+  const { controller, frames } = setup(api);
+  const track = fakeTrack();
+  controller.update(eligibleInputs(track));
+  await settle();
+  speak(frames.push);
+  const drain = controller.drainForLeave(100);
+  controller.update(eligibleInputs(track, { held: true }));
+  expect(await drain).toBe(false);
+  expect(api.upload.mock.calls[0]?.[1].aborted).toBe(true);
+});

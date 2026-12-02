@@ -46,6 +46,18 @@ export class SelfUploader {
   private abort = new AbortController();
   private timer: ReturnType<typeof setTimeout> | null = null;
   droppedForCap = 0;
+  private missed = false;
+  private drained: ((complete: boolean) => void) | null = null;
+
+  drain() {
+    if (!this.pending)
+      return Promise.resolve(
+        !this.stopped && !this.missed && this.droppedForCap === 0
+      );
+    return new Promise<boolean>((resolve) => {
+      this.drained = resolve;
+    });
+  }
 
   constructor(
     private readonly api: SelfCaptureApi,
@@ -84,6 +96,8 @@ export class SelfUploader {
   /** Drop everything queued and abort the request in flight. */
   stop() {
     this.stopped = true;
+    this.drained?.(false);
+    this.drained = null;
     this.queue = [];
     this.pending = 0;
     if (this.timer) clearTimeout(this.timer);
@@ -118,8 +132,10 @@ export class SelfUploader {
         this.hooks.onFailure(failure);
         return;
       }
-      if (chunk.attempts >= MAX_ATTEMPTS) this.finish(chunk);
-      else
+      if (chunk.attempts >= MAX_ATTEMPTS) {
+        this.missed = true;
+        this.finish(chunk);
+      } else
         this.retryLater(
           selfRetryDelay(error, chunk.attempts * 1000, RATE_LIMIT_MIN_MS)
         );
@@ -133,6 +149,10 @@ export class SelfUploader {
     if (this.queue[0] !== chunk) return;
     this.queue.shift();
     this.pending -= chunk.samples;
+    if (!this.pending) {
+      this.drained?.(!this.missed && this.droppedForCap === 0);
+      this.drained = null;
+    }
   }
 
   private retryLater(ms: number) {

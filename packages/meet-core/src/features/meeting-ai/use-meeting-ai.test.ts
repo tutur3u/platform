@@ -420,3 +420,36 @@ it('returns the finish response so its notices reach the caller', async () => {
   expect(result).toBe(response);
   hook.unmount();
 });
+
+it('cuts off an undelivered leave tail and tells the server notes are incomplete', async () => {
+  vi.useFakeTimers();
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(WorkspaceVisibilityProvider, {
+        actorId: 'actor-a',
+        children,
+      }),
+  });
+  await act(() => hook.result.current.start());
+  const stuck = new Promise<{ status: string }>(() => {});
+  mocks.upload.mockReturnValue(stuck);
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['audio']), 0);
+  });
+
+  await act(async () => {
+    const drained = hook.result.current.drainForLeave(100);
+    await vi.advanceTimersByTimeAsync(100);
+    await drained;
+  });
+  expect(mocks.stop).toHaveBeenCalledOnce();
+  expect(mocks.upload).toHaveBeenCalledOnce();
+  expect(mocks.upload.mock.calls[0]?.[4]?.aborted).toBe(true);
+  await act(() => hook.result.current.finish());
+  expect(mocks.update).toHaveBeenLastCalledWith(
+    'workspace',
+    'meeting',
+    expect.objectContaining({ action: 'finish', captureIncomplete: true })
+  );
+  hook.unmount();
+});
