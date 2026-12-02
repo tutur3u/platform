@@ -51,3 +51,8 @@ export const voiceRoomSync = z.strictObject({
   }),
   sources: z.array(voiceSource).max(4),
 });
+
+export const roomVoiceDailyLimit = z.object({
+  code: z.literal('MIRA_ROOM_VOICE_DAILY_LIMIT'),
+  resetAt: z.iso.datetime(),
+});

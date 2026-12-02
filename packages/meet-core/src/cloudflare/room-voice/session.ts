@@ -35,6 +35,7 @@ const LEASE_MS = 5_000;
 const IDLE_MS = 45_000;
 const MAX_ADAPTERS = 5;
 const MAX_DAILY_STARTS = 4;
+const DAY_MS = 86_400_000;
 const STARTS_KEY = 'starts';
 const MAX_CLEANUP_ATTEMPTS = 3;
 const SESSION_MAX_MS = 5 * 60_000;
@@ -147,20 +148,28 @@ export class MeetRoomVoiceDurableObject {
           mediaClaims: 0,
           adapters: [] as VoiceState['adapters'],
         } satisfies VoiceState;
-        const day = Math.floor(now / 86_400_000);
+        const day = Math.floor(now / DAY_MS);
         const accepted = await this.state.storage.transaction(async (txn) => {
           const starts = await txn.get<{ day: number; count: number }>(
             STARTS_KEY
           );
           const count = starts?.day === day ? starts.count : 0;
-          if (count >= MAX_DAILY_STARTS || (await txn.get(STORAGE)))
-            return false;
+          if (await txn.get(STORAGE)) return 'busy';
+          if (count >= MAX_DAILY_STARTS) return 'daily-limit';
           await txn.put(STARTS_KEY, { day, count: count + 1 });
           await txn.put(STORAGE, saved);
           await txn.setAlarm(now);
-          return true;
+          return 'accepted';
         });
-        if (!accepted) return new Response(null, { status: 429 });
+        if (accepted === 'busy') return new Response(null, { status: 409 });
+        if (accepted === 'daily-limit')
+          return Response.json(
+            {
+              code: 'MIRA_ROOM_VOICE_DAILY_LIMIT',
+              resetAt: new Date((day + 1) * DAY_MS).toISOString(),
+            },
+            { status: 429 }
+          );
         this.saved = saved;
         this.droppedSources.clear();
         this.running = true;

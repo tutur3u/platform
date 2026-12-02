@@ -12,7 +12,10 @@ import {
 import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
 import type { MeetAiProviderBrokerBinding } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { readLiveWorkspaceKeyRef } from '../../../cloudflare/live/workspace-key';
-import type { RoomVoiceTicket } from '../../../cloudflare/room-voice/contracts';
+import {
+  roomVoiceDailyLimit,
+  type RoomVoiceTicket,
+} from '../../../cloudflare/room-voice/contracts';
 import { MEETING_APP } from '../../../runtime';
 import { MeetCallAccessError } from '../../call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../call/server/ai-data-consent';
@@ -198,6 +201,7 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
           ? eventRoomTokenPolicy(access.eventRoom)
           : undefined,
       };
+      let dailyLimit: ReturnType<typeof roomVoiceDailyLimit.parse> | undefined;
       try {
         const started = await object.fetch(
           'https://room-voice.internal/start',
@@ -206,16 +210,34 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
             body: JSON.stringify(ticket),
           }
         );
-        if (!started.ok) throw new Error('Room voice start refused');
+        if (started.ok) return { voice, canManage: true, consented: false };
+        if (started.status === 429) {
+          const limit = roomVoiceDailyLimit.safeParse(await started.json());
+          if (limit.success) dailyLimit = limit.data;
+        }
       } catch {
-        await callRoomService(access, {
-          action: 'remove',
-          scope,
-          sessionId: id,
-        }).catch(() => undefined);
-        throw new MeetCallAccessError(503, 'Mira room voice is unavailable');
+        // Clean up the provisional room invitation on any failed start.
       }
-      return { voice, canManage: true, consented: false };
+      await callRoomService(access, {
+        action: 'remove',
+        scope,
+        sessionId: id,
+      }).catch(() => undefined);
+      if (dailyLimit) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((Date.parse(dailyLimit.resetAt) - Date.now()) / 1000)
+        );
+        return Response.json(
+          {
+            ...dailyLimit,
+            retryAfterSeconds,
+            error: 'This room has reached its daily Mira voice start limit.',
+          },
+          { status: 429, headers: { 'Retry-After': String(retryAfterSeconds) } }
+        );
+      }
+      throw new MeetCallAccessError(503, 'Mira room voice is unavailable');
     },
     { aiRefusals: true }
   );

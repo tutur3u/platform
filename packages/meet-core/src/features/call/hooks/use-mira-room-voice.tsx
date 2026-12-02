@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   controlMeetRoomVoice,
   getMeetRoomVoice,
+  InternalApiError,
   type MeetRoomVoiceControl,
 } from '@tuturuuu/internal-api';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -119,7 +120,12 @@ export function useMiraRoomVoice({
     onSettled: () =>
       client.invalidateQueries({ queryKey: ['meet-room-voice', meetingId] }),
     onError: (error) => {
-      if (!miraSettingBlock(error)) toast.error(t('failed'));
+      if (
+        error instanceof InternalApiError &&
+        error.code === 'MIRA_ROOM_VOICE_DAILY_LIMIT'
+      )
+        toast.error(t('daily_limit'));
+      else if (!miraSettingBlock(error)) toast.error(t('failed'));
     },
   });
 

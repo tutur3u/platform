@@ -5483,6 +5483,7 @@
         }
       },
       "miraVoice": {
+        "daily_limit": "Phòng này đã đạt giới hạn bật giọng nói Mira hôm nay. Hãy thử lại sau 0 giờ UTC.",
         "failed": "Không thể thay đổi giọng nói của Mira. Vui lòng thử lại.",
         "hearing_on": "Đang nghe bạn",
         "invite": "Mời Mira vào phòng",

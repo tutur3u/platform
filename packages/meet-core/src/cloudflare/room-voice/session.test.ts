@@ -155,6 +155,13 @@ it('keeps the daily start budget after a successful teardown', async () => {
       })
     );
     expect(response.status).toBe(index === 4 ? 429 : 202);
+    if (index === 4) {
+      const nextMidnight = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000;
+      await expect(response.json()).resolves.toMatchObject({
+        code: 'MIRA_ROOM_VOICE_DAILY_LIMIT',
+        resetAt: new Date(nextMidnight).toISOString(),
+      });
+    }
     if (response.status === 202)
       await object.fetch(
         new Request('https://room-voice.internal/stop', {
