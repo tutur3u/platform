@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   controlMeetRoomVoice,
   getMeetRoomVoice,
-  InternalApiError,
   type MeetRoomVoiceControl,
 } from '@tuturuuu/internal-api';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -45,7 +44,11 @@ export type MiraVisualState =
 /** Maps the live room-voice state plus local hearing/speaking cues into a visual phase. */
 export function resolveMiraVoicePhase(
   voice: MiraRoomVoiceSnapshot | null | undefined,
-  options?: { localHearing?: boolean; speakingOverride?: boolean }
+  options?: {
+    canHear?: boolean;
+    localHearing?: boolean;
+    speakingOverride?: boolean;
+  }
 ): Exclude<MiraVisualState, 'chat'> {
   if (!voice) return options?.speakingOverride ? 'speaking' : 'listening';
   if (voice.muted) return 'muted';
@@ -58,17 +61,26 @@ export function resolveMiraVoicePhase(
   }
   if (voice.phase === 'thinking') return 'thinking';
   if (
-    voice.phase === 'hearing-you' ||
-    (voice.inputLevel ?? 0) >= 12 ||
-    options?.localHearing
+    options?.canHear !== false &&
+    (voice.phase === 'hearing-you' ||
+      (voice.inputLevel ?? 0) >= 12 ||
+      options?.localHearing)
   ) {
     return 'hearing-you';
   }
   return 'listening';
 }
 
-const voiceQueryKey = (meetingId: string, voiceId: string | null) =>
-  ['meet-room-voice', meetingId, voiceId] as const;
+const voiceQueryKey = (
+  meetingId: string,
+  voice: MiraRoomVoiceSnapshot | null
+) =>
+  [
+    'meet-room-voice',
+    meetingId,
+    voice?.id ?? null,
+    voice?.slotRevision ?? 0,
+  ] as const;
 
 export interface MiraRoomVoiceController {
   meetingId: string;
@@ -77,6 +89,9 @@ export interface MiraRoomVoiceController {
   voice: MiraRoomVoiceSnapshot | null;
   canManage: boolean;
   consented: boolean;
+  hasSourceSlot: boolean;
+  sourceUserId?: string;
+  sourceCapacityReached: boolean;
   busy: boolean;
   blockedError: unknown;
   invite: (mode?: CallMiraVoice['mode']) => void;
@@ -109,7 +124,7 @@ export function useMiraRoomVoice({
     typeof getMeetRoomVoice === 'function' &&
     typeof controlMeetRoomVoice === 'function';
   const query = useQuery({
-    queryKey: voiceQueryKey(meetingId, liveVoice?.id ?? null),
+    queryKey: voiceQueryKey(meetingId, liveVoice),
     queryFn: () => getMeetRoomVoice(meetingId),
     enabled: apiReady,
     retry: false,
@@ -121,7 +136,8 @@ export function useMiraRoomVoice({
       client.invalidateQueries({ queryKey: ['meet-room-voice', meetingId] }),
     onError: (error) => {
       if (
-        error instanceof InternalApiError &&
+        error instanceof Error &&
+        'code' in error &&
         error.code === 'MIRA_ROOM_VOICE_DAILY_LIMIT'
       )
         toast.error(t('daily_limit'));
@@ -133,6 +149,9 @@ export function useMiraRoomVoice({
     liveVoice ?? (query.data?.voice as MiraRoomVoiceSnapshot | null) ?? null;
   const canManage = query.data?.canManage === true;
   const consented = query.data?.consented === true;
+  const hasSourceSlot = query.data?.hasSourceSlot === true;
+  const sourceUserId = query.data?.sourceUserId;
+  const sourceCapacityReached = query.data?.sourceCapacityReached === true;
   const blockedError =
     control.error && miraSettingBlock(control.error) ? control.error : null;
 
@@ -174,6 +193,9 @@ export function useMiraRoomVoice({
       voice: activeVoice,
       canManage,
       consented,
+      hasSourceSlot,
+      sourceUserId,
+      sourceCapacityReached,
       busy: control.isPending,
       blockedError,
       invite,
@@ -190,6 +212,9 @@ export function useMiraRoomVoice({
       activeVoice,
       canManage,
       consented,
+      hasSourceSlot,
+      sourceUserId,
+      sourceCapacityReached,
       control.isPending,
       blockedError,
       invite,
@@ -315,9 +340,11 @@ export function useMiraStageTile(room: {
   const mira = room.state.liveAssistant;
   const voice = room.state.miraVoice ?? ctx?.voice ?? null;
   const micOn = Boolean(room.media?.audioEnabled);
+  const hasLocalSlot =
+    ctx?.hasSourceSlot === true && ctx.sourceUserId === room.state.selfUserId;
   const localMicLevel = useLocalMicLevel(
     room.localStream,
-    Boolean(voice && !voice.muted && ctx?.consented && micOn)
+    Boolean(voice && !voice.muted && hasLocalSlot && micOn)
   );
   const selfSpeaking = Boolean(
     room.state.selfUserId &&
@@ -326,21 +353,29 @@ export function useMiraStageTile(room: {
   const localHearing = Boolean(
     voice &&
     !voice.muted &&
-    ctx?.consented &&
+    hasLocalSlot &&
     micOn &&
     (localMicLevel >= 12 || selfSpeaking)
   );
   return {
     hasMira: Boolean(mira || voice),
     sessionId: mira?.sessionId ?? voice?.id,
-    state: voice ? resolveMiraVoicePhase(voice, { localHearing }) : undefined,
+    state: voice
+      ? resolveMiraVoicePhase(voice, {
+          canHear: hasLocalSlot && micOn,
+          localHearing,
+        })
+      : undefined,
     caption: room.state.miraVoiceCaptions?.at(-1)?.text,
     roomVoice:
       voice && ctx
         ? {
             controller: ctx,
+            hasLocalSlot,
             micOn,
-            level: Math.max(voice.inputLevel ?? 0, localMicLevel),
+            level: hasLocalSlot
+              ? Math.max(voice.inputLevel ?? 0, localMicLevel)
+              : 0,
           }
         : undefined,
   };

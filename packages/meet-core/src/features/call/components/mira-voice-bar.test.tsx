@@ -142,3 +142,34 @@ it('renders Mira cleanly inside the Participants panel with host mute/remove act
     })
   );
 });
+
+it('shows capacity instead of Hearing you for a consenting caller without a slot', async () => {
+  const active = { ...voice, phase: 'hearing-you' as const, inputLevel: 60 };
+  api.get.mockResolvedValue({
+    voice: active,
+    consented: true,
+    hasSourceSlot: false,
+    sourceCapacityReached: true,
+    canManage: false,
+  });
+  show({ miraVoice: active });
+  expect(await screen.findByText(copy.source_capacity)).toBeTruthy();
+  expect(screen.queryByText(en.meet.live.tile_hearing_status)).toBeNull();
+  expect(screen.getByRole('button', { name: copy.stop_hearing })).toBeTruthy();
+});
+
+it('uses the daily-limit copy instead of the generic retry toast', async () => {
+  const { toast } = await import('@tuturuuu/ui/sonner');
+  api.get.mockResolvedValue({ voice: null, consented: false, canManage: true });
+  api.control.mockRejectedValueOnce(
+    Object.assign(new Error('rate limited'), {
+      code: 'MIRA_ROOM_VOICE_DAILY_LIMIT',
+    })
+  );
+  show({ miraVoice: null });
+  fireEvent.click(await screen.findByTestId('meet-mira-voice-invite'));
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(copy.daily_limit)
+  );
+  expect(toast.error).not.toHaveBeenCalledWith(copy.failed);
+});

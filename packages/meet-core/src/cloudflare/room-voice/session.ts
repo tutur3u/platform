@@ -74,6 +74,7 @@ export class MeetRoomVoiceDurableObject {
   private muted = true;
   private mode: 'addressed' | 'proactive' = 'addressed';
   private media: MediaSocket[] = [];
+  private reportedSlots?: string;
   private readonly droppedSources = new Set<string>();
   private turn?: RoomVoiceTurn;
   private providerAbort?: AbortController;
@@ -172,6 +173,7 @@ export class MeetRoomVoiceDurableObject {
           );
         this.saved = saved;
         this.droppedSources.clear();
+        this.reportedSlots = undefined;
         this.running = true;
         this.lastSoundAt = now;
         this.unsettledUsage = false;
@@ -289,7 +291,12 @@ export class MeetRoomVoiceDurableObject {
         voiceId: saved.ticket.id,
         nonce: slot.nonce,
         ...(source
-          ? { source: { sessionId: source.sessionId, trackName: source.trackName } }
+          ? {
+              source: {
+                sessionId: source.sessionId,
+                trackName: source.trackName,
+              },
+            }
           : {}),
       })
     );
@@ -332,6 +339,21 @@ export class MeetRoomVoiceDurableObject {
       this.media = this.media.filter((other) => other !== slot);
       await this.persist();
     }
+  }
+
+  private async reportSourceSlots(saved: VoiceState) {
+    const slots = this.media.flatMap(({ source, dropped, adapter }) =>
+      source && !dropped && adapter
+        ? [{ sessionId: source.sessionId, trackName: source.trackName }]
+        : []
+    );
+    const atCapacity = saved.mediaClaims >= MAX_ADAPTERS;
+    const update = { slots, atCapacity };
+    const key = JSON.stringify(update);
+    if (key === this.reportedSlots || (!this.reportedSlots && !slots.length))
+      return;
+    await roomVoiceRequest(this.env, saved.ticket, 'source-slots', update);
+    this.reportedSlots = key;
   }
 
   private async connect(saved: VoiceState) {
@@ -461,7 +483,10 @@ export class MeetRoomVoiceDurableObject {
       if (workspace) throw new Error(MIRA_WORKSPACE_UNAVAILABLE);
       const snapshot = voiceRoomSync.parse(sync);
       const { voice } = snapshot;
-      const sources = await confirmedRoomVoiceSources(this.env, snapshot.sources);
+      const sources = await confirmedRoomVoiceSources(
+        this.env,
+        snapshot.sources
+      );
       if (!this.running || generation !== this.leaseGeneration) return;
       if (
         !this.running ||
@@ -473,7 +498,11 @@ export class MeetRoomVoiceDurableObject {
       this.muted = voice.muted;
       const allowed = new Set(sources.map(sourceKey));
       for (const slot of this.media) {
-        if (slot.source && !slot.dropped && !allowed.has(sourceKey(slot.source)))
+        if (
+          slot.source &&
+          !slot.dropped &&
+          !allowed.has(sourceKey(slot.source))
+        )
           this.dropSource(slot, slot.source);
       }
       await this.closeDroppedSources();
@@ -481,6 +510,7 @@ export class MeetRoomVoiceDurableObject {
       if (voice.muted) {
         this.leaseUntil = 0;
         this.turn?.pause();
+        await this.reportSourceSlots(saved);
         return;
       }
       const eligible = sources.filter(
@@ -521,6 +551,8 @@ export class MeetRoomVoiceDurableObject {
             await this.addAdapter(saved, source);
         }
       }
+      if (!this.running || generation !== this.leaseGeneration) return;
+      await this.reportSourceSlots(saved);
       if (!this.running || generation !== this.leaseGeneration) return;
       const leasedAt = Date.now();
       this.leaseUntil = Math.min(ticket.expiresAt, leasedAt + LEASE_MS);

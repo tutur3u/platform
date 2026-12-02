@@ -124,6 +124,8 @@ it('shows live hearing reactivity, thinking and muted states plus simple room-vo
     },
     canManage: true,
     consented: true,
+    hasSourceSlot: true,
+    sourceCapacityReached: false,
     busy: false,
     blockedError: null,
     invite: vi.fn(),
@@ -139,7 +141,7 @@ it('shows live hearing reactivity, thinking and muted states plus simple room-vo
         sessionId="voice-1"
         focused={false}
         state="hearing-you"
-        roomVoice={{ controller, micOn: true, level: 65 }}
+        roomVoice={{ controller, hasLocalSlot: true, micOn: true, level: 65 }}
         onFocus={vi.fn()}
         onChat={vi.fn()}
       />
@@ -172,7 +174,7 @@ it('shows live hearing reactivity, thinking and muted states plus simple room-vo
         sessionId="voice-1"
         focused={false}
         state="thinking"
-        roomVoice={{ controller, micOn: true, level: 0 }}
+        roomVoice={{ controller, hasLocalSlot: true, micOn: true, level: 0 }}
         onFocus={vi.fn()}
         onChat={vi.fn()}
       />

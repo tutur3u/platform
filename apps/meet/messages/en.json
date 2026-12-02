@@ -5502,6 +5502,7 @@
         "muted": "Mira is muted",
         "remove": "Remove Mira",
         "section_title": "Mira in this call",
+        "source_capacity": "Mira has no microphone slot available for you in this session.",
         "speaking": "Mira is speaking",
         "stop_hearing": "Stop Mira hearing me",
         "switch_addressed": "Only when asked",

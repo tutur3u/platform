@@ -76,7 +76,9 @@ export function MiraRoomVoiceSection({
     );
   }
 
-  const phase = resolveMiraVoicePhase(voice);
+  const phase = resolveMiraVoicePhase(voice, {
+    canHear: controller.hasSourceSlot,
+  });
   const statusLabel =
     phase === 'muted'
       ? liveT('tile_muted_status')
@@ -129,6 +131,11 @@ export function MiraRoomVoiceSection({
           )}
           {t(consented ? 'stop_hearing' : 'let_hear')}
         </Button>
+        {controller.sourceCapacityReached && (
+          <p className="text-muted-foreground text-xs">
+            {t('source_capacity')}
+          </p>
+        )}
         {canManage && (
           <div className="flex items-center gap-1.5">
             <Button
@@ -184,7 +191,11 @@ export function MiraParticipantsRow({
 
   const voice = controller?.voice ?? null;
   if (miraActive || voice) {
-    const phase = voice ? resolveMiraVoicePhase(voice) : 'listening';
+    const phase = voice
+      ? resolveMiraVoicePhase(voice, {
+          canHear: controller?.hasSourceSlot === true,
+        })
+      : 'listening';
     const subtitle = voice
       ? phase === 'muted'
         ? liveT('tile_muted_status')

@@ -42,6 +42,9 @@ const scope = 'meeting-voice';
 type VoiceView = {
   voice: RoomMiraVoiceView | null;
   consented: boolean;
+  hasSourceSlot: boolean;
+  sourceUserId?: string;
+  sourceCapacityReached: boolean;
   canManage: boolean;
 };
 type VoiceEnv = {
@@ -94,7 +97,14 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
         !!namespace &&
         bindings.MEET_ROOM_VOICE_ENABLED === 'true' &&
         passesMeetAiOperatorControls(access.meeting.ws_id, bindings);
-      if (!enabled) return { voice: null, consented: false, canManage: false };
+      if (!enabled)
+        return {
+          voice: null,
+          consented: false,
+          canManage: false,
+          hasSourceSlot: false,
+          sourceCapacityReached: false,
+        };
       const view = await callRoomService<VoiceView>(access, {
         action: 'state',
         scope,
@@ -210,7 +220,14 @@ export function meetRoomVoiceRoute(request: Request, meetingId: string) {
             body: JSON.stringify(ticket),
           }
         );
-        if (started.ok) return { voice, canManage: true, consented: false };
+        if (started.ok)
+          return {
+            voice,
+            canManage: true,
+            consented: false,
+            hasSourceSlot: false,
+            sourceCapacityReached: false,
+          };
         if (started.status === 429) {
           const limit = roomVoiceDailyLimit.safeParse(await started.json());
           if (limit.success) dailyLimit = limit.data;

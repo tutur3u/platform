@@ -13,6 +13,7 @@ import {
 import { isCurrentMiraRoomOn } from './room-mira-choices';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import { meetTrackKey } from './room-tracks';
+import { roomVoiceSourceTrack } from './room-voice-adapter-contracts';
 
 export const MIRA_ROOM_VOICE_MAX_MS = 5 * 60_000;
 export const MIRA_ROOM_VOICE_MAX_SOURCES = 4;
@@ -42,6 +43,11 @@ export type RoomMiraVoiceState = {
   inputLevel?: number;
   consent: Record<string, number>;
   publication?: MeetRealtimeRoomTrack;
+  sourceSlots?: {
+    revision: number;
+    slots: z.infer<typeof roomVoiceSourceTrack>[];
+    atCapacity: boolean;
+  };
 };
 
 export type RoomMiraVoiceView = Pick<
@@ -49,6 +55,7 @@ export type RoomMiraVoiceView = Pick<
   'id' | 'expiresAt' | 'mode' | 'muted' | 'speaking' | 'phase' | 'inputLevel'
 > & {
   consentedCount?: number;
+  slotRevision?: number;
 };
 
 export type RoomMiraVoiceMessage =
@@ -99,6 +106,13 @@ const voiceCommand = z.discriminatedUnion('action', [
     includeAccount: z.literal(true).optional(),
   }),
   z.strictObject({
+    action: z.literal('source-slots'),
+    ...voiceScope,
+    sessionId: z.uuid(),
+    slots: z.array(roomVoiceSourceTrack).max(MIRA_ROOM_VOICE_MAX_SOURCES),
+    atCapacity: z.boolean(),
+  }),
+  z.strictObject({
     action: z.literal('track'),
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
@@ -137,6 +151,7 @@ export function roomMiraVoiceView(
     ...(phase !== undefined ? { phase } : {}),
     ...(inputLevel !== undefined ? { inputLevel } : {}),
     ...(consentedCount > 0 ? { consentedCount } : {}),
+    ...(voice.sourceSlots ? { slotRevision: voice.sourceSlots.revision } : {}),
   };
 }
 
@@ -193,6 +208,7 @@ export function roomVoiceSources(
         sessionId: track.sessionId,
         trackName: track.trackName,
         accountId: account,
+        userId: track.userId,
       },
     ];
   });
@@ -254,11 +270,34 @@ export function applyRoomMiraVoice(
 
   if (command.action === 'state') {
     const closed = !valid && current ? closeRoomMiraVoice(state) : undefined;
+    const consented = Boolean(
+      valid &&
+      current.consent[account] &&
+      current.consent[account] === state.miraRoom?.choices[account]?.revision &&
+      isCurrentMiraRoomOn(state, token.meetingId, account)
+    );
+    const sourceSlots = valid ? current.sourceSlots : undefined;
+    const sourceUserId =
+      valid && consented && sourceSlots
+        ? roomVoiceSources(state, token, current, connected).find(
+            (source) =>
+              source.accountId === account &&
+              sourceSlots.slots.some(
+                (slot) =>
+                  slot.sessionId === source.sessionId &&
+                  slot.trackName === source.trackName
+              )
+          )?.userId
+        : undefined;
     return {
       ...(closed ?? { state }),
       body: {
         voice: valid ? roomMiraVoiceView(current) : null,
-        consented: !!(valid && current.consent[account]),
+        consented,
+        hasSourceSlot: sourceUserId !== undefined,
+        ...(sourceUserId ? { sourceUserId } : {}),
+        sourceCapacityReached:
+          consented && !sourceUserId && sourceSlots?.atCapacity === true,
         canManage: canAcceptMiraRoom(state, token),
       },
     };
@@ -329,11 +368,24 @@ export function applyRoomMiraVoice(
       body: {
         voice: roomMiraVoiceView(current),
         sources: roomVoiceSources(state, token, current, connected).map(
-          ({ accountId, ...source }) =>
-            command.includeAccount ? { ...source, accountId } : source
+          ({ accountId, sessionId, trackName }) => ({
+            sessionId,
+            trackName,
+            ...(command.includeAccount ? { accountId } : {}),
+          })
         ),
       },
     };
+  }
+  if (command.action === 'source-slots') {
+    return withVoice({
+      ...current,
+      sourceSlots: {
+        revision: (current.sourceSlots?.revision ?? 0) + 1,
+        slots: command.slots,
+        atCapacity: command.atCapacity,
+      },
+    });
   }
   if (command.action === 'track') {
     if (current.publication) return fail(409, 'MIRA_ROOM_VOICE_ACTIVE');

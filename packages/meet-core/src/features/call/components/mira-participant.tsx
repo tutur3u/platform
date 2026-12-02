@@ -45,6 +45,7 @@ export type MiraParticipantState = MiraVisualState;
 
 export interface MiraTileRoomVoice {
   controller: MiraRoomVoiceController;
+  hasLocalSlot: boolean;
   micOn: boolean;
   level: number;
 }
@@ -148,9 +149,13 @@ export function MiraParticipant({
     ? voice && !voice.muted
       ? !consented
         ? t('tile_let_hear_hint')
-        : !micOn
-          ? t('tile_mic_muted_hint')
-          : t('tile_hearing_hint')
+        : ctrl?.sourceCapacityReached
+          ? vt('source_capacity')
+          : !micOn
+            ? t('tile_mic_muted_hint')
+            : roomVoice?.hasLocalSlot
+              ? t('tile_hearing_hint')
+              : null
       : focused && mode === 'listening'
         ? t('tile_listening_hint')
         : null

@@ -85,6 +85,7 @@ export type CallMiraVoice = {
   phase?: RoomMiraVoicePhase;
   inputLevel?: number;
   consentedCount?: number;
+  slotRevision?: number;
 };
 
 export interface CallState {

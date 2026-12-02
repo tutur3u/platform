@@ -32,7 +32,7 @@ const attendee = {
 };
 const voiceWorker = { ...host, scopes: ['meet:server', 'meet:live-server'] };
 
-function fixture() {
+function fixture(additionalSpeakers = 0) {
   const joined = new Date().toISOString();
   const initial = admitOrHold(createMeetRoomSnapshot(), host, joined).state;
   let state: RoomServiceState = admitOrHold(initial, attendee, joined).state;
@@ -83,8 +83,30 @@ function fixture() {
       ),
     },
   };
-  const connected = new Set([host.userId, attendee.userId]);
+  const extra = Array.from({ length: additionalSpeakers }, () => ({
+    ...attendee,
+    userId: crypto.randomUUID(),
+  }));
+  for (const actor of extra) {
+    state = admitOrHold(state, actor, joined).state;
+    const choice = state.miraRoom?.choices[attendee.userId];
+    if (!choice || !state.miraRoom) throw new Error('Missing test consent');
+    state.miraRoom.choices[actor.userId] = {
+      ...choice,
+      accountId: actor.userId,
+    };
+    state.tracks[actor.userId] = {
+      sessionId: actor.userId,
+      trackName: 'speaker-audio',
+      kind: 'audio',
+      userId: actor.userId,
+    };
+  }
+  const connected = new Set(
+    [host, attendee, ...extra].map(({ userId }) => userId)
+  );
   return {
+    extra,
     run(actor: typeof host, command: Record<string, unknown>, now = 10) {
       const result = applyRoomMiraVoice(
         state,
@@ -131,7 +153,8 @@ it('admits one host-invited session and releases only separately consented micro
     ).success
   ).toBe(true);
   expect(
-    room.run(voiceWorker, { action: 'sync', sessionId, includeAccount: true }).body
+    room.run(voiceWorker, { action: 'sync', sessionId, includeAccount: true })
+      .body
   ).toMatchObject({
     sources: [{ accountId: attendee.userId, sessionId: 'mic-session' }],
   });
@@ -291,5 +314,40 @@ it('tracks live hearing/thinking/speaking phase, input level, and consented coun
   });
   expect(speaking.body).toMatchObject({
     voice: { speaking: true, phase: 'speaking' },
+  });
+});
+
+it('reports actual microphone slots privately and tells the fifth consenting speaker the room is at capacity', () => {
+  const room = fixture(4);
+  room.run(host, { action: 'invite', sessionId, mode: 'addressed' });
+  for (const speaker of [attendee, ...room.extra])
+    room.run(speaker, { action: 'consent', sessionId, allowed: true });
+  expect(room.run(attendee, { action: 'state' }).body).toMatchObject({
+    consented: true,
+    hasSourceSlot: false,
+  });
+  const slots = [attendee, ...room.extra.slice(0, 3)].map(({ userId }) => ({
+    sessionId: userId === attendee.userId ? 'mic-session' : userId,
+    trackName: 'speaker-audio',
+  }));
+  const update = { action: 'source-slots', sessionId, slots, atCapacity: true };
+  expect(room.run(host, update).status).toBe(403);
+  expect(room.run(voiceWorker, update).messages).toEqual([
+    {
+      type: 'mira.voice',
+      voice: expect.objectContaining({ slotRevision: 1 }),
+    },
+  ]);
+  expect(room.run(attendee, { action: 'state' }).body).toMatchObject({
+    hasSourceSlot: true,
+    sourceUserId: attendee.userId,
+    sourceCapacityReached: false,
+  });
+  const fifth = room.extra[3];
+  if (!fifth) throw new Error('Missing fifth speaker');
+  expect(room.run(fifth, { action: 'state' }).body).toMatchObject({
+    consented: true,
+    hasSourceSlot: false,
+    sourceCapacityReached: true,
   });
 });

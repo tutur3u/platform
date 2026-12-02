@@ -98,6 +98,7 @@ export type MeetRoomVoice = {
   phase?: MeetRoomVoicePhase;
   inputLevel?: number;
   consentedCount?: number;
+  slotRevision?: number;
 };
 
 export type MeetRoomVoiceControl =
@@ -114,6 +115,9 @@ export function getMeetRoomVoice(meetingId: string) {
   return getInternalApiClient().json<{
     voice: MeetRoomVoice | null;
     consented: boolean;
+    hasSourceSlot: boolean;
+    sourceUserId?: string;
+    sourceCapacityReached: boolean;
     canManage: boolean;
   }>(roomVoicePath(meetingId), { cache: 'no-store' });
 }
