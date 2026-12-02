@@ -8,6 +8,7 @@ import type { MeetSignalingStatus } from '../lib/signaling';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import { CallTopBarConnection } from './call-top-bar';
 import { MeetingStatus, MeetingTitle } from './meeting-title';
+import { PeopleRailHeaderSlot } from './people-rail-controls';
 import { RoomMiraNotice } from './room-mira-notice';
 
 /**
@@ -79,6 +80,7 @@ export function CallHeader({
         <CallTopBarConnection status={connection} onRetry={onRetry} />
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        <PeopleRailHeaderSlot />
         {/* The one Mira control; it names who turned Mira on for the whole call. */}
         <RoomMiraNotice
           meetingId={meetingId}

@@ -6,6 +6,10 @@ import messages from '../../../../../../apps/meet/messages/en.json';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallStage } from './call-stage';
+import {
+  PeopleRailHeaderSlot,
+  PeopleRailHeaderSlotProvider,
+} from './people-rail-controls';
 
 vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
@@ -175,4 +179,186 @@ it('shows the local share while the room presence update is still in flight', ()
     'col-span-full'
   );
   expect(screen.queryByTestId('presenter:camera')).toBeNull();
+});
+
+it('hides and restores the participant strip during screen share while keeping audio and share tile mounted', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.stubGlobal(
+    'MediaStream',
+    class {
+      constructor(private readonly tracks: MediaStreamTrack[]) {}
+      getTracks() {
+        return this.tracks;
+      }
+    }
+  );
+  const setStageVideoWindow = vi.fn();
+  const room = {
+    setStageVideoWindow,
+    remoteMedia: {
+      presenter: { audio: { kind: 'audio' }, screen_audio: { kind: 'audio' } },
+      peer: { audio: { kind: 'audio' } },
+    },
+    state: {
+      ...INITIAL_CALL_STATE,
+      participants: {
+        presenter: {
+          userId: 'presenter',
+          displayName: 'Presenter',
+          media: {
+            audioEnabled: true,
+            videoEnabled: true,
+            screenEnabled: true,
+          },
+        },
+        peer: {
+          userId: 'peer',
+          displayName: 'Peer',
+          media: {
+            audioEnabled: true,
+            videoEnabled: true,
+            screenEnabled: false,
+          },
+        },
+      },
+    },
+  } as unknown as MeetRoomController;
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallStage
+        room={room}
+        layout="auto"
+        focus={null}
+        onFocus={vi.fn()}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  const shareTile = screen.getByTestId('presenter:screen');
+  expect(screen.getByText('2 people')).toBeDefined();
+  expect(screen.getByTestId('peer:camera')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide people' }));
+  // Screen share stays mounted and expands to fill the stage; audio stays live.
+  expect(screen.getByTestId('presenter:screen')).toBe(shareTile);
+  expect(screen.queryByTestId('peer:camera')).toBeNull();
+  expect(
+    screen.queryByRole('separator', { name: 'Resize spotlight and filmstrip' })
+  ).toBeNull();
+  expect(container.querySelectorAll('audio[data-stage-audio]')).toHaveLength(3);
+  expect(setStageVideoWindow).toHaveBeenLastCalledWith([], undefined);
+  fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
+  expect(screen.getByTestId('presenter:screen')).toBe(shareTile);
+  expect(screen.getByTestId('peer:camera')).toBeDefined();
+});
+
+it('hides and restores the participant column in sidebar layout', () => {
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const room = {
+    remoteMedia: {},
+    state: {
+      ...INITIAL_CALL_STATE,
+      participants: {
+        host: {
+          userId: 'host',
+          displayName: 'Host',
+          media: {
+            audioEnabled: false,
+            videoEnabled: true,
+            screenEnabled: false,
+          },
+        },
+        peer: {
+          userId: 'peer',
+          displayName: 'Peer',
+          media: {
+            audioEnabled: false,
+            videoEnabled: true,
+            screenEnabled: false,
+          },
+        },
+      },
+    },
+  } as unknown as MeetRoomController;
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <CallStage
+        room={room}
+        layout="sidebar"
+        focus="host:camera"
+        onFocus={vi.fn()}
+        onChat={vi.fn()}
+      />
+    </NextIntlClientProvider>
+  );
+  const hostTile = screen.getByTestId('host:camera');
+  expect(screen.getByText('2 people')).toBeDefined();
+  expect(screen.getByTestId('peer:camera')).toBeDefined();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide people' }));
+  expect(screen.getByTestId('host:camera')).toBe(hostTile);
+  expect(screen.queryByTestId('peer:camera')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
+  expect(screen.getByTestId('peer:camera')).toBeDefined();
+});
+
+it('portals the collapsed screen-share Show people button into the desktop header bar', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width: 1024px'),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+  const room = {
+    remoteMedia: {},
+    state: {
+      ...INITIAL_CALL_STATE,
+      participants: {
+        presenter: {
+          userId: 'presenter',
+          displayName: 'Presenter',
+          media: {
+            audioEnabled: false,
+            videoEnabled: true,
+            screenEnabled: true,
+          },
+        },
+        peer: {
+          userId: 'peer',
+          displayName: 'Peer',
+          media: {
+            audioEnabled: false,
+            videoEnabled: true,
+            screenEnabled: false,
+          },
+        },
+      },
+    },
+  } as unknown as MeetRoomController;
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PeopleRailHeaderSlotProvider>
+        <header data-testid="call-header">
+          <PeopleRailHeaderSlot />
+        </header>
+        <div data-testid="stage-body">
+          <CallStage
+            room={room}
+            layout="auto"
+            focus={null}
+            onFocus={vi.fn()}
+            onChat={vi.fn()}
+          />
+        </div>
+      </PeopleRailHeaderSlotProvider>
+    </NextIntlClientProvider>
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Hide people' }));
+  const restore = screen.getByRole('button', { name: 'Show people (2)' });
+  expect(screen.getByTestId('call-header').contains(restore)).toBe(true);
+  expect(screen.getByTestId('stage-body').contains(restore)).toBe(false);
+  expect(container.querySelector('[data-slot="stage-people-bar"]')).toBeNull();
+  fireEvent.click(restore);
+  expect(screen.getByTestId('peer:camera')).toBeDefined();
 });

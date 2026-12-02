@@ -10,6 +10,7 @@ import {
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { isMeetLinkExpired } from '@tuturuuu/utils/meet-short-link-policy';
 import { createContext, type ReactNode, useContext, useState } from 'react';
+import { PeopleRailHeaderSlotProvider } from './people-rail-controls';
 
 function useShortLinks(wsId: string, meetingId: string, accountId: string) {
   const queryClient = useQueryClient();
@@ -111,9 +112,11 @@ export function CallShareFrame({
   children: ReactNode;
 }) {
   const frame = (
-    <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
-      {children}
-    </div>
+    <PeopleRailHeaderSlotProvider>
+      <div className="flex h-dvh flex-col bg-background [html[data-stage-fullscreen]_&>header]:hidden">
+        {children}
+      </div>
+    </PeopleRailHeaderSlotProvider>
   );
   if (MEETING_APP !== 'meet' || !canReadWorkspace) return frame;
   return (

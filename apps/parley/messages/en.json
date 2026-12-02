@@ -5687,6 +5687,7 @@
         "needs_room_description": "Widen this pane or maximize it",
         "needs_room_title": "Needs more room",
         "open_another": "Open another activity",
+        "people_column_title": "{count, plural, one {# person} other {# people}}",
         "people_hide": "Hide people",
         "people_show": "Show people ({count})",
         "region": "Open activities",

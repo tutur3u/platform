@@ -12,6 +12,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../../../apps/meet/messages/vi.json';
 import { type CallLayout, CallStage } from '../components/call-stage';
+import {
+  PeopleRailHeaderSlot,
+  PeopleRailHeaderSlotProvider,
+} from '../components/people-rail-controls';
 import type { MeetRoomController } from '../lib/room-controller';
 import { StageLayoutView } from './stage-layout-view';
 import { useActivityPresentation } from './use-activity-presentation';
@@ -263,7 +267,16 @@ it('widens the people column beside activities and lets each person hide it', ()
     )
   ).toBe(true);
   expect(rail.getAttribute('aria-hidden')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: copy.people_hide }));
+  const header = rail.querySelector<HTMLElement>(
+    '[data-slot="people-rail-header"]'
+  );
+  expect(header).toBeTruthy();
+  expect(header?.textContent).toContain('2 people');
+  const hidePeople = screen.getByRole('button', { name: copy.people_hide });
+  // Sits inside the dedicated header row above the tiles, never overlaid.
+  expect(header?.contains(hidePeople)).toBe(true);
+  expect(hidePeople.className).not.toContain('absolute');
+  fireEvent.click(hidePeople);
   expect(rail.getAttribute('aria-hidden')).toBe('true');
   expect(rail.hasAttribute('inert')).toBe(true);
   // The media stays mounted while the column is folded away.
@@ -280,6 +293,73 @@ it('widens the people column beside activities and lets each person hide it', ()
 
 it('names the people column controls in both languages', () => {
   const vi_ = viMessages.meet.call.stage_layout;
+  expect(vi_.people_column_title).toBe('{count} người');
   expect(vi_.people_hide).toBe('Ẩn người tham gia');
   expect(vi_.people_show).toBe('Hiện người tham gia ({count})');
+});
+
+it('moves the collapsed Show people button into the header bar on desktop and keeps it inline on mobile', () => {
+  const desktopMedia = (matches: boolean) =>
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('min-width: 1024px') ? matches : false,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+
+  desktopMedia(true);
+  const { unmount } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PeopleRailHeaderSlotProvider>
+        <header data-testid="call-header">
+          <PeopleRailHeaderSlot />
+        </header>
+        <div data-testid="stage-body">
+          <Harness media={room()} layout="auto" activityUx />
+        </div>
+      </PeopleRailHeaderSlotProvider>
+    </NextIntlClientProvider>
+  );
+  act(() => controller.open('document'));
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: messages.meet.call.stage_layout.people_hide,
+    })
+  );
+  const desktopButton = screen.getByRole('button', { name: 'Show people (2)' });
+  expect(screen.getByTestId('call-header').contains(desktopButton)).toBe(true);
+  expect(screen.getByTestId('stage-body').contains(desktopButton)).toBe(false);
+  const stageRoot = screen.getByRole('group', {
+    name: messages.meet.call.stage_layout.region,
+  }).parentElement;
+  expect(stageRoot?.className).toContain('lg:gap-0');
+  fireEvent.click(desktopButton);
+  expect(
+    screen.getByRole('button', {
+      name: messages.meet.call.stage_layout.people_hide,
+    })
+  ).toBeTruthy();
+  unmount();
+
+  desktopMedia(false);
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <PeopleRailHeaderSlotProvider>
+        <header data-testid="call-header">
+          <PeopleRailHeaderSlot />
+        </header>
+        <div data-testid="stage-body">
+          <Harness media={room()} layout="auto" activityUx />
+        </div>
+      </PeopleRailHeaderSlotProvider>
+    </NextIntlClientProvider>
+  );
+  act(() => controller.open('document'));
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: messages.meet.call.stage_layout.people_hide,
+    })
+  );
+  const mobileButton = screen.getByRole('button', { name: 'Show people (2)' });
+  expect(screen.getByTestId('call-header').contains(mobileButton)).toBe(false);
+  expect(screen.getByTestId('stage-body').contains(mobileButton)).toBe(true);
 });

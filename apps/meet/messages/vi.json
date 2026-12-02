@@ -6331,6 +6331,7 @@
         "needs_room_description": "Mở rộng khung này hoặc phóng to nó",
         "needs_room_title": "Cần thêm không gian",
         "open_another": "Mở hoạt động khác",
+        "people_column_title": "{count} người",
         "people_hide": "Ẩn người tham gia",
         "people_show": "Hiện người tham gia ({count})",
         "presence_guest": "Khách",

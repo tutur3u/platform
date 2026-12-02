@@ -22,13 +22,13 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
-import { attachMediaPlayback } from '../lib/media-playback';
 import { orderStageTiles } from '../lib/negotiation';
-import { usePlaybackVolume } from './playback-volume';
 import type { MeetRoomController } from '../lib/room-controller';
 import { CallResizeHandle } from './call-resize-handle';
 import { MiraParticipant } from './mira-participant';
 import { ParticipantTile } from './participant-tile';
+import { PeopleRailHeader, PeopleRailRestore } from './people-rail-controls';
+import { StageAudio } from './stage-audio';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import {
   PHONE_GRID_MAX,
@@ -110,6 +110,7 @@ export function CallStage({
   >;
 }) {
   const t = useTranslations('meet.call');
+  const stageT = useTranslations('meet.call.stage_layout');
   const labels = useLargeRoomLabels();
   const mobile = useCompactStage();
   const phone = usePhoneChrome();
@@ -121,6 +122,7 @@ export function CallStage({
   const [filmstripWidth, setFilmstripWidth] = useState(25);
   const [spotlightHeight, setSpotlightHeight] = useState(70);
   const [shareHeight, setShareHeight] = useState(78);
+  const [stripCollapsed, setStripCollapsed] = useState(false);
   const [requestedPage, setPage] = useState(0);
   // Phone: tiles whose own audio the browser blocked, with their retries.
   const tileRetries = useRef(new Map<string, () => void>());
@@ -267,14 +269,28 @@ export function CallStage({
       (!focus || !!explicitFocus || (focus === 'mira' && !!mira))) ||
     layout === 'sidebar' ||
     (layout === 'auto' && !!explicitFocus);
-  const cameraIds = [
-    ...visible
-      .filter((tile) => tile.kind === 'camera')
-      .map((tile) => tile.userId),
-    ...ordered
-      .filter((tile) => tile.key === focus && tile.kind === 'camera')
-      .map((tile) => tile.userId),
-  ];
+  const focusedKey =
+    share?.key ?? (focus === 'mira' && mira ? 'mira' : focused?.key);
+  const count = visible.length + (mira ? 1 : 0);
+  const split = !compact && spotlight && !!focusedKey && count > 1;
+  const sidebar = split && layout === 'sidebar' && !mobile;
+  const horizontalStrip = split && !!share && !sidebar;
+  const canHidePeople = !activityRail && split && (sidebar || horizontalStrip);
+  const stripHidden = canHidePeople && stripCollapsed;
+  const useStageAudio = paged || stripHidden;
+  const peopleCount = Object.keys(room.state.participants).length;
+  const cameraIds = stripHidden
+    ? focused?.kind === 'camera'
+      ? [focused.userId]
+      : []
+    : [
+        ...visible
+          .filter((tile) => tile.kind === 'camera')
+          .map((tile) => tile.userId),
+        ...ordered
+          .filter((tile) => tile.key === focus && tile.kind === 'camera')
+          .map((tile) => tile.userId),
+      ];
   const cameraWindow = [...new Set(cameraIds)].sort().join(',');
   const spotlightUserId =
     spotlight && focused?.kind === 'camera' ? focused.userId : undefined;
@@ -304,7 +320,7 @@ export function CallStage({
       outputDeviceId={outputDeviceId}
       audioSuppressed={
         audioSuppressed ||
-        paged ||
+        useStageAudio ||
         (tile.kind === 'camera' &&
           (trialMutedMics?.has(tile.userId) ||
             sameRoomMutedMics?.has(tile.userId)))
@@ -339,12 +355,6 @@ export function CallStage({
       }
     />
   );
-  const focusedKey =
-    share?.key ?? (focus === 'mira' && mira ? 'mira' : focused?.key);
-  const count = visible.length + (mira ? 1 : 0);
-  const split = !compact && spotlight && !!focusedKey && count > 1;
-  const sidebar = split && layout === 'sidebar' && !mobile;
-  const horizontalStrip = split && !!share && !sidebar;
   const featuredHeight = share ? shareHeight : spotlightHeight;
   // Phones show up to four people in a portrait grid and more as speaker + strip.
   const phoneFilm =
@@ -391,7 +401,7 @@ export function CallStage({
   return (
     <div
       className={cn(
-        'flex h-full min-h-0 flex-col',
+        'flex h-full min-h-0 flex-1 flex-col',
         !focusView && '[container-type:size]',
         // 11rem holds the 9rem card, its 1rem inset and a 1rem gap, whatever
         // the stage's own padding.
@@ -421,7 +431,28 @@ export function CallStage({
           </Select>
         </div>
       )}
-      {paged && (
+      {canHidePeople &&
+        (stripHidden ? (
+          <PeopleRailRestore
+            label={stageT('people_show', { count: peopleCount })}
+            inlineSlot="stage-people-bar"
+            inlineClassName="flex shrink-0 items-center justify-end px-1 pb-1"
+            onShow={() => setStripCollapsed(false)}
+          />
+        ) : (
+          <div
+            data-slot="stage-people-bar"
+            className="flex shrink-0 items-center justify-end px-1 pb-1"
+          >
+            <PeopleRailHeader
+              title={stageT('people_column_title', { count: peopleCount })}
+              hideLabel={stageT('people_hide')}
+              orientation={sidebar ? 'vertical' : 'horizontal'}
+              onHide={() => setStripCollapsed(true)}
+            />
+          </div>
+        ))}
+      {paged && !stripHidden && (
         <nav
           aria-label={labels('stage_pages')}
           className="flex shrink-0 items-center justify-center gap-2 pb-1"
@@ -450,7 +481,7 @@ export function CallStage({
           </Button>
         </nav>
       )}
-      {paged &&
+      {useStageAudio &&
         Object.entries(room.remoteMedia)
           .flatMap(([userId, tracks]) =>
             (['audio', 'screen_audio'] as const).flatMap((kind) =>
@@ -485,7 +516,8 @@ export function CallStage({
               onBlocked={onAudioBlocked}
             />
           ))}
-      {((paged && blockedAudio.size > 0) || (phone && tileBlocked > 0)) && (
+      {((useStageAudio && blockedAudio.size > 0) ||
+        (phone && tileBlocked > 0)) && (
         <Button
           size="sm"
           className={cn('mx-auto shrink-0', phone && 'h-11')}
@@ -532,16 +564,18 @@ export function CallStage({
                 : cn('grid gap-3', compact && 'flex gap-2 lg:flex-col'),
           !compact &&
             spotlight &&
-            (sidebar
-              ? 'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))] gap-2'
-              : horizontalStrip
-                ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
-                : cn(
-                    'auto-rows-[8rem] grid-cols-2',
-                    split
-                      ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
-                      : 'grid-rows-[minmax(0,1fr)]'
-                  )),
+            (stripHidden
+              ? 'grid-cols-1 grid-rows-[minmax(0,1fr)]'
+              : sidebar
+                ? 'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))] gap-2'
+                : horizontalStrip
+                  ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
+                  : cn(
+                      'auto-rows-[8rem] grid-cols-2',
+                      split
+                        ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
+                        : 'grid-rows-[minmax(0,1fr)]'
+                    )),
           !fit &&
             !compact &&
             !spotlight &&
@@ -552,7 +586,7 @@ export function CallStage({
                 : 'auto-rows-[minmax(6rem,1fr)] grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]')
         )}
       >
-        {split && (
+        {split && !stripHidden && (
           <CallResizeHandle
             label={t('resize_filmstrip')}
             controls={stageId}
@@ -591,55 +625,22 @@ export function CallStage({
           />
         ) : (
           <>
-            {visible.map((tile) => render(tile, tileClass(tile.key)))}
-            {renderMira(tileClass('mira'), compact)}
+            {(stripHidden ? (focused ? [focused] : []) : visible).map((tile) =>
+              render(
+                tile,
+                stripHidden ? 'min-h-0 size-full' : tileClass(tile.key)
+              )
+            )}
+            {(!stripHidden || focusedKey === 'mira') &&
+              renderMira(
+                stripHidden ? 'min-h-0 size-full' : tileClass('mira'),
+                compact
+              )}
           </>
         )}
       </div>
     </div>
   );
-}
-
-function StageAudio({
-  id,
-  userId,
-  track,
-  muted,
-  outputDeviceId,
-  onBlocked,
-}: {
-  id: string;
-  userId: string;
-  track: MediaStreamTrack | undefined;
-  muted: boolean;
-  outputDeviceId?: string;
-  onBlocked: (id: string, blocked: boolean) => void;
-}) {
-  const ref = useRef<HTMLAudioElement>(null);
-  const volume = usePlaybackVolume(userId);
-  useEffect(() => {
-    if (ref.current) ref.current.volume = volume;
-  }, [volume]);
-  useEffect(() => {
-    const audio = ref.current;
-    if (!audio || !track) return;
-    const detach = attachMediaPlayback(
-      audio,
-      new MediaStream([track]),
-      (blocked) => onBlocked(id, blocked)
-    );
-    return () => {
-      detach();
-      audio.srcObject = null;
-      onBlocked(id, false);
-    };
-  }, [id, onBlocked, track]);
-  useEffect(() => {
-    const audio = ref.current;
-    if (audio && outputDeviceId !== undefined && 'setSinkId' in audio)
-      void audio.setSinkId(outputDeviceId).catch(() => onBlocked(id, true));
-  }, [id, onBlocked, outputDeviceId]);
-  return <audio ref={ref} data-stage-audio autoPlay muted={muted} />;
 }
 
 export function useCompactStage() {

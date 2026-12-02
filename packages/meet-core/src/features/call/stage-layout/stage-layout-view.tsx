@@ -1,12 +1,6 @@
 'use client';
 
-import {
-  ChevronDown,
-  ChevronUp,
-  EyeOff,
-  UsersRound,
-  Video,
-} from '@tuturuuu/icons';
+import { ChevronDown, ChevronUp, Video } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
@@ -21,6 +15,12 @@ import {
   useRef,
   useState,
 } from 'react';
+import {
+  PeopleRailHeader,
+  PeopleRailRestore,
+  useDesktopRailViewport,
+  usePeopleRailHeaderSlot,
+} from '../components/people-rail-controls';
 import { useActivitiesRequest } from './activities-request';
 import { ActivityLayer } from './activity-layer';
 import type { ActivityPresencePerson } from './activity-presence';
@@ -247,6 +247,9 @@ export function StageLayoutView({
   // Each person may fold away the people column beside open activities.
   const railHidden = activityRail && peopleHidden;
   const peopleOff = mode === 'pill' || overlayHidden || railHidden;
+  const desktopRail = useDesktopRailViewport();
+  const headerSlot = usePeopleRailHeaderSlot();
+  const restoreInHeader = desktopRail && !full.fullscreen && headerSlot != null;
   const focusedPane = panes.find((pane) => pane.id === focusedPaneId);
   const dockActivity = meta(
     (maximizedId ? panes.find((pane) => pane.id === maximizedId) : focusedPane)
@@ -265,7 +268,8 @@ export function StageLayoutView({
     <div
       className={cn(
         'relative flex h-full min-h-0 min-w-0 flex-col gap-2',
-        activityRail && 'md:landscape:flex-row lg:flex-row'
+        activityRail && 'md:landscape:flex-row lg:flex-row',
+        railHidden && restoreInHeader && 'md:landscape:gap-0 lg:gap-0'
       )}
     >
       {hasPanes && (
@@ -414,9 +418,9 @@ export function StageLayoutView({
           aria-hidden={peopleOff || undefined}
           inert={peopleOff || undefined}
           className={cn(
-            'relative min-w-0',
+            'relative flex min-w-0 flex-col',
             activityRail
-              ? 'h-24 shrink-0 md:landscape:h-auto md:landscape:w-48 lg:h-auto lg:w-60'
+              ? 'h-32 shrink-0 md:landscape:h-auto md:landscape:w-48 lg:h-auto lg:w-60'
               : mode === 'full' && 'min-h-0 flex-1',
             railHidden && 'h-0 overflow-hidden md:landscape:w-0 lg:w-0',
             !presentation && 'order-first',
@@ -427,6 +431,14 @@ export function StageLayoutView({
             overlayHidden && 'h-0 w-0 border-0'
           )}
         >
+          {activityRail && !railHidden && (
+            <PeopleRailHeader
+              title={t('people_column_title', { count: peopleCount })}
+              hideLabel={t('people_hide')}
+              orientation={desktopRail ? 'vertical' : 'horizontal'}
+              onHide={() => setPeopleHidden(true)}
+            />
+          )}
           {stage}
           {mode === 'overlay' && (
             <Button
@@ -439,19 +451,6 @@ export function StageLayoutView({
               onClick={() => setPeopleHidden(true)}
             >
               <ChevronDown aria-hidden="true" className="size-4" />
-            </Button>
-          )}
-          {activityRail && !railHidden && (
-            <Button
-              type="button"
-              size="icon"
-              variant="secondary"
-              className="absolute top-1 right-1 z-10 size-7 pointer-coarse:size-11"
-              aria-label={t('people_hide')}
-              title={t('people_hide')}
-              onClick={() => setPeopleHidden(true)}
-            >
-              <EyeOff aria-hidden="true" className="size-4" />
             </Button>
           )}
           {mode === 'row' && (
@@ -470,20 +469,12 @@ export function StageLayoutView({
         </div>
       )}
       {stage != null && railHidden && (
-        // In the flow where the column was, so no stage corner overlay (such
-        // as a pinned join QR) can sit on top of it.
-        <div className="flex shrink-0 justify-end md:landscape:items-start lg:items-start">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="pointer-coarse:h-11"
-            onClick={() => setPeopleHidden(false)}
-          >
-            <UsersRound aria-hidden="true" className="size-4" />
-            {t('people_show', { count: peopleCount })}
-          </Button>
-        </div>
+        <PeopleRailRestore
+          label={t('people_show', { count: peopleCount })}
+          allowHeader={!full.fullscreen}
+          inlineClassName="flex shrink-0 justify-end md:landscape:items-start lg:items-start"
+          onShow={() => setPeopleHidden(false)}
+        />
       )}
       {stage != null && overlayHidden && (
         <Button
