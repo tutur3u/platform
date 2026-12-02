@@ -66,23 +66,33 @@ describe('webAiProviderBrokerPolicy', () => {
 });
 
 describe('Web chat credential routing', () => {
-  it.each(['false', 'true'])(
-    'uses the declared flag %s even when the key management binding fails',
-    async (flag) => {
+  it.each([
+    ['false', 'unmanaged'],
+    ['true', 'unmanaged'],
+    ['false', 'unavailable'],
+    ['true', 'unavailable'],
+  ] as const)(
+    'honors flag %s when the bound provider is %s',
+    async (flag, state) => {
       vi.stubEnv('TUTURUUU_SERVICE_NAME', 'web-vinext-api-core');
       vi.stubEnv('AI_BYOK_ENABLED', flag);
-      const resolveAiProvider = vi
-        .fn()
-        .mockRejectedValue(new Error('broker unavailable'));
+      const resolveAiProvider =
+        state === 'unmanaged'
+          ? vi.fn().mockResolvedValue({
+              status: 'ok',
+              resolution: { platform: { state } },
+            })
+          : vi.fn().mockRejectedValue(new Error('broker unavailable'));
       context.mockReturnValue({
         env: { WORKSPACE_SECRETS: { fetch: vi.fn(), resolveAiProvider } },
       });
+      const environmentKey = vi.fn(() => 'fixture');
       const result = await resolveAiCredential(
         { feature: 'mira_chat', payerWsId: 'workspace', provider: 'google' },
         webAiProviderBrokerPolicy(),
         {
           broker: resolveWebChatAiProviderBroker(),
-          environmentKey: () => 'fixture',
+          environmentKey,
         }
       );
       if (flag === 'false') {
@@ -92,12 +102,14 @@ describe('Web chat credential routing', () => {
           billing: 'credits',
         });
         expect(resolveAiProvider).not.toHaveBeenCalled();
+        expect(environmentKey).toHaveBeenCalledOnce();
       } else {
         expect(result).toMatchObject({
           ok: false,
           refusal: { code: 'provider_not_configured' },
         });
         expect(resolveAiProvider).toHaveBeenCalledOnce();
+        expect(environmentKey).not.toHaveBeenCalled();
       }
     }
   );

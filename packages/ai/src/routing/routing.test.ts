@@ -135,32 +135,27 @@ describe('resolveAiCredential', () => {
     });
   });
 
-  it('requires a bound broker to resolve platform-only Meet calls', async () => {
-    const unavailable = broker(null);
-    const unmanaged = broker({
-      platform: { state: 'unmanaged' },
-    });
-    const input = request;
-    const deps = { environmentKey: () => 'env' };
+  it('requires a managed broker for platform-only calls under the required policy', async () => {
+    const environmentKey = vi.fn(() => 'env');
     for (const binding of [
       null,
-      unavailable.binding,
+      broker(null).binding,
+      broker({ platform: { state: 'unmanaged' } }).binding,
       broker({
         platform: { state: 'unavailable' },
       }).binding,
     ]) {
       await expect(
-        resolveAiCredential(input, 'required', { ...deps, broker: binding })
+        resolveAiCredential(request, 'required', {
+          broker: binding,
+          environmentKey,
+        })
       ).resolves.toMatchObject({
+        ok: false,
         refusal: { code: 'provider_not_configured' },
       });
     }
-    await expect(
-      resolveAiCredential(input, 'required', {
-        ...deps,
-        broker: unmanaged.binding,
-      })
-    ).resolves.toMatchObject({ ok: true, source: 'environment' });
+    expect(environmentKey).not.toHaveBeenCalled();
   });
 
   it.each([undefined, 'automatic', 3])(
@@ -183,23 +178,65 @@ describe('resolveAiCredential', () => {
     }
   );
 
+  it('requires fresh unmanaged confirmation on every bound legacy environment resolution', async () => {
+    const { binding } = broker({ platform: { state: 'unmanaged' } });
+    const deps = {
+      broker: binding,
+      environmentKey: () => 'env',
+      now: () => 1,
+    };
+    await expect(
+      resolveAiCredential(request, 'legacy-env', deps)
+    ).resolves.toMatchObject({ ok: true, source: 'environment' });
+    vi.mocked(binding.resolveAiProvider).mockRejectedValueOnce(
+      new Error('broker unavailable')
+    );
+    await expect(
+      resolveAiCredential(request, 'legacy-env', deps)
+    ).resolves.toMatchObject({
+      ok: false,
+      refusal: { code: 'provider_unavailable', fix: 'retry' },
+    });
+    expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
+  });
+
   it.each(['required', 'legacy-env'] as const)(
-    'requires fresh unmanaged confirmation on every bound environment resolution (%s)',
+    'refuses workspace-key requests with an absent, unmanaged or failing broker (%s)',
     async (policy) => {
-      const { binding } = broker({ platform: { state: 'unmanaged' } });
-      const deps = {
-        broker: binding,
-        environmentKey: () => 'env',
-        now: () => 1,
-      };
-      await expect(
-        resolveAiCredential(request, policy, deps)
-      ).resolves.toMatchObject({ ok: true, source: 'environment' });
-      vi.mocked(binding.resolveAiProvider).mockRejectedValueOnce(
+      const unmanaged = broker({
+        platform: { state: 'unmanaged' },
+        workspace: {
+          allowPlatformFallback: true,
+          keyRef: 'fixture:2',
+          status: 'active',
+        },
+      });
+      const failing = broker(null);
+      vi.mocked(failing.binding.resolveAiProvider).mockRejectedValueOnce(
         new Error('broker unavailable')
       );
+      const input = { ...request, workspaceKeys: true };
+      const environmentKey = vi.fn(() => 'env');
+      for (const binding of [null, unmanaged.binding]) {
+        await expect(
+          resolveAiCredential(input, policy, {
+            broker: binding,
+            environmentKey,
+          })
+        ).resolves.toEqual({
+          ok: false,
+          refusal: {
+            code: 'provider_not_configured',
+            fix: 'contact_admin',
+            provider: 'google',
+          },
+        });
+      }
       await expect(
-        resolveAiCredential(request, policy, deps)
+        resolveAiCredential(input, policy, {
+          broker: failing.binding,
+          environmentKey,
+        })
       ).resolves.toMatchObject({
         ok: false,
         refusal: {
@@ -209,7 +246,9 @@ describe('resolveAiCredential', () => {
               : 'provider_unavailable',
         },
       });
-      expect(binding.resolveAiProvider).toHaveBeenCalledTimes(2);
+      expect(environmentKey).not.toHaveBeenCalled();
+      expect(unmanaged.fetch).not.toHaveBeenCalled();
+      expect(failing.fetch).not.toHaveBeenCalled();
     }
   );
 

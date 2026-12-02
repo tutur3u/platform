@@ -23,7 +23,7 @@ the encrypted workspace secrets system:
 | Item | Decision |
 | --- | --- |
 | Scope | Every AI feature that routes through `@tuturuuu/ai/routing`: Mira chat (`mira` group), Meet transcripts, notes, room and private Mira (`meet`), AI chat (`chat`), and AI tools such as drafting, labels and embeddings (`tools`). |
-| Order | The payer workspace's own key, when it is active and enabled for the feature's group, then the platform's managed key, then the deployment's environment key while the provider is unmanaged. With none, the request is refused with a fix-it action. |
+| Order | Workspace-key routing requires the broker to report an active managed platform key for the provider. It uses the payer workspace's active key when enabled for the feature group, with managed platform fallback where allowed. The deployment's environment key is available only to legacy platform-credit requests. |
 | Default | No workspace key. A new key serves all four groups and allows platform fallback. |
 | Who | Workspace owners and members with an explicit workspace admin role grant, with `manage_workspace_secrets` in that workspace. The management API and **Settings → Developer → AI provider keys** use the same gate. |
 | Billing | A request served by a workspace key reserves and deducts no AI credits; it is metered for the BYOK request fee in [BYOK rates](/platform/ai/mira-managed-pricing). A request that falls back to platform keys pays credits. |
@@ -32,7 +32,8 @@ the encrypted workspace secrets system:
 | Exceptions | ChatGPT subscriptions stay a per-user OAuth path. Mira cloud channels keep their own BYOK rule (`byok` only). |
 
 Regression coverage: `packages/ai/src/routing/routing.test.ts` (order,
-fallback, refusals, cache), `apps/workspace-secrets/src/ai-provider/broker.test.ts`
+fallback, refusals, cache), `apps/web/src/lib/web-identity-abuse-guard.test.ts`
+(Web flag and broker policy), `apps/workspace-secrets/src/ai-provider/broker.test.ts`
 (dispatch allowlist, key changes, invalid marking, save), and
 `apps/web/src/lib/ai-provider-keys/http.test.ts` (permission, no key echo,
 save rate limit, removal while off).

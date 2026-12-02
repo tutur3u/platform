@@ -209,13 +209,14 @@ export async function resolveAiCredential(
     refusal(provider, 'provider_not_configured', 'contact_admin');
   if (!isBrokerPolicy(brokerPolicy)) return unconfigured();
   const workspaceKeys = request.workspaceKeys === true;
+  const allowEnvironment = brokerPolicy === 'legacy-env' && !workspaceKeys;
   const broker =
     deps.broker === undefined ? getAiProviderBroker() : deps.broker;
-  const environmentKey = (deps.environmentKey ?? defaultEnvironmentKey)(
-    provider
-  );
-  const environment = (): AiCredentialResult | null =>
-    environmentKey
+  const environment = (): AiCredential | null => {
+    const environmentKey = (deps.environmentKey ?? defaultEnvironmentKey)(
+      provider
+    );
+    return environmentKey
       ? {
           billing: 'credits',
           keyRef: 'environment',
@@ -225,11 +226,10 @@ export async function resolveAiCredential(
           source: 'environment',
         }
       : null;
+  };
 
-  // Environment credentials require a truly absent legacy-env binding or a
-  // healthy bound broker that affirms unmanaged under either policy.
   if (!isBrokerBinding(broker)) {
-    return brokerPolicy === 'legacy-env' && broker === null && !workspaceKeys
+    return allowEnvironment && broker === null
       ? (environment() ?? unconfigured())
       : unconfigured();
   }
@@ -250,12 +250,16 @@ export async function resolveAiCredential(
   }
 
   const platform = resolution.platform;
+  if (platform.state === 'unmanaged') {
+    return allowEnvironment
+      ? (environment() ?? unconfigured())
+      : unconfigured();
+  }
   const platformKeyRef =
-    platform?.state === 'active' && typeof platform.keyRef === 'string'
+    platform.state === 'active' && typeof platform.keyRef === 'string'
       ? platform.keyRef
       : undefined;
-  const unmanaged = platform?.state === 'unmanaged';
-  if (!platformKeyRef && !unmanaged) {
+  if (!platformKeyRef) {
     return brokerPolicy !== 'legacy-env'
       ? unconfigured()
       : refusal(provider, 'provider_unavailable', 'retry');
@@ -297,13 +301,8 @@ export async function resolveAiCredential(
   if (workspaceFailure && !workspace?.allowPlatformFallback)
     return workspaceFailure;
 
-  const credential = platformKeyRef
-    ? brokered('platform', platformKeyRef)
-    : unmanaged
-      ? environment()
-      : null;
-  if (credential?.ok && workspaceFailure) {
-    return { ...credential, workspaceKeyIssue: workspaceFailure.refusal };
-  }
-  return credential ?? workspaceFailure ?? unconfigured();
+  const credential = brokered('platform', platformKeyRef);
+  return workspaceFailure
+    ? { ...credential, workspaceKeyIssue: workspaceFailure.refusal }
+    : credential;
 }

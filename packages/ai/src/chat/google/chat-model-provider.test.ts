@@ -45,7 +45,7 @@ describe('resolveChatGoogleModel', () => {
       true,
       WS,
       'google/gemini-x',
-      'legacy-env',
+      'required',
       {
         broker: broker({ keyRef: 'platform:2', state: 'active' }),
       }
@@ -59,23 +59,15 @@ describe('resolveChatGoogleModel', () => {
     });
   });
 
-  it.each(
-    sharedChatModes.flatMap(
-      ([name, mira]) =>
-        [
-          [name, mira, 'legacy-env'],
-          [name, mira, 'required'],
-        ] as const
-    )
-  )(
-    'uses an environment credential for bound %s only on affirmative unmanaged (%s, %s)',
-    async (_name, isMira, policy) => {
+  it.each(sharedChatModes)(
+    'keeps the legacy environment credential for bound %s when unmanaged',
+    async (_name, isMira) => {
       const binding = broker({ state: 'unmanaged' });
       const result = await resolveChatGoogleModel(
         isMira,
         WS,
         'gemini-x',
-        policy,
+        'legacy-env',
         {
           broker: binding,
           environmentKey: () => ENV_KEY,
@@ -92,6 +84,29 @@ describe('resolveChatGoogleModel', () => {
       expect(createGoogleGenerativeAI).toHaveBeenCalledWith({
         apiKey: ENV_KEY,
       });
+    }
+  );
+
+  it.each(sharedChatModes)(
+    'refuses %s under the required policy when the bound provider is unmanaged',
+    async (_name, isMira) => {
+      const binding = broker({ state: 'unmanaged' });
+      const result = await resolveChatGoogleModel(
+        isMira,
+        WS,
+        'gemini-x',
+        'required',
+        { broker: binding, environmentKey: () => ENV_KEY }
+      );
+      if (!('response' in result)) throw new Error('expected a refusal');
+      expect(result.response.status).toBe(503);
+      await expect(result.response.json()).resolves.toEqual({
+        code: 'provider_not_configured',
+        error: 'AI provider unavailable',
+        fix: 'contact_admin',
+      });
+      expect(binding.fetch).not.toHaveBeenCalled();
+      expect(createGoogleGenerativeAI).not.toHaveBeenCalled();
     }
   );
 
