@@ -78,6 +78,7 @@
     "apps/web"
   ],
   "apps/teach/start-bridge.config": ["apps/learn"],
+  "apps/tools/": ["apps/gateway"],
   "apps/tools/start-bridge.config": ["apps/learn"],
   "apps/web/": [
     "apps/cron-control",

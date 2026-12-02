@@ -1,7 +1,7 @@
 ---
 title: "Gateway Worker"
 description: "Cloudflare Worker in front of tuturuuu.com: route manifest, Marketing page cache, web family dispatch, rollback and smoke checks."
-updatedAt: "2026-11-29"
+updatedAt: "2026-12-03"
 audience: developers
 ---
 
@@ -512,7 +512,8 @@ custom domain to the redirect Worker. Capture the prior attachment first.
 | Rewise | Renamed to Mira; legacy redirect only, no mount | Navigation `301` to `/mira`, machine-path passthrough while `APP_REWISE` is bound, `410` after retirement |
 | External and Playground | Gateway mount and legacy redirect | Public navigation, assets and app-specific fetches. Excluded from the Web session callback list |
 | Inventory, Pay, Track and Hive | Gateway mount and legacy redirect | Exact production-profile artifact, path-scoped cookies and signed-in smoke |
-| Tasks, Finance, Calendar, Mail, Meet, Contacts, Admin, Learn, Teach, Tools and Nova | Legacy redirects for existing mounts | Signed-in smoke where supported and legacy machine-path passthrough. Tools is public |
+| Tasks, Finance, Calendar, Mail, Meet, Contacts, Admin, Learn, Teach and Nova | Legacy redirects for existing mounts | Signed-in smoke where supported and legacy machine-path passthrough |
+| Tools | In the rendered allowlist with `APP_TOOLS`; needs only the `tools.tuturuuu.com` attachment | Public navigation `301` to `/tools`, and passthrough for `/api`, `/assets` and `robots.txt` |
 | Colab | Requires mount work | Prefix SPA history and asset URLs, cover legacy upgrade traffic, verify scoped sessions and central API paths |
 | Lettin | Requires mount work | Make login returns, localized workspace routes and asset paths mount aware. Verify its Worker bindings and mail callbacks |
 | Parley | Meet consolidation proposal | Map old rooms to Meet destinations and preserve active sessions and realtime clients until migration acceptance |

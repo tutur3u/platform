@@ -26,5 +26,6 @@
     { "binding": "APP_MAIL", "service": "tuturuuu-mail" },
     { "binding": "APP_MEET", "service": "tuturuuu-meet" },
     { "binding": "APP_DRIVE", "service": "tuturuuu-drive" },
+    { "binding": "APP_TOOLS", "service": "tuturuuu-tools" },
   ],
 }

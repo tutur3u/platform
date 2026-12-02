@@ -26,7 +26,7 @@ const REDIRECT_CONFIG = CONFIG.replace(
   /\.jsonc$/u,
   '.subdomain-redirect.jsonc'
 );
-const LIVE_REDIRECT_APPS = 'apps,mail,calendar,meet,tasks,finance';
+const LIVE_REDIRECT_APPS = 'apps,mail,calendar,meet,tasks,finance,tools';
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;
 
 // This CLI also runs from CommonJS-oriented checkouts. Read the one literal

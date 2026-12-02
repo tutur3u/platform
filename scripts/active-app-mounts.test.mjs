@@ -159,7 +159,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
   );
   assert.equal(
     redirect.vars.SUBDOMAIN_REDIRECT_APPS,
-    'apps,mail,calendar,meet,tasks,finance'
+    'apps,mail,calendar,meet,tasks,finance,tools'
   );
   assert.deepEqual(
     resolveActiveMounts(committedMountBases(gateway), registry, false),
