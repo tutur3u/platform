@@ -1,6 +1,9 @@
 'use client';
 import { Check, X } from '@tuturuuu/icons';
-import type { MeetRealtimeWaitingParticipant } from '@tuturuuu/realtime/meet';
+import {
+  isMeetHostAdmissionOnlyGuest,
+  type MeetRealtimeWaitingParticipant,
+} from '@tuturuuu/realtime/meet';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -73,7 +76,8 @@ function ConfirmButton({
 /**
  * The waiting room for hosts and co-hosts: everyone asking to join, with
  * Admit all and Deny all. Denying everyone asks first; so does admitting
- * everyone during event mode, which also admits people without proof.
+ * everyone during event mode, which skips guests without a proof: they are
+ * marked for an individual decision.
  */
 export function ParticipantsWaitingGroup({
   waiting,
@@ -160,7 +164,13 @@ export function ParticipantsWaitingGroup({
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm">
                 <span className="truncate font-medium">{name}</span>
                 <ParticipantIdentityBadge participant={entry} />
-                {!event && (entry.eventProof ?? 0) > now && (
+                {(event
+                  ? !!entry.guest &&
+                    isMeetHostAdmissionOnlyGuest(
+                      entry.eventProof,
+                      entry.verified
+                    )
+                  : (entry.eventProof ?? 0) > now) && (
                   // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   <Badge variant="secondary" className="shrink-0 px-1.5 py-0">
                     {t('guest_join.event_waiting_individual')}

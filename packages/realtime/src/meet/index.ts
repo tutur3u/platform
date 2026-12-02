@@ -361,8 +361,10 @@ export type {
   MeetRoomSettings,
 } from './room-options';
 export {
+  acceptsMeetGuestLobby,
   acceptsMeetGuestProof,
   activeMeetEvent,
+  isMeetHostAdmissionOnlyGuest,
   MEET_EVENT_GUEST_LIMIT,
 } from './event-admission';
 export { meetReactionSchema, meetRoomSettingsSchema } from './room-options';

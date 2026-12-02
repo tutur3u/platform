@@ -275,6 +275,45 @@ it('offers the host at once and explains a slow check after the watchdog without
   expect(screen.queryByTestId('guest-turnstile-slow')).toBeNull();
 });
 
+it('enters the lobby when the venue blocks Turnstile and the server holds the guest for the host', async () => {
+  setup();
+  act(() => widget().scriptOptions?.onError?.());
+  fireEvent.click(
+    screen.getByRole('button', { name: 'ask_host_without_verification' })
+  );
+  // Let the script retry the blocked network triggers run alongside the join.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(2000);
+  });
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  expect(mocks.join).toHaveBeenCalledWith(expect.any(String), {
+    displayName: 'Safari guest',
+    hostApproval: true,
+  });
+  expect(screen.queryByText('error_verification_required')).toBeNull();
+});
+
+it('enters the lobby when an event room holds the guest for the host instead of issuing work', async () => {
+  render(
+    <MeetGuestJoin
+      eventMode
+      meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
+      returnTo="/r/abc"
+      siteKey="site-key"
+    />
+  );
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: 'Venue guest' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'event_work_start' }));
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  expect(mocks.join).toHaveBeenCalledTimes(1);
+  expect(mocks.join).toHaveBeenCalledWith(expect.any(String), {
+    displayName: 'Venue guest',
+    beginEventWork: true,
+  });
+});
+
 it('hides the slow notice once a token arrives', async () => {
   setup();
   await act(async () => {

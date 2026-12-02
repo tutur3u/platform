@@ -34,6 +34,19 @@ vi.mock('next/headers', () => ({
   cookies: mocks.cookies,
 }));
 
+vi.mock(
+  '@tuturuuu/meet-core/features/call/server/guest-unverified-risk',
+  () => ({
+    assessMeetGuestUnverifiedJoin: async () => ({
+      allowed: true,
+      networkLimit: 3,
+      decision: null,
+    }),
+  })
+);
+
+import { getMeetRealtimeTokenSecret } from '@tuturuuu/meet-core/features/call/lib/call-session';
+import { verifyMeetGuestSession } from '@tuturuuu/meet-core/features/call/lib/guest-session';
 import { POST } from './route';
 
 const MEETING_ID = '11111111-1111-4111-8111-111111111111';
@@ -114,9 +127,18 @@ describe('POST /api/meet-call/[meetingId]/guest with staff guest-verification ov
       ),
       { params: Promise.resolve({ meetingId: MEETING_ID }) }
     );
-    expect(afterRes.status).toBe(403);
-    expect((await afterRes.json()).code).toBe('MEET_GUEST_TURNSTILE_FAILED');
+    // Turnstile runs again; its failure only reaches the lobby unverified,
+    // where a host must admit the guest.
+    expect(afterRes.status).toBe(200);
     expect(mocks.verifyTurnstileToken).toHaveBeenCalledTimes(1);
+    const cookie = afterRes.headers.get('set-cookie')?.split(';')[0] ?? '';
+    const session = await verifyMeetGuestSession(
+      cookie.slice(cookie.indexOf('=') + 1),
+      MEETING_ID,
+      getMeetRealtimeTokenSecret()
+    );
+    expect(session).toMatchObject({ displayName: 'Event Guest' });
+    expect(session?.turnstileVerified).toBeUndefined();
   });
 
   it('still enforces rate limits even while verification override is active', async () => {

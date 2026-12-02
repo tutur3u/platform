@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { assessMeetGuestUnverifiedJoin } from './guest-unverified-risk';
 
+vi.mock('./guest-event-network', () => ({
+  meetEventNetworkAllowed: vi.fn(async () => true),
+}));
 vi.mock('@tuturuuu/utils/abuse-protection/reputation', () => ({
   applyRateLimitDecision: (
     max: number,
@@ -76,6 +79,37 @@ describe('assessMeetGuestUnverifiedJoin', () => {
     }
   );
 
+  it.each([
+    ['restricted', 0.25, 1],
+    ['challenge_required', 0.5, 1],
+    ['challenge_required', 1, 3],
+  ])(
+    'keeps a %s subject a lobby-only budget and records it as held',
+    async (tier, trustMultiplier, networkLimit) => {
+      const record = vi.fn().mockResolvedValue(undefined);
+      const result = await assessMeetGuestUnverifiedJoin(
+        request(),
+        { meetingId, network: '203.0.113.4', hostAdmissionFallback: true },
+        {
+          resolve: vi.fn().mockResolvedValue(decision(tier, trustMultiplier)),
+          record,
+        }
+      );
+      expect(result).toMatchObject({
+        allowed: false,
+        hostAdmission: { networkLimit },
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: { meetingId, refused: true, hostAdmissionOnly: true },
+          reasonCode: 'meet_guest_unverified_host_admission_only',
+          riskTier: tier,
+          signalType: 'challenge_issued',
+        })
+      );
+    }
+  );
+
   it('shrinks the network budget for watched subjects', async () => {
     const result = await assessMeetGuestUnverifiedJoin(
       request(),
@@ -116,6 +150,54 @@ describe('assessMeetGuestUnverifiedJoin', () => {
     expect(record).not.toHaveBeenCalled();
     warn.mockRestore();
   });
+});
+
+const safari = () => {
+  const browser = request();
+  browser.headers.set(
+    'user-agent',
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15'
+  );
+  return browser;
+};
+
+it('keeps an event guest a lobby-only budget when the reputation store is down', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await expect(
+    assessMeetGuestUnverifiedJoin(
+      safari(),
+      { meetingId, network: '203.0.113.4', event: true },
+      {
+        eventNetworkAllowed: async () => true,
+        resolve: vi.fn().mockRejectedValue(new Error('down')),
+        record: vi.fn(),
+      }
+    )
+  ).resolves.toEqual({
+    allowed: false,
+    decision: null,
+    hostAdmission: { networkLimit: 3 },
+  });
+  warn.mockRestore();
+});
+
+it('gives a blocked event network no lobby-only budget', async () => {
+  await expect(
+    assessMeetGuestUnverifiedJoin(
+      safari(),
+      {
+        meetingId,
+        network: '203.0.113.4',
+        event: true,
+        hostAdmissionFallback: true,
+      },
+      {
+        eventNetworkAllowed: async () => false,
+        resolve: vi.fn().mockResolvedValue(decision('standard')),
+        record: vi.fn().mockResolvedValue(undefined),
+      }
+    )
+  ).resolves.toMatchObject({ allowed: false, hostAdmission: null });
 });
 
 it.each([

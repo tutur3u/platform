@@ -1,7 +1,8 @@
 import 'server-only';
 import {
-  acceptsMeetGuestProof,
+  acceptsMeetGuestLobby,
   activeMeetEvent,
+  isMeetHostAdmissionOnlyGuest,
 } from '@tuturuuu/realtime/meet';
 import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/server/room-access';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
@@ -239,9 +240,11 @@ export async function getMeetGuestCallAccess(
   const state = await resolveMeetGuestJoin(meetingId, sources);
   if (state.kind !== 'available') return null;
   const verificationDisabled = Boolean(state.guestVerificationOverride);
+  // A session without any proof only ever waits for a host's individual
+  // decision, in an event lobby too; a stale event proof is refused.
   if (
     !verificationDisabled &&
-    !acceptsMeetGuestProof(
+    !acceptsMeetGuestLobby(
       state.eventExpiresAt,
       session.eventProof,
       session.turnstileVerified
@@ -259,11 +262,17 @@ export async function getMeetGuestCallAccess(
         recheck: true,
       }
     );
+    const hostAdmissionOnly = isMeetHostAdmissionOnlyGuest(
+      session.eventProof,
+      session.turnstileVerified
+    );
     if (
-      !risk.allowed ||
-      !risk.decision ||
-      (risk.decision.tier === 'challenge_required' &&
-        session.eventProof !== state.eventExpiresAt)
+      hostAdmissionOnly
+        ? !risk.allowed && !risk.hostAdmission
+        : !risk.allowed ||
+          !risk.decision ||
+          (risk.decision.tier === 'challenge_required' &&
+            session.eventProof !== state.eventExpiresAt)
     )
       return null;
   }

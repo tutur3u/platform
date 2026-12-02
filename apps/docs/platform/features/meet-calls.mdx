@@ -1335,7 +1335,7 @@ remove any permission.
   attendance use the clean name. The trigger is a button with the tooltip text as its accessible name,
   and the tooltip opens on hover, keyboard focus and tap.
 - An anonymous guest who has not passed verification also shows the
-  **Unverified** badge in the waiting list.
+  **Not verified** badge (**Chưa xác minh**) in the waiting list.
 - Regression coverage: `packages/realtime/src/meet/room-display-name.test.ts`,
   `room-controls.test.ts` and `room.test.ts` for the server flags, and
   `packages/meet-core/src/features/call/components/participant-identity-badge.test.tsx`
@@ -1594,7 +1594,7 @@ next token.
 - While an unverified guest waits, the lobby keeps the same check running
   (Turnstile, then the puzzle). When it passes, the guest session is re-signed
   as verified and the call reconnects with a fresh token, so the host's lobby
-  drops the **Unverified** badge without another click.
+  drops the **Not verified** badge without another click.
 - **Admit everyone automatically** (the host's automatic admission setting)
   admits signed-in people and guests who passed Turnstile or the puzzle without
   waiting, and turning it on admits those already waiting. Guests who could
@@ -1605,15 +1605,54 @@ next token.
   setting is off gets no ban, so turning it on later does not stop that person
   from verifying again under a new id; the host can still deny them.
 - **Ask the host to let you in** sends the join request without a Turnstile
-  token. The server accepts it only after the ordinary join limit and every
-  guest-join gate pass, the adaptive abuse decision does not mark the network
-  restricted or challenge-required, and a separate unverified budget passes:
-  three per network per meeting every ten minutes (scaled down, never up, by the
-  abuse trust multiplier) and twenty per meeting across networks. Every
-  unverified request is recorded as an abuse signal. The session is never marked
-  verified, so the guest always waits in the lobby, and hosts see an
-  **Unverified** badge next to **Guest** before deciding. A meeting with no host
-  present keeps the guest waiting; there is no automatic admission.
+  token. The server accepts it after the ordinary join limit and every
+  guest-join gate pass and a separate unverified budget passes: three per
+  network per meeting every ten minutes (scaled down, never up, by the abuse
+  trust multiplier) and twenty per meeting across networks. Every unverified
+  request is recorded as an abuse signal. The session is never marked
+  verified, so the guest always waits in the lobby, and hosts see a
+  **Not verified** badge next to **Guest** before deciding. A meeting with no
+  host present keeps the guest waiting; there is no automatic admission.
+
+#### Unverified lobby fallback
+
+Product decision (2 December 2026): when Turnstile is blocked or fails at a
+venue, a guest never meets a dead-end refusal. The join request falls back to
+an unverified lobby session that only a host can admit.
+
+- Scope: the Meet guest join route
+  (`POST /api/meet-call/<meetingId>/guest`) in ordinary and event rooms, the
+  guest session and token checks, the realtime room admission, and the host
+  waiting list in Meet and Parley.
+- Default: a request with a missing or failed Turnstile token, a spent or
+  foreign puzzle pass, failed or unavailable event browser work, or a network
+  the adaptive abuse policy marks restricted or challenge-required receives
+  `200` with an unverified session instead of `403`
+  `MEET_GUEST_VERIFICATION_REQUIRED` or `MEET_GUEST_TURNSTILE_FAILED`. In an
+  event room, the same applies when the authoritative reputation decision is
+  unavailable.
+- Host admission only: an unverified session is never admitted
+  automatically, even with **Admit everyone automatically** on, and an event
+  room's **Admit all waiting** skips it. Each such guest carries the
+  **Not verified** badge, plus **Admit individually** in an event room, and
+  joins only after a host admits that person.
+- Rate limits stay: the ordinary and event join limits run first, and the
+  unverified budget above applies to every fallback, scaled by the risk
+  tier's trust multiplier (a restricted network gets one request per meeting
+  every ten minutes). Over either limit the route answers `429`
+  `MEET_GUEST_RATE_LIMITED` with `Retry-After`. A request that reaches the
+  lobby this way is recorded as `meet_guest_unverified_host_admission_only`
+  without a failed-challenge penalty, so a venue network that blocks the check
+  does not build a penalty on its own.
+- Intentional exceptions: an invalid origin, an unavailable or ended meeting,
+  a host-removed guest, an expired event, an event request without a trusted
+  client IP, and a network or browser on a block list (an active IP block or a
+  bot user agent) stay refused, because no host decision can lift them.
+- Regression coverage: the guest `route.test.ts`,
+  `guest-unverified-risk.test.ts`, `guest-access.test.ts`,
+  `guest-join.test.tsx`, `participants-waiting-group.test.tsx`,
+  `room-host-admission-only.test.ts` and `room-skip-lobby.test.ts`.
+
 - Guests can vote in live polls while they are live (`present`) in the call
   (whether verified by Turnstile/puzzle or manually admitted by a host from the
   lobby). The server binds one response per poll to the server-signed guest
@@ -1785,8 +1824,11 @@ name. They expire after two minutes, or five for recovery. A network change
 requires a fresh ticket. The durable guard consumes each accepted ticket once
 and work-based sessions always wait for the host. The signed session carries
 event-scoped proof separately from eligibility for automatic admission.
-Restricted and hard-blocked guests remain refused. Signed-in participants and
-ordinary verified guests retain the room's existing automatic admission rules.
+Restricted guests, and guests whose browser check fails or cannot run, wait
+in the lobby as unverified guests that only an individual host decision
+admits (see Unverified lobby fallback); hard-blocked guests remain refused.
+Signed-in participants and ordinary verified guests retain the room's
+existing automatic admission rules.
 
 Meet’s API proxy assigns guest admission, browser-check issuance, and
 browser-check verification their own POST budgets. Before a browser has a
@@ -1807,8 +1849,8 @@ cap simultaneous waiting and admitted guest connections at 80. Existing
 cross-room limits, browser-check budgets and room capacity rules still apply.
 Event-specific limits stop applying at expiry.
 
-A host can confirm **Admit all waiting**. Per-person approval and denial remain
-available. The room's durable snapshot retains up to 256 staff event setting changes and
+A host can confirm **Admit all waiting**, which skips guests without a current
+proof or passed check. Per-person approval and denial remain available. The room's durable snapshot retains up to 256 staff event setting changes and
 256 successful bulk admissions in separate logs. Staff hosts can read both
 through the realtime room-state endpoint with `eventAudit=1` and a current
 room bearer token. Records identify the room, meeting, workspace, actor,
@@ -1816,7 +1858,8 @@ timestamp and event expiry. Bulk admission records include the admitted count.
 Event guest access requires a trusted proxy IP and an available proxy block
 store, persisted block lookup and authoritative reputation response. An
 explicit standard decision is valid. An unavailable or malformed decision
-refuses event access. Each guest identity has one event slot.
+refuses event proof, so the guest only reaches the lobby unverified. Each
+guest identity has one event slot.
 
 Before enabling events on a target, verify the trusted-proxy mode at ingress,
 the proxy and Meet guard bindings and their key pepper, service access to

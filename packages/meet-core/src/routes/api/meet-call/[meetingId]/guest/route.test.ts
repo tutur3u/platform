@@ -128,18 +128,34 @@ it('stays closed when guest join is unavailable', async () => {
   expect(mocks.verify).not.toHaveBeenCalled();
 });
 
-it('refuses a failed Turnstile check without a cookie', async () => {
+async function expectHeldForHost(response: Response, networkLimit = 3) {
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true });
+  expect(mocks.unverifiedLimit).toHaveBeenCalledWith(
+    { meetingId, network: '203.0.113.4', networkLimit },
+    null
+  );
+  const session = await cookieSession(response);
+  expect(session).toMatchObject({ meetingId });
+  expect(session?.turnstileVerified).toBeUndefined();
+  expect(session?.eventProof).toBeUndefined();
+}
+
+it('holds a guest whose Turnstile check fails for the host, unverified', async () => {
   mocks.verify.mockRejectedValue(new Error('failed'));
   const response = await POST(
     request({ displayName: 'An', turnstileToken: 't' }),
     params
   );
-  expect(response.status).toBe(403);
-  expect((await response.json()).code).toBe('MEET_GUEST_TURNSTILE_FAILED');
-  expect(response.headers.get('Set-Cookie')).toBeNull();
+  await expectHeldForHost(response);
   expect(mocks.verify).toHaveBeenCalledWith(expect.any(Request), 't', {
     devMode: false,
     expectedHostname: 'meet.test',
+  });
+  expect(mocks.risk).toHaveBeenCalledWith(expect.any(Request), {
+    meetingId,
+    network: '203.0.113.4',
+    hostAdmissionFallback: true,
   });
 });
 
@@ -202,12 +218,11 @@ it('binds the same verified challenge to one identity and keeps the existing ver
   expect(mocks.verify).toHaveBeenCalledTimes(2);
 });
 
-it('still requires Turnstile when a tokenless request does not ask the host', async () => {
+it('holds a guest whose Turnstile token is missing for the host, unverified', async () => {
   mocks.verify.mockRejectedValue(new Error('missing'));
   const response = await POST(request({ displayName: 'An' }), params);
-  expect(response.status).toBe(403);
-  expect((await response.json()).code).toBe('MEET_GUEST_TURNSTILE_FAILED');
-  expect(mocks.risk).not.toHaveBeenCalled();
+  await expectHeldForHost(response);
+  expect(mocks.risk).toHaveBeenCalledTimes(1);
 });
 
 it('lets a tokenless host-approval request into the lobby unverified', async () => {
@@ -221,6 +236,7 @@ it('lets a tokenless host-approval request into the lobby unverified', async () 
   expect(mocks.risk).toHaveBeenCalledWith(expect.any(Request), {
     meetingId,
     network: '203.0.113.4',
+    hostAdmissionFallback: true,
   });
   expect(mocks.unverifiedLimit).toHaveBeenCalledWith(
     { meetingId, network: '203.0.113.4', networkLimit: 3 },
@@ -231,8 +247,45 @@ it('lets a tokenless host-approval request into the lobby unverified', async () 
   expect(session?.turnstileVerified).toBeUndefined();
 });
 
-it('refuses a tokenless request the abuse policy flags', async () => {
-  mocks.risk.mockResolvedValue({ allowed: false, decision: {} });
+it.each(['challenge_required', 'restricted'])(
+  'holds a tokenless request in the %s tier for the host on its tighter budget',
+  async (tier) => {
+    mocks.risk.mockResolvedValue({
+      allowed: false,
+      decision: { tier },
+      hostAdmission: { networkLimit: 1 },
+    });
+    const response = await POST(
+      request({ displayName: 'Venue guest', hostApproval: true }),
+      params
+    );
+    await expectHeldForHost(response, 1);
+  }
+);
+
+it('keeps the unverified rate limit on a flagged network', async () => {
+  mocks.risk.mockResolvedValue({
+    allowed: false,
+    decision: { tier: 'restricted' },
+    hostAdmission: { networkLimit: 1 },
+  });
+  mocks.unverifiedLimit.mockResolvedValue({ ok: false, retryAfterSeconds: 90 });
+  const response = await POST(
+    request({ displayName: 'An', hostApproval: true }),
+    params
+  );
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('90');
+  expect((await response.json()).code).toBe('MEET_GUEST_RATE_LIMITED');
+  expect(response.headers.get('Set-Cookie')).toBeNull();
+});
+
+it('refuses a request from a blocked network or browser', async () => {
+  mocks.risk.mockResolvedValue({
+    allowed: false,
+    decision: { tier: 'restricted' },
+    hostAdmission: null,
+  });
   const response = await POST(
     request({ displayName: 'An', hostApproval: true }),
     params
@@ -270,9 +323,12 @@ it('verifies a token even when hostApproval is also sent', async () => {
     request({ displayName: 'An', turnstileToken: 't', hostApproval: true }),
     params
   );
-  expect(response.status).toBe(403);
-  expect((await response.json()).code).toBe('MEET_GUEST_TURNSTILE_FAILED');
-  expect(mocks.risk).not.toHaveBeenCalled();
+  expect(mocks.verify).toHaveBeenCalledWith(
+    expect.any(Request),
+    't',
+    expect.anything()
+  );
+  await expectHeldForHost(response);
 });
 
 it('admits a redeemed puzzle pass as a verified guest', async () => {
@@ -293,16 +349,13 @@ it('admits a redeemed puzzle pass as a verified guest', async () => {
   expect((await cookieSession(response))?.turnstileVerified).toBe(true);
 });
 
-it('refuses a spent or foreign puzzle pass', async () => {
+it('holds a guest with a spent or foreign puzzle pass for the host, unverified', async () => {
   mocks.redeem.mockResolvedValue({ ok: false });
   const response = await POST(
     request({ displayName: 'An', humanPassToken: 'pass', hostApproval: true }),
     params
   );
-  expect(response.status).toBe(403);
-  expect((await response.json()).code).toBe('MEET_GUEST_TURNSTILE_FAILED');
-  expect(response.headers.get('Set-Cookie')).toBeNull();
-  expect(mocks.risk).not.toHaveBeenCalled();
+  await expectHeldForHost(response);
 });
 
 it('refuses the join after the limit from one network with the existing rate-limit code', async () => {
@@ -406,14 +459,72 @@ it('charges fresh event cookies across one IPv6 /64 and skips issuance on cookie
   expect((await join('bc::1')).status).toBe(200);
 });
 
-it('refuses event work issuance for a blocked guest', async () => {
+const eventRoom = () =>
   mocks.resolve.mockResolvedValue({
     kind: 'available',
     eventExpiresAt: Date.now() + 360_000,
   });
+
+it('holds an event guest on a restricted network for the host instead of issuing work', async () => {
+  eventRoom();
   mocks.risk.mockResolvedValue({
     allowed: false,
     decision: { tier: 'restricted' },
+    hostAdmission: { networkLimit: 1 },
+  });
+  const response = await POST(
+    request({ displayName: 'An', beginEventWork: true }),
+    params
+  );
+  await expectHeldForHost(response, 1);
+  expect(mocks.risk).toHaveBeenCalledTimes(1);
+  expect(mocks.risk).toHaveBeenCalledWith(expect.any(Request), {
+    meetingId,
+    network: '203.0.113.4',
+    event: true,
+    hostAdmissionFallback: true,
+  });
+});
+
+it('holds an event guest whose Turnstile check fails for the host, unverified', async () => {
+  eventRoom();
+  mocks.risk.mockResolvedValue({
+    allowed: true,
+    networkLimit: 3,
+    decision: { tier: 'standard' },
+  });
+  mocks.verify.mockRejectedValue(new Error('blocked'));
+  const response = await POST(
+    request({ displayName: 'An', turnstileToken: 't' }),
+    params
+  );
+  await expectHeldForHost(response);
+  expect(mocks.risk).toHaveBeenCalledTimes(1);
+});
+
+it('keeps the unverified rate limit for a held event guest', async () => {
+  eventRoom();
+  mocks.risk.mockResolvedValue({
+    allowed: false,
+    decision: null,
+    hostAdmission: { networkLimit: 3 },
+  });
+  mocks.unverifiedLimit.mockResolvedValue({ ok: false, retryAfterSeconds: 30 });
+  const response = await POST(
+    request({ displayName: 'An', beginEventWork: true }),
+    params
+  );
+  expect(response.status).toBe(429);
+  expect(response.headers.get('Retry-After')).toBe('30');
+  expect(response.headers.get('Set-Cookie')).toBeNull();
+});
+
+it('refuses an event guest from a blocked network or browser', async () => {
+  eventRoom();
+  mocks.risk.mockResolvedValue({
+    allowed: false,
+    decision: { tier: 'restricted' },
+    hostAdmission: null,
   });
   const response = await POST(
     request({ displayName: 'An', beginEventWork: true }),
@@ -422,14 +533,13 @@ it('refuses event work issuance for a blocked guest', async () => {
   expect(response.status).toBe(403);
   expect(response.headers.get('Set-Cookie')).toBeNull();
   expect(await response.json()).not.toHaveProperty('challenge');
+  expect(mocks.unverifiedLimit).not.toHaveBeenCalled();
 });
 
-it('refuses event work outside an active event', async () => {
+it('holds an event-work request outside an active event for the host', async () => {
   const response = await POST(
     request({ displayName: 'An', beginEventWork: true }),
     params
   );
-  expect(response.status).toBe(403);
-  expect(response.headers.get('Set-Cookie')).toBeNull();
-  expect(mocks.unverifiedLimit).not.toHaveBeenCalled();
+  await expectHeldForHost(response);
 });

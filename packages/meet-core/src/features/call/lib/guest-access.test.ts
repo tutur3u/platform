@@ -215,6 +215,68 @@ describe('getMeetGuestCallAccess', () => {
     });
   });
 
+  it('keeps an unverified event cookie lobby-only unless its network is blocked', async () => {
+    const eventExpiresAt = Date.now() + 120_000;
+    const sign = (eventProof?: number) =>
+      signMeetGuestSession(
+        {
+          guestId: '33333333-3333-4333-8333-333333333333',
+          meetingId,
+          displayName: 'Venue guest',
+          exp: Math.floor(Date.now() / 1000) + 600,
+          ...(eventProof ? { eventProof } : {}),
+        },
+        secret
+      );
+    const policy = sources({
+      settings: {
+        allowAnonymousGuests: true,
+        eventModeExpiresAt: eventExpiresAt,
+      },
+    });
+    const userAgent =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+    const venue = new Headers({
+      'fixture-ip': '203.0.113.4',
+      'user-agent': userAgent,
+    });
+    eventRpc.mockResolvedValue({
+      data: [
+        {
+          tier: 'restricted',
+          trust_multiplier: 0.25,
+          decision_source: 'reputation',
+          subject_key: 'ip:203.0.113.4',
+          limit_mode: 'inherit_multiplier',
+        },
+      ],
+      error: null,
+    });
+    const access = await getMeetGuestCallAccess(
+      meetingId,
+      await sign(),
+      venue,
+      policy
+    );
+    expect(access).toMatchObject({ admission: 'lobby' });
+    expect(access).not.toHaveProperty('eventProof');
+    expect(access).not.toHaveProperty('turnstileVerified');
+    // A stale proof from an earlier event is still refused.
+    await expect(
+      getMeetGuestCallAccess(meetingId, await sign(1_000), venue, policy)
+    ).resolves.toBeNull();
+    // A blocked network gets no lobby either.
+    await expect(
+      getMeetGuestCallAccess(
+        meetingId,
+        await sign(),
+        new Headers({ 'user-agent': userAgent }),
+        policy
+      )
+    ).resolves.toBeNull();
+    eventRpc.mockReset();
+  });
+
   it('refuses a valid cookie once the host turns guest join off', async () => {
     const cookie = await signMeetGuestSession(
       {

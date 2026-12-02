@@ -1,5 +1,10 @@
 import { roomJoinCapacityReached } from './event-room-controls';
-import { acceptsMeetGuestProof, activeMeetEvent } from './event-admission';
+import {
+  acceptsMeetGuestLobby,
+  acceptsMeetGuestProof,
+  activeMeetEvent,
+  isMeetHostAdmissionOnlyGuest,
+} from './event-admission';
 import {
   attendanceIdentity,
   attendancePatch,
@@ -99,9 +104,11 @@ export function admitOrHold(
     state.settings?.eventModeExpiresAt,
     Date.parse(now)
   );
+  // A guest without any proof still reaches the lobby, flagged unverified,
+  // where only a host's individual decision admits it.
   if (
     token.guest &&
-    !acceptsMeetGuestProof(
+    !acceptsMeetGuestLobby(
       event,
       token.guestEventProof,
       token.guestTurnstileVerified
@@ -342,9 +349,13 @@ function decideParticipant(
     !event &&
     isEarlyClosedWaiter(state, pending.eventProof, nowMs) &&
     !isGuestRemovalBlocked(state, accountId, nowMs).blocked;
+  const hostAdmissionOnly =
+    !!pending.guest &&
+    isMeetHostAdmissionOnlyGuest(pending.eventProof, pending.verified);
   if (
     admit &&
     !canAdmitEarlyClosedWaiter &&
+    !(individuallySelected && hostAdmissionOnly) &&
     pending.guest &&
     !acceptsMeetGuestProof(event, pending.eventProof, pending.verified)
   )
@@ -561,6 +572,15 @@ export function decideRoomAdmission(
       message.admit &&
       !event &&
       isEarlyClosedWaiter(state, person.eventProof, Date.parse(now))
+    )
+      continue;
+    // An event's bulk admission only seats guests with a current proof; a
+    // guest without one keeps waiting for an individual decision.
+    if (
+      message.admit &&
+      event &&
+      person.guest &&
+      isMeetHostAdmissionOnlyGuest(person.eventProof, person.verified)
     )
       continue;
     const next = decideParticipant(

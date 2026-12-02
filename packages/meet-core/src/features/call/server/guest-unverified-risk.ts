@@ -24,7 +24,16 @@ export type MeetGuestUnverifiedRisk =
       networkLimit: number;
       decision: AbuseRiskDecision | null;
     }
-  | { allowed: false; decision: AbuseRiskDecision | null };
+  | {
+      allowed: false;
+      decision: AbuseRiskDecision | null;
+      /**
+       * The budget for a session that only waits in the lobby for a host's
+       * individual decision. Null when the network or browser is blocked
+       * outright, which no host decision can lift.
+       */
+      hostAdmission: { networkLimit: number } | null;
+    };
 
 type RiskSources = {
   resolve?: typeof resolveAbuseRiskDecision;
@@ -35,9 +44,16 @@ type RiskSources = {
 /**
  * Scores a join request that arrives without a Turnstile token with the
  * shared adaptive abuse policy. Restricted or challenge-required subjects are
- * refused outright; the rest get a per-network budget scaled by their trust
- * multiplier, never above the base unverified limit. Every request is
- * recorded so repeated unverified joins feed the subject's reputation.
+ * refused any proof-free automatic step; the rest get a per-network budget
+ * scaled by their trust multiplier, never above the base unverified limit.
+ * Every request is recorded so repeated unverified joins feed the subject's
+ * reputation.
+ *
+ * A refused subject that is not blocked outright keeps a lobby-only budget
+ * (`hostAdmission`), scaled the same way, so a venue whose network blocks
+ * Turnstile can still ask a host. `hostAdmissionFallback` tells the recorder
+ * the caller takes that path, so the signal names a held request, not a
+ * refusal.
  *
  * When the reputation store is unreachable the request keeps the base
  * budget: the rate limits and the host's lobby approval still apply.
@@ -50,6 +66,7 @@ export async function assessMeetGuestUnverifiedJoin(
     kind?: MeetGuestRiskKind;
     event?: true;
     recheck?: true;
+    hostAdmissionFallback?: true;
   },
   sources: RiskSources = {}
 ): Promise<MeetGuestUnverifiedRisk> {
@@ -78,7 +95,6 @@ export async function assessMeetGuestUnverifiedJoin(
       kind: error instanceof Error ? error.name : 'unknown',
     });
   }
-  if (input.event && !decision) return { allowed: false, decision: null };
   const hardBlocked =
     input.event &&
     (classifyPotentialSpamUserAgent(
@@ -89,33 +105,45 @@ export async function assessMeetGuestUnverifiedJoin(
       )));
   const refused =
     !!hardBlocked ||
+    (!decision && !!input.event) ||
     decision?.tier === 'restricted' ||
     (decision?.tier === 'challenge_required' && !input.event);
+  const networkLimit = decision
+    ? Math.min(
+        MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
+        applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
+      )
+    : MEET_GUEST_UNVERIFIED_NETWORK_LIMIT;
+  const heldForHost = refused && !hardBlocked && !!input.hostAdmissionFallback;
   if (decision?.subjects.length && !input.recheck) {
     await record({
       ipAddress: input.network ?? null,
       method: 'POST',
-      metadata: { meetingId: input.meetingId, refused },
-      reasonCode: refused
-        ? `${prefix}_refused`
-        : `${prefix}_${humanCheck ? 'issued' : 'join'}`,
+      metadata: {
+        meetingId: input.meetingId,
+        refused,
+        ...(heldForHost ? { hostAdmissionOnly: true } : {}),
+      },
+      reasonCode: heldForHost
+        ? `${prefix}_host_admission_only`
+        : refused
+          ? `${prefix}_refused`
+          : `${prefix}_${humanCheck ? 'issued' : 'join'}`,
       riskTier: decision.tier,
       route,
-      // A refusal counts against the subject; an admitted lobby request
-      // is only recorded, so a blocked check alone never builds a penalty.
-      signalType: refused ? 'challenge_failed' : 'challenge_issued',
+      // A refusal counts against the subject; a request that only reaches
+      // the lobby is recorded without a penalty, so a venue network that
+      // blocks the check never builds one on its own.
+      signalType:
+        refused && !heldForHost ? 'challenge_failed' : 'challenge_issued',
       subjects: decision.subjects,
     }).catch(() => undefined);
   }
-  if (refused) return { allowed: false, decision };
-  return {
-    allowed: true,
-    decision,
-    networkLimit: decision
-      ? Math.min(
-          MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
-          applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
-        )
-      : MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
-  };
+  if (refused)
+    return {
+      allowed: false,
+      decision,
+      hostAdmission: hardBlocked ? null : { networkLimit },
+    };
+  return { allowed: true, decision, networkLimit };
 }

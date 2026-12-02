@@ -242,7 +242,14 @@ describe('event room admission', () => {
       },
       staff
     ).state;
-    expect(admitOrHold(state, guest, now).disconnect).toContain(guest.userId);
+    // A guest without any proof waits for an individual host decision.
+    const held = admitOrHold(state, guest, now);
+    expect(held.disconnect).not.toContain(guest.userId);
+    expect(held.state.waiting[guest.userId]).toMatchObject({
+      unverified: true,
+    });
+    const stale = { ...guest, guestEventProof: 1_000 };
+    expect(admitOrHold(state, stale, now).disconnect).toContain(guest.userId);
     const manual = {
       ...guest,
       guestEventProof: state.settings?.eventModeExpiresAt,

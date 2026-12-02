@@ -4629,7 +4629,7 @@
         "setting_title": "Allow guests without an account",
         "sign_in": "Sign in with Tuturuuu",
         "title": "Join meeting",
-        "unverified_badge": "Unverified",
+        "unverified_badge": "Not verified",
         "verification_blocked_hint": "A content blocker, Safari Lockdown Mode or iCloud Private Relay may be blocking Cloudflare's check (challenges.cloudflare.com). Allow it for this page and retry, or ask the host to let you in.",
         "verification_disabled_banner_description": "Tuturuuu staff temporarily disabled guest verification for {scope}. Verification will resume automatically at {expiresAt}.",
         "verification_disabled_banner_title": "Guest verification temporarily disabled",

@@ -26,7 +26,10 @@ import {
   signMeetGuestSession,
   verifyMeetGuestSession,
 } from '@tuturuuu/meet-core/features/call/lib/guest-session';
-import { assessMeetGuestUnverifiedJoin } from '@tuturuuu/meet-core/features/call/server/guest-unverified-risk';
+import {
+  assessMeetGuestUnverifiedJoin,
+  type MeetGuestUnverifiedRisk,
+} from '@tuturuuu/meet-core/features/call/server/guest-unverified-risk';
 import { meetAiUsageGuard } from '@tuturuuu/meet-core/features/meeting-ai/server/usage-limit';
 import { redeemPassToken } from '@tuturuuu/human-check';
 import {
@@ -75,10 +78,13 @@ async function guestJoinLimiter() {
  * then Turnstile for a new guest session. Guests wait in the lobby for
  * approval even when the room skips the lobby for signed-in participants.
  *
- * A tokenless `hostApproval` request skips Turnstile only after the adaptive
- * abuse decision admits it and its own tighter network and room limits
- * pass. Its session is never marked verified, so the realtime room holds it
- * in the lobby, flagged unverified for the host.
+ * A guest without a passed check never meets a dead end: a tokenless
+ * `hostApproval` request, a missing or failed Turnstile, puzzle or event
+ * proof, and a network the adaptive abuse policy refuses for proof-free
+ * steps all fall back to a session that is never marked verified. The
+ * realtime room holds it in the lobby, flagged unverified, until a host
+ * admits it individually. Its own tighter network and room limits apply on
+ * top of the join limit; only a blocked network or browser is refused.
  */
 export async function POST(
   request: Request,
@@ -187,56 +193,6 @@ export async function handleMeetGuestJoinPost(
     (hostApproval &&
       !parsed.data.turnstileToken &&
       !parsed.data.humanPassToken);
-  let manualProof: number | undefined;
-  let difficulty: 19 | 20 | 22 = 19;
-  if (event) {
-    const eventLimit = await checkMeetGuestJoinLimit(
-      {
-        meetingId,
-        network,
-        eventLimit: meetEventGuestJoinLimit(),
-        phase: requestWork ? 'challenge' : eventWork ? 'work' : 'verify',
-        requireSharedStore: true,
-      },
-      limiter
-    );
-    if (!eventLimit.ok)
-      return Response.json(
-        { error: 'Too many join attempts', code: 'MEET_GUEST_RATE_LIMITED' },
-        {
-          status: 429,
-          headers: {
-            ...headers,
-            'Retry-After': String(eventLimit.retryAfterSeconds),
-          },
-        }
-      );
-    const risk = await assessMeetGuestUnverifiedJoin(request, {
-      meetingId,
-      network,
-      event: true,
-    });
-    if (!risk.allowed || !risk.decision)
-      return Response.json(
-        {
-          error: 'Verification required',
-          code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-        },
-        { status: 403, headers }
-      );
-    if (risk.decision.tier === 'challenge_required') {
-      manualProof = event;
-      difficulty = 22;
-    } else if (risk.decision.tier === 'watch') {
-      difficulty = 20;
-    }
-  }
-  if (
-    !eventWork &&
-    ((!manualProof && existing?.turnstileVerified) ||
-      (event && existing?.eventProof === event))
-  )
-    return Response.json({ ok: true }, { headers });
   const respondWithSession = async (
     session: Parameters<typeof guestSessionResponse>[0]
   ) => {
@@ -274,6 +230,95 @@ export async function handleMeetGuestJoinPost(
       );
     return guestSessionResponse(session);
   };
+  /** The unverified, host-admission-only fallback described above. */
+  const holdForHost = async (assessed?: MeetGuestUnverifiedRisk) => {
+    const risk =
+      assessed ??
+      (await assessMeetGuestUnverifiedJoin(request, {
+        meetingId,
+        network,
+        ...(event ? { event: true as const } : {}),
+        hostAdmissionFallback: true,
+      }));
+    const networkLimit = risk.allowed
+      ? risk.networkLimit
+      : risk.hostAdmission?.networkLimit;
+    if (networkLimit === undefined)
+      return Response.json(
+        {
+          error: 'Verification required',
+          code: 'MEET_GUEST_VERIFICATION_REQUIRED',
+        },
+        { status: 403, headers }
+      );
+    const unverifiedLimit = await checkMeetGuestUnverifiedLimit(
+      { meetingId, network, networkLimit },
+      limiter
+    );
+    if (!unverifiedLimit.ok)
+      return Response.json(
+        { error: 'Too many join attempts', code: 'MEET_GUEST_RATE_LIMITED' },
+        {
+          status: 429,
+          headers: {
+            ...headers,
+            'Retry-After': String(unverifiedLimit.retryAfterSeconds),
+          },
+        }
+      );
+    return respondWithSession({
+      guestId: existing?.guestId ?? crypto.randomUUID(),
+      meetingId,
+      displayName,
+      secret: tokenSecret,
+      verified: false,
+    });
+  };
+  let manualProof: number | undefined;
+  let difficulty: 19 | 20 | 22 = 19;
+  let eventRisk: MeetGuestUnverifiedRisk | undefined;
+  if (event) {
+    const eventLimit = await checkMeetGuestJoinLimit(
+      {
+        meetingId,
+        network,
+        eventLimit: meetEventGuestJoinLimit(),
+        phase: requestWork ? 'challenge' : eventWork ? 'work' : 'verify',
+        requireSharedStore: true,
+      },
+      limiter
+    );
+    if (!eventLimit.ok)
+      return Response.json(
+        { error: 'Too many join attempts', code: 'MEET_GUEST_RATE_LIMITED' },
+        {
+          status: 429,
+          headers: {
+            ...headers,
+            'Retry-After': String(eventLimit.retryAfterSeconds),
+          },
+        }
+      );
+    eventRisk = await assessMeetGuestUnverifiedJoin(request, {
+      meetingId,
+      network,
+      event: true,
+      hostAdmissionFallback: true,
+    });
+    if (!eventRisk.allowed) return holdForHost(eventRisk);
+    if (eventRisk.decision?.tier === 'challenge_required') {
+      manualProof = event;
+      difficulty = 22;
+    } else if (eventRisk.decision?.tier === 'watch') {
+      difficulty = 20;
+    }
+  }
+  if (
+    !eventWork &&
+    ((!manualProof && existing?.turnstileVerified) ||
+      (event && existing?.eventProof === event))
+  )
+    return Response.json({ ok: true }, { headers });
   if (eventWork || beginEventWork || (event && requestWork)) {
     if (event) {
       const context = {
@@ -320,10 +365,7 @@ export async function handleMeetGuestJoinPost(
           });
       }
     }
-    return Response.json(
-      { error: 'Verification failed', code: 'MEET_GUEST_TURNSTILE_FAILED' },
-      { status: 403, headers }
-    );
+    return holdForHost(eventRisk);
   }
   const turnstileToken = parsed.data.turnstileToken?.trim();
   const devMode = process.env.NODE_ENV === 'development';
@@ -343,11 +385,7 @@ export async function handleMeetGuestJoinPost(
             event && network ? networkSubject(network) : (network ?? 'unknown'),
         }).catch(() => ({ ok: false }) as const)
       : ({ ok: false } as const);
-    if (!pass.ok)
-      return Response.json(
-        { error: 'Verification failed', code: 'MEET_GUEST_TURNSTILE_FAILED' },
-        { status: 403, headers }
-      );
+    if (!pass.ok) return holdForHost(eventRisk);
     return respondWithSession({
       guestId:
         existing?.guestId ??
@@ -359,51 +397,11 @@ export async function handleMeetGuestJoinPost(
       eventProof: manualProof,
     });
   }
-  if (event && (!turnstileToken || devMode))
-    return Response.json(
-      {
-        error: 'Verification required',
-        code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-      },
-      { status: 403, headers }
-    );
-  if (!turnstileToken && parsed.data.hostApproval === true) {
-    const network = extractTurnstileRemoteIp(request);
-    const risk = await assessMeetGuestUnverifiedJoin(request, {
-      meetingId,
-      network,
-    });
-    if (!risk.allowed)
-      return Response.json(
-        {
-          error: 'Verification required',
-          code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-        },
-        { status: 403, headers }
-      );
-    const unverifiedLimit = await checkMeetGuestUnverifiedLimit(
-      { meetingId, network, networkLimit: risk.networkLimit },
-      await guestJoinLimiter()
-    );
-    if (!unverifiedLimit.ok)
-      return Response.json(
-        { error: 'Too many join attempts', code: 'MEET_GUEST_RATE_LIMITED' },
-        {
-          status: 429,
-          headers: {
-            ...headers,
-            'Retry-After': String(unverifiedLimit.retryAfterSeconds),
-          },
-        }
-      );
-    return respondWithSession({
-      guestId: existing?.guestId ?? crypto.randomUUID(),
-      meetingId,
-      displayName,
-      secret: tokenSecret,
-      verified: false,
-    });
-  }
+  if (
+    (event && (!turnstileToken || devMode)) ||
+    (!turnstileToken && hostApproval === true)
+  )
+    return holdForHost(eventRisk);
   try {
     await verifyTurnstileToken(request, turnstileToken, {
       devMode,
@@ -411,10 +409,7 @@ export async function handleMeetGuestJoinPost(
       expectedHostname: new URL(request.url).hostname,
     });
   } catch {
-    return Response.json(
-      { error: 'Verification failed', code: 'MEET_GUEST_TURNSTILE_FAILED' },
-      { status: 403, headers }
-    );
+    return holdForHost(eventRisk);
   }
   const verified = !devMode && !!turnstileToken;
   const guestId =
