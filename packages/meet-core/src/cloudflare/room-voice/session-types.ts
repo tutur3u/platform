@@ -17,7 +17,9 @@ export const MAX_CLEANUP_ATTEMPTS = 3;
 export const SESSION_MAX_MS = 5 * 60_000;
 export const MAX_ACCOUNT_CHECKS = Math.ceil(SESSION_MAX_MS / CHECK_MS) + 1;
 
-export type VoiceEnvironment = LiveEnvironment & { MEET_ROOM_VOICE_ENABLED?: string };
+export type VoiceEnvironment = LiveEnvironment & {
+  MEET_ROOM_VOICE_ENABLED?: string;
+};
 export type VoiceState = {
   ticket: RoomVoiceTicket;
   stopped: boolean;

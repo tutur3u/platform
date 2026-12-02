@@ -183,9 +183,7 @@ export function CallMoreMenu({
               )}
             </MenuGroup>
           )}
-          {mira && (
-            <MenuGroup label={t('more_groups.mira')}>{mira}</MenuGroup>
-          )}
+          {mira && <MenuGroup label={t('more_groups.mira')}>{mira}</MenuGroup>}
           {(guidance || share || shortLink) && (
             <MenuGroup label={t('more_groups.guidance')}>
               {guidance}

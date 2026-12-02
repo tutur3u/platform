@@ -201,7 +201,12 @@ describe('mid-call Mira voice controls', () => {
     });
     const paused = call.run(host, pause(true));
     expect(paused.body).toMatchObject({
-      voice: { muted: true, speaking: false, phase: 'listening', inputLevel: 0 },
+      voice: {
+        muted: true,
+        speaking: false,
+        phase: 'listening',
+        inputLevel: 0,
+      },
     });
     const late = call.run(worker, {
       action: 'activity',
@@ -226,9 +231,9 @@ describe('mid-call Mira voice controls', () => {
     call.run(host, pause(false));
     // No new consent prompt: the speaker's Allow carries across the pause.
     expect(call.sources()).toEqual(['mic-session']);
-    expect(
-      call.run(speaker, { action: 'state' }).body
-    ).toMatchObject({ consented: true });
+    expect(call.run(speaker, { action: 'state' }).body).toMatchObject({
+      consented: true,
+    });
 
     call.run(host, pause(true));
     const choices = call.state.miraRoom?.choices ?? {};
@@ -237,8 +242,8 @@ describe('mid-call Mira voice controls', () => {
     choices[speaker.userId] = { ...choice, revision: 2 };
     call.run(host, pause(false));
     expect(call.sources()).toEqual([]);
-    expect(
-      call.run(speaker, { action: 'state' }).body
-    ).toMatchObject({ consented: false });
+    expect(call.run(speaker, { action: 'state' }).body).toMatchObject({
+      consented: false,
+    });
   });
 });

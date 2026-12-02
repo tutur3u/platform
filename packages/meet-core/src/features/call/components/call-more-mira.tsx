@@ -14,11 +14,7 @@ import { ControlButton } from './control-button';
 export function useCallMoreMiraRows() {
   const controller = useMiraRoomVoiceContext();
   const t = useTranslations('meet.call.miraVoice');
-  if (
-    !controller?.available ||
-    !controller.loaded ||
-    !controller.canManage
-  )
+  if (!controller?.available || !controller.loaded || !controller.canManage)
     return null;
   const { voice, busy } = controller;
   if (!voice)

@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  Mic,
-  MicOff,
-  Pause,
-  PhoneOff,
-  Play,
-  Sparkles,
-} from '@tuturuuu/icons';
+import { Mic, MicOff, Pause, PhoneOff, Play, Sparkles } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';

@@ -134,7 +134,9 @@ it('adds Mira to a running call when she is not in it', () => {
   );
   fireEvent.click(group.getByRole('button', { name: vi_.miraVoice.invite }));
   expect(absent.invite).toHaveBeenCalledExactlyOnceWith('addressed');
-  expect(group.queryByRole('button', { name: vi_.miraVoice.remove })).toBeNull();
+  expect(
+    group.queryByRole('button', { name: vi_.miraVoice.remove })
+  ).toBeNull();
 });
 
 it('hides the Mira group from people who cannot manage Mira', () => {

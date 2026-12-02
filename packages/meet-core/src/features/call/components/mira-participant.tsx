@@ -156,18 +156,18 @@ export function MiraParticipant({
     ? voice?.muted
       ? vt('paused_hint')
       : voice
-      ? !consented
-        ? t('tile_let_hear_hint')
-        : ctrl?.sourceCapacityReached
-          ? vt('source_capacity')
-          : !micOn
-            ? t('tile_mic_muted_hint')
-            : roomVoice?.hasLocalSlot
-              ? t('tile_hearing_hint')
-              : null
-      : focused && mode === 'listening'
-        ? t('tile_listening_hint')
-        : null
+        ? !consented
+          ? t('tile_let_hear_hint')
+          : ctrl?.sourceCapacityReached
+            ? vt('source_capacity')
+            : !micOn
+              ? t('tile_mic_muted_hint')
+              : roomVoice?.hasLocalSlot
+                ? t('tile_hearing_hint')
+                : null
+        : focused && mode === 'listening'
+          ? t('tile_listening_hint')
+          : null
     : null;
 
   return (

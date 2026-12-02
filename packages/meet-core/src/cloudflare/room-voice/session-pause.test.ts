@@ -128,18 +128,24 @@ function setup() {
     expect(response.status).toBe(202);
   };
   const adapterCalls = (action: string) =>
-    operations.adapter.mock.calls.flatMap(([, , input]: [
-      unknown,
-      unknown,
-      AdapterInput,
-    ]) =>
-      input.action === action
-        ? [input.adapterId ?? input.source?.sessionId ?? 'playback']
-        : []
+    operations.adapter.mock.calls.flatMap(
+      ([, , input]: [unknown, unknown, AdapterInput]) =>
+        input.action === action
+          ? [input.adapterId ?? input.source?.sessionId ?? 'playback']
+          : []
     );
   const roomCalls = (action: string) =>
     operations.room.mock.calls.filter(([, , name]) => name === action).length;
-  return { object, data, ticket, room, providers, start, adapterCalls, roomCalls };
+  return {
+    object,
+    data,
+    ticket,
+    room,
+    providers,
+    start,
+    adapterCalls,
+    roomCalls,
+  };
 }
 
 beforeEach(() => {
