@@ -295,12 +295,16 @@ class FinanceCubit extends Cubit<FinanceState> {
       _loadedUserId = userId;
       emit(nextState);
       unawaited(_loadMonthFlow(generation, userId, wsId, nextState));
-      await _store.write(
-        key: cacheKey,
-        policy: _cachePolicy,
-        payload: _stateToCacheJson(nextState),
-        tags: [_cacheTag, 'workspace:$wsId', 'module:finance'],
-      );
+      try {
+        await _store.write(
+          key: cacheKey,
+          policy: _cachePolicy,
+          payload: _stateToCacheJson(nextState),
+          tags: [_cacheTag, 'workspace:$wsId', 'module:finance'],
+        );
+      } on Object {
+        // The overview and month request retain their own fetch results.
+      }
     } on Object catch (e) {
       if (!_isCurrent(generation, userId, wsId)) {
         return;

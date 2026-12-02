@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile/core/cache/cache_key.dart';
+import 'package:mobile/core/cache/cache_policy.dart';
+import 'package:mobile/core/cache/cache_store.dart';
+import 'package:mobile/core/cache/cached_resource_record.dart';
 import 'package:mobile/core/cache/offline_mutation_queue.dart';
 import 'package:mobile/data/models/finance/exchange_rate.dart';
 import 'package:mobile/data/models/finance/transaction.dart';
@@ -13,6 +17,26 @@ import 'package:mobile/features/finance/cubit/finance_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockFinanceRepository extends Mock implements FinanceRepository {}
+
+class _UnwritableFinanceCache extends Fake implements CacheStore {
+  @override
+  Future<CacheReadResult<T>> read<T>({
+    required CacheKey key,
+    required CacheJsonDecoder<T> decode,
+  }) async => CacheReadResult<T>(state: CacheEntryState.missing);
+
+  @override
+  Future<void> write({
+    required CacheKey key,
+    required CachePolicy policy,
+    required Object? payload,
+    String? etag,
+    List<String> tags = const [],
+    int? expectedRevision,
+    void Function()? checkScope,
+    bool requirePublication = false,
+  }) async => throw StateError('Synthetic cache write failure');
+}
 
 void main() {
   group('FinanceCubit', () {
@@ -159,6 +183,65 @@ void main() {
       await refresh;
       expect(cubit.state.isRefreshing, isFalse);
     });
+
+    test(
+      'a cache write failure leaves the overview and month request active',
+      () async {
+        const wsId = 'ws_cache_write_failure';
+        final now = DateTime(2030, 4, 3);
+        final month = Completer<TransactionStats>();
+        const wallets = [
+          Wallet(id: 'wallet_cache', name: 'Main', currency: 'USD'),
+        ];
+        when(
+          () => repository.getWallets(wsId),
+        ).thenAnswer((_) async => wallets);
+        when(
+          () => repository.getTransactionsInfinite(wsId: wsId, limit: 10),
+        ).thenAnswer(
+          (_) async =>
+              const InfiniteTransactionResponse(data: [], hasMore: false),
+        );
+        when(
+          () => repository.getWorkspaceDefaultCurrency(wsId),
+        ).thenAnswer((_) async => 'USD');
+        when(
+          () => repository.getExchangeRates(),
+        ).thenAnswer((_) async => const []);
+        when(
+          () => repository.getTransactionStats(
+            wsId: wsId,
+            walletId: 'wallet_cache',
+            filters: FinanceTransactionQuery.month(now),
+          ),
+        ).thenAnswer((_) => month.future);
+        final cubit = FinanceCubit(
+          financeRepository: repository,
+          cacheStore: _UnwritableFinanceCache(),
+          now: () => now,
+        );
+        addTearDown(cubit.close);
+
+        await cubit.loadFinanceData(wsId);
+        expect(cubit.state.status, FinanceStatus.loaded);
+        expect(cubit.state.monthStatus, FinanceMonthStatus.loading);
+        expect(cubit.state.wallets, wallets);
+
+        final loaded = cubit.stream.firstWhere(
+          (state) => state.monthStatus == FinanceMonthStatus.loaded,
+        );
+        month.complete(
+          const TransactionStats(
+            totalTransactions: 1,
+            totalIncome: 100,
+            totalExpense: 0,
+            netTotal: 100,
+          ),
+        );
+        expect((await loaded).monthFlow?.income, 100);
+        expect(cubit.state.status, FinanceStatus.loaded);
+      },
+    );
 
     test('shows a disk snapshot for a cold forced refresh', () async {
       const wsId = 'ws_cold_force';
