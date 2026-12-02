@@ -22,6 +22,8 @@ class InfrastructureArtifactTest(unittest.TestCase):
         production = wrapper.load("production")
         self.assertEqual(staging.IDENTITY["name"], "tuturuuu-infrastructure-vite-staging")
         self.assertFalse(staging.IDENTITY["workers_dev"])
+        self.assertIn("enable_request_signal", staging.IDENTITY["compatibility_flags"])
+        self.assertEqual(staging.IDENTITY["compatibility_flags"], production.IDENTITY["compatibility_flags"])
         self.assertEqual(staging.NORMALIZED_DEFAULTS["topLevelName"], "tuturuuu-infrastructure-vite-staging")
         self.assertEqual(staging.NORMALIZED_DEFAULTS["services"], wrapper.SERVICES)
         self.assertEqual(staging.RECEIPT, "infrastructure-native-artifact.json")

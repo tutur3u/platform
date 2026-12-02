@@ -66,6 +66,37 @@ describe('Calendar Next deployment path', () => {
     expect(nextConfig.trailingSlash).not.toBe(true);
   });
 
+  it('makes Calendar API routes private on the retained runtime', async () => {
+    const { headers } = await loadRoutes();
+    const cachedPolicy = headers.filter((rule) =>
+      rule.headers.some(
+        ({ key, value }) =>
+          key === 'Cache-Control' && value === 'private, no-store'
+      )
+    );
+    const isPrivate = (pathname: string) =>
+      cachedPolicy.some((rule) => Boolean(getPathMatch(rule.source)(pathname)));
+
+    for (const path of [
+      '/calendar/api/v1/calendar/auth/accounts',
+      '/calendar/api/v1/calendar/connections',
+      '/calendar/api/v1/mira/calendar',
+      '/calendar/api/v1/users/calendar-settings',
+      '/calendar/api/v1/workspaces/personal/calendar-hours',
+      '/calendar/api/v1/workspaces/personal/calendar-settings',
+      '/calendar/api/v1/workspaces/personal/calendars',
+      '/calendar/api/v1/workspaces/personal/calendar/events/event-id',
+    ])
+      expect(isPrivate(path), path).toBe(true);
+
+    for (const path of [
+      '/calendar/assets/fingerprinted.js',
+      '/calendar/api/build-info',
+      '/calendar/api/v1/workspaces/personal/tasks',
+    ])
+      expect(isPrivate(path), path).toBe(false);
+  });
+
   it('keeps app auth routes ahead of the central API fallback', async () => {
     const rewrites = await nextConfig.rewrites?.();
     expect(rewrites).toBeDefined();

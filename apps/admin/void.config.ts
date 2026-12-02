@@ -10,7 +10,11 @@ export default defineConfig({
     name: 'tuturuuu-infrastructure-vite-staging',
     main: './cloudflare/worker.ts',
     compatibility_date: '2026-10-12',
-    compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public'],
+    compatibility_flags: [
+      'nodejs_compat',
+      'global_fetch_strictly_public',
+      'enable_request_signal',
+    ],
     workers_dev: false,
     vars: {
       TUTURUUU_NOINDEX: '1',

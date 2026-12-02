@@ -12,6 +12,7 @@ import {
   MAX_NAME_LENGTH,
 } from '@tuturuuu/utils/constants';
 import { NextResponse } from 'next/server';
+import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
@@ -25,7 +26,7 @@ const disconnectQuerySchema = z.object({
   wsId: z.string().max(MAX_NAME_LENGTH),
 });
 
-export async function GET(request: Request): Promise<NextResponse> {
+async function get(request: Request): Promise<NextResponse> {
   const auth = await resolveSessionAuthContext(request, {
     allowAppSessionAuth: { targetApp: ['calendar', 'tasks'] },
   });
@@ -194,3 +195,5 @@ export async function DELETE(request: Request): Promise<NextResponse> {
     );
   }
 }
+
+export const GET = withPrivateCalendarResponse(get);

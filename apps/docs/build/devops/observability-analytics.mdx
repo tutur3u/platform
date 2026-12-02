@@ -70,8 +70,10 @@ cache status. Measure the gateway's `X-Gateway-Cache` result separately from
 Cloudflare's zone `CF-Cache-Status`. Compare origin requests and p95 TTFB as well
 as hit rate. Begin with fingerprinted public assets and honor origin cache
 headers. Keep session responses, personal API data and error responses out of
-shared caches. The Calendar connections and account-metadata handlers emit
-`private, no-store` in both the native Worker and retained runtime.
+shared caches. Calendar API responses use `private, no-store` on the native
+Worker and retained runtime. The retained rule covers Calendar provider,
+workspace, availability and preference endpoints. Authenticated connections and
+account-metadata handlers also emit the policy on errors.
 See the [gateway cache policy](/build/devops/gateway-worker#behavior).
 
 ## Design

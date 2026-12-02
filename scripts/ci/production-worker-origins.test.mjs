@@ -17,7 +17,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const transition = new Map([
   [
     'apps/admin/void.config.ts',
-    '94c271e823f707332215e38e69543e5f5a06fe976a0e737976333661b210d3ef',
+    'cdd0f1eb9ea03bb323899e39b9bbc9f89128e1eda34ba343127d45e9760217d5',
   ],
   [
     'apps/learn/void.config.ts',

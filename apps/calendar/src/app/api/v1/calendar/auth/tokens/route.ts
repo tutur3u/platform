@@ -1,12 +1,11 @@
 import { WORKSPACE_CALENDAR_GOOGLE_TOKEN_CLIENT_SELECT } from '@tuturuuu/utils/calendar-auth-token';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
-const privateRead = { headers: { 'Cache-Control': 'private, no-store' } };
-
-export async function GET(request: Request) {
+async function get(request: Request) {
   try {
     const url = new URL(request.url);
     const wsId = url.searchParams.get('wsId');
@@ -51,7 +50,7 @@ export async function GET(request: Request) {
     if (tokenError) {
       if (tokenError.code === 'PGRST116') {
         // No tokens found for the user
-        return NextResponse.json({ tokens: null }, privateRead);
+        return NextResponse.json({ tokens: null });
       }
       console.error('Error fetching tokens:', tokenError);
       return NextResponse.json(
@@ -61,10 +60,10 @@ export async function GET(request: Request) {
     }
 
     if (!tokenData) {
-      return NextResponse.json({ tokens: null }, privateRead);
+      return NextResponse.json({ tokens: null });
     }
 
-    return NextResponse.json({ tokens: tokenData }, privateRead);
+    return NextResponse.json({ tokens: tokenData });
   } catch (error) {
     console.error('Error in /api/v1/calendar/auth/tokens:', error);
     return NextResponse.json(
@@ -74,7 +73,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function DELETE(request: Request) {
+async function removeTokens(request: Request) {
   try {
     const authContext = await resolveSessionAuthContext(request, {
       allowAppSessionAuth: { targetApp: ['calendar', 'tasks'] },
@@ -139,3 +138,6 @@ export async function DELETE(request: Request) {
     );
   }
 }
+
+export const GET = withPrivateCalendarResponse(get);
+export const DELETE = withPrivateCalendarResponse(removeTokens);

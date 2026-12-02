@@ -1,5 +1,6 @@
 import { createTuturuuuNextConfig } from '@tuturuuu/utils/next-config';
 import appConfig from '../../start-bridge.config';
+import { setPrivateCalendarHeaders } from '../lib/private-calendar-response';
 import { publicAssets } from './public-assets';
 
 // Read the same source and exceptions as Calendar's retained Next configuration.
@@ -75,14 +76,7 @@ export async function applyCalendarResponsePolicy(
       assetPath === '/serwist/sw.js' ||
       publicAssets.has(assetPath));
   if (!isStatic) {
-    headers.set('Cache-Control', 'private, no-store');
-    for (const name of [
-      'CDN-Cache-Control',
-      'Cloudflare-CDN-Cache-Control',
-      'Vercel-CDN-Cache-Control',
-    ]) {
-      headers.delete(name);
-    }
+    setPrivateCalendarHeaders(headers);
     const vary = new Set(
       (headers.get('Vary') ?? '')
         .split(',')

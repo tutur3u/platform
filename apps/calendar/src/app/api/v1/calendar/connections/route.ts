@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/utils/constants';
 import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
@@ -141,7 +142,7 @@ async function ensureWorkspaceCalendarForConnection(args: {
 }
 
 // GET - List calendar connections for a workspace
-export async function GET(request: Request) {
+async function get(request: Request) {
   const resolvedAuth = await resolveCalendarConnectionAuth(request);
 
   if (resolvedAuth.response) return resolvedAuth.response;
@@ -182,15 +183,7 @@ export async function GET(request: Request) {
       );
     }
 
-    return NextResponse.json(
-      { connections },
-      {
-        status: 200,
-        headers: {
-          'Cache-Control': 'private, no-store',
-        },
-      }
-    );
+    return NextResponse.json({ connections });
   } catch (error: any) {
     console.error('Error in GET calendar connections:', error);
     return NextResponse.json(
@@ -201,7 +194,7 @@ export async function GET(request: Request) {
 }
 
 // POST - Create a new calendar connection
-export async function POST(request: Request) {
+async function post(request: Request) {
   const resolvedAuth = await resolveCalendarConnectionAuth(request);
 
   if (resolvedAuth.response) return resolvedAuth.response;
@@ -338,7 +331,7 @@ export async function POST(request: Request) {
 }
 
 // PATCH - Update a calendar connection
-export async function PATCH(request: Request) {
+async function patch(request: Request) {
   const resolvedAuth = await resolveCalendarConnectionAuth(request);
 
   if (resolvedAuth.response) return resolvedAuth.response;
@@ -448,7 +441,7 @@ export async function PATCH(request: Request) {
 }
 
 // DELETE - Delete a calendar connection
-export async function DELETE(request: Request) {
+async function removeConnection(request: Request) {
   const resolvedAuth = await resolveCalendarConnectionAuth(request);
 
   if (resolvedAuth.response) return resolvedAuth.response;
@@ -513,3 +506,8 @@ export async function DELETE(request: Request) {
     );
   }
 }
+
+export const GET = withPrivateCalendarResponse(get);
+export const POST = withPrivateCalendarResponse(post);
+export const PATCH = withPrivateCalendarResponse(patch);
+export const DELETE = withPrivateCalendarResponse(removeConnection);

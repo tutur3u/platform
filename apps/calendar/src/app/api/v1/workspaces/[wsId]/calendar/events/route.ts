@@ -6,6 +6,7 @@ import {
 import { googleColorCompatibilityValue } from '@tuturuuu/utils/google-calendar-colors';
 import { MeetingInvitationInputSchema } from '@tuturuuu/utils/meeting-invitations';
 import { NextResponse } from 'next/server';
+import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { z } from 'zod';
 import {
   createInvitedMeeting,
@@ -87,7 +88,7 @@ interface Params {
   }>;
 }
 
-export async function GET(request: Request, { params }: Params) {
+async function get(request: Request, { params }: Params) {
   const access = await authorizeCalendarEventManagement(
     request,
     (await params).wsId,
@@ -426,3 +427,5 @@ export async function POST(request: Request, { params }: Params) {
     );
   }
 }
+
+export const GET = withPrivateCalendarResponse(get);

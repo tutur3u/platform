@@ -583,6 +583,7 @@ describe('workspace calendar event collection authorization', () => {
     const response = await GET(request('GET'), params());
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(await response.json()).toEqual({ count: 1, data: events });
   });
 

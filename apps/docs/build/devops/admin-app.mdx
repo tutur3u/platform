@@ -227,7 +227,8 @@ or the upstream request or response. When available, `reason` distinguishes
 an invalid Worker binding from an envelope read error, missing envelope, invalid
 envelope, decryption failure, or invalid credential. Terminal failures log
 at error severity. `Mobile Calendar gateway upstream failure` records the
-upstream 5xx status, and `Mobile Calendar gateway retry` is a warning with
+upstream status and failure class, including an invalid upstream response.
+`Mobile Calendar gateway retry` is a warning with
 the triggering status or transport failure. Mobile Diagnostics groups failed
 reads by fixed route patterns and records the gateway's allowlisted failure
 stage when present. It omits workspace and event identifiers, query strings,
@@ -239,7 +240,10 @@ transport failure or HTTP 502, 503, or 504 without `Retry-After` can trigger
 one retry after 150–249 ms. Session verification and credential loading run
 once. OAuth starts, provider colors and attendees, offline bulk reads, writes,
 and canceled requests are never replayed. Gateway responses carrying Calendar
-data use `private, no-store`. A guard rejection such as
+data use `private, no-store`. Infrastructure's `enable_request_signal`
+compatibility flag lets a client disconnect cancel the forwarding request or
+backoff. The isolated workerd regression closes a real loopback connection to
+check that signal. A guard rejection such as
 `offline-download-inactive` is emitted before the gateway and applies to the
 marked bulk request.
 

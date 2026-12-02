@@ -13,6 +13,7 @@ import {
   createLegacyRootRedirectHeaders,
   createLegacyRootRedirects,
 } from './src/lib/legacy-root-routes';
+import { PRIVATE_CALENDAR_CACHE_CONTROL } from './src/lib/private-calendar-response';
 import { createTaskApiRewrites } from './src/lib/task-api-rewrites';
 
 const withNextIntl = createNextIntlPlugin();
@@ -44,7 +45,23 @@ const nextConfig = createTuturuuuNextConfig({
     ],
   },
   async headers() {
-    return createLegacyRootRedirectHeaders();
+    return [
+      ...createLegacyRootRedirectHeaders(),
+      ...[
+        '/api/v1/calendar/:path*',
+        '/api/v1/mira/calendar',
+        '/api/v1/users/calendar-settings',
+        '/api/v1/workspaces/:wsId/calendar/:path*',
+        '/api/v1/workspaces/:wsId/calendars/:path*',
+        '/api/v1/workspaces/:wsId/calendar-hours',
+        '/api/v1/workspaces/:wsId/calendar-settings',
+      ].map((source) => ({
+        source,
+        headers: [
+          { key: 'Cache-Control', value: PRIVATE_CALENDAR_CACHE_CONTROL },
+        ],
+      })),
+    ];
   },
   // Unprefixed legacy paths (`/`, `/personal`) have no route under the base
   // path; see src/lib/legacy-root-routes.ts.

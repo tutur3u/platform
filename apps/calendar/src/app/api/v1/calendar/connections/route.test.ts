@@ -123,6 +123,21 @@ describe('calendar connections route', () => {
     expect(listQuery.eq).toHaveBeenCalledWith('ws_id', NORMALIZED_WS_ID);
   });
 
+  it('keeps validation failures out of caches', async () => {
+    resolveSessionAuthContextMock.mockResolvedValue({
+      ok: true,
+      supabase: {},
+      user: { id: 'user-1' },
+    });
+
+    const response = await GET(
+      new Request('http://localhost/api/v1/calendar/connections')
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+  });
+
   it('stores provider hex colors separately from workspace color keys', async () => {
     const duplicateQuery = {
       eq: vi.fn(),

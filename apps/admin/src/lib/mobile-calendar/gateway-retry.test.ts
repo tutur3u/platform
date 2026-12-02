@@ -29,6 +29,31 @@ describe('mobile Calendar read recovery', () => {
     }
   );
 
+  it('logs a terminal upstream response failure for HTML 200', async () => {
+    const deps = dependencies();
+    deps.fetch.mockResolvedValue(
+      new Response('fixture HTML', {
+        headers: { 'content-type': 'text/html' },
+      })
+    );
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await forwardCalendarRequest(request(), deps);
+
+      expect(response.status).toBe(502);
+      expect(response.headers.get('x-tuturuuu-calendar-failure')).toBe(
+        'upstream-response'
+      );
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        'Mobile Calendar gateway upstream failure',
+        { status: 200, failure: 'upstream-response' }
+      );
+      expect(deps.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('returns a second upstream failure and its fixed diagnostic', async () => {
     const deps = dependencies();
     deps.fetch

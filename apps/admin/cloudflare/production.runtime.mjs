@@ -34,6 +34,7 @@ test(
     const { configPath, config } = readNativeRuntimeConfig(app);
     assert.equal(config.name, 'tuturuuu-infrastructure');
     assert.equal(config.workers_dev, false);
+    assert.ok(config.compatibility_flags.includes('enable_request_signal'));
     assert.equal(config.preview_urls, false);
     assert.equal(config.upload_source_maps, false);
     assert.equal(config.vars.NODE_ENV, 'production');

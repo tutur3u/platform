@@ -68,7 +68,11 @@ const MOUNTS = { ...DEFAULT_MOUNTS, ...appConfig.mounts };
 // The Worker settings the codemod emitted from start-bridge.config.ts `worker`.
 const WORKER_CONFIG = {
   workersDev: false,
-  compatibilityFlags: ['nodejs_compat', 'global_fetch_strictly_public'],
+  compatibilityFlags: [
+    'nodejs_compat',
+    'global_fetch_strictly_public',
+    'enable_request_signal',
+  ],
 };
 const APEX = 'tuturuuu.com';
 const MOUNTED = (MOUNTS.mountHosts ?? []).some(

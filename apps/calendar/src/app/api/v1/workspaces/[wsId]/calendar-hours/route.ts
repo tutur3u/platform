@@ -3,6 +3,7 @@ import {
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
+import { withPrivateCalendarResponse } from '@/lib/private-calendar-response';
 import { z } from 'zod';
 import {
   createDefaultHoursSettings,
@@ -94,7 +95,7 @@ function toHoursSettingsData(
   };
 }
 
-export const GET = withSessionAuth<{ wsId: string }>(
+const get = withSessionAuth<{ wsId: string }>(
   async (_request, { user, supabase }, { wsId }) => {
     try {
       const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
@@ -142,8 +143,10 @@ export const GET = withSessionAuth<{ wsId: string }>(
       );
     }
   },
-  { allowAppSessionAuth: true, cache: { maxAge: 30, swr: 30 } }
+  { allowAppSessionAuth: true }
 );
+
+export const GET = withPrivateCalendarResponse(get);
 
 export const PATCH = withSessionAuth<{ wsId: string }>(
   async (request, { supabase, user }, { wsId }) => {

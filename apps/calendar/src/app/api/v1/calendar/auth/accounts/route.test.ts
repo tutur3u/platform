@@ -187,6 +187,7 @@ describe('calendar accounts list', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(body.total).toBe(1);
     expect(body.needsReconnect).toEqual([quarantined]);
     expect(reads[1]).toEqual([

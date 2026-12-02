@@ -15,6 +15,7 @@ test('Infrastructure uses emitted production smoke and protected identity fixtur
         '--test',
         'cloudflare/production.runtime.mjs',
         'cloudflare/build-info-admin.runtime.mjs',
+        'cloudflare/calendar-request-signal.runtime.mjs',
       ]);
       assert.equal(options.cwd, '/fixture/infrastructure');
       assert.equal(options.env.CI_SOURCE_SHA, sha);

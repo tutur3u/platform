@@ -221,25 +221,28 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
           canRetry
         );
         stage = 'upstream-response';
-        if (upstream.status >= 500) {
-          console.error('Mobile Calendar gateway upstream failure', {
-            status: upstream.status,
-          });
-        }
         // Never forward the credentials through a redirect or relay HTML challenges.
-        if (
+        const invalidResponse =
           (upstream.status >= 300 && upstream.status < 400) ||
           (upstream.status !== 204 &&
             !/^application\/json(?:;|$)/i.test(
               upstream.headers.get('content-type') ?? ''
-            ))
-        ) {
+            ));
+        const failure =
+          upstream.status >= 500
+            ? 'upstream-http'
+            : invalidResponse
+              ? 'upstream-response'
+              : undefined;
+        if (failure) {
+          console.error('Mobile Calendar gateway upstream failure', {
+            status: upstream.status,
+            failure,
+          });
+        }
+        if (invalidResponse) {
           void upstream.body?.cancel().catch(() => {});
-          return jsonError(
-            502,
-            'Calendar service unavailable',
-            upstream.status >= 500 ? 'upstream-http' : 'upstream-response'
-          );
+          return jsonError(502, 'Calendar service unavailable', failure);
         }
         const bytes = await boundedBody(
           upstream.body,
@@ -251,9 +254,7 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
           'Cache-Control': 'private, no-store',
           'Content-Type': 'application/json',
         });
-        if (upstream.status >= 500) {
-          responseHeaders.set(FAILURE_HEADER, 'upstream-http');
-        }
+        if (failure) responseHeaders.set(FAILURE_HEADER, failure);
         for (const [name, pattern] of Object.entries(DIAGNOSTIC_HEADERS)) {
           const value = upstream.headers.get(name);
           if (value && pattern.test(value)) responseHeaders.set(name, value);

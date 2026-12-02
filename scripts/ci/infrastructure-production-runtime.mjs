@@ -15,6 +15,7 @@ export async function runInfrastructureProductionRuntime(
       '--test',
       'cloudflare/production.runtime.mjs',
       'cloudflare/build-info-admin.runtime.mjs',
+      'cloudflare/calendar-request-signal.runtime.mjs',
     ],
     {
       cwd: appRoot,

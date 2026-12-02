@@ -36,7 +36,11 @@ def load(profile="staging"):
         **module.IDENTITY,
         "name": WORKER,
         "compatibility_date": "2026-10-12",
-        "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],
+        "compatibility_flags": [
+            "nodejs_compat",
+            "global_fetch_strictly_public",
+            "enable_request_signal",
+        ],
         "workers_dev": False,
         "vars": {"TUTURUUU_NOINDEX": "1", "ABUSE_GUARD_FAMILIES": ABUSE_GUARD_FAMILIES},
     }
