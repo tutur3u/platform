@@ -275,6 +275,12 @@ export function createPOST(
         prompt,
         system: configs.systemPrompt,
         ...(cappedMaxOutput ? { maxOutputTokens: cappedMaxOutput } : {}),
+        onError: ({ error }) => {
+          console.error(
+            'AI generation stream failed',
+            aiRequestErrorMetadata(error, requestId)
+          );
+        },
         onFinish: async ({ text, finishReason, usage }) => {
           const normalizedUsage = normalizeAiTokenUsage(usage);
           const pricingUsage = toLegacyTokenPricing(normalizedUsage);

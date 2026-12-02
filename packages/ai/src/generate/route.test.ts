@@ -1,8 +1,13 @@
 import type { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  captureConsole,
+  failingProviderStream,
+} from '../test-fixtures/provider-stream-error';
 
 const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
+  streamText: vi.fn(),
   withAiMemory: vi.fn(),
   deduct: vi.fn(),
   reasoning: 8 as number | undefined,
@@ -47,8 +52,9 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     rpc: async () => ({ data: 26000, error: null }),
   }),
 }));
-vi.mock('ai', () => ({
-  streamText: (options: { onFinish: (value: unknown) => Promise<void> }) => ({
+vi.mock('ai', () => ({ streamText: mocks.streamText }));
+mocks.streamText.mockImplementation(
+  (options: { onFinish: (value: unknown) => Promise<void> }) => ({
     textStream: (async function* () {
       await options.onFinish({
         text: 'Synthetic answer',
@@ -62,17 +68,17 @@ vi.mock('ai', () => ({
       });
       yield 'Synthetic answer';
     })(),
-  }),
-}));
+  })
+);
 
 import { createPOST } from './route';
 
-function createRequest(accessId = 'key-1') {
+function createRequest(accessId = 'key-1', prompt = 'Synthetic prompt') {
   return new Request('https://example.test/api/ai/generate', {
     method: 'POST',
     headers: { 'x-request-id': 'synthetic-client-content' },
     body: JSON.stringify({
-      prompt: 'Synthetic prompt',
+      prompt,
       accessKey: { id: accessId, value: 'synthetic-key-value' },
       configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
     }),
@@ -196,6 +202,22 @@ describe('generate output accounting', () => {
     expect(logged.mock.calls[0]?.[1].requestId).toBe(
       logged.mock.calls[1]?.[1].requestId
     );
+  });
+
+  it('keeps the prompt out of the console when the provider errors mid-stream', async () => {
+    const prompt = 'generate-private-prompt-sentinel';
+    const { model, streamText } = await failingProviderStream(prompt);
+    mocks.withAiMemory.mockResolvedValueOnce(model);
+    mocks.streamText.mockImplementationOnce(streamText);
+    using captured = captureConsole();
+
+    await createPOST()(createRequest('key-1', prompt));
+
+    captured.expectNoPrompt(prompt);
+    expect(console.error).toHaveBeenCalledWith('AI generation stream failed', {
+      errorName: 'Error',
+      requestId,
+    });
   });
 
   it('logs only a safe exception name and request id for a failed generation', async () => {

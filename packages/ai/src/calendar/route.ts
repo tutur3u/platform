@@ -91,6 +91,12 @@ For example:
       wsId: access.wsId,
     }),
     output: Output.object({ schema: calendarEventsSchema }),
+    onError: ({ error }) => {
+      console.error(
+        'Calendar AI stream failed',
+        aiRequestErrorMetadata(error, requestId)
+      );
+    },
     prompt: promptText,
   });
 

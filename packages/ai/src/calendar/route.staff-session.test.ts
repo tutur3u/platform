@@ -1,4 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  captureConsole,
+  failingProviderStream,
+} from '../test-fixtures/provider-stream-error';
 
 const f = vi.hoisted(() => ({
   user: vi.fn(),
@@ -18,7 +22,10 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   WorkspaceNotFoundError: class extends Error {},
 }));
 vi.mock('../memory', () => ({ withAiMemory: f.memory }));
-vi.mock('ai', () => ({ Output: { object: () => ({}) }, streamText: f.stream }));
+vi.mock('ai', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('ai')>()),
+  streamText: f.stream,
+}));
 
 import { POST } from './route';
 
@@ -93,6 +100,23 @@ it('logs only a safe error name and request id when prompt extraction fails', as
   ]);
   expect(logged.mock.calls[0]?.[1].requestId).toBe(
     logged.mock.calls[1]?.[1].requestId
+  );
+});
+it('keeps the prompt out of the console when the provider errors mid-stream', async () => {
+  const prompt = 'calendar-private-prompt-sentinel';
+  const { model, streamText } = await failingProviderStream(prompt);
+  f.member.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
+  f.memory.mockResolvedValueOnce(model);
+  f.stream.mockImplementationOnce(streamText);
+  using captured = captureConsole();
+
+  const response = await POST(request(true, prompt));
+  await response.text();
+
+  captured.expectNoPrompt(prompt);
+  expect(console.error).toHaveBeenCalledExactlyOnceWith(
+    'Calendar AI stream failed',
+    { errorName: 'Error', requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) }
   );
 });
 it('checks membership for the default workspace too', async () => {
