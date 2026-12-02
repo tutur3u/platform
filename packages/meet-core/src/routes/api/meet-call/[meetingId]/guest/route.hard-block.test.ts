@@ -61,11 +61,16 @@ const trustRow = (limitMode = 'inherit_multiplier') => ({
   limit_mode: limitMode,
 });
 
-function guestRequest(body: unknown, userAgent: string, ip?: string | null) {
-  return new Request(`https://meet.test/api/meet-call/${meetingId}/guest`, {
+function guestRequest(
+  body: unknown,
+  userAgent: string,
+  ip?: string | null,
+  origin = 'https://meet.test'
+) {
+  return new Request(`${origin}/api/meet-call/${meetingId}/guest`, {
     method: 'POST',
     headers: {
-      origin: 'https://meet.test',
+      origin,
       'content-type': 'application/json',
       ...(ip ? { 'cf-connecting-ip': ip } : {}),
       'user-agent': userAgent,
@@ -96,8 +101,13 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe('a request without a trusted client IP', () => {
-  const askHost = () =>
-    guestRequest({ displayName: 'An', hostApproval: true }, SAFARI);
+  const askHost = (origin?: string) =>
+    guestRequest(
+      { displayName: 'An', hostApproval: true },
+      SAFARI,
+      null,
+      origin
+    );
 
   it('is refused outside local development before any lookup', async () => {
     for (const response of [
@@ -113,9 +123,14 @@ describe('a request without a trusted client IP', () => {
     expect(mocks.redeem).not.toHaveBeenCalled();
   });
 
-  it('reaches the lobby only in local development', async () => {
+  it('reaches the lobby only with the local flag on a local host', async () => {
     vi.stubEnv('NODE_ENV', 'development');
-    const response = await POST(askHost(), params);
+    expect((await POST(askHost('http://localhost:3000'), params)).status).toBe(
+      403
+    );
+    vi.stubEnv('MEET_ALLOW_UNTRUSTED_LOCAL_IP', '1');
+    expect((await POST(askHost(), params)).status).toBe(403);
+    const response = await POST(askHost('http://localhost:3000'), params);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, verified: false });
     expect(mocks.networkAllowed).not.toHaveBeenCalled();
@@ -134,6 +149,11 @@ describe('puzzle pass redemption in an ordinary room', () => {
 
   it('refuses a scripted client', async () => {
     await expectRefused(await POST(redeemPass('curl/8.4.0'), params));
+  });
+
+  it('refuses a blocked marker past the first 512 characters', async () => {
+    const long = `${SAFARI} ${'x'.repeat(512)}`.slice(0, 512);
+    await expectRefused(await POST(redeemPass(`${long} curl/8.4.0`), params));
   });
 
   it('refuses a network blocked after the puzzle was issued', async () => {

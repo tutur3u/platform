@@ -14,12 +14,7 @@ import type {
   GuestVerificationActiveOverride,
   GuestVerificationPolicy,
 } from '@tuturuuu/utils/guest-verification-override';
-import { meetEventClientIp } from '../server/guest-event-network';
-import {
-  meetGuestRecheckKey,
-  withinMeetGuestRecheckWindow,
-} from '../server/guest-recheck-window';
-import { assessMeetGuestUnverifiedJoin } from '../server/guest-unverified-risk';
+import { recheckMeetGuestSession } from '../server/guest-recheck';
 import {
   isMeetQaGuestSessionActive,
   resolveMeetGuestVerificationPolicy,
@@ -262,37 +257,16 @@ export async function getMeetGuestCallAccess(
   // Every event session, and an unverified session in any room, is checked
   // again on page loads, tokens and guest API calls: a hard block (browser,
   // network or reputation) that appeared after the session was signed ends
-  // its access. One lookup set serves the session for a short window; an
-  // event decision that was unavailable is asked for again.
+  // its access. Local checks run on every request; backend facts come from
+  // the per-network window (`recheckMeetGuestSession`).
   if (!verificationDisabled && (state.eventExpiresAt || hostAdmissionOnly)) {
     if (!requestHeaders) return null;
-    const network = meetEventClientIp(requestHeaders);
-    const event = state.eventExpiresAt;
-    const risk = await withinMeetGuestRecheckWindow(
-      meetGuestRecheckKey({
-        meetingId,
-        guestId: session.guestId,
-        network,
-        eventExpiresAt: event,
-        userAgent: requestHeaders.get('user-agent'),
-      }),
-      () =>
-        assessMeetGuestUnverifiedJoin(
-          { headers: requestHeaders },
-          {
-            meetingId,
-            network,
-            ...(event ? { event: true as const } : {}),
-            recheck: true,
-          }
-        ),
-      {
-        reusable: (result) =>
-          !event ||
-          !!result.decision ||
-          (!result.allowed && !result.hostAdmission),
-      }
-    );
+    const risk = await recheckMeetGuestSession({
+      meetingId,
+      guestId: session.guestId,
+      headers: requestHeaders,
+      ...(state.eventExpiresAt ? { eventExpiresAt: state.eventExpiresAt } : {}),
+    });
     if (
       hostAdmissionOnly
         ? !risk.allowed && !risk.hostAdmission

@@ -36,6 +36,7 @@ import {
 import { meetEventClientIp } from '../../../../../features/call/server/guest-event-network';
 import {
   meetGuestNetworkUntrusted,
+  meetGuestRequestHost,
   meetGuestRiskRefusal,
 } from '../../../../../features/call/server/guest-risk-refusal';
 import { networkSubject } from '@tuturuuu/utils/network-subject';
@@ -236,7 +237,9 @@ export async function handleMeetGuestJoinPost(
   const holdForHost = async (assessed?: MeetGuestUnverifiedRisk) => {
     // Without a trusted client IP the fallback has no network to budget or
     // look up, so it is refused outside local development.
-    if (meetGuestNetworkUntrusted(network, event))
+    if (
+      meetGuestNetworkUntrusted(network, event, meetGuestRequestHost(request))
+    )
       return meetGuestRiskRefusal({ untrustedNetwork: true }, headers);
     const risk =
       assessed ??
@@ -478,7 +481,8 @@ async function guestSessionResponse({
   );
   // `verified` tells a waiting guest whether the session passed a check, so
   // a lobby fallback never reads as an upgrade. `proofAccepted` marks a
-  // renewed event proof that still waits for an individual admission.
+  // renewed event proof: still unverified, but no longer limited to an
+  // individual host admission.
   return Response.json(
     { ok: true, verified, ...(eventProof ? { proofAccepted: true } : {}) },
     {

@@ -10,6 +10,7 @@ import { assessMeetGuestUnverifiedJoin } from '@tuturuuu/meet-core/features/call
 import { meetEventClientIp } from '../../../../../../features/call/server/guest-event-network';
 import {
   meetGuestNetworkUntrusted,
+  meetGuestRequestHost,
   meetGuestRiskRefusal,
 } from '../../../../../../features/call/server/guest-risk-refusal';
 import { networkSubject } from '@tuturuuu/utils/network-subject';
@@ -50,7 +51,7 @@ export async function POST(
   const event = state.eventExpiresAt;
   // The trusted-proxy client IP in every room (`cf-connecting-ip` on Workers).
   const ip = meetEventClientIp(request.headers);
-  if (meetGuestNetworkUntrusted(ip, event))
+  if (meetGuestNetworkUntrusted(ip, event, meetGuestRequestHost(request)))
     return meetGuestRiskRefusal({ untrustedNetwork: true }, headers);
   const network = event && ip ? networkSubject(ip) : ip;
   const charge = await chargeMeetHumanCheck(

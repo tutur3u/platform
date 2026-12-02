@@ -1601,8 +1601,10 @@ next token.
   failed attempts the lobby stops offering the check and the guest keeps
   waiting unverified. On an event network that requires a challenge, a
   passed check renews the session with an event proof but the guest stays
-  unverified: the server answers `verified: false, proofAccepted: true`, the
-  call reconnects, and the guest still waits for an individual admission.
+  unverified: the server answers `verified: false, proofAccepted: true` and
+  the call reconnects. The guest still waits for the host, and the host's
+  confirmed **Admit all waiting** can now admit them, as it admits any guest
+  with a current event proof.
 - **Admit everyone automatically** (the host's automatic admission setting)
   admits signed-in people and guests who passed Turnstile or the puzzle without
   waiting, and turning it on admits those already waiting. Guests who could
@@ -1672,7 +1674,7 @@ an unverified lobby session that only a host can admit.
   `blocked` limit mode. No host decision can lift these.
 - Hard-block recheck: these blocks are checked again, in every room, at each
   step an unverified guest takes after the join request: every guest session
-  and call token check (through the recheck window below), every puzzle
+  and call token check (through the recheck layers below), every puzzle
   placement, and every puzzle pass
   redemption. A network or reputation block added after the guest joined the
   lobby removes the session. The one exception is the staff QA session route,
@@ -1688,27 +1690,50 @@ an unverified lobby session that only a host can admit.
   lobby fallback, puzzle issue and placement, and pass redemption answer
   `403` `MEET_GUEST_NETWORK_UNTRUSTED`, and the join page asks the guest to
   try another network or browser; the guest access recheck ends the
-  session's access. A Cloudflare zone can strip `cf-connecting-ip`, so its absence is
-  never treated as safe. The only exception is an explicit local development
-  build (`NODE_ENV=development`), where ordinary rooms share one `unknown`
-  budget, skip the block lookup and send Turnstile no `remoteip`; event rooms
-  refuse the request even there.
-- Recheck window (decision, 2 December 2026): the hard-block recheck for an
-  unverified or event guest session runs at most one backend lookup set
-  (reputation, persisted IP block and proxy block) per guest session, trusted
-  client network, user agent and event window every 60 seconds. It covers
-  every caller of the guest access check: room page loads, call tokens and
-  guest-enabled API calls. Concurrent requests share one pending check. A
-  block that appears inside the window ends access once it expires; a new
-  network or browser is checked at once. An event decision that was
-  unavailable is not reused, so the next request asks again. The window is
-  kept per server instance and bounded to 5,000 sessions, so a burst spread
-  across instances costs one lookup set per instance.
+  session's access. A Cloudflare zone can strip `cf-connecting-ip`, so its
+  absence is never treated as safe. The only exception is an ordinary room
+  when both `MEET_ALLOW_UNTRUSTED_LOCAL_IP=1` is set and the request host is
+  `localhost`, `127.0.0.1` or `*.localhost`; there ordinary rooms share one
+  `unknown` budget, skip the block lookup and send Turnstile no `remoteip`.
+  `NODE_ENV=development` alone never enables it. A developer sets the flag in
+  a gitignored local env file only; no script, Worker configuration,
+  workflow, Vercel, CI or env example file may set it, which
+  `guest-local-ip-config.test.ts` enforces. Event rooms refuse a missing trusted IP before any reputation
+  lookup, even under the local rule.
+- Recheck layers (decision, 2 December 2026): the guest access recheck for an
+  unverified or event guest session (room page loads, call tokens and
+  guest-enabled API calls) runs in two layers.
+  - Local, on every request with no backend read: the missing trusted IP
+    rule above and the hard-block classification of the full `User-Agent`
+    header, so a blocked marker anywhere in it is caught.
+  - Backend facts that do not depend on the browser: the authoritative
+    reputation row, the persisted IP block and the proxy IP block. They are
+    read at most once per network subject (an IPv4 address or an IPv6 /64)
+    every 60 seconds per server instance, across every guest on that
+    network; within the window each request reuses the network's last facts,
+    including an unavailable reputation row, with no retry. The request's own
+    user agent is then scored over the cached row locally, so one guest's
+    browser never sets the tier for another guest on the same network. An
+    unavailable row refuses an event session and keeps an ordinary session on
+    the base fallback.
+  - Bounds: guest sessions are remembered in a least-recently-used cache of
+    5,000 per instance; a session that falls out still goes through its
+    network's budget, so eviction never adds a lookup. Live network budgets
+    are capped at 20,000 per instance, and a new network beyond that is
+    refused without a lookup until a window expires.
+  - In an IPv6 /64 the facts come from the address whose request opened the
+    window; a row or block on another single address in that /64 applies
+    once its request opens a window. Blocks on the /64 itself apply to all.
+  - The per-action routes (join, puzzle issue and placement, pass
+    redemption) keep their own lookups behind their existing limiters, with
+    the same full user agent hard block.
 - Regression coverage: the guest `route.test.ts` and
   `route.override.test.ts`, `route.hard-block.test.ts`, the puzzle
   `verify/route.test.ts`, `guest-unverified-risk.test.ts`,
   `guest-unverified-limit.test.ts`, `guest-recheck-window.test.ts`,
-  `guest-access.test.ts`, the Meet `page-model.server.guest-recheck.test.ts`,
+  `guest-local-ip-config.test.ts`, `guest-access.test.ts`,
+  `guest-access.recheck.test.ts`, the Meet
+  `page-model.server.guest-recheck.test.ts`,
   `guest-lobby-upgrade.test.tsx`, `guest-join.test.tsx`,
   `participants-waiting-group.test.tsx`, `room-host-admission-only.test.ts`
   and `room-skip-lobby.test.ts`.

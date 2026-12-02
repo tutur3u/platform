@@ -11,7 +11,10 @@ import {
 import { MEET_GUEST_UNVERIFIED_NETWORK_LIMIT } from '../lib/guest-unverified-limit';
 
 import { meetEventNetworkAllowed } from './guest-event-network';
-import { meetGuestLocalDevelopment } from './guest-risk-refusal';
+import {
+  meetGuestNetworkUntrusted,
+  meetGuestRequestHost,
+} from './guest-risk-refusal';
 
 export const MEET_GUEST_UNVERIFIED_ROUTE = '/api/meet-call/guest/unverified';
 export const MEET_GUEST_HUMAN_CHECK_ROUTE = '/api/meet-call/guest/human-check';
@@ -43,8 +46,59 @@ type RiskSources = {
   record?: typeof recordAbuseActivitySignal;
   /** The IP and proxy block check, for every room despite its name. */
   eventNetworkAllowed?: typeof meetEventNetworkAllowed;
-  localDevelopment?: () => boolean;
+  allowUntrustedLocalIp?: (host: string | null | undefined) => boolean;
 };
+
+/** A refusal for a request without a trusted client IP. */
+export const MEET_GUEST_UNTRUSTED_NETWORK_RISK = {
+  allowed: false,
+  decision: null,
+  hostAdmission: null,
+  untrustedNetwork: true,
+} as const satisfies MeetGuestUnverifiedRisk;
+
+/** Whether the full user agent alone is a hard block, with no lookup. */
+export function meetGuestUserAgentBlocked(headers: Headers) {
+  return (
+    classifyPotentialSpamUserAgent(extractUserAgentFromHeaders(headers))
+      .riskLevel === 'block'
+  );
+}
+
+/**
+ * The pure verdict over a decision and the hard-block facts. Restricted or
+ * challenge-required subjects are refused any proof-free automatic step
+ * (an event accepts challenge-required with its proof); a hard block gets no
+ * lobby budget.
+ */
+export function meetGuestRiskVerdict(input: {
+  decision: AbuseRiskDecision | null;
+  hardBlocked: boolean;
+  event?: true;
+}): MeetGuestUnverifiedRisk {
+  const { decision, hardBlocked } = input;
+  const refused =
+    hardBlocked ||
+    (!decision && !!input.event) ||
+    decision?.tier === 'restricted' ||
+    (decision?.tier === 'challenge_required' && !input.event);
+  // A restricted subject gets the smallest budget whatever its multiplier.
+  const networkLimit = !decision
+    ? MEET_GUEST_UNVERIFIED_NETWORK_LIMIT
+    : decision.tier === 'restricted'
+      ? 1
+      : Math.min(
+          MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
+          applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
+        );
+  if (refused)
+    return {
+      allowed: false,
+      decision,
+      hostAdmission: hardBlocked ? null : { networkLimit },
+    };
+  return { allowed: true, decision, networkLimit };
+}
 
 /**
  * Scores a join request that arrives without a Turnstile token with the
@@ -65,11 +119,12 @@ type RiskSources = {
  * When the reputation store is unreachable the request keeps the base
  * budget: the rate limits and the host's lobby approval still apply.
  *
- * A request without a trusted client IP is a hard block outside local
- * development, refused before any reputation or block lookup.
+ * A request without a trusted client IP is a hard block, refused before any
+ * reputation or block lookup, except an ordinary room under the explicit
+ * local flag on a local host.
  */
 export async function assessMeetGuestUnverifiedJoin(
-  request: Pick<Request, 'headers'>,
+  request: Pick<Request, 'headers'> & { url?: string },
   input: {
     meetingId: string;
     network: string | undefined;
@@ -88,15 +143,14 @@ export async function assessMeetGuestUnverifiedJoin(
     ? 'meet_guest_human_check'
     : 'meet_guest_unverified';
   if (
-    !input.network &&
-    !(sources.localDevelopment ?? meetGuestLocalDevelopment)()
+    meetGuestNetworkUntrusted(
+      input.network,
+      input.event,
+      meetGuestRequestHost(request),
+      sources.allowUntrustedLocalIp
+    )
   )
-    return {
-      allowed: false,
-      decision: null,
-      hostAdmission: null,
-      untrustedNetwork: true,
-    };
+    return MEET_GUEST_UNTRUSTED_NETWORK_RISK;
   const resolve = sources.resolve ?? resolveAbuseRiskDecision;
   const record = sources.record ?? recordAbuseActivitySignal;
   let decision: AbuseRiskDecision | null = null;
@@ -116,29 +170,20 @@ export async function assessMeetGuestUnverifiedJoin(
     });
   }
   // A blocked browser, network or reputation row is refused in every room,
-  // because no host decision can lift it. Only a local development ordinary
-  // room reaches this without a client IP; an event room requires one.
+  // because no host decision can lift it. Only a local ordinary room under
+  // the explicit local flag reaches this without a client IP.
   const networkAllowed = sources.eventNetworkAllowed ?? meetEventNetworkAllowed;
   const hardBlocked =
-    classifyPotentialSpamUserAgent(extractUserAgentFromHeaders(request.headers))
-      .riskLevel === 'block' ||
+    meetGuestUserAgentBlocked(request.headers) ||
     decision?.limitMode === 'blocked' ||
     ((!!input.event || !!input.network) &&
       !(await networkAllowed(input.network)));
-  const refused =
-    !!hardBlocked ||
-    (!decision && !!input.event) ||
-    decision?.tier === 'restricted' ||
-    (decision?.tier === 'challenge_required' && !input.event);
-  // A restricted subject gets the smallest budget whatever its multiplier.
-  const networkLimit = !decision
-    ? MEET_GUEST_UNVERIFIED_NETWORK_LIMIT
-    : decision.tier === 'restricted'
-      ? 1
-      : Math.min(
-          MEET_GUEST_UNVERIFIED_NETWORK_LIMIT,
-          applyRateLimitDecision(MEET_GUEST_UNVERIFIED_NETWORK_LIMIT, decision)
-        );
+  const verdict = meetGuestRiskVerdict({
+    decision,
+    hardBlocked,
+    ...(input.event ? { event: true as const } : {}),
+  });
+  const refused = !verdict.allowed;
   const heldForHost = refused && !hardBlocked && !!input.hostAdmissionFallback;
   if (decision?.subjects.length && !input.recheck) {
     await record({
@@ -164,11 +209,5 @@ export async function assessMeetGuestUnverifiedJoin(
       subjects: decision.subjects,
     }).catch(() => undefined);
   }
-  if (refused)
-    return {
-      allowed: false,
-      decision,
-      hostAdmission: hardBlocked ? null : { networkLimit },
-    };
-  return { allowed: true, decision, networkLimit };
+  return verdict;
 }

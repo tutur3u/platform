@@ -18,10 +18,10 @@ export const MAX_LOBBY_UPGRADE_ATTEMPTS = 3;
  * and a room that admits verified guests lets them in without another click.
  * Only a response that confirms a verified session counts: the server may
  * answer a failed check with an unverified lobby session instead. An event
- * proof (`proofAccepted`) renews the session but the guest stays unverified
- * and keeps waiting for an individual admission. Failed attempts offer a
- * fresh check up to a fixed number of times; the guest keeps waiting for the
- * host either way.
+ * proof (`proofAccepted`) renews the session; the guest stays unverified and
+ * waits for the host, who may admit them with a confirmed Admit all.
+ * Failed attempts offer a fresh check up to a fixed number of times; the
+ * guest keeps waiting for the host either way.
  */
 export function GuestLobbyUpgrade({
   room,

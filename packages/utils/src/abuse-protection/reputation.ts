@@ -1,20 +1,26 @@
 import { createHash } from 'node:crypto';
-import type { SupabaseClient } from '@tuturuuu/supabase';
-import type { Database, Json } from '@tuturuuu/types';
+import type { Json } from '@tuturuuu/types';
+import {
+  type AbuseRiskTier,
+  getSupabaseAdmin,
+  loadServerTrustDecision,
+  normalizeIpAddress,
+  type RateLimitMode,
+  type ServerTrustDecision,
+} from './reputation-trust-row';
 import {
   classifyPotentialSpamUserAgent,
   extractUserAgentFromHeaders,
 } from './user-agent';
 
-export const ABUSE_RISK_TIERS = [
-  'trusted',
-  'standard',
-  'watch',
-  'challenge_required',
-  'restricted',
-] as const;
-
-export type AbuseRiskTier = (typeof ABUSE_RISK_TIERS)[number];
+export {
+  ABUSE_RISK_TIERS,
+  type AbuseRiskTier,
+  loadAuthoritativeTrustDecision,
+  RATE_LIMIT_MODES,
+  type RateLimitMode,
+  type ServerTrustDecision,
+} from './reputation-trust-row';
 
 export const ABUSE_REPUTATION_SUBJECT_TYPES = [
   'user',
@@ -28,15 +34,6 @@ export const ABUSE_REPUTATION_SUBJECT_TYPES = [
 
 export type AbuseReputationSubjectType =
   (typeof ABUSE_REPUTATION_SUBJECT_TYPES)[number];
-
-export const RATE_LIMIT_MODES = [
-  'inherit_multiplier',
-  'absolute',
-  'unlimited',
-  'blocked',
-] as const;
-
-export type RateLimitMode = (typeof RATE_LIMIT_MODES)[number];
 
 export type AbuseSignalType =
   | 'organic_activity'
@@ -83,6 +80,8 @@ export interface ResolveAbuseRiskDecisionInput {
   method: string;
   route: string;
   requireServerDecision?: boolean;
+  /** A server row the caller already loaded; the resolver then reads none. */
+  serverDecision?: ServerTrustDecision | null;
   userCreatedAt?: string | null;
   userId?: string | null;
   /**
@@ -121,14 +120,6 @@ export interface RecordAbuseStepUpChallengeInput {
   userId?: string | null;
 }
 
-type TrustDecisionRow = {
-  limit_mode?: string | null;
-  decision_source: string | null;
-  subject_key: string | null;
-  tier: AbuseRiskTier | null;
-  trust_multiplier: number | string | null;
-};
-
 const HASH_PREFIX_LENGTH = 24;
 const DEFAULT_DECISION: Omit<AbuseRiskDecision, 'subjects'> = {
   confidenceScore: 0,
@@ -146,11 +137,6 @@ function clampScore(value: number) {
   }
 
   return Math.min(100, Math.max(0, Math.round(value)));
-}
-
-function normalizeIpAddress(value?: string | null) {
-  const normalized = value?.trim();
-  return normalized && normalized !== 'unknown' ? normalized : null;
 }
 
 function hashStableSubject(value: string) {
@@ -262,43 +248,6 @@ function getAccountAgeDays(userCreatedAt?: string | null) {
   return Math.max(0, Math.floor((Date.now() - createdAt) / 86_400_000));
 }
 
-function normalizeTrustDecisionRow(row?: TrustDecisionRow | null) {
-  if (!row?.tier) {
-    return null;
-  }
-
-  const multiplier =
-    typeof row.trust_multiplier === 'string'
-      ? Number.parseFloat(row.trust_multiplier)
-      : row.trust_multiplier;
-
-  return {
-    decisionSource:
-      row.decision_source === 'override' || row.decision_source === 'reputation'
-        ? row.decision_source
-        : 'default',
-    limitMode: RATE_LIMIT_MODES.find((mode) => mode === row.limit_mode),
-    subjectKey: row.subject_key ?? null,
-    tier: row.tier,
-    trustMultiplier:
-      Number.isFinite(multiplier) && multiplier && multiplier > 0
-        ? multiplier
-        : 1,
-  } as const;
-}
-
-async function getSupabaseAdmin(): Promise<SupabaseClient<Database> | null> {
-  try {
-    const { createAdminClient } =
-      await import('@tuturuuu/supabase/next/server');
-    return (await createAdminClient({
-      noCookie: true,
-    })) as SupabaseClient<Database>;
-  } catch {
-    return null;
-  }
-}
-
 export function buildAbuseRiskSubjects({
   apiKeyId,
   headers,
@@ -346,61 +295,6 @@ export function buildAbuseRiskSubjects({
   return subjects;
 }
 
-async function loadServerTrustDecision({
-  apiKeyId,
-  ipAddress,
-  userId,
-  requireServerDecision,
-}: Pick<
-  ResolveAbuseRiskDecisionInput,
-  'apiKeyId' | 'ipAddress' | 'userId' | 'requireServerDecision'
->) {
-  const supabase = await getSupabaseAdmin();
-  if (!supabase) {
-    if (requireServerDecision) throw new Error('Abuse reputation unavailable');
-    return null;
-  }
-
-  try {
-    const { data, error } = await supabase.rpc(
-      'get_rate_limit_trust_decision',
-      {
-        p_api_key_id: apiKeyId ?? undefined,
-        p_ip_address: normalizeIpAddress(ipAddress) ?? undefined,
-        p_user_id: userId ?? undefined,
-      }
-    );
-
-    if (requireServerDecision) {
-      const row =
-        Array.isArray(data) && data.length === 1 ? data[0] : undefined;
-      if (
-        error ||
-        !row ||
-        !ABUSE_RISK_TIERS.includes(row.tier) ||
-        !['default', 'override', 'reputation'].includes(row.decision_source) ||
-        !RATE_LIMIT_MODES.includes(row.limit_mode) ||
-        (row.subject_key !== null && typeof row.subject_key !== 'string') ||
-        !['number', 'string'].includes(typeof row.trust_multiplier) ||
-        !Number.isFinite(Number(row.trust_multiplier)) ||
-        Number(row.trust_multiplier) <= 0
-      )
-        throw new Error('Invalid authoritative abuse reputation');
-      return normalizeTrustDecisionRow(
-        row.limit_mode === 'blocked' ? { ...row, tier: 'restricted' } : row
-      );
-    }
-    if (error) return null;
-
-    return normalizeTrustDecisionRow(
-      Array.isArray(data) ? (data[0] as TrustDecisionRow | undefined) : null
-    );
-  } catch (error) {
-    if (requireServerDecision) throw error;
-    return null;
-  }
-}
-
 async function hasRecentSessionChallenge(
   userId: string | null | undefined,
   subjects: AbuseRiskSubject[]
@@ -440,7 +334,10 @@ export async function resolveAbuseRiskDecision(
     allowNativeAppUserAgents:
       input.authKind === 'api-key' || verifiedNativeClient,
   });
-  const serverDecision = await loadServerTrustDecision(input);
+  const serverDecision =
+    input.serverDecision !== undefined
+      ? input.serverDecision
+      : await loadServerTrustDecision(input);
   const accountAgeDays = getAccountAgeDays(input.userCreatedAt);
   const reasons: string[] = [];
   let riskScore = 50;

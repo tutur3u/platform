@@ -168,6 +168,8 @@ const trust = (limitMode: string) => ({
   error: null,
 });
 let limitMode = 'inherit_multiplier';
+// The per-network window outlives a test, so each test uses its own client.
+let client = 0;
 const calls = (name: string) =>
   mocks.rpc.mock.calls.filter(([called]) => called === name).length;
 
@@ -216,8 +218,9 @@ beforeEach(async () => {
     },
     'meet-local-development-token-secret'
   );
+  client += 1;
   mocks.requestHeaders = new Headers({
-    'cf-connecting-ip': '203.0.113.4',
+    'cf-connecting-ip': `203.0.113.${client}`,
     'user-agent': SAFARI,
   });
 });

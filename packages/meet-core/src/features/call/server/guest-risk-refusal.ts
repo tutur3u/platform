@@ -2,22 +2,60 @@
 export const MEET_GUEST_NETWORK_UNTRUSTED = 'MEET_GUEST_NETWORK_UNTRUSTED';
 
 /**
- * Only an explicit local development build may run unverified guest steps
- * without a trusted client IP. A missing `cf-connecting-ip` anywhere else is
- * refused, because a zone can strip it and the request would otherwise share
- * one budget and skip the IP block lookup.
+ * The developer-set flag for running ordinary-room guest steps without a
+ * trusted client IP. It belongs only in a gitignored local env file, never in
+ * a script or any deploy configuration (a config test enforces this).
  */
-export function meetGuestLocalDevelopment() {
-  return process.env.NODE_ENV === 'development';
+export const MEET_ALLOW_UNTRUSTED_LOCAL_IP = 'MEET_ALLOW_UNTRUSTED_LOCAL_IP';
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
+
+function hostName(host: string | null | undefined) {
+  const value = host?.trim().toLowerCase() ?? '';
+  return value.replace(/:\d+$/, '');
 }
 
-/** Whether an unverified step must be refused for lack of a client IP. */
+/**
+ * A missing trusted client IP is accepted only when both the local flag is
+ * `1` and the request host is `localhost`, `127.0.0.1` or `*.localhost`. A
+ * Cloudflare zone can strip `cf-connecting-ip`, so its absence alone, or a
+ * development build alone, is never treated as safe.
+ */
+export function meetGuestLocalUntrustedIpAllowed(
+  host: string | null | undefined,
+  env: Record<string, string | undefined> = process.env
+) {
+  if (env[MEET_ALLOW_UNTRUSTED_LOCAL_IP] !== '1') return false;
+  const name = hostName(host);
+  return LOCAL_HOSTS.has(name) || name.endsWith('.localhost');
+}
+
+/** The request host: the URL's when present, else the `Host` header. */
+export function meetGuestRequestHost(request: {
+  headers: Headers;
+  url?: string;
+}) {
+  if (request.url) {
+    try {
+      return new URL(request.url).hostname;
+    } catch {
+      return null;
+    }
+  }
+  return request.headers.get('host');
+}
+
+/**
+ * Whether an unverified step must be refused for lack of a trusted client
+ * IP. An event room always needs one, before any reputation lookup.
+ */
 export function meetGuestNetworkUntrusted(
   ip: string | undefined,
   event: unknown,
-  localDevelopment = meetGuestLocalDevelopment
+  host: string | null | undefined,
+  allowLocal = meetGuestLocalUntrustedIpAllowed
 ) {
-  return !ip && (Boolean(event) || !localDevelopment());
+  return !ip && (Boolean(event) || !allowLocal(host));
 }
 
 /**

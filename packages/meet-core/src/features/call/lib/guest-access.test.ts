@@ -256,6 +256,8 @@ describe('getMeetGuestCallAccess', () => {
       data: null,
       error: new Error('Unavailable'),
     });
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
     await expect(
       getMeetGuestCallAccess(meetingId, cookie, requestHeaders, policy)
     ).resolves.toBeNull();
@@ -263,6 +265,12 @@ describe('getMeetGuestCallAccess', () => {
       'get_rate_limit_trust_decision',
       expect.objectContaining({ p_ip_address: '203.0.113.4' })
     );
+    // An unavailable row is the network's fact for the whole window.
+    await expect(
+      getMeetGuestCallAccess(meetingId, cookie, requestHeaders, policy)
+    ).resolves.toBeNull();
+    expect(eventRpc).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(start + MEET_GUEST_RECHECK_WINDOW_MS);
     eventRpc.mockResolvedValueOnce({
       data: [
         {
@@ -371,114 +379,6 @@ describe('getMeetGuestCallAccess', () => {
         sources()
       )
     ).resolves.toBeNull();
-  });
-});
-
-describe('unverified guest recheck', () => {
-  const secret = 'meet-local-development-token-secret';
-  const safari =
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
-  const trust = (limitMode: string) => ({
-    data: [
-      {
-        tier: 'standard',
-        trust_multiplier: 1,
-        decision_source: 'override',
-        subject_key: 'ip:203.0.113.4',
-        limit_mode: limitMode,
-      },
-    ],
-    error: null,
-  });
-  const cookie = () =>
-    signMeetGuestSession(
-      {
-        guestId: '33333333-3333-4333-8333-333333333333',
-        meetingId,
-        displayName: 'Hà My',
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      },
-      secret
-    );
-  const lookups = () =>
-    eventRpc.mock.calls.filter(
-      ([name]) => name === 'get_rate_limit_trust_decision'
-    ).length;
-
-  beforeEach(() => {
-    eventRpc.mockReset().mockResolvedValue(trust('inherit_multiplier'));
-  });
-
-  it('runs one backend lookup set per session within the window', async () => {
-    const start = Date.now();
-    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
-    const value = await cookie();
-    const load = () =>
-      getMeetGuestCallAccess(
-        meetingId,
-        value,
-        new Headers({ 'fixture-ip': '203.0.113.4', 'user-agent': safari }),
-        sources()
-      );
-    const burst = await Promise.all(Array.from({ length: 6 }, load));
-    for (const access of burst)
-      expect(access).toMatchObject({ admission: 'lobby' });
-    now.mockReturnValue(start + MEET_GUEST_RECHECK_WINDOW_MS - 1);
-    await expect(load()).resolves.toMatchObject({ admission: 'lobby' });
-    expect(lookups()).toBe(1);
-    expect(networkAllowed).toHaveBeenCalledTimes(1);
-    // A block that lands inside the window is caught once it expires.
-    eventRpc.mockResolvedValue(trust('blocked'));
-    now.mockReturnValue(start + MEET_GUEST_RECHECK_WINDOW_MS);
-    await expect(load()).resolves.toBeNull();
-    expect(lookups()).toBe(2);
-    await expect(load()).resolves.toBeNull();
-    expect(lookups()).toBe(2);
-  });
-
-  it('checks a new network or browser at once', async () => {
-    const value = await cookie();
-    const load = (ip: string, userAgent = safari) =>
-      getMeetGuestCallAccess(
-        meetingId,
-        value,
-        new Headers({ 'fixture-ip': ip, 'user-agent': userAgent }),
-        sources()
-      );
-    await expect(load('203.0.113.4')).resolves.toMatchObject({
-      admission: 'lobby',
-    });
-    await expect(load('198.51.100.9')).resolves.toBeNull();
-    await expect(load('203.0.113.4', 'curl/8.4.0')).resolves.toBeNull();
-    expect(networkAllowed).toHaveBeenCalledWith('198.51.100.9');
-  });
-
-  it('refuses a session without a trusted client IP outside local development', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    vi.stubEnv('MEET_REALTIME_TOKEN_SECRET', secret);
-    await expect(
-      getMeetGuestCallAccess(
-        meetingId,
-        await cookie(),
-        new Headers({ 'user-agent': safari }),
-        sources()
-      )
-    ).resolves.toBeNull();
-    expect(lookups()).toBe(0);
-    expect(networkAllowed).not.toHaveBeenCalled();
-  });
-
-  it('lets local development keep the lobby without a client IP', async () => {
-    vi.stubEnv('NODE_ENV', 'development');
-    await expect(
-      getMeetGuestCallAccess(
-        meetingId,
-        await cookie(),
-        new Headers({ 'user-agent': safari }),
-        sources()
-      )
-    ).resolves.toMatchObject({ admission: 'lobby' });
-    expect(networkAllowed).not.toHaveBeenCalled();
   });
 });
 

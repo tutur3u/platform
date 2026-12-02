@@ -239,7 +239,7 @@ describe('hard blocks in an ordinary room', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('lets only local development skip the network lookup without a client IP', async () => {
+  it('lets only the local rule skip the network lookup without a client IP', async () => {
     const eventNetworkAllowed = vi.fn(async () => false);
     await expect(
       assessMeetGuestUnverifiedJoin(
@@ -247,26 +247,23 @@ describe('hard blocks in an ordinary room', () => {
         { meetingId, network: undefined },
         {
           eventNetworkAllowed,
-          localDevelopment: () => true,
+          allowUntrustedLocalIp: () => true,
           resolve: vi.fn().mockResolvedValue(decision('standard')),
           record: vi.fn().mockResolvedValue(undefined),
         }
       )
     ).resolves.toMatchObject({ allowed: true });
     expect(eventNetworkAllowed).not.toHaveBeenCalled();
-    // An event room still needs one, even locally.
+    // An event room still needs one, refused before any reputation lookup.
+    const resolve = vi.fn().mockResolvedValue(decision('standard'));
     await expect(
       assessMeetGuestUnverifiedJoin(
         request(),
         { meetingId, network: undefined, event: true },
-        {
-          eventNetworkAllowed,
-          localDevelopment: () => true,
-          resolve: vi.fn().mockResolvedValue(decision('standard')),
-          record: vi.fn().mockResolvedValue(undefined),
-        }
+        { eventNetworkAllowed, allowUntrustedLocalIp: () => true, resolve }
       )
-    ).resolves.toMatchObject({ allowed: false, hostAdmission: null });
+    ).resolves.toMatchObject({ untrustedNetwork: true, hostAdmission: null });
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
 
