@@ -29,17 +29,10 @@ export default async function AIPage({ params, searchParams }: Props) {
   const chat = await getChat(chatId);
   const messages = await getMessages(chatId);
 
-  const hasKeys = {
-    openAI: hasKey('OPENAI_API_KEY'),
-    anthropic: hasKey('ANTHROPIC_API_KEY'),
-    google: hasKey('GOOGLE_GENERATIVE_AI_API_KEY'),
-  };
-
   return (
     <div className="h-full p-4 lg:p-0">
       <Chat
         wsId={wsId}
-        hasKeys={hasKeys}
         initialMessages={messages}
         defaultChat={chat}
         locale={locale}
@@ -47,11 +40,6 @@ export default async function AIPage({ params, searchParams }: Props) {
     </div>
   );
 }
-
-const hasKey = (key: string) => {
-  const keyEnv = process.env[key];
-  return !!keyEnv && keyEnv.length > 0;
-};
 
 const getMessages = async (chatId: string) => {
   const sbAdmin = await createAdminClient();

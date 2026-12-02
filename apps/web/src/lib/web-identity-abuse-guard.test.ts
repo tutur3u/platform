@@ -63,6 +63,31 @@ describe('webAiProviderBrokerPolicy', () => {
       expect(webAiProviderBrokerPolicy()).toBe(policy);
     }
   );
+  it('requires the broker even when only the Worker flag is on and the binding is missing', async () => {
+    vi.stubEnv('AI_BYOK_ENABLED', 'false');
+    context.mockReturnValue({ env: { AI_BYOK_ENABLED: 'true' } });
+    const environmentKey = vi.fn(() => 'env');
+    expect(webAiProviderBrokerPolicy()).toBe('required');
+    await expect(
+      resolveAiCredential(
+        { feature: 'mira_chat', payerWsId: 'workspace', provider: 'google' },
+        webAiProviderBrokerPolicy(),
+        { broker: resolveWebChatAiProviderBroker(), environmentKey }
+      )
+    ).resolves.toMatchObject({
+      ok: false,
+      refusal: { code: 'provider_not_configured' },
+    });
+    expect(environmentKey).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when a Web Worker cannot read its context', () => {
+    vi.stubEnv('TUTURUUU_SERVICE_NAME', 'web-vinext-api-core');
+    context.mockImplementation(() => {
+      throw new Error('worker context unavailable');
+    });
+    expect(webAiProviderBrokerPolicy()).toBe('required');
+  });
 });
 
 describe('Web chat credential routing', () => {

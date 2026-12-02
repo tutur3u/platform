@@ -1,5 +1,8 @@
 import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
-import type { AiProviderBrokerPolicy } from '@tuturuuu/ai/routing/resolve';
+import {
+  type AiProviderBrokerPolicy,
+  aiProviderBrokerPolicy,
+} from '@tuturuuu/ai/routing/resolve';
 import { configureAiProviderBroker } from '@tuturuuu/ai/routing/runtime';
 import type { AbuseGuardBinding } from '@tuturuuu/utils/abuse-guard/client';
 import { configureAbuseGuardRuntime } from '@tuturuuu/utils/abuse-guard/select';
@@ -9,6 +12,7 @@ import { configureWorkspaceSecretsRuntime } from '@tuturuuu/utils/workspace-secr
 
 declare global {
   interface CloudflareEnv {
+    AI_BYOK_ENABLED?: string;
     ABUSE_GUARD?: AbuseGuardBinding;
     ABUSE_GUARD_FAMILIES?: string;
     ABUSE_GUARD_KEY_PEPPER?: string;
@@ -32,25 +36,34 @@ export function isAbuseGuardWorkerService(
   );
 }
 
+function readWebAiProviderRuntime() {
+  try {
+    const env = getCloudflareContext().env;
+    return {
+      policy: aiProviderBrokerPolicy(env.AI_BYOK_ENABLED),
+      broker: env.WORKSPACE_SECRETS ?? null,
+    };
+  } catch {
+    if (isAbuseGuardWorkerService()) {
+      return { policy: 'required' as const, broker: {} };
+    }
+    return { policy: aiProviderBrokerPolicy(), broker: null };
+  }
+}
+
 export function webAiProviderBrokerPolicy(): AiProviderBrokerPolicy {
-  return process.env.AI_BYOK_ENABLED === 'true' ? 'required' : 'legacy-env';
+  return readWebAiProviderRuntime().policy;
 }
 
 /** Reads the broker for a Web request without treating an unreadable binding as absent. */
 export function resolveWebAiProviderBroker(): unknown {
-  if (!isAbuseGuardWorkerService()) return undefined;
-  try {
-    return getCloudflareContext().env.WORKSPACE_SECRETS ?? null;
-  } catch {
-    return {};
-  }
+  return readWebAiProviderRuntime().broker;
 }
 
 /** Key administration may bind WebSecrets while shared chat stays on legacy credentials. */
 export function resolveWebChatAiProviderBroker(): unknown {
-  return webAiProviderBrokerPolicy() === 'required'
-    ? resolveWebAiProviderBroker()
-    : null;
+  const { policy, broker } = readWebAiProviderRuntime();
+  return policy === 'required' ? broker : null;
 }
 
 /**
@@ -65,7 +78,7 @@ export function configureWebIdentityAbuseGuard() {
   const { env } = getCloudflareContext();
   configureWorkspaceSecretsRuntime(env.WORKSPACE_SECRETS ?? null);
   configureAiProviderBroker(
-    webAiProviderBrokerPolicy() === 'required'
+    aiProviderBrokerPolicy(env.AI_BYOK_ENABLED) === 'required'
       ? (env.WORKSPACE_SECRETS ?? null)
       : null
   );

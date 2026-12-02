@@ -40,6 +40,14 @@ save rate limit, removal while off).
 
 ## Implementation
 
+### Shared Web chat
+
+Mira chat and Rewise chat served by Web use the managed platform credential
+and platform credits while the Web flag is on. Shared Web chat has
+`workspaceKeys` off until its request fees, caps, and payer proof cover the
+whole turn. The Worker flag requires a broker even when the service binding
+is missing. The chat pages let the server route report provider availability.
+
 ### Meet payer selection
 
 In a meeting, a host or workspace owner can select **Use workspace key** in

@@ -27,7 +27,6 @@ export interface ChatProps extends React.ComponentProps<'div'> {
   initialMessages?: UIMessage[];
   chats?: AIChat[];
   count?: number | null;
-  hasKeys: { openAI: boolean; anthropic: boolean; google: boolean };
   locale: string;
   disableScrollToTop?: boolean;
   disableScrollToBottom?: boolean;
@@ -51,7 +50,6 @@ export default function Chat({
   chats,
   count,
   className,
-  hasKeys,
   locale,
   disableScrollToTop,
   disableScrollToBottom,
@@ -108,7 +106,7 @@ export default function Chat({
   }, [chat?.summary]);
 
   useEffect(() => {
-    if (!chat || !hasKeys || status === 'streaming') return;
+    if (!chat || status === 'streaming') return;
 
     const generateSummary = async (messages: UIMessage[] = []) => {
       if (
@@ -164,7 +162,7 @@ export default function Chat({
       lastMessage?.role !== 'user'
     )
       generateSummary(messages);
-  }, [chat, hasKeys, messages, model, status, summarizing, summary, t, wsId]);
+  }, [chat, messages, model, status, summarizing, summary, t, wsId]);
 
   const [initialScroll, setInitialScroll] = useState(true);
 

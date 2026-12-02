@@ -57,16 +57,9 @@ export default async function AIPage({ params, searchParams }: Props) {
   const messages = await getMessages(admin, chatId, user.id);
   const { data: chats, count } = await listOwnedChats(user.id);
 
-  const hasKeys = {
-    openAI: hasKey('OPENAI_API_KEY'),
-    anthropic: hasKey('ANTHROPIC_API_KEY'),
-    google: hasKey('GOOGLE_GENERATIVE_AI_API_KEY'),
-  };
-
   return (
     <Chat
       wsId={wsId}
-      hasKeys={hasKeys}
       initialMessages={messages}
       defaultChat={chat}
       chats={chats}
@@ -75,11 +68,6 @@ export default async function AIPage({ params, searchParams }: Props) {
     />
   );
 }
-
-const hasKey = (key: string) => {
-  const keyEnv = process.env[key];
-  return !!keyEnv && keyEnv.length > 0;
-};
 
 const getMessages = async (
   admin: TypedSupabaseClient,

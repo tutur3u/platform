@@ -47,6 +47,14 @@ export interface AiCredentialRequest {
 
 export type AiProviderBrokerPolicy = 'required' | 'legacy-env';
 
+export function aiProviderBrokerPolicy(
+  byokFlag?: unknown
+): AiProviderBrokerPolicy {
+  return byokFlag === 'true' || process.env.AI_BYOK_ENABLED === 'true'
+    ? 'required'
+    : 'legacy-env';
+}
+
 export interface ResolverDeps {
   broker?: unknown;
   environmentKey?: (provider: AiProvider) => string | undefined;
