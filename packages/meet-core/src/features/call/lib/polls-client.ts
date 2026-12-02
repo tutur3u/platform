@@ -261,8 +261,10 @@ export function handleRoomPollsMessage(
 ) {
   if (message.type !== 'polls.changed') return;
   const listeners = pollListeners.get(meetingId);
-  // A poll read starts only after its panel subscribes, so a change with no
-  // subscriber has no read to fence.
+  // A read through the polls query runs only while its panel is subscribed:
+  // the query is enabled, and the panels that refetch it are shown, only
+  // while polls are live, and unsubscribing cancels a read in flight. A
+  // change with no subscriber therefore has no query read to fence.
   if (!listeners || listeners.size === 0) return;
   recordPollFence(meetingId, message);
   forEachUniqueTarget(listeners, (subscriber) => subscriber.patch(message));
@@ -315,6 +317,12 @@ export function useCallPolls(
     }
     return () => {
       listeners.delete(subscriber);
+      // Without a subscriber no later change is fenced, so a read still in
+      // flight could bring back what such a change withdrew.
+      const held = [...listeners].some(
+        (other) => other.client === client && other.accountId === accountId
+      );
+      if (!held) void client.cancelQueries({ queryKey: key });
       if (listeners.size === 0) {
         pollListeners.delete(meetingId);
         pollFences.delete(meetingId);
