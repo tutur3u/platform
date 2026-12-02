@@ -18349,6 +18349,42 @@ abstract class AppLocalizations {
   /// **'Recent requests'**
   String get settingsDiagnosticNetwork;
 
+  /// No description provided for @settingsDiagnosticCalendarSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar sign-in verification unavailable'**
+  String get settingsDiagnosticCalendarSession;
+
+  /// No description provided for @settingsDiagnosticCalendarCredential.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar gateway credential unavailable'**
+  String get settingsDiagnosticCalendarCredential;
+
+  /// No description provided for @settingsDiagnosticCalendarTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar took too long to respond'**
+  String get settingsDiagnosticCalendarTimeout;
+
+  /// No description provided for @settingsDiagnosticCalendarUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach Calendar'**
+  String get settingsDiagnosticCalendarUnreachable;
+
+  /// No description provided for @settingsDiagnosticCalendarHttpFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar returned an error'**
+  String get settingsDiagnosticCalendarHttpFailure;
+
+  /// No description provided for @settingsDiagnosticCalendarResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Calendar returned an invalid response'**
+  String get settingsDiagnosticCalendarResponse;
+
   /// No description provided for @settingsDiagnosticLogs.
   ///
   /// In en, this message translates to:

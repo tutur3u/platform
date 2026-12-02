@@ -9833,6 +9833,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsDiagnosticNetwork => 'Recent requests';
 
   @override
+  String get settingsDiagnosticCalendarSession => 'Calendar sign-in verification unavailable';
+
+  @override
+  String get settingsDiagnosticCalendarCredential => 'Calendar gateway credential unavailable';
+
+  @override
+  String get settingsDiagnosticCalendarTimeout => 'Calendar took too long to respond';
+
+  @override
+  String get settingsDiagnosticCalendarUnreachable => 'Could not reach Calendar';
+
+  @override
+  String get settingsDiagnosticCalendarHttpFailure => 'Calendar returned an error';
+
+  @override
+  String get settingsDiagnosticCalendarResponse => 'Calendar returned an invalid response';
+
+  @override
   String get settingsDiagnosticLogs => 'Logs';
 
   @override

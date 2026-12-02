@@ -9,6 +9,7 @@ import 'package:mobile/core/sync/smart_sync_runtime.dart';
 import 'package:mobile/core/ui/ui.dart';
 import 'package:mobile/features/auth/cubit/auth_cubit.dart';
 import 'package:mobile/features/auth/cubit/auth_state.dart';
+import 'package:mobile/features/settings/view/settings_diagnostic_lines.dart';
 import 'package:mobile/features/settings/view/settings_widgets.dart';
 import 'package:mobile/features/workspace/cubit/workspace_cubit.dart';
 import 'package:mobile/l10n/l10n.dart';
@@ -186,9 +187,16 @@ class _SettingsDiagnosticsState extends State<SettingsDiagnostics> {
               onChanged: (value) => _diagnostics.setSlowNetwork(enabled: value),
             ),
             _entries(l10n.settingsDiagnosticNetwork, [
-              for (final event in _diagnostics.requests) event.summary,
+              for (final event in _diagnostics.requests)
+                formatSettingsDiagnosticRequest(event, l10n),
             ]),
-            _entries(l10n.settingsDiagnosticLogs, _diagnostics.logs),
+            _entries(
+              l10n.settingsDiagnosticLogs,
+              _diagnostics.logs(
+                describeRequest: (event) =>
+                    formatSettingsDiagnosticRequest(event, l10n),
+              ),
+            ),
             _entries(l10n.settingsDiagnosticSync, _syncLines(context)),
             SettingsTile(
               grouped: true,

@@ -78,6 +78,26 @@ export function isMountedClientForwardingHeader(
   return isClientForwardingHeader(name);
 }
 
+/**
+ * Client-supplied forwarding, rewrite and framework-internal headers never
+ * reach a mounted app, and the gateway synthesizes none: a mounted app takes
+ * its public origin from trusted configuration. A clean request keeps its
+ * identity; otherwise one copy carries the same URL, method, redirect mode and
+ * unbuffered body with the cleaned headers. The edge-set `cf-connecting-ip`
+ * passes through.
+ */
+export function mountedRequest(request: Request, pathname: string): Request {
+  const headers = new Headers(request.headers);
+  let changed = false;
+  for (const name of request.headers.keys()) {
+    if (isMountedClientForwardingHeader(name, pathname)) {
+      headers.delete(name);
+      changed = true;
+    }
+  }
+  return changed ? new Request(request, { headers }) : request;
+}
+
 /** Strips inbound connection metadata and forwarding claims for HTTP origins. */
 export function stripHttpOriginHeaders(headers: Headers) {
   const connectionHeaders = new Set(

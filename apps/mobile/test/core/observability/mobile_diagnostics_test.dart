@@ -1,6 +1,9 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mobile/core/observability/mobile_diagnostics.dart';
+import 'package:mobile/features/settings/view/settings_diagnostic_lines.dart';
+import 'package:mobile/l10n/l10n.dart';
 
 void main() {
   test('requests are recorded as allowlisted metadata only', () async {
@@ -69,7 +72,23 @@ void main() {
         event.toJson(),
         containsPair('calendar_failure', 'upstream-timeout'),
       );
-      expect(event.summary, contains('upstream-timeout'));
+      expect(event.summary, isNot(contains('upstream-timeout')));
+      for (final (locale, description) in [
+        ('en', 'Calendar took too long to respond'),
+        ('vi', 'Lịch mất quá nhiều thời gian để phản hồi'),
+      ]) {
+        final l10n = lookupAppLocalizations(Locale(locale));
+        final line = formatSettingsDiagnosticRequest(event, l10n);
+        expect(line, contains(description));
+        expect(line, isNot(contains('upstream-timeout')));
+        expect(
+          diagnostics.logs(
+            describeRequest: (event) =>
+                formatSettingsDiagnosticRequest(event, l10n),
+          ),
+          contains(line),
+        );
+      }
     }
     expect(diagnostics.export(), isNot(contains('private')));
     expect(diagnostics.export(), isNot(contains('secret')));
@@ -130,9 +149,9 @@ void main() {
     expect(event.route, '/other');
     expect(event.host, 'other');
     expect(event.method, 'OTHER');
-    expect(diagnostics.logs, isEmpty);
+    expect(diagnostics.logs(), isEmpty);
     diagnostics.setVerbose(enabled: true);
-    expect(diagnostics.logs, [event.summary]);
+    expect(diagnostics.logs(), [event.summary]);
   });
 
   test('bounded history and account changes discard old entries', () async {

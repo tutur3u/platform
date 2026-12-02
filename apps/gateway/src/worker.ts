@@ -11,10 +11,7 @@ import {
   withPublicLink,
 } from './origin-response-headers';
 import { serviceWorkerScriptRefusal } from './service-worker-scripts';
-import {
-  HOP_HEADER,
-  isMountedClientForwardingHeader,
-} from './forwarding-headers';
+import { HOP_HEADER, mountedRequest } from './forwarding-headers';
 import { applyMarketingRobots } from './marketing-robots';
 import { isScannerProbe, scannerProbeResponse } from './scanner-probe';
 import { dispatchWebFamily, webFamilyTarget } from './web-family';
@@ -154,26 +151,6 @@ const STORED_AT = 'x-gateway-stored-at';
 const STORED_IMMUTABLE = 'x-gateway-stored-immutable';
 const IMMUTABLE_CLIENT_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const PAGE_CLIENT_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
-
-/**
- * Client-supplied forwarding, rewrite and framework-internal headers never
- * reach a mounted app, and the gateway synthesizes none: a mounted app takes
- * its public origin from trusted configuration. A clean request keeps its
- * identity; otherwise one copy carries the same URL, method, redirect mode and
- * unbuffered body with the cleaned headers. The edge-set `cf-connecting-ip`
- * passes through.
- */
-function mountedRequest(request: Request, pathname: string): Request {
-  const headers = new Headers(request.headers);
-  let changed = false;
-  for (const name of request.headers.keys()) {
-    if (isMountedClientForwardingHeader(name, pathname)) {
-      headers.delete(name);
-      changed = true;
-    }
-  }
-  return changed ? new Request(request, { headers }) : request;
-}
 
 function plain(status: number, body: string) {
   return new Response(body, {

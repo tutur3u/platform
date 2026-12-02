@@ -282,12 +282,16 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
     }).pipe(
       Effect.catchAll((error) => {
         if (error instanceof GatewayError) {
+          const failure =
+            error.status === 502 ? 'upstream-response' : undefined;
+          if (failure && !request.signal.aborted) {
+            console.error('Mobile Calendar gateway failure', {
+              stage,
+              failure,
+            });
+          }
           return Effect.succeed(
-            jsonError(
-              error.status,
-              error.message,
-              error.status === 502 ? 'upstream-response' : undefined
-            )
+            jsonError(error.status, error.message, failure)
           );
         }
         const failure =

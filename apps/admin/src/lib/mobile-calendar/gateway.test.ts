@@ -533,7 +533,20 @@ describe('authenticated native Calendar gateway', () => {
         headers: { 'Content-Type': 'application/json' },
       })
     );
-    expect((await forwardCalendarRequest(request(), deps)).status).toBe(502);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const response = await forwardCalendarRequest(request(), deps);
+      expect(response.status).toBe(502);
+      expect(response.headers.get('x-tuturuuu-calendar-failure')).toBe(
+        'upstream-response'
+      );
+      expect(error).toHaveBeenCalledExactlyOnceWith(
+        'Mobile Calendar gateway failure',
+        { stage: 'upstream-response', failure: 'upstream-response' }
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

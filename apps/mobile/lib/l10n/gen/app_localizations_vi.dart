@@ -9706,6 +9706,24 @@ class AppLocalizationsVi extends AppLocalizations {
   String get settingsDiagnosticNetwork => 'Yêu cầu gần đây';
 
   @override
+  String get settingsDiagnosticCalendarSession => 'Không thể xác minh phiên đăng nhập Lịch';
+
+  @override
+  String get settingsDiagnosticCalendarCredential => 'Không có thông tin xác thực cho cổng Lịch';
+
+  @override
+  String get settingsDiagnosticCalendarTimeout => 'Lịch mất quá nhiều thời gian để phản hồi';
+
+  @override
+  String get settingsDiagnosticCalendarUnreachable => 'Không thể kết nối với Lịch';
+
+  @override
+  String get settingsDiagnosticCalendarHttpFailure => 'Lịch đã trả về lỗi';
+
+  @override
+  String get settingsDiagnosticCalendarResponse => 'Lịch đã trả về phản hồi không hợp lệ';
+
+  @override
   String get settingsDiagnosticLogs => 'Nhật ký';
 
   @override

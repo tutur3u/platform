@@ -231,8 +231,9 @@ upstream status and failure class, including an invalid upstream response.
 `Mobile Calendar gateway retry` is a warning with
 the triggering status or transport failure. Mobile Diagnostics groups failed
 reads by fixed route patterns and records the gateway's allowlisted failure
-stage when present. It omits workspace and event identifiers, query strings,
-credentials, and response bodies.
+stage when present. Settings shows a localized description. Exports and
+telemetry carry the fixed code. Diagnostics omit workspace and event
+identifiers, query strings, credentials, and response bodies.
 
 Ordinary idempotent mobile Calendar GETs make at most two Calendar origin
 attempts within one 20-second forwarding and response-body deadline. A
@@ -242,8 +243,9 @@ once. OAuth starts, provider colors and attendees, offline bulk reads, writes,
 and canceled requests are never replayed. Gateway responses carrying Calendar
 data use `private, no-store`. Infrastructure's `enable_request_signal`
 compatibility flag lets a client disconnect cancel the forwarding request or
-backoff. The isolated workerd regression closes a real loopback connection to
-check that signal. A guard rejection such as
+backoff. The isolated workerd regression closes real loopback connections
+both directly and through the apex Gateway service binding. It uses
+Gateway's mounted request forwarding and existing compatibility settings. A guard rejection such as
 `offline-download-inactive` is emitted before the gateway and applies to the
 marked bulk request.
 

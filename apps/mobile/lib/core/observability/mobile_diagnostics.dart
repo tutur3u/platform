@@ -41,8 +41,7 @@ class MobileNetworkEvent {
   };
 
   String get summary =>
-      '$method $host$route · ${status ?? '—'} · ${latencyMs}ms'
-      '${calendarFailure == null ? '' : ' · $calendarFailure'}';
+      '$method $host$route · ${status ?? '—'} · ${latencyMs}ms';
 }
 
 /// Holds only allowlisted request metadata and fixed event names in memory.
@@ -74,13 +73,14 @@ class MobileDiagnostics extends ChangeNotifier {
     ];
   }
 
-  List<String> get logs {
+  List<String> logs({String Function(MobileNetworkEvent)? describeRequest}) {
     final cutoff = DateTime.now().subtract(_maxAge);
     return [
       for (final entry in _signals.toList().reversed)
         if (!entry.at.isBefore(cutoff)) entry.signal.name,
       for (final event in requests)
-        if (event.failed || verbose) event.summary,
+        if (event.failed || verbose)
+          describeRequest?.call(event) ?? event.summary,
     ];
   }
 
