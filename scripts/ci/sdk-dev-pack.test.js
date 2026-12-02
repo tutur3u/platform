@@ -43,6 +43,7 @@ test('staging embeds exact source and channel without changing source manifest',
     version: '0.28.0',
     dependencies: { zod: '^4.0.0' },
     devDependencies: { '@tuturuuu/wiki-core': 'workspace:*' },
+    scripts: { build: 'fixture', postinstall: 'fixture' },
   };
   const before = Buffer.from(JSON.stringify(source));
   const reset = () => fs.writeFileSync(manifestPath, before);
@@ -62,11 +63,13 @@ test('staging embeds exact source and channel without changing source manifest',
     rolloutProtocol: 1,
   });
   assert.equal(Object.hasOwn(dev.staged, 'devDependencies'), false);
+  assert.equal(Object.hasOwn(dev.staged, 'scripts'), false);
   assert.deepEqual(dev.staged.dependencies, source.dependencies);
   assert.deepEqual(JSON.parse(before), source);
   reset();
   const stable = stageBuildIdentity({ before, manifestPath, sourceSha: sha });
   assert.equal(Object.hasOwn(stable.staged, 'devDependencies'), false);
+  assert.equal(Object.hasOwn(stable.staged, 'scripts'), false);
   assert.deepEqual(stable.staged.tuturuuuBuild, {
     channel: 'latest',
     sourceSha: sha,

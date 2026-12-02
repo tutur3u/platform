@@ -265,11 +265,13 @@ Node. Registry requests have a two-minute deadline; archive bodies stay in memor
 under a 64 MiB cap and must match sha512 `dist.integrity` before extraction.
 Installation gives `bun install --production --ignore-scripts` only the
 verified package's runtime dependency fields. It validates npm package names
-and excludes lifecycle scripts, overrides, and trust settings from the
-installer manifest. This also works with older tarballs that declare unpublished
-development dependencies such as `@tuturuuu/wiki-core`. Run the install with an
-updated CLI to use those versions without republishing them. The installed SDK files, including its
-original package manifest, come from the verified tarball. `release.json`
+and allows only registry semver ranges and dist-tags. Lifecycle scripts,
+overrides, resolutions, and trust settings stay out of the installer manifest.
+This also works with older tarballs that declare unpublished development
+dependencies such as `@tuturuuu/wiki-core`. Run the install with an updated CLI
+to use those versions without republishing them. The installed SDK files,
+including its original package manifest, come from the verified tarball.
+`release.json`
 stores `filesSha256`, one SHA-256 hash over the ordered per-file path/hash lines,
 and `files`, their count. It does not store the individual per-file hashes.
 A mismatch publishes nothing; an invalid existing release is reported, never
@@ -377,10 +379,11 @@ The SDK imports `@tuturuuu/devbox`, `@tuturuuu/types`, and
 `dist/` directories. The release workflow must build those workspace packages in
 the non-OIDC build and prepare jobs before running SDK tests or creating the
 `npm pack` tarball; otherwise a clean Actions checkout cannot resolve the SDK
-imports. SDK package qualification drops `devDependencies` from the staged
-manifest and rewrites runtime `workspace:` ranges to npm versions before
-`npm pack`. It checks both the staged manifest and the packed manifest for
-development entries, bundled dependencies, and private workspace dependencies.
+imports. SDK package qualification strips development dependencies and scripts
+from the staged manifest and rewrites runtime `workspace:` ranges to npm
+versions before `npm pack`. It checks both the staged manifest and the packed
+manifest for development entries, bundled dependencies, scripts, overrides,
+resolutions, trust settings, and private workspace dependencies.
 Runtime, peer, and optional dependencies must use npm registry semver ranges or
 dist-tags. Stable and dev publishes use this qualification step. Keep matching
 npm release workflows for the SDK runtime workspace dependencies so consumers

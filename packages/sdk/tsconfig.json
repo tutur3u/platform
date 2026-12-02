@@ -1,6 +1,7 @@
 {
   "extends": "@tuturuuu/typescript-config/react-library.json",
   "compilerOptions": {
+    "allowJs": true,
     "outDir": "dist",
     "rootDir": "src",
     "types": ["node"]

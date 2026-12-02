@@ -51,6 +51,7 @@ function stageBuildIdentity({
   if (staged.name !== 'tuturuuu' || staged.version !== source.version)
     throw new Error('PACKAGE_IDENTITY_MISMATCH');
   delete staged.devDependencies;
+  delete staged.scripts;
   staged.version = version;
   staged.tuturuuuBuild = {
     channel: packageVersion ? 'dev' : 'latest',
@@ -73,9 +74,15 @@ function assertPublishableSdkManifest(manifest, workspaceVersions) {
       code: 'UNPUBLISHABLE_SDK_MANIFEST',
     });
   };
-  if (Object.hasOwn(manifest, 'devDependencies'))
-    fail('The SDK publish manifest includes devDependencies.');
-  for (const field of ['bundledDependencies', 'bundleDependencies']) {
+  for (const field of [
+    'devDependencies',
+    'bundledDependencies',
+    'bundleDependencies',
+    'scripts',
+    'overrides',
+    'resolutions',
+    'trustedDependencies',
+  ]) {
     if (Object.hasOwn(manifest, field))
       fail(`The SDK publish manifest includes ${field}.`);
   }

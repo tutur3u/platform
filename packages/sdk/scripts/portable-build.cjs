@@ -211,8 +211,8 @@ function stagePortableSources({ repoRoot, destination, checkOnly = false }) {
     const replacements = [];
     // Hoisted: CodeQL's JavaScript extractor misparses a regex literal
     // directly after `of` and skips the whole file.
-    const isTypeScript = /\.[cm]?tsx?$/.test(file);
-    for (const node of isTypeScript ? moduleSpecifiers(source, file) : []) {
+    const isModule = /\.[cm]?[jt]sx?$/.test(file);
+    for (const node of isModule ? moduleSpecifiers(source, file) : []) {
       const specifier = node.value;
       const name = packageName(specifier);
       let dependency;

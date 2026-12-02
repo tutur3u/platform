@@ -556,6 +556,7 @@ test('qualification rejects unsafe manifests before pack or install', async (t) 
     { privateWorkspace: true, manifest: { dependencies: unpublished } },
     { manifest: { bundleDependencies: ['fixture'] } },
     { archiveManifest: { devDependencies: unpublished } },
+    { archiveManifest: { scripts: { postinstall: 'fixture' } } },
     { archiveManifest: { optionalDependencies: { fixture: 'FILE:../x' } } },
   ]) {
     const { receipt, commands } = await injectedPipeline(t, inputs);

@@ -156,6 +156,30 @@ test('SDK publish manifests forbid both spellings of bundled dependencies', () =
   }
 });
 
+for (const [field, value] of [
+  [
+    'scripts',
+    {
+      preinstall: 'fixture',
+      install: 'fixture',
+      postinstall: 'fixture',
+      prepare: 'fixture',
+    },
+  ],
+  ['overrides', { runtime: '1.0.0' }],
+  ['resolutions', { runtime: '1.0.0' }],
+  ['trustedDependencies', ['runtime']],
+]) {
+  test(`SDK publish manifests forbid ${field}`, () => {
+    for (const entry of [value, {}, null]) {
+      assert.throws(
+        () => assertPublishableSdkManifest({ [field]: entry }, new Map()),
+        { code: 'UNPUBLISHABLE_SDK_MANIFEST', message: new RegExp(field) }
+      );
+    }
+  });
+}
+
 test('publication requires strict successful public receipt for exact SHA and identical tarball', (t) => {
   const directory = fixture(t),
     sourceSha = 'a'.repeat(40),

@@ -42,8 +42,8 @@ arguments must fail with usage before an installer runs.
 
 `ttr upgrade install <version>` installs runtime dependencies from the verified
 tarball's manifest and preserves the original package files. It validates npm
-package names and gives Bun a staging manifest containing only runtime
-dependency fields. This supports older tarballs that list unpublished
+package names and registry dependency specs, then gives Bun a staging manifest
+containing only runtime dependency fields. This supports older tarballs that list unpublished
 development dependencies. Reproduce install failures in a disposable home,
 prefix and Bun cache. See the
 [SDK upgrade reference](../../../../../apps/docs/reference/packages/sdk.mdx).

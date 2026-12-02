@@ -31,6 +31,7 @@ import {
 } from './cli-versions-manifest';
 import { readCliState, VERSION, writeCliState } from './cli-versions-state';
 import { acquireUpgradeLock } from './devbox-upgrade-lock';
+import { isRegistryDependencySpec } from './registry-dependency-spec.cjs';
 import { realExecutable } from './resources-command';
 import { resourceHome } from './resources-config';
 
@@ -61,7 +62,17 @@ const npmPackageName = z
   .max(214)
   .regex(/^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*$/u)
   .refine((name) => name !== 'node_modules' && name !== 'favicon.ico');
-const dependencyRanges = z.record(npmPackageName, z.string()).optional();
+const dependencyRanges = z
+  .record(
+    npmPackageName,
+    z
+      .string()
+      .refine(
+        isRegistryDependencySpec,
+        'Use an npm registry range or dist-tag.'
+      )
+  )
+  .optional();
 const runtimeDependenciesSchema = z.object({
   dependencies: dependencyRanges,
   optionalDependencies: dependencyRanges,
@@ -155,7 +166,7 @@ export async function resolveRelease(
     // The supplier stays the registry that answered: no redirect to a mirror.
     if (
       !VERSION.test(version) ||
-      !tarball.startsWith(`${registry}/tuturuuu/-/tuturuuu-${version}.tgz`) ||
+      tarball !== `${registry}/tuturuuu/-/tuturuuu-${version}.tgz` ||
       !integrity.startsWith('sha512-')
     )
       throw new Error(
@@ -274,9 +285,14 @@ export async function installRelease({
       const expected = await filesManifest(join(staging, 'verify', 'package'));
       if (!expected.packageJson)
         throw new Error('CLI release package.json is missing.');
-      const dependencies = runtimeDependenciesSchema.parse(
-        JSON.parse(expected.packageJson.toString('utf8'))
-      );
+      const manifest = JSON.parse(expected.packageJson.toString('utf8')) as {
+        version?: unknown;
+      } | null;
+      if (manifest?.version !== resolved.version)
+        throw new Error(
+          'CLI release package version does not match registry metadata.'
+        );
+      const dependencies = runtimeDependenciesSchema.parse(manifest);
       // Bun resolves dev dependencies of a file: directory dependency even
       // with --production. Give it only the verified manifest's runtime fields.
       await writeFile(

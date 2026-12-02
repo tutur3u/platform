@@ -74,6 +74,10 @@ if (args[0] === 'resources' && args[1] === 'setup') {
 console.log(${JSON.stringify(version)});
 `
   );
+  return { version, ...(await packFixture(root)) };
+}
+
+async function packFixture(root: string) {
   execFileSync(
     'tar',
     [
@@ -89,7 +93,6 @@ console.log(${JSON.stringify(version)});
   );
   const bytes = await readFile(join(root, 'release.tgz'));
   return {
-    version,
     bytes,
     integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
   };
@@ -134,10 +137,50 @@ const install = (
 describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
   it('installs runtime dependencies without resolving unpublished dev dependencies', async () => {
     const store = await temporary();
+    const name = 'runtime-fixture';
+    const runtimeVersion = '1.0.0';
+    const scriptMarker = join(store, 'lifecycle-ran');
+    const postinstall = `node -e 'require("node:fs").writeFileSync(${JSON.stringify(scriptMarker)}, "ran")'`;
+    const runtimeRoot = await temporary();
+    const runtime = join(runtimeRoot, 'package');
+    await mkdir(runtime);
+    await writeFile(
+      join(runtime, 'package.json'),
+      JSON.stringify({
+        name,
+        version: runtimeVersion,
+        scripts: { postinstall },
+      })
+    );
+    await writeFile(join(runtime, 'index.js'), 'module.exports = "runtime";');
+    const archive = await packFixture(runtimeRoot);
+    const archivePath = `/${name}/-/${name}-${runtimeVersion}.tgz`;
     const requests: string[] = [];
+    let fixtureRegistry: string;
     const server = createServer((request, response) => {
       requests.push(request.url ?? '');
-      response.writeHead(404).end();
+      if (request.url === archivePath) {
+        response.writeHead(200).end(archive.bytes);
+      } else if (request.url === `/${name}`) {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(
+          JSON.stringify({
+            name,
+            'dist-tags': { latest: runtimeVersion },
+            versions: {
+              [runtimeVersion]: {
+                name,
+                version: runtimeVersion,
+                dist: {
+                  integrity: archive.integrity,
+                  tarball: fixtureRegistry + archivePath,
+                },
+              },
+            },
+          })
+        );
+      } else {
+        response.writeHead(404).end();
+      }
     });
     server.listen(0, '127.0.0.1');
     onTestFinished(
@@ -147,27 +190,15 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     const address = server.address();
     if (!address || typeof address === 'string')
       throw new Error('Fixture registry did not bind to TCP.');
-
-    const scriptMarker = join(store, 'lifecycle-ran');
-    const postinstall = `node -e 'require("node:fs").writeFileSync(${JSON.stringify(scriptMarker)}, "ran")'`;
-    const runtime = join(store, 'runtime-fixture');
-    await mkdir(runtime);
-    await writeFile(
-      join(runtime, 'package.json'),
-      JSON.stringify({
-        name: 'runtime-fixture',
-        version: '1.0.0',
-        scripts: { postinstall },
-      })
-    );
-    await writeFile(join(runtime, 'index.js'), 'module.exports = "runtime";');
+    fixtureRegistry = `http://127.0.0.1:${address.port}`;
     const dependencies = {
-      dependencies: { 'runtime-fixture': `file:${runtime}` },
+      dependencies: { [name]: '^1.0.0' },
       devDependencies: { '@tuturuuu/wiki-core': '0.0.0' },
       scripts: { preinstall: postinstall, postinstall },
       postinstall,
       overrides: { 'unused-fixture': '1.0.0' },
-      trustedDependencies: ['runtime-fixture'],
+      resolutions: { 'unused-fixture': '1.0.0' },
+      trustedDependencies: [name],
     };
     const version = '9.9.1-dev.1';
     const entry = await release(version, dependencies);
@@ -185,7 +216,7 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
         expect(args).toEqual(['install', '--production', '--ignore-scripts']);
         await writeFile(
           join(cwd, 'bunfig.toml'),
-          `[install]\nregistry = "http://127.0.0.1:${address.port}"\ncache = false\n`
+          `[install]\nregistry = "${fixtureRegistry}"\ncache = false\n`
         );
         return runCommand(command, args, cwd);
       },
@@ -198,7 +229,9 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     await expect(readFile(scriptMarker)).rejects.toMatchObject({
       code: 'ENOENT',
     });
-    expect(requests).toEqual([]);
+    expect(requests).toContain(`/${name}`);
+    expect(requests).toContain(archivePath);
+    expect(new Set(requests)).toEqual(new Set([`/${name}`, archivePath]));
     expect(await verifyInstalled(path)).toMatchObject({ version });
     const pkg = join(path, 'node_modules/tuturuuu/package.json');
     expect(JSON.parse(await readFile(pkg, 'utf8'))).toMatchObject(dependencies);
@@ -244,6 +277,55 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
         })
       ).rejects.toThrow(/invalid_key/u);
     }
+  });
+
+  it('rejects non-registry dependency specs before starting the installer', async () => {
+    const store = await temporary();
+    const run = async () => {
+      throw new Error('installer ran');
+    };
+    for (const [field, range] of [
+      ['dependencies', 'git+https://example.test/org/package.git'],
+      ['dependencies', 'file:../fixture'],
+      ['dependencies', '  LiNk:../fixture  '],
+      ['dependencies', 'workspace:*'],
+      ['optionalDependencies', 'http://example.test/runtime.tgz'],
+      ['optionalDependencies', '  HTTPS://example.test/runtime.tgz  '],
+      ['peerDependencies', 'npm:other@1.0.0'],
+      ['peerDependencies', 'fixture.TGZ'],
+      ['peerDependencies', '1.0.0-preview.tar.gz'],
+    ] as const) {
+      const entry = await release('9.9.1', { [field]: { fixture: range } });
+      await expect(
+        installRelease({
+          spec: entry.version,
+          store,
+          registry,
+          bun,
+          fetchImpl: registryFetch([entry]),
+          run,
+        })
+      ).rejects.toThrow(/registry range or dist-tag/u);
+      expect(await readdir(join(store, 'versions'))).toEqual([]);
+    }
+  });
+
+  it('rejects a tarball with a different manifest version before installation', async () => {
+    const store = await temporary();
+    const entry = await release('9.9.1', { version: '9.9.2' });
+    await expect(
+      installRelease({
+        spec: entry.version,
+        store,
+        registry,
+        bun,
+        fetchImpl: registryFetch([entry]),
+        run: async () => {
+          throw new Error('installer ran');
+        },
+      })
+    ).rejects.toThrow(/package version does not match registry metadata/u);
+    expect(await readdir(join(store, 'versions'))).toEqual([]);
   });
 
   it('recognizes only canonical current symlinks to version directories', async () => {
@@ -309,16 +391,17 @@ describe('side-by-side CLI releases', { timeout: 60_000 }, () => {
     expect(await readdir(join(store, 'versions')).catch(() => [])).toEqual([]);
   });
 
-  it('rejects registry metadata pointing at another supplier', async () => {
+  it.each([
+    'https://mirror.example/tuturuuu-9.9.1.tgz',
+    `${registry}/tuturuuu/-/tuturuuu-9.9.1.tgz/another-package`,
+    `${registry}/tuturuuu/-/tuturuuu-9.9.1.tgz?variant=other`,
+  ])('rejects unexpected registry tarball URL %s', async (tarball) => {
     const store = await temporary();
     const fetchImpl = (async () =>
       Response.json({
         version: '9.9.1',
-        dist: {
-          tarball: 'https://mirror.example/tuturuuu-9.9.1.tgz',
-          integrity: 'sha512-x',
-        },
-      })) as unknown as typeof fetch;
+        dist: { tarball, integrity: 'sha512-x' },
+      })) as typeof fetch;
     await expect(
       installRelease({ spec: '9.9.1', store, registry, bun, fetchImpl })
     ).rejects.toThrow(/not a usable release/u);

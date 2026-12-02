@@ -1,7 +1,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { validRange } = require('semver');
+const {
+  isRegistryDependencySpec,
+} = require('../../packages/sdk/src/cli/registry-dependency-spec.cjs');
 
 const dependencyFields = [
   'dependencies',
@@ -9,14 +11,6 @@ const dependencyFields = [
   'optionalDependencies',
   'peerDependencies',
 ];
-
-function isRegistryDependencySpec(value) {
-  if (typeof value !== 'string') return false;
-  const spec = value.trim();
-  // npm treats archive suffixes as local files before parsing semver or tags.
-  if (!spec || /\.(?:tgz|tar\.gz|tar)$/i.test(spec)) return false;
-  return validRange(spec) !== null || /^[a-z0-9_-][a-z0-9._-]*$/i.test(spec);
-}
 
 function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));

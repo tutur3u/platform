@@ -233,6 +233,19 @@ test('omits shared test fixtures that import test runners', (t) => {
   );
 });
 
+test('portable CommonJS modules must declare their external dependencies', (t) => {
+  const f = fixture(t);
+  f.write(
+    'packages/sdk/src/registry-dependency-spec.cjs',
+    "module.exports = require('semver');"
+  );
+  assert.throws(
+    () =>
+      stagePortableSources({ repoRoot: f.root, destination: f.destination }),
+    /Undeclared or nonportable SDK dependency: semver/
+  );
+});
+
 test('check-only rejects an unapproved reachable source without emitting files', (t) => {
   const { checkPortableSources } = require('./portable-build.cjs');
   const f = fixture(t);

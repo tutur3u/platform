@@ -130,7 +130,7 @@ describe('ttr upgrade routing', () => {
     await runUpgrade('activate', ['1.2.3'], true);
     write.mockRestore();
     expect(mocks.refreshGuardAfterUpgrade).toHaveBeenCalledWith(
-      '/home/me/.tuturuuu/cli/current/node_modules/tuturuuu/dist/cli/index.js'
+      '/home/me/.tuturuuu/cli/versions/1.2.3/node_modules/tuturuuu/dist/cli/index.js'
     );
   });
 

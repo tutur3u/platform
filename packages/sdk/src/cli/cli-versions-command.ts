@@ -67,7 +67,9 @@ export async function runCliVersionsCommand(
   if (action === 'activate') {
     if (!args[0]) throw new Error('Use ttr upgrade activate <version>.');
     const result = await activateRelease({ version: args[0] });
-    refreshGuardAfterUpgrade(releaseEntry(join(cliStore(), 'current')));
+    refreshGuardAfterUpgrade(
+      releaseEntry(join(cliStore(), 'versions', result.release.version))
+    );
     write(
       result,
       `Activated tuturuuu@${result.release.version}${result.previous ? ` (previous: ${result.previous})` : ''}${result.shims ? '; resource shims now run it' : ''}.\nLaunchers: ${cliStore()}/bin\n`
