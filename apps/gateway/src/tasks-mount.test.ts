@@ -88,6 +88,14 @@ describe('Tasks mount', () => {
   it.each([
     { kind: 'CORS', headers: new Headers({ 'sec-fetch-mode': 'cors' }) },
     {
+      kind: 'JSON Accept',
+      headers: new Headers({ accept: 'application/json' }),
+    },
+    {
+      kind: 'WebSocket upgrade',
+      headers: new Headers({ upgrade: 'websocket' }),
+    },
+    {
       kind: 'same-origin fetch',
       headers: new Headers({
         'sec-fetch-mode': 'same-origin',

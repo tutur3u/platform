@@ -1,7 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { AppProviders } from '../runtime/app-providers';
 import { loadTasksPage } from '../runtime/page-loader';
-import { skipTaskBoardEntrypointPreload } from '../runtime/page-path';
+import {
+  skipTaskBoardEntrypointPreload,
+  tasksPageHref,
+} from '../runtime/page-path';
 import { PageView } from '../runtime/page-view';
 import { PageTransition, TasksPageLoading } from '../runtime/page-transition';
 
@@ -14,7 +17,9 @@ export const Route = createFileRoute('/$')({
     const requestStartedAt = typeof window === 'undefined' ? null : Date.now();
     return {
       path: location.pathname,
-      model: await loadTasksPage({ data: { path: location.href, preload } }),
+      model: await loadTasksPage({
+        data: { path: tasksPageHref(location.href), preload },
+      }),
       requestStartedAt,
     };
   },

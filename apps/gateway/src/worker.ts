@@ -409,9 +409,18 @@ export function createHandler(deps: HandlerDeps) {
       url.pathname = `/${app}/${locale}`;
       const fetchMode = request.headers.get('sec-fetch-mode');
       const fetchDest = request.headers.get('sec-fetch-dest');
+      const asksForJson = request.headers
+        .get('accept')
+        ?.split(',')
+        .some(
+          (range) =>
+            range.split(';', 1)[0]?.trim().toLowerCase() === 'application/json'
+        );
       const isDocumentNavigation =
+        !request.headers.has('upgrade') &&
         (fetchMode === null || fetchMode === 'navigate') &&
-        (fetchDest === null || fetchDest === 'document');
+        (fetchDest === null || fetchDest === 'document') &&
+        !(fetchMode === null && fetchDest === null && asksForJson);
       if (
         (app !== 'tasks' || isDocumentNavigation) &&
         mountedAppBinding(new Request(url), env)
