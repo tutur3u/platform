@@ -186,11 +186,15 @@ test(
         status,
         headers: { 'content-type': 'application/json' },
       });
-    const outboundService = (request) => {
+    const permissionRpc = '/rest/v1/rpc/workspace_active_role_permissions';
+    const outboundService = async (request) => {
       try {
         const url = new URL(request.url);
         assert.equal(url.origin, origin);
-        assert.equal(request.method, 'GET');
+        assert.equal(
+          request.method,
+          url.pathname === permissionRpc ? 'POST' : 'GET'
+        );
         seen.push({
           path: url.pathname,
           query: url.search,
@@ -253,29 +257,15 @@ test(
           return json({ creator_id: creator });
         }
         assert.ok(active.member, 'nonmember must not reach permission queries');
-        if (url.pathname === '/rest/v1/workspace_role_members') {
+        if (url.pathname === permissionRpc) {
           assert.equal(active.member, 'MEMBER');
-          same({
-            select:
-              'workspace_roles!inner(workspace_role_permissions(permission))',
-            user_id: `eq.${active.id}`,
-            'workspace_roles.ws_id': `eq.${ROOT}`,
-            'workspace_roles.workspace_role_permissions.ws_id': `eq.${ROOT}`,
-            'workspace_roles.workspace_role_permissions.enabled': 'eq.true',
+          same({});
+          assert.equal(request.headers.get('content-profile'), 'private');
+          assert.deepEqual(await request.json(), {
+            p_ws_id: ROOT,
+            p_user_id: active.id,
           });
-          return json(
-            active.permission
-              ? [
-                  {
-                    workspace_roles: {
-                      workspace_role_permissions: [
-                        { permission: 'view_infrastructure' },
-                      ],
-                    },
-                  },
-                ]
-              : []
-          );
+          return json(active.permission ? ['view_infrastructure'] : []);
         }
         if (url.pathname === '/rest/v1/workspace_default_permissions') {
           same({
@@ -427,9 +417,7 @@ test(
     assert.equal(post.status, 405);
     assert.deepEqual(post.cookies, []);
     assert.deepEqual(errors, []);
-    assert.ok(
-      seen.some((entry) => entry.path === '/rest/v1/workspace_role_members')
-    );
+    assert.ok(seen.some((entry) => entry.path === permissionRpc));
     assert.equal(
       createHash('sha256')
         .update(await readFile(configPath))
