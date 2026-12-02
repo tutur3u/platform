@@ -151,6 +151,14 @@ if (tasksLegacyBase) {
 
   for (const [label, headers] of [
     ['document with JSON Accept', { ...document, accept: 'application/json' }],
+    [
+      'document with unqualified JSON and a rejected JSON profile',
+      {
+        ...document,
+        accept:
+          'text/html;q=0.8, application/json, application/json;profile="other";q=0',
+      },
+    ],
     ['HTML q=0 without Fetch Metadata', { accept: 'text/html;q=0' }],
   ]) {
     const response = await fetch(url, { redirect: 'manual', headers });

@@ -103,6 +103,7 @@ describe('Tasks mount', () => {
     'text/event-stream',
     'text/html;q=0, */*',
     'text/html;q=0.4, application/json;q=0.9',
+    'text/html;q=0.8, application/json, application/json;profile="other";q=0',
   ])(
     'keeps a document-marked alias with Web for Accept: %s',
     async (accept) => {

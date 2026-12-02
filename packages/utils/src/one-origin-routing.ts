@@ -100,11 +100,13 @@ export function isOneOriginNavigation(request: Request) {
   return (request.headers.get('accept') ?? '').includes('text/html');
 }
 
-function mediaRangeQuality(parameters: string[]) {
+function unparameterizedRangeQuality(parameters: string[]) {
   let quality = 1;
   for (const parameter of parameters) {
-    const weight = /^q\s*=\s*(.*)$/iu.exec(parameter.trim());
-    if (!weight) continue;
+    const token = parameter.trim();
+    if (!token) continue;
+    const weight = /^q\s*=\s*(.*)$/iu.exec(token);
+    if (!weight) return undefined;
     const value = weight[1] ?? '';
     if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(value)) return 0;
     quality = Math.min(quality, Number(value));
@@ -136,7 +138,10 @@ export function isOneOriginDocumentNavigation(request: Request) {
     const [media, ...parameters] = range.split(';');
     const type = media?.trim().toLowerCase();
     if (!type) continue;
-    const quality = mediaRangeQuality(parameters);
+    // Compare unqualified representations. Media parameters narrow the match
+    // and cannot override a separate range for the bare media type.
+    const quality = unparameterizedRangeQuality(parameters);
+    if (quality === undefined) continue;
     qualities.set(type, Math.min(qualities.get(type) ?? 1, quality));
   }
 
