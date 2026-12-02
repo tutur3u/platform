@@ -1,5 +1,6 @@
 'use client';
 
+import type { MeetSettingsDraft } from '@tuturuuu/meet-core/features/workspace-settings/workspace-meet-settings-page';
 import { Paintbrush, PanelLeft, Sparkles, Video } from '@tuturuuu/icons';
 import {
   createAccountSettingsNavGroup,
@@ -58,6 +59,9 @@ export function MeetSettingsDialog({
       ? defaultTab
       : fallbackTab;
   const [activeTab, setActiveTab] = useState(initialTab);
+  const [drafts, setDrafts] = useState<
+    Record<string, MeetSettingsDraft | null>
+  >({});
 
   const account = createAccountSettingsNavGroup(t);
   const navItems: SettingsNavGroup[] = [
@@ -132,7 +136,14 @@ export function MeetSettingsDialog({
       onActiveTabChange={setActiveTab}
     >
       {activeTab === MEET_DEFAULTS_SETTINGS_TAB && showMeetDefaults && (
-        <WorkspaceMeetSettingsPanel wsId={wsId} />
+        <WorkspaceMeetSettingsPanel
+          key={wsId}
+          wsId={wsId}
+          draft={drafts[wsId] ?? null}
+          onDraftChange={(draft) =>
+            setDrafts((current) => ({ ...current, [wsId]: draft }))
+          }
+        />
       )}
       <SatelliteAccountSettingsPanel
         activeTab={activeTab}

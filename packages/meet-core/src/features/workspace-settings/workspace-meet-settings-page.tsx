@@ -1,6 +1,11 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   getWorkspaceMeetSettings,
   InternalApiError,
@@ -40,7 +45,10 @@ import {
 
 const key = (wsId: string) => ['meet-workspace-settings', wsId];
 
-type Draft = { revision: number; values: MeetSettingsValues };
+export type MeetSettingsDraft = {
+  revision: number;
+  values: MeetSettingsValues;
+};
 
 function valuesOf(settings: WorkspaceMeetSettingsPayload): MeetSettingsValues {
   return {
@@ -88,7 +96,15 @@ function SettingsSwitchPlaceholder({ hint = false }: { hint?: boolean }) {
  * meeting. Only workspace settings managers see this tab, and the API checks
  * the same permission.
  */
-export function WorkspaceMeetSettingsPanel({ wsId }: { wsId: string }) {
+export function WorkspaceMeetSettingsPanel({
+  wsId,
+  draft: savedDraft,
+  onDraftChange,
+}: {
+  wsId: string;
+  draft?: MeetSettingsDraft | null;
+  onDraftChange?: (draft: MeetSettingsDraft | null) => void;
+}) {
   const t = useTranslations('meet.workspace_settings');
   const client = useQueryClient();
   const query = useQuery({
@@ -96,8 +112,13 @@ export function WorkspaceMeetSettingsPanel({ wsId }: { wsId: string }) {
     queryFn: () => getWorkspaceMeetSettings(wsId),
     retry: false,
   });
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [localDraft, setLocalDraft] = useState<MeetSettingsDraft | null>(null);
+  const draft = onDraftChange ? savedDraft : localDraft;
+  const setDraft = onDraftChange ?? setLocalDraft;
+  const mutationKey = [...key(wsId), 'save'];
+  const pending = useIsMutating({ mutationKey }) > 0;
   const save = useMutation({
+    mutationKey,
     mutationFn: (values: MeetSettingsValues) =>
       updateWorkspaceMeetSettings(wsId, {
         roomDefaults: storedRoomDefaults(values.roomDefaults),
@@ -184,7 +205,6 @@ export function WorkspaceMeetSettingsPanel({ wsId }: { wsId: string }) {
   const saved = valuesOf(query.data);
   const values =
     draft && draft.revision === query.data.revision ? draft.values : saved;
-  const pending = save.isPending;
   const set = (next: Partial<MeetSettingsValues['roomDefaults']>) =>
     setDraft({
       revision: query.data.revision,

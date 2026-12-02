@@ -25,8 +25,23 @@ vi.mock('./mira-settings', () => ({
 vi.mock(
   '@tuturuuu/meet-core/features/workspace-settings/workspace-meet-settings-page',
   () => ({
-    WorkspaceMeetSettingsPanel: ({ wsId }: { wsId: string }) => (
-      <div data-testid="meet-defaults-panel">{wsId}</div>
+    WorkspaceMeetSettingsPanel: ({
+      wsId,
+      draft,
+      onDraftChange,
+    }: {
+      wsId: string;
+      draft?: { values: string } | null;
+      onDraftChange?: (draft: { values: string }) => void;
+    }) => (
+      <div data-testid="meet-defaults-panel">
+        {wsId}
+        <input
+          aria-label="Meeting defaults draft"
+          defaultValue={draft?.values}
+          onChange={(event) => onDraftChange?.({ values: event.target.value })}
+        />
+      </div>
     ),
   })
 );
@@ -138,6 +153,32 @@ describe('MeetSettingsDialog', () => {
       screen.getByRole('button', { name: 'settings.preferences.sidebar' })
     );
     expect(screen.getByTestId('sidebar-panel')).toBeTruthy();
+  });
+
+  it('retains unsaved defaults across tabs and scopes them to the workspace', async () => {
+    const props = {
+      accountId: 'user-1',
+      canManageMeetSettings: true,
+      centralUrl: 'https://tuturuuu.com',
+      user,
+    };
+    const { rerender } = render(<MeetSettingsDialog {...props} wsId="ws-1" />);
+    const draft = () =>
+      screen.findByRole<HTMLInputElement>('textbox', {
+        name: 'Meeting defaults draft',
+      });
+    fireEvent.change(await draft(), { target: { value: 'Unsaved defaults' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'meet.mira_adults.settings_tab' })
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'meet.workspace_settings.title' })
+    );
+    expect((await draft()).value).toBe('Unsaved defaults');
+    rerender(<MeetSettingsDialog {...props} wsId="ws-2" />);
+    expect((await draft()).value).toBe('');
+    rerender(<MeetSettingsDialog {...props} wsId="ws-1" />);
+    expect((await draft()).value).toBe('Unsaved defaults');
   });
 
   it('hides meeting defaults and falls back to profile for non-managers', () => {
