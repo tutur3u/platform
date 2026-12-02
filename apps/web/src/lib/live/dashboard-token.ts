@@ -12,7 +12,40 @@ const DENIAL_TTL_MS = 10 * 60_000;
 const MAX_DENIALS = 1024;
 const denials = new Map<string, { at: number; reason: string }>();
 
+export type PrepareDashboardLiveRelay = (input: {
+  model: string;
+  token: string;
+}) => Promise<
+  | { status: 'ready'; token: string }
+  | { status: 'model_denied' }
+  | { status: 'failed' }
+>;
+
+class DashboardSetupModelDenied extends Error {}
+
+export class DashboardLiveStartUnreconciled extends Error {
+  constructor() {
+    super('Unable to reconcile Live setup');
+  }
+}
+
+function cacheDenial(key: string, reason: string) {
+  denials.delete(key);
+  if (denials.size >= MAX_DENIALS) {
+    const oldest = denials.keys().next();
+    if (!oldest.done) denials.delete(oldest.value);
+  }
+  denials.set(key, { at: Date.now(), reason });
+}
+
+function recentDenial(key: string) {
+  const denial = denials.get(key);
+  if (denial && Date.now() - denial.at < DENIAL_TTL_MS) return denial.reason;
+  denials.delete(key);
+}
+
 function modelRefusal(error: unknown) {
+  if (error instanceof DashboardSetupModelDenied) return 'provider_setup';
   if (error instanceof LiveBillingError) {
     if (
       error.code === 'MODEL_NOT_ALLOWED' ||
@@ -50,6 +83,7 @@ export async function mintDashboardLiveToken({
   userId,
   model: previousModel,
   tokenConfig,
+  prepareRelay,
 }: Omit<Parameters<typeof beginLiveBillingSession>[0], 'expiresAt'> & {
   tokenConfig: Omit<
     Parameters<typeof createConstrainedLiveToken>[0],
@@ -57,6 +91,7 @@ export async function mintDashboardLiveToken({
   > & {
     expiresAt: string;
   };
+  prepareRelay?: PrepareDashboardLiveRelay;
 }) {
   async function mint(model: string) {
     const billing = await beginLiveBillingSession({
@@ -68,19 +103,31 @@ export async function mintDashboardLiveToken({
     });
     try {
       const token = await createConstrainedLiveToken({ ...tokenConfig, model });
-      return { billing, model, token };
+      if (!prepareRelay) return { billing, model, token };
+      const prepared = await prepareRelay({ model, token }).catch(() => ({
+        status: 'failed' as const,
+      }));
+      if (prepared.status === 'model_denied')
+        throw new DashboardSetupModelDenied();
+      if (prepared.status === 'failed')
+        throw new DashboardLiveStartUnreconciled();
+      return { billing, model, token: prepared.token };
     } catch (error) {
-      await abortLiveBillingSession({
+      if (error instanceof DashboardLiveStartUnreconciled) throw error;
+      const cancellation = await abortLiveBillingSession({
         liveSessionId: billing.liveSessionId,
         userId,
-      }).catch(() => {
+      }).catch(() => null);
+      if (!cancellation?.closed) {
+        if (prepareRelay) throw new DashboardLiveStartUnreconciled();
         throw new Error('Failed to release Live billing reservation');
-      });
+      }
       throw error;
     }
   }
 
   if (
+    !prepareRelay ||
     previousModel !== LIVE_MODELS.flash ||
     process.env.NODE_ENV === 'production' ||
     process.env.GOOGLE_LIVE_MODEL !== PREFERRED_FLASH_LIVE_MODEL
@@ -88,22 +135,14 @@ export async function mintDashboardLiveToken({
     return mint(previousModel);
   const preferredModel = PREFERRED_FLASH_LIVE_MODEL;
 
-  const cacheKey = createHash('sha256')
-    .update(
-      JSON.stringify([
-        legacyGoogleApiKey()?.trim(),
-        accessWsId,
-        billingWsId,
-        preferredModel,
-      ])
-    )
+  const providerKey = createHash('sha256')
+    .update(JSON.stringify([legacyGoogleApiKey()?.trim(), preferredModel]))
     .digest('hex');
-  const cachedDenial = denials.get(cacheKey);
-  const recentlyDenied =
-    cachedDenial != null && Date.now() - cachedDenial.at < DENIAL_TTL_MS;
+  const billingKey = JSON.stringify([accessWsId, billingWsId, preferredModel]);
+  const cachedReason = recentDenial(providerKey) ?? recentDenial(billingKey);
   let reason: string;
-  if (recentlyDenied) {
-    reason = cachedDenial.reason;
+  if (cachedReason) {
+    reason = cachedReason;
   } else {
     try {
       return await mint(preferredModel);
@@ -111,19 +150,17 @@ export async function mintDashboardLiveToken({
       const refusal = modelRefusal(error);
       if (!refusal) throw error;
       reason = refusal;
+      cacheDenial(
+        error instanceof LiveBillingError ? billingKey : providerKey,
+        reason
+      );
     }
-    denials.delete(cacheKey);
-    if (denials.size >= MAX_DENIALS) {
-      const oldest = denials.keys().next();
-      if (!oldest.done) denials.delete(oldest.value);
-    }
-    denials.set(cacheKey, { at: Date.now(), reason });
   }
   console.warn('live_model_fallback', {
     model: preferredModel,
     fallbackModel: previousModel,
     reason,
-    cached: recentlyDenied,
+    cached: Boolean(cachedReason),
     count: 1,
   });
   return mint(previousModel);

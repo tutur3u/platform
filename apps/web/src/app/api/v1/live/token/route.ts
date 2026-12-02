@@ -14,7 +14,11 @@ import {
   DASHBOARD_LIVE_TOOL_DECLARATIONS,
 } from '@/lib/live/assistant-tools';
 import { LiveBillingError } from '@/lib/live/billing';
-import { mintDashboardLiveToken } from '@/lib/live/dashboard-token';
+import { createDashboardLiveRelay } from '@/lib/live/dashboard-relay';
+import {
+  DashboardLiveStartUnreconciled,
+  mintDashboardLiveToken,
+} from '@/lib/live/dashboard-token';
 import { buildLiveMiraPrompt } from '@/lib/live/mira-prompt';
 import { getLiveModeScope, LIVE_MODELS } from '@/lib/live/models';
 import {
@@ -37,6 +41,7 @@ import { LIVE_LIMIT_CODES } from '@/lib/live/eligibility-codes';
 const RequestSchema = z.object({
   timezone: z.string().trim().min(1).max(100).optional(),
   mode: z.enum(['flash', 'pro']).default('flash'),
+  transport: z.literal('qa-relay-v1').optional(),
   creditSource: z.enum(['personal', 'workspace']),
   creditWsId: z.string().trim().min(1).max(128).optional(),
   wsId: z.string().trim().min(1).max(128),
@@ -132,14 +137,24 @@ export async function POST(request: NextRequest) {
       timezone: parsed.data.timezone,
     });
     const expiresAt = mint.expiresAt;
+    const relay =
+      parsed.data.transport === 'qa-relay-v1' && parsed.data.mode === 'flash'
+        ? createDashboardLiveRelay({
+            actorId: user.id,
+            browserOrigin: new URL(request.url).origin,
+            mintId: mint.mintId,
+            expiresAt,
+          })
+        : undefined;
     const { billing, model, token } = await mintDashboardLiveToken({
       accessWsId,
       billingWsId,
       model: previousModel,
       userId: user.id,
+      prepareRelay: relay?.prepare,
       tokenConfig: {
         expiresAt,
-        allowResumption: !isFree,
+        allowResumption: !isFree && !relay,
         responseModalities: [Modality.AUDIO],
         systemInstruction,
         toolConfig: ASSISTANT_LIVE_TOOL_CONFIG,
@@ -160,7 +175,8 @@ export async function POST(request: NextRequest) {
         liveSessionId: billing.liveSessionId,
         model,
         reservedCredits: billing.reservedCredits,
-        scopeKey: getLiveModeScope(parsed.data.mode),
+        ...(relay ? { relayBaseUrl: relay.baseUrl } : {}),
+        scopeKey: getLiveModeScope(parsed.data.mode, model),
         token,
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
@@ -168,6 +184,11 @@ export async function POST(request: NextRequest) {
     releaseUnusedMint = undefined;
     return response;
   } catch (error) {
+    if (error instanceof DashboardLiveStartUnreconciled) {
+      // The original admission expires through the store. Startup evidence
+      // did not establish that it is safe to release that actor's lease.
+      releaseUnusedMint = undefined;
+    }
     if (
       error instanceof LiveMintCapError &&
       eligibility &&

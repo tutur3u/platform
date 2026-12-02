@@ -1,12 +1,9 @@
 import { ThinkingLevel } from '@google/genai';
 import type { LiveMode } from '@tuturuuu/internal-api';
 
-export const LIVE_MODELS = {
-  flash: 'gemini-3.8-live',
-  pro: 'gemini-3.8-live-extended-thinking',
-} as const;
+import { LIVE_MODELS, PREFERRED_FLASH_LIVE_MODEL } from './model-ids';
 
-export const PREFERRED_FLASH_LIVE_MODEL = 'gemini-4-live';
+export { LIVE_MODELS, PREFERRED_FLASH_LIVE_MODEL } from './model-ids';
 
 export function getLiveThinkingConfig(model: string, level?: ThinkingLevel) {
   if (model === LIVE_MODELS.flash) return {};
@@ -22,8 +19,9 @@ export function getLiveThinkingConfig(model: string, level?: ThinkingLevel) {
   };
 }
 
-export function getLiveModeScope(mode: LiveMode) {
-  return `assistant:web-dashboard:3.8:${mode}`;
+export function getLiveModeScope(mode: LiveMode, model: string) {
+  const version = model === LIVE_MODELS[mode] ? '3.8' : model;
+  return `assistant:web-dashboard:${version}:${mode}`;
 }
 
 export function getLiveContextWindowCompression(model: string) {

@@ -102,6 +102,9 @@ export function useEphemeralToken({
         creditWsId,
         wsId,
         timezone,
+        ...(process.env.NODE_ENV !== 'production'
+          ? { transport: 'qa-relay-v1' as const }
+          : {}),
       }),
     enabled: Boolean(wsId && (creditSource === 'personal' || creditWsId)),
     staleTime: 0,
@@ -128,6 +131,7 @@ export function useEphemeralToken({
     liveSessionId: data?.liveSessionId ?? null,
     model: data?.model ?? null,
     refreshToken,
+    relayBaseUrl: data?.relayBaseUrl,
     reservedCredits: data?.reservedCredits ?? 0,
     scopeKey: data?.scopeKey ?? null,
     token: data?.token ?? null,

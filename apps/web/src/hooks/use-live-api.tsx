@@ -60,7 +60,8 @@ export type LiveAPIProviderProps = {
   authorizationExpiresAt?: string;
   children: ReactNode;
   model?: string;
-  url?: string; // Deprecated - no longer needed with new SDK
+  url?: string; // Deprecated
+  relayBaseUrl?: string;
   apiKey: string;
   liveSessionId?: string;
   wsId: string;
@@ -77,9 +78,17 @@ export const LiveAPIProvider: FC<LiveAPIProviderProps> = ({
   onAuthorizationExpired,
   children,
   model,
+  relayBaseUrl,
 }) => {
   const [authorizationExpired, setAuthorizationExpired] = useState(false);
-  const liveAPI = useLiveAPI({ apiKey, liveSessionId, wsId, scopeKey, model });
+  const liveAPI = useLiveAPI({
+    apiKey,
+    liveSessionId,
+    wsId,
+    scopeKey,
+    model,
+    relayBaseUrl,
+  });
 
   useEffect(() => {
     if (!authorizationExpiresAt) return;
@@ -115,8 +124,10 @@ export function useLiveAPI({
   wsId,
   scopeKey,
   model = 'gemini-3.8-live',
+  relayBaseUrl,
 }: {
   model?: string;
+  relayBaseUrl?: string;
   apiKey: string;
   liveSessionId?: string;
   wsId: string;
@@ -134,7 +145,10 @@ export function useLiveAPI({
   const lifecycleRef = useRef(0);
   const recoveringRef = useRef(false);
   const connectingRef = useRef<Promise<void> | null>(null);
-  const client = useMemo(() => new MultimodalLiveClient({ apiKey }), [apiKey]);
+  const client = useMemo(
+    () => new MultimodalLiveClient({ apiKey, relayBaseUrl }),
+    [apiKey, relayBaseUrl]
+  );
   const audioStreamerRef = useRef<AudioStreamer | null>(null);
   const latestUsageRef = useRef<GeminiLiveUsageSnapshot>(
     EMPTY_GEMINI_LIVE_USAGE

@@ -108,6 +108,7 @@ interface MultimodalLiveClientEventTypes {
 
 export type MultimodalLiveAPIClientConnection = {
   url?: string;
+  relayBaseUrl?: string;
   apiKey: string;
 };
 
@@ -128,12 +129,15 @@ export class MultimodalLiveClient extends EventEmitter<MultimodalLiveClientEvent
     return this.session;
   }
 
-  constructor({ apiKey }: MultimodalLiveAPIClientConnection) {
+  constructor({ apiKey, relayBaseUrl }: MultimodalLiveAPIClientConnection) {
     super();
     // Token provisioning and the constrained websocket must use the same API.
     this.ai = new GoogleGenAI({
       apiKey,
-      httpOptions: { apiVersion: GEMINI_LIVE_API_VERSION },
+      httpOptions: {
+        apiVersion: GEMINI_LIVE_API_VERSION,
+        ...(relayBaseUrl ? { baseUrl: relayBaseUrl } : {}),
+      },
     });
     this.send = this.send.bind(this);
   }

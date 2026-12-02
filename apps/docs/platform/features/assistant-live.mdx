@@ -285,13 +285,24 @@ capture, composer dock, and transcript bubble tests under
 
 ## Flash and Pro
 
-Production dashboard Flash uses `gemini-3.8-live`. Local QA can opt in to
-Gemini 4 Live with `GOOGLE_LIVE_MODEL=gemini-4-live`. The admission service
-must be able to reserve credits for the exact model before minting a token.
-A model or pricing refusal at admission, or a provider refusal at token mint,
-retries with Gemini 3.8 Live. The server caches those refusals for ten minutes
-per credential and workspace pair in each running instance. Production stays
-on Gemini 3.8 Live while setup-stage recovery is under qualification.
+Local QA dashboard Flash tries `gemini-4-live` first and falls back to
+`gemini-3.8-live` on a verified provider or admission refusal. Production
+dashboard Flash uses Gemini 3.8 Live. Enable the QA path with
+`GOOGLE_LIVE_MODEL=gemini-4-live` and the loopback relay under
+`apps/web/cloudflare/live-qa`. Use `WEB_LIVE_QA_RELAY_URL` for the relay
+origin and one private `WEB_LIVE_QA_RELAY_KEY` in both local processes. The
+relay config listens on port 8799. Use a local Wave 1-compatible test database,
+an eligible QA account and the exact model prices needed by the admission RPC.
+
+The relay opens the Google session before issuing a browser ticket. A signed,
+token-bound model refusal lets the Web server close that attempt's unused
+billing session and open one Gemini 3.8 Live replacement under the same mint
+lease. The browser gets the model and billing session that reached setup.
+Model refusals at mint or setup cache by credential and model. Eligibility and
+pricing refusals cache by access workspace, billing workspace and model. Each
+cache expires after ten minutes. The QA relay tickets are single-use and start
+sessions without resumption. The native and workspace clients use the existing
+direct transport. Live Translate has a separate audio translation contract.
 
 Native Flash uses `gemini-3.8-live`. Pro uses
 `gemini-3.8-live-extended-thinking` with high background reasoning. Existing

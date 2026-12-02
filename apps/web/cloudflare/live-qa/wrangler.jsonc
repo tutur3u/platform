@@ -1,0 +1,15 @@
+{
+  "name": "tuturuuu-web-live-local-qa",
+  "main": "worker.ts",
+  "compatibility_date": "2026-10-19",
+  "workers_dev": false,
+  "preview_urls": false,
+  "secrets": { "required": ["WEB_LIVE_QA_RELAY_KEY"] },
+  "dev": { "ip": "127.0.0.1", "port": 8799 },
+  "durable_objects": {
+    "bindings": [{ "name": "STARTS", "class_name": "DashboardLiveQaStart" }],
+  },
+  "migrations": [
+    { "tag": "qa-v1", "new_sqlite_classes": ["DashboardLiveQaStart"] },
+  ],
+}

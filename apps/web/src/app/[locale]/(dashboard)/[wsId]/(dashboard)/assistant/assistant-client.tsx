@@ -70,6 +70,7 @@ export default function AssistantClient({
     liveSessionId,
     model,
     refreshToken,
+    relayBaseUrl,
   } = useEphemeralToken({ mode, creditSource, creditWsId, wsId });
 
   useEffect(() => {
@@ -172,6 +173,7 @@ export default function AssistantClient({
         model={model ?? undefined}
         authorizationExpiresAt={expiresAt ?? undefined}
         liveSessionId={liveSessionId}
+        relayBaseUrl={relayBaseUrl}
         wsId={wsId}
         scopeKey={scopeKey}
       >

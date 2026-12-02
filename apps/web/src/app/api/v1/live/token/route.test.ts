@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   verifyWorkspaceMembershipType: vi.fn(),
   getWorkspaceTier: vi.fn(),
   buildLiveMiraPrompt: vi.fn(),
+  createDashboardLiveRelay: vi.fn(),
   beginLiveBillingSession: vi.fn(),
   abortLiveBillingSession: vi.fn(),
   createConstrainedLiveToken: vi.fn(),
@@ -20,6 +21,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => mocks);
 vi.mock('@tuturuuu/supabase/next/auth-session-user', () => mocks);
 vi.mock('@tuturuuu/utils/workspace-helper', () => mocks);
 vi.mock('@/lib/live/mira-prompt', () => mocks);
+vi.mock('@/lib/live/dashboard-relay', () => mocks);
 vi.mock('@/lib/live/billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/live/billing')>()),
   beginLiveBillingSession: mocks.beginLiveBillingSession,
@@ -67,8 +69,8 @@ import { LiveMintCapError } from '@/lib/live/mint-cap';
 import { POST } from './route';
 
 const actor = '00000000-0000-4000-8000-000000000001';
-const accessWs = '00000000-0000-4000-8000-000000000002';
-const billingWs = '00000000-0000-4000-8000-000000000003';
+let accessWs: string;
+let billingWs: string;
 const expiresAt = '2026-11-16T17:00:00.000Z';
 const config = {
   freeSessionSeconds: 180,
@@ -84,6 +86,7 @@ function request(extra: Record<string, unknown> = {}) {
     body: JSON.stringify({
       wsId: accessWs,
       creditSource: 'personal',
+      transport: 'qa-relay-v1',
       ...extra,
     }),
   }) as NextRequest;
@@ -95,6 +98,9 @@ describe('web Live mint cap integration', () => {
   let credentialRevision = 0;
   beforeEach(() => {
     vi.resetAllMocks();
+    const run = String(credentialRevision).padStart(12, '0');
+    accessWs = `10000000-0000-4000-8000-${run}`;
+    billingWs = `20000000-0000-4000-8000-${run}`;
     vi.stubEnv('GOOGLE_LIVE_MODEL', 'gemini-4-live');
     vi.stubEnv(
       'GOOGLE_GENERATIVE_AI_API_KEY',
@@ -124,11 +130,21 @@ describe('web Live mint cap integration', () => {
       reservedMicroUsd: 110_400,
     });
     mocks.buildLiveMiraPrompt.mockResolvedValue('fixture');
+    mocks.createDashboardLiveRelay.mockImplementation(() => {
+      if (process.env.NODE_ENV === 'production') return;
+      return {
+        baseUrl: 'http://127.0.0.1:8799/live-qa',
+        prepare: async ({ token }: { token: string }) => ({
+          status: 'ready',
+          token,
+        }),
+      };
+    });
     mocks.beginLiveBillingSession.mockResolvedValue({
       liveSessionId: 'session',
       reservedCredits: 2000,
     });
-    mocks.abortLiveBillingSession.mockResolvedValue(undefined);
+    mocks.abortLiveBillingSession.mockResolvedValue({ closed: true });
     mocks.createConstrainedLiveToken.mockResolvedValue('fixture-token');
   });
   afterEach(() => {
@@ -166,6 +182,63 @@ describe('web Live mint cap integration', () => {
     expect(mocks.reserveLiveMint.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.beginLiveBillingSession.mock.invocationCallOrder[0]!
     );
+  });
+
+  it('gives Gemini 4 and a mint-time fallback different resumption scopes', async () => {
+    const preferred = await (await POST(request())).json();
+    expect(preferred).toMatchObject({
+      model: 'gemini-4-live',
+      scopeKey: 'assistant:web-dashboard:gemini-4-live:flash',
+    });
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('Model not found'), { status: 404 })
+    );
+    const fallback = await (await POST(request())).json();
+    expect(fallback).toMatchObject({
+      model: 'gemini-3.8-live',
+      scopeKey: 'assistant:web-dashboard:3.8:flash',
+    });
+  });
+
+  it('reuses a provider refusal across workspaces using the same credential', async () => {
+    mocks.createConstrainedLiveToken.mockRejectedValueOnce(
+      Object.assign(new Error('Model not found'), { status: 404 })
+    );
+    const other = '00000000-0000-4000-8000-000000000004';
+    expect(await (await POST(request())).json()).toMatchObject({
+      model: 'gemini-3.8-live',
+    });
+    mocks.normalizeWorkspaceId.mockResolvedValue(other);
+    expect(await (await POST(request({ wsId: other }))).json()).toMatchObject({
+      model: 'gemini-3.8-live',
+    });
+    expect(
+      mocks.createConstrainedLiveToken.mock.calls.map(
+        ([params]) => params.model
+      )
+    ).toEqual(['gemini-4-live', 'gemini-3.8-live', 'gemini-3.8-live']);
+  });
+
+  it('keeps an exact-model billing refusal inside its original workspace pair', async () => {
+    mocks.beginLiveBillingSession.mockRejectedValueOnce(
+      new LiveBillingError(
+        'Model unavailable in this pool',
+        'MODEL_NOT_ALLOWED',
+        403
+      )
+    );
+    const other = '00000000-0000-4000-8000-000000000005';
+    expect(await (await POST(request())).json()).toMatchObject({
+      model: 'gemini-3.8-live',
+    });
+    mocks.normalizeWorkspaceId.mockResolvedValue(other);
+    expect(await (await POST(request({ wsId: other }))).json()).toMatchObject({
+      model: 'gemini-4-live',
+    });
+    mocks.normalizeWorkspaceId.mockResolvedValue(accessWs);
+    expect(await (await POST(request())).json()).toMatchObject({
+      model: 'gemini-3.8-live',
+    });
   });
 
   it('uses the previous model when pricing is missing without minting a new-model token', async () => {
@@ -236,7 +309,7 @@ describe('web Live mint cap integration', () => {
     expect((await POST(request())).status).toBe(500);
     expect(mocks.beginLiveBillingSession).toHaveBeenCalledOnce();
     expect(mocks.createConstrainedLiveToken).toHaveBeenCalledOnce();
-    expect(mocks.releaseMint).toHaveBeenCalledOnce();
+    expect(mocks.releaseMint).not.toHaveBeenCalled();
   });
 
   it('caches model denials for ten minutes on the same tenant and credential', async () => {

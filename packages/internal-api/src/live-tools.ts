@@ -34,6 +34,7 @@ export interface GeminiLiveUsageSnapshot {
 
 export interface CreateLiveSessionPayload {
   timezone?: string;
+  transport?: 'qa-relay-v1';
   mode?: LiveMode;
   creditSource: LiveCreditSource;
   creditWsId?: string;
@@ -42,6 +43,7 @@ export interface CreateLiveSessionPayload {
 
 export interface CreateLiveSessionResponse {
   expiresAt: string;
+  relayBaseUrl?: string;
   liveSessionId: string;
   model: string;
   reservedCredits: number;
