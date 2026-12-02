@@ -159,6 +159,38 @@ The broker refuses workspace keys outside the list or after expiry under
 RA-BYOK-20261201. A public rollout requires the payer proof below. Check that
 standard Mira works outside the list and workspace-key requests work inside it.
 
+### Live verification
+
+Run the provider smoke manually with existing owner-only
+`0600` key files named `gemini-key` and `openai-key`.
+
+```sh
+cd apps/workspace-secrets
+BYOK_LIVE=1 BYOK_LIVE_KEY_DIR=/path/to/private-inputs \
+  ttr resources run -- bun x --no-install vitest run \
+    --config vitest.byok-live.config.ts --reporter=verbose --silent=false
+```
+
+The smoke is excluded from regular test discovery and skips in CI or when a key
+file is absent. The provider cases use disposable encrypted storage fixtures
+and the real provider endpoints. They verify key save, text generation and
+revocation for both providers, and single-use, short-lived token minting for
+Gemini. Gemini's models endpoint can report an invalid key as HTTP 400 with a
+structured `API_KEY_INVALID` reason. The verifier treats that response as
+credential rejection and discards provider diagnostics.
+
+To include authenticated app verification, set `BYOK_LIVE_WEB_URL` and
+`BYOK_LIVE_MEET_URL` to loopback addresses for the built Workers, including the
+`/meet` prefix when mounted there. Set `BYOK_LIVE_APP_SHA` to their exact source
+SHA. Bind both Workers and the Secrets Worker to isolated data services and
+provision an empty allowlisted workspace and a test room with private Mira
+consent. Set `BYOK_LIVE_WORKSPACE`, `BYOK_LIVE_MEETING`, and the paths to the
+owner-only `0600` Cookie header files in `BYOK_LIVE_WEB_COOKIE_FILE` and
+`BYOK_LIVE_MEET_COOKIE_FILE`. Use a fresh room with the hosting workspace as
+payer. The smoke verifies masked settings readback, a Google-key Mira answer,
+Live lease start and stop, unchanged authenticated credit usage, and key removal.
+The Gemini provider case verifies the token request itself.
+
 ## Disable or roll back workspace keys
 
 Disable `AI_BYOK_ENABLED` on both Workers first. Roll back the Web management

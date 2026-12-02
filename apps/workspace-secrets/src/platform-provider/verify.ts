@@ -94,6 +94,32 @@ function discard(response: Response) {
   void response.body?.cancel().catch(() => undefined);
 }
 
+async function verifyGeminiBadRequest(
+  response: Response,
+  signal: AbortSignal
+): Promise<ProviderVerification> {
+  const bytes = await readBoundedResponseBytes({
+    response,
+    maxBytes: 8_192,
+    signal,
+  });
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(bytes));
+    const details: unknown = payload?.error?.details;
+    return Array.isArray(details) &&
+      details.some(
+        (detail) =>
+          detail?.['@type'] === 'type.googleapis.com/google.rpc.ErrorInfo' &&
+          detail.domain === 'googleapis.com' &&
+          detail.reason === 'API_KEY_INVALID'
+      )
+      ? 'rejected'
+      : 'unavailable';
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 async function checkVertex(
   config: VertexCredential,
   fetchProvider: typeof fetch,
@@ -190,6 +216,9 @@ export async function verifyProviderCredential(
       headers: check.headers(credential.apiKey),
       signal,
     });
+    if (credential.provider === 'google_ai_studio' && response.status === 400) {
+      return await verifyGeminiBadRequest(response, signal);
+    }
     discard(response);
     return verificationStatus(response.status);
   } catch {

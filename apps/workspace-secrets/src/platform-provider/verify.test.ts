@@ -120,3 +120,35 @@ it('verifies Vertex through the pinned token exchange and selected Google region
   );
   expect(vertexRequest?.redirect).toBe('error');
 });
+
+it.each([
+  ['API_KEY_INVALID', 'googleapis.com', 'rejected'],
+  ['API_KEY_INVALID', 'other.example', 'unavailable'],
+  ['OTHER_ERROR', 'googleapis.com', 'unavailable'],
+] as const)(
+  'classifies a Gemini 400 with %s from %s',
+  async (reason, domain, verdict) => {
+    await expect(
+      verifyProviderCredential(
+        { provider: 'google_ai_studio', apiKey: 'fixture-value' },
+        {
+          fetch: async () =>
+            Response.json(
+              {
+                error: {
+                  details: [
+                    {
+                      '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
+                      domain,
+                      reason,
+                    },
+                  ],
+                },
+              },
+              { status: 400 }
+            ),
+        }
+      )
+    ).resolves.toBe(verdict);
+  }
+);
