@@ -7,6 +7,7 @@ import {
   type AiProviderBrokerBinding,
   type AiProviderRefusalCode,
   type AiProviderResolution,
+  type AiProviderResolveInput,
 } from '@tuturuuu/utils/workspace-secrets/ai-provider-protocol';
 import { type AiFeatureKey, aiFeatureGroup } from './features';
 import { getAiProviderBroker } from './runtime';
@@ -105,6 +106,15 @@ async function withBrokerDeadline<T>(
     clearTimeout(timer);
     if (onAbort) signal.removeEventListener('abort', onAbort);
   }
+}
+
+export function resolveBrokerAiProvider(
+  broker: AiProviderBrokerBinding,
+  input: AiProviderResolveInput
+) {
+  return withBrokerDeadline(RESOLUTION_TIMEOUT_MS, () =>
+    broker.resolveAiProvider(input)
+  );
 }
 
 function isKeyRef(value: unknown): value is string {
@@ -223,14 +233,12 @@ async function readResolution(
     return cached.resolution;
   let result: Awaited<ReturnType<AiProviderBrokerBinding['resolveAiProvider']>>;
   try {
-    result = await withBrokerDeadline(RESOLUTION_TIMEOUT_MS, () =>
-      broker.resolveAiProvider({
-        group,
-        provider,
-        wsId,
-        ...(workspaceKeys ? { workspaceKeys: true } : {}),
-      })
-    );
+    result = await resolveBrokerAiProvider(broker, {
+      group,
+      provider,
+      wsId,
+      ...(workspaceKeys ? { workspaceKeys: true } : {}),
+    });
   } catch {
     return null;
   }

@@ -2,6 +2,7 @@ import {
   type AiProviderBrokerPolicy,
   aiProviderBrokerPolicy,
   resolveAiCredential,
+  resolveBrokerAiProvider,
 } from '@tuturuuu/ai/routing/resolve';
 import type {
   MeetAiProviderBrokerBinding,
@@ -58,8 +59,9 @@ export async function readLiveWorkspaceKeyRef(
   broker: MeetAiProviderBrokerBinding | undefined,
   wsId: string
 ) {
+  if (!broker) return;
   try {
-    const result = await broker?.resolveAiProvider({
+    const result = await resolveBrokerAiProvider(broker, {
       wsId,
       group: 'meet',
       provider: 'google',

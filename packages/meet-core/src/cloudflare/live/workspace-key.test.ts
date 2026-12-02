@@ -93,3 +93,22 @@ it('refuses a missing Live broker when the Worker flag is on', async () => {
     )
   ).rejects.toThrow('Live provider unavailable');
 });
+
+it('refuses an unresponsive Live workspace broker within the lookup deadline', async () => {
+  vi.useFakeTimers();
+  try {
+    const pending = readLiveWorkspaceKeyRef(
+      {
+        fetch: vi.fn(),
+        mintMeetLiveKeyToken: vi.fn(),
+        resolveAiProvider: vi.fn(() => new Promise(() => {})),
+      },
+      'ws'
+    );
+    const refusal = expect(pending).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await refusal;
+  } finally {
+    vi.useRealTimers();
+  }
+});
