@@ -272,3 +272,11 @@ context is used. The Forms form-ID route test preserves its seeded-ID parser
 assertion while mocking those unused boundaries; it runs without building
 `internal-api`. Keep resource authorization tests on the real mutation helper
 with fixture clients, and check that denials happen before any writes.
+
+### Calendar gateway failure triage
+
+Separate session verification and credential failures from Calendar origin
+failures before attributing a mobile 503. The gateway logs fixed failure
+classes and the app records route templates with the same classes. Only
+explicitly admitted idempotent reads can retry, and both attempts share the
+forwarding deadline. See the [Admin runbook](../../../../../apps/docs/build/devops/admin-app.mdx#mobile-calendar-gateway-credential).

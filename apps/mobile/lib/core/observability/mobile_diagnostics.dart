@@ -19,6 +19,7 @@ class MobileNetworkEvent {
     this.route,
     this.status,
     this.latencyMs,
+    this.calendarFailure,
   );
 
   final String method;
@@ -26,6 +27,7 @@ class MobileNetworkEvent {
   final String route;
   final int? status;
   final int latencyMs;
+  final String? calendarFailure;
 
   bool get failed => status == null || status! >= 400;
 
@@ -35,10 +37,12 @@ class MobileNetworkEvent {
     'route': route,
     if (status case final status?) 'status': status,
     'latency_ms': latencyMs,
+    if (calendarFailure case final failure?) 'calendar_failure': failure,
   };
 
   String get summary =>
-      '$method $host$route · ${status ?? '—'} · ${latencyMs}ms';
+      '$method $host$route · ${status ?? '—'} · ${latencyMs}ms'
+      '${calendarFailure == null ? '' : ' · $calendarFailure'}';
 }
 
 /// Holds only allowlisted request metadata and fixed event names in memory.
@@ -122,18 +126,35 @@ class MobileDiagnostics extends ChangeNotifier {
     final generation = _generation;
     final timer = Stopwatch()..start();
     int? status;
+    String? calendarFailure;
     try {
       final response = await send();
       status = response.statusCode;
+      if (status >= 500 && status <= 599 && _isCalendarGateway(uri)) {
+        final value = response.headers['x-tuturuuu-calendar-failure'];
+        if (_calendarFailures.contains(value)) calendarFailure = value;
+      }
       return response;
     } finally {
       if (generation == _generation) {
-        _record(method, uri, status, timer.elapsedMilliseconds);
+        _record(
+          method,
+          uri,
+          status,
+          timer.elapsedMilliseconds,
+          calendarFailure,
+        );
       }
     }
   }
 
-  void _record(String method, Uri uri, int? status, int latencyMs) {
+  void _record(
+    String method,
+    Uri uri,
+    int? status,
+    int latencyMs,
+    String? calendarFailure,
+  ) {
     if (_network.length == _limit) _network.removeFirst();
     final event = MobileNetworkEvent._(
       const {'GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'}.contains(method)
@@ -143,6 +164,7 @@ class MobileDiagnostics extends ChangeNotifier {
       mobileDiagnosticRoute(uri.path),
       status != null && status >= 100 && status <= 599 ? status : null,
       latencyMs,
+      calendarFailure,
     );
     _network.addLast((at: DateTime.now(), event: event));
     if (event.failed) onFailedRequest?.call(event);
@@ -204,6 +226,50 @@ const _fixedRoutes = {
   '/api/v1/realtime/channels',
   '/api/v1/users/me/tasks',
 };
+const _calendarGatewayPrefix = '/api/v1/mobile-calendar';
+const _mountedCalendarGatewayPrefix = '/admin$_calendarGatewayPrefix';
+const _calendarFailures = {
+  'session-verification',
+  'credential',
+  'upstream-timeout',
+  'upstream-transport',
+  'upstream-http',
+  'upstream-response',
+};
+const _calendarRoutes = {
+  '/api/v1/calendar/auth',
+  '/api/v1/calendar/auth/microsoft',
+  '/api/v1/calendar/auth/accounts',
+  '/api/v1/calendar/connections',
+  '/api/v1/users/calendar-settings',
+};
+final _workspaceCalendarRoute = RegExp(
+  r'^/api/v1/workspaces/[^/]+/(calendar-settings|calendar/(?:colors|default-source))/?$',
+);
+final _calendarEntryRoute = RegExp(
+  r'^/api/v1/workspaces/[^/]+/calendar/(events|series)(?:/([^/]+)(?:/(attendees|guests|response)(?:/[^/]+)?)?)?/?$',
+);
+
+bool _isCalendarGateway(Uri uri) =>
+    uri.scheme == 'https' &&
+    ((uri.host == 'infrastructure.tuturuuu.com' &&
+            uri.path.startsWith('$_calendarGatewayPrefix/')) ||
+        (uri.host == 'tuturuuu.com' &&
+            uri.path.startsWith('$_mountedCalendarGatewayPrefix/')));
+
+String? _calendarDiagnosticRoute(String path) {
+  if (_calendarRoutes.contains(path)) return path;
+  const workspace = '/api/v1/workspaces/:workspace';
+  final workspaceRoute = _workspaceCalendarRoute.firstMatch(path)?.group(1);
+  if (workspaceRoute != null) return '$workspace/$workspaceRoute';
+  final entry = _calendarEntryRoute.firstMatch(path);
+  if (entry == null) return null;
+  final entryPath = '$workspace/calendar/${entry.group(1)}';
+  if (entry.group(2) == null) return entryPath;
+  final suffix = entry.group(3);
+  return suffix == null ? '$entryPath/:entry' : '$entryPath/:entry/$suffix';
+}
+
 final _conversationRoute = RegExp(
   r'^/api/v1/workspaces/[^/]+/chat/conversations(?:/[^/]+(?:/(messages|reactions|read|ai-settings))?)?$',
 );
@@ -215,6 +281,17 @@ final _workspaceRoute = RegExp(
 /// returns an unmatched path segment or a dynamic identifier.
 String mobileDiagnosticRoute(String path) {
   if (_fixedRoutes.contains(path)) return path;
+  for (final gateway in [
+    _calendarGatewayPrefix,
+    _mountedCalendarGatewayPrefix,
+  ]) {
+    if (path.startsWith('$gateway/')) {
+      final route = _calendarDiagnosticRoute(path.substring(gateway.length));
+      return route == null ? '$gateway/*' : '$gateway$route';
+    }
+  }
+  final calendar = _calendarDiagnosticRoute(path);
+  if (calendar != null) return calendar;
   final conversation = _conversationRoute.firstMatch(path);
   const base = '/api/v1/workspaces/:workspace/chat/conversations';
   if (conversation != null) {
@@ -224,8 +301,5 @@ String mobileDiagnosticRoute(String path) {
   }
   final area = _workspaceRoute.firstMatch(path)?.group(1);
   if (area != null) return '/api/workspaces/:workspace/$area/*';
-  if (path.startsWith('/api/v1/mobile-calendar/')) {
-    return '/api/v1/mobile-calendar/*';
-  }
   return '/other';
 }

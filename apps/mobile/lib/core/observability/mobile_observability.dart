@@ -139,7 +139,10 @@ class MobileObservability {
   void recordNetworkFailure(MobileNetworkEvent event) {
     if (!_enabled || _reportedNetworkFailures >= 6) return;
     final status = event.status;
-    final signature = '${event.method}:${event.host}:${event.route}:$status';
+    final failure = event.calendarFailure;
+    final signature =
+        '${event.method}:${event.host}:${event.route}:$status'
+        '${failure == null ? '' : ':$failure'}';
     if (!_networkDeduplicator.admit(signature)) return;
     _reportedNetworkFailures++;
     unawaited(

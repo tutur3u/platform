@@ -7,24 +7,7 @@ import {
   GATEWAY_PREFIX,
 } from './gateway';
 
-const secret = 'server-only-test-credential-'.padEnd(43, 'x');
-const events = '/api/v1/workspaces/personal/calendar/events';
-function request(path = events, init: RequestInit = {}) {
-  return new Request(
-    `https://infrastructure.tuturuuu.com${GATEWAY_PREFIX}${path}`,
-    {
-      ...init,
-      headers: { Authorization: 'Bearer valid-session', ...init.headers },
-    }
-  );
-}
-function dependencies() {
-  return {
-    verifyToken: vi.fn(async () => true),
-    loadSecret: vi.fn(async () => secret),
-    fetch: vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: [] })),
-  };
-}
+import { dependencies, events, request, secret } from './gateway-test-fixtures';
 
 describe('authenticated native Calendar gateway', () => {
   it('verifies and forwards the same event read on the legacy and mounted URLs', async () => {
@@ -429,7 +412,14 @@ describe('authenticated native Calendar gateway', () => {
     ).toBe(body);
     expect(deps.fetch).toHaveBeenCalledTimes(1);
     deps.fetch.mockRejectedValue(new Error(`Do not leak ${secret}`));
-    const failed = await forwardCalendarRequest(request(), deps);
+    const failed = await forwardCalendarRequest(
+      request(events, {
+        method: 'POST',
+        body,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+      deps
+    );
     expect(failed.status).toBe(503);
     expect(await failed.text()).not.toContain(secret);
     expect(deps.fetch).toHaveBeenCalledTimes(2);
@@ -464,22 +454,29 @@ describe('authenticated native Calendar gateway', () => {
     {
       dependency: 'verifyToken',
       error: new Error(secret),
-      diagnostic: { stage: 'session-verification' },
+      diagnostic: {
+        stage: 'session-verification',
+        failure: 'session-verification',
+      },
     },
     {
       dependency: 'loadSecret',
       error: new CalendarGatewayCredentialError('envelope-missing'),
-      diagnostic: { stage: 'credential', reason: 'envelope-missing' },
+      diagnostic: {
+        stage: 'credential',
+        failure: 'credential',
+        reason: 'envelope-missing',
+      },
     },
     {
       dependency: 'fetch',
       error: new Error(secret),
-      diagnostic: { stage: 'upstream-fetch' },
+      diagnostic: { stage: 'upstream-fetch', failure: 'upstream-transport' },
     },
   ] as const)(
     'logs only the failure stage and safe reason when $dependency rejects',
     async ({ dependency, error, diagnostic }) => {
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
       try {
         const deps = dependencies();
         deps[dependency].mockRejectedValue(error);
@@ -488,12 +485,15 @@ describe('authenticated native Calendar gateway', () => {
         expect(await response.json()).toEqual({
           message: 'Calendar gateway unavailable',
         });
-        expect(warn).toHaveBeenCalledExactlyOnceWith(
+        expect(response.headers.get('x-tuturuuu-calendar-failure')).toBe(
+          diagnostic.failure
+        );
+        expect(log).toHaveBeenCalledExactlyOnceWith(
           'Mobile Calendar gateway failure',
           diagnostic
         );
       } finally {
-        warn.mockRestore();
+        log.mockRestore();
       }
     }
   );

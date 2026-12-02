@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { getAppBasePath, SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { Effect } from '@tuturuuu/utils/effect';
 import {
@@ -11,6 +12,15 @@ export const GATEWAY_HEADER = 'x-tuturuuu-calendar-gateway';
 const CALENDAR_ORIGIN = 'https://calendar.tuturuuu.com';
 const MAX_REQUEST_BYTES = 512 * 1024;
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+const FAILURE_HEADER = 'X-Tuturuuu-Calendar-Failure';
+
+type GatewayFailure =
+  | 'session-verification'
+  | 'credential'
+  | 'upstream-timeout'
+  | 'upstream-transport'
+  | 'upstream-http'
+  | 'upstream-response';
 // Scalar diagnostics only: never relay cookies, credentials or upstream routing.
 const DIAGNOSTIC_HEADERS: Record<string, RegExp> = {
   'retry-after': /^[\w ,:+-]{1,128}$/,
@@ -40,12 +50,15 @@ class GatewayError extends Error {
   }
 }
 
-function jsonError(status: number, message: string) {
+function jsonError(status: number, message: string, failure?: GatewayFailure) {
   return Response.json(
     { message },
     {
       status,
-      headers: { 'Cache-Control': 'private, no-store' },
+      headers: {
+        'Cache-Control': 'private, no-store',
+        ...(failure ? { [FAILURE_HEADER]: failure } : {}),
+      },
     }
   );
 }
@@ -72,7 +85,7 @@ async function boundedBody(
       if (done) break;
       size += value.byteLength;
       if (size > limit) {
-        await reader.cancel();
+        abort();
         throw new GatewayError(
           oversizedStatus,
           'Calendar payload is too large'
@@ -93,8 +106,37 @@ async function boundedBody(
   }
 }
 
+async function fetchCalendarUpstream(
+  fetchAttempt: () => Promise<Response>,
+  signal: AbortSignal,
+  canRetry: boolean
+) {
+  signal.throwIfAborted();
+  let failure: 'transport' | 502 | 503 | 504 = 'transport';
+  try {
+    const first = await fetchAttempt();
+    const status = first.status;
+    if (
+      !canRetry ||
+      (status !== 502 && status !== 503 && status !== 504) ||
+      first.headers.has('retry-after')
+    ) {
+      return first;
+    }
+    failure = status;
+    void first.body?.cancel().catch(() => {});
+  } catch (error) {
+    if (!canRetry || signal.aborted) throw error;
+  }
+  await sleep(150 + Math.floor(Math.random() * 100), undefined, { signal });
+  signal.throwIfAborted();
+  console.warn('Mobile Calendar gateway retry', { failure });
+  return fetchAttempt();
+}
+
 export function forwardCalendarRequest(request: Request, deps: Dependencies) {
   let stage = 'request';
+  let deadline: AbortSignal | undefined;
 
   return Effect.runPromise(
     Effect.tryPromise({
@@ -128,10 +170,8 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
         if (!isCalendarGatewayCredential(secret)) {
           throw new CalendarGatewayCredentialError('credential-invalid');
         }
-        const signal = AbortSignal.any([
-          request.signal,
-          AbortSignal.timeout(20_000),
-        ]);
+        deadline = AbortSignal.timeout(20_000);
+        const signal = AbortSignal.any([request.signal, deadline]);
         const headers = new Headers({
           Authorization: `Bearer ${match[1]}`,
           Accept: 'application/json',
@@ -163,20 +203,26 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
           headers.set('Content-Type', 'application/json');
         }
         stage = 'upstream-fetch';
-        const upstream = await deps.fetch(
-          `${CALENDAR_ORIGIN}${route.path}${incoming.search}`,
-          {
-            method: request.method,
-            headers,
-            body,
-            signal,
-            redirect: 'manual',
-            cache: 'no-store',
-          }
+        const canRetry =
+          request.method === 'GET' &&
+          route.retryRead === true &&
+          !headers.has('x-tuturuuu-offline-download');
+        const upstream = await fetchCalendarUpstream(
+          () =>
+            deps.fetch(`${CALENDAR_ORIGIN}${route.path}${incoming.search}`, {
+              method: request.method,
+              headers,
+              body,
+              signal,
+              redirect: 'manual',
+              cache: 'no-store',
+            }),
+          signal,
+          canRetry
         );
         stage = 'upstream-response';
         if (upstream.status >= 500) {
-          console.warn('Mobile Calendar gateway upstream failure', {
+          console.error('Mobile Calendar gateway upstream failure', {
             status: upstream.status,
           });
         }
@@ -188,8 +234,12 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
               upstream.headers.get('content-type') ?? ''
             ))
         ) {
-          await upstream.body?.cancel();
-          return jsonError(502, 'Calendar service unavailable');
+          void upstream.body?.cancel().catch(() => {});
+          return jsonError(
+            502,
+            'Calendar service unavailable',
+            upstream.status >= 500 ? 'upstream-http' : 'upstream-response'
+          );
         }
         const bytes = await boundedBody(
           upstream.body,
@@ -201,6 +251,9 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
           'Cache-Control': 'private, no-store',
           'Content-Type': 'application/json',
         });
+        if (upstream.status >= 500) {
+          responseHeaders.set(FAILURE_HEADER, 'upstream-http');
+        }
         for (const [name, pattern] of Object.entries(DIAGNOSTIC_HEADERS)) {
           const value = upstream.headers.get(name);
           if (value && pattern.test(value)) responseHeaders.set(name, value);
@@ -228,15 +281,36 @@ export function forwardCalendarRequest(request: Request, deps: Dependencies) {
     }).pipe(
       Effect.catchAll((error) => {
         if (error instanceof GatewayError) {
-          return Effect.succeed(jsonError(error.status, error.message));
+          return Effect.succeed(
+            jsonError(
+              error.status,
+              error.message,
+              error.status === 502 ? 'upstream-response' : undefined
+            )
+          );
         }
-        console.warn('Mobile Calendar gateway failure', {
-          stage,
-          ...(error instanceof CalendarGatewayCredentialError
-            ? { reason: error.reason }
-            : {}),
-        });
-        return Effect.succeed(jsonError(503, 'Calendar gateway unavailable'));
+        const failure =
+          stage === 'session-verification' || stage === 'credential'
+            ? stage
+            : deadline?.aborted
+              ? 'upstream-timeout'
+              : stage === 'upstream-fetch'
+                ? 'upstream-transport'
+                : stage === 'upstream-response'
+                  ? stage
+                  : undefined;
+        if (!request.signal.aborted) {
+          console.error('Mobile Calendar gateway failure', {
+            stage,
+            failure,
+            ...(error instanceof CalendarGatewayCredentialError
+              ? { reason: error.reason }
+              : {}),
+          });
+        }
+        return Effect.succeed(
+          jsonError(503, 'Calendar gateway unavailable', failure)
+        );
       })
     )
   );

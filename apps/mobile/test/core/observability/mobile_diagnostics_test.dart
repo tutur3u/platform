@@ -37,6 +37,76 @@ void main() {
     }
   });
 
+  test('Calendar gateway records fixed route and failure on 503', () async {
+    final diagnostics = MobileDiagnostics();
+    addTearDown(diagnostics.dispose);
+    final failures = <MobileNetworkEvent>[];
+    diagnostics.onFailedRequest = failures.add;
+    for (final origin in [
+      'https://infrastructure.tuturuuu.com',
+      'https://tuturuuu.com/admin',
+    ]) {
+      await diagnostics.observe(
+        'GET',
+        Uri.parse(
+          '$origin/api/v1/mobile-calendar/api/v1/workspaces/'
+          'private-workspace/calendar/events/private-entry/guests?token=secret',
+        ),
+        () async => http.Response(
+          'private body',
+          503,
+          headers: {'x-tuturuuu-calendar-failure': 'upstream-timeout'},
+        ),
+      );
+    }
+
+    const route =
+        '/api/v1/mobile-calendar/api/v1/workspaces/'
+        ':workspace/calendar/events/:entry/guests';
+    expect(failures.map((event) => event.route), [route, '/admin$route']);
+    for (final event in failures) {
+      expect(
+        event.toJson(),
+        containsPair('calendar_failure', 'upstream-timeout'),
+      );
+      expect(event.summary, contains('upstream-timeout'));
+    }
+    expect(diagnostics.export(), isNot(contains('private')));
+    expect(diagnostics.export(), isNot(contains('secret')));
+  });
+
+  test(
+    'Calendar failure metadata accepts only trusted origins and enums',
+    () async {
+      final diagnostics = MobileDiagnostics();
+      addTearDown(diagnostics.dispose);
+      const path = '/api/v1/mobile-calendar/api/v1/calendar/connections';
+      for (final (host, status, stage) in [
+        ('unknown.example', 503, 'credential'),
+        ('infrastructure.tuturuuu.com', 200, 'credential'),
+        ('infrastructure.tuturuuu.com', 503, 'private data'),
+      ]) {
+        await diagnostics.observe(
+          'GET',
+          Uri.https(host, path),
+          () async => http.Response(
+            '',
+            status,
+            headers: {'x-tuturuuu-calendar-failure': stage},
+          ),
+        );
+      }
+      expect(diagnostics.export(), isNot(contains('calendar_failure')));
+      expect(diagnostics.export(), isNot(contains('private data')));
+      expect(
+        mobileDiagnosticRoute(
+          '/api/v1/workspaces/private-workspace/calendar/series',
+        ),
+        '/api/v1/workspaces/:workspace/calendar/series',
+      );
+    },
+  );
+
   test('refresh diagnostics distinguish push registration and task reads', () {
     for (final path in [
       '/api/v1/notifications/push-devices',
