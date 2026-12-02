@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
   deduct: vi.fn(),
   reasoning: 8 as number | undefined,
+  keyLookup: null as null | { data: null; error: Record<string, string> },
 }));
 vi.mock('@ai-sdk/google', () => ({ google: vi.fn() }));
 vi.mock('../memory', () => ({ withAiMemory: vi.fn() }));
@@ -27,15 +28,16 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         const query = {
           select: () => query,
           eq: () => query,
-          single: async () => ({
-            data: {
-              id: 'key-1',
-              created_by: 'user-1',
-              scopes: ['gemini-2.5-flash'],
-              key_hash: 'synthetic',
+          single: async () =>
+            mocks.keyLookup ?? {
+              data: {
+                id: 'key-1',
+                created_by: 'user-1',
+                scopes: ['gemini-2.5-flash'],
+                key_hash: 'synthetic',
+              },
+              error: null,
             },
-            error: null,
-          }),
         };
         return query;
       }
@@ -67,6 +69,7 @@ import { createPOST } from './route';
 describe('generate output accounting', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.keyLookup = null;
     mocks.deduct.mockResolvedValue({ success: true });
     mocks.insert.mockReturnValue({
       select: () => ({
@@ -115,4 +118,37 @@ describe('generate output accounting', () => {
       );
     }
   );
+
+  it('logs only the error code when the access key lookup fails', async () => {
+    const accessId = 'not-a-uuid-synthetic-id';
+    mocks.keyLookup = {
+      data: null,
+      error: {
+        code: '22P02',
+        message: `invalid input syntax for type uuid: "${accessId}"`,
+        details: accessId,
+        hint: '',
+      },
+    };
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const request = new Request('https://example.test/api/ai/generate', {
+      method: 'POST',
+      body: JSON.stringify({
+        prompt: 'Synthetic prompt',
+        accessKey: { id: accessId, value: 'synthetic-key-value' },
+        configs: { wsId: 'workspace-1', model: 'gemini-2.5-flash' },
+      }),
+    });
+
+    const response = await createPOST()(request as NextRequest);
+
+    expect(response.status).toBe(400);
+    expect(logged).toHaveBeenCalledWith('Invalid accessId or accessKey', {
+      code: '22P02',
+    });
+    const output = JSON.stringify(logged.mock.calls);
+    expect(output).not.toContain(accessId);
+    expect(output).not.toContain('synthetic-key-value');
+    logged.mockRestore();
+  });
 });

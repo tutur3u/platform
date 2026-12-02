@@ -61,8 +61,7 @@ export function aiProviderBrokerPolicy(
  * emitted build, so the runtime flag is read as a plain string.
  */
 function processByokFlag(): string | undefined {
-  const env: Record<string, string | undefined> = process.env;
-  return env.AI_BYOK_ENABLED;
+  return process.env.AI_BYOK_ENABLED;
 }
 
 export interface ResolverDeps {

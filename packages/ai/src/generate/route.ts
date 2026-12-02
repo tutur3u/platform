@@ -149,7 +149,10 @@ export function createPOST(
         (await validateApiKeyHash(accessKey.value, apiKeyData.key_hash));
 
       if (!isValidAccessKey || !apiKeyData) {
-        console.error('Invalid accessId or accessKey', apiKeyError);
+        // A Postgres error can echo the request's ids, so only its code is logged.
+        console.error('Invalid accessId or accessKey', {
+          code: apiKeyError?.code ?? null,
+        });
         return new Response('Invalid accessId or accessKey', { status: 400 });
       }
 
