@@ -163,8 +163,8 @@ export async function deliver(
  * Executes one action. Hall actions go to the Hall ops endpoint, signed
  * (see ops-auth.ts) with a stable idempotency key, and succeed only on
  * `{ ok: true }` echoing the id and kind. A rollback points 100% of the hall
- * Worker at the pinned last known good version, the same operation as
- * `wrangler rollback`.
+ * Worker at the pinned last known good version through the Cloudflare
+ * deployments API.
  */
 export async function execute(
   context: Ctx,
