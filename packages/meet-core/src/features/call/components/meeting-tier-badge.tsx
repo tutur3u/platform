@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Building2,
   Captions,
   Check,
   ClipboardCheck,
@@ -63,12 +64,15 @@ export function MeetingTierBadge({
   const details =
     tier && included ? (
       <div className="space-y-1.5 text-sm">
+        <p className="font-medium">{t('tier', { tier })}</p>
         {workspaceName && (
-          <p className="truncate font-medium">{workspaceName}</p>
+          <p className="flex items-center gap-1.5 text-xs opacity-80">
+            <Building2 aria-hidden="true" className="size-3.5 shrink-0" />
+            <span className="truncate">
+              {t('source_workspace', { workspace: workspaceName })}
+            </span>
+          </p>
         )}
-        <p className={cn(workspaceName ? 'text-xs opacity-80' : 'font-medium')}>
-          {t('tier', { tier })}
-        </p>
         <p className="pt-1 font-medium text-xs">{t('ai_features')}</p>
         <ul className="space-y-1 text-xs">
           {FEATURES.map(({ key, icon: Icon }) => {
@@ -168,7 +172,7 @@ export function MeetingTierBadgeContainer({
           : undefined
       }
       tier={plan?.tier}
-      workspaceName={workspaceName}
+      workspaceName={workspaceName ?? plan?.workspaceName}
     />
   );
 }

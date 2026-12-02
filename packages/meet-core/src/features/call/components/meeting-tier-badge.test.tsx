@@ -74,7 +74,7 @@ it('opens the workspace, tier and AI features on keyboard focus', async () => {
   });
   expect(badge.tabIndex).toBe(0);
   const tooltip = await openByFocus();
-  expect(tooltip.textContent).toContain('Acme');
+  expect(tooltip.textContent).toContain('Provided by workspace: Acme');
   expect(tooltip.textContent).toContain('PLUS plan');
   for (const feature of ['Live transcription', 'Mira', 'Live assessments']) {
     expect(tooltip.textContent).toContain(`${feature}Included`);
@@ -138,15 +138,17 @@ it('renders nothing while loading or after a failed read', async () => {
   expect(screen.getByTestId('meeting-tier-slot').childElementCount).toBe(0);
 });
 
-it('shows the plan and features from the shared tier read', async () => {
+it('shows the plan, source workspace and features from the shared tier read', async () => {
   api.tier.mockResolvedValueOnce({
     tier: 'PRO',
+    workspaceName: 'Tuturuuu',
     features: { liveTranscription: true, mira: true, liveAssessments: false },
   });
   render(wrap(<MeetingTierBadgeContainer meetingId="m-1" />));
   expect(await screen.findByText('PRO')).toBeTruthy();
   expect(api.tier).toHaveBeenCalledWith('m-1', expect.anything());
   const tooltip = await openByFocus();
+  expect(tooltip.textContent).toContain('Provided by workspace: Tuturuuu');
   expect(tooltip.textContent).toContain('MiraIncluded');
   expect(tooltip.textContent).toContain('Live assessmentsNot included');
 });

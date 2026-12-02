@@ -84,20 +84,19 @@ export function SidePanel({
   );
   const actions = room ?? controls?.actions;
   const settings = room?.state.settings ?? controls?.settings;
-  const title =
-    panel === 'chat'
-      ? t('chat')
-      : t('participants', {
-          count: participants.length + (miraActive ? 1 : 0),
-        });
+  const peopleCount = participants.length + (miraActive ? 1 : 0);
+  const label =
+    panel === 'chat' ? t('chat') : t('participants', { count: peopleCount });
+  const headerTitle = panel === 'chat' ? t('chat') : t('people_panel.title');
   const managing =
     room?.state.canManageParticipants ?? controls?.canManage ?? canManage;
 
   return (
-    <ResizableCallPanel label={title} onClose={onClose}>
+    <ResizableCallPanel label={label} onClose={onClose}>
       <CallPanelHeader
         icon={panel === 'chat' ? MessageSquare : Users}
-        title={title}
+        title={headerTitle}
+        count={panel === 'chat' ? undefined : peopleCount}
         subtitle={
           panel !== 'chat' && managing && waiting.length
             ? t('people_panel.waiting_count', { count: waiting.length })

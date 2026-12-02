@@ -15,6 +15,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { ParticipantsPanel } from './participants-panel';
+import { SidePanel } from './side-panel';
 
 afterEach(cleanup);
 
@@ -262,4 +263,45 @@ it('keeps notes sharing out of the host participants panel', () => {
   ).toBeTruthy();
   expect(screen.queryByRole('switch', { name: copy.share_notes })).toBeNull();
   expect(screen.queryByText(copy.share_notes_hint)).toBeNull();
+});
+
+it('shows leading icons on Hosts & co-hosts and Permissions & locks and a count badge in the panel header', () => {
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <SidePanel
+        accountId="host"
+        approved={[]}
+        canManage
+        chat={[]}
+        meetingId="m-1"
+        onClose={vi.fn()}
+        onDecideAdmission={vi.fn()}
+        onForget={vi.fn()}
+        onMute={vi.fn()}
+        onRemove={vi.fn()}
+        onSendChat={vi.fn()}
+        onCamerasLockedChange={vi.fn()}
+        panel="participants"
+        participants={roster}
+        selfUserId="host"
+        stage={{ raisedHandUserIds: [], activeSpeakerIds: [] }}
+        waiting={[]}
+      />
+    </NextIntlClientProvider>
+  );
+  const headerHeading = screen.getByRole('heading', { level: 2 });
+  expect(headerHeading.textContent).toBe(`${people.title}${roster.length}`);
+  expect(headerHeading.textContent).not.toContain(`(${roster.length})`);
+  expect(
+    headerHeading.querySelector('[data-slot="panel-header-count"]')?.textContent
+  ).toBe(String(roster.length));
+  const hostsHeading = screen.getByRole('heading', {
+    level: 3,
+    name: new RegExp(`^${people.group_hosts}`),
+  });
+  expect(hostsHeading.querySelector('svg')).not.toBeNull();
+  const permissionsTrigger = screen.getByRole('button', {
+    name: 'Permissions & locks',
+  });
+  expect(permissionsTrigger.querySelector('svg')).not.toBeNull();
 });

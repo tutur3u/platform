@@ -8,21 +8,34 @@ import { isMiraPaidTier } from '../../live-assistant/mira-entitlement';
  * Takes the workspace link from an authorized meeting record. The database
  * resolver includes workspace plan grants and uses the same tier as billing.
  */
-export async function resolveMeetingWorkspaceTier(meeting: {
-  ws_id: string;
-}): Promise<{ workspaceId: string; plan: MeetingWorkspaceTier }> {
+export async function resolveMeetingWorkspaceTier(
+  meeting: {
+    ws_id: string;
+  },
+  options?: { includeWorkspaceName?: boolean }
+): Promise<{ workspaceId: string; plan: MeetingWorkspaceTier }> {
   const workspaceId = meeting.ws_id;
   const db = await createAdminClient({ noCookie: true });
-  const { data: tier, error } = await db.rpc('_resolve_workspace_tier', {
-    p_ws_id: workspaceId,
-  });
+  const [{ data: tier, error }, workspaceResult] = await Promise.all([
+    db.rpc('_resolve_workspace_tier', {
+      p_ws_id: workspaceId,
+    }),
+    options?.includeWorkspaceName
+      ? db.from('workspaces').select('name').eq('id', workspaceId).maybeSingle()
+      : Promise.resolve(null),
+  ]);
   if (error || !tier) throw new Error('Meeting workspace tier unavailable');
 
+  const workspaceName =
+    workspaceResult && !workspaceResult.error
+      ? workspaceResult.data?.name?.trim() || undefined
+      : undefined;
   const paid = isMiraPaidTier(tier);
   return {
     workspaceId,
     plan: {
       tier: tier === 'MAX' || tier === 'ULTRA' ? 'PRO' : tier,
+      ...(workspaceName ? { workspaceName } : {}),
       features: {
         liveTranscription: paid,
         mira: paid,

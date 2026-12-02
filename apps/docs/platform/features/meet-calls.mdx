@@ -2779,12 +2779,16 @@ this order:
    provider work.
 
 The participant workspace plan read reports the meeting workspace's effective
-billing tier and included features after call access. It returns no workspace
-or payer identifiers. Max and Ultra are shown under Pro in this four-tier
-view. Live Transcription and Mira are included on paid plans. Live Assessments
-follows the room activity flag across plans. A paid host's meeting workspace
-must include transcription. Staff-funded capture retains its root allowance.
-The workspace-tier route and transcript-authority tests cover both surfaces.
+billing tier and included features after call access. When the caller is a
+signed-in member of the hosting workspace (`canReadWorkspace`), the response
+also includes the hosting workspace's display `workspaceName` so the tier
+tooltip identifies which workspace provides the plan; guests and non-member
+participants receive no workspace or payer identifiers. Max and Ultra are shown
+under Pro in this four-tier view. Live Transcription and Mira are included on
+paid plans. Live Assessments follows the room activity flag across plans. A paid
+host's meeting workspace must include transcription. Staff-funded capture
+retains its root allowance. The workspace-tier route and transcript-authority
+tests cover both surfaces.
 
 The transcription and notes model must be enabled in the gateway catalog and
 included in any configured AI Studio global model list before a billed artifact

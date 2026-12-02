@@ -1,13 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { rpc, roomAccess } = vi.hoisted(() => ({
+const { rpc, from, maybeSingle, roomAccess } = vi.hoisted(() => ({
   rpc: vi.fn(),
+  from: vi.fn(),
+  maybeSingle: vi.fn(),
   roomAccess: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({ rpc }),
+  createAdminClient: async () => ({ rpc, from }),
 }));
 vi.mock('../../../../../features/call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
@@ -34,11 +36,16 @@ const context = { params: Promise.resolve({ meetingId }) };
 
 beforeEach(() => {
   vi.resetAllMocks();
+  from.mockReturnValue({
+    select: () => ({ eq: () => ({ maybeSingle }) }),
+  });
   roomAccess.mockImplementation(async (_request, _meetingId, read) =>
     Response.json(
       await read({
         meeting: { id: meetingId, ws_id: workspaceId },
         user: { email: 'participant@example.test' },
+        canReadWorkspace: false,
+        guest: false,
       })
     )
   );
@@ -83,4 +90,44 @@ it('does not read the tier when room access is denied', async () => {
 it('does not report Free when the tier lookup fails', async () => {
   rpc.mockResolvedValue({ data: null, error: { message: 'lookup failed' } });
   await expect(GET(url, context)).rejects.toMatchObject({ status: 503 });
+});
+
+it('includes the hosting workspace name only for signed-in workspace members', async () => {
+  rpc.mockResolvedValue({ data: 'PRO', error: null });
+  maybeSingle.mockResolvedValue({ data: { name: 'Tuturuuu' }, error: null });
+  roomAccess.mockImplementationOnce(async (_request, _meetingId, read) =>
+    Response.json(
+      await read({
+        meeting: { id: meetingId, ws_id: workspaceId },
+        user: { email: 'member@example.test' },
+        canReadWorkspace: true,
+        guest: false,
+      })
+    )
+  );
+  expect(await (await GET(url, context)).json()).toEqual({
+    tier: 'PRO',
+    workspaceName: 'Tuturuuu',
+    features: {
+      liveTranscription: true,
+      mira: true,
+      liveAssessments: true,
+    },
+  });
+  expect(from).toHaveBeenCalledWith('workspaces');
+});
+
+it('omits the hosting workspace name for guests and non-member participants', async () => {
+  rpc.mockResolvedValue({ data: 'PRO', error: null });
+  roomAccess.mockImplementationOnce(async (_request, _meetingId, read) =>
+    Response.json(
+      await read({
+        meeting: { id: meetingId, ws_id: workspaceId },
+        guest: true,
+      })
+    )
+  );
+  const body = await (await GET(url, context)).json();
+  expect(body).not.toHaveProperty('workspaceName');
+  expect(from).not.toHaveBeenCalled();
 });

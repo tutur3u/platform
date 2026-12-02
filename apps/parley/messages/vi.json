@@ -4768,6 +4768,7 @@
         "search": "Tìm người tham gia",
         "speaking": "Đang nói",
         "summon": "Đưa đến chỗ tôi",
+        "title": "Người tham gia",
         "waiting_count": "{count} người đang chờ"
       },
       "personal_account_unavailable": "Tài khoản này chưa đủ điều kiện sử dụng Mira riêng tư trong phòng này.",
@@ -5858,14 +5859,15 @@
       "live_mira_periods": "Mira trực tiếp · {count} kỳ tính phí",
       "ai_usage": "Mức sử dụng AI",
       "workspace_tier": {
-        "label": "Không gian làm việc {workspace}, gói {tier}",
-        "tier": "Gói {tier}",
         "ai_features": "Tính năng AI",
-        "transcription": "Chép lời trực tiếp",
-        "mira": "Mira",
         "assessments": "Đánh giá trực tiếp",
         "included": "Có sẵn",
-        "not_included": "Không có"
+        "label": "Không gian làm việc {workspace}, gói {tier}",
+        "mira": "Mira",
+        "not_included": "Không có",
+        "source_workspace": "Từ không gian làm việc: {workspace}",
+        "tier": "Gói {tier}",
+        "transcription": "Chép lời trực tiếp"
       },
       "activity_instances": {
         "action_failed": "Không thể cập nhật phiên bản hoạt động. Vui lòng thử lại.",

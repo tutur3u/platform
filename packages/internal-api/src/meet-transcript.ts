@@ -53,6 +53,8 @@ export function setMeetTranscriptChoice(
 /** Meeting workspace plan information suitable for invited participants. */
 export type MeetingWorkspaceTier = {
   tier: 'FREE' | 'PLUS' | 'PRO' | 'ENTERPRISE';
+  /** Hosting workspace name, populated only for members of that workspace. */
+  workspaceName?: string;
   /** Included features. Individual access and room controls apply separately. */
   features: {
     liveTranscription: boolean;

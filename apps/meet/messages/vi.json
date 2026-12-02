@@ -5572,6 +5572,7 @@
         "search": "Tìm người tham gia",
         "speaking": "Đang nói",
         "summon": "Đưa đến chỗ tôi",
+        "title": "Người tham gia",
         "waiting_count": "{count} người đang chờ"
       },
       "personal_account_unavailable": "Tài khoản này chưa đủ điều kiện sử dụng Mira riêng tư trong phòng này.",
@@ -6556,6 +6557,7 @@
         "label": "Không gian làm việc {workspace}, gói {tier}",
         "mira": "Mira",
         "not_included": "Không có",
+        "source_workspace": "Từ không gian làm việc: {workspace}",
         "tier": "Gói {tier}",
         "transcription": "Chép lời trực tiếp"
       },

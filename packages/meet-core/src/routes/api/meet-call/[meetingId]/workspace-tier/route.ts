@@ -9,8 +9,12 @@ export async function GET(
 ) {
   await connection();
   const { meetingId } = await params;
-  return guestPollRoomRoute(request, meetingId, async ({ meeting }) => {
-    const { plan } = await resolveMeetingWorkspaceTier(meeting).catch(() => {
+  return guestPollRoomRoute(request, meetingId, async (access) => {
+    const includeWorkspaceName =
+      !access.guest && access.canReadWorkspace === true;
+    const { plan } = await resolveMeetingWorkspaceTier(access.meeting, {
+      includeWorkspaceName,
+    }).catch(() => {
       throw new MeetCallAccessError(503, 'Meeting workspace tier unavailable');
     });
     return plan;

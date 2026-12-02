@@ -1,4 +1,5 @@
 'use client';
+import { Crown, SlidersHorizontal } from '@tuturuuu/icons';
 import type {
   MeetApprovedParticipant,
   MeetRealtimePresence,
@@ -201,6 +202,7 @@ export function ParticipantsPanel({
             >
               <ParticipantGroupHeader
                 id={`people-group-${group.key}`}
+                icon={group.key === 'hosts' ? Crown : undefined}
                 label={t(`people_panel.group_${group.key}`)}
                 count={group.people.length}
               />
@@ -263,7 +265,12 @@ export function ParticipantsPanel({
         <Accordion type="single" collapsible className="border-t px-4">
           <AccordionItem value="room-permissions" className="border-0">
             <AccordionTrigger className="gap-2 text-sm">
-              {labels('settings_permissions')}
+              <span aria-hidden="true" className="shrink-0">
+                <SlidersHorizontal className="size-4" />
+              </span>
+              <span className="flex-1 text-left">
+                {labels('settings_permissions')}
+              </span>
             </AccordionTrigger>
             <AccordionContent className="space-y-3">
               <RoomPermissionToggles
