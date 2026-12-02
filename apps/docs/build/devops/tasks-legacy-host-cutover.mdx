@@ -22,9 +22,8 @@ indicates a document.
 
 The apex Gateway serves `/en/tasks` and `/vi/tasks` with a `307` to
 `/tasks/en` and `/tasks/vi` when the mount is active and a GET or HEAD
-request prefers `text/html`. Requests
-asking for a non-HTML representation, upgrading the connection, or
-carrying non-document Fetch Metadata remain with Web.
+request prefers `text/html`. Requests with an `Upgrade` header or
+non-document Fetch Metadata remain with Web.
 
 ## Cutover
 

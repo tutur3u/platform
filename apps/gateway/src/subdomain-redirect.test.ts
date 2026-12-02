@@ -455,7 +455,7 @@ describe('handleSubdomainRedirect', () => {
     { ...navigation, accept: 'application/json', 'sec-fetch-dest': 'document' },
     {
       ...navigation,
-      accept: 'text/html;q=0.4, application/problem+json;q=0.9',
+      accept: 'text/html;q=0.4, application/json;q=0.9',
       'sec-fetch-dest': 'document',
     },
     { accept: 'text/html;q=0' },

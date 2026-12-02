@@ -215,18 +215,10 @@ export function isOneOriginDocumentNavigation(request: Request) {
   if (accept === null) return false;
   const ranges = parseAccept(accept);
   if (!ranges) return false;
-  // Start documents and the native Worker JSON representation use UTF-8.
+  // Start declares the HTML charset. Workerd's Response.json has no parameter.
   const html = representationQuality(ranges, 'text/html', 'utf-8');
-  const json = representationQuality(ranges, 'application/json', 'utf-8');
-  if (html === undefined || json === undefined || html <= 0 || html <= json)
-    return false;
-
-  // Explicit machine media types also keep their existing serving route.
-  return ['application/problem+json', 'text/event-stream'].every((type) => {
-    const explicit = ranges.filter((range) => range.type === type);
-    const quality = representationQuality(explicit, type);
-    return quality !== undefined && html > quality;
-  });
+  const json = representationQuality(ranges, 'application/json');
+  return html !== undefined && json !== undefined && html > 0 && html > json;
 }
 
 function refuse() {

@@ -16,9 +16,20 @@ export const tasksAcceptCases = [
     redirect: true,
   },
   {
-    name: 'JSON rejected for its UTF-8 charset',
+    name: 'unqualified JSON with a rejected charset variant',
     accept:
-      'text/html;q=0.8, application/json, application/json;charset="utf-8";q=0',
+      'application/json;charset=utf-8;q=0, application/json, text/html;q=0.8',
+    redirect: false,
+  },
+  // RFC 9110 §12.5.1 ranks an exact type above a parameterized type wildcard.
+  {
+    name: 'exact HTML above the parameterized text wildcard',
+    accept: 'text/*;charset=utf-8;q=0, text/html',
+    redirect: true,
+  },
+  {
+    name: 'HTML with a problem JSON preference',
+    accept: 'text/html, application/problem+json',
     redirect: true,
   },
   {
