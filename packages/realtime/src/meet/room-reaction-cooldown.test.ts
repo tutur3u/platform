@@ -83,4 +83,70 @@ describe('reaction limit across leaving and rejoining', () => {
     );
     expect(hostLeft.state.lastReactionAt).toEqual({});
   });
+
+  const accountId = '7d7c8a52-0b52-4b8f-9d0e-3f7b4c1f2a10';
+  const device = (userId: string, extra: Record<string, unknown> = {}) =>
+    meetRealtimeTokenPayloadSchema.parse({
+      ...guest,
+      userId,
+      accountId,
+      admission: 'open',
+      ...extra,
+    });
+  const phone = device('1f0e7b1c-55a4-4c55-9a4e-0c1f6c8e9b01');
+  const laptop = device('2a6d3c9e-7b1f-4e2a-8c5d-9f0a1b2c3d02');
+
+  it('shares one limit between two devices of the same account', () => {
+    let state = admitOrHold(createMeetRoomSnapshot(), host, at(0)).state;
+    state = admitOrHold(state, phone, at(0)).state;
+    state = admitOrHold(state, laptop, at(0)).state;
+    expect(state.presence[phone.userId]).toBeTruthy();
+    expect(state.presence[laptop.userId]).toBeTruthy();
+    const first = run(state, clap, phone, at(100));
+    expect(first.broadcast).toHaveLength(1);
+    expect(run(first.state, unicorn, laptop, at(500)).broadcast).toEqual([]);
+    expect(run(first.state, clap, laptop, at(1100)).broadcast).toHaveLength(1);
+  });
+
+  it('keeps the limit when the account rejoins under a new device id', () => {
+    let state = admitOrHold(createMeetRoomSnapshot(), host, at(0)).state;
+    state = admitOrHold(state, phone, at(0)).state;
+    const reacted = run(state, unicorn, phone, at(100)).state;
+    const left = releaseParticipant(reacted, phone.userId, 'test', at(200));
+    const fresh = device('3b7e4d0f-8c2a-4f3b-9d6e-0a1b2c3d4e03');
+    const back = admitOrHold(left.state, fresh, at(300)).state;
+    expect(back.presence[fresh.userId]).toBeTruthy();
+    expect(run(back, clap, fresh, at(600)).broadcast).toEqual([]);
+    expect(run(back, clap, fresh, at(1100)).broadcast).toHaveLength(1);
+  });
+
+  it('keeps guests on their own device limit', () => {
+    const otherGuest = meetRealtimeTokenPayloadSchema.parse({
+      ...guest,
+      userId: '4c8f5e1a-9d3b-4a4c-8e7f-1b2c3d4e5f04',
+      guest: true,
+      accountId,
+      admission: 'open',
+    });
+    const anotherGuest = meetRealtimeTokenPayloadSchema.parse({
+      ...otherGuest,
+      userId: '5d9a6f2b-0e4c-4b5d-9f8a-2c3d4e5f6a05',
+    });
+    let state = admitOrHold(createMeetRoomSnapshot(), host, at(0)).state;
+    state = admitOrHold(state, otherGuest, at(0)).state;
+    state = admitOrHold(state, anotherGuest, at(0)).state;
+    for (const id of [otherGuest.userId, anotherGuest.userId])
+      state = run(state, {
+        type: 'admission.decide',
+        userId: id,
+        admit: true,
+      }).state;
+    expect(state.presence[otherGuest.userId]).toBeTruthy();
+    const first = run(state, clap, otherGuest, at(100));
+    expect(first.broadcast).toHaveLength(1);
+    expect(first.state.presence[anotherGuest.userId]).toBeTruthy();
+    expect(
+      run(first.state, clap, anotherGuest, at(200)).broadcast
+    ).toHaveLength(1);
+  });
 });

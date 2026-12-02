@@ -1371,9 +1371,11 @@ emoji picker, loaded on demand with bundled English and Vietnamese emoji data
 local storage, and a read or write failure only drops the list. Custom
 reactions travel as `reaction.emoji.send` and broadcast as `reaction.emoji`,
 sharing the built-in reactions' one-per-second limit
-(`MEET_REACTION_COOLDOWN_MS`). The limit outlives leaving the call until its
-second ends, so leaving and rejoining cannot skip it; spent limits of people
-who are gone are dropped (`room-reaction-cooldown.test.ts`). The room accepts only a
+(`MEET_REACTION_COOLDOWN_MS`). The limit belongs to the signed-in account
+across all of its devices (a guest's own device for guests, `reactionActor`),
+and it outlives leaving the call until its second ends, so a second device,
+leaving and rejoining, or a new device id cannot skip it; spent limits of
+people who are gone are dropped (`room-reaction-cooldown.test.ts`). The room accepts only a
 single RGI emoji of at most 32 UTF-16 units (`isSingleEmoji` in
 `packages/realtime/src/meet/reaction-emoji.ts`), and clients check each
 broadcast again before showing it, so no text, markup or second emoji can be

@@ -18,12 +18,12 @@ import type {
   MeetRealtimeTokenPayload,
 } from './primitives';
 import {
-  MEET_REACTION_COOLDOWN_MS,
   meetPresenceMessage,
   meetTrackKey,
   type MeetRoomSnapshot,
 } from './room';
 import { isSingleEmoji } from './reaction-emoji';
+import { MEET_REACTION_COOLDOWN_MS, reactionActor } from './room-reactions';
 import { startRoomBudget } from './room-budget';
 import {
   MEET_JOIN_QR_SETTING_KEYS,
@@ -105,12 +105,11 @@ export function applyRoomControl(
   ) {
     if (!state.presence[token.userId])
       return denied(state, 'awaiting_admission');
-    // Built-in and custom reactions share one per-person limit.
+    // Built-in and custom reactions share one limit per account (per device
+    // for guests), so a second device or a new device id cannot skip it.
     const time = Date.parse(now);
-    if (
-      time - (state.lastReactionAt?.[token.userId] ?? 0) <
-      MEET_REACTION_COOLDOWN_MS
-    )
+    const actor = reactionActor(token);
+    if (time - (state.lastReactionAt?.[actor] ?? 0) < MEET_REACTION_COOLDOWN_MS)
       return outcome(state);
     // The schema already refused anything but one emoji; this check keeps the
     // broadcast safe if the message reaches here by another path.
@@ -119,7 +118,7 @@ export function applyRoomControl(
     return outcome(
       {
         ...state,
-        lastReactionAt: { ...state.lastReactionAt, [token.userId]: time },
+        lastReactionAt: { ...state.lastReactionAt, [actor]: time },
       },
       {
         broadcast: [
