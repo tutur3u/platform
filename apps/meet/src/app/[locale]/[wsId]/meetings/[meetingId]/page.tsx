@@ -122,6 +122,7 @@ export default async function MeetingDetailPage({
         renameAction={rename}
         notes={
           <MeetingNotesSection
+            accountId={user.id}
             wsId={wsId}
             meetingId={meetingId}
             title={title}
@@ -189,6 +190,7 @@ export default async function MeetingDetailPage({
 
       <div className="mb-6">
         <MeetingNotesSection
+          accountId={user.id}
           wsId={wsId}
           meetingId={meetingId}
           title={title}
