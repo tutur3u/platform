@@ -94,9 +94,9 @@ export function EndedMeetingFactsRow({
             'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
             chip.tone === 'neutral' && 'text-muted-foreground',
             chip.tone === 'done' &&
-              'border-dynamic-green/30 bg-dynamic-green/10 text-dynamic-green',
+              'border-success/30 bg-success/10 text-success',
             chip.tone === 'pending' &&
-              'border-dynamic-orange/30 bg-dynamic-orange/10 text-dynamic-orange'
+              'border-warning/30 bg-warning/10 text-warning'
           )}
         >
           {chip.icon}

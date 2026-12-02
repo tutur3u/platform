@@ -53,7 +53,6 @@ export function EndedSummaryCard({
           <p className="text-pretty text-muted-foreground text-sm">{hint}</p>
         )}
       </div>
-      {facts}
       {saving && (
         <p
           role="status"
@@ -63,7 +62,10 @@ export function EndedSummaryCard({
           {t('saving_notes')}
         </p>
       )}
-      <div className="grid w-full gap-2">{actions}</div>
+      <div className="grid w-full min-w-0 gap-3">
+        {facts}
+        <div className="grid gap-2">{actions}</div>
+      </div>
       {reader}
       {more && <div className="flex justify-center">{more}</div>}
     </section>

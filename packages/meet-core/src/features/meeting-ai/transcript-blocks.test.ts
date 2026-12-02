@@ -126,3 +126,21 @@ it('starts a new noise row where a new session restarts the clock', () => {
     [0, 0],
   ]);
 });
+
+it('reports a continuous failed interval without inferring gaps between known windows', async () => {
+  const { missingAudioRange } = await import('./transcript-blocks');
+  const failed = {
+    id: 'gap',
+    sequence: 0,
+    start_seconds: 406,
+    duration_seconds: 78,
+    status: 'failed',
+    transcript: null,
+    cost_usd: null,
+  };
+  expect(missingAudioRange([failed])).toEqual({ start: 406, end: 484 });
+  expect(
+    missingAudioRange([failed, { ...failed, start_seconds: 500 }])
+  ).toBeNull();
+  expect(missingAudioRange([{ ...failed, erased: true }])).toBeNull();
+});

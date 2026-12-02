@@ -1,7 +1,9 @@
 'use client';
-import { FileText } from '@tuturuuu/icons';
+import { FileText, Info } from '@tuturuuu/icons';
+import type { MeetAiSession } from '@tuturuuu/internal-api';
 import { showMeetingAiFailure } from '@tuturuuu/meet-core/features/meeting-ai/failure-toast';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
+import { Alert, AlertDescription, AlertTitle } from '@tuturuuu/ui/alert';
 import { Button, type ButtonProps } from '@tuturuuu/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { cn } from '@tuturuuu/utils/format';
@@ -13,6 +15,10 @@ import {
 } from '../lib/ended-meeting-facts';
 import { MeetingSessionNotes } from '../../meeting-ai/meeting-session-notes';
 import { MeetingTranscript } from '../../meeting-ai/meeting-transcript';
+import {
+  missingAudioRange,
+  transcriptTime,
+} from '../../meeting-ai/transcript-blocks';
 
 export type EndedReader = Exclude<EndedNotesAvailability, 'loading' | 'none'>;
 
@@ -88,10 +94,12 @@ const HEADINGS = {
  */
 export function EndedNotesPanel({
   ai,
+  accountId,
   reader,
   inline = false,
 }: {
   ai: ReturnType<typeof useMeetingAi>;
+  accountId: string;
   reader: EndedReader;
   inline?: boolean;
 }) {
@@ -100,24 +108,51 @@ export function EndedNotesPanel({
   const headingId = useId();
   const data = ai.data;
   if (!data) return null;
-  const retry =
+  const retry: MeetAiSession[] =
     data.canManage && data.configured && data.available !== false
       ? data.sessions.filter(
-          (session) => session.ended_at && session.notes_status !== 'completed'
+          (session: MeetAiSession) =>
+            session.ended_at && session.notes_status !== 'completed'
         )
       : [];
+  const incomplete = data.sessions.some(
+    (session: MeetAiSession) => session.notes?.incomplete
+  );
+  const range =
+    incomplete && data.sessions.length === 1
+      ? missingAudioRange(data.chunks)
+      : null;
   const notes = (
-    <MeetingSessionNotes
-      sessions={data.sessions}
-      wsId={ai.wsId}
-      meetingId={ai.meetingId}
-      variant="ended"
-    />
+    <div className="grid gap-5">
+      {incomplete && (
+        <Alert variant="info" role="note">
+          <Info aria-hidden className="size-4" />
+          <AlertTitle>{aiT('partial_notice_title')}</AlertTitle>
+          <AlertDescription className="text-muted-foreground">
+            {range && transcriptTime(range.start) !== transcriptTime(range.end)
+              ? aiT('partial_notice_range', {
+                  start: transcriptTime(range.start),
+                  end: transcriptTime(range.end),
+                })
+              : aiT('partial_notice_body')}
+          </AlertDescription>
+        </Alert>
+      )}
+      <MeetingSessionNotes
+        sessions={data.sessions}
+        wsId={ai.wsId}
+        meetingId={ai.meetingId}
+        variant="ended"
+      />
+    </div>
   );
   const transcript = (
     <MeetingTranscript
       chunks={data.chunks}
+      key={accountId}
+      noisePreferenceKey={`meet:ended-transcript:hide-noise:${accountId}`}
       heading={false}
+      showGaps
       className="max-h-[min(36rem,60dvh)]"
     />
   );

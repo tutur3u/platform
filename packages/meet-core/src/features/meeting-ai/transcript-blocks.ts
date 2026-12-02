@@ -37,7 +37,44 @@ export type TranscriptNoiseBlock = {
   toSeconds: number;
   count: number;
 };
-export type TranscriptBlock = TranscriptSpeechBlock | TranscriptNoiseBlock;
+type TranscriptGapBlock = {
+  type: 'gap';
+  key: string;
+  startSeconds: number;
+};
+
+export type TranscriptBlock =
+  | TranscriptSpeechBlock
+  | TranscriptNoiseBlock
+  | TranscriptGapBlock;
+
+/** Return a single continuous interval backed by recorded failed chunks. */
+export function missingAudioRange(chunks: MeetAiChunk[]) {
+  const intervals = chunks
+    .filter(
+      (chunk) =>
+        chunk.status === 'failed' &&
+        !chunk.erased &&
+        !chunk.segments?.some((segment) => 'erased' in segment) &&
+        Number.isFinite(chunk.start_seconds) &&
+        chunk.start_seconds >= 0 &&
+        Number.isFinite(chunk.duration_seconds) &&
+        chunk.duration_seconds > 0
+    )
+    .map((chunk) => ({
+      start: chunk.start_seconds,
+      end: chunk.start_seconds + chunk.duration_seconds,
+    }))
+    .sort((a, b) => a.start - b.start);
+  const first = intervals[0];
+  if (!first) return null;
+  let end = first.end;
+  for (const interval of intervals.slice(1)) {
+    if (interval.start > end) return null;
+    end = Math.max(end, interval.end);
+  }
+  return { start: first.start, end };
+}
 
 /** A completed segment without words reads as silence. */
 function lineNoise(line: Line): TranscriptNoiseKind | null {
@@ -63,7 +100,10 @@ export function transcriptTime(seconds: number) {
  * consecutive silence, music, inaudible or overlapping markers of one kind
  * collapse into a single noise block.
  */
-export function transcriptBlocks(chunks: MeetAiChunk[]): TranscriptBlock[] {
+export function transcriptBlocks(
+  chunks: MeetAiChunk[],
+  showGaps = false
+): TranscriptBlock[] {
   // Chunks arrive in session and time order; sessions restart at zero, so
   // only segments within one chunk are reordered.
   const lines = chunks.flatMap((chunk: MeetAiChunk): Line[] => {
@@ -98,6 +138,14 @@ export function transcriptBlocks(chunks: MeetAiChunk[]): TranscriptBlock[] {
   });
   const blocks: TranscriptBlock[] = [];
   for (const line of lines) {
+    if (showGaps && line.status === 'failed') {
+      blocks.push({
+        type: 'gap',
+        key: line.key,
+        startSeconds: line.startSeconds,
+      });
+      continue;
+    }
     const last = blocks.at(-1);
     const noise = lineNoise(line);
     if (noise) {

@@ -381,3 +381,36 @@ it('keeps the private rating outside the summary card on both screens', () => {
   renderEnded({ lifecycle: 'live', canReadNotes: false });
   expect(screen.getByTestId('rating')).toBeTruthy();
 });
+
+it('shows one calm coverage notice with the recorded missing interval', () => {
+  aiState.value = {
+    error: null,
+    data: {
+      canManage: false,
+      configured: true,
+      sessions: [
+        {
+          id: 's1',
+          ended_at: 'x',
+          notes_status: 'completed',
+          notes: { ...notes, incomplete: true },
+        },
+      ],
+      chunks: [
+        spoken,
+        {
+          id: 'gap',
+          status: 'failed',
+          start_seconds: 406,
+          duration_seconds: 78,
+        },
+      ],
+    },
+  };
+  renderEnded({ initialShowNotes: true });
+  expect(screen.getAllByRole('note')).toHaveLength(1);
+  expect(screen.getByRole('note').textContent).toContain('Partial notes');
+  expect(screen.getByRole('note').textContent).toContain(
+    'Audio from 6:46 to 8:04 is missing.'
+  );
+});

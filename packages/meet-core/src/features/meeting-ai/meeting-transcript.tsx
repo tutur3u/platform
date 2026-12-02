@@ -11,10 +11,11 @@ import {
 } from '@tuturuuu/icons';
 import type { MeetAiChunk } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { Switch } from '@tuturuuu/ui/switch';
 import { Empty } from '@tuturuuu/ui/empty';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { personInitial } from '../call/lib/person-initials';
 import {
   type TranscriptNoiseBlock,
@@ -118,6 +119,8 @@ export function MeetingTranscript({
   heading = true,
   className = 'max-h-80',
   live = false,
+  showGaps = false,
+  noisePreferenceKey,
 }: {
   chunks: MeetAiChunk[];
   /** Off where a card title or tab already names the transcript. */
@@ -126,14 +129,24 @@ export function MeetingTranscript({
   className?: string;
   /** The transcript is being captured now. */
   live?: boolean;
+  showGaps?: boolean;
+  noisePreferenceKey?: string;
 }) {
   const t = useTranslations('meet.ai');
-  const [showNoise, setShowNoise] = useState(true);
-  const all = transcriptBlocks(chunks);
+  const [showNoise, setShowNoise] = useState(!noisePreferenceKey);
+  useEffect(() => {
+    if (!noisePreferenceKey) return;
+    try {
+      setShowNoise(localStorage.getItem(noisePreferenceKey) === 'false');
+    } catch {
+      setShowNoise(false);
+    }
+  }, [noisePreferenceKey]);
+  const all = transcriptBlocks(chunks, showGaps);
   const noisy = all.some((block) => block.type === 'noise');
   const blocks = showNoise
     ? all
-    : all.filter((block) => block.type === 'speech');
+    : all.filter((block) => block.type !== 'noise');
   // Hidden noise rows never count as unseen lines.
   const lines = blocks.reduce(
     (sum, block) => sum + (block.type === 'speech' ? block.lines.length : 1),
@@ -162,23 +175,39 @@ export function MeetingTranscript({
           ) : (
             <span />
           )}
-          {noisy && (
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              className="group/noise"
-              onClick={() => setShowNoise((value) => !value)}
-            >
-              <VolumeX
-                aria-hidden
-                className="size-3.5 text-muted-foreground group-hover/noise:text-accent-foreground"
-              />
-              <span className="text-muted-foreground group-hover/noise:text-accent-foreground">
-                {t(showNoise ? 'noise_hide' : 'noise_show')}
-              </span>
-            </Button>
-          )}
+          {noisy &&
+            (noisePreferenceKey ? (
+              <label className="flex items-center gap-2 text-muted-foreground text-xs">
+                <Switch
+                  checked={!showNoise}
+                  onCheckedChange={(hide) => {
+                    setShowNoise(!hide);
+                    try {
+                      localStorage.setItem(noisePreferenceKey, String(hide));
+                    } catch {
+                      /* The preference remains available for this mount. */
+                    }
+                  }}
+                />
+                {t('noise_hide')}
+              </label>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="group/noise"
+                onClick={() => setShowNoise((value) => !value)}
+              >
+                <VolumeX
+                  aria-hidden
+                  className="size-3.5 text-muted-foreground group-hover/noise:text-accent-foreground"
+                />
+                <span className="text-muted-foreground group-hover/noise:text-accent-foreground">
+                  {t(showNoise ? 'noise_hide' : 'noise_show')}
+                </span>
+              </Button>
+            ))}
         </div>
       )}
       <div
@@ -208,6 +237,19 @@ export function MeetingTranscript({
         {blocks.map((block) =>
           block.type === 'noise' ? (
             <NoiseRow key={block.key} block={block} />
+          ) : block.type === 'gap' ? (
+            <p
+              key={block.key}
+              className={cn(row, 'items-center text-muted-foreground text-xs')}
+            >
+              <time className="tabular-nums">
+                {transcriptTime(block.startSeconds)}
+              </time>
+              <span className="flex items-center gap-1.5">
+                <EarOff aria-hidden className="size-3.5 shrink-0" />
+                {t('gap_marker')}
+              </span>
+            </p>
           ) : (
             <SpeechBlock key={block.key} block={block} />
           )

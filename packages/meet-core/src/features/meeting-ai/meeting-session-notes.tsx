@@ -37,7 +37,12 @@ function SessionNotesBody({
     items: Array<{ key: string; text: string }>
   ) => {
     const list = (
-      <ul className={cn('list-inside list-disc', ended && 'leading-relaxed')}>
+      <ul
+        className={cn(
+          'list-inside list-disc',
+          ended && 'list-outside space-y-1 pl-5 leading-relaxed'
+        )}
+      >
         {items.map((item) => (
           <li key={item.key}>{item.text}</li>
         ))}
@@ -51,15 +56,15 @@ function SessionNotesBody({
         </>
       );
     return items.length ? (
-      <div className="grid gap-1.5">
-        <h4 className="font-medium text-sm">{title}</h4>
+      <section className="grid gap-2">
+        <h3 className="font-semibold text-sm">{title}</h3>
         {list}
-      </div>
+      </section>
     ) : null;
   };
   return (
-    <div className={cn('text-sm', ended ? 'grid gap-4' : 'space-y-2')}>
-      {notes.incomplete ? (
+    <div className={cn('text-sm', ended ? 'grid gap-5' : 'space-y-2')}>
+      {notes.incomplete && !ended ? (
         <p className="text-destructive">{t('partial')}</p>
       ) : null}
       <p
@@ -86,13 +91,18 @@ function SessionNotesBody({
           }`,
         }))
       )}
-      <MeetingFollowups session={session} meetingId={meetingId} wsId={wsId} />
+      {!ended && (
+        <MeetingFollowups session={session} meetingId={meetingId} wsId={wsId} />
+      )}
       {section(
         t('questions'),
         notes.openQuestions.map((value, index) => ({
           key: `${index}-${value}`,
           text: value,
         }))
+      )}
+      {ended && (
+        <MeetingFollowups session={session} meetingId={meetingId} wsId={wsId} />
       )}
     </div>
   );

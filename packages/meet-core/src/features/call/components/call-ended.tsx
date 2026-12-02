@@ -135,7 +135,14 @@ export function CallEnded({
       : undefined;
   const content =
     open && reader
-      ? (notes ?? <EndedNotesPanel ai={ai} reader={reader} inline={!wide} />)
+      ? (notes ?? (
+          <EndedNotesPanel
+            accountId={accountId}
+            ai={ai}
+            reader={reader}
+            inline={!wide}
+          />
+        ))
       : null;
   const inline = !wide && !notes;
   return (
