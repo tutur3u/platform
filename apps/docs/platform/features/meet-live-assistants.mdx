@@ -6,15 +6,10 @@ updatedAt: "2026-11-22"
 audience: users
 ---
 
-Meet Live uses `gemini-3.1-flash-live-preview` through a Durable Object in the
-existing `tuturuuu-meet` Worker. It does not require a self-hosted process.
-The Worker holds the Gemini API key; browsers receive short-lived,
-purpose-bound session tokens and connect through `/live-connect`.
-
-Meet and the main app share Aoede as Mira's default voice and the same speaking
-guidance. Personal voice preferences and the meeting's selected language take
-precedence. Mira speaks Vietnamese or English according to the session and keeps
-the language of approved text when reading it to a room.
+Meet Live runs `gemini-3.1-flash-live-preview` in a Durable Object in the existing `tuturuuu-meet` Worker. A self-hosted process is unnecessary.
+The Worker holds the Gemini API key. Browsers use short-lived, purpose-bound tokens over `/live-connect`.
+Meet and the main app share Aoede and the same Vietnamese and English guidance. Personal voice choices and the room language take precedence.
+Approved-text spoken playback is unavailable for room replies.
 
 ## Availability and eligibility
 
