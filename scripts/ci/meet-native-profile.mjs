@@ -140,6 +140,7 @@ export function appBindings(secret, abuseGuard) {
     [ABUSE_GUARD_BINDING]: admitAbuseGuardStub(abuseGuard),
     ...(brokerEnabled
       ? {
+          AI_BYOK_ENABLED: 'true',
           [brokerBinding]: {
             type: 'fetcher',
             fetcher: () => new Response(null, { status: 503 }),

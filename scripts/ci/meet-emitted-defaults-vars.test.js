@@ -30,6 +30,7 @@ for (const MEET_PRODUCTION of ['false', 'true']) {
     assert.equal(config.vars.MEET_CLASSROOM_LIMITS_ENABLED, 'true');
     assert.equal(config.vars.MEET_EDUCATION_ENABLED, 'true');
     assert.equal(config.vars.MEET_AI_DISABLED, 'false');
+    assert.equal(Object.hasOwn(config.vars, 'AI_BYOK_ENABLED'), false);
     assert.equal(config.vars.MEET_EVENT_ROOMS_ENABLED, 'false');
     assert.equal(config.vars.MEET_ROOM_VOICE_ENABLED, 'true');
     checkPolicy(config, expected, secrets, true);
@@ -63,8 +64,12 @@ test('the opt-in Meet binding and verifier agree on the broker entrypoint', () =
     checkPolicy(config.cloudflare, identity, secretNames, true);
     const bindings = appBindings('0'.repeat(72), createAbuseGuardStub().binding);
     const reply = await bindings.AI_PROVIDER_BROKER.fetcher();
-    console.log(JSON.stringify({ config: config.cloudflare, brokerStatus: reply.status }));`;
-  const { config, brokerStatus } = JSON.parse(
+    console.log(JSON.stringify({
+      config: config.cloudflare,
+      fixtureFlag: bindings.AI_BYOK_ENABLED,
+      brokerStatus: reply.status
+    }));`;
+  const { config, fixtureFlag, brokerStatus } = JSON.parse(
     execFileSync('bun', ['--eval', script], {
       cwd: join(__dirname, '../..'),
       env: {
@@ -77,6 +82,8 @@ test('the opt-in Meet binding and verifier agree on the broker entrypoint', () =
     })
   );
   assert.equal(brokerStatus, 503);
+  assert.equal(config.vars.AI_BYOK_ENABLED, 'true');
+  assert.equal(fixtureFlag, 'true');
   assert.equal(config.vars.MEET_ROOM_VOICE_ENABLED, 'false');
   assert.deepEqual(
     config.services.find(({ binding }) => binding === 'AI_PROVIDER_BROKER'),

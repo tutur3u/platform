@@ -86,7 +86,7 @@ const production = defineConfig({
       ],
     },
     vars: {
-      AI_BYOK_ENABLED: byokEnabled ? 'true' : 'false',
+      ...(byokEnabled ? { AI_BYOK_ENABLED: 'true' } : {}),
       NEXT_PUBLIC_APP_URL: 'https://meet.tuturuuu.com',
       NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
       MEET_REALTIME_URL: 'wss://meet-realtime.tuturuuu.com/realtime',
