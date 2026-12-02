@@ -108,9 +108,7 @@ function createAdminClientMock(state: AdminState = {}) {
   };
 
   function resolveTable(table: string, filters: Record<string, unknown>) {
-    const wsId = (filters.ws_id ?? filters['workspace_roles.ws_id']) as
-      | string
-      | undefined;
+    const wsId = filters.ws_id as string | undefined;
     const userId = filters.user_id as string | undefined;
 
     if (table === 'workspace_secrets') {
@@ -154,27 +152,6 @@ function createAdminClientMock(state: AdminState = {}) {
 
       return createQueryResult(
         isKnownWorkspace && isKnownUser && isMember ? { type: 'MEMBER' } : null
-      );
-    }
-
-    if (table === 'workspace_role_members') {
-      const permissions =
-        wsId === ROOT_WORKSPACE_ID
-          ? adminState.rootPermissions
-          : adminState.workspacePermissions;
-
-      return createQueryResult(
-        permissions.length > 0
-          ? [
-              {
-                workspace_roles: {
-                  workspace_role_permissions: permissions.map((permission) => ({
-                    permission,
-                  })),
-                },
-              },
-            ]
-          : []
       );
     }
 
@@ -305,6 +282,26 @@ function createAdminClientMock(state: AdminState = {}) {
       },
     },
     from: vi.fn((table: string) => createBuilder(table)),
+    schema: vi.fn((name: string) => {
+      expect(name).toBe('private');
+      return {
+        rpc: vi.fn(
+          async (
+            functionName: string,
+            { p_ws_id, p_user_id }: { p_ws_id: string; p_user_id: string }
+          ) => {
+            expect(functionName).toBe('workspace_active_role_permissions');
+            const permissions =
+              p_ws_id === ROOT_WORKSPACE_ID
+                ? adminState.rootPermissions
+                : adminState.workspacePermissions;
+            return createQueryResult(
+              p_user_id === victimUserId ? permissions : []
+            );
+          }
+        ),
+      };
+    }),
   };
 }
 

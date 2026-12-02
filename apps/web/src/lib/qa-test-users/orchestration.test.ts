@@ -27,6 +27,10 @@ function fakeStore(overrides: Partial<QaStore> = {}): QaStore {
     finishWorkspaceDelete: vi.fn(async () => true),
     listExpired: vi.fn(),
     listUsers: vi.fn(),
+    grantWorkspaceAdmin: vi.fn(),
+    revokeWorkspaceAdmin: vi.fn(),
+    cleanupWorkspaceAdminGrants: vi.fn(),
+    listWorkspaceAdminGrants: vi.fn(),
     ...overrides,
   };
 }
