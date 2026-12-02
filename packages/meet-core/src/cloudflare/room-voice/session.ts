@@ -486,7 +486,9 @@ export class MeetRoomVoiceDurableObject {
         saved.billing,
         true
       );
-      saved.billing = settled.closed ? undefined : settled;
+      // Drop the key entirely so the stored state holds no reservation.
+      if (settled.closed) delete saved.billing;
+      else saved.billing = settled;
       await this.persist();
     }
   }

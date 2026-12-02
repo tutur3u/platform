@@ -115,7 +115,7 @@ it('shows why a setting blocks Mira with its fix in place, and keeps the toast f
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith(copy.failed));
 });
 
-it('renders Mira cleanly inside the Participants panel with host mute/remove actions', async () => {
+it('renders Mira cleanly inside the Participants panel with host pause/remove actions', async () => {
   api.consent.mockResolvedValue({ available: true });
   api.get.mockResolvedValue({ voice, consented: true, canManage: true });
   api.control.mockResolvedValue({ voice: { ...voice, muted: true } });
@@ -134,7 +134,7 @@ it('renders Mira cleanly inside the Participants panel with host mute/remove act
   );
   expect(await screen.findByTestId('participants-mira-row')).toBeTruthy();
   expect(screen.getByText(en.meet.live.tile_thinking_status)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: copy.mute }));
+  fireEvent.click(screen.getByRole('button', { name: copy.pause }));
   await waitFor(() =>
     expect(api.control).toHaveBeenCalledWith('room', {
       action: 'mute',
