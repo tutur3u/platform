@@ -128,23 +128,60 @@ The sentinel also enforces these operational guards.
 
 ### Reconcile an in-flight dispatch
 
-Keep the hold in place while you reconcile. Read the `edufest-sentinel` entry
-from `GET /control/jobs` with the Cron Control operator token. Match its active
-slot or latest run to `lastSlot` in the Mastermind key
-`edufest:sentinel:state`. In `recovery.pending`, an entry with
-`attempts > 0` may have reached the receiver. Use the request ID, kind and
-parameters to check the Hall audit or Cloudflare deployment history before
-issuing another command. For a pending temporary revert, check the original
-action and its `:revert` ID and confirm whether its lease was released.
-Use `--confirm-production` and `--reason "<incident and action ID>"` for
-production mutations, and add `--yes` for destructive commands.
+Keep the hold in place while you reconcile. Match the active slot or most
+recent run in the Cron Control ledger to `lastSlot` in
+`edufest:sentinel:state`. Check all three recovery collections:
+
+- `recovery.pending`: an entry with `attempts > 0` may have reached the receiver.
+- `recovery.active[].revertAttempts`: a nonzero value means a revert was
+  attempted. Look up the original action ID with the `:revert` suffix in
+  the Hall audit and confirm whether it released the lease.
+- `recovery.audit`: check this window for completed actions and reverts,
+  including entries that have already left `recovery.pending`.
+
+An empty `recovery.pending` list is not evidence that nothing reached a receiver.
+Match the recorded request ID, action kind, and parameters to the Hall audit
+or Cloudflare deployment history before making another change.
+
+#### Read-only fallback for the installed CLI
+
+TTR 0.33.0 reports `Unknown help topic: edufest`. Until your installed
+`ttr help edufest` lists `recover` and `ops`, use these read-only calls.
+Set the origins and credentials from approved operator configuration.
+The health origin includes the Hall base path, such as `/edufest`.
+The Mastermind POST contains only an `mget` operation.
+
+```bash
+printf 'Authorization: Bearer %s\n' "$CRON_CONTROL_OPERATOR_TOKEN" |
+  curl -fsS --max-time 4 -H @- "${CRON_CONTROL_ORIGIN%/}/control/jobs"
+
+printf 'Authorization: Bearer %s\n' "$MASTERMIND_STORE_TOKEN" |
+  curl -fsS --max-time 4 -H @- -H 'Content-Type: application/json' \
+    --data '{"v":1,"ops":[{"op":"mget","ks":["edufest:sentinel:state"]}]}' \
+    "${MASTERMIND_STORE_URL%/}/v1/ops"
+
+printf 'Authorization: Bearer %s\n' "$EDUFEST_SENTINEL_OBS_TOKEN" |
+  curl -fsS --max-time 4 -H @- "${EDUFEST_SENTINEL_HALL_ORIGIN%/}/api/obs/health"
+
+printf 'Authorization: Bearer %s\n' "$EDUFEST_SENTINEL_CF_DEPLOY_TOKEN" |
+  curl -fsS --max-time 4 -H @- \
+    "https://api.cloudflare.com/client/v4/accounts/${EDUFEST_SENTINEL_CF_ACCOUNT_ID}/workers/scripts/${EDUFEST_SENTINEL_CF_SCRIPT}/deployments"
+```
+
+If the CLI commands below are unavailable, ask the Hall owner to reconcile
+limit and switch changes using the Hall operator controls and audit.
+Use the existing Cloudflare release workflow for deployment changes. Every
+manual rollback still requires explicit owner confirmation. When the CLI
+commands are available, use `--confirm-production` and
+`--reason "<incident and action ID>"` for production mutations, and add
+`--yes` for destructive commands.
 
 | Action | Verify the effect | Revert or mitigate manually |
 | --- | --- | --- |
-| `shard.restart` | Check the Hall audit for the request ID and run `ttr edufest recover health`. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. If the shard stays unhealthy, ask the Hall owner to redirect joins to healthy rooms and inspect the target shard's Durable Object logs. Check health again before releasing the hold. |
+| `shard.restart` | Check the Hall audit for the request ID and read Hall health with the request above. Inspect the target shard for a heartbeat under 90 seconds and recovering connections. | A completed restart has no inverse. If the shard stays unhealthy, Use Hall health to identify rooms on healthy shards with spare capacity. Ask the Hall owner to close joins for the affected rooms in Organiser Admin and have room hosts share the healthy rooms' join links. Inspect the affected shard’s Durable Object logs. Reopen joins after its heartbeat and connection counts recover. Check health again before releasing the hold. |
 | `ratelimit.tighten` | Match the request ID to the Hall audit and compare the effective limits and lease expiry with the pre-action values. Check joins and error rate. | To undo the tighten, restore each affected limit with `ttr edufest ops limits <key> <pre-action-value>`. Use `default` only if the pre-action value was the default. If an in-flight revert released a limit that is still needed, restore the intended incident value instead. Preserve newer operator settings and verify the effective limits and traffic again. |
 | `killswitch.flip` | For a pending feature action, match the request ID and feature in the Hall audit and verify its effective state in the Hall. A kill switch set to `on` disables the feature. | Restore its pre-action state with `ttr edufest ops kill <feature> on\|off`, preserving any newer operator setting. Obtain explicit owner confirmation before resuming voting. Verify the feature's effective state again. |
-| `worker.rollback` | Match the request ID to the Cloudflare deployment annotation `edufest-sentinel rollback <request-id>`. Run `ttr edufest recover version` and `ttr edufest recover mix` to check that the pinned version serves 100% of traffic. Check that 5xx stays below 2% for three reads. | If traffic needs to move again, capture the current version and mix and obtain explicit owner confirmation for the known-good target. Use `ttr edufest recover rollback <owner-approved-version-id>` for a manual rollback. Use the normal release process for a forward deployment. Verify the version, traffic mix, and error rate again. |
+| `worker.rollback` | Match the request ID to the Cloudflare deployment annotation `edufest-sentinel rollback <request-id>`. Read the latest Cloudflare deployment with the request above and check that its `versions` contains only the pinned version at 100%. Check that 5xx stays below 2% for three reads. | If traffic needs to move again, capture the current version and mix and obtain explicit owner confirmation for the known-good target. Use `ttr edufest recover rollback <owner-approved-version-id>` for a manual rollback. Use the normal release process for a forward deployment. Verify the version, traffic mix, and error rate again. |
 
 Record the verified outcome and any manual change in the incident before
 releasing the hold.
