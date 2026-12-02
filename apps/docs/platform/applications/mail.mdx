@@ -918,7 +918,8 @@ That route returns PDF bytes as a private attachment, including for PDFs sent
 as an octet stream. The reader keeps the download action available if preview
 fails. `connected-mail-reader.test.ts` and `connected/route.test.ts` cover
 the preview and response contracts. `connected-mail-compose.test.ts` covers
-forwarding original attachment IDs alongside newly selected files.
+forwarding original attachment IDs alongside newly selected files. The
+`connected/send.test.ts` suite checks their decoded Gmail and Outlook MIME.
 
 Message listing accepts the structured search operators `from:`, `to:`,
 `cc:`, `bcc:`, `subject:`, `is:`, `has:attachment`, `before:`, `after:`, and
@@ -1345,7 +1346,8 @@ pane at a time, with a back action returning to the message list.
 System folder links retain the explicit English or Vietnamese URL prefix and
 the selected mailbox or connected account. Keyboard focus or a settled hover
 warms the first unfiltered list page in the same browser query cache the folder
-reads. Managed lists replay overlapping message actions before caching a page.
+reads. Managed lists replay overlapping message actions before caching a page. An
+unused failed warm-up is discarded so opening the folder can retry.
 Connected lists scope the cache to the workspace, signed-in actor and account.
 The sidebar reserves the same vertical slots for Compose, the account picker
 and the folder rows in the rail and expanded panel, including during account

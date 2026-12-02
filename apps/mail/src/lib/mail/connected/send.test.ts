@@ -23,6 +23,7 @@ vi.mock('./transport', async (importOriginal) => ({
 }));
 vi.mock('./messages', () => ({ readMessage: mocks.read }));
 
+import { attachmentBytes } from './attachment-bytes';
 import { ConnectedMailError } from './config';
 import { composeSchema } from './mime';
 import type { ConnectedAccount } from './repository';
@@ -159,6 +160,67 @@ describe('connected send claims', () => {
     expect(raw).toContain('In-Reply-To: <source@example.test>');
     expect(raw).toContain('AQID');
   });
+  it.each(['google', 'microsoft'] as const)(
+    '%s forwards original attachment bytes alongside a new upload',
+    async (provider) => {
+      const sender = { ...account, provider };
+      mocks.read.mockResolvedValue({
+        detail: {
+          subject: 'Original',
+          internetMessageId: '<source@example.test>',
+        },
+        files: [
+          {
+            filename: 'report.pdf',
+            mimeType: 'application/pdf',
+            content: new Uint8Array([1, 2, 3]),
+          },
+          {
+            filename: 'photo.png',
+            mimeType: 'image/png',
+            content: new Uint8Array([4, 5, 6]),
+          },
+        ],
+      });
+      const forward = composeSchema.parse({
+        ...payload,
+        subject: 'Fwd: Original',
+        mode: 'forward',
+        sourceId: 'original',
+        attachmentIds: ['0', '1'],
+        attachments: [
+          { filename: 'note.txt', contentType: 'text/plain', base64: 'QUJD' },
+        ],
+      });
+      expect(await sendConnectedMessage(sender, forward)).toEqual({
+        status: 'sent',
+      });
+      expect(mocks.read).toHaveBeenCalledExactlyOnceWith(
+        sender,
+        'original',
+        false
+      );
+      const raw =
+        provider === 'google'
+          ? Buffer.from(
+              JSON.parse(mocks.json.mock.calls[0]![2].body).raw,
+              'base64url'
+            )
+          : Buffer.from(mocks.request.mock.calls[0]![2].body, 'base64');
+      const message = await PostalMime.parse(raw);
+      expect(
+        message.attachments.map((file) => ({
+          filename: file.filename,
+          bytes: Array.from(attachmentBytes(file.content)),
+        }))
+      ).toEqual([
+        { filename: 'note.txt', bytes: [65, 66, 67] },
+        { filename: 'report.pdf', bytes: [1, 2, 3] },
+        { filename: 'photo.png', bytes: [4, 5, 6] },
+      ]);
+    }
+  );
+
   it.each(['ACCEPTED', 'DECLINED', 'TENTATIVE'] as const)(
     'sends %s only to the stored invitation organizer',
     async (response) => {

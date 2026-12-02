@@ -32,7 +32,7 @@ import {
   resolveConnectedAccountId,
   resolveSelectionPathname,
 } from './mail-source-selection';
-import { mailThreadPageQuery } from './mail-thread-page-query';
+import { prefetchMailThreadPage } from './mail-thread-page-query';
 import { useMailboxSelection } from './mailbox-selection';
 
 export function MailSidebarPanel({
@@ -147,13 +147,11 @@ export function MailSidebarPanel({
     if (!folder || !isMailFolder(folder)) return;
 
     if (managed && activeMailboxId) {
-      void queryClient.prefetchInfiniteQuery(
-        mailThreadPageQuery(queryClient, {
-          folder,
-          mailboxId: activeMailboxId,
-          workspaceId,
-        })
-      );
+      void prefetchMailThreadPage(queryClient, {
+        folder,
+        mailboxId: activeMailboxId,
+        workspaceId,
+      });
     } else if (
       !managed &&
       actorId &&

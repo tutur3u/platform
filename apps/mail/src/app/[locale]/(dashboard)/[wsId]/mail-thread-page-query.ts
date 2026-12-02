@@ -123,3 +123,25 @@ export function mailThreadPageQuery(
     retryOnMount: false,
   });
 }
+
+export async function prefetchMailThreadPage(
+  client: QueryClient,
+  scope: MailThreadQueryScope
+) {
+  const options = mailThreadPageQuery(client, scope);
+  await client.prefetchInfiniteQuery(options);
+  const cached = client.getQueryCache().find({
+    exact: true,
+    queryKey: options.queryKey,
+  });
+  // Keep mounted errors and usable stale data. An unused failed warm-up
+  // must not suppress the first real load when the folder opens.
+  if (
+    cached?.state.status === 'error' &&
+    cached.state.fetchStatus === 'idle' &&
+    cached.state.data === undefined &&
+    cached.getObserversCount() === 0
+  ) {
+    client.removeQueries({ exact: true, queryKey: options.queryKey });
+  }
+}
