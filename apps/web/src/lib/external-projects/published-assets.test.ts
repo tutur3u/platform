@@ -10,8 +10,8 @@ import {
 
 vi.mock('server-only', () => ({}));
 
-const updated_at = '2026-11-20T09:00:00Z';
-const published_at = '2026-11-20T10:00:00Z';
+const updated_at = '2026-11-21T09:00:00Z';
+const published_at = '2026-11-21T10:00:00Z';
 const entry = {
   id: 'entry',
   published_at,
@@ -22,7 +22,7 @@ const used = { id: 'used', entry_id: entry.id, updated_at };
 const staged = {
   id: 'staged',
   entry_id: entry.id,
-  updated_at: '2026-11-20T10:00:01Z',
+  updated_at: '2026-11-21T10:00:01Z',
 };
 
 function database(
@@ -239,7 +239,7 @@ describe('workspace asset publication', () => {
     expect(
       await readPublishedAssetDigest(fake, 'workspace', 'project', used, {
         ...parent,
-        updated_at: '2026-11-20T10:30:00Z',
+        updated_at: '2026-11-21T10:30:00Z',
       })
     ).toBeNull();
     expect(

@@ -7,6 +7,8 @@ import {
   readExternalProjectAssetBytes,
 } from './asset-publication-bytes';
 import { assetPublicationProofs } from './asset-publication-store';
+import { isExternalProjectStoragePath } from './storage-path';
+import { cachedVerifiedAsset } from './verified-asset-cache';
 import {
   parseWebglPackageArtifactMetadata,
   WEBGL_PACKAGE_ASSET_TYPE,
@@ -15,6 +17,7 @@ import {
 
 type Entry = {
   id: string;
+  status?: string | null;
   published_at: string | null;
   updated_at: string;
   profile_data: unknown;
@@ -340,6 +343,97 @@ export function privateExternalProjectCollection(collection: {
   );
 }
 
+/**
+ * Publication proofs exist from migration 20261120141201 on. Entries last
+ * published earlier, including published imports that never recorded
+ * `published_at`, carry none. Their attached media stays public under the
+ * rule in force then, provided neither the entry nor the asset has changed
+ * since proofs began and the asset predates any recorded publication. Every
+ * write to an entry stamps `updated_at`, so a proofed entry never qualifies,
+ * and an edit to a pre-proof entry needs a publication, which writes a proof.
+ */
+export const ASSET_PUBLICATION_PROOFS_SINCE = '2026-11-20T14:12:01Z';
+const proofsSince = Date.parse(ASSET_PUBLICATION_PROOFS_SINCE);
+
+function predatesProofs(at: string) {
+  const millis = Date.parse(at);
+  return Number.isFinite(millis) && millis < proofsSince;
+}
+
+export function isPreProofPublication(
+  entry: Pick<Entry, 'published_at' | 'updated_at'> & {
+    status?: string | null;
+  }
+) {
+  return (
+    entry.status === 'published' &&
+    predatesProofs(entry.updated_at) &&
+    (entry.published_at === null || predatesProofs(entry.published_at))
+  );
+}
+
+/**
+ * An unstamped publication covers what existed before proofs did. Only media
+ * with a stored object (or a WebGL inventory) can be served and withdrawn.
+ */
+function preProofMediaIsPublic(
+  asset: AttachedAsset,
+  entry: Pick<Entry, 'published_at'>
+) {
+  const unchanged =
+    entry.published_at === null
+      ? predatesProofs(asset.updated_at)
+      : beforePublication(asset.updated_at, entry.published_at);
+  return (
+    unchanged &&
+    (asset.asset_type === WEBGL_PACKAGE_ASSET_TYPE
+      ? webglInventoryDigest(asset) !== null
+      : isExternalProjectStoragePath(asset.storage_path))
+  );
+}
+
+/** Decides which attached assets the public delivery may list. */
+export async function loadPublicAssetFilter(
+  admin: TypedSupabaseClient,
+  {
+    canonicalProjectId,
+    pending,
+    workspaceId,
+  }: {
+    canonicalProjectId: string;
+    pending?: { entry: Entry; manifest: AssetPublicationManifest };
+    workspaceId: string;
+  },
+  entries: Entry[]
+) {
+  const settled = entries.filter((entry) => entry.id !== pending?.entry.id);
+  const manifests = await loadPublishedAssetManifests(
+    admin,
+    workspaceId,
+    canonicalProjectId,
+    settled
+  );
+  if (pending) manifests.set(pending.entry.id, pending.manifest);
+  const preProof = new Map(
+    settled.filter(isPreProofPublication).map((entry) => [entry.id, entry])
+  );
+  return (asset: AttachedAsset) => {
+    if (isPublishedAsset(manifests, asset)) return true;
+    const entry = asset.entry_id ? preProof.get(asset.entry_id) : undefined;
+    return entry !== undefined && preProofMediaIsPublic(asset, entry);
+  };
+}
+
+async function preProofAssetDigest(workspaceId: string, asset: AttachedAsset) {
+  if (asset.asset_type === WEBGL_PACKAGE_ASSET_TYPE)
+    return webglInventoryDigest(asset);
+  const object = await cachedVerifiedAsset(
+    `pre-proof/${workspaceId}/${asset.id}/${asset.updated_at}`,
+    () => readExternalProjectAssetBytes(workspaceId, asset.storage_path ?? null)
+  );
+  return object && assetBytesDigest(object.buffer);
+}
+
 export async function readPublishedAssetDigest(
   admin: TypedSupabaseClient,
   workspaceId: string,
@@ -363,26 +457,31 @@ export async function readPublishedAssetDigest(
     privateExternalProjectCollection(
       parent.workspace_external_project_collections
     ) ||
-    record(parent.metadata).privateDelivery === true ||
-    !beforePublication(asset.updated_at, parent.published_at)
+    record(parent.metadata).privateDelivery === true
   )
     return null;
 
   try {
-    const manifests = await loadPublishedAssetManifests(
-      admin,
-      workspaceId,
-      canonicalProjectId,
-      [
-        {
-          id: asset.entry_id,
-          published_at: parent.published_at,
-          updated_at: parent.updated_at,
-          profile_data: null,
-        },
-      ]
-    );
-    return publishedAssetDigest(manifests, asset);
+    if (beforePublication(asset.updated_at, parent.published_at)) {
+      const manifests = await loadPublishedAssetManifests(
+        admin,
+        workspaceId,
+        canonicalProjectId,
+        [
+          {
+            id: asset.entry_id,
+            published_at: parent.published_at,
+            updated_at: parent.updated_at,
+            profile_data: null,
+          },
+        ]
+      );
+      const digest = publishedAssetDigest(manifests, asset);
+      if (digest) return digest;
+    }
+    return isPreProofPublication(parent) && preProofMediaIsPublic(asset, parent)
+      ? await preProofAssetDigest(workspaceId, asset)
+      : null;
   } catch {
     return null;
   }

@@ -90,8 +90,10 @@ For older uploads without a saved selection, use Set as Cover for an existing
 image or add the gallery and audio items again before republishing.
 
 Only the server writes media publication proofs. Older event logs do not
-establish a media revision. Re-publish older entries or edited entries to
-record the verified media references for their current revision. Publication verifies
+establish a media revision. Re-publish edited entries to record the verified
+media references for their current revision. Entries unchanged since before
+proofs began, including published imports, keep their attached stored media
+until their next edit; see the CMS public asset publication rules. Publication verifies
 the SHA-256 digest of each private asset before recording its proof. A public
 asset or revision check requires verified bytes before serving or
 authorizing reuse of cached media. Public media without a private stored

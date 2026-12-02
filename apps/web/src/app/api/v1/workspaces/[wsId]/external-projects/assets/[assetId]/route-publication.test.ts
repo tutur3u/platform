@@ -196,3 +196,68 @@ it('proxies only eligible bytes and closes a withdrawal during the storage hando
   expect((await probe()).status).toBe(404);
   expect(upstream).toHaveBeenCalledTimes(fetched);
 });
+
+it('serves media of a published import that predates publication proofs', async () => {
+  const { GET } = await import('./route');
+  // Imports publish entries without stamping `published_at`.
+  const parent = {
+    status: 'published',
+    updated_at: '2026-09-15T10:53:24.909331+00:00',
+    published_at: null,
+    metadata: {},
+    workspace_external_project_collections: { slug: 'articles', config: {} },
+  };
+  const asset = {
+    id: 'imported-cover',
+    entry_id: 'imported-entry',
+    updated_at: '2026-09-15T10:50:00+00:00',
+    source_url: null,
+    storage_path: 'external-projects/richfield/articles/cover.png',
+    workspace_external_project_entries: parent,
+  };
+  const noProofs = {
+    select: () => noProofs,
+    eq: () => noProofs,
+    in: async () => ({ data: [], error: null }),
+  };
+  const assetQuery = {
+    select: () => assetQuery,
+    eq: () => assetQuery,
+    single: async () => ({ data: asset }),
+  };
+  mocks.createAdminClient.mockResolvedValue({
+    from: () => assetQuery,
+    schema: () => ({ from: () => noProofs }),
+  });
+  mocks.createWorkspaceStorageSignedReadUrl.mockResolvedValue(
+    'https://storage.example.test/imported'
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response('imported bytes', {
+          headers: { 'content-type': 'image/png' },
+        })
+    )
+  );
+  mocks.requireWorkspaceExternalProjectAccess.mockResolvedValue({ ok: false });
+  const media = () =>
+    GET(
+      new Request(
+        `http://localhost/api/v1/workspaces/ws-1/external-projects/assets/${asset.id}`
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1', assetId: asset.id }) }
+    );
+
+  const response = await media();
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('imported bytes');
+
+  // Media replaced after proofs began needs a publication first.
+  asset.updated_at = '2026-11-25T00:00:00+00:00';
+  expect((await media()).status).toBe(404);
+  asset.updated_at = '2026-09-15T10:50:00+00:00';
+  parent.status = 'draft';
+  expect((await media()).status).toBe(404);
+});

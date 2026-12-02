@@ -76,8 +76,7 @@ import { listWorkspaceExternalProjectRelationData } from './store-relations';
 import {
   type AssetPublicationManifest,
   captureAssetProofs,
-  isPublishedAsset,
-  loadPublishedAssetManifests,
+  loadPublicAssetFilter,
   privateExternalProjectCollection,
 } from './published-assets';
 
@@ -2879,22 +2878,18 @@ export async function buildWorkspaceExternalProjectDeliveryPayload(
       !hasPrivateDeliveryFlag(entry.metadata)
   );
   // Proofs are read for every delivered entry; only those of entries with assets are consulted.
-  const [blocks, assets, manifests] = await Promise.all([
+  const [blocks, assets, isPublic] = await Promise.all([
     listWorkspaceExternalProjectBlocksByEntryIds(workspaceId, entryIds, admin),
     listWorkspaceExternalProjectAssetsByEntryIds(workspaceId, entryIds, admin),
     includeDrafts
-      ? new Map<string, Record<string, unknown>>()
-      : loadPublishedAssetManifests(
+      ? () => true
+      : loadPublicAssetFilter(
           admin,
-          workspaceId,
-          binding.canonical_id,
-          deliveryEntries.filter((entry) => entry.id !== pending?.entry.id)
+          { canonicalProjectId: binding.canonical_id, pending, workspaceId },
+          deliveryEntries
         ),
   ]);
-  if (pending) manifests.set(pending.entry.id, pending.manifest);
-  const visibleAssets = includeDrafts
-    ? assets
-    : assets.filter((asset) => isPublishedAsset(manifests, asset));
+  const visibleAssets = assets.filter(isPublic);
   const deliveryEntryIds = new Set(deliveryEntries.map((entry) => entry.id));
   const publicRelations = relationData.relations.filter(
     (relation) =>
