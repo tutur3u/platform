@@ -11,6 +11,7 @@ import type { ComponentProps } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { canTranscribeMeet } from '../../meeting-ai/eligibility';
 import { leaveCall, meetingListHref, type SelfDrain } from './leave-call';
+import { createRoomMiraAskQueue } from './use-room-mira-ask';
 import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
 import { useCallNotifications } from '../hooks/use-call-notifications';
 import { useCallMediaActions } from '../hooks/call-media-actions';
@@ -114,6 +115,7 @@ function CallShellContent({
     CallPanel | 'notes' | 'personal' | 'feedback'
   >(null);
   const chatOpen = drawer === 'chat' || drawer === 'feedback';
+  const askQueue = useMemo(createRoomMiraAskQueue, [meetingId, accountId]);
   const panel = chatOpen ? 'chat' : drawer === 'participants' ? drawer : null;
   const privateT = useTranslations('meet.call.private_tools');
   const [outputDeviceId, setOutputDeviceId] = useState('');
@@ -234,10 +236,7 @@ function CallShellContent({
     : false;
   const others = useMemo(() => selectOthers(state), [state]);
   const participants = self ? [self, ...others] : others;
-  const { busyDevices, runMediaAction } = useCallMediaActions(
-    meetingId,
-    leftRef
-  );
+  const mediaActions = useCallMediaActions(meetingId, leftRef);
   const leaveNow = useCallback(() => {
     if (leftRef.current) return;
     leftRef.current = true;
@@ -405,7 +404,7 @@ function CallShellContent({
         participants={others}
         prepareJoin={sharedAudio.prepareJoin}
         room={room}
-        runMediaAction={runMediaAction}
+        runMediaAction={mediaActions.runMediaAction}
         transcriptionNotice={
           !canReadNotes && !canReadWorkspace
             ? t('guest_transcription_notice')
@@ -445,7 +444,7 @@ function CallShellContent({
             drainSelf={drainSelf}
             accountId={accountId}
             ai={ai}
-            busyDevices={busyDevices}
+            busyDevices={mediaActions.busyDevices}
             canManage={canManage}
             canReadWorkspace={canReadWorkspace}
             guest={requiresAccount}
@@ -460,7 +459,7 @@ function CallShellContent({
             presenceOnly={presenceOnly}
             room={room}
             roomTools={roomTools}
-            runMediaAction={runMediaAction}
+            runMediaAction={mediaActions.runMediaAction}
             sharedAudio={sharedAudio}
             state={state}
             telemetry={telemetry.data}
@@ -583,6 +582,7 @@ function CallShellContent({
         />
         {panel && (
           <SidePanel
+            pendingMiraAsks={askQueue}
             wsId={wsId}
             accountId={accountId}
             roomFeedback={drawer === 'feedback'}
@@ -621,8 +621,10 @@ function CallShellContent({
         }}
         onDrawer={setDrawer}
         sharedAudio={sharedAudio}
-        busyDevices={busyDevices}
-        runMediaAction={(action, device) => void runMediaAction(action, device)}
+        busyDevices={mediaActions.busyDevices}
+        runMediaAction={(action, device) =>
+          void mediaActions.runMediaAction(action, device)
+        }
         recording={recording}
         handRaised={selfHandRaised}
         participantCount={participants.length + (hasMira ? 1 : 0)}

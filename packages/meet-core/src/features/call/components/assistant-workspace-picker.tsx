@@ -123,20 +123,26 @@ export function useAssistantWorkspaceSelection(
   const workspaces = useVisibleWorkspaces(
     enabled && Boolean(accountId) && actor?.actorId === accountId
   );
-  const allowed =
+  const allowsWorkspace = (workspace: string) =>
     enabled &&
     actor?.actorId === accountId &&
     !workspaces.isError &&
     Boolean(
-      workspaces.data?.some((workspace) =>
-        value === 'personal'
-          ? workspace.personal
-          : workspace.id === value &&
-            !workspace.personal &&
-            workspace.access_type === 'member'
+      workspaces.data?.some((entry) =>
+        workspace === 'personal'
+          ? entry.personal
+          : entry.id === workspace &&
+            !entry.personal &&
+            entry.access_type === 'member'
       )
     );
-  return { workspaces, allowed, value, actor };
+  return {
+    workspaces,
+    allowed: allowsWorkspace(value),
+    value,
+    actor,
+    allowsWorkspace,
+  };
 }
 
 export function isCurrentAssistantWorkspace(

@@ -11,6 +11,8 @@ import {
 import type { MeetAiState, RoomMiraConsent } from '@tuturuuu/internal-api';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
 import { NextIntlClientProvider } from 'next-intl';
+import { ConversationPanel } from './conversation-panel';
+import { CallPanelOwnerContext } from './resizable-call-panel';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 
@@ -61,93 +63,21 @@ vi.mock('./personal-chat', () => ({
   PersonalChat: () => <div>Private</div>,
 }));
 
-import { MiraEnableDialog } from '../../live-assistant/mira-enable-dialog';
 import { clearMiraEnableRequest } from '../../live-assistant/mira-enable-request';
-import { ConversationPanel } from './conversation-panel';
-import { CallPanelOwnerContext } from './resizable-call-panel';
 import { roomMiraConsentKey } from './room-mira-key';
 
 const call = messages.meet.call;
 const refusal = messages.meet.ai_refusal;
 const adults = messages.meet.mira_adults;
 
-const meetingId = 'synthetic-meeting';
-const wsId = 'synthetic-workspace';
-const accountId = 'synthetic-account';
-
-const roomOn = (revision = 1): RoomMiraConsent =>
-  ({
-    available: true,
-    acceptance: {
-      revision,
-      acceptorAccountId: 'owner-account',
-      acceptorName: 'Owner',
-      capabilities: ['chat', 'captions', 'notes'],
-      noticeVersion: '2026-11-24-room-v2',
-      acceptedAt: 1_700_000_000_000,
-      accountConfirmationRequired: true,
-    },
-    choice: 'on',
-    lastChoice: 'on',
-    pausing: false,
-    canAccept: true,
-    boxTickedByDefault: true,
-    accountConfirmation: 'confirmed',
-  }) as unknown as RoomMiraConsent;
-
-const roomAcceptedPendingChoice = (revision = 1): RoomMiraConsent =>
-  ({
-    ...roomOn(revision),
-    choice: null,
-    lastChoice: null,
-  }) as unknown as RoomMiraConsent;
-
-function renderRoom({
-  client,
-  messageId = 'refused-msg-1',
-  withDialog = false,
-  canManage = true,
-  aiState = {
-    available: false,
-    unavailableReason: 'audience',
-  } as unknown as MeetAiState,
-}: {
-  client: QueryClient;
-  messageId?: string;
-  withDialog?: boolean;
-  canManage?: boolean;
-  aiState?: MeetAiState;
-}) {
-  const onSendChat = vi.fn(async () => ({ id: messageId }));
-  render(
-    <QueryClientProvider client={client}>
-      <NextIntlClientProvider locale="en" messages={messages}>
-        <WorkspaceVisibilityProvider actorId={accountId}>
-          <CallPanelOwnerContext.Provider value={accountId}>
-            {withDialog && (
-              <MiraEnableDialog
-                wsId={wsId}
-                meetingId={meetingId}
-                data={aiState}
-                canManage={canManage}
-              />
-            )}
-            <ConversationPanel
-              solo={false}
-              chat={[]}
-              onSendChat={onSendChat}
-              selfUserId="self-user"
-              accountId={accountId}
-              meetingId={meetingId}
-              wsId={wsId}
-            />
-          </CallPanelOwnerContext.Provider>
-        </WorkspaceVisibilityProvider>
-      </NextIntlClientProvider>
-    </QueryClientProvider>
-  );
-  return { onSendChat };
-}
+import {
+  accountId,
+  meetingId,
+  renderRoom,
+  roomAcceptedPendingChoice,
+  roomOn,
+  wsId,
+} from './chat-mira-retry-view';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -667,4 +597,94 @@ it('allows a new ask immediately after switching meetingId while an older ask is
   await waitFor(() =>
     expect(screen.queryByText(call.miraEverywhere.typing)).toBeNull()
   );
+});
+
+it('reposts both refused message IDs once after the room panel remounts', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const refusal = Object.assign(new Error('Workspace terms needed'), {
+    status: 403,
+    code: 'MIRA_WORKSPACE_UNAVAILABLE',
+  });
+  f.ask
+    .mockRejectedValueOnce(refusal)
+    .mockRejectedValueOnce(refusal)
+    .mockResolvedValue({ ok: true });
+  const { onSendChat } = renderRoom({ client, messageId: 'second' });
+  onSendChat.mockResolvedValueOnce({ id: 'first' });
+
+  const send = () => {
+    fireEvent.change(screen.getByRole('textbox', { name: call.chat }), {
+      target: { value: '@mira recap' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: call.send }));
+  };
+  send();
+  await screen.findByRole('alert');
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: call.send })).toBeDefined()
+  );
+  send();
+  await waitFor(() => expect(f.ask).toHaveBeenCalledTimes(2));
+  await screen.findByRole('alert');
+
+  const toggle = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle room panel' }));
+  toggle();
+  expect(screen.queryByRole('textbox', { name: call.chat })).toBeNull();
+  f.readRoom.mockResolvedValue(roomOn());
+  toggle();
+  await waitFor(() =>
+    expect(f.ask.mock.calls.map((args) => args[1])).toEqual([
+      'first',
+      'second',
+      'first',
+      'second',
+    ])
+  );
+  act(() => {
+    client.setQueryData(roomMiraConsentKey(meetingId), roomOn(2));
+  });
+  await act(async () => {});
+  expect(f.ask).toHaveBeenCalledTimes(4);
+});
+
+it('keeps a refusal received after the room panel has remounted', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let refuse!: (error: Error) => void;
+  f.ask
+    .mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        })
+    )
+    .mockResolvedValue({ ok: true });
+  renderRoom({ client, messageId: 'in-flight-refusal' });
+
+  fireEvent.change(screen.getByRole('textbox', { name: call.chat }), {
+    target: { value: '@mira recap' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: call.send }));
+  await waitFor(() => expect(f.ask).toHaveBeenCalledOnce());
+  const toggle = screen.getByRole('button', { name: 'Toggle room panel' });
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  refuse(
+    Object.assign(new Error('Workspace terms needed'), {
+      status: 403,
+      code: 'MIRA_WORKSPACE_UNAVAILABLE',
+    })
+  );
+  await screen.findByRole('alert');
+
+  f.readRoom.mockResolvedValue(roomOn());
+  act(() => {
+    client.setQueryData(roomMiraConsentKey(meetingId), roomOn());
+  });
+  await waitFor(() => expect(f.ask).toHaveBeenCalledTimes(2));
+  expect(f.ask.mock.calls[1]?.[1]).toBe('in-flight-refusal');
 });

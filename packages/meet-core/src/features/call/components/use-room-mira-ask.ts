@@ -6,7 +6,15 @@ import {
   type RoomMiraConsent,
   readRoomMiraConsent,
 } from '@tuturuuu/internal-api';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { isCurrentAssistantWorkspace } from './assistant-workspace-picker';
 import {
   type AssistantFailureNotice,
@@ -16,6 +24,42 @@ import { roomMiraConsentKey } from './use-room-mira';
 
 type Scope = Parameters<typeof isCurrentAssistantWorkspace>[1];
 type Ask = { messageId: string; workspace: string; scope: Scope };
+type PendingAsk = {
+  request: Ask;
+  roomData: RoomMiraConsent | null;
+  notice: AssistantFailureNotice | null;
+};
+const MAX_WAITING_ASKS = 16;
+
+export function createRoomMiraAskQueue() {
+  const entries = new Map<string, PendingAsk>();
+  const listeners = new Set<() => void>();
+  let version = 0;
+  const changed = () => {
+    version++;
+    listeners.forEach((notify) => notify());
+  };
+  return {
+    getVersion: () => version,
+    subscribe: (notify: () => void) => {
+      listeners.add(notify);
+      return () => void listeners.delete(notify);
+    },
+    entries: () => entries.entries(),
+    set: (key: string, item: PendingAsk) => {
+      if (!entries.has(key) && entries.size >= MAX_WAITING_ASKS) return;
+      entries.set(key, item);
+      changed();
+    },
+    delete: (key: string) => {
+      if (entries.delete(key)) changed();
+    },
+  };
+}
+
+export const RoomMiraAskQueue = createContext<ReturnType<
+  typeof createRoomMiraAskQueue
+> | null>(null);
 
 const fallbackAutoRetried = new Set<string>();
 const autoRetryStorageKey = (
@@ -47,6 +91,10 @@ function markAutoRetried(
     window.sessionStorage.setItem(key, '1');
   } catch {
     fallbackAutoRetried.add(key);
+    if (fallbackAutoRetried.size > 256) {
+      const oldest = fallbackAutoRetried.values().next().value;
+      if (oldest) fallbackAutoRetried.delete(oldest);
+    }
   }
 }
 
@@ -83,7 +131,11 @@ export function useRoomMiraAsk({
 }: {
   meetingId: string;
   selfUserId: string | null;
-  scopeRef: RefObject<Parameters<typeof isCurrentAssistantWorkspace>[0]>;
+  scopeRef: RefObject<
+    Parameters<typeof isCurrentAssistantWorkspace>[0] & {
+      allowsWorkspace?: (workspace: string) => boolean;
+    }
+  >;
   mounted: RefObject<boolean>;
 }) {
   const queryClient = useQueryClient();
@@ -93,7 +145,10 @@ export function useRoomMiraAsk({
   const last = useRef<Ask | null>(null);
   const nextToken = useRef(0);
   const activeToken = useRef<number | null>(null);
-  const staleRoomData = useRef<RoomMiraConsent | null | undefined>(undefined);
+  const callQueue = useContext(RoomMiraAskQueue);
+  const [localQueue] = useState(createRoomMiraAskQueue);
+  const queue = callQueue ?? localQueue;
+  useSyncExternalStore(queue.subscribe, queue.getVersion, queue.getVersion);
   const activeScope = `${meetingId}:${selfUserId ?? ''}`;
   const scopeKeyRef = useRef(activeScope);
   scopeKeyRef.current = activeScope;
@@ -101,24 +156,34 @@ export function useRoomMiraAsk({
   useEffect(() => {
     activeToken.current = null;
     last.current = null;
-    staleRoomData.current = undefined;
     setPendingMessageId(null);
     setNotice(null);
     setThinking(false);
   }, [activeScope]);
 
-  const ask = async (next: Ask) => {
+  const queuePrefix = `${activeScope}:`;
+  const pending = [...queue.entries()].filter(([key]) =>
+    key.startsWith(queuePrefix)
+  );
+  const ask = async (next: Ask, afterEnable = false) => {
     if (activeToken.current !== null) return;
     const token = ++nextToken.current;
     activeToken.current = token;
     const requestScope = scopeKeyRef.current;
     last.current = next;
-    staleRoomData.current = undefined;
     setPendingMessageId(next.messageId);
     setNotice(null);
     setThinking(true);
     try {
-      if (!isCurrentAssistantWorkspace(scopeRef.current, next.scope))
+      const current = scopeRef.current;
+      const scope = afterEnable
+        ? {
+            ...current,
+            value: next.workspace,
+            allowed: !!current.allowsWorkspace?.(next.workspace),
+          }
+        : current;
+      if (!isCurrentAssistantWorkspace(scope, next.scope))
         throw new Error('Assistant workspace choice changed');
       const result = await askMeetAssistant(
         meetingId,
@@ -130,8 +195,8 @@ export function useRoomMiraAsk({
         activeToken.current === token &&
         scopeKeyRef.current === requestScope
       ) {
+        queue.delete(queuePrefix + next.messageId);
         last.current = null;
-        staleRoomData.current = undefined;
         if (mounted.current) {
           setPendingMessageId(null);
           const searchIssue = result?.notices?.find(
@@ -148,13 +213,21 @@ export function useRoomMiraAsk({
         scopeKeyRef.current === requestScope
       ) {
         const failure = assistantFailureNotice(error);
-        if (isMiraEnableBlocker(failure)) {
-          staleRoomData.current =
-            queryClient.getQueryData<RoomMiraConsent | null>(
-              roomMiraConsentKey(meetingId)
-            ) ?? null;
+        const key = queuePrefix + next.messageId;
+        if (
+          !hasAutoRetried(meetingId, selfUserId, next.messageId) &&
+          isMiraEnableBlocker(failure)
+        ) {
+          queue.set(key, {
+            request: next,
+            notice: failure,
+            roomData:
+              queryClient.getQueryData<RoomMiraConsent | null>(
+                roomMiraConsentKey(meetingId)
+              ) ?? null,
+          });
         } else {
-          staleRoomData.current = undefined;
+          queue.delete(key);
         }
         if (mounted.current) setNotice(failure);
       }
@@ -175,8 +248,7 @@ export function useRoomMiraAsk({
   const askRef = useRef(ask);
   askRef.current = ask;
 
-  const waitingForMira =
-    Boolean(pendingMessageId) && isMiraEnableBlocker(notice);
+  const waitingForMira = pending.length > 0;
   const roomMira = useQuery<RoomMiraConsent | null>({
     queryKey: roomMiraConsentKey(meetingId),
     queryFn: async () => {
@@ -191,55 +263,49 @@ export function useRoomMiraAsk({
       isRoomMiraReady(current.state.data) ? false : 3000,
     retry: false,
   });
-  if (
-    staleRoomData.current !== undefined &&
-    roomMira.data !== staleRoomData.current
-  )
-    staleRoomData.current = undefined;
-  const isStale =
-    staleRoomData.current !== undefined &&
-    roomMira.data === staleRoomData.current;
-  const miraReady =
-    !isStale && !roomMira.isFetching && isRoomMiraReady(roomMira.data);
-
-  useEffect(() => {
-    if (
-      !waitingForMira ||
-      !miraReady ||
-      thinking ||
-      activeToken.current !== null
-    )
-      return;
-    const pending = last.current;
-    if (!pending || hasAutoRetried(meetingId, selfUserId, pending.messageId))
-      return;
-    markAutoRetried(meetingId, selfUserId, pending.messageId);
-    void askRef.current(pending);
-  }, [waitingForMira, miraReady, thinking, meetingId, selfUserId]);
-
   const retryAfterEnable = () => {
-    const pending = last.current;
-    if (!pending || activeToken.current !== null) return;
-    if (hasAutoRetried(meetingId, selfUserId, pending.messageId)) return;
+    if (activeToken.current !== null || roomMira.isFetching) return;
     const cached = queryClient.getQueryData<RoomMiraConsent | null>(
       roomMiraConsentKey(meetingId)
     );
-    const stale =
-      staleRoomData.current !== undefined && cached === staleRoomData.current;
-    // Defer until room consent settles as fresh and ready (choice === 'on').
-    if (!isRoomMiraReady(cached) || stale || roomMira.isFetching) return;
-    markAutoRetried(meetingId, selfUserId, pending.messageId);
-    void ask(pending);
+    if (!isRoomMiraReady(cached)) return;
+    const current = scopeRef.current;
+    for (const [key, item] of pending) {
+      const { request } = item;
+      if (
+        cached === item.roomData ||
+        !current?.allowsWorkspace?.(request.workspace) ||
+        !isCurrentAssistantWorkspace(
+          { ...current, value: request.workspace, allowed: true },
+          request.scope
+        )
+      )
+        continue;
+      queue.delete(key);
+      if (hasAutoRetried(meetingId, selfUserId, request.messageId)) continue;
+      markAutoRetried(meetingId, selfUserId, request.messageId);
+      void askRef.current(request, true);
+      return;
+    }
   };
+  // The workspace picker may finish loading after Mira or the panel.
+  useEffect(() => {
+    if (!thinking && waitingForMira) retryAfterEnable();
+  });
 
   const retry = () => {
-    if (last.current && activeToken.current === null) void ask(last.current);
+    if (activeToken.current !== null) return;
+    if (last.current) void ask(last.current);
+    else {
+      const request = pending.at(-1)?.[1].request;
+      if (request) void ask(request, true);
+    }
   };
 
   return {
     thinking,
-    notice,
-    hasPendingAsk: Boolean(pendingMessageId),
+    notice: notice ?? (!thinking ? (pending.at(-1)?.[1].notice ?? null) : null),
+    hasPendingAsk: Boolean(pendingMessageId) || waitingForMira,
     ask,
     retry,
     retryAfterEnable,

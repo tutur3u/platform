@@ -81,6 +81,12 @@ instead.
 Coverage: `mira-enable-dialog.test.tsx`, `mira-workspace-off.test.tsx` and
 `meeting-ai-panel.test.tsx`.
 
+Room chat keeps up to 16 asks refused for a Mira consent or enablement step
+in the current call. After Mira is enabled and the room chat is open, it
+reposts each eligible message ID once using its original workspace choice.
+Calls and accounts have separate queues. The chat Mira retry regression suite
+covers multiple asks and reopening the panel.
+
 ### Transcript and notes panel
 
 The in-call panel has the following parts:

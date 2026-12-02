@@ -1,4 +1,6 @@
 'use client';
+import { RoomMiraAskQueue } from './use-room-mira-ask';
+import type { ContextType } from 'react';
 
 import { MessageSquare, Users } from '@tuturuuu/icons';
 import type {
@@ -22,6 +24,7 @@ import { CallPanelHeader } from '../tools/tool-ui';
 export function SidePanel({
   roomFeedback,
   mentionRequest,
+  pendingMiraAsks,
   onMentionHandled,
   meetingId,
   miraActive = false,
@@ -48,6 +51,7 @@ export function SidePanel({
   waiting,
 }: {
   roomFeedback?: boolean;
+  pendingMiraAsks?: ContextType<typeof RoomMiraAskQueue>;
   mentionRequest?: number;
   onMentionHandled?: () => void;
   meetingId: string;
@@ -107,20 +111,22 @@ export function SidePanel({
       />
 
       {panel === 'chat' ? (
-        <ConversationPanel
-          roomFeedback={roomFeedback}
-          mentionRequest={mentionRequest}
-          onMentionHandled={onMentionHandled}
-          solo={participants.length === 1}
-          participants={participants}
-          qaLive={qaLive}
-          meetingId={meetingId}
-          chat={chat}
-          onSendChat={onSendChat}
-          selfUserId={selfUserId}
-          accountId={accountId}
-          wsId={wsId}
-        />
+        <RoomMiraAskQueue.Provider value={pendingMiraAsks ?? null}>
+          <ConversationPanel
+            roomFeedback={roomFeedback}
+            mentionRequest={mentionRequest}
+            onMentionHandled={onMentionHandled}
+            solo={participants.length === 1}
+            participants={participants}
+            qaLive={qaLive}
+            meetingId={meetingId}
+            chat={chat}
+            onSendChat={onSendChat}
+            selfUserId={selfUserId}
+            accountId={accountId}
+            wsId={wsId}
+          />
+        </RoomMiraAskQueue.Provider>
       ) : (
         <ParticipantsPanel
           miraActive={miraActive}
