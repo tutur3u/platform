@@ -188,10 +188,15 @@ test('the host previews the live participant view without being able to act', as
   );
   const before = room.posts.length;
   // A real pointer click on the option: inert content must swallow it.
-  const box = await preview
-    .getByRole('button', { name: /Option B/ })
-    .boundingBox();
+  const option = preview.getByRole('button', { name: /Option B/ });
+  await option.scrollIntoViewIfNeeded();
+  const box = await option.boundingBox();
   expect(box).not.toBeNull();
+  const viewport = host.page.viewportSize();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
   await host.page.mouse.click(
     box!.x + box!.width / 2,
     box!.y + box!.height / 2
