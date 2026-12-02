@@ -293,6 +293,9 @@ qualifies each host. Source changes never authorize activation.
 
 ## Diagnose and recover
 
+For a crash during admission reclaim, see
+[reclaim ownership and legacy markers](../../../../apps/docs/reference/packages/sdk.mdx#recover-dead-resource-slots).
+
 System probes use trusted absolute sysctl/ps paths and bounded platform
 fallbacks; Linux pressure reads `/proc/meminfo`. Unreadable burst telemetry
 marks only that waiter base-only. Its original ticket stays first for base

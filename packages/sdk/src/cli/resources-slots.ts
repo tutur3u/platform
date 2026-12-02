@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { constants, existsSync, readFileSync } from 'node:fs';
+import { constants, readFileSync } from 'node:fs';
 import {
   link,
   lstat,
@@ -15,6 +14,10 @@ import {
 import { basename, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
+import {
+  acquireReclaimFence,
+  retireAdmission,
+} from './resources-admission-fence';
 import { assertBudgetLaunchers } from './resources-compatibility';
 import {
   type ResourceConfig,
@@ -22,6 +25,19 @@ import {
   resourceMaxLanes,
 } from './resources-config';
 import type { ResourcePriority } from './resources-priority';
+import {
+  errno,
+  processAlive,
+  processTargetAlive,
+  trustedPs,
+} from './resources-process';
+
+export {
+  errno,
+  processAlive,
+  processTargetAlive,
+  trustedPs,
+} from './resources-process';
 
 const ownerSchema = z.object({
   scheduler: z.literal(2).optional(),
@@ -58,37 +74,6 @@ export type OwnerState =
   | { kind: 'owner'; owner: ResourceOwner };
 export const initializationGrace = 30_000;
 
-export function errno(error: unknown, code: string) {
-  return error instanceof Error && 'code' in error && error.code === code;
-}
-export function processAlive(pid?: number) {
-  if (!pid || pid < 1) return false;
-  return processTargetAlive(pid);
-}
-export function processTargetAlive(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return !errno(error, 'ESRCH');
-  }
-}
-// Process liveness and ancestry decide admission, so ps must never be resolved
-// through the caller's PATH (a fake ps could fabricate ancestry) or inherit
-// loader variables such as LD_PRELOAD. Without a trusted ps there is no
-// evidence, and callers fail closed.
-const psCandidates = ['/bin/ps', '/usr/bin/ps'];
-export function trustedPs(args: string[], timeout: number) {
-  const ps = psCandidates.find((path) => existsSync(path));
-  if (!ps)
-    throw new Error('No trusted ps executable at /bin/ps or /usr/bin/ps.');
-  return execFileSync(ps, args, {
-    encoding: 'utf8',
-    timeout,
-    maxBuffer: 16 * 1024 * 1024,
-    env: { LC_ALL: 'C' },
-  });
-}
 export function processGroupAlive(pid: number) {
   try {
     process.kill(-pid, 0);
@@ -240,54 +225,58 @@ async function resourceDirectory(path: string) {
   }
 }
 
-// The exclusive reclaim file prevents two stale observers removing a replacement
-// mutex. Admission never enters an existing directory, including during reclaim.
 async function reclaimMutex(path: string) {
-  const identity = await stat(path);
-  const before = await ownerState(join(path, 'owner.json'));
-  if (before.kind === 'invalid')
-    throw new Error('Malformed admission mutex; admission is closed.');
-  if (before.kind === 'owner' && ownerAlive(before.owner)) return;
-  if (before.kind === 'owner' && before.owner.tool === 'rollout') {
-    const mutated = await lstat(join(path, 'mutation.json'))
-      .then(() => true)
-      .catch((error) => {
-        if (errno(error, 'ENOENT')) return false;
-        throw error;
-      });
-    if (mutated)
-      throw new Error(
-        'Interrupted SDK rollout; admission remains closed. Run its backed-up rollback.sh before admitting work.'
-      );
-  }
-  if (
-    before.kind === 'missing' &&
-    Date.now() - (await stat(path)).mtimeMs <= initializationGrace
-  )
-    return;
-  let file: Awaited<ReturnType<typeof open>>;
+  const directory = await open(
+    path,
+    constants.O_RDONLY | constants.O_DIRECTORY
+  );
   try {
-    file = await open(join(path, 'reclaim'), 'wx', 0o600);
-  } catch (error) {
-    if (errno(error, 'EEXIST') || errno(error, 'ENOENT')) return;
-    throw error;
+    const identity = await directory.stat();
+    const before = await ownerState(join(path, 'owner.json'));
+    if (before.kind === 'invalid')
+      throw new Error('Malformed admission mutex; admission is closed.');
+    if (before.kind === 'owner' && ownerAlive(before.owner)) return;
+    if (before.kind === 'owner' && before.owner.tool === 'rollout') {
+      const mutated = await lstat(join(path, 'mutation.json'))
+        .then(() => true)
+        .catch((error) => {
+          if (errno(error, 'ENOENT')) return false;
+          throw error;
+        });
+      if (mutated)
+        throw new Error(
+          'Interrupted SDK rollout; admission remains closed. Run its backed-up rollback.sh before admitting work.'
+        );
+    }
+    if (
+      before.kind === 'missing' &&
+      Date.now() - identity.mtimeMs <= initializationGrace
+    )
+      return;
+
+    const release = await acquireReclaimFence(path, true);
+    if (!release) return;
+    try {
+      const currentIdentity = await stat(path);
+      const current = await ownerState(join(path, 'owner.json'));
+      if (
+        identity.ino !== currentIdentity.ino ||
+        identity.dev !== currentIdentity.dev ||
+        current.kind !== before.kind ||
+        (current.kind === 'owner' &&
+          (ownerAlive(current.owner) ||
+            before.kind !== 'owner' ||
+            current.owner.token !== before.owner.token))
+      )
+        return;
+
+      await retireAdmission(path);
+    } finally {
+      await release();
+    }
+  } finally {
+    await directory.close();
   }
-  await file.close();
-  const currentIdentity = await stat(path);
-  const current = await ownerState(join(path, 'owner.json'));
-  if (
-    identity.ino !== currentIdentity.ino ||
-    identity.dev !== currentIdentity.dev ||
-    current.kind !== before.kind ||
-    (current.kind === 'owner' &&
-      (ownerAlive(current.owner) ||
-        before.kind !== 'owner' ||
-        current.owner.token !== before.owner.token))
-  ) {
-    await rm(join(path, 'reclaim'), { force: true });
-    return;
-  }
-  await rm(path, { recursive: true });
 }
 // Legacy schedulers reject unknown slot names, even after all owners drain.
 // Keep this marker across config changes; downgrades require an idle migration.
@@ -367,9 +356,9 @@ export async function withAdmission<T>(
     mode: 0o600,
     flag: 'wx',
   });
-  let acquired = false;
+  let release: (() => Promise<void>) | undefined;
   try {
-    while (!acquired) {
+    while (!release) {
       if (cancelled()) return undefined;
       try {
         await mkdir(path, { mode: 0o700 });
@@ -383,15 +372,19 @@ export async function withAdmission<T>(
       }
       // Hold the inode open; reuse the reclaim fence during owner publication.
       // Reclaim cannot remove an initializing directory while this fence exists.
-      const directory = await open(path, 'r').catch((error) => {
+      const directory = await open(
+        path,
+        constants.O_RDONLY | constants.O_DIRECTORY
+      ).catch((error) => {
         if (errno(error, 'ENOENT')) return undefined;
         throw error;
       });
       if (!directory) continue;
-      let fence: Awaited<ReturnType<typeof open>> | undefined;
+      let fence: (() => Promise<void>) | undefined;
       try {
         const identity = await directory.stat();
-        fence = await open(join(path, 'reclaim'), 'wx', 0o600);
+        fence = await acquireReclaimFence(path, false);
+        if (!fence) continue;
         const before = await stat(path);
         if (identity.ino !== before.ino || identity.dev !== before.dev)
           continue;
@@ -400,31 +393,38 @@ export async function withAdmission<T>(
         await link(staged, join(path, 'owner.json'));
         const current = await stat(path);
         const published = await readOwner(join(path, 'owner.json'));
-        acquired =
+        if (
           identity.ino === current.ino &&
           identity.dev === current.dev &&
-          published?.token === owner.token;
+          published?.token === owner.token
+        )
+          release = fence;
       } catch (error) {
         if (!errno(error, 'ENOENT') && !errno(error, 'EEXIST')) throw error;
       } finally {
-        if (fence) {
-          const held = await fence.stat();
-          const current = await stat(join(path, 'reclaim')).catch((error) => {
-            if (errno(error, 'ENOENT')) return undefined;
-            throw error;
-          });
-          if (current?.ino === held.ino && current.dev === held.dev)
-            await rm(join(path, 'reclaim'));
-          await fence.close();
+        try {
+          if (!release) await fence?.();
+        } finally {
+          await directory.close();
         }
-        await directory.close();
       }
     }
     if (purpose === 'admission') await publishBudgetFence(home);
     return await action();
   } finally {
-    if (acquired) await releaseMutex(path, owner.token);
-    await rm(staged, { force: true });
+    try {
+      if (
+        release &&
+        (await readOwner(join(path, 'owner.json')))?.token === owner.token
+      )
+        await retireAdmission(path);
+    } finally {
+      try {
+        await release?.();
+      } finally {
+        await rm(staged, { force: true });
+      }
+    }
   }
 }
 
@@ -446,23 +446,6 @@ export async function hasSetupMaintenanceLease(
   );
 }
 
-async function releaseMutex(path: string, token: string) {
-  // Normal release uses the same exclusive removal marker as stale reclaim.
-  // A stale observer cannot remove a newly initializing replacement directory.
-  for (;;) {
-    try {
-      const removal = await open(join(path, 'reclaim'), 'wx', 0o600);
-      await removal.close();
-      break;
-    } catch (error) {
-      if (!errno(error, 'EEXIST')) throw error;
-      await sleep(25);
-    }
-  }
-  const current = await readOwner(join(path, 'owner.json'));
-  if (current?.token === token) await rm(path, { recursive: true });
-  else await rm(join(path, 'reclaim'), { force: true });
-}
 export async function numberedSlotPaths(
   home: string,
   configured?: ResourceConfig

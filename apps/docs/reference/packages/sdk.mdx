@@ -2128,6 +2128,16 @@ below the floor. It passes no disk override to the install or its children.
 
 ### Recover dead resource slots
 
+The admission mutex records the reclaim holder's PID, process start identity and
+lock time. A waiter can take over when the PID is gone or now belongs to a
+different process. If the start identity is unavailable, the PID must be gone
+before takeover. A live holder keeps the lock regardless of age. Legacy empty
+or unreadable reclaim markers require operator investigation after all broker
+and rollout processes have drained. An interrupted SDK rollout with a mutation
+marker still requires its backed-up rollback script.
+`scripts/sdk-rollout-admission-race.test.js` covers crashes during reclaim,
+PID reuse, competing waiters and a slow live holder.
+
 A broker that exits unexpectedly can leave an occupied numbered lane with no
 live owner. Inspect and recover it with the owning installed CLI.
 
