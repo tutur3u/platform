@@ -38,9 +38,10 @@ async function connectWith(language?: string) {
     return Promise.resolve({ close: vi.fn() });
   });
   const connection = connectLiveProvider({
-    env: { MEET_AI_DISABLED: 'false' } as Parameters<
-      typeof connectLiveProvider
-    >[0]['env'],
+    env: {
+      MEET_AI_DISABLED: 'false',
+      GOOGLE_GENERATIVE_AI_API_KEY: 'test-key',
+    } as Parameters<typeof connectLiveProvider>[0]['env'],
     claims: {
       mode: 'personal',
       inputSource: 'private-microphone',

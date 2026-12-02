@@ -26,7 +26,9 @@ vi.mock('@tuturuuu/utils/meet-event-room-contract', () => ({
 }));
 vi.mock('../../../runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('../../../cloudflare/live/workspace-key', () => ({
+  meetAiBrokerPolicy: () => 'legacy-env',
   readLiveWorkspaceKeyRef: vi.fn(),
+  resolveLivePlatformKey: vi.fn(),
 }));
 vi.mock('../../call/lib/call-access', () => ({
   MeetCallAccessError: class extends Error {
