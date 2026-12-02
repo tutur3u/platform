@@ -187,7 +187,7 @@ export async function GET(request: Request) {
       {
         status: 200,
         headers: {
-          'Cache-Control': 'private, max-age=60, stale-while-revalidate=30',
+          'Cache-Control': 'private, no-store',
         },
       }
     );

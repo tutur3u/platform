@@ -4,6 +4,8 @@ import { NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 
+const privateRead = { headers: { 'Cache-Control': 'private, no-store' } };
+
 export async function GET(request: Request) {
   try {
     const url = new URL(request.url);
@@ -49,7 +51,7 @@ export async function GET(request: Request) {
     if (tokenError) {
       if (tokenError.code === 'PGRST116') {
         // No tokens found for the user
-        return NextResponse.json({ tokens: null }, { status: 200 });
+        return NextResponse.json({ tokens: null }, privateRead);
       }
       console.error('Error fetching tokens:', tokenError);
       return NextResponse.json(
@@ -59,18 +61,10 @@ export async function GET(request: Request) {
     }
 
     if (!tokenData) {
-      return NextResponse.json({ tokens: null }, { status: 200 });
+      return NextResponse.json({ tokens: null }, privateRead);
     }
 
-    return NextResponse.json(
-      { tokens: tokenData },
-      {
-        status: 200,
-        headers: {
-          'Cache-Control': 'private, max-age=60, stale-while-revalidate=30',
-        },
-      }
-    );
+    return NextResponse.json({ tokens: tokenData }, privateRead);
   } catch (error) {
     console.error('Error in /api/v1/calendar/auth/tokens:', error);
     return NextResponse.json(

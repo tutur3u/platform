@@ -113,6 +113,7 @@ describe('calendar connections route', () => {
     );
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(normalizeWorkspaceIdMock).toHaveBeenCalledWith('personal', supabase);
     expect(verifyWorkspaceMembershipTypeMock).toHaveBeenCalledWith({
       supabase,

@@ -56,6 +56,24 @@ free text and only hub-issued item ids. The Perf Factory has no HTTP intake:
 a T3 scheduled task runs the detector every 30 minutes and turns JSON
 regression records into `perf:` cards on the Tasks Fleet board.
 
+## Worker error and cache triage
+
+Use one UTC window to compare Worker invocation outcomes and HTTP response
+statuses. Group outcomes by Worker and outcome, and group HTTP 5xx separately
+by Worker and status. A caught error can produce HTTP 503 with an invocation
+outcome of `ok`. Keep cancellations and response-stream disconnects separate
+from server exceptions. Record Cloudflare's sample interval alongside any
+estimated count, and use route templates for drill-downs.
+
+For cache changes, baseline the eligible public cohort by host, asset class and
+cache status. Measure the gateway's `X-Gateway-Cache` result separately from
+Cloudflare's zone `CF-Cache-Status`. Compare origin requests and p95 TTFB as well
+as hit rate. Begin with fingerprinted public assets and honor origin cache
+headers. Keep session responses, personal API data and error responses out of
+shared caches. The Calendar connections and account-metadata handlers emit
+`private, no-store` in both the native Worker and retained runtime.
+See the [gateway cache policy](/build/devops/gateway-worker#behavior).
+
 ## Design
 
 ### Principles
