@@ -43,6 +43,18 @@ const REVIEWED_CONSUMERS: Record<string, { calls: number; gates: string[] }> = {
     calls: 1,
     gates: ['INVITATION_ACTION_SCOPE'],
   },
+  // CLI Drive storage auth: isolates origin_app === 'cli' bearers so they never
+  // fall through to browser auth, then delegates scope/TTL/workspace checks to
+  // verifyCliDriveSessionToken.
+  'apps/web/src/app/api/v1/workspaces/[wsId]/storage/cli-drive-session-auth.ts':
+    {
+      calls: 1,
+      gates: [
+        "raw.claims.origin_app !== 'cli'",
+        'isCliDriveSessionClaims(raw.claims)',
+        'verifyCliDriveSessionToken(bearer',
+      ],
+    },
   // Bind-on-refresh decision before the refresh token is consumed: reads its
   // workspace and family marker only and never grants; the consume step
   // below verifies it again.
@@ -102,6 +114,19 @@ const REVIEWED_CONSUMERS: Record<string, { calls: number; gates: string[] }> = {
   'packages/auth/src/app-session-core.ts': {
     calls: 2,
     gates: ['APP_SESSION_SCOPE', 'APP_SESSION_REFRESH_SCOPE'],
+  },
+  // Scoped CLI Drive storage token: enforces cli origin, drive target, bounded
+  // TTL, workspace binding, and per-operation drive:storage:* scopes while
+  // rejecting broad app-session scopes.
+  'packages/auth/src/cli-drive-session.ts': {
+    calls: 1,
+    gates: [
+      "claims.origin_app !== 'cli'",
+      'claims.target_app !== CLI_DRIVE_TARGET_APP',
+      'APP_SESSION_SCOPE',
+      'APP_SESSION_REFRESH_SCOPE',
+      'CLI_DRIVE_OPERATION_SCOPES[options.requiredOperation]',
+    ],
   },
   'packages/auth/src/cli-session.ts': {
     calls: 1,
