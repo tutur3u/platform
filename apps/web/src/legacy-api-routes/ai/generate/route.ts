@@ -1,7 +1,8 @@
+import { withWebAiProviderPolicy } from '@/lib/web-identity-abuse-guard';
 import { createPOST } from '@tuturuuu/ai/generate/route';
 
-const POST = createPOST({
+const handler = createPOST({
   serverAPIKeyFallback: true,
 });
 
-export { POST };
+export const POST = withWebAiProviderPolicy(handler);

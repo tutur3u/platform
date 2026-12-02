@@ -1,3 +1,4 @@
+import { withWebAiProviderPolicy } from '@/lib/web-identity-abuse-guard';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
 import {
   type AssigneeProfile,
@@ -362,7 +363,9 @@ async function searchTasks(
   // Expand query for better semantic matching
   const expandedQuery = expandQuery(query);
 
-  const embeddingResult = await createMeteredTextEmbedding({
+  const embeddingResult = await withWebAiProviderPolicy(
+    createMeteredTextEmbedding
+  )({
     metadata: {
       operation: 'live_tool_task_search',
     },

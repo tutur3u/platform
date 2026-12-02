@@ -1,3 +1,5 @@
+import { bindAiProviderRoute } from '../../routing/legacy-provider-policy';
+import type { AiProviderBrokerPolicy } from '../../routing/resolve';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   normalizeWorkspaceId,
@@ -75,7 +77,10 @@ import { createPersistingSseStreamConsumer } from './stream-lifetime';
 
 export function createPOST(_options: CreatePostOptions) {
   const defaultProvider = _options.defaultProvider ?? 'google';
-  return async function handler(req: NextRequest): Promise<Response> {
+  async function handler(
+    req: NextRequest,
+    brokerPolicy: AiProviderBrokerPolicy
+  ): Promise<Response> {
     let releaseClaimedPersistenceLease: (() => Promise<void>) | null = null;
     let finalizeCreditReservation: (() => Promise<void>) | null = null;
     const dispose = async () => {
@@ -150,7 +155,6 @@ export function createPOST(_options: CreatePostOptions) {
         (await _options.resolveAuth?.(req)) ?? (await resolveAiRouteAuth(req));
       if (!auth.ok) return auth.response;
       const { messageInsertMode = 'rpc', supabase, user } = auth;
-      // Every native request to the Gemini route needs consent, Mira or not.
       if (!_options.subscription) {
         const consentRefusal = await enforceAiDataConsent(
           req,
@@ -449,13 +453,10 @@ export function createPOST(_options: CreatePostOptions) {
             isMiraMode === true,
             billingWsId,
             resolvedModelId,
-            typeof _options.brokerPolicy === 'function'
-              ? _options.brokerPolicy()
-              : _options.brokerPolicy,
+            brokerPolicy,
             { broker: _options.resolveProviderBroker?.() }
           );
       if (chat && 'response' in chat) return chat.response;
-
       const persistUserMessageError = await persistLatestUserMessage({
         processedMessages,
         chatId,
@@ -557,7 +558,6 @@ export function createPOST(_options: CreatePostOptions) {
         creditPreflight.tier === 'FREE' &&
         !(await isInternalTuturuuuAiUser(auth))
       );
-      // After the credit check: the memory consent read overlaps context.
       const contextStartedAt = stageStartedAt();
       const [miraRuntime, resolvedGatewayModel] = await Promise.all([
         prepareMiraRuntime({
@@ -704,5 +704,6 @@ export function createPOST(_options: CreatePostOptions) {
       await dispose();
       return chatRequestErrorResponse(error, _options.subscription?.onError);
     }
-  };
+  }
+  return bindAiProviderRoute(_options.brokerPolicy, handler);
 }

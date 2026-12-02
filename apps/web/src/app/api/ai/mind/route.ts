@@ -1,3 +1,4 @@
+import { withWebAiProviderPolicy } from '@/lib/web-identity-abuse-guard';
 import { createPOST } from '@tuturuuu/ai/mind/route';
 import {
   applyMindAiPatch,
@@ -60,7 +61,7 @@ export const POST = withSessionAuth(
 
     const headers = new Headers(request.headers);
     headers.delete('content-length');
-    const response = await dispatch(
+    const response = await withWebAiProviderPolicy(dispatch)(
       new NextRequest(request.url, {
         body: JSON.stringify(parsed.data),
         headers,

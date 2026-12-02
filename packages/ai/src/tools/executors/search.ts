@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '../../routing/legacy-provider';
+import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { generateText, stepCountIs } from 'ai';
 import { z } from 'zod';
@@ -124,7 +125,7 @@ async function runGoogleSearchWrapper(
     model: await withAiMemory({
       addMemory: 'never',
       customId: ctx.chatId ? `${ctx.chatId}-google-search` : query,
-      model: google(toBareModelName(modelId)),
+      model: legacyGoogleModel(toBareModelName(modelId)),
       product: 'mira',
       source: 'mira_google_search_tool',
       surface: 'mira_google_search_tool',
@@ -173,6 +174,12 @@ export async function executeGoogleSearch(
   }
 
   const { query } = parsed.data;
+  if (!allowsLegacyAiProvider())
+    return {
+      ok: false,
+      code: 'provider_not_configured',
+      error: 'AI provider unavailable',
+    };
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
 
   let modelId: string;

@@ -1,6 +1,7 @@
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import 'server-only';
 
-import { google } from '@ai-sdk/google';
 import {
   createChatReservationSettlement,
   performCreditPreflight,
@@ -34,11 +35,13 @@ export async function generateOfficeSuggestion({
   actorId: string;
   signal: AbortSignal;
 }) {
+  const providerRefusal = webLegacyAiProviderRefusal();
+  if (providerRefusal) return providerRefusal;
   const { modelId } = await resolvePlanModel({ wsId, capability: 'language' });
   const googleModel = /^google\/(gemini-[a-z0-9.-]+)$/.exec(modelId)?.[1];
   if (!googleModel) return unavailable();
 
-  const model = google(googleModel);
+  const model = legacyGoogleModel(googleModel);
   const sbAdmin = await createAdminClient({ noCookie: true });
   const limit =
     request.kind === 'slides_deck'

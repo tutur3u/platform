@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import {
   type Thread as ChatThread,
   createChatSdkRuntime,
@@ -421,6 +422,8 @@ async function respondWithAgent({
     return await thread.post(execution.reason);
   }
 
+  if (webLegacyAiProviderRefusal())
+    return await thread.post('AI provider unavailable');
   await thread.startTyping();
 
   const tools = await createAgentTools({
@@ -430,7 +433,7 @@ async function respondWithAgent({
   });
   const modelWithMemory = await withAiMemory({
     customId: `${channel.id}-${message.id ?? Date.now()}`,
-    model: google(bareGoogleModel(execution.modelId)),
+    model: legacyGoogleModel(bareGoogleModel(execution.modelId)),
     product: 'ai_agents',
     source: channel.adapter,
     surface: 'ai_agent_runtime',

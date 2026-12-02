@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import {
   checkAiCredits,
@@ -77,6 +78,8 @@ export function createPOST(
 ) {
   // Higher-order function that returns the actual request handler
   return async function handler(req: NextRequest): Promise<Response> {
+    const providerRefusal = legacyAiProviderRefusal();
+    if (providerRefusal) return providerRefusal;
     const sbAdmin = await createAdminClient();
 
     const {
@@ -249,7 +252,7 @@ export function createPOST(
       const stream = streamText({
         model: await withAiMemory({
           customId: `generate-${apiKeyId}-${Date.now()}`,
-          model: google(effectiveModel),
+          model: legacyGoogleModel(effectiveModel),
           product: 'ai_chat',
           source: 'api_generate',
           surface: 'api_generate',

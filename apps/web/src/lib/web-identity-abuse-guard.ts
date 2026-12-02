@@ -1,3 +1,8 @@
+import {
+  assertLegacyAiProviderAllowed,
+  legacyAiProviderRefusal,
+  withAiProviderBrokerPolicy,
+} from '@tuturuuu/ai/routing/legacy-provider-policy';
 import { getCloudflareContext } from '@opennextjs/cloudflare/cloudflare-context';
 import {
   type AiProviderBrokerPolicy,
@@ -53,6 +58,23 @@ function readWebAiProviderRuntime() {
 
 export function webAiProviderBrokerPolicy(): AiProviderBrokerPolicy {
   return readWebAiProviderRuntime().policy;
+}
+
+export function assertWebLegacyAiProviderAllowed() {
+  assertLegacyAiProviderAllowed(webAiProviderBrokerPolicy());
+}
+
+export function webLegacyAiProviderRefusal() {
+  return legacyAiProviderRefusal(webAiProviderBrokerPolicy());
+}
+
+export function withWebAiProviderPolicy<Args extends unknown[], Result>(
+  handler: (...args: Args) => Result
+): (...args: Args) => Result {
+  return (...args) =>
+    withAiProviderBrokerPolicy(webAiProviderBrokerPolicy(), () =>
+      handler(...args)
+    );
 }
 
 /** Reads the broker for a Web request without treating an unreadable binding as absent. */

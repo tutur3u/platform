@@ -1,3 +1,5 @@
+import { legacyGoogleApiKey } from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import { GoogleGenAI, Modality, type ThinkingLevel } from '@google/genai';
 import { GEMINI_LIVE_API_VERSION } from './api-version';
 import {
@@ -122,7 +124,8 @@ export async function createConstrainedLiveToken({
   allowResumption,
   expiresAt,
 }: LiveTokenBuilderParams): Promise<string> {
-  const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+  assertWebLegacyAiProviderAllowed();
+  const apiKey = legacyGoogleApiKey();
   if (apiKey == null || apiKey.trim().length === 0) {
     throw new Error('GOOGLE_GENERATIVE_AI_API_KEY is not configured');
   }

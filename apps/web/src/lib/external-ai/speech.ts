@@ -1,3 +1,5 @@
+import { legacyGoogleApiKey } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { AiStudioError, toOpenAiError } from '@tuturuuu/ai/studio/errors';
 import {
   beginExternalAiStudioRun,
@@ -191,6 +193,11 @@ export async function executeExternalSpeech(
       EXTERNAL_TTS_SCOPE
     );
     requestId = getAiStudioRequestId(request);
+    if (webLegacyAiProviderRefusal())
+      throw new AiStudioError('AI provider unavailable', {
+        code: 'provider_not_configured',
+        status: 503,
+      });
     const requestedModel = input.model ?? `google/${DEFAULT_GOOGLE_TTS_MODEL}`;
     if (!requestedModel.startsWith('google/')) {
       throw new AiStudioError(
@@ -202,7 +209,7 @@ export async function executeExternalSpeech(
       );
     }
     const model = requestedModel.slice('google/'.length);
-    const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
+    const apiKey = legacyGoogleApiKey()?.trim();
     if (!apiKey) {
       throw new AiStudioError('Tuturuuu speech generation is not configured.', {
         code: 'server_error',

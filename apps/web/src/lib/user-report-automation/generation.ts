@@ -1,5 +1,6 @@
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
-import { google } from '@ai-sdk/google';
 import { generateText, Output } from 'ai';
 import { z } from 'zod';
 import type { ReportIdentity, ScheduleOrigin } from './feedback-consumer';
@@ -72,8 +73,9 @@ export async function generatePeriodicReportNarrative(
 ) {
   if (context.humanFeedbackEvidence.status !== 'ready')
     throw new Error('human_feedback_unavailable');
+  assertWebLegacyAiProviderAllowed();
   const result = await generateText({
-    model: google(PLATFORM_LANGUAGE_MODEL_NAME),
+    model: legacyGoogleModel(PLATFORM_LANGUAGE_MODEL_NAME),
     output: Output.object({ schema: PeriodicReportNarrativeSchema }),
     prompt: buildPeriodicReportPrompt(context),
     system:

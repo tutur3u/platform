@@ -1,6 +1,7 @@
+import { legacyGoogleModel } from '../../../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../../../routing/legacy-provider-policy';
 import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
 import { enforceAiDataConsent } from '../../ai-data-consent';
-import { google } from '@ai-sdk/google';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { convertToModelMessages, generateText, type UIMessage } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -40,6 +41,8 @@ export function createPATCH(
       const auth =
         (await options.resolveAuth?.(req)) ?? (await resolveAiRouteAuth(req));
       if (!auth.ok) return auth.response;
+      const providerRefusal = legacyAiProviderRefusal();
+      if (providerRefusal) return providerRefusal;
       const consentRefusal = await enforceAiDataConsent(req, auth.user.id);
       if (consentRefusal) return consentRefusal;
       const { supabase } = auth;
@@ -115,7 +118,7 @@ export function createPATCH(
         model: await withAiMemory({
           addMemory: 'never',
           customId: `chat-summary-${id}`,
-          model: google(model),
+          model: legacyGoogleModel(model),
           product: 'ai_chat',
           source: 'ai_chat_summary',
           surface: 'ai_chat_summary',

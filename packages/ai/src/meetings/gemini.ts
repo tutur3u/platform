@@ -1,3 +1,4 @@
+import { legacyGoogleApiKey } from '../routing/legacy-provider';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
 import { generateText, Output } from 'ai';
@@ -59,9 +60,7 @@ export async function generateMeetArtifact(
     Effect.either(
       Effect.tryPromise({
         try: async () => {
-          const apiKey =
-            options?.provider?.apiKey ??
-            process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+          const apiKey = options?.provider?.apiKey ?? legacyGoogleApiKey();
           if (!apiKey) throw new MeetAiGenerationError('missing_configuration');
           const notesModel =
             'transcript' in input ? options?.notesModel : undefined;

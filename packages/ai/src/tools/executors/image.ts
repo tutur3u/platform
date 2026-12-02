@@ -1,4 +1,8 @@
-import { google } from '@ai-sdk/google';
+import {
+  legacyGatewayImage,
+  legacyGoogleImage,
+} from '../../routing/legacy-provider';
+import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
 import { clampSignedUrlTtl } from '@tuturuuu/utils/signed-url-policy';
 import { isGoogleModelId, toBareModelName } from '../../credits/model-mapping';
 import {
@@ -14,6 +18,12 @@ export async function executeGenerateImage(
   args: Record<string, unknown>,
   ctx: MiraToolContext
 ): Promise<unknown> {
+  if (!allowsLegacyAiProvider())
+    return {
+      success: false,
+      code: 'provider_not_configured',
+      error: 'AI provider unavailable',
+    };
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
   const prompt = args.prompt as string;
   const aspectRatio = (args.aspectRatio as string) ?? '1:1';
@@ -107,15 +117,15 @@ export async function executeGenerateImage(
     };
   }
 
-  const { generateImage, gateway } = await import('ai');
+  const { generateImage } = await import('ai');
 
   const imageId = crypto.randomUUID();
   const storagePath = `${ctx.wsId}/mira/images/${imageId}.png`;
 
   try {
     const model = isGoogleModelId(selectedModel)
-      ? google.image(toBareModelName(selectedModel))
-      : gateway.image(selectedModel);
+      ? legacyGoogleImage(toBareModelName(selectedModel))
+      : legacyGatewayImage(selectedModel);
     const { image } = await generateImage({
       model,
       prompt,

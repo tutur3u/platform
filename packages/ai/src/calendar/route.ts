@@ -1,5 +1,6 @@
+import { legacyGoogleModel } from '../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { PLATFORM_LANGUAGE_MODEL_NAME } from '@tuturuuu/utils/ai-model-defaults';
-import { google } from '@ai-sdk/google';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
@@ -43,6 +44,8 @@ export async function POST(req: Request) {
   });
   if (!access.ok) return access.response;
 
+  const providerRefusal = legacyAiProviderRefusal();
+  if (providerRefusal) return providerRefusal;
   // Extract timezone information from context if available
   const userTimezone = extractTimezone(context.prompt);
 
@@ -78,7 +81,7 @@ For example:
     model: await withAiMemory({
       addMemory: 'never',
       customId: `calendar-event-${Date.now()}`,
-      model: google(PLATFORM_LANGUAGE_MODEL_NAME),
+      model: legacyGoogleModel(PLATFORM_LANGUAGE_MODEL_NAME),
       product: 'calendar',
       source: 'calendar_event_generation',
       surface: 'calendar_event_generation',

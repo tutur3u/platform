@@ -1,12 +1,15 @@
+import {
+  legacyGatewayModel,
+  legacyGoogleModel,
+} from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import 'server-only';
 
-import { google } from '@ai-sdk/google';
 import {
   isGoogleModelId,
   toBareModelName,
 } from '@tuturuuu/ai/credits/model-mapping';
 import {
-  gateway,
   generateText,
   NoObjectGeneratedError,
   type LanguageModelUsage,
@@ -120,6 +123,7 @@ export function reportedCitationUsage(usage: LanguageModelUsage | undefined) {
 export const generateCitationFix: CitationAiDependencies['generate'] = async (
   input
 ) => {
+  assertWebLegacyAiProviderAllowed();
   const thinkingControls = citationThinkingControls(
     input.modelId,
     input.maxOutputTokens
@@ -127,8 +131,8 @@ export const generateCitationFix: CitationAiDependencies['generate'] = async (
   try {
     const result = await generateText({
       model: isGoogleModelId(input.modelId)
-        ? google(toBareModelName(input.modelId))
-        : gateway(input.modelId),
+        ? legacyGoogleModel(toBareModelName(input.modelId))
+        : legacyGatewayModel(input.modelId),
       system: CITATION_FIX_INSTRUCTIONS,
       prompt: citationFixPrompt(input.input, input.existingWork),
       output: Output.json(),

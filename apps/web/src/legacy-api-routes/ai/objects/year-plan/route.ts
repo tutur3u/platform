@@ -1,3 +1,4 @@
-import { POST } from '@tuturuuu/ai/object/year-plan/route';
+import { withWebAiProviderPolicy } from '@/lib/web-identity-abuse-guard';
+import { POST as handler } from '@tuturuuu/ai/object/year-plan/route';
 
-export { POST };
+export const POST = withWebAiProviderPolicy(handler);

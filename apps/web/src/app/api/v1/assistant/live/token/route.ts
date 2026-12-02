@@ -1,3 +1,4 @@
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import {
   aiConsentRequiredResponse,
   hasAiDataConsent,
@@ -147,6 +148,8 @@ export async function POST(request: Request) {
     }
     authenticatedUserId = user.id;
 
+    const providerRefusal = webLegacyAiProviderRefusal();
+    if (providerRefusal) return providerRefusal;
     const actor = user;
     const normalizedWsId = await timing.measure('workspace', () =>
       tempAuth.status === 'valid'

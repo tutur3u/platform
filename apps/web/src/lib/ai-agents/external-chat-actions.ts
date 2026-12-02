@@ -1,6 +1,7 @@
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import 'server-only';
 
-import { google } from '@ai-sdk/google';
 import { withAiMemory } from '@tuturuuu/ai/memory';
 import { generateText, type ModelMessage } from 'ai';
 import { getAiAgentById } from './agent-registry';
@@ -129,6 +130,7 @@ export async function draftAiAgentExternalResponse({
     limit: 40,
     threadId,
   });
+  assertWebLegacyAiProviderAllowed();
   const modelMessages: ModelMessage[] = [
     {
       content: `${agent.instructions}
@@ -151,7 +153,7 @@ ${customPrompt || 'Draft the best helpful response for the latest external messa
     messages: modelMessages,
     model: await withAiMemory({
       customId: `ai-agent-external-draft-${threadId}`,
-      model: google(bareGoogleModel(agent.modelId)),
+      model: legacyGoogleModel(bareGoogleModel(agent.modelId)),
       product: 'ai_agents',
       source: 'ai_agent_external_chat_draft',
       surface: 'ai_agent_external_chat_draft',

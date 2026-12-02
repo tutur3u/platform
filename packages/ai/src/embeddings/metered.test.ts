@@ -92,6 +92,31 @@ describe('createMeteredTextEmbedding', () => {
     stubTokenCount();
   });
 
+  it('refuses provider work before token counting and credit lookup in required mode', async () => {
+    vi.stubEnv('AI_BYOK_ENABLED', 'true');
+    try {
+      const fetchMock = stubTokenCount();
+      await expect(
+        createMeteredTextEmbedding({
+          source: 'task_embedding',
+          taskType: 'RETRIEVAL_DOCUMENT',
+          userId: 'user-1',
+          value: 'hello',
+          wsId: 'ws-1',
+        })
+      ).resolves.toMatchObject({
+        ok: false,
+        reason: 'provider_not_configured',
+        structuralDisable: true,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mocks.checkAiCredits).not.toHaveBeenCalled();
+      expect(mocks.googleEmbedding).not.toHaveBeenCalled();
+    } finally {
+      vi.stubEnv('AI_BYOK_ENABLED', undefined);
+    }
+  });
+
   it('skips before token counting when billable scope is missing', async () => {
     const result = await createMeteredTextEmbedding({
       source: 'task_embedding',

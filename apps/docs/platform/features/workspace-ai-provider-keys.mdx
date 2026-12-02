@@ -48,6 +48,15 @@ and platform credits while the Web flag is on. Shared Web chat has
 whole turn. The Worker flag requires a broker even when the service binding
 is missing. The chat pages let the server route report provider availability.
 
+Mira search, parallel checks, image generation, and memory embeddings
+refuse or skip legacy provider dispatch while the flag is on. Web summary,
+title, generation, Live token and other legacy inference paths also refuse
+until they use a brokered credential. Sepay continues ingesting transactions
+with its existing fallback category and skips AI tags. Standalone Rewise
+refuses its legacy AI chat and summary when its Worker flag is on. The
+root script `scripts/ai-provider-routing-boundary.test.mjs` checks Web,
+Rewise and shared AI source for direct provider construction and key reads.
+
 ### Meet payer selection
 
 In a meeting, a host or workspace owner can select **Use workspace key** in

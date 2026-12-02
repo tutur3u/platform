@@ -1,7 +1,10 @@
+import { allowsLegacyAiProvider } from '@tuturuuu/ai/routing/legacy-provider-policy';
 import { resolveAiCredential } from '@tuturuuu/ai/routing/resolve';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  assertWebLegacyAiProviderAllowed,
   isAbuseGuardWorkerService,
+  withWebAiProviderPolicy,
   resolveWebAiProviderBroker,
   resolveWebChatAiProviderBroker,
   webAiProviderBrokerPolicy,
@@ -137,5 +140,25 @@ describe('Web chat credential routing', () => {
         expect(environmentKey).not.toHaveBeenCalled();
       }
     }
+  );
+});
+
+it('carries the Worker flag into nested model and tool calls', async () => {
+  vi.stubEnv('AI_BYOK_ENABLED', undefined);
+  context.mockReturnValueOnce({ env: { AI_BYOK_ENABLED: 'true' } });
+  const run = withWebAiProviderPolicy(async () => {
+    await Promise.resolve();
+    return allowsLegacyAiProvider('legacy-env');
+  });
+
+  await expect(run()).resolves.toBe(false);
+  expect(allowsLegacyAiProvider()).toBe(true);
+});
+
+it('refuses a Web legacy provider when only the Worker flag is set', () => {
+  vi.stubEnv('AI_BYOK_ENABLED', undefined);
+  context.mockReturnValue({ env: { AI_BYOK_ENABLED: 'true' } });
+  expect(assertWebLegacyAiProviderAllowed).toThrow(
+    expect.objectContaining({ code: 'provider_not_configured', status: 503 })
   );
 });

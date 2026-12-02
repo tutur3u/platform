@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { AiStudioError, toOpenAiError } from '@tuturuuu/ai/studio/errors';
 import {
   beginExternalAiStudioRun,
@@ -151,6 +152,11 @@ export async function executeExternalChatCompletion(request: Request) {
     const input = requestSchema.parse(await request.json());
     const credential = await authenticateExternalAiRequest(request);
     requestId = getAiStudioRequestId(request);
+    if (webLegacyAiProviderRefusal())
+      throw new AiStudioError('AI provider unavailable', {
+        code: 'provider_not_configured',
+        status: 503,
+      });
     const idempotencyKey = getIdempotencyKey(request);
     const normalized = normalizeMessages(input.messages);
     const structuredSchema = input.response_format?.json_schema?.schema;
@@ -176,7 +182,7 @@ export async function executeExternalChatCompletion(request: Request) {
     const common = {
       abortSignal: request.signal,
       maxOutputTokens: input.max_completion_tokens ?? input.max_tokens ?? 2_048,
-      model: google(bareGoogleModel(input.model)),
+      model: legacyGoogleModel(bareGoogleModel(input.model)),
       prompt: normalized.prompt,
       system: normalized.instructions || undefined,
       temperature: input.temperature,

@@ -1,6 +1,10 @@
+import {
+  legacyGoogleApiKey,
+  legacyGoogleModel,
+} from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import { WORKSPACE_TIER_ORDER } from '@tuturuuu/utils/feature-tier-policy';
 import 'server-only';
-import { google } from '@ai-sdk/google';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
   MEET_AI_MODEL,
@@ -25,7 +29,8 @@ export async function generateBilledNotesVoice(
   input: VoiceGenerationInput,
   actor: { userId: string; wsId: string; jobId: string; attempt: number }
 ) {
-  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY)
+  assertWebLegacyAiProviderAllowed();
+  if (!legacyGoogleApiKey())
     throw new NotesVoiceError(503, 'provider_unconfigured');
   const db = await createAdminClient({ noCookie: true });
   const { data: personal, error: personalError } = await db
@@ -90,7 +95,7 @@ export async function generateBilledNotesVoice(
     throw error;
   });
   const common = {
-    model: google(MEET_AI_MODEL),
+    model: legacyGoogleModel(MEET_AI_MODEL),
     maxOutputTokens,
     maxRetries: 0,
     abortSignal: AbortSignal.timeout(55_000),

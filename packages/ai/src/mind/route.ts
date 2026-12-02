@@ -1,11 +1,15 @@
-import { google } from '@ai-sdk/google';
+import {
+  legacyGatewayModel,
+  legacyGoogleModel,
+} from '../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   getPermissions,
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
-import { gateway, stepCountIs, streamText } from 'ai';
+import { stepCountIs, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { enforceAiDataConsent } from '../chat/ai-data-consent';
@@ -132,6 +136,8 @@ export function createPOST(callbacks: MindRouteCallbacks) {
         ? await callbacks.resolveAuth(request)
         : await resolveAiRouteAuth(request);
       if (!auth.ok) return auth.response;
+      const providerRefusal = legacyAiProviderRefusal();
+      if (providerRefusal) return providerRefusal;
       const consentRefusal = await enforceAiDataConsent(request, auth.user.id);
       if (consentRefusal) return consentRefusal;
       const access = await callbacks.resolveAccess({
@@ -421,8 +427,8 @@ export function createPOST(callbacks: MindRouteCallbacks) {
       const modelWithMemory = await withAiMemory({
         customId: threadId,
         model: useGoogleNativeModel
-          ? google(toBareModelName(resolvedModelId))
-          : gateway(resolvedModelId),
+          ? legacyGoogleModel(toBareModelName(resolvedModelId))
+          : legacyGatewayModel(resolvedModelId),
         product: 'mind',
         source: 'mind_chat',
         surface: 'mind_chat',

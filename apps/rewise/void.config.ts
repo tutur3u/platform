@@ -17,6 +17,8 @@ export default defineConfig({
     vars: {
       TUTURUUU_NOINDEX: profile.noindex,
       TUTURUUU_SERVICE_NAME: profile.workerName,
+      AI_BYOK_ENABLED:
+        process.env.AI_BYOK_ENABLED === 'true' ? 'true' : 'false',
     },
     assets: {
       binding: 'ASSETS',

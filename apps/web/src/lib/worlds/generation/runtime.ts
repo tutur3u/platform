@@ -1,6 +1,10 @@
+import {
+  createLegacyGoogle,
+  legacyGoogleApiKey,
+} from '@tuturuuu/ai/routing/legacy-provider';
+import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import 'server-only';
 
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import {
   estimateTokenCredits,
   readModelTokenPrices,
@@ -84,7 +88,7 @@ const generate: WorldsProviderDependencies['generate'] = async ({
 
   const overflow = new AbortController();
   let requested = false;
-  const google = createGoogleGenerativeAI({
+  const google = createLegacyGoogle({
     async fetch(url, options) {
       // The provider SDK can follow continuation tokens below the retry layer.
       if (requested)
@@ -185,8 +189,8 @@ export async function generateWorldDraft(
   const input = boundedInput(request, bytes);
   if (!input) return { status: 'invalid' } as const;
   signal.throwIfAborted();
-  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY)
-    return { status: 'unavailable' } as const;
+  assertWebLegacyAiProviderAllowed();
+  if (!legacyGoogleApiKey()) return { status: 'unavailable' } as const;
 
   const { workspaceId: wsId, actorId: userId } = scope;
   const planModel = await resolvePlanModel({ wsId, capability: 'language' });

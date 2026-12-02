@@ -1,3 +1,4 @@
+import { legacyGoogleApiKey } from '../routing/legacy-provider';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
 import { generateText, type ModelMessage, stepCountIs, type ToolSet } from 'ai';
@@ -58,9 +59,7 @@ export async function answerMeetChat(
     Effect.either(
       Effect.tryPromise({
         try: async () => {
-          const apiKey =
-            options.provider?.apiKey ??
-            process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+          const apiKey = options.provider?.apiKey ?? legacyGoogleApiKey();
           if (!apiKey) throw new Error('Meeting AI is not configured');
           const contextStarted = performance.now();
           const initialMessages: ModelMessage[] = options.messages ?? [

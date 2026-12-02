@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { withAiMemory } from '@tuturuuu/ai/memory';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { generateObject } from 'ai';
@@ -130,6 +131,12 @@ export async function classifyCategoryId(input: {
     wsId: input.wsId,
   });
 
+  if (webLegacyAiProviderRefusal())
+    return {
+      categoryId: fallbackCategoryId,
+      confidence: 0,
+      reason: 'AI classification unavailable',
+    };
   if (candidateCategories.length === 0) {
     return {
       categoryId: fallbackCategoryId,
@@ -150,7 +157,7 @@ export async function classifyCategoryId(input: {
         model: await withAiMemory({
           addMemory: 'never',
           customId: `sepay-classifier-${input.payload.referenceCode ?? input.payload.code ?? Date.now()}`,
-          model: google(CLASSIFIER_MODEL),
+          model: legacyGoogleModel(CLASSIFIER_MODEL),
           product: 'finance',
           source: 'sepay_webhook_classifier',
           surface: 'sepay_webhook_classifier',

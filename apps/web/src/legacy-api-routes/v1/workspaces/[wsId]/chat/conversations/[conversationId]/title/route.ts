@@ -1,5 +1,6 @@
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
-import { google } from '@ai-sdk/google';
 import { capMaxOutputTokensByCredits } from '@tuturuuu/ai/credits/cap-output-tokens';
 import {
   checkAiCredits,
@@ -243,6 +244,12 @@ async function generateConversationTitle({
   messages: ReturnType<typeof normalizeTitleMessages>;
   normalizedWsId: string;
 }) {
+  const providerRefusal = webLegacyAiProviderRefusal();
+  if (providerRefusal)
+    return {
+      ok: false as const,
+      response: new NextResponse(providerRefusal.body, providerRefusal),
+    };
   const creditCheck = await checkAiCredits(
     normalizedWsId,
     TITLE_MODEL_ID,
@@ -296,7 +303,7 @@ async function generateConversationTitle({
     model: await withAiMemory({
       addMemory: 'never',
       customId: `chat-title-${conversationId}-${Date.now()}`,
-      model: google(TITLE_MODEL),
+      model: legacyGoogleModel(TITLE_MODEL),
       product: 'native_chat',
       source: 'native_chat_title',
       surface: 'native_chat_title',

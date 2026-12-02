@@ -1,4 +1,8 @@
-import { google } from '@ai-sdk/google';
+import {
+  legacyGoogleApiKey,
+  legacyGoogleEmbedding,
+} from '../routing/legacy-provider';
+import { allowsLegacyAiProvider } from '../routing/legacy-provider-policy';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
 import {
   commitMeteredEmbeddingCredits,
@@ -82,7 +86,7 @@ export function shouldDisableMemoryForMeteringReason(
 }
 
 function googleApiKey() {
-  return process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() ?? '';
+  return legacyGoogleApiKey()?.trim() ?? '';
 }
 
 async function countGeminiEmbeddingTokens({
@@ -154,6 +158,11 @@ export async function createMeteredTextEmbedding({
     return skipped('missing_scope', { structuralDisable: true });
   }
 
+  if (!allowsLegacyAiProvider())
+    return skipped('provider_not_configured', {
+      errorCode: 'provider_not_configured',
+      structuralDisable: true,
+    });
   const apiKey = googleApiKey();
   if (!apiKey) {
     return skipped('missing_google_api_key', { structuralDisable: true });
@@ -219,7 +228,7 @@ export async function createMeteredTextEmbedding({
 
   try {
     const result = await embed({
-      model: google.embedding(GEMINI_EMBEDDING_2_MODEL_ID),
+      model: legacyGoogleEmbedding(GEMINI_EMBEDDING_2_MODEL_ID),
       providerOptions: {
         google: {
           outputDimensionality: GEMINI_EMBEDDING_2_DIMENSIONS,

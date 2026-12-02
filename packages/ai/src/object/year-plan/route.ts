@@ -1,3 +1,5 @@
+import { legacyGoogleApiKey } from '../../routing/legacy-provider';
+import { legacyAiProviderRefusal } from '../../routing/legacy-provider-policy';
 import { vertex } from '@ai-sdk/google-vertex/edge';
 import {
   getCurrentUserAIWhitelistStatus,
@@ -74,8 +76,10 @@ export async function POST(req: Request) {
     //   return new Response('Invalid availability', { status: 400 });
     // }
 
+    const providerRefusal = legacyAiProviderRefusal();
+    if (providerRefusal) return providerRefusal;
     // eslint-disable-next-line no-undef
-    const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    const apiKey = legacyGoogleApiKey();
 
     if (!apiKey)
       return new Response('Service configuration error', { status: 500 });

@@ -1,11 +1,10 @@
-import { google } from '@ai-sdk/google';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
-  gateway,
-  type LanguageModelUsage,
-  stepCountIs,
-  ToolLoopAgent,
-} from 'ai';
+  legacyGatewayModel,
+  legacyGoogleModel,
+} from '../../routing/legacy-provider';
+import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { type LanguageModelUsage, stepCountIs, ToolLoopAgent } from 'ai';
 import { z } from 'zod';
 import {
   GEMINI_31_FLASH_LITE_MODEL,
@@ -128,8 +127,8 @@ async function runCheck({
   toolContext: MiraToolContext;
 }) {
   const baseModel = isGoogleModelId(modelId)
-    ? google(toBareModelName(modelId))
-    : gateway(modelId);
+    ? legacyGoogleModel(toBareModelName(modelId))
+    : legacyGatewayModel(modelId);
   const model = await withAiMemory({
     addMemory: 'never',
     customId: toolContext.chatId
@@ -182,6 +181,12 @@ export async function executeParallelChecks(
 
   const { context, question } = parsed.data;
   const checks = parsed.data.checks ?? DEFAULT_CHECKS;
+  if (!allowsLegacyAiProvider())
+    return {
+      ok: false,
+      code: 'provider_not_configured',
+      error: 'AI provider unavailable',
+    };
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
 
   let modelId: string;

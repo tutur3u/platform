@@ -1,3 +1,4 @@
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { enforceAiDataConsent } from '@tuturuuu/ai/chat/ai-data-consent';
 import { Behavior, Modality } from '@google/genai';
 import { resolveAuthenticatedSessionUser } from '@tuturuuu/supabase/next/auth-session-user';
@@ -73,6 +74,8 @@ export async function POST(request: NextRequest) {
     const consentRefusal = await enforceAiDataConsent(request, user.id);
     if (consentRefusal) return consentRefusal;
 
+    const providerRefusal = webLegacyAiProviderRefusal();
+    if (providerRefusal) return providerRefusal;
     const accessWsId = await normalizeWorkspaceId(
       selectWebLiveAccessWorkspace(parsed.data),
       supabase,

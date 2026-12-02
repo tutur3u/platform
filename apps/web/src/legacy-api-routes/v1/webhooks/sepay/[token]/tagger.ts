@@ -1,4 +1,5 @@
-import { google } from '@ai-sdk/google';
+import { legacyGoogleModel } from '@tuturuuu/ai/routing/legacy-provider';
+import { webLegacyAiProviderRefusal } from '@/lib/web-identity-abuse-guard';
 import { withAiMemory } from '@tuturuuu/ai/memory';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { generateObject } from 'ai';
@@ -125,6 +126,7 @@ export async function classifyTagIds(input: {
     name: string;
   }>;
 
+  if (webLegacyAiProviderRefusal()) return { tagIds: [], reasons: [] };
   if (candidateTags.length === 0) {
     return {
       tagIds: [],
@@ -163,7 +165,7 @@ export async function classifyTagIds(input: {
         model: await withAiMemory({
           addMemory: 'never',
           customId: `sepay-tagger-${input.payload.referenceCode ?? input.payload.code ?? Date.now()}`,
-          model: google(TAGGER_MODEL),
+          model: legacyGoogleModel(TAGGER_MODEL),
           product: 'finance',
           source: 'sepay_webhook_tagger',
           surface: 'sepay_webhook_tagger',
