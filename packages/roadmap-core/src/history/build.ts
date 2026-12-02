@@ -1,4 +1,11 @@
-import { classifyTitle, isNoise, OTHER_TRACK, type Kind } from './classify.ts';
+import { countOnlyTitle } from '../live/feed.ts';
+import {
+  classifyTitle,
+  COUNT_ONLY_TRACKS,
+  isNoise,
+  OTHER_TRACK,
+  type Kind,
+} from './classify.ts';
 import { localDate, periodKey, type View, views } from './periods.ts';
 
 /** Merged PR as fetched from the public GitHub API (minimal fields). */
@@ -143,7 +150,16 @@ export function parseHistory(value: unknown): History {
     if (title !== null && kind !== 0)
       throw new Error('Only features carry titles');
   }
-  const entries = h.entries as HistoryEntry[];
+  const tracks = h.tracks as string[];
+  // A history file written under an older title policy (the committed asset
+  // serves offline and tokenless builds) loses titles the current policy
+  // only counts.
+  const entries = (h.entries as HistoryEntry[]).map((entry): HistoryEntry =>
+    entry[4] !== null &&
+    (countOnlyTitle(entry[4]) || COUNT_ONLY_TRACKS.has(tracks[entry[2]]))
+      ? [entry[0], entry[1], entry[2], entry[3], null]
+      : entry
+  );
   // Aggregates must equal what the entries add up to.
   const expected = aggregate(entries, trackCount);
   if (JSON.stringify(expected) !== JSON.stringify(h.aggregates))
@@ -151,7 +167,7 @@ export function parseHistory(value: unknown): History {
   return {
     schema: 1,
     generatedAt: h.generatedAt,
-    tracks: h.tracks as string[],
+    tracks,
     entries,
     aggregates: expected,
   };

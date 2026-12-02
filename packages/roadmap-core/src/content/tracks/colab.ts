@@ -4,6 +4,7 @@ export const colabTrack: Track = {
   id: 'colab',
   name: 'Colab',
   summary: 'Collaborative programming workshops with AI help for teams.',
+  summaryVi: 'Buổi học lập trình cộng tác có AI hỗ trợ cho các nhóm.',
   milestones: [
     {
       id: 'colab-workshops',

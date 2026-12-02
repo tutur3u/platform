@@ -4,8 +4,35 @@ export const upskiiTrack: Track = {
   id: 'upskii',
   name: 'Upskii',
   summary:
-    'Education tools across Upskii and Tuturuuu Learn, Teach and Rewise.',
+    'Education tools across Upskii and Tuturuuu Learn and Teach, with a pilot of live classes in Meet.',
+  summaryVi:
+    'Công cụ giáo dục trên Upskii và Tuturuuu Learn, Teach, cùng chương trình thí điểm lớp học trực tuyến trong Meet.',
   milestones: [
+    {
+      id: 'upskii-live-classes',
+      title: 'Live classes with Upskii and Meet',
+      titleVi: 'Lớp học trực tuyến cùng Upskii và Meet',
+      deliverables: [
+        {
+          id: 'upskii-lessons-in-meet',
+          title: 'Upskii lessons and live assessments inside a Meet call',
+          titleVi:
+            'Bài học và bài kiểm tra trực tiếp của Upskii ngay trong cuộc gọi Meet',
+          prs: [],
+          app: 'meet',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'upskii-one-step-link',
+          title: 'Link accounts and allow live-class access in one step',
+          titleVi:
+            'Liên kết tài khoản và cho phép vào lớp trực tuyến trong một bước',
+          prs: [],
+          app: 'web',
+          fallback: 'in_progress',
+        },
+      ],
+    },
     {
       id: 'upskii-with-tuturuuu',
       title: 'Upskii with your Tuturuuu account',
@@ -16,18 +43,16 @@ export const upskiiTrack: Track = {
           title: 'Link your Upskii and Tuturuuu accounts',
           titleVi: 'Liên kết tài khoản Upskii với tài khoản Tuturuuu',
           prs: [],
-          commits: ['0f9ec06c8198606b1ca8e48bdf609d4f81d8ec48'],
           app: null,
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'upskii-integration-card',
           title: 'Upskii in the Integrations catalog',
           titleVi: 'Upskii trong danh mục Tích hợp',
           prs: [],
-          commits: ['fccffc0f7221eca1a92fe1aacc192d930dd6d508'],
           app: null,
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
       ],
     },

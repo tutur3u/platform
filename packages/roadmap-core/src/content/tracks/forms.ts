@@ -5,11 +5,14 @@ export const formsTrack: Track = {
   name: 'Forms',
   summary:
     'Build forms in a three-pane studio, share or embed them, and read the results.',
+  summaryVi:
+    'Tạo biểu mẫu trong trình thiết kế ba khung, chia sẻ hoặc nhúng, rồi xem kết quả.',
   milestones: [
     {
       id: 'forms-studio',
       title: 'A new form studio',
       summary: 'Design forms side by side with a live preview.',
+      summaryVi: 'Thiết kế biểu mẫu song song với bản xem trước trực tiếp.',
       deliverables: [
         {
           id: 'forms-three-pane-studio',

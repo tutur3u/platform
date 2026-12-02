@@ -5,6 +5,8 @@ export const tulletinTrack: Track = {
   name: 'Tulletin',
   summary:
     'Creative notebooks for writing and worldbuilding, with published worlds to read.',
+  summaryVi:
+    'Sổ tay sáng tạo để viết và xây dựng thế giới, kèm các thế giới đã xuất bản để đọc.',
   milestones: [
     {
       id: 'tulletin-studio',
@@ -98,6 +100,7 @@ export const tulletinTrack: Track = {
       id: 'tulletin-launch',
       title: 'Earlier: Tulletin launches',
       summary: 'September to October 2026.',
+      summaryVi: 'Tháng 9 đến tháng 10 năm 2026.',
       deliverables: [
         {
           id: 'tulletin-first-release',

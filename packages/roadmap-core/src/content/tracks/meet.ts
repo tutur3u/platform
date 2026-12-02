@@ -4,8 +4,238 @@ export const meetTrack: Track = {
   id: 'meet',
   name: 'Meet',
   summary:
-    'Calmer calls with a proper waiting room, transcripts and notes, and faster loading.',
+    'Calls with Mira in the room, live activities, classes, and transcripts and notes, with event rooms on the way.',
+  summaryVi:
+    'Cuộc gọi có Mira trong phòng, hoạt động trực tiếp, lớp học, bản chép lời và ghi chú; phòng sự kiện sắp ra mắt.',
   milestones: [
+    {
+      id: 'meet-mira-attendee',
+      title: 'Mira joins the meeting',
+      titleVi: 'Mira tham gia cuộc họp',
+      summary:
+        'Mira as a participant on paid plans, with consent from the room.',
+      summaryVi:
+        'Mira tham gia cuộc gọi trên các gói trả phí, khi phòng đồng ý.',
+      deliverables: [
+        {
+          id: 'meet-mira-tile',
+          title:
+            'Invite Mira to speak in the room, with her own tile and controls',
+          titleVi:
+            'Mời Mira cùng nói trong phòng, với ô hình và nút điều khiển riêng',
+          prs: [],
+          commits: [
+            '9d303db4d700c582e9132ecb60708ac4a2c9035e',
+            'c2e6d73daddb22486a771eb707c3bf8f5b3ad424',
+            '99961a1bed6f49ac49c1f7d36c92df20fe9cbd76',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-mira-attendee',
+          title: 'Mira as a room attendee that guests can address too',
+          titleVi:
+            'Mira là thành viên của phòng, khách mời cũng có thể hỏi Mira',
+          prs: [],
+          app: 'meet',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'meet-mira-proactive',
+          title:
+            'Mira answers questions in the room chat and suggests next steps',
+          titleVi:
+            'Mira trả lời câu hỏi trong khung chat của phòng và gợi ý bước tiếp theo',
+          prs: [],
+          commits: ['1f106f5923af36918e2c4aaa1dbc47aa75fc0a13'],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-open-answers',
+          title:
+            "Short and long answer questions, with Mira summaries of consenting participants' responses",
+          titleVi:
+            'Câu hỏi dạng trả lời ngắn hoặc dài, có Mira tóm tắt câu trả lời của người tham gia đã đồng ý',
+          prs: [],
+          commits: [
+            'bf0dcdd89d472547dbc572ddbd966e0dcad3c421',
+            '655676550ae8dab15f686500d3d2ae4784b18d07',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-mira-room-language',
+          title:
+            "Set Mira's language per room, and pause or resume her from More",
+          titleVi:
+            'Đặt ngôn ngữ của Mira cho từng phòng, tạm dừng hoặc tiếp tục Mira từ mục Thêm',
+          prs: [],
+          commits: [
+            '6b6897f39a94028524b85b1ba979f6658dac2173',
+            '7a3df736cad630e089b9e2325dc6c95b14f90d75',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-ai-credit-source',
+          title:
+            'Hosts choose which workspace pays for meeting AI and its models',
+          titleVi:
+            'Chủ phòng chọn không gian làm việc trả phí AI cuộc họp và mô hình sử dụng',
+          prs: [],
+          commits: ['8085bb2d5edecaa320a67b776319fcfd342ccedf'],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-workspace-ai-keys',
+          title: "Meeting AI on your workspace's own AI provider keys",
+          titleVi:
+            'AI cuộc họp dùng khóa nhà cung cấp AI riêng của không gian làm việc',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
+      id: 'meet-events-tools',
+      title: 'Event rooms and room tools',
+      titleVi: 'Phòng sự kiện và công cụ trong phòng',
+      deliverables: [
+        {
+          id: 'meet-event-rooms',
+          title:
+            'Event rooms with a public join page, QR code and their own capacity',
+          titleVi:
+            'Phòng sự kiện có trang tham gia công khai, mã QR và sức chứa riêng',
+          prs: [],
+          app: 'meet',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'meet-question-bank',
+          title: 'A workspace question bank and redesigned polls',
+          titleVi:
+            'Ngân hàng câu hỏi của không gian làm việc và bình chọn được thiết kế lại',
+          prs: [],
+          commits: [
+            '6e4494d2c5a09bee068acc37837f5629c261934d',
+            'fa8a94694722b86872df33590ed736782a803697',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-join-activity',
+          title: "People who join open the host's current activity",
+          titleVi: 'Người vào sau sẽ mở hoạt động chủ phòng đang dùng',
+          prs: [],
+          commits: ['0b1c2d0cd9956f262aecfed79c3598f999156bfb'],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-join-qr',
+          title: 'Join QR code under More',
+          titleVi: 'Mã QR tham gia nằm trong mục Thêm',
+          prs: [],
+          app: 'meet',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'meet-call-short-links',
+          title: 'Share a short link from a live call',
+          titleVi: 'Chia sẻ liên kết ngắn ngay trong cuộc gọi',
+          prs: [],
+          app: 'meet',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'meet-activity-presence',
+          title:
+            'See who is in each activity, and close it for you or for everyone',
+          titleVi:
+            'Xem ai đang ở trong từng hoạt động, đóng cho riêng bạn hoặc cho cả phòng',
+          prs: [],
+          commits: [
+            'f26f6df8ccf84421f56bbe6b41d24da395ba049e',
+            'ab492e31e8cab5c68a9d8babc5aed46c241c8b3b',
+            '1d7ef293f5423f0f951484fffbe1259011b8b40f',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-activity-persist',
+          title: 'Activities stay open and reopen where you left them',
+          titleVi: 'Hoạt động được giữ lại và mở lại đúng chỗ bạn rời đi',
+          prs: [],
+          commits: ['1f135b675ec9e1370c5b2e959d9b6ecfb03617da'],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-activity-drafting',
+          title:
+            'Mira drafts flashcards, quiz games, icebreakers and assessments for hosts',
+          titleVi:
+            'Mira soạn sẵn thẻ ghi nhớ, trò chơi đố vui, hoạt động khởi động và bài kiểm tra cho chủ phòng',
+          prs: [],
+          commits: ['f39c31de356021f3b209d159ac5363a262cdb529'],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-people-transcript',
+          title: 'Grouped People panel and a rebuilt transcript panel',
+          titleVi:
+            'Danh sách người tham gia chia theo nhóm và bảng chép lời được thiết kế lại',
+          prs: [],
+          commits: [
+            '93fe9a9d8ec8b0770189105881ba38622b2e7faa',
+            '121947882d2368529083dcef83b7d698d8ec5665',
+            '8fba88cdc6516f07cf0f262b36d68f282e0cd8fb',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-settings-defaults',
+          title: 'Rebuilt device settings and workspace-wide meeting defaults',
+          titleVi:
+            'Cài đặt thiết bị được làm lại và mặc định cuộc họp cho cả không gian làm việc',
+          prs: [],
+          commits: [
+            'be8cc12ca8c82c36f842aa279f59e22c181f00e1',
+            '4bea40a1191086ca490017259a90c4885c3ee63c',
+            '8f0d698063e7cd81b45917c5a05a9d1140a25e7f',
+          ],
+          app: 'meet',
+          fallback: 'planned',
+        },
+        {
+          id: 'meet-parley-activity',
+          title: 'Parley role-play scenarios as a Meet activity',
+          titleVi: 'Kịch bản nhập vai Parley thành một hoạt động trong Meet',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+        {
+          id: 'meet-same-room-audio',
+          title: 'Clear audio when several people join from the same room',
+          titleVi: 'Âm thanh rõ khi nhiều người tham gia từ cùng một phòng',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+      ],
+    },
     {
       id: 'meet-join',
       title: 'Joining and in-call experience',
@@ -118,6 +348,7 @@ export const meetTrack: Track = {
       title: 'Meeting records and follow-ups',
       titleVi: 'Biên bản cuộc họp và việc cần làm tiếp theo',
       summary: 'Every meeting keeps a record that links its notes and tasks.',
+      summaryVi: 'Mỗi cuộc họp lưu lại hồ sơ liên kết ghi chú và công việc.',
       deliverables: [
         {
           id: 'meet-record-review',
@@ -291,16 +522,16 @@ export const meetTrack: Track = {
       id: 'meet-classroom',
       title: 'Classroom',
       summary: 'Meet as a classroom for Learn and Teach, built in stages.',
+      summaryVi:
+        'Meet trở thành lớp học cho Learn và Teach, được xây dựng theo từng giai đoạn.',
       deliverables: [
         {
-          // #8141 is merged, but its flag stays off in production until main
-          // is green. Add [8141] back once the flag is reported on, so this
-          // never reads as live early.
+          // MEET_CLASSROOM_LIMITS_ENABLED is on in apps/meet/void.config.ts.
           id: 'meet-classroom-caps',
           title: 'Class size caps and host admission',
-          prs: [],
+          prs: [8141],
           app: 'meet',
-          fallback: 'in_progress',
+          fallback: 'planned',
         },
         {
           id: 'meet-classroom-roles',
@@ -339,10 +570,14 @@ export const meetTrack: Track = {
         },
         {
           id: 'meet-follow-me',
-          title: 'Follow me: the class sees what the presenter shows',
+          title: 'Follow & Summon: the class sees what the presenter shows',
           titleVi:
-            'Theo dõi tôi: cả lớp cùng xem nội dung người trình bày đang mở',
+            'Theo dõi & Triệu tập: cả lớp cùng xem nội dung người trình bày đang mở',
           prs: [],
+          commits: [
+            '122520dd7b18276fdd1bc8558963a63e12782635',
+            '065c048a17d12941ec4de13b19a4595085331d28',
+          ],
           app: 'meet',
           fallback: 'in_progress',
         },

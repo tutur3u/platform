@@ -5,6 +5,8 @@ export const tasksTrack: Track = {
   name: 'Tasks',
   summary:
     'Plan work in sprints, keep boards readable and capture notes next to your tasks.',
+  summaryVi:
+    'Lập kế hoạch theo sprint, giữ bảng công việc dễ đọc và ghi chú ngay cạnh công việc.',
   milestones: [
     {
       id: 'tasks-collaboration',
@@ -45,6 +47,7 @@ export const tasksTrack: Track = {
       id: 'tasks-sprints',
       title: 'Sprints and cycles',
       summary: 'Plan, run and close sprints directly on a board.',
+      summaryVi: 'Lập kế hoạch, chạy và đóng sprint ngay trên bảng.',
       deliverables: [
         {
           id: 'board-sprints',
@@ -95,6 +98,7 @@ export const tasksTrack: Track = {
       id: 'tasks-board',
       title: 'A cleaner board',
       summary: 'A redesigned board header, cards and task panel.',
+      summaryVi: 'Thiết kế lại phần đầu bảng, thẻ và bảng chi tiết công việc.',
       deliverables: [
         {
           id: 'board-header-filters',

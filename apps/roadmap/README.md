@@ -190,8 +190,14 @@ what is missing and why, in English and Vietnamese, with no placeholder data.
 deliverables. Each deliverable lists the public PRs in tutur3u/platform that
 deliver it, or the full SHAs of the commits on main that deliver it for work
 that landed without a pull request (`commits`), and the app whose production
-deploy must contain them. Status is never written by hand;
-`packages/roadmap-core/src/live/status.ts` derives it from evidence:
+deploy must contain them. Work behind a flag that is off by default, or
+gated to staff or a pilot allowlist, cites no evidence and keeps
+`fallback: 'in_progress'` until users can reach it; mobile work counts once
+a distributed store build contains it, and a title names the platform when
+only one build does. Every track and milestone summary has a Vietnamese
+version (`summaryVi`), checked by a test; titles use `titleVi` where one is
+curated. Status is never written
+by hand; `packages/roadmap-core/src/live/status.ts` derives it from evidence:
 
 | Status | Rule |
 | --- | --- |
@@ -235,7 +241,10 @@ classifies each into a public track and a kind (feature, fix, maintenance) in
 `packages/roadmap-core/src/history/classify.ts`. Titles are published only for user-facing features in
 a public product track that pass the incident/security/customer, plumbing and
 internal-implementation filters; everything else (including client work) is
-counted, never titled. The result, with per-week/month/year aggregates
+counted, never titled. Titles that call their work gated, experimental,
+flagged, behind a named flag or a pilot, or that name Docs, Sheets, Slides,
+Wiki or Worlds, are counted only. `parseHistory` applies the same rule when it loads a
+history file written under an older policy. The result, with per-week/month/year aggregates
 (`packages/roadmap-core/src/history/build.ts`, validated by `parseHistory`), is committed as
 `packages/roadmap-core/src/generated/history.json` and emitted as a hashed, immutable asset that the
 page fetches only when the timeline comes within 600px of the viewport

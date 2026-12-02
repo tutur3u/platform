@@ -1,5 +1,12 @@
 import { CLIENT_TERM_HASHES } from '../content/title-denylist.ts';
-import { INCIDENT_TERMS, PLUMBING_TERMS, termHash } from '../live/feed.ts';
+import {
+  countOnlyTitle,
+  DOCS_APP_WORK,
+  INCIDENT_TERMS,
+  OFFICE_PROPER_NAMES,
+  PLUMBING_TERMS,
+  termHash,
+} from '../live/feed.ts';
 
 /**
  * Classify any merged PR title, conventional (`feat(tasks): …`) or legacy
@@ -74,6 +81,12 @@ export const SCOPE_TRACKS: Record<string, string> = {
   lettin: 'tulletin',
   tulletin: 'tulletin',
   colab: 'colab',
+  office: 'office',
+  'docs-app': 'office',
+  slides: 'office',
+  sheets: 'office',
+  wiki: 'wiki',
+  worlds: 'worlds',
   models: 'ai-studio',
   sdk: 'dx',
   docs: 'dx',
@@ -82,6 +95,14 @@ export const SCOPE_TRACKS: Record<string, string> = {
 
 /** Legacy titles: first matching keyword wins. Order matters. */
 const KEYWORD_TRACKS: [RegExp, string][] = [
+  // Count-only products come first so a generic keyword never titles them.
+  [/\bwiki\b/i, 'wiki'],
+  [/\bworlds\b|\bworld studio\b/i, 'worlds'],
+  [
+    /\btuturuuu (?:docs|sheets|slides)\b|\bdocs app\b|\boffice suite\b/i,
+    'office',
+  ],
+  [OFFICE_PROPER_NAMES, 'office'],
   [/\bmira\b|\b(ai|gpt|gemini|llm|chatbot|assistant)\b/i, 'mira'],
   [/\bmastermind\b/i, 'mastermind'],
   [/\b(mobile|ios|android|flutter)\b/i, 'mobile'],
@@ -115,6 +136,17 @@ const KEYWORD_TRACKS: [RegExp, string][] = [
     'workspace',
   ],
 ];
+
+/**
+ * Tracks whose work is counted but never titled: most of it ships behind
+ * flags that are off by default, and its commit subjects name operational
+ * steps (inventories, publishers, schemas) rather than user features.
+ */
+export const COUNT_ONLY_TRACKS: ReadonlySet<string> = new Set([
+  'office',
+  'wiki',
+  'worlds',
+]);
 
 /** Implementation detail that is not a user-facing feature, even if "Add …". */
 export const INTERNAL_TERMS =
@@ -172,6 +204,7 @@ export function classifyTitle(
   let kind: Kind;
   let track: string | undefined;
   let text: string;
+  let countOnly = false;
   if (match) {
     const type = match[1].toLowerCase();
     kind = FEATURE_TYPES.has(type)
@@ -183,7 +216,15 @@ export function classifyTitle(
       .split(',')
       .map((scope) => scope.trim().toLowerCase())
       .filter(Boolean);
-    track = scopes.map((scope) => SCOPE_TRACKS[scope]).find(Boolean);
+    const scopeTracks = scopes
+      .map((scope) =>
+        scope === 'docs' && DOCS_APP_WORK.test(match[3])
+          ? 'office'
+          : SCOPE_TRACKS[scope]
+      )
+      .filter(Boolean);
+    track = scopeTracks[0];
+    countOnly = scopeTracks.some((scoped) => COUNT_ONLY_TRACKS.has(scoped));
     text = match[3];
     if (!track && !scopes.length)
       track = KEYWORD_TRACKS.find(([re]) => re.test(text))?.[1];
@@ -201,6 +242,9 @@ export function classifyTitle(
   const publishable =
     kind === 'feature' &&
     publicTrack !== OTHER_TRACK &&
+    !countOnly &&
+    !COUNT_ONLY_TRACKS.has(publicTrack) &&
+    !countOnlyTitle(title) &&
     cleaned.length >= 8 &&
     cleaned.length <= 120 &&
     !INCIDENT_TERMS.test(title) &&

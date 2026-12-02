@@ -5,6 +5,8 @@ export const mailTrack: Track = {
   name: 'Mail',
   summary:
     'A tidy inbox for workspace and personal email, with calendar invites built in.',
+  summaryVi:
+    'Hộp thư gọn gàng cho email công việc và cá nhân, tích hợp sẵn lời mời lịch.',
   milestones: [
     {
       id: 'mail-personal',

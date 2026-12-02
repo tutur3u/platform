@@ -5,6 +5,8 @@ export const contactsTrack: Track = {
   name: 'Contacts (CRM)',
   summary:
     'People, groups, attendance and reports for workspaces that run classes and teams.',
+  summaryVi:
+    'Người dùng, nhóm, điểm danh và báo cáo cho không gian làm việc quản lý lớp học và đội nhóm.',
   milestones: [
     {
       id: 'contacts-reports',
@@ -71,6 +73,7 @@ export const contactsTrack: Track = {
       id: 'contacts-earlier-groups',
       title: 'Earlier: Users and groups',
       summary: '2023 to 2024.',
+      summaryVi: '2023 đến 2024.',
       deliverables: [
         {
           id: 'contacts-user-groups',
@@ -99,6 +102,7 @@ export const contactsTrack: Track = {
       id: 'contacts-earlier-attendance',
       title: 'Earlier: Attendance and reports',
       summary: '2024 to early 2026.',
+      summaryVi: '2024 đến đầu 2026.',
       deliverables: [
         {
           id: 'contacts-self-serve-attendance',

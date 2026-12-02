@@ -5,6 +5,8 @@ export const trackTrack: Track = {
   name: 'Track',
   summary:
     'Timers, focus sessions, session history and time requests for you and your team.',
+  summaryVi:
+    'Hẹn giờ, phiên tập trung, lịch sử phiên và yêu cầu thời gian cho bạn và đội nhóm.',
   milestones: [
     {
       id: 'track-focus',
@@ -57,6 +59,7 @@ export const trackTrack: Track = {
       id: 'track-requests',
       title: 'Earlier: Time requests and insights',
       summary: '2025 to early 2026.',
+      summaryVi: '2025 đến đầu 2026.',
       deliverables: [
         {
           id: 'track-request-improvements',
@@ -92,6 +95,7 @@ export const trackTrack: Track = {
       id: 'track-earlier-timer',
       title: 'Earlier: The first timers',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'track-first-pomodoro',

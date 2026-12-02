@@ -5,6 +5,8 @@ export const dxTrack: Track = {
   name: 'Developer experience',
   summary:
     'Faster tooling, typed APIs and better docs for people building on Tuturuuu.',
+  summaryVi:
+    'Công cụ nhanh hơn, API có kiểu dữ liệu và tài liệu tốt hơn cho người xây dựng trên Tuturuuu.',
   milestones: [
     {
       id: 'faster-tooling',

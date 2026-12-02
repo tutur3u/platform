@@ -5,6 +5,8 @@ export const chatTrack: Track = {
   name: 'Chat',
   summary:
     'Workspace messaging with dependable replies, media and offline reading.',
+  summaryVi:
+    'Nhắn tin trong không gian làm việc với trả lời ổn định, đa phương tiện và đọc ngoại tuyến.',
   milestones: [
     {
       id: 'chat-reliability',
@@ -78,6 +80,7 @@ export const chatTrack: Track = {
       id: 'chat-runtime',
       title: 'Faster Chat hosting',
       summary: 'Chat moves to a faster edge runtime.',
+      summaryVi: 'Chat chuyển sang môi trường chạy biên nhanh hơn.',
       deliverables: [
         {
           id: 'chat-edge-source',

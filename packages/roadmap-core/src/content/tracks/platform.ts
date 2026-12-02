@@ -5,7 +5,91 @@ export const platformTrack: Track = {
   name: 'Platform & Cloudflare migration',
   summary:
     'Moving every Tuturuuu web app from Vercel to Cloudflare Workers on TanStack Start, Vite+ and Void.',
+  summaryVi:
+    'Chuyển mọi ứng dụng web Tuturuuu từ Vercel sang Cloudflare Workers trên TanStack Start, Vite+ và Void.',
   milestones: [
+    {
+      id: 'platform-up-next',
+      title: 'Up next: one stack and one address',
+      titleVi: 'Sắp tới: một nền tảng, một địa chỉ',
+      summary:
+        'Every web app on TanStack Start, Vite+ and Void on Cloudflare Workers, each at its own tuturuuu.com path.',
+      summaryVi:
+        'Mọi ứng dụng web chạy TanStack Start, Vite+ và Void trên Cloudflare Workers, mỗi ứng dụng có đường dẫn riêng tại tuturuuu.com.',
+      deliverables: [
+        {
+          id: 'start-void-every-app',
+          title: 'Every web app on TanStack Start, Vite+ and Void',
+          titleVi: 'Mọi ứng dụng web chạy trên TanStack Start, Vite+ và Void',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+        {
+          id: 'every-app-apex-path',
+          title:
+            'Every app at a tuturuuu.com path, with old subdomains redirecting',
+          titleVi:
+            'Mọi ứng dụng có đường dẫn tại tuturuuu.com, tên miền con cũ tự chuyển hướng',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+        {
+          id: 'web-start-migration',
+          title: 'The main tuturuuu.com app moves to TanStack Start',
+          titleVi: 'Ứng dụng chính tuturuuu.com chuyển sang TanStack Start',
+          prs: [],
+          app: null,
+          fallback: 'planned',
+        },
+        {
+          id: 'vercel-last-apps',
+          title: 'The last apps leave Vercel',
+          titleVi: 'Những ứng dụng cuối cùng rời Vercel',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+      ],
+    },
+    {
+      id: 'apex-paths-dec-2026',
+      title: 'More apps at tuturuuu.com paths',
+      titleVi: 'Thêm ứng dụng tại đường dẫn tuturuuu.com',
+      deliverables: [
+        {
+          id: 'tasks-apex',
+          title: 'Tasks at tuturuuu.com/tasks',
+          titleVi: 'Tasks tại tuturuuu.com/tasks',
+          prs: [],
+          commits: [
+            '060087b46df9c4c5dd7ccc36723614f3301abd9d',
+            'fd6d6864b6b4c973df6338219f2e2fe8c3cd36de',
+            '6ae1fceba1c37859a44a2995757d42a54d4852fc',
+          ],
+          app: 'tasks',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-apex',
+          title: 'Mira at tuturuuu.com/mira, and tuturuuu.com/rewise opens it',
+          titleVi: 'Mira tại tuturuuu.com/mira, và tuturuuu.com/rewise mở Mira',
+          prs: [],
+          commits: ['a006fb3c00fb56bd6cb0abc328e416e1ee998827'],
+          app: 'web',
+          fallback: 'planned',
+        },
+        {
+          id: 'ai-studio-apex',
+          title: 'AI Studio moving to tuturuuu.com/ai',
+          titleVi: 'AI Studio đang chuyển về tuturuuu.com/ai',
+          prs: [],
+          app: 'ai',
+          fallback: 'in_progress',
+        },
+      ],
+    },
     {
       id: 'all-on-cloudflare',
       title: 'Every app served from Cloudflare',
@@ -108,9 +192,10 @@ export const platformTrack: Track = {
         },
         {
           id: 'finance-apex',
-          title: 'Finance moving to tuturuuu.com/finance',
-          titleVi: 'Finance đang chuyển về tuturuuu.com/finance',
+          title: 'Finance at tuturuuu.com/finance',
+          titleVi: 'Finance tại tuturuuu.com/finance',
           prs: [],
+          commits: ['ea9746abc243ed2c08d0a176b536c8bca2b3c44a'],
           app: 'finance',
           fallback: 'in_progress',
         },
@@ -121,6 +206,8 @@ export const platformTrack: Track = {
       title: 'Shared foundations for every app',
       summary:
         'One toolkit and one app shell so each product moves the same way.',
+      summaryVi:
+        'Một bộ công cụ và một khung ứng dụng chung để mọi sản phẩm chuyển đổi theo cùng một cách.',
       deliverables: [
         {
           id: 'start-bridge',
@@ -170,6 +257,8 @@ export const platformTrack: Track = {
       id: 'wave-1-live',
       title: 'Productivity apps live on Workers',
       summary: 'These apps now answer from Cloudflare Workers in production.',
+      summaryVi:
+        'Các ứng dụng này đang chạy trên Cloudflare Workers ở môi trường production.',
       deliverables: [
         {
           id: 'tasks-workers',
@@ -294,6 +383,8 @@ export const platformTrack: Track = {
       title: 'Next apps ready to switch',
       summary:
         'Built and packaged for Workers; still served from Vercel today.',
+      summaryVi:
+        'Đã được build và đóng gói cho Workers; hiện vẫn phục vụ từ Vercel.',
       deliverables: [
         {
           id: 'chat-ready',
@@ -351,6 +442,8 @@ export const platformTrack: Track = {
       title: 'tuturuuu.com on the edge',
       summary:
         'A gateway Worker in front of tuturuuu.com, splitting marketing and workspace.',
+      summaryVi:
+        'Một gateway Worker đứng trước tuturuuu.com, tách trang giới thiệu và không gian làm việc.',
       deliverables: [
         {
           id: 'gateway-worker',
@@ -390,9 +483,10 @@ export const platformTrack: Track = {
         {
           id: 'web-cutover',
           title: 'tuturuuu.com fully on Cloudflare Workers',
+          titleVi: 'tuturuuu.com chạy hoàn toàn trên Cloudflare Workers',
           prs: [],
           app: 'web',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
       ],
     },

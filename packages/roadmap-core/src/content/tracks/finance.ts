@@ -5,47 +5,52 @@ export const financeTrack: Track = {
   name: 'Finance',
   summary:
     'Accurate tuition and invoices, plus monthly fee locks with notices and exports.',
+  summaryVi:
+    'Học phí và hóa đơn chính xác, cùng chốt học phí hằng tháng với thông báo và xuất dữ liệu.',
   milestones: [
     {
       id: 'finance-fee-lock',
       title: 'Monthly fee locks',
+      titleVi: 'Chốt học phí hằng tháng',
       summary:
         'Lock monthly fees, send notices and export them (rolling out behind a flag).',
+      summaryVi:
+        'Chốt học phí hằng tháng, gửi thông báo và xuất dữ liệu (đang triển khai dần cho các không gian làm việc được bật tính năng).',
       deliverables: [
         {
           id: 'fee-lock-month-view',
           title: 'Monthly fee-lock page with filters',
-          prs: [7541, 7542, 7543],
+          prs: [],
           app: 'finance',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'fee-lock-save-lock',
           title: 'Save, lock and reopen monthly fees, one or many at a time',
-          prs: [7555, 7558, 7560],
+          prs: [],
           app: 'finance',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'fee-lock-excel',
           title: 'Export fee locks to Excel',
-          prs: [7564, 7565, 7570],
+          prs: [],
           app: 'finance',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'fee-lock-notices',
           title: 'Fee notice templates with preview',
-          prs: [7571, 7572, 7574, 7755],
+          prs: [],
           app: 'finance',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
         {
           id: 'fee-lock-invoices',
           title: 'Subscription invoices pre-filled from locked fees',
-          prs: [7576, 7577, 7579],
+          prs: [],
           app: 'finance',
-          fallback: 'planned',
+          fallback: 'in_progress',
         },
       ],
     },

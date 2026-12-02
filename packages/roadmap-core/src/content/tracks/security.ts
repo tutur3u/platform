@@ -5,6 +5,8 @@ export const securityTrack: Track = {
   name: 'Security',
   summary:
     'Hardening that keeps your data and sessions safe as apps move to the edge.',
+  summaryVi:
+    'Gia cố giúp dữ liệu và phiên đăng nhập của bạn an toàn khi ứng dụng chuyển lên biên.',
   milestones: [
     {
       id: 'accounts-and-roles',

@@ -4,6 +4,7 @@ export const workspaceTrack: Track = {
   id: 'workspace',
   name: 'Workspace & website',
   summary: 'Accounts, workspaces, settings and the tuturuuu.com website.',
+  summaryVi: 'Tài khoản, không gian làm việc, cài đặt và website tuturuuu.com.',
   milestones: [
     {
       id: 'sorbet-rollout',
@@ -238,6 +239,7 @@ export const workspaceTrack: Track = {
       id: 'workspace-earlier-start',
       title: 'Earlier: Where it began',
       summary: '2022 to 2023.',
+      summaryVi: '2022 đến 2023.',
       deliverables: [
         {
           id: 'workspace-prototype',
@@ -273,6 +275,7 @@ export const workspaceTrack: Track = {
       id: 'workspace-earlier-everyone',
       title: 'Earlier: Open to everyone',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'workspace-vietnamese',

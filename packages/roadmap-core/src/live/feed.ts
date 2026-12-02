@@ -45,7 +45,44 @@ export const INCIDENT_TERMS =
 
 /** Internal plumbing is real work but not a user-facing deliverable. */
 export const PLUMBING_TERMS =
-  /(\bci\b|seal|artifact|guard|allowlist|wrangl|node:test|vitest|digest|fixture|receipt|staging|runbook|\bD\d+\b|lint|format|oxfmt|type-?check|\bstub|\bmock|lockfile|manifest|repository inventory|normali[sz]|\bspy\b|\brpc\b|cutover|retained|admit|qualif|preview deploy|release please|agent|fleet|native|candidate|carve|registry|bridge|origin|hydrat|mount|evidence|satellite|worker|smoke|loop|redirect|route|cache|cookie|\bses\b|\bsns\b|\bdns\b|\(ut-|\(v\d|primitive|staff|lifecycle|module|endpoint|\bapi\b|start|vite|void|tanstack|next\.?js|vercel|cloudflare|migration|newsletter|dataset)/i;
+  /(\bci\b|seal|artifact|guard|allowlist|wrangl|node:test|vitest|digest|fixture|receipt|staging|runbook|\bD\d+\b|lint|format|oxfmt|type-?check|\bstub|\bmock|lockfile|manifest|repository inventory|normali[sz]|\bspy\b|\brpc\b|cutover|retained|admit|qualif|preview deploy|release please|agent|fleet|native|candidate|carve|registry|bridge|origin|hydrat|mount|evidence|satellite|worker|smoke|loop|redirect|route|cache|cookie|\bses\b|\bsns\b|\bdns\b|\(ut-|\(v\d|primitive|staff|lifecycle|module|endpoint|\bapi\b|start|vite|void|tanstack|next\.?js|vercel|cloudflare|migration|newsletter|dataset|read model|changelog|\bauth\b|\bbuild[- ]time\b|\bunion\b|#\d+ #\d)/i;
+
+/**
+ * Products whose work is counted but never titled while most of it ships
+ * behind flags that are off by default. A title that names one stays
+ * unpublished whatever its scope.
+ */
+export const COUNT_ONLY_NAMES =
+  /\bwiki\b|\bworlds\b|\bworld studio\b|\btuturuuu (?:docs|sheets|slides)\b|\bdocs app\b|\boffice suite\b/i;
+
+/**
+ * Sheets and Slides name the office products only as proper nouns, so
+ * "bottom sheets" or "lesson slides" stay publishable.
+ */
+export const OFFICE_PROPER_NAMES = /\b(?:Sheets|Slides)\b/;
+
+/**
+ * Work described as gated, flagged, experimental, behind a feature, runtime
+ * or named flag, or a pilot is not a public deliverable yet.
+ */
+export const FLAG_GATED_TERMS =
+  /\bflag-gated\b|\bflagged\b|\b(?:feature|runtime|platform)[- ]flags?\b|\bbehind (?:a|the) flag\b|\bbehind [a-z0-9]+(?:_[a-z0-9]+)+\b|\bpilot\b|\bexperimental\b|\bgat(?:e|es|ed|ing)\b/i;
+
+/**
+ * Tuturuuu Docs editor work under the shared `docs` scope: the capitalized
+ * product name or editor wording. Documentation changes say neither.
+ */
+export const DOCS_APP_WORK =
+  /\b[Cc]o-?edit|\b[Rr]eal-?time\b|\b[Cc]ollaborat|\bDocs\b/;
+
+/** True when a title must only be counted, never published. */
+export function countOnlyTitle(title: string) {
+  return (
+    COUNT_ONLY_NAMES.test(title) ||
+    OFFICE_PROPER_NAMES.test(title) ||
+    FLAG_GATED_TERMS.test(title)
+  );
+}
 
 const TITLE = /^([a-z]+)\(([a-z0-9,-]+)\)!?:\s*(.+)$/;
 
@@ -96,8 +133,14 @@ export function feedItem(
   const tracks = scopes.split(',').map((scope) => SCOPE_TRACKS[scope]);
   if (!tracks.length || tracks.some((track) => !track)) return null;
   const text = rest.replace(/\s*\(#\d+\)\s*$/, '').trim();
+  if (scopes.split(',').includes('docs') && DOCS_APP_WORK.test(text))
+    return null;
   if (text.length < 8 || text.length > 140) return null;
-  if (INCIDENT_TERMS.test(pr.title) || PLUMBING_TERMS.test(pr.title))
+  if (
+    INCIDENT_TERMS.test(pr.title) ||
+    PLUMBING_TERMS.test(pr.title) ||
+    countOnlyTitle(pr.title)
+  )
     return null;
   if (mentionsDeniedTerm(pr.title, hashes)) return null;
   return {

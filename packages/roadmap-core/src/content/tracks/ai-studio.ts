@@ -5,6 +5,8 @@ export const aiStudioTrack: Track = {
   name: 'AI Studio',
   summary:
     'Choose models, bring your own subscriptions and see what AI costs your workspace.',
+  summaryVi:
+    'Chọn mô hình, dùng gói đăng ký riêng và xem chi phí AI của không gian làm việc.',
   milestones: [
     {
       id: 'ai-studio-subscriptions',
@@ -50,6 +52,7 @@ export const aiStudioTrack: Track = {
       id: 'ai-studio-earlier',
       title: 'Earlier: AI experiments',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'ai-first-chatgpt',

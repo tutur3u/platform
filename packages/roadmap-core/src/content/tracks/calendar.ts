@@ -5,6 +5,8 @@ export const calendarTrack: Track = {
   name: 'Calendar',
   summary:
     'Recurring events that sync cleanly with Google and Outlook, and accounts that recover on their own.',
+  summaryVi:
+    'Sự kiện lặp lại đồng bộ gọn gàng với Google và Outlook, cùng tài khoản tự khôi phục kết nối.',
   milestones: [
     {
       id: 'calendar-guests',

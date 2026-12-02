@@ -22,6 +22,7 @@ import {
   formatDate,
   type Lang,
   type Messages,
+  localSummary,
   localTitle,
   PrLinks,
   SectionHead,
@@ -221,7 +222,7 @@ const TrackCard = memo(function TrackCard({
       <header>
         <div>
           <h3>{track.name}</h3>
-          <p>{track.summary}</p>
+          <p>{localSummary(track, lang)}</p>
         </div>
         <p className="track-count">
           <b>{shipped}</b>/{track.total} <span>{t.tracks.shippedOf}</span>
@@ -254,7 +255,7 @@ const TrackCard = memo(function TrackCard({
                 <ChevronDown size={16} aria-hidden />
               </summary>
               {milestone.summary ? (
-                <p className="ms-summary">{milestone.summary}</p>
+                <p className="ms-summary">{localSummary(milestone, lang)}</p>
               ) : null}
               <ul className="deliverables">
                 {milestone.shown.map((item) => (

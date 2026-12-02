@@ -289,3 +289,16 @@ describe('navbar clearance for the filter bar', () => {
     assert.doesNotMatch(hero, /FreshnessPill|className=["']freshness/);
   });
 });
+
+describe('Vietnamese summaries', () => {
+  it('every track and milestone summary has a Vietnamese version', () => {
+    const missing: string[] = [];
+    for (const track of tracks) {
+      if (!track.summaryVi) missing.push(track.id);
+      for (const milestone of track.milestones)
+        if (milestone.summary && !milestone.summaryVi)
+          missing.push(`${track.id}/${milestone.id}`);
+    }
+    assert.deepEqual(missing, []);
+  });
+});

@@ -7,6 +7,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'tasks-earlier-boards',
       title: 'Earlier: The first task boards',
       summary: '2022 to 2023.',
+      summaryVi: '2022 đến 2023.',
       deliverables: [
         {
           id: 'tasks-first-boards',
@@ -42,6 +43,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'tasks-earlier-realtime',
       title: 'Earlier: Real-time boards',
       summary: '2025.',
+      summaryVi: '2025.',
       deliverables: [
         {
           id: 'tasks-live-cursors',
@@ -79,6 +81,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'calendar-earlier-start',
       title: 'Earlier: Calendar beginnings',
       summary: '2022 to 2023.',
+      summaryVi: '2022 đến 2023.',
       deliverables: [
         {
           id: 'calendar-first-view',
@@ -107,6 +110,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'calendar-earlier-sync',
       title: 'Earlier: Sync and smart scheduling',
       summary: '2025.',
+      summaryVi: '2025.',
       deliverables: [
         {
           id: 'calendar-google-sync',
@@ -144,6 +148,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'finance-earlier-tracker',
       title: 'Earlier: Finance tracker',
       summary: '2023.',
+      summaryVi: '2023.',
       deliverables: [
         {
           id: 'finance-first-tracker',
@@ -179,6 +184,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'finance-earlier-invoices',
       title: 'Earlier: Invoices and currencies',
       summary: '2024 to 2026.',
+      summaryVi: '2024 đến 2026.',
       deliverables: [
         {
           id: 'finance-invoice-creator',
@@ -216,6 +222,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'chat-earlier-ai',
       title: 'Earlier: AI conversations',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'chat-first-ai-chat',
@@ -253,6 +260,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'drive-earlier-folders',
       title: 'Earlier: Folders',
       summary: '2024 to 2026.',
+      summaryVi: '2024 đến 2026.',
       deliverables: [
         {
           id: 'drive-first-folders',
@@ -283,6 +291,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'mail-earlier-email',
       title: 'Earlier: Email in Tuturuuu',
       summary: '2024 to 2025.',
+      summaryVi: '2024 đến 2025.',
       deliverables: [
         {
           id: 'mail-first-module',
@@ -318,6 +327,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'mail-earlier-2026',
       title: 'Earlier: A faster mail client',
       summary: 'September 2026.',
+      summaryVi: 'Tháng 9 năm 2026.',
       deliverables: [
         {
           id: 'mail-takeout-import',
@@ -348,6 +358,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'meet-earlier-together',
       title: 'Earlier: Meet Together',
       summary: '2024 to 2025.',
+      summaryVi: '2024 đến 2025.',
       deliverables: [
         {
           id: 'meet-together-plans',
@@ -383,6 +394,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'meet-earlier-ai',
       title: 'Earlier: AI meetings',
       summary: '2025 to September 2026.',
+      summaryVi: '2025 đến tháng 9 năm 2026.',
       deliverables: [
         {
           id: 'meet-ai-meetings',
@@ -420,6 +432,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'mobile-earlier-flutter',
       title: 'Earlier: A new mobile app',
       summary: 'Early 2026.',
+      summaryVi: 'Đầu 2026.',
       deliverables: [
         {
           id: 'mobile-flutter',
@@ -457,6 +470,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'mira-earlier',
       title: 'Earlier: Meet Mira',
       summary: 'Late 2025 to 2026.',
+      summaryVi: 'Cuối 2025 đến 2026.',
       deliverables: [
         {
           id: 'mira-voice-assistant',
@@ -494,6 +508,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'upskii-earlier-education',
       title: 'Earlier: Education tools',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'rewise-intro',
@@ -529,6 +544,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'upskii-earlier-courses',
       title: 'Earlier: Courses and AI teaching',
       summary: '2025 to mid 2026.',
+      summaryVi: '2025 đến giữa 2026.',
       deliverables: [
         {
           id: 'upskii-courses-certificates',
@@ -566,6 +582,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'security-earlier-signin',
       title: 'Earlier: Easier sign-in',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'security-oauth',
@@ -603,6 +620,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'dx-earlier-foundations',
       title: 'Earlier: Open-source foundations',
       summary: '2023 to 2025.',
+      summaryVi: '2023 đến 2025.',
       deliverables: [
         {
           id: 'dx-turborepo',
@@ -647,6 +665,7 @@ export const extraMilestones: Record<string, Milestone[]> = {
       id: 'platform-earlier-web',
       title: 'Earlier: Modern web foundations',
       summary: '2023 to 2026.',
+      summaryVi: '2023 đến 2026.',
       deliverables: [
         {
           id: 'platform-app-router',

@@ -4,6 +4,7 @@ export const driveTrack: Track = {
   id: 'drive',
   name: 'Drive',
   summary: 'Find, browse and share files quickly on web and mobile.',
+  summaryVi: 'Tìm, duyệt và chia sẻ tệp nhanh chóng trên web và di động.',
   milestones: [
     {
       id: 'drive-sorbet',

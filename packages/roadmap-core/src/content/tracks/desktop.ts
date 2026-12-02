@@ -5,6 +5,8 @@ export const desktopTrack: Track = {
   name: 'Desktop app',
   summary:
     'Tuturuuu for Windows and macOS, with beta builds and in-app updates.',
+  summaryVi:
+    'Tuturuuu cho Windows và macOS, có bản beta và cập nhật ngay trong ứng dụng.',
   milestones: [
     {
       id: 'desktop-windows',
@@ -37,6 +39,7 @@ export const desktopTrack: Track = {
       id: 'desktop-beta',
       title: 'Earlier: Desktop beta',
       summary: 'September 2026.',
+      summaryVi: 'Tháng 9 năm 2026.',
       deliverables: [
         {
           id: 'desktop-beta-download',

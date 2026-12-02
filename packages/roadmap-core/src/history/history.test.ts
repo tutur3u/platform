@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { termHash } from '../live/feed.ts';
+import { countOnlyTitle, feedItem, termHash } from '../live/feed.ts';
 import { buildHistory, type History, parseHistory } from './build.ts';
-import { classifyTitle, isNoise } from './classify.ts';
+import { classifyTitle, COUNT_ONLY_TRACKS, isNoise } from './classify.ts';
 import {
   localDate,
   periodEnd,
@@ -81,6 +81,193 @@ describe('v2 history: classifier', () => {
       null
     );
   });
+
+  it('counts office, wiki and worlds work without publishing its titles', () => {
+    const tracks = new Set([...known, 'office', 'wiki', 'worlds']);
+    for (const [title, track] of [
+      ['feat(worlds): add read-only production inventory workflow', 'worlds'],
+      ['feat(worlds): add floor-plan preview to World Studio', 'worlds'],
+      ['feat(sheets): add sparse grid and viewport primitives', 'office'],
+      ['feat(docs-app): add the native Docs satellite', 'office'],
+      ['feat(wiki): add page comments and backlinks', 'wiki'],
+    ]) {
+      const classified = classifyTitle(title, tracks);
+      assert.equal(classified.track, track, title);
+      assert.equal(classified.kind, 'feature', title);
+      assert.equal(classified.title, null, title);
+    }
+    // Broken variant: an ordinary product track still publishes its title.
+    assert.equal(
+      classifyTitle('feat(tasks): plan sprints on the board', tracks).title,
+      'Plan sprints on the board'
+    );
+  });
+
+  it('keeps a count-only scope unpublished in either scope order', () => {
+    const tracks = new Set([...known, 'meet', 'office', 'wiki', 'worlds']);
+    for (const title of [
+      'feat(meet,worlds): open the Expo hall from the call',
+      'feat(worlds,meet): open the Expo hall from the call',
+    ]) {
+      assert.equal(classifyTitle(title, tracks).title, null, title);
+    }
+    assert.equal(
+      classifyTitle('feat(meet): open the Expo hall from the call', tracks)
+        .title,
+      'Open the Expo hall from the call'
+    );
+  });
+
+  it('keeps unscoped and legacy count-only titles unpublished', () => {
+    const tracks = new Set([
+      ...known,
+      'meet',
+      'workspace',
+      'dx',
+      'office',
+      'wiki',
+      'worlds',
+    ]);
+    for (const [title, track] of [
+      ['Add Wiki comments to workspaces', 'wiki'],
+      ['feat: add Worlds rooms to Meet', 'worlds'],
+      ['Add Markdown editing to Tuturuuu Docs', 'office'],
+      ['feat: add frozen rows to Sheets', 'office'],
+    ]) {
+      const classified = classifyTitle(title, tracks);
+      assert.equal(classified.track, track, title);
+      assert.equal(classified.title, null, title);
+    }
+    // Broken variant: an unscoped product title still publishes.
+    assert.equal(
+      classifyTitle('feat: add breakout rooms to Meet', tracks).title,
+      'Add breakout rooms to Meet'
+    );
+  });
+
+  it('keeps titles that name a count-only product unpublished under any scope', () => {
+    const tracks = new Set([...known, 'workspace', 'office', 'wiki', 'worlds']);
+    const scoped = classifyTitle(
+      'feat(web): consolidate flagged Worlds sidebar links',
+      tracks
+    );
+    assert.equal(scoped.track, 'workspace');
+    assert.equal(scoped.title, null);
+    const studio = classifyTitle('Add floor plans to World Studio', tracks);
+    assert.equal(studio.track, 'worlds');
+    assert.equal(studio.title, null);
+    const pr = (title: string) => ({
+      number: 1,
+      title,
+      state: 'merged' as const,
+      draft: false,
+      approved: true,
+      mergedAt: '2026-12-01T00:00:00Z',
+    });
+    assert.equal(
+      feedItem(pr('feat(web): consolidate flagged Worlds sidebar links')),
+      null
+    );
+    // Broken variant: an ordinary web title still reaches the shipped feed.
+    assert.equal(
+      feedItem(pr('feat(web): show plan badges on the home page'))?.title,
+      'Show plan badges on the home page'
+    );
+  });
+
+  it('keeps Docs editor pilots unpublished and publishes generic sheets', () => {
+    const tracks = new Set([...known, 'calendar', 'dx', 'office']);
+    const pr = (title: string) => ({
+      number: 2,
+      title,
+      state: 'merged' as const,
+      draft: false,
+      approved: true,
+      mergedAt: '2026-12-01T00:00:00Z',
+    });
+    const pilot = 'feat(docs): add a flag-gated realtime co-editing pilot';
+    const docsEditor = classifyTitle(pilot, tracks);
+    assert.equal(docsEditor.track, 'office');
+    assert.equal(docsEditor.title, null);
+    assert.equal(feedItem(pr(pilot)), null);
+    assert.equal(
+      classifyTitle('feat(docs): add an API quickstart guide', tracks).track,
+      'dx'
+    );
+    assert.equal(
+      classifyTitle(
+        'feat(docs): add the native Docs satellite at /docs',
+        tracks
+      ).track,
+      'office'
+    );
+    const runtimeFlag =
+      'feat(tasks): gate instant board sync with a platform runtime flag';
+    assert.equal(
+      classifyTitle(runtimeFlag, new Set([...tracks, 'tasks'])).title,
+      null
+    );
+    assert.equal(feedItem(pr(runtimeFlag)), null);
+    assert.equal(
+      classifyTitle(
+        'feat(web): add experimental Sorbet design behind a toggle',
+        tracks
+      ).title,
+      null
+    );
+    for (const title of [
+      'feat(meet): run Parley scenarios as a flagged Meet activity',
+      'feat(mobile): add offline status UI behind offline_status_ui',
+    ]) {
+      const known = new Set([...tracks, 'meet', 'mobile']);
+      assert.equal(classifyTitle(title, known).title, null, title);
+      assert.equal(feedItem(pr(title)), null, title);
+    }
+    for (const title of [
+      'feat(meet): schedule read model for Upcoming, Current and Past meetings',
+      'feat(roadmap): generate release changelogs at build time',
+      'feat(mira): prefetch chat auth and paint the first streamed chunk immediately',
+    ])
+      assert.equal(feedItem(pr(title)), null, title);
+    assert.equal(
+      classifyTitle(
+        'perf(mira): prefetch chat auth and paint the first streamed chunk immediately',
+        new Set([...tracks, 'mira'])
+      ).title,
+      null
+    );
+    assert.equal(
+      classifyTitle(
+        'Reviewed CMS unit as one union (#7597 #7714)',
+        new Set([...tracks, 'cms'])
+      ).title,
+      null
+    );
+    assert.equal(
+      classifyTitle(
+        'feat(docs): register Docs CI planning and shell messages',
+        tracks
+      ).track,
+      'office'
+    );
+    // Broken variant: "build time" inside "Rebuild timezone" is not plumbing.
+    assert.equal(
+      classifyTitle(
+        'feat(mobile): rebuild timezone pickers on the sheet host',
+        new Set([...tracks, 'mobile'])
+      ).title,
+      'Rebuild timezone pickers on the sheet host'
+    );
+    // Broken variant: lowercase "sheets" is a UI panel, not the Sheets app.
+    assert.equal(
+      classifyTitle('Migrate calendar editors to hosted sheets', tracks).track,
+      'calendar'
+    );
+    assert.equal(
+      feedItem(pr('feat(mobile): open task actions in bottom sheets'))?.title,
+      'Open task actions in bottom sheets'
+    );
+  });
 });
 
 describe('v2 history: build, validate, periods', () => {
@@ -149,6 +336,34 @@ describe('v2 history: build, validate, periods', () => {
     assert.ok(parsed.entries.length > 3000, 'full history back to 2022');
     assert.equal(parsed.entries.at(-1)?.[1].slice(0, 4), '2022');
     assert.ok(parsed.entries.every((e) => e[4] === null || e[3] === 0));
+    for (const [number, , track, , title] of raw.entries as History['entries'])
+      if (title !== null)
+        assert.ok(
+          !countOnlyTitle(title) &&
+            !COUNT_ONLY_TRACKS.has(raw.tracks[track] as string),
+          `#${number} is titled under the count-only policy: ${title}`
+        );
+  });
+
+  it('drops titles an older asset carries that the policy only counts', () => {
+    const raw = JSON.parse(
+      readFileSync(
+        new URL('../generated/history.json', import.meta.url),
+        'utf8'
+      )
+    );
+    const [first] = raw.entries as History['entries'];
+    const pilot: History['entries'][number] = [
+      first[0],
+      first[1],
+      first[2],
+      0,
+      'Add the design kit, design language and CMS pilot',
+    ];
+    const stale = { ...raw, entries: [pilot, ...raw.entries.slice(1)] };
+    // Broken variant: a parser that passes titles through serves the pilot.
+    assert.equal(parseHistory(stale).entries[0][4], null);
+    assert.equal(parseHistory(raw).entries[0][4], raw.entries[0][4]);
   });
 
   const brokenHistory: [string, (h: History) => unknown][] = [

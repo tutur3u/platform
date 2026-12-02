@@ -5,6 +5,8 @@ export const mastermindTrack: Track = {
   name: 'Mastermind',
   summary:
     'Decisions, a daily catch-up and insight charts for the Tuturuuu team, on mobile and the web.',
+  summaryVi:
+    'Quyết định, bản tóm tắt hằng ngày và biểu đồ phân tích cho đội ngũ Tuturuuu, trên di động và web.',
   milestones: [
     {
       id: 'mastermind-v3',

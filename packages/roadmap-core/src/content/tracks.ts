@@ -25,6 +25,9 @@ import { contactsTrack } from './tracks/contacts.ts';
 import { novaTrack } from './tracks/nova.ts';
 import { tulletinTrack } from './tracks/tulletin.ts';
 import { colabTrack } from './tracks/colab.ts';
+import { officeTrack } from './tracks/office.ts';
+import { wikiTrack } from './tracks/wiki.ts';
+import { worldsTrack } from './tracks/worlds.ts';
 import { extraMilestones } from './track-history.ts';
 
 /**
@@ -52,6 +55,9 @@ export const tracks: Track[] = [
   workspaceTrack,
   miraTrack,
   aiStudioTrack,
+  officeTrack,
+  wikiTrack,
+  worldsTrack,
   tasksTrack,
   chatTrack,
   calendarTrack,

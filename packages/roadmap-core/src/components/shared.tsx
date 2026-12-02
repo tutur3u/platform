@@ -33,6 +33,13 @@ export function localTitle(
   return lang === 'vi' && item.titleVi ? item.titleVi : item.title;
 }
 
+export function localSummary(
+  item: { summary?: string; summaryVi?: string },
+  lang: Lang
+) {
+  return lang === 'vi' && item.summaryVi ? item.summaryVi : item.summary;
+}
+
 export function formatDate(iso: string, lang: Lang, withTime = false) {
   return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'vi-VN', {
     day: 'numeric',

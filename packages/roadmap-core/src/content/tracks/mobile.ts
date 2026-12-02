@@ -4,8 +4,135 @@ export const mobileTrack: Track = {
   id: 'mobile',
   name: 'Mobile',
   summary:
-    'The Tuturuuu app gets a refreshed design, faster task handling and offline reading.',
+    'The Tuturuuu app catches up with the web: Mail, Chat, Tasks, Calendar and Mira, with an Apple Watch app on the way.',
+  summaryVi:
+    'Ứng dụng Tuturuuu bắt kịp bản web: Mail, Chat, Tasks, Calendar và Mira; ứng dụng Apple Watch sắp ra mắt.',
   milestones: [
+    {
+      id: 'mobile-web-parity',
+      title: 'The app catches up with the web',
+      titleVi: 'Ứng dụng bắt kịp phiên bản web',
+      deliverables: [
+        {
+          id: 'mobile-apple-watch',
+          title: 'Apple Watch companion app with complications',
+          titleVi:
+            'Ứng dụng đồng hành trên Apple Watch, có tiện ích trên mặt đồng hồ',
+          prs: [],
+          app: 'mobile',
+          fallback: 'in_progress',
+        },
+        {
+          id: 'mobile-mail-parity',
+          title:
+            'Mail with web-style folders, reader, compose and a split view',
+          titleVi:
+            'Mail có thư mục, trình đọc, soạn thư và chế độ chia đôi như trên web',
+          prs: [],
+          commits: [
+            '817a2c56f464767cd445875fd9a3b6c6d224267d',
+            '7c7330e8c77a709fc3145708085a0fb4ac16b8cf',
+            'a0cb477bba18c8009cd0aff84536e5a1834aa45f',
+            '68bead38d8a4123776a8a1ed905611ba188c1182',
+            'a90183c8034da342373ae607a66332f024ae2afa',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-mira-rebuild',
+          title: 'Rebuilt Mira home, composer, history and tool steps',
+          titleVi:
+            'Làm lại trang chủ, khung soạn, lịch sử và các bước công cụ của Mira',
+          prs: [],
+          commits: [
+            '55107939f9692bd12d45240fd6fb839019cd1e44',
+            '8212138f926e50fde97a743f36834187478cb113',
+            '446ccfa6a1e01e0b8427ee8eece537005f5be7d1',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-chat-parity',
+          title: 'Chat typing indicators, read receipts and link previews',
+          titleVi: 'Chat có trạng thái đang nhập, đã xem và xem trước liên kết',
+          prs: [],
+          commits: ['f3e5ca6d4e42896b3000ccd7d5a71d08aed065f6'],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-task-parity',
+          title: 'Task comments, links, activity and sharing like on the web',
+          titleVi:
+            'Bình luận, liên kết, hoạt động và chia sẻ công việc như trên web',
+          prs: [],
+          commits: ['73fabc2a34a75af42448efd4a97c14a173acb521'],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-recurring-events',
+          title: 'Create and edit recurring events, and invite guests',
+          titleVi: 'Tạo, sửa sự kiện lặp lại và mời khách',
+          prs: [],
+          commits: [
+            'eedbe67f643aef31ae43bfb1b4accf9fa35aa9fb',
+            '5f6e254762bf25fe59fb72841ec2b12c0df0743c',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-inventory-photos',
+          title: 'Inventory filters, stock history and product photos',
+          titleVi: 'Bộ lọc kho, lịch sử tồn kho và ảnh sản phẩm',
+          prs: [],
+          commits: [
+            '9e5a73bed2e84168bb94e6171bb81153f8f8cc7e',
+            'e853dfc27e74d29fab1bc40a40ac7198f2b8f8e7',
+            '0dc26ebc8fb3eb1869c4400aacccf3320aba5eb5',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-contacts-attendance',
+          title: 'Contact attendance history, group sessions and posts',
+          titleVi: 'Lịch sử điểm danh của liên hệ, buổi học nhóm và bài đăng',
+          prs: [],
+          commits: [
+            'c87c8fdbb7d0db1cee63814a1ccff1654c216183',
+            '5e378fce77a8a3d063ecdd2b421bdc4fc4140144',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-shell-parity',
+          title: 'The web sidebar, workspace switcher and account menu',
+          titleVi:
+            'Thanh bên, bộ chuyển không gian làm việc và menu tài khoản như trên web',
+          prs: [],
+          commits: [
+            '9c4f6bf4d29ac3943a3412bebcf0c3ea032d67f7',
+            '833830798793a1788ba2cd1ca6ec0fe2fc7ded9d',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mobile-home-profile',
+          title: 'Home and Profile built from your real data',
+          titleVi: 'Trang chủ và Hồ sơ hiển thị từ dữ liệu thật của bạn',
+          prs: [],
+          commits: ['e65f59c8e3c75e340f6ddbf4331d9faead3cafee'],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+      ],
+    },
     {
       id: 'mobile-releases',
       title: 'Unified mobile releases',

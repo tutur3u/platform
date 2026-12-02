@@ -4,6 +4,8 @@ export const payTrack: Track = {
   id: 'pay',
   name: 'Billing & Pay',
   summary: 'Plans, seats, invoices and checkout for Tuturuuu workspaces.',
+  summaryVi:
+    'Gói dịch vụ, chỗ ngồi, hóa đơn và thanh toán cho không gian làm việc Tuturuuu.',
   milestones: [
     {
       id: 'pay-pricing',
@@ -43,6 +45,7 @@ export const payTrack: Track = {
       id: 'pay-seats',
       title: 'Seat-based plans',
       summary: 'Early 2026.',
+      summaryVi: 'Đầu 2026.',
       deliverables: [
         {
           id: 'pay-plan-change-proration',
@@ -78,6 +81,7 @@ export const payTrack: Track = {
       id: 'pay-earlier',
       title: 'Earlier: Payments',
       summary: '2025.',
+      summaryVi: '2025.',
       deliverables: [
         {
           id: 'pay-first-payments',

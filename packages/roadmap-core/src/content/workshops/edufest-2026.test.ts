@@ -99,10 +99,9 @@ describe('EduFest workshop: statuses come only from the roadmap', () => {
       );
       assert.notEqual(status, 'live', item.id);
     }
-    // Room caps (#8141) stays in progress until its flag is on in production.
+    // Room caps (#8141) cites its PR now that its flag is on in production.
     const caps = deliverables.get('meet-classroom-caps');
-    assert.deepEqual(caps?.prs, []);
-    assert.equal(caps?.fallback, 'in_progress');
+    assert.deepEqual(caps?.prs, [8141]);
   });
 });
 

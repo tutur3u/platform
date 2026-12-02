@@ -36,6 +36,8 @@ export type Milestone = {
   title: string;
   titleVi?: string;
   summary?: string;
+  /** The Vietnamese summary; English is shown when it is missing. */
+  summaryVi?: string;
   deliverables: Deliverable[];
 };
 
@@ -43,6 +45,7 @@ export type Track = {
   id: string;
   name: string;
   summary: string;
+  summaryVi?: string;
   milestones: Milestone[];
 };
 

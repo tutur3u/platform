@@ -5,7 +5,100 @@ export const miraTrack: Track = {
   name: 'Mira',
   summary:
     'Tuturuuu’s AI assistant: voice calls, memory, workspace tools, and more places to talk to it.',
+  summaryVi:
+    'Trợ lý AI của Tuturuuu: gọi thoại, bộ nhớ, công cụ không gian làm việc và nhiều nơi hơn để trò chuyện.',
   milestones: [
+    {
+      id: 'mira-dec-2026',
+      title: 'Mira at tuturuuu.com/mira',
+      titleVi: 'Mira tại tuturuuu.com/mira',
+      deliverables: [
+        {
+          id: 'mira-replaces-rewise',
+          title:
+            'Rewise is now Mira: your memories carry over and tuturuuu.com/rewise opens Mira',
+          titleVi:
+            'Rewise nay là Mira: bộ nhớ của bạn được giữ lại và tuturuuu.com/rewise sẽ mở Mira',
+          prs: [],
+          commits: [
+            'a006fb3c00fb56bd6cb0abc328e416e1ee998827',
+            '2f1e1c5874f753959e7d6449b210b880939247f3',
+          ],
+          app: 'web',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-compact-phone-web',
+          title: 'A compact Mira chat on phone browsers',
+          titleVi: 'Khung chat Mira gọn hơn trên trình duyệt điện thoại',
+          prs: [],
+          commits: ['b7989f5371896edbaf3954725870eab2929f9604'],
+          app: 'web',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-compact-phone-app',
+          title:
+            'A compact Mira home, composer and chat in the iPhone app beta',
+          titleVi:
+            'Trang chủ, khung soạn và khung chat Mira gọn hơn trong bản beta ứng dụng iPhone',
+          prs: [],
+          commits: ['9dcff3380092ba40b35d337e30a8aa9e1826f0ca'],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-data-consent',
+          title:
+            'The iPhone app beta asks before Mira uses your messages in Chat and Meet',
+          titleVi:
+            'Bản beta ứng dụng iPhone xin phép bạn trước khi Mira dùng tin nhắn của bạn trong Chat và Meet',
+          prs: [],
+          commits: [
+            '120198d9ca53214ebbc792b535f51af0379cac0d',
+            'f46408cc44c3f0ce07880fe73528c80ba0366d29',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-chat-reports',
+          title:
+            'In the iPhone app beta, report a Mira reply, and block or report people in Chat',
+          titleVi:
+            'Trong bản beta ứng dụng iPhone, báo cáo câu trả lời của Mira, chặn hoặc báo cáo người khác trong Chat',
+          prs: [],
+          commits: [
+            '3eafddeccd9357179e6cd793a09440b0bb3a8751',
+            '7833b3976efccb858215b3d612eb5880c941dd13',
+          ],
+          app: 'mobile',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-default-model',
+          title:
+            'Gemini 3.5 Flash Lite is the default model for chat and drafting on every plan',
+          titleVi:
+            'Gemini 3.5 Flash Lite là mô hình mặc định khi trò chuyện và soạn thảo cho mọi gói',
+          prs: [],
+          commits: [
+            'e63eb2dd091b0d3956f85eeb7c4847b6aac14172',
+            '62b3ca06659d5f12b4e1362576a7b5a4ec765821',
+          ],
+          app: 'web',
+          fallback: 'planned',
+        },
+        {
+          id: 'mira-byok',
+          title: 'Bring your own AI provider keys for a workspace',
+          titleVi: 'Dùng khóa nhà cung cấp AI riêng cho không gian làm việc',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+      ],
+    },
     {
       id: 'mira-live-memory',
       title: 'Mira Live, faster messages and memory on Cloudflare',

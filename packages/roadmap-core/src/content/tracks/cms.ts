@@ -5,6 +5,8 @@ export const cmsTrack: Track = {
   name: 'CMS',
   summary:
     'Edit, preview and publish website content with versions, roles and media.',
+  summaryVi:
+    'Chỉnh sửa, xem trước và xuất bản nội dung website với phiên bản, vai trò và tệp đa phương tiện.',
   milestones: [
     {
       id: 'cms-up-next',
@@ -37,6 +39,8 @@ export const cmsTrack: Track = {
       id: 'cms-page-versions',
       title: 'Pages with versions',
       summary: 'Draft safely and publish exactly what you previewed.',
+      summaryVi:
+        'Soạn nháp an toàn và xuất bản đúng nội dung bạn đã xem trước.',
       deliverables: [
         {
           id: 'cms-page-versions-publish',

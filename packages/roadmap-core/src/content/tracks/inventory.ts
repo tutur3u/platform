@@ -4,6 +4,8 @@ export const inventoryTrack: Track = {
   id: 'inventory',
   name: 'Inventory & Storefront',
   summary: 'Stock, catalog, sales periods and checkout for shops and counters.',
+  summaryVi:
+    'Tồn kho, danh mục, kỳ bán hàng và thanh toán cho cửa hàng và quầy bán.',
   milestones: [
     {
       id: 'inventory-sales',
@@ -90,6 +92,7 @@ export const inventoryTrack: Track = {
       id: 'inventory-earlier',
       title: 'Earlier: Inventory foundations',
       summary: '2023 to early 2026.',
+      summaryVi: '2023 đến đầu 2026.',
       deliverables: [
         {
           id: 'inventory-first-release',

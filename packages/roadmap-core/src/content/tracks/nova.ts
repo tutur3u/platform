@@ -5,11 +5,14 @@ export const novaTrack: Track = {
   name: 'Nova',
   summary:
     'Learn and compete in prompt engineering with timed challenges and leaderboards.',
+  summaryVi:
+    'Học và thi đấu kỹ thuật viết prompt với thử thách tính giờ và bảng xếp hạng.',
   milestones: [
     {
       id: 'nova-earlier-launch',
       title: 'Earlier: Nova launches',
       summary: 'Late 2024 to 2025.',
+      summaryVi: 'Cuối 2024 đến 2025.',
       deliverables: [
         {
           id: 'nova-launch',
@@ -38,6 +41,7 @@ export const novaTrack: Track = {
       id: 'nova-earlier-challenges',
       title: 'Earlier: Challenges and scoring',
       summary: '2025.',
+      summaryVi: '2025.',
       deliverables: [
         {
           id: 'nova-criteria-marking',
