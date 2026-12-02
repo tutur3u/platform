@@ -2,7 +2,6 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Mail, PenLine, Settings } from '@tuturuuu/icons';
-import { listMailThreads } from '@tuturuuu/internal-api';
 import {
   Accordion,
   AccordionContent,
@@ -17,11 +16,11 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useConnectedMailAccounts } from './connected-mail-accounts';
+import { connectedMailFolderQuery } from './connected-mail-folder-query';
 import { MailAccountPicker } from './mail-account-picker';
 import { isMailFolder } from './mail-folders';
-import { retryMailRead } from './mail-read-query';
 import { MailSettingsDialog } from './mail-settings-dialog';
 import { useConnectedByDefault, useMailSource } from './mail-source';
 import {
@@ -33,11 +32,7 @@ import {
   resolveConnectedAccountId,
   resolveSelectionPathname,
 } from './mail-source-selection';
-import {
-  getMailThreadsQueryKey,
-  getNextMailThreadPage,
-  MAIL_THREAD_PAGE_SIZE,
-} from './mail-thread-query';
+import { mailThreadPageQuery } from './mail-thread-page-query';
 import { useMailboxSelection } from './mailbox-selection';
 
 export function MailSidebarPanel({
@@ -66,13 +61,24 @@ export function MailSidebarPanel({
   } = useMailboxSelection();
   const { source, accountId: requestedAccountId } = useMailSource();
   const connectedByDefault = useConnectedByDefault();
-  const { query: accountsQuery } = useConnectedMailAccounts(workspaceId);
+  const {
+    actorId,
+    cacheScope,
+    query: accountsQuery,
+  } = useConnectedMailAccounts(workspaceId);
+  const prefetchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  );
   const connectedAccounts = accountsQuery.data ?? [];
   const activeAccountId = resolveConnectedAccountId(
     accountsQuery.data,
     requestedAccountId
   );
   const managed = source === 'managed';
+  useEffect(
+    () => () => clearTimeout(prefetchTimer.current),
+    [activeAccountId, activeMailboxId, actorId, source, workspaceId]
+  );
   const [mailSettings, setMailSettings] = useQueryState(
     'mailSettings',
     parseAsStringLiteral(['open']).withOptions({
@@ -136,76 +142,114 @@ export function MailSidebarPanel({
       Boolean(link) &&
       (managed || isConnectedMailFolder(link?.id?.replace('mail.folder.', '')))
   );
-  const prefetchFolder = (href: string | undefined) => {
-    if (!href || !managed || !activeMailboxId) return;
-    const folder = href.split('?')[0]?.split('/').filter(Boolean).at(-1);
+  const prefetchFolder = (linkId: string | undefined) => {
+    const folder = linkId?.replace('mail.folder.', '');
     if (!folder || !isMailFolder(folder)) return;
-    void queryClient.prefetchInfiniteQuery({
-      getNextPageParam: getNextMailThreadPage,
-      initialPageParam: 1,
-      queryFn: ({ pageParam }) =>
-        listMailThreads(workspaceId, activeMailboxId, {
+
+    if (managed && activeMailboxId) {
+      void queryClient.prefetchInfiniteQuery(
+        mailThreadPageQuery(queryClient, {
           folder,
-          page: pageParam,
-          pageSize: MAIL_THREAD_PAGE_SIZE,
-        }),
-      queryKey: getMailThreadsQueryKey({
-        folder,
-        mailboxId: activeMailboxId,
-        workspaceId,
-      }),
-      retry: retryMailRead,
-      staleTime: 30_000,
-    });
+          mailboxId: activeMailboxId,
+          workspaceId,
+        })
+      );
+    } else if (
+      !managed &&
+      actorId &&
+      activeAccountId &&
+      connectedAccounts.some(({ id }) => id === activeAccountId) &&
+      isConnectedMailFolder(folder)
+    ) {
+      void queryClient.prefetchInfiniteQuery(
+        connectedMailFolderQuery({
+          accountId: activeAccountId,
+          cacheScope,
+          folder,
+          workspaceId,
+        })
+      );
+    }
   };
+
+  const cancelFolderIntent = () => clearTimeout(prefetchTimer.current);
+  const folderIntent = (linkId: string | undefined) => ({
+    onFocus: () => {
+      cancelFolderIntent();
+      prefetchFolder(linkId);
+    },
+    onMouseEnter: () => {
+      cancelFolderIntent();
+      prefetchTimer.current = setTimeout(() => prefetchFolder(linkId), 180);
+    },
+    onMouseLeave: cancelFolderIntent,
+  });
 
   if (isCollapsed) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col items-center gap-1 border-foreground/10 border-t px-2 py-3">
-        <IconTooltip label={t('compose')}>
-          <Button className="size-10" onClick={compose} size="icon">
-            <PenLine className="size-4" />
-          </Button>
-        </IconTooltip>
-        <div className="my-1 h-px w-8 bg-border" />
-        {visibleFolderLinks.map((link) => {
-          if (!link) return null;
-          return (
-            <IconTooltip key={link.id} label={String(link.title)}>
-              <Button
-                asChild
-                className="size-10"
-                size="icon"
-                variant={
-                  pathname === link.href?.split('?')[0] ? 'secondary' : 'ghost'
-                }
-              >
-                <Link
-                  aria-current={
-                    pathname === link.href?.split('?')[0] ? 'page' : undefined
-                  }
-                  href={getFolderHref(link.href)}
-                  onFocus={() => prefetchFolder(link.href)}
-                  onPointerEnter={() => prefetchFolder(link.href)}
-                  prefetch
-                >
-                  {link.icon}
-                </Link>
-              </Button>
-            </IconTooltip>
-          );
-        })}
-        <div className="flex-1" />
-        <IconTooltip label={t('settings')}>
-          <Button
-            className="size-10"
-            onClick={() => setSettingsOpen(true)}
-            size="icon"
-            variant="ghost"
-          >
-            <Settings className="size-4" />
-          </Button>
-        </IconTooltip>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex flex-col items-center gap-3 py-3">
+          <IconTooltip label={t('compose')}>
+            <Button
+              aria-label={t('compose')}
+              className="size-10"
+              onClick={compose}
+              size="icon"
+            >
+              <PenLine className="size-4" />
+            </Button>
+          </IconTooltip>
+          <div aria-hidden className="h-14" />
+        </div>
+        <div className="scrollbar-none min-h-0 flex-1 overflow-y-auto">
+          <div aria-hidden className="h-8" />
+          <div className="space-y-0.5">
+            {visibleFolderLinks.map((link) => {
+              if (!link) return null;
+              return (
+                <IconTooltip key={link.id} label={String(link.title)}>
+                  <Button
+                    asChild
+                    className="mx-auto flex h-9 w-10"
+                    size="icon"
+                    variant={
+                      pathname === link.href?.split('?')[0]
+                        ? 'secondary'
+                        : 'ghost'
+                    }
+                  >
+                    <Link
+                      aria-label={String(link.title)}
+                      aria-current={
+                        pathname === link.href?.split('?')[0]
+                          ? 'page'
+                          : undefined
+                      }
+                      href={getFolderHref(link.href)}
+                      {...folderIntent(link.id)}
+                      prefetch
+                    >
+                      {link.icon}
+                    </Link>
+                  </Button>
+                </IconTooltip>
+              );
+            })}
+          </div>
+        </div>
+        <div className="flex justify-center border-dynamic border-t p-2">
+          <IconTooltip label={t('settings')}>
+            <Button
+              aria-label={t('settings')}
+              className="size-9"
+              onClick={() => setSettingsOpen(true)}
+              size="icon"
+              variant="ghost"
+            >
+              <Settings className="size-4" />
+            </Button>
+          </IconTooltip>
+        </div>
         <MailSettingsDialog
           mailbox={activeMailbox ?? null}
           onOpenChange={setSettingsOpen}
@@ -221,7 +265,7 @@ export function MailSidebarPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="space-y-3 p-3">
+      <div className="flex flex-col gap-3 p-3">
         <Button
           className="h-10 w-full justify-start px-3 shadow-elevation-1"
           onClick={compose}
@@ -247,7 +291,7 @@ export function MailSidebarPanel({
         type="multiple"
       >
         <AccordionItem className="border-0" value="folders">
-          <AccordionTrigger className="px-2 py-2 font-medium text-muted-foreground text-xs">
+          <AccordionTrigger className="h-8 items-center px-2 py-0 font-medium text-muted-foreground text-xs">
             {t('folders')}
           </AccordionTrigger>
           <AccordionContent className="space-y-0.5 pb-2">
@@ -255,7 +299,7 @@ export function MailSidebarPanel({
               link ? (
                 <Link
                   className={cn(
-                    'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'flex h-9 items-center gap-2.5 rounded-lg pr-3 pl-4 text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     pathname === link.href?.split('?')[0] &&
                       'bg-accent font-semibold'
                   )}
@@ -265,12 +309,11 @@ export function MailSidebarPanel({
                   href={getFolderHref(link.href)}
                   key={link.id}
                   onClick={closeOnMobile}
-                  onFocus={() => prefetchFolder(link.href)}
-                  onPointerEnter={() => prefetchFolder(link.href)}
+                  {...folderIntent(link.id)}
                   prefetch
                 >
                   {link.icon}
-                  <span className="min-w-0 flex-1">{link.title}</span>
+                  <span className="min-w-0 flex-1 truncate">{link.title}</span>
                   {managed &&
                   link.id === 'mail.folder.inbox' &&
                   activeMailbox?.unreadCount ? (

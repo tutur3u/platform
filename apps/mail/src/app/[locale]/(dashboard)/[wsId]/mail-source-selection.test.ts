@@ -9,6 +9,7 @@ import {
   resolveConnectedMailFolder,
   resolveSelectionPathname,
 } from './mail-source-selection';
+import { mailFolderLocalePrefix } from './mail-workspace-path';
 
 describe('connected folders', () => {
   it('exposes only provider folders and hides managed-only ones', () => {
@@ -192,3 +193,25 @@ describe('mailHistoryHref', () => {
     );
   });
 });
+
+it.each([
+  ['/en/personal/inbox', '/en'],
+  ['/vi/workspace/sent', '/vi'],
+  ['/personal/inbox', ''],
+  ['/vietnam-team/inbox', ''],
+])(
+  'preserves only an explicit Mail locale prefix in %s',
+  (pathname, prefix) => {
+    const href = getSourceFolderHref({
+      accountId: 'google',
+      composing: false,
+      href: mailFolderLocalePrefix(pathname) + '/personal/archive',
+      mailboxId: null,
+      source: 'connected',
+    });
+    expect(href).toBe(prefix + '/personal/archive?connected=1&account=google');
+    expect(
+      mailHistoryHref(href.split('?')[0]!, href.split('?')[1]!, '/mail')
+    ).toBe('/mail' + href);
+  }
+);

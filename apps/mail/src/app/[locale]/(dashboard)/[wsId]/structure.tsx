@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import { TTR_URL } from '@/constants/common';
 import { getMailFolderHref, isMailFolder } from './mail-folders';
 import { mailHistoryHref } from './mail-source-selection';
+import { mailFolderLocalePrefix } from './mail-workspace-path';
 import { MailSidebarPanel } from './mail-sidebar-panel';
 import { MailboxSelectionProvider } from './mailbox-selection';
 
@@ -38,7 +39,9 @@ export function Structure({
 }: StructureProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const mailHomeHref = getMailFolderHref(personalOrWsId, 'inbox');
+  const localePrefix = mailFolderLocalePrefix(pathname);
+  const mailHomeHref =
+    localePrefix + getMailFolderHref(personalOrWsId, 'inbox');
   const enhancedLinks = useMemo(
     () =>
       links.map((link) => {
@@ -47,7 +50,7 @@ export function Structure({
         const folder = link.id?.replace('mail.folder.', '');
         if (!folder || !isMailFolder(folder)) return link;
 
-        const href = getMailFolderHref(personalOrWsId, folder);
+        const href = localePrefix + getMailFolderHref(personalOrWsId, folder);
         const nextParams = new URLSearchParams();
         const mailbox = searchParams.get('mailbox');
         const query = searchParams.get('q');
@@ -64,7 +67,7 @@ export function Structure({
           matchExact: true,
         };
       }),
-    [links, personalOrWsId, searchParams]
+    [links, localePrefix, personalOrWsId, searchParams]
   );
 
   function openCompose() {

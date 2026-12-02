@@ -1,4 +1,9 @@
-import type { InfiniteData, QueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  infiniteQueryOptions,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { retryMailRead } from './mail-read-query';
 import {
   listMailThreads,
   type MailThreadsResponse,
@@ -6,6 +11,8 @@ import {
 } from '@tuturuuu/internal-api';
 import { updateThreadPages } from './mail-thread-optimistic';
 import {
+  getMailThreadsQueryKey,
+  getNextMailThreadPage,
   MAIL_THREAD_PAGE_SIZE,
   type MailThreadQueryScope,
 } from './mail-thread-query';
@@ -99,4 +106,20 @@ export async function loadMailThreadPage(
       )!;
   }
   return data.pages[0]!;
+}
+
+/** The folder view and sidebar intent share pagination and mutation replay. */
+export function mailThreadPageQuery(
+  client: QueryClient,
+  scope: MailThreadQueryScope
+) {
+  return infiniteQueryOptions({
+    getNextPageParam: getNextMailThreadPage,
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => loadMailThreadPage(client, scope, pageParam),
+    queryKey: getMailThreadsQueryKey(scope),
+    staleTime: 30_000,
+    retry: retryMailRead,
+    retryOnMount: false,
+  });
 }

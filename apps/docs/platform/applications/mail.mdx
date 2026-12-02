@@ -1342,6 +1342,16 @@ pane at a time, with a back action returning to the message list.
 
 ### Web inbox load path
 
+System folder links retain the explicit English or Vietnamese URL prefix and
+the selected mailbox or connected account. Keyboard focus or a settled hover
+warms the first unfiltered list page in the same browser query cache the folder
+reads. Managed lists replay overlapping message actions before caching a page.
+Connected lists scope the cache to the workspace, signed-in actor and account.
+The sidebar reserves the same vertical slots for Compose, the account picker
+and the folder rows in the rail and expanded panel, including during account
+discovery. Coverage lives in `mail-folder-cache.test.ts`,
+`mail-source-selection.test.ts` and `mail-thread-page-query.test.ts`.
+
 The thread list does not wait for bootstrap when the mailbox is already known:
 the `mailbox` URL parameter, or the default mailbox remembered from the
 previous bootstrap in this browser, starts the list request in parallel. After

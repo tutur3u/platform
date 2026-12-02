@@ -64,7 +64,7 @@ export function MailAccountPicker({
       <PopoverTrigger asChild>
         <button
           aria-label={t('switch_account')}
-          className="flex w-full items-center gap-2.5 rounded-lg border bg-card px-2.5 py-2 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-ring"
+          className="flex h-14 w-full items-center gap-2.5 rounded-lg border bg-card px-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-ring"
           type="button"
         >
           {loading && !activeMailbox && !activeAccount ? (

@@ -22,6 +22,7 @@ import { MeetMailHandoffPreview } from './meet-mail-handoff-preview';
 import { ConnectedMailCompose } from './connected-mail-compose';
 import { useConnectedMailAccounts } from './connected-mail-accounts';
 import { ConnectedMailReader } from './connected-mail-reader';
+import { connectedMailFolderQuery } from './connected-mail-folder-query';
 import { MailListSkeleton, MailReaderSkeleton } from './mail-skeletons';
 import {
   type ConnectedMailFolder,
@@ -80,20 +81,16 @@ export function ConnectedMailClient({
     if (composeParam) void setComposeParam(null);
   };
   const messages = useInfiniteQuery({
-    queryKey: [...cacheScope, accountId, folder, search],
-    enabled: !!accountId,
-    staleTime: 30000,
-    refetchInterval: 60000,
+    ...connectedMailFolderQuery({
+      accountId,
+      cacheScope,
+      folder,
+      search,
+      workspaceId,
+    }),
+    enabled: Boolean(accountId),
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
-    initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam }) =>
-      connectedMailRequest<{
-        messages: ConnectedMailMessage[];
-        nextCursor: string | null;
-      }>(workspaceId, [accountId, 'messages'], {
-        query: { folder, cursor: pageParam, q: search },
-      }),
-    getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
   const detail = useQuery({
     queryKey: [...cacheScope, accountId, 'message', messageId, folder],
