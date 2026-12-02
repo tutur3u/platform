@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, Eye, Link2, Loader2, UserPen } from '@tuturuuu/icons';
 import {
@@ -146,7 +148,7 @@ export function UserRowActions({ row, href, extraData }: UserRowActionsProps) {
     setIsDeleting(true);
 
     try {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${user.ws_id}/users/${user.id}`,
         {
           method: 'DELETE',
@@ -182,7 +184,7 @@ export function UserRowActions({ row, href, extraData }: UserRowActionsProps) {
     groupId: string;
     userId: string;
   }) => {
-    const res = await fetch(
+    const res = await mountedFetch(
       `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${userId}`,
       {
         method: 'DELETE',

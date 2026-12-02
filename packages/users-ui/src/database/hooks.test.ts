@@ -1,3 +1,4 @@
+import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchFeaturedGroupCounts,
@@ -138,5 +139,49 @@ describe('fetchWorkspaceUsers', () => {
         method: 'POST',
       })
     );
+  });
+
+  it('prefixes users-ui API calls when mounted under the contacts app base', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(createJsonResponse({ count: 0, data: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const unregister = registerDefaultAppBaseResolver(
+      (path) => `/contacts${path}`,
+      { app: 'contacts' }
+    );
+
+    try {
+      await fetchWorkspaceUsers('workspace-1', {
+        q: '',
+        page: 1,
+        pageSize: 10,
+        includedGroups: [],
+        excludedGroups: [],
+        status: 'active',
+        linkStatus: 'all',
+        requireAttention: 'all',
+        groupMembership: 'all',
+      });
+      await fetchPossibleExcludedGroupsPage('workspace-1', {
+        includedGroups: [],
+        page: 1,
+        pageSize: 20,
+      });
+      await fetchFeaturedGroupCounts('workspace-1', {
+        excludedGroups: [],
+        featuredGroupIds: [],
+        linkStatus: 'all',
+        status: 'active',
+      });
+    } finally {
+      unregister();
+    }
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      '/contacts/api/v1/workspaces/workspace-1/users/database',
+      '/contacts/api/v1/workspaces/workspace-1/users/groups/possible-excluded',
+      '/contacts/api/v1/workspaces/workspace-1/users/groups/featured-counts',
+    ]);
   });
 });

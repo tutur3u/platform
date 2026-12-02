@@ -1,3 +1,4 @@
+import { mountedFetch } from '@/lib/mounted-api';
 import { useInViewport } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { Ban, Check, CircleHelp, Send, SkipForward, X } from '@tuturuuu/icons';
@@ -38,7 +39,7 @@ export function PostEmailStatus({
     queryKey: ['user-group-post-email-status', groupId, postId],
     enabled: Boolean(inViewport && wsId && groupId && postId),
     queryFn: async (): Promise<PostStatusData> => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/posts/${postId}/status`,
         { cache: 'no-store' }
       );

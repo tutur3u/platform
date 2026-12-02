@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
+import { mountedFetch } from '@/lib/mounted-api';
 
 export interface LinkedProduct {
   id: string;
@@ -37,55 +38,91 @@ export interface WarehouseOption {
   name: string | null;
 }
 
+interface ProductOptionsPayload {
+  data: WorkspaceProduct[];
+  warehouses: WarehouseOption[];
+}
+
+function extractWarehousesFromProducts(
+  products: WorkspaceProduct[]
+): WarehouseOption[] {
+  const byId = new Map<string, WarehouseOption>();
+  for (const product of products) {
+    for (const item of product.inventory_products ?? []) {
+      if (!item.warehouse_id || byId.has(item.warehouse_id)) continue;
+      byId.set(item.warehouse_id, {
+        id: item.warehouse_id,
+        name: item.inventory_warehouses?.name ?? null,
+      });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+async function fetchProductOptions(
+  wsId: string,
+  onError: () => void
+): Promise<ProductOptionsPayload> {
+  const response = await mountedFetch(
+    `/api/v1/workspaces/${wsId}/products/options`,
+    {
+      cache: 'no-store',
+    }
+  );
+
+  if (!response.ok) {
+    onError();
+    return { data: [], warehouses: [] };
+  }
+
+  const payload = (await response.json()) as {
+    data?: WorkspaceProduct[];
+    warehouses?: WarehouseOption[];
+  };
+  const data = payload.data ?? [];
+  const warehouses = payload.warehouses ?? extractWarehousesFromProducts(data);
+  return { data, warehouses };
+}
+
+function normalizeProductOptionsCache(
+  cached: ProductOptionsPayload | WorkspaceProduct[]
+): ProductOptionsPayload {
+  if (Array.isArray(cached)) {
+    return {
+      data: cached,
+      warehouses: extractWarehousesFromProducts(cached),
+    };
+  }
+  return cached;
+}
+
 export const useProducts = (wsId: string) => {
   const t = useTranslations();
   return useQuery({
     queryKey: ['products', wsId],
     // Workspace-wide catalog; cache across group navigations.
     staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const response = await fetch(
-        `/api/v1/workspaces/${wsId}/products/options`,
-        {
-          cache: 'no-store',
-        }
-      );
-
-      if (!response.ok) {
-        toast(t('ws-groups.failed_to_fetch_available_products'));
-        return [];
-      }
-
-      const payload = (await response.json()) as {
-        data?: WorkspaceProduct[];
-      };
-      return payload.data ?? [];
-    },
+    queryFn: () =>
+      fetchProductOptions(wsId, () =>
+        toast(t('ws-groups.failed_to_fetch_available_products'))
+      ),
+    select: (cached) => normalizeProductOptionsCache(cached).data,
   });
 };
 
 export const useWarehouses = (wsId: string, enabled = true) => {
   const t = useTranslations();
   return useQuery({
-    queryKey: ['warehouses', wsId],
-    // Only used as a name fallback inside the add/edit dialogs; fetch lazily.
+    queryKey: ['products', wsId],
+    // Shares the Contacts products/options response so dialogs have warehouse
+    // names without calling the inventory-only /product-warehouses route.
     enabled,
     staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      const response = await fetch(
-        `/api/v1/workspaces/${wsId}/product-warehouses`,
-        {
-          cache: 'no-store',
-        }
-      );
-
-      if (!response.ok) {
-        toast(t('ws-groups.failed_to_fetch_warehouses'));
-        return [];
-      }
-
-      return (await response.json()) as WarehouseOption[];
-    },
+    queryFn: () =>
+      fetchProductOptions(wsId, () =>
+        toast(t('ws-groups.failed_to_fetch_warehouses'))
+      ),
+    select: (cached) => normalizeProductOptionsCache(cached).warehouses,
   });
 };
 

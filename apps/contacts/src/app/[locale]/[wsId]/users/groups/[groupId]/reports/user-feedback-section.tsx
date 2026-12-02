@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -119,7 +121,7 @@ export default function UserFeedbackSection({
       if (!user) return { data: [], count: 0, hasMore: false };
 
       const from = (currentPage - 1) * FEEDBACKS_PER_PAGE;
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks?offset=${from}&limit=${FEEDBACKS_PER_PAGE}`,
         { cache: 'no-store' }
       );
@@ -148,7 +150,7 @@ export default function UserFeedbackSection({
     mutationFn: async (data: FeedbackFormData) => {
       if (!user) throw new Error('No user selected');
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks`,
         {
           method: 'POST',
@@ -188,7 +190,7 @@ export default function UserFeedbackSection({
     }) => {
       if (!user) throw new Error('No user selected');
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks?feedbackId=${feedbackId}`,
         {
           method: 'PUT',
@@ -222,7 +224,7 @@ export default function UserFeedbackSection({
     mutationFn: async (feedbackId: string) => {
       if (!user) throw new Error('No user selected');
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks?feedbackId=${feedbackId}`,
         {
           method: 'DELETE',

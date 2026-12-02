@@ -15,6 +15,7 @@ import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import type { WorkspaceUserField } from '@tuturuuu/types/primitives/WorkspaceUserField';
 import type { GroupMembershipFilter } from '@tuturuuu/users-core/database/group-membership';
+import { contactsApiPath } from '../lib/contacts-api';
 import type {
   UsersDatabaseRequireAttention,
   UsersDatabaseStatus,
@@ -52,14 +53,17 @@ export async function fetchWorkspaceUsers(
   wsId: string,
   params: Required<WorkspaceUsersParams>
 ): Promise<WorkspaceUsersResponse> {
-  const response = await fetch(`/api/v1/workspaces/${wsId}/users/database`, {
-    body: JSON.stringify(params),
-    cache: 'no-store',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    method: 'POST',
-  });
+  const response = await fetch(
+    contactsApiPath(`/api/v1/workspaces/${wsId}/users/database`),
+    {
+      body: JSON.stringify(params),
+      cache: 'no-store',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    }
+  );
 
   if (!response.ok) {
     throw new Error('Failed to fetch workspace users');
@@ -79,7 +83,9 @@ export async function fetchPossibleExcludedGroupsPage(
   }
 ): Promise<PossibleExcludedGroupsPageResponse> {
   const response = await fetch(
-    `/api/v1/workspaces/${wsId}/users/groups/possible-excluded`,
+    contactsApiPath(
+      `/api/v1/workspaces/${wsId}/users/groups/possible-excluded`
+    ),
     {
       body: JSON.stringify(params),
       cache: 'no-store',
@@ -102,7 +108,9 @@ export async function fetchPossibleExcludedGroups(
   includedGroups: string[]
 ): Promise<UserGroup[]> {
   const response = await fetch(
-    `/api/v1/workspaces/${wsId}/users/groups/possible-excluded`,
+    contactsApiPath(
+      `/api/v1/workspaces/${wsId}/users/groups/possible-excluded`
+    ),
     {
       body: JSON.stringify({ includedGroups }),
       cache: 'no-store',
@@ -125,7 +133,7 @@ export async function fetchFeaturedGroupCounts(
   params: FeaturedGroupCountsParams & { featuredGroupIds: string[] }
 ): Promise<Record<string, number>> {
   const response = await fetch(
-    `/api/v1/workspaces/${wsId}/users/groups/featured-counts`,
+    contactsApiPath(`/api/v1/workspaces/${wsId}/users/groups/featured-counts`),
     {
       body: JSON.stringify({
         excludedGroups: params.excludedGroups ?? [],
@@ -278,9 +286,12 @@ export function useWorkspaceUserFields(wsId: string) {
   return useQuery({
     queryKey: ['workspace-user-fields', wsId],
     queryFn: async (): Promise<WorkspaceUserField[]> => {
-      const response = await fetch(`/api/v1/workspaces/${wsId}/users/fields`, {
-        cache: 'no-store',
-      });
+      const response = await fetch(
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/fields`),
+        {
+          cache: 'no-store',
+        }
+      );
 
       if (!response.ok) {
         throw new Error('Failed to fetch workspace user fields');

@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { Ellipsis, Eye } from '@tuturuuu/icons';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import { Button } from '@tuturuuu/ui/button';
@@ -38,7 +40,7 @@ export function UserGroupRowActions({
     tagId: string;
     groupId: string;
   }) => {
-    const res = await fetch(
+    const res = await mountedFetch(
       `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups/${groupId}`,
       {
         method: 'DELETE',

@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { InternalApiError, updatePeriodicReport } from '@tuturuuu/internal-api';
 import type { WorkspaceUserReport } from '@tuturuuu/types';
@@ -93,24 +95,27 @@ export function useReportMutations({
             : null;
       }
 
-      const response = await fetch(`/api/v1/workspaces/${wsId}/users/reports`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: report.user_id,
-          group_id: report.group_id,
-          title: payload.title,
-          content: payload.content,
-          feedback: payload.feedback,
-          score: calculatedScore,
-          scores: calculatedScores,
-          ...(reportMonth && {
-            cadence: 'monthly',
-            period_start: reportMonthBounds(reportMonth).start,
-            period_end: reportMonthBounds(reportMonth).end,
+      const response = await mountedFetch(
+        `/api/v1/workspaces/${wsId}/users/reports`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: report.user_id,
+            group_id: report.group_id,
+            title: payload.title,
+            content: payload.content,
+            feedback: payload.feedback,
+            score: calculatedScore,
+            scores: calculatedScores,
+            ...(reportMonth && {
+              cadence: 'monthly',
+              period_start: reportMonthBounds(reportMonth).start,
+              period_end: reportMonthBounds(reportMonth).end,
+            }),
           }),
-        }),
-      });
+        }
+      );
 
       if (!response.ok) {
         if (response.status === 409) {
@@ -242,7 +247,7 @@ export function useReportMutations({
     mutationFn: async () => {
       if (!report.id) throw new Error('Missing report id');
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/reports/${report.id}`,
         {
           method: 'DELETE',
@@ -325,7 +330,7 @@ export function useReportMutations({
         reportId: report.id,
       });
 
-      const dashboardRes = await fetch(
+      const dashboardRes = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/reports/groups/${report.group_id}/dashboard?${searchParams.toString()}`,
         { cache: 'no-store' }
       );
@@ -369,7 +374,7 @@ export function useReportMutations({
             : scores.reduce((sum, score) => sum + score, 0) / scores.length
           : null;
 
-      const updateRes = await fetch(
+      const updateRes = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/reports/${report.id}`,
         {
           method: 'PUT',

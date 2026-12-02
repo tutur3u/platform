@@ -16,6 +16,7 @@ import { Textarea } from '@tuturuuu/ui/textarea';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { contactsApiPath } from '../lib/contacts-api';
 
 type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'SKIPPED';
 
@@ -67,7 +68,7 @@ export function PostApprovalActions({
       reason?: string;
     }) => {
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals`,
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/approvals`),
         {
           method: 'PUT',
           headers: {

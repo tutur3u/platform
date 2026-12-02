@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import type { UserGroupTag } from '@tuturuuu/types/primitives/UserGroupTag';
 import { Button } from '@tuturuuu/ui/button';
 import { ColorPicker } from '@tuturuuu/ui/color-picker';
@@ -54,7 +56,7 @@ export default function GroupTagForm({ wsId, data, onFinish }: Props) {
 
   const onSubmit = async (data: z.infer<typeof FormSchema>) => {
     try {
-      const res = await fetch(
+      const res = await mountedFetch(
         data.id
           ? `/api/v1/workspaces/${wsId}/group-tags/${data.id}`
           : `/api/v1/workspaces/${wsId}/group-tags`,

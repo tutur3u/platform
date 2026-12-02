@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -120,7 +122,7 @@ export default function ImportDialogContent({ wsId }: { wsId: string }) {
     setProgress(0);
 
     try {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/bulk-import`,
         {
           method: 'POST',

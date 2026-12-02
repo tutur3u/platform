@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Mail } from '@tuturuuu/icons';
 import type { Database } from '@tuturuuu/types';
@@ -43,7 +45,7 @@ export default function SentEmailsClient({
   const sentEmailsQuery = useInfiniteQuery({
     queryKey: ['sent-emails', wsId, userId, pageSize],
     queryFn: async ({ pageParam = 0 }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/${userId}/emails?page=${pageParam}&pageSize=${pageSize}`,
         { cache: 'no-store' }
       );

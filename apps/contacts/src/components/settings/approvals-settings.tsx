@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from '@tuturuuu/icons';
@@ -159,7 +161,7 @@ export function ApprovalsSettings({ wsId }: Props) {
     useQuery<PendingSummary>({
       queryKey: ['workspace-approvals-pending-summary', wsId],
       queryFn: async () => {
-        const response = await fetch(
+        const response = await mountedFetch(
           `/api/v1/workspaces/${wsId}/settings/approvals/pending-summary`,
           {
             cache: 'no-store',
@@ -216,18 +218,21 @@ export function ApprovalsSettings({ wsId }: Props) {
   const updateMutation = useMutation({
     mutationFn: async (values: FormValues) => {
       try {
-        const res = await fetch(`/api/v1/workspaces/${wsId}/settings/configs`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ENABLE_POST_APPROVAL: values.enable_post_approval.toString(),
-            ENABLE_REPORT_APPROVAL: values.enable_report_approval.toString(),
-            ENABLE_REPORT_EXPORT_ONLY_APPROVED:
-              values.enable_report_export_only_approved.toString(),
-            ENABLE_REPORT_PENDING_WATERMARK:
-              values.enable_report_pending_watermark.toString(),
-          }),
-        });
+        const res = await mountedFetch(
+          `/api/v1/workspaces/${wsId}/settings/configs`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ENABLE_POST_APPROVAL: values.enable_post_approval.toString(),
+              ENABLE_REPORT_APPROVAL: values.enable_report_approval.toString(),
+              ENABLE_REPORT_EXPORT_ONLY_APPROVED:
+                values.enable_report_export_only_approved.toString(),
+              ENABLE_REPORT_PENDING_WATERMARK:
+                values.enable_report_pending_watermark.toString(),
+            }),
+          }
+        );
 
         if (!res.ok) {
           throw new Error('Failed to update settings');

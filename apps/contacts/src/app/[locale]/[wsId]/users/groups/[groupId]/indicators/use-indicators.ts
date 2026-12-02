@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import type {
@@ -45,7 +47,7 @@ export function useIndicators({
   const indicatorsQuery = useQuery({
     queryKey: ['group-indicators-data', wsId, groupId],
     queryFn: async () => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators`,
         { cache: 'no-store' }
       );
@@ -80,7 +82,7 @@ export function useIndicators({
       categoryIds: string[];
       isWeighted: boolean;
     }) => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators`,
         {
           method: 'POST',
@@ -117,7 +119,7 @@ export function useIndicators({
       name: string;
       description: string;
     }) => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators/categories`,
         {
           method: 'POST',
@@ -156,7 +158,7 @@ export function useIndicators({
       categoryIds: string[];
       isWeighted: boolean;
     }) => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators/${indicatorId}`,
         {
           method: 'PUT',
@@ -186,7 +188,7 @@ export function useIndicators({
 
   const deleteIndicatorMutation = useMutation({
     mutationFn: async (indicatorId: string) => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators/${indicatorId}`,
         {
           method: 'DELETE',
@@ -236,7 +238,7 @@ export function useIndicators({
         }
       }
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/indicators`,
         {
           method: 'PATCH',

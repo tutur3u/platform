@@ -6,6 +6,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { mountedFetch } from '@/lib/mounted-api';
 import {
   GroupSectionCard,
   GroupSectionEmpty,
@@ -48,7 +49,7 @@ export default function LinkedProductsClient({
     enabled: Boolean(wsId && groupId),
     initialData: initialLinkedProducts,
     queryFn: async () => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/linked-products`,
         { cache: 'no-store' }
       );
@@ -90,7 +91,7 @@ export default function LinkedProductsClient({
       warehouseId: string;
       unitId: string;
     }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/linked-products`,
         {
           method: 'POST',
@@ -134,7 +135,7 @@ export default function LinkedProductsClient({
 
   const deleteLinkedProductMutation = useMutation({
     mutationFn: async ({ productId }: { productId: string }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/linked-products/${productId}`,
         { method: 'DELETE' }
       );
@@ -179,7 +180,7 @@ export default function LinkedProductsClient({
       warehouseId: string;
       unitId: string;
     }) => {
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/linked-products/${productId}`,
         {
           method: 'PATCH',

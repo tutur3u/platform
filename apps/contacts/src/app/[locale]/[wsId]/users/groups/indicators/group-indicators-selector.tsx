@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronsUpDown } from '@tuturuuu/icons';
 import { listWorkspaceUserGroups } from '@tuturuuu/internal-api/user-groups';
@@ -90,7 +92,7 @@ export default function GroupIndicatorsSelector({
     queryKey: ['selected-group-details', selectedGroupId],
     queryFn: async () => {
       if (!selectedGroupId) return null;
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}`,
         { cache: 'no-store' }
       );
@@ -122,7 +124,7 @@ export default function GroupIndicatorsSelector({
     queryKey: ['group-indicators-data-selector', wsId, selectedGroupId],
     queryFn: async () => {
       if (!selectedGroupId) return null;
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/indicators`,
         { cache: 'no-store' }
       );
@@ -146,7 +148,7 @@ export default function GroupIndicatorsSelector({
     queryFn: async (): Promise<WorkspaceUser[]> => {
       if (!selectedGroupId) return [];
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/members?limit=1000`,
         { cache: 'no-store' }
       );

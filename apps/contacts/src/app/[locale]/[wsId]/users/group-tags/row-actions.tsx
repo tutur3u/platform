@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { Ellipsis } from '@tuturuuu/icons';
 import type { UserGroupTag } from '@tuturuuu/types/primitives/UserGroupTag';
 import { Button } from '@tuturuuu/ui/button';
@@ -29,7 +31,7 @@ export function GroupTagRowActions({ row }: GroupTagRowActionsProps) {
   const data = row.original;
 
   const deleteGroupTag = async () => {
-    const res = await fetch(
+    const res = await mountedFetch(
       `/api/v1/workspaces/${data.ws_id}/group-tags/${data.id}`,
       {
         method: 'DELETE',

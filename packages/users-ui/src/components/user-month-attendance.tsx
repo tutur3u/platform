@@ -23,6 +23,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useUserStatusLabels } from '../hooks/use-user-status-labels';
+import { contactsApiPath } from '../lib/contacts-api';
 import { AttendanceDialog } from './attendance-dialogue';
 
 export default function UserMonthAttendance({
@@ -99,7 +100,9 @@ export default function UserMonthAttendance({
       }
 
       const res = await fetch(
-        `/api/v1/workspaces/${wsId}/users/${initialUser.id}/attendance?${searchParams.toString()}`,
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/users/${initialUser.id}/attendance?${searchParams.toString()}`
+        ),
         { cache: 'no-store' }
       );
       if (!res.ok) throw new Error('Failed to fetch attendance');

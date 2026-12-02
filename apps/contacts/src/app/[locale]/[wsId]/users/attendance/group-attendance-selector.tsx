@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { CalendarDays, Check, ChevronsUpDown, Users } from '@tuturuuu/icons';
 import {
@@ -141,7 +143,7 @@ export default function GroupAttendanceSelector({
     queryKey: ['selected-group-details-attendance', wsId, selectedGroupId],
     queryFn: async () => {
       if (!selectedGroupId) return null;
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}`,
         { cache: 'no-store' }
       );
@@ -191,9 +193,12 @@ export default function GroupAttendanceSelector({
         8
       ).toISOString();
       const [res, schedule] = await Promise.all([
-        fetch(`/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}`, {
-          cache: 'no-store',
-        }),
+        mountedFetch(
+          `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}`,
+          {
+            cache: 'no-store',
+          }
+        ),
         listWorkspaceUserGroupSessions(wsId, {
           from,
           groupId: selectedGroupId,

@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertCircle,
@@ -95,7 +97,7 @@ export default function UserFeedbackDialog({
       if (!user) return { data: [], count: 0, hasMore: false };
 
       const from = (currentPage - 1) * FEEDBACKS_PER_PAGE;
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks?offset=${from}&limit=${FEEDBACKS_PER_PAGE}`,
         { cache: 'no-store' }
       );
@@ -124,7 +126,7 @@ export default function UserFeedbackDialog({
     mutationFn: async (data: FeedbackFormData) => {
       if (!user) throw new Error('No user selected');
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}/members/${user.id}/feedbacks`,
         {
           method: 'POST',

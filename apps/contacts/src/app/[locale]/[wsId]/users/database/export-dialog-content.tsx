@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { Layers, Link, Link2Off, Search, Users } from '@tuturuuu/icons';
 import type { WorkspaceUser } from '@tuturuuu/types/primitives/WorkspaceUser';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
@@ -525,7 +527,7 @@ async function fetchWorkspaceUsersPage(
     withPromotions,
   });
 
-  const response = await fetch(
+  const response = await mountedFetch(
     `/api/v1/workspaces/${wsId}/users/database?${searchParams.toString()}`,
     { cache: 'no-store' }
   );

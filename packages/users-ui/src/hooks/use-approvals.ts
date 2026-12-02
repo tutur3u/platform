@@ -11,6 +11,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import type { ApprovalStatus } from '@tuturuuu/users-core/lib/approvals-utils';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { contactsApiPath } from '../lib/contacts-api';
 
 interface UseApprovalsOptions {
   wsId: string;
@@ -132,7 +133,9 @@ export function useApprovals({
       if (creatorId) searchParams.set('creatorId', creatorId);
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals?${searchParams.toString()}`,
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/users/approvals?${searchParams.toString()}`
+        ),
         { cache: 'no-store' }
       );
 
@@ -158,7 +161,9 @@ export function useApprovals({
       if (groupId) searchParams.set('groupId', groupId);
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals?${searchParams.toString()}`,
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/users/approvals?${searchParams.toString()}`
+        ),
         { cache: 'no-store' }
       );
 
@@ -199,7 +204,7 @@ export function useApprovals({
       mutatingItemIdRef.current = itemId;
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals`,
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/approvals`),
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -248,7 +253,7 @@ export function useApprovals({
       mutatingItemIdRef.current = id;
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals`,
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/approvals`),
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -297,7 +302,7 @@ export function useApprovals({
   const approveAllMutation = useMutation({
     mutationFn: async () => {
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals`,
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/approvals`),
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -355,7 +360,7 @@ export function useApprovals({
       mutatingItemIdRef.current = itemId;
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals`,
+        contactsApiPath(`/api/v1/workspaces/${wsId}/users/approvals`),
         {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -503,7 +508,9 @@ export function useLatestApprovedLog(wsId: string, reportId: string | null) {
       if (!reportId) return null;
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals/logs?kind=reports&reportId=${reportId}`,
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/users/approvals/logs?kind=reports&reportId=${reportId}`
+        ),
         { cache: 'no-store' }
       );
 
@@ -525,7 +532,9 @@ export function useLatestApprovedPostLog(wsId: string, postId: string | null) {
       if (!postId) return null;
 
       const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/approvals/logs?kind=posts&postId=${postId}`,
+        contactsApiPath(
+          `/api/v1/workspaces/${wsId}/users/approvals/logs?kind=posts&postId=${postId}`
+        ),
         { cache: 'no-store' }
       );
 

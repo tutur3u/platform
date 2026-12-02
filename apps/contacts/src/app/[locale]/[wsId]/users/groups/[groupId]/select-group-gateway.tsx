@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useQuery } from '@tanstack/react-query';
 import type { UserGroup } from '@tuturuuu/types/primitives/UserGroup';
 import { Button } from '@tuturuuu/ui/button';
@@ -41,9 +43,12 @@ export default function SelectGroupGateway({
         return { data: [], count: 0 };
       }
 
-      const res = await fetch(`/api/v1/workspaces/${wsId}/users/groups`, {
-        cache: 'no-store',
-      });
+      const res = await mountedFetch(
+        `/api/v1/workspaces/${wsId}/users/groups`,
+        {
+          cache: 'no-store',
+        }
+      );
       if (!res.ok) throw new Error('Failed to fetch groups');
       return await res.json();
     },

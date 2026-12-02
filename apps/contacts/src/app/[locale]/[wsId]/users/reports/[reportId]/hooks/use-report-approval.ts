@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { type QueryClient, useMutation } from '@tanstack/react-query';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
@@ -102,7 +104,7 @@ export function useReportApproval({
     mutationFn: async () => {
       if (!report.id) throw new Error('Missing report id');
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/approvals`,
         {
           method: 'PUT',
@@ -137,7 +139,7 @@ export function useReportApproval({
     mutationFn: async (reason: string) => {
       if (!report.id) throw new Error('Missing report id');
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/approvals`,
         {
           method: 'PUT',

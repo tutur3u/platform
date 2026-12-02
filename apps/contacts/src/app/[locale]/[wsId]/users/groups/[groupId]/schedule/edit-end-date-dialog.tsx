@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarIcon } from '@tuturuuu/icons';
@@ -82,7 +84,7 @@ export default function EditEndDateDialog({
       );
       const formattedEndDate = dayjs(values.ending_date).format('YYYY-MM-DD');
 
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/user-groups/${groupId}`,
         {
           method: 'PUT',

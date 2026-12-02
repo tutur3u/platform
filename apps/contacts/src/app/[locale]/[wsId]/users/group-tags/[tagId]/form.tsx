@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { useQuery } from '@tanstack/react-query';
 import { Users, X } from '@tuturuuu/icons';
 import { listWorkspaceUserGroups } from '@tuturuuu/internal-api/user-groups';
@@ -41,7 +43,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
       const searchParams = new URLSearchParams({
         q: query,
       });
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups?${searchParams.toString()}`,
         { cache: 'no-store' }
       );
@@ -55,7 +57,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
   const userGroups = userGroupsQuery.data?.data || [];
 
   const handleNewGroups = async (groupIds: string[]) => {
-    const res = await fetch(
+    const res = await mountedFetch(
       `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups`,
       {
         method: 'POST',
@@ -73,7 +75,7 @@ export default function UserGroupForm({ wsId, tagId }: UserGroupFormProps) {
   };
 
   const handleRemoveGroup = async (groupId: string) => {
-    const res = await fetch(
+    const res = await mountedFetch(
       `/api/v1/workspaces/${wsId}/group-tags/${tagId}/user-groups/${groupId}`,
       {
         method: 'DELETE',

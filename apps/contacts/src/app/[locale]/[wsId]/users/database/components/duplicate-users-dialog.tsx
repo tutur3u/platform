@@ -1,5 +1,11 @@
 'use client';
 
+import {
+  bulkMergeWorkspaceUsers,
+  detectWorkspaceDuplicateUsers,
+  mergeWorkspaceUsers,
+} from './duplicate-users-api';
+
 import { useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -171,10 +177,7 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
 
       setProgress(20);
 
-      const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/duplicates/detect`,
-        { method: 'POST' }
-      );
+      const response = await detectWorkspaceDuplicateUsers(wsId);
 
       if (!response.ok) {
         const errorData = await response.json();
@@ -252,14 +255,10 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
       let finalResult: PhasedMergeResult | null = null;
 
       while (retries < MAX_RETRIES) {
-        const response = await fetch(`/api/v1/workspaces/${wsId}/users/merge`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sourceId: sourceUser.id,
-            targetId: targetId,
-            startTableIndex: nextTableIndex,
-          }),
+        const response = await mergeWorkspaceUsers(wsId, {
+          sourceId: sourceUser.id,
+          targetId,
+          startTableIndex: nextTableIndex,
         });
 
         const result: PhasedMergeResult = await response.json();
@@ -415,14 +414,7 @@ export function DuplicateUsersDialog({ wsId, onMergeComplete }: Props) {
 
       setProgress(20);
 
-      const response = await fetch(
-        `/api/v1/workspaces/${wsId}/users/merge/bulk`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ merges }),
-        }
-      );
+      const response = await bulkMergeWorkspaceUsers(wsId, merges);
 
       setProgress(80);
 

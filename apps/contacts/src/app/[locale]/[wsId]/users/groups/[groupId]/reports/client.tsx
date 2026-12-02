@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { AlertCircle } from '@tuturuuu/icons';
 import {
   InternalApiError,
@@ -464,7 +466,7 @@ export default function GroupReportsClient({
         status: filter,
       });
 
-      const response = await fetch(
+      const response = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/reports/groups/${groupId}/bulk-export?${searchParams.toString()}`,
         { cache: 'no-store' }
       );

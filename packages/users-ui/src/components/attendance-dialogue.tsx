@@ -21,6 +21,7 @@ import { resolveUserDisplayName } from '@tuturuuu/utils/name-helper';
 import { format } from 'date-fns';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
+import { contactsApiPath } from '../lib/contacts-api';
 
 interface AttendanceDialogProps {
   wsId: string;
@@ -76,7 +77,9 @@ export function AttendanceDialog({
     const dateStr = format(date, 'yyyy-MM-dd');
 
     const res = await fetch(
-      `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/attendance`,
+      contactsApiPath(
+        `/api/v1/workspaces/${wsId}/user-groups/${selectedGroupId}/attendance`
+      ),
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

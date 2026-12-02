@@ -1,5 +1,7 @@
 'use client';
 
+import { mountedFetch } from '@/lib/mounted-api';
+
 import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import type { ReportLogEntry } from '@tuturuuu/types';
 import { formatDistanceToNow } from 'date-fns';
@@ -49,7 +51,7 @@ export function useReportHistory({
     enabled: Boolean(reportId) && !isNew,
     staleTime: 5 * 60 * 1000,
     queryFn: async (): Promise<ReportHistoryEntry[]> => {
-      const res = await fetch(
+      const res = await mountedFetch(
         `/api/v1/workspaces/${wsId}/users/reports/${reportId}/logs`,
         { cache: 'no-store' }
       );
