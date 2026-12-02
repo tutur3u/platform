@@ -72,8 +72,8 @@ it('leads each media allowance with an icon in the same column as the other item
     const icon = item.querySelector(':scope > svg');
     expect(icon).not.toBeNull();
     expect(item.firstElementChild?.nextElementSibling).toBe(icon);
-    expect(item.className).toContain('pl-2');
-    expect(item.className).toContain('[&>span:first-child]:right-2');
+    expect(item.getAttribute('data-indicator')).toBe('end');
+    expect(item.firstElementChild?.className).toContain('right-2');
   }
   const mute = screen.getByRole('menuitem', { name: /Mute Dan/ });
   expect(mute.querySelector(':scope > svg')).not.toBeNull();

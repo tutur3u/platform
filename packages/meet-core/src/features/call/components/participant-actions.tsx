@@ -56,13 +56,6 @@ const MEDIA_OVERRIDES = [
   { kind: 'screen', Icon: MonitorUp },
 ] as const;
 
-/**
- * Checkbox items reserve a left gutter for their check mark; move the mark to
- * the right so each icon lines up with the icons of the plain items.
- */
-const MEDIA_OVERRIDE_ITEM_CLASS =
-  'pr-8 pl-2 [&>span:first-child]:right-2 [&>span:first-child]:left-auto';
-
 export function ParticipantActions({
   person,
   settings,
@@ -186,7 +179,7 @@ export function ParticipantActions({
                 <DropdownMenuCheckboxItem
                   key={kind}
                   data-media-override={kind}
-                  className={MEDIA_OVERRIDE_ITEM_CLASS}
+                  indicator="end"
                   checked={override?.[kind] ?? inherited?.[kind] ?? false}
                   onCheckedChange={(value) =>
                     onMediaOverride(person.userId, { [kind]: value === true })

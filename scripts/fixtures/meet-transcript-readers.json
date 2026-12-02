@@ -33,7 +33,7 @@
   "packages/meet-core/src/features/call/components/ended-notes-panel.tsx": "fcafcae8620e0721df2f05dbf4170faa95806d59b6a73de6ef72e5d1e506ca90",
   "packages/meet-core/src/features/meeting-ai/meeting-ai-tabs.tsx": "89596565eaa5679b9b2847f27cb6962a7cc6fd3252badc4a06e9fa778dca6738",
   "packages/meet-core/src/features/meeting-ai/meeting-live-notes.tsx": "3f0b03a17c3ba3805582e854a9bfa1117852eaeb59bdaa732884e2053cf47a0f",
-  "packages/meet-core/src/features/meeting-ai/meeting-transcript.tsx": "235f86ff5b14f24eaa4175aa39e24f329fc11ed01f77411e0bba18bff4438b4f",
+  "packages/meet-core/src/features/meeting-ai/meeting-transcript.tsx": "e365cdfc60be9b21714b08a5571024e1500e80c0328b868dda9345a76b53de77",
   "packages/meet-core/src/features/meeting-ai/server/chunks.ts": "024c018a40b8688df3be636b250c0a472a53125d398a96ad723fc8fc8c4ddf1a",
   "packages/meet-core/src/features/meeting-ai/server/draft-notes.ts": "52d573312971c5a5c0f08d24010d25fc3350870c56703680bfad45461a067047",
   "packages/meet-core/src/features/meeting-ai/server/self-v1-notes.ts": "0ebc5dddfc1dd20a542ef0abe0f56f053c0c170c72c4f951c640df37646f28d4",

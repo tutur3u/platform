@@ -332,7 +332,7 @@ export function TranscriptCoverageNotice({
     <Alert variant="info" role="note">
       <Info aria-hidden className="size-4" />
       <AlertTitle>{t('partial_notice_title')}</AlertTitle>
-      <AlertDescription className="text-muted-foreground">
+      <AlertDescription>
         {start && end && start !== end
           ? t('partial_notice_range', { start, end })
           : t('partial_notice_body')}

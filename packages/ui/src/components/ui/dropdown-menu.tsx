@@ -102,23 +102,37 @@ function DropdownMenuItem({
   );
 }
 
+const CHECKBOX_ITEM_CLASS = {
+  start:
+    "relative flex cursor-pointer select-none items-center gap-2 rounded-(--radius-inner) py-1.5 pr-2 pl-8 text-sm outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  end: "relative flex cursor-pointer select-none items-center gap-2 rounded-(--radius-inner) py-1.5 pr-8 pl-2 text-sm outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+} as const;
+
+const CHECKBOX_INDICATOR_CLASS = {
+  start:
+    'pointer-events-none absolute left-2 flex size-3.5 items-center justify-center',
+  end: 'pointer-events-none absolute right-2 flex size-3.5 items-center justify-center',
+} as const;
+
 function DropdownMenuCheckboxItem({
   className,
   children,
   checked,
+  indicator = 'start',
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) {
+}: React.ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem> & {
+  /** Where the check mark sits; `end` keeps leading icons aligned with plain items. */
+  indicator?: 'start' | 'end';
+}) {
   return (
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
-      className={cn(
-        "relative flex cursor-pointer select-none items-center gap-2 rounded-(--radius-inner) py-1.5 pr-2 pl-8 text-sm outline-hidden focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        className
-      )}
+      data-indicator={indicator}
+      className={cn(CHECKBOX_ITEM_CLASS[indicator], className)}
       checked={checked}
       {...props}
     >
-      <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
+      <span className={CHECKBOX_INDICATOR_CLASS[indicator]}>
         <DropdownMenuPrimitive.ItemIndicator>
           <CheckIcon className="size-4" />
         </DropdownMenuPrimitive.ItemIndicator>
