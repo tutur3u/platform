@@ -3,6 +3,7 @@ const buckets = new Map<string, { resetAt: number; count: number }>();
 export const MEET_ACTOR_LIMIT_WINDOW_MS = 60_000;
 export const MEET_ATTENDANCE_READ_LIMIT = 30;
 export const MEET_TIMER_COMMAND_LIMIT = 20;
+export const MEET_ACTIVITY_RESULTS_LIMIT = 60;
 
 export function takeActorRateLimitWindow(
   key: string,
@@ -74,7 +75,7 @@ export function takeSnapshotActorLimit(
 }
 
 export function allowMeetActorAction(
-  kind: 'attendance' | 'timer',
+  kind: 'attendance' | 'timer' | 'activity-results',
   actorId: string,
   roomId: string,
   now = Date.now()
@@ -82,7 +83,9 @@ export function allowMeetActorAction(
   const limit =
     kind === 'attendance'
       ? MEET_ATTENDANCE_READ_LIMIT
-      : MEET_TIMER_COMMAND_LIMIT;
+      : kind === 'activity-results'
+        ? MEET_ACTIVITY_RESULTS_LIMIT
+        : MEET_TIMER_COMMAND_LIMIT;
   return takeActorRateLimit(
     `${kind}:${actorId}:${roomId}`,
     limit,

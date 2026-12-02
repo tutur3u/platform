@@ -596,6 +596,11 @@
       "import": "./dist/meet-call.js",
       "require": "./dist/meet-call.js"
     },
+    "./meet-call-results": {
+      "types": "./dist/meet-call-results.d.ts",
+      "import": "./dist/meet-call-results.js",
+      "require": "./dist/meet-call-results.js"
+    },
     "./meet-live-activities": {
       "types": "./dist/meet-live-activities.d.ts",
       "import": "./dist/meet-live-activities.js",

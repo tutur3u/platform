@@ -204,6 +204,7 @@ export {
   rememberAttendanceRoom,
 } from './attendance-directory';
 export {
+  MEET_ACTIVITY_RESULTS_LIMIT,
   MEET_ACTOR_LIMIT_WINDOW_MS,
   MEET_ATTENDANCE_READ_LIMIT,
   MEET_TIMER_COMMAND_LIMIT,
