@@ -49,8 +49,15 @@ describe('Tasks mount', () => {
       const { env, fetch } = tasksEnv();
       const web = stubWeb();
       const query = '?ref=a%2Fb&ref=a+b';
+      const headers =
+        method === 'GET'
+          ? { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
+          : undefined;
       const response = await handler()(
-        new Request(`https://tuturuuu.com/${locale}/tasks${query}`, { method }),
+        new Request(`https://tuturuuu.com/${locale}/tasks${query}`, {
+          method,
+          headers,
+        }),
         env
       );
       expect(response.status).toBe(307);
@@ -77,6 +84,41 @@ describe('Tasks mount', () => {
     expect(fetch).not.toHaveBeenCalled();
     expect(web).toHaveBeenCalledOnce();
   });
+
+  it.each([
+    { kind: 'CORS', headers: new Headers({ 'sec-fetch-mode': 'cors' }) },
+    {
+      kind: 'same-origin fetch',
+      headers: new Headers({
+        'sec-fetch-mode': 'same-origin',
+        'sec-fetch-dest': 'document',
+      }),
+    },
+    {
+      kind: 'iframe',
+      headers: new Headers({
+        'sec-fetch-mode': 'navigate',
+        'sec-fetch-dest': 'iframe',
+      }),
+    },
+    {
+      kind: 'empty destination',
+      headers: new Headers({ 'sec-fetch-dest': 'empty' }),
+    },
+  ])(
+    'leaves a non-document locale alias with Web ($kind)',
+    async ({ headers }) => {
+      const { env, fetch } = tasksEnv();
+      const web = stubWeb();
+      const response = await handler()(
+        new Request('https://tuturuuu.com/vi/tasks', { headers }),
+        env
+      );
+      expect(response.headers.get('location')).toBeNull();
+      expect(fetch).not.toHaveBeenCalled();
+      expect(web).toHaveBeenCalledOnce();
+    }
+  );
 
   it('keeps a locale alias with Web when the Tasks subtree is disabled', async () => {
     const { env, fetch } = tasksEnv('/tasks');

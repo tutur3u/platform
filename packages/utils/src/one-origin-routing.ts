@@ -42,6 +42,8 @@ export interface OneOriginConfig {
    */
   machinePathPrefixes?: readonly string[];
   machinePaths?: ReadonlySet<string>;
+  /** Match the downstream Worker's path handling without changing the URL. */
+  normalizeMachinePath?: (path: string) => string;
   preserveTrailingSlash?: boolean;
 }
 
@@ -126,10 +128,11 @@ export function decideOneOriginRequest(
 
   // The subdomain serves the app at its root, so its path is the app path.
   const appPath = url.pathname;
+  const machinePath = config.normalizeMachinePath?.(appPath) ?? appPath;
   const machine =
     [...ALWAYS_MACHINE_PREFIXES, ...(config.machinePathPrefixes ?? [])].some(
-      (prefix) => hasPrefix(appPath, prefix)
-    ) || config.machinePaths?.has(appPath);
+      (prefix) => hasPrefix(machinePath, prefix)
+    ) || config.machinePaths?.has(machinePath);
 
   if (config.mode === 'on' && config.basePathReady && !machine) {
     if (isOneOriginNavigation(request)) {

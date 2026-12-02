@@ -407,7 +407,15 @@ export function createHandler(deps: HandlerDeps) {
       const [, locale, app] = localizedMount;
       const url = new URL(requestUrl);
       url.pathname = `/${app}/${locale}`;
-      if (mountedAppBinding(new Request(url), env)) {
+      const fetchMode = request.headers.get('sec-fetch-mode');
+      const fetchDest = request.headers.get('sec-fetch-dest');
+      const isDocumentNavigation =
+        (fetchMode === null || fetchMode === 'navigate') &&
+        (fetchDest === null || fetchDest === 'document');
+      if (
+        (app !== 'tasks' || isDocumentNavigation) &&
+        mountedAppBinding(new Request(url), env)
+      ) {
         return new Response(null, {
           status: app === 'finance' || app === 'tasks' ? 307 : 308,
           headers: { Location: url.href, 'Cache-Control': 'no-store' },

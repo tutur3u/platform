@@ -171,6 +171,9 @@ export async function handleSubdomainRedirect(
       basePathReady: true,
       preserveTrailingSlash: isTasks,
       machinePaths: isTasks ? TASKS_PUBLIC_ASSETS : undefined,
+      normalizeMachinePath: isTasks
+        ? (pathname) => pathname.replace(/\/{2,}/gu, '/')
+        : undefined,
       machinePathPrefixes: [
         ...MACHINE_PATHS,
         ...(APP_MACHINE_PATHS.get(target.app) ?? []),

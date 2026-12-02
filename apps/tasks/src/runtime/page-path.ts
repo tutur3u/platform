@@ -1,5 +1,25 @@
-import { notFound } from '@tanstack/react-router';
+import {
+  defaultParseSearch,
+  defaultStringifySearch,
+  notFound,
+} from '@tanstack/react-router';
 import { runtimeAppBase } from '@tuturuuu/start-bridge/start/base-path';
+
+/** Keep the incoming query through the router's canonical URL check. */
+export function tasksSearchOptions() {
+  let incoming: { raw: string; canonical: string } | undefined;
+  return {
+    parseSearch(raw: string) {
+      const search = defaultParseSearch(raw);
+      incoming = { raw, canonical: defaultStringifySearch(search) };
+      return search;
+    },
+    stringifySearch(search: Record<string, unknown>) {
+      const canonical = defaultStringifySearch(search);
+      return incoming?.canonical === canonical ? incoming.raw : canonical;
+    },
+  };
+}
 
 /** The app-relative pathname of a router path, without its locale prefix. */
 export function appPathname(path: string) {

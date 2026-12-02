@@ -256,6 +256,7 @@ describe('handleSubdomainRedirect', () => {
 
   it.each([
     ['//fixture.invalid/', '/fixture.invalid/'],
+    ['//vi/workspace//boards/b1', '/vi/workspace//boards/b1'],
     ['///', ''],
     ['/\\fixture.invalid/', '/fixture.invalid/'],
     ['/%2F%5Cfixture.invalid/', '/%2F%5Cfixture.invalid/'],
@@ -398,6 +399,8 @@ describe('handleSubdomainRedirect', () => {
     'https://tasks.tuturuuu.com/verify-token?token=t&nextUrl=%2F',
     'https://tasks.tuturuuu.com//verify-token?token=t&nextUrl=%2F',
     'https://tasks.tuturuuu.com///vi/verify-token?token=t',
+    'https://tasks.tuturuuu.com/en//verify-token',
+    'https://tasks.tuturuuu.com//en///verify-token?x',
     'https://tasks.tuturuuu.com/en/verify-token?token=t',
     'https://tasks.tuturuuu.com/vi/verify-token?token=t',
     'https://tasks.tuturuuu.com/vi/api/v1/workspaces/w/tasks',
