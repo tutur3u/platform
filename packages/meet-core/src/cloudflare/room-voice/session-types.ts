@@ -1,3 +1,4 @@
+import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import type { LiveBillingState } from '../live/billing';
 import type { LiveEnvironment } from '../live/storage';
 import type { AdapterCleanup, RoomVoiceTicket, VoiceSource } from './contracts';
@@ -41,3 +42,10 @@ export type MediaSocket = {
 
 export const sourceKey = (source: VoiceSource) =>
   `${source.sessionId}/${source.trackName}`;
+
+export const roomVoiceOperatorAllows = (
+  env: VoiceEnvironment,
+  ticket: Pick<RoomVoiceTicket, 'workspaceId'>
+) =>
+  env.MEET_ROOM_VOICE_ENABLED === 'true' &&
+  passesMeetAiOperatorControls(ticket.workspaceId, env);

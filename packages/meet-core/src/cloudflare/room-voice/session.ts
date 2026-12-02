@@ -1,4 +1,3 @@
-import { passesMeetAiOperatorControls } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
 import { beginLiveBilling, settleLiveBilling } from '../live/billing';
@@ -22,8 +21,10 @@ import {
   roomVoiceAdapterRequest,
   roomVoiceBillingClaims,
   roomVoiceRequest,
+  settleRoomVoiceBilling,
 } from './room';
 import { sfuPcmPayload, toGeminiPcm } from './sfu-pcm';
+import { claimRoomVoiceStart } from './session-starts';
 import {
   STORAGE,
   CHECK_MS,
@@ -31,12 +32,11 @@ import {
   IDLE_MS,
   MAX_ADAPTERS,
   MAX_ADAPTER_CLAIMS,
-  MAX_DAILY_STARTS,
   DAY_MS,
-  STARTS_KEY,
   MAX_CLEANUP_ATTEMPTS,
   SESSION_MAX_MS,
   MAX_ACCOUNT_CHECKS,
+  roomVoiceOperatorAllows,
   sourceKey,
   type MediaSocket,
   type VoiceEnvironment,
@@ -86,13 +86,6 @@ export class MeetRoomVoiceDurableObject {
     await this.state.storage.put(STORAGE, this.saved);
   }
 
-  private operatorAllows(ticket: RoomVoiceTicket) {
-    return (
-      this.env.MEET_ROOM_VOICE_ENABLED === 'true' &&
-      passesMeetAiOperatorControls(ticket.workspaceId, this.env)
-    );
-  }
-
   private current() {
     return (
       this.running &&
@@ -120,7 +113,7 @@ export class MeetRoomVoiceDurableObject {
         // A DO keeps custody until provider and room cleanup return.
         if (
           this.saved ||
-          !this.operatorAllows(ticket) ||
+          !roomVoiceOperatorAllows(this.env, ticket) ||
           ticket.expiresAt <= now ||
           ticket.expiresAt > now + SESSION_MAX_MS
         )
@@ -134,18 +127,11 @@ export class MeetRoomVoiceDurableObject {
           adapters: [] as VoiceState['adapters'],
         } satisfies VoiceState;
         const day = Math.floor(now / DAY_MS);
-        const accepted = await this.state.storage.transaction(async (txn) => {
-          const starts = await txn.get<{ day: number; count: number }>(
-            STARTS_KEY
-          );
-          const count = starts?.day === day ? starts.count : 0;
-          if (await txn.get(STORAGE)) return 'busy';
-          if (count >= MAX_DAILY_STARTS) return 'daily-limit';
-          await txn.put(STARTS_KEY, { day, count: count + 1 });
-          await txn.put(STORAGE, saved);
-          await txn.setAlarm(now);
-          return 'accepted';
-        });
+        const accepted = await claimRoomVoiceStart(
+          this.state.storage,
+          saved,
+          now
+        );
         if (accepted === 'busy') return new Response(null, { status: 409 });
         if (accepted === 'daily-limit')
           return Response.json(
@@ -480,15 +466,7 @@ export class MeetRoomVoiceDurableObject {
     await this.closeDroppedSources();
     if (saved.billing) {
       this.unsettledUsage = false;
-      const settled = await settleLiveBilling(
-        this.env,
-        roomVoiceBillingClaims(saved.ticket),
-        saved.billing,
-        true
-      );
-      // Drop the key entirely so the stored state holds no reservation.
-      if (settled.closed) delete saved.billing;
-      else saved.billing = settled;
+      await settleRoomVoiceBilling(this.env, saved, saved.billing, true);
       await this.persist();
     }
   }
@@ -502,7 +480,7 @@ export class MeetRoomVoiceDurableObject {
     if (
       !this.running ||
       saved.stopped ||
-      !this.operatorAllows(ticket) ||
+      !roomVoiceOperatorAllows(this.env, ticket) ||
       now >= ticket.expiresAt ||
       (!this.paused && now - this.lastSoundAt >= IDLE_MS)
     )
@@ -515,13 +493,12 @@ export class MeetRoomVoiceDurableObject {
         this.leaseUntil = 0;
         this.turn?.suspendPlayback();
         this.unsettledUsage = false;
-        const settled = await settleLiveBilling(
+        const settled = await settleRoomVoiceBilling(
           this.env,
-          roomVoiceBillingClaims(ticket),
+          saved,
           saved.billing,
           false
         );
-        saved.billing = settled.closed ? undefined : settled;
         await this.persist();
         if (settled.exhausted || settled.closed || !this.running)
           return this.stop();

@@ -1,4 +1,5 @@
 import type { LiveSessionClaims } from '../../features/live-assistant/contracts';
+import { settleLiveBilling, type LiveBillingState } from '../live/billing';
 import { liveRoomCommand } from '../live/room';
 import type { LiveEnvironment } from '../live/storage';
 import type { RoomVoiceTicket } from './contracts';
@@ -54,4 +55,25 @@ export function roomVoiceAdapterRequest<T>(
     undefined,
     '/room-voice-adapter'
   );
+}
+
+/**
+ * Settles the session's credit reservation and stores the result: a closed
+ * reservation leaves no billing key behind, an open one keeps the new state.
+ */
+export async function settleRoomVoiceBilling(
+  env: LiveEnvironment,
+  saved: { ticket: RoomVoiceTicket; billing?: LiveBillingState },
+  billing: LiveBillingState,
+  close: boolean
+) {
+  const settled = await settleLiveBilling(
+    env,
+    roomVoiceBillingClaims(saved.ticket),
+    billing,
+    close
+  );
+  if (settled.closed) delete saved.billing;
+  else saved.billing = settled;
+  return settled;
 }
