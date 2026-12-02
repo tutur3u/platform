@@ -1,4 +1,3 @@
-import { extractTurnstileRemoteIp } from '@tuturuuu/cloudflare/turnstile/server';
 import { createJigsawChallenge } from '@tuturuuu/human-check';
 import { resolveMeetGuestJoin } from '@tuturuuu/meet-core/features/call/lib/guest-access';
 import {
@@ -45,9 +44,8 @@ export async function POST(
       { status: 403, headers }
     );
   const event = state.eventExpiresAt;
-  const ip = event
-    ? meetEventClientIp(request.headers)
-    : extractTurnstileRemoteIp(request);
+  // The trusted-proxy client IP in every room (`cf-connecting-ip` on Workers).
+  const ip = meetEventClientIp(request.headers);
   if (event && !ip)
     return Response.json(
       {

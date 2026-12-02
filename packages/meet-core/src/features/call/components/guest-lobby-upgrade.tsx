@@ -8,11 +8,18 @@ import type { MeetRoomController } from '../lib/room-controller';
 import { useGuestVerification } from './guest-verification-context';
 import { GuestTurnstile } from './guest-turnstile';
 
+/** Upgrade attempts before the lobby stops offering a fresh check. */
+export const MAX_LOBBY_UPGRADE_ATTEMPTS = 3;
+
 /**
  * Keeps the human check running for a guest who asked the host without
  * one. A token or puzzle pass that arrives while waiting upgrades the guest
- * session and reconnects, so the host's lobby drops the Unverified badge and
- * a room that admits verified guests lets them in without another click.
+ * session and reconnects, so the host's lobby drops the Not verified badge
+ * and a room that admits verified guests lets them in without another click.
+ * Only a response that confirms a verified session counts: the server may
+ * answer a failed check with an unverified lobby session instead. Failed
+ * attempts offer a fresh check up to a fixed number of times; the guest keeps
+ * waiting for the host either way.
  */
 export function GuestLobbyUpgrade({
   room,
@@ -27,20 +34,24 @@ export function GuestLobbyUpgrade({
     'idle' | 'sending' | 'verified' | 'failed'
   >('idle');
   const [widget, setWidget] = useState(0);
+  const [failures, setFailures] = useState(0);
 
   const upgrade = useCallback(
     async (proof: { turnstileToken: string } | { humanPassToken: string }) => {
       if (!guest) return;
       setPhase('sending');
       try {
-        await joinMeetCallAsGuest(guest.meetingId, {
+        const result = await joinMeetCallAsGuest(guest.meetingId, {
           displayName: displayName.trim() || 'Guest',
           ...proof,
         });
+        if (!('ok' in result) || result.verified !== true)
+          throw new Error('The session was not verified');
         setPhase('verified');
         room.renewSession();
       } catch {
         setPhase('failed');
+        setFailures((value) => value + 1);
         setWidget((value) => value + 1);
       }
     },
@@ -68,15 +79,17 @@ export function GuestLobbyUpgrade({
       <p className="text-muted-foreground text-sm">
         {phase === 'failed' ? t('error_turnstile') : t('lobby_upgrade_hint')}
       </p>
-      <GuestTurnstile
-        key={widget}
-        meetingId={guest.meetingId}
-        siteKey={guest.siteKey}
-        onToken={(token) => void upgrade({ turnstileToken: token })}
-        onHumanPass={(token) => void upgrade({ humanPassToken: token })}
-        onTokenLost={noop}
-        onStalledChange={noop}
-      />
+      {failures < MAX_LOBBY_UPGRADE_ATTEMPTS && (
+        <GuestTurnstile
+          key={widget}
+          meetingId={guest.meetingId}
+          siteKey={guest.siteKey}
+          onToken={(token) => void upgrade({ turnstileToken: token })}
+          onHumanPass={(token) => void upgrade({ humanPassToken: token })}
+          onTokenLost={noop}
+          onStalledChange={noop}
+        />
+      )}
     </div>
   );
 }

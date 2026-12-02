@@ -60,7 +60,8 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/server/usage-limit', () => ({
   meetAiUsageGuard: vi.fn(async () => ({ selection: { kind: 'off' } })),
 }));
 vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
-  extractTurnstileRemoteIp: () => '203.0.113.4',
+  // A forwarding-header address the routes must never key on.
+  extractTurnstileRemoteIp: () => '198.51.100.66',
   verifyTurnstileToken: mocks.verify,
 }));
 
@@ -155,7 +156,7 @@ it('stays closed when guest join is unavailable', async () => {
 
 async function expectHeldForHost(response: Response, networkLimit = 3) {
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ok: true });
+  expect(await response.json()).toEqual({ ok: true, verified: false });
   expect(mocks.unverifiedLimit).toHaveBeenCalledWith(
     { meetingId, network: '203.0.113.4', networkLimit },
     null
@@ -175,6 +176,7 @@ it('holds a guest whose Turnstile check fails for the host, unverified', async (
   await expectHeldForHost(response);
   expect(mocks.verify).toHaveBeenCalledWith(expect.any(Request), 't', {
     devMode: false,
+    remoteIp: '203.0.113.4',
     expectedHostname: 'meet.test',
   });
   expect(mocks.risk).toHaveBeenCalledWith(expect.any(Request), {

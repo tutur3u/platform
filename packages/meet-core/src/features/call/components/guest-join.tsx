@@ -210,14 +210,15 @@ export function MeetGuestJoin({
           ),
           true
         );
-        if (nonce === null) {
-          setState({ kind: 'failed', reason: 'turnstile' });
-          return;
-        }
-        const completed = await joinMeetCallAsGuest(meetingId, {
-          displayName,
-          eventWork: { ticket, nonce },
-        });
+        // A solver that timed out asks once, without any proof, for the
+        // server's lobby fallback: the guest waits unverified for an
+        // individual host decision. It never asks for another challenge.
+        const completed = await joinMeetCallAsGuest(
+          meetingId,
+          nonce === null
+            ? { displayName }
+            : { displayName, eventWork: { ticket, nonce } }
+        );
         if (!('ok' in completed))
           throw new Error('Guest proof was not redeemed');
       }

@@ -251,20 +251,23 @@ export async function getMeetGuestCallAccess(
     )
   )
     return null;
-  if (state.eventExpiresAt && !verificationDisabled) {
+  const hostAdmissionOnly = isMeetHostAdmissionOnlyGuest(
+    session.eventProof,
+    session.turnstileVerified
+  );
+  // Every event session, and an unverified session in any room, is checked
+  // again on each page load and token: a hard block (browser, network or
+  // reputation) that appeared after the session was signed ends its access.
+  if (!verificationDisabled && (state.eventExpiresAt || hostAdmissionOnly)) {
     if (!requestHeaders) return null;
     const risk = await assessMeetGuestUnverifiedJoin(
       { headers: requestHeaders },
       {
         meetingId,
         network: meetEventClientIp(requestHeaders),
-        event: true,
+        ...(state.eventExpiresAt ? { event: true as const } : {}),
         recheck: true,
       }
-    );
-    const hostAdmissionOnly = isMeetHostAdmissionOnlyGuest(
-      session.eventProof,
-      session.turnstileVerified
     );
     if (
       hostAdmissionOnly

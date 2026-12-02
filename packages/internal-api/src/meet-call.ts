@@ -48,7 +48,7 @@ export function joinMeetCallAsGuest(
   }
 ) {
   return getInternalApiClient().json<
-    | { ok: true }
+    | { ok: true; verified?: boolean }
     | { challenge: { ticket: string; difficulty: number; expiresAt: number } }
   >(`/api/meet-call/${encodePathSegment(meetingId)}/guest`, {
     method: 'POST',

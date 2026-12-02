@@ -1,4 +1,3 @@
-import { extractTurnstileRemoteIp } from '@tuturuuu/cloudflare/turnstile/server';
 import {
   MAX_TRAJECTORY_POINTS,
   verifyJigsawAttempt,
@@ -70,9 +69,8 @@ export async function POST(
       { status: 403, headers }
     );
   const event = state.eventExpiresAt;
-  const ip = event
-    ? meetEventClientIp(request.headers)
-    : extractTurnstileRemoteIp(request);
+  // The trusted-proxy client IP in every room (`cf-connecting-ip` on Workers).
+  const ip = meetEventClientIp(request.headers);
   if (event && !ip)
     return Response.json(
       {
@@ -100,22 +98,26 @@ export async function POST(
         },
       }
     );
-  if (event) {
-    const risk = await assessMeetGuestUnverifiedJoin(request, {
-      meetingId,
-      network: ip,
-      event: true,
-      kind: 'human-check',
-    });
-    if (!risk.allowed || !risk.decision)
-      return Response.json(
-        {
-          error: 'Verification required',
-          code: 'MEET_GUEST_VERIFICATION_REQUIRED',
-        },
-        { status: 403, headers }
-      );
-  }
+  // An event keeps its full risk gate. Elsewhere a hard block that appeared
+  // after the puzzle was issued still stops the placement.
+  const risk = await assessMeetGuestUnverifiedJoin(request, {
+    meetingId,
+    network: ip,
+    kind: 'human-check',
+    ...(event ? { event: true as const } : { recheck: true as const }),
+  });
+  if (
+    event
+      ? !risk.allowed || !risk.decision
+      : !risk.allowed && !risk.hostAdmission
+  )
+    return Response.json(
+      {
+        error: 'Verification required',
+        code: 'MEET_GUEST_VERIFICATION_REQUIRED',
+      },
+      { status: 403, headers }
+    );
   const verdict = await verifyJigsawAttempt({
     secret,
     store: meetHumanCheckStore(guard, Boolean(event)),

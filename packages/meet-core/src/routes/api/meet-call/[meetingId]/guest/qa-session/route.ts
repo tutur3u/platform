@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { extractTurnstileRemoteIp } from '@tuturuuu/cloudflare/turnstile/server';
 import { issuePassToken } from '@tuturuuu/human-check';
 import { getMeetRealtimeTokenSecret } from '@tuturuuu/meet-core/features/call/lib/call-session';
 import { resolveMeetGuestJoin } from '@tuturuuu/meet-core/features/call/lib/guest-access';
@@ -157,9 +156,8 @@ export async function POST(
     if (value) forwardedHeaders.set(headerName, value);
   }
 
-  const network = state.eventExpiresAt
-    ? meetEventClientIp(forwardedHeaders)
-    : extractTurnstileRemoteIp({ headers: forwardedHeaders });
+  // The same trusted-proxy IP the guest join route binds the pass to.
+  const network = meetEventClientIp(forwardedHeaders);
   const subject =
     state.eventExpiresAt && network
       ? networkSubject(network)
@@ -188,7 +186,7 @@ export async function POST(
   const guestResponse = await handleMeetGuestJoinPost(
     guestRequest,
     { params: Promise.resolve({ meetingId }) },
-    { existingCookie: null }
+    { existingCookie: null, serverIssuedPass: true }
   );
   if (!guestResponse.ok) {
     const body = await guestResponse.json().catch(() => ({

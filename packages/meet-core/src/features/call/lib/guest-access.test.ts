@@ -11,7 +11,8 @@ vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
 vi.mock('../server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('fixture-ip') ?? undefined,
-  meetEventNetworkAllowed: async (ip: string | undefined) => Boolean(ip),
+  meetEventNetworkAllowed: async (ip: string | undefined) =>
+    Boolean(ip) && ip !== '198.51.100.9',
 }));
 vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
@@ -149,8 +150,12 @@ describe('getMeetGuestCallAccess', () => {
       },
       secret
     );
+    const browser = new Headers({
+      'user-agent':
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    });
     await expect(
-      getMeetGuestCallAccess(meetingId, cookie, new Headers(), sources())
+      getMeetGuestCallAccess(meetingId, cookie, browser, sources())
     ).resolves.toMatchObject({
       guest: true,
       isHost: false,
@@ -159,6 +164,52 @@ describe('getMeetGuestCallAccess', () => {
       displayName: 'Hà My',
       user: { id: '33333333-3333-4333-8333-333333333333' },
     });
+  });
+
+  it('rechecks hard blocks for an unverified cookie in an ordinary room', async () => {
+    const cookie = await signMeetGuestSession(
+      {
+        guestId: '33333333-3333-4333-8333-333333333333',
+        meetingId,
+        displayName: 'Hà My',
+        exp: Math.floor(Date.now() / 1000) + 600,
+      },
+      secret
+    );
+    const safari =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+    const row = (limitMode: string) => ({
+      data: [
+        {
+          tier: 'standard',
+          trust_multiplier: 1,
+          decision_source: 'override',
+          subject_key: 'ip:203.0.113.4',
+          limit_mode: limitMode,
+        },
+      ],
+      error: null,
+    });
+    const access = (ip: string, userAgent = safari) =>
+      getMeetGuestCallAccess(
+        meetingId,
+        cookie,
+        new Headers({ 'fixture-ip': ip, 'user-agent': userAgent }),
+        sources()
+      );
+    eventRpc.mockResolvedValue(row('inherit_multiplier'));
+    await expect(access('203.0.113.4')).resolves.toMatchObject({
+      admission: 'lobby',
+    });
+    await expect(access('203.0.113.4', 'curl/8.4.0')).resolves.toBeNull();
+    await expect(access('198.51.100.9')).resolves.toBeNull();
+    eventRpc.mockResolvedValue(row('blocked'));
+    await expect(access('203.0.113.4')).resolves.toBeNull();
+    expect(eventRpc).toHaveBeenCalledWith(
+      'get_rate_limit_trust_decision',
+      expect.objectContaining({ p_ip_address: '203.0.113.4' })
+    );
+    eventRpc.mockReset();
   });
 
   it('refuses event cookies when the real reputation resolver cannot obtain its authoritative row', async () => {

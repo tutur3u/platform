@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
   return {
     InternalApiError,
     join: vi.fn(),
+    solve: vi.fn(),
     puzzle: vi.fn(),
     check: vi.fn(),
     refresh: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock('@tuturuuu/internal-api', () => ({
 vi.mock('@tuturuuu/internal-api/meet-call', () => ({
   joinMeetCallAsGuest: mocks.join,
 }));
+vi.mock('../lib/guest-event-work', () => ({ solveGuestWork: mocks.solve }));
 vi.mock('@tuturuuu/internal-api/meet-guest-human-check', () => ({
   createMeetGuestHumanCheck: mocks.puzzle,
   verifyMeetGuestHumanCheck: mocks.check,
@@ -311,6 +313,44 @@ it('enters the lobby when an event room holds the guest for the host instead of 
   expect(mocks.join).toHaveBeenCalledWith(expect.any(String), {
     displayName: 'Venue guest',
     beginEventWork: true,
+  });
+});
+
+it('asks once for the lobby fallback when the event browser work times out', async () => {
+  mocks.join
+    .mockResolvedValueOnce({
+      challenge: {
+        ticket: 'ticket-1',
+        difficulty: 22,
+        expiresAt: Date.now() + 120_000,
+      },
+    })
+    .mockResolvedValue({ ok: true, verified: false });
+  mocks.solve.mockResolvedValue(null);
+  render(
+    <MeetGuestJoin
+      eventMode
+      meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
+      returnTo="/r/abc"
+      siteKey="site-key"
+    />
+  );
+  fireEvent.change(screen.getByRole('textbox'), {
+    target: { value: 'Venue guest' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'event_work_start' }));
+  await waitFor(() => expect(mocks.refresh).toHaveBeenCalled());
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+  expect(mocks.solve).toHaveBeenCalledTimes(1);
+  expect(mocks.join).toHaveBeenCalledTimes(2);
+  expect(mocks.join).toHaveBeenNthCalledWith(1, expect.any(String), {
+    displayName: 'Venue guest',
+    beginEventWork: true,
+  });
+  expect(mocks.join).toHaveBeenNthCalledWith(2, expect.any(String), {
+    displayName: 'Venue guest',
   });
 });
 

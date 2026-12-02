@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
-  extractTurnstileRemoteIp: () => '203.0.113.5',
+  // A forwarding-header address the routes must never key on.
+  extractTurnstileRemoteIp: () => '198.51.100.66',
   verifyTurnstileToken: mocks.verifyTurnstileToken,
 }));
 

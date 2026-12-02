@@ -1,7 +1,4 @@
-import {
-  extractTurnstileRemoteIp,
-  verifyTurnstileToken,
-} from '@tuturuuu/cloudflare/turnstile/server';
+import { verifyTurnstileToken } from '@tuturuuu/cloudflare/turnstile/server';
 import {
   getMeetRealtimeTokenSecret,
   meetDeviceIdentity,
@@ -96,7 +93,14 @@ export async function POST(
 export async function handleMeetGuestJoinPost(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> },
-  options: { existingCookie?: string | null } = {}
+  options: {
+    existingCookie?: string | null;
+    /**
+     * The pass was minted by the server for an entitled staff QA session,
+     * not earned on a puzzle, so the redemption hard-block recheck is moot.
+     */
+    serverIssuedPass?: true;
+  } = {}
 ) {
   if (request.headers.get('origin') !== new URL(request.url).origin)
     return Response.json({ error: 'Invalid origin' }, { status: 403, headers });
@@ -133,9 +137,9 @@ export async function handleMeetGuestJoinPost(
     );
   const verificationDisabled = Boolean(state.guestVerificationOverride);
   const event = state.eventExpiresAt;
-  const network = event
-    ? meetEventClientIp(request.headers)
-    : extractTurnstileRemoteIp(request);
+  // The trusted-proxy client IP in every room: on Cloudflare Workers only
+  // `cf-connecting-ip`, never a caller-supplied forwarding header.
+  const network = meetEventClientIp(request.headers);
   if (event && !network && !verificationDisabled)
     return Response.json(
       {
@@ -318,7 +322,10 @@ export async function handleMeetGuestJoinPost(
     ((!manualProof && existing?.turnstileVerified) ||
       (event && existing?.eventProof === event))
   )
-    return Response.json({ ok: true }, { headers });
+    return Response.json(
+      { ok: true, verified: !manualProof && !!existing?.turnstileVerified },
+      { headers }
+    );
   if (eventWork || beginEventWork || (event && requestWork)) {
     if (event) {
       const context = {
@@ -371,6 +378,24 @@ export async function handleMeetGuestJoinPost(
   const devMode = process.env.NODE_ENV === 'development';
   const humanPassToken = parsed.data.humanPassToken?.trim();
   if (!turnstileToken && humanPassToken) {
+    // A block that appeared after the puzzle was issued still stops the pass
+    // (an event room's assessment above already refused it).
+    if (!event && !options.serverIssuedPass) {
+      const risk = await assessMeetGuestUnverifiedJoin(request, {
+        meetingId,
+        network,
+        kind: 'human-check',
+        recheck: true,
+      });
+      if (!risk.allowed && !risk.hostAdmission)
+        return Response.json(
+          {
+            error: 'Verification required',
+            code: 'MEET_GUEST_VERIFICATION_REQUIRED',
+          },
+          { status: 403, headers }
+        );
+    }
     const secret = meetHumanCheckSecret();
     const pass = secret
       ? await redeemPassToken({
@@ -405,7 +430,8 @@ export async function handleMeetGuestJoinPost(
   try {
     await verifyTurnstileToken(request, turnstileToken, {
       devMode,
-      ...(event ? { remoteIp: network } : {}),
+      // The Turnstile hint uses the same trusted IP, or none at all.
+      ...(network ? { remoteIp: network } : { includeRemoteIp: false }),
       expectedHostname: new URL(request.url).hostname,
     });
   } catch {
@@ -454,8 +480,10 @@ async function guestSessionResponse({
     },
     secret
   );
+  // `verified` tells a waiting guest whether the session passed a check, so
+  // a lobby fallback never reads as an upgrade.
   return Response.json(
-    { ok: true },
+    { ok: true, verified },
     {
       headers: {
         ...headers,

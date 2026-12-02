@@ -1595,7 +1595,11 @@ next token.
 - While an unverified guest waits, the lobby keeps the same check running
   (Turnstile, then the puzzle). When it passes, the guest session is re-signed
   as verified and the call reconnects with a fresh token, so the host's lobby
-  drops the **Not verified** badge without another click.
+  drops the **Not verified** badge without another click. The lobby shows
+  **Verified** only when the server answers with `verified: true`; a response
+  that keeps the session unverified counts as a failed attempt. After three
+  failed attempts the lobby stops offering the check and the guest keeps
+  waiting unverified.
 - **Admit everyone automatically** (the host's automatic admission setting)
   admits signed-in people and guests who passed Turnstile or the puzzle without
   waiting, and turning it on admits those already waiting. Guests who could
@@ -1608,7 +1612,7 @@ next token.
 - **Ask the host to let you in** sends the join request without a Turnstile
   token. The server accepts it after the ordinary join limit and every
   guest-join gate pass and a separate unverified budget passes: three per
-  network per meeting every ten minutes (scaled down, never up, by the abuse
+  network (an IPv4 address or an IPv6 /64) per meeting every ten minutes (scaled down, never up, by the abuse
   trust multiplier) and twenty per meeting across networks. Every unverified
   request is recorded as an abuse signal. The session is never marked
   verified, so the guest always waits in the lobby, and hosts see a
@@ -1629,9 +1633,19 @@ an unverified lobby session that only a host can admit.
   foreign puzzle pass, failed or unavailable event browser work, or a network
   the adaptive abuse policy marks restricted or challenge-required receives
   `200` with an unverified session instead of `403`
-  `MEET_GUEST_VERIFICATION_REQUIRED` or `MEET_GUEST_TURNSTILE_FAILED`. In an
-  event room, the same applies when the authoritative reputation decision is
-  unavailable.
+  `MEET_GUEST_VERIFICATION_REQUIRED` or `MEET_GUEST_TURNSTILE_FAILED`. The
+  response body is `{ ok: true, verified: false }`; a verified session answers
+  `verified: true`.
+- Reputation lookup errors: when the authoritative reputation decision is
+  unavailable, the guest still gets a rate-limited unverified lobby session
+  that needs an individual host admission. This is accepted as is: the
+  limiter, the hard-block checks below and the host decision still apply, and
+  refusing every guest during a reputation outage would recreate the dead end
+  this fallback removes.
+- Event browser work: when the browser cannot finish the event work before
+  its deadline, the join page sends exactly one more request without proof.
+  That request reaches the lobby fallback; the page never asks for another
+  challenge in a loop.
 - Host admission only: an unverified session is never admitted
   automatically, even with **Admit everyone automatically** on, and bulk
   admission skips it in every room: **Admit all** in an ordinary room (its
@@ -1653,14 +1667,26 @@ an unverified lobby session that only a host can admit.
   scripted, automated, crawler or missing user agent, an active IP or proxy
   block on the client IP or its network, or a reputation row in the
   `blocked` limit mode. No host decision can lift these.
-- Known limitation: outside event rooms the client IP comes from
-  `cf-connecting-ip`, then `true-client-ip`, then the first
-  `x-forwarded-for` entry. Behind Cloudflare the first header is always set;
-  a request that reaches the Worker without it chooses its own per-network
-  budget and block lookup key. Event rooms use the trusted proxy IP only.
+- Hard-block recheck: these blocks are checked again, in every room, at each
+  step an unverified guest takes after the join request: every guest session
+  and call token check, every puzzle placement, and every puzzle pass
+  redemption. A network or reputation block added after the guest joined the
+  lobby removes the session. The one exception is the staff QA session route,
+  which redeems a pass the server issued for itself and never accepts a pass
+  over HTTP.
+- Client IP: every guest-flow key (join and unverified budgets, block lookup,
+  reputation, puzzle subject and the Turnstile `remoteip` hint) uses the
+  trusted-proxy client IP. On Cloudflare Workers that is `cf-connecting-ip`
+  only; `true-client-ip` and `x-forwarded-for` are ignored. Forwarding headers
+  are read only in the explicit trusted-hop forwarding mode. Without a
+  trusted IP (local development), ordinary rooms share one `unknown` budget,
+  skip the block lookup, and send Turnstile no `remoteip`; event rooms refuse
+  the request.
 - Regression coverage: the guest `route.test.ts` and
-  `route.override.test.ts`, `guest-unverified-risk.test.ts`,
-  `guest-access.test.ts`, `guest-join.test.tsx`,
+  `route.override.test.ts`, `route.hard-block.test.ts`, the puzzle
+  `verify/route.test.ts`, `guest-unverified-risk.test.ts`,
+  `guest-unverified-limit.test.ts`, `guest-access.test.ts`,
+  `guest-lobby-upgrade.test.tsx`, `guest-join.test.tsx`,
   `participants-waiting-group.test.tsx`, `room-host-admission-only.test.ts`
   and `room-skip-lobby.test.ts`.
 

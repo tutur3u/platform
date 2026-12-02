@@ -24,6 +24,36 @@ describe('meet unverified guest limit', () => {
     );
   });
 
+  it('counts IPv6 clients in one /64 as one network', async () => {
+    const limiter = {
+      hitWindows: vi.fn().mockResolvedValue({
+        ok: true,
+        remaining: 1,
+        resetAt: 0,
+        windows: [],
+      }),
+    };
+    await checkMeetGuestUnverifiedLimit(
+      { meetingId, network: '2001:db8:aa:bb::1', networkLimit: 1 },
+      limiter
+    );
+    expect(limiter.hitWindows.mock.calls[0]?.[0][0].partition).toBe(
+      'meet-guest-unverified-ip:2001:db8:aa:bb::/64'
+    );
+    const local = (network: string) =>
+      checkMeetGuestUnverifiedLimit(
+        { meetingId, network, networkLimit: 1 },
+        null,
+        () => 60_000
+      );
+    await expect(local('2001:db8:aa:bb::1')).resolves.toEqual({ ok: true });
+    await expect(local('2001:db8:aa:bb:ffff::2')).resolves.toEqual({
+      ok: false,
+      retryAfterSeconds: 600,
+    });
+    await expect(local('2001:db8:aa:bc::1')).resolves.toEqual({ ok: true });
+  });
+
   it('never raises the network budget above the base limit', async () => {
     const limiter = {
       hitWindows: vi.fn().mockResolvedValue({

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { GuestLobbyUpgrade } from './guest-lobby-upgrade';
+import {
+  GuestLobbyUpgrade,
+  MAX_LOBBY_UPGRADE_ATTEMPTS,
+} from './guest-lobby-upgrade';
 import { GuestVerificationProvider } from './guest-verification-context';
 
 const mocks = vi.hoisted(() => ({
@@ -42,7 +45,7 @@ function setup(verified = false) {
 }
 
 it('upgrades the waiting guest with a Turnstile token and reconnects', async () => {
-  mocks.join.mockResolvedValue({ ok: true });
+  mocks.join.mockResolvedValue({ ok: true, verified: true });
   const room = setup();
   act(() => mocks.widget?.onToken('token-1'));
   await waitFor(() => expect(room.renewSession).toHaveBeenCalledOnce());
@@ -54,7 +57,7 @@ it('upgrades the waiting guest with a Turnstile token and reconnects', async () 
 });
 
 it('upgrades with a puzzle pass', async () => {
-  mocks.join.mockResolvedValue({ ok: true });
+  mocks.join.mockResolvedValue({ ok: true, verified: true });
   const room = setup();
   act(() => mocks.widget?.onHumanPass('pass-1'));
   await waitFor(() => expect(room.renewSession).toHaveBeenCalledOnce());
@@ -71,6 +74,32 @@ it('keeps the guest waiting and offers a fresh check when the upgrade fails', as
   await waitFor(() => expect(screen.getByText('error_turnstile')).toBeTruthy());
   expect(room.renewSession).not.toHaveBeenCalled();
   expect(screen.getByTestId('widget')).toBeTruthy();
+});
+
+it('keeps the guest unverified when the server answers with a lobby session', async () => {
+  mocks.join.mockResolvedValue({ ok: true, verified: false });
+  const room = setup();
+  const first = mocks.widget;
+  act(() => mocks.widget?.onToken('token-1'));
+  await waitFor(() => expect(screen.getByText('error_turnstile')).toBeTruthy());
+  expect(screen.queryByText('lobby_upgrade_done')).toBeNull();
+  expect(room.renewSession).not.toHaveBeenCalled();
+  // A fresh check is offered for the next attempt.
+  expect(mocks.widget).not.toBe(first);
+  expect(screen.getByTestId('widget')).toBeTruthy();
+});
+
+it('stops offering a fresh check after the bounded attempts', async () => {
+  mocks.join.mockResolvedValue({ ok: true, verified: false });
+  const room = setup();
+  for (let attempt = 1; attempt <= MAX_LOBBY_UPGRADE_ATTEMPTS; attempt++) {
+    act(() => mocks.widget?.onToken(`token-${attempt}`));
+    await waitFor(() => expect(mocks.join).toHaveBeenCalledTimes(attempt));
+  }
+  await waitFor(() => expect(screen.queryByTestId('widget')).toBeNull());
+  expect(screen.getByText('error_turnstile')).toBeTruthy();
+  expect(screen.getByTestId('guest-lobby-upgrade')).toBeTruthy();
+  expect(room.renewSession).not.toHaveBeenCalled();
 });
 
 it('renders nothing for a verified or signed-in participant', () => {

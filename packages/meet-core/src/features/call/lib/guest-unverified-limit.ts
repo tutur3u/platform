@@ -3,6 +3,7 @@ import type {
   GuardWindowSubject,
 } from '@tuturuuu/utils/abuse-guard/client';
 import { createExpiringMap } from '@tuturuuu/utils/abuse-guard/local-cache';
+import { networkSubject } from '@tuturuuu/utils/network-subject';
 import type {
   MeetGuestJoinLimitDecision,
   MeetGuestJoinLimiter,
@@ -75,7 +76,9 @@ export async function checkMeetGuestUnverifiedLimit(
   limiter: MeetGuestJoinLimiter | null,
   now: () => number = Date.now
 ): Promise<MeetGuestJoinLimitDecision> {
-  const network = input.network?.trim() || 'unknown';
+  // An IPv6 client counts as its /64, like the ordinary join limit, so
+  // rotating addresses opens no window.
+  const network = networkSubject(input.network?.trim() || 'unknown');
   const networkLimit = Math.max(
     1,
     Math.min(

@@ -44,7 +44,8 @@ vi.mock('@tuturuuu/utils/abuse-protection/reputation', () => ({
   recordAbuseActivitySignal: mocks.record,
 }));
 vi.mock('@tuturuuu/cloudflare/turnstile/server', () => ({
-  extractTurnstileRemoteIp: () => '203.0.113.4',
+  // A forwarding-header address the routes must never key on.
+  extractTurnstileRemoteIp: () => '198.51.100.66',
 }));
 
 import { POST as issue } from './route';
@@ -91,9 +92,10 @@ it('issues a puzzle with images and an opaque token only', async () => {
       'width',
     ].sort()
   );
+  // The trusted-proxy IP, never the Turnstile helper's forwarding fallback.
   expect(mocks.risk).toHaveBeenCalledWith(expect.any(Request), {
     meetingId,
-    network: '203.0.113.4',
+    network: '2001:db8::abcd',
     kind: 'human-check',
   });
 });
