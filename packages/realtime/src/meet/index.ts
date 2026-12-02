@@ -483,3 +483,4 @@ export {
   miraAttendeeLimitsInput,
   type MiraAttendeeLimitsSettings,
 } from './room-mira-attendee-limits';
+export * from './room-mira-search';

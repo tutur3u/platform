@@ -209,15 +209,79 @@ cover safe retries.
 
 ### Google Search in meeting chat
 
-Room Mira and Private Mira can search for public information when the hosting
-workspace can reserve the search cost. Search uses the explicit question and
-Private Mira checks consent again before submitting it. Parley keeps external
-search disabled. Room Mira tells the requester when the credit reserve cannot
-cover Search or the provider rejects grounding. Mira can still answer from
-available context. An explicit provider rejection leaves the measured text
-usage billable without charging for a completed search.
+Web search is an explicit, per-question choice in Room Mira and is off by
+default:
 
-The [Search tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-chat-search.test.ts)
+- **Feature flag.** Meet offers Search only when `MEET_MIRA_SEARCH_ENABLED` is
+  `true`. Parley never offers it, and Private Mira never searches.
+- **The requester's choice.** A signed-in requester writing an `@mira` question
+  sees a **Search the web** switch with a disclosure of what goes to Google
+  Search. It starts off and resets after every send, so each search is one
+  choice for one question. Guests never see it.
+- **Server checks.** The request carries the choice, and the server refuses it
+  for proactive answers and attendee voice. The room admits a search only for
+  the requester's own mention, in the same step that reserves the request.
+- **Limits.** A room admits 20 searches per rolling hour, and an account 5. Over
+  a limit, Mira answers without the web and tells the requester.
+- **One query.** Search runs before the answer, in a separate provider call that
+  receives only the question and the answer language. The model that writes
+  the answer never has a search tool. The workspace reserve covers 10 provider
+  queries, and settlement never charges more than that.
+
+Every search passes one guard before the provider call, and every query Google
+actually ran passes it again afterwards. A query that fails the second check
+discards the grounded answer: Mira answers without the web and says that it
+searched but withheld the result. The query is the explicit question with
+standalone `@mira`, `@tuturuuu` and `@ttr` handles removed; a dotted token such
+as `@mira.example` stays. The guard compares a normalized form (NFKC,
+zero-width and bidi controls removed, Cyrillic and Greek look-alikes folded to
+Latin, `đ` folded to `d`, punctuation as a word break) and skips Search when
+the question carries a room detail:
+
+- **Names.** Every participant present in the room, consented or not, and the
+  meeting and requester workspace names, word by word, so a surname or given
+  name alone is enough. When a name is written with diacritics, an accented
+  word must match them exactly, so "năm", "mình" or "ảnh" do not match "Nguyễn
+  Văn Nam", "Lê Minh" or "Trần Anh". A word typed without diacritics matches
+  any accented form, and a name written without any diacritics matches every
+  accented form of its words. Single letters and bare numbers are not names.
+- **Room titles.** Any two consecutive title words, and any single title word
+  on the sensitive-term list (layoffs, salary, lawsuit, diagnosis, merger and
+  their Vietnamese equivalents, among others). Other single title words stay
+  searchable because titles usually name the topic, so a room called "RMIT
+  rehearsal" can still search "What is RMIT?". Han, kana and Hangul titles
+  compare character by character in the same form.
+- **Linked projects.** The name of every task project linked to the meeting,
+  whole (a one-word name blocks on its own) or any two consecutive words of it,
+  and their ticket keys: a key of any length followed by a number, directly or
+  after up to three characters that are not letters or digits ("AB-12",
+  "ABC 7", "AB12", "AB·12", "AB_12"), blocks, and a key of four or more
+  characters also blocks on its own. The guard reads all of a meeting's links,
+  up to 1,000, and every project they name.
+- **Digits and hidden characters.** Digits of every script compare as ASCII
+  digits, so "٩١٢" is "912". Format controls, combining marks and other
+  invisible characters are removed, and line-breaking controls such as NEL
+  count as spaces.
+- **Copied chat.** Five consecutive words from any message the room still
+  shows, whoever wrote it and whatever their Mira choice. Only the guard reads
+  this text; the model's context stays the consented recent chat.
+- **Identifiers.** Emails, phone numbers and other long numbers (nine or more
+  digits, however many, joined by up to three dashes, spaces of any kind,
+  dots, middle dots, slashes, parentheses or number signs), UUIDs, the meeting id, its room code and `/r/`
+  room links, and Tuturuuu Meet links.
+
+If the room's names, chat, workspace names or any of its linked projects cannot
+be read, or the meeting has more than 1,000 linked projects, Room Mira answers
+that turn without Search. A query Google returns that is longer than 2,000
+characters is withheld without being read. Live voice sessions, private and room,
+have no web search: Live chooses its own queries from everything in the
+session, including room polls, shared notes and code it can read, so no query
+could pass this guard. Voice Mira suggests asking Mira in chat for web facts.
+
+The [privacy tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-search-privacy.test.ts)
+cover these matching rules, the [room Search tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-mira-search.test.ts)
+cover the explicit choice and limits, and the [Live tool tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/cloudflare/live/provider-tools.test.ts)
+keep native search out of Live sessions. The [Search tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-chat-search.test.ts)
 cover provider rejection and known text usage. The
 [billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
 cover credit feedback after reservation and settlement without grounding.

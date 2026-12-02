@@ -9,6 +9,7 @@ import {
   type MeetCallRouteAccess,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
+import { isMeetMiraSearchEnabled } from '../../../../../features/call/server/mira-search-flag';
 import { z } from 'zod';
 
 const timezone = z
@@ -76,10 +77,16 @@ export async function POST(
           workspaceId: z.uuid().optional(),
           attendee: z.literal(true).optional(),
           proactive: z.literal(true).optional(),
+          /** The requester's own "Search the web" choice for this question. */
+          search: z.literal(true).optional(),
         })
         .strict()
         .safeParse(body);
-      if (!input.success || (input.data.proactive && input.data.attendee))
+      if (
+        !input.success ||
+        (input.data.proactive && input.data.attendee) ||
+        (input.data.search && (input.data.proactive || input.data.attendee))
+      )
         throw new MeetCallAccessError(400, 'Invalid message');
       if (input.data.proactive) {
         const env = (await meetAiGateEnv()) as {
@@ -99,8 +106,16 @@ export async function POST(
       );
       const { generateMeetAssistant } =
         await import('@tuturuuu/meet-core/features/call/server/assistant-generation');
+      const { search: searchRequested, ...ask } = input.data;
       return generateMeetAssistant(access, {
-        ...input.data,
+        ...ask,
+        ...(searchRequested
+          ? {
+              search: isMeetMiraSearchEnabled()
+                ? ('requested' as const)
+                : ('off' as const),
+            }
+          : {}),
         timing,
         stream,
         signal: stream?.signal ?? request.signal,

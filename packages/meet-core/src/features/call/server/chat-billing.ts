@@ -10,6 +10,7 @@ import 'server-only';
 import type { AssistantTiming } from './assistant-timing';
 import type { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
 import type { MeetChatModel } from '@tuturuuu/ai/meetings/chat-usage';
+import { MEET_SEARCH_RESERVED_QUERIES } from '@tuturuuu/ai/meetings/public-chat-search';
 import {
   calculateAiStudioUsageCost,
   recordAiStudioRunStep,
@@ -131,10 +132,11 @@ export async function billMeetChat(
       ? calculateAiStudioUsageCost({
           workspaceId: input.workspaceId,
           modelId: input.model.id,
-          // Reserve one attempt, including up to ten Gemini 3 search queries.
+          // Reserve one attempt, including MEET_SEARCH_RESERVED_QUERIES Gemini 3
+          // search queries; settlement never charges above this reservation.
           searchCount: input.model.providerModelId.startsWith('gemini-2.5')
             ? 1
-            : 10,
+            : MEET_SEARCH_RESERVED_QUERIES,
         })
       : undefined,
   ]);

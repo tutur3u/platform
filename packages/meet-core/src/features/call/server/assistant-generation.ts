@@ -24,6 +24,7 @@ import {
   type MeetAssistantMessage,
 } from '@tuturuuu/ai/meetings/chat';
 import { meetReplyLanguage } from '@tuturuuu/ai/meetings/chat-language';
+import type { MeetSearchIssue } from '@tuturuuu/ai/meetings/public-chat-search';
 import { createMeetWorkspaceTools } from '@tuturuuu/ai/meetings/workspace-tools';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
@@ -36,6 +37,8 @@ import { MeetCallAccessError } from '../lib/call-access';
 import { PROACTIVE_MIRA_INSTRUCTIONS } from './proactive-instructions';
 import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
+import { roomSearchPrivacy } from './room-search-privacy';
+import { readMeetingSearchProjects } from './room-search-projects';
 import {
   callRoomService,
   personalWorkspace,
@@ -78,6 +81,10 @@ const roomContextSchema = z.object({
       z.object({ displayName: z.string(), role: z.string() })
     ),
   }),
+  searchNames: z.array(z.string()).optional(),
+  searchChat: z.array(z.string()).optional(),
+  /** The room admitted the requester's search, or its search budget is spent. */
+  search: z.union([z.literal(true), z.literal('rate_limited')]).optional(),
 });
 type RoomContext = z.infer<typeof roomContextSchema>;
 
@@ -94,6 +101,8 @@ export async function generateMeetAssistant(
     attendee?: true;
     proactive?: true;
     resume?: { revision: number; approved: boolean };
+    /** The requester chose "Search the web" for this question; off when the deployment disables it. */
+    search?: 'requested' | 'off';
   }
 ) {
   // Attendee and proactive turns never open a requester's workspace or tools.
@@ -254,15 +263,44 @@ export async function generateMeetAssistant(
       messageId: input.messageId,
       ...(input.attendee ? { attendee: true } : {}),
       ...(input.proactive ? { proactive: true } : {}),
+      ...(input.search === 'requested' && !roomOnly ? { search: true } : {}),
     });
   input.timing?.record(
     'room_context_and_request_reservation',
     performance.now() - contextStarted
   );
-  let searchIssue:
-    | 'search_credits_unavailable'
-    | 'search_grounding_unavailable'
-    | undefined;
+  // Search runs only for the requester's explicit choice, after the room
+  // matched the question to its author and admitted it within its budget.
+  const searchPrivacy =
+    !roomOnly &&
+    !messages &&
+    MEETING_APP !== 'parley' &&
+    context.search === true
+      ? roomSearchPrivacy(access.meeting.id, {
+          searchNames: context.searchNames,
+          searchChat: context.searchChat,
+          projects: await readMeetingSearchProjects(db, access.meeting).catch(
+            () => undefined
+          ),
+          workspaceNames: await db
+            .from('workspaces')
+            .select('name')
+            .in('id', [...new Set([access.meeting.ws_id, workspaceId])])
+            .then(
+              ({ data, error }) =>
+                error || !data
+                  ? undefined
+                  : data.flatMap(({ name }) => (name ? [name] : [])),
+              () => undefined
+            ),
+        })
+      : undefined;
+  let searchIssue: MeetSearchIssue | undefined =
+    input.search === 'off' || (context.search === true && !searchPrivacy)
+      ? 'search_unavailable'
+      : context.search === 'rate_limited'
+        ? 'search_rate_limited'
+        : undefined;
   const searchNotice = (feedback: typeof deliveryNotice) => ({
     ...feedback,
     ...(searchIssue
@@ -333,7 +371,7 @@ export async function generateMeetAssistant(
                 }
               : {}),
             meetingId: access.meeting.id,
-            allowSearch: !roomOnly && !messages && MEETING_APP !== 'parley',
+            allowSearch: !!searchPrivacy,
             onReserved: input.stream?.open,
             timing: input.timing,
             onSearchCreditsUnavailable: () => {
@@ -391,6 +429,8 @@ export async function generateMeetAssistant(
                   input.locale
                 ),
                 allowSearch,
+                search: !!searchPrivacy,
+                searchPrivacy,
                 ...(input.attendee ? { audience: 'attendee' as const } : {}),
                 provider: {
                   ...credential.providerOptions,

@@ -534,3 +534,21 @@ it('(gap c) shows the box unticked when the own-choice lookup fails', async () =
     joinRevision: 2,
   });
 });
+
+it('offers the Search choice only to signed-in callers while the flag is on', async () => {
+  const view = async () =>
+    (await (await GET(new Request('https://meet.test/x'), params)).json()) as {
+      search?: unknown;
+    };
+  vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', 'true');
+  try {
+    expect((await view()).search).toBeUndefined(); // a guest
+    f.access.guest = false;
+    f.access.userId = '00000000-0000-4000-8000-0000000000e5';
+    expect((await view()).search).toBe(true);
+    vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', 'false');
+    expect((await view()).search).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -48,6 +48,8 @@ export type RoomMiraConsent =
       pausing: boolean;
       /** The caller may send a room Mira request now. */
       ready: boolean;
+      /** The caller may ask Mira to search the web for one question. */
+      search?: true;
       /** The caller is the host or a co-host present in the meeting. */
       canAccept: boolean;
       status: { active: boolean; included: number; admitted: number };

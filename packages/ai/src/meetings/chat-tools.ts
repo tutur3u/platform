@@ -1,6 +1,5 @@
 import { tool } from 'ai';
 import { z } from 'zod';
-import { createGoogleSearchToolSet } from '../tools/google-search-tool';
 
 export interface MeetAssistantContext {
   title: string;
@@ -11,9 +10,9 @@ export interface MeetAssistantContext {
   participants: Array<{ displayName: string; role: string }>;
 }
 
+/** Tools the answering model may call. Web search is never one of them. */
 export function meetAssistantTools(context: MeetAssistantContext) {
   return {
-    ...createGoogleSearchToolSet(),
     get_current_time: tool({
       description:
         'Get the current date, weekday and time. Use an IANA timezone when the user asks about another location; default to the requester timezone.',

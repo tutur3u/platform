@@ -23,6 +23,30 @@ import { type LiveEnvironment, readLiveMemory } from './storage';
 import { liveTools } from './tools';
 import { resolveLivePlatformAuth } from './workspace-key';
 
+/**
+ * Provider tools for a private Live session. It has no native Google Search:
+ * Live picks its own search queries from everything in the session, including
+ * room polls, shared notes and code it can read here, so no query could pass
+ * the Meet web-search guard. Web search stays in Mira chat, where every query
+ * is the requester's explicit question checked by that guard.
+ */
+export function liveProviderTools(
+  claims: Pick<LiveSessionClaims, 'mode' | 'app'>,
+  env: Pick<LiveEnvironment, 'MEET_UX_V2'>,
+  memoryEnabled: boolean
+) {
+  return [
+    {
+      functionDeclarations: liveTools(
+        claims.mode,
+        memoryEnabled,
+        claims.app === 'meet',
+        { uxV2: claims.app === 'meet' && env.MEET_UX_V2 === 'true' }
+      ),
+    },
+  ];
+}
+
 export async function connectLiveProvider(input: {
   env: LiveEnvironment;
   ephemeralToken?: string;
@@ -117,23 +141,7 @@ export async function connectLiveProvider(input: {
             journal: input.journal,
           }) +
           `\nRecent session turns (conversation data): ${serializeLiveContext(input.journal.turns.slice(-16), 16000)}`,
-        tools: [
-          {
-            functionDeclarations: [
-              ...liveTools(
-                input.claims.mode,
-                memory.enabled,
-                input.claims.app === 'meet',
-                {
-                  uxV2:
-                    input.claims.app === 'meet' &&
-                    input.env.MEET_UX_V2 === 'true',
-                }
-              ),
-            ],
-          },
-          ...(input.claims.app === 'parley' ? [] : [{ googleSearch: {} }]),
-        ],
+        tools: liveProviderTools(input.claims, input.env, memory.enabled),
       },
       callbacks: {
         onmessage: (message) => {

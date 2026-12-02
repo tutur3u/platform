@@ -23,7 +23,21 @@ import {
 import { roomMiraConsentKey } from './use-room-mira';
 
 type Scope = Parameters<typeof isCurrentAssistantWorkspace>[1];
-type Ask = { messageId: string; workspace: string; scope: Scope };
+type Ask = {
+  messageId: string;
+  workspace: string;
+  scope: Scope;
+  /** The requester's "Search the web" choice for this question. */
+  search?: true;
+};
+const SEARCH_NOTICES = new Set<AssistantFailureNotice>([
+  'search_credits_unavailable',
+  'search_grounding_unavailable',
+  'search_private_detail',
+  'search_rate_limited',
+  'search_unavailable',
+  'search_withheld',
+]);
 type PendingAsk = {
   request: Ask;
   roomData: RoomMiraConsent | null;
@@ -185,12 +199,19 @@ export function useRoomMiraAsk({
         : current;
       if (!isCurrentAssistantWorkspace(scope, next.scope))
         throw new Error('Assistant workspace choice changed');
-      const result = await askMeetAssistant(
-        meetingId,
-        next.messageId,
-        Intl.DateTimeFormat().resolvedOptions().timeZone,
-        next.workspace === 'personal' ? undefined : next.workspace
-      );
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const workspace =
+        next.workspace === 'personal' ? undefined : next.workspace;
+      const result = await (next.search
+        ? askMeetAssistant(
+            meetingId,
+            next.messageId,
+            timezone,
+            workspace,
+            undefined,
+            true
+          )
+        : askMeetAssistant(meetingId, next.messageId, timezone, workspace));
       if (
         activeToken.current === token &&
         scopeKeyRef.current === requestScope
@@ -199,12 +220,10 @@ export function useRoomMiraAsk({
         last.current = null;
         if (mounted.current) {
           setPendingMessageId(null);
-          const searchIssue = result?.notices?.find(
-            (item) =>
-              item === 'search_credits_unavailable' ||
-              item === 'search_grounding_unavailable'
+          const searchIssue = result?.notices?.find((item) =>
+            SEARCH_NOTICES.has(item as AssistantFailureNotice)
           );
-          if (searchIssue) setNotice(searchIssue);
+          if (searchIssue) setNotice(searchIssue as AssistantFailureNotice);
         }
       }
     } catch (error) {

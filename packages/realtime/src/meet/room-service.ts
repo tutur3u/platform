@@ -93,6 +93,7 @@ export type RoomServiceState = MeetRoomSnapshot & {
   miraSharePending?: MiraSharePending;
   miraRoom?: MiraRoomState;
   miraProactive?: MeetProactiveState;
+  miraSearch?: { searches: Array<{ accountId: string; at: number }> };
   transcriptConsent?: MeetTranscriptState;
   programmingMira?: RoomProgrammingMira;
   personalChatReceipts?: PersonalChatReceipts;
@@ -149,6 +150,7 @@ const roomCommand = z.union([
       action: z.literal('ai.reserve'),
       messageId: z.string().max(200),
       proactive: z.literal(true).optional(),
+      search: z.literal(true).optional(),
     }),
     z.object({
       action: z.literal('ai.finish'),

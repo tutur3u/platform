@@ -95,7 +95,9 @@ export async function answerPersonalMeetChat(
           finalizePrivateChat,
           candidate,
           inputBudget,
-          allowSearch: MEETING_APP !== 'parley',
+          // Private Mira has no room names to guard a web search with, so it
+          // never searches.
+          allowSearch: false,
           legacyPrivateChat: legacyRoom,
           onReserved: privateProvider?.stream?.open,
           timing: privateProvider?.timing,

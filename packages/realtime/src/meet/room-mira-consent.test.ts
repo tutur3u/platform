@@ -390,15 +390,33 @@ describe('room Mira per-person consent', () => {
     for (const id of [host, bob, carol]) choose(id, 'on');
     choose(bob, 'off');
     expect(miraRoomStatus(room, meetingId).included).toBe(2);
+    const nameOf = (id: string) => `Person ${id.slice(-2)}`;
+    room = {
+      ...room,
+      presence: Object.fromEntries(
+        Object.entries(room.presence).map(([key, person]) => [
+          key,
+          { ...person, displayName: nameOf(person.accountId ?? person.userId) },
+        ])
+      ),
+    };
     const reserved = reserve(host, 'ask');
     expect(reserved.status ?? 200).toBe(200);
     const body = reserved.body as {
       chat: RoomChatMessage[];
       meetingContext: { participants: { displayName: string }[] };
+      searchNames: string[];
     };
     expect(body.chat.map((m) => m.id)).toEqual(['ask']);
     // Bob, who is off, is not named to the provider.
     expect(body.meetingContext.participants).toHaveLength(2);
+    expect(
+      body.meetingContext.participants.map((person) => person.displayName)
+    ).not.toContain(nameOf(bob));
+    // The web-search guard still blocks Bob's name.
+    expect(body.searchNames).toEqual(
+      expect.arrayContaining([host, bob, carol].map(nameOf))
+    );
     expect(room.aiRequests?.ask?.miraRoomSources).toEqual({
       [host]: 1,
       [carol]: 1,

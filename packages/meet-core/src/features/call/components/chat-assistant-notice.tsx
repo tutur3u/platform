@@ -13,7 +13,22 @@ export type AssistantFailureNotice =
   | 'consent_pending'
   | 'search_credits_unavailable'
   | 'search_grounding_unavailable'
+  | 'search_private_detail'
+  | 'search_rate_limited'
+  | 'search_unavailable'
+  | 'search_withheld'
   | { refusal: MeetAiRefusal };
+
+const NOTICE_MESSAGES = {
+  room_unavailable: 'assistant_private_only',
+  consent_pending: 'assistant_consent_pending',
+  search_credits_unavailable: 'assistant_search_credits_unavailable',
+  search_grounding_unavailable: 'assistant_search_grounding_unavailable',
+  search_private_detail: 'assistant_search_private_detail',
+  search_rate_limited: 'assistant_search_rate_limited',
+  search_unavailable: 'assistant_search_unavailable',
+  search_withheld: 'assistant_search_withheld',
+} as const;
 
 /**
  * A room consent refusal means someone still needs to choose Continue, and
@@ -73,17 +88,7 @@ export function ChatAssistantNotice({
       className="mt-3 flex items-start gap-2 rounded-xl border p-3 text-sm"
     >
       <MiraAvatar size={20} />
-      <p className="min-w-0 flex-1">
-        {t(
-          notice === 'room_unavailable'
-            ? 'assistant_private_only'
-            : notice === 'consent_pending'
-              ? 'assistant_consent_pending'
-              : notice === 'search_credits_unavailable'
-                ? 'assistant_search_credits_unavailable'
-                : 'assistant_search_grounding_unavailable'
-        )}
-      </p>
+      <p className="min-w-0 flex-1">{t(NOTICE_MESSAGES[notice])}</p>
       {notice === 'room_unavailable' && onOpenPrivateMira && (
         <Button
           type="button"

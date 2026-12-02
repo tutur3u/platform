@@ -59,7 +59,8 @@ it('provides live tools, truthful time context, and a bounded generation loop', 
   expect(input.tools).not.toHaveProperty('select_workspace_tools');
   expect(input.tools).toHaveProperty('get_current_time');
   expect(input.tools).toHaveProperty('get_meeting_context');
-  expect(input.tools).toHaveProperty('google_search');
+  expect(input.tools).not.toHaveProperty('google_search');
+  expect(input.system).not.toContain('google_search');
   expect(input.maxOutputTokens).toBe(225);
   expect(input.messages[0].content).toContain('currentUtc');
   expect(input.prepareStep({ stepNumber: 2 })).toMatchObject({
@@ -104,7 +105,9 @@ it('disables web search when continuing private workspace data and keeps the res
   mocks.generate.mockResolvedValue(result());
   const answer = await answerMeetChat([], 900, 'summarize', model, context, {
     messages: [{ role: 'user', content: 'Private result' }],
+    search: true,
   });
+  expect(mocks.generate).toHaveBeenCalledOnce();
   expect(mocks.generate.mock.calls[0]![0].tools).not.toHaveProperty(
     'google_search'
   );
@@ -131,30 +134,19 @@ it('appends only provider-returned web sources', async () => {
   expect(answer.text).not.toContain('javascript:');
 });
 
-it('does not publish an outer-model answer when its search returned no grounded sources', async () => {
+it('reports an explicit search with no grounded sources without asking the answering model', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
-  mocks.generate
-    .mockImplementationOnce(async (input) => {
-      await input.tools.google_search.execute(
-        {},
-        {
-          toolCallId: 'search',
-          messages: [],
-          context: {},
-        }
-      );
-      return { ...result(), text: 'Invented current facts' };
-    })
-    .mockResolvedValueOnce({ ...result(), text: 'Unverified search facts' });
-  const answer = await answerMeetChat([], 900, 'RMIT news', model, context);
+  mocks.generate.mockResolvedValueOnce({ ...result(), text: 'Unverified' });
+  const answer = await answerMeetChat([], 900, 'RMIT news', model, context, {
+    search: true,
+  });
+  expect(mocks.generate).toHaveBeenCalledOnce();
   expect(answer.text).toContain('did not return verified sources');
-  expect(answer.text).not.toContain('Invented');
   expect(answer.text).not.toContain('Unverified');
-  expect(answer.usage.available).toBe(true);
-  expect(answer.usage.inputTokens).toBe(200);
+  expect(answer.usage.inputTokens).toBe(100);
 });
 
-it('keeps private audience rules explicit and permits searches containing synthetic title words', async () => {
+it('keeps private audience rules explicit and gives the model no search tool', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
   mocks.generate.mockResolvedValue(result());
   await answerMeetChat(
@@ -168,47 +160,96 @@ it('keeps private audience rules explicit and permits searches containing synthe
   const input = mocks.generate.mock.calls[0]![0];
   expect(input.system).toContain('Never publish to room chat');
   expect(input.tools).not.toHaveProperty('get_meeting_context');
-  await input.tools.google_search.execute(
-    {},
-    { toolCallId: 'search', messages: [] }
-  );
-  expect(mocks.generate).toHaveBeenCalledTimes(2);
+  expect(input.tools).not.toHaveProperty('google_search');
+  expect(mocks.generate).toHaveBeenCalledOnce();
 });
 
-it('reuses the grounded public answer when final synthesis is empty without another paid call', async () => {
+it('answers an explicit search from Google alone, with only the question', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
-  mocks.generate
-    .mockImplementationOnce(async (input) => {
-      await input.tools.google_search.execute(
-        {},
-        { toolCallId: 'search', messages: [], context: {} }
-      );
-      return { ...result(), text: '  ' };
-    })
-    .mockResolvedValueOnce({
-      ...result(),
-      text: 'Grounded public answer',
-      sources: [
-        {
-          sourceType: 'url',
-          id: 'ref',
-          url: 'https://example.com/info',
-          title: 'Source',
-        },
-      ],
-    });
+  mocks.generate.mockResolvedValueOnce({
+    ...result(),
+    text: 'Grounded public answer',
+    sources: [
+      {
+        sourceType: 'url',
+        id: 'ref',
+        url: 'https://example.com/info',
+        title: 'Source',
+      },
+    ],
+  });
   const answer = await answerMeetChat(
-    [],
+    [{ body: 'Private planning note from the room', displayName: 'Lan' }],
     900,
-    'Public organization',
+    '@mira Public organization',
     model,
-    context
+    context,
+    { search: true }
   );
+  expect(mocks.generate).toHaveBeenCalledOnce();
+  const input = mocks.generate.mock.calls[0]![0];
+  expect(Object.keys(input.tools)).toEqual(['google_search']);
+  expect(JSON.parse(input.prompt)).toEqual({ query: 'Public organization' });
+  expect(JSON.stringify(input)).not.toContain('Private planning note');
   expect(answer.text).toContain('Grounded public answer');
   expect(answer.text).toContain('https://example.com/info');
-  expect(mocks.generate).toHaveBeenCalledTimes(2);
-  expect(answer.usage.inputTokens).toBe(200);
+  expect(answer.privateResult).toBe(false);
+  expect(answer).not.toHaveProperty('searchIssue');
 });
+
+it.each([
+  ['a participant name', 'who is Lan Pham', {}],
+  [
+    'text copied from room chat',
+    'the Hanoi warehouse lease budget numbers',
+    {},
+  ],
+])(
+  'answers without the web and reports a question with %s',
+  async (_, question) => {
+    vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+    mocks.generate.mockResolvedValue(result());
+    const answer = await answerMeetChat(
+      [
+        {
+          body: 'Our the Hanoi warehouse lease budget numbers are final',
+          displayName: 'Lan Pham',
+        },
+      ],
+      900,
+      question,
+      model,
+      {
+        ...context,
+        participants: [{ displayName: 'Lan Pham', role: 'member' }],
+      },
+      { search: true }
+    );
+    expect(mocks.generate).toHaveBeenCalledOnce();
+    expect(mocks.generate.mock.calls[0]![0].tools).not.toHaveProperty(
+      'google_search'
+    );
+    expect(answer.searchIssue).toBe('search_private_detail');
+  }
+);
+
+it('runs no search without the explicit request, whatever the question asks', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate.mockResolvedValue(result());
+  await answerMeetChat(
+    [],
+    900,
+    'search Google for the latest RMIT news',
+    model,
+    context,
+    { allowSearch: true }
+  );
+  expect(mocks.generate).toHaveBeenCalledOnce();
+  expect(mocks.generate.mock.calls[0]![0].tools).not.toHaveProperty(
+    'google_search'
+  );
+});
+
 it('leaves an unanswerable empty generation empty for the server error path', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
   mocks.generate.mockResolvedValue({
@@ -221,31 +262,21 @@ it('leaves an unanswerable empty generation empty for the server error path', as
   );
 });
 
-it('never substitutes a public search answer for a pending private approval', async () => {
+it('never runs workspace tools in an explicit search answer', async () => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
-  mocks.generate
-    .mockImplementationOnce(async (input) => {
-      await input.tools.google_search.execute(
-        {},
-        { toolCallId: 'search', messages: [], context: {} }
-      );
-      return {
-        ...result(),
-        text: '',
-        content: [
-          {
-            type: 'tool-approval-request',
-            approvalId: 'approve',
-            toolCall: { toolName: 'create_task', input: { name: 'Draft' } },
-          },
-        ],
-      };
-    })
-    .mockResolvedValueOnce({
-      ...result(),
-      text: 'Public answer',
-      sources: [{ sourceType: 'url', id: 'ref', url: 'https://example.com' }],
-    });
+  mocks.generate.mockResolvedValueOnce({
+    ...result(),
+    text: 'Public answer',
+    sources: [
+      {
+        sourceType: 'url',
+        id: 'ref',
+        url: 'https://example.com',
+        title: 'Source',
+      },
+    ],
+  });
+  const execute = vi.fn();
   const answer = await answerMeetChat(
     [],
     900,
@@ -253,14 +284,17 @@ it('never substitutes a public search answer for a pending private approval', as
     model,
     context,
     {
-      workspaceTools: {
-        create_task: { inputSchema: {}, execute: vi.fn() },
-      } as never,
+      search: true,
+      workspaceTools: { create_task: { inputSchema: {}, execute } } as never,
     }
   );
-  expect(answer.privateResult).toBe(true);
-  expect(answer.approvals).toHaveLength(1);
-  expect(answer.text).toBe('');
+  expect(mocks.generate).toHaveBeenCalledOnce();
+  expect(mocks.generate.mock.calls[0]![0].tools).not.toHaveProperty(
+    'create_task'
+  );
+  expect(execute).not.toHaveBeenCalled();
+  expect(answer.approvals).toEqual([]);
+  expect(answer.privateResult).toBe(false);
 });
 
 it.each([
@@ -275,8 +309,9 @@ it.each([
     'Practice a fictional conversation',
     model,
     context,
-    options
+    { ...options, search: true }
   );
+  expect(mocks.generate).toHaveBeenCalledOnce();
   const input = mocks.generate.mock.calls[0]![0];
   expect(input.tools).not.toHaveProperty('google_search');
   expect(input.messages[0].content).not.toContain(
@@ -317,7 +352,9 @@ it('gives attendee generation only the clock and room context tools', async () =
   await answerMeetChat([], 900, 'what time is it?', model, context, {
     audience: 'attendee',
     allowSearch: true,
+    search: true,
   });
+  expect(mocks.generate).toHaveBeenCalledOnce();
   const input = mocks.generate.mock.calls[0]![0];
   expect(Object.keys(input.tools).sort()).toEqual([
     'get_current_time',
@@ -327,27 +364,42 @@ it('gives attendee generation only the clock and room context tools', async () =
   expect(input.system).not.toMatch(/google_search|workspace tools/i);
 });
 
-it('reports completed grounding usage when the enclosing generation fails', async () => {
+it('bills a discarded search when the answer that follows fails', async () => {
   const onStreamFailure = vi.fn();
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   mocks.generate
-    .mockImplementationOnce(async (input) => {
-      await input.tools.google_search.execute(
-        {},
-        { toolCallId: 'search', messages: [], context: {} }
-      );
-      throw new Error('later generation failed');
-    })
     .mockResolvedValueOnce({
       ...result(),
       sources: [{ sourceType: 'url', id: 'ref', url: 'https://example.com' }],
-    });
-  await expect(
-    answerMeetChat([], 900, 'Public question', model, context, {
-      audience: 'private',
-      provider: { apiKey: 'mock' },
-      onStreamFailure,
+      steps: [
+        {
+          toolCalls: [],
+          providerMetadata: {
+            google: {
+              usageMetadata: {
+                promptTokenCount: 100,
+                candidatesTokenCount: 20,
+              },
+              groundingMetadata: { webSearchQueries: ['Lan Pham salary'] },
+            },
+          },
+        },
+      ],
     })
-  ).rejects.toThrow();
+    .mockRejectedValueOnce(new Error('later generation failed'));
+  try {
+    await expect(
+      answerMeetChat([], 900, 'average salary', model, context, {
+        provider: { apiKey: 'mock' },
+        search: true,
+        searchPrivacy: { names: ['Lan Pham'] },
+        onStreamFailure,
+      })
+    ).rejects.toThrow();
+  } finally {
+    warn.mockRestore();
+  }
+  expect(mocks.generate).toHaveBeenCalledTimes(2);
   expect(onStreamFailure).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       searchCount: 1,

@@ -32,6 +32,7 @@ import {
   useState,
 } from 'react';
 import { MiraAdultNotice } from '../../live-assistant/mira-adult-notice';
+import { MiraSearchToggle, useMiraSearchChoice } from './mira-search-toggle';
 import { isMeetAssistant } from '../lib/assistant-identity';
 import type { CallChatMessage } from '../lib/call-state';
 import type { MeetParticipantIdentityFlags } from '../lib/participant-identity';
@@ -219,6 +220,7 @@ export function ChatPanel({
     mounted,
   });
   const { thinking } = roomAsk;
+  const miraSearch = useMiraSearchChoice(meetingId);
   const assistantScope = useAssistantWorkspaceSelection(
     assistantWorkspace,
     accountId,
@@ -288,6 +290,7 @@ export function ChatPanel({
     )
       return;
     const requestedScope = assistantScope;
+    const search = miraSearch.checked ? ({ search: true } as const) : {};
     const token = ++nextSubmit.current;
     activeSubmit.current = token;
     setBusy(true);
@@ -315,11 +318,13 @@ export function ChatPanel({
       uploaded.current.clear();
       setDraft('');
       setFiles([]);
+      miraSearch.setChecked(false);
       if (hasMeetAssistantMention(body))
         await roomAsk.ask({
           messageId: sent.id,
           workspace: assistantWorkspace,
           scope: requestedScope,
+          ...search,
         });
     } catch {
       if (activeSubmit.current === token) toast.error(t('chat_send_failed'));
@@ -550,6 +555,14 @@ export function ChatPanel({
         )}
         {hasMeetAssistantMention(draft) && (
           <MiraAdultNotice id={`${paletteId}-adults`} />
+        )}
+        {hasMeetAssistantMention(draft) && miraSearch.available && (
+          <MiraSearchToggle
+            id={`${paletteId}-search`}
+            checked={miraSearch.checked}
+            disabled={busy}
+            onCheckedChange={miraSearch.setChecked}
+          />
         )}
         <div
           className={

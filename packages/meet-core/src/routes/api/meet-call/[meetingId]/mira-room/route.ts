@@ -39,6 +39,7 @@ import {
 import { meetAiRefusal } from '../../../../../features/live-assistant/server/refusals';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
 import { requireMiraChoiceNotice } from '../../../../../features/live-assistant/server/room-mira-notice-hash';
+import { isMeetMiraSearchEnabled } from '../../../../../features/call/server/mira-search-flag';
 import { requireCurrentMiraNoticeMode } from '../../../../../features/live-assistant/server/room-mira-notice-mode';
 import {
   meetRoomVoiceRoute,
@@ -136,10 +137,15 @@ async function readView(access: MeetCallRouteAccess) {
       ? readMiraAccountConfirmation(access)
       : undefined,
   ]);
+  // Signed-in requesters may ask Mira to search the web for one question.
+  const search =
+    !isGuest(access) && isMeetMiraSearchEnabled()
+      ? { search: true as const }
+      : {};
   // The evidence ledger can outlive the room snapshot. Never automatically
   // include someone whose last durable choice was off.
   if (!accountConfirmation)
-    return { available: true as const, ...view, boxTickedByDefault };
+    return { available: true as const, ...view, boxTickedByDefault, ...search };
   const lastChoice =
     accountConfirmation === 'confirmed' &&
     view.acceptance &&
@@ -160,6 +166,7 @@ async function readView(access: MeetCallRouteAccess) {
     available: true as const,
     ...view,
     boxTickedByDefault,
+    ...search,
     accountConfirmation,
     lastChoice: lastChoice ?? null,
     ...(lastChoice === undefined ? { autoJoinBlocked: true } : {}),

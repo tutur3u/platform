@@ -112,3 +112,33 @@ it('checks consent before resuming a reviewed turn, not for share or discard', a
   expect(discard.status).toBe(200);
   expect(fixture.aiConsent).toHaveBeenCalledTimes(1);
 });
+
+it('passes the Search choice only while the flag is on, never for proactive or attendee asks', async () => {
+  vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', 'true');
+  try {
+    for (const extra of [{ proactive: true }, { attendee: true }]) {
+      const refused = await assistantPost(
+        post({ messageId: 'm1', search: true, ...extra }),
+        params
+      );
+      // Proactive fails validation (400); attendee voice is refused before it.
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+    }
+    expect(fixture.generate).not.toHaveBeenCalled();
+    await assistantPost(post({ messageId: 'm1', search: true }), params);
+    expect(fixture.generate).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ search: 'requested' })
+    );
+    vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', 'false');
+    await assistantPost(post({ messageId: 'm1', search: true }), params);
+    expect(fixture.generate).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ search: 'off' })
+    );
+    await assistantPost(post({ messageId: 'm1' }), params);
+    expect(fixture.generate.mock.lastCall?.[1]).not.toHaveProperty('search');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

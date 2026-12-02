@@ -21,7 +21,7 @@ it('charges the host workspace through AI Hub and never publishes private contex
       fetch: expect.any(Function),
       signal: expect.any(AbortSignal),
     },
-    allowSearch: true,
+    allowSearch: false,
     onStreamFailure: expect.any(Function),
     usageCheckpoint: expect.objectContaining({
       beforeDispatch: expect.any(Function),
@@ -86,18 +86,16 @@ it('settles against its own hold near quota and disables unaffordable optional s
   expect(f.answer.mock.calls[0]?.at(-1).allowSearch).toBe(false);
   expect(f.settle.mock.calls[0]![0].actualCredits).toBe(30);
 });
-it('reserves a bounded search budget but settles only actual query usage', async () => {
-  f.answer.mockResolvedValueOnce({
-    text: 'Grounded reply',
-    searchCount: 3,
-    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+it('never searches and reserves no search budget, whatever the credits', async () => {
+  f.check.mockResolvedValue({
+    allowed: true,
+    remainingCredits: 10_000,
+    maxOutputTokens: 1024,
   });
   await answerPersonalMeetChat(requester, input);
-  expect(f.begin.mock.calls[0]![0].reservedCredits).toBe(60);
-  expect(f.price).toHaveBeenCalledWith(
-    expect.objectContaining({ searchCount: 3, inputTokens: 10 })
-  );
-  expect(f.settle.mock.calls[0]![0].metadata.search_count).toBe(3);
+  expect(f.answer.mock.calls[0]?.at(-1).allowSearch).toBe(false);
+  expect(f.begin.mock.calls[0]![0].reservedCredits).toBe(30);
+  expect(f.price.mock.calls.every(([call]) => !call.searchCount)).toBe(true);
 });
 it('releases the reservation on provider failure without inventing usage', async () => {
   f.answer.mockRejectedValueOnce(new Error('provider unavailable'));
@@ -155,7 +153,6 @@ it('captures the reserved hold once for unknown usage and withholds the output',
 });
 it('settles the same hold in the finalizer when pricing is unavailable', async () => {
   f.price
-    .mockResolvedValueOnce({ billedCredits: 30, providerCostUsd: 0.003 })
     .mockResolvedValueOnce({ billedCredits: 30, providerCostUsd: 0.003 })
     .mockRejectedValue(new Error('pricing offline'));
   await expect(answerPersonalMeetChat(requester, input)).rejects.toMatchObject({
@@ -263,7 +260,7 @@ it.each(['verified-staff', 'member-in-another-workspace'])(
   }
 );
 
-it('registers credit-backed search with a fresh consent check for the private provider', async () => {
+it('checks consent for the private provider and never registers search', async () => {
   const question = 'Cho tôi bài văn mẫu lão hạc';
   const checkConsent = vi.fn(async () => {});
   f.answer.mockResolvedValueOnce({
@@ -286,8 +283,7 @@ it('registers credit-backed search with a fresh consent check for the private pr
   expect(f.answer.mock.calls[0]?.[2]).toBe(question);
   expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
     audience: 'private',
-    allowSearch: true,
-    beforeSearch: checkConsent,
+    allowSearch: false,
   });
 });
 
@@ -358,7 +354,6 @@ it.each([true, false])(
     });
     f.price
       .mockResolvedValueOnce({ billedCredits: 40, providerCostUsd: 0.004 })
-      .mockResolvedValueOnce({ billedCredits: 20, providerCostUsd: 0.002 })
       .mockResolvedValueOnce({ billedCredits: 7, providerCostUsd: 0.0007 });
     const finalize = vi.fn(async () => 'failed' as const);
     await expect(
@@ -377,7 +372,7 @@ it.each([true, false])(
       expect.objectContaining({
         runId: 'run',
         status: 'failed',
-        actualCredits: known ? 7 : 60,
+        actualCredits: known ? 7 : 40,
       }),
       undefined,
       { index: 0, payerWorkspaceId: meeting.ws_id }
@@ -413,6 +408,6 @@ it('settles once against the hold if an aborted model started work without usage
     })
   ).rejects.toMatchObject({ code: 'model_unavailable' });
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ status: 'failed', actualCredits: 60 })
+    expect.objectContaining({ status: 'failed', actualCredits: 30 })
   );
 });

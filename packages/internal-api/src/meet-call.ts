@@ -1,6 +1,5 @@
 import type { MeetAiRefusal } from './meet-ai-refusal';
 import type {
-  MeetAiFeedback,
   MeetAiSettingsResponse,
   MeetAiSettingsUpdate,
 } from './meet-ai-settings';
@@ -103,20 +102,7 @@ export function restoreMeetCallRoom(
   });
 }
 
-export function askMeetAssistant(
-  meetingId: string,
-  messageId: string,
-  timezone?: string,
-  workspaceId?: string,
-  attendee?: true
-) {
-  return getInternalApiClient().json<
-    { ok: boolean; reviewId?: string } & MeetAiFeedback
-  >(`/api/meet-call/${encodePathSegment(meetingId)}/assistant`, {
-    method: 'POST',
-    body: JSON.stringify({ messageId, timezone, workspaceId, attendee }),
-  });
-}
+export { askMeetAssistant } from './meet-call-assistant';
 export { askMeetAssistantProactively } from './meet-call-proactive';
 export {
   getMeetMiraAttendeeLimits,

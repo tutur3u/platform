@@ -30,27 +30,20 @@ const prompt = [
 type Call = {
   prompt?: string;
   model: { doGenerate: (options: unknown) => Promise<unknown> };
-  tools?: Record<
-    string,
-    { execute?: (input: unknown, options: unknown) => Promise<unknown> }
-  >;
 };
 afterEach(() => vi.clearAllMocks());
 
-it('sends every model step and the model-backed search through the injected provider fetch', async () => {
+it('sends every model step and the explicit search through the injected provider fetch', async () => {
   const fetch = vi.fn(async () => {
     throw new Error('synthetic consent refused');
   });
   mocks.generate.mockImplementation(async (call: Call) => {
-    if (typeof call.prompt !== 'string') {
-      // Main loop: three model steps, then the search tool, whose own
-      // generation (a string prompt) is the branch below.
+    if (typeof call.prompt !== 'string')
+      // Main loop: three model steps.
       for (let step = 0; step < 3; step++)
         await call.model.doGenerate({ prompt }).catch(() => undefined);
-      await call.tools?.google_search
-        ?.execute?.({}, { toolCallId: 'search', messages: [] })
-        .catch(() => undefined);
-    } else await call.model.doGenerate({ prompt });
+    // The explicit search is its own generation with a string prompt.
+    else await call.model.doGenerate({ prompt });
     return {
       text: 'Answer',
       sources: [],
@@ -60,20 +53,34 @@ it('sends every model step and the model-backed search through the injected prov
       steps: [],
     };
   });
+  const provider = {
+    apiKey: 'synthetic',
+    fetch: fetch as unknown as typeof globalThis.fetch,
+  };
   await answerMeetChat(
     [],
     900,
     'What is the capital of France?',
     model,
     context,
-    {
-      provider: {
-        apiKey: 'synthetic',
-        fetch: fetch as unknown as typeof globalThis.fetch,
-      },
-    }
+    { provider }
   );
-  // 3 main steps + 1 search request, each through the guarded fetch.
+  expect(fetch).toHaveBeenCalledTimes(3);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    await expect(
+      answerMeetChat(
+        [],
+        900,
+        'What is the capital of France?',
+        model,
+        context,
+        { provider, search: true }
+      )
+    ).rejects.toThrow();
+  } finally {
+    warn.mockRestore();
+  }
   expect(fetch).toHaveBeenCalledTimes(4);
   for (const [url] of fetch.mock.calls as unknown as [string][])
     expect(String(url)).toContain('generativelanguage.googleapis.com');

@@ -7,7 +7,10 @@ vi.mock('ai', async (original) => ({
 }));
 
 import { measureMeetGeneration } from './chat-generation-usage';
-import { publicMeetSearch } from './public-chat-search';
+import {
+  MAX_GUARDED_QUERY_LENGTH,
+  publicMeetSearch,
+} from './public-chat-search';
 
 it('does not call the search provider when its quota reservation is denied', async () => {
   generate.mockClear();
@@ -20,12 +23,7 @@ it('does not call the search provider when its quota reservation is denied', asy
     [],
     reserve
   );
-  await expect(
-    search.tool.execute!(
-      {},
-      { toolCallId: 'search', messages: [], context: {} }
-    )
-  ).rejects.toThrow('Quota exhausted');
+  await expect(search.run()).rejects.toThrow('Quota exhausted');
   expect(reserve).toHaveBeenCalledOnce();
   expect(generate).not.toHaveBeenCalled();
 });
@@ -54,24 +52,14 @@ it('isolates native search from room history and records nested usage without re
     AbortSignal.timeout(1000),
     'RMIT Vietnam'
   );
-  expect(
-    await search.tool.execute!(
-      {},
-      { toolCallId: 'search', messages: [], context: {} }
-    )
-  ).toMatchObject({ answer: 'Public answer' });
+  expect(await search.run()).toMatchObject({ answer: 'Public answer' });
   expect(generate.mock.calls[0]![0].tools.google_search.type).toBe('provider');
   expect(search.steps).toMatchObject(steps);
-  expect(
-    await search.tool.execute!(
-      {},
-      { toolCallId: 'second', messages: [], context: {} }
-    )
-  ).toHaveProperty('error');
+  expect(await search.run()).toHaveProperty('error');
   expect(generate).toHaveBeenCalledOnce();
 });
 
-it('blocks participant details before calling search and ignores model-supplied queries', async () => {
+it('blocks participant details before calling search and sends only the question', async () => {
   generate.mockClear();
   const blocked = publicMeetSearch(
     'google/gemini-2.5-flash',
@@ -80,12 +68,7 @@ it('blocks participant details before calling search and ignores model-supplied 
     'find Nguyen online',
     ['Anh Nguyen']
   );
-  expect(
-    await blocked.tool.execute!(
-      {},
-      { toolCallId: 'blocked', messages: [], context: {} }
-    )
-  ).toHaveProperty('error');
+  expect(await blocked.run()).toEqual({ issue: 'search_private_detail' });
   expect(generate).not.toHaveBeenCalled();
   const safe = publicMeetSearch(
     'google/gemini-2.5-flash',
@@ -94,11 +77,7 @@ it('blocks participant details before calling search and ignores model-supplied 
     '@ttr RMIT Vietnam',
     ['Anh Nguyen']
   );
-  await safe.tool.execute!({ query: 'private room detail' } as never, {
-    toolCallId: 'safe',
-    messages: [],
-    context: {},
-  });
+  await safe.run();
   expect(generate.mock.calls[0]![0].prompt).toContain('RMIT Vietnam');
   expect(generate.mock.calls[0]![0].prompt).not.toContain(
     'private room detail'
@@ -112,12 +91,7 @@ it('reports unavailable grounding instead of an unverified search answer', async
     AbortSignal.timeout(1000),
     'RMIT'
   );
-  expect(
-    await search.tool.execute!(
-      {},
-      { toolCallId: 'safe', messages: [], context: {} }
-    )
-  ).toHaveProperty('error');
+  expect(await search.run()).toHaveProperty('error');
 });
 
 it.each([
@@ -134,12 +108,7 @@ it.each([
       question,
       [name]
     );
-    expect(
-      await search.tool.execute!(
-        {},
-        { toolCallId: 'blocked', messages: [], context: {} }
-      )
-    ).toHaveProperty('error');
+    expect(await search.run()).toEqual({ issue: 'search_private_detail' });
     expect(generate).not.toHaveBeenCalled();
   }
 );
@@ -164,12 +133,7 @@ it('keeps grounded sources usable while marking missing billing coverage incompl
     AbortSignal.timeout(1000),
     'RMIT'
   );
-  expect(
-    await search.tool.execute!(
-      {},
-      { toolCallId: 'search', messages: [], context: {} }
-    )
-  ).toMatchObject({ answer: 'Grounded' });
+  expect(await search.run()).toMatchObject({ answer: 'Grounded' });
   expect(
     measureMeetGeneration(search.steps, {
       id: 'google/gemini-3.1-flash-lite',
@@ -194,19 +158,9 @@ it('retains unknown usage when a provider attempt fails and does not issue a dup
     AbortSignal.timeout(1000),
     'RMIT'
   );
-  await expect(
-    search.tool.execute!(
-      {},
-      { toolCallId: 'search', messages: [], context: {} }
-    )
-  ).rejects.toThrow('Connection lost');
+  await expect(search.run()).rejects.toThrow('Connection lost');
   expect(search.steps).toEqual([{}]);
-  expect(
-    await search.tool.execute!(
-      {},
-      { toolCallId: 'retry', messages: [], context: {} }
-    )
-  ).toHaveProperty('error');
+  expect(await search.run()).toHaveProperty('error');
   expect(generate).toHaveBeenCalledOnce();
 });
 
@@ -228,14 +182,8 @@ it('claims one search before an asynchronous reservation permits concurrent tool
     [],
     reserve
   );
-  const first = search.tool.execute!(
-    {},
-    { toolCallId: 'first', messages: [], context: {} }
-  );
-  const second = await search.tool.execute!(
-    {},
-    { toolCallId: 'second', messages: [], context: {} }
-  );
+  const first = search.run();
+  const second = await search.run();
   expect(second).toHaveProperty('error');
   expect(reserve).toHaveBeenCalledOnce();
   release();
@@ -276,12 +224,9 @@ it('keeps known answer usage when Google rejects grounding before generation', a
       AbortSignal.timeout(1000),
       'RMIT'
     );
-    await expect(
-      search.tool.execute!(
-        {},
-        { toolCallId: 'search', messages: [], context: {} }
-      )
-    ).resolves.toMatchObject({ code: 'search_grounding_unavailable' });
+    await expect(search.run()).resolves.toEqual({
+      issue: 'search_grounding_unavailable',
+    });
     expect(search.groundingDenied()).toBe(true);
     expect(search.unavailable()).toBe(false);
     expect(search.steps).toEqual([]);
@@ -351,12 +296,7 @@ it.each([400, 403])(
         AbortSignal.timeout(1000),
         'RMIT'
       );
-      await expect(
-        search.tool.execute!(
-          {},
-          { toolCallId: 'search', messages: [], context: {} }
-        )
-      ).rejects.toThrow(message);
+      await expect(search.run()).rejects.toThrow(message);
       expect(search.groundingDenied()).toBe(false);
       expect(search.steps).toEqual([{}]);
       expect(warn).toHaveBeenCalledWith(
@@ -367,3 +307,200 @@ it.each([400, 403])(
     }
   }
 );
+
+it('searches a topic-titled room with an @mira question and sends only the question', async () => {
+  generate.mockReset();
+  generate.mockResolvedValue({
+    text: 'RMIT is a university.',
+    sources: [
+      { sourceType: 'url', url: 'https://www.rmit.edu.vn/', title: 'RMIT' },
+    ],
+    steps: [{}],
+  });
+  const search = publicMeetSearch(
+    'google/gemini-3.1-flash-lite',
+    256,
+    AbortSignal.timeout(1000),
+    '@mira RMIT có bao nhiêu cơ sở năm 2026?',
+    { phrases: ['RMIT rehearsal'], names: ['Nguyễn Văn Nam', 'Lê Minh'] }
+  );
+  expect(await search.run()).toMatchObject({ answer: 'RMIT is a university.' });
+  const prompt = generate.mock.calls[0]![0].prompt as string;
+  expect(prompt).toContain('"RMIT có bao nhiêu cơ sở năm 2026?"');
+  expect(prompt).not.toMatch(/@mira/iu);
+});
+
+it('still refuses a room-title phrase before calling search', async () => {
+  generate.mockReset();
+  const search = publicMeetSearch(
+    'google/gemini-3.1-flash-lite',
+    256,
+    AbortSignal.timeout(1000),
+    '@mira who is in the RMIT rehearsal?',
+    { phrases: ['RMIT rehearsal'], names: [] }
+  );
+  expect(await search.run()).toEqual({ issue: 'search_private_detail' });
+  expect(generate).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['a participant name', 'who is Phúc', { names: ['Võ Hoàng Phúc'] }],
+  ['a workspace name', 'Acme revenue', { workspaces: ['Acme Holdings'] }],
+  ['a title run', 'Acme layoffs news', { phrases: ['Acme layoffs Q3'] }],
+  ['a sensitive title word', 'layoffs 2026', { phrases: ['Acme layoffs Q3'] }],
+  ['an email', 'who is minh@example.com', {}],
+  ['a phone number', 'who owns 0912345678', {}],
+  [
+    'the meeting id',
+    'meeting 3f2b6c1e-8a4d-4b7e-9c0f-1a2b3c4d5e6f',
+    { identifiers: ['3f2b6c1e-8a4d-4b7e-9c0f-1a2b3c4d5e6f'] },
+  ],
+  ['a room link', 'open meet.tuturuuu.com/r/bs91fqmvp', {}],
+  ['a disguised name', 'who is Ph​úc Nguyеn', { names: ['Nguyen Phuc'] }],
+])('does not call the search provider for %s', async (_, question, privacy) => {
+  generate.mockReset();
+  const search = publicMeetSearch(
+    'google/gemini-3.1-flash-lite',
+    256,
+    AbortSignal.timeout(1000),
+    `@mira ${question}`,
+    privacy
+  );
+  expect(await search.run()).toEqual({ issue: 'search_private_detail' });
+  expect(generate).not.toHaveBeenCalled();
+  expect(search.steps).toEqual([]);
+});
+
+it('constrains the search to the question and its reply language', async () => {
+  generate.mockReset();
+  generate.mockResolvedValue({
+    text: 'Answer',
+    sources: [{ sourceType: 'url', url: 'https://example.org/' }],
+    steps: [{}],
+  });
+  const search = publicMeetSearch(
+    'google/gemini-3.1-flash-lite',
+    256,
+    AbortSignal.timeout(1000),
+    '@mira giá vàng hôm nay',
+    {},
+    undefined,
+    undefined,
+    'Vietnamese'
+  );
+  await search.run();
+  const call = generate.mock.calls[0]![0];
+  expect(JSON.parse(call.prompt)).toEqual({
+    query: 'giá vàng hôm nay',
+    answerLanguage: 'Vietnamese',
+  });
+  expect(call.system).toMatch(/do not add names/i);
+  expect(call.tools).toHaveProperty('google_search');
+});
+
+it('discards an answer when a query Google ran names a private detail', async () => {
+  generate.mockReset();
+  const steps = [
+    {
+      providerMetadata: {
+        google: {
+          usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 },
+          groundingMetadata: {
+            webSearchQueries: ['salary', 'Nguyen salary Acme'],
+          },
+        },
+      },
+    },
+  ];
+  generate.mockResolvedValue({
+    text: 'Private answer',
+    sources: [{ sourceType: 'url', url: 'https://example.org/' }],
+    steps,
+  });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const search = publicMeetSearch(
+      'google/gemini-3.1-flash-lite',
+      256,
+      AbortSignal.timeout(1000),
+      'average salary in Vietnam',
+      { names: ['Anh Nguyen'] }
+    );
+    expect(await search.run()).toEqual({ issue: 'search_withheld' });
+    expect(search.answer()).toBe('');
+    expect(search.sources).toEqual([]);
+    expect(search.unavailable()).toBe(false);
+    // The provider attempt ran, so its usage stays billable.
+    expect(search.steps).toMatchObject(steps);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('Nguyen');
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('withholds an answer whose query is longer than the guard reads', async () => {
+  generate.mockReset();
+  generate.mockResolvedValue({
+    text: 'Answer',
+    sources: [{ sourceType: 'url', url: 'https://example.org/' }],
+    steps: [
+      {
+        providerMetadata: {
+          google: {
+            groundingMetadata: {
+              webSearchQueries: ['a'.repeat(MAX_GUARDED_QUERY_LENGTH + 1)],
+            },
+          },
+        },
+      },
+    ],
+  });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const search = publicMeetSearch(
+      'google/gemini-3.1-flash-lite',
+      256,
+      AbortSignal.timeout(1000),
+      'average rainfall in Hanoi',
+      {}
+    );
+    expect(await search.run()).toEqual({ issue: 'search_withheld' });
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it('reports a search that ran more queries than were reserved, by count only', async () => {
+  generate.mockReset();
+  generate.mockResolvedValue({
+    text: 'Answer',
+    sources: [{ sourceType: 'url', url: 'https://example.org/' }],
+    steps: [
+      {
+        providerMetadata: {
+          google: {
+            groundingMetadata: {
+              webSearchQueries: Array.from({ length: 12 }, (_, i) => `q${i}`),
+            },
+          },
+        },
+      },
+    ],
+  });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const search = publicMeetSearch(
+      'google/gemini-3.1-flash-lite',
+      256,
+      AbortSignal.timeout(1000),
+      'weather in Hanoi'
+    );
+    await search.run();
+    expect(warn).toHaveBeenCalledWith(
+      'Meet Mira Google Search ran more queries than reserved',
+      { queries: 12, reserved: 10 }
+    );
+  } finally {
+    warn.mockRestore();
+  }
+});

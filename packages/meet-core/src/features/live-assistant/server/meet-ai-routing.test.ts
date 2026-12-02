@@ -318,23 +318,9 @@ it.each([
   }
 );
 
-it('aborts the chat loop after uncertain Search and keeps the same reservation', async () => {
+it('aborts the turn after an uncertain explicit Search and keeps the same reservation', async () => {
   const upstream = vi
     .fn()
-    .mockResolvedValueOnce(
-      Response.json({
-        candidates: [
-          {
-            content: {
-              role: 'model',
-              parts: [{ functionCall: { name: 'google_search', args: {} } }],
-            },
-            finishReason: 'STOP',
-          },
-        ],
-        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 4 },
-      })
-    )
     .mockResolvedValueOnce(
       Response.json(
         { code: 'provider_unavailable', dispatch: 'uncertain' },
@@ -377,6 +363,7 @@ it('aborts the chat loop after uncertain Search and keeps the same reservation',
             },
             {
               allowSearch,
+              search: true,
               provider: {
                 ...credential.providerOptions,
                 fetch: tracker.fetch,
@@ -393,8 +380,9 @@ it('aborts the chat loop after uncertain Search and keeps the same reservation',
       )
     )
   ).rejects.toMatchObject({ code: 'model_unavailable' });
-  expect(upstream).toHaveBeenCalledTimes(2);
-  const searchRequest = JSON.parse(String(upstream.mock.calls[1]?.[1]?.body));
+  // The explicit Search is the turn's first and only provider request.
+  expect(upstream).toHaveBeenCalledTimes(1);
+  const searchRequest = JSON.parse(String(upstream.mock.calls[0]?.[1]?.body));
   expect(searchRequest.tools).toContainEqual(
     expect.objectContaining({ googleSearch: expect.anything() })
   );
@@ -404,7 +392,7 @@ it('aborts the chat loop after uncertain Search and keeps the same reservation',
       name: 'AbortError',
     }
   );
-  expect(upstream).toHaveBeenCalledTimes(2);
+  expect(upstream).toHaveBeenCalledTimes(1);
   expect(ledger.start).toHaveBeenCalledOnce();
   expect(ledger.settle).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({

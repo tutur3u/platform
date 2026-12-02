@@ -1,5 +1,6 @@
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { currentMiraRoomAcceptance } from './room-mira-acceptance';
+import { admitMiraSearch } from './room-mira-search';
 import {
   consentedMiraRoomChat,
   consentRequired,
@@ -113,7 +114,13 @@ export function fenceMiraRoomRequest<
 ): R | { state: RoomServiceState; body: unknown; status: number } {
   const record =
     input && typeof input === 'object'
-      ? (input as { action?: unknown; messageId?: unknown; body?: unknown })
+      ? (input as {
+          action?: unknown;
+          messageId?: unknown;
+          body?: unknown;
+          search?: unknown;
+          proactive?: unknown;
+        })
       : {};
   const action = String(record.action ?? '');
   const messageId =
@@ -149,6 +156,12 @@ export function fenceMiraRoomRequest<
   const includedDevices = Object.values(state.presence).filter((person) =>
     isCurrentMiraRoomOn(state, token.meetingId, accountOf(person))
   );
+  // ai.reserve already matched the mention to its author, so a search is
+  // only ever the requester's own explicit action on their own question.
+  const search =
+    record.search === true && record.proactive !== true
+      ? admitMiraSearch(result.state, requesterId, Date.now())
+      : undefined;
   const participants = new Map(
     includedDevices.map((person) => [
       accountOf(person),
@@ -159,6 +172,7 @@ export function fenceMiraRoomRequest<
     ...result,
     state: {
       ...result.state,
+      ...(search?.ok ? { miraSearch: search.state } : {}),
       aiRequests: {
         ...result.state.aiRequests,
         [messageId]: {
@@ -182,6 +196,28 @@ export function fenceMiraRoomRequest<
         participantCount: participants.size,
         participants: [...participants.values()],
       },
+      ...(search ? { search: search.ok ? true : 'rate_limited' } : {}),
+      // Every message the room still shows, from every author whatever their
+      // Mira choice, except the question: only the web-search guard reads it,
+      // to block a query that copies room chat. It never reaches the model.
+      ...(search?.ok
+        ? {
+            searchChat: (state.chat ?? []).flatMap((message) =>
+              message.id !== messageId && typeof message.body === 'string'
+                ? [message.body]
+                : []
+            ),
+          }
+        : {}),
+      // Every name in the room, consented or not, only for the web-search
+      // guard; it never reaches the model's meeting context.
+      searchNames: [
+        ...new Set(
+          Object.values(state.presence)
+            .map((person) => person.displayName)
+            .filter((name): name is string => typeof name === 'string')
+        ),
+      ].slice(0, 500),
     },
   };
 }

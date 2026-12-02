@@ -36,7 +36,7 @@ it.each([true, false])(
       'personal.finish',
     ]);
     expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
-      allowSearch: true,
+      allowSearch: false,
       usageCheckpoint: undefined,
     });
     expect(f.settle).toHaveBeenCalledOnce();
@@ -365,13 +365,14 @@ it('charges the hold for a nonempty provider response reported with zero billabl
   const staged = f.service.mock.calls.find(
     ([, command]) => command.action === 'personal.stage'
   )?.[1];
+  // The hold is the base reservation: Private Mira reserves no search budget.
   expect(staged?.finalization).toMatchObject({
     status: 'succeeded',
-    actualCredits: 60,
+    actualCredits: 30,
     usageSource: 'unpriced_partial',
   });
   expect(f.settle).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ actualCredits: 60 })
+    expect.objectContaining({ actualCredits: 30 })
   );
   expect(f.checkpoint).toHaveBeenCalledWith(
     expect.objectContaining({ meet_room_step_pending: true })
