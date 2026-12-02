@@ -9,27 +9,48 @@ import type { MeetRoomController } from '../lib/room-controller';
 export function MicrophoneRecovery({
   room,
   disabled = false,
+  hasDefaultInput = false,
+  onDefaultInput,
 }: {
   room: MeetRoomController;
   disabled?: boolean;
+  hasDefaultInput?: boolean;
+  onDefaultInput?: () => void;
 }) {
   const t = useTranslations('meet.call');
   const [busy, setBusy] = useState(false);
+  const missing = room.microphoneMissing;
+  const label = missing ? 'use_default_microphone' : 'restart_microphone';
   return (
     <SettingItemTab
       layout="compact"
       title={t('restart_microphone')}
-      description={t('restart_microphone_hint')}
+      description={t(
+        missing ? 'microphone_offline' : 'restart_microphone_hint'
+      )}
     >
       <Button
         size="sm"
         variant="outline"
-        aria-label={t('restart_microphone')}
-        disabled={disabled || busy || !room.media.audioEnabled}
+        aria-label={t(label)}
+        disabled={
+          disabled ||
+          busy ||
+          (missing ? !hasDefaultInput : !room.media.audioEnabled)
+        }
         onClick={async () => {
           setBusy(true);
           try {
-            await room.selectDevice('audio', room.getSelectedDevices().audio);
+            if (missing) {
+              await room.useDefaultMicrophone();
+              onDefaultInput?.();
+            } else {
+              const deviceId =
+                room.getSelectedDevices().audio ||
+                room.localStream?.getAudioTracks()[0]?.getSettings().deviceId ||
+                '';
+              await room.selectDevice('audio', deviceId);
+            }
             room.reconnectMedia();
             toast.success(t('microphone_restarted'));
           } catch {
@@ -40,7 +61,7 @@ export function MicrophoneRecovery({
         }}
       >
         <RefreshCw className="size-4" />
-        {t('restart')}
+        {t(missing ? label : 'restart')}
       </Button>
     </SettingItemTab>
   );

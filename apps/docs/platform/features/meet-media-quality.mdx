@@ -205,6 +205,12 @@ Cameras hint `motion`, screens `detail`, speech `speech`, and screen audio
 watcher applies after negotiation, so text stays legible while the frame rate
 drops.
 
+When the selected microphone disconnects and cannot be reacquired, Meet
+shows the microphone as off. In **Settings → Devices**, the user can choose
+**Use default microphone** when an audio input is available. Meet shows the
+microphone as on after capture succeeds. The local media controls regression
+suite covers an unplugged device and the explicit recovery choice.
+
 ## Speech resilience
 
 The publisher sets Opus in-band FEC on every audio section of the SFU's answer,

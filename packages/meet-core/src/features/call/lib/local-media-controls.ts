@@ -16,6 +16,7 @@ export function createLocalMediaControls({
   activeRef,
   canCapture = () => true,
   canRecoverMicrophone = () => true,
+  setMicrophoneMissing,
   effects,
   localStreamRef,
   screenStreamRef,
@@ -27,6 +28,7 @@ export function createLocalMediaControls({
   activeRef: Ref<boolean>;
   canCapture?: () => boolean;
   canRecoverMicrophone?: () => boolean;
+  setMicrophoneMissing?: (missing: boolean) => void;
   effects: CameraEffects;
   localStreamRef: Ref<MediaStream | null>;
   screenStreamRef: Ref<MediaStream | null>;
@@ -79,18 +81,46 @@ export function createLocalMediaControls({
       }
       return;
     }
-    const acquired = await navigator.mediaDevices.getUserMedia({
-      [kind]: {
-        deviceId: deviceId ? { exact: deviceId } : undefined,
-        ...(kind === 'audio'
-          ? microphoneConstraints(audioProcessing.getPreferences())
-          : {
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-              frameRate: { ideal: 24 },
-            }),
-      },
-    });
+    const acquired = await navigator.mediaDevices
+      .getUserMedia({
+        [kind]: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          ...(kind === 'audio'
+            ? microphoneConstraints(audioProcessing.getPreferences())
+            : {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 24 },
+              }),
+        },
+      })
+      .catch(async (error: unknown) => {
+        if (
+          kind !== 'audio' ||
+          !activeRef.current ||
+          !canCapture() ||
+          !isCurrent() ||
+          requestedMicrophone === false ||
+          old
+            ?.getAudioTracks()
+            .some((track) => track.readyState === 'live' && !track.muted) ||
+          !(error instanceof DOMException) ||
+          (error.name !== 'NotFoundError' &&
+            !(error.name === 'OverconstrainedError' && deviceId))
+        )
+          throw error;
+        for (const track of old?.getAudioTracks() ?? []) {
+          track.stop();
+          old?.removeTrack(track);
+        }
+        const next = new MediaStream(old?.getTracks() ?? []);
+        localStreamRef.current = next;
+        setLocalStream(next);
+        deviceIds.audio = deviceId;
+        setMicrophoneMissing?.(true);
+        await applyMedia({ ...mediaRef.current, audioEnabled: false }, next);
+        throw error;
+      });
     // The camera may have been turned off while the device was opening.
     if (
       !activeRef.current ||
@@ -155,6 +185,7 @@ export function createLocalMediaControls({
         track.stop();
       beforePublish?.();
       await applyMedia({ ...mediaRef.current }, next);
+      if (kind === 'audio') setMicrophoneMissing?.(false);
     } catch (error) {
       // Keep an installed source alive so transport recovery can republish it.
       if (!committed) for (const track of acquired.getTracks()) track.stop();
@@ -192,7 +223,9 @@ export function createLocalMediaControls({
           .catch(() => undefined);
         if (permission?.state !== 'granted' && (permission || afterSystemMute))
           return;
-        await selectDevice('audio', deviceIds.audio, isCurrent, beforePublish);
+        const selected =
+          deviceIds.audio || track?.getSettings?.().deviceId || '';
+        await selectDevice('audio', selected, isCurrent, beforePublish);
       });
     } finally {
       recoveringMicrophone = false;
@@ -236,6 +269,14 @@ export function createLocalMediaControls({
             for (const track of audio.getTracks()) track.stop();
             return;
           }
+          if (
+            !audio
+              .getAudioTracks()
+              .some((track) => track.readyState === 'live' && !track.muted)
+          ) {
+            for (const track of audio.getTracks()) track.stop();
+            throw new DOMException('No live microphone', 'NotFoundError');
+          }
           stream = new MediaStream([
             ...(localStreamRef.current?.getVideoTracks() ?? []),
             ...audio.getAudioTracks(),
@@ -249,6 +290,12 @@ export function createLocalMediaControls({
           { ...mediaRef.current, audioEnabled: enabled },
           stream
         );
+        if (
+          enabled &&
+          revision === microphoneRevision &&
+          mediaRef.current.audioEnabled
+        )
+          setMicrophoneMissing?.(false);
       } finally {
         if (revision === microphoneRevision) requestedMicrophone = null;
       }
@@ -427,6 +474,22 @@ export function createLocalMediaControls({
 
   return {
     recoverMicrophone,
+    useDefaultMicrophone: async () => {
+      if (!canRecoverMicrophone() || !canCapture())
+        throw new DOMException('Microphone is unavailable', 'NotAllowedError');
+      await withAudio(() => selectDevice('audio', ''));
+      await requestMicrophone(true);
+      if (
+        !mediaRef.current.audioEnabled ||
+        !localStreamRef.current
+          ?.getAudioTracks()
+          .some(
+            (track) =>
+              track.readyState === 'live' && track.enabled && !track.muted
+          )
+      )
+        throw new DOMException('No live microphone', 'NotFoundError');
+    },
     toggleMicrophone: () =>
       requestMicrophone(
         !(requestedMicrophone ?? mediaRef.current.audioEnabled)

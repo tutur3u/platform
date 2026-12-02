@@ -87,3 +87,26 @@ it('localizes date-only and time-only meeting metadata without duplicating them'
   );
   expect(labels[1]).not.toContain('2026');
 });
+
+it('offers the available default for an offline microphone and reconnects after capture', async () => {
+  const useDefaultMicrophone = vi.fn().mockResolvedValue(undefined);
+  const reconnectMedia = vi.fn();
+  const room = {
+    media: { audioEnabled: false },
+    microphoneMissing: true,
+    useDefaultMicrophone,
+    reconnectMedia,
+  } as unknown as MeetRoomController;
+  render(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <MicrophoneRecovery room={room} hasDefaultInput />
+    </NextIntlClientProvider>
+  );
+  expect(screen.getByText(messages.meet.call.microphone_offline)).toBeTruthy();
+  expect(useDefaultMicrophone).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Use default microphone' })
+  );
+  await waitFor(() => expect(reconnectMedia).toHaveBeenCalledOnce());
+  expect(useDefaultMicrophone).toHaveBeenCalledBefore(reconnectMedia);
+});

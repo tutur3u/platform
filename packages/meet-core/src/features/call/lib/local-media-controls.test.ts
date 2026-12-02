@@ -22,6 +22,9 @@ function recoveryFixture() {
     getAudioTracks() {
       return this.tracks.filter((track) => track.kind === 'audio');
     }
+    removeTrack(track: Track) {
+      this.tracks = this.tracks.filter((entry) => entry !== track);
+    }
   }
   let resolveCapture!: (stream: Stream) => void;
   const getUserMedia = vi.fn(
@@ -390,3 +393,55 @@ it.each([false, true])(
     }
   }
 );
+
+it('marks an unplugged selected microphone offline and waits for an explicit default choice', async () => {
+  const f = recoveryFixture();
+  f.mediaRef.current.audioEnabled = false;
+  await f.controls.selectDevice('audio', 'usb-mic');
+  f.mediaRef.current.audioEnabled = true;
+  f.getUserMedia.mockRejectedValueOnce(
+    new DOMException('unplugged', 'NotFoundError')
+  );
+  const resetPublisher = vi.fn();
+  await expect(
+    f.controls.recoverMicrophone(resetPublisher)
+  ).rejects.toMatchObject({
+    name: 'NotFoundError',
+  });
+  expect(f.getUserMedia).toHaveBeenCalledTimes(1);
+  expect(f.getUserMedia).toHaveBeenCalledWith(
+    expect.objectContaining({
+      audio: expect.objectContaining({ deviceId: { exact: 'usb-mic' } }),
+    })
+  );
+  expect(f.applyMedia).toHaveBeenCalledWith(
+    expect.objectContaining({ audioEnabled: false }),
+    expect.anything()
+  );
+  expect(f.controls.getSelectedDevices().audio).toBe('usb-mic');
+  expect(resetPublisher).not.toHaveBeenCalled();
+});
+
+it('does not request a default microphone while the host locks audio', async () => {
+  const f = recoveryFixture();
+  f.canRecoverMicrophone.mockReturnValue(false);
+  await expect(f.controls.useDefaultMicrophone()).rejects.toMatchObject({
+    name: 'NotAllowedError',
+  });
+  expect(f.getUserMedia).not.toHaveBeenCalled();
+});
+
+it('also enters offline recovery when a manual restart cannot find the selected microphone', async () => {
+  const f = recoveryFixture();
+  f.getUserMedia.mockRejectedValueOnce(
+    new DOMException('unplugged', 'NotFoundError')
+  );
+  await expect(
+    f.controls.selectDevice('audio', 'usb-mic')
+  ).rejects.toMatchObject({ name: 'NotFoundError' });
+  expect(f.applyMedia).toHaveBeenCalledWith(
+    expect.objectContaining({ audioEnabled: false }),
+    expect.anything()
+  );
+  expect(f.controls.getSelectedDevices().audio).toBe('usb-mic');
+});

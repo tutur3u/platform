@@ -5343,6 +5343,7 @@
       "mention_draft_full": "Shorten your draft to make room for @mira. Your text has been kept.",
       "microphone_muted": "Microphone muted",
       "microphone_not_found": "No microphone was found. Connect a microphone or headset and try again.",
+      "microphone_offline": "Your selected microphone is unavailable. Your microphone is off.",
       "microphone_restarted": "Microphone reconnected",
       "mira_proactive": "Mira answers questions",
       "mira_proactive_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI. Hosts can turn this off.",
@@ -6542,6 +6543,7 @@
         "url_rejected": "This link can't be shared.",
         "waiting_title": "Nothing presented yet"
       },
+      "use_default_microphone": "Use default microphone",
       "video_input": "Camera",
       "view": "View",
       "view_meeting_notes": "View notes & transcript",

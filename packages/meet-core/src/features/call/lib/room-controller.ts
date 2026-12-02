@@ -33,6 +33,8 @@ export interface MeetRoomController extends ReturnType<
     microphoneRevision: number;
   };
   getBandwidthMode: () => import('./bandwidth').BandwidthMode;
+  microphoneMissing: boolean;
+  useDefaultMicrophone: () => Promise<void>;
   selectDevice: (kind: 'audio' | 'video', deviceId: string) => Promise<void>;
   setBandwidthMode: (mode: import('./bandwidth').BandwidthMode) => void;
   leave: () => void;

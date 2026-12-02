@@ -126,7 +126,16 @@ export function DeviceSettings({
         title={t('troubleshooting')}
         description={t('audio_echo_help')}
       >
-        <MicrophoneRecovery room={room} disabled={busy} />
+        <MicrophoneRecovery
+          room={room}
+          disabled={busy}
+          hasDefaultInput={devices.data?.some(
+            (device) => device.kind === 'audioinput'
+          )}
+          onDefaultInput={() =>
+            setSelected((previous) => ({ ...previous, audio: 'default' }))
+          }
+        />
         <SettingItemTab
           layout="compact"
           title={t('refresh_devices')}

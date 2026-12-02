@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type RefObject } from 'react';
+import { useEffect, useMemo, type RefObject, useState } from 'react';
 import { type CallState, localMediaLocks } from '../lib/call-state';
 import { createLocalMediaControls } from '../lib/local-media-controls';
 import { mediaNavigator } from '../lib/media-resume';
@@ -21,12 +21,13 @@ export function useLocalMediaControls({
   microphoneEnabled,
   stateRef,
   resetPublisher,
-}: Omit<ControlsOptions, 'canRecoverMicrophone'> & {
+}: Omit<ControlsOptions, 'canRecoverMicrophone' | 'setMicrophoneMissing'> & {
   microphone: MediaStreamTrack | undefined;
   microphoneEnabled: boolean;
   stateRef: RefObject<CallState>;
   resetPublisher: (recover?: boolean) => void;
 }) {
+  const [microphoneMissing, setMicrophoneMissing] = useState(false);
   const controls = useMemo(
     () =>
       createLocalMediaControls({
@@ -36,6 +37,7 @@ export function useLocalMediaControls({
           document.visibilityState === 'visible' &&
           mediaNavigator(document)?.audioSession?.state !== 'interrupted' &&
           !localMediaLocks(stateRef.current).audio,
+        setMicrophoneMissing,
         effects,
         localStreamRef,
         screenStreamRef,
@@ -97,5 +99,5 @@ export function useLocalMediaControls({
     stateRef,
   ]);
   const { recoverMicrophone: _recoverMicrophone, ...callControls } = controls;
-  return callControls;
+  return { ...callControls, microphoneMissing };
 }

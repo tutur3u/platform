@@ -5343,6 +5343,7 @@
       "mention_draft_full": "Rút ngắn bản nháp để thêm @mira. Nội dung của bạn vẫn được giữ nguyên.",
       "microphone_muted": "Micrô đã tắt",
       "microphone_not_found": "Không tìm thấy micrô. Hãy kết nối micrô hoặc tai nghe rồi thử lại.",
+      "microphone_offline": "Không tìm thấy micrô đã chọn. Micrô của bạn đang tắt.",
       "microphone_restarted": "Đã kết nối lại micrô",
       "mira_proactive": "Mira trả lời câu hỏi",
       "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",
@@ -6542,6 +6543,7 @@
         "url_rejected": "Không thể chia sẻ liên kết này.",
         "waiting_title": "Chưa có nội dung được trình bày"
       },
+      "use_default_microphone": "Dùng micrô mặc định",
       "video_input": "Máy ảnh",
       "view": "Xem",
       "view_meeting_notes": "Xem ghi chú và bản chép lời",
