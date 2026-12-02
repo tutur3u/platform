@@ -28,13 +28,22 @@ function setup(overrides: Record<string, string | undefined> = {}) {
   const env = rehearsalEnv(overrides);
   const { store } = memoryLedgerStore();
   let ledgerCalls = 0;
-  const ledger = () => {
-    ledgerCalls += 1;
-    return localLedger(new LedgerCore(store));
-  };
   const hooks: {
+    afterFence?: () => Promise<void>;
     response?: (url: URL, response: Response, init?: RequestInit) => Response;
   } = {};
+  const ledger = () => {
+    ledgerCalls += 1;
+    const local = localLedger(new LedgerCore(store));
+    return {
+      ...local,
+      checkFence: async (...args: Parameters<typeof local.checkFence>) => {
+        const allowed = await local.checkFence(...args);
+        await hooks.afterFence?.();
+        return allowed;
+      },
+    };
+  };
   let minute = 0;
   const tick = async () => {
     const time = DRILL_START + minute * MIN;
@@ -490,6 +499,36 @@ describe('edufest-sentinel job', () => {
       };
       if (scenario === 'bad-deploy') await h.tick();
       expect(await h.tick()).toMatchObject({ outcome: 'stopped' });
+      expect(h.world.counts.ops).toBe(0);
+      expect(h.world.counts.cloudflare).toBe(0);
+    }
+  );
+
+  it.each(['flood', 'bad-deploy'] as const)(
+    'honors a hold acknowledged during the dispatch fence for %s',
+    async (scenario) => {
+      const h = setup();
+      h.world.hall.inject(scenario, DRILL_START);
+      if (scenario === 'bad-deploy') await h.tick();
+      let holdReads = 0;
+      let acknowledged = false;
+      h.world.hooks.beforeRead = async (keys) => {
+        if (keys.length === 2 && keys[0] === SENTINEL_HOLD_KEY) holdReads += 1;
+      };
+      h.hooks.afterFence = async () => {
+        if (holdReads !== 1 || acknowledged) return;
+        h.world.store.set(
+          SENTINEL_HOLD_KEY,
+          JSON.stringify({
+            by: 'owner',
+            reason: 'taking over recovery',
+            until: h.world.clock.now + MIN,
+          })
+        );
+        acknowledged = true;
+      };
+      await h.tick();
+      expect(acknowledged).toBe(true);
       expect(h.world.counts.ops).toBe(0);
       expect(h.world.counts.cloudflare).toBe(0);
     }

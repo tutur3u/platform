@@ -111,7 +111,7 @@ The sentinel also enforces these operational guards.
    `dry-run` (plans and audits, executes nothing) or `act`.
 2. **Human hold:** the store key `edufest:sentinel:hold`
    (`{ by, reason, until }`) blocks actions and reverts; alerts continue.
-   The sentinel checks again immediately before each dispatch. An unreadable hold blocks dispatch.
+   The sentinel checks the hold again after the ledger fence and immediately before dispatch. An unreadable hold blocks dispatch.
 3. **Enable list** `EDUFEST_SENTINEL_ACTIONS` (comma-separated kinds).
 4. **Circuit breaker:** an action that failed, or whose incident is still
    critical three minutes later, counts once; two open the breaker for that
@@ -127,7 +127,7 @@ The sentinel also enforces these operational guards.
 - One hall read, three Mastermind store calls (read, write-ahead, settle) and
   at most three actions and eight deliveries per tick; each call has a
   4-second timeout and no redirects. Response bodies are streamed with caps of
-  64 KiB for health and Cloudflare deployment responses and 16 KiB for Hall actions. Each action adds two state writes and a fresh hold read. Calls stop six seconds before the
+  64 KiB for health and Cloudflare deployment responses and 16 KiB for Hall actions. Each action adds two state writes and two hold reads. Calls stop six seconds before the
   25-second deadline, so the settle write always has time.
 - One attempt per slot and a 55-second lease, inside the one-minute cadence.
 - **Idempotent progress:** the planned state, including the slot, is written

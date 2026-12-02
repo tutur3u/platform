@@ -179,28 +179,29 @@ export async function runEdufestSentinel(
       return done('failed');
 
     const ok = await execute(context, settings, request, async () => {
-      const latest = await storeOps(context, [
-        {
-          op: 'mget',
-          ks: [SENTINEL_HOLD_KEY, SENTINEL_STATE_KEY],
-        },
-      ]);
-      if (
-        !latest.ok ||
-        !Array.isArray(latest.results[0]) ||
-        latest.results[0][1] !== written ||
-        !time()
-      ) {
-        detail.cut = 1;
-        return false;
-      }
+      const readAuthorization = async () => {
+        const latest = await storeOps(context, [
+          { op: 'mget', ks: [SENTINEL_HOLD_KEY, SENTINEL_STATE_KEY] },
+        ]);
+        if (
+          !latest.ok ||
+          !Array.isArray(latest.results[0]) ||
+          latest.results[0][1] !== written ||
+          !time()
+        ) {
+          detail.cut = 1;
+          return false;
+        }
+        return !parseHold(latest.results[0][0], context.now());
+      };
+      if (!(await readAuthorization())) return false;
       if (!(await context.fence())) {
         detail.fenced = 1;
         return false;
       }
+      // A hold can be acknowledged while the ledger fence RPC is in flight.
+      if (!(await readAuthorization())) return false;
       const authorizedAt = context.now();
-      if (!time() || parseHold(latest.results[0][0], authorizedAt))
-        return false;
       return (
         request.revert ||
         request.confirmOnly ||
