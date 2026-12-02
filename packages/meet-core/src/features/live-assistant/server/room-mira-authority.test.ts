@@ -252,9 +252,12 @@ const post = (body: object) =>
     body: JSON.stringify(body),
   });
 
-it.each(['disabled', 'unreadable'])(
-  'blocks generation and review when the active meeting workspace setting is %s',
-  async (state) => {
+it.each([
+  { state: 'disabled', status: 403, code: 'room_mira_disabled' },
+  { state: 'unreadable', status: 503, code: 'temporary_error_retry' },
+])(
+  'blocks generation and review when the active meeting workspace setting is $state',
+  async ({ state, status, code }) => {
     await expect(requireRoomMiraAuthority(access)).resolves.toMatchObject({
       billingWorkspaceId: WS,
     });
@@ -270,10 +273,8 @@ it.each(['disabled', 'unreadable'])(
         params
       ),
     ]) {
-      expect(response.status).toBe(403);
-      expect(await response.json()).toEqual({
-        code: 'MIRA_WORKSPACE_UNAVAILABLE',
-      });
+      expect(response.status).toBe(status);
+      expect(await response.json()).toEqual({ code });
     }
     expect(f.room).not.toHaveBeenCalled();
     expect(f.aiConsent).toHaveBeenCalledTimes(1);
