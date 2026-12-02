@@ -4307,6 +4307,7 @@
       "recovering": "Đang thử chép lời lại… {count} đoạn âm thanh đang được giữ tạm trên thiết bị này. Tự động thử lại trong tối đa 5 phút.",
       "removed_banner": "Một số nội dung đã được xóa khỏi bản chép lời này.",
       "retry_notes": "Tạo ghi chú còn thiếu",
+      "retry_transcription": "Thử phiên âm lại",
       "review_notice": "Ghi chú do AI tạo có thể có sai sót. Hãy kiểm tra các chi tiết quan trọng trước khi sử dụng.",
       "self_body": "Chủ trì muốn phiên âm cuộc gọi này. Âm thanh của bạn được gửi tới Gemini để viết bản phiên âm và ghi chú, chỉ khi bạn cho phép. Âm thanh không được lưu.",
       "self_coverage_no": "Không đóng góp",

@@ -4307,6 +4307,7 @@
       "recovering": "Retrying transcription… {count, plural, one {# audio chunk is buffered} other {# audio chunks are buffered}} on this device. Retrying automatically for up to 5 minutes.",
       "removed_banner": "Some content was removed from this transcript.",
       "retry_notes": "Generate missing notes",
+      "retry_transcription": "Retry transcription",
       "review_notice": "AI-generated notes may contain mistakes. Review important details before relying on them.",
       "self_body": "The host wants to transcribe this call. Your audio is sent to Gemini to write a transcript and notes, only while you allow it. Audio is not stored.",
       "self_coverage_no": "Not contributing",

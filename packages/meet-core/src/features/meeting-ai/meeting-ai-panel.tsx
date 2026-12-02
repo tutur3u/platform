@@ -3,6 +3,7 @@
 import { Captions, Loader2, TriangleAlert } from '@tuturuuu/icons';
 import type { MeetAiSession } from '@tuturuuu/internal-api';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
+import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { TTR_URL } from '../../constants/common';
@@ -167,7 +168,7 @@ export function MeetingAiPanel({
         reloading={ai.isFetching}
         block={!!onClose}
       />
-      {ai.recovering ? (
+      {ai.recovering && !ai.captureError ? (
         <Alert variant="info" role="status">
           <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
           <AlertDescription>
@@ -181,6 +182,17 @@ export function MeetingAiPanel({
           <TriangleAlert aria-hidden className="size-4" />
           <AlertDescription>
             {t(ai.modelUnavailable ? 'failure_model_unavailable' : 'partial')}
+            {active && !ai.modelUnavailable && (
+              <Button
+                className="mt-2 w-fit"
+                size="sm"
+                variant="outline"
+                disabled={ai.isFetching}
+                onClick={() => run(ai.retryTranscription)}
+              >
+                {t('retry_transcription')}
+              </Button>
+            )}
           </AlertDescription>
         </Alert>
       ) : null}

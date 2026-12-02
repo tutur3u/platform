@@ -15,6 +15,7 @@ export async function recoverMeetChunk<T extends { status: string }>(
   const wait =
     options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   let attempt = 0;
+  let retriedAuthentication = false;
   while (true) {
     options.signal?.throwIfAborted();
     const remaining = options.deadline - now();
@@ -24,21 +25,32 @@ export async function recoverMeetChunk<T extends { status: string }>(
       () => controller.abort(),
       Math.min(45_000, remaining)
     );
+    let retryAfterMs = 0;
     try {
-      const result = await upload(
-        options.signal
-          ? AbortSignal.any([controller.signal, options.signal])
-          : controller.signal
-      );
+      const signal = options.signal
+        ? AbortSignal.any([controller.signal, options.signal])
+        : controller.signal;
+      const result = await abortableWait(upload(signal), signal);
       if (result.status === 'completed') return result;
     } catch (error) {
       const { status, code } = meetingAiRequestFailure(error);
-      // The same model policy applies to every attempt for this chunk.
       if (
-        code === 'MEET_AI_MODEL_UNAVAILABLE' ||
-        [400, 401, 402, 403, 404, 409, 413].includes(status ?? 0)
+        error &&
+        typeof error === 'object' &&
+        'retryAfter' in error &&
+        typeof error.retryAfter === 'number' &&
+        Number.isFinite(error.retryAfter)
       )
+        retryAfterMs = Math.max(0, error.retryAfter * 1000);
+      if (status === 401 && !retriedAuthentication) {
+        // A fresh request goes through the app proxy's existing session refresh.
+        retriedAuthentication = true;
+      } else if (
+        code === 'MEET_AI_MODEL_UNAVAILABLE' ||
+        (status !== null && status < 500 && status !== 408 && status !== 429)
+      ) {
         throw error;
+      }
     } finally {
       clearTimeout(timeout);
     }
@@ -48,8 +60,10 @@ export async function recoverMeetChunk<T extends { status: string }>(
     await abortableWait(
       wait(
         Math.min(
-          1000 * 2 ** Math.min(attempt++, 4),
-          15_000,
+          Math.max(
+            retryAfterMs,
+            Math.min(1000 * 2 ** Math.min(attempt++, 4), 15_000)
+          ),
           options.deadline - now()
         )
       ),
@@ -58,10 +72,7 @@ export async function recoverMeetChunk<T extends { status: string }>(
   }
 }
 
-function abortableWait(
-  wait: Promise<void>,
-  signal?: AbortSignal
-): Promise<void> {
+function abortableWait<T>(wait: Promise<T>, signal?: AbortSignal): Promise<T> {
   if (!signal) return wait;
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {

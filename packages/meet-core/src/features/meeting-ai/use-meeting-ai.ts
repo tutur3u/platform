@@ -367,11 +367,13 @@ export function useMeetingAi(
       )
         return;
       const bytes = clips.reduce((sum, clip) => sum + clip.audio.size, 0);
-      if (
-        runtime.pendingBytes.current + bytes > MEET_AUDIO_PENDING_MAX_BYTES ||
-        runtime.sequence.current >= MEET_AUDIO_SESSION_MAX_BATCHES
-      ) {
+      if (runtime.sequence.current >= MEET_AUDIO_SESSION_MAX_BATCHES) {
         overflow();
+        return;
+      }
+      if (runtime.pendingBytes.current + bytes > MEET_AUDIO_PENDING_MAX_BYTES) {
+        runtime.errorRef.current = true;
+        setCaptureError(true);
         return;
       }
       const data = new FormData();
@@ -405,14 +407,14 @@ export function useMeetingAi(
       runtime.pending.current++;
       setPendingChunks(runtime.pending.current);
       const recoverySignal = runtime.recovery.current.signal;
+      const deadline = Date.now() + 5 * 60_000;
       runtime.queue.current = runtime.queue.current.then(async () => {
         try {
           if (!current() || recoverySignal.aborted) return;
           await recoverMeetChunk(
             (signal) => uploadChunk({ data, signal, epoch }),
             {
-              // Queued clips must get their own recovery window when uploaded.
-              deadline: Date.now() + 5 * 60_000,
+              deadline,
               signal: recoverySignal,
               onRetry: () => {
                 if (current() && runtime.mounted.current) setRecovering(true);
@@ -666,6 +668,12 @@ export function useMeetingAi(
     creditFailure,
     recovering,
     pendingChunks,
+    retryTranscription: async () => {
+      const epoch = runtime.epoch;
+      if (!admitted(epoch)) return;
+      const state = await query.refetch();
+      if (state.isSuccess && admitted(epoch)) runtime.batches.current?.flush();
+    },
     start,
     finish,
     drainForLeave,

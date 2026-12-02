@@ -591,3 +591,20 @@ it('lets the host stop an active transcript after availability is disabled', asy
   await waitFor(() => expect(finish).toHaveBeenCalledWith('s1'));
   expect(screen.queryByRole('button', { name: ai.start })).toBeNull();
 });
+
+it('shows one recovery action after audio is lost even while later uploads retry', () => {
+  const retryTranscription = vi.fn(async () => {});
+  show(
+    hook({
+      data: data({ sessions: [session()] }),
+      recovering: true,
+      pendingChunks: 4,
+      captureError: true,
+      retryTranscription,
+    })
+  );
+  expect(screen.queryByText(/Retrying transcription/)).toBeNull();
+  expect(screen.getByText(ai.partial)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: ai.retry_transcription }));
+  expect(retryTranscription).toHaveBeenCalledOnce();
+});

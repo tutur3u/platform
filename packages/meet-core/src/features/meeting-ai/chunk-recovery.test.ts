@@ -122,3 +122,55 @@ it('does not retry a model-policy refusal even when the service returns 503', as
   expect(upload).toHaveBeenCalledTimes(1);
   expect(onRetry).not.toHaveBeenCalled();
 });
+
+it('releases a stalled request that ignores its abort signal', async () => {
+  vi.useFakeTimers();
+  try {
+    const upload = vi.fn(() => new Promise<{ status: string }>(() => {}));
+    const task = recoverMeetChunk(upload, {
+      deadline: Date.now() + 1000,
+      onRetry: vi.fn(),
+    });
+    const settled = vi.fn();
+    void task.catch(settled);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(settled).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Transcription recovery timed out' })
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('tries a fresh authenticated request once after a 401', async () => {
+  const upload = vi
+    .fn()
+    .mockRejectedValueOnce({ status: 401 })
+    .mockResolvedValueOnce({ status: 'completed' });
+  await expect(
+    recoverMeetChunk(upload, {
+      deadline: Date.now() + 1000,
+      onRetry: vi.fn(),
+      wait: async () => {},
+    })
+  ).resolves.toEqual({ status: 'completed' });
+  expect(upload).toHaveBeenCalledTimes(2);
+});
+
+it('honors server backoff without outliving the buffered chunk', async () => {
+  let now = 0;
+  const upload = vi.fn().mockRejectedValue({ status: 429, retryAfter: 60 });
+  const wait = vi.fn(async (ms: number) => {
+    now += ms;
+  });
+  await expect(
+    recoverMeetChunk(upload, {
+      deadline: 5000,
+      now: () => now,
+      wait,
+      onRetry: vi.fn(),
+    })
+  ).rejects.toThrow('recovery timed out');
+  expect(wait).toHaveBeenCalledWith(5000);
+  expect(upload).toHaveBeenCalledOnce();
+});

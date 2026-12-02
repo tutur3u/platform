@@ -244,7 +244,7 @@ it('finishes before the wall-clock server expiry even when there is no speech', 
   hook.unmount();
 });
 
-it('gives a queued clip a fresh retry window when its upload starts', async () => {
+it('drops expired buffered audio and keeps sending fresh captures', async () => {
   vi.useFakeTimers();
   let release!: (value: { status: string }) => void;
   mocks.upload.mockReturnValueOnce(
@@ -269,13 +269,17 @@ it('gives a queued clip a fresh retry window when its upload starts', async () =
     vi.setSystemTime(Date.now() + 6 * 60_000);
     release({ status: 'completed' });
     await Promise.resolve();
+    mocks.onChunk?.(new Blob(['fresh']), 380);
+    await vi.advanceTimersByTimeAsync(10_000);
   });
   await act(() => hook.result.current.finish());
-  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(
+    mocks.upload.mock.calls.map((call) => call[2].get('sequence'))
+  ).toEqual(['0', '2']);
   expect(mocks.update).toHaveBeenLastCalledWith(
     'workspace',
     'meeting',
-    expect.objectContaining({ captureIncomplete: false, expectedChunks: 2 })
+    expect.objectContaining({ captureIncomplete: true, expectedChunks: 3 })
   );
   hook.unmount();
 });
