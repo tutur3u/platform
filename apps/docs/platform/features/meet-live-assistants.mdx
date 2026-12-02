@@ -91,8 +91,8 @@ covers multiple asks and reopening the panel.
 
 Room audio is buffered in order for up to five minutes per chunk. An expired
 chunk leaves the queue, and capture can continue as buffer space opens up.
-The retry action refreshes the meeting connection and sends currently
-buffered audio. Lost audio remains marked as incomplete.
+The retry action refreshes the meeting connection. Buffered audio follows
+the regular upload cadence. Lost audio remains marked as incomplete.
 
 The in-call panel has the following parts:
 

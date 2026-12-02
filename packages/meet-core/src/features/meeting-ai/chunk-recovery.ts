@@ -12,8 +12,6 @@ export async function recoverMeetChunk<T extends { status: string }>(
   }
 ): Promise<T> {
   const now = options.now ?? Date.now;
-  const wait =
-    options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   let attempt = 0;
   let retriedAuthentication = false;
   while (true) {
@@ -57,18 +55,16 @@ export async function recoverMeetChunk<T extends { status: string }>(
     if (now() >= options.deadline)
       throw new Error('Transcription recovery timed out');
     options.onRetry();
-    await abortableWait(
-      wait(
-        Math.min(
-          Math.max(
-            retryAfterMs,
-            Math.min(1000 * 2 ** Math.min(attempt++, 4), 15_000)
-          ),
-          options.deadline - now()
-        )
+    const delay = Math.min(
+      Math.max(
+        retryAfterMs,
+        Math.min(1000 * 2 ** Math.min(attempt++, 4), 15_000)
       ),
-      options.signal
+      Math.max(0, options.deadline - now())
     );
+    await (options.wait
+      ? abortableWait(options.wait(delay), options.signal)
+      : waitForRetry(delay, options.signal));
   }
 }
 
@@ -81,5 +77,20 @@ function abortableWait<T>(wait: Promise<T>, signal?: AbortSignal): Promise<T> {
     void wait
       .then(resolve, reject)
       .finally(() => signal.removeEventListener('abort', abort));
+  });
+}
+
+function waitForRetry(ms: number, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', abort, { once: true });
   });
 }

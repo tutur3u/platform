@@ -187,7 +187,7 @@ export function MeetingAiPanel({
                 className="mt-2 w-fit"
                 size="sm"
                 variant="outline"
-                disabled={ai.isFetching}
+                disabled={ai.isFetching || ai.retryBlocked}
                 onClick={() => run(ai.retryTranscription)}
               >
                 {t('retry_transcription')}

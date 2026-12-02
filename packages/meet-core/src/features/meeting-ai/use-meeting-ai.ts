@@ -1,4 +1,5 @@
 'use client';
+import { useTranscriptRetry } from './use-transcript-retry';
 
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -655,6 +656,7 @@ export function useMeetingAi(
   useLayoutEffect(() => {
     runtime.finishRef.current = finish;
   }, [runtime, finish]);
+  const retry = useTranscriptRetry(admitted, query.refetch);
   return {
     suggestedLanguage,
     meetingId,
@@ -668,12 +670,7 @@ export function useMeetingAi(
     creditFailure,
     recovering,
     pendingChunks,
-    retryTranscription: async () => {
-      const epoch = runtime.epoch;
-      if (!admitted(epoch)) return;
-      const state = await query.refetch();
-      if (state.isSuccess && admitted(epoch)) runtime.batches.current?.flush();
-    },
+    ...retry,
     start,
     finish,
     drainForLeave,

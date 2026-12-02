@@ -608,3 +608,24 @@ it('shows one recovery action after audio is lost even while later uploads retry
   fireEvent.click(screen.getByRole('button', { name: ai.retry_transcription }));
   expect(retryTranscription).toHaveBeenCalledOnce();
 });
+
+it.each([{ isFetching: true }, { retryBlocked: true }])(
+  'disables manual transcription retry while busy or cooling down (%o)',
+  (busy) => {
+    const retryTranscription = vi.fn(async () => {});
+    show(
+      hook({
+        data: data({ sessions: [session()] }),
+        captureError: true,
+        retryTranscription,
+        ...busy,
+      })
+    );
+    const button = screen.getByRole<HTMLButtonElement>('button', {
+      name: ai.retry_transcription,
+    });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    expect(retryTranscription).not.toHaveBeenCalled();
+  }
+);

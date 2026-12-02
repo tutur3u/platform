@@ -457,3 +457,76 @@ it('cuts off an undelivered leave tail and tells the server notes are incomplete
   );
   hook.unmount();
 });
+
+it('locks manual retry synchronously and keeps normal upload cadence', async () => {
+  vi.useFakeTimers();
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(WorkspaceVisibilityProvider, {
+        actorId: 'actor-a',
+        children,
+      }),
+  });
+  await act(() => hook.result.current.start());
+  mocks.refetch.mockClear();
+  let release!: () => void;
+  mocks.refetch.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      release = resolve;
+    })
+  );
+  await act(async () => {
+    mocks.onChunk?.(new Blob(['buffered']), 0);
+    const first = hook.result.current.retryTranscription();
+    await hook.result.current.retryTranscription();
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+    release();
+    await first;
+    await hook.result.current.retryTranscription();
+    expect(mocks.refetch).toHaveBeenCalledOnce();
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+  expect(hook.result.current.retryBlocked).toBe(true);
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(hook.result.current.retryBlocked).toBe(false);
+  await act(() => hook.result.current.retryTranscription());
+  expect(mocks.refetch).toHaveBeenCalledTimes(2);
+  hook.unmount();
+});
+
+it('drops batches at the pending byte limit and resumes when the queue drains', async () => {
+  vi.useFakeTimers();
+  const hook = renderHook(() => useRoomMeetingAi('workspace', 'meeting'), {
+    wrapper: ({ children }: { children: ReactNode }) =>
+      createElement(WorkspaceVisibilityProvider, {
+        actorId: 'actor-a',
+        children,
+      }),
+  });
+  await act(() => hook.result.current.start());
+  let release!: (result: { status: string }) => void;
+  mocks.upload.mockReturnValueOnce(
+    new Promise((resolve) => {
+      release = resolve;
+    })
+  );
+  const clip = new Blob([new Uint8Array(480_000)]);
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(20_100);
+    for (let window = 0; window < 5; window++) {
+      for (let index = 0; index < 25; index++)
+        mocks.onChunk?.(clip, window * 10);
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+  });
+  expect(hook.result.current.captureError).toBe(true);
+  expect(hook.result.current.capturing).toBe(true);
+  await act(async () => {
+    release({ status: 'completed' });
+    await vi.advanceTimersByTimeAsync(2000);
+    mocks.onChunk?.(new Blob(['fresh']), 60);
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+  expect(mocks.upload.mock.calls.at(-1)?.[2].get('sequence')).toBe('4');
+  hook.unmount();
+});

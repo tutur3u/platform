@@ -174,3 +174,39 @@ it('honors server backoff without outliving the buffered chunk', async () => {
   expect(wait).toHaveBeenCalledWith(5000);
   expect(upload).toHaveBeenCalledOnce();
 });
+
+it('stops after the refreshed request returns a second 401', async () => {
+  const denied = { status: 401 };
+  const upload = vi.fn().mockRejectedValue(denied);
+  await expect(
+    recoverMeetChunk(upload, {
+      deadline: 5000,
+      now: () => (upload.mock.calls.length >= 3 ? 5000 : 0),
+      wait: async () => {},
+      onRetry: vi.fn(),
+    })
+  ).rejects.toBe(denied);
+  expect(upload).toHaveBeenCalledTimes(2);
+});
+
+it('clears the scheduled backoff when capture is aborted', async () => {
+  vi.useFakeTimers();
+  try {
+    const controller = new AbortController();
+    const retrying = vi.fn();
+    const task = recoverMeetChunk(async () => ({ status: 'processing' }), {
+      deadline: Date.now() + 5000,
+      signal: controller.signal,
+      onRetry: retrying,
+    });
+    const rejected = expect(task).rejects.toThrow('capture stopped');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(retrying).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(1);
+    controller.abort(new Error('capture stopped'));
+    await rejected;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
