@@ -38,6 +38,7 @@ import {
 } from '../../../../../features/live-assistant/server/room-mira-acceptance';
 import { meetAiRefusal } from '../../../../../features/live-assistant/server/refusals';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
+import { requireMiraChoiceNotice } from '../../../../../features/live-assistant/server/room-mira-notice-hash';
 import { requireCurrentMiraNoticeMode } from '../../../../../features/live-assistant/server/room-mira-notice-mode';
 import {
   meetRoomVoiceRoute,
@@ -61,6 +62,8 @@ const command = z.discriminatedUnion('action', [
       choice: z.enum(['on', 'off']),
       version: z.literal(MIRA_ROOM_NOTICE_VERSION),
       acceptanceRevision: z.number().int().nonnegative(),
+      // `auto_on` parses only so it can be refused with 403: an account
+      // confirmation never turns Mira on for a meeting.
       source: z.enum(['join', 'confirm', 'toggle', 'auto_on']),
       expectedActorId: z.uuid().optional(),
       // SHA-256 hex of the exact notice text shown, and its locale.
@@ -377,10 +380,8 @@ export async function POST(
     }
     if (data.expectedActorId && data.expectedActorId !== access.user.id)
       throw new MeetCallAccessError(403, 'Mira account changed');
-    if (
-      data.source === 'auto_on' &&
-      (!accountFlow || data.choice !== 'on' || !data.expectedActorId)
-    )
+    const { source } = data;
+    if (source === 'auto_on')
       throw new MeetCallAccessError(
         403,
         'Automatic Mira activation is unavailable'
@@ -396,28 +397,12 @@ export async function POST(
     if (data.choice === 'on') {
       if (accountFlow) {
         await requireMiraAccountConfirmation(access);
-        if (data.source === 'join')
+        if (source === 'join')
           throw new MeetCallAccessError(
             409,
             'Refresh Meet before joining with Mira on',
             'mira_notice_required'
           );
-        if (data.source === 'auto_on') {
-          const previous = await readOwnMiraLastChoice({
-            meetingId: access.meeting.id,
-            participantId: access.user.id,
-            guest: false,
-            explicitOnly: true,
-          });
-          if (previous === undefined)
-            throw new MeetCallAccessError(503, 'Your choice could not be read');
-          if (previous === 'off')
-            throw new MeetCallAccessError(
-              409,
-              'Turn Mira back on in the call',
-              'MIRA_ROOM_JOIN_OVER_OFF'
-            );
-        }
         const { acceptance } = await callRoomService<MiraRoomView>(access, {
           action: 'mira.room.read',
         });
@@ -430,25 +415,10 @@ export async function POST(
             'Mira acceptance changed',
             'MIRA_ROOM_STALE'
           );
-        if (data.source === 'auto_on') {
-          const locale = miraConfirmationLocale.safeParse(data.locale);
-          if (!locale.success)
-            throw new MeetCallAccessError(400, 'Invalid locale');
-          const t = await getTranslations({
-            locale: locale.data,
-            namespace: 'meet.mira_consent',
-          });
-          const textHash = await hashMiraNotice(
-            t('indicator_on', { name: acceptance.acceptorName })
-          );
-          if (data.textHash !== textHash)
-            throw new MeetCallAccessError(
-              409,
-              'The Mira notice changed',
-              'mira_notice_required'
-            );
-        }
       }
+      // The hash must cover the whole notice shown for this flow and mode,
+      // the assessment disclosure included, not one line of it.
+      await requireMiraChoiceNotice(data, accountFlow);
       const current = await requireCurrentMiraNoticeMode(
         access,
         data.noticeMode
@@ -457,7 +427,12 @@ export async function POST(
       if (requireNoticeMode && !(await canStoreModeOrFalse()))
         throw new MeetCallAccessError(503, 'Your choice could not be saved');
     }
-    await applyOwnChoice(access, data, requireNoticeMode, accountFlow);
+    await applyOwnChoice(
+      access,
+      { ...data, source },
+      requireNoticeMode,
+      accountFlow
+    );
     return readView(access);
   });
 }

@@ -102,7 +102,7 @@ beforeEach(() => {
   };
 });
 
-it('requires the server’s account proof, and automatic on never revives a withdrawal', () => {
+it('requires the server’s account proof and an affirmative choice in the call', () => {
   const acceptWithAccountProof = (revision: number) =>
     act(
       host,
@@ -122,10 +122,23 @@ it('requires the server’s account proof, and automatic on never revives a with
     body: { code: 'account_confirmation_required' },
   });
   expect(view(bob)).toMatchObject({ choice: null, ready: false });
+  // An account confirmation alone never turns Mira on for a meeting.
+  for (const source of ['join', undefined])
+    expect(
+      act(bob, {
+        ...miraChoice(room, 'on'),
+        source,
+        accountConfirmed: true,
+      })
+    ).toMatchObject({
+      status: 409,
+      body: { code: 'MIRA_ROOM_CHOICE_REQUIRED' },
+    });
+  expect(view(bob)).toMatchObject({ choice: null, ready: false });
   expect(
     act(bob, {
       ...miraChoice(room, 'on'),
-      source: 'join',
+      source: 'toggle',
       accountConfirmed: true,
     }).status
   ).toBeUndefined();
@@ -138,7 +151,7 @@ it('requires the server’s account proof, and automatic on never revives a with
       source: 'join',
       accountConfirmed: true,
     })
-  ).toMatchObject({ status: 409, body: { code: 'MIRA_ROOM_JOIN_OVER_OFF' } });
+  ).toMatchObject({ status: 409, body: { code: 'MIRA_ROOM_CHOICE_REQUIRED' } });
   expect(view(bob)).toMatchObject({ lastChoice: 'off', ready: false });
   expect(reserve(bob, 'bob-1')).toMatchObject(blocked);
   expect(

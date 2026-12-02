@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
@@ -102,6 +101,7 @@ import {
   MIRA_PRIVATE_NOTICE_VERSION,
   MIRA_ROOM_NOTICE_VERSION as version,
 } from '@tuturuuu/realtime/meet';
+import { miraNoticeHash } from '../../../../../features/live-assistant/mira-notice.fixtures';
 import { GET, POST } from './route';
 
 const params = { params: Promise.resolve({ meetingId: 'room' }) };
@@ -137,7 +137,10 @@ const choice = (overrides: Record<string, unknown> = {}) => ({
   version,
   acceptanceRevision: 1,
   source: 'join',
-  textHash: 'a'.repeat(64),
+  // The full notice for the claimed mode, as the browser hashes it.
+  textHash: miraNoticeHash({
+    mode: overrides.noticeMode === 'self' ? 'self' : 'room',
+  }),
   locale: 'vi',
   ...overrides,
 });
@@ -159,8 +162,6 @@ describe('account confirmation in the redesigned Meet flow', () => {
   const key = 'meet_mira_account_confirmation';
   const accountVersion = '2026-11-25-v1';
   const marker = { [key]: accountVersion };
-  const hash = (text: string) =>
-    createHash('sha256').update(text).digest('hex');
   const reply = (app_metadata: Record<string, unknown>) => ({
     data: { user: { id: f.access.userId, app_metadata } },
   });
@@ -173,11 +174,11 @@ describe('account confirmation in the redesigned Meet flow', () => {
       accountConfirmationRequired: true,
     },
   };
-  const autoOn = () =>
+  const toggleOn = (source = 'toggle') =>
     choice({
-      source: 'auto_on',
+      source,
       expectedActorId: f.access.userId,
-      textHash: hash('Mira is on, turned on by Lan'),
+      textHash: miraNoticeHash({ locale: 'en', accountFlow: true }),
       locale: 'en',
     });
 
@@ -189,7 +190,7 @@ describe('account confirmation in the redesigned Meet flow', () => {
   });
 
   it('refuses an on for an unconfirmed account before touching the room', async () => {
-    await expect(post(autoOn())).rejects.toMatchObject({
+    await expect(post(toggleOn())).rejects.toMatchObject({
       status: 403,
       code: 'MIRA_ACCOUNT_CONFIRMATION_REQUIRED',
     });
@@ -197,34 +198,33 @@ describe('account confirmation in the redesigned Meet flow', () => {
     expect(f.record).not.toHaveBeenCalled();
   });
 
-  it('refuses automatic on when the durable meeting choice was off', async () => {
-    f.getUserById.mockResolvedValue(reply(marker));
-    f.lastChoice.mockResolvedValue('off');
-    await expect(
-      post(autoOn(), { params: Promise.resolve({ meetingId: 'room-alias' }) })
-    ).rejects.toMatchObject({
-      status: 409,
-      code: 'MIRA_ROOM_JOIN_OVER_OFF',
-    });
-    expect(f.lastChoice).toHaveBeenCalledWith(
-      expect.objectContaining({ meetingId: 'room' })
-    );
-    expect(f.room).not.toHaveBeenCalled();
-  });
-
-  it('records the localized auto-on evidence for the current account before confirming', async () => {
+  it('refuses an automatic on for a confirmed account before touching the room', async () => {
     f.getUserById.mockResolvedValue(reply(marker));
     f.room.mockImplementation(async (access, command: { action: string }) =>
       command.action === 'mira.room.read'
         ? confirmedRoom
         : roomDefault(access, command)
     );
-    const input = autoOn();
+    await expect(post(toggleOn('auto_on'))).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(f.room).not.toHaveBeenCalled();
+    expect(f.record).not.toHaveBeenCalled();
+  });
+
+  it('records the localized toggle evidence for the current account before confirming', async () => {
+    f.getUserById.mockResolvedValue(reply(marker));
+    f.room.mockImplementation(async (access, command: { action: string }) =>
+      command.action === 'mira.room.read'
+        ? confirmedRoom
+        : roomDefault(access, command)
+    );
+    const input = toggleOn();
     expect((await post(input)).status).toBe(200);
     expect(f.record).toHaveBeenCalledWith(
       expect.objectContaining({
         choice: 'on',
-        source: 'auto_on',
+        source: 'toggle',
         meetingId: 'room',
         participantId: f.access.userId,
         acceptanceRevision: 1,
@@ -283,7 +283,7 @@ describe('account confirmation in the redesigned Meet flow', () => {
           confirmedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.+Z$/),
           locale: 'vi',
           textHash:
-            '3a43d3691dcc721785bff9132cec51e2ea5716931a1a32a3daea03489398d69a',
+            'c6181265a2135ddcb3f51ed400085f0d0c0e293530cd0aed40a6a0e94d8f3669',
         },
       },
     });
@@ -304,7 +304,7 @@ describe('account confirmation in the redesigned Meet flow', () => {
     expect(f.record).toHaveBeenCalledWith(
       expect.objectContaining({ choice: 'off', participantId: actor })
     );
-    await expect(post(autoOn())).rejects.toMatchObject({
+    await expect(post(toggleOn())).rejects.toMatchObject({
       status: 403,
       code: 'MIRA_ACCOUNT_CONFIRMATION_REQUIRED',
     });
@@ -459,7 +459,7 @@ describe('account confirmation in the redesigned Meet flow', () => {
     });
   });
 
-  it.each(['confirm', 'toggle', 'auto_on'])(
+  it.each(['confirm', 'toggle'])(
     'refuses on from %s under a live unmarked acceptance',
     async (source) => {
       f.getUserById.mockResolvedValue(reply(marker));

@@ -65,6 +65,51 @@ export async function requireMeetTranscriptFence(input: {
     );
 }
 
+/** The most accounts one room read checks. */
+const NOTES_SOURCES_PER_READ = 256;
+
+const consentRequired = () =>
+  new MeetAiError(
+    409,
+    MEET_TRANSCRIPT_CONSENT_REQUIRED,
+    'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+  );
+
+/**
+ * Throws unless the room's Mira acceptance is current and every account
+ * attributed in transcript-derived notes, present or not, holds a current
+ * transcript Allow and a current room Mira on under the current room notice.
+ * Notes runs call it before any paid work and again at every provider
+ * dispatch. A room that cannot answer for the caller (they left, or the
+ * meeting ended) refuses the run; it is never treated as consent.
+ */
+export async function requireMeetNotesSources(input: {
+  meetingId: string;
+  actorId: string;
+  sourceAccountIds: string[];
+}) {
+  const sources = [...new Set(input.sourceAccountIds)];
+  try {
+    const room = await hostRoom(input.meetingId, input.actorId);
+    // Notes without an attributed source still need a current acceptance.
+    let start = 0;
+    do {
+      const accounts = sources.slice(start, start + NOTES_SOURCES_PER_READ);
+      const view = await callRoomService<{ sourcesAllowed?: unknown } | null>(
+        room,
+        { action: 'transcript.consent.read', accounts, notes: true }
+      );
+      if (view?.sourcesAllowed !== true) throw consentRequired();
+      start += NOTES_SOURCES_PER_READ;
+    } while (start < sources.length);
+  } catch (error) {
+    if (error instanceof MeetAiError) throw error;
+    throw status(error) === 403
+      ? consentRequired()
+      : new MeetAiError(503, 'Meeting room is unavailable');
+  }
+}
+
 /**
  * Records the host's session in the room so every participant sees the
  * recording indicator. Starting fails closed; ending is best effort because

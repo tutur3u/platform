@@ -1051,15 +1051,26 @@ suggested follow-ups. A keyed choice question's difficulty is measured from its
 correct rate (80% or more easy, 50% or more medium, otherwise hard), not taken
 from the model.
 
-The room service decides what Mira reads: questions, answer keys and anonymous
-per-option counts, plus the written answers its room Mira notice covers, at most
-60 per question and 400 characters each. A written answer is read only when its
-author's current room Mira choice is on under notice `2026-12-03-room-v3` or
-later, which discloses that written assessment answers go to Google Gemini for a
-host-only report, and was recorded before the answer was submitted (the room
-stamps each answer revision with `submittedAt`). Answers written before the
-author opted in, under an older notice or with Mira off count as withheld; the
-report says how many. Names and participant ids never leave the room. Analysis
+The room service decides what Mira reads: questions, answer keys, and only the
+votes and written answers whose authors' current room Mira choice covers them,
+written answers at most 60 per question and 400 characters each. Each submission
+stores the author's account and the revision of their room Mira on that was
+current when they submitted (`mira: { accountId, revision }`), or no binding when
+Mira was off. A response is read only when that revision is still the author's
+current on under notice `2026-12-03-room-v3`, which discloses that assessment
+answers go to Google Gemini for a report only hosts and co-hosts see. Answers
+given before the author opted in, under an older notice, with Mira off, or
+before they turned Mira off and on again count as withheld, votes and written
+answers alike; the report says how many. Only the voters read become dispatch
+sources, and a run with no sources returns an empty state and reserves nothing.
+
+Per-option counts reach Mira only when at least five consenting voters answered
+(`ASSESSMENT_ANALYSIS_LIMITS.minVoters`) and no option holds every vote but
+one (`shareableAssessmentCounts`, checked in the room and again before the
+prompt is built). Otherwise the question carries its options and key with
+`responses: "insufficient responses"` and no count, and its difficulty comes
+from the model rather than the correct rate. Names and participant ids never
+leave the room. Analysis
 runs only on request, under the same Private Mira gates as drafting (18+ notice,
 entitlement, consent checked before and after generation) and bills through the
 same Meet AI credit path for platform credits and workspace keys alike. An
@@ -1078,8 +1089,18 @@ pending until it releases, as for room chat, and the release reports the change
 so the response is discarded. `.finish` rechecks the revisions before any
 report is returned, ends the run and starts the cooldown, on failure too. A
 change anywhere in the run answers 409 `MIRA_ROOM_CONSENT_REQUIRED`; incurred
-provider cost still settles through the credit path. Coverage:
-`live-activities-analysis.test.ts`, `live-activities-analysis-fence.test.ts`,
+provider cost still settles through the credit path.
+
+Retention: submitted answers live only in the room's live-activity state and
+are dropped when the meeting ends (`ENDED_ROOM_TOOLS` in
+`packages/realtime/src/meet/room-outcome.ts`). Tuturuuu stores no copy of the
+prompt sent to the provider; settlement records only usage and cost. The report
+is not stored: it is returned to the requesting host or co-host and held only in
+that browser's request state. Google's own retention of provider inputs is
+governed by the provider terms, not this code. Turning Mira off stops a run that
+has not returned yet; a report already returned is not withdrawn. Coverage:
+`live-activities-analysis.test.ts`, `live-activities-analysis-consent.test.ts`,
+`live-activities-analysis-fence.test.ts`,
 `mira-assessment-analysis.test.ts`, `meet-json-generation.test.ts`,
 `mira-assessment-analysis-schema.test.ts` and
 `apps/web/e2e/meet-activities-assessment.fixture.ts` (the model mocked).
@@ -3999,7 +4020,10 @@ and AI terms confirmation are still required. The workspace's pre-join checkbox
 default applies to the original flow, including Parley.
 
 - Each signed-in Meet account confirms once that they are 18 or older and agree
-  that Mira may listen and transcribe while it is on. The server stores the
+  that Mira may listen and transcribe while it is on. The statement also says
+  that Mira uses what the person says or writes in a meeting, assessment answers
+  included, only after they turn Mira on for themselves in that meeting; the
+  confirmation is never a per-meeting choice. The server stores the
   statement version, confirmation time, locale, and SHA-256 text hash in
   `auth.users.raw_app_meta_data.meet_mira_account_confirmation`.
   An account has no confirmation until the person confirms. The confirmation
@@ -4028,25 +4052,28 @@ default applies to the original flow, including Parley.
   a withdrawn confirmation on its next grant check once its cache expires.
   The room view caches its fallback lookup of the caller's last ledger choice
   for 60 seconds per meeting and account, and invalidates it after the caller
-  chooses. Auto-on checks the durable choice before applying.
-- During the first host activation in a meeting, and when a confirmed
-  participant joins a meeting where Mira is on, Meet shows a non-blocking
-  notice in the call with the name of the host or co-host who turned it on.
-  Each participant sees the notice once per meeting in a browser session.
-  Session storage records only the meeting ID and whether the notice was shown.
-  Each automatic activation uses the current acceptance and takes effect
-  after the server writes an `auto_on` evidence row for the authenticated
-  participant with the meeting ID, locale, and client-attested SHA-256 notice
-  hash. The server verifies the notice text, authenticated actor, account
-  confirmation, current acceptance revision, and absence of a current opt-out.
-  The hash records the client's attestation. The server cannot verify that the
-  notice rendered on screen. If a reload discards the in-memory notice or its
-  text changes, the participant can turn Mira on explicitly.
-  Participants outside auto-on, guests included, get the
-  [room Mira notice](/platform/features/meet-mira-host-consent#room-mira-notice-and-the-askers-own-consent)
-  instead, and the auto-on notice carries the same line.
-- People without a current 18+ confirmation stay outside auto-on.
-  Unconfirmed signed-in participants can confirm after admission. Guests
+  chooses.
+- Nothing turns Mira on for a participant automatically. During the first host
+  activation in a meeting, and when a confirmed participant joins a meeting
+  where Mira is on, Meet shows a non-blocking choice prompt with the name of
+  the host or co-host who turned it on, the
+  [room Mira notice](/platform/features/meet-mira-host-consent#room-mira-notice-and-the-askers-own-consent),
+  and a **Choose** action that opens the Mira control. Each participant sees it
+  once per meeting in a browser session; session storage records only the
+  meeting ID and whether it was shown. The participant stays off until they
+  turn Mira on themselves (`confirm` or `toggle` evidence). The route refuses
+  the `auto_on` source with 403 before touching the room, and the account flow
+  refuses `join`.
+- Every on is checked against the full notice the person saw. The server
+  rebuilds that text from the message bundle in the claimed locale and mode
+  (the tick box notice, or the room notice with every About Mira line in the
+  account flow, the assessment disclosure included), hashes it with SHA-256 and
+  compares it with the hash the browser sent
+  (`requireMiraChoiceNotice`); any other text, locale or mode answers 409
+  `mira_notice_required` and leaves the room unchanged. The hash records the
+  client's attestation; the server cannot verify that the notice rendered on
+  screen.
+- Unconfirmed signed-in participants can confirm after admission. Guests
   can join the call and report a minor. A report that someone is under 18
   ends room Mira for everyone. Pre-join has no Mira checkbox in this flow.
 - Closing the confirmation or choosing **Not now** defers the choice.
@@ -4055,9 +4082,10 @@ default applies to the original flow, including Parley.
   activations and rejoins preserve it. Mira excludes that person's room
   content and refuses their room requests. The audio fence pauses shared
   room capture when someone declines. In per-speaker mode, a separate
-  voice Allow is required and the other speakers can continue. Automatic
-  room activation can allow the shared transcript for a participant who has
-  no transcript choice. It preserves any recorded transcript decline.
+  voice Allow is required and the other speakers can continue. Confirming
+  the account or a room acceptance never records a transcript Allow; turning
+  Mira on records it while the box covers the live transcript, and a recorded
+  transcript decline stays in force.
 - **Open private assistant** opens the private chat and displays the private
   input summary. The first text or voice request uses the same account
   confirmation if needed. Private Mira still checks meeting access and
@@ -4069,8 +4097,8 @@ default applies to the original flow, including Parley.
   Meet returns `realtime_outdated` if the end is acknowledged, or
   `realtime_outdated_unended` if both attempts fail. While the flag is on, Meet
   refuses new room opt-ins under an unmarked acceptance. Existing participant
-  evidence is retained. The host must re-accept to enable new opt-ins and
-  auto-on for that meeting. After rolling back the flag, the host must turn
+  evidence is retained. The host must re-accept to enable new opt-ins for that
+  meeting. After rolling back the flag, the host must turn
   Mira off and re-accept under the original flow. Until then the room refuses
   new legacy opt-ins with `account_confirmation_required`.
 
@@ -4078,8 +4106,9 @@ Regression coverage includes
 [account withdrawal with the workspace switch on or off](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/call-settings-mira.test.tsx),
 [the account settings switch: withdrawal, rollback and confirmation](https://github.com/tutur3u/platform/blob/main/apps/meet/src/runtime/mira-settings.test.tsx),
 [the account settings route](https://github.com/tutur3u/platform/blob/main/apps/meet/src/app/api/meet-mira/account/route.test.ts),
-[the host-on and join-while-on notices, deferral and the opt-out action](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/room-mira-popover.test.tsx),
-[auto-on evidence, withdrawal, and acceptance refusals](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/routes/api/meet-call/%5BmeetingId%5D/mira-room/route-account.test.ts),
+[the host-on and join-while-on choice prompts, deferral and the opt-out action](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/room-mira-popover.test.tsx),
+[the automatic-on refusal, toggle evidence, withdrawal, and acceptance refusals](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/routes/api/meet-call/%5BmeetingId%5D/mira-room/route-account.test.ts),
+[full-notice hash checks](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/routes/api/meet-call/%5BmeetingId%5D/mira-room/route-notice-hash.test.ts),
 [the evidence source constraint](https://github.com/tutur3u/platform/blob/main/apps/database/supabase/tests/meet-mira-host-consent.sql),
 [room request and source exclusion](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-mira-consent.test.ts)
 and [transcript decline preservation](https://github.com/tutur3u/platform/blob/main/apps/meet-realtime/src/room-do-mira-pending.test.ts).

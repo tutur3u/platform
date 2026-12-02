@@ -70,7 +70,7 @@ export type RoomMiraChoiceInput = {
   choice: 'on' | 'off';
   version: string;
   acceptanceRevision: number;
-  source: 'join' | 'confirm' | 'toggle' | 'auto_on';
+  source: 'join' | 'confirm' | 'toggle';
   expectedActorId?: string;
   /** SHA-256 hex of the exact notice text shown. */
   textHash: string;

@@ -30,6 +30,8 @@ import {
 } from './messages';
 import { canMeetRealtimeRunActivities } from './permissions';
 import type { MeetRoomCommand, MeetRoomSnapshot } from './room';
+import { currentMiraRoomOnRevision } from './room-mira-choices';
+import type { RoomServiceState } from './room-service';
 import { denied, outcome } from './room-outcome';
 
 export * from './live-activities-schema';
@@ -60,11 +62,24 @@ function newAttempt(
   };
 }
 
+/** The submitting account's current room Mira on revision, if any. */
+type AssessmentMiraBinding = { accountId: string; revision: number };
+
+function assessmentMiraBinding(
+  state: RoomServiceState,
+  meetingId: string | undefined,
+  accountId: string
+): AssessmentMiraBinding | undefined {
+  const revision = currentMiraRoomOnRevision(state, meetingId, accountId);
+  return revision === undefined ? undefined : { accountId, revision };
+}
+
 function applyActivity(
   state: Activities,
   command: LiveActivityCommand,
   participantId: string,
-  now: number
+  now: number,
+  mira?: AssessmentMiraBinding
 ): Activities | string {
   const { assessment, flashcards, game, icebreaker } = state;
   // A manager command for another attempt than the one stored is stale.
@@ -159,9 +174,10 @@ function applyActivity(
         answer: command.answer,
         choice: command.choice,
         revision: existing ? (existing.revision ?? 0) + 1 : 0,
-        // Mira reads a written answer only when it postdates its author's
-        // current on choice; the time stays in the room.
-        submittedAt: now,
+        // The author's room Mira on revision when this revision was stored;
+        // Mira reads the response only while that exact choice holds. It
+        // stays in the room.
+        ...(mira ? { mira } : {}),
       };
       const responses = existing
         ? assessment.responses.map((entry) =>
@@ -441,7 +457,19 @@ export function applyLiveActivities(
     LIVE_ACTIVITY_ACTIONS_PER_MINUTE
   );
   if (!limits) return denied(room, 'activity_rate_limited', requestId);
-  const next = applyActivity(current, command, participantId, timestamp);
+  const next = applyActivity(
+    current,
+    command,
+    participantId,
+    timestamp,
+    command.kind === 'assessment.submit'
+      ? assessmentMiraBinding(
+          state as RoomServiceState,
+          token.meetingId,
+          token.accountId ?? participantId
+        )
+      : undefined
+  );
   if (typeof next === 'string') return denied(room, next, requestId);
   const reply: MeetRealtimeServerMessage[] = [
     {

@@ -10,7 +10,11 @@ import { MeetAiError } from './access';
 import { generateRoutedMeetNotes } from './routed-notes';
 import type { MeetAiRefusal } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { requireMeetTranscriptPayer } from './transcript-authority';
-import { readTranscriptRoster } from './transcript-roster';
+import { requireMeetNotesSources } from './transcript-fence';
+import {
+  readTranscriptRoster,
+  transcriptSourceAccounts,
+} from './transcript-roster';
 import { enforceMeetAiUsage } from './usage-limit';
 
 type Chunk = Parameters<typeof formatTranscriptChunk>[0] & {
@@ -35,7 +39,9 @@ export type MeetAiDraft = {
  * far. Nothing is stored: the final notes are generated when the session
  * stops. Each draft is one billed run for the host's payer, keyed by the
  * covered chunk count, so the same transcript is never charged twice, and it
- * counts against the notes limiter before any credit or provider work.
+ * counts against the notes limiter before any credit or provider work. The
+ * room must confirm every attributed source's current transcript Allow and
+ * room Mira on before that work and at every provider dispatch.
  */
 export async function draftMeetAiNotes(input: {
   db: TypedSupabaseClient;
@@ -86,6 +92,15 @@ export async function draftMeetAiNotes(input: {
     .join('\n');
   if (transcript.length > 500_000)
     throw new MeetAiError(413, 'Transcript exceeds notes limit');
+  // Every attributed speaker, not only the host, must still hold a current
+  // choice: checked before paid work and again at each provider dispatch.
+  const requireSources = () =>
+    requireMeetNotesSources({
+      meetingId,
+      actorId: input.userId,
+      sourceAccountIds: transcriptSourceAccounts(chunks),
+    });
+  await requireSources();
   await enforceMeetAiUsage({
     kind: 'notes',
     userId: input.userId,
@@ -113,7 +128,12 @@ export async function draftMeetAiNotes(input: {
         hostingWorkspaceId: input.wsId,
       },
       billing,
-      { beforeProvider: input.requireAiConsent }
+      {
+        beforeProvider: async () => {
+          await input.requireAiConsent();
+          await requireSources();
+        },
+      }
     );
   } catch (cause) {
     // The same covered transcript already has a draft run.

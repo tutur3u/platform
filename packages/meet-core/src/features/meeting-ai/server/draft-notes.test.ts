@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   enforce: vi.fn(),
   generate: vi.fn(),
   payer: vi.fn(),
+  sources: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
@@ -17,8 +18,12 @@ vi.mock('./routed-notes', () => ({
 vi.mock('./transcript-authority', () => ({
   requireMeetTranscriptPayer: mocks.payer,
 }));
-vi.mock('./transcript-roster', () => ({
+vi.mock('./transcript-roster', async (original) => ({
+  ...(await original<typeof import('./transcript-roster')>()),
   readTranscriptRoster: async () => new Map(),
+}));
+vi.mock('./transcript-fence', () => ({
+  requireMeetNotesSources: mocks.sources,
 }));
 
 import { draftMeetAiNotes } from './draft-notes';
@@ -109,8 +114,76 @@ it('drafts live notes from completed speech, billed once per covered transcript'
       hostingWorkspaceId: id,
     },
     { workspaceId: 'root', models: {} },
-    { beforeProvider: requireAiConsent }
+    { beforeProvider: expect.any(Function) }
   );
+});
+
+const alice = '00000000-0000-4000-8000-0000000000a1';
+const bob = '00000000-0000-4000-8000-0000000000b2';
+const spoken = (sequence: number, accountId: string) => ({
+  ...chunk(sequence, `${accountId} spoke`),
+  usage: {
+    speaker: { accountId, displayName: 'Person', kind: 'microphone' },
+  },
+});
+
+it('asks the room about every attributed source before work and at dispatch', async () => {
+  const { client } = db({ id, ended_at: null }, [
+    spoken(0, alice),
+    spoken(1, bob),
+    spoken(2, alice),
+  ]);
+  let dispatched = false;
+  mocks.generate.mockImplementation(
+    async (_input, _run, _billing, { beforeProvider }) => {
+      await beforeProvider();
+      dispatched = true;
+      return { notes };
+    }
+  );
+  await draft(client);
+  expect(dispatched).toBe(true);
+  expect(mocks.sources).toHaveBeenCalledTimes(2);
+  for (const [input] of mocks.sources.mock.calls)
+    expect(input).toEqual({
+      meetingId: id,
+      actorId: id,
+      sourceAccountIds: [alice, bob],
+    });
+  expect(mocks.sources.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.enforce.mock.invocationCallOrder[0] ?? -1
+  );
+});
+
+it('sends nothing once a source no longer holds a current choice', async () => {
+  const { client } = db({ id, ended_at: null }, [spoken(0, bob)]);
+  mocks.sources.mockRejectedValue(
+    Object.assign(new Error('consent'), {
+      status: 409,
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    })
+  );
+  await expect(draft(client)).rejects.toMatchObject({ status: 409 });
+  expect(mocks.enforce).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
+
+  // An opt-out between the check and the provider stops the dispatch.
+  mocks.sources.mockReset();
+  mocks.sources
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(
+      Object.assign(new Error('consent'), { status: 409 })
+    );
+  const provider = vi.fn();
+  mocks.generate.mockImplementation(
+    async (_input, _run, _billing, { beforeProvider }) => {
+      await beforeProvider();
+      provider();
+    }
+  );
+  const again = db({ id, ended_at: null }, [spoken(0, bob)]);
+  await expect(draft(again.client)).rejects.toMatchObject({ status: 409 });
+  expect(provider).not.toHaveBeenCalled();
 });
 
 it('spends nothing when no saved speech exists yet', async () => {

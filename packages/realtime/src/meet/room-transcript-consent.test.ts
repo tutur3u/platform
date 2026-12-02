@@ -11,6 +11,7 @@ import {
   createMeetRoomSnapshot,
   meetRealtimeTokenPayloadSchema,
 } from './index';
+import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import type { RoomServiceState } from './room-service';
 import {
   applyMeetTranscriptConsent,
@@ -39,11 +40,43 @@ const admit = (state: RoomServiceState, id: string) =>
   admitOrHold(state, token(id), '2026-11-23T00:00:00Z').state;
 const run = (state: RoomServiceState, id: string, input: object) =>
   applyMeetTranscriptConsent(state, token(id), input, 1000)!;
+/** Room Mira accepted with this account on, as a transcript Allow needs. */
+const miraOn = (state: RoomServiceState, id: string): RoomServiceState => ({
+  ...state,
+  miraRoom: {
+    acceptance: {
+      revision: 1,
+      acceptorAccountId: host,
+      acceptorName: 'Host',
+      capabilities: ['chat', 'captions', 'notes'],
+      noticeVersion: MIRA_ROOM_NOTICE_VERSION,
+      acceptedAt: 1,
+    },
+    lastRevision: 1,
+    choices: {
+      ...state.miraRoom?.choices,
+      [id]: {
+        choice: 'on',
+        version: MIRA_ROOM_NOTICE_VERSION,
+        acceptanceRevision: 1,
+        meetingId,
+        accountId: id,
+        recordedAt: 1,
+        revision: 1,
+      },
+    },
+  },
+});
 const choose = (
   state: RoomServiceState,
   id: string,
   choice: 'allow' | 'decline'
-) => run(state, id, { action: 'transcript.consent.choice', choice, version });
+) =>
+  run(choice === 'allow' ? miraOn(state, id) : state, id, {
+    action: 'transcript.consent.choice',
+    choice,
+    version,
+  });
 
 describe('meeting transcript all-participant fence', () => {
   it('waits for every admitted account, guests included', () => {

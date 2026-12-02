@@ -19,11 +19,12 @@ import {
 } from './mira-consent-box';
 
 const m = messages.meet.mira_consent;
-// The room-capture notice exactly as it has always been hashed.
+// The room-capture tick box notice, in the order it is hashed.
 const ROOM_KEYS = [
   'info_what',
   'info_controller',
   'info_data',
+  'info_assessment',
   'info_readers',
   'info_retention',
   'info_limits',
@@ -43,7 +44,7 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 afterEach(cleanup);
 
 describe('Mira notice per meeting mode', () => {
-  it('keeps the room-capture text and hash unchanged', async () => {
+  it('hashes the room-capture tick box notice by default', async () => {
     const room = renderHook(() => useMiraConsentText(), { wrapper });
     expect(room.result.current).toBe(legacyText);
     const explicit = renderHook(() => useMiraConsentText('room'), { wrapper });

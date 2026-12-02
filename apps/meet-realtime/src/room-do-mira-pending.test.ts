@@ -127,10 +127,7 @@ test('account-based room activation leaves a transcript decline intact', async (
     accountConfirmed: true,
   });
   assert.equal(staged.status, 200);
-  const finished = await f.call(
-    alice,
-    confirm(staged.body.pendingId, { allowUndecidedTranscript: true })
-  );
+  const finished = await f.call(alice, confirm(staged.body.pendingId));
   assert.equal(finished.status, 200);
   assert.equal(isOn(f.snapshot()), true);
   assert.equal(

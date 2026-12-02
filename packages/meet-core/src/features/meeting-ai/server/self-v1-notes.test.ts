@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   credits: vi.fn(),
   generate: vi.fn(),
   limiter: vi.fn(),
+  sources: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
@@ -33,6 +34,9 @@ vi.mock('./routed-notes', () => ({
   generateRoutedMeetNotes: mocks.generate,
 }));
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: mocks.limiter }));
+vi.mock('./transcript-fence', () => ({
+  requireMeetNotesSources: mocks.sources,
+}));
 
 import { MeetSelfRpcError } from './self-v1-rpc';
 import { generateSelfNotes } from './self-v1-notes';
@@ -61,6 +65,7 @@ const run = (client: never, row: Record<string, unknown> = session) =>
     db: client,
     session: row as never,
     meetingId: 'm',
+    actorId: 'host',
     meetingStartedAt: 't',
     requireAiConsent: async () => {},
   });
@@ -151,6 +156,38 @@ describe('self_v1 notes', () => {
     ).rejects.toMatchObject({ status: 409 });
     expect(mocks.limiter).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it('asks the room about every speaker at dispatch and sends nothing after an opt-out', async () => {
+    mocks.segments.mockResolvedValue([
+      { account_id: 'a', start_ms: 1000, transcript: 'hello' },
+      { account_id: 'b', start_ms: 2000, transcript: 'hi' },
+      { account_id: 'a', start_ms: 3000, transcript: 'again' },
+    ]);
+    const provider = vi.fn();
+    mocks.generate.mockImplementation(
+      async (_input, _run, _billing, { beforeProvider }) => {
+        await beforeProvider();
+        provider();
+        return { notes: null, usage: {}, costUsd: 0 };
+      }
+    );
+    await run(db().client);
+    expect(mocks.sources).toHaveBeenCalledExactlyOnceWith({
+      meetingId: 'm',
+      actorId: 'host',
+      sourceAccountIds: ['a', 'b'],
+    });
+    expect(provider).toHaveBeenCalledOnce();
+
+    provider.mockReset();
+    mocks.sources.mockRejectedValue(
+      Object.assign(new Error('consent'), { status: 409 })
+    );
+    const { client, updates } = db();
+    await expect(run(client)).rejects.toMatchObject({ status: 409 });
+    expect(provider).not.toHaveBeenCalled();
+    expect(updates.at(-1)).toMatchObject({ notes_status: 'failed' });
   });
 
   it('bills nothing when no one spoke', async () => {

@@ -14,6 +14,7 @@ import {
 } from './self-v1-reads';
 import { type MeetAiSessionRow, selfRpc } from './self-v1-rpc';
 import { requireMeetTranscriptPayer } from './transcript-authority';
+import { requireMeetNotesSources } from './transcript-fence';
 import { enforceMeetAiUsage } from './usage-limit';
 
 const EMPTY_NOTES = {
@@ -28,12 +29,15 @@ const EMPTY_NOTES = {
  * segments the host may read. The host payer is billed, every provider
  * attempt is counted (at most 3 per session) before dispatch, and a session
  * without host or payer generates nothing. Notes never list anyone who did
- * not contribute, and say when coverage is partial.
+ * not contribute, and say when coverage is partial. Each provider dispatch
+ * needs the room to confirm every speaker's current choice.
  */
 export async function generateSelfNotes(input: {
   db: TypedSupabaseClient;
   session: MeetAiSessionRow;
   meetingId: string;
+  /** The account finishing the session; the room answers for its sources. */
+  actorId: string;
   meetingStartedAt: string;
   timezone?: string;
   captureIncomplete?: boolean;
@@ -120,7 +124,19 @@ export async function generateSelfNotes(input: {
           hostingWorkspaceId: payerWsId,
         },
         billing,
-        { beforeProvider: input.requireAiConsent }
+        {
+          // Every speaker in the notes must still hold a current choice.
+          beforeProvider: async () => {
+            await input.requireAiConsent();
+            await requireMeetNotesSources({
+              meetingId,
+              actorId: input.actorId,
+              sourceAccountIds: [
+                ...new Set(spoken.map(({ account_id }) => account_id)),
+              ],
+            });
+          },
+        }
       );
     }
     if (result)

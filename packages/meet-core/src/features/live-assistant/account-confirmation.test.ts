@@ -16,8 +16,8 @@ it('binds the account confirmation version to the English and Vietnamese text', 
     vi: hash(vi.meet.mira_consent.account_statement),
   }).toEqual({
     version: '2026-11-25-v1',
-    en: '483b32215d3a38f382d0affa8e9a6cb21772ccb524f7c878d1a61aea7243dc3d',
-    vi: '3a43d3691dcc721785bff9132cec51e2ea5716931a1a32a3daea03489398d69a',
+    en: 'a72750bfa772b7582b13ed6e2232f1bcc128c1f375c3c9203750b72639b3f462',
+    vi: 'c6181265a2135ddcb3f51ed400085f0d0c0e293530cd0aed40a6a0e94d8f3669',
   });
 });
 

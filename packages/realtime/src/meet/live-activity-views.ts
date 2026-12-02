@@ -24,8 +24,11 @@ type AssessmentResponse = Omit<
   'revision'
 > & {
   revision?: number;
-  /** When the room stored this revision; absent in older state. */
-  submittedAt?: number;
+  /**
+   * The author's room Mira on revision this response was stored under; the
+   * assessment analysis reads the response only while it is still current.
+   */
+  mira?: { accountId: string; revision: number };
 };
 type IcebreakerResponse = LiveActivitiesHost['icebreaker']['hidden'][number] & {
   hidden: boolean;
@@ -209,12 +212,10 @@ export function hostView({
 }: Activities): LiveActivitiesHost {
   return {
     assessment: {
-      responses: assessment.responses.map(
-        ({ submittedAt: _submittedAt, ...response }) => ({
-          ...response,
-          revision: response.revision ?? 0,
-        })
-      ),
+      responses: assessment.responses.map(({ mira: _mira, ...response }) => ({
+        ...response,
+        revision: response.revision ?? 0,
+      })),
       answers: Object.fromEntries(
         assessment.items.flatMap(({ id, answer }) =>
           answer === undefined ? [] : [[id, answer]]

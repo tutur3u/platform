@@ -8,8 +8,14 @@ import { generateRoutedMeetNotes } from './routed-notes';
 import { draftMeetAiNotes } from './draft-notes';
 import { readMeetingRoomPolicy } from './room-access';
 import { requireMeetTranscriptPayer } from './transcript-authority';
-import { recordMeetTranscriptSession } from './transcript-fence';
-import { readTranscriptRoster } from './transcript-roster';
+import {
+  recordMeetTranscriptSession,
+  requireMeetNotesSources,
+} from './transcript-fence';
+import {
+  readTranscriptRoster,
+  transcriptSourceAccounts,
+} from './transcript-roster';
 import 'server-only';
 import type { Json } from '@tuturuuu/types';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
@@ -219,6 +225,15 @@ export async function changeMeetAi(
   ) {
     throw new MeetAiError(409, 'Audio is still processing');
   }
+  // Every attributed speaker must still hold a current choice in the room,
+  // before the claim and again at each provider dispatch.
+  const requireSources = () =>
+    requireMeetNotesSources({
+      meetingId,
+      actorId: user.id,
+      sourceAccountIds: transcriptSourceAccounts(chunks),
+    });
+  await requireSources();
   // Notes-run limits per user, meeting and workspace, before the claim and
   // any provider call. Fails closed (503) when the limiter cannot decide.
   await enforceMeetAiUsage({
@@ -288,7 +303,12 @@ export async function changeMeetAi(
             hostingWorkspaceId: wsId,
           },
           payer.billing,
-          { beforeProvider: recheckAiConsent }
+          {
+            beforeProvider: async () => {
+              await recheckAiConsent();
+              await requireSources();
+            },
+          }
         )
       : null;
     if (result)

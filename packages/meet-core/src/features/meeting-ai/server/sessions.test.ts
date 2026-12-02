@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@opennextjs/cloudflare', () => ({
   getCloudflareContext: mocks.cloudflare,
 }));
-vi.mock('./transcript-roster', () => ({ readTranscriptRoster: mocks.roster }));
+vi.mock('./transcript-roster', async (original) => ({
+  ...(await original<typeof import('./transcript-roster')>()),
+  readTranscriptRoster: mocks.roster,
+}));
 vi.mock('server-only', () => ({}));
 // Entitlement, credits and the consent fence have their own tests.
 vi.mock('./transcript-authority', () => ({
@@ -21,6 +24,7 @@ vi.mock('./transcript-authority', () => ({
 vi.mock('./transcript-fence', () => ({
   requireMeetTranscriptFence: async () => {},
   recordMeetTranscriptSession: async () => {},
+  requireMeetNotesSources: async () => {},
 }));
 // Limiter behavior is covered by usage-limit and chunks-limit tests.
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: async () => {} }));

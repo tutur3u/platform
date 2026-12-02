@@ -70,7 +70,6 @@ const command = z.discriminatedUnion('action', [
     action: z.literal('mira.room.confirm'),
     pendingId: z.uuid(),
     noticeMode: z.enum(['room', 'self']).optional(),
-    allowUndecidedTranscript: z.literal(true).optional(),
   }),
   z.object({
     action: z.literal('mira.room.release'),
@@ -167,34 +166,8 @@ export function applyMiraRoomConsent(
     body: miraRoomView(next, token, accountId, now, connectedUsers),
   });
   // Refusals of a confirm are 409 with no state change.
-  if (parsed.data.action === 'mira.room.confirm') {
-    const input = parsed.data;
-    return confirmMiraOn(settled, token, accountId, input, now, (next) => {
-      // Give the legacy room transcript an Allow in the same turn as the
-      // confirmed Mira choice. A separate request could overwrite a racing
-      // decline, or run after a different acceptance starts.
-      if (
-        input.allowUndecidedTranscript &&
-        next !== settled &&
-        !isMiraNoticeStale(settled, accountId) &&
-        next.selfCapture?.mode !== 'self' &&
-        !next.transcriptConsent?.choices[accountId]
-      ) {
-        const allowed = applyMeetTranscriptConsent(
-          next,
-          token,
-          {
-            action: 'transcript.consent.choice',
-            choice: 'allow',
-            version: MEET_TRANSCRIPT_NOTICE_VERSION,
-          },
-          now
-        );
-        return reply(allowed?.state ?? next);
-      }
-      return reply(next);
-    });
-  }
+  if (parsed.data.action === 'mira.room.confirm')
+    return confirmMiraOn(settled, token, accountId, parsed.data, now, reply);
   const admitted = admittedMiraRoomAccounts(settled).includes(accountId);
   // Turning off always records, even while not admitted, so nobody needs to
   // be in the room to stop Mira reading them.
@@ -250,6 +223,21 @@ export function applyMiraRoomConsent(
         code: 'account_confirmation_required',
       },
       status: 403,
+    };
+  // An account confirmation never turns Mira on by itself: the on must be
+  // the participant's own choice in the call, under the current notice.
+  if (
+    currentAcceptance?.accountConfirmationRequired &&
+    source !== 'confirm' &&
+    source !== 'toggle'
+  )
+    return {
+      state: settled,
+      body: {
+        error: 'Turn Mira on for yourself in the call',
+        code: 'MIRA_ROOM_CHOICE_REQUIRED',
+      },
+      status: 409,
     };
   const own = settled.miraRoom?.choices[accountId];
   const pending = settled.miraRoom?.pending?.[accountId];

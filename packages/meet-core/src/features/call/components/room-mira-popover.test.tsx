@@ -88,7 +88,13 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('uses one confirmation and keeps the account confirmed on later host activation', async () => {
+const promptTitle = m.indicator_on.replace('{name}', 'Lan');
+const promptOptions = expect.objectContaining({
+  description: `${m.choice_prompt} ${m.room_notice}`,
+  action: { label: m.choice_prompt_action, onClick: expect.any(Function) },
+});
+
+it('uses one confirmation and leaves Mira off until the person turns it on', async () => {
   const confirmed: View = { ...base, accountConfirmation: 'confirmed' };
   api.confirm.mockResolvedValue(confirmed);
   api.choose.mockImplementation(
@@ -104,30 +110,38 @@ it('uses one confirmation and keeps the account confirmed on later host activati
   expect(screen.getAllByText(m.account_statement)).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: m.confirm }));
   await waitFor(() =>
+    expect(api.confirm).toHaveBeenCalledWith('room', 'account', 'en')
+  );
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // The confirmation alone never turns Mira on; the person is asked.
+  await waitFor(() =>
+    expect(api.notice).toHaveBeenCalledWith(promptTitle, promptOptions)
+  );
+  expect(api.choose).not.toHaveBeenCalled();
+  act(() => api.notice.mock.calls[0]?.[1].action.onClick());
+  const control = await screen.findByRole('switch', {
+    name: m.personal_switch,
+  });
+  expect(control.getAttribute('aria-checked')).toBe('false');
+  expect(screen.getByText(m.room_notice)).toBeTruthy();
+  fireEvent.click(control);
+  await waitFor(() =>
     expect(api.choose).toHaveBeenCalledWith(
       'room',
-      expect.objectContaining({ choice: 'on', source: 'auto_on' })
+      expect.objectContaining({ choice: 'on', source: 'toggle' })
     )
   );
-  expect(api.confirm).toHaveBeenCalledWith('room', 'account', 'en');
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  fireEvent.click(
-    screen.getByRole('button', { name: messages.meet.live.title })
-  );
+  // A later host activation asks again rather than carrying the on over.
+  api.choose.mockClear();
+  update({ ...confirmed, acceptance: { ...base.acceptance, revision: 2 } });
   await waitFor(() =>
     expect(
       screen
         .getByRole('switch', { name: m.personal_switch })
         .getAttribute('aria-checked')
-    ).toBe('true')
+    ).toBe('false')
   );
-  update({ ...confirmed, acceptance: { ...base.acceptance, revision: 2 } });
-  await waitFor(() =>
-    expect(api.choose).toHaveBeenCalledWith(
-      'room',
-      expect.objectContaining({ choice: 'on', acceptanceRevision: 2 })
-    )
-  );
+  expect(api.choose).not.toHaveBeenCalled();
   expect(screen.queryByRole('dialog', { name: m.account_title })).toBeNull();
   expect(api.confirm).toHaveBeenCalledOnce();
 });
@@ -176,16 +190,9 @@ it('keeps a recorded opt-out and opens the one dialog when the person tries turn
 });
 
 it.each(['host-on', 'join-while-on'] as const)(
-  'offers one non-modal auto-on notice for %s and uses the existing opt-out',
+  'asks a confirmed account to choose for %s without turning Mira on',
   async (meetingId) => {
     const confirmed: View = { ...base, accountConfirmation: 'confirmed' };
-    api.choose.mockImplementation(
-      async (_meeting, input: { choice: 'on' | 'off' }) => ({
-        ...confirmed,
-        choice: input.choice,
-        lastChoice: input.choice,
-      })
-    );
     const update = show(
       meetingId === 'host-on' ? { ...confirmed, acceptance: null } : confirmed,
       meetingId
@@ -196,39 +203,27 @@ it.each(['host-on', 'join-while-on'] as const)(
       update(confirmed);
     }
     await waitFor(() =>
-      expect(api.notice).toHaveBeenCalledWith(
-        m.indicator_on.replace('{name}', 'Lan'),
-        expect.objectContaining({
-          action: { label: m.turn_off_for_me, onClick: expect.any(Function) },
-        })
-      )
+      expect(api.notice).toHaveBeenCalledWith(promptTitle, promptOptions)
     );
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(sessionStorage.getItem('mira-auto-on:' + meetingId)).toBe('1');
-    expect(
-      sessionStorage.getItem('mira-auto-on:' + meetingId + ':account')
-    ).toBeNull();
-    await waitFor(() =>
-      expect(api.choose).toHaveBeenCalledWith(
-        meetingId,
-        expect.objectContaining({ choice: 'on', source: 'auto_on' })
-      )
-    );
-
-    update({ ...confirmed, choice: 'on', lastChoice: 'on' });
+    expect(sessionStorage.getItem('mira-choice-prompt:' + meetingId)).toBe('1');
+    update({
+      ...confirmed,
+      status: { active: true, included: 1, admitted: 3 },
+    });
     expect(api.notice).toHaveBeenCalledOnce();
-    const action = api.notice.mock.calls[0]?.[1].action;
-    act(() => action.onClick());
-    await waitFor(() =>
-      expect(api.choose).toHaveBeenLastCalledWith(
-        meetingId,
-        expect.objectContaining({ choice: 'off', source: 'toggle' })
-      )
-    );
+    expect(api.choose).not.toHaveBeenCalled();
+    act(() => api.notice.mock.calls[0]?.[1].action.onClick());
+    expect(
+      (
+        await screen.findByRole('switch', { name: m.personal_switch })
+      ).getAttribute('aria-checked')
+    ).toBe('false');
+    expect(api.choose).not.toHaveBeenCalled();
   }
 );
 
-it('defers on Escape without auto-on, an auto-on notice or a durable opt-out', async () => {
+it('defers on Escape without a choice, a choice prompt or a durable opt-out', async () => {
   show(base, 'deferred');
   await screen.findByRole('dialog', { name: m.account_title });
   expect(api.notice).not.toHaveBeenCalled();
@@ -278,28 +273,12 @@ it('tells a guest who never asks Mira that Google Gemini may read the room chat'
   expect(sessionStorage.getItem('mira-room-notice:guest-room')).toBe('2');
 });
 
-it('carries the room notice on the auto-on notice instead of showing two', async () => {
+it('carries the room notice on the choice prompt instead of showing two', async () => {
   const confirmed: View = { ...base, accountConfirmation: 'confirmed' };
-  api.choose.mockResolvedValue({
-    ...confirmed,
-    choice: 'on',
-    lastChoice: 'on',
-  });
-  show(confirmed, 'auto-on-room');
+  show(confirmed, 'prompt-room');
   await waitFor(() =>
-    expect(api.notice).toHaveBeenCalledWith(
-      m.indicator_on.replace('{name}', 'Lan'),
-      expect.objectContaining({
-        description: m.room_notice,
-        action: { label: m.turn_off_for_me, onClick: expect.any(Function) },
-      })
-    )
-  );
-  await waitFor(() =>
-    expect(api.choose).toHaveBeenCalledWith(
-      'auto-on-room',
-      expect.objectContaining({ source: 'auto_on' })
-    )
+    expect(api.notice).toHaveBeenCalledWith(promptTitle, promptOptions)
   );
   expect(api.notice).toHaveBeenCalledOnce();
+  expect(api.choose).not.toHaveBeenCalled();
 });

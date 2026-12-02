@@ -293,7 +293,7 @@ The room notice names Google Gemini as the only model sub-processor. Naming
 Anthropic Claude and OpenAI as model sub-processors, and adding the voice
 purpose, ship as **one** notice change together with room voice, under a single
 `room-v4` bump, so every participant consents again only once for that change.
-(`room-v3` added written assessment answers to the data Mira may read.)
+(`room-v3` added assessment answers to the data Mira may read.)
 
 - **Until room voice ships**, the hashed keys and `MIRA_ROOM_NOTICE_VERSION`
   carry no sub-processor or voice wording. The Anthropic or OpenAI wording never
@@ -323,7 +323,7 @@ the same keys.
   revision; everyone present confirms again and counts as off until they do.
 - **Notice.** Voice adds a purpose (Mira hears people who talk to it and speaks
   in the meeting) and, for OpenAI, a new sub-processor. Both need new notice
-  text and a new notice version (`room-v3`), which changes the hashed consent
+  text and a new notice version (`room-v4`), which changes the hashed consent
   text and forces re-consent. This is the same single bump as the
   [combined notice change](#combined-notice-change). The wording goes through the legal review in
   [Mira host consent](/platform/features/meet-mira-host-consent#required-notice-content).

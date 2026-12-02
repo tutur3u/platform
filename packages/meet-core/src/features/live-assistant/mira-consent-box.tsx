@@ -7,6 +7,11 @@ import { Label } from '@tuturuuu/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import {
+  miraConsentInfoKeys,
+  miraConsentText,
+  type MiraNoticeMode,
+} from './mira-notice-text';
 
 /**
  * Whether a ticked Mira box also records the participant's live transcript
@@ -21,43 +26,19 @@ const LINKS = {
   ai: 'https://tuturuuu.com/products/ai',
 } as const;
 
-/** Info keys shown beside the box in a room-capture meeting, in order; every
- * one is required content. */
-export const MIRA_CONSENT_INFO_KEYS = [
-  'info_what',
-  'info_controller',
-  'info_data',
-  'info_readers',
-  'info_retention',
-  'info_limits',
-  'info_sensitive',
-  'info_off',
-] as const;
-
-/**
- * Which notice a meeting shows: `self` when each person's device transcribes
- * only their own voice, so turning Mira off stops only that voice.
- */
-export type MiraNoticeMode = 'room' | 'self';
-
-/** The info keys for one meeting's mode; exactly one turning-off line. */
-export function miraConsentInfoKeys(mode: MiraNoticeMode = 'room') {
-  return MIRA_CONSENT_INFO_KEYS.map((key) =>
-    key === 'info_off' && mode === 'self' ? 'info_off_self' : key
-  );
-}
+export {
+  MIRA_CONSENT_INFO_KEYS,
+  miraConsentInfoKeys,
+  type MiraNoticeMode,
+} from './mira-notice-text';
 
 /**
  * The exact notice text a participant sees for the meeting's mode, hashed
- * into their choice. Room capture keeps the text it has always hashed.
+ * into their choice; the server rebuilds the same text to check the hash.
  */
 export function useMiraConsentText(mode: MiraNoticeMode = 'room') {
   const t = useTranslations('meet.mira_consent');
-  return [
-    t('box_label'),
-    t('adults'),
-    ...miraConsentInfoKeys(mode).map((key) => t(key)),
-  ].join('\n');
+  return miraConsentText((key) => t(key), mode);
 }
 
 export { hashMiraNotice as hashMiraConsentText } from './mira-notice-hash';
@@ -77,9 +58,9 @@ export function MiraConsentInfoContent({
   return (
     <>
       <p className="font-medium">{t('info_title')}</p>
-      {miraConsentInfoKeys(mode).map((key) => (
+      {miraConsentInfoKeys(mode, accountFlow).map((key) => (
         <p key={key} className="text-pretty text-muted-foreground text-xs">
-          {t(accountFlow && key === 'info_what' ? 'info_what_account' : key)}
+          {t(key)}
         </p>
       ))}
       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs">

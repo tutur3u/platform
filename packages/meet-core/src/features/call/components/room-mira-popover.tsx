@@ -21,7 +21,7 @@ import {
   RoomMiraRoomNotice,
   useRoomMiraFirstJoinNotice,
 } from './room-mira-room-notice';
-import { useMiraAutoOn } from './use-mira-auto-on';
+import { useMiraChoicePrompt } from './use-mira-choice-prompt';
 import { roomMiraConsentKey, useRoomMira } from './use-room-mira';
 
 export function RoomMiraPopover({
@@ -70,16 +70,17 @@ export function RoomMiraPopover({
   }, [acceptanceEventId, meetingId, queryClient]);
 
   const { mutate: choose } = mira.choose;
-  const autoOnNotice = useMiraAutoOn({
+  const choicePrompt = useMiraChoicePrompt({
     meetingId,
     accountId,
     mira,
     deferred: dismissed || !!intent,
+    onChoose: () => setOpen(true),
   });
   useRoomMiraFirstJoinNotice({
     meetingId,
     acceptance: active,
-    waiting: prompted || intent !== null || autoOnNotice,
+    waiting: prompted || intent !== null || choicePrompt,
     onAbout: () => setOpen(true),
   });
 

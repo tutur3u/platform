@@ -75,7 +75,10 @@ const miraOn = (
   ),
 });
 
-/** Guest and other each answer a long question, a second apart. */
+/**
+ * Room Mira on for the listed accounts, then guest and other each answer a
+ * long question, a second apart.
+ */
 function answered(choices: Record<string, Choice>): RoomServiceState {
   let state: MeetRoomSnapshot = action(room(), host, {
     kind: 'assessment.set',
@@ -87,6 +90,7 @@ function answered(choices: Record<string, Choice>): RoomServiceState {
   }).state;
   const [item] = state.liveActivities?.assessment.items ?? [];
   if (!item) throw new Error('Missing item');
+  state = { ...state, miraRoom: miraOn(choices) };
   for (const [offset, token, text] of [
     [1000, guest, 'guest reasoning'],
     [2000, other, 'other reasoning'],
@@ -97,7 +101,7 @@ function answered(choices: Record<string, Choice>): RoomServiceState {
       { kind: 'assessment.submit', itemId: item.id, answer: text },
       offset
     ).state;
-  return { ...state, miraRoom: miraOn(choices) };
+  return state;
 }
 
 const reserve = (state: RoomServiceState, now: number, token = host) =>
@@ -152,23 +156,6 @@ function reserved(choices: Record<string, Choice> = { [guest.userId]: {} }) {
 }
 
 describe('assessment analysis consent coverage', () => {
-  it('reads only answers submitted after the author turned Mira on', () => {
-    const input = assessmentAnalysisInput(
-      answered({
-        [guest.userId]: { recordedAt: time },
-        // Other turned Mira on after answering.
-        [other.userId]: { recordedAt: time + 5000 },
-      }),
-      meetingId,
-      true
-    );
-    if (input.empty) throw new Error('Expected answers');
-    expect(input.items[0]).toMatchObject({
-      answers: ['guest reasoning'],
-      withheld: 1,
-    });
-  });
-
   it('leaves out answers whose author chose under an older notice', () => {
     const input = assessmentAnalysisInput(
       answered({
@@ -185,7 +172,7 @@ describe('assessment analysis consent coverage', () => {
     });
   });
 
-  it('leaves out answers stored before they carried a time', () => {
+  it('leaves out answers stored without a consent binding', () => {
     const state = answered({ [guest.userId]: {}, [other.userId]: {} });
     const assessment = state.liveActivities!.assessment;
     const input = assessmentAnalysisInput(
@@ -196,7 +183,7 @@ describe('assessment analysis consent coverage', () => {
           assessment: {
             ...assessment,
             responses: assessment.responses.map(
-              ({ submittedAt: _, ...response }) => response
+              ({ mira: _, ...response }) => response
             ),
           },
         },
@@ -204,8 +191,7 @@ describe('assessment analysis consent coverage', () => {
       meetingId,
       true
     );
-    if (input.empty) throw new Error('Expected answers');
-    expect(input.items[0]).toMatchObject({ answers: [], withheld: 2 });
+    expect(input).toEqual({ empty: true, withheld: 2 });
   });
 });
 

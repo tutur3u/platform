@@ -34,9 +34,10 @@ const consentChanged = () =>
 /**
  * Reads the room's assessment with Private Mira for its managers: difficulty
  * per question, misconceptions from wrong options and written answers, a
- * summary and follow-ups. The room supplies the questions, anonymous counts
- * and only the written answers its Mira notice covers, so the browser never
- * chooses what Mira reads. Every Private Mira gate of activity drafting
+ * summary and follow-ups. The room supplies the questions and only the
+ * votes and written answers whose authors currently have room Mira on under
+ * its notice, with per-option counts only above its response thresholds, so
+ * the browser never chooses what Mira reads. Every Private Mira gate of activity drafting
  * applies, and the meeting's credit source is billed through
  * `generateMeetJson`. Nothing is billed when there are no answers.
  *

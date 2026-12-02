@@ -10,13 +10,21 @@ import {
 } from './live-activities-analysis-fence';
 import { canMeetRealtimeRunActivities } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
-import { isCurrentMiraRoomOn, type MiraRoomSources } from './room-mira-choices';
+import {
+  currentMiraRoomOnRevision,
+  type MiraRoomSources,
+} from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
 
-/** Written answers per question, and characters per answer, Mira may read. */
+/**
+ * What Mira may read per question: written answers and characters per
+ * answer, and the fewest consenting voters a choice question needs before
+ * its per-option counts are sent.
+ */
 export const ASSESSMENT_ANALYSIS_LIMITS = {
   answersPerItem: 60,
   answerChars: 400,
+  minVoters: 5,
 } as const;
 
 export type AssessmentAnalysisItem = {
@@ -26,20 +34,30 @@ export type AssessmentAnalysisItem = {
   options?: string[];
   /** The answer key of a choice question, when it has one. */
   correct: number | null;
+  /** Responses Mira reads: from authors whose current choice covers them. */
   responseCount: number;
-  /** Answers per option, anonymous counts only. */
+  /**
+   * Anonymous votes per option, sent only when enough consenting voters
+   * answered and no single option holds every vote but one.
+   */
   counts?: number[];
+  /** A choice question whose per-option counts are withheld. */
+  breakdown?: 'insufficient';
   /** Written answers Mira's room notice covers, unnamed. */
   answers?: string[];
   /**
-   * Written answers left out: their author has Mira off, or wrote them
-   * before turning it on under the current notice.
+   * Responses left out: their author has Mira off, or submitted them under
+   * another choice than their current on under the current notice.
    */
   withheld?: number;
 };
 
 export type AssessmentAnalysisInput =
-  | { empty: true }
+  | {
+      empty: true;
+      /** Responses that exist but that no current choice covers. */
+      withheld?: number;
+    }
   | {
       empty: false;
       status: 'open' | 'closed';
@@ -48,15 +66,35 @@ export type AssessmentAnalysisInput =
       requestId?: string;
     };
 
+type Response = NonNullable<
+  RoomServiceState['liveActivities']
+>['assessment']['responses'][number] & {
+  mira?: { accountId: string; revision: number };
+};
+
+/**
+ * Per-option counts that cannot single anyone out: at least `minVoters`
+ * consenting voters, and no option holding every vote but one.
+ */
+export function shareableAssessmentCounts(
+  counts: readonly number[] | undefined,
+  voters: number
+) {
+  if (!counts || voters < ASSESSMENT_ANALYSIS_LIMITS.minVoters) return;
+  return Math.max(0, ...counts) >= voters - 1 ? undefined : [...counts];
+}
+
 /**
  * The part of the room's assessment Mira may read for a manager's analysis:
  * questions, the answer key, anonymous per-option counts and the written
- * answers Mira's room notice covers. A written answer counts only when its
- * author's current room Mira choice is on and was recorded before the answer
- * was submitted, so an answer written before the author opted in, or under
- * an older notice, stays out and counts as withheld. Names and participant
- * ids never leave the room; `sources` binds each included author's account
- * to the choice revision it was read under.
+ * answers Mira's room notice covers. A response counts only when the room
+ * stored it under its author's room Mira on revision and that exact choice
+ * is still the author's current on under the current notice, so a response
+ * submitted before the author opted in, under an older notice or before
+ * they turned Mira off and on again stays out and counts as withheld. Names
+ * and participant ids never leave the room; `sources` binds every author
+ * whose vote or answer is read to that revision. With no such author there
+ * is nothing to read.
  */
 export function assessmentAnalysisRead(
   state: RoomServiceState,
@@ -72,21 +110,18 @@ export function assessmentAnalysisRead(
     !assessment.responses.length
   )
     return { input: { empty: true }, sources };
-  const author = (participantId: string) =>
-    state.presence[participantId]?.accountId ?? participantId;
-  const covered = (participantId: string, submittedAt?: number) => {
-    const accountId = author(participantId);
-    const choice = state.miraRoom?.choices[accountId];
-    return (
-      submittedAt !== undefined &&
-      choice !== undefined &&
-      submittedAt >= choice.recordedAt &&
-      isCurrentMiraRoomOn(state, meetingId, accountId)
-    );
+  const covered = ({ mira }: Response) =>
+    !!mira &&
+    currentMiraRoomOnRevision(state, meetingId, mira.accountId) ===
+      mira.revision;
+  const bind = (read: Response[]) => {
+    for (const { mira } of read)
+      if (mira) sources[mira.accountId] = mira.revision;
   };
   const { answersPerItem, answerChars } = ASSESSMENT_ANALYSIS_LIMITS;
+  let withheld = 0;
   const items = assessment.items.map((item): AssessmentAnalysisItem => {
-    const given = assessment.responses.filter(
+    const given: Response[] = assessment.responses.filter(
       ({ itemId }) => itemId === item.id
     );
     const base = {
@@ -94,36 +129,42 @@ export function assessmentAnalysisRead(
       kind: item.kind,
       prompt: item.prompt,
       correct: item.answer ?? null,
-      responseCount: given.length,
     };
     if (item.kind === 'choice') {
       const options = item.options ?? [];
+      const voted = given.filter(({ choice }) => choice !== undefined);
+      const read = voted.filter(covered);
+      bind(read);
+      withheld += voted.length - read.length;
+      const counts = shareableAssessmentCounts(
+        options.map(
+          (_, index) => read.filter(({ choice }) => choice === index).length
+        ),
+        read.length
+      );
       return {
         ...base,
         options,
-        counts: options.map(
-          (_, index) => given.filter(({ choice }) => choice === index).length
-        ),
+        responseCount: read.length,
+        ...(counts ? { counts } : { breakdown: 'insufficient' as const }),
+        withheld: voted.length - read.length,
       };
     }
     const written = given.filter(({ answer }) => !!answer?.trim());
-    const readable = written
-      .filter(({ participantId, submittedAt }) =>
-        covered(participantId, submittedAt)
-      )
-      .slice(-answersPerItem);
-    for (const { participantId } of readable) {
-      const accountId = author(participantId);
-      sources[accountId] = state.miraRoom?.choices[accountId]?.revision ?? 0;
-    }
+    const read = written.filter(covered).slice(-answersPerItem);
+    bind(read);
+    withheld += written.length - read.length;
     return {
       ...base,
-      answers: readable.map(({ answer }) =>
+      responseCount: given.length,
+      answers: read.map(({ answer }) =>
         (answer ?? '').trim().slice(0, answerChars)
       ),
-      withheld: written.length - readable.length,
+      withheld: written.length - read.length,
     };
   });
+  if (!Object.keys(sources).length)
+    return { input: { empty: true, withheld }, sources };
   return {
     input: { empty: false, status: assessment.status, items },
     sources,

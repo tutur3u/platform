@@ -291,7 +291,7 @@ export async function readOwnMiraLastChoice(input: {
     const own = input.guest
       ? rows.eq('guest', true).eq('participant_ref', input.participantId)
       : rows.eq('guest', false).eq('user_id', input.participantId);
-    // A staged automatic on can race an off, but cannot supersede it.
+    // An automatic on (`auto_on`) never supersedes an explicit choice.
     const choices = input.explicitOnly ? own.neq('source', 'auto_on') : own;
     const { data, error } = await choices
       .order('created_at', { ascending: false })

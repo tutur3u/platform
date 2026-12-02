@@ -19,6 +19,7 @@ vi.mock('./transcript-authority', () => ({
 vi.mock('./transcript-fence', () => ({
   requireMeetTranscriptFence: async () => {},
   recordMeetTranscriptSession: async () => {},
+  requireMeetNotesSources: async () => {},
 }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));

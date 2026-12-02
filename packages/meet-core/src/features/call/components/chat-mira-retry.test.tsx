@@ -152,7 +152,7 @@ it('re-POSTs the original refused prompt once after owner accepts terms and Mira
   );
 
   // After owner accepts terms, room becomes available -> acceptRoom sets acceptance
-  // with choice: null while useMiraAutoOn finishes, then choice becomes 'on'.
+  // with choice: null until the owner turns Mira on, then choice becomes 'on'.
   f.readRoom.mockResolvedValue({
     available: true,
     acceptance: null,
@@ -173,7 +173,7 @@ it('re-POSTs the original refused prompt once after owner accepts terms and Mira
   await waitFor(() => expect(f.updateAudience).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(f.acceptRoom).toHaveBeenCalledTimes(1));
 
-  // Complete auto-on choice so Mira is fully ON.
+  // The owner turns Mira on for themselves, so Mira is fully ON.
   f.readRoom.mockResolvedValue(roomOn(1));
   act(() => {
     client.setQueryData(roomMiraConsentKey(meetingId), roomOn(1));

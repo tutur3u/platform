@@ -95,6 +95,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
 }));
 
 import { MIRA_ROOM_NOTICE_VERSION as version } from '@tuturuuu/realtime/meet';
+import { miraNoticeHash } from '../../../../../features/live-assistant/mira-notice.fixtures';
 import { GET, POST } from './route';
 
 const params = { params: Promise.resolve({ meetingId: 'room' }) };
@@ -122,7 +123,10 @@ const choice = (overrides: Record<string, unknown> = {}) => ({
   version,
   acceptanceRevision: 1,
   source: 'join',
-  textHash: 'a'.repeat(64),
+  // The full notice for the claimed mode, as the browser hashes it.
+  textHash: miraNoticeHash({
+    mode: overrides.noticeMode === 'self' ? 'self' : 'room',
+  }),
   locale: 'vi',
   ...overrides,
 });
@@ -179,7 +183,7 @@ it('records the caller final state, notice, text hash and locale as their own ch
     source: 'join',
     acceptanceRevision: 1,
     noticeVersion: version,
-    textHash: 'a'.repeat(64),
+    textHash: miraNoticeHash(),
     locale: 'vi',
   });
   for (const body of [

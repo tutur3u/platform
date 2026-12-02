@@ -120,7 +120,11 @@ time range. **Hide silence** removes those rows.
 
 The same classifier (`@tuturuuu/ai/meetings/transcript-noise`) keeps those
 segments out of the notes, draft-notes and per-speaker notes input. A session
-with only noise has no saved speech to summarize.
+with only noise has no saved speech to summarize. Each notes request sends the
+speakers of its source lines to the room (`requireMeetNotesSources`), which
+answers only while the acceptance is current and every speaker has a current
+transcript Allow and room Mira on; otherwise it answers 409
+`MEET_TRANSCRIPT_CONSENT_REQUIRED` before any provider call.
 
 The fixture scene `?scene=transcript-panel&view=<live|idle|blocked|dialog|dialog-room>`
 in `packages/meet-core/fixtures/meet-activities` renders each state.
@@ -331,7 +335,9 @@ until they confirm. Each choice is stored in the room with its acceptance
 revision and notice version (`2026-12-03-room-v3`) and counts only while both
 are current, so a rejoin keeps a choice only within the same acceptance.
 Durable evidence goes to `private.meet_mira_participant_choices` with the
-notice version, text hash, locale and source (`join`, `confirm`, `toggle`). An
+notice version, text hash, locale and source (`join`, `confirm`, `toggle`).
+The route recomputes the hash of the full shown notice and refuses any other
+(409 `mira_notice_required`), and refuses an automatic on (`auto_on`, 403). An
 on choice that cannot be stored durably falls back to off. Guests are keyed by
 their server-issued guest id.
 
@@ -351,7 +357,9 @@ request whose sources include anyone no longer on is stale as a whole.
 transcript Allow. Turning Mira off declines the transcript in the same room turn,
 which pauses capture for everyone. The room refuses a transcript Allow unless
 the participant's room Mira choice is on, and starting, changing or ending an
-acceptance drops every transcript Allow.
+acceptance drops every transcript Allow. A transcript Allow counts only while
+the same participant's room Mira on is current, so room-mix capture and every
+source of draft, final and per-account notes need both at dispatch.
 
 Regression coverage: `packages/realtime/src/meet/room-mira-consent.test.ts`
 (acceptance, per-person choices, context, transcript linkage),

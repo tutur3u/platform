@@ -16,6 +16,16 @@ vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(),
 }));
+vi.mock('next-intl/server', () => ({
+  getTranslations: async ({ locale }: { locale: 'en' | 'vi' }) => {
+    const { default: messages } =
+      locale === 'vi'
+        ? await import('../../../../../../../../apps/meet/messages/vi.json')
+        : await import('../../../../../../../../apps/meet/messages/en.json');
+    const strings = messages.meet.mira_consent as Record<string, string>;
+    return (key: string) => strings[key];
+  },
+}));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: f.cf }));
 vi.mock('../../../../../features/meeting-ai/server/per-speaker-flag', () => ({
@@ -70,6 +80,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
 }));
 
 import { MIRA_ROOM_NOTICE_VERSION as version } from '@tuturuuu/realtime/meet';
+import { miraNoticeHash } from '../../../../../features/live-assistant/mira-notice.fixtures';
 import { POST } from './route';
 
 const params = { params: Promise.resolve({ meetingId: 'room' }) };
@@ -97,7 +108,10 @@ const choice = (overrides: Record<string, unknown> = {}) => ({
   version,
   acceptanceRevision: 1,
   source: 'join',
-  textHash: 'a'.repeat(64),
+  // The full notice for the claimed mode, as the browser hashes it.
+  textHash: miraNoticeHash({
+    mode: overrides.noticeMode === 'self' ? 'self' : 'room',
+  }),
   locale: 'vi',
   ...overrides,
 });

@@ -23,7 +23,7 @@ Approved access rules:
 | --- | --- |
 | Draft polls and action items | Mira drafts; a host or co-host publishes. Nothing posts by itself. |
 | Draft live activities | Mira drafts flashcards, game rounds, icebreakers, and assessments for hosts and workspace co-hosts only; nothing publishes until applied and saved in the editor. |
-| Analyze assessments | Hosts and workspace co-hosts only, on request, one run per room at a time with a 60-second cooldown. Mira reads anonymous counts and the written answers the room Mira notice covers: answers submitted after their author turned room Mira on under notice `room-v3` or later. An opt-out stops the run; nobody is named. |
+| Analyze assessments | Hosts and workspace co-hosts only, on request, one run per room at a time with a 60-second cooldown. Mira reads only votes and written answers bound to their author's current room Mira on under notice `room-v3`; per-option counts only with at least five such voters and no option holding every vote but one, otherwise "insufficient responses". An opt-out stops an unfinished run; a delivered report is not withdrawn. Nobody is named, and neither answers sent nor the report are stored by Tuturuuu. |
 | Edit docs | Allowed on room-shared docs only; every edit is attributed "Mira for {person}" and can be undone. |
 | Suggest code | Mira's suggestions appear as a diff; one person must accept. No direct writes. |
 | Read tutor chat | Owner-only opt-in. Each person can share their own tutor chat with their own Private Mira for this meeting (default off, revocable, shown as a chip). A host can never grant access to someone else's private data, and Room Mira never reads private data. Under-18 and unconfirmed accounts: never. |

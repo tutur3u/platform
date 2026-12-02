@@ -42,8 +42,12 @@ and accepts the terms for that meeting.
 The notice (EN and VI) names the controller (the meeting workspace), the
 processor (Tuturuuu), the model sub-processor (Google Gemini) and the
 cross-border transfer; the purpose; the data types (speech, transcripts, chat
-messages and written assessment answers, which a host can have Mira analyze for
-a report only hosts see); retention (transcripts as configured, audio not kept); who can read
+messages and assessment answers, which a host or co-host can have Mira analyze
+for a report only hosts and co-hosts see, read only from answers given after the
+participant turns Mira on and only while it stays on, with per-option totals
+only above the response thresholds); assessment retention (answers kept in the
+meeting until it ends, no stored copy of what is sent to Gemini, the report not
+saved, and an opt-out not withdrawing a report already shown); retention (transcripts as configured, audio not kept); who can read
 transcripts and notes (the host and workspace admins); the participant's rights and how to turn Mira off; and a reminder not to
 share sensitive data. It also states two limits: other participants' speech or
 messages that mention you are processed, and your voice can be picked up by
@@ -97,7 +101,13 @@ anyone's content available to Mira.
   clip whose speaker has no current Allow, and a clip from a session that is not
   the room's active recording. Turning Mira off for yourself also withdraws your
   transcript consent. Notes and summaries use only transcribed lines and never
-  list opted-out participants as speakers. Erasing anyone's content redacts the
+  list opted-out participants as speakers. Before each draft, final or
+  per-account notes request reaches the model, the room confirms that the
+  acceptance is current and that every speaker in the source lines has a
+  current Allow under a current room Mira on (`transcript.consent.read` with
+  `notes: true`); otherwise the request answers 409 and nothing is sent. Once
+  the room has ended this check cannot pass, so final notes are not retried
+  after the meeting ends. Erasing anyone's content redacts the
   whole mixed notes. Per-account capture (`self_v1`), where each account
   uploads only its own microphone, is a later hardening of this path.
 
@@ -246,7 +256,7 @@ messages when someone asks Mira, and points to the details.
 
 | Surface | How the notice appears |
 | --- | --- |
-| Web Meet (`MEET_UX_V2`) | A non-blocking notice once per acceptance in a browser session, with an **About Mira** action that opens the Mira control. A participant on the auto-on path gets the same line on the auto-on notice instead of a second one; someone confirming their account sees it after the confirmation dialog closes. The Mira control repeats it in its popover and in its accessible description. |
+| Web Meet (`MEET_UX_V2`) | A non-blocking notice once per acceptance in a browser session, with an **About Mira** action that opens the Mira control. A confirmed participant gets the same line on the choice prompt instead of a second one; someone confirming their account sees it after the confirmation dialog closes. The Mira control repeats it in its popover and in its accessible description. |
 | Web Meet (original flow) and Parley | The persistent **Mira is on, turned on by {name}** control, whose popover opens on its own until the person chooses and shows the notice under that line; the control's accessible description carries it too. Someone whose join already recorded a choice, or who rejoins under the same acceptance, gets the same non-blocking notice once per acceptance in a browser session. |
 | Mobile (iOS, Android) | A banner below the room header (`ValueKey('meet-room-mira-notice')`) for as long as room Mira is on, with **Details** opening the full explanation. It follows the room's `mira.on` and `mira.off` chat lines, which the room replays on admission, so a late joiner sees it too; lines already applied are not re-applied, so a reconnect replay cannot bring back an older state. |
 
@@ -264,7 +274,7 @@ Exceptions:
 Regression coverage:
 `packages/meet-core/src/features/call/components/room-mira-popover.test.tsx`
 (a guest who never asks gets the notice once per acceptance, the control keeps
-it, and the auto-on notice carries it instead of a second notice),
+it, and the choice prompt carries it instead of a second notice),
 `packages/meet-core/src/features/call/components/room-mira-notice.test.tsx`
 (the original flow shows it to a participant who is off, and the EN and VI copy
 ships in Meet and Parley) and

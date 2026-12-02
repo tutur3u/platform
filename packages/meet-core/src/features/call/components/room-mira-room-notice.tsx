@@ -46,7 +46,7 @@ export function rememberRoomMiraNotice(meetingId: string, revision: number) {
  * Shows every admitted participant, guests included, a non-blocking notice
  * once per acceptance in a browser session: who turned Mira on and that
  * Google Gemini may read the room chat when someone asks. `waiting` holds it
- * while another Mira surface (the confirmation dialog or the auto-on notice,
+ * while another Mira surface (the confirmation dialog or the choice prompt,
  * which carries the same line) has the participant's attention.
  */
 export function useRoomMiraFirstJoinNotice({

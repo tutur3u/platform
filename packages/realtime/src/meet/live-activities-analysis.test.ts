@@ -61,9 +61,10 @@ function configured() {
   return { set, open, choice, written };
 }
 
+/** Room Mira on for `miraIds` before guest and other answer both items. */
 function answered(miraIds: readonly string[]): RoomServiceState {
   const { open, choice, written } = configured();
-  let state: MeetRoomSnapshot = open;
+  let state: MeetRoomSnapshot = { ...open, miraRoom: miraOn(miraIds) };
   for (const [token, pick, text] of [
     [guest, 1, 'guest private reasoning'],
     [other, 0, 'other private reasoning'],
@@ -79,7 +80,7 @@ function answered(miraIds: readonly string[]): RoomServiceState {
       answer: text,
     }).state;
   }
-  return { ...state, miraRoom: miraOn(miraIds) };
+  return state;
 }
 
 describe('assessmentAnalysisInput', () => {
@@ -96,7 +97,7 @@ describe('assessmentAnalysisInput', () => {
     });
   });
 
-  it('counts choices anonymously and withholds written answers with Mira off', () => {
+  it('withholds votes and written answers with Mira off, and a breakdown of too few voters', () => {
     const input = assessmentAnalysisInput(
       answered([guest.userId]),
       meetingId,
@@ -108,9 +109,11 @@ describe('assessmentAnalysisInput', () => {
       kind: 'choice',
       options: ['A', 'B', 'C'],
       correct: 1,
-      responseCount: 2,
-      counts: [1, 1, 0],
+      responseCount: 1,
+      breakdown: 'insufficient',
+      withheld: 1,
     });
+    expect(choice?.counts).toBeUndefined();
     expect(choice?.answers).toBeUndefined();
     expect(written).toMatchObject({
       kind: 'long',
@@ -125,7 +128,7 @@ describe('assessmentAnalysisInput', () => {
     expect(text).not.toContain('other private reasoning');
   });
 
-  it('reads no written answer without room Mira or a meeting id', () => {
+  it('reads nothing without room Mira or a meeting id', () => {
     const state = answered([guest.userId, other.userId]);
     for (const input of [
       assessmentAnalysisInput(
@@ -134,25 +137,19 @@ describe('assessmentAnalysisInput', () => {
         true
       ),
       assessmentAnalysisInput(state, undefined, true),
-    ]) {
-      if (input.empty) throw new Error('Expected answers');
-      expect(input.items[1]).toMatchObject({ answers: [], withheld: 2 });
-    }
+    ])
+      expect(input).toEqual({ empty: true, withheld: 4 });
   });
 
   it('bounds each written answer', () => {
     const { open, written } = configured();
     const long = 'x'.repeat(ASSESSMENT_ANALYSIS_LIMITS.answerChars + 50);
-    const state = action(open, guest, {
+    const state = action({ ...open, miraRoom: miraOn([guest.userId]) }, guest, {
       kind: 'assessment.submit',
       itemId: written.id,
       answer: long,
     }).state;
-    const input = assessmentAnalysisInput(
-      { ...state, miraRoom: miraOn([guest.userId]) },
-      meetingId,
-      true
-    );
+    const input = assessmentAnalysisInput(state, meetingId, true);
     if (input.empty) throw new Error('Expected answers');
     expect(input.items[1]?.answers?.[0]).toHaveLength(
       ASSESSMENT_ANALYSIS_LIMITS.answerChars
@@ -193,7 +190,7 @@ describe('roomService activities.assessment.analysis', () => {
     expect(res.body).toMatchObject({
       empty: false,
       items: [
-        { counts: [1, 1, 0] },
+        { breakdown: 'insufficient', responseCount: 1 },
         { answers: ['guest private reasoning'], withheld: 1 },
       ],
     });

@@ -6,12 +6,11 @@ import {
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { MeetAiError } from './access';
 
-/** Resolve only surviving source identities against current profiles, never stored names. */
-export async function readTranscriptRoster(
-  db: TypedSupabaseClient,
+/** The accounts attributed in saved chunks; erased sources carry none. */
+export function transcriptSourceAccounts(
   chunks: ReadonlyArray<{ usage: unknown }>
-): Promise<Map<string, string>> {
-  const ids = [
+) {
+  return [
     ...new Set(
       chunks.flatMap((chunk) =>
         transcriptSpeakers(chunk.usage).flatMap((speaker) => {
@@ -21,6 +20,14 @@ export async function readTranscriptRoster(
       )
     ),
   ];
+}
+
+/** Resolve only surviving source identities against current profiles, never stored names. */
+export async function readTranscriptRoster(
+  db: TypedSupabaseClient,
+  chunks: ReadonlyArray<{ usage: unknown }>
+): Promise<Map<string, string>> {
+  const ids = transcriptSourceAccounts(chunks);
   const roster = new Map<string, string>();
   for (let offset = 0; offset < ids.length; offset += 100) {
     const profiles = await db

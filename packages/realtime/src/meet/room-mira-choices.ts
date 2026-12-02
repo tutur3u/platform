@@ -93,6 +93,22 @@ export function isCurrentMiraRoomOn(
 }
 
 /**
+ * The revision of the account's current on choice, or undefined while it is
+ * not on under the current notice and acceptance. Content the account
+ * submits is bound to this revision, so it stays eligible only while that
+ * exact choice holds.
+ */
+export function currentMiraRoomOnRevision(
+  state: RoomServiceState,
+  meetingId: string | undefined,
+  accountId: string
+) {
+  return isCurrentMiraRoomOn(state, meetingId, accountId)
+    ? state.miraRoom?.choices[accountId]?.revision
+    : undefined;
+}
+
+/**
  * The account's Mira on was given under the other transcript notice: room
  * capture (the host's mix of everyone) and each person's own device are
  * different scopes. Room Mira chat still counts it; transcription in either
@@ -186,7 +202,7 @@ export function recordMiraRoomChoice(
 /**
  * Unexpired dispatch leases on requests that carry this account's words:
  * room chat requests and an unfinished assessment analysis that includes
- * the account's written answers.
+ * the account's votes or written answers.
  */
 export function activeMiraRoomLeases(
   state: RoomServiceState,

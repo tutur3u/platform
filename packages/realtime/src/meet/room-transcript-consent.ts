@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { isMeetRoomAdmin } from './room-admins';
-import { isMiraNoticeStale } from './room-mira-choices';
+import { currentMiraRoomAcceptance } from './room-mira-acceptance';
+import { isCurrentMiraRoomOn, isMiraNoticeStale } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
 import {
   isSelfSessionCapturing,
@@ -14,8 +15,10 @@ import {
  * All-participant fence for the meeting's live transcript. The host's browser
  * mixes every participant's audio, so a transcript chunk may reach the
  * provider only while every admitted account, guests included, has chosen
- * Allow on the current notice. A missing, older-version or Decline choice from
- * anyone present pauses the transcript for everyone.
+ * Allow on the current notice and holds a current room Mira on under the
+ * current room notice and acceptance. A missing, older-version or Decline
+ * choice from anyone present, or a Mira choice that is not current, pauses
+ * the transcript for everyone.
  */
 export const MEET_TRANSCRIPT_NOTICE_VERSION = '2026-11-23-transcript-v1';
 export const MEET_TRANSCRIPT_CONSENT_REQUIRED =
@@ -78,7 +81,10 @@ const command = z.discriminatedUnion('action', [
   // hold a current Allow and live admission at the room boundary.
   z.object({
     action: z.literal('transcript.consent.read'),
-    accounts: z.array(z.uuid()).max(32).optional(),
+    accounts: z.array(z.uuid()).max(256).optional(),
+    // `accounts` are the attributed sources of transcript lines going into
+    // notes: each needs a current Allow and Mira on, present or not.
+    notes: z.literal(true).optional(),
     // The chunk's session; it must be the room's running recording.
     sessionId: z.uuid().optional(),
     captureRevision: z.number().int().nonnegative().optional(),
@@ -112,6 +118,9 @@ export function isCurrentTranscriptAllow(
     choice.version === MEET_TRANSCRIPT_NOTICE_VERSION &&
     Number.isSafeInteger(choice.revision) &&
     choice.revision > 0 &&
+    // The Allow counts only while the account's room Mira choice is on under
+    // the current room notice and acceptance, checked at every dispatch.
+    isCurrentMiraRoomOn(state, meetingId, accountId) &&
     // Mira on under another transcript notice counts as undecided here, so
     // room capture pauses for everyone until the person confirms again.
     !isMiraNoticeStale(state, accountId)
@@ -364,6 +373,18 @@ export function applyMeetTranscriptConsent(
   if (parsed.data.action === 'transcript.consent.read') {
     const { accounts: sources, sessionId, captureRevision } = parsed.data;
     const result = reply(state);
+    if (sources && parsed.data.notes)
+      return {
+        ...result,
+        body: {
+          ...result.body,
+          sourcesAllowed:
+            !!currentMiraRoomAcceptance(state) &&
+            sources.every((source) =>
+              isCurrentTranscriptAllow(state, meetingId, source)
+            ),
+        },
+      };
     if (!sources && !sessionId) return result;
     return {
       ...result,

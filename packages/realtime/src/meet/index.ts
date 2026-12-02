@@ -13,9 +13,10 @@ export {
   MEET_LIVE_ASSESSMENT_ENABLED,
   readMeetClientFrame,
 } from './live-activities';
-export type {
-  AssessmentAnalysisInput,
-  AssessmentAnalysisItem,
+export {
+  type AssessmentAnalysisInput,
+  type AssessmentAnalysisItem,
+  shareableAssessmentCounts,
 } from './live-activities-analysis';
 export {
   EMPTY_LIVE_PARLEY,

@@ -40,6 +40,7 @@ import { transcriptConsentKey } from '../../meeting-ai/use-transcript-consent';
 import { useMeetUxV2 } from '../prejoin/prejoin-context';
 import { roomMiraChoiceKey, roomMiraConsentKey } from './room-mira-key';
 import { useMiraNoticeMode } from './use-mira-notice-mode';
+import { miraRoomChoiceText } from '../../live-assistant/mira-notice-text';
 
 export { roomMiraConsentKey };
 
@@ -123,7 +124,7 @@ async function roomCaptureMode(meetingId: string) {
 export const MIRA_OFF_RETRY_MS = [5000, 10_000];
 
 export type RoomMiraAvailable = Extract<RoomMiraConsent, { available: true }>;
-type Source = 'join' | 'confirm' | 'toggle' | 'auto_on';
+type Source = 'join' | 'confirm' | 'toggle';
 
 /** Join states being recorded now, shared by every surface in the tab. */
 const applying = new Set<string>();
@@ -166,7 +167,10 @@ export function useRoomMira(meetingId: string, accountId?: string) {
   const legacyText = useMiraConsentText(notice.mode);
   const meetUxV2 = useMeetUxV2();
   const accountFlow = meetUxV2 && data?.accountConfirmation !== undefined;
-  const text = accountFlow ? t('account_statement') : legacyText;
+  // The account flow's on is given beside the room notice, with About Mira
+  // in the same control; both are hashed.
+  const accountText = miraRoomChoiceText((key) => t(key), notice.mode);
+  const text = accountFlow ? accountText : legacyText;
   const locale = useLocale();
   const save = (next: RoomMiraConsent) =>
     queryClient.setQueryData(roomMiraConsentKey(meetingId), next);
@@ -258,7 +262,7 @@ export function useRoomMira(meetingId: string, accountId?: string) {
     onError: (error, input) => {
       // A newer choice took over; it reports its own outcome.
       if (error instanceof SupersededMiraChoice) return;
-      if (input.source === 'join' || input.source === 'auto_on') return;
+      if (input.source === 'join') return;
       const rollback =
         'code' in error && error.code === 'account_confirmation_required';
       toast.error(t(rollback ? 'host_reaccept_required' : 'save_failed'));

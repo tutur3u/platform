@@ -26,14 +26,15 @@ export const ASSESSMENT_ANALYSIS_ADMISSION = {
 export const ASSESSMENT_ANALYSIS_BUSY = 'ASSESSMENT_ANALYSIS_BUSY';
 
 /**
- * One reserved analysis. Its sources are the authors whose written answers
- * it carries, each bound to the exact room Mira choice revision it was read
- * under, so any later change of theirs fails every check below.
+ * One reserved analysis. Its sources are the authors whose votes and written
+ * answers it carries, each bound to the exact room Mira choice revision it
+ * was read under, so any later change of theirs fails every check below. A
+ * run without sources is never current.
  */
 export type AssessmentAnalysisRun = {
   requestId: string;
   requesterId: string;
-  /** Room Mira acceptance the sources were read under; 0 with no sources. */
+  /** Room Mira acceptance the sources were read under. */
   acceptance: number;
   sources: MiraRoomSources;
   /** Active provider requests: lease id -> admitted at. */
@@ -121,9 +122,7 @@ export function reserveAssessmentAnalysis(
   const run: AssessmentAnalysisRun = {
     requestId: crypto.randomUUID(),
     requesterId: accountOf(token),
-    acceptance: Object.keys(sources).length
-      ? (currentMiraRoomAcceptance(state)?.revision ?? 0)
-      : 0,
+    acceptance: currentMiraRoomAcceptance(state)?.revision ?? 0,
     sources,
     leases: {},
     dispatched: 0,
@@ -134,9 +133,9 @@ export function reserveAssessmentAnalysis(
 
 /**
  * Whether a run may still send and return what it read: it is the
- * requester's unfinished, unexpired run, and when it carries written
- * answers, the same acceptance holds and every source keeps its exact on
- * revision (a pending opt-out already fails).
+ * requester's unfinished, unexpired run, it has at least one source, the
+ * same acceptance holds and every source keeps its exact on revision (a
+ * pending opt-out already fails).
  */
 export function assessmentAnalysisCurrent(
   state: RoomServiceState,
@@ -154,8 +153,8 @@ export function assessmentAnalysisCurrent(
     now - run.startedAt >= ASSESSMENT_ANALYSIS_ADMISSION.ttlMs
   )
     return false;
-  if (!Object.keys(run.sources).length) return true;
   return (
+    !!run.acceptance &&
     currentMiraRoomAcceptance(state)?.revision === run.acceptance &&
     miraRoomSourcesCurrent(state, meetingId, run.sources)
   );

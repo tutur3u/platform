@@ -75,7 +75,8 @@ test('participants answer, the host previews their view and reads Mira’s analy
   const breakdown = analysis(host).getByRole('list', {
     name: 'Breakdown by question',
   });
-  // One right and one wrong: measured from the counts, not the model.
+  // One Mira-on vote is below the response threshold, so the difficulty is
+  // the model's own rating rather than one measured from counts.
   await expect(breakdown.getByRole('listitem').first()).toContainText('Medium');
   await expect(analysis(host)).toContainText(
     'Mocked misconception from 1 written answers'
@@ -83,15 +84,17 @@ test('participants answer, the host previews their view and reads Mira’s analy
   await expect(analysis(host)).toContainText('Mocked shared misconception');
   await expect(analysis(host)).toContainText('Mocked follow-up');
   await expect(analysis(host)).toContainText(
-    "1 written answer was left out because Mira wasn't on for the people who wrote them when they answered."
+    "2 answers were left out because Mira wasn't on for the people who gave them when they answered."
   );
   await expect(
     analysis(host).getByRole('button', { name: 'Refresh analysis' })
   ).toBeVisible();
 
-  // The model read counts and only the Mira-on participant's written answer.
+  // The model read no counts and only the Mira-on participant's written answer.
   expect(room.modelInputs).toHaveLength(1);
   const sent = JSON.stringify(room.modelInputs[0]);
+  expect(sent).toContain('insufficient');
+  expect(sent).not.toContain('"counts"');
   expect(sent).toContain('Light becomes sugar in leaves.');
   expect(sent).not.toContain('Plants breathe in oxygen');
   expect(sent).not.toMatch(/00000000-0000-4000-8000-00000000000[0-2]/);

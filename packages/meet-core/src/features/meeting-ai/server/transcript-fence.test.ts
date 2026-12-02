@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ access: vi.fn(), room: vi.fn() }));
 vi.mock('server-only', () => ({}));
@@ -14,6 +14,7 @@ vi.mock('../../call/server/room-service', () => ({
 
 import {
   recordMeetTranscriptSession,
+  requireMeetNotesSources,
   requireMeetTranscriptFence,
 } from './transcript-fence';
 
@@ -115,5 +116,50 @@ it('refuses previously captured audio after consent recovers on a new revision',
   await expect(require_()).rejects.toMatchObject({
     status: 409,
     code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+});
+
+describe('transcript-derived notes sources', () => {
+  const notes = (sourceAccountIds: string[]) =>
+    requireMeetNotesSources({
+      meetingId: 'meeting',
+      actorId: host,
+      sourceAccountIds,
+    });
+
+  it('asks the room about every attributed source, present or not', async () => {
+    mocks.room.mockResolvedValue({ sourcesAllowed: true });
+    await expect(notes([host, guest, guest])).resolves.toBeUndefined();
+    expect(mocks.room).toHaveBeenCalledExactlyOnceWith(room, {
+      action: 'transcript.consent.read',
+      accounts: [host, guest],
+      notes: true,
+    });
+  });
+
+  it('refuses when any source or the room acceptance is not current', async () => {
+    for (const view of [{ sourcesAllowed: false }, {}, null]) {
+      mocks.room.mockResolvedValue(view);
+      await expect(notes([guest])).rejects.toMatchObject({
+        status: 409,
+        code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+      });
+    }
+    mocks.room.mockRejectedValue(
+      Object.assign(new Error('x'), { status: 403 })
+    );
+    await expect(notes([])).rejects.toMatchObject({
+      status: 409,
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    });
+  });
+
+  it('checks a long roster in room-sized batches', async () => {
+    mocks.room.mockResolvedValue({ sourcesAllowed: true });
+    const ids = Array.from({ length: 300 }, () => crypto.randomUUID());
+    await notes(ids);
+    expect(
+      mocks.room.mock.calls.map(([, command]) => command.accounts.length)
+    ).toEqual([256, 44]);
   });
 });

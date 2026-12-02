@@ -176,7 +176,11 @@ beforeEach(() => {
             itemId: 'q1',
             answer: 'Something only Bob wrote',
             revision: 0,
-            submittedAt: Date.now() + 1000,
+            // Submitted under Bob's current on, as the room binds it.
+            mira: {
+              accountId: bob,
+              revision: room.miraRoom?.choices[bob]?.revision ?? -1,
+            },
           },
         ],
       },

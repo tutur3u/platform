@@ -232,6 +232,7 @@ export async function finishSelfSession(
     db,
     session,
     meetingId,
+    actorId: hostId,
     meetingStartedAt: input.meetingStartedAt,
     timezone: input.timezone,
     captureIncomplete: input.captureIncomplete,
