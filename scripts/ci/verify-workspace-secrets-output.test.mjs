@@ -1,14 +1,21 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { verifyWorkspaceSecretsOutput } from './verify-workspace-secrets-output.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { verifyWorkspaceSecretsOutput } from './workspace-secrets-output-validation.mjs';
 
 const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../..'
 );
+const CLI_ENTRY = path.join(
+  REPO_ROOT,
+  'scripts/ci/verify-workspace-secrets-output.mjs'
+);
+const REJECTED = 'Workspace Secrets Build Output rejected';
 
 function productionWorker() {
   return {
@@ -69,6 +76,250 @@ test('refuses public routes, invocation logging and shared database roles', () =
   }
 });
 
+function outputFixture(t) {
+  const fixture = fs.mkdtempSync(
+    path.join(tmpdir(), 'workspace-secrets-output-')
+  );
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const output = path.join(fixture, '.cloudflare', 'output', 'v0');
+  const workerDir = path.join(output, 'workers', 'default');
+  const bundle = path.join(workerDir, 'bundle');
+  fs.mkdirSync(bundle, { recursive: true });
+  fs.writeFileSync(path.join(bundle, 'index.js'), 'export default {};');
+  const { worker, ...config } = productionWorker();
+  const rootConfig = path.join(output, 'config.json');
+  const workerConfig = path.join(workerDir, 'worker.config.json');
+  fs.writeFileSync(rootConfig, JSON.stringify(config));
+  const writeWorker = (name) =>
+    fs.writeFileSync(
+      workerConfig,
+      JSON.stringify({
+        ...worker,
+        name,
+        manifest: { type: 'complete', mainModule: 'index.js' },
+      })
+    );
+  writeWorker(worker.name);
+  return { fixture, rootConfig, workerConfig, worker, writeWorker, bundle };
+}
+
+test('Vault refuses nested container outputs, bundle type changes and root Wrangler configs', (t) => {
+  const { fixture, bundle } = outputFixture(t);
+  const accepted = [];
+  const run = () =>
+    spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+  for (const filename of ['wrangler.json', 'wrangler.jsonc', 'wrangler.toml']) {
+    const file = path.join(fixture, filename);
+    fs.writeFileSync(file, '');
+    if (run().status !== 1) accepted.push(filename);
+    fs.unlinkSync(file);
+  }
+  const nested = path.join(bundle, 'nested', 'containers');
+  fs.mkdirSync(nested, { recursive: true });
+  fs.writeFileSync(path.join(nested, 'image.tar'), '');
+  if (run().status !== 1) accepted.push('nested container output');
+  fs.rmSync(path.join(bundle, 'nested'), { recursive: true });
+  fs.renameSync(bundle, path.join(fixture, 'moved-bundle'));
+  fs.writeFileSync(bundle, '');
+  if (run().status !== 1) accepted.push('non-directory bundle');
+  assert.deepEqual(accepted, []);
+});
+
+test('Vault requires a regular main module inside the emitted bundle', (t) => {
+  const { fixture, bundle, workerConfig } = outputFixture(t);
+  const accepted = [];
+  const run = () =>
+    spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+  const config = JSON.parse(fs.readFileSync(workerConfig, 'utf8'));
+  for (const invalid of ['missing.js', '../outside.js', '/index.js', '.']) {
+    config.manifest.mainModule = invalid;
+    fs.writeFileSync(workerConfig, JSON.stringify(config));
+    if (run().status !== 1) accepted.push(invalid);
+  }
+  config.manifest.mainModule = 'index.js';
+  fs.writeFileSync(workerConfig, JSON.stringify(config));
+  const main = path.join(bundle, 'index.js');
+  fs.unlinkSync(main);
+  fs.writeFileSync(path.join(bundle, 'other.js'), '');
+  fs.symlinkSync('other.js', main);
+  if (run().status !== 1) accepted.push('symlink entrypoint');
+  assert.deepEqual(accepted, []);
+});
+
+test('the CLI enforces the Worker name from its direct and symlinked paths', (t) => {
+  const { fixture, worker, writeWorker } = outputFixture(t);
+
+  const entry = CLI_ENTRY;
+  const alias = path.join(fixture, 'verify.mjs');
+  fs.symlinkSync(entry, alias);
+  for (const workerName of [worker.name, 'another-production-worker']) {
+    writeWorker(workerName);
+    for (const script of [entry, alias]) {
+      const result = spawnSync(process.execPath, [script, fixture], {
+        encoding: 'utf8',
+        env: {},
+        timeout: 5000,
+      });
+      assert.ifError(result.error);
+      assert.equal(result.signal, null);
+      if (workerName === worker.name) {
+        assert.equal(result.status, 0, result.stderr);
+      } else {
+        assert.notEqual(
+          result.status,
+          0,
+          `accepted mismatched Worker via ${script}`
+        );
+        assert.equal(result.stderr.trim(), REJECTED);
+      }
+    }
+  }
+
+  const decoy = path.join(fixture, 'decoy.mjs');
+  const loader = path.join(fixture, 'retarget-alias.mjs');
+  fs.writeFileSync(decoy, '');
+  // Retarget only after Node has selected and loaded the real entry module.
+  fs.writeFileSync(
+    loader,
+    `import { symlinkSync, unlinkSync } from 'node:fs';
+
+export async function load(url, context, nextLoad) {
+  const loaded = await nextLoad(url, context);
+  if (url === ${JSON.stringify(pathToFileURL(fs.realpathSync(entry)).href)}) {
+    unlinkSync(${JSON.stringify(alias)});
+    symlinkSync(${JSON.stringify(decoy)}, ${JSON.stringify(alias)});
+  }
+  return loaded;
+}
+`
+  );
+  const result = spawnSync(
+    process.execPath,
+    ['--loader', loader, alias, fixture],
+    { encoding: 'utf8', env: {}, timeout: 5000 }
+  );
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.equal(fs.realpathSync(alias), fs.realpathSync(decoy));
+  assert.notEqual(
+    result.status,
+    0,
+    'accepted mismatched Worker after retarget'
+  );
+  assert.ok(result.stderr.includes(REJECTED));
+  assert.ok(!result.stderr.includes('another-production-worker'));
+});
+
+test('the CLI rejects missing output without import.meta.main', (t) => {
+  const fixture = fs.mkdtempSync(path.join(tmpdir(), 'workspace-secrets-cli-'));
+  t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
+  const loader = path.join(fixture, 'without-meta-main.mjs');
+  fs.writeFileSync(
+    loader,
+    `export async function load(url, context, nextLoad) {
+  const loaded = await nextLoad(url, context);
+  if (url !== ${JSON.stringify(pathToFileURL(fs.realpathSync(CLI_ENTRY)).href)}) return loaded;
+  const mask = 'delete import.meta.main; if (typeof import.meta.main !== "undefined") throw new Error("meta.main was not removed");\\n';
+  return { ...loaded, source: mask + String(loaded.source) };
+}
+`
+  );
+  const missing = path.join(fixture, 'missing-build-output');
+  const result = spawnSync(
+    process.execPath,
+    ['--loader', loader, CLI_ENTRY, missing],
+    { encoding: 'utf8', env: {}, timeout: 5000 }
+  );
+  assert.ifError(result.error);
+  assert.equal(result.signal, null);
+  assert.notEqual(result.status, 0);
+  assert.ok(result.stderr.includes(REJECTED));
+  assert.ok(!result.stderr.includes(missing));
+});
+
+test('the CLI rejects in-tree configuration and ancestor symlinks', (t) => {
+  const { fixture, workerConfig } = outputFixture(t);
+  const movedFile = path.join(fixture, 'moved.config.json');
+  fs.renameSync(workerConfig, movedFile);
+  fs.symlinkSync(movedFile, workerConfig);
+  const run = () =>
+    spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+  let result = run();
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), REJECTED);
+
+  fs.unlinkSync(workerConfig);
+  fs.renameSync(movedFile, workerConfig);
+  const workerDir = path.dirname(workerConfig);
+  const movedDir = path.join(fixture, 'moved-worker');
+  fs.renameSync(workerDir, movedDir);
+  fs.symlinkSync(movedDir, workerDir);
+  result = run();
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), REJECTED);
+});
+
+test('the CLI keeps invalid artifact values and parser errors out of output', (t) => {
+  const { fixture, rootConfig } = outputFixture(t);
+  const sentinel = 'synthetic-do-not-print-artifact-value';
+  for (const content of [sentinel, JSON.stringify({ accountId: sentinel })]) {
+    fs.writeFileSync(rootConfig, content);
+    const result = spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trim(), REJECTED);
+  }
+});
+
+test('Vault refuses container declarations and emitted container output', (t) => {
+  const { fixture, rootConfig, workerConfig } = outputFixture(t);
+  const run = () =>
+    spawnSync(process.execPath, [CLI_ENTRY, fixture], {
+      encoding: 'utf8',
+      env: {},
+      timeout: 5000,
+    });
+  for (const file of [rootConfig, workerConfig]) {
+    const original = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        ...JSON.parse(original),
+        containers: [{ image: 'fixture-private-image' }],
+      })
+    );
+    const result = run();
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr.trim(), REJECTED);
+    fs.writeFileSync(file, original);
+  }
+  fs.mkdirSync(path.join(path.dirname(rootConfig), 'containers'));
+  const result = run();
+  assert.ifError(result.error);
+  assert.equal(result.status, 1);
+  assert.equal(result.stderr.trim(), REJECTED);
+});
+
 test('the credentialed step verifies the Vault target before calling cf', () => {
   const workflow = fs.readFileSync(
     path.join(REPO_ROOT, '.github/workflows/workspace-secrets-cloudflare.yaml'),
@@ -76,11 +327,13 @@ test('the credentialed step verifies the Vault target before calling cf', () => 
   );
   const publish = workflow.split('- name: Deploy the sealed Worker')[1];
   assert.ok(publish);
+  const enter = publish.indexOf('cd "$SEALED_OUTPUT"');
   const verify = publish.indexOf(
-    'env -u CLOUDFLARE_API_TOKEN node ../../scripts/ci/verify-workspace-secrets-output.mjs .'
+    'env -u CLOUDFLARE_API_TOKEN node "$verifier" .'
   );
-  const deploy = publish.indexOf('cf deploy --prebuilt');
-  assert.ok(verify >= 0 && deploy > verify);
+  const deploy = publish.indexOf('"$cf_bin" deploy --prebuilt');
+  assert.ok(enter >= 0 && verify > enter && deploy > verify);
+  assert.ok(workflow.includes('chmod -R a-w "$sealed_output"'));
 });
 
 test('workspace-secrets turbo.json forwards all Worker build and type-check env vars', () => {

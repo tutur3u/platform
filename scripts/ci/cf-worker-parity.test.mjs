@@ -92,7 +92,11 @@ test('Build Output permits only the default Worker and pins deployment account',
   const root = mkdtempSync(join(tmpdir(), 'cf-parity-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const output = join(root, '.cloudflare/output/v0');
-  mkdirSync(join(output, 'workers/default'), { recursive: true });
+  mkdirSync(join(output, 'workers/default/bundle'), { recursive: true });
+  writeFileSync(
+    join(output, 'workers/default/bundle/index.js'),
+    'export default {};'
+  );
   const rootConfig = {
     accountId: 'fixture-account',
     buildContext: { mode: 'production', isPreview: false },

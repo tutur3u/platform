@@ -10,9 +10,19 @@
 // compares the app's emitted .cloudflare/output/v0 tree with the baseline.
 
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+} from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readRegularFileSync } from '../safe-fs.js';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -446,30 +456,66 @@ function readJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+function requireBundleEntrypoint(workerDir, mainModule) {
+  assert.equal(typeof mainModule, 'string', 'emitted main module');
+  const parts = mainModule.split('/');
+  assert.ok(
+    parts.every(
+      (part) => part && part !== '.' && part !== '..' && !/[\\:\0]/u.test(part)
+    ),
+    'relative main module'
+  );
+  let directory = join(workerDir, 'bundle');
+  assert.ok(lstatSync(directory).isDirectory(), 'Build Output bundle');
+  for (const part of parts.slice(0, -1)) {
+    directory = join(directory, part);
+    assert.ok(lstatSync(directory).isDirectory(), 'entrypoint ancestor');
+  }
+  const entry = join(directory, parts.at(-1));
+  assert.ok(
+    !lstatSync(entry).isSymbolicLink(),
+    'main module escapes bundle or is symlinked'
+  );
+  const descriptor = openSync(
+    entry,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+  );
+  try {
+    assert.ok(fstatSync(descriptor).isFile(), 'regular main module');
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 /** Read the default Worker of an emitted Build Output tree, rejecting escapes. */
 export function readBuildOutputConfig(appDir) {
+  assert.ok(
+    lstatSync(resolve(appDir)).isDirectory(),
+    'Build Output app directory'
+  );
   const root = realpathSync(resolve(appDir));
-  const output = join(root, '.cloudflare', 'output', 'v0');
+  let directory = root;
+  for (const part of ['.cloudflare', 'output', 'v0', 'workers', 'default']) {
+    directory = join(directory, part);
+    assert.ok(lstatSync(directory).isDirectory(), 'Build Output directory');
+  }
+  const workersDir = dirname(directory);
+  const output = dirname(workersDir);
   assert.deepEqual(
-    readdirSync(join(output, 'workers')).sort(),
+    readdirSync(workersDir).sort(),
     ['default'],
     'Build Output must contain only the default Worker'
   );
-  const workerConfigPath = join(
-    output,
-    'workers',
-    'default',
-    'worker.config.json'
+  const rootConfig = JSON.parse(
+    readRegularFileSync(join(output, 'config.json'), { encoding: 'utf8' })
   );
-  for (const file of [join(output, 'config.json'), workerConfigPath]) {
-    const real = realpathSync(file);
-    assert.ok(real.startsWith(root + sep), `${file} escapes ${root}`);
-    assert.ok(statSync(real).isFile(), `${file} is not a regular file`);
-  }
-  const rootConfig = readJson(join(output, 'config.json'));
-  const worker = readJson(workerConfigPath);
+  const worker = JSON.parse(
+    readRegularFileSync(join(directory, 'worker.config.json'), {
+      encoding: 'utf8',
+    })
+  );
   assert.equal(worker.manifest?.type, 'complete', 'complete bundle manifest');
-  assert.ok(worker.manifest.mainModule, 'emitted main module');
+  requireBundleEntrypoint(directory, worker.manifest.mainModule);
   return { ...rootConfig, worker, buildContext: rootConfig.buildContext };
 }
 
