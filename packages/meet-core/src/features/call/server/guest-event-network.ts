@@ -1,3 +1,4 @@
+import type { TypedSupabaseClient } from '@tuturuuu/supabase';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   resolveClientIp,
@@ -20,7 +21,7 @@ export function meetEventClientIp(headers: Headers) {
 export type MeetEventNetworkState = 'allowed' | 'blocked' | 'unavailable';
 
 async function subjectState(
-  admin: Awaited<ReturnType<typeof createAdminClient>>,
+  admin: TypedSupabaseClient,
   subject: string
 ): Promise<MeetEventNetworkState> {
   const [proxy, persisted] = await Promise.allSettled([
