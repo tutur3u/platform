@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { ClipboardCheck, TriangleAlert } from '@tuturuuu/icons';
+import { ClipboardCheck, ExternalLink, TriangleAlert } from '@tuturuuu/icons';
 import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { getMeetActivityResults } from '@tuturuuu/internal-api/meet-call-results';
 import { Button } from '@tuturuuu/ui/button';
@@ -36,13 +36,17 @@ export type ActivityResultsPanelState =
  * Activity results on the ended-meeting page. The server decides the view:
  * hosts get class results with marking and release, everyone else only their
  * own released results. Nothing renders for a learner with nothing released.
+ * `teachHref` links hosts to the workspace's Teach reports, which keep their
+ * own grades; Meet results are not copied there.
  */
 export function ActivityResultsPanel({
   className,
   meetingId,
+  teachHref,
 }: {
   className?: string;
   meetingId: string;
+  teachHref?: string | null;
 }) {
   const query = useQuery({
     queryKey: activityResultsQueryKey(meetingId),
@@ -72,7 +76,11 @@ export function ActivityResultsPanel({
   if (state.kind === 'hidden') return null;
   return (
     <div className={className}>
-      <ActivityResultsView meetingId={meetingId} state={state} />
+      <ActivityResultsView
+        meetingId={meetingId}
+        state={state}
+        teachHref={teachHref}
+      />
     </div>
   );
 }
@@ -80,9 +88,11 @@ export function ActivityResultsPanel({
 export function ActivityResultsView({
   meetingId,
   state,
+  teachHref,
 }: {
   meetingId: string;
   state: ActivityResultsPanelState;
+  teachHref?: string | null;
 }) {
   const t = useTranslations('meet.activity_results');
   switch (state.kind) {
@@ -137,12 +147,22 @@ export function ActivityResultsView({
           aria-labelledby="meet-activity-results-title"
           className="grid gap-4"
         >
-          <h2
-            className="font-semibold text-lg tracking-tight"
-            id="meet-activity-results-title"
-          >
-            {t('title')}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2
+              className="font-semibold text-lg tracking-tight"
+              id="meet-activity-results-title"
+            >
+              {t('title')}
+            </h2>
+            {teachHref && (
+              <Button asChild size="sm" variant="outline">
+                <a href={teachHref} rel="noopener noreferrer" target="_blank">
+                  <ExternalLink className="size-4" />
+                  {t('open_in_teach')}
+                </a>
+              </Button>
+            )}
+          </div>
           <Tabs defaultValue="overview">
             <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
               <TabsTrigger value="overview">{t('overview')}</TabsTrigger>

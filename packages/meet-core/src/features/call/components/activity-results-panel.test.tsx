@@ -65,6 +65,8 @@ const result = {
   ai_feedback_generated_at: '2026-12-03T01:05:00Z',
 };
 
+const TEACH = 'https://teach.tuturuuu.com/acme/reports';
+
 function mount() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -72,7 +74,7 @@ function mount() {
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
-        <ActivityResultsPanel meetingId={MEETING} />
+        <ActivityResultsPanel meetingId={MEETING} teachHref={TEACH} />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -142,6 +144,7 @@ describe('ActivityResultsPanel', () => {
     expect(
       screen.queryByRole('button', { name: 'Release results' })
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Open in Teach' })).toBeNull();
   });
 
   it('lets a host mark an answer against the revision they read', async () => {
@@ -230,6 +233,11 @@ describe('ActivityResultsPanel', () => {
       results: [result],
     });
     mount();
+    expect(
+      (await screen.findByRole('link', { name: 'Open in Teach' })).getAttribute(
+        'href'
+      )
+    ).toBe(TEACH);
     fireEvent.click(
       await screen.findByRole('button', { name: 'Release results' })
     );

@@ -140,6 +140,9 @@ ended-call view and the meeting detail view:
   data consent, and the meeting's AI payer and credits) and is stored against
   the answer revision it read. A learner sees feedback only after a manager
   copies it into a mark and releases the activity.
+- Meet results stay in Meet. Managers get an "Open in Teach" link to the
+  workspace's Teach reports, which keep their own grades; no results are
+  copied between the apps.
 - Deleting an account deletes the results that name it. Guest results follow
   normal retention.
 
@@ -149,7 +152,8 @@ so the client never infers access. Regression coverage:
 seal and revision fences, erasure), `activity-results/route.test.ts` and
 `activity-results/ai-feedback/route.test.ts` (status mapping, validation,
 consent, rate limit) and `activity-results-panel.test.tsx` (learner
-visibility, marking, on-demand AI draft, release).
+visibility, marking, on-demand AI draft, release, the host-only Teach
+link).
 
 ## Transcription credit admission
 

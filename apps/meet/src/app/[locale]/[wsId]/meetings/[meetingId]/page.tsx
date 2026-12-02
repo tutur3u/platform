@@ -19,6 +19,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@tuturuuu/ui/card';
+import {
+  getLaunchableApp,
+  resolveLaunchableAppUrl,
+} from '@tuturuuu/utils/launchable-apps';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -50,6 +54,17 @@ export const metadata: Metadata = {
   description:
     'Manage Meeting Details in the Meetings area of your Tuturuuu workspace.',
 };
+
+/** Teach reports keep their own grades; hosts open them from the results. */
+function teachReportsHref(workspaceSlug: string) {
+  const teach = getLaunchableApp('teach');
+  return teach
+    ? resolveLaunchableAppUrl({
+        app: teach,
+        path: `/${encodeURIComponent(workspaceSlug)}/reports`,
+      })
+    : null;
+}
 
 interface MeetingDetailPageProps {
   params: Promise<{
@@ -151,7 +166,10 @@ export default async function MeetingDetailPage({
               workspaceSlug={workspaceSlug}
               wsId={wsId}
             />
-            <ActivityResultsPanel meetingId={meetingId} />
+            <ActivityResultsPanel
+              meetingId={meetingId}
+              teachHref={teachReportsHref(workspaceSlug)}
+            />
           </>
         }
       />
@@ -220,7 +238,11 @@ export default async function MeetingDetailPage({
           wsId={wsId}
         />
       </div>
-      <ActivityResultsPanel className="mb-6" meetingId={meetingId} />
+      <ActivityResultsPanel
+        className="mb-6"
+        meetingId={meetingId}
+        teachHref={teachReportsHref(workspaceSlug)}
+      />
       {/* Meeting Details */}
       <div className="grid gap-6 md:grid-cols-2">
         {/* Meeting Info */}
