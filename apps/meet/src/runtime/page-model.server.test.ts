@@ -119,27 +119,12 @@ vi.mock('./request-context', () => ({
   withMeetRequest: (_context: unknown, run: () => unknown) => run(),
 }));
 
-import { encodeRoomCode } from '@tuturuuu/meet-core/features/call/lib/room-code';
 import { invalidateMeetGuestHostCache } from '@tuturuuu/utils/meet-guest-host-cache';
+import { meetingPageFixture } from './page-model-test-fixtures';
 import { loadPageModel } from './page-model.server';
 
-const meetingId = '00000000-0000-4000-8000-000000000001';
-const code = encodeRoomCode(meetingId);
-const meetingRow = {
-  id: meetingId,
-  name: 'Weekly sync',
-  creator_id: 'host',
-  ws_id: 'workspace',
-  time: '2026-11-02T09:00:00Z',
-  workspaces: { personal: false },
-};
-const hostPolicy = {
-  canReadNotes: true,
-  ended: false,
-  lifecycleVersion: 1,
-  settings: { shareNotes: false, publicLinkPreview: true },
-};
-const guestPolicy = { canReadNotes: false, ended: false, lifecycleVersion: 1 };
+const { code, meetingId, meetingRow } = meetingPageFixture;
+const { guestHostPolicy, guestPolicy, hostPolicy } = meetingPageFixture;
 
 function table(name: string, result: unknown) {
   const query: Record<string, unknown> = {};
@@ -664,11 +649,6 @@ describe('signed-in document caching', () => {
 });
 
 describe('anonymous guest join', () => {
-  const guestHostPolicy = {
-    ...hostPolicy,
-    settings: { shareNotes: false, allowAnonymousGuests: true },
-  };
-
   it('offers guest join without caching when the host allows guests', async () => {
     vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', 'site-key');
     vi.stubEnv('TURNSTILE_SECRET_KEY', 'secret');

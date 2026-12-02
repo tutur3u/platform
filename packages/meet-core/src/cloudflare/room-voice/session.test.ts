@@ -335,20 +335,26 @@ function command(
 
 it('does not renew from a sync that began before a refresh', async () => {
   const ticket = makeTicket();
-  const pendingSync = Promise.withResolvers<unknown>();
-  const syncing = Promise.withResolvers<void>();
+  let resolveSync!: (value: ReturnType<typeof syncFor>) => void;
+  const pendingSync = new Promise<ReturnType<typeof syncFor>>((resolve) => {
+    resolveSync = resolve;
+  });
+  let markSyncStarted!: () => void;
+  const syncStarted = new Promise<void>((resolve) => {
+    markSyncStarted = resolve;
+  });
   operations.room.mockImplementationOnce(async () => {
-    syncing.resolve();
-    return pendingSync.promise;
+    markSyncStarted();
+    return pendingSync;
   });
   const { object, loaded, storage } = makeObject();
   await loaded;
   expect((await command(object, 'start', ticket)).status).toBe(202);
   const alarm = object.alarm();
-  await syncing.promise;
+  await syncStarted;
   await command(object, 'refresh', { sessionId: ticket.id });
   const refreshAlarm = storage.setAlarm.mock.calls.at(-1)?.[0];
-  pendingSync.resolve(syncFor(ticket, []));
+  resolveSync(syncFor(ticket, []));
   await alarm;
   expect(storage.setAlarm.mock.calls.at(-1)?.[0]).toBe(refreshAlarm);
 });
