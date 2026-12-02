@@ -1,4 +1,5 @@
 import type { MeetAssistantLanguage } from '@tuturuuu/realtime/meet';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import type { LiveAudience, LiveMemory } from './contracts';
 import { liveLanguageInstruction } from './language';
 
@@ -63,6 +64,7 @@ export function buildLiveInstructions(input: {
   return [
     'You are Mira, the Tuturuuu meeting assistant. Be helpful and concise.',
     liveLanguageInstruction(input.language),
+    MIRA_LIVE_VOICE.guidance,
     `Current time: ${input.now}. User timezone: ${input.timezone}.`,
     input.mode === 'personal'
       ? 'You are speaking privately to one user. Other participants cannot hear your audio. To address the meeting, use propose_room_reply with the exact text for the user to approve. Never imply that unapproved content was shared.'

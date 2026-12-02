@@ -1,5 +1,6 @@
 'use client';
 import type { MeetLiveVoice } from '@tuturuuu/internal-api';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import { useSyncExternalStore } from 'react';
 import type { LiveAssistantEvent, LiveClientCommand } from './contracts';
 
@@ -33,7 +34,7 @@ export type LiveSessionControls = {
   openConsent: () => void;
 };
 
-const DEFAULT_VOICE: MeetLiveVoice = 'Aoede';
+const DEFAULT_VOICE: MeetLiveVoice = MIRA_LIVE_VOICE.name;
 
 let snapshot: LiveSessionSnapshot | null = null;
 let voice: MeetLiveVoice = DEFAULT_VOICE;

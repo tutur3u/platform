@@ -1,5 +1,6 @@
 'use client';
 import { meetBrowserPath } from '@tuturuuu/utils/meet-url';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import {
   controlMeetLive,
   type MeetLiveVoice,
@@ -270,7 +271,7 @@ export function useLiveAssistant(
     streams: MediaStream[],
     inputDeviceId: string,
     workspaceId?: string,
-    voice: MeetLiveVoice = 'Aoede'
+    voice: MeetLiveVoice = MIRA_LIVE_VOICE.name
   ) => {
     if (active.current || starting.current || roomAudioRef.current.suppressed)
       return false;

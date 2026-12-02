@@ -1,4 +1,5 @@
 import { Modality, ThinkingLevel } from '@google/genai/web';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import { expect, it, vi } from 'vitest';
 import { connectRoomVoiceProvider, roomVoiceInstructions } from './provider';
 
@@ -99,6 +100,7 @@ it('pins a Vietnamese room to Vietnamese speech and transcripts', async () => {
     'Meeting language: Vietnamese (vi-VN)'
   );
   expect(config?.systemInstruction).toContain('RESPOND IN VIETNAMESE');
+  expect(config?.systemInstruction).toContain(MIRA_LIVE_VOICE.guidance);
   expect(config?.systemInstruction).not.toContain(
     'language of the person addressing you'
   );
@@ -112,6 +114,7 @@ it('pins a Vietnamese room to Vietnamese speech and transcripts', async () => {
 
 it('keeps tickets minted before the language setting in English', () => {
   expect(roomVoiceInstructions()).toContain('Meeting language: English');
+  expect(roomVoiceInstructions()).toContain(MIRA_LIVE_VOICE.guidance);
   expect(roomVoiceInstructions('not-a-language')).toContain(
     'Meeting language: English'
   );

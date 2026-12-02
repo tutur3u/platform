@@ -1,6 +1,7 @@
 import { buildMiraPrompt } from '@tuturuuu/ai/chat/mira-prompt';
 import { resolveWorkspaceContextState } from '@tuturuuu/ai/tools/workspace-context';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { LiveToolProtocol } from './canonical-tool-bridge';
 
@@ -41,6 +42,8 @@ export async function buildLiveMiraPrompt({
   return `${sharedPrompt}\n\n## Live delivery and available tools
 
 You are the same assistant as in Chat. Keep the user's chosen assistant name, personality, boundaries, memories and preferences above. Apply saved speaking preferences (language, accent, tone, pace and verbosity) to your spoken responses. Use natural spoken language rather than reading Markdown syntax aloud. Do not replace the user's preferences with a generic voice persona.
+
+${MIRA_LIVE_VOICE.guidance}
 
 ${
   toolProtocol === 'canonical-v1'

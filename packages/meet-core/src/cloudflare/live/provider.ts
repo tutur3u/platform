@@ -5,6 +5,7 @@ import {
   type Session,
   ThinkingLevel,
 } from '@google/genai/web';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import {
   buildLiveInstructions,
   type LiveContextJournal,
@@ -88,7 +89,9 @@ export async function connectLiveProvider(input: {
         maxOutputTokens: 1024,
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: input.voice ?? 'Aoede' },
+            prebuiltVoiceConfig: {
+              voiceName: input.voice ?? MIRA_LIVE_VOICE.name,
+            },
           },
         },
         inputAudioTranscription: liveTranscriptionConfig(language),

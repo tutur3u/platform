@@ -1,4 +1,5 @@
 import { legacyGoogleApiKey } from '@tuturuuu/ai/routing/legacy-provider';
+import { MIRA_LIVE_VOICE } from '@tuturuuu/utils/mira-live-profile';
 import { assertWebLegacyAiProviderAllowed } from '@/lib/web-identity-abuse-guard';
 import { GoogleGenAI, Modality, type ThinkingLevel } from '@google/genai';
 import { GEMINI_LIVE_API_VERSION } from './api-version';
@@ -74,7 +75,7 @@ export function buildLiveConnectConfig({
   tools,
   toolConfig,
   responseModalities = [Modality.AUDIO],
-  voiceName = 'Aoede',
+  voiceName = MIRA_LIVE_VOICE.name,
   thinkingLevel,
   sessionHandle,
   allowResumption = true,

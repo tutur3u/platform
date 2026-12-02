@@ -55,6 +55,15 @@ describe('buildLiveConnectConfig', () => {
     expect(config.config?.outputAudioTranscription).toEqual({});
   });
 
+  it.each(['gemini-4-live', 'gemini-3.8-live'])(
+    'uses the same Aoede voice for %s',
+    (model) => {
+      expect(buildLiveConnectConfig({ model }).config?.speechConfig).toEqual({
+        voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Aoede' } },
+      });
+    }
+  );
+
   it('uses the documented v1beta auth token config shape', () => {
     const config = buildCreateAuthTokenConfig({
       model: 'gemini-3.1-flash-live-preview',
