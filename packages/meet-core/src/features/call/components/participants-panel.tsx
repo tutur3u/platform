@@ -37,6 +37,14 @@ import { RoomPermissionToggles } from './room-permission-toggles';
 
 export { RoomPermissionToggles } from './room-permission-toggles';
 
+/**
+ * Radix wraps scroll content in a `display: table` div that grows to its
+ * widest child, so rows never shrink and `truncate` never engages. Pin that
+ * wrapper to the panel width so content truncates or wraps at any panel size.
+ */
+export const PEOPLE_PANEL_SCROLL_CLASS =
+  'min-h-0 min-w-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 [&_[data-radix-scroll-area-viewport]>div]:w-full [&_[data-radix-scroll-area-viewport]>div]:max-w-full';
+
 /** Rooms this size or larger get a search field. */
 const SEARCH_FROM = 5;
 
@@ -142,7 +150,10 @@ export function ParticipantsPanel({
     participants.every((person) => person.userId === selfUserId);
 
   return (
-    <ScrollArea className="min-h-0 flex-1">
+    <ScrollArea
+      data-testid="participants-panel-scroll"
+      className={PEOPLE_PANEL_SCROLL_CLASS}
+    >
       {searchable && (
         <div className="sticky top-0 z-10 border-b bg-background/95 px-4 py-2 backdrop-blur">
           <Input
@@ -261,11 +272,11 @@ export function ParticipantsPanel({
       {canManage && (onSettingsChange || onCamerasLockedChange) && (
         <Accordion type="single" collapsible className="border-t px-4">
           <AccordionItem value="room-permissions" className="border-0">
-            <AccordionTrigger className="gap-2 text-sm">
+            <AccordionTrigger className="min-w-0 gap-2 text-sm">
               <span aria-hidden="true" className="shrink-0">
                 <SlidersHorizontal className="size-4" />
               </span>
-              <span className="flex-1 text-left">
+              <span className="min-w-0 flex-1 truncate text-left">
                 {labels('settings_permissions')}
               </span>
             </AccordionTrigger>

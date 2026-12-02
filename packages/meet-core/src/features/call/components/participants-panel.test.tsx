@@ -14,7 +14,10 @@ import { NextIntlClientProvider } from 'next-intl';
 import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
-import { ParticipantsPanel } from './participants-panel';
+import {
+  PEOPLE_PANEL_SCROLL_CLASS,
+  ParticipantsPanel,
+} from './participants-panel';
 import { SidePanel } from './side-panel';
 
 afterEach(cleanup);
@@ -304,4 +307,41 @@ it('shows leading icons on Hosts & co-hosts and Permissions & locks and a count 
     name: 'Permissions & locks',
   });
   expect(permissionsTrigger.querySelector('svg')).not.toBeNull();
+});
+
+it('keeps panel rows and their trailing controls inside the panel at any width', () => {
+  renderPanel({
+    canManage: true,
+    isHost: true,
+    onSettingsChange: vi.fn(),
+    approved: [],
+  });
+  const classes = (element: Element | null | undefined) =>
+    (element?.getAttribute('class') ?? '').split(/\s+/);
+  // Radix's `display: table` content wrapper must not size to its widest row.
+  const scroll = screen.getByTestId('participants-panel-scroll');
+  expect(classes(scroll)).toEqual(
+    expect.arrayContaining(PEOPLE_PANEL_SCROLL_CLASS.split(' '))
+  );
+  expect(PEOPLE_PANEL_SCROLL_CLASS).toContain(
+    '[&_[data-radix-scroll-area-viewport]>div]:!block'
+  );
+  expect(PEOPLE_PANEL_SCROLL_CLASS).toContain(
+    '[&_[data-radix-scroll-area-viewport]>div]:max-w-full'
+  );
+  for (const name of [copy.approved_people, 'Permissions & locks']) {
+    const trigger = screen.getByRole('button', { name: new RegExp(name) });
+    expect(classes(trigger)).toContain('min-w-0');
+    const label = screen.getByText(name);
+    expect(classes(label)).toEqual(
+      expect.arrayContaining(['min-w-0', 'flex-1', 'truncate'])
+    );
+    // Everything after the label (count badge, chevron) keeps its size.
+    let trailing = label.nextElementSibling;
+    expect(trailing).not.toBeNull();
+    while (trailing) {
+      expect(classes(trailing)).toContain('shrink-0');
+      trailing = trailing.nextElementSibling;
+    }
+  }
 });

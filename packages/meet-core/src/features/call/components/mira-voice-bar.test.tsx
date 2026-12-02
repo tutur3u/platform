@@ -173,3 +173,31 @@ it('uses the daily-limit copy instead of the generic retry toast', async () => {
   );
   expect(toast.error).not.toHaveBeenCalledWith(copy.failed);
 });
+
+it('keeps the People-panel invite button whole however narrow the panel is', async () => {
+  api.consent.mockResolvedValue({ available: true });
+  api.get.mockResolvedValue({ voice: null, consented: false, canManage: true });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={en}>
+        <MiraRoomVoiceProvider meetingId="room" accountId="host" voice={null}>
+          <MiraParticipantsRow miraActive={false} canManage queryMatches />
+        </MiraRoomVoiceProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  const card = await screen.findByTestId('participants-mira-invite');
+  const classes = (element: Element | null) =>
+    (element?.getAttribute('class') ?? '').split(/\s+/);
+  expect(classes(card)).toEqual(expect.arrayContaining(['flex', 'min-w-0']));
+  const hint = screen.getByText(copy.invite_hint);
+  // The text column gives way (and the hint wraps) instead of the button.
+  expect(classes(hint.parentElement)).toEqual(
+    expect.arrayContaining(['min-w-0', 'flex-1'])
+  );
+  expect(classes(hint)).toContain('line-clamp-2');
+  const invite = screen.getByRole('button', { name: copy.invite });
+  expect(invite.parentElement).toBe(card);
+  expect(classes(invite)).toContain('shrink-0');
+  expect(classes(card.firstElementChild)).toContain('shrink-0');
+});

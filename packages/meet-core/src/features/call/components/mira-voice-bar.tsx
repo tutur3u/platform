@@ -274,12 +274,14 @@ export function MiraParticipantsRow({
     return (
       <div
         data-testid="participants-mira-invite"
-        className="flex min-h-12 items-center gap-3 rounded-lg border border-dashed bg-muted/30 px-2.5 py-1.5"
+        className="flex min-h-12 min-w-0 items-center gap-3 rounded-lg border border-dashed bg-muted/30 px-2.5 py-1.5"
       >
-        <MiraAvatar size={28} />
+        <span aria-hidden className="shrink-0">
+          <MiraAvatar size={28} />
+        </span>
         <div className="min-w-0 flex-1">
           <span className="block truncate font-medium text-sm">Mira</span>
-          <span className="block truncate text-muted-foreground text-xs">
+          <span className="line-clamp-2 block text-muted-foreground text-xs">
             {vt('invite_hint')}
           </span>
         </div>

@@ -30,12 +30,16 @@ export function RoomHostControls({
     <section aria-label={t('host_controls')} className="border-t px-4">
       <Accordion type="multiple">
         <AccordionItem value="approved" className="border-0">
-          <AccordionTrigger className="gap-2 text-sm">
+          <AccordionTrigger className="min-w-0 gap-2 text-sm">
             <span aria-hidden="true" className="shrink-0">
               <BadgeCheck className="size-4" />
             </span>
-            <span className="flex-1 text-left">{t('approved_people')}</span>
-            <Badge variant="secondary">{approved.length}</Badge>
+            <span className="min-w-0 flex-1 truncate text-left">
+              {t('approved_people')}
+            </span>
+            <Badge variant="secondary" className="shrink-0">
+              {approved.length}
+            </Badge>
           </AccordionTrigger>
           <AccordionContent>
             <p className="mt-1 text-muted-foreground text-xs">
