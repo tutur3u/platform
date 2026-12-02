@@ -1,3 +1,4 @@
+import { InternalApiError } from '@tuturuuu/internal-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -22,7 +23,10 @@ const mocks = vi.hoisted(() => ({
   workspaceProjectsPage: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/internal-api', () => ({
+vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
+  InternalApiError: (
+    await importOriginal<typeof import('@tuturuuu/internal-api')>()
+  ).InternalApiError,
   createWorkspaceTaskBoard: (
     ...args: Parameters<typeof mocks.createWorkspaceTaskBoard>
   ) => mocks.createWorkspaceTaskBoard(...args),
@@ -226,6 +230,47 @@ describe('tasks app task pages', () => {
       'board-created',
       'list-closed',
       { name: 'ws-tasks.default_list_closed' },
+      { auth: 'forwarded' }
+    );
+  });
+
+  it('opens a new active board when archived boards reserve the default name', async () => {
+    mocks.getTranslations.mockResolvedValue((key: string) =>
+      key === 'ws-tasks.default_board_name' ? 'Tasks' : key
+    );
+    mocks.listWorkspaceTaskBoards.mockImplementation(
+      async (_wsId: string, options: { status: string }) =>
+        options.status === 'archived'
+          ? {
+              boards: [
+                { id: 'archived-default', name: ' tasks ' },
+                { id: 'archived-2', name: 'Tasks (2)' },
+              ],
+              count: 2,
+            }
+          : { boards: [], count: 0 }
+    );
+    mocks.createWorkspaceTaskBoard.mockRejectedValueOnce(
+      new InternalApiError('Name already exists', 409, 'TASK_BOARD_NAME_EXISTS')
+    );
+
+    const { default: Page } =
+      await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
+
+    await expect(
+      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+    ).rejects.toMatchObject({
+      href: '/workspace-1/boards/board-created',
+    });
+    expect(mocks.createWorkspaceTaskBoard.mock.calls).toEqual([
+      ['workspace-1', { name: 'Tasks' }, { auth: 'forwarded' }],
+      ['workspace-1', { name: 'Tasks (3)' }, { auth: 'forwarded' }],
+    ]);
+    expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
+      'workspace-1',
+      'board-created',
+      'list-todo',
+      { name: 'ws-tasks.default_list_todo' },
       { auth: 'forwarded' }
     );
   });

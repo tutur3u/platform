@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => ({
   updateWorkspaceTaskList: vi.fn(),
 }));
 
-vi.mock('@tuturuuu/internal-api', () => ({
+vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
+  InternalApiError: (
+    await importOriginal<typeof import('@tuturuuu/internal-api')>()
+  ).InternalApiError,
   createWorkspaceTaskBoard: mocks.createWorkspaceTaskBoard,
   getUserWorkspaceConfig: mocks.getUserWorkspaceConfig,
   listWorkspaceTaskBoards: mocks.listWorkspaceTaskBoards,

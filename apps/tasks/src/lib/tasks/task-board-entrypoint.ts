@@ -2,6 +2,7 @@ import {
   createWorkspaceTaskBoard,
   getUserWorkspaceConfig,
   type InternalApiClientOptions,
+  InternalApiError,
   listWorkspaceTaskBoards,
   listWorkspaceTaskLists,
   TASK_DEFAULT_BOARD_ID_CONFIG_ID,
@@ -104,6 +105,55 @@ async function renameDefaultLists(
   );
 }
 
+async function createEntryBoard(
+  workspaceId: string,
+  name: string,
+  internalApiOptions: InternalApiClientOptions,
+  locale?: string
+) {
+  const { board } = await createWorkspaceTaskBoard(
+    workspaceId,
+    { name },
+    internalApiOptions
+  );
+  if (!board?.id) return null;
+  await renameDefaultLists(workspaceId, board.id, internalApiOptions, locale);
+  return board.id;
+}
+
+async function recoverArchivedNameConflict(
+  workspaceId: string,
+  name: string,
+  internalApiOptions: InternalApiClientOptions,
+  locale?: string
+) {
+  const existingBoardId = await resolveExistingBoardId(
+    workspaceId,
+    internalApiOptions
+  );
+  if (existingBoardId) return existingBoardId;
+
+  const { boards } = await listWorkspaceTaskBoards(
+    workspaceId,
+    { status: 'archived' },
+    internalApiOptions
+  );
+  const normalize = (value: string | null) => value?.trim().toLowerCase();
+  const occupiedNames = new Set(boards.map((board) => normalize(board.name)));
+  if (!occupiedNames.has(normalize(name))) return null;
+
+  // Archived names still participate in the workspace's unique-name index.
+  // The same archive snapshot gives concurrent requests the same next name.
+  let suffix = 2;
+  while (occupiedNames.has(normalize(`${name} (${suffix})`))) suffix += 1;
+  return createEntryBoard(
+    workspaceId,
+    `${name} (${suffix})`,
+    internalApiOptions,
+    locale
+  );
+}
+
 async function resolveTaskBoardEntrypointOnce(
   workspaceId: string,
   internalApiOptions: InternalApiClientOptions,
@@ -116,34 +166,35 @@ async function resolveTaskBoardEntrypointOnce(
 
   if (existingBoardId) return existingBoardId;
 
+  const t = await getTaskTranslations(options.locale);
+  const name = t('ws-tasks.default_board_name');
+  let boardId: string | null = null;
   try {
-    const t = await getTaskTranslations(options.locale);
-    const { board } = await createWorkspaceTaskBoard(
+    boardId = await createEntryBoard(
       workspaceId,
-      {
-        name: t('ws-tasks.default_board_name'),
-      },
-      internalApiOptions
-    );
-
-    if (!board?.id) {
-      return resolveBoardAfterCreateRace(workspaceId, internalApiOptions);
-    }
-
-    await renameDefaultLists(
-      workspaceId,
-      board.id,
+      name,
       internalApiOptions,
       options.locale
     );
-
-    return board.id;
-  } catch {
-    // Concurrent navigations can both observe an empty workspace and race to
-    // create the default board. The unique constraint chooses one winner; give
-    // its transaction a brief window to become visible before falling home.
-    return resolveBoardAfterCreateRace(workspaceId, internalApiOptions);
+  } catch (error) {
+    if (
+      error instanceof InternalApiError &&
+      error.status === 409 &&
+      error.code === 'TASK_BOARD_NAME_EXISTS'
+    ) {
+      // A collision can come from a concurrent create or an archived board.
+      // Recover from another race on the replacement name in the same way.
+      boardId = await recoverArchivedNameConflict(
+        workspaceId,
+        name,
+        internalApiOptions,
+        options.locale
+      ).catch(() => null);
+    }
   }
+  return (
+    boardId ?? resolveBoardAfterCreateRace(workspaceId, internalApiOptions)
+  );
 }
 
 /**
@@ -152,9 +203,8 @@ async function resolveTaskBoardEntrypointOnce(
  * Every step is scoped to the caller: the forwarded credentials, the user's
  * default-board preference and the locale used to name a new default board.
  * Resolutions are therefore never shared between concurrent requests. When
- * two requests race to create a workspace's first board, the per-workspace
- * unique board name lets one create win and the other recovers it in
- * `resolveBoardAfterCreateRace`.
+ * two requests race to create an entry board, the per-workspace unique board
+ * name lets one create win and the other recovers it.
  */
 export function resolveTaskBoardEntrypoint(
   workspaceId: string,

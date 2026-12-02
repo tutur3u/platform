@@ -28,6 +28,13 @@ requiring a cross-app login handoff:
 | Tasks | `/{wsId}/calendar` | `/{wsId}/tasks` (default board) |
 | Calendar | `/{wsId}` | `/{wsId}/tasks` (editable task list) |
 
+The Tasks entry route opens the user's preferred active board or the first
+active board. If no active board exists, it prepares a default board. When an
+archived board reserves the localized default name, the new board gets an
+available numbered name, such as **Tasks (2)**. The archived board stays
+archived. The Tasks route regression is covered in
+`apps/tasks/src/__tests__/task-pages.test.tsx`.
+
 The shared sidebar retains locale and personal/internal workspace aliases,
 including on mobile. Calendar also serves `/tasks/boards`,
 `/tasks/boards/{boardId}`, and `/tasks/{taskId}` within the workspace. Task views
