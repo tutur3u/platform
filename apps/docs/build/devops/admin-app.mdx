@@ -243,9 +243,11 @@ once. OAuth starts, provider colors and attendees, offline bulk reads, writes,
 and canceled requests are never replayed. Gateway responses carrying Calendar
 data use `private, no-store`. Infrastructure's `enable_request_signal`
 compatibility flag lets a client disconnect cancel the forwarding request or
-backoff. The isolated workerd regression closes real loopback connections
-both directly and through the apex Gateway service binding. It uses
-Gateway's mounted request forwarding and existing compatibility settings. A guard rejection such as
+backoff. The isolated workerd regression closes a loopback socket during
+the Calendar route's real backoff. It dispatches through Gateway and the Admin
+bridge under their configured compatibility flags, and counts attempts at a
+fixture Calendar origin. A connected request retries once, while a disconnected
+request makes only its first origin attempt. A guard rejection such as
 `offline-download-inactive` is emitted before the gateway and applies to the
 marked bulk request.
 
