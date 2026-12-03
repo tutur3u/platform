@@ -297,19 +297,31 @@ describe('Meet realtime token route', () => {
       name: 'compatible Worker',
       health: { ok: true, maxRoomDurationSeconds: 604800 },
       duration: 604800,
+      status: 200,
+    },
+    {
+      name: 'Worker with the wrong duration',
+      health: { ok: true, maxRoomDurationSeconds: 86400 },
+      duration: 36000,
+    },
+    {
+      name: 'Worker returning 503 with a compatible payload',
+      health: { ok: true, maxRoomDurationSeconds: 604800 },
+      duration: 36000,
+      status: 503,
     },
     { name: 'old Worker', health: { ok: true }, duration: 36000 },
     { name: 'unreachable Worker', health: null, duration: 36000 },
   ])(
     'signs a compatible duration with a $name',
-    async ({ health, duration }) => {
+    async ({ health, duration, status = 200 }) => {
       mocks.duration.mockResolvedValue(604800);
       vi.stubEnv('MEET_REALTIME_URL', 'wss://signal.example.test/realtime');
       const probe = vi
         .spyOn(globalThis, 'fetch')
         .mockImplementation(async () => {
           if (!health) throw new Error('unreachable');
-          return Response.json(health);
+          return Response.json(health, { status });
         });
       const response = await requestToken({ mode: 'call' });
       expect(response.status).toBe(200);

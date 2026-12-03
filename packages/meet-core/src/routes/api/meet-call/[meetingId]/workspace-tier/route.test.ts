@@ -38,6 +38,7 @@ vi.mock(
   })
 );
 
+import { resolveMeetingWorkspaceTier } from '../../../../../features/meeting-ai/server/meeting-workspace-tier';
 import { GET } from './route';
 
 const meetingId = '7f2a528e-3bff-40ee-bfda-5b944ad03ed8';
@@ -175,3 +176,36 @@ it.each([true, false])(
     });
   }
 );
+
+it('disables staff room transcription for a guest without checking the payer', async () => {
+  creatorStaff.mockResolvedValue(true);
+  rpc.mockResolvedValue({ data: 'FREE', error: null });
+  transcriptPayer.mockResolvedValue({ billingWorkspaceId: 'root' });
+  roomAccess.mockImplementationOnce(async (_request, _meetingId, read) =>
+    Response.json(
+      await read({
+        meeting: { id: meetingId, ws_id: workspaceId, creator_id: 'staff' },
+        user: { id: 'guest' },
+        canReadWorkspace: false,
+        guest: true,
+      })
+    )
+  );
+
+  expect(await (await GET(url, context)).json()).toMatchObject({
+    tier: 'ENTERPRISE',
+    features: { liveTranscription: false },
+  });
+  expect(transcriptPayer).not.toHaveBeenCalled();
+});
+
+it('disables staff room transcription without an availability callback', async () => {
+  creatorStaff.mockResolvedValue(true);
+  rpc.mockResolvedValue({ data: 'FREE', error: null });
+
+  await expect(
+    resolveMeetingWorkspaceTier({ ws_id: workspaceId, creator_id: 'staff' })
+  ).resolves.toMatchObject({
+    plan: { tier: 'ENTERPRISE', features: { liveTranscription: false } },
+  });
+});
