@@ -16,7 +16,6 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from 'react';
 import { miraSettingBlock } from '../../meet-ai-refusal/mira-blocked-notice';
 import { useRoomMiraConsent } from '../components/use-room-mira';
@@ -44,30 +43,21 @@ export type MiraVisualState =
   | 'muted'
   | 'chat';
 
-/** Maps the live room-voice state plus local hearing/speaking cues into a visual phase. */
+/** Maps the room voice publication state into the participant display. */
 export function resolveMiraVoicePhase(
   voice: MiraRoomVoiceSnapshot | null | undefined,
-  options?: {
-    canHear?: boolean;
-    localHearing?: boolean;
-    speakingOverride?: boolean;
-  }
+  options?: { canHear?: boolean }
 ): Exclude<MiraVisualState, 'chat'> {
-  if (!voice) return options?.speakingOverride ? 'speaking' : 'listening';
+  if (!voice) return 'listening';
   if (voice.muted) return 'muted';
-  if (
-    voice.phase === 'speaking' ||
-    voice.speaking ||
-    options?.speakingOverride
-  ) {
+  if (voice.phase === 'speaking' || voice.speaking) {
     return 'speaking';
   }
   if (voice.phase === 'thinking') return 'thinking';
   if (
     options?.canHear !== false &&
     (voice.phase === 'hearing-you' ||
-      (voice.inputLevel ?? 0) >= 12 ||
-      options?.localHearing)
+      (voice.phase === undefined && (voice.inputLevel ?? 0) >= 12))
   ) {
     return 'hearing-you';
   }
@@ -274,70 +264,6 @@ export function MiraRoomVoiceProvider({
   );
 }
 
-/**
- * Samples the local microphone MediaStream at ~10 Hz into a 0..100 level so the
- * Mira participant orb reacts immediately while a consenting user speaks.
- */
-export function useLocalMicLevel(
-  stream: MediaStream | null | undefined,
-  active: boolean
-): number {
-  const [level, setLevel] = useState(0);
-  useEffect(() => {
-    if (
-      !active ||
-      !stream ||
-      typeof window === 'undefined' ||
-      typeof AudioContext === 'undefined'
-    ) {
-      setLevel(0);
-      return;
-    }
-    const audioTracks = stream.getAudioTracks?.() ?? [];
-    if (
-      !audioTracks.some(
-        (track) => track.enabled && track.readyState !== 'ended'
-      )
-    ) {
-      setLevel(0);
-      return;
-    }
-    let ctx: AudioContext | null = null;
-    let source: MediaStreamAudioSourceNode | null = null;
-    let timer: ReturnType<typeof setInterval> | null = null;
-    try {
-      ctx = new AudioContext();
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source = ctx.createMediaStreamSource(stream);
-      source.connect(analyser);
-      const samples = new Uint8Array(analyser.fftSize);
-      timer = setInterval(() => {
-        analyser.getByteTimeDomainData(samples);
-        let sum = 0;
-        for (let i = 0; i < samples.length; i += 1) {
-          const normalized = ((samples[i] ?? 128) - 128) / 128;
-          sum += normalized * normalized;
-        }
-        const rms = Math.sqrt(sum / samples.length);
-        setLevel(Math.min(100, Math.round(rms * 320)));
-      }, 100);
-    } catch {
-      setLevel(0);
-    }
-    return () => {
-      if (timer) clearInterval(timer);
-      try {
-        source?.disconnect();
-      } catch {
-        // Ignore teardown errors on already-closed nodes.
-      }
-      if (ctx) void ctx.close().catch(() => undefined);
-    };
-  }, [stream, active]);
-  return level;
-}
-
 /** Resolves all live state and controls needed to render MiraParticipant in CallStage. */
 export function useMiraStageTile(room: {
   state: {
@@ -345,10 +271,8 @@ export function useMiraStageTile(room: {
     miraVoice?: MiraRoomVoiceSnapshot | null;
     miraVoiceCaptions?: { sessionId: string; text: string; at: number }[];
     selfUserId: string | null;
-    stage: { activeSpeakerIds?: readonly string[] };
   };
   media?: { audioEnabled?: boolean };
-  localStream?: MediaStream | null;
 }) {
   const ctx = useMiraRoomVoiceContext();
   const mira = room.state.liveAssistant;
@@ -356,28 +280,12 @@ export function useMiraStageTile(room: {
   const micOn = Boolean(room.media?.audioEnabled);
   const hasLocalSlot =
     ctx?.hasSourceSlot === true && ctx.sourceUserId === room.state.selfUserId;
-  const localMicLevel = useLocalMicLevel(
-    room.localStream,
-    Boolean(voice && !voice.muted && hasLocalSlot && micOn)
-  );
-  const selfSpeaking = Boolean(
-    room.state.selfUserId &&
-    room.state.stage.activeSpeakerIds?.includes(room.state.selfUserId)
-  );
-  const localHearing = Boolean(
-    voice &&
-    !voice.muted &&
-    hasLocalSlot &&
-    micOn &&
-    (localMicLevel >= 12 || selfSpeaking)
-  );
   return {
     hasMira: Boolean(mira || voice),
     sessionId: mira?.sessionId ?? voice?.id,
     state: voice
       ? resolveMiraVoicePhase(voice, {
           canHear: hasLocalSlot && micOn,
-          localHearing,
         })
       : undefined,
     caption: room.state.miraVoiceCaptions?.at(-1)?.text,
@@ -387,9 +295,7 @@ export function useMiraStageTile(room: {
             controller: ctx,
             hasLocalSlot,
             micOn,
-            level: hasLocalSlot
-              ? Math.max(voice.inputLevel ?? 0, localMicLevel)
-              : 0,
+            level: hasLocalSlot && micOn ? (voice.inputLevel ?? 0) : 0,
           }
         : undefined,
   };

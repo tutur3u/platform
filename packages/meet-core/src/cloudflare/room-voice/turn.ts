@@ -9,6 +9,7 @@ const MAX_INPUT_BYTES = 16_000 * 2 * 120;
 const MAX_AUDIO_PART_B64_CHARS = 512_000;
 const BARGE_IN_FRAMES = 5;
 const LEVEL_THROTTLE_MS = 400;
+const WAKE_FOLLOW_UP_MS = 4000;
 const SFU_FRAME_BYTES = 3840;
 const SFU_FRAME_TIMESTAMP_STEP = 960;
 
@@ -20,6 +21,12 @@ export type RoomVoiceActivity = {
 export function containsMiraWake(text: string) {
   return /(?:^|[^\p{L}\p{N}])m[iíìỉĩị][\s-]?ra(?:$|[^\p{L}\p{N}])/iu.test(
     text.normalize('NFKC')
+  );
+}
+
+function isStandaloneWake(text: string) {
+  return /^m[iíìỉĩị][\s-]?ra(?:[\s,]+(?:ơi|hey))?[\s\p{P}]*$/iu.test(
+    text.normalize('NFKC').trim()
   );
 }
 
@@ -56,6 +63,7 @@ type VoiceTurn = {
   generation: number;
   phase: 'input' | 'response';
   heard: string;
+  addressedByWake: boolean;
   caption: string;
   audio: Uint8Array[];
   bytes: number;
@@ -64,6 +72,7 @@ type VoiceTurn = {
 /** A single speaker holds the floor. Audio queued for a reply stays in memory. */
 export class RoomVoiceTurn {
   private turn?: VoiceTurn;
+  private pendingWake?: { source: string; expiresAt: number };
   private silence?: ReturnType<typeof setTimeout>;
   private playbackSource?: string;
   private playbackStep?: () => void;
@@ -82,7 +91,7 @@ export class RoomVoiceTurn {
     private readonly session: Pick<Session, 'sendRealtimeInput' | 'close'>,
     private readonly current: () => boolean,
     private readonly mode: () => 'addressed' | 'proactive',
-    private readonly output: (packet: Uint8Array) => void,
+    private readonly output: (packet: Uint8Array) => boolean,
     private readonly caption: (
       text: string | undefined,
       speaking: boolean,
@@ -135,21 +144,16 @@ export class RoomVoiceTurn {
         phase: 'input',
         generation: ++this.generation,
         heard: '',
+        addressedByWake:
+          this.pendingWake?.source === source &&
+          this.pendingWake.expiresAt > Date.now(),
         caption: '',
         audio: [],
         bytes: 0,
       };
+      this.pendingWake = undefined;
       this.turn = turn;
       this.session.sendRealtimeInput({ activityStart: {} });
-      this.lastLevelAt = now;
-      this.emitActivity('hearing-you', level);
-    } else if (
-      turn.source === source &&
-      voiced &&
-      now - this.lastLevelAt >= LEVEL_THROTTLE_MS
-    ) {
-      this.lastLevelAt = now;
-      this.emitActivity('hearing-you', level);
     }
     if (turn.source !== source) return;
     if (now - turn.started >= MAX_TURN_INPUT_MS) return this.endInput(turn);
@@ -163,6 +167,13 @@ export class RoomVoiceTurn {
       },
     });
     if (voiced) {
+      if (
+        this.phase !== 'hearing-you' ||
+        now - this.lastLevelAt >= LEVEL_THROTTLE_MS
+      ) {
+        this.lastLevelAt = now;
+        this.emitActivity('hearing-you', level);
+      }
       clearTimeout(this.silence);
       this.silence = setTimeout(
         () => this.endInput(turn),
@@ -237,10 +248,20 @@ export class RoomVoiceTurn {
     if (!content.turnComplete) return;
     clearTimeout(this.silence);
     this.turn = undefined;
+    const wakeOnly =
+      this.mode() === 'addressed' && isStandaloneWake(turn.heard);
+    if (wakeOnly && this.current() && turn.generation === this.generation)
+      this.pendingWake = {
+        source: turn.source,
+        expiresAt: Date.now() + WAKE_FOLLOW_UP_MS,
+      };
     if (
       turn.generation !== this.generation ||
+      wakeOnly ||
       !turn.audio.length ||
-      (this.mode() !== 'proactive' && !containsMiraWake(turn.heard))
+      (this.mode() === 'addressed' &&
+        !turn.addressedByWake &&
+        !containsMiraWake(turn.heard))
     ) {
       if (this.current() && !this.speaking && this.phase !== 'listening') {
         this.emitActivity('listening', 0);
@@ -259,11 +280,15 @@ export class RoomVoiceTurn {
       if (this.playbackSuspended) return;
       const packet = turn.audio[offset++];
       if (!this.current() || !packet) return this.clearPlayback();
+      if (!this.output(packet)) {
+        this.clearPlayback(false);
+        this.emitActivity('listening', 0);
+        return;
+      }
       if (!this.speaking) {
         this.speaking = true;
         this.emitActivity('speaking', 0, turn.caption || undefined);
       }
-      this.output(packet);
       this.playback = setTimeout(write, 20);
     };
     this.playbackStep = write;
@@ -290,6 +315,7 @@ export class RoomVoiceTurn {
   }
 
   dropSource(source: string) {
+    if (this.pendingWake?.source === source) this.pendingWake = undefined;
     if (this.playbackSource === source) this.clearPlayback();
     if (this.turn?.source !== source) return;
     this.turn.generation = -1;
@@ -297,6 +323,7 @@ export class RoomVoiceTurn {
   }
 
   pause() {
+    this.pendingWake = undefined;
     this.clearPlayback();
     if (!this.turn) return;
     this.turn.generation = -1;
@@ -304,6 +331,7 @@ export class RoomVoiceTurn {
   }
 
   close() {
+    this.pendingWake = undefined;
     clearTimeout(this.silence);
     this.clearPlayback(false);
     this.turn = undefined;

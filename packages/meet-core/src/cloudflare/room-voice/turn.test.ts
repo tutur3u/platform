@@ -3,8 +3,7 @@ import { containsMiraWake, RoomVoiceTurn } from './turn';
 
 const speech = Uint8Array.of(0, 16);
 
-function controller(current = () => true) {
-  const output = vi.fn();
+function controller(current = () => true, output = vi.fn(() => true)) {
   const caption = vi.fn();
   const sendRealtimeInput = vi.fn();
   const turn = new RoomVoiceTurn(
@@ -155,9 +154,64 @@ it('emits hearing-you, thinking, speaking, and listening phase telemetry', () =>
   turn.close();
 });
 
+it('answers a question after the same speaker pauses between calling Mira and asking', () => {
+  vi.useFakeTimers();
+  const { turn, respond, output } = controller();
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(700);
+  respond('Mira ơi', '');
+  turn.push('speaker', speech, 800);
+  vi.advanceTimersByTime(700);
+  respond('Hai cộng hai bằng mấy?');
+  expect(output).toHaveBeenCalledOnce();
+  turn.close();
+});
+
+it.each(['another microphone', 'expired', 'revoked'] as const)(
+  'does not use a standalone wake for a later turn when it is %s',
+  (condition) => {
+    vi.useFakeTimers();
+    const { turn, respond, output } = controller();
+    turn.push('speaker', speech, 1);
+    vi.advanceTimersByTime(700);
+    respond('Mira ơi', '');
+    if (condition === 'expired') vi.advanceTimersByTime(5000);
+    if (condition === 'revoked') turn.dropSource('speaker');
+    turn.push(
+      condition === 'another microphone' ? 'other' : 'speaker',
+      speech,
+      800
+    );
+    vi.advanceTimersByTime(700);
+    respond('Hai cộng hai bằng mấy?');
+    expect(output).not.toHaveBeenCalled();
+    turn.close();
+  }
+);
+
+it('does not announce speaking when the SFU publisher rejects the audio', () => {
+  vi.useFakeTimers();
+  const output = vi.fn(() => false);
+  const { turn, respond, caption } = controller(() => true, output);
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(700);
+  respond('Mira, say hi');
+  expect(output).toHaveBeenCalledOnce();
+  expect(caption).not.toHaveBeenCalledWith(
+    expect.anything(),
+    true,
+    expect.anything()
+  );
+  expect(caption).toHaveBeenLastCalledWith(undefined, false, {
+    phase: 'listening',
+    inputLevel: 0,
+  });
+  turn.close();
+});
+
 it('caps extra-long model audio gracefully without terminating the room voice session', () => {
   vi.useFakeTimers();
-  const output = vi.fn();
+  const output = vi.fn(() => true);
   const caption = vi.fn();
   const stop = vi.fn();
   const turn = new RoomVoiceTurn(

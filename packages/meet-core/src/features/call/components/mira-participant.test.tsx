@@ -278,9 +278,9 @@ it('resolves room-voice phases across muted, speaking, thinking, hearing-you and
   expect(resolveMiraVoicePhase({ ...base, inputLevel: 30 })).toBe(
     'hearing-you'
   );
-  expect(resolveMiraVoicePhase(base, { localHearing: true })).toBe(
-    'hearing-you'
-  );
+  expect(
+    resolveMiraVoicePhase({ ...base, phase: 'listening', inputLevel: 30 })
+  ).toBe('listening');
   expect(resolveMiraVoicePhase(base)).toBe('listening');
 });
 

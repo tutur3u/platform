@@ -88,6 +88,32 @@ audited by the key broker. Room voice is enabled for eligible workspaces.
 Either Worker can stop new voice work with `MEET_ROOM_VOICE_ENABLED=false`.
 The existing Meet AI operator controls also apply.
 
+## Transcription and voice activity
+
+Mira's playback publication stays outside room transcription and its
+participant-audio retirement fence, including while that publication is
+closing. The transcript still waits for participant consent and for retired
+participant audio to clear. Per-speaker capture keeps its existing consent
+and session checks.
+
+In addressed mode, a standalone “Mira ơi” can address the next turn from
+the same microphone for up to four seconds after the provider closes the
+wake turn. An intervening speaker consumes the opportunity. Removing the
+source or pausing Mira clears it.
+
+The room reports hearing after the voice Worker forwards voiced microphone
+PCM to the Live provider connection, and speaking after the Worker sends
+the first response packet to its SFU publisher. The tile uses these room
+events. They measure the Worker boundary. For live acceptance, use a
+consented QA meeting on the CI-built artifact and verify audible playback
+on a second device. Check the transcription pill while inviting Mira,
+granting microphone consent, and removing Mira, and exercise the chat
+reply and suggestion flows in the same meeting.
+
+Focused coverage lives in `room-transcript-consent.test.ts`,
+`turn.test.ts`, `mira-participant.test.tsx`, `meet-proactive.test.ts`
+and `proactive-mira.test.ts`.
+
 ## Private Live and room voice
 
 | Path | Behavior today |

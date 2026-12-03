@@ -389,7 +389,9 @@ export class MeetRoomVoiceDurableObject {
       () => this.mode,
       (packet) => {
         const socket = this.media.find((slot) => !slot.source)?.socket;
-        if (socket?.readyState === WebSocket.OPEN) socket.send(packet);
+        if (socket?.readyState !== WebSocket.OPEN) return false;
+        socket.send(packet);
+        return true;
       },
       (caption, speaking, activity) => {
         if (speaking || activity?.phase === 'hearing-you') {
