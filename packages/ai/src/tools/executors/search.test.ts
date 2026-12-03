@@ -213,3 +213,17 @@ it('withholds a Google Mira search if the latest turn contains a private identif
   expect(mocks.reserveNestedModelBudget).not.toHaveBeenCalled();
   expect(mocks.generate).not.toHaveBeenCalled();
 });
+
+it.each(['', '   '])(
+  'never falls back to the model query when the typed question is empty (%j)',
+  async (publicSearchQuestion) => {
+    await expect(
+      executeGoogleSearch(
+        { query: 'Q3-layoff-plan-confidential.docx attachment summary' },
+        { ...ctx, publicSearchQuestion }
+      )
+    ).resolves.toMatchObject({ ok: false });
+    expect(mocks.reserveNestedModelBudget).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  }
+);
