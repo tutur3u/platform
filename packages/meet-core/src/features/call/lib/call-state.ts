@@ -86,6 +86,7 @@ export type CallMiraVoice = {
   speaking: boolean;
   phase?: RoomMiraVoicePhase;
   inputLevel?: number;
+  hearingSelf?: true;
   consentedCount?: number;
   slotRevision?: number;
 };

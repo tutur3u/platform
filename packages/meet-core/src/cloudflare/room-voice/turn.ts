@@ -21,6 +21,7 @@ const SFU_FRAME_TIMESTAMP_STEP = 960;
 export type RoomVoiceActivity = {
   phase: RoomMiraVoicePhase;
   inputLevel: number;
+  source?: string;
 };
 
 export function containsMiraWake(text: string) {
@@ -114,10 +115,15 @@ export class RoomVoiceTurn {
   private emitActivity(
     phase: RoomMiraVoicePhase,
     inputLevel: number,
-    text?: string
+    text?: string,
+    source?: string
   ) {
     this.phase = phase;
-    this.caption(text, phase === 'speaking', { phase, inputLevel });
+    this.caption(text, phase === 'speaking', {
+      phase,
+      inputLevel,
+      ...(source ? { source } : {}),
+    });
   }
 
   /**
@@ -186,7 +192,7 @@ export class RoomVoiceTurn {
         now - this.lastLevelAt >= LEVEL_THROTTLE_MS
       ) {
         this.lastLevelAt = now;
-        this.emitActivity('hearing-you', level);
+        this.emitActivity('hearing-you', level, undefined, source);
       }
       clearTimeout(this.silence);
       this.silence = setTimeout(

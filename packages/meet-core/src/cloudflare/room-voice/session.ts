@@ -53,6 +53,7 @@ export class MeetRoomVoiceDurableObject {
   private activityGeneration = 0;
   private lastSoundAt = 0;
   private muted = true;
+  private sourceHearing = false;
   private paused = false;
   private mode: 'addressed' | 'proactive' = 'addressed';
   private media: MediaSocket[] = [];
@@ -399,6 +400,7 @@ export class MeetRoomVoiceDurableObject {
         if (speaking || activity?.phase === 'hearing-you') {
           this.lastSoundAt = Date.now();
         }
+        if (activity?.source && !this.sourceHearing) return;
         const generation = this.activityGeneration;
         this.statusQueue = this.statusQueue
           .then(async () => {
@@ -410,9 +412,7 @@ export class MeetRoomVoiceDurableObject {
               await roomVoiceRequest(this.env, ticket, 'activity', {
                 caption,
                 speaking,
-                ...(activity
-                  ? { phase: activity.phase, inputLevel: activity.inputLevel }
-                  : {}),
+                ...activity,
               });
           })
           .catch((error) => {
@@ -532,6 +532,7 @@ export class MeetRoomVoiceDurableObject {
       )
         return this.stop();
       this.mode = voice.mode;
+      this.sourceHearing = voice.sourceHearing === true;
       this.muted = voice.muted;
       if (voice.muted) {
         this.paused = true;

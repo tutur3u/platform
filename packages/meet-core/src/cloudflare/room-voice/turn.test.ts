@@ -130,6 +130,7 @@ it('emits hearing-you, thinking, speaking, and listening phase telemetry', () =>
     false,
     expect.objectContaining({
       phase: 'hearing-you',
+      source: 'speaker',
       inputLevel: expect.any(Number),
     })
   );
@@ -154,18 +155,21 @@ it('emits hearing-you, thinking, speaking, and listening phase telemetry', () =>
   turn.close();
 });
 
-it('answers a question after the same speaker pauses between calling Mira and asking', () => {
-  vi.useFakeTimers();
-  const { turn, respond, output } = controller();
-  turn.push('speaker', speech, 1);
-  vi.advanceTimersByTime(700);
-  respond('Mira ơi', '');
-  turn.push('speaker', speech, 800);
-  vi.advanceTimersByTime(700);
-  respond('Hai cộng hai bằng mấy?');
-  expect(output).toHaveBeenCalledOnce();
-  turn.close();
-});
+it.each(['Mira ơi', 'Mira', 'Mi ra', 'Mi-ra', 'Mira hey'])(
+  'answers the same microphone after a standalone %s wake and a pause',
+  (wake) => {
+    vi.useFakeTimers();
+    const { turn, respond, output } = controller();
+    turn.push('speaker', speech, 1);
+    vi.advanceTimersByTime(700);
+    respond(wake, '');
+    turn.push('speaker', speech, 800);
+    vi.advanceTimersByTime(700);
+    respond('Hai cộng hai bằng mấy?');
+    expect(output).toHaveBeenCalledOnce();
+    turn.close();
+  }
+);
 
 it.each(['another microphone', 'expired', 'revoked'] as const)(
   'does not use a standalone wake for a later turn when it is %s',

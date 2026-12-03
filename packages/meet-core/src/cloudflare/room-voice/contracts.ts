@@ -52,6 +52,7 @@ export const voiceRoomSync = z.strictObject({
     muted: z.boolean(),
     speaking: z.boolean(),
     phase: phase.optional(),
+    sourceHearing: z.literal(true).optional(),
     inputLevel: z.number().int().min(0).max(100).optional(),
     consentedCount: z.number().int().nonnegative().optional(),
   }),

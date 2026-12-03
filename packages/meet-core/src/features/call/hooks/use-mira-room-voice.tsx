@@ -56,8 +56,8 @@ export function resolveMiraVoicePhase(
   if (voice.phase === 'thinking') return 'thinking';
   if (
     options?.canHear !== false &&
-    (voice.phase === 'hearing-you' ||
-      (voice.phase === undefined && (voice.inputLevel ?? 0) >= 12))
+    voice.phase === 'hearing-you' &&
+    voice.hearingSelf === true
   ) {
     return 'hearing-you';
   }
@@ -295,7 +295,10 @@ export function useMiraStageTile(room: {
             controller: ctx,
             hasLocalSlot,
             micOn,
-            level: hasLocalSlot && micOn ? (voice.inputLevel ?? 0) : 0,
+            level:
+              hasLocalSlot && micOn && voice.hearingSelf
+                ? (voice.inputLevel ?? 0)
+                : 0,
           }
         : undefined,
   };

@@ -60,6 +60,7 @@ export type RoomMiraVoiceView = Pick<
   'id' | 'expiresAt' | 'mode' | 'muted' | 'speaking' | 'phase' | 'inputLevel'
 > & {
   consentedCount?: number;
+  hearingSelf?: true;
   slotRevision?: number;
 };
 
@@ -140,6 +141,7 @@ const voiceCommand = z.discriminatedUnion('action', [
       .enum(['listening', 'hearing-you', 'thinking', 'speaking'])
       .optional(),
     inputLevel: z.number().int().min(0).max(100).optional(),
+    source: z.string().min(1).max(385).optional(),
     caption: z.string().trim().min(1).max(500).optional(),
   }),
   z.strictObject({
@@ -167,8 +169,10 @@ export function roomMiraVoiceView(
     mode,
     muted,
     speaking,
-    ...(phase !== undefined ? { phase } : {}),
-    ...(inputLevel !== undefined ? { inputLevel } : {}),
+    ...(phase !== undefined
+      ? { phase: phase === 'hearing-you' ? 'listening' : phase }
+      : {}),
+    ...(inputLevel !== undefined ? { inputLevel: 0 } : {}),
     ...(consentedCount > 0 ? { consentedCount } : {}),
     ...(voice.sourceSlots ? { slotRevision: voice.sourceSlots.revision } : {}),
   };
@@ -416,7 +420,7 @@ export function applyRoomMiraVoice(
           ? state
           : { ...state, miraVoice: { ...current, startDeadline: undefined } },
       body: {
-        voice: roomMiraVoiceView(current),
+        voice: { ...roomMiraVoiceView(current), sourceHearing: true },
         sources: roomVoiceSources(state, token, current, connected).map(
           (source) => {
             const { accountId, sessionId, trackName } = source;
@@ -483,16 +487,54 @@ export function applyRoomMiraVoice(
       return { state, body: { voice: roomMiraVoiceView(current) } };
     const phase: RoomMiraVoicePhase =
       command.phase ?? (command.speaking ? 'speaking' : 'listening');
+    if (phase === 'hearing-you' || (command.inputLevel ?? 0) > 0) {
+      const shared = roomMiraVoiceView(current);
+      const result: RoomServiceResult = { state, body: { voice: shared } };
+      // Older Workers cannot safely attribute a microphone. Hearing is
+      // requester-only and never writes a shared phase or level.
+      if (
+        phase !== 'hearing-you' ||
+        !command.source ||
+        command.speaking ||
+        token.scopes.includes('meet:private-mira')
+      )
+        return result;
+      const speaker = roomVoiceSources(state, token, current, connected).find(
+        ({ sessionId, trackName }) =>
+          `${sessionId}/${trackName}` === command.source &&
+          current.sourceSlots?.slots.some(
+            (slot) =>
+              slot.sessionId === sessionId && slot.trackName === trackName
+          )
+      );
+      if (!speaker) return result;
+      return {
+        ...result,
+        directMessages: [
+          {
+            userId: speaker.userId,
+            message: {
+              type: 'mira.voice',
+              voice: {
+                ...shared,
+                speaking: false,
+                phase: 'hearing-you',
+                inputLevel: command.inputLevel,
+                hearingSelf: true,
+              },
+            },
+          },
+        ],
+      };
+    }
     return withVoice(
       {
         ...current,
         speaking: command.speaking,
         phase,
-        ...(command.inputLevel !== undefined
-          ? { inputLevel: command.inputLevel }
-          : current.inputLevel !== undefined
-            ? { inputLevel: 0 }
-            : {}),
+        ...(command.inputLevel !== undefined || current.inputLevel !== undefined
+          ? { inputLevel: 0 }
+          : {}),
       },
       command.caption
         ? [

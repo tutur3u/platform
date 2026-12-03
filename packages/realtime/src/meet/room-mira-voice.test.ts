@@ -5,7 +5,11 @@ import {
   meetRealtimeTokenPayloadSchema,
 } from './index';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
-import { applyRoomMiraVoice, MIRA_ROOM_VOICE_MAX_MS } from './room-mira-voice';
+import {
+  applyRoomMiraVoice,
+  MIRA_ROOM_VOICE_MAX_MS,
+  roomMiraVoiceView,
+} from './room-mira-voice';
 import { liveRoomAnnouncements } from './room-live';
 import type { RoomServiceState } from './room-service';
 import { applySfuCommand } from './room-sfu';
@@ -331,7 +335,7 @@ it('rejects subscribing to Mira in a different room', () => {
   ).toBeNull();
 });
 
-it('tracks live hearing/thinking/speaking phase, input level, and consented count', () => {
+it('drops legacy hearing updates and tracks shared thinking, speaking, and consented count', () => {
   const room = fixture();
   room.run(host, { action: 'invite', sessionId, mode: 'addressed' });
   const consented = room.run(attendee, {
@@ -349,18 +353,16 @@ it('tracks live hearing/thinking/speaking phase, input level, and consented coun
     phase: 'hearing-you',
     inputLevel: 64,
   });
-  expect(hearing.messages).toEqual([
-    {
-      type: 'mira.voice',
-      voice: expect.objectContaining({
-        id: sessionId,
-        speaking: false,
-        phase: 'hearing-you',
-        inputLevel: 64,
-        consentedCount: 1,
-      }),
-    },
-  ]);
+  expect(hearing.messages).toBeUndefined();
+  expect(hearing.directMessages).toBeUndefined();
+  const legacyLevel = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: false,
+    inputLevel: 64,
+  });
+  expect(legacyLevel.messages).toBeUndefined();
+  expect(legacyLevel.directMessages).toBeUndefined();
   const thinking = room.run(voiceWorker, {
     action: 'activity',
     sessionId,
@@ -540,4 +542,71 @@ it('refuses spoken posting from Private Mira and shares the typed-room quota', (
   expect(
     room.run(voiceWorker, post, completedAt + 8_000).messages
   ).toBeUndefined();
+});
+it('scopes repeated hearing updates to the current microphone without broadcasting or writing activity', () => {
+  const room = fixture(1);
+  const [listener] = room.extra;
+  if (!listener) throw new Error('Missing listener');
+  room.run(host, { action: 'invite', sessionId, mode: 'addressed' });
+  for (const actor of [attendee, listener])
+    room.run(actor, { action: 'consent', sessionId, allowed: true });
+  const slots = ['mic-session', listener.userId].map((id) => ({
+    sessionId: id,
+    trackName: 'speaker-audio',
+  }));
+  const before = room.run(voiceWorker, {
+    action: 'source-slots',
+    sessionId,
+    atCapacity: false,
+    slots,
+  }).state;
+  for (const inputLevel of [12, 64, 33]) {
+    const result = room.run(voiceWorker, {
+      action: 'activity',
+      sessionId,
+      speaking: false,
+      phase: 'hearing-you',
+      inputLevel,
+      source: 'mic-session/speaker-audio',
+    });
+    expect(result.state).toBe(before);
+    expect(result.messages).toBeUndefined();
+    expect(result.directMessages).toMatchObject([
+      {
+        userId: attendee.userId,
+        message: {
+          type: 'mira.voice',
+          voice: { phase: 'hearing-you', inputLevel, hearingSelf: true },
+        },
+      },
+    ]);
+  }
+  room.run(attendee, { action: 'consent', sessionId, allowed: false });
+  const revoked = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: false,
+    phase: 'hearing-you',
+    inputLevel: 64,
+    source: 'mic-session/speaker-audio',
+  });
+  expect(revoked.messages).toBeUndefined();
+  expect(revoked.directMessages).toBeUndefined();
+});
+
+it('strips old hearing state from the shared room view after an upgrade', () => {
+  expect(
+    roomMiraVoiceView({
+      id: sessionId,
+      ownerId: host.userId,
+      mode: 'addressed',
+      acceptanceRevision: 1,
+      expiresAt: 1000,
+      muted: false,
+      speaking: false,
+      phase: 'hearing-you',
+      inputLevel: 42,
+      consent: {},
+    })
+  ).toMatchObject({ phase: 'listening', inputLevel: 0 });
 });
