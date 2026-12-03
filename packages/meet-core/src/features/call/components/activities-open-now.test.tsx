@@ -117,6 +117,27 @@ it('fills only the open activity when hosts can also bring people along', () => 
   expect(variant('Follow & Summon for Q&A')).toBe('outline');
 });
 
+it('gives both halves of an outlined split control a 44px touch target', () => {
+  openMenu(['polls'], {
+    allowed: true,
+    others: [{ userId: 'peer', displayName: 'Peer' }],
+    paused: false,
+    summon: vi.fn(),
+    reveal: vi.fn(),
+    openPanel: vi.fn(),
+  });
+  const open = screen.getByRole('button', { name: 'Open Q&A' });
+  const guide = screen.getByRole('button', { name: 'Follow & Summon for Q&A' });
+  const group = open.closest<HTMLElement>('[data-slot="button-group"]');
+  expect(group?.getAttribute('data-variant')).toBe('outline');
+  // The group's 1px border sits outside its items, so a group height would
+  // leave each item 42px; the items size themselves and the group wraps them.
+  expect(group?.classList.contains('pointer-coarse:h-11')).toBe(false);
+  expect(group?.classList.contains('pointer-coarse:h-auto')).toBe(true);
+  expect(open.classList.contains('pointer-coarse:h-11')).toBe(true);
+  expect(guide.classList.contains('pointer-coarse:size-11')).toBe(true);
+});
+
 it.each([
   { state: 'closed', openToolIds: [] },
   { state: 'open', openToolIds: ['polls'] },

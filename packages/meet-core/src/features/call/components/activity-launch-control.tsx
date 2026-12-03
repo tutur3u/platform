@@ -78,11 +78,14 @@ export function ActivityLaunchControl({
     <ButtonGroup
       variant={groupVariant}
       aria-label={label}
-      className="pointer-coarse:h-11"
+      className="pointer-coarse:h-auto"
     >
       <ButtonGroupItem
         type="button"
         groupVariant={groupVariant}
+        // The outline group's border sits outside its items, so each item
+        // sets its own touch size instead of inheriting the group height.
+        className="pointer-coarse:h-11"
         aria-label={openLabel}
         onClick={() => onOpen()}
       >
@@ -96,6 +99,7 @@ export function ActivityLaunchControl({
                 type="button"
                 groupVariant={groupVariant}
                 icon
+                className="pointer-coarse:size-11"
                 aria-label={t('activities.follow_summon_named', {
                   name: label,
                 })}
