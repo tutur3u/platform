@@ -27,14 +27,12 @@ const VI_MARKERS =
  * explicit @mira path, and very short or very long lines are skipped.
  */
 export function isLikelyMeetQuestion(text: string) {
-  const body = text.trim();
-  if (body.length < 8 || body.length > 600) return false;
+  const body = text.normalize('NFC').normalize('NFKC').trim();
+  const length = Array.from(body).length;
+  if (length < 8 || length > 600) return false;
   if (/^\/|^```/.test(body)) return false;
   if (hasMeetAssistantMention(body)) return false;
-  const words = body
-    .normalize('NFC')
-    .replace(/[?？]+$/, '')
-    .trim();
+  const words = body.replace(/[?？]+$/, '').trim();
   if (words.split(/\s+/).length < 3) return false;
   return (
     /[?？]\s*$/.test(body) || EN_STARTERS.test(words) || VI_MARKERS.test(words)

@@ -23,6 +23,31 @@ describe('isLikelyMeetQuestion', () => {
     'Hạn nộp bài là khi nào vậy',
   ])('accepts %s', (text) => expect(isLikelyMeetQuestion(text)).toBe(true));
 
+  it('classifies normalization-equivalent questions identically (seed 20261203)', () => {
+    let seed = 20261203;
+    const pick = <T>(values: readonly T[]) => {
+      seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+      return values[Math.floor((seed / 2 ** 32) * values.length)]!;
+    };
+    const questions = [
+      'có ai ạ',
+      'Hạn nộp bài là khi nào',
+      'what is this',
+      'ｗｈａｔ ｉｓ ｔｈｉｓ',
+    ];
+    expect(isLikelyMeetQuestion('có ai ạ'.normalize('NFD'))).toBe(false);
+    for (let index = 0; index < 256; index++) {
+      const sample = `${pick(['', '', '💡 ', '@mira '])}${pick(questions)}${pick(['', '?', '  ', '？'])}`;
+      const baseline = isLikelyMeetQuestion(sample);
+      for (const form of ['NFC', 'NFD', 'NFKC'] as const) {
+        expect(
+          isLikelyMeetQuestion(sample.normalize(form)),
+          `${form}: ${sample}`
+        ).toBe(baseline);
+      }
+    }
+  });
+
   it.each([
     'ok?',
     'Thanks everyone, see you tomorrow',
