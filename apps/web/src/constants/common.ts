@@ -48,8 +48,6 @@ export {
   SIDEBAR_SIZE_COOKIE_NAME,
 };
 
-export const ENABLE_KEYBOARD_SHORTCUTS = false;
-
 // The following option only works in development mode.
 // Defaults to true when not specified.
 export const SHOW_TAILWIND_INDICATOR =

@@ -67,8 +67,6 @@ export const SIDEBAR_COLLAPSED_COOKIE_NAME = 'NEXT_SIDEBAR_COLLAPSED';
 export const SIDEBAR_SIZE_COOKIE_NAME = 'NEXT_SIDEBAR_SIZE';
 export const MAIN_CONTENT_SIZE_COOKIE_NAME = 'NEXT_MAIN_CONTENT_SIZE';
 
-export const ENABLE_KEYBOARD_SHORTCUTS = false;
-
 // The following option only works in development mode.
 // Defaults to true when not specified.
 export const SHOW_TAILWIND_INDICATOR =
