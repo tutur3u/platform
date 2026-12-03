@@ -9,6 +9,7 @@ export const MeetAiRefusalCode = {
   AccountConfirmationRequired: 'account_confirmation_required',
   AiDataConsentRequired: 'ai_data_consent_required',
   AccountIneligible: 'account_ineligible',
+  PlanRequired: 'plan_required',
   MeetingUnavailable: 'meeting_unavailable',
   RateLimited: 'rate_limited',
   DailyCreditLimit: 'daily_credit_limit',

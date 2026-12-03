@@ -21,6 +21,7 @@ const SETTING_BLOCKS = new Set<MeetAiRefusalCode>([
   'model_not_on_plan',
   'provider_not_configured',
   'account_ineligible',
+  'plan_required',
   'account_confirmation_required',
   'ai_data_consent_required',
 ]);

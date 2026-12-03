@@ -1,6 +1,6 @@
 ---
 title: Mira permissions in meetings
-updatedAt: '2026-12-01'
+updatedAt: '2026-12-03'
 description: What Mira may do in a meeting with the redesigned Meet flow, who approves each action, and how a person shares their own tutor chat with their Private Mira.
 audience: users
 ---
@@ -27,6 +27,34 @@ Approved access rules:
 | Edit docs | Allowed on room-shared docs only; every edit is attributed "Mira for {person}" and can be undone. |
 | Suggest code | Mira's suggestions appear as a diff; one person must accept. No direct writes. |
 | Read tutor chat | Owner-only opt-in. Each person can share their own tutor chat with their own Private Mira for this meeting (default off, revocable, shown as a chip). A host can never grant access to someone else's private data, and Room Mira never reads private data. Under-18 and unconfirmed accounts: never. |
+
+### Who is eligible
+
+Decision (3 December 2026). Status: on for Meet and Parley.
+
+Private Mira and room Mira (voice and text, plus the Mira tools in a call) are
+available to every admitted participant, member or not, when either:
+
+- the meeting's workspace is on Pro or a higher tier, or is the Tuturuuu root
+  workspace; or
+- the meeting's workspace was originally created by verified Tuturuuu staff
+  (the first owner on record; a later transfer to staff does not count).
+
+Otherwise they are available to verified staff and to accounts whose own
+Personal plan is paid. Only a free, non-staff workspace whose participant has
+no paid Personal plan is refused, with "Mira needs a Pro workspace or a paid
+Personal plan for this meeting." A confirmed account, admission to the call,
+the workspace's current 18+ terms and the participant's own consent are
+always required. The server and the Live Worker apply the same rule
+(`meetWorkspaceFundsMira` and `miraDemoAdmission`). A failed tier or creator
+lookup counts as not funded. Eligibility never decides who pays: the
+hosting workspace, or the host's explicit credit source, pays. A Free-tier
+payer, such as a Free workspace created by staff, charges each participant's
+own Free balance, as everywhere else on the platform.
+
+Regression coverage: `packages/meet-core/src/features/live-assistant/demo-admission.test.ts`,
+`packages/meet-core/src/features/live-assistant/server/demo-authority.test.ts`
+and `packages/meet-core/src/cloudflare/live/private-grant-funding.test.ts`.
 
 ### Proactive answers and suggestion cards
 

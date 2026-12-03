@@ -14,6 +14,7 @@ const legacyCodes: Record<string, MeetAiRefusal> = {
   ai_consent_required: { code: 'ai_data_consent_required' },
   MIRA_ACCOUNT_CONFIRMATION_REQUIRED: { code: 'account_confirmation_required' },
   MIRA_ACCOUNT_UNAVAILABLE: { code: 'account_ineligible' },
+  MIRA_PLAN_REQUIRED: { code: 'plan_required' },
   MIRA_CONSENT_REQUIRED: { code: 'consent_required' },
   MIRA_ROOM_CONSENT_REQUIRED: { code: 'consent_required' },
   MEET_SELF_MIRA_REQUIRED: { code: 'consent_required' },

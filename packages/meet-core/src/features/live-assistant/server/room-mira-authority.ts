@@ -57,7 +57,9 @@ export async function requireRoomMiraAuthority(access: MeetCallRouteAccess) {
           ? workspaceOptInErrorCode(
               'optIn' in authority ? authority.optIn : undefined
             )
-          : 'MIRA_ACCOUNT_UNAVAILABLE'
+          : authority.reason === 'plan'
+            ? 'MIRA_PLAN_REQUIRED'
+            : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
   await requireRoomMiraEnabled(workspaceId);
   if (!env?.GOOGLE_GENERATIVE_AI_API_KEY && !env?.AI_PROVIDER_BROKER)

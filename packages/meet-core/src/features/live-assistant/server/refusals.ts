@@ -32,6 +32,7 @@ const legacyCodes: Readonly<Record<string, GenericMeetAiRefusalCode>> = {
   MEET_AI_TERMS_REQUIRED: Code.TermsRequired,
   MIRA_ACCOUNT_UNAVAILABLE: Code.AccountIneligible,
   MEET_AI_ACCOUNT_UNAVAILABLE: Code.AccountIneligible,
+  MIRA_PLAN_REQUIRED: Code.PlanRequired,
   MIRA_CONSENT_REQUIRED: Code.ConsentRequired,
   MIRA_PRIVATE_OFF: Code.ConsentRequired,
   MIRA_ROOM_CONSENT_REQUIRED: Code.ConsentRequired,
@@ -121,6 +122,8 @@ export const meetAiRefusalMessages: Readonly<
   ai_data_consent_required: 'Mira data consent is required.',
   account_ineligible:
     'This account is not eligible to use Mira in the meeting.',
+  plan_required:
+    'Mira needs a Pro workspace or a paid Personal plan for this meeting.',
   meeting_unavailable: 'This meeting is unavailable for Mira.',
   rate_limited: 'Meet AI is rate limited. Try again later.',
   daily_credit_limit: 'The workspace has reached its daily AI credit limit.',

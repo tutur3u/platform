@@ -31,6 +31,7 @@ const HOST_REFUSAL_CODES = [
   'account_confirmation_required',
   'ai_data_consent_required',
   'account_ineligible',
+  'plan_required',
   'meeting_unavailable',
   'rate_limited',
   'daily_credit_limit',

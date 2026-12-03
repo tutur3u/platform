@@ -15,6 +15,7 @@ export type RefusalMessageKey =
   | 'account_confirmation_required'
   | 'ai_data_consent_required'
   | 'account_ineligible'
+  | 'plan_required'
   | 'meeting_unavailable'
   | 'rate_limited'
   | 'content_filtered'

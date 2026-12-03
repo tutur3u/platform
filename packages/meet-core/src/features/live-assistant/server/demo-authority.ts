@@ -7,10 +7,59 @@ import {
   passesMeetAiOperatorControls,
   meetAiGateEnv,
 } from '../../meeting-ai/server/workspace-gate';
-import { miraDemoAdmission } from '../demo-admission';
+import {
+  meetWorkspaceFundsMira,
+  miraDemoAdmission,
+  originalWorkspaceCreatorId,
+} from '../demo-admission';
 import { readStoredMeetAiWorkspaceOptIn } from './workspace-acceptance';
 
 export { readMiraAdultAttestation } from './mira-attestation';
+
+type FundingCreator = NonNullable<
+  Parameters<typeof meetWorkspaceFundsMira>[0]['creator']
+> & { id: string };
+
+/**
+ * Server adapter for `meetWorkspaceFundsMira`: the workspace's resolved tier
+ * (plan grants included) and its creator's current Auth record. A failed
+ * lookup funds nothing, so Mira falls back to the account rule.
+ */
+async function readMeetWorkspaceFunding(
+  workspaceId: string,
+  creatorId: string | null,
+  actor: FundingCreator
+) {
+  const db = await createAdminClient({ noCookie: true });
+  const readCreator = async () => {
+    const { data: transfers, error } = await db
+      .from('workspace_ownership_transfers')
+      .select('previous_creator_id')
+      .eq('ws_id', workspaceId)
+      .order('created_at', { ascending: true })
+      .limit(1);
+    const originalId = originalWorkspaceCreatorId(
+      creatorId,
+      error ? undefined : (transfers ?? undefined)
+    );
+    if (!originalId) return null;
+    if (originalId === actor.id) return actor;
+    const { data, error: authError } =
+      await db.auth.admin.getUserById(originalId);
+    return authError || data.user?.id !== originalId ? null : data.user;
+  };
+  const [tier, creator] = await Promise.all([
+    db
+      .rpc('_resolve_workspace_tier', { p_ws_id: workspaceId })
+      .then(({ data, error }) => (error ? null : data)),
+    readCreator(),
+  ]).catch(() => [null, null] as const);
+  return meetWorkspaceFundsMira({
+    workspaceId,
+    tier,
+    creator: creator ?? undefined,
+  });
+}
 
 export async function readMiraDemoAuthority(input: {
   accountId: string;
@@ -65,6 +114,11 @@ export async function readMiraDemoAuthority(input: {
         optIn: acceptance,
       };
     const actor = identity.data.user!;
+    const workspaceFunded = await readMeetWorkspaceFunding(
+      input.workspaceId,
+      workspaceOwnerId,
+      actor
+    );
     // Same rule as Meet hosting, read from current Auth and the account's own
     // Personal subscription. Staff never need the subscription lookup.
     const paidAccount = !isVerifiedTuturuuuStaffSession(actor)
@@ -82,6 +136,7 @@ export async function readMiraDemoAuthority(input: {
       workspaceOwnerId,
       workspaceAccepted: true,
       paidAccount,
+      workspaceFunded,
     });
   } catch {
     return { allowed: false as const, reason: 'identity' as const };

@@ -84,7 +84,9 @@ async function programmingMiraProvider(access: Access) {
       throw new MeetCallAccessError(
         403,
         'Private Mira is unavailable',
-        'MIRA_ACCOUNT_UNAVAILABLE'
+        authority.reason === 'plan'
+          ? 'MIRA_PLAN_REQUIRED'
+          : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
     return authority;
   };

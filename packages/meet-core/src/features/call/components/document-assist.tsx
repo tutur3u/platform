@@ -60,6 +60,7 @@ const failureKeys = {
   MIRA_CONSENT_REQUIRED: 'mira_consent_required',
   MIRA_CREDITS_UNAVAILABLE: 'mira_credits_unavailable',
   MIRA_ACCOUNT_UNAVAILABLE: 'mira_unavailable',
+  MIRA_PLAN_REQUIRED: 'mira_unavailable',
   MIRA_WORKSPACE_UNAVAILABLE: 'mira_unavailable',
   MIRA_DEPLOYMENT_DISABLED: 'mira_unavailable',
   MIRA_PROVIDER_UNAVAILABLE: 'mira_unavailable',

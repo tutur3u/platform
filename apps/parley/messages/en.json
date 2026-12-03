@@ -6383,6 +6383,7 @@
       "ai_data_consent_required": "Allow Mira to process your data in Settings to continue.",
       "review_data_consent": "Review data consent",
       "account_ineligible": "This account isn't eligible for Mira in this meeting.",
+      "plan_required": "Mira needs a Pro workspace or a paid Personal plan for this meeting.",
       "meeting_unavailable": "Mira can't reach this meeting. Join an active meeting and try again.",
       "content_filtered": "Mira can't answer this because of the safety filter. Try a different question.",
       "output_limit": "Mira reached its reply limit. Ask for a shorter answer.",

@@ -7,6 +7,8 @@ const f = vi.hoisted(() => ({
   host: vi.fn(),
   gate: vi.fn(),
   attestation: vi.fn(),
+  tier: vi.fn(),
+  transfers: vi.fn(),
 }));
 vi.mock('../../meeting-ai/server/workspace-gate', () => ({
   meetAiGateEnv: async () => ({ synthetic: 'env' }),
@@ -22,6 +24,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     auth: { admin: { getUserById: f.identity } },
+    rpc: f.tier,
     schema: (name: string) => ({
       from: (table: string) => ({
         select: () => ({
@@ -42,6 +45,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
             table === 'workspace_mira_audience_attestations'
               ? f.attestation
               : f.workspace,
+          order: () => ({ limit: f.transfers }),
         }),
       }),
     }),
@@ -81,6 +85,8 @@ beforeEach(() => {
   f.workspace.mockResolvedValue({ data: workspace, error: null });
   f.host.mockResolvedValue(false);
   f.gate.mockReturnValue(true);
+  f.tier.mockResolvedValue({ data: 'FREE', error: null });
+  f.transfers.mockResolvedValue({ data: [], error: null });
   f.attestation.mockResolvedValue({
     data: {
       ws_id: workspace.id,
@@ -202,11 +208,87 @@ it('reads only a complete stored attestation and keeps an absent enable binding 
   ).toBe(false);
 });
 
-it('rejects a stale membership assertion after the member is removed', async () => {
+it('decides by workspace funding, not membership, for a non-staff account', async () => {
+  const person = { ...actor, email: 'synthetic@example.com' };
+  f.identity.mockResolvedValue({ data: { user: person }, error: null });
   f.membership.mockResolvedValue({ ok: false, error: 'membership_missing' });
-  expect(await readMiraDemoAuthority(request)).toEqual({
+  expect(
+    await readMiraDemoAuthority({ ...request, workspaceMember: false })
+  ).toEqual({ allowed: false, reason: 'plan' });
+  f.tier.mockResolvedValue({ data: 'PRO', error: null });
+  expect(
+    await readMiraDemoAuthority({ ...request, workspaceMember: false })
+  ).toEqual({ allowed: true, authority: 'workspace-admin', payer: 'account' });
+  expect(f.tier).toHaveBeenCalledWith('_resolve_workspace_tier', {
+    p_ws_id: workspace.id,
+  });
+  // An unreadable tier funds nothing.
+  f.tier.mockResolvedValue({ data: null, error: { message: 'synthetic' } });
+  expect((await readMiraDemoAuthority(request)).allowed).toBe(false);
+});
+
+it('funds a free workspace whose creator is verified staff', async () => {
+  const person = {
+    ...actor,
+    id: 'synthetic-guest',
+    email: 'guest@example.com',
+  };
+  const staffOwner = { ...actor, id: 'synthetic-staff-owner' };
+  f.identity.mockImplementation(async (id: string) => ({
+    data: { user: id === staffOwner.id ? staffOwner : person },
+    error: null,
+  }));
+  f.workspace.mockResolvedValue({
+    data: { ...workspace, personal: false, creator_id: staffOwner.id },
+    error: null,
+  });
+  f.attestation.mockResolvedValue({
+    data: {
+      ws_id: workspace.id,
+      audience: 'adults-only',
+      attested_by: staffOwner.id,
+      terms_version: '2026-11-29',
+      attested_at: '2026-11-20T00:00:00Z',
+    },
+    error: null,
+  });
+  const guestRequest = {
+    ...request,
+    accountId: person.id,
+    workspaceMember: false,
+  };
+  expect(await readMiraDemoAuthority(guestRequest)).toMatchObject({
+    allowed: true,
+  });
+  // A workspace transferred to staff keeps its original, non-staff creator.
+  f.transfers.mockResolvedValue({
+    data: [{ previous_creator_id: 'synthetic-customer' }],
+    error: null,
+  });
+  expect(await readMiraDemoAuthority(guestRequest)).toEqual({
     allowed: false,
-    reason: 'membership',
+    reason: 'plan',
+  });
+  // An unreadable transfer log funds nothing.
+  f.transfers.mockResolvedValue({
+    data: null,
+    error: { message: 'synthetic' },
+  });
+  expect((await readMiraDemoAuthority(guestRequest)).allowed).toBe(false);
+  f.transfers.mockResolvedValue({ data: [], error: null });
+  // A creator who is not verified staff funds nothing on a free workspace.
+  f.identity.mockImplementation(async (id: string) => ({
+    data: {
+      user:
+        id === staffOwner.id
+          ? { ...staffOwner, email: 'owner@example.com' }
+          : person,
+    },
+    error: null,
+  }));
+  expect(await readMiraDemoAuthority(guestRequest)).toEqual({
+    allowed: false,
+    reason: 'plan',
   });
 });
 
@@ -215,7 +297,7 @@ it('uses the Meet hosting rule for non-staff accounts and fails closed when it t
   f.identity.mockResolvedValue({ data: { user: paid }, error: null });
   expect(await readMiraDemoAuthority(request)).toEqual({
     allowed: false,
-    reason: 'account',
+    reason: 'plan',
   });
   expect(f.host).toHaveBeenCalledWith(actor.id, paid);
   f.host.mockResolvedValue(true);

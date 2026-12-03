@@ -5,8 +5,10 @@ import {
   miraConfirmedAt,
 } from '../../features/live-assistant/account-confirmation';
 import {
+  meetWorkspaceFundsMira,
   miraAttestationFromRow,
   miraDemoAdmission,
+  originalWorkspaceCreatorId,
 } from '../../features/live-assistant/demo-admission';
 import {
   isMiraPaidTier,
@@ -126,7 +128,11 @@ const workspaceResult = z
     })
   )
   .length(1);
-const membershipResult = z.array(z.object({ type: z.string() })).length(1);
+const transferResult = z
+  .array(z.object({ previous_creator_id: z.uuid().nullable() }))
+  .max(1);
+// Admitted non-members are eligible, so an absent membership is a valid row set.
+const membershipResult = z.array(z.object({ type: z.string() })).max(1);
 const attestationResult = z
   .array(
     z.object({
@@ -139,6 +145,55 @@ const attestationResult = z
   )
   .max(1);
 const personalResult = z.array(z.object({ id: z.uuid() })).max(1);
+/**
+ * Worker adapter for `meetWorkspaceFundsMira`, the same rule the server
+ * applies. A failed lookup funds nothing.
+ */
+async function readLiveWorkspaceFunding(
+  env: LiveEnvironment,
+  workspaceId: string,
+  creatorId: string | null,
+  actor: z.infer<typeof authUser>
+) {
+  const readTier = async () => {
+    try {
+      return z.string().parse(
+        await liveDatabase<unknown>(env, 'rpc/_resolve_workspace_tier', {
+          method: 'POST',
+          body: { p_ws_id: workspaceId },
+        })
+      );
+    } catch {
+      return null;
+    }
+  };
+  const readCreator = async () => {
+    try {
+      const transfers = await Promise.resolve(
+        liveDatabase<unknown>(
+          env,
+          `workspace_ownership_transfers?ws_id=eq.${z.uuid().parse(workspaceId)}&select=previous_creator_id&order=created_at.asc&limit=1`
+        )
+      )
+        .then((rows) => transferResult.parse(rows))
+        .catch(() => undefined);
+      const originalId = originalWorkspaceCreatorId(creatorId, transfers);
+      if (!originalId) return null;
+      if (originalId === actor.id) return actor;
+      const user = authResult.parse(await liveAuthUser(env, originalId));
+      return user.id === originalId ? user : null;
+    } catch {
+      return null;
+    }
+  };
+  const [tier, creator] = await Promise.all([readTier(), readCreator()]);
+  return meetWorkspaceFundsMira({
+    workspaceId,
+    tier,
+    creator: creator ?? undefined,
+  });
+}
+
 /** Hosting's paid-tier rule, read over the Worker's server-only REST client. */
 export async function readLivePaidAccount(
   env: LiveEnvironment,
@@ -312,9 +367,12 @@ export async function requireCurrentLiveDemoAuthority(
   if (actor.id !== ownerId)
     throw new Error('Private Mira demo authority is unavailable');
 
-  const paidAccount = isVerifiedTuturuuuStaffSession(actor)
-    ? false
-    : await readLivePaidAccount(env, ownerId);
+  const [paidAccount, workspaceFunded] = await Promise.all([
+    isVerifiedTuturuuuStaffSession(actor)
+      ? false
+      : readLivePaidAccount(env, ownerId),
+    readLiveWorkspaceFunding(env, workspaceId, workspace.creator_id, actor),
+  ]);
   const authority = miraDemoAdmission({
     actor,
     workspaceId,
@@ -327,6 +385,7 @@ export async function requireCurrentLiveDemoAuthority(
     workspaceOwnerId: workspace.creator_id,
     workspaceAccepted,
     paidAccount,
+    workspaceFunded,
   });
   if (
     !authority.allowed ||

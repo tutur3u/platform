@@ -4415,6 +4415,7 @@
       "owner_must_enable_member": "Mira is off until a workspace owner or admin accepts the current Mira terms.",
       "owner_must_enable_owner": "Accept the current Mira terms to turn on Mira in this workspace.",
       "pick_model": "Pick another model",
+      "plan_required": "Mira needs a Pro workspace or a paid Personal plan for this meeting.",
       "provider_not_configured": "Meet AI’s provider is unavailable. Try again later.",
       "rate_limited": "Too many requests right now.",
       "request_attendee": "Ask Mira to join",

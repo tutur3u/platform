@@ -87,7 +87,9 @@ export async function POST(
         'Private Mira is unavailable for this workspace or account',
         authority.reason === 'workspace'
           ? 'MIRA_WORKSPACE_UNAVAILABLE'
-          : 'MIRA_ACCOUNT_UNAVAILABLE'
+          : authority.reason === 'plan'
+            ? 'MIRA_PLAN_REQUIRED'
+            : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
     if (!hasMeetAiProvider(env))
       throw new MeetCallAccessError(

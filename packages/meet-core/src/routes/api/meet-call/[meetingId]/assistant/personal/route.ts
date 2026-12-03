@@ -233,7 +233,9 @@ async function answerPrivateMira(
           )
         : authority.reason === 'workspace_disabled'
           ? 'MIRA_WORKSPACE_DISABLED_UNAVAILABLE'
-          : 'MIRA_ACCOUNT_UNAVAILABLE'
+          : authority.reason === 'plan'
+            ? 'MIRA_PLAN_REQUIRED'
+            : 'MIRA_ACCOUNT_UNAVAILABLE'
     );
   // Read with every consent check, so the latest one decides the forward.
   const tutorShare: { on: boolean; at?: number } = { on: false };

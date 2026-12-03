@@ -4415,6 +4415,7 @@
       "owner_must_enable_member": "Mira đang tắt cho đến khi chủ sở hữu hoặc quản trị viên không gian làm việc chấp nhận điều khoản Mira hiện tại.",
       "owner_must_enable_owner": "Chấp nhận điều khoản Mira hiện tại để bật Mira trong không gian làm việc này.",
       "pick_model": "Chọn mô hình khác",
+      "plan_required": "Mira cần không gian làm việc gói Pro hoặc gói Cá nhân trả phí cho cuộc họp này.",
       "provider_not_configured": "Nhà cung cấp AI của Meet đang không khả dụng. Vui lòng thử lại sau.",
       "rate_limited": "Đang có quá nhiều yêu cầu.",
       "request_attendee": "Mời Mira tham gia",

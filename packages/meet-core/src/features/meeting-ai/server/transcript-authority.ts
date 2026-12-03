@@ -22,11 +22,15 @@ export async function requireMeetTranscriptPayer(input: {
     disabledBinding: env ? Reflect.get(env, 'MEET_AI_DISABLED') : undefined,
   });
   if (!authority.allowed)
-    throw authority.reason === 'account'
+    throw authority.reason === 'plan' || authority.reason === 'account'
       ? new MeetAiError(
           403,
-          'Meet AI needs a Plus, Pro or Enterprise plan',
-          'MEET_AI_ACCOUNT_UNAVAILABLE'
+          authority.reason === 'plan'
+            ? 'Meet AI needs a Pro workspace or a paid Personal plan'
+            : 'Meet AI needs a confirmed account',
+          authority.reason === 'plan'
+            ? 'MIRA_PLAN_REQUIRED'
+            : 'MEET_AI_ACCOUNT_UNAVAILABLE'
         )
       : new MeetAiError(
           403,

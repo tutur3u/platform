@@ -6383,6 +6383,7 @@
       "ai_data_consent_required": "Cho phép Mira xử lý dữ liệu của bạn trong Cài đặt để tiếp tục.",
       "review_data_consent": "Xem quyền dữ liệu",
       "account_ineligible": "Tài khoản này không đủ điều kiện dùng Mira trong cuộc họp này.",
+      "plan_required": "Mira cần không gian làm việc gói Pro hoặc gói Cá nhân trả phí cho cuộc họp này.",
       "meeting_unavailable": "Mira không kết nối được với cuộc họp này. Hãy tham gia một cuộc họp đang diễn ra rồi thử lại.",
       "content_filtered": "Mira không thể trả lời vì bộ lọc an toàn. Hãy thử một câu hỏi khác.",
       "output_limit": "Mira đã đạt giới hạn trả lời. Hãy yêu cầu câu trả lời ngắn hơn.",

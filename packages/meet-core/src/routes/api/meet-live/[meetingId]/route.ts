@@ -216,7 +216,11 @@ export async function POST(
                       ? authority.optIn
                       : undefined
                   )
-                : `MIRA_${unavailableReason.toUpperCase()}_UNAVAILABLE`,
+                : authority &&
+                    'reason' in authority &&
+                    authority.reason === 'plan'
+                  ? 'MIRA_PLAN_REQUIRED'
+                  : `MIRA_${unavailableReason.toUpperCase()}_UNAVAILABLE`,
             viewer: {
               userId: access.user.id,
               workspaceId: access.meeting.ws_id,
@@ -268,7 +272,9 @@ export async function POST(
           : authority?.reason === 'disabled' ||
               authority?.reason === 'workspace_disabled'
             ? 'MIRA_DEPLOYMENT_DISABLED'
-            : 'MIRA_ACCOUNT_UNAVAILABLE'
+            : authority?.reason === 'plan'
+              ? 'MIRA_PLAN_REQUIRED'
+              : 'MIRA_ACCOUNT_UNAVAILABLE'
       );
     if (!env.MEET_LIVE || (command.action !== 'stop' && !providerAvailable))
       throw new MeetCallAccessError(503, 'Live assistant is unavailable');
