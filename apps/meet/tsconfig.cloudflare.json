@@ -180,6 +180,7 @@
     "../../packages/realtime/src/meet/room-mira-share-storage.ts",
     "../../packages/realtime/src/meet/room-polls-analysis.ts",
     "../../packages/realtime/src/meet/room-mira-voice.ts",
+    "../../packages/realtime/src/meet/room-voice-spoken.ts",
     "../../packages/realtime/src/meet/room-voice-adapter-contracts.ts",
     "../../packages/realtime/src/meet/room-transcript-consent.ts",
     "../../packages/realtime/src/meet/room-transcript-host.ts",
