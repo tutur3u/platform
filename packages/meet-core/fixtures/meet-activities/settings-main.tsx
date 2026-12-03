@@ -17,6 +17,7 @@ document.documentElement.classList.toggle(
   params.get('theme') !== 'light'
 );
 const locale = params.get('locale') === 'vi' ? 'vi' : 'en';
+document.documentElement.lang = locale;
 const messages = locale === 'vi' ? viMessages : enMessages;
 
 createRoot(document.getElementById('root')!).render(

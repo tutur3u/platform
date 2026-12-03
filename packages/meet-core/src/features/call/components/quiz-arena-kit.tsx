@@ -118,7 +118,7 @@ export function Pill({
   return (
     <span
       className={cn(
-        'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-full px-3 font-bold text-xs [&_svg]:size-3.5 [&_svg]:shrink-0',
+        'inline-flex h-7 min-w-0 max-w-full items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-3 font-bold text-xs [&_svg]:size-3.5 [&_svg]:shrink-0',
         className ?? 'bg-muted text-foreground'
       )}
     >

@@ -316,6 +316,8 @@ function FixtureApp() {
 }
 
 const locale = params.get('locale') === 'vi' ? 'vi' : 'en';
+// The Meet app sets the page language, which hyphenation and screen readers use.
+document.documentElement.lang = locale;
 const messages = locale === 'vi' ? viMessages : enMessages;
 const scene = params.get('scene');
 const canBrowse = params.get('canBrowse') !== '0';

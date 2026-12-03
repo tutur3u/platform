@@ -8,6 +8,7 @@ import type {
 import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
+import { Fragment } from 'react';
 import { arenaColor, MiraLiveTag, Pill } from './quiz-arena-kit';
 
 /** The team that earned the most on a played tile, for its tint. */
@@ -52,10 +53,24 @@ export function QuizArenaBoard({
         {meta.categories.map((category) => (
           <div
             key={category}
+            title={category}
             className="min-w-0 rounded-xl bg-muted px-1.5 py-2 text-center"
           >
-            <b className="line-clamp-2 break-words font-extrabold text-xs text-foreground leading-tight">
-              {category}
+            {/* Names wrap only between words; a word wider than its column
+                ends in an ellipsis instead of breaking, and the title shows
+                the whole name. */}
+            <b className="line-clamp-2 font-extrabold text-xs text-foreground leading-tight">
+              {category
+                .trim()
+                .split(/\s+/)
+                .map((word, index) => (
+                  <Fragment key={`${index}:${word}`}>
+                    {index > 0 && ' '}
+                    <span className="inline-block max-w-full truncate align-top">
+                      {word}
+                    </span>
+                  </Fragment>
+                ))}
             </b>
           </div>
         ))}

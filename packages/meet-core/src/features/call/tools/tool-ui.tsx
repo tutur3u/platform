@@ -95,33 +95,33 @@ export function CallPanelHeader({
   const pane = useActivityPane();
   if (pane) return <PaneHeaderExtras status={subtitle} actions={actions} />;
   return (
-    <header className="flex items-center gap-3 border-b px-4 py-2.5">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2.5">
       <span
         aria-hidden="true"
         className="grid size-8 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground"
       >
         <Icon className="size-4" />
       </span>
-      <div className="min-w-0 flex-1">
-        <h2 className="flex items-center gap-1.5 font-semibold text-foreground text-sm">
-          <span className="truncate">{title}</span>
-          {count !== undefined && (
-            <span
-              data-slot="panel-header-count"
-              className="shrink-0 rounded-full bg-muted px-1.5 font-medium text-muted-foreground text-xs tabular-nums"
-            >
-              {count}
-            </span>
-          )}
-        </h2>
-        {subtitle ? (
-          <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
-            {subtitle}
-          </p>
-        ) : null}
-      </div>
+      <h2 className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold text-foreground text-sm">
+        <span className="truncate">{title}</span>
+        {count !== undefined && (
+          <span
+            data-slot="panel-header-count"
+            className="shrink-0 rounded-full bg-muted px-1.5 font-medium text-muted-foreground text-xs tabular-nums"
+          >
+            {count}
+          </span>
+        )}
+      </h2>
       {actions}
       <ToolIconAction icon={X} label={closeLabel} onClick={onClose} />
+      {/* The status row spans the header under the title, so the actions
+          never squeeze it in a narrow panel. */}
+      {subtitle ? (
+        <p className="flex basis-full flex-wrap items-center gap-1.5 ps-11 text-muted-foreground text-xs">
+          {subtitle}
+        </p>
+      ) : null}
     </header>
   );
 }
