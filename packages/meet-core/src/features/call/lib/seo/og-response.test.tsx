@@ -18,6 +18,7 @@ vi.mock('next/og', () => ({
   },
 }));
 
+import { meetOgCtaLabel } from './og-card';
 import { buildMeetOgContent } from './og-content';
 import { renderMeetOgImage } from './og-response';
 
@@ -26,6 +27,14 @@ const info = {
   scheduledAt: '2026-11-23T14:05:00Z',
   ended: false,
 };
+
+describe('meet OG call to action', () => {
+  it('stays in the default Latin font', () => {
+    const label = meetOgCtaLabel('Join');
+    expect(label).toBe('Join ->');
+    expect([...label].every((char) => char.charCodeAt(0) <= 0x7e)).toBe(true);
+  });
+});
 
 describe('renderMeetOgImage', () => {
   it('replaces the default policy with the short detail-card policy', () => {

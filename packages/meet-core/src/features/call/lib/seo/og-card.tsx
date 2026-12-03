@@ -3,6 +3,11 @@ import { OG_MARK, OG_THEME } from './og-theme';
 
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 
+/** ASCII, so Satori's default font can draw it without a network font fetch. */
+export function meetOgCtaLabel(cta: string) {
+  return `${cta} ->`;
+}
+
 function Mark() {
   return (
     <svg
@@ -152,7 +157,7 @@ export function MeetOgCard({ content }: { content: MeetOgContent }) {
               fontWeight: 700,
             }}
           >
-            {`${content.cta} →`}
+            {meetOgCtaLabel(content.cta)}
           </div>
           <span style={{ fontSize: 26, color: OG_THEME.muted }}>
             {content.footer}
