@@ -110,9 +110,13 @@ describe('Open launch control', () => {
     );
     const lone = screen.getByRole('button', { name: 'Open Polls' });
     expect(classesOf(lone)).toContain('pointer-coarse:h-11');
-    // Grouped halves fill the group's height.
+    // An outlined group's border sits outside its halves, so each half sizes
+    // itself and the group wraps them.
     const group = screen.getByRole('group', { name: 'Timer' });
-    expect(classesOf(group)).toContain('pointer-coarse:h-11');
+    expect(classesOf(group)).not.toContain('pointer-coarse:h-11');
+    const [open, menu] = group.children;
+    expect(classesOf(open)).toContain('pointer-coarse:h-11');
+    expect(classesOf(menu)).toContain('pointer-coarse:size-11');
   });
 });
 
