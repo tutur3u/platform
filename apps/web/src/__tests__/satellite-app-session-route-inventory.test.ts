@@ -153,6 +153,10 @@ const allowedSatelliteLocalApiRoutes = new Set([
   // Host and co-host attendance. App session plus the host or workspace-admin check.
   // Rows live in a private table. The service client reads them after that check.
   'apps/meet/src/app/api/meet-call/[meetingId]/attendance/route.ts',
+  // Read-only room AI usage and analytics: Meet app session through roomRoute,
+  // then the room host/admin or AI-settings manager check. No workspace access.
+  'apps/meet/src/app/api/meet-call/[meetingId]/ai-usage/route.ts',
+  'apps/meet/src/app/api/meet-call/[meetingId]/analytics/route.ts',
   // Class timer commands recheck the current host or co-host, then forward a
   // short-lived server credential. The browser socket cannot run them.
   'apps/meet/src/app/api/meet-call/[meetingId]/class-timer/route.ts',
