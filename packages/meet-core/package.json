@@ -116,6 +116,8 @@
     "./features/meeting-ai/followup-conflicts.tsx": "./src/features/meeting-ai/followup-conflicts.tsx",
     "./features/meeting-ai/failure-toast": "./src/features/meeting-ai/failure-toast.ts",
     "./features/meeting-ai/failure-toast.ts": "./src/features/meeting-ai/failure-toast.ts",
+    "./features/meeting-ai/missing-notes-action": "./src/features/meeting-ai/missing-notes-action.tsx",
+    "./features/meeting-ai/missing-notes-action.tsx": "./src/features/meeting-ai/missing-notes-action.tsx",
     "./features/meeting-ai/use-meeting-ai": "./src/features/meeting-ai/use-meeting-ai.ts",
     "./features/meeting-ai/use-meeting-ai.ts": "./src/features/meeting-ai/use-meeting-ai.ts",
     "./features/meeting-ai/use-meeting-workspace-tier": "./src/features/meeting-ai/use-meeting-workspace-tier.ts",

@@ -4670,7 +4670,6 @@
       },
       "guest_transcription_notice": "The host can enable live transcription with Gemini and save notes for workspace members.",
       "hand_raised": "Hand raised",
-      "hide_meeting_notes": "Hide notes & transcript",
       "historical_usage_unknown": "This room started before server accounting was enabled. Earlier participant usage is unavailable and is not included in this total.",
       "host_controls": "Host controls",
       "hosting_unavailable": "We could not verify your hosting eligibility. Refresh to try again.",
@@ -5236,7 +5235,6 @@
       "your_name": "Your name",
       "ended_minutes": "{minutes} min",
       "ended_recording_processing": "Recording processing",
-      "ended_recording_saved": "Recording saved",
       "ended_speakers": "{count, plural, one {# speaker} other {# speakers}}",
       "ended_transcript_processing": "Transcript processing",
       "ended_transcript_ready": "Transcript ready",
@@ -5244,10 +5242,6 @@
       "rating_failed": "Could not save your rating. Try again.",
       "rating_option": "{value} out of 5",
       "rating_title": "How was the call?",
-      "show_notes": "Show notes",
-      "hide_notes": "Hide notes",
-      "show_transcript": "Show transcript",
-      "hide_transcript": "Hide transcript",
       "ended_reader_notes": "Notes",
       "ended_reader_transcript": "Transcript",
       "ended_reader_both": "Notes & transcript",
@@ -6061,7 +6055,14 @@
       "panel_error_retry": "Try again",
       "forms": {
         "title": "Forms"
-      }
+      },
+      "ended_activities_title": "Activities from this meeting",
+      "ended_activities_loading": "Loading activities…",
+      "ended_activities_empty": "No documents, boards or recordings were saved",
+      "ended_activity_document": "Document",
+      "ended_activity_whiteboard": "Whiteboard",
+      "ended_activity_recording": "Recording",
+      "ended_activity_recording_minutes": "Recording · {minutes} min"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

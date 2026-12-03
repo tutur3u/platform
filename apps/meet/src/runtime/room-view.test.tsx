@@ -97,7 +97,6 @@ function model(
       workspaceSlug: 'personal',
     },
     policy,
-    initialShowNotes: true,
   } as unknown as Parameters<typeof RoomView>[0]['model'];
 }
 

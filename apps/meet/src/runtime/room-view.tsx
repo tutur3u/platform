@@ -62,7 +62,6 @@ export function RoomView({
       <WorkspaceVisibilityProvider actorId={user.id}>
         <CallEnded
           accountId={user.id}
-          initialShowNotes={model.initialShowNotes}
           canManage={isHost}
           canReadNotes={policy.canReadNotes}
           canStartMeeting={canReadWorkspace}

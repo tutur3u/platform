@@ -28,6 +28,9 @@ vi.mock('next/link', () => ({
     />
   ),
 }));
+const aiFinish = vi.hoisted(() => ({
+  fn: (_id: string): Promise<unknown> => Promise.resolve(),
+}));
 const aiState = vi.hoisted(() => ({
   value: { data: undefined, error: null } as {
     data: unknown;
@@ -40,7 +43,7 @@ vi.mock('@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai', () => ({
     wsId: 'workspace-id',
     meetingId: 'meeting-id',
     busy: false,
-    finish: vi.fn(),
+    finish: (id: string) => aiFinish.fn(id),
   }),
 }));
 vi.mock('../../meeting-ai/meeting-session-notes', () => ({
@@ -62,8 +65,6 @@ vi.mock('../../meeting-ai/meeting-transcript', async (original) => ({
     />
   ),
 }));
-const layout = vi.hoisted(() => ({ wide: false }));
-vi.mock('./ended-layout', () => ({ useWideEndedLayout: () => layout.wide }));
 vi.mock(
   '@tuturuuu/meet-core/features/meeting-ai/notes-sharing-control',
   () => ({
@@ -81,14 +82,8 @@ vi.mock('./ended-meeting-rating', () => ({
   EndedMeetingRating: () => <div data-testid="rating" />,
 }));
 vi.mock('./ended-manual-task', () => ({ EndedManualTask: () => null }));
-const documentLink = vi.hoisted(() => ({
-  read: vi.fn(async () => ({ documentId: null as string | null })),
-}));
-vi.mock('../../../constants/common', () => ({
-  TTR_URL: 'https://web.example.test',
-}));
-vi.mock('@tuturuuu/internal-api/meet-call', () => ({
-  readMeetDocumentLink: documentLink.read,
+vi.mock('./ended-activities', () => ({
+  EndedActivities: () => <div data-testid="activities" />,
 }));
 vi.mock('./new-meeting-button', () => ({
   NewMeetingButton: () => <button type="button">New meeting</button>,
@@ -99,10 +94,7 @@ import { EndedNotesPanel, useEndedNotes } from './ended-notes-panel';
 
 afterEach(() => {
   cleanup();
-  documentLink.read.mockReset();
-  documentLink.read.mockResolvedValue({ documentId: null });
   aiState.value = { data: undefined, error: null };
-  layout.wide = false;
 });
 
 const notes = { summary: 'Reviewed merge sort' };
@@ -180,6 +172,11 @@ function renderEnded(props: Partial<Parameters<typeof CallEnded>[0]> = {}) {
   );
 }
 
+const recapHeader = () =>
+  screen
+    .getByRole('heading', { name: 'Test', level: 1 })
+    .closest('header') as HTMLElement;
+
 function openMore() {
   fireEvent.keyDown(
     screen.getByRole('button', { name: 'More', hidden: true }),
@@ -193,56 +190,70 @@ const item = (name: string | RegExp) =>
 
 it('renders the supplied notes reader instead of the default reader', () => {
   withAi('both');
-  renderEnded({
-    initialShowNotes: true,
-    notes: <div data-testid="notes-reader" />,
-  });
+  renderEnded({ notes: <div data-testid="notes-reader" /> });
   expect(screen.getByTestId('notes-reader')).toBeTruthy();
   expect(screen.queryByTestId('session-notes')).toBeNull();
-  openMore();
-  fireEvent.click(item('Hide notes & transcript') as HTMLElement);
-  expect(screen.queryByTestId('notes-reader')).toBeNull();
 });
 
 it('shows notes and transcript in tabs only when both exist', () => {
   withAi('both');
-  renderEnded({ initialShowNotes: true });
+  renderEnded();
   expect(screen.getByRole('tablist')).toBeTruthy();
   expect(
     screen.getByRole('heading', { name: messages.meet.call.ended_reader_both })
   ).toBeTruthy();
   cleanup();
   withAi('notes');
-  renderEnded({ initialShowNotes: true });
+  renderEnded();
   expect(screen.queryByRole('tablist')).toBeNull();
   expect(screen.getByTestId('session-notes')).toBeTruthy();
   expect(screen.queryByTestId('transcript')).toBeNull();
 });
 
-it('opens available notes and transcript directly from the ended screen', () => {
+it('opens the recap with the notes already showing and no reader toggles', () => {
   withAi('both');
   renderEnded();
-  expect(screen.queryByTestId('session-notes')).toBeNull();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'View notes & transcript' })
-  );
   expect(screen.getByTestId('session-notes')).toBeTruthy();
-});
-
-it.each([
-  ['notes', 'Show notes'],
-  ['transcript', 'Show transcript'],
-  ['both', 'View notes & transcript'],
-] as const)(
-  'names the ended-screen reader when %s is available',
-  (available, label) => {
-    withAi(available);
-    renderEnded();
-    expect(screen.getByRole('button', { name: label })).toBeTruthy();
+  for (const label of [
+    'Show notes',
+    'Show transcript',
+    'View notes & transcript',
+    'Hide notes & transcript',
+  ]) {
+    expect(screen.queryByRole('button', { name: label })).toBeNull();
     openMore();
     expect(item(label)).toBeNull();
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: 'Escape',
+    });
   }
-);
+});
+
+it('offers one Generate missing notes action for every session without notes', async () => {
+  const finish = vi.fn(async () => undefined);
+  aiState.value = {
+    error: null,
+    data: {
+      canManage: true,
+      configured: true,
+      sessions: [
+        { id: 's1', ended_at: 'x', notes_status: 'completed', notes },
+        { id: 's2', ended_at: 'x', notes_status: 'failed', notes: null },
+        { id: 's3', ended_at: 'x', notes_status: 'pending', notes: null },
+      ],
+      chunks: [spoken],
+    },
+  };
+  aiFinish.fn = finish;
+  renderEnded({ canManage: true });
+  const actions = screen.getAllByRole('button', {
+    name: messages.meet.ai.retry_notes,
+  });
+  expect(actions).toHaveLength(1);
+  fireEvent.click(actions[0] as HTMLElement);
+  await waitFor(() => expect(finish).toHaveBeenCalledTimes(2));
+  expect(finish.mock.calls.map(([id]) => id)).toEqual(['s2', 's3']);
+});
 
 it('keeps the host task action in the overflow when there is no reader', () => {
   withAi('none');
@@ -263,7 +274,7 @@ it('keeps the host task action in the overflow when there is no reader', () => {
 
 it('offers no reader item when there is nothing to read or the read failed', () => {
   withAi('none');
-  renderEnded({ initialShowNotes: true });
+  renderEnded();
   expect(
     screen.getByRole('link', { name: 'Back to Meet' }).dataset.variant
   ).toBe('default');
@@ -271,39 +282,38 @@ it('offers no reader item when there is nothing to read or the read failed', () 
   expect(item(/notes|transcript/i)).toBeNull();
   cleanup();
   aiState.value = { data: undefined, error: new Error('503') };
-  renderEnded({ initialShowNotes: true });
+  renderEnded();
   openMore();
   expect(item(/notes|transcript/i)).toBeNull();
   expect(screen.queryByText(messages.meet.ai.workspace_unavailable)).toBeNull();
 });
 
-it('places the open reader beside the summary on wide screens', () => {
+it('puts the notes in the main column and activities and rating beside them', () => {
   withAi('notes');
-  layout.wide = true;
-  renderEnded({ initialShowNotes: true });
-  const summary = screen.getByRole('heading', {
-    name: messages.meet.call.call_ended_title,
-  });
-  const reader = screen.getByTestId('session-notes');
-  expect(summary.closest('section')?.contains(reader)).toBe(false);
+  renderEnded();
+  expect(recapHeader().contains(screen.getByTestId('session-notes'))).toBe(
+    false
+  );
+  const aside = screen.getByTestId('rating').closest('aside') as HTMLElement;
+  expect(aside.contains(screen.getByTestId('activities'))).toBe(true);
+  expect(aside.contains(screen.getByTestId('session-notes'))).toBe(false);
 });
 
-it('opens the reader inside the summary card on phones', () => {
-  withAi('notes');
-  renderEnded({ initialShowNotes: true });
-  const summary = screen.getByRole('heading', {
-    name: messages.meet.call.call_ended_title,
-  });
-  expect(
-    summary.closest('section')?.contains(screen.getByTestId('session-notes'))
-  ).toBe(true);
+it('titles the recap with the meeting name and its ended status', () => {
+  renderEnded({ startedAt: '2026-12-03T09:00:00Z' });
+  const title = screen.getByRole('heading', { name: 'Test', level: 1 });
+  expect(title.getAttribute('aria-describedby')).toBe('meet-ended-status');
+  expect(screen.getByText(messages.meet.call.call_ended_title)).toBeTruthy();
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  expect(recapHeader().querySelector('time')?.getAttribute('datetime')).toBe(
+    '2026-12-03T09:00:00Z'
+  );
 });
 
 it('never renders the notes reader for viewers without notes access', () => {
   withAi('both');
   renderEnded({
     canReadNotes: false,
-    initialShowNotes: true,
     notes: <div data-testid="notes-reader" />,
   });
   expect(screen.queryByTestId('notes-reader')).toBeNull();
@@ -312,17 +322,15 @@ it('never renders the notes reader for viewers without notes access', () => {
   expect(item(/notes|transcript/i)).toBeNull();
 });
 
-it('makes the available notes reader the sole primary action', () => {
+it('keeps Back to Meet as the sole primary action', () => {
   withAi('both');
   renderEnded({ canReadNotes: true, canStartMeeting: true });
-  const section = screen
-    .getByRole('heading', { name: messages.meet.call.call_ended_title })
-    .closest('section') as HTMLElement;
-  const primaries = [...section.querySelectorAll('a,button')].filter(
+  const header = recapHeader();
+  const primaries = [...header.querySelectorAll('a,button')].filter(
     (el) => (el as HTMLElement).dataset.variant === 'default'
   );
   expect(primaries).toHaveLength(1);
-  expect(primaries[0]?.textContent).toBe('View notes & transcript');
+  expect(primaries[0]?.textContent).toBe('Back to Meet');
   expect(screen.getByRole('button', { name: 'New meeting' })).toBeTruthy();
 });
 
@@ -360,9 +368,8 @@ it('makes Back to Meet the primary action when the viewer cannot read notes', ()
 
 it('shows a left screen with Rejoin and Back, never the connection error, after leaving a live call', () => {
   renderEnded({ lifecycle: 'live', canReadNotes: false });
-  expect(
-    screen.getByRole('heading', { name: messages.meet.call.call_left_title })
-  ).toBeTruthy();
+  expect(screen.getByText(messages.meet.call.call_left_title)).toBeTruthy();
+  expect(screen.queryByTestId('activities')).toBeNull();
   expect(
     screen.getByRole('button', { name: messages.meet.call.rejoin_call })
   ).toBeTruthy();
@@ -394,14 +401,9 @@ it('shows meeting facts only to viewers who may read notes', () => {
   expect(screen.queryByTestId('facts-row')).toBeNull();
 });
 
-it('keeps the private rating outside the summary card on both screens', () => {
+it('keeps the private rating outside the header on both screens', () => {
   renderEnded();
-  const summary = screen.getByRole('heading', {
-    name: messages.meet.call.call_ended_title,
-  });
-  expect(
-    summary.closest('section')?.contains(screen.getByTestId('rating'))
-  ).toBe(false);
+  expect(recapHeader().contains(screen.getByTestId('rating'))).toBe(false);
   cleanup();
   renderEnded({ lifecycle: 'live', canReadNotes: false });
   expect(screen.getByTestId('rating')).toBeTruthy();
@@ -432,7 +434,7 @@ it('shows one calm coverage notice with the recorded missing interval', () => {
       ],
     },
   };
-  renderEnded({ initialShowNotes: true });
+  renderEnded();
   expect(screen.getAllByRole('note')).toHaveLength(1);
   expect(screen.getByRole('note').textContent).toContain('Partial notes');
   expect(screen.getByRole('note').textContent).toContain(
@@ -495,38 +497,10 @@ it.each([
         ],
       },
     };
-    renderEnded({ initialShowNotes: true });
+    renderEnded();
     expect(screen.getByRole('note').textContent).toContain(
       messages.meet.ai.partial_notice_body
     );
     expect(screen.getAllByRole('note')).toHaveLength(1);
   }
 );
-
-it('links the meeting document on the ended screen for Documents members', async () => {
-  documentLink.read.mockResolvedValue({ documentId: 'document-id' });
-  renderEnded({ canReadNotes: false });
-  const link = await screen.findByRole('link', {
-    name: 'Open the meeting document',
-  });
-  expect(link.getAttribute('href')).toBe(
-    'https://web.example.test/workspace-id/documents/document-id'
-  );
-  expect(documentLink.read).toHaveBeenCalledWith('meeting-id');
-});
-
-it('offers no meeting document link without Documents access or before the room ends', async () => {
-  renderEnded({ canReadNotes: false });
-  await waitFor(() => expect(documentLink.read).toHaveBeenCalled());
-  expect(
-    screen.queryByRole('link', { name: 'Open the meeting document' })
-  ).toBeNull();
-  cleanup();
-  documentLink.read.mockReset();
-  documentLink.read.mockResolvedValue({ documentId: 'document-id' });
-  renderEnded({ lifecycle: 'live', canReadNotes: false });
-  expect(documentLink.read).not.toHaveBeenCalled();
-  expect(
-    screen.queryByRole('link', { name: 'Open the meeting document' })
-  ).toBeNull();
-});

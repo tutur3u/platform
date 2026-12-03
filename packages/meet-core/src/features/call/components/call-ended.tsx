@@ -10,25 +10,27 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { useEndedNavigationBreadcrumb } from '../hooks/use-ended-navigation-breadcrumb';
 import { useEndedRoom } from '../hooks/use-ended-room';
 import type { CallLifecycle } from '../lib/call-state';
-import { EndedDocumentLink } from './ended-document-link';
-import { useWideEndedLayout } from './ended-layout';
+import { EndedActivities } from './ended-activities';
 import { EndedMeetingFactsRow } from './ended-meeting-facts-row';
 import { EndedMeetingRating } from './ended-meeting-rating';
-import { EndedMoreMenu, READER_LABELS } from './ended-more-menu';
+import { EndedMoreMenu } from './ended-more-menu';
 import {
   EndedNotesPanel,
   isEndedReader,
   useEndedNotes,
 } from './ended-notes-panel';
-import { EndedSummaryCard } from './ended-summary-card';
+import { EndedRecapHeader } from './ended-recap-header';
 import { NewMeetingButton } from './new-meeting-button';
 
-const primaryClass = 'h-11 w-full rounded-full';
-
+/**
+ * The meeting recap shown once a room closes, or after this device leaves.
+ * One header carries the title, facts and actions; notes take the main
+ * column, and the meeting's activities and the private rating sit beside
+ * them on wide screens and below them on phones.
+ */
 export function CallEnded({
   accountId,
   lifecycle = 'ended',
-  initialShowNotes = false,
   canManage,
   canReadNotes,
   canStartMeeting = false,
@@ -37,6 +39,7 @@ export function CallEnded({
   wsId,
   meetingId,
   meetingName,
+  startedAt,
   backHref,
   saving = false,
   notes,
@@ -46,7 +49,6 @@ export function CallEnded({
   accountId: string;
   /** `ended` when the room closed; any other value means this device left. */
   lifecycle?: CallLifecycle;
-  initialShowNotes?: boolean;
   canManage: boolean;
   canReadNotes: boolean;
   /** Workspace members outside Parley may start another meeting from here. */
@@ -57,6 +59,8 @@ export function CallEnded({
   wsId: string;
   meetingId: string;
   meetingName: string;
+  /** When the meeting was scheduled or opened, shown in the header. */
+  startedAt?: string | null;
   backHref: string;
   saving?: boolean;
   /** Replaces the default notes reader, e.g. with the meeting page reader. */
@@ -71,21 +75,13 @@ export function CallEnded({
   useEndedNavigationBreadcrumb(true);
   const queryClient = useQueryClient();
   const t = useTranslations('meet.call');
-  const [showNotes, setShowNotes] = useState(initialShowNotes);
   const [shareAfter, setShareAfter] = useState(shareNotesAfterMeeting);
   const canSeeNotes = canManage || canReadNotes;
   const { ai, availability } = useEndedNotes(wsId, meetingId, canSeeNotes);
   const reader = isEndedReader(availability) ? availability : null;
-  const open = showNotes && reader !== null;
-  const wide = useWideEndedLayout();
   const rejoinable = !ended;
   const backLink = (primary: boolean) => (
-    <Button
-      asChild
-      size="lg"
-      variant={primary ? 'default' : 'outline'}
-      className={primaryClass}
-    >
+    <Button asChild variant={primary ? 'default' : 'outline'} shape="pill">
       <Link
         href={backHref}
         onClick={() => {
@@ -103,132 +99,114 @@ export function CallEnded({
       </Link>
     </Button>
   );
-  const showNewMeeting = ended && canStartMeeting;
-  const secondary = rejoinable ? (
-    backLink(false)
-  ) : showNewMeeting ? (
-    <NewMeetingButton
-      wsId={wsId}
-      hostName={hostName}
-      disabled={saving}
-      variant="outline"
-      size="lg"
-      className={primaryClass}
-    />
-  ) : null;
-  const showReaderAction = ended && reader !== null && !open;
   const primary = rejoinable ? (
     <Button
-      size="lg"
-      className={primaryClass}
+      shape="pill"
       onClick={() => window.location.reload()}
       disabled={saving}
     >
       {t('rejoin_call')}
     </Button>
   ) : (
-    backLink(!showReaderAction)
+    backLink(true)
   );
+  const secondary = rejoinable ? (
+    backLink(false)
+  ) : canStartMeeting ? (
+    <NewMeetingButton
+      wsId={wsId}
+      hostName={hostName}
+      disabled={saving}
+      variant="outline"
+      className="rounded-full"
+    />
+  ) : null;
   const hint = !ended
     ? t('call_left_hint')
     : !canSeeNotes
       ? t('ended_hint')
       : undefined;
-  const content =
-    open && reader
+  // Only a closed room has a recap body; a device that left can rejoin.
+  const main = ended
+    ? reader
       ? (notes ?? (
-          <EndedNotesPanel
-            accountId={accountId}
-            ai={ai}
-            reader={reader}
-            inline={!wide}
-          />
+          <EndedNotesPanel accountId={accountId} ai={ai} reader={reader} />
         ))
-      : null;
-  const inline = !wide && !notes;
+      : null
+    : null;
+  const aside = (
+    <>
+      {ended && <EndedActivities wsId={wsId} meetingId={meetingId} />}
+      <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
+    </>
+  );
   return (
-    <main
-      className={cn(
-        'flex min-h-dvh flex-col items-center bg-background px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))]',
-        !open && 'justify-center'
-      )}
-    >
-      <div
-        className={cn(
-          'grid w-full gap-4',
-          open && wide
-            ? 'max-w-6xl grid-cols-[minmax(0,26rem)_minmax(0,1fr)] items-start gap-6'
-            : open
-              ? 'max-w-xl'
-              : 'max-w-md'
-        )}
-      >
-        <div className="grid min-w-0 content-start gap-4">
-          <EndedSummaryCard
-            meetingName={meetingName}
-            title={t(ended ? 'call_ended_title' : 'call_left_title')}
-            hint={hint}
-            saving={saving}
-            facts={
-              <EndedMeetingFactsRow
+    <main className="min-h-dvh bg-background px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6 lg:pt-12">
+      <div className="mx-auto grid w-full max-w-6xl gap-6">
+        <EndedRecapHeader
+          meetingName={meetingName}
+          status={t(ended ? 'call_ended_title' : 'call_left_title')}
+          hint={hint}
+          startedAt={startedAt}
+          saving={saving}
+          facts={
+            <EndedMeetingFactsRow
+              wsId={wsId}
+              meetingId={meetingId}
+              canSeeNotes={canSeeNotes}
+            />
+          }
+          actions={
+            <>
+              {primary}
+              {secondary}
+            </>
+          }
+          more={
+            <>
+              {renameAction}
+              <EndedMoreMenu
+                accountId={accountId}
                 wsId={wsId}
                 meetingId={meetingId}
-                canSeeNotes={canSeeNotes}
+                disabled={saving}
+                canRestore={ended && canManage}
+                canAddTask={
+                  canManage && MEETING_APP === 'meet' && availability === 'none'
+                }
+                canManage={canManage}
+                shareNotesAfterMeeting={shareAfter}
+                onShareNotesChange={setShareAfter}
               />
+            </>
+          }
+        />
+        <div
+          className={cn(
+            'grid items-start gap-6',
+            main || record
+              ? 'lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]'
+              : 'md:grid-cols-2'
+          )}
+        >
+          {(main || record) && (
+            <div className="grid min-w-0 gap-6">
+              {main && (
+                <div id="meet-recap-notes" className="min-w-0 scroll-mt-6">
+                  {main}
+                </div>
+              )}
+              {record}
+            </div>
+          )}
+          <aside
+            className={
+              main || record ? 'grid min-w-0 content-start gap-6' : 'contents'
             }
-            actions={
-              <>
-                {showReaderAction && (
-                  <Button
-                    size="lg"
-                    className={primaryClass}
-                    onClick={() => setShowNotes(true)}
-                    disabled={saving}
-                  >
-                    {t(READER_LABELS[reader].show)}
-                  </Button>
-                )}
-                {primary}
-                {secondary}
-                {ended && (
-                  <EndedDocumentLink
-                    wsId={wsId}
-                    meetingId={meetingId}
-                    className="h-11 w-full"
-                  />
-                )}
-              </>
-            }
-            reader={inline ? content : undefined}
-            more={
-              <>
-                {renameAction}
-                <EndedMoreMenu
-                  accountId={accountId}
-                  wsId={wsId}
-                  meetingId={meetingId}
-                  disabled={saving}
-                  canRestore={ended && canManage}
-                  canAddTask={
-                    canManage &&
-                    MEETING_APP === 'meet' &&
-                    availability === 'none'
-                  }
-                  canManage={canManage}
-                  shareNotesAfterMeeting={shareAfter}
-                  onShareNotesChange={setShareAfter}
-                  reader={showReaderAction ? null : reader}
-                  readerOpen={open}
-                  onToggleReader={() => setShowNotes(!open)}
-                />
-              </>
-            }
-          />
-          {!wide && !inline && content}
-          {record}
-          <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
+          >
+            {aside}
+          </aside>
         </div>
-        {wide && content && <div className="min-w-0">{content}</div>}
       </div>
     </main>
   );

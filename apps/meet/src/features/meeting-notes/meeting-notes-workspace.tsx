@@ -52,11 +52,8 @@ export function MeetingNotesWorkspace({
             <NotesHostActions
               sessions={ai.data.sessions}
               busy={ai.busy}
-              onFinish={(sessionId) =>
-                void ai
-                  .finish(sessionId)
-                  .catch((error: unknown) => showMeetingAiFailure(t, error))
-              }
+              onFinish={ai.finish}
+              onError={(error) => showMeetingAiFailure(t, error)}
             />
           )}
         </div>

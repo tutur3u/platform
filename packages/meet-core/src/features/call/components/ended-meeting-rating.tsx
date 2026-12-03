@@ -14,8 +14,8 @@ import { useId } from 'react';
 const VALUES = [1, 2, 3, 4, 5] as const;
 
 /**
- * The viewer's private 1–5 rating of the call, on its own card below the
- * summary. The room decides who attended: a refused read hides the card
+ * The viewer's private 1–5 rating of the call, a compact card in the
+ * recap's side column. The room decides who attended: a refused read hides the card
  * instead of offering a rating the room would reject.
  */
 export function EndedMeetingRating({
@@ -54,19 +54,15 @@ export function EndedMeetingRating({
   return (
     <section
       aria-labelledby={titleId}
-      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-3xl border bg-card px-5 py-4 text-center text-card-foreground shadow-sm sm:justify-between sm:text-left"
+      className="grid gap-1 rounded-2xl border bg-card px-4 py-3 text-card-foreground shadow-sm"
     >
-      <div className="grid min-w-0 gap-0.5">
-        <h2 id={titleId} className="font-semibold text-[0.9375rem]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 id={titleId} className="font-medium text-sm">
           {t('rating_title')}
         </h2>
-        <p className="text-muted-foreground text-sm">{t('rating_private')}</p>
+        <p className="text-muted-foreground text-xs">{t('rating_private')}</p>
       </div>
-      <div
-        role="radiogroup"
-        aria-labelledby={titleId}
-        className="flex justify-center"
-      >
+      <div role="radiogroup" aria-labelledby={titleId} className="-mx-2 flex">
         {VALUES.map((value) => {
           const filled = current !== null && value <= current;
           return (
@@ -81,7 +77,7 @@ export function EndedMeetingRating({
               disabled={save.isPending}
               onClick={() => save.mutate(value)}
               className={cn(
-                'size-11 text-muted-foreground',
+                'size-10 text-muted-foreground',
                 filled && 'text-foreground'
               )}
             >

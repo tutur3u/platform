@@ -3457,8 +3457,8 @@ Scope: rooms whose transport is presence-only.
   area lists who is present.
 - The people count stays at the bottom right, as in media rooms.
 
-After the call, Meet shows the summary card with its primary action, and the
-rating in its own card. See [Self preview and ended screen](#self-preview-and-ended-screen).
+After the call, Meet shows the meeting recap. See
+[Self preview and ended screen](#self-preview-and-ended-screen).
 
 ## Gemini transcript and post-call notes
 
@@ -4208,10 +4208,10 @@ participant's own actions do not produce notification bursts.
 
 Live notes sharing and post-meeting sharing are separate room settings. Both are
 disabled by default. The host may enable post-meeting access for approved people
-from the transcript panel or centered ended-meeting screen. Ended invite/detail
+from the transcript panel or the ended-meeting recap. Ended invite/detail
 pages perform a signed read-only room-state check and never open a call socket.
-Notes open on demand with transcript and notes tabs; there is no join button for
-an ended room. The authenticated host-only sharing mutation reaches the room
+Readable notes open in the recap with transcript and notes tabs; there is no
+join button for an ended room. The authenticated host-only sharing mutation reaches the room
 Worker over signed HTTP and also works after its WebSocket has closed.
 
 AI read responses use explicit field projections. Non-admin readers receive no
@@ -4234,43 +4234,51 @@ Scope: the in-call view and the ended-meeting screen in Meet and Parley.
   device in `localStorage` under `meet.self-preview`; unavailable storage falls
   back to the defaults (bottom-right, medium, visible). Snap animations honour
   `prefers-reduced-motion`.
-- When notes or a transcript are available to the viewer, the ended screen
-  makes opening the reader its primary action. **Back to Meet** remains
-  available and becomes the primary action when the reader is already open or
-  there is nothing to read. **New meeting** remains available to viewers who
-  may start one. **More** holds the open reader's hide action, **Create a
-  follow-up task**, **Restore meeting**, and **Meeting settings**, subject to
-  their existing permissions. The left screen keeps **Rejoin** as its primary
-  action with Back to Meet as the secondary.
-- After the room ends, workspace members with the Documents permission
-  (`manage_documents`) also get **Open the meeting document**, which opens the
-  workspace Document that stores the meeting's shared document. Guests,
-  outside viewers, members without that permission, and meetings that never
-  opened a document get no link; the read never creates a document
-  (`server/document-link.test.ts`, `call-ended.test.tsx`). Editing that Document
-  while the room still holds unsaved edits makes the room's next save a
+- The ended screen is a meeting recap. One header carries the room status
+  ("This meeting has ended" or "You left the meeting"), the meeting name as the
+  only page title, the scheduled date and time where the page knows it, the
+  facts row and the actions. **Back to Meet** is the single primary action;
+  **New meeting** is the secondary for viewers who may start one. **More**
+  holds **Create a follow-up task**, **Restore meeting** and **Meeting
+  settings**, subject to their existing permissions. The left screen keeps
+  **Rejoin** as its primary action with Back to Meet as the secondary, and shows
+  no recap body (`call-ended.test.tsx`).
+- Below the header, readable notes and transcript take the main column and open
+  without a toggle; the meeting record follows them. **Activities from this
+  meeting** and the private rating sit in a side column on wide screens and
+  below the notes on phones. Without notes or a record, the two side cards share
+  the row so a wide screen has no empty column.
+- The notes reader follows what the meeting produced, decided from the
+  access-checked meet-ai state and only for viewers who may read notes. Tabs
+  appear only when both notes and a transcript exist; the meeting page's notes
+  reader follows the same rule. A failed or refused read, or Meet AI being
+  unavailable, shows no reader. The host's notes-sharing switch is in Meeting
+  settings; visibility rules are unchanged and the screen carries no sentence
+  about it.
+- A host sees one **Generate missing notes** action per meeting, however many
+  transcript sessions ended without completed notes. It generates notes for each
+  of them in turn and stays disabled while every missing session is still inside
+  its two-minute generation grace period. The ended screen and the meeting page
+  share this action (`missing-notes.test.ts`, `notes-host-actions.test.tsx`).
+- **Activities from this meeting** lists what the viewer may still open: the
+  meeting document (workspace members with the Documents permission,
+  `manage_documents`), linked whiteboards, and recordings (the host, or approved
+  people while recording sharing is on). Each source is read through its own
+  access-checked route; a refused read hides that source, and an empty or fully
+  refused list shows one empty state (`ended-activities.test.tsx`). Opening a
+  recording fetches its short-lived signed address on click. Editing the meeting
+  Document while the room still holds unsaved edits makes the room's next save a
   conflict, so recover unsaved room state first.
-- The notes reader item follows what the meeting produced, decided from the
-  access-checked meet-ai state and only for viewers who may read notes. With no
-  post-call notes and no readable transcript there is no item. With notes only
-  it reads **Show notes**, with a transcript only **Show transcript**, and with
-  both **View notes & transcript**. A failed or refused read, or Meet AI being
-  unavailable, counts as nothing to show.
-- The reader opens inside the page layout: a second column on wide screens and
-  inline in the summary card on phones. Tabs appear only when both notes and a
-  transcript exist; the meeting page's notes reader follows the same rule.
-  The host's notes-sharing switch is in Meeting settings; visibility rules are
-  unchanged and the screen carries no sentence about it.
 - A Meet host whose meeting left no notes and no transcript gets **Create a
   follow-up task** in the More menu, because the reader that normally carries it
   is absent.
-- The call rating is its own card below the summary card.
-- Viewers who may read notes see a facts row under the title: the span covered by
+- Viewers who may read notes see a facts row in the header: the span covered by
   captured notes sessions and recordings, distinct transcript speakers, and
-  recording and transcript state (saved or processing). The row reuses the
-  notes reader's meet-ai query and the access-checked recordings list. A refused
-  recordings list is an unknown fact, not "no recording", and viewers without
-  notes access trigger neither request.
+  transcript state (ready links to the notes section, or processing).
+  Recordings are listed with the activities, not repeated in the row. The row
+  reuses the notes reader's meet-ai query and the access-checked recordings
+  list. A refused recordings list is an unknown fact, not "no recording", and
+  viewers without notes access trigger neither request.
 - Workspace members outside Parley also get New meeting, which starts an instant
   meeting through the same create route as the meetings home. The route keeps
   checking hosting eligibility, so a refusal shows the create-failed toast.

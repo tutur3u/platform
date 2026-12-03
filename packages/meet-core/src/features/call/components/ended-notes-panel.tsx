@@ -1,11 +1,8 @@
 'use client';
-import { FileText } from '@tuturuuu/icons';
-import type { MeetAiSession } from '@tuturuuu/internal-api';
 import { showMeetingAiFailure } from '@tuturuuu/meet-core/features/meeting-ai/failure-toast';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
-import { Button, type ButtonProps } from '@tuturuuu/ui/button';
+import { MissingNotesAction } from '../../meeting-ai/missing-notes-action';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import {
@@ -43,43 +40,6 @@ export function useEndedNotes(
   return { ai, availability };
 }
 
-const LABELS = {
-  notes: { show: 'show_notes', hide: 'hide_notes' },
-  transcript: { show: 'show_transcript', hide: 'hide_transcript' },
-  both: { show: 'view_meeting_notes', hide: 'hide_meeting_notes' },
-} as const satisfies Record<EndedReader, { show: string; hide: string }>;
-
-export function EndedNotesToggle({
-  reader,
-  open,
-  onToggle,
-  disabled,
-  primary,
-  size,
-}: {
-  reader: EndedReader;
-  open: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-  primary: boolean;
-  size?: ButtonProps['size'];
-}) {
-  const t = useTranslations('meet.call');
-  return (
-    <Button
-      disabled={disabled}
-      size={size ?? (primary ? 'lg' : 'sm')}
-      variant={primary ? 'default' : 'ghost'}
-      className={cn(primary && 'h-11 w-full rounded-full')}
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      <FileText className="size-4" />
-      {t(LABELS[reader][open ? 'hide' : 'show'])}
-    </Button>
-  );
-}
-
 const HEADINGS = {
   notes: 'ended_reader_notes',
   transcript: 'ended_reader_transcript',
@@ -88,32 +48,24 @@ const HEADINGS = {
 
 /**
  * Notes and transcript for a closed room. Tabs appear only when both exist;
- * one kind of content renders directly. `inline` drops the card so the
- * phone layout can place the reader inside the summary card.
+ * one kind of content renders directly.
  */
 export function EndedNotesPanel({
   ai,
   accountId,
   reader,
-  inline = false,
 }: {
   ai: ReturnType<typeof useMeetingAi>;
   accountId: string;
   reader: EndedReader;
-  inline?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const aiT = useTranslations('meet.ai');
   const headingId = useId();
   const data = ai.data;
   if (!data) return null;
-  const retry: MeetAiSession[] =
-    data.canManage && data.configured && data.available !== false
-      ? data.sessions.filter(
-          (session: MeetAiSession) =>
-            session.ended_at && session.notes_status !== 'completed'
-        )
-      : [];
+  const canRetry =
+    data.canManage && data.configured && data.available !== false;
   const notes = (
     <div className="grid gap-5">
       <TranscriptCoverageNotice sessions={data.sessions} chunks={data.chunks} />
@@ -138,36 +90,18 @@ export function EndedNotesPanel({
   const body = (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <h2
-          id={headingId}
-          className={cn(
-            'flex-1 font-semibold',
-            inline ? 'text-base' : 'text-lg'
-          )}
-        >
+        <h2 id={headingId} className="flex-1 font-semibold text-lg">
           {t(HEADINGS[reader])}
         </h2>
-        {retry.map((session) => (
-          <Button
-            key={session.id}
-            size="sm"
-            variant="outline"
+        {canRetry && (
+          <MissingNotesAction
+            sessions={data.sessions}
+            busy={ai.busy}
+            finish={(sessionId) => ai.finish(sessionId)}
+            onError={(error) => showMeetingAiFailure(aiT, error)}
             className="rounded-full"
-            disabled={
-              ai.busy ||
-              (session.notes_status === 'processing' &&
-                (!session.notes_started_at ||
-                  Date.now() - Date.parse(session.notes_started_at) < 120_000))
-            }
-            onClick={() =>
-              void ai
-                .finish(session.id)
-                .catch((error: unknown) => showMeetingAiFailure(aiT, error))
-            }
-          >
-            {aiT('retry_notes')}
-          </Button>
-        ))}
+          />
+        )}
       </div>
       {reader === 'both' ? (
         <Tabs defaultValue="notes" className="min-h-0 gap-4">
@@ -189,19 +123,10 @@ export function EndedNotesPanel({
       )}
     </>
   );
-  if (inline)
-    return (
-      <section
-        aria-labelledby={headingId}
-        className="grid w-full gap-4 border-t pt-5 text-left"
-      >
-        {body}
-      </section>
-    );
   return (
     <section
       aria-labelledby={headingId}
-      className="grid gap-4 rounded-3xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6"
+      className="grid gap-4 rounded-2xl border bg-card p-5 text-card-foreground shadow-sm sm:p-6"
     >
       {body}
     </section>

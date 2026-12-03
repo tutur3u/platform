@@ -265,10 +265,7 @@ it('opens an authorized ended-room notes deep link without joining', async () =>
       searchParams: Promise.resolve({ notes: '1' }),
     })
   );
-  expect(result.props).toMatchObject({
-    canReadNotes: true,
-    initialShowNotes: true,
-  });
+  expect(result.props).toMatchObject({ canReadNotes: true });
   expect(mocks.session).not.toHaveBeenCalled();
 });
 

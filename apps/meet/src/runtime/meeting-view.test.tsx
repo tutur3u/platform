@@ -161,7 +161,7 @@ test('ended meetings open the notes and transcript tabs inside the ended screen'
   const policy = { ended: true, canReadNotes: true, settings: {} };
   const view = MeetingView({ model: model({ kind: 'ended', policy }) });
   expect(view.type).toBe(mocks.ended);
-  expect(view.props.initialShowNotes).toBe(true);
+  expect(view.props).toHaveProperty('startedAt');
   expect(view.props.notes.type).toBe(mocks.section);
   expect(view.props.notes.props).toEqual({
     ...sectionProps(policy),
@@ -173,7 +173,6 @@ test('ended meetings keep notes closed for viewers the policy denies', () => {
   const policy = { ended: true, canReadNotes: false };
   const view = MeetingView({ model: model({ kind: 'ended', policy }) });
   expect(view.props.canReadNotes).toBe(false);
-  expect(view.props.initialShowNotes).toBe(false);
 });
 
 test.each(['active', 'ended'] as const)(

@@ -67,7 +67,6 @@ interface RoomPageProps {
  */
 export default async function RoomPage({
   params,
-  searchParams,
   meetingAiSettings = false,
 }: RoomPageProps) {
   await connection();
@@ -168,7 +167,6 @@ export default async function RoomPage({
       <WorkspaceVisibilityProvider actorId={user.id}>
         <CallEnded
           accountId={user.id}
-          initialShowNotes={(await searchParams)?.notes === '1'}
           canManage={isHost}
           canReadNotes={policy.canReadNotes}
           canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}

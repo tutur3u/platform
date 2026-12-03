@@ -1,6 +1,5 @@
 'use client';
 import {
-  FileText,
   ListPlus,
   MoreHorizontal,
   RotateCcw,
@@ -18,18 +17,12 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { EndedManualTask } from './ended-manual-task';
 import { EndedMeetingSettings } from './ended-meeting-settings';
-import type { EndedReader } from './ended-notes-panel';
 import { useRestoreRoom } from './restore-room-button';
 
-export const READER_LABELS = {
-  notes: { show: 'show_notes', hide: 'hide_notes' },
-  transcript: { show: 'show_transcript', hide: 'hide_transcript' },
-  both: { show: 'view_meeting_notes', hide: 'hide_meeting_notes' },
-} as const satisfies Record<EndedReader, { show: string; hide: string }>;
-
 /**
- * The ended page's one quiet overflow menu. It holds everything that is not
- * Back to Meet or New meeting, each behind its existing permission.
+ * The recap's one quiet overflow menu. It holds everything that is not
+ * Back to Meet, New meeting or the meeting document, each behind its
+ * existing permission.
  */
 export function EndedMoreMenu({
   accountId,
@@ -41,9 +34,6 @@ export function EndedMoreMenu({
   canManage,
   shareNotesAfterMeeting,
   onShareNotesChange,
-  reader,
-  readerOpen,
-  onToggleReader,
   onRestored,
 }: {
   accountId: string;
@@ -55,10 +45,6 @@ export function EndedMoreMenu({
   canManage: boolean;
   shareNotesAfterMeeting?: boolean;
   onShareNotesChange: (enabled: boolean) => void;
-  /** Set when the notes reader action lives here instead of the card. */
-  reader: EndedReader | null;
-  readerOpen: boolean;
-  onToggleReader: () => void;
   /** Defaults to reloading the page into the restored room. */
   onRestored?: () => void;
 }) {
@@ -81,13 +67,7 @@ export function EndedMoreMenu({
             {t('ended_more')}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" className="min-w-52">
-          {reader && (
-            <DropdownMenuItem onSelect={onToggleReader}>
-              <FileText className="size-4" aria-hidden="true" />
-              {t(READER_LABELS[reader][readerOpen ? 'hide' : 'show'])}
-            </DropdownMenuItem>
-          )}
+        <DropdownMenuContent align="end" className="min-w-52">
           {canAddTask && (
             <DropdownMenuItem onSelect={() => setDraftId(crypto.randomUUID())}>
               <ListPlus className="size-4" aria-hidden="true" />
@@ -103,7 +83,7 @@ export function EndedMoreMenu({
               {t(restore.pending ? 'restoring_call' : 'restore_call')}
             </DropdownMenuItem>
           )}
-          {(reader || canAddTask || canRestore) && <DropdownMenuSeparator />}
+          {(canAddTask || canRestore) && <DropdownMenuSeparator />}
           <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
             <Settings2 className="size-4" aria-hidden="true" />
             {t('settings_title')}

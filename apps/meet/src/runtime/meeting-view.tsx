@@ -63,7 +63,7 @@ export function MeetingView({ model }: { model: DetailModel }) {
         wsId={wsId}
         meetingName={title}
         backHref={`/${workspaceSlug}/meetings`}
-        initialShowNotes={policy.canReadNotes}
+        startedAt={meeting.time}
         renameAction={renameAction}
         notes={
           <MeetingNotesSection

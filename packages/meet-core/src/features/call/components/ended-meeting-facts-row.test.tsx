@@ -24,7 +24,6 @@ const messages = {
       ...baseMessages.meet.call,
       ended_minutes: '{minutes} min',
       ended_speakers: '{count, plural, one {# speaker} other {# speakers}}',
-      ended_recording_saved: 'Recording saved',
       ended_recording_processing: 'Recording processing',
       ended_transcript_ready: 'Transcript ready',
       ended_transcript_processing: 'Transcript processing',
@@ -90,8 +89,8 @@ it('shows duration, speakers, recording and transcript state from authorized dat
     ],
   });
   renderRow(true);
-  expect(await screen.findByText('Recording processing')).toBeTruthy();
-  expect(screen.getByText('48 min')).toBeTruthy();
+  expect(await screen.findByText('48 min')).toBeTruthy();
+  expect(screen.queryByText(/Recording/)).toBeNull();
   expect(screen.getByText('2 speakers')).toBeTruthy();
   expect(screen.getByText('Transcript ready')).toBeTruthy();
 });

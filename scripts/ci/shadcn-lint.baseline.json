@@ -1,9 +1,9 @@
 {
   "totals": {
-    "shadcn/no-arbitrary-values": 3057,
+    "shadcn/no-arbitrary-values": 3056,
     "shadcn/no-inline-styles": 2422,
     "shadcn/no-raw-colors": 2652,
-    "shadcn/no-restyle": 18231,
+    "shadcn/no-restyle": 18227,
     "shadcn/no-unknown-classes": 1277,
     "shadcn/require-static-classes": 414
   },
@@ -6734,7 +6734,7 @@
     },
     "packages/meet-core/src/features/call/components/call-ended.tsx": {
       "shadcn/no-arbitrary-values": 1,
-      "shadcn/no-restyle": 4
+      "shadcn/no-restyle": 1
     },
     "packages/meet-core/src/features/call/components/call-header-actions.tsx": {
       "shadcn/no-restyle": 1
@@ -6825,14 +6825,13 @@
       "shadcn/no-restyle": 3
     },
     "packages/meet-core/src/features/call/components/ended-meeting-rating.tsx": {
-      "shadcn/no-arbitrary-values": 1,
       "shadcn/no-restyle": 2
     },
     "packages/meet-core/src/features/call/components/ended-more-menu.tsx": {
       "shadcn/no-restyle": 1
     },
     "packages/meet-core/src/features/call/components/ended-notes-panel.tsx": {
-      "shadcn/no-restyle": 3
+      "shadcn/no-restyle": 2
     },
     "packages/meet-core/src/features/call/components/forms/meet-forms-sheet.tsx": {
       "shadcn/no-arbitrary-values": 2,

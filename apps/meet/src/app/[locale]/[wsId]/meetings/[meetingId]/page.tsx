@@ -118,7 +118,7 @@ export default async function MeetingDetailPage({
         wsId={wsId}
         meetingName={title}
         backHref={`/${workspaceSlug}/meetings`}
-        initialShowNotes={policy.canReadNotes}
+        startedAt={meeting.time}
         renameAction={rename}
         notes={
           <MeetingNotesSection

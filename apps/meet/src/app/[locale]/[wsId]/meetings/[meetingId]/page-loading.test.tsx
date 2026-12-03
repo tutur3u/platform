@@ -274,7 +274,7 @@ test('active rooms hand the room policy to the shared notes section', async () =
   });
 });
 
-test('ended rooms open the notes and transcript tabs for readers', async () => {
+test('ended rooms hand the notes reader and start time to the recap', async () => {
   const policy = {
     ended: true,
     canReadNotes: true,
@@ -283,7 +283,7 @@ test('ended rooms open the notes and transcript tabs for readers', async () => {
   mocks.policy.mockResolvedValue(policy);
   const result = await MeetingDetailPage(props);
   expect(result.type).toBe(mocks.ended);
-  expect(result.props.initialShowNotes).toBe(true);
+  expect(result.props).toHaveProperty('startedAt');
   expect(findByType(result.props.renameAction, mocks.rename)[0]).toBeDefined();
   expect(result.props.notes.type).toBe(mocks.section);
   expect(result.props.notes.props).toEqual({
@@ -301,5 +301,4 @@ test('ended rooms keep notes closed for viewers the policy denies', async () => 
   mocks.policy.mockResolvedValue({ ended: true, canReadNotes: false });
   const result = await MeetingDetailPage(props);
   expect(result.props.canReadNotes).toBe(false);
-  expect(result.props.initialShowNotes).toBe(false);
 });

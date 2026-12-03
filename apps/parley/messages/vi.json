@@ -4670,7 +4670,6 @@
       },
       "guest_transcription_notice": "Chủ phòng có thể bật chép lời trực tiếp bằng Gemini và lưu ghi chú cho thành viên không gian làm việc.",
       "hand_raised": "Đã giơ tay",
-      "hide_meeting_notes": "Ẩn ghi chú và bản chép lời",
       "historical_usage_unknown": "Phòng này bắt đầu trước khi bật theo dõi mức dùng trên máy chủ. Mức dùng trước đó chưa xác định và không nằm trong tổng này.",
       "host_controls": "Điều khiển của chủ phòng",
       "hosting_unavailable": "Chưa thể kiểm tra quyền tạo cuộc họp của bạn. Hãy tải lại trang để thử lại.",
@@ -5236,7 +5235,6 @@
       "your_name": "Tên của bạn",
       "ended_minutes": "{minutes} phút",
       "ended_recording_processing": "Đang xử lý bản ghi",
-      "ended_recording_saved": "Đã lưu bản ghi",
       "ended_speakers": "{count} người nói",
       "ended_transcript_processing": "Đang xử lý bản chép lời",
       "ended_transcript_ready": "Bản chép lời đã sẵn sàng",
@@ -5244,10 +5242,6 @@
       "rating_failed": "Không thể lưu đánh giá. Hãy thử lại.",
       "rating_option": "{value} trên 5",
       "rating_title": "Cuộc gọi thế nào?",
-      "show_notes": "Xem ghi chú",
-      "hide_notes": "Ẩn ghi chú",
-      "show_transcript": "Xem bản chép lời",
-      "hide_transcript": "Ẩn bản chép lời",
       "ended_reader_notes": "Ghi chú",
       "ended_reader_transcript": "Bản chép lời",
       "ended_reader_both": "Ghi chú và bản chép lời",
@@ -6061,7 +6055,14 @@
       "panel_error_retry": "Thử lại",
       "forms": {
         "title": "Biểu mẫu"
-      }
+      },
+      "ended_activities_title": "Hoạt động trong cuộc họp",
+      "ended_activities_loading": "Đang tải hoạt động…",
+      "ended_activities_empty": "Không có tài liệu, bảng trắng hay bản ghi nào được lưu",
+      "ended_activity_document": "Tài liệu",
+      "ended_activity_whiteboard": "Bảng trắng",
+      "ended_activity_recording": "Bản ghi",
+      "ended_activity_recording_minutes": "Bản ghi · {minutes} phút"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

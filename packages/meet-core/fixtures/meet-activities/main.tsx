@@ -19,6 +19,7 @@ import '../../src/features/call/components/meet-phone.css';
 import { DOCUMENT_SURFACE_CLASS_NAME } from '../../src/features/call/components/document-editor';
 import { DocsProposalScene } from './docs-proposal-scene';
 import { DocsScene } from './docs-scene';
+import { EndedRecapScene } from './ended-recap-scene';
 import { FollowSummonScene } from './follow-summon-scene';
 import { LauncherScene } from './launcher-scene';
 import { LayoutScene } from './layout-scene';
@@ -380,6 +381,8 @@ createRoot(document.getElementById('root')!).render(
             <LayoutScene />
           ) : scene === 'transcript-menu' ? (
             <TranscriptMenuScene />
+          ) : scene === 'ended-recap' ? (
+            <EndedRecapScene view={params.get('view')} />
           ) : scene === 'transcript-panel' ? (
             <TranscriptPanelScene view={params.get('view')} />
           ) : scene === 'people' ? (

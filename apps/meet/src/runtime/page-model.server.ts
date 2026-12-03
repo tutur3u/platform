@@ -271,7 +271,6 @@ async function roomModel(
     },
     policy,
     classroomToolsEnabled,
-    initialShowNotes: url.searchParams.get('notes') === '1',
   };
 }
 

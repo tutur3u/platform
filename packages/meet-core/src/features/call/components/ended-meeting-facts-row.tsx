@@ -1,5 +1,5 @@
 'use client';
-import { Clock, FileText, Users, Video } from '@tuturuuu/icons';
+import { Clock, FileText, Users } from '@tuturuuu/icons';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
@@ -10,9 +10,10 @@ import { useViewRecordings } from '../lib/view-recordings';
 type Tone = 'neutral' | 'done' | 'pending';
 
 /**
- * Duration, speakers, recording and transcript state for an ended meeting.
- * Only note readers query anything: the meet-ai state shares the notes
- * reader's cache, and a recordings refusal stays an unknown fact.
+ * Duration, speakers and transcript state for an ended meeting; the
+ * recordings themselves are listed with the meeting's activities. Only note
+ * readers query anything: the meet-ai state shares the notes reader's cache,
+ * and a recordings refusal stays an unknown fact.
  */
 export function EndedMeetingFactsRow({
   wsId,
@@ -40,37 +41,29 @@ export function EndedMeetingFactsRow({
     tone: Tone;
     icon: ReactNode;
     label: string;
+    /** Jumps to the reader that holds this fact. */
+    href?: string;
   }> = [];
   if (facts.minutes !== null)
     chips.push({
       key: 'minutes',
       tone: 'neutral',
-      icon: <Clock className="size-3.5" />,
+      icon: <Clock className="size-4" />,
       label: t('ended_minutes', { minutes: facts.minutes }),
     });
   if (facts.speakers !== null)
     chips.push({
       key: 'speakers',
       tone: 'neutral',
-      icon: <Users className="size-3.5" />,
+      icon: <Users className="size-4" />,
       label: t('ended_speakers', { count: facts.speakers }),
-    });
-  if (facts.recording === 'saved' || facts.recording === 'processing')
-    chips.push({
-      key: 'recording',
-      tone: facts.recording === 'saved' ? 'done' : 'pending',
-      icon: <Video className="size-3.5" />,
-      label: t(
-        facts.recording === 'saved'
-          ? 'ended_recording_saved'
-          : 'ended_recording_processing'
-      ),
     });
   if (facts.transcript === 'ready' || facts.transcript === 'processing')
     chips.push({
       key: 'transcript',
       tone: facts.transcript === 'ready' ? 'done' : 'pending',
       icon: <FileText className="size-3.5" />,
+      href: facts.transcript === 'ready' ? '#meet-recap-notes' : undefined,
       label: t(
         facts.transcript === 'ready'
           ? 'ended_transcript_ready'
@@ -79,26 +72,40 @@ export function EndedMeetingFactsRow({
     });
   if (!chips.length) return null;
   return (
-    <ul
-      className="flex flex-wrap justify-center gap-1.5"
-      data-testid="ended-meeting-facts"
-    >
-      {chips.map((chip) => (
-        <li
-          key={chip.key}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
-            chip.tone === 'neutral' && 'text-muted-foreground',
-            chip.tone === 'done' &&
-              'border-success/30 bg-success/10 text-success',
-            chip.tone === 'pending' &&
-              'border-warning/30 bg-warning/10 text-warning'
-          )}
-        >
-          {chip.icon}
-          {chip.label}
-        </li>
-      ))}
+    <ul className="contents" data-testid="ended-meeting-facts">
+      {chips.map((chip) => {
+        const body = (
+          <>
+            {chip.icon}
+            {chip.label}
+          </>
+        );
+        return (
+          <li
+            key={chip.key}
+            className={cn(
+              'inline-flex items-center gap-1.5',
+              chip.tone !== 'neutral' &&
+                'rounded-full border px-2.5 py-0.5 text-xs',
+              chip.tone === 'done' &&
+                'border-success/30 bg-success/10 text-success',
+              chip.tone === 'pending' &&
+                'border-warning/30 bg-warning/10 text-warning'
+            )}
+          >
+            {chip.href ? (
+              <a
+                href={chip.href}
+                className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline focus-visible:underline"
+              >
+                {body}
+              </a>
+            ) : (
+              body
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
