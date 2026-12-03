@@ -26,6 +26,7 @@ import {
 import '@univerjs/engine-formula/facade';
 import '@univerjs/sheets-formula/facade';
 import { FORMULA_LIMITS, formulaReferenceCost } from './formula-policy.ts';
+import { restoreAverageCircularErrors } from './formula-cycle.ts';
 
 export const CIRCULAR_REFERENCE_ERROR = '#CIRC!';
 
@@ -281,5 +282,9 @@ export async function calculateFormulas(
       'Univer reported a cycle after replacing circular formulas'
     );
   }
-  return recalculated.results;
+  return restoreAverageCircularErrors(
+    formulas,
+    initial.cells,
+    recalculated.results
+  );
 }
