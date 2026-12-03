@@ -27,6 +27,12 @@ describe('AVERAGE over a circular reference', () => {
             column: 0,
             source: '=IFERROR(AVERAGE(A1:A2),7)',
           },
+          {
+            kind: 'formula',
+            row: 6,
+            column: 0,
+            source: '=IF(TRUE,B2+1,AVERAGE(A2))',
+          },
         ],
       },
       {
@@ -69,6 +75,7 @@ describe('AVERAGE over a circular reference', () => {
         ['=B2+1', ['#VALUE!', undefined]],
         ['=AVERAGE(A5)', ['#VALUE!', undefined]],
         ['=IFERROR(AVERAGE(A1:A2),7)', [7, undefined]],
+        ['=IF(TRUE,B2+1,AVERAGE(A2))', ['#VALUE!', undefined]],
         [
           '=AVERAGE(Sheet1!A1:A2)',
           [CIRCULAR_REFERENCE_ERROR, CIRCULAR_REFERENCE_ERROR],

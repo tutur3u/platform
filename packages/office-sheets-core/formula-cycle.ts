@@ -41,7 +41,8 @@ function formulaReadsAverage(source: string): boolean {
     const match = token.exec(source);
     if (!match) return false;
     offset = token.lastIndex;
-    if (match[1]?.toUpperCase() === 'AVERAGE') return true;
+    if (/^[ \t]+$/.test(match[0])) continue;
+    return match[1]?.toUpperCase() === 'AVERAGE';
   }
   return false;
 }
@@ -77,8 +78,9 @@ function referencedCellKeys(source: string, sheet: string): string[] {
 
 /**
  * Univer adds AVERAGE's range total through numeric coercion, so a `#CYCLE!`
- * input becomes `#VALUE!`. Restore `#CIRC!` when that result reads a circular
- * cell, including through another AVERAGE that had the same coercion.
+ * input becomes `#VALUE!`. Restore `#CIRC!` when the formula's outer call is
+ * AVERAGE and that result reads a circular cell, including through another
+ * AVERAGE that had the same coercion.
  */
 export function restoreAverageCircularErrors(
   formulas: readonly FormulaReader[],
