@@ -42,10 +42,13 @@ phone label, or a number in international (`+1 415 555 0100`), Vietnamese
 trailing punctuation (`0912345678.`), or any other run of nine or more digits.
 It also fails if a profile link loses `noopener noreferrer`, or if the contact
 card offers anything other than the CEO email. The one allowed digit run is the company tax ID inside a single
-occurrence of the exact Vietnamese `common.copyright` sentence; the ID anywhere
-else, a second copy of the sentence or an altered ID is still rejected.
+occurrence of the Vietnamese copyright sentence, frozen as a literal in the
+test. A separate test requires the catalog's `common.copyright` to equal that
+literal, so an edited sentence (an added number or a changed ID) fails both
+checks; the ID anywhere else or a second copy of the sentence is still rejected.
 `copy-email-button.test.tsx` covers the copy states: a clipboard write that
-settles after unmount shows no toast and leaves no timer, a successful copy
+settles after unmount, including the moment a transition removes the button,
+shows no toast and leaves no timer, a successful copy
 clears its reset timer on unmount, and a missing or refused clipboard selects
 the visible address.
 `packages/marketing-shell/src/shell.test.tsx` checks that the marketing-shell

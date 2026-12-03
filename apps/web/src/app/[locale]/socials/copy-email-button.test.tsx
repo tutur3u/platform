@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react';
+import { act, startTransition } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -104,6 +104,42 @@ describe('CopyEmailButton', () => {
 
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.info).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('ignores a clipboard write that resolves as a transition removes the button', async () => {
+    const write = deferred();
+    const writeText = vi.fn(() => write.promise);
+    stubClipboard({ writeText });
+    render();
+
+    act(() => button().click());
+    expect(writeText).toHaveBeenCalledWith(EMAIL);
+
+    // Outside act, so React commits the removal on its own schedule and the
+    // write settles the moment the button leaves the DOM.
+    const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    flags.IS_REACT_ACT_ENVIRONMENT = false;
+    let observer: MutationObserver | undefined;
+    try {
+      const removed = new Promise<void>((resolve) => {
+        observer = new MutationObserver(() => {
+          if (container.querySelector('button')) return;
+          write.resolve();
+          resolve();
+        });
+        observer.observe(container, { childList: true, subtree: true });
+      });
+      startTransition(() => root.render(null));
+      await removed;
+      await write.promise;
+      await Promise.resolve();
+    } finally {
+      observer?.disconnect();
+      flags.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+
+    expect(toast.success).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
   });
 

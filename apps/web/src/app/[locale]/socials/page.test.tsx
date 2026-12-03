@@ -71,12 +71,13 @@ import SocialsPage from './page';
 
 /**
  * The Vietnamese copyright line publishes the company tax ID (MST), which has
- * the shape of a local mobile number. Only one occurrence of that exact
- * catalog sentence is exempt: the ID anywhere else, a second copy of the
- * sentence, or an altered ID inside it is still checked.
+ * the shape of a local mobile number. Only one occurrence of this exact
+ * sentence is exempt. It is frozen here rather than read from the catalog, so
+ * any edit to the catalog sentence (an added number, a changed ID) is checked
+ * like other text and also fails the catalog equality test below.
  */
-const PUBLISHED_COPYRIGHT = (vi_ as { common: { copyright: string } }).common
-  .copyright;
+const PUBLISHED_VI_COPYRIGHT =
+  'Bản quyền © 2026 Công ty Cổ phần Tuturuuu (MST: 0318898402) – Mọi quyền được bảo lưu.';
 
 /**
  * Each pattern ends at a non-digit, so sentence punctuation after a number
@@ -115,7 +116,7 @@ function publicText(html: string) {
   return [text, ...attributes]
     .join(' \n ')
     .replaceAll('&amp;', '&')
-    .replace(PUBLISHED_COPYRIGHT, '');
+    .replace(PUBLISHED_VI_COPYRIGHT, '');
 }
 
 function expectNoPhone(source: string) {
@@ -176,13 +177,15 @@ describe('phone guard', () => {
     expect(() => expectNoPhone(sample)).toThrow();
   });
 
-  it('reads the tax ID from the Vietnamese copyright sentence', () => {
-    expect(PUBLISHED_COPYRIGHT).toContain('MST: 0318898402');
+  it('exempts exactly the Vietnamese catalog copyright sentence', () => {
+    expect((vi_ as { common: { copyright: string } }).common.copyright).toBe(
+      PUBLISHED_VI_COPYRIGHT
+    );
   });
 
   it.each([
-    `<p>${PUBLISHED_COPYRIGHT}</p>`,
-    `<p>2026-12-04 · v1.61.0</p><footer>${PUBLISHED_COPYRIGHT}</footer>`,
+    `<p>${PUBLISHED_VI_COPYRIGHT}</p>`,
+    `<p>2026-12-04 · v1.61.0</p><footer>${PUBLISHED_VI_COPYRIGHT}</footer>`,
   ])('allows dates, versions and one copyright sentence: %s', (sample) => {
     expect(() => expectNoPhone(sample)).not.toThrow();
   });
@@ -190,15 +193,19 @@ describe('phone guard', () => {
   it.each([
     [
       'a second copyright sentence',
-      `<p>${PUBLISHED_COPYRIGHT}</p><p>${PUBLISHED_COPYRIGHT}</p>`,
+      `<p>${PUBLISHED_VI_COPYRIGHT}</p><p>${PUBLISHED_VI_COPYRIGHT}</p>`,
     ],
     [
       'a longer ID inside the sentence',
-      `<p>${PUBLISHED_COPYRIGHT.replace('0318898402', '03188984029')}</p>`,
+      `<p>${PUBLISHED_VI_COPYRIGHT.replace('0318898402', '03188984029')}</p>`,
+    ],
+    [
+      'a mobile number appended to the sentence',
+      `<p>${PUBLISHED_VI_COPYRIGHT.replace('bảo lưu.', 'bảo lưu. 0912345678')}</p>`,
     ],
     [
       'the ID outside the sentence',
-      `<p>${PUBLISHED_COPYRIGHT}</p><p>Gọi 0318898402.</p>`,
+      `<p>${PUBLISHED_VI_COPYRIGHT}</p><p>Gọi 0318898402.</p>`,
     ],
   ])('detects %s', (_case, sample) => {
     expect(() => expectNoPhone(sample)).toThrow();

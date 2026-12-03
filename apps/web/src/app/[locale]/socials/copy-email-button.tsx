@@ -3,7 +3,7 @@
 import { Check, Copy } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 type CopyState = { status: 'idle' } | { status: 'copied' };
 
@@ -34,7 +34,9 @@ export function CopyEmailButton({
 
   // Cleanup only: once the button unmounts, a clipboard write that settles
   // later must not toast or schedule a reset, and a pending reset is cleared.
-  useEffect(() => {
+  // A layout effect cleans up in the same commit that removes the button, so
+  // a write settling right after a transition removes it is still ignored.
+  useLayoutEffect(() => {
     unmounted.current = false;
     return () => {
       unmounted.current = true;
