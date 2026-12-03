@@ -39,10 +39,12 @@ export const WorkspaceInviteEmail = ({
   return (
     <Html>
       <Tailwind>
-        <Head />
+        <Head>
+          <meta content="width=device-width, initial-scale=1" name="viewport" />
+        </Head>
         <Preview>{previewText}</Preview>
-        <Body className="mx-auto my-auto bg-gray-50 font-sans">
-          <Container className="mx-auto my-10 max-w-150 rounded-lg border border-gray-200 border-solid bg-white p-5 shadow-sm">
+        <Body className="m-0 bg-gray-50 p-0 font-sans">
+          <Container className="mx-auto my-10 w-full max-w-150 rounded-lg border border-gray-200 border-solid bg-white p-5 shadow-sm">
             {/* Header */}
             <Section className="mt-4">
               <Heading className="mx-0 my-0 p-0 text-center font-bold text-[28px] text-gray-900">
