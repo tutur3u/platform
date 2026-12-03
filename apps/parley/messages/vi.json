@@ -5982,7 +5982,8 @@
           "quiz_private": "Hỏi tôi một câu nhanh để kiểm tra tôi đã hiểu “{term}”",
           "actions_private": "Việc nào trong cuộc họp này là của tôi?",
           "summary_private": "Tóm tắt cuộc thảo luận đến giờ cho tôi"
-        }
+        },
+        "spoken_missed": "Mira không thể đăng câu trả lời này"
       },
       "mira_proactive": "Mira trả lời câu hỏi",
       "mira_proactive_hint": "Mira trả lời trong chat những câu hỏi cô ấy chắc chắn, có gắn nhãn AI. Người chủ trì có thể tắt.",

@@ -5512,7 +5512,8 @@
           "clarify": "{count} người đang hỏi về “{term}”",
           "quiz": "Phòng đã bàn về “{term}” khá lâu",
           "summarize": "Đã có {count} tin nhắn"
-        }
+        },
+        "spoken_missed": "Mira không thể đăng câu trả lời này"
       },
       "miraVoice": {
         "daily_limit": "Phòng này đã đạt giới hạn bật giọng nói Mira hôm nay. Hãy thử lại sau 0 giờ UTC.",

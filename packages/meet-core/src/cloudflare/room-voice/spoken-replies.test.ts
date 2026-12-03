@@ -4,11 +4,12 @@ import type { VoiceEnvironment } from './session-types';
 import { spokenMiraReplies } from './spoken-replies';
 import { RoomVoiceTurn } from './turn';
 
-const request = vi.hoisted(() => vi.fn(async () => ({})));
+const request = vi.hoisted(() => vi.fn(async () => ({ accepted: true })));
 vi.mock('./room', () => ({ roomVoiceRequest: request }));
 afterEach(() => {
   vi.useRealTimers();
-  request.mockClear();
+  request.mockReset();
+  request.mockResolvedValue({ accepted: true });
 });
 
 function fixture() {
@@ -84,7 +85,30 @@ it.each([
   if (condition === 'withdrawal') f.fences.clear();
   if (condition === 'pause') f.turn.pause();
   vi.advanceTimersByTime(8_000);
-  expect(request).not.toHaveBeenCalled();
+  if (condition === 'unfinished transcript')
+    expect(request).not.toHaveBeenCalled();
+  else
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.anything(),
+      'spoken-missed',
+      { source: 'mic-session/speaker-audio', turnId: expect.any(String) }
+    );
+  f.turn.close();
+});
+
+it('privately reports a refused post using only the source and turn identifier', async () => {
+  request.mockResolvedValueOnce({ accepted: false });
+  const f = fixture();
+  f.question(true);
+  await vi.advanceTimersByTimeAsync(8_000);
+  expect(request).toHaveBeenNthCalledWith(
+    2,
+    expect.anything(),
+    expect.anything(),
+    'spoken-missed',
+    { source: 'mic-session/speaker-audio', turnId: expect.any(String) }
+  );
   f.turn.close();
 });
 

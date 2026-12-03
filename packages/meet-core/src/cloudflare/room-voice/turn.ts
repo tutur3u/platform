@@ -210,6 +210,7 @@ export class RoomVoiceTurn {
     clearTimeout(this.silence);
     this.silence = setTimeout(this.stop, 18_000);
     this.session.sendRealtimeInput({ activityEnd: {} });
+    this.emitActivity('listening', 0, undefined, turn.source);
     if (turn.generation === this.generation && this.current()) {
       this.emitActivity('thinking', 0);
     }

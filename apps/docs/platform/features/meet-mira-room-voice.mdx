@@ -111,6 +111,11 @@ on a second device. Check the transcription pill while inviting Mira,
 granting microphone consent, and removing Mira, and exercise the chat
 reply and suggestion flows in the same meeting.
 
+If an eligible spoken reply is cancelled or refused, the asking device gets a
+private notice that Mira could not post it, while the original microphone
+publication is still identifiable in the room. The notice carries no answer
+text. The hearing cue expires after 1.5 seconds and clears when input ends.
+
 Focused coverage lives in `room-transcript-consent.test.ts`,
 `turn.test.ts`, `mira-participant.test.tsx`, `meet-proactive.test.ts`
 and `proactive-mira.test.ts`.

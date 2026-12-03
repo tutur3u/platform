@@ -4,6 +4,7 @@ import {
   createMeetRoomSnapshot,
   meetRealtimeTokenPayloadSchema,
 } from './index';
+import { endMira } from './room-mira.fixtures';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import {
   applyRoomMiraVoice,
@@ -147,6 +148,21 @@ function fixture(
       if (!result) throw new Error('Expected a voice command');
       state = result.state;
       return result;
+    },
+    makeSpeakerGuest() {
+      const speaker = state.presence[attendee.userId];
+      if (!speaker) throw new Error('Missing speaker');
+      speaker.guest = true;
+    },
+    endForMinor() {
+      const result = endMira(
+        state,
+        attendee.userId,
+        'minor_reported',
+        'speaker'
+      );
+      if (result.status) throw new Error('Could not end Mira acceptance');
+      state = result.state;
     },
     withdrawTranscript(accountId: string) {
       const choice = state.transcriptConsent?.choices[accountId];
@@ -507,6 +523,10 @@ it('posts a consented spoken answer after the hold, once, under the shared budge
 });
 
 it.each([
+  'guest speaker',
+  'forged fence',
+  'stale fence',
+  'minor reported',
   'mic withdrawal',
   'transcript withdrawal',
   'different source',
@@ -514,6 +534,13 @@ it.each([
   'room switch',
 ] as const)('drops a spoken candidate on %s', (change) => {
   const { room, answer, completedAt } = spokenFixture();
+  if (change === 'guest speaker') room.makeSpeakerGuest();
+  if (change === 'forged fence') answer.fence = 'forged';
+  if (change === 'stale fence') {
+    room.reconsent();
+    room.run(attendee, { action: 'consent', sessionId, allowed: true });
+  }
+  if (change === 'minor reported') room.endForMinor();
   if (change === 'mic withdrawal')
     room.run(attendee, { action: 'consent', sessionId, allowed: false });
   if (change === 'transcript withdrawal')
@@ -581,6 +608,24 @@ it('scopes repeated hearing updates to the current microphone without broadcasti
       },
     ]);
   }
+  const cleared = room.run(voiceWorker, {
+    action: 'activity',
+    sessionId,
+    speaking: false,
+    phase: 'listening',
+    inputLevel: 0,
+    source: 'mic-session/speaker-audio',
+  });
+  expect(cleared.messages).toBeUndefined();
+  expect(cleared.directMessages).toMatchObject([
+    {
+      userId: attendee.userId,
+      message: { voice: { speaking: false } },
+    },
+  ]);
+  expect(cleared.directMessages?.[0]?.message).not.toHaveProperty(
+    'voice.hearingSelf'
+  );
   room.run(attendee, { action: 'consent', sessionId, allowed: false });
   const revoked = room.run(voiceWorker, {
     action: 'activity',
@@ -609,4 +654,26 @@ it('strips old hearing state from the shared room view after an upgrade', () => 
       consent: {},
     })
   ).toMatchObject({ phase: 'listening', inputLevel: 0 });
+});
+
+it('delivers a missed spoken answer only to the original admitted device', () => {
+  const { room, answer, completedAt } = spokenFixture();
+  const action = {
+    action: 'spoken-missed',
+    sessionId,
+    source: 'mic-session/speaker-audio',
+    turnId: answer.turnId,
+  };
+  const delivered = room.run(voiceWorker, action, completedAt);
+  expect(delivered.messages).toBeUndefined();
+  expect(delivered.directMessages).toEqual([
+    {
+      userId: attendee.userId,
+      message: { type: 'mira.voice.spoken-missed', turnId: answer.turnId },
+    },
+  ]);
+  room.makeSpeakerGuest();
+  expect(
+    room.run(voiceWorker, action, completedAt).directMessages
+  ).toBeUndefined();
 });

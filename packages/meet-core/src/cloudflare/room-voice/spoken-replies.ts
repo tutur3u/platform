@@ -27,7 +27,16 @@ export function spokenMiraReplies(
   current: () => boolean
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const cancel = () => clearTimeout(timer);
+  let pending: { source: string; turnId: string } | undefined;
+  const missed = (candidate: { source: string; turnId: string }) =>
+    roomVoiceRequest(env, ticket, 'spoken-missed', candidate).catch(() =>
+      console.warn('Meet room voice could not notify the asker')
+    );
+  const cancel = () => {
+    clearTimeout(timer);
+    if (pending) void missed(pending);
+    pending = undefined;
+  };
   const fence = (source: string) => {
     const disabled = env.MEET_MIRA_PROACTIVE_DISABLED?.trim().toLowerCase();
     return disabled && disabled !== 'false' && disabled !== '0'
@@ -45,22 +54,38 @@ export function spokenMiraReplies(
       const completedAt = Date.now();
       const turnId = crypto.randomUUID();
       cancel();
+      const notice = { source, turnId };
+      pending = notice;
       timer = setTimeout(() => {
-        if (!current() || candidate.fence !== fence(source)) return;
-        void roomVoiceRequest(env, ticket, 'spoken-answer', {
-          answer: {
-            source: {
-              sessionId: source.slice(0, separator),
-              trackName: source.slice(separator + 1),
+        pending = undefined;
+        if (!current() || candidate.fence !== fence(source)) {
+          void missed(notice);
+          return;
+        }
+        void roomVoiceRequest<{ accepted: boolean }>(
+          env,
+          ticket,
+          'spoken-answer',
+          {
+            answer: {
+              source: {
+                sessionId: source.slice(0, separator),
+                trackName: source.slice(separator + 1),
+              },
+              turnId,
+              fence: candidate.fence,
+              startedAt,
+              completedAt,
+              caption,
             },
-            turnId,
-            fence: candidate.fence,
-            startedAt,
-            completedAt,
-            caption,
+          }
+        ).then(
+          (result) => {
+            if (!result?.accepted) void missed(notice);
           },
-        }).catch(() =>
-          console.warn('Meet room voice could not post the proactive answer')
+          () => {
+            void missed(notice);
+          }
         );
       }, MIRA_SPOKEN_REPLY_HOLD_MS);
       return true;

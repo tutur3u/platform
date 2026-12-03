@@ -98,6 +98,7 @@ export interface CallState {
   /** The latest few captions of Mira's room voice, oldest first. */
   miraVoiceCaptions?: { sessionId: string; text: string; at: number }[];
   /** Why Mira's room voice last ended, when participants should be told. */
+  miraSpokenMissedId?: string;
   miraVoiceEnd?: { reason: RoomMiraVoiceEndReason; at: number };
   title?: string;
   roomExpiresAt?: string;
@@ -413,6 +414,9 @@ export function reduceCallState(
             }
           : {}),
       };
+
+    case 'mira.voice.spoken-missed':
+      return { ...state, miraSpokenMissedId: message.turnId };
 
     case 'mira.voice.caption':
       if (state.miraVoice?.id !== message.sessionId) return state;

@@ -1,3 +1,4 @@
+import { RoomVoiceStatusQueue } from './status-queue';
 import { z } from 'zod';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
 import { beginLiveBilling, settleLiveBilling } from '../live/billing';
@@ -50,7 +51,6 @@ export class MeetRoomVoiceDurableObject {
   private leaseUntil = 0;
   private leaseGeneration = 0;
   private accountChecks = 0;
-  private activityGeneration = 0;
   private lastSoundAt = 0;
   private muted = true;
   private sourceHearing = false;
@@ -65,7 +65,7 @@ export class MeetRoomVoiceDurableObject {
   private readonly replyTail = new ReplyUsageTail();
   private draining?: AbortController;
   private queue: Promise<unknown> = Promise.resolve();
-  private statusQueue: Promise<unknown> = Promise.resolve();
+  private readonly statusQueue = new RoomVoiceStatusQueue();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -169,7 +169,7 @@ export class MeetRoomVoiceDurableObject {
     }
     if (path === '/refresh') {
       this.leaseGeneration += 1;
-      this.activityGeneration += 1;
+      this.statusQueue.invalidate();
       this.leaseUntil = 0;
       await this.state.storage.setAlarm(Date.now());
       return new Response(null, { status: 204 });
@@ -304,7 +304,7 @@ export class MeetRoomVoiceDurableObject {
     const key = sourceKey(source);
     slot.dropped = true;
     this.droppedSources.add(key);
-    this.activityGeneration += 1;
+    this.statusQueue.invalidate();
     slot.socket?.close(1000, 'Room voice source ended');
     this.turn?.dropSource(key);
   }
@@ -401,31 +401,19 @@ export class MeetRoomVoiceDurableObject {
           this.lastSoundAt = Date.now();
         }
         if (activity?.source && !this.sourceHearing) return;
-        const generation = this.activityGeneration;
-        this.statusQueue = this.statusQueue
-          .then(async () => {
-            if (
-              this.current() &&
-              this.saved?.ticket.id === ticket.id &&
-              this.activityGeneration === generation
-            )
-              await roomVoiceRequest(this.env, ticket, 'activity', {
+        this.state.waitUntil(
+          this.statusQueue.report(
+            () => this.current(),
+            () => this.saved?.ticket.id === ticket.id,
+            () =>
+              roomVoiceRequest(this.env, ticket, 'activity', {
                 caption,
                 speaking,
                 ...activity,
-              });
-          })
-          .catch((error) => {
-            console.warn('Meet room voice activity update failed', {
-              error: error instanceof Error ? error.message : String(error),
-            });
-            if (
-              this.saved?.ticket.id === ticket.id &&
-              this.activityGeneration === generation
-            )
-              this.abort('activity_update_failed');
-          });
-        this.state.waitUntil(this.statusQueue);
+              }),
+            () => this.abort('activity_update_failed')
+          )
+        );
       },
       () => this.abort('turn_stopped'),
       spokenMiraReplies(
@@ -451,7 +439,7 @@ export class MeetRoomVoiceDurableObject {
       slot.socket?.close(1000, 'Room voice paused');
     }
     if (this.turn) {
-      this.activityGeneration += 1;
+      this.statusQueue.invalidate();
       const provider = this.providerAbort;
       // Mira goes silent at once; an in-flight reply gets a moment to report
       // its usage so its tokens are billed before the provider closes.

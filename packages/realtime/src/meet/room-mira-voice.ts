@@ -73,7 +73,8 @@ export type RoomMiraVoiceMessage =
       voice: RoomMiraVoiceView | null;
       endReason?: RoomMiraVoiceEndReason;
     }
-  | { type: 'mira.voice.caption'; sessionId: string; text: string };
+  | { type: 'mira.voice.caption'; sessionId: string; text: string }
+  | { type: 'mira.voice.spoken-missed'; turnId: string };
 
 const controlSchemas = [
   z.strictObject({
@@ -143,6 +144,13 @@ const voiceCommand = z.discriminatedUnion('action', [
     inputLevel: z.number().int().min(0).max(100).optional(),
     source: z.string().min(1).max(385).optional(),
     caption: z.string().trim().min(1).max(500).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('spoken-missed'),
+    ...voiceScope,
+    sessionId: z.uuid(),
+    source: z.string().min(1).max(385),
+    turnId: z.uuid(),
   }),
   z.strictObject({
     action: z.literal('spoken-answer'),
@@ -398,6 +406,41 @@ export function applyRoomMiraVoice(
   }
   if (!service || command.sessionId !== current.id)
     return fail(403, 'permission_denied');
+  if (command.action === 'spoken-missed') {
+    if (token.scopes.includes('meet:private-mira'))
+      return fail(403, 'permission_denied');
+    const slot = current.sourceSlots?.slots.find(
+      ({ sessionId, trackName }) =>
+        `${sessionId}/${trackName}` === command.source
+    );
+    const source =
+      slot &&
+      Object.values(state.tracks).find(
+        (track) =>
+          track.kind === 'audio' &&
+          track.sessionId === slot.sessionId &&
+          track.trackName === slot.trackName
+      );
+    const participant = source && state.presence[source.userId];
+    if (
+      !participant ||
+      participant.guest ||
+      participant.participantKind === 'guest' ||
+      state.waiting[participant.userId] ||
+      !connected.has(participant.userId)
+    )
+      return { state, body: { delivered: false } };
+    return {
+      state,
+      body: { delivered: true },
+      directMessages: [
+        {
+          userId: participant.userId,
+          message: { type: 'mira.voice.spoken-missed', turnId: command.turnId },
+        },
+      ],
+    };
+  }
   if (command.action === 'spoken-answer') {
     if (token.scopes.includes('meet:private-mira'))
       return fail(403, 'permission_denied');
@@ -487,13 +530,17 @@ export function applyRoomMiraVoice(
       return { state, body: { voice: roomMiraVoiceView(current) } };
     const phase: RoomMiraVoicePhase =
       command.phase ?? (command.speaking ? 'speaking' : 'listening');
-    if (phase === 'hearing-you' || (command.inputLevel ?? 0) > 0) {
+    if (
+      command.source ||
+      phase === 'hearing-you' ||
+      (command.inputLevel ?? 0) > 0
+    ) {
       const shared = roomMiraVoiceView(current);
       const result: RoomServiceResult = { state, body: { voice: shared } };
       // Older Workers cannot safely attribute a microphone. Hearing is
       // requester-only and never writes a shared phase or level.
       if (
-        phase !== 'hearing-you' ||
+        (phase !== 'hearing-you' && phase !== 'listening') ||
         !command.source ||
         command.speaking ||
         token.scopes.includes('meet:private-mira')
@@ -515,13 +562,16 @@ export function applyRoomMiraVoice(
             userId: speaker.userId,
             message: {
               type: 'mira.voice',
-              voice: {
-                ...shared,
-                speaking: false,
-                phase: 'hearing-you',
-                inputLevel: command.inputLevel,
-                hearingSelf: true,
-              },
+              voice:
+                phase === 'hearing-you'
+                  ? {
+                      ...shared,
+                      speaking: false,
+                      phase,
+                      inputLevel: command.inputLevel,
+                      hearingSelf: true,
+                    }
+                  : shared,
             },
           },
         ],

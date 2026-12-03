@@ -5512,7 +5512,8 @@
           "clarify": "{count, plural, one {# person is} other {# people are}} asking about “{term}”",
           "quiz": "The room has been on “{term}” for a while",
           "summarize": "{count} messages so far"
-        }
+        },
+        "spoken_missed": "Mira couldn’t post this answer"
       },
       "miraVoice": {
         "daily_limit": "This room has reached today’s Mira voice limit. Try again after midnight UTC.",
