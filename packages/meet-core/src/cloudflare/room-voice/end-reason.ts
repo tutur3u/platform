@@ -14,6 +14,9 @@ function billingRefusal(error: unknown) {
   return BILLING_REFUSALS.has(code) ? code : undefined;
 }
 
+/** A rejected room command: a fixed code with only the HTTP status. */
+const ROOM_COMMAND_STATUS = /^live_room_\d{3}$/;
+
 /**
  * Maps a room voice failure to the reason the room shows. Only these fixed
  * reasons and the error class leave the Durable Object, never its message.
@@ -26,7 +29,11 @@ export function roomVoiceEndReason(error: unknown): RoomMiraVoiceEndReason {
   if (/payer|workspace[_ ]key|live_billing/i.test(message)) return 'payer';
   if (/provider|setup expired|room voice ended/i.test(message))
     return 'provider';
-  if (/adapter|publication|track/i.test(message)) return 'connect';
+  if (
+    ROOM_COMMAND_STATUS.test(message) ||
+    /adapter|publication|track/i.test(message)
+  )
+    return 'connect';
   return 'failed';
 }
 
@@ -40,7 +47,11 @@ export function roomVoiceAbortReason(label: string): RoomMiraVoiceEndReason {
 export function roomVoiceErrorClass(error: unknown) {
   const refusal = billingRefusal(error);
   if (refusal) return `LiveBillingRefusal:${String(refusal)}`;
-  return error instanceof Error ? error.constructor.name : typeof error;
+  if (!(error instanceof Error)) return typeof error;
+  // The room command code names the failing hop and carries no personal data.
+  return ROOM_COMMAND_STATUS.test(error.message)
+    ? `${error.constructor.name}:${error.message}`
+    : error.constructor.name;
 }
 
 /** A session that may not continue: operator stop, expiry or silence. */

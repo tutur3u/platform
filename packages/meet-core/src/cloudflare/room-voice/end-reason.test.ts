@@ -22,7 +22,9 @@ it.each([
   [new Error('Room voice setup expired'), 'provider'],
   [new Error('Room audio adapter limit'), 'connect'],
   [new Error('Room audio publication missing'), 'connect'],
-  [new Error('live_room_500'), 'failed'],
+  [new Error('live_room_500'), 'connect'],
+  [new Error('live_room_409'), 'connect'],
+  [new Error('live_room_5000'), 'failed'],
   ['not an error', 'failed'],
 ] as const)('maps %s to %s', (error, reason) => {
   expect(roomVoiceEndReason(error)).toBe(reason);
@@ -43,5 +45,11 @@ it('reports only the error class, never the message', () => {
   expect(roomVoiceErrorClass(error)).toBe('Error');
   expect(roomVoiceErrorClass(new LiveBillingRefusal(Code.OutOfCredits))).toBe(
     `LiveBillingRefusal:${Code.OutOfCredits}`
+  );
+  expect(roomVoiceErrorClass(new Error('live_room_403'))).toBe(
+    'Error:live_room_403'
+  );
+  expect(roomVoiceErrorClass(new Error('live_room_403 for someone'))).toBe(
+    'Error'
   );
 });
