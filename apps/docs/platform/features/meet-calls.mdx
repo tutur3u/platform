@@ -1480,7 +1480,8 @@ Rules (`lib/call-sounds.ts`):
   which are spaced only from each other. Join and leave bursts collapse into one
   cue per 2.5 seconds.
 - Cues play on the speaker selected for the call where the browser supports
-  `AudioContext.setSinkId`, and on the default speaker otherwise.
+  `AudioContext.setSinkId`, and on the default speaker otherwise, including
+  after a failed switch. A cue that arrives during a switch waits for it.
 - Above 12 participants, join and leave cues are off by default; the
   **Join and leave in large rooms** setting turns them back on. Hand-raise cues
   still play for hosts in large rooms.

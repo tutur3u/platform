@@ -160,9 +160,120 @@ it('keeps playing when the speaker cannot be selected', async () => {
   expect(sinks).toEqual([]);
   await act(async () => rerender({ state: initial, outputDeviceId: 'gone' }));
   rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
-  expect(sinks).toEqual(['gone']);
+  expect(sinks).toEqual(['gone', '']);
   expect(frequencies[0]).toBe(firstNote('join'));
 });
+
+/** WebKit suspends the context to switch outputs and a failure leaves it so. */
+class SuspendingAudio extends FakeAudio {
+  setSinkId = (id: string) => {
+    sinks.push(id);
+    this.state = 'suspended';
+    return Promise.reject(new Error('InvalidAccessError'));
+  };
+}
+
+async function unlockedWith(Audio: typeof FakeAudio) {
+  vi.stubGlobal('AudioContext', Audio);
+  const hook = mount();
+  await act(async () => document.dispatchEvent(new Event('pointerdown')));
+  return hook;
+}
+
+it('resumes on the default speaker after a failed switch and plays', async () => {
+  const { rerender } = await unlockedWith(SuspendingAudio);
+  await act(async () => rerender({ state: initial, outputDeviceId: 'gone' }));
+  rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
+  expect(sinks).toEqual(['gone', '']);
+  expect(frequencies[0]).toBe(firstNote('join'));
+});
+
+it('holds a cue that arrives while a failing switch is in flight', async () => {
+  const { rerender } = await unlockedWith(SuspendingAudio);
+  await act(async () => {
+    rerender({ state: initial, outputDeviceId: 'gone' });
+    rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
+  });
+  expect(frequencies[0]).toBe(firstNote('join'));
+});
+
+it('replaces a context that cannot resume after a failed switch', async () => {
+  class StuckAudio extends SuspendingAudio {
+    private stuck = false;
+    override setSinkId = () => {
+      this.stuck = true;
+      this.state = 'suspended';
+      return Promise.reject(new Error('InvalidAccessError'));
+    };
+    override resume = () => {
+      if (this.stuck) return Promise.reject(new Error('InvalidStateError'));
+      this.state = 'running';
+      return Promise.resolve();
+    };
+  }
+  const { rerender } = await unlockedWith(StuckAudio);
+  await act(async () => rerender({ state: initial, outputDeviceId: 'gone' }));
+  rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
+  expect(contexts).toBe(2);
+  expect(frequencies[0]).toBe(firstNote('join'));
+});
+
+it('recovers when selecting a speaker throws instead of rejecting', async () => {
+  class ThrowingAudio extends FakeAudio {
+    setSinkId = (): Promise<void> => {
+      this.state = 'suspended';
+      throw new Error('NotSupportedError');
+    };
+  }
+  const { rerender } = await unlockedWith(ThrowingAudio);
+  await act(async () => rerender({ state: initial, outputDeviceId: 'desk' }));
+  rerender({ state: withPeople('ann'), outputDeviceId: 'desk' });
+  expect(frequencies[0]).toBe(firstNote('join'));
+});
+
+it('keeps a newer speaker when an earlier switch fails late', async () => {
+  let fail = () => {};
+  class SlowFailure extends FakeAudio {
+    setSinkId = (id: string) => {
+      sinks.push(id);
+      return id === 'slow'
+        ? new Promise<void>((_, reject) => {
+            fail = () => reject(new Error('AbortError'));
+          })
+        : Promise.resolve();
+    };
+  }
+  const { rerender } = await unlockedWith(SlowFailure);
+  rerender({ state: initial, outputDeviceId: 'slow' });
+  rerender({ state: initial, outputDeviceId: 'headset' });
+  await act(async () => fail());
+  expect(sinks).toEqual(['slow', 'headset']);
+});
+
+it.each([true, false])(
+  'stays on the default speaker without setSinkId (selected before unlock: %s)',
+  async (selectedBeforeUnlock) => {
+    let resumes = 0;
+    class UnroutableAudio extends FakeAudio {
+      override resume = () => {
+        resumes += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      };
+    }
+    vi.stubGlobal('AudioContext', UnroutableAudio);
+    const { rerender } = mount();
+    const select = () => rerender({ state: initial, outputDeviceId: 'desk' });
+    if (selectedBeforeUnlock) select();
+    await act(async () => document.dispatchEvent(new Event('pointerdown')));
+    if (!selectedBeforeUnlock) await act(async () => select());
+    rerender({ state: withPeople('ann'), outputDeviceId: 'desk' });
+    expect(frequencies[0]).toBe(firstNote('join'));
+    // Nothing was switched, so a running context is not touched again.
+    expect(resumes).toBe(1);
+    expect(contexts).toBe(1);
+  }
+);
 
 it('plays distinct cues, never for our own hand, and collapses join bursts', async () => {
   const { rerender } = mount();
