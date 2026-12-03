@@ -22,7 +22,7 @@ const token = meetRealtimeTokenPayloadSchema.parse({
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
 });
 Object.assign(globalThis, { WebSocketRequestResponsePair: class {} });
-function fixture() {
+function fixture(joinToken = token) {
   let clock = start;
   const OriginalDate = Date;
   globalThis.Date = class extends OriginalDate {
@@ -34,11 +34,14 @@ function fixture() {
     }
   } as unknown as DateConstructor;
   const initial = observeRoomConnections(
-    admitOrHold(createMeetRoomSnapshot(), token, new Date(start).toISOString())
-      .state,
-    new Set([token.userId]),
+    admitOrHold(
+      createMeetRoomSnapshot(),
+      joinToken,
+      new Date(start).toISOString()
+    ).state,
+    new Set([joinToken.userId]),
     start,
-    token
+    joinToken
   );
   const values = new Map<string, unknown>([['snapshot', initial]]);
   let deadline: number | null = null;
@@ -54,7 +57,7 @@ function fixture() {
   };
   const socket = {
     readyState: WebSocket.OPEN as number,
-    deserializeAttachment: () => ({ token }),
+    deserializeAttachment: () => ({ token: joinToken }),
     send: () => {},
     close: () => {},
   };
@@ -122,6 +125,33 @@ test('durable alarm ends five minutes from disconnect, not presence grace', asyn
     f.restore();
   }
 });
+test('a seven-day room still ends on the empty-room alarm without rearming', async () => {
+  const f = fixture(
+    meetRealtimeTokenPayloadSchema.parse({
+      ...token,
+      limits: { maxRoomDurationSeconds: 604800 },
+    })
+  );
+  try {
+    assert.equal(f.snapshot().budget?.expiresAt, start + 604800000);
+    f.socket.readyState = WebSocket.CLOSED;
+    await f.room.webSocketClose(f.socket as unknown as WebSocket, 1000);
+    assert.equal(f.deadline(), start + 300000);
+    f.clock(start + 300000);
+    await f.alarm();
+    assert.equal(f.snapshot().ended, true);
+    assert.equal(f.deadline(), null);
+    await f.alarm();
+    assert.equal(f.deadline(), null);
+    assert.equal(
+      f.sent.filter((message) => message.type === 'room.ended').length,
+      1
+    );
+  } finally {
+    f.restore();
+  }
+});
+
 test('quiet calls and another open socket never start an empty timer', async () => {
   const f = fixture();
   try {
