@@ -50,11 +50,7 @@ import {
 } from '../lib/mira-slash-commands';
 import { useMiraDraftRequest } from '../lib/mira-draft-request';
 import { personInitial } from '../lib/person-initials';
-import {
-  ProactiveAnswer,
-  ProactiveAnswerTag,
-  ProactivePendingNote,
-} from './proactive-answer';
+import { ProactiveAnswerTag } from './proactive-answer';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { AskMiraMenu } from './ask-mira-menu';
 import { AssistantPrivateReview } from './assistant-private-review';
@@ -64,7 +60,7 @@ import {
   useAssistantWorkspaceSelection,
 } from './assistant-workspace-picker';
 import { ChatComposerFiles, useChatComposerFiles } from './chat-composer-files';
-import { ChatMessageBody } from './chat-message-body';
+import { ChatMessageContent } from './chat-message-content';
 import { ChatAuthor } from './chat-author';
 import { ChatSystemLine } from './chat-system-line';
 import type { MiraPermissionsProps } from './mira-permissions-card';
@@ -381,17 +377,10 @@ export function ChatPanel({
                       )}
                     </time>
                   </div>
-                  <ProactiveAnswer chat={chat} message={message}>
-                    <div className="wrap-break-word min-w-0 text-sm">
-                      <ChatMessageBody
-                        body={message.body}
-                        assistant={isMeetAssistant(message)}
-                      />
-                    </div>
-                  </ProactiveAnswer>
-                  <ProactivePendingNote
+                  <ChatMessageContent
+                    chat={chat}
+                    message={message}
                     meetingId={meetingId}
-                    messageId={message.id}
                   />
                   {isMeetAssistant(message) &&
                     mira?.toolsByMessageId
