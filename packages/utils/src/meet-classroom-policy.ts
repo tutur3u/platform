@@ -1,6 +1,7 @@
 import 'server-only';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
 import { workspaceTierRank } from './feature-tier-policy';
+import { isActiveQaStaffHost } from './qa-test-account';
 
 export class MeetClassroomPolicyError extends Error {
   constructor(
@@ -54,6 +55,11 @@ async function resolveHostCap(
     });
   if (staff) return STAFF_CLASSROOM_PARTICIPANT_CAP;
   if (!strict) return tierCap;
+  if (
+    identity.data.user?.id === hostId &&
+    isActiveQaStaffHost(identity.data.user)
+  )
+    return tierCap;
   if (tierCap === 10)
     throw new MeetClassroomPolicyError(
       403,

@@ -83,6 +83,42 @@ it.each([
     getClassroomParticipantCap('meeting', 'workspace')
   ).rejects.toMatchObject({ status: 403 });
 });
+it.each([
+  ['active', '2099-01-01', 10],
+  ['expired', '2020-01-01', null],
+] as const)(
+  'checks the capacity for the %s QA host using the stored meeting creator',
+  async (_, expiresAt, cap) => {
+    setup('FREE', 'qa+1234abcd-1@tuturuuu.com');
+    fixtures.identity.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: host,
+          email: 'qa+1234abcd-1@tuturuuu.com',
+          email_confirmed_at: '2026-01-01',
+          app_metadata: {
+            qa_test: true,
+            qa_staff: true,
+            qa_expires_at: expiresAt,
+          },
+        },
+      },
+      error: null,
+    });
+    const limits = capacityFor('call');
+    if (cap === null) {
+      await expect(limits).rejects.toMatchObject({ status: 403 });
+    } else {
+      await expect(limits).resolves.toMatchObject({
+        maxParticipants: cap,
+        maxPublishers: cap,
+        maxViewers: cap,
+      });
+    }
+    expect(fixtures.identity).toHaveBeenCalledWith(host);
+  }
+);
+
 it('paid host uses actual creator personal entitlement, never joining user tier', async () => {
   setup('PLUS', 'teacher@example.com');
   expect(await getClassroomParticipantCap('meeting', 'workspace')).toBe(50);
