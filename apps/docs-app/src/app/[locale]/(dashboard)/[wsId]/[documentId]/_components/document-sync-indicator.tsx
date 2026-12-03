@@ -2,6 +2,7 @@
 
 import { AlertCircle, CircleCheck, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 
 export interface SyncStatus {
@@ -56,7 +57,12 @@ export function DocumentSyncIndicator({
   return (
     <span
       role="status"
-      className="flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground text-xs"
+      // On phones a steady "saved" leaves its room to the title; saving and
+      // failures stay visible, and the status is still announced.
+      className={cn(
+        'flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground text-xs',
+        !saving && 'max-sm:sr-only'
+      )}
     >
       <Icon
         className={saving ? 'size-3 motion-safe:animate-spin' : 'size-3'}

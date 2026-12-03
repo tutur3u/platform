@@ -41,20 +41,42 @@ describe('workspace document source', () => {
     ]);
   });
 
-  it('exposes no meeting identity or participants', async () => {
+  it('reads only document_id and passes no backing field through', async () => {
+    // The backing row as the table holds it. The mock returns every column
+    // whatever the route selects, so any field the route copies leaks here.
+    const backing = {
+      document_id: MEETING_DOC,
+      meeting_id: 'meeting-secret-id',
+      tab_id: 'tab-secret-id',
+      revision: 424242,
+      yjs_state: ['yjs-secret-state'],
+      checkpoint_hash: 'checkpoint-secret-hash',
+    };
     mocks.query.range.mockResolvedValue({
       data: [{ id: MEETING_DOC, name: 'Standup', owner_id: null }],
       count: 1,
     });
-    mocks.privateQuery.in.mockResolvedValue({
-      data: [{ document_id: MEETING_DOC }],
-      error: null,
+    mocks.query.maybeSingle.mockResolvedValue({
+      data: { id: MEETING_DOC, name: 'Standup', owner_id: null },
     });
+    mocks.privateQuery.in.mockResolvedValue({ data: [backing], error: null });
 
-    const text = JSON.stringify(await (await list()).json());
+    const listed = await (await list()).json();
+    const single = await (
+      await detail(new Request('https://example.test'), params)
+    ).json();
 
-    for (const field of ['meeting_id', 'tab_id', 'yjs_state', 'revision'])
+    for (const call of mocks.privateQuery.select.mock.calls)
+      expect(call).toEqual(['document_id']);
+    expect(mocks.privateQuery.select).toHaveBeenCalledTimes(2);
+    expect(listed.data[0].source).toBe('meeting');
+    expect(single.data.source).toBe('meeting');
+    const text = JSON.stringify({ listed, single });
+    for (const [field, value] of Object.entries(backing)) {
+      if (field === 'document_id') continue;
       expect(text).not.toContain(field);
+      expect(text).not.toContain(JSON.stringify(value).replace(/^\[|\]$/g, ''));
+    }
   });
 
   it('skips the lookup for an empty page', async () => {
