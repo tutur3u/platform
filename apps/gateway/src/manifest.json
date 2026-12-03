@@ -121,6 +121,14 @@
       "prefix": ["/roadmap/", "/design/"]
     },
     {
+      "id": "public-socials",
+      "origin": "web",
+      "cache": "page",
+      "localized": true,
+      "exact": ["/socials"],
+      "prefix": []
+    },
+    {
       "id": "seo-metadata",
       "origin": "web",
       "cache": "page",
