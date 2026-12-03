@@ -125,7 +125,8 @@ export function AnswerAnalysisReport({
                 className={cn('size-2 rounded-full', VERDICT_TONE[verdict])}
               />
               <AnswerNamesTooltip names={names} ids={ids}>
-                {t(`verdict.${verdict}`)} · {percent.format(n / grouped)}
+                {t(`verdict.${verdict}`)} ·{' '}
+                {t('tally', { count: n, share: percent.format(n / grouped) })}
               </AnswerNamesTooltip>
             </li>
           ))}

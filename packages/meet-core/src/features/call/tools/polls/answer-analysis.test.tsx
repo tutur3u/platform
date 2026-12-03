@@ -158,6 +158,9 @@ it('draws the verdict bar and group bars with design-system tones', () => {
     ['fill-dynamic-red', '3', '2'],
   ]);
   expect(bar.querySelector('[style]')).toBeNull();
+  // The legend gives each verdict's share and answer count.
+  expect(screen.getByText(/Correct · 60% · 3/)).toBeTruthy();
+  expect(screen.getByText(/Incorrect · 40% · 2/)).toBeTruthy();
   const wall = screen.getByRole('progressbar', { name: 'Cell wall' });
   expect(
     wall.querySelector('[data-slot="progress-indicator"]')?.className
