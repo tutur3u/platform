@@ -81,6 +81,15 @@ vi.mock('./ended-meeting-rating', () => ({
   EndedMeetingRating: () => <div data-testid="rating" />,
 }));
 vi.mock('./ended-manual-task', () => ({ EndedManualTask: () => null }));
+const documentLink = vi.hoisted(() => ({
+  read: vi.fn(async () => ({ documentId: null as string | null })),
+}));
+vi.mock('../../../constants/common', () => ({
+  TTR_URL: 'https://web.example.test',
+}));
+vi.mock('@tuturuuu/internal-api/meet-call', () => ({
+  readMeetDocumentLink: documentLink.read,
+}));
 vi.mock('./new-meeting-button', () => ({
   NewMeetingButton: () => <button type="button">New meeting</button>,
 }));
@@ -90,6 +99,8 @@ import { EndedNotesPanel, useEndedNotes } from './ended-notes-panel';
 
 afterEach(() => {
   cleanup();
+  documentLink.read.mockReset();
+  documentLink.read.mockResolvedValue({ documentId: null });
   aiState.value = { data: undefined, error: null };
   layout.wide = false;
 });
@@ -491,3 +502,31 @@ it.each([
     expect(screen.getAllByRole('note')).toHaveLength(1);
   }
 );
+
+it('links the meeting document on the ended screen for Documents members', async () => {
+  documentLink.read.mockResolvedValue({ documentId: 'document-id' });
+  renderEnded({ canReadNotes: false });
+  const link = await screen.findByRole('link', {
+    name: 'Open the meeting document',
+  });
+  expect(link.getAttribute('href')).toBe(
+    'https://web.example.test/workspace-id/documents/document-id'
+  );
+  expect(documentLink.read).toHaveBeenCalledWith('meeting-id');
+});
+
+it('offers no meeting document link without Documents access or before the room ends', async () => {
+  renderEnded({ canReadNotes: false });
+  await waitFor(() => expect(documentLink.read).toHaveBeenCalled());
+  expect(
+    screen.queryByRole('link', { name: 'Open the meeting document' })
+  ).toBeNull();
+  cleanup();
+  documentLink.read.mockReset();
+  documentLink.read.mockResolvedValue({ documentId: 'document-id' });
+  renderEnded({ lifecycle: 'live', canReadNotes: false });
+  expect(documentLink.read).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole('link', { name: 'Open the meeting document' })
+  ).toBeNull();
+});

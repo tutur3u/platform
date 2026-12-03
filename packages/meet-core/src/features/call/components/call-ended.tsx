@@ -10,6 +10,7 @@ import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { useEndedNavigationBreadcrumb } from '../hooks/use-ended-navigation-breadcrumb';
 import { useEndedRoom } from '../hooks/use-ended-room';
 import type { CallLifecycle } from '../lib/call-state';
+import { EndedDocumentLink } from './ended-document-link';
 import { useWideEndedLayout } from './ended-layout';
 import { EndedMeetingFactsRow } from './ended-meeting-facts-row';
 import { EndedMeetingRating } from './ended-meeting-rating';
@@ -189,6 +190,13 @@ export function CallEnded({
                 )}
                 {primary}
                 {secondary}
+                {ended && (
+                  <EndedDocumentLink
+                    wsId={wsId}
+                    meetingId={meetingId}
+                    className={primaryClass}
+                  />
+                )}
               </>
             }
             reader={inline ? content : undefined}

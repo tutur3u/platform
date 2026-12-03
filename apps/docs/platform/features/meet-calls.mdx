@@ -3987,6 +3987,14 @@ Scope: the in-call view and the ended-meeting screen in Meet and Parley.
   follow-up task**, **Restore meeting**, and **Meeting settings**, subject to
   their existing permissions. The left screen keeps **Rejoin** as its primary
   action with Back to Meet as the secondary.
+- After the room ends, workspace members with the Documents permission
+  (`manage_documents`) also get **Open the meeting document**, which opens the
+  workspace Document that stores the meeting's shared document. Guests,
+  outside viewers, members without that permission, and meetings that never
+  opened a document get no link; the read never creates a document
+  (`server/document-link.test.ts`, `call-ended.test.tsx`). Editing that Document
+  while the room still holds unsaved edits makes the room's next save a
+  conflict, so recover unsaved room state first.
 - The notes reader item follows what the meeting produced, decided from the
   access-checked meet-ai state and only for viewers who may read notes. With no
   post-call notes and no readable transcript there is no item. With notes only

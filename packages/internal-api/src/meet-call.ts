@@ -633,6 +633,13 @@ export function listMeetDocuments(
     { cache: 'no-store' }
   );
 }
+/** The workspace Document id, or `null` without Documents access. */
+export function readMeetDocumentLink(meetingId: string) {
+  return getInternalApiClient().json<{ documentId: string | null }>(
+    `${documentPath(meetingId)}?view=link`,
+    { cache: 'no-store' }
+  );
+}
 export function updateMeetDocuments(
   meetingId: string,
   command: MeetingDocumentCommand,

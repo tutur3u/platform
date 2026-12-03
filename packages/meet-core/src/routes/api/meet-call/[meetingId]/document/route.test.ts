@@ -7,6 +7,7 @@ const fixture = vi.hoisted(() => ({
   context: vi.fn(),
   room: vi.fn(),
   join: vi.fn(),
+  link: vi.fn(),
   read: vi.fn(),
   run: vi.fn(),
   show: vi.fn(),
@@ -77,6 +78,9 @@ vi.mock(
     };
   }
 );
+vi.mock('../../../../../features/call/server/document-link', () => ({
+  readMeetingDocumentLink: fixture.link,
+}));
 vi.mock('@tuturuuu/utils/account-benefits-server', () => ({
   accountPrivateRpc: vi.fn(),
 }));
@@ -404,4 +408,20 @@ it('rejects unknown tabs, empty refine selections and disabled deployments', asy
   const disabled = await assist();
   expect(disabled.status).toBe(403);
   expect(await disabled.json()).toEqual({ code: 'MIRA_DEPLOYMENT_DISABLED' });
+});
+
+it('answers the ended-screen document link without joining the document', async () => {
+  fixture.link.mockResolvedValue({ documentId: 'document-id' });
+  const response = await GET(
+    new Request(
+      `https://meet.test/api/meet-call/${meetingId}/document?view=link`
+    ),
+    params
+  );
+  expect(await response.json()).toEqual({ documentId: 'document-id' });
+  expect(fixture.link).toHaveBeenCalledWith(
+    expect.objectContaining({ meeting: { id: meetingId, ws_id: 'workspace' } })
+  );
+  expect(fixture.join).not.toHaveBeenCalled();
+  expect(fixture.read).not.toHaveBeenCalled();
 });

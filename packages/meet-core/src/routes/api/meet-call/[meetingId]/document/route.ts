@@ -16,6 +16,7 @@ import {
 } from '../../../../../cloudflare/live/workspace-key';
 import { requireMeetAiDataConsent } from '../../../../../features/call/server/ai-data-consent';
 import { readDocumentBody } from '../../../../../features/call/server/document-body';
+import { readMeetingDocumentLink } from '../../../../../features/call/server/document-link';
 import { readMiraDemoAuthority } from '../../../../../features/live-assistant/server/demo-authority';
 import { requirePrivateMiraChoice } from '../../../../../features/live-assistant/server/private-consent';
 
@@ -24,10 +25,13 @@ export async function GET(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   await connection();
+  const view = new URL(request.url).searchParams.get('view');
   return roomRoute(request, (await params).meetingId, (access) =>
-    new URL(request.url).searchParams.get('view') === 'tabs'
+    view === 'tabs'
       ? readMeetingDocumentsForViewer(access)
-      : joinMeetingDocument(access, readDocumentTabParam(request))
+      : view === 'link'
+        ? readMeetingDocumentLink(access)
+        : joinMeetingDocument(access, readDocumentTabParam(request))
   );
 }
 

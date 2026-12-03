@@ -81,6 +81,9 @@ vi.mock('@tuturuuu/meet-core/features/call/server/documents', () => ({
 vi.mock('../../../../features/call/server/document-body', () => ({
   readDocumentBody: (request: Request) => request.json(),
 }));
+vi.mock('../../../../features/call/server/document-link', () => ({
+  readMeetingDocumentLink: vi.fn(),
+}));
 vi.mock('../../../../features/call/server/document-assist', () => ({
   meetingDocumentAssistSchema: {
     safeParse: (data: unknown) => ({ success: true, data }),
