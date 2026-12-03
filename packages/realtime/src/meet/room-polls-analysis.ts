@@ -84,6 +84,8 @@ export type ProjectedPollAnalysis = Omit<
   authors: Record<string, string>;
   /** The text of each highlighted answer. */
   quotes: Record<string, string>;
+  /** Managers of a named question only: each cited answer's author. */
+  names?: Record<string, string>;
 };
 
 type AnswerResponse = {
@@ -98,9 +100,10 @@ export const isAnswerPollType = (type: string) =>
 
 /**
  * Free-text answers in submission order, keyed by their response ID. With
- * `canRead`, only answers whose author Mira may read are kept, so an answer
- * from a guest or member whose room Mira choice is off never reaches the
- * provider, is never counted, and can never be highlighted or revealed.
+ * `canRead`, only answers the analysis may use are kept; an answer left out
+ * never reaches the provider, is never counted, and can never be
+ * highlighted or revealed. The room passes every answer for a manager's
+ * analysis.
  */
 export function pollAnswerEntries(
   responses: readonly AnswerResponse[],
@@ -129,6 +132,85 @@ export function pollAnswerHash(
       hash = Math.imul(hash, 0x01000193) >>> 0;
     }
   return `${entries.length}:${hash.toString(16)}`;
+}
+
+/**
+ * Whether the stored analysis already covers every answer it may use, so
+ * an analysis request would make no model call. Shared by the room's input
+ * command and the managers' projection so both always agree.
+ */
+function analysisCurrent(
+  analyzed: StoredPollAnalysis | undefined,
+  answers: readonly { id: string; text: string }[]
+) {
+  const known = new Set(answers.map(({ id }) => id));
+  // An analysis that draws on an answer no longer in the usable set (its
+  // author replaced it) is always refreshed.
+  const dropped =
+    !!analyzed && analysisIds(analyzed).some((id) => !known.has(id));
+  return {
+    dropped,
+    current:
+      (!answers.length && !dropped) ||
+      (!!analyzed &&
+        !dropped &&
+        analyzed.answerHash === pollAnswerHash(answers)),
+  };
+}
+
+/** Manager-only analysis fields on a projected poll. */
+export type ManagerPollAnalysis = {
+  /** The report exactly as participants receive it. */
+  roomAnalysis?: ProjectedPollAnalysis;
+  /**
+   * Whether the stored analysis already covers the current answers, so
+   * Analyze now can say there is nothing new instead of asking again.
+   */
+  analysisCurrent?: boolean;
+};
+
+/** A viewer's analysis fields: the report, plus manager-only fields. */
+export function projectPollAnalyses(
+  poll: RoomPoll,
+  canManage: boolean,
+  canRead: (userId: string) => boolean
+): ManagerPollAnalysis & { analysis?: ProjectedPollAnalysis } {
+  const report = (manage: boolean) =>
+    projectPollAnalysis(poll.analysis, poll.responses, manage, poll, canRead);
+  const analysis = report(canManage);
+  if (!canManage) return { analysis };
+  const roomAnalysis = report(false);
+  if (!isAnswerPollType(poll.type)) return { analysis, roomAnalysis };
+  return {
+    analysis: analysis && withAuthorNames(analysis, poll, canRead),
+    roomAnalysis,
+    analysisCurrent: analysisCurrent(
+      poll.analysis,
+      pollAnswerEntries(poll.responses, canRead)
+    ).current,
+  };
+}
+
+/**
+ * Managers' author names for every answer the report cites, taken from the
+ * names the room stamped on each response. An anonymous question stores no
+ * names, so it never gets any.
+ */
+function withAuthorNames(
+  analysis: ProjectedPollAnalysis,
+  poll: RoomPoll,
+  canRead: (userId: string) => boolean
+): ProjectedPollAnalysis {
+  if (poll.anonymous) return analysis;
+  const cited = new Set([
+    ...analysis.data.clusters.flatMap(({ responseIds }) => responseIds),
+    ...analysis.data.misconceptions.flatMap(({ responseIds }) => responseIds),
+  ]);
+  const names: Record<string, string> = {};
+  for (const { id, userId, displayName } of poll.responses)
+    if (id && displayName && cited.has(id) && canRead(userId))
+      names[id] = displayName;
+  return { ...analysis, names };
 }
 
 /** Drops references to answers that are not in this poll. */
@@ -170,9 +252,10 @@ export function projectPollAnalysis(
       !(analysis.shared && (poll.resultsVisible || poll.status === 'closed')))
   )
     return undefined;
-  // Only answers whose author Mira may still read are quoted, named or
-  // listed. An analysis that still draws on an answer from someone who has
-  // since turned Mira off is withheld from the room until it is refreshed.
+  // Only answers the analysis may still use are quoted, named or listed. An
+  // analysis that still draws on an answer outside that set (its author
+  // replaced it, or the reader excludes it) is withheld from the room until
+  // it is refreshed.
   responses = responses.filter(({ id, userId }) => id && canRead(userId));
   const readable = new Set(responses.map(({ id }) => id));
   if (!canManage && analysisIds(analysis).some((id) => !readable.has(id)))
@@ -256,7 +339,7 @@ export const pollAnalysisCommands = [
 
 type AnalysisCommand = z.infer<(typeof pollAnalysisCommands)[number]>;
 type AnalysisResult =
-  | { error: string; status: number }
+  | { error: string; status: number; retryAfterSeconds?: number }
   | { body: unknown; poll?: RoomPoll; quiet?: true }
   | { poll: RoomPoll; withdrawn?: true };
 
@@ -296,18 +379,10 @@ export function applyPollAnalysis(
       if (poll.status === 'draft')
         return { error: 'Poll has not launched', status: 409 };
       const answerHash = pollAnswerHash(answers);
-      const analyzed = poll.analysis;
-      // An analysis that draws on an answer no longer in the readable set
-      // (its author turned Mira off) is always refreshed.
-      const dropped =
-        !!analyzed && analysisIds(analyzed).some((id) => !known.has(id));
-      // Otherwise an unchanged set reuses the stored analysis without a
+      // An unchanged answer set reuses the stored analysis without a
       // model call. Any changed set, even one answer, gets a fresh run.
-      if (
-        (!answers.length && !dropped) ||
-        (analyzed && !dropped && analyzed.answerHash === answerHash)
-      )
-        return { body: { current: true } };
+      const { dropped, current } = analysisCurrent(poll.analysis, answers);
+      if (current) return { body: { current: true } };
       // Every answer it drew on was withdrawn and none remain: drop it
       // without a model call.
       if (dropped && !answers.length)
@@ -315,8 +390,16 @@ export function applyPollAnalysis(
           poll: { ...poll, analysis: undefined },
           body: { current: true },
         };
+      // A lease left by a request that died before releasing it (an aborted
+      // request or an evicted Worker) holds only until it expires.
       if ((poll.analysisLeaseUntil ?? 0) > now)
-        return { error: 'Analysis in progress', status: 409 };
+        return {
+          error: 'Analysis in progress',
+          status: 409,
+          retryAfterSeconds: Math.ceil(
+            ((poll.analysisLeaseUntil ?? 0) - now) / 1000
+          ),
+        };
       if (storageLeft < ANALYSIS_STORAGE_HEADROOM)
         return { error: 'Room poll storage is full', status: 409 };
       return {

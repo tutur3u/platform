@@ -4909,7 +4909,7 @@
         "placeholder_short_answer": "Write a short answer",
         "placeholder_long_answer": "Explain your answer in your own words",
         "chars_left": "{count, plural, one {# character left} other {# characters left}}",
-        "analysis_notice": "Mira, an AI service, reads your answer for the host only while your Mira choice is on; names stay hidden unless the host reveals one.",
+        "analysis_notice": "The host can analyze answers with Mira, an AI service.",
         "analysis_title": "Mira analysis",
         "analysis_refresh": "Analyze now",
         "analysis_progress": "{analyzed} of {count} answers analyzed",
@@ -4931,7 +4931,12 @@
           "incorrect": "Incorrect",
           "other": "Other"
         },
-        "analysis_share_hint": "The room sees it while results are shown or after the question closes."
+        "analysis_share_hint": "The room sees it while results are shown or after the question closes.",
+        "analysis_updated": "Analysis updated",
+        "analysis_current": "Mira has already analyzed every answer",
+        "analysis_in_progress": "Mira is still analyzing. Try again in a moment.",
+        "analysis_failed": "Mira could not analyze the answers",
+        "analysis_names_more": "+{count} more"
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

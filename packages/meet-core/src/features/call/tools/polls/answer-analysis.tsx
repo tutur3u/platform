@@ -17,17 +17,24 @@ import { AnswerAnalysisReport } from './answer-analysis-report';
  * for an analysis from the first answer, refreshes it after every five new
  * answers and once more when the question closes, and Analyze now runs one
  * for any new answer; the room keeps one copy, which hosts can share.
+ * A room manager's analysis covers every submitted answer.
  */
 export function AnswerAnalysis({
   poll,
   canManage,
   busy,
   onAction,
+  onAnalyze,
 }: {
   poll: ProjectedPoll;
   canManage: boolean;
   busy: boolean;
   onAction: (action: PollAction) => void;
+  /** Runs an analysis; `manual` when the host pressed Analyze now. */
+  onAnalyze: (
+    action: Extract<PollAction, { action: 'mira_analyze' }>,
+    manual: boolean
+  ) => void;
 }) {
   const t = useTranslations('meet.call.polls');
   const locale = useLocale() === 'vi' ? 'vi' : 'en';
@@ -36,19 +43,22 @@ export function AnswerAnalysis({
   const analysis = poll.analysis;
   const analyzed = analysis?.answerCount ?? 0;
   const requested = useRef(-1);
+  // The room says whether its copy covers the current answers; an answer
+  // replaced with the same count still needs a run.
+  const current = poll.analysisCurrent ?? count === analyzed;
   const due =
     canManage &&
     poll.status !== 'draft' &&
     count > 0 &&
-    count !== analyzed &&
+    !current &&
     (!analysis ||
       poll.status === 'closed' ||
       count - analyzed >= ANALYSIS_REFRESH_EVERY);
   useEffect(() => {
     if (!due || busy || requested.current === count) return;
     requested.current = count;
-    onAction({ action: 'mira_analyze', pollId: poll.id, locale });
-  }, [due, busy, count, onAction, poll.id, locale]);
+    onAnalyze({ action: 'mira_analyze', pollId: poll.id, locale }, false);
+  }, [due, busy, count, onAnalyze, poll.id, locale]);
 
   if (!analysis && !canManage) return null;
   return (
@@ -70,10 +80,13 @@ export function AnswerAnalysis({
             icon={RefreshCw}
             label={t('analysis_refresh')}
             busy={busy}
-            disabled={busy || count === analyzed}
+            disabled={busy || current}
             onClick={() => {
               requested.current = count;
-              onAction({ action: 'mira_analyze', pollId: poll.id, locale });
+              onAnalyze(
+                { action: 'mira_analyze', pollId: poll.id, locale },
+                true
+              );
             }}
           />
         )}

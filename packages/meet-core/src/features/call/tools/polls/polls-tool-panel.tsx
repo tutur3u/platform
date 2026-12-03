@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, RotateCcw } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   notifyPollMutation,
   type PollActionResult,
@@ -17,6 +17,7 @@ import type { PollAction } from '../../server/polls';
 import { useMeetTool } from '../context';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
 import { ToolAction } from '../tool-ui';
+import { useAnalysisFeedback } from './analysis-feedback';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
 import { PollsParticipantPreview } from './polls-participant-preview';
@@ -93,6 +94,22 @@ export function PollsToolPanel() {
       });
     },
   });
+  const feedback = useAnalysisFeedback(meetingId);
+  const { mutate } = mutation;
+  // Analysis reports through toasts, so a press of Analyze now always ends
+  // with feedback in view, wherever the panel is scrolled.
+  const analyze = useCallback(
+    (
+      action: Extract<PollAction, { action: 'mira_analyze' }>,
+      manual: boolean
+    ) =>
+      mutate(action, {
+        onSuccess: (result) => feedback.done(result, manual),
+        onError: (error) =>
+          feedback.failed(error, manual, () => analyze(action, true)),
+      }),
+    [mutate, feedback]
+  );
   // Poll controls rest while Polls is stopping and closing for everyone.
   const busy = mutation.isPending || closing;
   const state: ActivityState = query.isPending
@@ -133,17 +150,19 @@ export function PollsToolPanel() {
             />
           </div>
         )}
-        {mutation.isError && !(mutation.error instanceof PollsClosingError) && (
-          <MiraBlockedNotice
-            error={mutation.error}
-            meetingId={meetingId}
-            retry={() => mutation.mutate(mutation.variables!)}
-          >
-            <p role="alert" className="text-destructive text-sm">
-              {t('action_error')}
-            </p>
-          </MiraBlockedNotice>
-        )}
+        {mutation.isError &&
+          mutation.variables?.action !== 'mira_analyze' &&
+          !(mutation.error instanceof PollsClosingError) && (
+            <MiraBlockedNotice
+              error={mutation.error}
+              meetingId={meetingId}
+              retry={() => mutation.mutate(mutation.variables!)}
+            >
+              <p role="alert" className="text-destructive text-sm">
+                {t('action_error')}
+              </p>
+            </MiraBlockedNotice>
+          )}
         {draftFallback && (
           <p role="status" className="text-muted-foreground text-sm">
             {t('draft_retry')}
@@ -175,6 +194,7 @@ export function PollsToolPanel() {
             canManage={canManage}
             meetingId={meetingId}
             onAction={mutation.mutate}
+            onAnalyze={analyze}
             onSave={mutation.mutateAsync}
             locale={locale}
             summary={summary?.pollId === poll.id ? summary.text : undefined}

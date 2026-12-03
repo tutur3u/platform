@@ -37,6 +37,8 @@ export function fetchPolls(meetingId: string, signal?: AbortSignal) {
 
 export type PollActionResult = {
   pollId?: string;
+  /** For an analysis: false when the stored one already covered every answer. */
+  analyzed?: boolean;
   fallback?: boolean;
   summary?: string | null;
   responseCount?: number;

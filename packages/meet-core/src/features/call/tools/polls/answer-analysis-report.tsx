@@ -8,6 +8,7 @@ import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import { AnswerAnalysisIllustration } from './answer-analysis-illustration';
+import { AnswerNamesTooltip } from './answer-names-tooltip';
 
 type Verdict = ProjectedPollAnalysis['data']['clusters'][number]['verdict'];
 export const VERDICT_TONE: Record<Verdict, string> = {
@@ -72,12 +73,13 @@ export function AnswerAnalysisReport({
     (a, b) => b.responseIds.length - a.responseIds.length
   );
   const top = Math.max(1, ...clusters.map((c) => c.responseIds.length));
-  const byVerdict = VERDICTS.map((verdict) => ({
-    verdict,
-    count: clusters
+  const byVerdict = VERDICTS.map((verdict) => {
+    const ids = clusters
       .filter((cluster) => cluster.verdict === verdict)
-      .reduce((sum, cluster) => sum + cluster.responseIds.length, 0),
-  }));
+      .flatMap((cluster) => cluster.responseIds);
+    return { verdict, ids, count: ids.length };
+  });
+  const { names } = analysis;
   const grouped = Math.max(1, ...[byVerdict.reduce((s, v) => s + v.count, 0)]);
   const verdictSegments = byVerdict.reduce<
     { verdict: Verdict; x: number; width: number }[]
@@ -116,13 +118,15 @@ export function AnswerAnalysisReport({
           </svg>
         </div>
         <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
-          {byVerdict.map(({ verdict, count: n }) => (
+          {byVerdict.map(({ verdict, ids, count: n }) => (
             <li key={verdict} className="flex items-center gap-1.5">
               <span
                 aria-hidden
                 className={cn('size-2 rounded-full', VERDICT_TONE[verdict])}
               />
-              {t(`verdict.${verdict}`)} · {percent.format(n / grouped)}
+              <AnswerNamesTooltip names={names} ids={ids}>
+                {t(`verdict.${verdict}`)} · {percent.format(n / grouped)}
+              </AnswerNamesTooltip>
             </li>
           ))}
         </ul>
@@ -136,12 +140,14 @@ export function AnswerAnalysisReport({
                   {cluster.label}
                 </span>
                 <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-                  {t('tally', {
-                    count: cluster.responseIds.length,
-                    share: percent.format(
-                      cluster.responseIds.length / Math.max(1, count)
-                    ),
-                  })}
+                  <AnswerNamesTooltip names={names} ids={cluster.responseIds}>
+                    {t('tally', {
+                      count: cluster.responseIds.length,
+                      share: percent.format(
+                        cluster.responseIds.length / Math.max(1, count)
+                      ),
+                    })}
+                  </AnswerNamesTooltip>
                 </span>
               </div>
               <Progress
@@ -167,7 +173,9 @@ export function AnswerAnalysisReport({
               <li key={item.text} className="flex justify-between gap-3">
                 <span className="min-w-0 wrap-break-word">{item.text}</span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {item.responseIds.length}
+                  <AnswerNamesTooltip names={names} ids={item.responseIds}>
+                    {item.responseIds.length}
+                  </AnswerNamesTooltip>
                 </span>
               </li>
             ))}

@@ -271,11 +271,26 @@ it('fails closed with provider_not_configured when AI_PROVIDER_BROKER is absent 
   ]);
 });
 
-it('returns analyzed: false when poll.analysis.input reports current (Mira off or unchanged)', async () => {
+it('returns analyzed: false when poll.analysis.input reports an unchanged answer set', async () => {
   mocks.room.mockResolvedValueOnce({ current: true });
   await expect(runPollAction(access, analyzeAction)).resolves.toEqual({
     analyzed: false,
   });
+  expect(mocks.answer).not.toHaveBeenCalled();
+});
+
+it('releases a granted lease when the room input cannot be read', async () => {
+  mocks.room
+    .mockResolvedValueOnce({ ...shortAnswerInput, answers: [] })
+    .mockResolvedValueOnce({ ok: true });
+  await expect(runPollAction(access, analyzeAction)).rejects.toMatchObject({
+    status: 503,
+    code: 'POLL_ANALYSIS_UNAVAILABLE',
+  });
+  expect(mocks.room.mock.calls.map(([, cmd]) => cmd.action)).toEqual([
+    'poll.analysis.input',
+    'poll.analysis.release',
+  ]);
   expect(mocks.answer).not.toHaveBeenCalled();
 });
 

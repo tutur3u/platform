@@ -74,6 +74,7 @@ const renderIt = (
         canManage
         busy={false}
         onAction={onAction}
+        onAnalyze={(action) => onAction(action)}
         {...props}
       />
     </NextIntlClientProvider>

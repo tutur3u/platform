@@ -217,18 +217,30 @@ export async function analyzePollAnswers(
   access: SignedInMeetCallAccess,
   action: { pollId: string; locale: 'en' | 'vi' }
 ) {
-  const input = inputSchema.parse(
-    await callRoomService(access, {
-      action: 'poll.analysis.input',
-      pollId: action.pollId,
-    })
-  );
-  if ('current' in input) return { analyzed: false };
+  const raw = await callRoomService(access, {
+    action: 'poll.analysis.input',
+    pollId: action.pollId,
+  });
+  // Every failure after the room grants the lease releases it. A request
+  // that dies before it can (an abort or an evicted Worker) leaves a lease
+  // that expires on its own, and the room tells callers when.
   const release = () =>
     callRoomService(access, {
       action: 'poll.analysis.release',
       pollId: action.pollId,
     }).catch(() => undefined);
+  const parsed = inputSchema.safeParse(raw);
+  if (!parsed.success) {
+    // Only a granted input (one carrying an answer hash) holds the lease.
+    if (raw && typeof raw === 'object' && 'answerHash' in raw) await release();
+    throw new MeetCallAccessError(
+      503,
+      'Mira could not analyze the answers. Try again.',
+      'POLL_ANALYSIS_UNAVAILABLE'
+    );
+  }
+  const input = parsed.data;
+  if ('current' in input) return { analyzed: false };
   const count = input.answers.length;
   let budget = MAX_PROMPT_CHARS;
   const answers = input.answers

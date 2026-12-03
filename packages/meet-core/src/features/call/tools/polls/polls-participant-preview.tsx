@@ -35,6 +35,7 @@ export function PollsParticipantPreview({
           canManage={false}
           meetingId={meetingId}
           onAction={ignorePreviewAction}
+          onAnalyze={ignorePreviewAction}
           onSave={noSave}
           locale={locale}
         />

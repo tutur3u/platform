@@ -31,6 +31,7 @@ export function participantPolls(polls: readonly ProjectedPoll[]) {
         // results are visible to them.
         analysis: visible ? poll.roomAnalysis : undefined,
         roomAnalysis: undefined,
+        analysisCurrent: undefined,
       } as ProjectedPoll,
     ];
   });

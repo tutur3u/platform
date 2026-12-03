@@ -7,6 +7,7 @@ import {
   type PollAnalysis,
   pollAnswerHash,
   pollRoomCommandSchema,
+  type ProjectedPoll,
   projectPollsForUser,
   type RoomPoll,
 } from './room-polls';
@@ -134,24 +135,21 @@ describe('free-text answer analysis', () => {
     });
   });
 
-  it('sends only answers from accounts whose room Mira choice is on', () => {
+  it("analyzes every answer for a room manager whatever each author's Mira choice", () => {
     const input = (state: RoomServiceState) =>
       applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
         .body as { answers?: { text: string }[]; current?: true };
+    const both = ['Answer 0', 'Answer 1'];
     expect(
       input(answered([voterIds[0]!])).answers?.map(({ text }) => text)
-    ).toEqual(['Answer 0']);
-    // Nobody on: nothing is sent and no model call is made.
-    expect(input(answered([]))).toEqual({ current: true });
-    // A pending opt-out stops the send before it is effective.
+    ).toEqual(both);
+    expect(input(answered([])).answers?.map(({ text }) => text)).toEqual(both);
     const pending = answered();
     pending.miraRoom = {
       ...pending.miraRoom!,
       pending: { [voterIds[1]!]: {} },
     } as RoomServiceState['miraRoom'];
-    expect(input(pending).answers?.map(({ text }) => text)).toEqual([
-      'Answer 0',
-    ]);
+    expect(input(pending).answers?.map(({ text }) => text)).toEqual(both);
   });
 
   it('gives each answer an ID and hands managers the bounded input', () => {
@@ -309,7 +307,7 @@ describe('free-text answer analysis', () => {
     expect(JSON.stringify(reshared)).not.toContain('analysisWithdrawn');
   });
 
-  it('withdraws an answer from a saved analysis once its author turns Mira off', () => {
+  it('keeps an analysis when an author turns Mira off and refreshes once an answer is replaced', () => {
     let state = answered();
     const { answers, answerHash } = applyRoomPolls(state, host, {
       action: 'poll.analysis.input',
@@ -332,41 +330,51 @@ describe('free-text answer analysis', () => {
       ...state,
       polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
     };
-    // Voter 0, the highlighted and revealed author, asks to turn Mira off.
+    // Voter 0, the highlighted and revealed author, turns Mira off.
     state.miraRoom = {
       ...state.miraRoom!,
       pending: { [voterIds[0]!]: {} },
     } as RoomServiceState['miraRoom'];
-    const view = (id: string, manage: boolean) =>
+    const view = (manage: boolean) =>
       (
         applyRoomPolls(state, manage ? host : voters[1]!, {
           action: 'poll.list',
         }).body as { polls: { analysis?: Record<string, unknown> }[] }
       ).polls[0]!.analysis;
-    // The room no longer sees the analysis; the host sees it without the
-    // withdrawn quote, name or answer ID.
-    expect(view(voterIds[1]!, false)).toBeUndefined();
-    const managerView = JSON.stringify(view(hostId, true));
-    expect(managerView).not.toContain('Answer 0');
-    expect(managerView).not.toContain('Name 1');
-    expect(managerView).not.toContain(ids[0]!);
-    // The next input refreshes it even though fewer answers remain.
+    // A manager's analysis still covers the answer, for the host and room.
+    expect(JSON.stringify(view(false))).toContain('Answer 0');
+    expect(JSON.stringify(view(true))).toContain(ids[0]!);
     expect(
-      (
-        applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
-          .body as { answers?: { id: string }[] }
-      ).answers?.map(({ id }) => id)
-    ).toEqual([ids[1]]);
+      applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+        .body
+    ).toEqual({ current: true });
+    // Voter 0 replaces their answer: the room withholds the report that
+    // cites the old one, and the next input no longer sends it.
+    state = applyRoomPolls(state, voters[0]!, {
+      action: 'poll.vote',
+      pollId,
+      response: { type: 'long_answer', text: 'Answer 0, revised' },
+    }).state;
+    expect(view(false)).toBeUndefined();
+    expect(JSON.stringify(view(true))).not.toContain('"Answer 0"');
+    const next = (
+      applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
+        .body as { answers?: { id: string; text: string }[] }
+    ).answers!;
+    expect(next.map(({ text }) => text)).toEqual([
+      'Answer 1',
+      'Answer 0, revised',
+    ]);
+    expect(next.map(({ id }) => id)).not.toContain(ids[0]);
   });
 
-  it('treats an uncited answer as withdrawn and keeps exports and summaries to readable answers', () => {
+  it('keeps exports to the analysis and summaries to authors who are on', () => {
     let state = answered();
     const { answers, answerHash } = applyRoomPolls(state, host, {
       action: 'poll.analysis.input',
       pollId,
     }).body as { answers: { id: string }[]; answerHash: string };
     const ids = answers.map(({ id }) => id);
-    // The saved analysis cites only voter 0's answer.
     for (const command of [
       {
         action: 'poll.analysis.save',
@@ -378,28 +386,11 @@ describe('free-text answer analysis', () => {
       { action: 'poll.analysis_share', pollId, shared: true },
     ] as const)
       state = applyRoomPolls(state, host, command).state;
-    state = {
-      ...state,
-      polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
-    };
     // Voter 1, never cited, turns Mira off.
     state.miraRoom = {
       ...state.miraRoom!,
       pending: { [voterIds[1]!]: {} },
     } as RoomServiceState['miraRoom'];
-    const list = (token: typeof host) =>
-      (
-        applyRoomPolls(state, token, { action: 'poll.list' }).body as {
-          polls: { analysis?: unknown }[];
-        }
-      ).polls[0]!.analysis;
-    expect(list(voters[0]!)).toBeUndefined();
-    expect(
-      (
-        applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId })
-          .body as { answers?: { id: string }[] }
-      ).answers?.map(({ id }) => id)
-    ).toEqual([ids[0]]);
     const exported = JSON.stringify(
       applyRoomPolls(state, host, {
         action: 'poll.export',
@@ -409,9 +400,11 @@ describe('free-text answer analysis', () => {
     );
     expect(exported).not.toContain('answerHash');
     expect(exported).not.toContain('revealed');
+    expect(exported).not.toContain('"names"');
     expect(JSON.stringify(exportPollJson(state.polls![0]!))).not.toContain(
       `"quotes":{"${ids[0]}"`
     );
+    // Summaries keep the per-author Mira fence.
     const summary = JSON.stringify(
       applyRoomPolls(state, host, { action: 'poll.summary', pollId }).body
     );
@@ -530,5 +523,88 @@ describe('free-text answer analysis', () => {
       pollId,
     }).body as { answers?: unknown[] };
     expect(next.answers).toHaveLength(2);
+  });
+
+  it('names the authors behind each answer group for managers of a named question only', () => {
+    // Only voter 0 has Mira on; the manager's analysis still covers both.
+    let state = answered([voterIds[0]!]);
+    const list = (token: typeof host) =>
+      (
+        applyRoomPolls(state, token, { action: 'poll.list' }).body as {
+          polls: ProjectedPoll[];
+        }
+      ).polls[0]!;
+    expect(list(host).analysisCurrent).toBe(false);
+    const input = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    });
+    const body = input.body as {
+      answers: { id: string }[];
+      answerHash: string;
+    };
+    const ids = body.answers.map(({ id }) => id);
+    state = input.state;
+    for (const command of [
+      {
+        action: 'poll.analysis.save',
+        pollId,
+        answerHash: body.answerHash,
+        answerCount: 2,
+        analysis: analysis(ids),
+      },
+      { action: 'poll.analysis_share', pollId, shared: true },
+    ] as const)
+      state = applyRoomPolls(state, host, command).state;
+    state = {
+      ...state,
+      polls: state.polls!.map((poll) => ({ ...poll, resultsVisible: true })),
+    };
+    expect(list(host)).toMatchObject({
+      analysisCurrent: true,
+      analysis: {
+        answerCount: 2,
+        names: { [ids[0]!]: 'Name 1', [ids[1]!]: 'Name 2' },
+      },
+    });
+    // The manager's preview of the room's copy and the room never get names.
+    expect(list(host).roomAnalysis).not.toHaveProperty('names');
+    expect(list(voters[0]!)).not.toHaveProperty('analysisCurrent');
+    expect(JSON.stringify(list(voters[0]!))).not.toContain('Name 2');
+    // An anonymous question never names anyone, even for managers.
+    state = {
+      ...state,
+      polls: state.polls!.map((poll) => ({ ...poll, anonymous: true })),
+    };
+    expect(list(host).analysis).not.toHaveProperty('names');
+  });
+
+  it('tells a racing request when the analysis lease frees up', () => {
+    const leased = applyRoomPolls(
+      answered(),
+      host,
+      { action: 'poll.analysis.input', pollId },
+      1_000
+    ).state;
+    const racing = applyRoomPolls(
+      leased,
+      host,
+      { action: 'poll.analysis.input', pollId },
+      31_000
+    );
+    expect(racing.status).toBe(409);
+    expect(racing.body).toEqual({
+      error: 'Analysis in progress',
+      retryAfterSeconds: 60,
+    });
+    // An abandoned lease expires on its own.
+    expect(
+      applyRoomPolls(
+        leased,
+        host,
+        { action: 'poll.analysis.input', pollId },
+        91_001
+      ).status ?? 200
+    ).toBe(200);
   });
 });

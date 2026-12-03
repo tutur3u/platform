@@ -2145,22 +2145,29 @@ Decision (1 December 2026). Status: on for every eligible meeting.
 A host asks a free-text question as a **Short answer** (up to 280
 characters) or **Long answer** (up to 2,000 characters), with an optional
 model answer that participants see only after the question closes. The
-answer box tells participants that Mira reads their answer for the host only
-while their room Mira choice is on, and that names stay hidden unless the
-host reveals one.
+answer box tells participants that the host can analyze answers with Mira, an
+AI service.
 
-Mira analyzes the answers across the room from every account whose current
-room Mira choice is on, the same per-author fence as room chat. Answers from
-guests or members who are off, or who have a pending opt-out, are never sent
-to the provider, counted, highlighted or revealed (regression coverage:
-`packages/realtime/src/meet/room-polls-analysis.test.ts`). Each saved
-analysis records the answers it was given. Once any of their authors turns
-Mira off, the room stops seeing that analysis, the host's view and JSON
-export drop the withdrawn answer's quote, name and ID, and the next analysis
-request rebuilds it; the host still sees the old summary text until then.
-Poll summaries sent to Mira apply the same rule to every typed answer (open
-text, word cloud, short and long answer). An analysis whose answers were all
-withdrawn is cleared without a model call. The
+- Decision (4 December 2026): a room manager's analysis covers every
+  submitted answer. Scope: Polls Short and Long answer analysis that a room
+  host or admin starts, in Meet and Parley calls; default: on. Answers from
+  members whose room Mira choice is off and from guests without AI data
+  consent are analyzed too, and the answer box discloses this before anyone
+  answers. Exceptions: poll summaries (`mira_summarize`), room Mira chat
+  context, transcription, voice and Private Mira keep the per-author room
+  Mira fence, so a summary still sends typed answers (open text, word cloud,
+  short and long answer) only from authors who are on. The requesting
+  manager's own AI data consent, Private Mira choice, credits and plan still
+  apply. Regression coverage:
+  `packages/realtime/src/meet/room-polls-analysis.test.ts` ("analyzes every
+  answer for a room manager whatever each author's Mira choice" and "keeps
+  exports to the analysis and summaries to authors who are on").
+
+Each saved analysis records the answers it was given. When an author
+replaces their answer, the room stops seeing that analysis, the host's view
+drops the replaced answer's quote, name and ID, and the next analysis request
+sends the current answers only. An analysis whose answers were all replaced
+is cleared without a model call. The
 analysis gives: groups of answers with counts and
 a correct, partly correct, incorrect or other verdict, trends,
 misconceptions, strengths and gaps, up to three outstanding answers, next
@@ -2175,12 +2182,23 @@ status colours.
   (an automatic pacing step, not a requirement) and once more when the
   question closes, and **Analyze now** runs a fresh analysis for any new
   answer. The room reuses the stored analysis only when the answer set is
-  unchanged, so it makes no model call. The per-author Mira consent fence,
-  the manager-only input, the AI data consent, credits, the one-run lease
+  unchanged, so it makes no model call; it tells managers so
+  (`analysisCurrent`), and **Analyze now** rests until an answer changes.
+  The manager-only input, the AI data consent, credits, the one-run lease
   and the storage limit all still apply; the five-answer pacing is not a
   privacy safeguard. One analysis runs at a time per question (a
   90-second lease), so hosts racing each other make one call, and the room
-  refuses to start one when its poll storage is nearly full.
+  refuses to start one when its poll storage is nearly full. Every failure
+  after the lease is granted releases it; a request that dies first (an
+  abort or an evicted Worker) leaves a lease that expires on its own, and
+  the room answers 409 with `retryAfterSeconds` until then.
+- Every **Analyze now** press ends with a toast: "Analysis updated", "Mira
+  has already analyzed every answer", "Mira is still analyzing. Try again in
+  a moment." for a held lease, Mira's refusal state (credits, plan, consent)
+  with its own action, or "Mira could not analyze the answers" with the
+  server's reason and **Retry**. An automatic refresh shows only failures
+  the host can act on, and analysis errors leave the panel's error line to
+  other poll actions.
 - Each analysis sends at most the latest 150 answers, 700 characters each and
   48,000 characters in total, and runs on the existing Mira poll path: the
   native AI data consent, the workspace 18+ terms, the requester's Private
@@ -2190,17 +2208,25 @@ status colours.
   only counts. Outstanding answers show as "Student 1" until a host chooses
   **Reveal name**; only a current outstanding answer can be named, and
   anonymous questions never reveal.
+- On a named question, managers can hover or focus a verdict, answer group or
+  misconception count to see who wrote those answers: up to five names, then
+  "+N more". The room resolves the names from the names it stamped on each
+  response when it was submitted, never from client input. The room's copy,
+  the manager's preview of it, JSON exports and every anonymous question
+  carry no names.
 - Hosts see the analysis as it updates. **Share analysis with the room**
   shows it to everyone in the call while results are shown to the room or
   after the question closes.
 
 Coverage: `packages/realtime/src/meet/room-polls-analysis.test.ts` covers
 answer IDs, the manager-only input, bounded storage, sharing and reveal, and
-the length limits, the lease and reuse, analysis from one answer, and the
-participant projection.
+the length limits, the lease, its expiry and reuse, analysis from one answer,
+manager-only author names, and the participant projection.
 `answer-analysis.test.tsx` covers the first-answer analysis, the on-demand
 refresh for one new answer, the host-only request, the final analysis on
-close, the report, reveal and share, and the polls route's
+close, the report, reveal and share. `answer-analysis-feedback.test.tsx`
+covers the resting Analyze now, each toast and Retry, and the name tooltips.
+`poll-analysis.test.ts` covers lease release, and the polls route's
 `route-ai-consent.test.ts` covers the AI data consent gate.
 
 ### Event-room admission

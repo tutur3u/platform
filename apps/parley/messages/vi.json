@@ -4909,7 +4909,7 @@
         "placeholder_short_answer": "Viết câu trả lời ngắn",
         "placeholder_long_answer": "Giải thích câu trả lời bằng lời của bạn",
         "chars_left": "Còn {count} ký tự",
-        "analysis_notice": "Mira, một dịch vụ AI, chỉ đọc câu trả lời của bạn cho người chủ trì khi bạn đang bật Mira; tên được ẩn trừ khi người chủ trì cho hiện.",
+        "analysis_notice": "Người chủ trì có thể dùng Mira, một dịch vụ AI, để phân tích câu trả lời.",
         "analysis_title": "Phân tích của Mira",
         "analysis_refresh": "Phân tích ngay",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",
@@ -4931,7 +4931,12 @@
           "incorrect": "Sai",
           "other": "Khác"
         },
-        "analysis_share_hint": "Cả phòng xem được khi kết quả đang hiển thị hoặc sau khi câu hỏi kết thúc."
+        "analysis_share_hint": "Cả phòng xem được khi kết quả đang hiển thị hoặc sau khi câu hỏi kết thúc.",
+        "analysis_updated": "Đã cập nhật phân tích",
+        "analysis_current": "Mira đã phân tích mọi câu trả lời",
+        "analysis_in_progress": "Mira vẫn đang phân tích. Hãy thử lại sau giây lát.",
+        "analysis_failed": "Mira không thể phân tích các câu trả lời",
+        "analysis_names_more": "+{count} người khác"
       },
       "preferences": "Tùy chọn",
       "preparing_call": "Đang thiết lập cuộc họp",

@@ -13,7 +13,7 @@ import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
 import { Badge } from '@tuturuuu/ui/badge';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 import type { PollActionResult } from '../../lib/polls-client';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
@@ -62,6 +62,7 @@ export function PollCard({
   busy,
   canManage,
   onAction,
+  onAnalyze,
   onSave,
   locale,
   summary,
@@ -71,6 +72,7 @@ export function PollCard({
   busy: boolean;
   canManage: boolean;
   onAction: (action: PollAction) => void;
+  onAnalyze: ComponentProps<typeof AnswerAnalysis>['onAnalyze'];
   onSave: (action: PollAction) => Promise<PollActionResult>;
   locale: 'en' | 'vi';
   summary?: string;
@@ -182,6 +184,7 @@ export function PollCard({
           canManage={canManage}
           busy={busy}
           onAction={onAction}
+          onAnalyze={onAnalyze}
         />
       )}
       {summary && (

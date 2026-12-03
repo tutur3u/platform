@@ -12,7 +12,9 @@ import {
   pollAnalysisEvents,
   isAnswerPollType,
   LONG_ANSWER_MAX,
+  type ManagerPollAnalysis,
   pollAnalysisCommands,
+  projectPollAnalyses,
   type ProjectedPollAnalysis,
   projectPollAnalysis,
   SHORT_ANSWER_MAX,
@@ -196,9 +198,7 @@ export type ProjectedPoll = PollQuestion &
     myResponse: PollResponse | null;
     results: PollResults | null;
     analysis?: ProjectedPollAnalysis;
-    /** Managers only: the report exactly as participants receive it. */
-    roomAnalysis?: ProjectedPollAnalysis;
-  };
+  } & ManagerPollAnalysis;
 export type PollsView = { canManage: boolean; polls: ProjectedPoll[] };
 
 function responseFits(poll: RoomPoll, response: PollResponse) {
@@ -335,7 +335,7 @@ export function projectPollsForUser(
     const {
       responses,
       quizMeta,
-      analysis,
+      analysis: _analysis,
       analysisLeaseUntil: _lease,
       ...rest
     } = poll;
@@ -350,8 +350,6 @@ export function projectPollsForUser(
             timeLimitSec: quizMeta.timeLimitSec,
             points: quizMeta.points,
           };
-    const report = (manage: boolean) =>
-      projectPollAnalysis(analysis, responses, manage, poll, canRead);
     return [
       {
         ...fields,
@@ -363,8 +361,7 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
-        analysis: report(canManage),
-        ...(canManage ? { roomAnalysis: report(false) } : {}),
+        ...projectPollAnalyses(poll, canManage, canRead),
       },
     ];
   });
@@ -439,6 +436,9 @@ export function applyRoomPolls(
   const canManage = isMeetRoomAdmin(token);
   const miraReads = (id: string) =>
     isCurrentMiraRoomOn(snapshot, token.meetingId, id);
+  // A room manager's poll analysis covers every submitted answer, whatever
+  // each author's room Mira choice; the answer field says so.
+  const everyAnswer = () => true;
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId
   );
@@ -479,7 +479,7 @@ export function applyRoomPolls(
   const polls = snapshot.polls ?? [];
   const view = (): PollsView => ({
     canManage,
-    polls: projectPollsForUser(polls, accountId, canManage, miraReads),
+    polls: projectPollsForUser(polls, accountId, canManage, everyAnswer),
   });
   const save = (
     next: RoomPoll[],
@@ -609,7 +609,7 @@ export function applyRoomPolls(
         body:
           command.format === 'csv'
             ? exportPollCsv(poll)
-            : exportPollJson(poll, miraReads),
+            : exportPollJson(poll, everyAnswer),
       };
     case 'poll.analysis.input':
     case 'poll.analysis.release':
@@ -622,11 +622,10 @@ export function applyRoomPolls(
         command,
         now,
         MAX_POLL_BYTES - used,
-        // The same per-author fence as room chat: only answers from accounts
-        // whose current room Mira choice is on are analyzed.
-        miraReads
+        everyAnswer
       );
-      if ('error' in result) return fail(result.error, result.status);
+      if ('error' in result)
+        return fail(result.error, result.status, result.retryAfterSeconds);
       if (!result.poll)
         return { state: snapshot, body: 'body' in result ? result.body : null };
       return save(
