@@ -1001,8 +1001,8 @@ follower keeps mirroring the leader's layout and the lock on local rearranging.
 | Tile actions | The mute-for-me, pin and focus buttons appear after a tap, hide again after five seconds, stay reachable by keyboard focus, and have 44 px targets. The same applies on any screen without hover, such as a phone turned landscape or a tablet. They call the existing handlers, so they work while a follower is locked and never go through the layout reducer. |
 | Chat and participants | A full-height sheet that follows the visual viewport so the composer stays above the keyboard, with a drag handle (a drag of 96 px or more dismisses), a scrim and Escape. While the keyboard is closed the bottom row clears the home indicator. |
 | Opening another activity | The stage shows one activity pane, so a further activity opens beside the others without the "Only this / Alongside" dialog; the phone shows the newest. A remembered choice from the Activities overview or settings still applies, and a host's launch never closes the room's other activities unless that choice is "Only this". |
-| Toasts | Stack above the control bar and the home indicator. Close and action buttons take taps across 44 px, and their labels follow the page language. |
-| Touch targets | On coarse pointers, the lobby Join and Back, the device choice, Share, the title editor, the chat composer buttons and tabs, activity Open buttons and the placement choices are 44 px. |
+| Toasts | Stack above the control bar and the home indicator. Close and action buttons take taps across 44 px. In Meet and Parley, the close buttons and the notification region are named in the page language. |
+| Touch targets | On coarse pointers, the lobby Join and Back, the device choice, Share, the title editor, the chat composer buttons and tabs, activity Open buttons with their Follow & Summon menu and the placement choices are 44 px. Each target sizes itself, because a container's padding or border would otherwise shrink it. |
 | Bottom bar | Unchanged: seven 44 px controls (mic, camera, activities, more, leave, chat, people) with safe-area bottom padding. |
 
 The More menu is a popover under the top bar in this first version; a bottom sheet with
@@ -1016,7 +1016,9 @@ Regression coverage: `phone-stage.test.tsx`, `participant-tile-phone.test.tsx`,
 `meet-toaster.test.tsx` and the 44 px cases in `prejoin-stage.test.tsx`,
 `device-session-gate.test.tsx`, `share-meeting.test.tsx`,
 `meeting-title.test.tsx`, `conversation-panel-room.test.tsx`,
-`people-rail-alignment.test.tsx` and `activity-placement-setting.test.tsx`.
+`people-rail-alignment.test.tsx`, `activities-open-now.test.tsx` and
+`activity-placement-setting.test.tsx`. Parley's labels are covered by
+`parley-toaster.test.tsx` and its layout test.
 
 ## Live activities and the pen board
 
