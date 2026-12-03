@@ -138,3 +138,25 @@ it('returns 415 for a type outside the allowlist', async () => {
   expect(await response.json()).toMatchObject({ code: 'file_type' });
   expect(fixture.upload).not.toHaveBeenCalled();
 });
+
+it('refuses a filename extension that disagrees with the declared type', async () => {
+  fixture.callRoomService.mockResolvedValueOnce(undefined);
+  const form = new FormData();
+  form.set('file', new File(['data'], 'document.html', { type: 'image/png' }));
+  const response = await post(form);
+  expect(response.status).toBe(415);
+  expect(fixture.upload).not.toHaveBeenCalled();
+});
+
+it('strips directional controls and excludes the display name from the object key', async () => {
+  fixture.callRoomService.mockResolvedValue(undefined);
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot\u202e.PNG', { type: 'image/png' }));
+  const response = await post(form);
+  expect(response.status).toBe(200);
+  const receipt = await response.json();
+  expect(receipt.name).toBe('shot_.PNG');
+  expect(fixture.upload.mock.calls[0]?.[1]).toBe(
+    `Meet/${meetingId}/Chat/${receipt.id}.png`
+  );
+});

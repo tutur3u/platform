@@ -7,7 +7,7 @@ import {
   patchChatUpload,
   readyChatUploadIds,
   removeChatUpload,
-  withoutReadyChatUploads,
+  withoutSentChatUploads,
   type ChatUploadItem,
 } from './chat-attachment-upload';
 
@@ -33,7 +33,25 @@ describe('chat upload state', () => {
     expect(readyChatUploadIds(ready)).toEqual([
       '44444444-4444-4444-8444-444444444444',
     ]);
-    expect(withoutReadyChatUploads(ready)).toEqual([]);
+    expect(
+      withoutSentChatUploads(ready, new Set(readyChatUploadIds(ready)))
+    ).toEqual([]);
+  });
+
+  it('preserves files whose uploads finished after the message was submitted', () => {
+    const sent = patchChatUpload([uploading('a')], 'a', {
+      status: 'ready',
+      id: 'sent-file',
+    });
+    const submittedIds = new Set(readyChatUploadIds(sent));
+    const duringSend = patchChatUpload(
+      appendChatUpload(sent, uploading('b')),
+      'b',
+      { status: 'ready', id: 'later-file' }
+    );
+    expect(
+      readyChatUploadIds(withoutSentChatUploads(duringSend, submittedIds))
+    ).toEqual(['later-file']);
   });
 
   it('keeps a failed item for retry and maps 413 away from a generic send error', () => {

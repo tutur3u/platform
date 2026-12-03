@@ -8,25 +8,28 @@ export const MEET_CHAT_FILE_REQUEST_MAX_BYTES =
 
 export const MEET_CHAT_FILE_UPLOAD_PATH = /^\/api\/meet-call\/[^/]+\/files$/u;
 
-const MEET_CHAT_FILE_CONTENT_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'image/avif',
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
-  'application/pdf',
-  'text/plain',
-  'application/zip',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-] as const;
+const CHAT_FILE_EXTENSIONS = {
+  'image/jpeg': ['jpg', 'jpeg'],
+  'image/png': ['png'],
+  'image/gif': ['gif'],
+  'image/webp': ['webp'],
+  'image/avif': ['avif'],
+  'video/mp4': ['mp4'],
+  'video/webm': ['webm'],
+  'video/quicktime': ['mov'],
+  'application/pdf': ['pdf'],
+  'text/plain': ['txt'],
+  'application/zip': ['zip'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': [
+    'docx',
+  ],
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['xlsx'],
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': [
+    'pptx',
+  ],
+} as const;
 
-export type MeetChatFileContentType =
-  (typeof MEET_CHAT_FILE_CONTENT_TYPES)[number];
+export type MeetChatFileContentType = keyof typeof CHAT_FILE_EXTENSIONS;
 
 export type ChatFileRejection =
   | 'file_too_large'
@@ -49,8 +52,27 @@ export function meetChatFileProxyLimit(method: string, pathname: string) {
 export function isAllowedChatFileType(
   contentType: string
 ): contentType is MeetChatFileContentType {
-  return (MEET_CHAT_FILE_CONTENT_TYPES as readonly string[]).includes(
-    contentType
+  return Object.hasOwn(CHAT_FILE_EXTENSIONS, contentType);
+}
+
+export function chatFileExtension(name: string, contentType: string) {
+  if (!isAllowedChatFileType(contentType)) return null;
+  const extension = /\.([a-z0-9]+)$/iu.exec(name)?.[1]?.toLowerCase();
+  const allowed: readonly string[] = CHAT_FILE_EXTENSIONS[contentType];
+  return extension && allowed.includes(extension) ? extension : null;
+}
+
+export function sanitizeChatFileName(name: string) {
+  return (
+    Array.from(name.slice(0, 180), (character) =>
+      character.charCodeAt(0) < 32 ||
+      character.charCodeAt(0) === 127 ||
+      /[\p{Bidi_Control}\p{Surrogate}]/u.test(character) ||
+      character === '/' ||
+      character === '\\'
+        ? '_'
+        : character
+    ).join('') || 'file'
   );
 }
 

@@ -1,7 +1,8 @@
 import { meetPathForRequest } from '@tuturuuu/utils/meet-url';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
 import {
-  isAllowedChatFileType,
+  chatFileExtension,
+  sanitizeChatFileName,
   MEET_CHAT_FILE_MAX_BYTES,
   MEET_CHAT_FILE_REQUEST_MAX_BYTES,
 } from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
@@ -52,26 +53,18 @@ export async function POST(request: Request, { params }: Params) {
         'Files must be 25 MB or smaller',
         'file_too_large'
       );
-    const id = crypto.randomUUID(),
-      name =
-        Array.from(file.name, (character) =>
-          character.charCodeAt(0) < 32 ||
-          character === '/' ||
-          character === '\\'
-            ? '_'
-            : character
-        )
-          .join('')
-          .slice(0, 180) || 'file';
-    const wsId = await personalWorkspace(access.meeting.creator_id!);
-    const path = `Meet/${meetingId}/Chat/${id}-${name}`;
     const contentType = file.type;
-    if (!isAllowedChatFileType(contentType))
+    const extension = chatFileExtension(file.name, contentType);
+    if (!extension)
       throw new MeetCallAccessError(
         415,
         'This file type is not supported',
         'file_type'
       );
+    const id = crypto.randomUUID();
+    const name = sanitizeChatFileName(file.name);
+    const wsId = await personalWorkspace(access.meeting.creator_id!);
+    const path = `Meet/${meetingId}/Chat/${id}.${extension}`;
     await uploadWorkspaceStorageFileDirect(
       wsId,
       path,

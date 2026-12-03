@@ -3836,8 +3836,8 @@ a batch marker keep the proxy's 512 KiB default, except in-meeting chat files.
 `POST /api/meet-call/:meetingId/files` allows 25 MB plus 64 KB of multipart
 framing. The proxy rejects a larger `Content-Length` without reading the body.
 The route checks the signed-in participant before it streams the body, then
-enforces the same size and an allowlist of image, video, PDF, text, zip, and
-Office types. The route checks the stream
+enforces the same size and requires the declared MIME type and filename
+extension to match a supported image, video, PDF, text, zip, or Office format. The route checks the stream
 again and enforces its own limits for single uploads and per-speaker capture.
 The proxy returns `413 Request body exceeds limit` when the upload exceeds
 its cap. Coverage lives in [the proxy regression](https://github.com/tutur3u/platform/blob/main/apps/meet/src/proxy-audio-batch.test.ts)

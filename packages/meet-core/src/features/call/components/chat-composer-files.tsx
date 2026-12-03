@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   rejectChatFile,
   formatChatFileSize,
+  sanitizeChatFileName,
 } from '../lib/chat-attachment-policy';
 import {
   appendChatUpload,
@@ -20,7 +21,7 @@ import {
   patchChatUpload,
   readyChatUploadIds,
   removeChatUpload,
-  withoutReadyChatUploads,
+  withoutSentChatUploads,
   type ChatUploadItem,
 } from '../lib/chat-attachment-upload';
 
@@ -117,7 +118,7 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
       count += 1;
       const item: ChatUploadItem = {
         key: crypto.randomUUID(),
-        name: file.name || 'file',
+        name: sanitizeChatFileName(file.name),
         size: file.size,
         contentType: file.type,
         previewUrl: previewFor(file),
@@ -162,14 +163,15 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
     retry,
     uploading: chatUploadsBlockSend(items),
     readyIds: readyChatUploadIds(items),
-    clearReady() {
+    clearSent(ids: readonly string[]) {
+      const sentIds = new Set(ids);
       setItems((current) => {
         for (const item of current) {
-          if (item.status !== 'ready') continue;
+          if (!item.id || !sentIds.has(item.id)) continue;
           if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
           filesRef.current.delete(item.key);
         }
-        return withoutReadyChatUploads(current);
+        return withoutSentChatUploads(current, sentIds);
       });
     },
   };
@@ -212,19 +214,12 @@ export function ChatComposerFiles({
                 : ''}
             </span>
             {item.status === 'uploading' && (
-              <span
-                className="mt-1 block h-1 overflow-hidden rounded-full bg-background"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(item.progress * 100)}
+              <progress
+                className="mt-1 block h-1 w-full appearance-none overflow-hidden rounded-full bg-background [&::-moz-progress-bar]:bg-foreground [&::-webkit-progress-bar]:bg-background [&::-webkit-progress-value]:bg-foreground"
+                max={100}
+                value={Math.round(item.progress * 100)}
                 aria-label={t('file_uploading')}
-              >
-                <span
-                  className="block h-full bg-foreground"
-                  style={{ width: `${Math.round(item.progress * 100)}%` }}
-                />
-              </span>
+              />
             )}
           </span>
           {item.status === 'failed' && (

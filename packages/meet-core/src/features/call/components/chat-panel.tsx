@@ -290,9 +290,10 @@ export function ChatPanel({
     setBusy(true);
     try {
       const body = draft.trim() || t('shared_files');
-      const sent = await onSendChat(body, attachments.readyIds);
+      const submittedIds = attachments.readyIds;
+      const sent = await onSendChat(body, submittedIds);
       if (activeSubmit.current !== token) return;
-      attachments.clearReady();
+      attachments.clearSent(submittedIds);
       setDraft('');
       miraSearch.setChecked(false);
       if (hasMeetAssistantMention(body))

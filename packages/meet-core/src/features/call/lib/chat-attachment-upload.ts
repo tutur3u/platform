@@ -62,6 +62,9 @@ export function removeChatUpload(
   return items.filter((item) => item.key !== key);
 }
 
-export function withoutReadyChatUploads(items: readonly ChatUploadItem[]) {
-  return items.filter((item) => item.status !== 'ready');
+export function withoutSentChatUploads(
+  items: readonly ChatUploadItem[],
+  sentIds: ReadonlySet<string>
+) {
+  return items.filter((item) => !item.id || !sentIds.has(item.id));
 }
