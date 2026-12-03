@@ -177,16 +177,18 @@ const HOST = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
 const MEET_PATH = /^\/(?:meet|r)(?![a-z0-9_])/u;
 
 /**
- * True when the comparison form names a Tuturuuu Meet host: meet.tuturuuu.com,
- * or tuturuuu.com or one of its subdomains followed by a /meet or /r path. Hosts
- * compare exactly or by a leading-dot suffix, so evil-tuturuuu.com and
- * tuturuuu.com.evil.net are other hosts. A Tuturuuu link inside another URL's
- * path or query still counts, because the search request would carry it.
+ * True when the comparison form names a Tuturuuu Meet host: meet.tuturuuu.com or
+ * one of its subdomains, or tuturuuu.com or one of its subdomains followed by a
+ * /meet or /r path. Hosts compare exactly or by a leading-dot suffix, so
+ * evil-tuturuuu.com and tuturuuu.com.evil.net are other hosts. A Tuturuuu link
+ * inside another URL's path or query still counts, because the search request
+ * would carry it.
  */
 function namesTuturuuuMeet(form: string) {
   for (const match of form.matchAll(HOST)) {
     const host = match[0];
-    if (host === 'meet.tuturuuu.com') return true;
+    if (host === 'meet.tuturuuu.com' || host.endsWith('.meet.tuturuuu.com'))
+      return true;
     if (
       (host === 'tuturuuu.com' || host.endsWith('.tuturuuu.com')) &&
       MEET_PATH.test(form.slice(match.index + host.length))

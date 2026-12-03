@@ -93,6 +93,7 @@ describe('identifiers', () => {
     ['a Tuturuuu room path', 'tuturuuu.com/r/abc'],
     ['a Meet path on a subdomain', 'see app.tuturuuu.com/meet/abc'],
     ['a Meet link with a scheme', 'open https://meet.tuturuuu.com'],
+    ['a Meet subdomain link', 'what is at www.meet.tuturuuu.com/abc'],
     [
       'a Meet link in another URL query',
       'https://evil.net/?u=meet.tuturuuu.com',
@@ -114,6 +115,7 @@ describe('identifiers', () => {
     ['a lookalike Meet host', 'what is evil-meet.tuturuuu.com.evil.net'],
     ['Tuturuuu as a subdomain label', 'what is tuturuuu.com.evil.net/meet'],
     ['Meet as a subdomain label', 'what is meet.tuturuuu.com.evil.net'],
+    ['a longer label ending in the Meet host', 'what is xmeet.tuturuuu.com'],
     ['a longer label ending in the host', 'what is xtuturuuu.com/r'],
     ['a non-Meet Tuturuuu path', 'what is tuturuuu.com/meetings'],
     ['a Tuturuuu host with no Meet path', 'what is tuturuuu.com/about'],
