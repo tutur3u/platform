@@ -233,7 +233,10 @@ export function deleteTasksVersion(
         '--force',
       ],
       {
-        env: { ...env, CF_SEND_TELEMETRY: 'false' },
+        env: cfChildEnv(env, {
+          cfToken: env.CLOUDFLARE_API_TOKEN,
+          accountId: env.CLOUDFLARE_ACCOUNT_ID,
+        }),
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 60000,

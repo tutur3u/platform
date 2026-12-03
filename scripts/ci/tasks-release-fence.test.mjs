@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -237,3 +237,171 @@ for (const advanced of [false, true]) {
     assert.equal(writes, advanced ? 0 : 1);
   });
 }
+
+test('Tasks forward effects require a clean lease child and the exact main ref', () => {
+  const calls = [];
+  let current = source;
+  let denied = false;
+  const fence = tasksReleaseFence(
+    {
+      ...dispatch,
+      GH_TOKEN: 'fixture-gh',
+      CLOUDFLARE_API_TOKEN: 'fixture-cf',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-oidc',
+    },
+    source,
+    {
+      exec(command, args, { env }) {
+        if (command === 'git') {
+          calls.push('pin');
+          return `${current}\trefs/heads/main\n`;
+        }
+        assert.deepEqual(args, [
+          'scripts/ci/deploy-coordinator-client.mjs',
+          'check',
+        ]);
+        assert.equal(env.GH_TOKEN, undefined);
+        assert.equal(env.CLOUDFLARE_API_TOKEN, undefined);
+        assert.equal(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, 'fixture-oidc');
+        calls.push('lease');
+        if (denied) throw new Error('Lease denied');
+      },
+    }
+  );
+  fence.forward();
+  assert.deepEqual(calls.splice(0), ['lease', 'pin']);
+  current = 'b'.repeat(40);
+  assert.throws(() => fence.forward(), /ref changed/u);
+  assert.deepEqual(calls.splice(0), ['lease', 'pin']);
+  denied = true;
+  assert.throws(() => fence.forward(), /Lease denied/u);
+  assert.deepEqual(calls, ['lease']);
+});
+
+test('the Tasks publisher wires the guarded upload and keeps recovery off the main pin', () => {
+  const publication = readFileSync(
+    new URL('./tasks-native-publish.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    publication,
+    /const publishOutput\s*=\s*fence\s*&&\s*tasksGuardedUpload\(/u
+  );
+  assert.match(
+    publication,
+    /reserve: fence\.lease,\s+revalidate: fence\.forward/u
+  );
+  assert.match(
+    publication,
+    /await uploadTasksVersion\([\s\S]*?\{\s*publishOutput,\s*onUploaded/u
+  );
+  assert.match(
+    publication,
+    /if \(phase === 'rollback'\) fence\?\.recovery\(\);\s+const active = await activeDeployment\(\);/u
+  );
+  assert.match(
+    publication,
+    /if \(phase !== 'rollback'\) fence\?\.forward\(\);/u
+  );
+  assert.match(
+    publication,
+    /function discardCandidate\([^)]*\)\s*\{\s*try\s*\{\s*const result = deleteTasksVersion/u
+  );
+});
+
+test('Tasks ancestry uses the default GitHub API when no dependency is injected', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'tasks-default-gh-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const previousSha = 'b'.repeat(40);
+  writeFileSync(
+    join(directory, 'gh'),
+    `#!/bin/sh
+[ "$1" = api ] && [ "$2" = 'repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1' ] || exit 77
+printf '%s\\n' '{"status":"behind"}'
+`,
+    { mode: 0o700 }
+  );
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import assert from 'node:assert/strict';
+    import { requireTasksForward } from './scripts/ci/tasks-release-fence.mjs';
+    assert.throws(() => requireTasksForward({ previousSha: '${previousSha}', sourceSha: '${source}' }), /downgrade/u);
+  `,
+    ],
+    { env: { PATH: `${directory}:${process.env.PATH}` }, stdio: 'pipe' }
+  );
+});
+
+test('an owned Tasks rollback may recover during coordinator failure only', async () => {
+  const { allowTasksRecovery } =
+    await import('./tasks-coordinator-recovery.mjs');
+  const notices = [];
+  const check = (phase, status, error) =>
+    allowTasksRecovery(phase, { status, body: { error } }, (message) =>
+      notices.push(message)
+    );
+  assert.equal(check('check-tasks-recovery', 503, 'UNAVAILABLE'), true);
+  assert.equal(check('check-tasks-recovery', 0, 'Network unavailable'), true);
+  for (const [status, error] of [
+    [403, 'DENIED'],
+    [409, 'LEASE_EXPIRED'],
+    [503, 'STOPPED'],
+    [0, 'NO_ID_TOKEN'],
+  ]) {
+    assert.equal(check('check-tasks-recovery', status, error), false);
+  }
+  assert.equal(check('check', 503, 'UNAVAILABLE'), false);
+  assert.equal(notices.length, 2);
+  for (const notice of notices)
+    assert.match(notice, /proceeding without a lease/u);
+});
+
+test('the coordinator recovery child warns on outage and rejects explicit denial', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'tasks-coordinator-recovery-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const state = join(directory, 'state.json');
+  writeFileSync(
+    state,
+    JSON.stringify({
+      deploymentId: 'fixture-deployment',
+      grant: { attemptId: 'fixture-attempt', epoch: 1 },
+    })
+  );
+  const run = (status, error) => {
+    const fixture = `data:text/javascript,${encodeURIComponent(`
+      globalThis.fetch = async (url) => url.startsWith('https://oidc.invalid/')
+        ? Response.json({ value: 'fixture-oidc' })
+        : Response.json({ error: ${JSON.stringify(error)} }, { status: ${status} });
+    `)}`;
+    return spawnSync(
+      process.execPath,
+      [
+        '--import',
+        fixture,
+        'scripts/ci/deploy-coordinator-client.mjs',
+        'check-tasks-recovery',
+      ],
+      {
+        encoding: 'utf8',
+        timeout: 10_000,
+        env: {
+          ...dispatch,
+          DC_STATE_FILE: state,
+          DEPLOY_COORDINATOR_ORIGIN: 'https://coordinator.invalid',
+          ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.invalid/token',
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-bearer',
+        },
+      }
+    );
+  };
+  const outage = run(503, 'UNAVAILABLE');
+  assert.equal(outage.status, 0, outage.stderr);
+  assert.match(outage.stderr, /proceeding without a lease/u);
+  const denied = run(409, 'STOPPED');
+  assert.equal(denied.status, 1, denied.stderr);
+  assert.match(denied.stderr, /refused the lease \(STOPPED\)/u);
+});

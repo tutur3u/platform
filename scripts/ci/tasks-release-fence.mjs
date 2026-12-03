@@ -17,7 +17,7 @@ export function requireTasksForward({ previousSha, sourceSha, gh }) {
   });
 }
 
-export function tasksReleaseFence(env, sha) {
+export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   if (env.TASKS_INDEPENDENT_RELEASE !== 'true') return undefined;
   assert.equal(env.GITHUB_ACTIONS, 'true');
   assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
@@ -36,17 +36,21 @@ export function tasksReleaseFence(env, sha) {
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
   delete coordinatorEnv.GH_TOKEN;
-  const lease = () =>
-    execFileSync(
+  const check = (phase) =>
+    exec(
       process.execPath,
-      ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
+      ['scripts/ci/deploy-coordinator-client.mjs', phase],
       { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
     );
+  const lease = () => check('check');
   return {
     lease,
+    recovery() {
+      check('check-tasks-recovery');
+    },
     forward() {
       lease();
-      assertProductionGitRef(sha, undefined, 'main');
+      assertProductionGitRef(sha, exec, 'main');
     },
   };
 }

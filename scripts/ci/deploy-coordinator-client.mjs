@@ -6,6 +6,10 @@
 //   heartbeat internal background loop started by begin
 // DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce. Production enforce blocks a known
 // stop or busy lane and warns on coordinator errors before a queue is known.
+import {
+  allowTasksRecovery,
+  isTasksRecoveryContext,
+} from './tasks-coordinator-recovery.mjs';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -20,17 +24,12 @@ import { requiresGrant } from './deploy-coordinator-grant-policy.mjs';
 export const AUDIENCE = 'tuturuuu-deploy-coordinator';
 export const LIMITS = {
   attempts: 3,
-  // Claim polls back off from 30 s to a 180 s cap, so a 30-minute wait costs
-  // about a dozen calls.
+  // Claims back off from 30 seconds to three minutes.
   minPollSeconds: 30,
   maxPollSeconds: 180,
-  // A heartbeat every four minutes keeps the coordinator's ten-minute lease; a
-  // heartbeat that fails retries after one minute so one bad cycle cannot
-  // outlast the lease.
+  // A failed heartbeat retries before the ten-minute lease lapses.
   heartbeatSeconds: 240,
   heartbeatRetrySeconds: 60,
-  // The coordinator's lease: with no successful heartbeat for this long the
-  // lease has lapsed, so the job fences itself instead of retrying on.
   leaseSeconds: 600,
   maxHeartbeatMinutes: 90,
 };
@@ -167,7 +166,14 @@ export function readConfig(env) {
   };
 }
 
-export function createClient({ env, fetch, sleep, log, git }) {
+export function createClient({
+  env,
+  fetch,
+  sleep,
+  log,
+  git,
+  requestTimeoutMs = 15_000,
+}) {
   const config = readConfig(env);
   const base = `${config.origin}/v1/projects/${encodeURIComponent(config.project)}/environments/${encodeURIComponent(config.environment)}`;
 
@@ -191,7 +197,7 @@ export function createClient({ env, fetch, sleep, log, git }) {
       try {
         const response = await fetch(url, {
           ...init,
-          signal: AbortSignal.timeout(15_000),
+          signal: AbortSignal.timeout(requestTimeoutMs),
           redirect: 'error',
         });
         const text = await response.text();
@@ -539,6 +545,7 @@ async function main(phase) {
     fetch,
     sleep,
     log: (line) => console.log(line),
+    requestTimeoutMs: phase === 'check-tasks-recovery' ? 3000 : undefined,
   });
   const { stateFile } = client.config;
   const fencedFile = `${stateFile}.fenced`;
@@ -603,8 +610,15 @@ async function main(phase) {
       readState,
       markFenced: (code) => writeFileSync(fencedFile, code),
     });
-  } else if (phase === 'check') {
+  } else if (phase === 'check' || phase === 'check-tasks-recovery') {
+    const recovery = phase === 'check-tasks-recovery';
+    if (recovery && !isTasksRecoveryContext(client.config)) {
+      throw new AdmissionBlocked(
+        'Tasks recovery requires its enforced production coordinator'
+      );
+    }
     let code = existsSync(fencedFile) ? readFileSync(fencedFile, 'utf8') : null;
+    if (recovery && code === 'LEASE_LAPSED') code = null;
     if (!code && client.config.mode === 'enforce') {
       const state = readState();
       if (state?.grant) {
@@ -619,6 +633,7 @@ async function main(phase) {
             ...(intent && { satelliteWrite: intent }),
           }
         );
+        if (allowTasksRecovery(phase, response)) return;
         const confirmed = response.body;
         if (
           !response.ok ||
@@ -666,7 +681,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const enforce = process.env.DEPLOY_COORDINATOR_MODE === 'enforce';
     if (
       error instanceof AdmissionBlocked ||
-      ((phase === 'begin' || phase === 'check' || phase === 'attach') &&
+      ((phase === 'begin' ||
+        phase === 'check' ||
+        phase === 'check-tasks-recovery' ||
+        phase === 'attach') &&
         enforce)
     ) {
       if (phase === 'begin' && process.env.GITHUB_OUTPUT)

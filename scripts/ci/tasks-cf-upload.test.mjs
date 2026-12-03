@@ -348,8 +348,20 @@ test('the rejected candidate is deleted by id on the Tasks Worker', () => {
   assert.deepEqual(
     deleteTasksVersion(V2, {
       created,
-      env: { CF_BIN: 'cf-fixture' },
-      exec: (bin, args) => runs.push([bin, ...args]),
+      env: {
+        CF_BIN: 'cf-fixture',
+        GH_TOKEN: 'synthetic-job-token',
+        GITHUB_TOKEN: 'synthetic-fallback',
+        CLOUDFLARE_API_TOKEN: 'synthetic-provider-token',
+        CLOUDFLARE_ACCOUNT_ID: 'fixture-account',
+      },
+      exec: (bin, args, { env }) => {
+        assert.equal(env.GH_TOKEN, undefined);
+        assert.equal(env.GITHUB_TOKEN, undefined);
+        assert.equal(env.CLOUDFLARE_API_TOKEN, 'synthetic-provider-token');
+        assert.equal(env.CLOUDFLARE_ACCOUNT_ID, 'fixture-account');
+        runs.push([bin, ...args]);
+      },
     }),
     { deleted: true }
   );

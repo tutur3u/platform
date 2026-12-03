@@ -165,11 +165,11 @@ async function setTraffic(receipt, phase, versions, expectedId) {
       );
     }
   } else {
+    if (phase === 'rollback') fence?.recovery();
     const active = await activeDeployment();
     assert.equal(active.id, expectedId, 'Active Tasks deployment changed');
   }
-  if (phase === 'rollback') fence?.lease();
-  else fence?.forward();
+  if (phase !== 'rollback') fence?.forward();
   return provider(deploymentsPath, {
     strategy: 'percentage',
     versions: versions.map(([version_id, percentage]) => ({
@@ -310,7 +310,6 @@ async function upload(receipt, previousVersion) {
  */
 function discardCandidate(receipt, version) {
   try {
-    fence?.forward();
     const result = deleteTasksVersion(version, { created });
     if (result.deleted) receipt.deletedCandidate = version;
     else receipt.supersededCandidate = version;
