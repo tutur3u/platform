@@ -9,7 +9,7 @@ import {
 import { createDashboardLiveRelay } from './dashboard-relay';
 
 const origin = 'http://localhost:3000';
-const key = 'qa-relay-fixture-secret-at-least-32-characters';
+const key = crypto.randomUUID();
 
 afterEach(() => {
   vi.unstubAllEnvs();

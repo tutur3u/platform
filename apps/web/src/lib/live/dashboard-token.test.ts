@@ -14,7 +14,10 @@ vi.mock('./billing', async (original) => ({
 }));
 vi.mock('./token-builder', () => ({ createConstrainedLiveToken: mocks.mint }));
 
-import { mintDashboardLiveToken } from './dashboard-token';
+import {
+  dashboardProviderDenialKey,
+  mintDashboardLiveToken,
+} from './dashboard-token';
 
 const request = {
   accessWsId: 'access',
@@ -39,6 +42,20 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllEnvs());
+
+it('derives a stable denial cache key without storing the credential', () => {
+  const credential = crypto.randomUUID();
+  const model = 'gemini-4-live';
+  const key = dashboardProviderDenialKey(credential, model);
+
+  expect(key).toMatch(/^[a-f0-9]{64}$/);
+  expect(key).toBe(dashboardProviderDenialKey(credential, model));
+  expect(key).not.toContain(credential);
+  expect(key).not.toBe(
+    dashboardProviderDenialKey(credential, 'gemini-3.8-live')
+  );
+  expect(key).not.toBe(dashboardProviderDenialKey(crypto.randomUUID(), model));
+});
 
 it('reconciles the same start before returning a replacement for trusted setup denial', async () => {
   mocks.begin

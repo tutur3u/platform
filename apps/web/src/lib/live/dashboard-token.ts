@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { legacyGoogleApiKey } from '@tuturuuu/ai/routing/legacy-provider';
 import {
   abortLiveBillingSession,
@@ -11,6 +11,16 @@ import { createConstrainedLiveToken } from './token-builder';
 const DENIAL_TTL_MS = 10 * 60_000;
 const MAX_DENIALS = 1024;
 const denials = new Map<string, { at: number; reason: string }>();
+const denialCacheKey = crypto.getRandomValues(new Uint8Array(32));
+
+export function dashboardProviderDenialKey(
+  credential: string | undefined,
+  model: string
+) {
+  return createHmac('sha256', denialCacheKey)
+    .update(JSON.stringify([credential, model]))
+    .digest('hex');
+}
 
 export type PrepareDashboardLiveRelay = (input: {
   model: string;
@@ -138,9 +148,10 @@ export async function mintDashboardLiveToken({
     return mint(previousModel);
   const preferredModel = PREFERRED_FLASH_LIVE_MODEL;
 
-  const providerKey = createHash('sha256')
-    .update(JSON.stringify([legacyGoogleApiKey()?.trim(), preferredModel]))
-    .digest('hex');
+  const providerKey = dashboardProviderDenialKey(
+    legacyGoogleApiKey()?.trim(),
+    preferredModel
+  );
   const billingKey = JSON.stringify([accessWsId, billingWsId, preferredModel]);
   const cachedReason = recentDenial(providerKey) ?? recentDenial(billingKey);
   let reason: string;
