@@ -5,6 +5,7 @@ import {
   MEET_PROACTIVE_LIMITS,
   reserveMiraProactiveBudget,
 } from './meet-proactive';
+import { effectiveProactiveSettings } from './meet-proactive-settings';
 import { retainRoomChat } from './room-chat';
 import type { RoomMiraVoiceState } from './room-mira-voice';
 import { isSelfSessionCapturing } from './room-self-capture-state';
@@ -36,14 +37,36 @@ type Source = z.infer<typeof roomVoiceSourceTrack> & {
 };
 type Answer = z.infer<typeof spokenMiraAnswer>;
 
+/**
+ * Spoken answers follow the room's proactive settings: proactive answers
+ * and spoken questions both on.
+ */
 function roomAllowsSpokenMira(
   state: RoomServiceState,
   voice: RoomMiraVoiceState
 ) {
+  const settings = effectiveProactiveSettings(state.settings);
   return (
     voice.mode === 'proactive' &&
     !voice.muted &&
-    state.settings?.miraProactive !== false
+    settings.miraProactive &&
+    settings.miraProactiveSpoken
+  );
+}
+
+/**
+ * A members-only room answers its hosts and workspace members; presence
+ * marks a signed-in non-member as external.
+ */
+function inSpokenAudience(
+  state: RoomServiceState,
+  person: RoomServiceState['presence'][string]
+) {
+  return (
+    effectiveProactiveSettings(state.settings).miraProactiveAudience !==
+      'members' ||
+    person.role === 'host' ||
+    (!person.guest && !person.external && person.participantKind !== 'guest')
   );
 }
 
@@ -65,6 +88,7 @@ export function spokenMiraFence(
     person.guest ||
     !connected.has(userId) ||
     person.participantKind === 'guest' ||
+    !inSpokenAudience(state, person) ||
     state.waiting[userId] ||
     !choice ||
     !isCurrentTranscriptAllow(state, meetingId, accountId)
@@ -156,11 +180,16 @@ export function postSpokenMiraAnswer(
     )
   )
     return rejected;
+  const settings = effectiveProactiveSettings(state.settings);
   const budget = reserveMiraProactiveBudget(
     state.miraProactive,
     speaker.accountId,
     now,
-    id
+    id,
+    {
+      room: settings.miraProactiveRoomLimit,
+      account: settings.miraProactiveAccountLimit,
+    }
   );
   if (!budget.ok) return notify;
   const entry: RoomChatMessage = {

@@ -330,6 +330,8 @@ it.each([
   'different source',
   'human reply',
   'room switch',
+  'spoken questions off',
+  'non-member in a members-only room',
 ] as const)('drops a spoken candidate on %s', (change) => {
   const { room, answer, completedAt } = spokenFixture();
   if (change === 'guest speaker') room.makeSpeakerGuest();
@@ -346,6 +348,12 @@ it.each([
   if (change === 'different source') answer.source.sessionId = 'other-mic';
   if (change === 'human reply') room.addHumanReply(completedAt + 1);
   if (change === 'room switch') room.disableProactive();
+  if (change === 'spoken questions off')
+    room.patchSettings({ miraProactiveSpoken: false });
+  if (change === 'non-member in a members-only room') {
+    room.patchSettings({ miraProactiveAudience: 'members' });
+    room.makeSpeakerExternal();
+  }
   expect(
     room.run(
       voiceWorker,
@@ -353,6 +361,23 @@ it.each([
       completedAt + 8_000
     ).messages
   ).toBeUndefined();
+});
+
+it('answers a member in a members-only room within the room’s own limits', () => {
+  const { room, answer, completedAt } = spokenFixture();
+  room.patchSettings({
+    miraProactiveAudience: 'members',
+    miraProactiveRoomLimit: 1,
+  });
+  const post = (turnId: string, at: number) =>
+    room.run(
+      voiceWorker,
+      { action: 'spoken-answer', sessionId, answer: { ...answer, turnId } },
+      at
+    ).messages;
+  expect(post(answer.turnId, completedAt + 8_000)).toHaveLength(1);
+  // The room allows one proactive answer per window, below the maximum of 8.
+  expect(post(crypto.randomUUID(), completedAt + 8_001)).toBeUndefined();
 });
 
 it('refuses spoken posting from Private Mira and shares the typed-room quota', () => {

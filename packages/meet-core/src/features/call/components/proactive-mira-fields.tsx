@@ -24,8 +24,6 @@ type Fields = {
   values: EffectiveProactiveSettings;
   disabled: boolean;
   onChange: (patch: Patch) => void;
-  /** Rows for spoken questions; shown once the room answers them. */
-  spoken?: boolean;
 };
 
 /** The short wait people pick most, in seconds. */
@@ -156,12 +154,7 @@ function CustomWait({
  * workspace's meeting defaults. The room enforces every value again and
  * keeps limits within the server's maxima.
  */
-export function ProactiveMiraFields({
-  values,
-  disabled,
-  onChange,
-  spoken = false,
-}: Fields) {
+export function ProactiveMiraFields({ values, disabled, onChange }: Fields) {
   const t = useTranslations('meet.call.miraProactiveSettings');
   const [customWait, setCustomWait] = useState(
     ![0, SHORT_WAIT].includes(values.miraProactiveDelay)
@@ -244,14 +237,12 @@ export function ProactiveMiraFields({
         disabled={off}
         onChange={(miraProactiveTyped) => onChange({ miraProactiveTyped })}
       />
-      {spoken && (
-        <SwitchRow
-          label={t('spoken')}
-          checked={values.miraProactiveSpoken}
-          disabled={off}
-          onChange={(miraProactiveSpoken) => onChange({ miraProactiveSpoken })}
-        />
-      )}
+      <SwitchRow
+        label={t('spoken')}
+        checked={values.miraProactiveSpoken}
+        disabled={off}
+        onChange={(miraProactiveSpoken) => onChange({ miraProactiveSpoken })}
+      />
       <SelectRow
         label={t('length')}
         value={values.miraProactiveLength}

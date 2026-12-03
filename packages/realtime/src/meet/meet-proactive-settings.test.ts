@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { admitProactiveMira } from './meet-proactive';
+import {
+  admitProactiveMira,
+  reserveMiraProactiveBudget,
+} from './meet-proactive';
 import {
   effectiveProactiveSettings,
   MEET_PROACTIVE_SERVER_LIMITS,
@@ -189,5 +192,75 @@ describe('admitProactiveMira with room settings', () => {
       ok: true,
       options: { confidence: 'strict', length: 'detailed', language: 'vi' },
     });
+  });
+});
+
+describe('proactive budget and audience fences', () => {
+  const others = (count: number, accountId?: string) => ({
+    reserved: Array.from({ length: count }, (_, index) => ({
+      accountId: accountId ?? `other-${index}`,
+      at: now - 1000,
+    })),
+  });
+
+  it('clamps any limits a caller passes to the server maxima', () => {
+    const wide = { room: 500, account: 99 };
+    const { perWindow, perAccount } = MEET_PROACTIVE_SERVER_LIMITS;
+    expect(
+      reserveMiraProactiveBudget(others(perWindow), 'a', now, undefined, wide)
+    ).toMatchObject({ ok: false, status: 429 });
+    expect(
+      reserveMiraProactiveBudget(
+        others(perAccount, 'a'),
+        'a',
+        now,
+        undefined,
+        wide
+      )
+    ).toMatchObject({ ok: false, status: 429 });
+    expect(
+      reserveMiraProactiveBudget(
+        others(perWindow - 1),
+        'a',
+        now,
+        undefined,
+        wide
+      )
+    ).toMatchObject({ ok: true });
+  });
+
+  it('keeps the room’s own limits below the maxima', () => {
+    const narrow = { room: 2, account: 1 };
+    expect(
+      reserveMiraProactiveBudget(others(2), 'a', now, undefined, narrow)
+    ).toMatchObject({ ok: false, status: 429 });
+    expect(
+      reserveMiraProactiveBudget(others(1, 'a'), 'a', now, undefined, narrow)
+    ).toMatchObject({ ok: false, status: 429 });
+  });
+
+  it('treats an asker it was not told about as outside a members-only room', () => {
+    const room = {
+      settings: { miraProactiveAudience: 'members' },
+      chat: [question],
+    };
+    expect(admitProactiveMira(room, 'asker', 'q1', now)).toMatchObject({
+      ok: false,
+      status: 409,
+    });
+    // Everyone rooms still answer such an asker.
+    expect(
+      admitProactiveMira({ chat: [question] }, 'asker', 'q1', now)
+    ).toMatchObject({ ok: true });
+  });
+
+  it('answers spoken questions unless a host turns them off', () => {
+    expect(effectiveProactiveSettings(undefined).miraProactiveSpoken).toBe(
+      true
+    );
+    expect(
+      effectiveProactiveSettings({ miraProactiveSpoken: false })
+        .miraProactiveSpoken
+    ).toBe(false);
   });
 });

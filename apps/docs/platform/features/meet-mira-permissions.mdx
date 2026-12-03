@@ -100,7 +100,7 @@ guests and accounts whose room Mira choice is off are excluded.
   | Minimum confidence | relaxed (50), balanced (70), strict (90) | balanced |
   | Answers questions from | everyone, workspace members | everyone |
   | Typed questions | on, off | on |
-  | Spoken questions | on, off (schema only until spoken questions reach chat) | off |
+  | Spoken questions | on, off | on |
   | Answer length | brief, standard, detailed | standard |
   | Answer language | match the chat, Vietnamese, English | match the chat |
   | Room answers | 1–8 every 5 minutes | 8 |
@@ -115,8 +115,18 @@ guests and accounts whose room Mira choice is off are excluded.
   Mira quiet (410), and a spent limit refuses (429). Generation reads the
   confidence, length and language from that reservation, never from the
   request; the model states its confidence on the first line and the server
-  removes it and compares it with the minimum. Who pays for an outsider's
-  question follows the payer rule, not this setting.
+  removes it and compares it with the minimum. The request body may not carry
+  its own confidence, length or language; the route refuses one that does
+  (400). The room checks the audience from the asker's own room token, and a
+  check made without one treats the asker as outside a members-only room. Who
+  pays for an outsider's question follows the payer rule, not this setting.
+- **Spoken answers.** When the host invites Mira's voice in proactive mode,
+  answers to spoken questions follow the same room settings before they post
+  to chat: proactive answers and **Spoken questions** both on, the members
+  audience (a host, or a signed-in speaker who is neither a guest nor
+  external), and the room's own room and per-person limits, which spoken and
+  typed answers share. Spoken questions answer by default; a host turns them
+  off with **Spoken questions**.
 - **Off switch.** Hosts turn proactive answers off for the room in chat
   settings (**Mira answers questions**). Explicit @mira questions keep working.
 - **Auto-collapse.** When someone else answers the same question after Mira,
@@ -132,7 +142,13 @@ guests and accounts whose room Mira choice is off are excluded.
 
 Regression coverage: the proactive admission and question tests in
 `packages/realtime/src/meet/meet-proactive.test.ts`, the settings, clamping and
-admission tests in `meet-proactive-settings.test.ts`, the wait, pending and
+admission tests (budget clamp and the fail-closed audience) in
+`meet-proactive-settings.test.ts`, the spoken settings, audience and limit
+cases in `packages/realtime/src/meet/room-mira-voice.test.ts`, the room-owned
+confidence and fence-ordering tests in
+`packages/meet-core/src/features/call/server/assistant-generation-proactive.test.ts`,
+the client-option refusal in the assistant route's `route-ai-consent.test.ts`,
+the wait, pending and
 confidence tests in
 `packages/meet-core/src/features/call/components/use-proactive-mira-settings.test.tsx`,
 the single-pass test in `packages/ai/src/meetings/chat-single-pass.test.ts`,

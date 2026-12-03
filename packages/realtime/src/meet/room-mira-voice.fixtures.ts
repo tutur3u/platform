@@ -201,14 +201,18 @@ export function roomVoiceFixture(
       };
     },
     disableProactive() {
+      this.patchSettings({ miraProactive: false });
+    },
+    patchSettings(patch: Partial<NonNullable<RoomServiceState['settings']>>) {
       state = {
         ...state,
-        settings: {
-          shareNotes: false,
-          ...state.settings,
-          miraProactive: false,
-        },
+        settings: { shareNotes: false, ...state.settings, ...patch },
       };
+    },
+    makeSpeakerExternal() {
+      const speaker = state.presence[attendee.userId];
+      if (!speaker) throw new Error('Missing speaker');
+      speaker.external = true;
     },
     reconsent() {
       const choices = state.miraRoom!.choices;

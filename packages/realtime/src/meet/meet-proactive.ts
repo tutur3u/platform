@@ -93,7 +93,7 @@ export function admitProactiveMira(
   accountId: string,
   messageId: string,
   now: number,
-  asker: ProactiveAsker = { scopes: ['meet:workspace-member'] }
+  asker: ProactiveAsker = { guest: true, scopes: [] }
 ):
   | {
       ok: true;

@@ -92,7 +92,7 @@ export const PLATFORM_PROACTIVE_SETTINGS = {
   miraProactiveConfidence: 'balanced',
   miraProactiveAudience: 'everyone',
   miraProactiveTyped: true,
-  miraProactiveSpoken: false,
+  miraProactiveSpoken: true,
   miraProactiveLength: 'standard',
   miraProactiveLanguage: 'auto',
   miraProactiveRoomLimit: MEET_PROACTIVE_SERVER_LIMITS.perWindow,
