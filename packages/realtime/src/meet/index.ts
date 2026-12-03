@@ -486,6 +486,7 @@ export {
   meetRoomAdminKey,
   withMeetRoomAdmin,
 } from './room-admins';
+export { canReceiveMeetRoomAdmin } from './room-admins';
 export { applyRoomAdminCommand } from './room-admin-command';
 
 export { type MiraAttendee, miraAttendeeCommand } from './room-mira-attendee';

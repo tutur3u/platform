@@ -37,7 +37,7 @@ export function canControlClassTimer(actor: Pick<TimerActor, 'role'>) {
 }
 
 export function meetClassRole(
-  actor: Pick<TimerActor, 'role' | 'scopes'>
+  actor: Parameters<typeof isMeetRoomAdmin>[0]
 ): 'host' | 'cohost' | 'participant' {
   if (actor.role === 'host') return 'host';
   if (isMeetRoomAdmin(actor)) return 'cohost';

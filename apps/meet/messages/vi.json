@@ -5667,6 +5667,7 @@
         "mic_on": "Micrô đang bật",
         "remove_room_admin": "Gỡ quyền quản trị phòng",
         "room_admin": "Quản trị phòng",
+        "room_admin_failed": "Không thể thay đổi quản trị viên phòng. Vui lòng thử lại.",
         "search": "Tìm người tham dự",
         "speaking": "Đang nói",
         "summon": "Đưa đến chỗ tôi",

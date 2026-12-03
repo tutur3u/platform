@@ -93,20 +93,34 @@ describe('room admins', () => {
     }
   });
 
-  it('refuses a role change from anyone but the creator', () => {
+  it('lets room admins promote but reserves removal for the creator', () => {
     let state = room();
     expect(assign(state, member, other, true).reply[0]).toMatchObject({
       error: 'permission_denied',
     });
     state = assign(state, creator, member, true).state;
-    // An assigned admin still cannot assign or remove others.
-    expect(assign(state, member, other, true).reply[0]).toMatchObject({
+    const delegated = assign(state, member, other, true);
+    expect(delegated.reply[0]).toMatchObject({
+      requestId: 'role',
+      admin: true,
+    });
+    expect(delegated.reply[0]).not.toHaveProperty('key');
+    expect(delegated.state.roomAdmins).toEqual([
+      member.accountId,
+      other.accountId,
+    ]);
+    expect(
+      assign(delegated.state, member, other, false).reply[0]
+    ).toMatchObject({
+      requestId: 'role',
       error: 'permission_denied',
     });
-    expect(assign(state, member, member, false).reply[0]).toMatchObject({
-      error: 'permission_denied',
-    });
-    expect(state.roomAdmins).toEqual([member.accountId]);
+    expect(assign(delegated.state, member, guest, true).reply[0]).toMatchObject(
+      {
+        requestId: 'role',
+        error: 'permission_denied',
+      }
+    );
   });
 
   it('lets an assigned admin bypass locks and run activities, and removes both at once', () => {

@@ -22,6 +22,7 @@ import {
   isSingleEmoji,
   isMeetMediaLocked,
   isMeetRoomAdmin,
+  meetClassRole,
   retainRoomChat,
 } from '@tuturuuu/realtime/meet';
 
@@ -344,9 +345,11 @@ export function reduceCallState(
       const participants = Object.fromEntries(
         message.presence.map((entry) => [entry.userId, entry])
       );
+      const self = participants[state.selfUserId ?? ''];
       return {
         ...state,
-        role: participants[state.selfUserId ?? '']?.role ?? state.role,
+        role: self?.role ?? state.role,
+        classRole: self ? meetClassRole(self) : state.classRole,
         presenceSeq: message.seq ?? null,
         presenceNeedsResync: false,
         participants,
@@ -366,9 +369,11 @@ export function reduceCallState(
         state.presenceSeq ?? null,
         message
       );
+      const self = result.presence[state.selfUserId ?? ''];
       return {
         ...state,
-        role: result.presence[state.selfUserId ?? '']?.role ?? state.role,
+        role: self?.role ?? state.role,
+        classRole: self ? meetClassRole(self) : state.classRole,
         participants: result.presence,
         presenceSeq: result.seq,
         presenceNeedsResync: result.gap,

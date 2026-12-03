@@ -3,7 +3,7 @@ import type { MeetRealtimeTokenPayload } from './primitives';
 /**
  * The room-admin scope. A signed token carries it for an explicit co-host (an
  * event room co-host or an integration co-host); the room grants it to the
- * people the meeting creator makes room admins.
+ * people the host or a room admin grants the role to.
  */
 export const MEET_CLASS_COHOST_SCOPE = 'class:cohost';
 
@@ -15,21 +15,23 @@ type RoomAdminActor = {
   scopes?: readonly string[];
   guest?: boolean;
   participantKind?: string;
+  accountId?: string;
   /** Presence: a room admin who is not the host. */
   roomAdmin?: boolean;
 };
 
 /**
  * The single room-admin rule. The host (the meeting creator) is always a room
- * admin. Anyone else is one only when the creator granted it: the room-admin
+ * admin. Anyone else is one only with a grant: the room-admin
  * scope the room adds to a granted person's token, or the matching presence
- * flag. Managing participants, or any workspace role, grants nothing here. A
- * guest never is a room admin. Media locks, admin views and activity controls
+ * flag. Managing participants, or any workspace role, grants nothing here. An
+ * anonymous guest cannot be a room admin. Media locks, admin views and activity controls
  * all check this.
  */
 export function isMeetRoomAdmin(actor: RoomAdminActor) {
   // Checked first: no guest token is a room admin, whatever role it claims.
-  if (isGuestActor(actor)) return false;
+  if (actor.guest) return false;
+  if (actor.participantKind === 'guest' && !actor.accountId) return false;
   if (actor.role === 'host') return true;
   return !!actor.roomAdmin || !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
 }
@@ -41,21 +43,25 @@ export function meetRoomAdminKey(
   return person.accountId ?? person.userId;
 }
 
+/** Whether an attendee can receive a meeting-scoped admin grant. */
+export function canReceiveMeetRoomAdmin(person: {
+  accountId?: string;
+  guest?: boolean;
+  role: string;
+}) {
+  return !!person.accountId && !person.guest && person.role !== 'host';
+}
+
 /** The presence flag for a joining room admin who is not the host. */
 export function meetRoomAdminFlag(
   token: Pick<
     MeetRealtimeTokenPayload,
-    'role' | 'scopes' | 'guest' | 'participantKind'
+    'role' | 'scopes' | 'guest' | 'participantKind' | 'accountId'
   >
 ): { roomAdmin?: true } {
   return token.role !== 'host' && isMeetRoomAdmin(token)
     ? { roomAdmin: true }
     : {};
-}
-
-/** An anonymous guest or a signed-in person outside the workspace. */
-function isGuestActor(actor: { guest?: boolean; participantKind?: string }) {
-  return !!actor.guest || actor.participantKind === 'guest';
 }
 
 /**
@@ -73,9 +79,9 @@ export function withMeetRoomAdmin<Token extends MeetRealtimeTokenPayload>(
   if (token.role === 'host') return token;
   const signed = token.scopes.includes(MEET_CLASS_COHOST_SCOPE);
   const granted =
-    !isGuestActor(token) &&
+    !token.guest &&
     (token.eventRoom
-      ? signed
+      ? signed && token.participantKind !== 'guest'
       : !!state.roomAdmins?.includes(meetRoomAdminKey(token)));
   if (granted === signed) return token;
   return {

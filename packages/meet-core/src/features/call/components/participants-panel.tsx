@@ -6,6 +6,7 @@ import type {
   MeetRealtimeWaitingParticipant,
   MeetRoomSettings,
 } from '@tuturuuu/realtime/meet';
+import { canReceiveMeetRoomAdmin } from '@tuturuuu/realtime/meet';
 import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -89,8 +90,7 @@ export function ParticipantsPanel({
   onMediaOverride?: (id: string, override: MediaOverride | null) => void;
   settings?: MeetRoomSettings;
   onPromote?: (userId: string) => void;
-  /** The meeting creator makes or removes a room admin. */
-  onRoomAdmin?: (userId: string, admin: boolean) => void;
+  onRoomAdmin?: (userId: string, admin: boolean) => Promise<void>;
   isHost?: boolean;
   bulkRemaining?: number;
   onDecideAdmission: (userId: string, admit: boolean) => void;
@@ -136,8 +136,12 @@ export function ParticipantsPanel({
   });
   const raised = new Set(raisedHandUserIds);
   const speaking = new Set(activeSpeakerIds);
+  const roomAdminAction = (person: MeetRealtimePresence) =>
+    canReceiveMeetRoomAdmin(person) && (isHost || !person.roomAdmin)
+      ? onRoomAdmin
+      : undefined;
   const canAct = (person: MeetRealtimePresence) =>
-    canManage && person.userId !== selfUserId;
+    person.userId !== selfUserId && (canManage || !!roomAdminAction(person));
   const untrust = (person: MeetRealtimePresence) => {
     const entry = trust?.entryFor(person);
     return entry ? () => onForget(entry.userId) : undefined;
@@ -263,11 +267,13 @@ export function ParticipantsPanel({
                         <ParticipantActions
                           person={person}
                           settings={settings}
-                          onMute={onMute}
-                          onRemove={onRemove}
-                          onMediaOverride={onMediaOverride}
+                          onMute={canManage ? onMute : undefined}
+                          onRemove={canManage ? onRemove : undefined}
+                          onMediaOverride={
+                            canManage ? onMediaOverride : undefined
+                          }
                           onPromote={isHost ? onPromote : undefined}
-                          onRoomAdmin={isHost ? onRoomAdmin : undefined}
+                          onRoomAdmin={roomAdminAction(person)}
                           onUntrust={untrust(person)}
                           navigation={navigation}
                           open={openActions === person.userId}

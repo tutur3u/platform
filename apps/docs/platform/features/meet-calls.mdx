@@ -241,14 +241,17 @@ root invokes its preload and redirects to the monorepo test suite instead.
   Realtime.
 - Default: the meeting creator (the host) is the only room admin. Being a
   workspace admin does not make anyone a room admin or co-host.
-- Assignment: the creator picks **Make room admin** ("Đặt làm quản trị phòng")
-  or **Remove room admin** from a person's actions in the Attendees panel. The
-  room accepts the `participant.roomAdmin` command only from the host,
-  refuses guests and people outside the workspace as targets, and keeps the
-  list in the room's stored state for that meeting, keyed by account. Room
-  admins show a **Room admin** label in the roster. The creator can also
-  remove a stored grant by its key while its holder is offline. Event rooms
-  refuse the command and keep their record's co-hosts.
+- Assignment: the host and room admins can pick **Make room admin** from a
+  signed-in attendee's actions in the Meet and Parley Attendees panel. This
+  includes attendees from outside the workspace. The menu hides the action
+  for anonymous guests. The host can use **Remove room admin** to revoke a grant.
+  The Worker stores grants by account until the meeting ends. Grants give
+  moderation permissions within the meeting and leave workspace membership
+  and permissions unchanged. The roster shows the updated role on each device.
+  If the Worker refuses the change or the connection fails, the menu shows an
+  error toast. The host can revoke an offline grant by its key. Event rooms
+  keep the co-hosts configured in their room record.
+  [Room admin regression coverage](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-admins-security.test.ts).
 - Enforcement: `isMeetRoomAdmin` in `packages/realtime/src/meet/room-admins.ts`
   is the only room-admin rule. The room adds the room-admin scope to a listed
   person's token per socket frame and per room-service call
@@ -257,8 +260,8 @@ root invokes its preload and redirects to the monorepo test suite instead.
   list, so tokens minted earlier or by the Meet API grant nothing after a
   removal, and the class service checks the same list. A join token never
   carries an assigned role. The Meet API asks the room
-  (`room.admin.status`) and fails closed. Guests, including signed-in people
-  the token marks as guests, are never room admins.
+  (`room.admin.status`) and fails closed. Workspace-protected Meet API routes
+  retain their workspace access requirements.
 - Media locks: locking microphones, cameras or screen sharing binds
   participants and guests only. The host and room admins keep their media, and
   their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock

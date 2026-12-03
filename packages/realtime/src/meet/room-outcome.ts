@@ -29,6 +29,7 @@ export function denied(
  * report or drawing outlives the room.
  */
 export const ENDED_ROOM_TOOLS = {
+  roomAdmins: undefined,
   liveActivities: undefined,
   liveActivityLimits: undefined,
   penboard: undefined,

@@ -289,7 +289,11 @@ export function createRoomActions(
     promoteParticipant: (userId: string) =>
       signaling.current?.send({ type: 'participant.promote', userId }),
     setRoomAdmin: (userId: string, admin: boolean) =>
-      signaling.current?.send({ type: 'participant.roomAdmin', userId, admin }),
+      signaling.current?.request<void>({
+        type: 'participant.roomAdmin',
+        userId,
+        admin,
+      }) ?? Promise.reject(new Error('signaling_closed')),
     forgetParticipant: (userId: string) =>
       signaling.current?.send({ type: 'admission.forget', userId }),
     shareNotes: (shareNotes: boolean) =>
@@ -384,6 +388,7 @@ type RoomControls = {
   settings: MeetRoomSettings;
   canManage: boolean;
   isHost: boolean;
+  isRoomAdmin?: boolean;
   classViewersAvailable?: boolean;
   locked: { audio: boolean; video: boolean; screen: boolean };
   /** Locks that are on but do not apply to this host or admin. */
@@ -431,6 +436,7 @@ export function useRoomControlBridge(
       settings: state.settings,
       canManage: state.canManageParticipants ?? state.role === 'host',
       isHost: state.role === 'host',
+      isRoomAdmin: state.classRole === 'cohost',
       classViewersAvailable: state.classViewersAvailable,
       locked: {
         audio: locks.audio,
@@ -451,6 +457,7 @@ export function useRoomControlBridge(
     state.ended,
     state.settings,
     state.role,
+    state.classRole,
     state.canManageParticipants,
     state.classViewersAvailable,
     state.bulkAdmission,

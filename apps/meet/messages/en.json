@@ -5667,6 +5667,7 @@
         "mic_on": "Microphone on",
         "remove_room_admin": "Remove room admin",
         "room_admin": "Room admin",
+        "room_admin_failed": "Could not change the room admin. Try again.",
         "search": "Search attendees",
         "speaking": "Speaking",
         "summon": "Bring to my view",

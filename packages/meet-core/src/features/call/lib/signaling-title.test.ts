@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createRoomActions } from './room-actions';
 import { MeetSignaling } from './signaling';
 
 class Socket extends EventTarget {
@@ -169,4 +170,48 @@ it('marks a request that timed out on its own, unlike a connection failure', asy
   expect(error.message).toBe('signaling_timeout');
   expect(error.requestTimedOut).toBe(true);
   signaling.close?.();
+});
+
+it('settles room admin actions from matching Worker replies', async () => {
+  vi.stubGlobal('WebSocket', Socket);
+  const signaling = new MeetSignaling({
+    resolveUrl: () => 'ws://test',
+    onMessage: vi.fn(),
+  });
+  signaling.connect();
+  await Promise.resolve();
+  const socket = Socket.instances[0]!;
+  socket.open();
+  const actions = createRoomActions({ current: signaling });
+  const reply = (type: string, fields: Record<string, unknown>) => {
+    const request = socket.sent.at(-1);
+    expect(request?.type).toBe('participant.roomAdmin');
+    expect(request?.requestId).toEqual(expect.any(String));
+    socket.dispatchEvent(
+      new MessageEvent('message', {
+        data: JSON.stringify({
+          type,
+          requestId: request?.requestId,
+          ...fields,
+        }),
+      })
+    );
+  };
+  try {
+    const grant = actions.setRoomAdmin('other', true);
+    reply('participant.roomAdmin', {
+      admin: true,
+      by: 'self',
+      userId: 'other',
+    });
+    await expect(grant).resolves.toBeUndefined();
+    const refusal = actions.setRoomAdmin('other', false);
+    reply('error', { error: 'permission_denied' });
+    await expect(refusal).rejects.toThrow('permission_denied');
+  } finally {
+    signaling.close();
+  }
+  await expect(actions.setRoomAdmin('other', true)).rejects.toThrow(
+    'signaling_closed'
+  );
 });

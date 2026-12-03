@@ -399,7 +399,7 @@ function decideParticipant(
     pending.participantKind ?? (pending.guest ? 'guest' : 'member');
   const person: MeetRealtimePresence = {
     ...(pending.canManageParticipants ? { canManageParticipants: true } : {}),
-    ...(pending.roomAdmin && pending.participantKind !== 'guest'
+    ...(pending.roomAdmin && !pending.guest
       ? { roomAdmin: true as const }
       : {}),
     ...(pending.participantKind === 'guest'

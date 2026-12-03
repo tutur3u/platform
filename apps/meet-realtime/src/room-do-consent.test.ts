@@ -4,6 +4,7 @@ import {
   admitOrHold,
   createMeetRoomSnapshot,
 } from '../../../packages/realtime/src/meet';
+import { decideRoomAdmission } from '../../../packages/realtime/src/meet/room-admission';
 import {
   alice,
   host,
@@ -19,18 +20,28 @@ import type { RoomServiceState } from './room-service';
 Object.assign(globalThis, { WebSocketRequestResponsePair: class {} });
 const secret = 'consent-test-secret';
 
-function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
+function fixture(
+  seed: RoomServiceState,
+  env: Partial<MeetRoomEnv> = {},
+  tokenFor = tokenOf
+) {
   const values = new Map<string, unknown>([['snapshot', seed]]);
   let deadline: number | null = null;
   const consentConnectedAt = Date.now();
+  const frames = new Map<string, string[]>();
+  const background: Promise<unknown>[] = [];
   const socketOf = (id: string) => ({
     readyState: WebSocket.OPEN as number,
     deserializeAttachment: () => ({
-      token: { ...tokenOf(id), roomId: 'ws:room' },
+      token: { ...tokenFor(id), roomId: 'ws:room' },
       consentConnectedAt,
     }),
     serializeAttachment: () => undefined,
-    send: () => undefined,
+    send: (frame: string) => {
+      const sent = frames.get(id) ?? [];
+      sent.push(frame);
+      frames.set(id, sent);
+    },
     close: () => undefined,
   });
   let heartbeat: Date | undefined;
@@ -54,7 +65,7 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
     },
     getWebSockets: () => sockets,
     blockConcurrencyWhile: (run: () => Promise<void>) => run(),
-    waitUntil: () => undefined,
+    waitUntil: (task: Promise<unknown>) => background.push(task),
   } as unknown as DurableObjectState;
   const room = new MeetRoomDurableObject(state, {
     // The per-speaker flag and allowlist for the fixture workspace.
@@ -65,6 +76,8 @@ function fixture(seed: RoomServiceState, env: Partial<MeetRoomEnv> = {}) {
   return {
     room,
     sockets,
+    frames,
+    flushBroadcasts: () => Promise.all(background.splice(0)),
     onHeartbeat(fn: () => void) {
       observeHeartbeat = fn;
     },
@@ -128,6 +141,63 @@ test('a durable room-admin grant permits consent management until revoked', asyn
   await change(false);
   assert.deepEqual(f.snapshot().roomAdmins, []);
   assert.equal((await serviceCall(f.room, alice, nudge)).status, 403);
+});
+
+test('persists an external admin grant and broadcasts both roster changes', async () => {
+  const now = new Date().toISOString();
+  const initial = admitOrHold(
+    createMeetRoomSnapshot(),
+    tokenOf(host),
+    now
+  ).state;
+  const external = {
+    ...tokenOf(alice),
+    admission: 'lobby' as const,
+    participantKind: 'guest' as const,
+  };
+  const waiting = admitOrHold(initial, external, now).state;
+  const admitted = decideRoomAdmission(
+    waiting,
+    { type: 'admission.decide', userId: alice, admit: true },
+    tokenOf(host),
+    now
+  ).state;
+  const f = fixture(admitted, {}, (id) =>
+    id === alice ? external : tokenOf(id)
+  );
+
+  for (const admin of [true, false]) {
+    f.frames.clear();
+    const requestId = admin ? 'grant-external' : 'revoke-external';
+    await f.room.webSocketMessage(
+      f.sockets[0] as unknown as WebSocket,
+      JSON.stringify({
+        type: 'participant.roomAdmin',
+        requestId,
+        userId: alice,
+        admin,
+      })
+    );
+    assert.deepEqual(f.snapshot().roomAdmins, admin ? [alice] : []);
+    await f.flushBroadcasts();
+    for (const viewer of [host, alice]) {
+      const frames = (f.frames.get(viewer) ?? []).map((frame) =>
+        JSON.parse(frame)
+      );
+      const roster = frames.find(
+        (frame) => frame.type === 'presence' || frame.type === 'presence.delta'
+      );
+      assert.ok(roster);
+      const person = (roster.presence ?? roster.upserted).find(
+        (entry: { userId: string }) => entry.userId === alice
+      );
+      assert.ok(person);
+      assert.equal(person.roomAdmin, admin ? true : undefined);
+      const reply = frames.find((frame) => frame.requestId === requestId);
+      if (viewer === host) assert.equal(reply?.admin, admin);
+      else assert.equal(reply, undefined);
+    }
+  }
 });
 
 test.each(['lapse', 'quiet-renewal', 'boundary'] as const)(

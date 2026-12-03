@@ -1,4 +1,5 @@
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
+import { INITIAL_CALL_STATE, reduceCallState } from './call-state';
 import { describe, expect, it } from 'vitest';
 import {
   foldSearchText,
@@ -77,4 +78,46 @@ describe('participant groups', () => {
     expect(search('')).toHaveLength(4);
     expect(search('nobody')).toEqual([]);
   });
+});
+
+it('updates the roster and the local admin role from presence on every device', () => {
+  const roomId = 'room';
+  const attendeeId = 'self';
+  const person: MeetRealtimePresence = {
+    userId: attendeeId,
+    accountId: 'external-account',
+    displayName: 'Attendee',
+    role: 'speaker',
+    participantKind: 'guest',
+    joinedAt: '',
+    lastSeenAt: '',
+    media: { audioEnabled: false, videoEnabled: false, screenEnabled: false },
+  };
+  const promoted = reduceCallState(
+    {
+      ...INITIAL_CALL_STATE,
+      admission: 'admitted',
+      selfUserId: attendeeId,
+      roomId,
+    },
+    {
+      type: 'presence',
+      roomId,
+      seq: 1,
+      presence: [{ ...person, roomAdmin: true }],
+    }
+  );
+  expect(promoted.classRole).toBe('cohost');
+  expect(participantGroupOf(promoted.participants[attendeeId]!)).toBe('hosts');
+  const demoted = reduceCallState(promoted, {
+    type: 'presence.delta',
+    roomId,
+    seq: 2,
+    upserted: [person],
+    removed: [],
+  });
+  expect(demoted.classRole).toBe('participant');
+  expect(participantGroupOf(demoted.participants[attendeeId]!)).toBe(
+    'speakers'
+  );
 });

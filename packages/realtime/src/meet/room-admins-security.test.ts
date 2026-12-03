@@ -156,23 +156,78 @@ describe('room admin security', () => {
     expect(eventRoom.snapshot.classTimer).toMatchObject({ status: 'running' });
   });
 
-  it('never projects the role onto a signed-in guest', () => {
-    const signedInGuest = token(4, 'speaker', { participantKind: 'guest' }, [
+  it('promotes a signed-in external attendee room-wide and revokes the grant', () => {
+    const external = token(4, 'speaker', { participantKind: 'guest' });
+    const secondDevice = token(5, 'speaker', {
+      participantKind: 'guest',
+      accountId: external.accountId,
+    });
+    const state = room(external, secondDevice);
+    const command = {
+      type: 'participant.roomAdmin',
+      userId: external.userId,
+      admin: true,
+      requestId: 'promote',
+    } as const;
+    const grant = send(state, creator, command);
+    expect(grant.state.roomAdmins).toEqual([external.accountId]);
+    expect(grant.reply[0]).toMatchObject({ requestId: 'promote', admin: true });
+    expect(grant.broadcast).toContainEqual(
+      expect.objectContaining({
+        type: 'presence',
+        presence: expect.arrayContaining(
+          [external, secondDevice].map((actor) =>
+            expect.objectContaining({
+              userId: actor.userId,
+              participantKind: 'guest',
+              role: 'speaker',
+              roomAdmin: true,
+            })
+          )
+        ),
+      })
+    );
+    const acting = withMeetRoomAdmin(grant.state, external);
+    expect(isMeetRoomAdmin(acting)).toBe(true);
+    expect(acting.scopes).toEqual([
+      ...external.scopes,
       MEET_CLASS_COHOST_SCOPE,
     ]);
-    let state = room(signedInGuest);
-    expect(state.presence[signedInGuest.userId]).toMatchObject({
-      participantKind: 'guest',
-    });
-    expect(state.presence[signedInGuest.userId]?.roomAdmin).toBeUndefined();
-    const refused = send(state, creator, {
-      type: 'participant.roomAdmin',
-      userId: signedInGuest.userId,
+    expect(acting.participantKind).toBe('guest');
+    expect(isMeetRoomAdmin(withMeetRoomAdmin(room(external), external))).toBe(
+      false
+    );
+    expect(send(grant.state, creator, command).reply[0]).toMatchObject({
+      requestId: 'promote',
       admin: true,
     });
-    expect(refused.reply[0]).toMatchObject({ error: 'permission_denied' });
-    state = { ...state, roomAdmins: [signedInGuest.accountId!] };
-    expect(isMeetRoomAdmin(withMeetRoomAdmin(state, signedInGuest))).toBe(
+    const demotion = send(grant.state, creator, {
+      ...command,
+      admin: false,
+      requestId: 'demote',
+    });
+    expect(demotion.state.roomAdmins).toEqual([]);
+    expect(demotion.reply[0]).toMatchObject({
+      requestId: 'demote',
+      admin: false,
+    });
+    expect(demotion.broadcast).toContainEqual(
+      expect.objectContaining({
+        type: 'presence',
+        presence: expect.arrayContaining(
+          [external, secondDevice].map((actor) =>
+            expect.objectContaining({
+              userId: actor.userId,
+            })
+          )
+        ),
+      })
+    );
+    const roster = demotion.broadcast.find(
+      (message) => message.type === 'presence'
+    );
+    expect(roster?.presence.filter((person) => person.roomAdmin)).toEqual([]);
+    expect(isMeetRoomAdmin(withMeetRoomAdmin(demotion.state, external))).toBe(
       false
     );
   });

@@ -36,6 +36,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
+import { canReceiveMeetRoomAdmin } from '@tuturuuu/realtime/meet';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
@@ -73,11 +75,11 @@ export function ParticipantActions({
 }: {
   person: MeetRealtimePresence;
   settings?: MeetRoomSettings;
-  onMute: (id: string) => void;
-  onRemove: (id: string) => void;
+  onMute?: (id: string) => void;
+  onRemove?: (id: string) => void;
   onMediaOverride?: (id: string, override: Override) => void;
   onPromote?: (id: string) => void;
-  onRoomAdmin?: (id: string, admin: boolean) => void;
+  onRoomAdmin?: (id: string, admin: boolean) => Promise<void>;
   /** Removes this person from the host's trusted list. */
   onUntrust?: () => void;
   navigation?: ParticipantNavigation;
@@ -135,9 +137,15 @@ export function ParticipantActions({
               {t('promote_to_speaker')}
             </DropdownMenuItem>
           )}
-          {onRoomAdmin && person.role !== 'host' && !person.guest && (
+          {onRoomAdmin && canReceiveMeetRoomAdmin(person) && (
             <DropdownMenuItem
-              onSelect={() => onRoomAdmin(person.userId, !person.roomAdmin)}
+              onSelect={async () => {
+                try {
+                  await onRoomAdmin(person.userId, !person.roomAdmin);
+                } catch {
+                  toast.error(t('people_panel.room_admin_failed'));
+                }
+              }}
             >
               {person.roomAdmin ? <ShieldOff /> : <ShieldCheck />}
               {t(
@@ -158,7 +166,7 @@ export function ParticipantActions({
               {t('forget_approval')}
             </DropdownMenuItem>
           )}
-          {person.media.audioEnabled && (
+          {onMute && person.media.audioEnabled && (
             <DropdownMenuItem
               onSelect={() => {
                 setMenuOpen(false);
@@ -208,45 +216,49 @@ export function ParticipantActions({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => {
-              setConfirmOpen(true);
-              setMenuOpen(false);
-            }}
-          >
-            <UserMinus />
-            {t('remove_participant')}
-          </DropdownMenuItem>
+          {onRemove && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                setConfirmOpen(true);
+                setMenuOpen(false);
+              }}
+            >
+              <UserMinus />
+              {t('remove_participant')}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            trigger.current?.focus();
-          }}
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('remove_participant')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('room_tools.confirm_remove', {
-                name: meetParticipantName(person.displayName, person),
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              // oxlint-disable-next-line shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
-              className={buttonVariants({ variant: 'destructive' })}
-              onClick={() => onRemove(person.userId)}
-            >
-              {t('remove_participant')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {onRemove && (
+        <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+          <AlertDialogContent
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              trigger.current?.focus();
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('remove_participant')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t('room_tools.confirm_remove', {
+                  name: meetParticipantName(person.displayName, person),
+                })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                // oxlint-disable-next-line shadcn/require-static-classes -- pin-2c follow-up: design-preserving refactor
+                className={buttonVariants({ variant: 'destructive' })}
+                onClick={() => onRemove(person.userId)}
+              >
+                {t('remove_participant')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </>
   );
 }

@@ -507,7 +507,7 @@ export function applyMeetRoomSettings(
         ],
       };
   }
-  if (next.presence !== state.presence)
+  if (next.presence !== (previousPresence ?? state.presence))
     messages.push(meetPresenceMessage(next, token.roomId));
   return outcome(next, { broadcast: messages });
 }

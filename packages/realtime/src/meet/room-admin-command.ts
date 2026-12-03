@@ -4,15 +4,18 @@ import {
   type MeetRoomSnapshot,
   meetPresenceMessage,
 } from './room';
-import { MEET_ROOM_ADMIN_LIMIT, meetRoomAdminKey } from './room-admins';
+import {
+  canReceiveMeetRoomAdmin,
+  isMeetRoomAdminGranted,
+  MEET_ROOM_ADMIN_LIMIT,
+  meetRoomAdminKey,
+} from './room-admins';
 import { applyMeetRoomSettings } from './room-controls';
 import { denied, outcome } from './room-outcome';
 
 /**
- * The meeting creator makes someone a room admin or removes them. Only the
- * host may change the role. A guest or the host can't be a target, and neither
- * can a co-host whose signed token grants the role. Removal turns the room's
- * media locks back on for that person at once.
+ * The host and room admins can grant this meeting-scoped role to signed-in
+ * attendees. The host revokes grants, restoring media locks immediately.
  */
 export function applyRoomAdminCommand(
   state: MeetRoomSnapshot,
@@ -26,10 +29,12 @@ export function applyRoomAdminCommand(
   now: string
 ): MeetRoomOutcome {
   const { requestId, admin } = message;
+  const host = token.role === 'host';
   // Event rooms take their co-hosts from the room record (`co_host_ids`).
   if (
-    token.role !== 'host' ||
+    state.ended ||
     token.guest ||
+    (!host && (!admin || !isMeetRoomAdminGranted(state, token.accountId))) ||
     token.eventRoom ||
     !state.presence[token.userId]
   )
@@ -42,39 +47,38 @@ export function applyRoomAdminCommand(
       ? message.key
       : undefined;
   if (!key) return denied(state, 'participant_not_found', requestId);
-  if (
-    person &&
-    (person.role === 'host' ||
-      person.guest ||
-      person.external ||
-      person.participantKind === 'guest')
-  )
+  if (person && !canReceiveMeetRoomAdmin(person))
     return denied(state, 'permission_denied', requestId);
   const listed = state.roomAdmins?.includes(key) ?? false;
-  if (listed === admin && (!person || !!person.roomAdmin === admin))
-    return outcome(state);
-  if (!admin && !listed) return denied(state, 'permission_denied', requestId);
-  const roomAdmins = admin
-    ? [...(state.roomAdmins ?? []), key]
-    : (state.roomAdmins ?? []).filter((entry) => entry !== key);
-  if (roomAdmins.length > MEET_ROOM_ADMIN_LIMIT)
-    return denied(state, 'room_admin_limit_reached', requestId);
-  const presence = { ...state.presence };
-  for (const [id, entry] of Object.entries(state.presence)) {
-    if (meetRoomAdminKey(entry) !== key) continue;
-    const { roomAdmin: _drop, ...rest } = entry;
-    presence[id] = admin ? { ...entry, roomAdmin: true } : rest;
-  }
-  const next: MeetRoomSnapshot = { ...state, roomAdmins, presence };
+  if (!admin && person?.roomAdmin && !listed)
+    return denied(state, 'permission_denied', requestId);
   const event = {
     type: 'participant.roomAdmin' as const,
     by: token.userId,
     ...(person ? { userId: person.userId } : {}),
     admin,
   };
-  // Only the creator learns the grant key, which they need to remove an
-  // absent admin; the room hears the change without account ids.
-  const reply = [{ ...event, key, ...(requestId ? { requestId } : {}) }];
+  // Only the host receives the key needed to revoke an offline grant.
+  const reply = [
+    { ...event, ...(host ? { key } : {}), ...(requestId ? { requestId } : {}) },
+  ];
+  if (listed === admin && (!person || !!person.roomAdmin === admin))
+    return outcome(state, { reply });
+  const roomAdmins = admin
+    ? listed
+      ? state.roomAdmins
+      : [...(state.roomAdmins ?? []), key]
+    : (state.roomAdmins ?? []).filter((entry) => entry !== key);
+  if ((roomAdmins?.length ?? 0) > MEET_ROOM_ADMIN_LIMIT)
+    return denied(state, 'room_admin_limit_reached', requestId);
+  const presence = { ...state.presence };
+  for (const [id, entry] of Object.entries(state.presence)) {
+    if (meetRoomAdminKey(entry) !== key || !canReceiveMeetRoomAdmin(entry))
+      continue;
+    const { roomAdmin: _drop, ...rest } = entry;
+    presence[id] = admin ? { ...entry, roomAdmin: true } : rest;
+  }
+  const next: MeetRoomSnapshot = { ...state, roomAdmins, presence };
   if (admin || !next.settings)
     return outcome(next, {
       reply,
