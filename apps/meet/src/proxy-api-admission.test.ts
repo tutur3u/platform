@@ -116,6 +116,59 @@ vi.mock('@tuturuuu/meet-core/i18n/routing', () => ({
 }));
 
 // Exercise the actual public handler after the real proxy boundary admits it.
+describe('Meet QA CLI proxy admission', () => {
+  beforeEach(() => {
+    mocks.refreshAppSessionForRequest.mockReset();
+    mocks.refreshAppSessionForRequest.mockResolvedValue(null);
+    mocks.guardApiProxyRequest.mockReset();
+    mocks.guardApiProxyRequest.mockResolvedValue(null);
+  });
+
+  it.each(['POST', 'DELETE'])(
+    'defers CLI verification for %s and retains the request budget',
+    async (method) => {
+      const request = new NextRequest(
+        'https://meet.tuturuuu.com/api/meet-call/11111111-1111-4111-8111-111111111111/guest/qa-session',
+        {
+          method,
+          headers: {
+            authorization: 'Bearer ttr_app_fixture',
+            cookie: 'ttr_app_session=fixture',
+          },
+          body: '{}',
+        }
+      );
+      expect((await proxy(request)).headers.get('x-middleware-next')).toBe('1');
+      expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
+      expect(mocks.guardApiProxyRequest).toHaveBeenCalledOnce();
+      expect(mocks.guardApiProxyRequest.mock.calls[0]?.[1]).toMatchObject({
+        additionalRoutePolicies: [{ key: 'meet-qa-cli' }],
+      });
+      const guarded = mocks.guardApiProxyRequest.mock
+        .calls[0]?.[0] as NextRequest;
+      expect(guarded.headers.has('authorization')).toBe(false);
+      expect(guarded.headers.has('cookie')).toBe(false);
+      expect(request.headers.has('authorization')).toBe(true);
+      expect(await guarded.text()).toBe('{}');
+      expect(await request.text()).toBe('{}');
+    }
+  );
+
+  it.each([
+    ['GET', 'qa-session', 'ttr_app_fixture'],
+    ['POST', 'qa-session-extra', 'ttr_app_fixture'],
+    ['POST', 'qa-session', 'provider-fixture'],
+  ])('keeps ordinary auth for %s %s', async (method, suffix, bearer) => {
+    const request = new NextRequest(
+      `https://meet.tuturuuu.com/api/meet-call/11111111-1111-4111-8111-111111111111/guest/${suffix}`,
+      { method, headers: { authorization: `Bearer ${bearer}` } }
+    );
+    await proxy(request);
+    expect(mocks.refreshAppSessionForRequest).toHaveBeenCalledOnce();
+    expect(mocks.guardApiProxyRequest.mock.calls[0]?.[0]).toBe(request);
+  });
+});
+
 describe('Meet public build identity boundary', () => {
   beforeEach(() => {
     mocks.refreshAppSessionForRequest.mockReset();

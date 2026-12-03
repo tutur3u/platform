@@ -135,6 +135,11 @@ const PUBLIC_ROUTE_ALLOWLIST = {
     reason:
       'Capability-token public profile-link avatar read enforcing link status and allowed fields.',
   },
+  'apps/web/src/app/api/v1/realtime/meet/qa-operator/route.ts': {
+    digest: '6b58afd4834cf8e272ad772d1cd7f55f1ee172efe6a977d0de89e52dda680fec',
+    reason:
+      'Meet-only service ticket and durable quota gate CLI token and live operator checks.',
+  },
   'apps/web/src/app/api/v1/workspaces/[wsId]/external-projects/delivery/version/route.ts':
     {
       digest:

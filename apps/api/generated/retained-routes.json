@@ -3110,6 +3110,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/realtime/meet/qa-operator",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/realtime/meet/qa-operator/route.ts",
+    "sourceSha256": "6b58afd4834cf8e272ad772d1cd7f55f1ee172efe6a977d0de89e52dda680fec",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/realtime/programming/checkpoint",
     "sideEffects": "unknown",
     "shadow": "never",

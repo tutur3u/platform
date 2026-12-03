@@ -28,8 +28,12 @@ import {
 import { copySettingsDialogParams } from '@tuturuuu/ui/hooks/settings-dialog-url';
 import { MEET_CANONICAL_ORIGIN } from '@tuturuuu/utils/meet-url';
 import { resolveMeetGuestRateLimitActor } from '@tuturuuu/meet-core/features/call/lib/guest-rate-limit-actor';
-import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
+import {
+  guardApiProxyRequest,
+  type ProxyRoutePolicy,
+} from '@tuturuuu/utils/api-proxy-guard';
 import { isAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
+import { isMeetQaCliRequest } from '@tuturuuu/utils/meet-qa-operator-contract';
 import { isTrustedMeetSelfOutboxRequest } from '@tuturuuu/utils/realtime-service-ticket';
 import Negotiator from 'negotiator';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -71,6 +75,19 @@ const publicCallbackLocale = createIntlMiddleware({
 const LEGACY_PLAN_ID_PATTERN = /^[0-9a-f]{32}$/iu;
 const EVENT_ROOM_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const MEET_AI_CHUNKS_PATH = /^\/api\/meet-ai\/[^/]+\/[^/]+\/chunks$/u;
+
+const qaCliProxyPolicy: ProxyRoutePolicy = {
+  key: 'meet-qa-cli',
+  matches: () => true,
+  sharedEgressAggregate: 1,
+  rateLimits: {
+    get: [],
+    mutate: [
+      { window: 'minute', duration: '1 m', limit: 8 },
+      { window: 'hour', duration: '1 h', limit: 60 },
+    ],
+  },
+};
 
 function meetAiAudioProxyPayloadLimit(req: NextRequest): number | undefined {
   if (
@@ -299,7 +316,13 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       req.headers,
       req.method
     );
+    const verifyQaCliOnWeb = isMeetQaCliRequest(
+      req.nextUrl.pathname,
+      req.method,
+      req.headers
+    );
     const appSessionRefresh =
+      verifyQaCliOnWeb ||
       isLocalAuthApi ||
       isPublicBuildInfo ||
       isSelfOutboxDelivery ||
@@ -317,9 +340,24 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       return failure(req, appSessionRefresh.error, appSessionRefresh.response);
     }
 
-    const guardResponse = await guardApiProxyRequest(req, {
+    // The QA handler owns CLI verification through Web. Keep proxy request
+    // limits under the anonymous partition and leave the routed request intact.
+    let guardRequest = req;
+    if (verifyQaCliOnWeb) {
+      const headers = new Headers(req.headers);
+      headers.delete('authorization');
+      headers.delete('cookie');
+      guardRequest = toNextRequest(
+        req.url,
+        forwardedRequestInit(req.clone(), headers),
+        req.nextUrl.basePath
+      );
+    }
+    const guardResponse = await guardApiProxyRequest(guardRequest, {
       prefixBase: 'proxy:meet:api',
-      additionalRoutePolicies: guestAdmissionProxyPolicies,
+      additionalRoutePolicies: verifyQaCliOnWeb
+        ? [qaCliProxyPolicy]
+        : guestAdmissionProxyPolicies,
       maxPayloadBytes,
       rateLimitBeforeBody:
         isMeetAiChunksUpload ||

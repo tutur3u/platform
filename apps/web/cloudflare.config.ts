@@ -128,7 +128,12 @@ export default defineConfig({
         ? bindings.text(deploymentStamp)
         : false,
       ...Object.fromEntries(
-        runtimeVariables.map((name) => [name, bindings.secret()])
+        [
+          ...runtimeVariables,
+          ...(!family || family === 'api-core'
+            ? ['MEET_REALTIME_TOKEN_SECRET']
+            : []),
+        ].map((name) => [name, bindings.secret()])
       ),
     },
   }),

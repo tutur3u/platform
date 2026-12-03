@@ -1597,6 +1597,11 @@
     {
       "family": "api-core",
       "localized": false,
+      "pattern": "/api/v1/realtime/meet/qa-operator"
+    },
+    {
+      "family": "api-core",
+      "localized": false,
       "pattern": "/api/v1/realtime/programming/checkpoint"
     },
     {

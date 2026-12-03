@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MEET_QA_OPERATOR_VERIFY_PATH,
+  meetQaCliDigest,
+  verifyMeetQaServiceAuthorization,
+} from '@tuturuuu/utils/meet-qa-operator-contract';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MEET_GUEST_COOKIE,
   MEET_QA_GUEST_MAX_TTL_SECONDS,
@@ -9,7 +14,7 @@ import {
 vi.mock('server-only', () => ({}));
 
 const mocks = vi.hoisted(() => ({
-  verifyCliAccessToken: vi.fn(),
+  fetch: vi.fn(),
   resolveSupabaseSessionRequest: vi.fn(),
   createAdminClient: vi.fn(),
   getUserById: vi.fn(),
@@ -20,10 +25,6 @@ const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
   rpc: vi.fn(),
   storeCounts: new Map<string, number>(),
-}));
-
-vi.mock('@tuturuuu/auth/cli-session', () => ({
-  verifyCliAccessToken: mocks.verifyCliAccessToken,
 }));
 
 vi.mock('@tuturuuu/auth/supabase-session-user', () => ({
@@ -103,9 +104,28 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
     vi.stubEnv('HUMAN_CHECK_SECRET', HUMAN_SECRET);
     vi.stubEnv('MEET_REALTIME_TOKEN_SECRET', REALTIME_SECRET);
     mocks.cookies.mockResolvedValue({ get: () => undefined });
-    mocks.verifyCliAccessToken.mockReturnValue({
-      ok: true,
-      claims: { sub: OPERATOR_ID },
+    vi.stubGlobal('fetch', mocks.fetch);
+    mocks.fetch.mockImplementation(async (url: URL, init: RequestInit) => {
+      expect(url.pathname).toBe(MEET_QA_OPERATOR_VERIFY_PATH);
+      expect(url.search).toBe('');
+      expect(init.redirect).toBe('manual');
+      expect(init.cache).toBe('no-store');
+      const headers = new Headers(init.headers);
+      expect(headers.has('cookie')).toBe(false);
+      expect(
+        verifyMeetQaServiceAuthorization(
+          headers.get('authorization'),
+          REALTIME_SECRET,
+          Date.now()
+        )
+      ).toBe(meetQaCliDigest(String(init.body)));
+      return Response.json({
+        userId: OPERATOR_ID,
+        email: 'qa-op@tuturuuu.com',
+        isStaff: true,
+        qaOperator: true,
+        scopes: ['cli:access', 'internal-app:session'],
+      });
     });
     mocks.getUserById.mockResolvedValue({
       data: { user: staffOperator() },
@@ -132,6 +152,84 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
     mocks.meetHumanCheckGuard.mockResolvedValue(null);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('fails closed on Web denial or failure and keeps the CLI token out of Meet logs', async () => {
+    const token = 'ttr_app_header.payload.signature';
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+      (method) => vi.spyOn(console, method).mockImplementation(() => undefined)
+    );
+    const attempt = () =>
+      POST(
+        new Request(
+          `https://meet.tuturuuu.com/api/meet-call/${MEETING_ID}/guest/qa-session`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/json',
+            },
+            body: '{}',
+          }
+        ),
+        { params: Promise.resolve({ meetingId: MEETING_ID }) }
+      );
+    mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect((await attempt()).status).toBe(401);
+    mocks.fetch.mockRejectedValueOnce(new Error(token));
+    expect((await attempt()).status).toBe(503);
+    mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    expect((await attempt()).status).toBe(503);
+    mocks.fetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect((await attempt()).status).toBe(503);
+    mocks.fetch.mockResolvedValueOnce(Response.json({ userId: OPERATOR_ID }));
+    expect((await attempt()).status).toBe(503);
+    expect(mocks.getUserById).not.toHaveBeenCalled();
+    for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { label: '302', status: 302, opaque: false },
+    { label: 'opaque redirect', status: 200, opaque: true },
+  ])(
+    'cancels the Web body and refuses a $label',
+    async ({ status, opaque }) => {
+      const cancel = vi.fn();
+      const upstream = new Response(new ReadableStream({ cancel }), {
+        status,
+        headers: { location: 'https://redirect.invalid' },
+      });
+      if (opaque)
+        vi.spyOn(upstream, 'type', 'get').mockReturnValue('opaqueredirect');
+      mocks.fetch.mockResolvedValueOnce(upstream);
+
+      const response = await POST(
+        new Request(
+          `https://meet.tuturuuu.com/api/meet-call/${MEETING_ID}/guest/qa-session`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: 'Bearer ttr_app_header.payload.signature',
+              'content-type': 'application/json',
+            },
+            body: '{}',
+          }
+        ),
+        { params: Promise.resolve({ meetingId: MEETING_ID }) }
+      );
+
+      expect(response.status).toBe(503);
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(mocks.fetch).toHaveBeenCalledOnce();
+      expect(mocks.fetch.mock.calls[0]?.[1]?.redirect).toBe('manual');
+      expect(mocks.getUserById).not.toHaveBeenCalled();
+    }
+  );
+
   it('refuses browser requests (API-only) and non-QA callers', async () => {
     // Browser request with Origin header refused before auth.
     const browserRes = await POST(
@@ -141,7 +239,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
           method: 'POST',
           headers: {
             origin: 'https://meet.tuturuuu.com',
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: JSON.stringify({}),
@@ -166,7 +264,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
     );
     expect(anonRes.status).toBe(401);
 
-    // Staff without manage_qa_test_users -> 403.
+    // Staff without the QA permission receive the same CLI denial.
     mocks.getPermissions.mockResolvedValueOnce({
       membershipType: 'MEMBER',
       containsPermission: () => false,
@@ -177,7 +275,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: '{}',
@@ -185,9 +283,9 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
       ),
       { params: Promise.resolve({ meetingId: MEETING_ID }) }
     );
-    expect(noPermRes.status).toBe(403);
+    expect(noPermRes.status).toBe(401);
 
-    // QA test account itself cannot mint QA guest sessions -> 403.
+    // A QA test account cannot mint a QA guest session.
     mocks.getUserById.mockResolvedValueOnce({
       data: {
         user: staffOperator({
@@ -203,7 +301,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: '{}',
@@ -211,7 +309,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
       ),
       { params: Promise.resolve({ meetingId: MEETING_ID }) }
     );
-    expect(qaCallerRes.status).toBe(403);
+    expect(qaCallerRes.status).toBe(401);
   });
 
   it('issues a verified, QA-tagged, ≤60m guest cookie via the real guest verification path', async () => {
@@ -239,7 +337,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
             'cf-connecting-ip': '203.0.113.10',
           },
@@ -297,7 +395,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: JSON.stringify({ ttlSeconds: 3601 }),
@@ -314,7 +412,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: JSON.stringify({ ttlSeconds: 1800 }),
@@ -338,7 +436,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'DELETE',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             'content-type': 'application/json',
           },
           body: JSON.stringify({ sessionId }),
@@ -430,7 +528,7 @@ describe('/api/meet-call/[meetingId]/guest/qa-session', () => {
         {
           method: 'POST',
           headers: {
-            authorization: 'Bearer ttr_app_ok',
+            authorization: 'Bearer ttr_app_header.payload.signature',
             cookie: `${MEET_GUEST_COOKIE}=${existingGuestCookie}`,
             'content-type': 'application/json',
           },

@@ -106,6 +106,34 @@ The local media harness uses scratch room identities and writes no
 application database rows. Delete the QA run when the pass ends. Do not leave
 a rehearsal workspace or guest session past its TTL.
 
+### CLI QA operator verification
+
+Meet accepts explicit CLI bearer credentials on QA guest issue and revoke
+requests. Web verifies the token signature, expiry, CLI audience and scopes,
+then checks the active CLI session registry and current account assurance.
+CLI sessions without a registry entry must sign in again. Web and Meet both
+require a verified, active staff account with root `MEMBER` membership and
+`manage_qa_test_users`. Meet also continues to accept the existing Supabase
+bearer flow. Browser and cookie-only requests cannot use this operator path.
+
+Meet authenticates its Web call using a purpose-separated ticket derived from
+the existing shared `MEET_REALTIME_TOKEN_SECRET`. The ticket binds one token
+body to a 30-second lifetime, with five seconds of clock skew. Meet applies
+per-source ingress limits. Web verifies the ticket in constant time before
+charging a shared Abuse Guard budget of 30 calls per minute and before checking
+the CLI token. Missing or invalid authorization and unqualified callers receive
+a generic denial. An unavailable verifier or rate-limit store fails closed.
+Both services use no-store responses for operator verification and keep token
+values out of logs. The call sends the CLI token in the HTTPS request body with
+redirects disabled.
+
+Deploy Web and its gateway route before Meet, or together in the same
+production round with Web ready before Meet accepts traffic. The Web API family
+uses the existing realtime Worker binding. This release needs no new GitHub
+Actions secrets or database migrations and does not bind the app coordination
+signer on Meet. The Web route, Meet QA-session and Meet API proxy tests cover
+service admission, revoked sessions, fail-closed responses and token redaction.
+
 ## Sessions
 
 A session is the live call plus, when Meet AI is on, its transcript session.

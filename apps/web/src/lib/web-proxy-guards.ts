@@ -1,3 +1,4 @@
+import { MEET_QA_OPERATOR_VERIFY_PATH } from '@tuturuuu/utils/meet-qa-operator-contract';
 import { type NextRequest, NextResponse } from 'next/server';
 import { guardOfficePage } from './office/office-page-gate';
 import { withStagingOriginProof } from './staging-origin-proof';
@@ -8,6 +9,10 @@ export function withWebProxyGuards(
 ) {
   return withStagingOriginProof(
     async (request: NextRequest) => {
+      // The Meet service route admits its own callers before reading a body.
+      if (request.nextUrl.pathname === MEET_QA_OPERATOR_VERIFY_PATH)
+        return NextResponse.next();
+
       configureWebIdentityAbuseGuard();
       return guardOfficePage(request, await proxy(request));
     },

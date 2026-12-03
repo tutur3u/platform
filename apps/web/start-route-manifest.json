@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1005,
+    "total": 1006,
     "categories": {
-      "api": 787,
+      "api": 788,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 993 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 994 }
   },
   "routes": [
     {
@@ -4072,6 +4072,14 @@
     {
       "pattern": "/api/v1/realtime/meet/event-room-policy",
       "source": "apps/web/src/app/api/v1/realtime/meet/event-room-policy/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/realtime/meet/qa-operator",
+      "source": "apps/web/src/app/api/v1/realtime/meet/qa-operator/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

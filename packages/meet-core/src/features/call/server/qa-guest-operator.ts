@@ -1,5 +1,4 @@
 import 'server-only';
-import { verifyCliAccessToken } from '@tuturuuu/auth/cli-session';
 import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
@@ -7,8 +6,10 @@ import type { PermissionId } from '@tuturuuu/types';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
+import { readMeetQaBearer } from '@tuturuuu/utils/meet-qa-operator-contract';
 import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
+import { verifyMeetQaCliOperator } from './qa-cli-verification';
 
 const QA_OPERATOR_PERMISSION = 'manage_qa_test_users' as PermissionId;
 const NO_STORE = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -65,43 +66,58 @@ export async function requireMeetQaOperator(
     );
   }
 
-  const authorization = request.headers.get('authorization')?.trim() ?? '';
-  const bearer = /^Bearer\s+(\S+)$/iu.exec(authorization)?.[1];
-  if (!bearer) {
-    return deny(401, 'Unauthorized');
-  }
+  const bearer = readMeetQaBearer(request.headers);
+  if (!bearer) return deny(401, 'Unauthorized');
 
-  let candidateUserId: string | null = null;
   if (bearer.startsWith('ttr_app_')) {
-    const cli = verifyCliAccessToken(bearer);
-    if (!cli.ok) return deny(401, 'Unauthorized');
-    candidateUserId = cli.claims.sub;
-  } else {
-    const bearerRequest = new Request(request.url, {
-      headers: { authorization: `Bearer ${bearer}` },
-    });
-    const resolved = await resolveSupabaseSessionRequest(bearerRequest).catch(
-      () => ({
-        user: null,
-      })
+    const verified = await verifyMeetQaCliOperator(bearer, request.signal);
+    if (verified.kind === 'unavailable') {
+      return deny(503, 'Unable to verify QA operator access');
+    }
+    if (
+      verified.kind !== 'verified' ||
+      !verified.identity.isStaff ||
+      !verified.identity.qaOperator
+    ) {
+      return deny(401, 'Unauthorized');
+    }
+    const access = await resolveMeetQaOperatorIdentity(
+      verified.identity.userId
     );
-    candidateUserId = resolved.user?.id ?? null;
+    if (!access.ok && access.response.status === 503) return access;
+    if (!access.ok || access.operator.email !== verified.identity.email) {
+      return deny(401, 'Unauthorized');
+    }
+    return access;
   }
 
-  if (!candidateUserId) {
-    return deny(401, 'Unauthorized');
-  }
+  const bearerRequest = new Request(request.url, {
+    headers: { authorization: `Bearer ${bearer}` },
+  });
+  const resolved = await resolveSupabaseSessionRequest(bearerRequest).catch(
+    () => ({ user: null })
+  );
+  if (!resolved.user?.id) return deny(401, 'Unauthorized');
+  return resolveMeetQaOperatorIdentity(resolved.user.id);
+}
 
-  const admin = (await createAdminClient({
-    noCookie: true,
-  })) as TypedSupabaseClient;
-  const { data, error } = await admin.auth.admin
-    .getUserById(candidateUserId)
-    .catch(() => ({ data: { user: null }, error: new Error('unavailable') }));
-  if (error) {
+/** Read current Auth and root permission state for a verified subject. */
+export async function resolveMeetQaOperatorIdentity(
+  candidateUserId: string
+): Promise<MeetQaOperatorAuthResult> {
+  try {
+    return await readMeetQaOperatorIdentity(candidateUserId);
+  } catch {
     return deny(503, 'Unable to verify QA operator access');
   }
+}
 
+async function readMeetQaOperatorIdentity(
+  candidateUserId: string
+): Promise<MeetQaOperatorAuthResult> {
+  const admin = await createAdminClient({ noCookie: true });
+  const { data, error } = await admin.auth.admin.getUserById(candidateUserId);
+  if (error) return deny(503, 'Unable to verify QA operator access');
   const operator = data.user;
   if (
     !operator ||
@@ -116,15 +132,10 @@ export async function requireMeetQaOperator(
     return deny(403, 'Forbidden');
   }
 
-  let permissions: Awaited<ReturnType<typeof getPermissions>>;
-  try {
-    permissions = await getPermissions({
-      wsId: ROOT_WORKSPACE_ID,
-      user: { id: operator.id, email: operator.email },
-    });
-  } catch {
-    return deny(503, 'Unable to verify QA operator access');
-  }
+  const permissions = await getPermissions({
+    wsId: ROOT_WORKSPACE_ID,
+    user: { id: operator.id, email: operator.email },
+  });
 
   if (
     !permissions ||
