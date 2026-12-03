@@ -1,5 +1,10 @@
 import { meetPathForRequest } from '@tuturuuu/utils/meet-url';
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import {
+  isAllowedChatFileType,
+  MEET_CHAT_FILE_MAX_BYTES,
+  MEET_CHAT_FILE_REQUEST_MAX_BYTES,
+} from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
 import { readBoundedFormData } from '@tuturuuu/meet-core/features/call/server/read-upload';
 import {
   callRoomService,
@@ -14,16 +19,39 @@ import {
 import { connection } from 'next/server';
 import { z } from 'zod';
 
-const MAX_FILE_BYTES = 25 * 1024 * 1024;
 type Params = { params: Promise<{ meetingId: string }> };
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
   return roomRoute(request, meetingId, async (access) => {
+    // Participant check before any body read. The proxy also skips buffering
+    // this path and rejects an oversized Content-Length unread.
     await callRoomService(access, { action: 'read' });
-    const form = await readBoundedFormData(request, MAX_FILE_BYTES + 65536);
+    let form: FormData;
+    try {
+      form = await readBoundedFormData(
+        request,
+        MEET_CHAT_FILE_REQUEST_MAX_BYTES
+      );
+    } catch (error) {
+      if (error instanceof MeetCallAccessError && error.status === 413)
+        throw new MeetCallAccessError(
+          413,
+          'Files must be 25 MB or smaller',
+          'file_too_large'
+        );
+      throw error;
+    }
     const file = form.get('file');
-    if (!(file instanceof File) || !file.size || file.size > MAX_FILE_BYTES)
-      throw new MeetCallAccessError(413, 'Files must be 25 MB or smaller');
+    if (
+      !(file instanceof File) ||
+      !file.size ||
+      file.size > MEET_CHAT_FILE_MAX_BYTES
+    )
+      throw new MeetCallAccessError(
+        413,
+        'Files must be 25 MB or smaller',
+        'file_too_large'
+      );
     const id = crypto.randomUUID(),
       name =
         Array.from(file.name, (character) =>
@@ -37,7 +65,13 @@ export async function POST(request: Request, { params }: Params) {
           .slice(0, 180) || 'file';
     const wsId = await personalWorkspace(access.meeting.creator_id!);
     const path = `Meet/${meetingId}/Chat/${id}-${name}`;
-    const contentType = file.type || 'application/octet-stream';
+    const contentType = file.type;
+    if (!isAllowedChatFileType(contentType))
+      throw new MeetCallAccessError(
+        415,
+        'This file type is not supported',
+        'file_type'
+      );
     await uploadWorkspaceStorageFileDirect(
       wsId,
       path,

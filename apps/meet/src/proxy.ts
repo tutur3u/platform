@@ -26,6 +26,7 @@ import {
   toNextRequest,
 } from '@tuturuuu/start-bridge/proxy-bridge';
 import { copySettingsDialogParams } from '@tuturuuu/ui/hooks/settings-dialog-url';
+import { meetChatFileProxyLimit } from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
 import { MEET_CANONICAL_ORIGIN } from '@tuturuuu/utils/meet-url';
 import { resolveMeetGuestRateLimitActor } from '@tuturuuu/meet-core/features/call/lib/guest-rate-limit-actor';
 import {
@@ -301,9 +302,9 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     // The bridge exposes the pathname without the mount base, just like Next.
     const isMeetAiChunksUpload =
       req.method === 'POST' && MEET_AI_CHUNKS_PATH.test(req.nextUrl.pathname);
-    const maxPayloadBytes = isMeetAiChunksUpload
-      ? meetAiAudioProxyPayloadLimit(req)
-      : undefined;
+    const maxPayloadBytes =
+      meetChatFileProxyLimit(req.method, req.nextUrl.pathname) ??
+      (isMeetAiChunksUpload ? meetAiAudioProxyPayloadLimit(req) : undefined);
     const isLocalAuthApi = req.nextUrl.pathname.startsWith(
       LOCAL_AUTH_API_PREFIX
     );

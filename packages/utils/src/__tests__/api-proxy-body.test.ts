@@ -1,6 +1,9 @@
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
-import { guardApiProxyBody } from '../api-proxy-body';
+import {
+  guardApiProxyBody,
+  isHandlerAdmittedBodyRequest,
+} from '../api-proxy-body';
 
 const TEST_URL = 'https://example.test/api/v1/workspaces/personal/items';
 
@@ -79,4 +82,17 @@ describe('guardApiProxyBody', () => {
       message: 'Request body exceeds limit',
     });
   });
+});
+
+it('leaves chat file uploads for the handler to admit before a body read', () => {
+  const admitted = new NextRequest(
+    'https://meet.tuturuuu.com/api/meet-call/5e5217de-9bb3-4e20-8d99-526ad3e7e34f/files',
+    { method: 'POST' }
+  );
+  const other = new NextRequest(
+    'https://meet.tuturuuu.com/api/meet-call/5e5217de-9bb3-4e20-8d99-526ad3e7e34f/token',
+    { method: 'POST' }
+  );
+  expect(isHandlerAdmittedBodyRequest(admitted)).toBe(true);
+  expect(isHandlerAdmittedBodyRequest(other)).toBe(false);
 });

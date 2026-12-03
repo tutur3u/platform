@@ -11,13 +11,10 @@ import {
   Paperclip,
   RefreshCw,
   Send,
-  X,
 } from '@tuturuuu/icons';
 import {
-  discardMeetChatFile,
   listMeetAssistantReviews,
   readMeetChatFile,
-  uploadMeetChatFile,
 } from '@tuturuuu/internal-api';
 import { hasMeetAssistantMention } from '@tuturuuu/realtime/meet';
 import { Avatar, AvatarFallback, AvatarImage } from '@tuturuuu/ui/avatar';
@@ -62,6 +59,7 @@ import {
   AssistantWorkspacePicker,
   useAssistantWorkspaceSelection,
 } from './assistant-workspace-picker';
+import { ChatComposerFiles, useChatComposerFiles } from './chat-composer-files';
 import { ChatMessageBody } from './chat-message-body';
 import { ChatAuthor } from './chat-author';
 import { ChatSystemLine } from './chat-system-line';
@@ -213,7 +211,6 @@ export function ChatPanel({
   const [assistantWorkspace, setAssistantWorkspace] =
     useState<string>('personal');
   const [draft, setDraft] = useState(''),
-    [files, setFiles] = useState<File[]>([]),
     [busy, setBusy] = useState(false),
     nextSubmit = useRef(0),
     activeSubmit = useRef<number | null>(null),
@@ -234,6 +231,7 @@ export function ChatPanel({
   );
   currentAssistantScope.current = assistantScope;
   const composer = useRef<HTMLTextAreaElement>(null);
+  const attachments = useChatComposerFiles(meetingId, t);
   const focusDraft = useCallback((text: string) => {
     setDraft(text);
     requestAnimationFrame(() => composer.current?.focus());
@@ -264,17 +262,12 @@ export function ChatPanel({
     return () => cancelAnimationFrame(frame);
   }, [mentionRequest, busy, onMentionHandled, t]);
   useMiraDraftRequest('room', focusDraft);
-  const uploaded = useRef(new Map<File, { id: string }>());
   useEffect(() => {
     mounted.current = true;
     activeSubmit.current = null;
     setBusy(false);
-    const receipts = uploaded.current;
     return () => {
       mounted.current = false;
-      for (const receipt of receipts.values())
-        void discardMeetChatFile(meetingId, receipt.id).catch(() => undefined);
-      receipts.clear();
     };
   }, [meetingId, selfUserId]);
   const bottom = useRef<HTMLDivElement>(null),
@@ -285,7 +278,8 @@ export function ChatPanel({
   const submit = async () => {
     if (
       busy ||
-      (!draft.trim() && !files.length) ||
+      attachments.uploading ||
+      (!draft.trim() && !attachments.readyIds.length) ||
       (hasMeetAssistantMention(draft) && !assistantScope.allowed)
     )
       return;
@@ -295,29 +289,11 @@ export function ChatPanel({
     activeSubmit.current = token;
     setBusy(true);
     try {
-      const attachments = [];
-      for (const file of files) {
-        const receipt =
-          uploaded.current.get(file) ??
-          (await uploadMeetChatFile(meetingId, file));
-        if (!mounted.current || activeSubmit.current !== token) {
-          void discardMeetChatFile(meetingId, receipt.id).catch(
-            () => undefined
-          );
-          return;
-        }
-        uploaded.current.set(file, receipt);
-        attachments.push(receipt);
-      }
       const body = draft.trim() || t('shared_files');
-      const sent = await onSendChat(
-        body,
-        attachments.map((a) => a.id)
-      );
+      const sent = await onSendChat(body, attachments.readyIds);
       if (activeSubmit.current !== token) return;
-      uploaded.current.clear();
+      attachments.clearReady();
       setDraft('');
-      setFiles([]);
       miraSearch.setChecked(false);
       if (hasMeetAssistantMention(body))
         await roomAsk.ask({
@@ -499,39 +475,23 @@ export function ChatPanel({
           event.preventDefault();
           void submit();
         }}
+        onDragOver={(event) => {
+          if (![...event.dataTransfer.types].includes('Files')) return;
+          event.preventDefault();
+        }}
+        onDrop={(event) => {
+          const dropped = [...event.dataTransfer.files];
+          if (!dropped.length) return;
+          event.preventDefault();
+          attachments.addFiles(dropped);
+        }}
       >
-        {!!files.length && (
-          <ul className="space-y-1">
-            {files.map((file, index) => (
-              <li
-                key={`${file.name}-${index}`}
-                className="flex items-center gap-2 rounded-xl bg-muted p-2 text-xs"
-              >
-                <Paperclip className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{file.name}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-8 pointer-coarse:size-11"
-                  disabled={busy}
-                  aria-label={t('remove_attachment')}
-                  onClick={() => {
-                    const receipt = uploaded.current.get(file);
-                    if (receipt)
-                      void discardMeetChatFile(meetingId, receipt.id).catch(
-                        () => undefined
-                      );
-                    uploaded.current.delete(file);
-                    setFiles((all) => all.filter((_, i) => i !== index));
-                  }}
-                >
-                  <X className="size-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ChatComposerFiles
+          items={attachments.items}
+          t={t}
+          onCancel={attachments.cancel}
+          onRetry={attachments.retry}
+        />
         {commands.length > 0 && (
           <div
             id={paletteId}
@@ -581,13 +541,7 @@ export function ChatPanel({
             multiple
             hidden
             onChange={(event) => {
-              const next = Array.from(event.target.files ?? []);
-              if (
-                next.some((f) => f.size > 25 * 1024 * 1024) ||
-                next.length + files.length > 5
-              )
-                toast.error(t('file_limits'));
-              else setFiles((old) => [...old, ...next]);
+              attachments.addFiles(Array.from(event.target.files ?? []));
               event.target.value = '';
             }}
           />
@@ -617,6 +571,12 @@ export function ChatPanel({
               setDraft(event.target.value);
               setDismissedDraft(undefined);
               setCommandIndex(0);
+            }}
+            onPaste={(event) => {
+              const pasted = [...event.clipboardData.files];
+              if (!pasted.length) return;
+              event.preventDefault();
+              attachments.addFiles(pasted);
             }}
             onFocus={() => {
               setDismissedDraft(undefined);
@@ -675,7 +635,8 @@ export function ChatPanel({
             size="icon"
             disabled={
               busy ||
-              (!draft.trim() && !files.length) ||
+              attachments.uploading ||
+              (!draft.trim() && !attachments.readyIds.length) ||
               (hasMeetAssistantMention(draft) && !assistantScope.allowed)
             }
             className={composerButtonClass}

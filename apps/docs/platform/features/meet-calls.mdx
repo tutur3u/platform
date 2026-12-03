@@ -3832,7 +3832,12 @@ verify a signed-in live transcript plus persisted notes against Gemini afterward
 The Meet API proxy allows up to 12,100,000 bytes for a `POST` to the exact
 Meet AI chunk route with `audioBatch=1` or `X-Meet-Audio-Batch: 1`. This
 applies on the apex `/meet` mount and on the Meet subdomain. Uploads without
-a batch marker keep the proxy's 512 KiB default. The route checks the stream
+a batch marker keep the proxy's 512 KiB default, except in-meeting chat files.
+`POST /api/meet-call/:meetingId/files` allows 25 MB plus 64 KB of multipart
+framing. The proxy rejects a larger `Content-Length` without reading the body.
+The route checks the signed-in participant before it streams the body, then
+enforces the same size and an allowlist of image, video, PDF, text, zip, and
+Office types. The route checks the stream
 again and enforces its own limits for single uploads and per-speaker capture.
 The proxy returns `413 Request body exceeds limit` when the upload exceeds
 its cap. Coverage lives in [the proxy regression](https://github.com/tutur3u/platform/blob/main/apps/meet/src/proxy-audio-batch.test.ts)

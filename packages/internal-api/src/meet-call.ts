@@ -115,19 +115,10 @@ export {
   updateMeetMiraAttendeeLimits,
 } from './meet-mira-attendee-limits';
 
-export function uploadMeetChatFile(meetingId: string, file: File) {
-  const form = new FormData();
-  form.set('file', file);
-  return getInternalApiClient().json<{
-    id: string;
-    name: string;
-    size: number;
-    contentType: string;
-  }>(`/api/meet-call/${encodePathSegment(meetingId)}/files`, {
-    method: 'POST',
-    body: form,
-  });
-}
+export {
+  uploadMeetChatFile,
+  type MeetChatFileUploadOptions,
+} from './meet-chat-upload';
 export function readMeetChatFile(meetingId: string, id: string) {
   return getInternalApiClient().json<{
     url: string;

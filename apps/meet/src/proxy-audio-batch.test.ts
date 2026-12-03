@@ -327,3 +327,44 @@ it('applies the guest and audio budgets before reading each POST payload', async
     expect((await proxy(request(cap + 1))).status).toBe(413);
   }
 });
+
+const chatFile = '/api/meet-call/5e5217de-9bb3-4e20-8d99-526ad3e7e34f/files';
+
+it('forwards a 600 KB chat file without reading the body', async () => {
+  const size = 600 * 1024;
+  const request = new NextRequest(`https://meet.tuturuuu.com${chatFile}`, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer test-credential',
+      'content-type': 'multipart/form-data; boundary=chat',
+      'content-length': String(size),
+      origin: 'https://meet.tuturuuu.com',
+    },
+    body: new Uint8Array(size),
+  });
+  const clone = vi.spyOn(request, 'clone');
+  const response = await proxy(request);
+  expect(response.status).toBeLessThan(400);
+  expect(clone).not.toHaveBeenCalled();
+});
+
+it('rejects an over-25 MB chat file from Content-Length before reading it', async () => {
+  const request = new NextRequest(`https://meet.tuturuuu.com${chatFile}`, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer test-credential',
+      'content-type': 'multipart/form-data; boundary=chat',
+      'content-length': String(25 * 1024 * 1024 + 64 * 1024 + 1),
+      origin: 'https://meet.tuturuuu.com',
+    },
+    body: new Uint8Array(8),
+  });
+  const clone = vi.spyOn(request, 'clone');
+  const response = await proxy(request);
+  expect(response.status).toBe(413);
+  expect(clone).not.toHaveBeenCalled();
+  expect(await response.json()).toEqual({
+    error: 'Payload Too Large',
+    message: 'Request body exceeds limit',
+  });
+});

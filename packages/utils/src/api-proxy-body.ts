@@ -12,10 +12,18 @@ const HANDLER_ADMITTED_BODY_ROUTES: ReadonlyArray<{
   pathname: string;
 }> = [{ method: 'POST', pathname: '/api/v1/product-feedback' }];
 
+/** Same path as `MEET_CHAT_FILE_UPLOAD_PATH`. The handler admits the participant first. */
+const MEET_CHAT_FILE_UPLOAD_PATH = /^\/api\/meet-call\/[^/]+\/files$/u;
+
 export function isHandlerAdmittedBodyRequest(
   req: Pick<NextRequest, 'method' | 'nextUrl'>
 ) {
   const method = req.method.toUpperCase();
+  if (
+    method === 'POST' &&
+    MEET_CHAT_FILE_UPLOAD_PATH.test(req.nextUrl.pathname)
+  )
+    return true;
   return HANDLER_ADMITTED_BODY_ROUTES.some(
     (route) =>
       route.method === method && route.pathname === req.nextUrl.pathname

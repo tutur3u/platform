@@ -8,6 +8,7 @@ import {
 import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
 import { BASE_URL, TTR_URL } from '@tuturuuu/meet-core/constants/common';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
+import { meetChatFileProxyLimit } from '@tuturuuu/meet-core/features/call/lib/chat-attachment-policy';
 import { guardApiProxyRequest } from '@tuturuuu/utils/api-proxy-guard';
 import { NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -46,6 +47,10 @@ async function handleProxy(request: NextRequest) {
   if (request.nextUrl.pathname.startsWith('/api/')) {
     const denied = await guardApiProxyRequest(request, {
       prefixBase: 'proxy:parley:api',
+      maxPayloadBytes: meetChatFileProxyLimit(
+        request.method,
+        request.nextUrl.pathname
+      ),
     });
     if (denied) return denied;
   }
