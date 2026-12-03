@@ -72,7 +72,6 @@ export function QuizArenaGame({
   const status = arenaAnswerStatus(full, active, accountId, guest);
   const controls = canManage && (
     <QuizArenaHostControls
-      key="host-controls"
       view={full}
       busy={busy}
       onAction={act}
@@ -81,107 +80,131 @@ export function QuizArenaGame({
   );
   const showQuestion =
     !!active && (meta.phase !== 'board' || active.status === 'revealed');
-  return (
+  const preview = canManage && meta.phase !== 'ended' && (
+    <ParticipantPreview live={live}>
+      <QuizArenaGame
+        view={participantArenaView(confirmed)}
+        accountId=""
+        meetingId={meetingId}
+        guest={false}
+        busy={false}
+        building={false}
+        onAction={ignorePreviewAction}
+        onNewBoard={ignorePreviewAction}
+      />
+    </ParticipantPreview>
+  );
+  const board =
+    !meta.phase.startsWith('final') &&
+    (focus ? (
+      <QuizArenaTucked
+        icon={LayoutGrid}
+        label={t('board')}
+        summary={t('tiles_left', {
+          count: full.tiles.filter((x) => x.status === 'available').length,
+          total: full.tiles.length,
+        })}
+      >
+        <QuizArenaBoard view={full} busy={busy} onPick={pick} />
+      </QuizArenaTucked>
+    ) : (
+      <QuizArenaBoard view={full} busy={busy} onPick={pick} />
+    ));
+  // A running question folds the standings on narrow panes only; the wide
+  // side column has room to keep them open.
+  const leaderboard = focus ? (
     <>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="min-w-0 truncate font-extrabold text-base">
-          {meta.title}
-        </h3>
-        {meta.source === 'mira' && (
-          <MiraAttribution label={t('generated_by_mira')} className="ml-auto" />
-        )}
-        {meta.source === 'upskii' && (
-          <Pill className="ml-auto">{t('imported_from_upskii')}</Pill>
-        )}
-        {meta.source === 'starter' && (
-          <Pill className="ml-auto">{t('starter_board')}</Pill>
-        )}
+      <div className="@5xl/arena:hidden">
+        <QuizArenaTucked icon={Trophy} label={t('leaderboard')}>
+          <QuizArenaLeaderboard view={full} selfId={accountId} />
+        </QuizArenaTucked>
       </div>
-      {meta.phase === 'ended' && (
-        <p className="font-extrabold text-lg">{t('game_over')}</p>
-      )}
-      {status?.kind === 'waiting_host' && (
-        <QuizArenaAnswerStatus status={status} />
-      )}
-      {active && showQuestion && (
-        <QuizArenaQuestion
-          view={full}
-          selfId={accountId}
-          tile={active}
-          busy={busy}
-          locked={guest && active.myAnswer !== null}
-          status={status?.kind === 'waiting_host' ? null : status}
-          onAction={act}
-        />
-      )}
-      {/*
-        One keyed list, so the host controls keep their state (the point
-        target, a half-typed amount) when a pick or reveal moves them.
-      */}
-      {[
-        focus && controls,
-        canManage && meta.phase !== 'ended' && (
-          <ParticipantPreview key="preview" live={live}>
-            <QuizArenaGame
-              view={participantArenaView(confirmed)}
-              accountId=""
-              meetingId={meetingId}
-              guest={false}
-              busy={false}
-              building={false}
-              onAction={ignorePreviewAction}
-              onNewBoard={ignorePreviewAction}
-            />
-          </ParticipantPreview>
-        ),
-        !meta.phase.startsWith('final') &&
-          (focus ? (
-            <QuizArenaTucked
-              key="board"
-              icon={LayoutGrid}
-              label={t('board')}
-              summary={t('tiles_left', {
-                count: full.tiles.filter((x) => x.status === 'available')
-                  .length,
-                total: full.tiles.length,
-              })}
-            >
-              <QuizArenaBoard view={full} busy={busy} onPick={pick} />
-            </QuizArenaTucked>
-          ) : (
-            <QuizArenaBoard key="board" view={full} busy={busy} onPick={pick} />
-          )),
-        focus ? (
-          <QuizArenaTucked
-            key="leaderboard"
-            icon={Trophy}
-            label={t('leaderboard')}
-          >
-            <QuizArenaLeaderboard view={full} selfId={accountId} />
-          </QuizArenaTucked>
-        ) : (
-          <QuizArenaLeaderboard
-            key="leaderboard"
-            view={full}
-            selfId={accountId}
-          />
-        ),
-        canManage && !guest && !focus && (
-          <SaveQuestionsButton
-            key="save"
-            meetingId={meetingId}
-            disabled={busy}
-            questions={[
-              ...full.tiles,
-              ...(full.finalTile ? [full.finalTile] : []),
-            ].flatMap((tile) => {
-              const question = bankArenaTile(tile);
-              return question ? [question] : [];
-            })}
-          />
-        ),
-        !focus && controls,
-      ]}
+      <div className="hidden @5xl/arena:block">
+        <QuizArenaLeaderboard view={full} selfId={accountId} />
+      </div>
     </>
+  ) : (
+    <QuizArenaLeaderboard view={full} selfId={accountId} />
+  );
+  const save = canManage && !guest && !focus && (
+    <SaveQuestionsButton
+      meetingId={meetingId}
+      disabled={busy}
+      questions={[
+        ...full.tiles,
+        ...(full.finalTile ? [full.finalTile] : []),
+      ].flatMap((tile) => {
+        const question = bankArenaTile(tile);
+        return question ? [question] : [];
+      })}
+    />
+  );
+  // Narrow panes keep one column, ordered for the moment: while a question
+  // runs the host controls come first, otherwise last. Wide panes split the
+  // game from a sticky side column of standings, save and controls (first
+  // while a question runs). The controls stay one element in one parent, so
+  // they keep their state (the point target, a half-typed amount) either way.
+  return (
+    <div className="@container/arena">
+      <div className="flex flex-col gap-3 @5xl/arena:grid @5xl/arena:grid-cols-3 @5xl/arena:items-start @5xl/arena:gap-6">
+        <div className="contents @5xl/arena:col-span-2 @5xl/arena:flex @5xl/arena:min-w-0 @5xl/arena:flex-col @5xl/arena:gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="min-w-0 truncate font-extrabold text-base @5xl/arena:text-lg">
+              {meta.title}
+            </h3>
+            {meta.source === 'mira' && (
+              <MiraAttribution
+                label={t('generated_by_mira')}
+                className="ml-auto"
+              />
+            )}
+            {meta.source === 'upskii' && (
+              <Pill className="ml-auto">{t('imported_from_upskii')}</Pill>
+            )}
+            {meta.source === 'starter' && (
+              <Pill className="ml-auto">{t('starter_board')}</Pill>
+            )}
+          </div>
+          {meta.phase === 'ended' && (
+            <p className="font-extrabold text-lg">{t('game_over')}</p>
+          )}
+          {status?.kind === 'waiting_host' && (
+            <QuizArenaAnswerStatus status={status} />
+          )}
+          {active && showQuestion && (
+            <QuizArenaQuestion
+              view={full}
+              selfId={accountId}
+              tile={active}
+              busy={busy}
+              locked={guest && active.myAnswer !== null}
+              status={status?.kind === 'waiting_host' ? null : status}
+              onAction={act}
+            />
+          )}
+          {preview && (
+            <div className="order-2 @5xl/arena:order-none">{preview}</div>
+          )}
+          {board && (
+            <div className="order-3 @5xl/arena:order-none">{board}</div>
+          )}
+        </div>
+        <div className="contents @5xl/arena:sticky @5xl/arena:top-0 @5xl/arena:flex @5xl/arena:min-w-0 @5xl/arena:flex-col @5xl/arena:gap-3">
+          {controls && (
+            <div
+              className={
+                focus
+                  ? 'order-1 @5xl/arena:order-first'
+                  : 'order-6 @5xl/arena:order-last'
+              }
+            >
+              {controls}
+            </div>
+          )}
+          <div className="order-4 @5xl/arena:order-none">{leaderboard}</div>
+          {save && <div className="order-5 @5xl/arena:order-none">{save}</div>}
+        </div>
+      </div>
+    </div>
   );
 }

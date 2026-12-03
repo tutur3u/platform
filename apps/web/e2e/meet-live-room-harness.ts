@@ -310,7 +310,13 @@ export function createLiveRoom(
     async join(
       browser: Browser,
       n: number,
-      { tool = 'quiz-arena', theme = 'light', width = 1440, height = 900 } = {}
+      {
+        tool = 'quiz-arena',
+        theme = 'light',
+        width = 1440,
+        height = 900,
+        pane = 'side',
+      } = {}
     ) {
       const context = await browser.newContext({
         viewport: { width, height },
@@ -323,7 +329,7 @@ export function createLiveRoom(
       const person = { page, n, reachable: true };
       people.push(person);
       await page.goto(
-        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet`
+        `/?scene=live-room&tool=${tool}&as=${n}&theme=${theme}&ui=sorbet&pane=${pane}`
       );
       return person;
     },

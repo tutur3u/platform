@@ -16,6 +16,7 @@ import enMessages from '../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../apps/meet/messages/vi.json';
 import '../../../../packages/ui/src/globals.css';
 import '../../src/features/call/components/meet-phone.css';
+import { DOCUMENT_SURFACE_CLASS_NAME } from '../../src/features/call/components/document-editor';
 import { DocsProposalScene } from './docs-proposal-scene';
 import { DocsScene } from './docs-scene';
 import { FollowSummonScene } from './follow-summon-scene';
@@ -63,6 +64,9 @@ const LiveRoomScene = lazy(() =>
   import('./live-room-scene').then((module) => ({
     default: module.LiveRoomScene,
   }))
+);
+const BoardsScene = lazy(() =>
+  import('./boards-scene').then((module) => ({ default: module.BoardsScene }))
 );
 const PolishScene = lazy(() =>
   import('./polish-scene').then((module) => ({ default: module.PolishScene }))
@@ -191,7 +195,7 @@ function SharedDocFixture() {
       <div
         ref={scrollRef}
         data-testid="doc-scroll"
-        className="min-h-0 flex-1 overflow-auto"
+        className="@container min-h-0 flex-1 overflow-auto"
         onScroll={(event) =>
           scheduleCollaborationCaretPlacement(event.currentTarget)
         }
@@ -206,7 +210,9 @@ function SharedDocFixture() {
           toolbarToolsLabel="Tools"
           titlePlaceholder="Untitled"
           writePlaceholder="Write together..."
-          className="min-h-[360px] border-0 bg-background"
+          // The production document surface, so its padding and reading
+          // measure render here as they do in a call.
+          className={`${DOCUMENT_SURFACE_CLASS_NAME} bg-background`}
         />
       </div>
     </section>
@@ -399,6 +405,10 @@ createRoot(document.getElementById('root')!).render(
                 person={Number(params.get('as') ?? 0)}
                 guest={params.get('guest') === '1'}
               />
+            </Suspense>
+          ) : scene === 'boards' ? (
+            <Suspense fallback={null}>
+              <BoardsScene />
             </Suspense>
           ) : scene === 'polish' ? (
             <Suspense fallback={null}>

@@ -144,4 +144,7 @@ it('pads the writing surface itself, fills the panel and drops the focus ring', 
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\bpb-\d+\b/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\boutline-none\b/);
   expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/\bborder-0!/);
+  // Wide panes center the text at a reading measure, by pane width only.
+  expect(DOCUMENT_SURFACE_CLASS_NAME).toMatch(/@5xl:max-w-4xl/);
+  expect(DOCUMENT_SURFACE_CLASS_NAME).not.toMatch(/(^|\s)(sm|md|lg|xl):/);
 });

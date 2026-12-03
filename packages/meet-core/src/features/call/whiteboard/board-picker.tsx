@@ -87,19 +87,23 @@ export function BoardPicker({
       </p>
     );
   return (
-    <ul className="divide-y divide-border rounded-lg border border-border">
+    // One row per board on a narrow pane; wide panes lay the boards out as
+    // cards, two or three to a row, with the title above the controls.
+    <ul className="grid gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3">
       {links.map((link) => (
         <li
           key={link.boardId}
-          className="flex flex-wrap items-center gap-2 px-3 py-2"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 motion-safe:animate-(--animate-fade-up) @2xl:gap-3 @2xl:p-4"
         >
-          <PenTool className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-40 flex-1 truncate font-medium text-sm">
-            {link.title}
-          </span>
-          {link.role === 'view' && (
-            <Badge variant="secondary">{t('board_view_only')}</Badge>
-          )}
+          <div className="flex min-w-40 flex-1 items-center gap-2 @2xl:basis-full">
+            <PenTool className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 truncate font-medium text-sm">
+              {link.title}
+            </span>
+            {link.role === 'view' && (
+              <Badge variant="secondary">{t('board_view_only')}</Badge>
+            )}
+          </div>
           {canManage && link.guestAccess && (
             <GuestAccessSelect
               value={link.guestAccess}
@@ -109,7 +113,11 @@ export function BoardPicker({
               onChange={(value) => onGuestAccess(link.boardId, value)}
             />
           )}
-          <Button size="sm" onClick={() => onOpen(link.boardId)}>
+          <Button
+            size="sm"
+            className="@2xl:ms-auto"
+            onClick={() => onOpen(link.boardId)}
+          >
             {t('board_open')}
           </Button>
           {canManage && (

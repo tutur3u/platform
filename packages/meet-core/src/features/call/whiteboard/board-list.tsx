@@ -51,7 +51,7 @@ export function BoardList({
   const [linking, setLinking] = useState(false);
   const linkButton = useRef<HTMLButtonElement>(null);
   return (
-    <section className="flex h-full min-h-0 flex-col gap-4 overflow-auto bg-background p-3 sm:p-4">
+    <section className="@container flex h-full min-h-0 flex-col gap-4 overflow-auto bg-background p-3 @md:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-sm">{t('board_list_title')}</h2>
         {canManage && (

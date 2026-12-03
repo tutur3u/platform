@@ -211,7 +211,7 @@ export function WorkbenchOutput({
           <div className="ml-auto flex min-w-0 items-center gap-1">
             {run && (
               <>
-                <CommandField run={run} className="w-56 sm:w-80" />
+                <CommandField run={run} className="w-56 @xl:w-80" />
                 <Button
                   size="icon"
                   variant={stdinOpen ? 'secondary' : 'ghost'}

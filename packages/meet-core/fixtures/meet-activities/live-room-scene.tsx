@@ -6,6 +6,7 @@ import type {
 import { useState } from 'react';
 import { QuizArenaPanel } from '../../src/features/call/components/quiz-arena-panel';
 import { useCallQuizArena } from '../../src/features/call/lib/quiz-arena-client';
+import { ActivityPaneContext } from '../../src/features/call/stage-layout/activity-pane-context';
 import { MeetToolProvider } from '../../src/features/call/tools/context';
 import { liveActivitiesRoom } from '../../src/features/call/tools/live-activities/activities-store';
 import { AssessmentPanel } from '../../src/features/call/tools/live-activities/assessment/assessment-panel';
@@ -87,6 +88,8 @@ export function LiveRoomScene({
       })
   );
   const accountId = id(person);
+  // `pane=wide` fills the window, as a maximized stage pane does.
+  const wide = new URLSearchParams(location.search).get('pane') === 'wide';
   return (
     <QueryClientProvider client={client}>
       <MeetToolProvider
@@ -111,14 +114,39 @@ export function LiveRoomScene({
           data-testid="live-room-scene"
           className="flex h-screen justify-end bg-muted/40 text-foreground"
         >
-          <div className="flex h-full w-full max-w-md flex-col border-l bg-background">
-            {tool === 'polls' ? (
-              <PollsToolPanel />
-            ) : tool === 'assessment' ? (
-              <Assessment manager={person === 0} />
-            ) : (
-              <Arena accountId={accountId} guest={guest} />
-            )}
+          <div
+            className={
+              wide
+                ? 'flex h-full w-full flex-col bg-background'
+                : 'flex h-full w-full max-w-md flex-col border-l bg-background'
+            }
+          >
+            <ActivityPaneContext
+              value={
+                wide
+                  ? {
+                      activityId: `tool:${tool}`,
+                      title: tool,
+                      active: true,
+                      visible: true,
+                      sizeClass: 'wide',
+                      short: false,
+                      maximized: true,
+                      headerSlot: null,
+                      toggleMaximize: noop,
+                      close: noop,
+                    }
+                  : null
+              }
+            >
+              {tool === 'polls' ? (
+                <PollsToolPanel />
+              ) : tool === 'assessment' ? (
+                <Assessment manager={person === 0} />
+              ) : (
+                <Arena accountId={accountId} guest={guest} />
+              )}
+            </ActivityPaneContext>
           </div>
         </div>
       </MeetToolProvider>

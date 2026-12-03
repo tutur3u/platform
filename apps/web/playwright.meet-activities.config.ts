@@ -12,6 +12,7 @@ export default defineConfig({
     'meet-private-apps.fixture.ts',
     'meet-ux-polish.fixture.ts',
     'meet-polls-wide.fixture.ts',
+    'meet-activities-wide.fixture.ts',
     'settings-dialog-stability.fixture.ts',
   ],
   fullyParallel: false,

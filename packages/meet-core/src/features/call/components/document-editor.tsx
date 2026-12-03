@@ -29,9 +29,13 @@ import { MIRA_CARET_SURFACE_CLASS_NAME } from './document-mira-presence';
 import { DocumentPresence } from './document-presence';
 import { DocumentStatus } from './document-status';
 
-/** Exported so the layout contract can be asserted; jsdom computes no layout. */
+/**
+ * Exported so the layout contract can be asserted; jsdom computes no layout.
+ * Padding follows the document pane's width, and a wide pane centers the text
+ * at a readable line length instead of running it edge to edge.
+ */
 export const DOCUMENT_SURFACE_CLASS_NAME =
-  'rounded-none! border-0! px-6 pb-12 outline-none sm:px-8';
+  'rounded-none! border-0! px-6 pb-12 outline-none @lg:px-8 @5xl:mx-auto @5xl:max-w-4xl';
 export type DocumentEditorRef = ComponentProps<
   typeof RichTextEditor
 >['editorRef'];
@@ -159,7 +163,7 @@ export function DocumentEditor({
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <div
-        className="min-h-0 flex-1 overflow-auto"
+        className="@container min-h-0 flex-1 overflow-auto"
         onScroll={(event) =>
           scheduleCollaborationCaretPlacement(event.currentTarget)
         }

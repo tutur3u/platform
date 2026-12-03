@@ -1294,6 +1294,25 @@ Regression coverage: `apps/web/e2e/meet-polls-wide.fixture.ts` (pane widths
 1700 and 390, sticky analysis, touch targets, reduced motion) and
 `poll-views.test.tsx`.
 
+The other activities follow the same rule, always by pane width:
+
+- **Quiz Arena.** From 64rem the game (title, question, board, participant
+  preview) takes two thirds and a sticky side column holds the standings, Save
+  to question bank and the host controls. The controls lead that column while a
+  question runs and close it otherwise, and stay one element so a half-typed
+  point amount survives the move. The standings stay open beside a running
+  question; narrow panes fold them as before. Board tiles grow from 48rem.
+- **Shared document.** The text centers at a reading measure (`max-w-4xl`) once
+  the document pane reaches 64rem; narrower panes use the pane's width.
+- **Whiteboard boards.** One row per board on a narrow pane; from 42rem the
+  boards become cards, two to a row, and three from 64rem.
+- **Code.** The workbench splits editor and output from 56rem (`@4xl`), and its
+  command field widens by pane width.
+
+Regression coverage: `apps/web/e2e/meet-activities-wide.fixture.ts` (Quiz Arena
+standings beside the board and phone ordering, the document's reading measure,
+board cards per row) and `document-panel.test.tsx`.
+
 ### Live Q&A
 
 Live Q&A is open to everyone admitted to the room, in Meet and Parley. People
