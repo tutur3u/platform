@@ -85,7 +85,6 @@ export function ControlBar({
   activities,
   reactions,
   navigation,
-  context,
   leading,
   mediaLocks,
   share,
@@ -138,8 +137,6 @@ export function ControlBar({
   onOpenTranscript?: () => void;
   /** Opens the meeting settings from the More menu. */
   onOpenSettings?: () => void;
-  /** Quiet label of the surface this person is on, left of the controls. */
-  context?: ReactNode;
   /** Items at the bar's leading edge from `lg` up, such as the clocks. */
   leading?: ReactNode;
   mediaLocks?: { audio: boolean; video: boolean; screen: boolean };
@@ -250,7 +247,6 @@ export function ControlBar({
         {peopleAtStart && (
           <div className="text-foreground">{people(peopleStart)}</div>
         )}
-        {context}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-2">
         {!presenceOnly && (

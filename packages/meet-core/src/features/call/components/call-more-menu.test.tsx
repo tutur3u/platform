@@ -190,6 +190,14 @@ it.each(['host', 'speaker'] as const)(
   }
 );
 
+it('keeps the bar free of a where-you-are label off the stage', () => {
+  renderDock({
+    nav: { ...nav(2), onStage: false, surfaceName: 'Shared document' },
+  });
+  const bar = screen.getByRole('group', { name: call.control_bar });
+  expect(within(bar).queryByText(/Shared document/)).toBeNull();
+});
+
 it('has no join QR in the classic room', () => {
   renderDock({});
   openMore();

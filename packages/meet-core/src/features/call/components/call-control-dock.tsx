@@ -39,20 +39,6 @@ type Device = 'microphone' | 'camera' | 'screen';
 type Toggle = { active: boolean; toggle: () => void };
 
 /**
- * Quiet label of where this person is, shown left of the root controls. It is
- * text only: the surface's own header already carries its icon.
- */
-function SurfaceContext({ nav }: { nav: FollowSummonNavigation }) {
-  const t = useTranslations('meet.call.navigation');
-  if (nav.onStage) return null;
-  return (
-    <span className="min-w-0 truncate">
-      {t('context', { surface: nav.surfaceName })}
-    </span>
-  );
-}
-
-/**
  * The call's root bar with everything it opens: reactions, Activities (with
  * the room timer and Room activities pages), the More menu with Transcript,
  * Follow & Summon, layout and Settings, and the dialogs those rows launch.
@@ -211,7 +197,6 @@ export function CallControlDock({
         onOpenSettings={
           settingsLinked ? () => settingsDialog.setOpen(true) : undefined
         }
-        context={<SurfaceContext nav={nav} />}
         leading={
           <CallTimers
             align="start"

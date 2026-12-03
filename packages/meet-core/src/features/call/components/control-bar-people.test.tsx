@@ -48,7 +48,6 @@ function bar(
           screenOn={false}
           unreadChat={0}
           waitingCount={0}
-          context={<span>On the whiteboard</span>}
           leading={<span>42 min left</span>}
           {...props}
         />
@@ -74,12 +73,8 @@ it('puts people right of the clocks from lg up, trailing on phones', () => {
   const [start, end] = screen.getAllByRole('button', { name: PEOPLE });
   expect(lead().contains(start!)).toBe(true);
   const clocks = within(lead()).getByText('42 min left');
-  const context = within(lead()).getByText('On the whiteboard');
   expect(
     clocks.compareDocumentPosition(start!) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy();
-  expect(
-    start!.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
   // The trailing copy serves phones only.
   expect(end!.parentElement?.className).toContain('lg:hidden');
