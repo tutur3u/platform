@@ -12,6 +12,7 @@ const {
   subprocessTimeout,
 } = require('./production-publication-policy-harness.js');
 const { readWorkflow } = require('./workflow-yaml-test-helper.js');
+const { evaluateExpression } = require('./github-expression-test-helper.js');
 
 const apps = [
   'lms',
@@ -372,12 +373,74 @@ for (const { workflow, job } of publishers) {
       ) < gate.steps.indexOf(policy)
     );
     assert.ok(jobs[job].needs.includes('production-policy'));
+    const needs = {
+      artifact: { result: 'success' },
+      validate: { result: 'success' },
+      'restored-artifact': { result: 'success' },
+      'production-policy': { result: 'success', outputs: { allowed: 'true' } },
+    };
+    const production = {
+      github: { ref: 'refs/heads/production', event_name: 'push' },
+      inputs: {},
+      needs,
+    };
+    assert.equal(evaluateExpression(jobs[job].if, production), true);
     assert.equal(
-      jobs[job].if,
-      workflow === 'meet-cloudflare.yaml'
-        ? "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
-        : "!cancelled() && needs.artifact.result == 'success' && needs.production-policy.result == 'success' && github.ref == 'refs/heads/production' && needs.production-policy.outputs.allowed == 'true'"
+      evaluateExpression(jobs[job].if, {
+        ...production,
+        needs: { ...needs, 'production-policy': { result: 'failure' } },
+      }),
+      false
     );
+    if (workflow === 'meet-cloudflare.yaml') {
+      const source = 'a'.repeat(40);
+      const standalone = readWorkflow('meet-realtime-cloudflare.yaml');
+      assert.equal(standalone.jobs.publish.needs, 'qualify');
+      assert.match(
+        standalone.jobs.publish.if,
+        /needs\.qualify\.result == 'success'/u
+      );
+      assert.ok(
+        standalone.jobs.qualify.steps.some((step) =>
+          step.run?.includes(
+            "productionPublicationHold('meet-cloudflare.yaml')"
+          )
+        )
+      );
+      const realtime = {
+        github: {
+          ref: 'refs/heads/main',
+          repository: 'tutur3u/platform',
+          event_name: 'workflow_dispatch',
+          workflow_ref:
+            'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main',
+          sha: source,
+        },
+        inputs: {
+          realtime_only: true,
+          source_sha: source,
+          realtime_sha256: 'digest',
+        },
+        vars: {
+          MEET_DEDICATED_PRODUCTION_ENV_READY: 'true',
+          DEPLOY_COORDINATOR_MODE: 'enforce',
+        },
+      };
+      assert.equal(evaluateExpression(jobs[job].if, realtime), true);
+      assert.equal(
+        evaluateExpression(jobs[job].if, {
+          ...realtime,
+          github: {
+            ...realtime.github,
+            workflow_ref: realtime.github.workflow_ref.replace(
+              'meet-realtime',
+              'meet'
+            ),
+          },
+        }),
+        false
+      );
+    }
     const writes = publicationWrites(jobs);
     assert.deepEqual(
       writes.map(([name]) => name),
