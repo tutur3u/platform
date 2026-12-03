@@ -64,7 +64,8 @@ export function ParticipantPreview({
           type="button"
           size="sm"
           variant={open ? 'secondary' : 'outline'}
-          className="rounded-full pointer-coarse:min-h-11"
+          shape="pill"
+          className="pointer-coarse:min-h-11"
           aria-expanded={open}
           aria-controls={open ? `${id}-body` : undefined}
           onClick={() => setOpen((value) => !value)}

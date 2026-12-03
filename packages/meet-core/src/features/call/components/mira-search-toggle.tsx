@@ -36,12 +36,11 @@ export function MiraSearchToggle({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-0.5">
-        <Label
-          htmlFor={id}
-          className="flex items-center gap-1.5 font-medium text-xs"
-        >
-          <Globe aria-hidden className="size-3.5 shrink-0" />
-          {t('assistant_search_toggle')}
+        <Label htmlFor={id} className="flex items-center">
+          <span className="flex items-center gap-1.5 text-xs">
+            <Globe aria-hidden className="size-3.5 shrink-0" />
+            {t('assistant_search_toggle')}
+          </span>
         </Label>
         <p
           id={`${id}-disclosure`}

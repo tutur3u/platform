@@ -15,7 +15,8 @@ import type { Ref } from 'react';
  * One split control for creating meetings: the main half starts an instant
  * meeting and the chevron opens the other ways to create one (Schedule).
  * Both halves share the Button height and the outer radius of their sibling
- * buttons; the seam corners are square and a 1px divider separates them.
+ * buttons; the wrapper squares the seam corners and draws the 1px divider,
+ * so each half keeps the Button's own variant and size.
  * Below `sm` each half is at least 44px tall for touch.
  */
 export function NewMeetingSplitButton({
@@ -38,10 +39,13 @@ export function NewMeetingSplitButton({
 }) {
   const t = useTranslations('meet.meetings');
   return (
-    <div className="inline-flex items-center" data-slot="split-button">
+    <div
+      className="inline-flex items-center *:first:rounded-r-none *:last:rounded-l-none *:last:border-primary-foreground/20 *:last:border-l"
+      data-slot="split-button"
+    >
       <Button
         aria-busy={busy}
-        className="rounded-r-none focus-visible:z-10 max-sm:h-11"
+        className="focus-visible:z-10 max-sm:h-11"
         disabled={busy}
         onClick={onStart}
         onFocus={onIntent}
@@ -64,7 +68,7 @@ export function NewMeetingSplitButton({
           <Button
             aria-label={t('create_options')}
             ref={optionsRef}
-            className="w-8 rounded-l-none border-primary-foreground/20 border-l px-0 focus-visible:z-10 max-sm:h-11 max-sm:w-11"
+            className="w-8 focus-visible:z-10 max-sm:h-11 max-sm:w-11"
             disabled={busy}
             size="sm"
           >

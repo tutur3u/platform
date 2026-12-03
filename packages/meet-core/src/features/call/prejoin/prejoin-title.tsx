@@ -4,16 +4,13 @@ import { updateMeetCallTitle } from '@tuturuuu/internal-api';
 import { Input } from '@tuturuuu/ui/input';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { type ComponentProps, useState } from 'react';
 
 const TITLE_FIELD =
   '-mx-3 h-auto w-auto bg-transparent px-3 py-1 font-semibold text-xl tracking-tight shadow-none [--field-stroke:transparent] hover:bg-muted/60 hover:[--field-stroke:var(--border)] focus-visible:bg-background focus-visible:[--field-stroke:var(--border)] md:text-xl';
 
-/**
- * The host's title field before the room can save a rename: same box, read
- * only, so the stage does not move when the editable field replaces it.
- */
-export function PrejoinTitlePending({ title }: { title: string }) {
+/** The one title box both states render, so they cannot drift apart. */
+function TitleField(props: ComponentProps<typeof Input>) {
   const t = useTranslations('meet.call');
   return (
     <Input
@@ -21,10 +18,17 @@ export function PrejoinTitlePending({ title }: { title: string }) {
       className={TITLE_FIELD}
       id="prejoin-title"
       placeholder={t('meeting_title_placeholder')}
-      readOnly
-      value={title}
+      {...props}
     />
   );
+}
+
+/**
+ * The host's title field before the room can save a rename: same box, read
+ * only, so the stage does not move when the editable field replaces it.
+ */
+export function PrejoinTitlePending({ title }: { title: string }) {
+  return <TitleField readOnly value={title} />;
 }
 
 /**
@@ -64,13 +68,9 @@ export function PrejoinTitle({
     }
   };
   return (
-    <Input
-      aria-label={t('meeting_title')}
-      className={TITLE_FIELD}
+    <TitleField
       disabled={busy}
-      id="prejoin-title"
       maxLength={255}
-      placeholder={t('meeting_title_placeholder')}
       onBlur={() => void save()}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
