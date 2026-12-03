@@ -60,7 +60,8 @@ export interface MiraTileRoomVoice {
 /**
  * First-class participant tile for Mira in the call stage grid and rail.
  * Displays Mira's glowing AI orb, live state (listening, hearing you,
- * thinking, speaking, muted), captions, and simple in-tile controls.
+ * thinking, speaking, muted) and simple in-tile controls. Spoken captions
+ * live in the stage's caption strip, never inside the tile.
  */
 export function MiraParticipant({
   sessionId,
@@ -68,7 +69,6 @@ export function MiraParticipant({
   className,
   focused,
   state,
-  caption,
   where,
   roomVoice,
   onFocus,
@@ -79,7 +79,6 @@ export function MiraParticipant({
   className?: string;
   focused: boolean;
   state?: MiraParticipantState;
-  caption?: string;
   where?: ComponentProps<typeof MiraWhereStrip>;
   roomVoice?: MiraTileRoomVoice;
   onFocus?: () => void;
@@ -152,23 +151,21 @@ export function MiraParticipant({
     Math.round(playbackLevel * 100)
   );
 
-  const hintText = !caption
-    ? voice?.muted
-      ? vt('paused_hint')
-      : voice
-        ? !consented
-          ? t('tile_let_hear_hint')
-          : ctrl?.sourceCapacityReached
-            ? vt('source_capacity')
-            : !micOn
-              ? t('tile_mic_muted_hint')
-              : roomVoice?.hasLocalSlot
-                ? t('tile_hearing_hint')
-                : null
-        : focused && mode === 'listening'
-          ? t('tile_listening_hint')
-          : null
-    : null;
+  const hintText = voice?.muted
+    ? vt('paused_hint')
+    : voice
+      ? !consented
+        ? t('tile_let_hear_hint')
+        : ctrl?.sourceCapacityReached
+          ? vt('source_capacity')
+          : !micOn
+            ? t('tile_mic_muted_hint')
+            : roomVoice?.hasLocalSlot
+              ? t('tile_hearing_hint')
+              : null
+      : focused && mode === 'listening'
+        ? t('tile_listening_hint')
+        : null;
 
   return (
     <section
@@ -261,29 +258,14 @@ export function MiraParticipant({
             level={effectiveLevel}
             compact={compact}
           />
-          {!compact && (caption || hintText) && (
+          {!compact && hintText && (
             <p
-              aria-live={caption ? 'polite' : undefined}
               data-slot="mira-caption"
-              className={cn(
-                // A rail-width tile has no room for a readable caption, so it
-                // shows none rather than a squeezed sliver.
-                'mx-auto hidden max-w-lg shrink-0 text-center @xs:line-clamp-2',
-                caption
-                  ? 'w-full rounded-xl border bg-card/95 px-3 py-1.5 text-sm shadow-sm'
-                  : 'text-muted-foreground text-xs'
-              )}
+              // A rail-width tile has no room for a readable hint, so it
+              // shows none rather than a squeezed sliver.
+              className="mx-auto hidden max-w-lg shrink-0 text-center text-muted-foreground text-xs @xs:line-clamp-2"
             >
-              {caption ? (
-                <>
-                  <strong className="text-dynamic-purple">
-                    {t('tile_caption_speaker')}
-                  </strong>{' '}
-                  <span className="wrap-break-word">{caption}</span>
-                </>
-              ) : (
-                hintText
-              )}
+              {hintText}
             </p>
           )}
           {!compact && ctrl?.blockedError ? (

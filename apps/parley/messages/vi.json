@@ -6240,7 +6240,6 @@
       "stop": "Dừng trợ lý",
       "stop_room": "Dừng trợ lý của phòng",
       "tile_ai_badge": "AI",
-      "tile_caption_speaker": "Mira:",
       "tile_chat": "Mira • Trò chuyện",
       "tile_chat_status": "Đang nhập trong phòng chat",
       "tile_footer": "Tuturuuu Mira · Thành viên AI",
@@ -6260,7 +6259,16 @@
       "voice": "Giọng nói của Mira",
       "voice_locked": "Đổi được sau khi phiên riêng tư kết thúc.",
       "voice_placeholder": "Chọn giọng nói",
-      "you": "Bạn"
+      "you": "Bạn",
+      "captions": {
+        "collapse": "Ẩn phụ đề gần đây",
+        "empty": "Chưa có ai nói",
+        "expand": "Hiện phụ đề gần đây",
+        "hearing_you": "Mira đang lắng nghe…",
+        "label": "Phụ đề trực tiếp",
+        "speaker_mira": "Mira",
+        "speaker_you": "Bạn"
+      }
     },
     "loading": {
       "hint": "Sẵn sàng cho cuộc trò chuyện tiếp theo.",

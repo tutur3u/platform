@@ -77,7 +77,7 @@ it.each([
   ['speaking', 'Mira • Live', 'Speaking'],
   ['chat', 'Mira • Chat', 'Typing in Room Chat'],
 ] satisfies [MiraParticipantState, string, string][])(
-  'renders the %s tile with a caption and no required animation',
+  'renders the %s tile without an in-tile caption and no required animation',
   (state, label, status) => {
     const { container } = render(
       <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
@@ -85,7 +85,6 @@ it.each([
           sessionId="live"
           focused
           state={state}
-          caption="Current response preview"
           onFocus={vi.fn()}
           onChat={vi.fn()}
         />
@@ -93,7 +92,7 @@ it.each([
     );
     expect(screen.getByText(label)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe(status);
-    expect(screen.getByText('Current response preview')).toBeTruthy();
+    expect(container.querySelector('[aria-live="polite"]')).toBeNull();
     expect(
       screen
         .getByRole('button', { name: 'Pin Mira' })
@@ -314,7 +313,6 @@ it('lays the tile out for rail widths: icon actions, wrapped controls and no squ
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
       <MiraParticipant
         focused={false}
-        caption="A long caption that would never fit a narrow rail tile"
         roomVoice={{ controller, hasLocalSlot: true, micOn: true, level: 0 }}
         onChat={vi.fn()}
       />
@@ -351,7 +349,7 @@ it('lays the tile out for rail widths: icon actions, wrapped controls and no squ
       '@xs:not-sr-only',
     ]);
   }
-  // The caption shows at readable widths only and never shrinks to a sliver.
+  // The hint shows at readable widths only and never shrinks to a sliver.
   const caption = container.querySelector('[data-slot="mira-caption"]');
   expect(classes(caption)).toEqual(
     expect.arrayContaining(['hidden', '@xs:line-clamp-2', 'shrink-0'])

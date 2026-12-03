@@ -6942,6 +6942,15 @@
       "ask_in_chat": "Hỏi @mira trong trò chuyện",
       "assistant_unavailable": "Mira tạm thời không khả dụng. Chưa có trợ lý nào tham gia cuộc họp.",
       "cancel": "Hủy",
+      "captions": {
+        "collapse": "Ẩn phụ đề gần đây",
+        "empty": "Chưa có ai nói",
+        "expand": "Hiện phụ đề gần đây",
+        "hearing_you": "Mira đang lắng nghe…",
+        "label": "Phụ đề trực tiếp",
+        "speaker_mira": "Mira",
+        "speaker_you": "Bạn"
+      },
       "choice_busy": "Mira vẫn đang dừng. Hãy thử lại sau giây lát.",
       "choice_continue_done": "Mira riêng tư đã sẵn sàng. Hãy trò chuyện với Mira trong thẻ Trợ lý riêng.",
       "choice_failed": "Không thể lưu lựa chọn. Hãy kiểm tra kết nối rồi thử lại.",
@@ -7027,7 +7036,6 @@
       "stop": "Dừng trợ lý",
       "stop_room": "Dừng trợ lý của phòng",
       "tile_ai_badge": "AI",
-      "tile_caption_speaker": "Mira:",
       "tile_chat": "Mira • Trò chuyện",
       "tile_chat_status": "Đang nhập trong phòng chat",
       "tile_footer": "Tuturuuu Mira · Thành viên AI",

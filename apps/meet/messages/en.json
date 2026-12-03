@@ -6942,6 +6942,15 @@
       "ask_in_chat": "Ask @mira in chat",
       "assistant_unavailable": "Mira is temporarily unavailable. No assistant joined the meeting.",
       "cancel": "Cancel",
+      "captions": {
+        "collapse": "Hide recent captions",
+        "empty": "Nothing said yet",
+        "expand": "Show recent captions",
+        "hearing_you": "Mira is listening…",
+        "label": "Live captions",
+        "speaker_mira": "Mira",
+        "speaker_you": "You"
+      },
       "choice_busy": "Mira is still stopping. Try again in a moment.",
       "choice_continue_done": "Private Mira is ready. Talk to it from the Private Assistant tab.",
       "choice_failed": "Could not save your choice. Check your connection and try again.",
@@ -7027,7 +7036,6 @@
       "stop": "Stop assistant",
       "stop_room": "Stop room assistant",
       "tile_ai_badge": "AI",
-      "tile_caption_speaker": "Mira:",
       "tile_chat": "Mira • Chat",
       "tile_chat_status": "Typing in Room Chat",
       "tile_footer": "Tuturuuu Mira · AI participant",

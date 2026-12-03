@@ -6240,7 +6240,6 @@
       "stop": "Stop assistant",
       "stop_room": "Stop room assistant",
       "tile_ai_badge": "AI",
-      "tile_caption_speaker": "Mira:",
       "tile_chat": "Mira • Chat",
       "tile_chat_status": "Typing in Room Chat",
       "tile_footer": "Tuturuuu Mira · AI participant",
@@ -6260,7 +6259,16 @@
       "voice": "Mira’s voice",
       "voice_locked": "Change it after your private session ends.",
       "voice_placeholder": "Choose a voice",
-      "you": "You"
+      "you": "You",
+      "captions": {
+        "collapse": "Hide recent captions",
+        "empty": "Nothing said yet",
+        "expand": "Show recent captions",
+        "hearing_you": "Mira is listening…",
+        "label": "Live captions",
+        "speaker_mira": "Mira",
+        "speaker_you": "You"
+      }
     },
     "loading": {
       "hint": "Your next conversation starts here.",

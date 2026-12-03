@@ -1,6 +1,7 @@
 'use client';
 
 import { useMiraActivityFeedback } from '../hooks/use-mira-activity-feedback';
+import { useMiraStageTile } from '../hooks/use-mira-room-voice';
 
 import {
   offersJoinQrPin,
@@ -15,6 +16,7 @@ import { useContext } from 'react';
 import { MiraFixRequestRelay } from './mira-fix-request-relay';
 import { CallPanelOwnerContext } from './resizable-call-panel';
 import { MiraSuggestions } from './mira-suggestions';
+import { MiraCaptionStrip } from './mira-caption-strip';
 import { MiraSpokenAnswerPopup } from './mira-spoken-answer-popup';
 import { useProactiveMira } from './use-proactive-mira';
 import { useRoomMiraConsent } from './use-room-mira';
@@ -63,6 +65,7 @@ export function CallStageOverlays({
     state.miraSpokenMissedId,
     room.dismissMiraSpokenMissed
   );
+  const miraTile = useMiraStageTile(room);
   const entries = useCallStageOverlayEntries({
     meetingId,
     state,
@@ -73,6 +76,13 @@ export function CallStageOverlays({
     <>
       <ReactionOverlay state={state} />
       <StageOverlaySlot entries={entries} />
+      {state.miraVoice && (
+        <MiraCaptionStrip
+          captions={state.miraVoiceCaptions ?? []}
+          speaking={miraTile.state === 'speaking'}
+          hearingYou={miraTile.state === 'hearing-you'}
+        />
+      )}
       {setDrawer && (
         <MiraSpokenAnswerPopup
           chat={state.chat}

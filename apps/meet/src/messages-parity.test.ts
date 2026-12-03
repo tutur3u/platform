@@ -102,7 +102,7 @@ describe('Meet en/vi message parity', () => {
       'meet.call.workspace_tier.mira',
       'meet.collaboration.board_numbered_title',
       'meet.collaboration.mira_source_chat',
-      'meet.live.tile_caption_speaker',
+      'meet.live.captions.speaker_mira',
       'meet.live.title',
       'meet.loading.title',
       'meet.mira_adults.settings_tab',

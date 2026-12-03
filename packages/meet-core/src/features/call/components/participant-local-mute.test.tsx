@@ -26,7 +26,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it('refreshes Mira badges when only Live presence or assistant preferences change', () => {
+it('shows one Mira mark only while Mira can hear a person, refreshing on preference changes', () => {
   const participant = {
     userId: 'peer',
     displayName: 'Peer',
@@ -47,10 +47,11 @@ it('refreshes Mira badges when only Live presence or assistant preferences chang
   const label = new RegExp(messages.meet.live.title);
   const { rerender } = render(view(false));
   expect(screen.queryByRole('img', { name: label })).toBeNull();
+  // Nothing is shown for a person Mira cannot hear.
   rerender(view(true));
-  expect(
-    screen.getByRole('img', { name: label }).getAttribute('aria-label')
-  ).toContain(messages.meet.live.mic_excluded);
+  expect(screen.queryByRole('img', { name: label })).toBeNull();
+  rerender(view(true, { microphoneEnabled: false, speakerEnabled: false }));
+  expect(screen.queryByRole('img', { name: label })).toBeNull();
   rerender(view(true, { microphoneEnabled: true, speakerEnabled: true }));
   const status = screen
     .getByRole('img', { name: label })

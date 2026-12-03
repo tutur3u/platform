@@ -291,7 +291,6 @@ export function useMiraStageTile(room: {
           canHear: hasLocalSlot && micOn,
         })
       : undefined,
-    caption: room.state.miraVoiceCaptions?.at(-1)?.text,
     roomVoice:
       voice && ctx
         ? {

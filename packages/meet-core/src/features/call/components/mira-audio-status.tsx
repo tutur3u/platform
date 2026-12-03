@@ -1,36 +1,32 @@
 'use client';
-import { Mic, MicOff, Volume2, VolumeX } from '@tuturuuu/icons';
+import { AudioLines } from '@tuturuuu/icons';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { useTranslations } from 'next-intl';
 
+/**
+ * A single small mark beside a person only while Mira can hear them: their
+ * microphone is on and they included it for the private Mira session. The
+ * full state is in its tooltip. People Mira cannot hear show nothing, so the
+ * roster and tiles carry no per-person Mira clutter.
+ */
 export function MiraAudioStatus({
   participant,
 }: {
   participant: MeetRealtimePresence;
 }) {
   const t = useTranslations('meet.live');
-  const input = !!participant.assistantAudio?.microphoneEnabled;
-  const output = !!participant.assistantAudio?.speakerEnabled;
-  const microphone = input && participant.media.audioEnabled;
-  const label = `${t('title')}: ${t(!input ? 'mic_excluded' : microphone ? 'mic_included' : 'meeting_mic_off')}; ${t(output ? 'hearing_mira' : 'mira_deafened')}`;
+  const audio = participant.assistantAudio;
+  if (!audio?.microphoneEnabled || !participant.media.audioEnabled) return null;
+  const label = `${t('title')}: ${t('mic_included')}; ${t(audio.speakerEnabled ? 'hearing_mira' : 'mira_deafened')}`;
   return (
     <span
       role="img"
       title={label}
       aria-label={label}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border bg-background/80 px-2 py-1 text-foreground"
+      data-testid="mira-audio-status"
+      className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border bg-background/80"
     >
-      <span className="text-[10px]">Mira</span>
-      {microphone ? (
-        <Mic aria-hidden className="size-3 text-dynamic-green" />
-      ) : (
-        <MicOff aria-hidden className="size-3 text-muted-foreground" />
-      )}
-      {output ? (
-        <Volume2 aria-hidden className="size-3 text-dynamic-green" />
-      ) : (
-        <VolumeX aria-hidden className="size-3 text-muted-foreground" />
-      )}
+      <AudioLines aria-hidden className="size-3 text-dynamic-purple" />
     </span>
   );
 }

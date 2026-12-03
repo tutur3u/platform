@@ -226,7 +226,6 @@ export function CallStage({
         }
         focused={!share && focus === 'mira'}
         state={miraTile.state}
-        caption={miraTile.caption}
         roomVoice={miraTile.roomVoice}
         onFocus={
           share ? undefined : () => onFocus(focus === 'mira' ? null : 'mira')
