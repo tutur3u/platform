@@ -1,7 +1,7 @@
 \ir helpers/local-dblink.inc
 begin;
 set local search_path = public, extensions;
-select plan(10);
+select plan(15);
 
 -- Commit the fixture so that both independent connections see it.
 do $setup$
@@ -36,6 +36,8 @@ begin
         'ab0c0000-0000-4000-8000-000000000004', 0, 0, 8);
       perform public.reserve_meet_ai_chunk('ab0c0000-0000-4000-8000-000000000006',
         'ab0c0000-0000-4000-8000-000000000004', 1, 8, 8);
+      perform public.reserve_meet_ai_chunk('ab0c0000-0000-4000-8000-000000000007',
+        'ab0c0000-0000-4000-8000-000000000004', 2, 16, 8);
       perform public.note_meet_ai_room_consent_revision(
         'ab0c0000-0000-4000-8000-000000000004', 4);
     end $fixture$;
@@ -128,6 +130,32 @@ select * from dblink_get_result('room_completion') as r(status text);
 select is((select status || ':' || coalesce(transcript, '<null>')
     from public.meet_ai_chunks where id = 'ab0c0000-0000-4000-8000-000000000006'),
   'processing:<null>', 'the expired reservation keeps no provider text');
+
+-- A withdrawal fences the session before the room changes. A completion at
+-- the current revision that reaches the session lock while the fence is open
+-- waits, then refuses once the fence commits.
+select lives_ok($$select dblink_exec('room_writer', $remote$
+  begin;
+  set local role service_role;
+  do $fence$ begin
+    perform public.fence_meet_ai_room_withdrawal(
+      'ab0c0000-0000-4000-8000-000000000003');
+  end $fence$;
+$remote$)$$, 'the withdrawal holds the session while writing its fence');
+select is(dblink_send_query('room_completion',
+  pg_temp.complete_query('ab0c0000-0000-4000-8000-000000000007', 8)), 1,
+  'a completion at the current revision starts while the fence is open');
+select ok(pg_temp.await_lock_wait('ab0c0000-0000-4000-8000-000000000007'),
+  'the completion waits on the session lock');
+select dblink_exec('room_writer', 'commit');
+select throws_ok($$
+  select * from dblink_get_result('room_completion') as r(status text)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'the completion is refused once the withdrawal fence commits');
+select * from dblink_get_result('room_completion') as r(status text);
+select is((select status || ':' || coalesce(transcript, '<null>')
+    from public.meet_ai_chunks where id = 'ab0c0000-0000-4000-8000-000000000007'),
+  'processing:<null>', 'the fenced chunk keeps no provider text');
 
 select dblink_exec('room_writer', $remote$
   begin;

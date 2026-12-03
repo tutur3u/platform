@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(25);
+select plan(33);
 
 insert into public.users(id) values ('00000000-0000-4000-8000-0000004cc001');
 insert into public.workspaces(id, name, personal, creator_id) values
@@ -13,7 +13,7 @@ insert into public.workspace_members(ws_id, user_id, type) values
 insert into public.workspace_meetings(id, ws_id, creator_id, name, time) values
   ('00000000-0000-4000-8000-0000004cc003', '00000000-0000-4000-8000-0000004cc002',
    '00000000-0000-4000-8000-0000004cc001', 'Room completion', now());
--- A minute-old session admits the six chunk sequences reserved below.
+-- A minute-old session admits the eight chunk sequences reserved below.
 insert into public.meet_ai_sessions(id, meeting_id, user_id, created_at) values
   ('00000000-0000-4000-8000-0000004cc004', '00000000-0000-4000-8000-0000004cc003',
    '00000000-0000-4000-8000-0000004cc001', now() - interval '1 minute');
@@ -37,7 +37,7 @@ $$;
 set local role service_role;
 do $$
 begin
-  for i in 0..5 loop
+  for i in 0..7 loop
     perform public.reserve_meet_ai_chunk(
       ('00000000-0000-4000-8000-0000004cc01' || i)::uuid,
       '00000000-0000-4000-8000-0000004cc004', i, i * 8, 8);
@@ -82,6 +82,12 @@ select lives_ok($$
   update public.meet_ai_chunks set status = 'completed', transcript = 'late'
     where id = '00000000-0000-4000-8000-0000004cc011'
 $$, 'the deployed writer is not refused for a slow reservation');
+
+-- A session with no recorded revision never matches a null argument.
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc017', 'unrecorded', null)
+$$, '55000', 'Room consent revision is required',
+  'a null revision does not match an unrecorded session revision');
 
 -- Recorded room revision.
 select lives_ok($$
@@ -146,6 +152,28 @@ select throws_ok($$
 $$, '55000', 'Room chunk completion requires a current reservation',
   'an expired reservation cannot complete through the fence');
 
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc013', 'no revision', null)
+$$, '55000', 'Room consent revision is required',
+  'a completion without a revision is refused');
+
+-- A withdrawal fence refuses a completion even at the recorded revision.
+select lives_ok($$
+  select public.fence_meet_ai_room_withdrawal('00000000-0000-4000-8000-0000004cc003')
+$$, 'a withdrawal fences the open legacy session');
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc016', 'fenced', 8)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a completion inside the withdrawal fence is refused');
+select is((select status || ':' || coalesce(transcript, '<null>')
+    from public.meet_ai_chunks where id = '00000000-0000-4000-8000-0000004cc016'),
+  'processing:<null>', 'the fenced completion stores no text');
+update public.meet_ai_sessions
+  set room_withdrawal_fenced_until = clock_timestamp() - interval '1 second'
+  where id = '00000000-0000-4000-8000-0000004cc004';
+select is((pg_temp.complete('00000000-0000-4000-8000-0000004cc016', 'after fence', 8)).transcript,
+  'after fence', 'a completion after the fence lapses stores text');
+
 update public.meet_ai_sessions set ended_at = now()
   where id = '00000000-0000-4000-8000-0000004cc004';
 select throws_ok($$
@@ -153,6 +181,15 @@ select throws_ok($$
 $$, '55000', 'Room chunk completion requires the current consent revision',
   'an ended session cannot complete through the fence');
 reset role;
+
+select ok(not has_function_privilege('service_role',
+    'private.guard_meet_ai_room_chunk_completion()', 'execute'),
+  'the trigger function is not executable by service_role');
+select ok(not has_function_privilege('authenticated',
+    'public.fence_meet_ai_room_withdrawal(uuid)', 'execute')
+  and has_function_privilege('service_role',
+    'public.fence_meet_ai_room_withdrawal(uuid)', 'execute'),
+  'only service_role can fence a withdrawal');
 
 select * from finish();
 rollback;

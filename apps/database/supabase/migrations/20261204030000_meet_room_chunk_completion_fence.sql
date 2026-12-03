@@ -2,6 +2,15 @@
 -- cannot read. The Meet worker records the room capture revision it read on
 -- the legacy session, and the fenced completion function compares it.
 --
+-- A participant's withdrawal (transcript Decline or Mira Off) first writes a
+-- withdrawal fence on the meeting's open legacy sessions, and only then
+-- changes the room. The fence update waits for an in-flight completion that
+-- holds the session lock, and every completion that locks the session after
+-- the fence commits is refused. The fence lasts two minutes: a room call
+-- times out within 30 seconds, and a completion refuses a reservation older
+-- than 90 seconds, so once the fence lapses no reservation that could have
+-- read the room before the withdrawal can still complete.
+--
 -- The deployed writer completes a legacy chunk with a direct update. That
 -- path gains no reservation-expiry or lock-nowait failure here. Completed
 -- legacy text is immutable, and a completed legacy chunk never leaves the
@@ -21,6 +30,12 @@ alter table public.meet_ai_sessions
 comment on column public.meet_ai_sessions.room_consent_revision is
   'Highest room capture revision the Meet worker has recorded for this session.';
 
+alter table public.meet_ai_sessions
+  add column room_withdrawal_fenced_until timestamptz;
+
+comment on column public.meet_ai_sessions.room_withdrawal_fenced_until is
+  'Legacy chunk completion is refused until this time after a room withdrawal.';
+
 create function private.guard_meet_ai_room_chunk_completion()
 returns trigger
 language plpgsql
@@ -39,8 +54,9 @@ begin
 end;
 $$;
 
+-- tuturuuu: no-grant (trigger)
 revoke all on function private.guard_meet_ai_room_chunk_completion()
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 
 create trigger guard_meet_ai_room_chunk_completion
 before update of status, transcript, usage, cost_usd
@@ -77,6 +93,26 @@ begin
 end;
 $$;
 
+create function public.fence_meet_ai_room_withdrawal(p_meeting_id uuid)
+returns void
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if p_meeting_id is null then
+    raise exception 'Meeting is required' using errcode = '55000';
+  end if;
+  -- The row update waits for any completion holding the session lock.
+  update public.meet_ai_sessions s
+    set room_withdrawal_fenced_until = greatest(
+      coalesce(s.room_withdrawal_fenced_until, '-infinity'::timestamptz),
+      clock_timestamp() + interval '2 minutes')
+    where s.meeting_id = p_meeting_id
+      and s.protocol = 'legacy'
+      and s.ended_at is null;
+end;
+$$;
+
 create function public.complete_meet_ai_legacy_chunk(
   p_id uuid,
   p_attempt_id uuid,
@@ -94,6 +130,9 @@ declare
   chunk public.meet_ai_chunks;
   checked_at timestamptz;
 begin
+  if p_consent_revision is null then
+    raise exception 'Room consent revision is required' using errcode = '55000';
+  end if;
   select c.session_id into session_id
     from public.meet_ai_chunks c
     where c.id = p_id;
@@ -126,7 +165,8 @@ begin
   if session.protocol is distinct from 'legacy'
      or session.ended_at is not null
      or session.created_at <= checked_at - interval '3 hours'
-     or session.room_consent_revision is distinct from p_consent_revision then
+     or session.room_consent_revision is distinct from p_consent_revision
+     or session.room_withdrawal_fenced_until > checked_at then
     raise exception 'Room chunk completion requires the current consent revision'
       using errcode = '55000';
   end if;
@@ -152,9 +192,11 @@ end;
 $$;
 
 revoke all on function public.note_meet_ai_room_consent_revision(uuid, bigint),
+  public.fence_meet_ai_room_withdrawal(uuid),
   public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
   from public, anon, authenticated;
 grant execute on function public.note_meet_ai_room_consent_revision(uuid, bigint),
+  public.fence_meet_ai_room_withdrawal(uuid),
   public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
   to service_role;
 
