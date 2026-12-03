@@ -1,13 +1,6 @@
 'use client';
 import type { MeetRealtimePresence } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@tuturuuu/ui/select';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { IncomingVideoStatus } from './incoming-video-status';
@@ -39,13 +32,12 @@ import {
   pickPhoneSpeaker,
 } from '../phone/phone-stage';
 import { fitTileGrid, useElementSize } from './stage-grid-fit';
+import { useTileDensity } from './tile-density';
 export type CallLayout = 'auto' | 'grid' | 'spotlight' | 'sidebar';
 const FIXED_STRIP_TILE = 'aspect-video w-40 shrink-0 lg:w-full';
 const ACTIVITY_RAIL_TILE =
   'aspect-video w-28 shrink-0 md:landscape:w-full lg:w-full';
 const FILM_TILE = 'h-full w-24 shrink-0 snap-start';
-const densities = ['auto', 'large', 'compact'] as const;
-type GridDensity = (typeof densities)[number];
 
 type Tile = {
   key: string;
@@ -112,7 +104,7 @@ export function CallStage({
   const gridRef = useRef<HTMLDivElement>(null);
   const stageSize = useElementSize(gridRef);
   const showSelf = selfInGrid ?? !hideSelfCamera;
-  const [density, setDensity] = useState<GridDensity>('auto');
+  const density = useTileDensity();
   const [filmstripWidth, setFilmstripWidth] = useState(25);
   const [spotlightHeight, setSpotlightHeight] = useState(70);
   const [shareHeight, setShareHeight] = useState(78);
@@ -416,28 +408,6 @@ export function CallStage({
       )}
     >
       <IncomingVideoStatus status={room.receiveStatus} />
-      {!compact && !spotlight && !phone && count > 1 && (
-        <div className="flex shrink-0 justify-end p-1">
-          <Select
-            value={density}
-            onValueChange={(value) => setDensity(value as GridDensity)}
-          >
-            <SelectTrigger
-              aria-label={t('tile_size')}
-              className="h-7 w-auto gap-2"
-            >
-              <SelectValue placeholder={t('tile_size')} />
-            </SelectTrigger>
-            <SelectContent align="end">
-              {densities.map((option) => (
-                <SelectItem key={option} value={option}>
-                  {t(`tile_size_${option}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
       {railHidden && (
         <PeopleRailRestore
           label={stageT('people_show', { count: peopleCount })}

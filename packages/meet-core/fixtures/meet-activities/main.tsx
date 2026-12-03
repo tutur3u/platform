@@ -17,6 +17,8 @@ import viMessages from '../../../../apps/meet/messages/vi.json';
 import '../../../../packages/ui/src/globals.css';
 import '../../src/features/call/components/meet-phone.css';
 import { FollowSummonScene } from './follow-summon-scene';
+import { LauncherScene } from './launcher-scene';
+import { LayoutScene } from './layout-scene';
 import { MiraDraftScene } from './mira-draft-scene';
 import { PeopleScene } from './people-scene';
 import { ParticipantTile } from '../../src/features/call/components/participant-tile';
@@ -359,6 +361,10 @@ createRoot(document.getElementById('root')!).render(
             </Suspense>
           ) : scene === 'follow-summon' ? (
             <FollowSummonScene />
+          ) : scene === 'launcher' ? (
+            <LauncherScene />
+          ) : scene === 'layout' ? (
+            <LayoutScene />
           ) : scene === 'transcript-menu' ? (
             <TranscriptMenuScene />
           ) : scene === 'transcript-panel' ? (

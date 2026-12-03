@@ -6492,9 +6492,9 @@
       "thumbnail_mode_on": "Bật",
       "thumbnail_mode_on_description": "Luôn dùng hình thu nhỏ độ phân giải thấp",
       "tile_size": "Kích thước ô video",
-      "tile_size_auto": "Tự động chỉnh kích thước ô",
-      "tile_size_compact": "Ô nhỏ",
-      "tile_size_large": "Ô lớn",
+      "tile_size_auto": "Tự động",
+      "tile_size_compact": "Nhỏ",
+      "tile_size_large": "Lớn",
       "title_save_failed": "Không thể lưu tiêu đề. Vui lòng thử lại.",
       "tools": {
         "open": "Mở công cụ",

@@ -6492,9 +6492,9 @@
       "thumbnail_mode_on": "On",
       "thumbnail_mode_on_description": "Always use low-resolution thumbnails",
       "tile_size": "Tile size",
-      "tile_size_auto": "Automatic tile size",
-      "tile_size_compact": "Compact tiles",
-      "tile_size_large": "Large tiles",
+      "tile_size_auto": "Automatic",
+      "tile_size_compact": "Compact",
+      "tile_size_large": "Large",
       "title_save_failed": "Could not save the title. Please try again.",
       "tools": {
         "open": "Open tools",
