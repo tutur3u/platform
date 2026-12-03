@@ -4999,6 +4999,7 @@
         "recording": "Recording & transcript",
         "settings": "Settings"
       },
+      "room_admin_workspace_required": "This control is available to room admins in the meeting workspace.",
       "room_tools": {
         "search": "Find a participant",
         "no_matches": "No participants match your search.",

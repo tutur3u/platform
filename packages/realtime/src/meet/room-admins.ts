@@ -31,9 +31,11 @@ type RoomAdminActor = {
 export function isMeetRoomAdmin(actor: RoomAdminActor) {
   // Checked first: no guest token is a room admin, whatever role it claims.
   if (actor.guest) return false;
+  // The Worker sets this presence flag. Account IDs may be omitted on the wire.
+  if (actor.roomAdmin) return true;
   if (actor.participantKind === 'guest' && !actor.accountId) return false;
   if (actor.role === 'host') return true;
-  return !!actor.roomAdmin || !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
+  return !!actor.scopes?.includes(MEET_CLASS_COHOST_SCOPE);
 }
 
 /** The id the room stores an admin under: the account, else the device. */
@@ -45,11 +47,10 @@ export function meetRoomAdminKey(
 
 /** Whether an attendee can receive a meeting-scoped admin grant. */
 export function canReceiveMeetRoomAdmin(person: {
-  accountId?: string;
   guest?: boolean;
   role: string;
 }) {
-  return !!person.accountId && !person.guest && person.role !== 'host';
+  return !person.guest && person.role !== 'host';
 }
 
 /** The presence flag for a joining room admin who is not the host. */

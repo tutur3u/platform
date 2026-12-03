@@ -13,6 +13,9 @@ import {
   withMeetRoomAdmin,
 } from './room-admins';
 import { admitOrHold } from './room-admission';
+import { applyRoomAdminCommand } from './room-admin-command';
+import { expireRoomBudget } from './room-budget';
+import { endMeetRoom } from './room-ending';
 import { applyMeetRoomCommand } from './room-commands';
 
 const now = '2026-11-30T10:00:00.000Z';
@@ -230,6 +233,74 @@ describe('room admin security', () => {
     expect(isMeetRoomAdmin(withMeetRoomAdmin(demotion.state, external))).toBe(
       false
     );
+  });
+
+  it('clears room admin grants on explicit end and when the room budget expires', () => {
+    const granted = send(room(member), creator, {
+      type: 'participant.roomAdmin',
+      userId: member.userId,
+      admin: true,
+    }).state;
+    expect(granted.roomAdmins).toEqual([member.accountId]);
+    const deadline = Date.parse(now);
+    const expiry = expireRoomBudget(
+      {
+        ...granted,
+        budget: {
+          participantMilliseconds: 0,
+          accountedAt: deadline,
+          expiresAt: deadline,
+          maxPublishers: 10,
+          maxViewers: 10,
+        },
+      },
+      deadline
+    );
+    expect(expiry?.state.ended).toBe(true);
+    for (const ended of [endMeetRoom(granted, now), expiry!.state]) {
+      expect(ended.roomAdmins).toBeUndefined();
+      expect(isMeetRoomAdmin(withMeetRoomAdmin(ended, member))).toBe(false);
+    }
+  });
+
+  it('refuses role commands against an ended snapshot even with stale presence', () => {
+    const ended = { ...room(member), ended: true };
+    const denied = applyRoomAdminCommand(
+      ended,
+      creator,
+      {
+        userId: member.userId,
+        admin: true,
+        requestId: 'after-end',
+      },
+      now
+    );
+    expect(denied.reply[0]).toMatchObject({
+      type: 'error',
+      error: 'permission_denied',
+      requestId: 'after-end',
+    });
+    expect(denied.state).toBe(ended);
+  });
+
+  it('refuses an external admin title frame without broadcasting an unsaved title', () => {
+    const external = token(4, 'speaker', { participantKind: 'guest' });
+    const granted = send(room(external), creator, {
+      type: 'participant.roomAdmin',
+      userId: external.userId,
+      admin: true,
+    }).state;
+    const rename = send(granted, external, {
+      type: 'room.title.update',
+      title: 'Unsaved title',
+      requestId: 'rename',
+    });
+    expect(rename.reply[0]).toMatchObject({
+      type: 'error',
+      error: 'permission_denied',
+      requestId: 'rename',
+    });
+    expect(rename.broadcast).toEqual([]);
   });
 
   it('lets the creator revoke an absent admin by a key only the creator receives', () => {

@@ -87,9 +87,12 @@ export function canMeetRealtimeRunActivities(
  * same rule before it stores the title.
  */
 export function canRenameMeetRoom(
-  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
+  token: Pick<
+    MeetRealtimeTokenPayload,
+    'role' | 'scopes' | 'guest' | 'participantKind'
+  >
 ) {
-  return isMeetRoomAdmin(token);
+  return token.participantKind !== 'guest' && isMeetRoomAdmin(token);
 }
 
 export function canMeetRealtimeControlRecording(

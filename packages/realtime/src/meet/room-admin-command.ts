@@ -47,7 +47,7 @@ export function applyRoomAdminCommand(
       ? message.key
       : undefined;
   if (!key) return denied(state, 'participant_not_found', requestId);
-  if (person && !canReceiveMeetRoomAdmin(person))
+  if (person && (!person.accountId || !canReceiveMeetRoomAdmin(person)))
     return denied(state, 'permission_denied', requestId);
   const listed = state.roomAdmins?.includes(key) ?? false;
   if (!admin && person?.roomAdmin && !listed)
@@ -73,8 +73,7 @@ export function applyRoomAdminCommand(
     return denied(state, 'room_admin_limit_reached', requestId);
   const presence = { ...state.presence };
   for (const [id, entry] of Object.entries(state.presence)) {
-    if (meetRoomAdminKey(entry) !== key || !canReceiveMeetRoomAdmin(entry))
-      continue;
+    if (entry.accountId !== key || !canReceiveMeetRoomAdmin(entry)) continue;
     const { roomAdmin: _drop, ...rest } = entry;
     presence[id] = admin ? { ...entry, roomAdmin: true } : rest;
   }

@@ -20,6 +20,7 @@ export function CallHeader({
   accountId,
   title,
   canManage,
+  renameRestricted,
   onRenamed,
   presenceOnly,
   solo,
@@ -34,6 +35,7 @@ export function CallHeader({
   accountId?: string;
   title: string;
   canManage: boolean;
+  renameRestricted?: boolean;
   onRenamed: (title: string) => void;
   presenceOnly: boolean;
   solo: boolean;
@@ -65,6 +67,7 @@ export function CallHeader({
           meetingId={meetingId}
           title={title}
           canManage={canManage}
+          renameRestricted={renameRestricted}
           onSaved={onRenamed}
         />
         {presenceOnly && (

@@ -25,12 +25,14 @@ export function MeetingTitle({
   meetingId,
   title,
   canManage,
+  renameRestricted,
   onSaved,
   trigger,
 }: {
   meetingId: string;
   title: string;
   canManage: boolean;
+  renameRestricted?: boolean;
   onSaved: (title: string) => void;
   trigger?: ReactElement;
 }) {
@@ -53,7 +55,13 @@ export function MeetingTitle({
   });
   return (
     <div className="min-w-0 shrink">
-      {canManage ? (
+      {renameRestricted ? (
+        <MeetingActionHint label={t('room_admin_workspace_required')}>
+          <h1 className="truncate font-medium text-sm" tabIndex={0}>
+            {title}
+          </h1>
+        </MeetingActionHint>
+      ) : canManage ? (
         <Dialog
           open={open}
           onOpenChange={(next) => {

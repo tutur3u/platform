@@ -13,6 +13,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import type { CallState } from '../lib/call-state';
+import { isExternalRoomAdmin } from '../lib/participant-identity';
 import { useClassTimerRemaining } from './class-timer-clock';
 import { ClassTimerDisplay } from './class-timer-display';
 
@@ -24,6 +25,7 @@ const useRemaining = useClassTimerRemaining;
 export function canStartClassTimer(state: CallState) {
   return (
     state.classTimerEnabled &&
+    !isExternalRoomAdmin(state) &&
     (state.classRole === 'host' || state.classRole === 'cohost')
   );
 }

@@ -428,7 +428,8 @@ function CallShellContent({
         meetingId={meetingId}
         accountId={accountId}
         title={room.state.title ?? meetingName}
-        canManage={canManage || state.classRole === 'cohost'}
+        canManage={state.classRole !== 'participant'}
+        renameRestricted={!canReadWorkspace && state.classRole === 'cohost'}
         onRenamed={room.renameMeeting}
         presenceOnly={presenceOnly}
         solo={participants.length === 1 && !hasMira}

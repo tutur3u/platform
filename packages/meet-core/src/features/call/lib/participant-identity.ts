@@ -1,4 +1,13 @@
 import { stripLegacyGuestSuffix } from '@tuturuuu/realtime/meet';
+import type { CallState } from './call-state';
+
+export function isExternalRoomAdmin(state: CallState) {
+  const self = state.participants[state.selfUserId ?? ''];
+  return (
+    state.classRole === 'cohost' &&
+    (self?.participantKind === 'guest' || self?.external === true)
+  );
+}
 
 export interface MeetParticipantIdentityFlags {
   /** Anonymous guest without a Tuturuuu account (server-set). */

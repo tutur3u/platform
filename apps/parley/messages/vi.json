@@ -4999,6 +4999,7 @@
         "recording": "Ghi & chép lời",
         "settings": "Cài đặt"
       },
+      "room_admin_workspace_required": "Tính năng này dành cho quản trị viên phòng thuộc không gian làm việc của cuộc họp.",
       "room_tools": {
         "search": "Tìm người tham gia",
         "no_matches": "Không tìm thấy người tham gia phù hợp.",

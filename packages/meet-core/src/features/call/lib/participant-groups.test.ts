@@ -85,7 +85,6 @@ it('updates the roster and the local admin role from presence on every device', 
   const attendeeId = 'self';
   const person: MeetRealtimePresence = {
     userId: attendeeId,
-    accountId: 'external-account',
     displayName: 'Attendee',
     role: 'speaker',
     participantKind: 'guest',

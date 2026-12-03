@@ -261,7 +261,9 @@ root invokes its preload and redirects to the monorepo test suite instead.
   removal, and the class service checks the same list. A join token never
   carries an assigned role. The Meet API asks the room
   (`room.admin.status`) and fails closed. Workspace-protected Meet API routes
-  retain their workspace access requirements.
+  retain their workspace access requirements. External room admins can use
+  in-meeting moderation. Meeting rename, shared timer management, attendance
+  and transcript consent management require workspace access.
 - Media locks: locking microphones, cameras or screen sharing binds
   participants and guests only. The host and room admins keep their media, and
   their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock

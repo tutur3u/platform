@@ -6240,6 +6240,7 @@
       "restoring_call": "Đang khôi phục cuộc họp…",
       "resume_audio": "Phát âm thanh cuộc họp",
       "review_requests": "Xem yêu cầu",
+      "room_admin_workspace_required": "Tính năng này dành cho quản trị viên phòng thuộc không gian làm việc của cuộc họp.",
       "room_chat": "Mọi người",
       "room_chat_audience": "Cả phòng đều xem được tin nhắn này, kể cả người tham gia sau.",
       "room_deadline": "Cuộc họp kết thúc lúc {time}.",

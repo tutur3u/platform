@@ -3,6 +3,7 @@
 import { cn } from '@tuturuuu/utils/format';
 import type { ReactNode } from 'react';
 import type { CallState } from '../lib/call-state';
+import { isExternalRoomAdmin } from '../lib/participant-identity';
 import { AttendancePanel } from './attendance-panel';
 import { ClassTimerChip, useClassTimerAnnouncement } from './class-timer';
 import { useClassTimerRemaining } from './class-timer-clock';
@@ -108,7 +109,8 @@ export function CallAttendance({
 }) {
   const canView =
     (state.classRole === 'host' || state.classRole === 'cohost') &&
-    state.classAttendanceEnabled;
+    state.classAttendanceEnabled &&
+    !isExternalRoomAdmin(state);
   return canView ? <AttendancePanel meetingId={meetingId} /> : null;
 }
 

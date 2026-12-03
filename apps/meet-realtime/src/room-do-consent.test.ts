@@ -7,6 +7,7 @@ import {
 import { decideRoomAdmission } from '../../../packages/realtime/src/meet/room-admission';
 import {
   alice,
+  bob,
   host,
   tokenOf,
   env as selfEnv,
@@ -27,6 +28,7 @@ function fixture(
 ) {
   const values = new Map<string, unknown>([['snapshot', seed]]);
   let deadline: number | null = null;
+  let holdWrite: (() => Promise<void>) | undefined;
   const consentConnectedAt = Date.now();
   const frames = new Map<string, string[]>();
   const background: Promise<unknown>[] = [];
@@ -51,6 +53,9 @@ function fixture(
     storage: {
       get: async (key: string) => values.get(key),
       put: async (key: string, value: unknown) => {
+        const wait = holdWrite;
+        holdWrite = undefined;
+        await wait?.();
         values.set(key, structuredClone(value));
       },
       getAlarm: async () => deadline,
@@ -78,6 +83,15 @@ function fixture(
     sockets,
     frames,
     flushBroadcasts: () => Promise.all(background.splice(0)),
+    holdNextWrite() {
+      const entered = Promise.withResolvers<void>();
+      const gate = Promise.withResolvers<void>();
+      holdWrite = () => {
+        entered.resolve();
+        return gate.promise;
+      };
+      return { entered: entered.promise, release: gate.resolve };
+    },
     onHeartbeat(fn: () => void) {
       observeHeartbeat = fn;
     },
@@ -198,6 +212,45 @@ test('persists an external admin grant and broadcasts both roster changes', asyn
       else assert.equal(reply, undefined);
     }
   }
+});
+
+test('refuses an in-flight grant from an admin while their demotion commits', async () => {
+  const now = new Date().toISOString();
+  let state = createMeetRoomSnapshot();
+  for (const id of [host, alice, bob])
+    state = admitOrHold(state, tokenOf(id), now).state;
+  const f = fixture(state);
+  const change = (
+    socket: number,
+    userId: string,
+    admin: boolean,
+    requestId: string
+  ) =>
+    f.room.webSocketMessage(
+      f.sockets[socket] as unknown as WebSocket,
+      JSON.stringify({
+        type: 'participant.roomAdmin',
+        userId,
+        requestId,
+        admin,
+      })
+    );
+  await change(0, alice, true, 'grant');
+  const held = f.holdNextWrite();
+  const demotion = change(0, alice, false, 'demote');
+  await held.entered;
+  const grant = change(1, bob, true, 'stale-grant');
+  held.release();
+  await Promise.all([demotion, grant]);
+  await f.flushBroadcasts();
+  assert.deepEqual(f.snapshot().roomAdmins, []);
+  assert.deepEqual(
+    f.frames
+      .get(alice)
+      ?.map((frame) => JSON.parse(frame))
+      .find((frame) => frame.requestId === 'stale-grant'),
+    { type: 'error', error: 'permission_denied', requestId: 'stale-grant' }
+  );
 });
 
 test.each(['lapse', 'quiet-renewal', 'boundary'] as const)(

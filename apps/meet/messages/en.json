@@ -6240,6 +6240,7 @@
       "restoring_call": "Restoring meeting…",
       "resume_audio": "Play meeting audio",
       "review_requests": "Review requests",
+      "room_admin_workspace_required": "This control is available to room admins in the meeting workspace.",
       "room_chat": "Everyone",
       "room_chat_audience": "Everyone in the room can see these, including people who join later.",
       "room_deadline": "This meeting ends at {time}.",

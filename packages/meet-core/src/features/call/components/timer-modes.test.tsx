@@ -126,3 +126,30 @@ it('explains a room without a shared timer', () => {
   renderModes(room('host', false));
   expect(screen.getByText(call.class_timer_everyone_off)).toBeTruthy();
 });
+
+it('explains the shared timer restriction to an external room admin', () => {
+  const state = {
+    ...INITIAL_CALL_STATE,
+    classRole: 'cohost',
+    classTimerEnabled: true,
+    selfUserId: 'self',
+    participants: {
+      self: {
+        userId: 'self',
+        displayName: 'External',
+        role: 'speaker',
+        roomAdmin: true,
+        participantKind: 'guest',
+        joinedAt: '',
+        lastSeenAt: '',
+        media: {
+          audioEnabled: false,
+          videoEnabled: false,
+          screenEnabled: false,
+        },
+      },
+    },
+  } satisfies CallState;
+  expect(defaultTimerMode(state)).toBe('me');
+  expect(everyoneBlockedReason(state)).toBe('room_admin_workspace_required');
+});

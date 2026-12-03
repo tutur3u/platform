@@ -5,6 +5,7 @@ import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
 import { createContext, useContext, useId, useState } from 'react';
 import type { CallState } from '../lib/call-state';
+import { isExternalRoomAdmin } from '../lib/participant-identity';
 import { PersonalTimer } from '../tools/timers/personal-timer';
 import { canStartClassTimer, ClassTimerControls } from './class-timer';
 
@@ -29,6 +30,8 @@ export function useRoomTimer() {
  */
 export function everyoneBlockedReason(state: CallState) {
   if (canStartClassTimer(state)) return null;
+  if (state.classTimerEnabled && isExternalRoomAdmin(state))
+    return 'room_admin_workspace_required';
   return state.classTimerEnabled
     ? ('class_timer_everyone_role' as const)
     : ('class_timer_everyone_off' as const);
