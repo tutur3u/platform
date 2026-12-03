@@ -527,11 +527,11 @@ describe('workspace pages', () => {
     expect(model).not.toHaveProperty('schedule');
   });
 
-  it('treats a profile for another identity as unanswered', async () => {
+  it('drops a profile that belongs to another identity', async () => {
     signIn('member');
     mocks.currentUser.mockResolvedValue({ id: 'other', display_name: 'O' });
     expect(await loadPageModel('/workspace/meetings')).toMatchObject({
-      workspace: { user: { id: 'member' }, profileRead: false },
+      workspace: { user: { id: 'member' }, profile: null, profileRead: false },
     });
   });
 

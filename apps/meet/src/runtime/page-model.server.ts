@@ -322,16 +322,17 @@ async function workspaceModel(id: string) {
   const cookieStore = await cookies();
   const behavior = parseSidebarBehavior(cookieStore);
   const { user, profileRead } = await userPromise;
+  // A profile for another identity than the workspace actor (mismatched
+  // session cookies) neither describes nor confirms the actor.
+  const isActorProfile = user?.id === context.user.id;
   return {
     kind: 'workspace' as const,
     ...context,
     canManageMeetSettings: await canManageMeetSettings,
     permissions,
     user: { id: context.user.id },
-    profile: user,
-    // A profile read for another identity than the workspace actor does not
-    // confirm the actor's saved name.
-    profileRead: profileRead && user?.id === context.user.id,
+    profile: isActorProfile ? user : null,
+    profileRead: profileRead && isActorProfile,
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),
