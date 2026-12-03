@@ -217,3 +217,15 @@ it.each([
     screen.getByRole('button', { name: call.mute }).hasAttribute('disabled')
   ).toBe(blocked);
 });
+
+it('gives Join and Back 44px targets on touch screens', () => {
+  show(
+    { kind: 'ready', label: call.join_now },
+    { back: { label: call.prejoin.back, onClick: vi.fn() } }
+  );
+  for (const name of [call.join_now, call.prejoin.back]) {
+    expect(screen.getByRole('button', { name }).className).toContain(
+      'pointer-coarse:h-11'
+    );
+  }
+});

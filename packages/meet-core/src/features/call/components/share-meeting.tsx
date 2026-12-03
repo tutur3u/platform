@@ -223,7 +223,7 @@ export function ShareMeetingButton({
           <DialogTrigger asChild>
             <Button
               aria-label={t('share.button')}
-              className="h-8 gap-1.5 rounded-full px-2 md:px-3"
+              className="h-8 gap-1.5 rounded-full px-2 pointer-coarse:h-11 pointer-coarse:min-w-11 md:px-3"
               size="sm"
               type="button"
               variant="outline"

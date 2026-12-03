@@ -23,7 +23,7 @@ function JoinButton({ phase }: { phase: PrejoinPhase }) {
   return (
     <Button
       aria-busy={pending}
-      className="w-full"
+      className="w-full pointer-coarse:h-11"
       disabled={disabled}
       size="lg"
       type="submit"
@@ -98,7 +98,7 @@ export function PrejoinStage({
       {back && (
         <div className="px-2 pt-3 lg:px-6">
           <Button
-            className="gap-1.5 text-muted-foreground"
+            className="gap-1.5 text-muted-foreground pointer-coarse:h-11"
             onClick={back.onClick}
             size="sm"
             type="button"

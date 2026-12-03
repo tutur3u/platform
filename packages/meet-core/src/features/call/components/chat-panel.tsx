@@ -187,7 +187,9 @@ export function ChatPanel({
   const t = useTranslations('meet.call');
   const tm = useTranslations('meet.call.miraEverywhere');
   const meetUxV2 = useMeetCallUx();
-  const composerButtonClass = meetUxV2 ? 'size-9 shrink-0 self-end' : undefined;
+  const composerButtonClass = meetUxV2
+    ? 'size-9 shrink-0 self-end pointer-coarse:size-11'
+    : undefined;
   const placeholderKey = qaLive
     ? meetUxV2
       ? 'chat_placeholder_qa_v2'

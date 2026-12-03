@@ -187,3 +187,18 @@ it('keeps the three chat buttons square and Mira icon-only with a tooltip', asyn
   fireEvent.focus(mira);
   expect((await screen.findByRole('tooltip')).textContent).toBe(call.ask_mira);
 });
+
+it('grows the composer buttons and the tabs to 44px on touch screens', () => {
+  show(true);
+  for (const name of [call.attach_files, call.ask_mira, call.send]) {
+    expect(
+      screen
+        .getByRole('button', { name })
+        .classList.contains('pointer-coarse:size-11')
+    ).toBe(true);
+  }
+  // The list pads its triggers by 3px, so 48px leaves each tab 44px tall.
+  expect(
+    screen.getByRole('tablist').classList.contains('pointer-coarse:h-12')
+  ).toBe(true);
+});

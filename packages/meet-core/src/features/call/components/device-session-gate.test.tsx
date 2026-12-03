@@ -312,3 +312,12 @@ it('preserves and saves a name filled into the server field before hydration', a
     )
   );
 });
+
+it('gives the device choice buttons 44px targets on touch screens', async () => {
+  mocks.token.mockResolvedValueOnce({ requiresDeviceChoice: true } as never);
+  show();
+  for (const name of [call.switch_device, call.join_another_device]) {
+    const button = await screen.findByRole('button', { name });
+    expect(button.className).toContain('pointer-coarse:h-11');
+  }
+});

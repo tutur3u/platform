@@ -13,7 +13,7 @@ import { useRenderedHeight } from '../hooks/use-rendered-height';
 import { attachMediaPlayback } from '../lib/media-playback';
 import { meetParticipantName } from '../lib/participant-identity';
 import { observeVideoPresentation } from '../lib/video-presentation';
-import { usePhoneChrome } from '../phone/use-phone-chrome';
+import { useTileTouchActions } from '../phone/use-tile-touch-actions';
 import { LiveAvatar } from './live-avatar';
 import { useStreamReadiness } from './media-receiving-status';
 import { ParticipantActivityChip } from './participant-activity-chip';
@@ -89,10 +89,10 @@ function ParticipantTileImpl({
   const displayName = meetParticipantName(participant.displayName, participant);
   const [expanded, setExpanded] = useState(false);
   const [localSilence, setLocalSilence] = useState(false);
-  const phone = usePhoneChrome();
-  // Phones show the tile's actions after a tap and hide them again.
+  const touch = useTileTouchActions();
+  // Touch screens show the tile's actions after a tap and hide them again.
   const [tapped, setTapped] = useState(false);
-  const actionsShown = phone && tapped;
+  const actionsShown = touch && tapped;
   useEffect(() => {
     if (!actionsShown) return;
     const timer = window.setTimeout(() => setTapped(false), 5000);
@@ -242,7 +242,7 @@ function ParticipantTileImpl({
     <div
       ref={tileRef}
       onClick={(event) => {
-        if (!phone || expanded || floating) return;
+        if (!touch || expanded || floating) return;
         if ((event.target as HTMLElement).closest('button, a')) return;
         setTapped((value) => !value);
       }}

@@ -172,12 +172,15 @@ function DeviceSessionGate({
     >
       {choice ? (
         <>
-          <Button className="w-full" onClick={() => setMode('switch')}>
+          <Button
+            className="w-full pointer-coarse:h-11"
+            onClick={() => setMode('switch')}
+          >
             <ArrowRightLeft className="size-4" />
             {t('switch_device')}
           </Button>
           <Button
-            className="w-full"
+            className="w-full pointer-coarse:h-11"
             variant="outline"
             onClick={() => setMode('additional')}
           >
@@ -189,7 +192,7 @@ function DeviceSessionGate({
           </p>
         </>
       ) : errorKey === 'startup_sign_in' ? (
-        <Button asChild className="w-full">
+        <Button asChild className="w-full pointer-coarse:h-11">
           <Link href={`/login?next=${encodeURIComponent(pathname)}`}>
             {t('startup_sign_in_action')}
           </Link>
@@ -198,7 +201,7 @@ function DeviceSessionGate({
         errorKey !== 'startup_missing' &&
         errorKey !== 'startup_guest_removed' ? (
         <Button
-          className="w-full"
+          className="w-full pointer-coarse:h-11"
           disabled={session.isFetching}
           onClick={retry}
         >

@@ -128,3 +128,12 @@ it('asks again when chosen even if the browser cannot forget the saved choice', 
   expect(pressed(settings, 'Ask every time')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('ask');
 });
+
+it('gives each placement choice a 44px target on touch screens', () => {
+  const { overview } = renderBoth('meeting-touch');
+  for (const name of ['Ask every time', 'Only this', 'Alongside']) {
+    expect(overview.getByRole('radio', { name }).className).toContain(
+      'pointer-coarse:h-11'
+    );
+  }
+});

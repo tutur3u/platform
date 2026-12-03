@@ -129,3 +129,14 @@ it('keeps the Mail handoff out of Parley even for a host', () => {
   expect(screen.queryByRole('button', { name: /Send by email/ })).toBeNull();
   expect(screen.getByRole('button', { name: /Copy full invite/ })).toBeTruthy();
 });
+
+it('gives the header Share control a 44px target on touch screens', () => {
+  renderShare();
+  // The open dialog hides the trigger from the accessibility tree.
+  const button = screen.getByRole('button', {
+    name: share.button,
+    hidden: true,
+  });
+  expect(button.className).toContain('pointer-coarse:h-11');
+  expect(button.className).toContain('pointer-coarse:min-w-11');
+});

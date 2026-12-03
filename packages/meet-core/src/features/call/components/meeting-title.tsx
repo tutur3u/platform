@@ -81,7 +81,7 @@ export function MeetingTitle({
               <DialogTrigger asChild>
                 <button
                   type="button"
-                  className="group flex max-w-full items-center gap-2 rounded-xl px-2 py-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="group flex max-w-full items-center gap-2 rounded-xl px-2 py-1 text-left pointer-coarse:min-h-11 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label={t('edit_title_of', { title: displayed })}
                 >
                   <h1 className="truncate font-medium text-sm">{displayed}</h1>

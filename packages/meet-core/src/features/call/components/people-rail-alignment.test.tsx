@@ -88,6 +88,32 @@ describe('Open launch control', () => {
     expect(open.dataset.variant).toBe('outline');
     expect(classesOf(open)).toContain('rounded-full');
   });
+
+  it('gives Open a 44px target on touch screens, alone or grouped', () => {
+    wrap(
+      <>
+        <ActivityLaunchControl
+          label="Polls"
+          view={null}
+          navigation={navigation}
+          onOpen={vi.fn()}
+          active={false}
+        />
+        <ActivityLaunchControl
+          label="Timer"
+          view={view}
+          navigation={navigation}
+          onOpen={vi.fn()}
+          active={false}
+        />
+      </>
+    );
+    const lone = screen.getByRole('button', { name: 'Open Polls' });
+    expect(classesOf(lone)).toContain('pointer-coarse:h-11');
+    // Grouped halves fill the group's height.
+    const group = screen.getByRole('group', { name: 'Timer' });
+    expect(classesOf(group)).toContain('pointer-coarse:h-11');
+  });
 });
 
 describe('people rail tiles', () => {

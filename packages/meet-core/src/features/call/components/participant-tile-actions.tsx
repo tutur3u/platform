@@ -11,13 +11,14 @@ import { Button } from '@tuturuuu/ui/button';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { RefObject } from 'react';
-import { usePhoneChrome } from '../phone/use-phone-chrome';
+import { useTileTouchActions } from '../phone/use-tile-touch-actions';
 
 /**
- * The per-tile actions: mute for me, pin, and the focus view. On a phone they
- * appear when the tile is tapped, with 44 px targets, and stay reachable by
- * keyboard focus. They call the same handlers as on larger screens, so they
- * work while a follower's stage layout is locked.
+ * The per-tile actions: mute for me, pin, and the focus view. On a phone or
+ * any screen without hover they appear when the tile is tapped, with 44 px
+ * targets, and stay reachable by keyboard focus. They call the same handlers
+ * as on larger screens, so they work while a follower's stage layout is
+ * locked.
  */
 export function ParticipantTileActions({
   audio,
@@ -55,15 +56,15 @@ export function ParticipantTileActions({
   tileRef: RefObject<HTMLDivElement | null>;
 }) {
   const t = useTranslations('meet.call');
-  const phone = usePhoneChrome();
-  const button = phone ? 'size-11' : 'size-8 @max-[12rem]:size-6';
+  const touch = useTileTouchActions();
+  const button = touch ? 'size-11' : 'size-8 @max-[12rem]:size-6';
   return (
     <div
       className={cn(
         'absolute top-2 right-2 flex gap-1 rounded-lg @max-[12rem]:top-1 @max-[12rem]:right-1 @max-[12rem]:gap-0.5 @max-[12rem]:p-0.5 bg-background/80 p-1 opacity-100 backdrop-blur motion-safe:transition-opacity',
         expanded
           ? controlsHidden && 'pointer-events-none opacity-0'
-          : phone
+          : touch
             ? cn(
                 'focus-within:pointer-events-auto focus-within:opacity-100',
                 shown ? 'opacity-100' : 'pointer-events-none opacity-0'

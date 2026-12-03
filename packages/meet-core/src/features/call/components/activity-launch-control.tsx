@@ -67,6 +67,7 @@ export function ActivityLaunchControl({
         size="sm"
         variant={groupVariant}
         shape="pill"
+        className="pointer-coarse:h-11"
         aria-label={openLabel}
         onClick={() => onOpen()}
       >
@@ -74,7 +75,11 @@ export function ActivityLaunchControl({
       </Button>
     );
   return (
-    <ButtonGroup variant={groupVariant} aria-label={label}>
+    <ButtonGroup
+      variant={groupVariant}
+      aria-label={label}
+      className="pointer-coarse:h-11"
+    >
       <ButtonGroupItem
         type="button"
         groupVariant={groupVariant}

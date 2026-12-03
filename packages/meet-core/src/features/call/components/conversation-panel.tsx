@@ -45,7 +45,7 @@ export function ConversationPanel({
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
       {!off && (
-        <TabsList className="mx-4 my-2 grid grid-cols-2">
+        <TabsList className="mx-4 my-2 grid grid-cols-2 pointer-coarse:h-12">
           <TabsTrigger value="room">
             <Users aria-hidden className="size-4" />
             <span className="truncate">{tm('roomTab')}</span>

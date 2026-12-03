@@ -1,6 +1,7 @@
 'use client';
 
 import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
+import { cn } from '@tuturuuu/utils/format';
 import type { ComponentProps } from 'react';
 
 /** One segmented choice: a sunken track whose selected item is a raised thumb. */
@@ -13,8 +14,15 @@ export function SegmentedToggle(
   return <ToggleGroup type="single" variant="segmented" {...props} />;
 }
 
-export function SegmentedToggleItem(
-  props: Omit<ComponentProps<typeof ToggleGroupItem>, 'variant' | 'size'>
-) {
-  return <ToggleGroupItem {...props} />;
+/** On touch screens each choice is a 44px target. */
+export function SegmentedToggleItem({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof ToggleGroupItem>, 'variant' | 'size'>) {
+  return (
+    <ToggleGroupItem
+      className={cn('pointer-coarse:h-11', className)}
+      {...props}
+    />
+  );
 }
