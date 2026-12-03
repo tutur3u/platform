@@ -37,11 +37,10 @@ export async function establishProvider({
   const endpoint = new URL(
     `https://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${GEMINI_LIVE_API_VERSION}.GenerativeService.BidiGenerateContentConstrained`
   );
-  endpoint.searchParams.set('access_token', token);
   let upstream: WebSocket | undefined;
   try {
     const response = await fetch(endpoint, {
-      headers: { Upgrade: 'websocket' },
+      headers: { Authorization: `Token ${token}`, Upgrade: 'websocket' },
       redirect: 'manual',
       signal: AbortSignal.timeout(relaySetupTimeoutMs / 2),
     });

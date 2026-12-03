@@ -22,7 +22,12 @@ const fixtureKey = 'local-fixture-signed-live-relay-secret';
 const provider = `
 export default {
   fetch(request) {
-    const token = new URL(request.url).searchParams.get('access_token');
+    const upstreamUrl = new URL(request.url);
+    const auth = request.headers.get('Authorization');
+    if (upstreamUrl.search || !auth?.startsWith('Token auth_tokens/')) {
+      return new Response(null, { status: 400 });
+    }
+    const token = auth.slice('Token '.length);
     if (token === 'auth_tokens/redirected') {
       return Response.redirect('https://relay.invalid/', 307);
     }
