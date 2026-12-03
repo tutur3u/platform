@@ -20,13 +20,19 @@ const encoder = new TextEncoder();
 export const OPS_ASSERTION_HEADER = 'x-edufest-sentinel-assertion';
 export const OPS_CONTEXT = 'edufest-sentinel-ops-v1';
 
+function stripTrailingChar(value: string, charCode: number) {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === charCode) end -= 1;
+  return value.slice(0, end);
+}
+
 export function base64url(bytes: Uint8Array) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary)
-    .replace(/\+/gu, '-')
-    .replace(/\//gu, '_')
-    .replace(/=+$/u, '');
+  return stripTrailingChar(
+    btoa(binary).replace(/\+/gu, '-').replace(/\//gu, '_'),
+    61
+  );
 }
 
 /** The 32-byte key, or null when the secret is missing or malformed. */
@@ -171,6 +177,6 @@ export async function verifyOpsAssertion(input: {
 /** Joins a path onto the Hall origin, keeping its base path (`/edufest`). */
 export function hallUrl(hall: URL, path: string) {
   const url = new URL(hall.href);
-  url.pathname = `${hall.pathname.replace(/\/+$/u, '')}${path}`;
+  url.pathname = `${stripTrailingChar(hall.pathname, 47)}${path}`;
   return url;
 }
