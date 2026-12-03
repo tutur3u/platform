@@ -152,4 +152,40 @@ describe('reaction limit across leaving and rejoining', () => {
       run(first.state, clap, anotherGuest, at(1100)).broadcast
     ).toHaveLength(1);
   });
+
+  it('charges only the signed session, never an account named by the client', () => {
+    const guestA = meetRealtimeTokenPayloadSchema.parse({
+      ...guest,
+      guest: true,
+      accountId,
+      admission: 'open',
+    });
+    const guestB = meetRealtimeTokenPayloadSchema.parse({
+      ...guestA,
+      userId: '6e0b7a3c-1f5d-4c6e-8a9b-3d4e5f6a7b06',
+      accountId: '8f1c2d3e-4a5b-4c6d-9e7f-0a1b2c3d4e07',
+    });
+    let state = admitOrHold(createMeetRoomSnapshot(), host, at(0)).state;
+    for (const person of [guestA, guestB]) {
+      state = admitOrHold(state, person, at(0)).state;
+      state = run(state, {
+        type: 'admission.decide',
+        userId: person.userId,
+        admit: true,
+      }).state;
+    }
+    // A client may add fields to its message; only the signed token counts.
+    const spoofed = {
+      ...unicorn,
+      accountId: guestB.accountId,
+      userId: guestB.userId,
+      deviceId: guestB.userId,
+    } as unknown as MeetRealtimeClientMessage;
+    const first = run(state, spoofed, guestA, at(100));
+    expect(first.broadcast).toHaveLength(1);
+    expect(Object.keys(first.state.lastReactionAt ?? {})).toEqual([accountId]);
+    // Guest B's own limit is untouched, and A's cannot be reset by naming B.
+    expect(run(first.state, clap, guestB, at(200)).broadcast).toHaveLength(1);
+    expect(run(first.state, spoofed, guestA, at(300)).broadcast).toEqual([]);
+  });
 });

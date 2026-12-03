@@ -135,3 +135,40 @@ it('signs the workspace Meet defaults into join and writable service tokens', as
   });
   warn.mockRestore();
 });
+
+it('keys every guest token to the server-issued guest session, whatever the client sends', async () => {
+  process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
+  const { verifyMeetRealtimeToken } =
+    await import('@tuturuuu/realtime/meet/token');
+  const guestSession = '55555555-5555-4555-8555-555555555555';
+  const other = '66666666-6666-4666-8666-666666666666';
+  const id = '77777777-7777-4777-8777-777777777777';
+  const read = async (input: Record<string, unknown>) =>
+    verifyMeetRealtimeToken(
+      (
+        await getMeetCallSession({
+          displayName: 'QA Guest',
+          isHost: false,
+          guest: true,
+          meetingId: id,
+          userId: guestSession,
+          wsId: id,
+          ...input,
+        } as Parameters<typeof getMeetCallSession>[0])
+      ).token,
+      'call-session-secret'
+    );
+  const tokens = await Promise.all([
+    // First join, a rejoin and a second device each pick their own device id.
+    read({}),
+    read({ deviceId: '88888888-8888-4888-8888-888888888888' }),
+    read({ deviceId: '99999999-9999-4999-8999-999999999999' }),
+    // A stray account id never replaces the session the server resolved.
+    read({ accountId: other }),
+  ]);
+  for (const token of tokens) {
+    expect(token?.guest).toBe(true);
+    expect(token?.accountId).toBe(guestSession);
+  }
+  expect(new Set(tokens.map((token) => token?.userId)).size).toBe(3);
+});
