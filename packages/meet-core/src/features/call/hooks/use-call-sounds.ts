@@ -1,7 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePlaybackVolume } from '../components/playback-volume';
-import { selectCueOutput } from '../lib/call-cue-output';
+import {
+  createBrowserAudioContext,
+  createCueOutput,
+} from '../lib/call-cue-output';
 import { playCueTone } from '../lib/call-sound-tones';
 import {
   type CallSoundPrefs,
@@ -12,19 +15,12 @@ import {
 } from '../lib/call-sounds';
 import type { CallState } from '../lib/call-state';
 
-function audioConstructor() {
-  if (typeof window === 'undefined') return undefined;
-  return (
-    window.AudioContext ??
-    (window as Window & { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext
-  );
-}
-
 /**
  * Plays one short cue per room update. The context is created and resumed only
  * from a user gesture, so nothing sounds before the page has been interacted
  * with; muted playback and shared same-room audio keep every cue silent.
+ * Cues are momentary: one that arrives while the output is switching or
+ * stopped is dropped.
  */
 export function useCallSounds({
   state,
@@ -46,60 +42,24 @@ export function useCallSounds({
   outputDeviceId?: string;
 }) {
   const volume = usePlaybackVolume();
-  const audio = useRef<AudioContext | null>(null);
+  const [output] = useState(() => createCueOutput(createBrowserAudioContext));
   const previous = useRef(state);
   const wasConnected = useRef(false);
   const throttle = useRef(INITIAL_CUE_THROTTLE);
-  const output = useRef(outputDeviceId);
-  const selection = useRef(0);
-  const routing = useRef<Promise<void> | null>(null);
-
-  const routeCues = useCallback((context: AudioContext) => {
-    const request = ++selection.current;
-    routing.current = selectCueOutput(context, output.current, {
-      isCurrent: () => request === selection.current,
-      replace: async () => {
-        const AudioCtor = audioConstructor();
-        if (!AudioCtor || audio.current !== context) return;
-        void context.close().catch(() => undefined);
-        // A new context starts on the default speaker.
-        audio.current = new AudioCtor();
-        await audio.current.resume();
-      },
-    }).catch(() => undefined);
-  }, []);
 
   useEffect(() => {
-    const unlock = () => {
-      try {
-        const AudioCtor = audioConstructor();
-        if (!AudioCtor) return;
-        if (!audio.current) {
-          audio.current = new AudioCtor();
-          // A new context already uses the default speaker.
-          if (output.current) routeCues(audio.current);
-        }
-        if (audio.current.state === 'suspended')
-          void audio.current.resume().catch(() => undefined);
-      } catch {
-        /* Visual notices remain available without Web Audio. */
-      }
-    };
-    document.addEventListener('pointerdown', unlock);
-    document.addEventListener('keydown', unlock);
+    document.addEventListener('pointerdown', output.unlock);
+    document.addEventListener('keydown', output.unlock);
     return () => {
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown', unlock);
-      void audio.current?.close().catch(() => undefined);
-      audio.current = null;
+      document.removeEventListener('pointerdown', output.unlock);
+      document.removeEventListener('keydown', output.unlock);
+      output.dispose();
     };
-  }, [routeCues]);
+  }, [output]);
 
   useEffect(() => {
-    if (output.current === outputDeviceId) return;
-    output.current = outputDeviceId;
-    if (audio.current) routeCues(audio.current);
-  }, [outputDeviceId, routeCues]);
+    output.select(outputDeviceId);
+  }, [output, outputDeviceId]);
 
   useEffect(() => {
     const before = previous.current;
@@ -117,17 +77,19 @@ export function useCallSounds({
       role: state.role,
       hidden: document.visibilityState === 'hidden',
     });
-    if (!allowed.length || volume === 0 || audioSuppressed) return;
-    const play = () => {
-      const context = audio.current;
-      if (context?.state !== 'running') return;
-      const picked = pickSoundCue(allowed, throttle.current, Date.now());
-      throttle.current = picked.throttle;
-      if (picked.cue) playCueTone(context, picked.cue, volume);
-    };
-    // A speaker switch can suspend the context; the cue waits for it to finish.
-    if (audio.current?.state !== 'running' && routing.current)
-      void routing.current.then(play);
-    else play();
-  }, [state, prefs, enabled, connected, chatOpen, audioSuppressed, volume]);
+    const context = output.playable();
+    if (!allowed.length || volume === 0 || audioSuppressed || !context) return;
+    const picked = pickSoundCue(allowed, throttle.current, Date.now());
+    throttle.current = picked.throttle;
+    if (picked.cue) playCueTone(context, picked.cue, volume);
+  }, [
+    state,
+    prefs,
+    enabled,
+    connected,
+    chatOpen,
+    audioSuppressed,
+    volume,
+    output,
+  ]);
 }
