@@ -50,13 +50,13 @@ export type ActivityTile = {
 function OpenBadge() {
   const t = useTranslations('meet.call.activities');
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-dynamic-green/15 px-2 py-0.5 font-medium text-dynamic-green text-xs">
+    <Badge variant="success" className="gap-1.5 rounded-full">
       <span
         aria-hidden="true"
         className="size-1.5 rounded-full bg-current motion-safe:animate-pulse"
       />
       {t('open_state')}
-    </span>
+    </Badge>
   );
 }
 
@@ -143,7 +143,7 @@ function ActivityCard({
   return (
     <li
       className={cn(
-        'flex flex-col gap-3 rounded-xl border p-4',
+        'flex flex-col gap-4 rounded-xl border p-4',
         tile.active
           ? 'border-success/40 bg-success/10 shadow-elevation-1'
           : 'bg-card'
@@ -151,15 +151,15 @@ function ActivityCard({
     >
       <div className="flex items-start gap-3">
         <ActivityIcon tile={tile} />
-        <div className="grid min-w-0 flex-1 gap-1">
-          <p className="font-medium text-sm">{tile.label}</p>
+        <div className="grid min-w-0 flex-1 gap-1 pt-0.5">
+          <p className="font-medium text-sm leading-5">{tile.label}</p>
           {tile.description && (
             <p className="text-muted-foreground text-sm">{tile.description}</p>
           )}
         </div>
         {tile.active && <OpenBadge />}
       </div>
-      <div className="mt-auto flex justify-end">
+      <div className="mt-auto flex items-center justify-end border-t pt-3">
         <LaunchButton tile={tile} onLaunch={onLaunch} />
       </div>
     </li>
@@ -238,7 +238,7 @@ export function AllActivitiesPage({
         <ActivityPlacementSetting control={placementPreference} variant="bar" />
       )}
       {onFeedback && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
           <Badge variant="outline">{roomT('preview')}</Badge>
           <p className="min-w-0 flex-1 text-muted-foreground text-sm">
             {roomT('preview_hint')}

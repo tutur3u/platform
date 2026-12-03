@@ -268,7 +268,7 @@ it('marks open activities with the live color', () => {
     .getAllByText(a.open_state)
     .find((element) => element.tagName === 'SPAN');
   if (!badge) throw new Error('missing open badge');
-  expect(badge.className).toContain('bg-dynamic-green/15');
+  expect(badge.className).toContain('text-success');
 });
 
 it('opens when the stage asks for it and not before', () => {

@@ -1,19 +1,23 @@
 'use client';
 
-import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import type { ActivityPlacementPreference } from '../stage-layout/activity-open';
 import type { ActivityPlacementControl } from '../stage-layout/use-activity-placement-preference';
 import { MeetSettingsCard } from './meet-settings-card';
+import { SegmentedToggle, SegmentedToggleItem } from './segmented-toggle';
+
+const ASK = 'ask';
 
 /** Ask every time, Only this or Alongside, as one segmented choice. */
 function PlacementOptions({
   control,
   labelledBy,
+  className,
 }: {
   control: ActivityPlacementControl;
   labelledBy: string;
+  className?: string;
 }) {
   const t = useTranslations('meet.call.activity_placement');
   const options: { value: ActivityPlacementPreference; label: string }[] = [
@@ -22,27 +26,25 @@ function PlacementOptions({
     { value: 'alongside', label: t('pref_alongside') },
   ];
   return (
-    <div
-      role="group"
+    <SegmentedToggle
       aria-labelledby={labelledBy}
-      className="flex flex-wrap gap-1"
+      className={className}
+      value={control.value ?? ASK}
+      onValueChange={(next) => {
+        if (!next) return;
+        const option = options.find((entry) => (entry.value ?? ASK) === next);
+        if (option) control.onChange(option.value);
+      }}
     >
-      {options.map((option) => {
-        const selected = control.value === option.value;
-        return (
-          <Button
-            key={option.value ?? 'ask'}
-            type="button"
-            size="compact"
-            variant={selected ? 'secondary' : 'ghost'}
-            aria-pressed={selected}
-            onClick={() => control.onChange(option.value)}
-          >
-            {option.label}
-          </Button>
-        );
-      })}
-    </div>
+      {options.map((option) => (
+        <SegmentedToggleItem
+          key={option.value ?? ASK}
+          value={option.value ?? ASK}
+        >
+          {option.label}
+        </SegmentedToggleItem>
+      ))}
+    </SegmentedToggle>
   );
 }
 
@@ -69,11 +71,15 @@ export function ActivityPlacementSetting({
       </MeetSettingsCard>
     );
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card/50 px-3.5 py-2.5">
-      <span id={id} className="text-muted-foreground text-xs">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border bg-card p-3 sm:pl-4">
+      <span id={id} className="font-medium text-sm">
         {t('pref_label')}
       </span>
-      <PlacementOptions control={control} labelledBy={id} />
+      <PlacementOptions
+        control={control}
+        labelledBy={id}
+        className="sm:w-auto"
+      />
     </div>
   );
 }

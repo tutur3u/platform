@@ -52,30 +52,30 @@ function renderBoth(meetingId: string) {
       <PromptProbe meetingId={meetingId} />
     </NextIntlClientProvider>
   );
-  const [overview, settings] = screen.getAllByRole('group', {
+  const [overview, settings] = screen.getAllByRole('radiogroup', {
     name: 'When opening another activity',
   });
   return { overview: within(overview!), settings: within(settings!) };
 }
 
 const pressed = (scope: ReturnType<typeof within>, name: string) =>
-  scope.getByRole('button', { name }).getAttribute('aria-pressed');
+  scope.getByRole('radio', { name }).getAttribute('aria-checked');
 
 it('keeps the Settings dialog and the Activities overview on one choice', () => {
   const { overview, settings } = renderBoth('meeting-sync');
   expect(pressed(overview, 'Ask every time')).toBe('true');
   expect(pressed(settings, 'Ask every time')).toBe('true');
 
-  fireEvent.click(settings.getByRole('button', { name: 'Only this' }));
+  fireEvent.click(settings.getByRole('radio', { name: 'Only this' }));
   expect(pressed(overview, 'Only this')).toBe('true');
   expect(pressed(settings, 'Only this')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('only');
 
-  fireEvent.click(overview.getByRole('button', { name: 'Alongside' }));
+  fireEvent.click(overview.getByRole('radio', { name: 'Alongside' }));
   expect(pressed(settings, 'Alongside')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('alongside');
 
-  fireEvent.click(overview.getByRole('button', { name: 'Ask every time' }));
+  fireEvent.click(overview.getByRole('radio', { name: 'Ask every time' }));
   expect(pressed(settings, 'Ask every time')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('ask');
 });
@@ -91,16 +91,16 @@ it('restores the saved choice when Settings opens later', () => {
     </NextIntlClientProvider>
   );
   const group = within(
-    screen.getByRole('group', {
+    screen.getByRole('radiogroup', {
       name: viMessages.meet.call.activity_placement.pref_label,
     })
   );
   expect(
     group
-      .getByRole('button', {
+      .getByRole('radio', {
         name: viMessages.meet.call.activity_placement.pref_alongside,
       })
-      .getAttribute('aria-pressed')
+      .getAttribute('aria-checked')
   ).toBe('true');
 });
 
@@ -109,7 +109,7 @@ it('keeps the choice for this page when the browser refuses to save it', () => {
     throw new DOMException('full', 'QuotaExceededError');
   });
   const { overview, settings } = renderBoth('meeting-quota');
-  fireEvent.click(settings.getByRole('button', { name: 'Only this' }));
+  fireEvent.click(settings.getByRole('radio', { name: 'Only this' }));
   expect(pressed(overview, 'Only this')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('only');
 });
@@ -124,7 +124,7 @@ it('asks again when chosen even if the browser cannot forget the saved choice', 
   });
   const { overview, settings } = renderBoth('meeting-forget');
   expect(pressed(settings, 'Alongside')).toBe('true');
-  fireEvent.click(overview.getByRole('button', { name: 'Ask every time' }));
+  fireEvent.click(overview.getByRole('radio', { name: 'Ask every time' }));
   expect(pressed(settings, 'Ask every time')).toBe('true');
   expect(screen.getByTestId('prompt').textContent).toBe('ask');
 });

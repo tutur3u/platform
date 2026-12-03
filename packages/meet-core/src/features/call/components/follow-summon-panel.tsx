@@ -10,6 +10,7 @@ import type {
   MeetRoomView,
 } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
+import { DialogFooter } from '@tuturuuu/ui/dialog';
 import { Label } from '@tuturuuu/ui/label';
 import {
   Select,
@@ -18,8 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@tuturuuu/ui/select';
+import { Separator } from '@tuturuuu/ui/separator';
 import { Switch } from '@tuturuuu/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import {
@@ -32,6 +33,7 @@ import {
   RoomNavigationTargets,
   useTargetSelection,
 } from './room-navigation-targets';
+import { SegmentedToggle, SegmentedToggleItem } from './segmented-toggle';
 
 /** Follow & Summon as the call shell provides it, with the stage's activities. */
 export type FollowSummonNavigation = RoomNavigation & {
@@ -51,9 +53,9 @@ function SwitchRow({
 }) {
   const id = useId();
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3 px-2.5">
-      <Label htmlFor={id}>
-        <span className="font-normal">{label}</span>
+    <div className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3 py-2">
+      <Label htmlFor={id} className="font-normal text-sm leading-5">
+        {label}
       </Label>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
     </div>
@@ -96,12 +98,21 @@ function LeaderPanel({
     onDone();
   };
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       <FollowSelfState nav={nav} />
+      <FollowGroups
+        groups={nav.groups.filter(
+          (group) => group.leader.userId !== nav.selfUserId
+        )}
+      />
       <RoomNavigationTargets people={nav.others} selection={selection} />
-      <div className="grid gap-2 border-t pt-3">
+      <Separator />
+      <div className="grid gap-3">
         <Select value={destination} onValueChange={setDestination}>
-          <SelectTrigger aria-label={t('summon.destination')}>
+          <SelectTrigger
+            className="w-full"
+            aria-label={t('summon.destination')}
+          >
             <SelectValue placeholder={t('summon.destination_placeholder')} />
           </SelectTrigger>
           <SelectContent>
@@ -116,39 +127,36 @@ function LeaderPanel({
           </SelectContent>
         </Select>
         {chosen && (
-          <ToggleGroup
+          <SegmentedToggle
             aria-label={t('summon.placement')}
-            className="w-full"
-            size="sm"
-            type="single"
             value={placement}
-            variant="outline"
             onValueChange={(next) => {
               if (next === 'only' || next === 'alongside') setPlacement(next);
             }}
           >
-            <ToggleGroupItem className="flex-1" value="only">
-              <span className="inline-flex items-center gap-1.5">
-                <Maximize2 aria-hidden="true" className="size-4" />
-                {t('summon.only')}
-              </span>
-            </ToggleGroupItem>
-            <ToggleGroupItem className="flex-1" value="alongside">
-              <span className="inline-flex items-center gap-1.5">
-                <LayoutPanelLeft aria-hidden="true" className="size-4" />
-                {t('summon.alongside')}
-              </span>
-            </ToggleGroupItem>
-          </ToggleGroup>
+            <SegmentedToggleItem value="only">
+              <Maximize2 aria-hidden="true" className="size-4" />
+              {t('summon.only')}
+            </SegmentedToggleItem>
+            <SegmentedToggleItem value="alongside">
+              <LayoutPanelLeft aria-hidden="true" className="size-4" />
+              {t('summon.alongside')}
+            </SegmentedToggleItem>
+          </SegmentedToggle>
+        )}
+        {nav.setAutoAccept && (
+          <SwitchRow
+            label={t('navigation.auto_accept')}
+            checked={nav.autoAccept}
+            onCheckedChange={nav.setAutoAccept}
+          />
         )}
       </div>
-      <div className="flex flex-wrap justify-end gap-2">
+      <DialogFooter>
         {!nav.leading && (
           <Button
             type="button"
-            size="sm"
             variant="outline"
-            shape="pill"
             disabled={busy}
             onClick={() => {
               if (selection.targets) nav.startLeading(selection.targets);
@@ -161,8 +169,6 @@ function LeaderPanel({
         )}
         <Button
           type="button"
-          size="sm"
-          shape="pill"
           disabled={busy}
           onClick={() => {
             if (!selection.targets) return;
@@ -174,21 +180,7 @@ function LeaderPanel({
           <Magnet aria-hidden="true" className="size-4" />
           {t('summon.submit', { count: selection.count })}
         </Button>
-      </div>
-      {nav.setAutoAccept && (
-        <div className="border-t pt-1">
-          <SwitchRow
-            label={t('navigation.auto_accept')}
-            checked={nav.autoAccept}
-            onCheckedChange={nav.setAutoAccept}
-          />
-        </div>
-      )}
-      <FollowGroups
-        groups={nav.groups.filter(
-          (group) => group.leader.userId !== nav.selfUserId
-        )}
-      />
+      </DialogFooter>
     </div>
   );
 }
@@ -213,7 +205,7 @@ export function FollowSummonPanel({
   if (nav.canManage && nav.others.length)
     return <LeaderPanel nav={nav} preset={preset} onDone={onDone} />;
   return (
-    <div className="grid gap-3">
+    <div className="grid gap-4">
       <FollowSelfState nav={nav} />
       {!nav.canManage && (
         <SwitchRow
@@ -223,9 +215,7 @@ export function FollowSummonPanel({
         />
       )}
       {nav.canManage && (
-        <p className="px-2.5 text-muted-foreground text-sm">
-          {t('navigation.alone')}
-        </p>
+        <p className="text-muted-foreground text-sm">{t('navigation.alone')}</p>
       )}
       <FollowGroups groups={nav.groups} />
     </div>

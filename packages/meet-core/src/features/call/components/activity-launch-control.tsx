@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import type { RoomNavigation } from '../hooks/use-room-navigation';
@@ -62,7 +63,11 @@ export function ActivityLaunchControl({
       type="button"
       size="sm"
       variant={active ? 'default' : 'outline'}
-      className={canGuide ? 'rounded-l-full rounded-r-none' : 'rounded-full'}
+      className={
+        canGuide
+          ? 'rounded-l-full rounded-r-none shadow-none focus-visible:z-10'
+          : 'rounded-full'
+      }
       aria-label={t('activities.open_named', { name: label })}
       onClick={() => onOpen()}
     >
@@ -71,7 +76,13 @@ export function ActivityLaunchControl({
   );
   if (!canGuide) return open;
   return (
-    <div className="inline-flex" role="group" aria-label={label}>
+    // One pill with a shared stroke: the halves overlap by the stroke width
+    // so the outline reads as a single border with one divider.
+    <div
+      className="inline-flex rounded-full shadow-xs"
+      role="group"
+      aria-label={label}
+    >
       {open}
       <DropdownMenu modal={false}>
         <Tooltip>
@@ -81,7 +92,10 @@ export function ActivityLaunchControl({
                 type="button"
                 size="sm"
                 variant={active ? 'default' : 'outline'}
-                className="w-9 rounded-l-none rounded-r-full border-l border-primary-foreground/20 px-0"
+                className={cn(
+                  'w-9 rounded-l-none rounded-r-full px-0 shadow-none focus-visible:z-10',
+                  active ? 'border-primary-foreground/25 border-l' : '-ml-px'
+                )}
                 aria-label={t('activities.follow_summon_named', {
                   name: label,
                 })}
@@ -92,7 +106,12 @@ export function ActivityLaunchControl({
           </TooltipTrigger>
           <TooltipContent>{t('follow.title')}</TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          sideOffset={8}
+          collisionPadding={16}
+          className="min-w-56 shadow-elevation-3"
+        >
           {navigation.paused && (
             <DropdownMenuLabel id={pausedId} variant="hint">
               {t('navigation.rate_limited')}
