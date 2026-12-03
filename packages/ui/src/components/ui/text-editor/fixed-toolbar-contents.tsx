@@ -62,71 +62,92 @@ export function FixedToolbarContents({
     );
   }
   const primary = new Set(['bold', 'italic', 'strike']);
-  const groups = TOOLBAR_GROUPS.map((group, index) => {
-    const keys = toolsLabel ? group.filter((key) => !primary.has(key)) : group;
-    if (!keys.length) return null;
-    return (
-      <div
-        key={index}
-        className={toolsLabel ? 'flex items-center gap-1' : 'contents'}
-      >
-        {!toolsLabel && index > 0 && <ToolbarSeparator />}
-        {keys.map(control)}
-      </div>
-    );
-  });
+  const groups = TOOLBAR_GROUPS.map((group, index) => (
+    <div key={index} className="contents">
+      {index > 0 && <ToolbarSeparator />}
+      {group.map(control)}
+    </div>
+  ));
+  const insert = (
+    <>
+      {imageUpload && (
+        <ToolbarButton
+          id="image"
+          icon={
+            uploadingImage ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <ImageIcon className="size-4" />
+            )
+          }
+          pressed={false}
+          onClick={onImage}
+          disabled={uploadingImage}
+        />
+      )}
+      {imageUpload && videoUpload && (
+        <ToolbarButton
+          id="video"
+          icon={
+            uploadingVideo ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <FileVideo className="size-4" />
+            )
+          }
+          pressed={false}
+          onClick={onVideo}
+          disabled={uploadingVideo}
+        />
+      )}
+      {onConvertToTask && (
+        <ToolbarButton
+          id="convert-to-task"
+          icon={<CirclePlus className="size-4" />}
+          pressed={false}
+          onClick={onConvertToTask}
+        />
+      )}
+    </>
+  );
   const secondary = (
     <>
       {groups}
       <ToolbarSeparator />
       <TextEditorColorControls editor={editor} />
-      {imageUpload && (
-        <>
-          <ToolbarSeparator />
-          <ToolbarButton
-            id="image"
-            icon={
-              uploadingImage ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <ImageIcon className="size-4" />
-              )
-            }
-            pressed={false}
-            onClick={onImage}
-            disabled={uploadingImage}
-          />
-          {videoUpload && (
-            <ToolbarButton
-              id="video"
-              icon={
-                uploadingVideo ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <FileVideo className="size-4" />
-                )
-              }
-              pressed={false}
-              onClick={onVideo}
-              disabled={uploadingVideo}
-            />
-          )}
-        </>
-      )}
-      {onConvertToTask && (
-        <>
-          <ToolbarSeparator />
-          <ToolbarButton
-            id="convert-to-task"
-            icon={<CirclePlus className="size-4" />}
-            pressed={false}
-            onClick={onConvertToTask}
-          />
-        </>
-      )}
+      {(imageUpload || onConvertToTask) && <ToolbarSeparator />}
+      {insert}
       <ToolbarSeparator />
       <EditorCopyMenu editor={editor} labels={copyLabels} />
     </>
+  );
+  // Compact mode: one row per task (text style, layout, insert) so the
+  // popover reads top to bottom instead of wrapping mixed groups.
+  const row = (keys: readonly string[]) =>
+    keys.filter((key) => !primary.has(key)).map(control);
+  const [headings, marks, align, lists, blocks] = TOOLBAR_GROUPS;
+  const compact = (
+    <div className="flex flex-col divide-y divide-border">
+      <div className="flex items-center gap-1 pb-2">
+        {row(headings)}
+        <ToolbarSeparator />
+        {row(marks)}
+      </div>
+      <div className="flex items-center gap-1 py-2">
+        {row(align)}
+        <ToolbarSeparator />
+        {row(lists)}
+      </div>
+      <div className="flex items-center gap-1 pt-2">
+        {row(blocks)}
+        <ToolbarSeparator />
+        <TextEditorColorControls editor={editor} />
+        {(imageUpload || onConvertToTask) && <ToolbarSeparator />}
+        {insert}
+        <ToolbarSeparator />
+        <EditorCopyMenu editor={editor} labels={copyLabels} />
+      </div>
+    </div>
   );
   if (!toolsLabel) return secondary;
   return (
@@ -146,9 +167,9 @@ export function FixedToolbarContents({
         </PopoverTrigger>
         <PopoverContent
           align="start"
-          className="flex w-80 max-w-[calc(100vw-2rem)] flex-wrap items-center gap-1"
+          className="w-auto max-w-[calc(100vw-2rem)] overflow-x-auto p-2"
         >
-          {secondary}
+          {compact}
         </PopoverContent>
       </Popover>
     </>

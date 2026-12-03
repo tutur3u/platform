@@ -16,6 +16,7 @@ import enMessages from '../../../../apps/meet/messages/en.json';
 import viMessages from '../../../../apps/meet/messages/vi.json';
 import '../../../../packages/ui/src/globals.css';
 import '../../src/features/call/components/meet-phone.css';
+import { DocsScene } from './docs-scene';
 import { FollowSummonScene } from './follow-summon-scene';
 import { LauncherScene } from './launcher-scene';
 import { LayoutScene } from './layout-scene';
@@ -336,7 +337,9 @@ createRoot(document.getElementById('root')!).render(
         timeZone="UTC"
       >
         <TooltipProvider>
-          {scene === 'stage-overlay' ? (
+          {scene === 'docs' ? (
+            <DocsScene params={params} />
+          ) : scene === 'stage-overlay' ? (
             <StageOverlayScene params={params} />
           ) : scene === 'upskii' ? (
             <Suspense fallback={null}>
