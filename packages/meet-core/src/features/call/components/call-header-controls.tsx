@@ -29,7 +29,6 @@ export function CallHeaderControls({
   drainSelf,
   meetingId,
   meetingName,
-  notifications,
   onLeave,
   onOutput,
   outputDeviceId,
@@ -54,7 +53,6 @@ export function CallHeaderControls({
   drainSelf?: ContextType<typeof SelfCaptureLeaveContext>;
   meetingId: string;
   meetingName: string;
-  notifications: { sound: boolean; toggleSound: () => void };
   onLeave: () => void;
   onOutput: (deviceId: string) => void;
   outputDeviceId: string;
@@ -131,8 +129,6 @@ export function CallHeaderControls({
           telemetry={telemetry}
           ai={ai}
           canManage={canManage}
-          sound={notifications.sound}
-          onSound={notifications.toggleSound}
           outputDeviceId={outputDeviceId}
           playbackTrial={playbackTrial}
           onOutput={onOutput}

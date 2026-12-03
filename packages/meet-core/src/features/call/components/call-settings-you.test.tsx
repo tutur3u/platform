@@ -76,8 +76,6 @@ function renderSettings(accountId?: string) {
               meetingId="meeting"
               canManage={false}
               ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-              sound={false}
-              onSound={vi.fn()}
               outputDeviceId=""
               onOutput={vi.fn()}
             />

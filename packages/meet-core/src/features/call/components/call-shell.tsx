@@ -152,7 +152,7 @@ function CallShellContent({
     callId: meetingId,
   });
   const playbackTrial = usePlaybackTrial(room, meetingId, inCall);
-  const notifications = useCallNotifications(
+  useCallNotifications(
     state,
     inCall,
     room.connectionStatus === 'open',
@@ -454,7 +454,6 @@ function CallShellContent({
             guest={requiresAccount}
             meetingId={meetingId}
             meetingName={meetingName}
-            notifications={notifications}
             onLeave={leaveNow}
             onOutput={setOutputDeviceId}
             outputDeviceId={outputDeviceId}

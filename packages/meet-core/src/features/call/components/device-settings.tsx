@@ -1,12 +1,10 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
-import { Bell, RefreshCw } from '@tuturuuu/icons';
+import { RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
-import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
-import { Switch } from '@tuturuuu/ui/switch';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -14,6 +12,7 @@ import { AudioProcessingSettings } from './audio-processing-settings';
 import { DeviceSelectRow } from './device-select-row';
 import { MeetSettingsStack } from './meet-settings-card';
 import { MicrophoneRecovery } from './microphone-recovery';
+import { SoundCueSettings } from './sound-cue-settings';
 
 /**
  * The Devices settings page: one section per device, then the recovery
@@ -23,15 +22,10 @@ export function DeviceSettings({
   room,
   outputDeviceId,
   onOutput,
-  sound,
-  onSound,
 }: {
   room: MeetRoomController;
   outputDeviceId: string;
   onOutput: (id: string) => void;
-  /** Notification sounds play through the speakers, so they live here. */
-  sound?: boolean;
-  onSound?: () => void;
 }) {
   const t = useTranslations('meet.call');
   const [selected, setSelected] = useState(() => {
@@ -104,24 +98,9 @@ export function DeviceSettings({
           unsupported={!outputSupported}
           onChange={(value) => void change('output', value)}
         />
-        {onSound && (
-          <SettingItemTab
-            layout="compact"
-            icon={<Bell className="size-4" />}
-            title={
-              <Label htmlFor="meet-notification-sounds">
-                {t('notification_sounds')}
-              </Label>
-            }
-          >
-            <Switch
-              id="meet-notification-sounds"
-              checked={!!sound}
-              onCheckedChange={onSound}
-            />
-          </SettingItemTab>
-        )}
       </SettingsSection>
+      {/* Sound cues play through the speakers, so they live with devices. */}
+      <SoundCueSettings />
       <SettingsSection
         title={t('troubleshooting')}
         description={t('audio_echo_help')}

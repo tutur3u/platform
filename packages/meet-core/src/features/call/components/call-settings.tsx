@@ -76,8 +76,6 @@ export function CallSettings({
   telemetry,
   ai,
   canManage,
-  sound,
-  onSound,
   outputDeviceId,
   onOutput,
   playbackTrial,
@@ -102,8 +100,6 @@ export function CallSettings({
   telemetry?: MediaDiagnostics;
   ai: ReturnType<typeof useMeetingAi>;
   canManage: boolean;
-  sound: boolean;
-  onSound: () => void;
   outputDeviceId: string;
   playbackTrial?: PlaybackTrial;
   onOutput: (id: string) => void;
@@ -174,7 +170,7 @@ export function CallSettings({
           label: t('devices'),
           description: pageT('devices'),
           icon: Mic,
-          keywords: [t('notification_sounds')],
+          keywords: [t('notification_sounds'), t('sound_cues_all')],
         },
         {
           name: 'media',
@@ -311,8 +307,6 @@ export function CallSettings({
             room={room}
             outputDeviceId={outputDeviceId}
             onOutput={onOutput}
-            sound={sound}
-            onSound={onSound}
           />
         )}
         {activeTab === 'media' && (

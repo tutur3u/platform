@@ -11,6 +11,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { CALL_SOUND_PREFS_KEY } from '../hooks/use-call-sound-prefs';
 import { DeviceSettings } from './device-settings';
 import { EventModeSetting } from './event-mode-setting';
 import { PersonalChatPrivacyRow } from './personal-chat-toolbar';
@@ -88,16 +89,8 @@ it('groups devices into sections and leaves bandwidth to Audio & video', async (
     getAudioProcessingSettings: () => null,
     setAudioProcessing: vi.fn(),
   } as never;
-  const onSound = vi.fn();
-  wrap(
-    <DeviceSettings
-      room={room}
-      outputDeviceId=""
-      onOutput={vi.fn()}
-      sound
-      onSound={onSound}
-    />
-  );
+  window.localStorage.clear();
+  wrap(<DeviceSettings room={room} outputDeviceId="" onOutput={vi.fn()} />);
   const headings = screen
     .getAllByRole('heading', { level: 3 })
     .map((heading) => heading.textContent);
@@ -105,16 +98,28 @@ it('groups devices into sections and leaves bandwidth to Audio & video', async (
     call.audio_input,
     call.video_input,
     call.audio_output,
+    call.notification_sounds,
     call.troubleshooting,
   ]);
   expect(screen.queryByText(call.bandwidth)).toBeNull();
   expect(
     screen.getByRole('button', { name: call.restart_microphone })
   ).toBeTruthy();
-  fireEvent.click(
-    screen.getByRole('switch', { name: call.notification_sounds })
-  );
-  expect(onSound).toHaveBeenCalledOnce();
+  const all = screen.getByRole('switch', { name: call.sound_cues_all });
+  const join = screen.getByRole('switch', { name: call.sound_cue_join });
+  expect(all.getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(all);
+  expect(all.getAttribute('aria-checked')).toBe('false');
+  expect(join.hasAttribute('disabled')).toBe(true);
+  expect(
+    JSON.parse(window.localStorage.getItem(CALL_SOUND_PREFS_KEY) ?? '{}')
+  ).toMatchObject({ enabled: false });
+  fireEvent.click(all);
+  fireEvent.click(join);
+  expect(join.getAttribute('aria-checked')).toBe('false');
+  expect(
+    JSON.parse(window.localStorage.getItem(CALL_SOUND_PREFS_KEY) ?? '{}')
+  ).toMatchObject({ enabled: true, cues: { join: false, leave: true } });
 });
 
 it('keeps room media health collapsed behind a one-line summary', async () => {

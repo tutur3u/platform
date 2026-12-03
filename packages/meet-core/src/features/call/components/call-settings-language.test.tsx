@@ -91,8 +91,6 @@ function show(state: {
                 wsId="synthetic-workspace"
                 canManage={state.role === 'host'}
                 ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-                sound={false}
-                onSound={vi.fn()}
                 outputDeviceId=""
                 onOutput={vi.fn()}
               />

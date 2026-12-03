@@ -77,8 +77,6 @@ it('finds permissions with shared settings search and dispatches all host lock t
             wsId="workspace"
             canManage
             ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-            sound={false}
-            onSound={vi.fn()}
             outputDeviceId=""
             onOutput={vi.fn()}
           />
@@ -153,8 +151,6 @@ function renderSettings(
             wsId="workspace"
             canManage={manage.canManage ?? role === 'host'}
             ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-            sound={false}
-            onSound={vi.fn()}
             outputDeviceId=""
             onOutput={vi.fn()}
           />

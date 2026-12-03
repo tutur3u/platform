@@ -1426,6 +1426,46 @@ Regression coverage lives in `room-media-role.test.ts` and
 40-participant lobby, auto-admission, host-only promotion, capacity, rejoin and
 publish restrictions.
 
+## Sound cues
+
+Meet and Parley calls play short, original sound cues synthesized with Web Audio
+(`lib/call-sound-tones.ts`); no audio files ship. Each cue is under 300 ms with a
+soft attack and release, and peaks well below speech level, scaled by the
+playback volume.
+
+| Event | Cue | Who hears it |
+| --- | --- | --- |
+| Someone joins | Rising two notes | Everyone else |
+| Someone leaves | Falling two notes | Everyone else |
+| A hand is raised | One bright tick | Everyone else; hosts only in large rooms |
+| New chat message | Soft pop | Everyone else, only while the chat panel is closed |
+| You are let in from the lobby | Three-note rise | The admitted person |
+| Someone is waiting in the lobby | Two even knocks | Hosts |
+| Recording starts | Low steady pair | Everyone except the device that started it |
+
+Rules (`lib/call-sounds.ts`):
+
+- Your own actions never play a cue. Lowering a hand, the initial roster,
+  reconnect replays and replayed chat are silent.
+- One cue plays per room update, the most important first. Cues never overlap,
+  and join and leave bursts collapse into one cue per 2.5 seconds.
+- Above 12 participants, join and leave cues are off by default; the
+  **Join and leave in large rooms** setting turns them back on. Hand-raise cues
+  still play for hosts in large rooms.
+- Nothing plays until the page has received a pointer or key press, which
+  creates and resumes the audio context. Muted playback volume and shared
+  same-room audio silence every cue. While the tab is in the background, join
+  and leave cues are dropped; attention cues still play.
+- **Settings → Devices → Notification sounds** has a master switch and one
+  switch per event. All are on by default except large-room join and leave. The
+  choice is kept per device in local storage (`tuturuuu.meet.call-sounds.v1`),
+  like other Meet call preferences, so no account data changes.
+
+Regression coverage: `call-sounds.test.ts` (event mapping, self-suppression,
+throttling, large-room default, toggles), `call-sound-tones.test.ts` (length,
+level and click-free envelopes), `use-call-sounds.test.ts` (gesture unlock,
+playback, persistence) and `settings-ds-polish.test.tsx` (settings switches).
+
 ## Call controls and admission
 
 The sending and receiving arrow badges open connection details. The displayed

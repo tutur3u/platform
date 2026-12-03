@@ -2,9 +2,10 @@
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { usePlaybackVolume } from '../components/playback-volume';
 import { type CallNotice, collectCallNotices } from '../lib/call-notifications';
 import type { CallState } from '../lib/call-state';
+import { useCallSoundPrefs } from './use-call-sound-prefs';
+import { useCallSounds } from './use-call-sounds';
 
 export function useCallNotifications(
   state: CallState,
@@ -14,8 +15,16 @@ export function useCallNotifications(
   activePanel: 'chat' | 'participants' | null,
   audioSuppressed = false
 ) {
-  const volume = usePlaybackVolume();
   const t = useTranslations('meet.call');
+  const { prefs } = useCallSoundPrefs();
+  useCallSounds({
+    state,
+    prefs,
+    enabled,
+    connected,
+    chatOpen: activePanel === 'chat',
+    audioSuppressed,
+  });
   const pending = useRef(new Map<string, CallNotice>());
   const [visibilityRevision, setVisibilityRevision] = useState(0);
   useEffect(() => {
@@ -28,9 +37,6 @@ export function useCallNotifications(
   }, []);
   const previous = useRef(state);
   const wasConnected = useRef(false);
-  const [sound, setSound] = useState(true);
-  const audio = useRef<AudioContext | null>(null);
-  const lastSound = useRef(0);
   const waitingSeen = useRef(new Set<string>());
   const chatToasts = useRef(new Set<string>());
   useEffect(() => {
@@ -38,32 +44,6 @@ export function useCallNotifications(
     for (const id of chatToasts.current) toast.dismiss(id);
     chatToasts.current.clear();
   }, [activePanel]);
-  useEffect(() => {
-    const unlock = () => {
-      try {
-        const AudioCtor =
-          window.AudioContext ??
-          (
-            window as Window & {
-              webkitAudioContext?: typeof AudioContext;
-            }
-          ).webkitAudioContext;
-        if (!AudioCtor) return;
-        audio.current ??= new AudioCtor();
-        void audio.current.resume().catch(() => undefined);
-      } catch {
-        /* Visual notifications remain available without Web Audio. */
-      }
-    };
-    document.addEventListener('pointerdown', unlock);
-    document.addEventListener('keydown', unlock);
-    return () => {
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown', unlock);
-      void audio.current?.close().catch(() => undefined);
-      audio.current = null;
-    };
-  }, []);
   useEffect(() => {
     // Visibility changes flush queued notices even without a room update.
     void visibilityRevision;
@@ -128,47 +108,13 @@ export function useCallNotifications(
         },
       });
     }
-    const context = audio.current;
-    if (
-      !visibleNotices.length ||
-      !sound ||
-      volume === 0 ||
-      audioSuppressed ||
-      context?.state !== 'running' ||
-      Date.now() - lastSound.current < 1200
-    )
-      return;
-    lastSound.current = Date.now();
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.connect(gain);
-    gain.connect(context.destination);
-    const start = context.currentTime;
-    oscillator.frequency.setValueAtTime(
-      visibleNotices.some((notice) => notice.kind === 'waiting') ? 660 : 520,
-      start
-    );
-    oscillator.frequency.setValueAtTime(780, start + 0.09);
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(0.06 * volume, start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.001 * volume, start + 0.25);
-    oscillator.start(start);
-    oscillator.stop(start + 0.26);
-    oscillator.onended = () => {
-      oscillator.disconnect();
-      gain.disconnect();
-    };
   }, [
     state,
     visibilityRevision,
     enabled,
     connected,
-    sound,
-    volume,
-    audioSuppressed,
     openPanel,
     activePanel,
     t,
   ]);
-  return { sound, toggleSound: () => setSound((value) => !value) };
 }
