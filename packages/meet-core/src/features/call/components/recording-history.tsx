@@ -6,10 +6,20 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { useViewRecordings } from '../lib/view-recordings';
-export function RecordingHistory({ meetingId }: { meetingId: string }) {
+export function RecordingHistory({
+  meetingId,
+  accountId,
+}: {
+  meetingId: string;
+  /** Scopes the list to the viewer when the caller knows them. */
+  accountId?: string;
+}) {
   const t = useTranslations('meet.call');
   const [url, setUrl] = useState<string | null>(null);
-  const records = useViewRecordings(meetingId, { refetchInterval: 10000 });
+  const records = useViewRecordings(meetingId, {
+    accountId,
+    refetchInterval: 10000,
+  });
   // Rows appear only once a read made for this view succeeds, so a revoked
   // viewer never sees rows read under an earlier grant.
   if (!records.isFetchedAfterMount || records.error)

@@ -144,6 +144,7 @@ export function CallEnded({
     <>
       {ended && (
         <EndedActivities
+          accountId={accountId}
           wsId={wsId}
           meetingId={meetingId}
           canOpenWorkspace={canReadWorkspace}
@@ -164,9 +165,11 @@ export function CallEnded({
           saving={saving}
           facts={
             <EndedMeetingFactsRow
+              accountId={accountId}
               wsId={wsId}
               meetingId={meetingId}
               canSeeNotes={canSeeNotes}
+              canReadRecordings={canReadRecordings}
             />
           }
           actions={
@@ -188,6 +191,7 @@ export function CallEnded({
                   canManage && MEETING_APP === 'meet' && availability === 'none'
                 }
                 canManage={canManage}
+                canReadRecordings={canReadRecordings}
                 shareNotesAfterMeeting={shareAfter}
                 onShareNotesChange={setShareAfter}
               />

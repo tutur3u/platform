@@ -57,14 +57,16 @@ export function MeetingView({ model }: { model: DetailModel }) {
         accountId={user.id}
         canManage={isHost}
         canReadNotes={policy.canReadNotes}
-        canStartMeeting
+        canStartMeeting={model.detail.canReadWorkspace}
         canReadWorkspace={model.detail.canReadWorkspace}
         canReadRecordings={model.detail.canReadRecordings}
         shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}
         meetingName={title}
-        backHref={`/${workspaceSlug}/meetings`}
+        backHref={
+          model.detail.canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'
+        }
         startedAt={meeting.time}
         renameAction={renameAction}
         notes={

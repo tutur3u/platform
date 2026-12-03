@@ -36,18 +36,25 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderRow(canSeeNotes: boolean, cached?: unknown) {
+function renderRow(
+  canSeeNotes: boolean,
+  canReadRecordings = true,
+  cached?: unknown
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  if (cached) client.setQueryData(['meet-recordings', 'meeting'], cached);
+  if (cached)
+    client.setQueryData(['meet-recordings', 'meeting', 'account'], cached);
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <EndedMeetingFactsRow
+          accountId="account"
           wsId="ws"
           meetingId="meeting"
           canSeeNotes={canSeeNotes}
+          canReadRecordings={canReadRecordings}
         />
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -114,7 +121,7 @@ it('ignores cached recordings until the current read succeeds', async () => {
   readMeetRecordings.mockRejectedValue(
     Object.assign(new Error('Forbidden'), { status: 403 })
   );
-  renderRow(true, {
+  renderRow(true, true, {
     recordings: [
       {
         sessionId: 's',
@@ -128,4 +135,14 @@ it('ignores cached recordings until the current read succeeds', async () => {
   expect(await screen.findByText('Transcript processing')).toBeTruthy();
   await waitFor(() => expect(readMeetRecordings).toHaveBeenCalled());
   expect(screen.queryByText(/Recording|30 min/)).toBeNull();
+});
+
+it('never reads recordings for a notes reader the room denies them', async () => {
+  useMeetingAi.mockReturnValue({
+    data: { sessions: [], chunks: [{ status: 'processing' }] },
+  });
+  renderRow(true, false);
+  expect(await screen.findByText('Transcript processing')).toBeTruthy();
+  expect(readMeetRecordings).not.toHaveBeenCalled();
+  expect(screen.queryByText(/Recording/)).toBeNull();
 });

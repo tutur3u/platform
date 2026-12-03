@@ -23,9 +23,11 @@ import { RecordingHistory } from './recording-history';
  * the summary card keeps a single row of quiet actions.
  */
 export function EndedMeetingSettings({
+  accountId,
   wsId,
   meetingId,
   canManage,
+  canReadRecordings,
   shareNotesAfterMeeting,
   onShareNotesChange,
   variant = 'outline',
@@ -33,7 +35,10 @@ export function EndedMeetingSettings({
   open: controlledOpen,
   onOpenChange,
 }: {
+  accountId: string;
   canManage: boolean;
+  /** The room's recording grant for this viewer. */
+  canReadRecordings: boolean;
   /** Present on the ended page: hosts get the after-meeting notes switch. */
   shareNotesAfterMeeting?: boolean;
   onShareNotesChange?: (enabled: boolean) => void;
@@ -78,7 +83,9 @@ export function EndedMeetingSettings({
             onChange={onShareNotesChange}
           />
         )}
-        <RecordingHistory meetingId={meetingId} />
+        {canReadRecordings && (
+          <RecordingHistory meetingId={meetingId} accountId={accountId} />
+        )}
         {canManage && <MeetingPublicSettings meetingId={meetingId} />}
         {canManage && <CloudflareCosts meetingId={meetingId} />}
         {canManage && ai.data && <AiCosts data={ai.data} />}

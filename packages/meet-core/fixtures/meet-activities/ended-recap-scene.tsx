@@ -103,17 +103,17 @@ export function EndedRecapScene({ view }: { view: string | null }) {
       client.setQueryData(key, data);
     };
     seed(['meet-ai', ACTOR, WS, MEETING], aiState(empty));
-    seed(['meet-document-link', MEETING], {
+    seed(['meet-document-link', MEETING, ACTOR], {
       documentId: empty ? null : 'doc-1',
     });
-    seed(['meet-ended-whiteboards', MEETING], {
+    seed(['meet-ended-whiteboards', MEETING, ACTOR], {
       canManage: true,
       links: empty
         ? []
         : [{ boardId: 'board-1', title: 'Launch plan', role: 'editor' }],
       available: [],
     });
-    seed(['meet-recordings', MEETING], {
+    seed(['meet-recordings', MEETING, ACTOR], {
       recordings: empty
         ? []
         : [

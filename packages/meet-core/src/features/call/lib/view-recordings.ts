@@ -14,11 +14,14 @@ let views = 0;
  */
 export function useViewRecordings(
   meetingId: string,
-  options: { enabled?: boolean; refetchInterval?: number } = {}
+  {
+    accountId,
+    ...options
+  }: { accountId?: string; enabled?: boolean; refetchInterval?: number } = {}
 ) {
   const [view] = useState(() => ++views);
   return useQuery({
-    queryKey: ['meet-recordings', meetingId, 'view', view],
+    queryKey: ['meet-recordings', meetingId, accountId ?? null, 'view', view],
     queryFn: () => readMeetRecordings(meetingId),
     gcTime: 0,
     retry: retryRoomRead,

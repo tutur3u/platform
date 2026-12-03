@@ -219,7 +219,7 @@ describe('ended meeting detail', () => {
       ...guestPolicy,
       ended: true,
       canReadRecordings: false,
-      shareRecordings: true,
+      memberCanReadRecordings: true,
     });
     const model = await loadPageModel(`/workspace/meetings/${meetingId}`);
     expect(model).toMatchObject({

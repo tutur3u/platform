@@ -75,8 +75,19 @@ vi.mock('./ended-meeting-settings', () => ({
   EndedMeetingSettings: () => null,
 }));
 vi.mock('./ended-meeting-facts-row', () => ({
-  EndedMeetingFactsRow: ({ canSeeNotes }: { canSeeNotes: boolean }) =>
-    canSeeNotes ? <div data-testid="facts-row" /> : null,
+  EndedMeetingFactsRow: ({
+    canSeeNotes,
+    canReadRecordings,
+  }: {
+    canSeeNotes: boolean;
+    canReadRecordings: boolean;
+  }) =>
+    canSeeNotes ? (
+      <div
+        data-testid="facts-row"
+        data-recordings={String(canReadRecordings)}
+      />
+    ) : null,
 }));
 vi.mock('./ended-meeting-rating', () => ({
   EndedMeetingRating: () => <div data-testid="rating" />,
@@ -567,6 +578,29 @@ it('lists shared recordings for an approved attendee while notes stay private', 
   cleanup();
   view();
   expect(screen.getByTestId('activities').getAttribute('data-recordings')).toBe(
+    'false'
+  );
+});
+
+it('keeps recordings out of the header for a notes reader without recording access', () => {
+  withAi('none');
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <CallEnded
+          accountId="attendee"
+          canManage={false}
+          canReadNotes
+          canReadRecordings={false}
+          wsId="workspace-id"
+          meetingId="meeting-id"
+          meetingName="Test"
+          backHref="/"
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+  expect(screen.getByTestId('facts-row').getAttribute('data-recordings')).toBe(
     'false'
   );
 });

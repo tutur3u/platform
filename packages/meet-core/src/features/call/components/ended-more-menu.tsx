@@ -32,6 +32,7 @@ export function EndedMoreMenu({
   canRestore,
   canAddTask,
   canManage,
+  canReadRecordings,
   shareNotesAfterMeeting,
   onShareNotesChange,
   onRestored,
@@ -43,6 +44,7 @@ export function EndedMoreMenu({
   canRestore: boolean;
   canAddTask: boolean;
   canManage: boolean;
+  canReadRecordings: boolean;
   shareNotesAfterMeeting?: boolean;
   onShareNotesChange: (enabled: boolean) => void;
   /** Defaults to reloading the page into the restored room. */
@@ -98,9 +100,11 @@ export function EndedMoreMenu({
       <EndedMeetingSettings
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
+        accountId={accountId}
         wsId={wsId}
         meetingId={meetingId}
         canManage={canManage}
+        canReadRecordings={canReadRecordings}
         shareNotesAfterMeeting={shareNotesAfterMeeting}
         onShareNotesChange={onShareNotesChange}
       />

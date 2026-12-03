@@ -262,5 +262,8 @@ test('ended meetings pass the detail model workspace and recording access', () =
     });
     expect(view.props.canReadWorkspace).toBe(access);
     expect(view.props.canReadRecordings).toBe(access);
+    // A workspace GUEST gets neither New meeting nor the workspace list.
+    expect(view.props.canStartMeeting).toBe(access);
+    expect(view.props.backHref).toBe(access ? '/personal/meetings' : '/');
   }
 });

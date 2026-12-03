@@ -12,27 +12,35 @@ type Tone = 'neutral' | 'done' | 'pending';
 /**
  * Duration, speakers and transcript state for an ended meeting; the
  * recordings themselves are listed with the meeting's activities. Only note
- * readers query anything: the meet-ai state shares the notes reader's cache,
- * and a recordings refusal stays an unknown fact.
+ * readers query anything: the meet-ai state shares the notes reader's cache.
+ * The recording fact needs the room's recording grant as well, and a refused
+ * recordings read stays an unknown fact.
  */
 export function EndedMeetingFactsRow({
+  accountId,
   wsId,
   meetingId,
   canSeeNotes,
+  canReadRecordings,
 }: {
+  accountId: string;
   wsId: string;
   meetingId: string;
   canSeeNotes: boolean;
+  canReadRecordings: boolean;
 }) {
   const t = useTranslations('meet.call');
   const ai = useMeetingAi(wsId, meetingId, [], false, canSeeNotes);
-  const records = useViewRecordings(meetingId, { enabled: canSeeNotes });
+  const records = useViewRecordings(meetingId, {
+    accountId,
+    enabled: canSeeNotes && canReadRecordings,
+  });
   if (!canSeeNotes) return null;
   const facts = endedMeetingFacts({
     ai: ai.data,
     // Only a successful read made for this view counts.
     recordings:
-      records.isFetchedAfterMount && !records.error
+      canReadRecordings && records.isFetchedAfterMount && !records.isError
         ? records.data?.recordings
         : null,
   });

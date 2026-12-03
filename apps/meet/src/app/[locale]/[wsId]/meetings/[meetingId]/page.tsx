@@ -122,11 +122,12 @@ export default async function MeetingDetailPage({
         canReadNotes={policy.canReadNotes}
         canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
         canReadWorkspace={canReadWorkspace}
+        canStartMeeting={canReadWorkspace}
         shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}
         meetingName={title}
-        backHref={`/${workspaceSlug}/meetings`}
+        backHref={canReadWorkspace ? `/${workspaceSlug}/meetings` : '/'}
         startedAt={meeting.time}
         renameAction={rename}
         notes={

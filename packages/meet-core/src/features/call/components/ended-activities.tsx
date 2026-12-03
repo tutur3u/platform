@@ -17,6 +17,7 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useId, useState } from 'react';
 import { TTR_URL } from '../../../constants/common';
 import { type EndedActivity, endedActivities } from '../lib/ended-activities';
+import { endedQueryKeys } from '../lib/ended-query-keys';
 import { retryRoomRead, roomReadRetryDelay } from '../lib/room-read-retry';
 import { MeetingLocalTime } from './meeting-local-time';
 
@@ -32,11 +33,13 @@ const ICONS = {
  * only hides that source and never reveals that it exists.
  */
 export function EndedActivities({
+  accountId,
   wsId,
   meetingId,
   canOpenWorkspace,
   canReadRecordings,
 }: {
+  accountId: string;
   wsId: string;
   meetingId: string;
   /** Workspace members may follow links into the workspace's own pages. */
@@ -45,34 +48,45 @@ export function EndedActivities({
 }) {
   const t = useTranslations('meet.call');
   const titleId = useId();
+  // The document link opens a workspace page, so only members read it.
   const document = useQuery({
-    queryKey: ['meet-document-link', meetingId],
+    queryKey: endedQueryKeys.documentLink(meetingId, accountId),
     queryFn: () => readMeetDocumentLink(meetingId),
+    enabled: canOpenWorkspace,
     staleTime: 60_000,
     retry: false,
   });
   const boards = useQuery({
-    queryKey: ['meet-ended-whiteboards', meetingId],
+    queryKey: endedQueryKeys.whiteboards(meetingId, accountId),
     queryFn: () => listMeetWhiteboards(meetingId),
     staleTime: 60_000,
     retry: false,
   });
   const recordings = useQuery({
-    queryKey: ['meet-recordings', meetingId],
+    queryKey: endedQueryKeys.recordings(meetingId, accountId),
     queryFn: () => readMeetRecordings(meetingId),
     enabled: canReadRecordings,
     retry: retryRoomRead,
     retryDelay: roomReadRetryDelay,
   });
   const loading =
-    document.isPending ||
+    (canOpenWorkspace && document.isPending) ||
     boards.isPending ||
     (canReadRecordings && recordings.isPending);
+  // Cached answers render only while access holds: a refused refetch keeps
+  // its earlier data in the cache, so a failed query shows nothing.
   const items = endedActivities({
-    documentId: document.data?.documentId ?? null,
-    boards: boards.data?.links ?? [],
-    // A cached list from an earlier viewer never renders without access.
-    recordings: canReadRecordings ? (recordings.data?.recordings ?? []) : [],
+    documentId:
+      canOpenWorkspace && !document.isError
+        ? (document.data?.documentId ?? null)
+        : null,
+    boards: boards.isError ? [] : (boards.data?.links ?? []),
+    // Only a list the room returned to this mount: access can change while
+    // the page is open, and the room decides it.
+    recordings:
+      canReadRecordings && recordings.isFetchedAfterMount && !recordings.isError
+        ? (recordings.data?.recordings ?? [])
+        : [],
   });
   return (
     <section
@@ -155,6 +169,7 @@ function ActivityRow({
   const base = `${TTR_URL}/${encodeURIComponent(wsId)}`;
   switch (item.kind) {
     case 'document':
+      if (!canOpenWorkspace) return null;
       return (
         <a
           className={rowClass}

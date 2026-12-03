@@ -28,7 +28,7 @@ import {
 } from '../lib/call-state';
 import { usePlaybackTrial } from '../same-room-audio/use-playback-trial';
 import { useCallActivities } from './call-activities';
-import { CallEnded } from './call-ended';
+import { CallShellEnded } from './call-shell-ended';
 import { useRoomTools } from './call-room-tools';
 import { CallControlDock } from './call-control-dock';
 import { CallHeader } from './call-header';
@@ -363,22 +363,19 @@ function CallShellContent({
         leaveHref={meetingListHref(leaveHref)}
       />
     );
-  const shareNotes = state.settings.shareNotesAfterMeeting;
   if (left || lifecycle === 'ended')
     return (
-      <CallEnded
-        accountId={accountId}
+      <CallShellEnded
+        state={state}
         lifecycle={lifecycle}
+        accountId={accountId}
         canManage={canManage}
-        canReadNotes={state.ended ? !!shareNotes : canReadNotes}
-        canStartMeeting={canReadWorkspace && MEETING_APP !== 'parley'}
+        canReadNotes={canReadNotes}
         canReadWorkspace={canReadWorkspace}
-        canReadRecordings={canManage || !!state.settings.shareRecordings}
-        shareNotesAfterMeeting={shareNotes}
         wsId={wsId}
         meetingId={meetingId}
-        meetingName={state.title ?? meetingName}
-        backHref={meetingListHref(leaveHref)}
+        meetingName={meetingName}
+        leaveHref={leaveHref}
         saving={saving}
       />
     );

@@ -60,7 +60,8 @@ export async function readMeetingRoomPolicy(
     canReadNotes: boolean;
     /** Host, or an approved account while the host shares recordings. */
     canReadRecordings?: boolean;
-    shareRecordings?: boolean;
+    /** Shared, and the host has not removed or denied this account. */
+    memberCanReadRecordings?: boolean;
     ended: boolean;
     lifecycleVersion?: number;
     settings?: {

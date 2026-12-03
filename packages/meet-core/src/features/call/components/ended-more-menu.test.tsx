@@ -37,6 +37,7 @@ function renderMenu(onRestored: () => void) {
         canRestore
         canAddTask={false}
         canManage
+        canReadRecordings
         onShareNotesChange={() => {}}
         reader={null}
         readerOpen={false}

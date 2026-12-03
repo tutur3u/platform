@@ -50,29 +50,43 @@ afterEach(() => {
   api.recordings.mockResolvedValue({ recordings: [] });
 });
 
+const cachedRecording = {
+  recordings: [
+    {
+      sessionId: 'cached-recording',
+      startedAt: '2026-12-03T09:00:00Z',
+      endedAt: '2026-12-03T09:42:00Z',
+      status: 'ready',
+    },
+  ],
+};
+
 function renderActivities({
   canOpenWorkspace = true,
   canReadRecordings = true,
-}: { canOpenWorkspace?: boolean; canReadRecordings?: boolean } = {}) {
+  seed,
+}: {
+  canOpenWorkspace?: boolean;
+  canReadRecordings?: boolean;
+  /** Answers already in the tab's cache, saved long enough ago to be stale. */
+  seed?: Array<[readonly unknown[], unknown]>;
+} = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  // A list another viewer left in the cache must not leak to this one.
+  // A list cached for this viewer must not show once access is gone.
   if (!canReadRecordings)
-    client.setQueryData(['meet-recordings', 'meeting-id'], {
-      recordings: [
-        {
-          sessionId: 'cached-recording',
-          startedAt: '2026-12-03T09:00:00Z',
-          endedAt: '2026-12-03T09:42:00Z',
-          status: 'ready',
-        },
-      ],
-    });
+    client.setQueryData(
+      ['meet-recordings', 'meeting-id', 'account-id'],
+      cachedRecording
+    );
+  for (const [key, data] of seed ?? [])
+    client.setQueryData(key, data, { updatedAt: 1 });
   return render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <EndedActivities
+          accountId="account-id"
           wsId="workspace-id"
           meetingId="meeting-id"
           canOpenWorkspace={canOpenWorkspace}
@@ -154,4 +168,76 @@ it('never reads or shows recordings for viewers who cannot read them', async () 
   );
   expect(api.recordings).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: /Open recording/ })).toBeNull();
+});
+
+it('never reads or shows a cached document link without workspace access', async () => {
+  renderActivities({
+    canOpenWorkspace: false,
+    seed: [
+      [
+        ['meet-document-link', 'meeting-id', 'account-id'],
+        { documentId: 'cached-document' },
+      ],
+    ],
+  });
+  await waitFor(() =>
+    expect(
+      screen.getByText(messages.meet.call.ended_activities_empty)
+    ).toBeTruthy()
+  );
+  expect(api.document).not.toHaveBeenCalled();
+  expect(document.querySelector('a[href*="/documents/"]')).toBeNull();
+});
+
+it('shows a recording only after the room returns it to this page', async () => {
+  api.recordings.mockRejectedValue(new Error('403'));
+  renderActivities({
+    seed: [[['meet-recordings', 'meeting-id', 'account-id'], cachedRecording]],
+  });
+  expect(screen.queryByRole('button', { name: /Open recording/ })).toBeNull();
+  await waitFor(() => expect(api.recordings).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(
+      screen.getByText(messages.meet.call.ended_activities_empty)
+    ).toBeTruthy()
+  );
+  expect(screen.queryByRole('button', { name: /Open recording/ })).toBeNull();
+});
+
+it('drops a cached board title once the board list is refused', async () => {
+  api.boards.mockRejectedValue(new Error('403'));
+  renderActivities({
+    seed: [
+      [
+        ['meet-ended-whiteboards', 'meeting-id', 'account-id'],
+        {
+          canManage: false,
+          links: [{ boardId: 'board-id', title: 'Old plan', role: 'viewer' }],
+          available: [],
+        },
+      ],
+    ],
+  });
+  await waitFor(() => expect(api.boards).toHaveBeenCalled());
+  await waitFor(() => expect(screen.queryByText('Old plan')).toBeNull());
+});
+
+it('keeps each viewer’s answers apart', async () => {
+  api.boards.mockReturnValue(new Promise(() => {}));
+  renderActivities({
+    seed: [
+      [
+        // Another account's answer, cached without a viewer in its key.
+        ['meet-ended-whiteboards', 'meeting-id'],
+        {
+          canManage: false,
+          links: [{ boardId: 'board-id', title: 'Their plan', role: 'viewer' }],
+          available: [],
+        },
+      ],
+    ],
+  });
+  expect(screen.queryByText('Their plan')).toBeNull();
+  await waitFor(() => expect(api.boards).toHaveBeenCalled());
+  expect(screen.queryByText('Their plan')).toBeNull();
 });

@@ -312,7 +312,7 @@ test('a workspace GUEST gets no workspace links on the ended recap', async () =>
     ended: true,
     canReadNotes: false,
     canReadRecordings: false,
-    shareRecordings: true,
+    memberCanReadRecordings: true,
   });
   const result = await MeetingDetailPage(props);
   expect(mocks.member).toHaveBeenCalledWith('canonical-workspace', actor.id);
@@ -320,6 +320,26 @@ test('a workspace GUEST gets no workspace links on the ended recap', async () =>
     expect.objectContaining({
       canReadWorkspace: false,
       canReadRecordings: false,
+      canStartMeeting: false,
+      backHref: '/',
+    })
+  );
+});
+
+test('a member the room removed reads no recordings by membership', async () => {
+  mocks.policy.mockResolvedValue({
+    ended: true,
+    canReadNotes: false,
+    canReadRecordings: false,
+    memberCanReadRecordings: false,
+  });
+  const result = await MeetingDetailPage(props);
+  expect(result.props).toEqual(
+    expect.objectContaining({
+      canReadWorkspace: true,
+      canReadRecordings: false,
+      canStartMeeting: true,
+      backHref: '/personal/meetings',
     })
   );
 });
@@ -329,7 +349,7 @@ test('a workspace MEMBER reads shared recordings while notes stay private', asyn
     ended: true,
     canReadNotes: false,
     canReadRecordings: false,
-    shareRecordings: true,
+    memberCanReadRecordings: true,
   });
   const result = await MeetingDetailPage(props);
   expect(result.props).toEqual(

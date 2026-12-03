@@ -4263,9 +4263,15 @@ Scope: the in-call view and the ended-meeting screen in Meet and Parley.
 - **Activities from this meeting** lists what the viewer may still open: the
   meeting document (workspace members with the Documents permission,
   `manage_documents`), linked whiteboards, and recordings (the host, or approved
-  people while recording sharing is on). Each source is read through its own
+  people while recording sharing is on; workspace MEMBERs count only while the
+  host has not removed or denied them). Each source is read through its own
   access-checked route; a refused read hides that source, and an empty or fully
-  refused list shows one empty state (`ended-activities.test.tsx`). Opening a
+  refused list shows one empty state (`ended-activities.test.tsx`). Cached
+  answers are keyed to the viewer's account, a failed refetch hides what was
+  cached, the document link is neither read nor shown without workspace
+  access, and recordings appear only once the room returns them to the open
+  page. A workspace GUEST gets neither **New meeting** nor the workspace
+  meeting list as Back to Meet. Opening a
   recording fetches its short-lived signed address on click. Editing the meeting
   Document while the room still holds unsaved edits makes the room's next save a
   conflict, so recover unsaved room state first.
@@ -4278,7 +4284,9 @@ Scope: the in-call view and the ended-meeting screen in Meet and Parley.
   Recordings are listed with the activities, not repeated in the row. The row
   reuses the notes reader's meet-ai query and the access-checked recordings
   list. A refused recordings list is an unknown fact, not "no recording", and
-  viewers without notes access trigger neither request.
+  viewers without notes access trigger neither request. The recordings list is
+  requested only for viewers the room lets read recordings, and Meeting
+  settings lists recordings only for them.
 - Workspace members outside Parley also get New meeting, which starts an instant
   meeting through the same create route as the meetings home. The route keeps
   checking hosting eligibility, so a refusal shows the create-failed toast.

@@ -647,7 +647,31 @@ describe('canReadRoomRecordings', () => {
     expect(meetRoomStateView(state, guest)).toMatchObject({
       canReadNotes: false,
       canReadRecordings: true,
-      shareRecordings: true,
+      memberCanReadRecordings: true,
     });
+  });
+
+  it('stops counting membership once the host removes or denies the account', () => {
+    const state = ended();
+    state.settings = { shareNotes: false, shareRecordings: true };
+    const member = {
+      ...guest,
+      scopes: [...guest.scopes, 'meet:workspace-member' as const],
+    };
+    state.deniedAutoAdmission = [guestId];
+    state.deniedAt = { [guestId]: 1_000 };
+    expect(canReadRoomRecordings(state, member)).toBe(false);
+    expect(meetRoomStateView(state, guest)).toMatchObject({
+      canReadRecordings: false,
+      memberCanReadRecordings: false,
+    });
+    const approval = { userId: guestId, displayName: 'Guest' };
+    // Only an admission at or after the denial restores access.
+    state.approved = { [guestId]: approval };
+    expect(canReadRoomRecordings(state, member)).toBe(false);
+    state.approved = { [guestId]: { ...approval, admittedAt: 999 } };
+    expect(canReadRoomRecordings(state, member)).toBe(false);
+    state.approved = { [guestId]: { ...approval, admittedAt: 1_000 } };
+    expect(canReadRoomRecordings(state, member)).toBe(true);
   });
 });
