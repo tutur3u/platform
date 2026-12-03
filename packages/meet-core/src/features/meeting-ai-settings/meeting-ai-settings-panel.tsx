@@ -13,6 +13,7 @@ import { MeetAiRefusalState } from '../meet-ai-refusal/meet-ai-refusal-state';
 import { structuredMeetAiRefusal } from '../meet-ai-refusal/refusal-from-error';
 import { MEET_AI_TASKS } from './ai-settings-contract';
 import { CreditSourceField } from './credit-source-field';
+import { LiveModelRow } from './live-model-row';
 import { TaskModelField } from './task-model-field';
 import {
   useMeetAiSettings,
@@ -93,6 +94,7 @@ export function MeetingAiSettingsPanel({
           onChange={(model) => update.mutate({ models: { [task]: model } })}
         />
       ))}
+      <LiveModelRow />
       {update.isError && !saveRefusal && (
         <SettingsSectionMessage tone="error" role="alert">
           {t('save_failed')}

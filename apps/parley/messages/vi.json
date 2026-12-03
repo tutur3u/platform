@@ -6415,6 +6415,12 @@
       }
     },
     "ai_settings": {
+      "automatic_model": "Tự động · {model}",
+      "model_live": "Mô hình giọng nói trực tiếp",
+      "model_not_on_plan": "Mô hình đã chọn không có trong gói này",
+      "no_model": "Gói này chưa có mô hình nào khả dụng",
+      "source_meeting": "Đã chọn cho cuộc họp này",
+      "source_platform": "Mặc định của nền tảng",
       "title": "AI cuộc họp",
       "loading": "Đang tải cài đặt AI của cuộc họp",
       "load_failed": "Không thể tải cài đặt AI của cuộc họp.",

@@ -4434,6 +4434,7 @@
     },
     "ai_settings": {
       "automatic": "Automatic (recommended)",
+      "automatic_model": "Automatic · {model}",
       "credit_host_workspace": "Hosting workspace",
       "credit_personal": "Your personal workspace",
       "credit_source": "Credits from",
@@ -4443,11 +4444,16 @@
       "load_failed": "Couldn't load meeting AI settings.",
       "loading": "Loading meeting AI settings",
       "model_chat": "Chat model",
+      "model_live": "Live voice model",
+      "model_not_on_plan": "The chosen model isn't on this plan",
       "model_placeholder": "Choose a model",
       "model_summary": "Summary model",
       "model_transcription_notes": "Transcript notes model",
+      "no_model": "No model is available on this plan",
       "retry": "Retry",
       "save_failed": "Couldn't save the change. Try again.",
+      "source_meeting": "Chosen for this meeting",
+      "source_platform": "Platform default",
       "title": "Meeting AI"
     },
     "call": {

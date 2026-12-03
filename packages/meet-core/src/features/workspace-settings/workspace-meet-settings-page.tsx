@@ -30,6 +30,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { LiveModelRow } from '../meeting-ai-settings/live-model-row';
 import {
   effectiveRoomDefaults,
   PLATFORM_ROOM_DEFAULTS,
@@ -170,6 +171,7 @@ export function WorkspaceMeetSettingsPanel({
             </SettingItemTab>
             <SettingsSwitchPlaceholder />
             <SettingsSwitchPlaceholder hint />
+            <SettingsSwitchPlaceholder hint />
           </SettingsSection>
           <SettingsSection title={sectionTitlePlaceholder}>
             {MEET_SETTINGS_SECTIONS.records.map((name) => (
@@ -273,6 +275,7 @@ export function WorkspaceMeetSettingsPanel({
             })
           }
         />
+        <LiveModelRow />
       </SettingsSection>
       <SettingsSection title={t('sections.records')}>
         {MEET_SETTINGS_SECTIONS.records.map(presetSwitch)}

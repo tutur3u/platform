@@ -11,10 +11,14 @@ import { useTranslations } from 'next-intl';
 import type { Ref } from 'react';
 import { SettingsField } from '../../../../ui/src/components/ui/custom/settings-field';
 import type { MeetAiSettings, MeetAiTask } from './ai-settings-contract';
+import { effectiveMeetTaskModel } from './model-defaults';
 
 const AUTOMATIC = 'automatic';
 
-/** The model one task uses; Automatic is the recommended default. */
+/**
+ * The model one task uses. Automatic names the model it resolves to, and the
+ * row says whether the meeting chose the model or follows the platform.
+ */
 export function TaskModelField({
   task,
   settings,
@@ -32,8 +36,19 @@ export function TaskModelField({
   const current = settings.models[task];
   const eligible = settings.eligibleModels[task];
   const known = !current || eligible.some((model) => model.id === current);
+  const effective = effectiveMeetTaskModel(settings, task);
+  const automaticModel =
+    eligible[0] && t('automatic_model', { model: eligible[0].label });
+  const description =
+    effective.kind === 'resolved'
+      ? t(effective.source === 'meeting' ? 'source_meeting' : 'source_platform')
+      : t(effective.kind === 'not_on_plan' ? 'model_not_on_plan' : 'no_model');
   return (
-    <SettingsField label={t(`model_${task}`)} layout="compact">
+    <SettingsField
+      label={t(`model_${task}`)}
+      description={description}
+      layout="compact"
+    >
       {(field) => (
         <Select
           value={known ? (current ?? AUTOMATIC) : AUTOMATIC}
@@ -46,7 +61,9 @@ export function TaskModelField({
             <SelectValue placeholder={t('model_placeholder')} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={AUTOMATIC}>{t('automatic')}</SelectItem>
+            <SelectItem value={AUTOMATIC}>
+              {automaticModel || t('automatic')}
+            </SelectItem>
             {eligible.map((model) => (
               <SelectItem key={model.id} value={model.id}>
                 {model.label}

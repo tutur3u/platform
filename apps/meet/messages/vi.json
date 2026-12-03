@@ -4434,6 +4434,7 @@
     },
     "ai_settings": {
       "automatic": "Tự động (khuyến nghị)",
+      "automatic_model": "Tự động · {model}",
       "credit_host_workspace": "Không gian làm việc tổ chức",
       "credit_personal": "Không gian cá nhân của bạn",
       "credit_source": "Dùng credit của",
@@ -4443,11 +4444,16 @@
       "load_failed": "Không thể tải cài đặt AI của cuộc họp.",
       "loading": "Đang tải cài đặt AI của cuộc họp",
       "model_chat": "Mô hình trò chuyện",
+      "model_live": "Mô hình giọng nói trực tiếp",
+      "model_not_on_plan": "Mô hình đã chọn không có trong gói này",
       "model_placeholder": "Chọn mô hình",
       "model_summary": "Mô hình tóm tắt",
       "model_transcription_notes": "Mô hình ghi chú bản ghi",
+      "no_model": "Gói này chưa có mô hình nào khả dụng",
       "retry": "Thử lại",
       "save_failed": "Không thể lưu thay đổi. Hãy thử lại.",
+      "source_meeting": "Đã chọn cho cuộc họp này",
+      "source_platform": "Mặc định của nền tảng",
       "title": "AI cuộc họp"
     },
     "call": {

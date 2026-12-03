@@ -142,7 +142,7 @@ it('patches the credit source and a task model, and keeps the saved response', a
   api.update.mockResolvedValueOnce(settings());
   const summary = screen.getAllByRole('group')[2] as HTMLElement;
   fireEvent.click(
-    within(summary).getByRole('option', { name: copy.automatic })
+    within(summary).getByRole('option', { name: 'Automatic · Model A' })
   );
   await waitFor(() => expect(api.update).toHaveBeenCalledTimes(2));
   expect(api.update).toHaveBeenLastCalledWith('room', {
