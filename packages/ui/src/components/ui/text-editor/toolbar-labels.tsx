@@ -7,23 +7,33 @@ export type ToolbarLabelKey = keyof typeof TOOLBAR_LABELS;
 export type ToolbarLabels = Partial<Record<ToolbarLabelKey, string>>;
 
 const ToolbarLabelsContext = createContext<ToolbarLabels>({});
+const SlashCommandsContext = createContext(false);
 
 /**
- * Localized names for formatting controls. Apps provide their own bundle's
+ * Localized names for formatting controls and the slash menu. Apps provide their own bundle's
  * strings; any key left out keeps the English default.
  */
 export function ToolbarLabelsProvider({
   labels,
+  slashCommands = false,
   children,
 }: {
   labels: ToolbarLabels;
+  /** Opens a block menu when "/" is typed in editors below. */
+  slashCommands?: boolean;
   children: ReactNode;
 }) {
   return (
     <ToolbarLabelsContext.Provider value={labels}>
-      {children}
+      <SlashCommandsContext.Provider value={slashCommands}>
+        {children}
+      </SlashCommandsContext.Provider>
     </ToolbarLabelsContext.Provider>
   );
+}
+
+export function useSlashCommandsEnabled() {
+  return useContext(SlashCommandsContext);
 }
 
 export function useToolbarLabel() {

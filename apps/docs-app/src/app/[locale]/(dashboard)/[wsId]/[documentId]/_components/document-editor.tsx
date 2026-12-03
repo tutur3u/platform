@@ -91,7 +91,7 @@ export function DocumentEditor({
             documentName={document.name || ''}
           />
         )}
-        <ToolbarLabelsProvider labels={toolbarLabels}>
+        <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
           <RichTextEditor
             editorRef={editorRef}
             content={content}

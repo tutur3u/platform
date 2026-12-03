@@ -153,7 +153,7 @@ export function DocumentWorkspace({
         </div>
       )}
       <div className="min-h-0 flex-1">
-        <ToolbarLabelsProvider labels={toolbarLabels}>
+        <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
           <DocumentTab
             key={activeTabId}
             meetingId={meetingId}

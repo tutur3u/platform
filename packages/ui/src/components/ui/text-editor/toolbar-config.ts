@@ -47,6 +47,12 @@ export const TOOLBAR_LABELS = {
   video: 'Upload Video',
   youtube: 'YouTube Video',
   'convert-to-task': 'Convert to Task',
+  paragraph: 'Text',
+  blockquote: 'Quote',
+  'code-block': 'Code block',
+  divider: 'Divider',
+  'slash-menu': 'Insert block',
+  'slash-empty': 'No matching blocks',
 } as const satisfies Record<string, string>;
 
 export const TOOLBAR_GROUPS = [

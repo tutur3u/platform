@@ -7,6 +7,11 @@ import {
   Y,
 } from '@tuturuuu/realtime/documents';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
+import {
+  ToolbarLabelsProvider,
+  toolbarLabelsFrom,
+} from '@tuturuuu/ui/text-editor/toolbar-labels';
+import { useTranslations } from 'next-intl';
 import { useEffect, useMemo, useState } from 'react';
 import { DocumentAssist } from '../../src/features/call/components/document-assist';
 import { DocumentLoadState } from '../../src/features/call/components/document-load-state';
@@ -90,6 +95,11 @@ function usePeers() {
 }
 
 export function DocsScene({ params }: { params: URLSearchParams }) {
+  const t = useTranslations('meet.collaboration');
+  const toolbarLabels = useMemo(
+    () => toolbarLabelsFrom((key) => t(`toolbar.${key}`)),
+    [t]
+  );
   const state = params.get('state') ?? 'ready';
   const width = params.get('width') ?? '460';
   const peers = usePeers();
@@ -136,42 +146,44 @@ export function DocsScene({ params }: { params: URLSearchParams }) {
             />
           ) : (
             <div className="h-full min-h-0 overflow-auto">
-              <RichTextEditor
-                className="rounded-none! border-0! px-6 pb-12 outline-none sm:px-8"
-                fillHeight
-                content={null}
-                allowCollaboration
-                yjsDoc={peers.doc}
-                yjsProvider={{ awareness: peers.awareness }}
-                collaborationUser={{
-                  id: 'u-qa-1',
-                  name: 'QA Tester 1',
-                  color: '#16a34a',
-                }}
-                toolbarToolsLabel="Tools"
-                writePlaceholder="Write together…"
-                toolbarLeadingContent={
-                  <div className="flex items-center gap-2">
-                    <DocumentStatus
-                      connected={connected}
-                      checkpoint={state === 'unsaved' ? 'unsaved' : 'saved'}
-                      compact
-                    />
-                    <DocumentPresence
-                      awareness={peers.awareness}
-                      connected={connected}
-                      showPeople={false}
-                    />
-                    <DocumentAssist
-                      meetingId="qa-meeting"
-                      tabId={active}
-                      awareness={peers.awareness}
-                      editor={() => null}
-                      onInserted={() => {}}
-                    />
-                  </div>
-                }
-              />
+              <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
+                <RichTextEditor
+                  className="rounded-none! border-0! px-6 pb-12 outline-none sm:px-8"
+                  fillHeight
+                  content={null}
+                  allowCollaboration
+                  yjsDoc={peers.doc}
+                  yjsProvider={{ awareness: peers.awareness }}
+                  collaborationUser={{
+                    id: 'u-qa-1',
+                    name: 'QA Tester 1',
+                    color: '#16a34a',
+                  }}
+                  toolbarToolsLabel={t('tools')}
+                  writePlaceholder="Write together…"
+                  toolbarLeadingContent={
+                    <div className="flex items-center gap-2">
+                      <DocumentStatus
+                        connected={connected}
+                        checkpoint={state === 'unsaved' ? 'unsaved' : 'saved'}
+                        compact
+                      />
+                      <DocumentPresence
+                        awareness={peers.awareness}
+                        connected={connected}
+                        showPeople={false}
+                      />
+                      <DocumentAssist
+                        meetingId="qa-meeting"
+                        tabId={active}
+                        awareness={peers.awareness}
+                        editor={() => null}
+                        onInserted={() => {}}
+                      />
+                    </div>
+                  }
+                />
+              </ToolbarLabelsProvider>
             </div>
           )}
         </div>

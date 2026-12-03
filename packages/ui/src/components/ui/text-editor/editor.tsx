@@ -20,7 +20,9 @@ import { getRichTextEditorClasses } from './editor-classes';
 import { getEditorExtensions } from './extensions';
 import { handleListIndentation, handlePlainEnterFallback } from './keyboard';
 import type { RichTextEditorProps } from './editor-props';
+import { SlashMenu } from './slash-menu';
 import { FixedToolbar, ToolBar } from './tool-bar';
+import { useSlashCommandsEnabled } from './toolbar-labels';
 
 export type { RichTextEditorProps } from './editor-props';
 
@@ -558,6 +560,7 @@ export function RichTextEditor({
   // Track whether the fixed toolbar is visible in the viewport.
   // When it is, we suppress the floating BubbleMenu to avoid duplication.
   const fixedToolbarRef = useRef<HTMLDivElement>(null);
+  const slashCommands = useSlashCommandsEnabled();
   // Mirrors focus-within for the toolbar handlers below. A ref (not state)
   // because the listeners are attached once and read it at event time.
   const hasFocusWithinRef = useRef(false);
@@ -650,6 +653,7 @@ export function RichTextEditor({
             toggleBlockLabel={toggleBlockLabel}
           />
         )}
+        {!readOnly && slashCommands && editor && <SlashMenu editor={editor} />}
         {/* Temporarily hide drag handle to resolve 'removeChild' error until finding a more robust solution
       !readOnly && <EditorDragHandle editor={editor} /> */}
         <EditorContent
