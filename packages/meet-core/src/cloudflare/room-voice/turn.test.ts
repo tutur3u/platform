@@ -1,15 +1,24 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { containsMiraWake, RoomVoiceTurn } from './turn';
+import {
+  containsMiraWake,
+  ROOM_VOICE_SILENCE_MS,
+  ROOM_VOICE_SUSTAINED_FRAMES,
+  RoomVoiceTurn,
+} from './turn';
 
 const speech = Uint8Array.of(0, 16);
 
-function controller(current = () => true, output = vi.fn(() => true)) {
+function controller(
+  current = () => true,
+  output = vi.fn(() => true),
+  mode: 'addressed' | 'proactive' = 'addressed'
+) {
   const caption = vi.fn();
   const sendRealtimeInput = vi.fn();
   const turn = new RoomVoiceTurn(
     { sendRealtimeInput, close: vi.fn() },
     current,
-    () => 'addressed',
+    () => mode,
     output,
     caption,
     vi.fn()
@@ -45,7 +54,7 @@ it('holds the floor until silence and refuses unaddressed model audio', () => {
   turn.push('first', speech, 1);
   turn.push('second', speech, 2);
   expect(sendRealtimeInput).toHaveBeenCalledTimes(2);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   expect(sendRealtimeInput).toHaveBeenLastCalledWith({ activityEnd: {} });
   respond('Just talking');
   expect(output).not.toHaveBeenCalled();
@@ -65,7 +74,7 @@ it('holds the floor until silence and refuses unaddressed model audio', () => {
   });
 
   turn.push('second', speech, 701);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   respond('Mira, can you help?');
   expect(output).toHaveBeenCalledOnce();
   expect(caption).toHaveBeenCalledWith('Hello', true, {
@@ -90,7 +99,7 @@ it('discards a pending answer on mute and accepts a fresh turn after unmute', ()
   expect(output).not.toHaveBeenCalled();
 
   turn.push('speaker', speech, 701);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   respond('Mira, new question');
   expect(output).toHaveBeenCalledOnce();
   turn.close();
@@ -100,7 +109,7 @@ it('ignores brief noise spikes during response generation while still allowing s
   vi.useFakeTimers();
   const { turn, respond, output, caption } = controller();
   turn.push('speaker', speech, 1);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   // Single transient click while Gemini is thinking must not silently discard the reply.
   turn.push('speaker', speech, 750);
   respond('Mira, what is two plus two?');
@@ -114,8 +123,9 @@ it('ignores brief noise spikes during response generation while still allowing s
   // Advance past playback, start a new turn, and confirm sustained speech DOES cancel.
   vi.advanceTimersByTime(40);
   turn.push('speaker', speech, 900);
-  vi.advanceTimersByTime(700);
-  for (let i = 0; i < 6; i++) turn.push('speaker', speech, 1620 + i * 20);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  for (let i = 0; i < ROOM_VOICE_SUSTAINED_FRAMES; i++)
+    turn.push('speaker', speech, 1620 + i * 20);
   respond('Mira, interrupted answer');
   expect(output).toHaveBeenCalledOnce();
   turn.close();
@@ -134,7 +144,7 @@ it('emits hearing-you, thinking, speaking, and listening phase telemetry', () =>
       inputLevel: expect.any(Number),
     })
   );
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   expect(caption).toHaveBeenCalledWith(
     undefined,
     false,
@@ -161,10 +171,10 @@ it.each(['Mira ơi', 'Mira', 'Mi ra', 'Mi-ra', 'Mira hey'])(
     vi.useFakeTimers();
     const { turn, respond, output } = controller();
     turn.push('speaker', speech, 1);
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
     respond(wake, '');
     turn.push('speaker', speech, 800);
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
     respond('Hai cộng hai bằng mấy?');
     expect(output).toHaveBeenCalledOnce();
     turn.close();
@@ -177,16 +187,16 @@ it.each(['another microphone', 'expired', 'revoked'] as const)(
     vi.useFakeTimers();
     const { turn, respond, output } = controller();
     turn.push('speaker', speech, 1);
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
     respond('Mira ơi', '');
-    if (condition === 'expired') vi.advanceTimersByTime(5000);
+    if (condition === 'expired') vi.advanceTimersByTime(11_000);
     if (condition === 'revoked') turn.dropSource('speaker');
     turn.push(
       condition === 'another microphone' ? 'other' : 'speaker',
       speech,
       800
     );
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
     respond('Hai cộng hai bằng mấy?');
     expect(output).not.toHaveBeenCalled();
     turn.close();
@@ -198,7 +208,7 @@ it('does not announce speaking when the SFU publisher rejects the audio', () => 
   const output = vi.fn(() => false);
   const { turn, respond, caption } = controller(() => true, output);
   turn.push('speaker', speech, 1);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   respond('Mira, say hi');
   expect(output).toHaveBeenCalledOnce();
   expect(caption).not.toHaveBeenCalledWith(
@@ -227,7 +237,7 @@ it('caps extra-long model audio gracefully without terminating the room voice se
     stop
   );
   turn.push('speaker', speech, 1);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   const chunk = btoa(String.fromCharCode(...new Uint8Array(48_000).fill(4)));
   for (let i = 0; i < 30; i++) {
     turn.message({
@@ -260,7 +270,7 @@ it('discards only the dropped speaker’s turn and lets another speaker continue
   respond('Mira, withdrawn question');
   expect(output).not.toHaveBeenCalled();
   turn.push('second', speech, 701);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   respond('Mira, current question');
   expect(output).toHaveBeenCalledOnce();
   turn.close();
@@ -271,7 +281,7 @@ it('resumes the buffered reply at the next packet after settlement and renewal',
   let current = true;
   const { turn, respond, output } = controller(() => current);
   turn.push('speaker', speech, 1);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   respond('Mira, answer this', btoa('a'.repeat(1920)));
   expect(output).toHaveBeenCalledOnce();
   current = false;
@@ -292,7 +302,7 @@ it('awaits a response from activityEnd until the provider completes the turn', (
   turn.push('first', speech, 1);
   // Still taking input: nothing is owed by the provider yet.
   expect(turn.awaitingResponse).toBe(false);
-  vi.advanceTimersByTime(700);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
   expect(turn.awaitingResponse).toBe(true);
   respond('Mira, are you there?');
   expect(turn.awaitingResponse).toBe(false);

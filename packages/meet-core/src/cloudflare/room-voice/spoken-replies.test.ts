@@ -2,7 +2,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { RoomVoiceTicket } from './contracts';
 import type { VoiceEnvironment } from './session-types';
 import { spokenMiraReplies } from './spoken-replies';
-import { RoomVoiceTurn } from './turn';
+import {
+  ROOM_VOICE_SILENCE_MS,
+  ROOM_VOICE_SUSTAINED_FRAMES,
+  RoomVoiceTurn,
+} from './turn';
 
 const request = vi.hoisted(() =>
   vi.fn(async (): Promise<{ accepted?: boolean; notify?: true }> => ({
@@ -39,7 +43,7 @@ function fixture() {
   const source = 'mic-session/speaker-audio';
   function question(finished: boolean) {
     turn.push(source, speech, Date.now());
-    vi.advanceTimersByTime(700);
+    vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
     turn.message({
       serverContent: {
         inputTranscription: { text: 'What is two plus two?', finished },
@@ -85,7 +89,8 @@ it.each([
   const f = fixture();
   f.question(condition !== 'unfinished transcript');
   if (condition === 'other microphone')
-    f.turn.push('other-mic/audio', f.speech, Date.now());
+    for (let frame = 0; frame < ROOM_VOICE_SUSTAINED_FRAMES; frame += 1)
+      f.turn.push('other-mic/audio', f.speech, Date.now() + frame * 20);
   if (condition === 'withdrawal') f.fences.clear();
   if (condition === 'pause') f.turn.pause();
   vi.advanceTimersByTime(8_000);
@@ -97,6 +102,21 @@ it.each([
       'spoken-missed',
       { source: 'mic-session/speaker-audio', turnId: expect.any(String) }
     );
+  f.turn.close();
+});
+
+it('still posts after a brief click on another microphone', () => {
+  const f = fixture();
+  f.question(true);
+  f.turn.push('other-mic/audio', f.speech, Date.now());
+  f.turn.push('other-mic/audio', Uint8Array.of(0, 0), Date.now() + 20);
+  vi.advanceTimersByTime(8_000);
+  expect(request).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    'spoken-answer',
+    expect.anything()
+  );
   f.turn.close();
 });
 
