@@ -1,8 +1,11 @@
 import { once } from 'node:events';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type RequestListener } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { QaUsersAdminClient } from '../platform-qa-users';
-import { getClient } from './account-group';
+import { getClient, runAccountGroup } from './account-group';
 import { fetchQaSession } from './qa-session-fetch';
 
 const USER_ID = 'ba785429-df37-413d-bbcb-cfc892c1d0f8';
@@ -74,6 +77,140 @@ describe('QA session transport', () => {
         });
       }
     );
+  });
+
+  it('uses the QA transport when the account group mints a session', async () => {
+    const scratch = await mkdtemp(join(tmpdir(), 'ttr-qa-wire-'));
+    vi.stubEnv('TUTURUUU_QA_HOME', join(scratch, 'qa'));
+    const out = join(scratch, 'state.json');
+    const expiresAt = '2030-01-01T00:00:00.000Z';
+    const runId = 'abcd1234';
+    const user = { userId: USER_ID, email: `qa+${runId}-1@tuturuuu.com` };
+    const requests: { path: string | undefined; browserHeaders: string[] }[] =
+      [];
+    try {
+      await withServer(
+        (req, res) => {
+          req.resume();
+          res.setHeader('Content-Type', 'application/json');
+          if (
+            req.method === 'POST' &&
+            req.url === '/api/v1/admin/qa/test-users'
+          ) {
+            res.writeHead(201);
+            res.end(
+              JSON.stringify({
+                runId,
+                expiresAt,
+                purpose: 'fleet-tuturuuu',
+                runWorkspaceId: USER_ID,
+                failed: [],
+                users: [
+                  {
+                    ...user,
+                    ordinal: 1,
+                    tier: 'FREE',
+                    staff: false,
+                    password: 'loopback-fixture-password',
+                  },
+                ],
+              })
+            );
+            return;
+          }
+          const browserHeaders = Object.keys(req.headers).filter(
+            (header) => header === 'origin' || header.startsWith('sec-fetch-')
+          );
+          requests.push({ path: req.url, browserHeaders });
+          if (
+            req.method !== 'POST' ||
+            req.url !== SESSION_PATH ||
+            browserHeaders.length
+          ) {
+            res.writeHead(403);
+            res.end(JSON.stringify({ message: 'Unexpected session request' }));
+            return;
+          }
+          res.end(
+            JSON.stringify({
+              ...user,
+              runId,
+              expiresAt,
+              origin: 'https://tuturuuu.com',
+              cookies: [{ name: 'fixture-session', value: 'fixture-cookie' }],
+              session: { expiresAt: 1_800_000_000 },
+            })
+          );
+        },
+        async (baseUrl) => {
+          const command = runAccountGroup('qa', {
+            action: 'session',
+            config: {
+              baseUrl,
+              session: {
+                accessToken: 'fixture-token',
+                refreshToken: 'fixture-refresh',
+              },
+            },
+            flags: { role: 'member', out },
+            json: true,
+            positionals: ['qa', 'session'],
+          }).finally(() => {
+            expect(requests).toEqual([
+              { path: SESSION_PATH, browserHeaders: [] },
+            ]);
+          });
+          await expect(command).resolves.toBe(true);
+          expect(JSON.parse(await readFile(out, 'utf8'))).toMatchObject({
+            cookies: [{ name: 'fixture-session', domain: 'tuturuuu.com' }],
+          });
+        }
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it('propagates caller cancellation after the request reaches the server', async () => {
+    const caller = new AbortController();
+    const reason = new Error('Caller cancelled QA session');
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal);
+    try {
+      await withServer(
+        (_req, res) => {
+          caller.abort(reason);
+          // Give a request that ignores cancellation a deterministic response.
+          setImmediate(() => res.end());
+        },
+        async (baseUrl) => {
+          await expect(
+            fetchQaSession(baseUrl + SESSION_PATH, {
+              ...POST_JSON,
+              signal: caller.signal,
+            })
+          ).rejects.toMatchObject({
+            name: 'AbortError',
+            cause: reason,
+          });
+        }
+      );
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it('requires HTTPS for non-local session requests', async () => {
+    await expect(
+      fetchQaSession('http://non-local.invalid' + SESSION_PATH, {
+        ...POST_JSON,
+        // Even if the protocol guard regresses, the request cannot leave the process.
+        signal: AbortSignal.abort(),
+      })
+    ).rejects.toThrow('require HTTPS except on localhost');
   });
 
   it('rejects a redirect without making a second request', async () => {
