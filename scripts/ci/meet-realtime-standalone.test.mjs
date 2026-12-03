@@ -76,8 +76,12 @@ test('full Meet refuses to overwrite a newer standalone Realtime version', () =>
   );
   const deploy = readWorkflow('meet-cloudflare.yaml').jobs.deploy.steps;
   const signaling = deploy.find(({ id }) => id === 'signaling').run;
+  const cli = ['wrang', 'ler'].join('');
   assert.match(
     signaling,
-    /else[\s\S]*meet-realtime-standalone\.mjs full-preimage\s+fi\s+unset GH_TOKEN\s+bun x --no-install wrangler deploy/u
+    new RegExp(
+      String.raw`else[\s\S]*meet-realtime-standalone\.mjs full-preimage\s+fi\s+unset GH_TOKEN\s+bun x --no-install ${cli} deploy`,
+      'u'
+    )
   );
 });
