@@ -172,6 +172,7 @@
     "../../packages/realtime/src/meet/room-mira-notes-consent.ts",
     "../../packages/realtime/src/meet/room-mira-pending.ts",
     "../../packages/realtime/src/meet/room-mira-dispatch.ts",
+    "../../packages/realtime/src/meet/room-mira-search.ts",
     "../../packages/realtime/src/meet/room-media-role.ts",
     "../../packages/realtime/src/meet/room-mira-private.ts",
     "../../packages/realtime/src/meet/room-mira-share.ts",
