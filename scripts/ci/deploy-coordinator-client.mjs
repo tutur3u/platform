@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { requiresGrant } from './deploy-coordinator-grant-policy.mjs';
 
 export const AUDIENCE = 'tuturuuu-deploy-coordinator';
 export const LIMITS = {
@@ -249,17 +250,6 @@ const describe = (response) =>
 
 // Returns { publish, deploymentId, grant }. publish is false only in enforce
 // mode when the coordinator durably answered superseded, held or terminal.
-function requiresGrant(config) {
-  return (
-    config.mode === 'enforce' &&
-    (isUpskiiProduction(config) ||
-      (config.environment === 'production' &&
-        ['worlds', 'chat', 'cms', 'forms', 'pay', 'inventory'].includes(
-          config.project
-        )))
-  );
-}
-
 export async function begin(
   client,
   { now, sleep, startHeartbeat, writeState }

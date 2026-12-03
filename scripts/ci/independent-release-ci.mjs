@@ -21,7 +21,8 @@ const sharedCiInput = (file) =>
   file.startsWith('scripts/') ||
   file.startsWith('packages/typescript-config/') ||
   /(^|\/)tsconfig[^/]*\.json$/u.test(file) ||
-  /(^|\/)(?:\.?oxlint|\.?oxfmt|oxc|\.?biome|vitest\.(?:config|workspace))/u.test(
+  /(^|\/)(?:\.?oxlint|\.?oxfmt|oxc|\.?biome)/u.test(file) ||
+  /(^|\/)(?:vitest(?:\.[^/]+)?\.(?:config|workspace|setup)|vitest[-.]setup|setupTests|globalSetup|test-setup|(?:test|tests)\/setup(?:\.[^/]+)?)\.(?:[cm]?[jt]sx?|jsonc?)$/iu.test(
     file
   );
 

@@ -234,3 +234,41 @@ for (const change of [
     assert.equal(forwarded, 0);
   });
 }
+
+test('Serving Worker assets can upload but version creation rechecks changed main', async () => {
+  const servingWorker = 'tuturuuu-learn';
+  const servingPath = `/accounts/${account}/workers/scripts/${servingWorker}`;
+  const providerRequests = [];
+  let mainAdvanced = false;
+  await gatedSatelliteUpload({
+    account,
+    worker: servingWorker,
+    token: 'synthetic-write-token',
+    reserve: async () => {},
+    verifyDeployment: async () => {},
+    revalidate: async () => {
+      if (mainAdvanced) throw new Error('Main advanced');
+    },
+    cloudflare: async (url) => {
+      providerRequests.push(url.pathname);
+      return Response.json({
+        success: true,
+        result: { jwt: 'fixture-session' },
+      });
+    },
+    execute: async (base, proxyToken) => {
+      const post = (suffix) =>
+        fetch(base + servingPath + suffix, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${proxyToken}` },
+          body: 'fixture',
+        });
+      assert.equal((await post('/assets-upload-session')).status, 200);
+      mainAdvanced = true;
+      assert.equal((await post('/versions')).status, 409);
+    },
+  });
+  assert.deepEqual(providerRequests, [
+    `/client/v4${servingPath}/assets-upload-session`,
+  ]);
+});

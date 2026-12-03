@@ -23,7 +23,6 @@ const ENV = {
   GITHUB_JOB: 'deploy',
 };
 
-// A scripted coordinator: each path answers from a queue of responses.
 function fakeServer(routes) {
   const calls = [];
   const fetch = async (url, init) => {
@@ -434,7 +433,6 @@ describe('deploy coordinator client', () => {
       outage.logs.join('\n'),
       /::warning title=Deployment coordinator bypass::/
     );
-    // Three bounded attempts with backoff, then fall open.
     assert.equal(
       outage.server.calls.filter((call) => call.path.endsWith('/deployments'))
         .length,
@@ -688,4 +686,18 @@ describe('deploy coordinator client', () => {
       lane: 'feature/x',
     });
   });
+});
+test('an unavailable coordinator refuses a Serving Worker grant in enforce mode', async () => {
+  const outage = run(
+    { DC_PROJECT: 'learn' },
+    {
+      'POST /v1/projects/learn/environments/production/deployments': [
+        new Error('ECONNRESET'),
+      ],
+    }
+  );
+  await assert.rejects(
+    begin(outage.client, outage.deps),
+    /registration failed/
+  );
 });

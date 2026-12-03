@@ -3,6 +3,7 @@ import {
   requireAppReleaseCi,
   requireMainDispatchPin,
 } from './independent-release-ci.mjs';
+import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { appConfig } from './serving-workers-apps.mjs';
 
 export function admitServingRelease(env, app, source) {
@@ -32,11 +33,29 @@ export function servingReleaseFences(env, source) {
       { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
     );
   };
+  const checkAdmission = () => {
+    requireMainDispatchPin(env, source);
+    checkLease();
+  };
+  const { worker } = appConfig(env.APP);
   return {
     guardPublisherWrites: true,
-    checkAdmission: () => {
-      requireMainDispatchPin(env, source);
-      checkLease();
+    checkAdmission,
+    uploadGate: async (args, { verifyDeployment }) => {
+      const output = await executeGatedPublisher(
+        process.execPath,
+        ['scripts/ci/void-cf-publisher.mjs', ...args],
+        env,
+        {
+          account: env.CLOUDFLARE_ACCOUNT_ID,
+          worker,
+          token: env.CLOUDFLARE_API_TOKEN,
+          verifyDeployment,
+          reserve: checkLease,
+          revalidate: checkAdmission,
+        }
+      );
+      return JSON.parse(output.trim().split('\n').at(-1));
     },
     checkRecovery: checkLease,
   };

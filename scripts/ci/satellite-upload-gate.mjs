@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { promisify } from 'node:util';
+import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const run = promisify(execFile);
 const provider = 'https://api.cloudflare.com';
@@ -19,7 +20,10 @@ export async function gatedSatelliteUpload({
   cloudflare = fetch,
 }) {
   assert.match(account, /^[a-f0-9]{32}$/u);
-  assert.match(worker, /^tuturuuu-(chat|cms|pay|forms|inventory)$/u);
+  assert.ok(
+    /^tuturuuu-(chat|cms|pay|forms|inventory)$/u.test(worker) ||
+      Object.values(SERVING_WORKERS).some((config) => config.worker === worker)
+  );
   assert.ok(token);
   const proxyToken = randomUUID();
   const accountPath = `/client/v4/accounts/${account}`;

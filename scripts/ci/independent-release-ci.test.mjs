@@ -144,6 +144,10 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
     'packages/unrelated/oxfmt.config.ts',
     'packages/unrelated/.oxfmtrc.json',
     'packages/unrelated/vitest.config.ts',
+    'apps/meet/vitest.native-auth.config.ts',
+    'apps/meet/vitest.browser.workspace.mts',
+    'apps/meet/vitest.auth.setup.ts',
+    'apps/meet/tests/setup.ts',
     'packages/unrelated/biome.jsonc',
     'apps/web/日本語.ts',
   ]) {
