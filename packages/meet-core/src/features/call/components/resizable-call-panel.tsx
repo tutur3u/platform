@@ -15,6 +15,7 @@ import { useActivityPane } from '../stage-layout/activity-pane-context';
 import { PhoneSheet } from '../phone/phone-sheet';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import { HIDE_IN_STAGE_FULLSCREEN } from '../stage-layout/use-stage-fullscreen';
+import { CallPanelBoundary } from './call-panel-boundary';
 import { CallResizeHandle } from './call-resize-handle';
 
 const DEFAULT_WIDTH = 360;
@@ -65,7 +66,7 @@ export function ResizableCallPanel(props: {
       aria-label={props.label}
       className="flex size-full min-h-0 flex-col"
     >
-      {props.children}
+      <CallPanelBoundary>{props.children}</CallPanelBoundary>
     </section>
   ) : (
     <SideCallPanel {...props} />
@@ -108,7 +109,7 @@ function SideCallPanel({
   if (phone && onClose)
     return (
       <PhoneSheet label={label} onDismiss={onClose}>
-        {children}
+        <CallPanelBoundary>{children}</CallPanelBoundary>
       </PhoneSheet>
     );
   return (
@@ -141,7 +142,7 @@ function SideCallPanel({
           }
         }}
       />
-      {children}
+      <CallPanelBoundary>{children}</CallPanelBoundary>
     </aside>
   );
 }

@@ -15,6 +15,7 @@ import type { MeetRoomController } from '../lib/room-controller';
 import { readRoomControls, subscribeRoomControls } from '../lib/room-actions';
 import type { CallChatMessage } from '../lib/call-state';
 import type { CallPanel } from './control-bar';
+import { CallPanelBoundary } from './call-panel-boundary';
 import { ConversationPanel } from './conversation-panel';
 import type { ParticipantNavigation } from './participant-actions';
 import { ParticipantsPanel } from './participants-panel';
@@ -110,69 +111,73 @@ export function SidePanel({
         onClose={onClose}
       />
 
-      {panel === 'chat' ? (
-        <RoomMiraAskQueue.Provider value={pendingMiraAsks ?? null}>
-          <ConversationPanel
-            roomFeedback={roomFeedback}
-            mentionRequest={mentionRequest}
-            onMentionHandled={onMentionHandled}
-            solo={participants.length === 1}
-            participants={participants}
-            qaLive={qaLive}
-            meetingId={meetingId}
-            chat={chat}
-            onSendChat={onSendChat}
-            selfUserId={selfUserId}
-            accountId={accountId}
-            wsId={wsId}
-          />
-        </RoomMiraAskQueue.Provider>
-      ) : (
-        <ParticipantsPanel
-          miraActive={miraActive}
-          approved={approved}
-          onForget={onForget}
-          canManage={managing}
-          isHost={
-            room ? room.state.role === 'host' : (controls?.isHost ?? canManage)
-          }
-          settings={settings}
-          settingsClockSkew={room?.state.settingsClockSkew}
-          onAdmitAll={onAdmitAll ?? actions?.admitAllWaiting}
-          onDenyAll={actions?.denyAllWaiting}
-          onCamerasLockedChange={onCamerasLockedChange}
-          onSettingsChange={actions?.updateSettings}
-          onMediaOverride={actions?.setMediaOverride}
-          onRoomAdmin={
-            (
+      <CallPanelBoundary key={panel}>
+        {panel === 'chat' ? (
+          <RoomMiraAskQueue.Provider value={pendingMiraAsks ?? null}>
+            <ConversationPanel
+              roomFeedback={roomFeedback}
+              mentionRequest={mentionRequest}
+              onMentionHandled={onMentionHandled}
+              solo={participants.length === 1}
+              participants={participants}
+              qaLive={qaLive}
+              meetingId={meetingId}
+              chat={chat}
+              onSendChat={onSendChat}
+              selfUserId={selfUserId}
+              accountId={accountId}
+              wsId={wsId}
+            />
+          </RoomMiraAskQueue.Provider>
+        ) : (
+          <ParticipantsPanel
+            miraActive={miraActive}
+            approved={approved}
+            onForget={onForget}
+            canManage={managing}
+            isHost={
               room
-                ? room.state.role === 'host' ||
-                  room.state.classRole === 'cohost'
-                : controls?.isHost || controls?.isRoomAdmin
-            )
-              ? actions?.setRoomAdmin
-              : undefined
-          }
-          onPromote={
-            (room?.state.classViewersAvailable ??
-            controls?.classViewersAvailable)
-              ? actions?.promoteParticipant
-              : undefined
-          }
-          bulkRemaining={
-            (room?.state.bulkAdmission ?? controls?.bulkAdmission)?.remaining
-          }
-          onDecideAdmission={onDecideAdmission}
-          onMute={onMute}
-          onRemove={onRemove}
-          participants={participants}
-          raisedHandUserIds={stage.raisedHandUserIds}
-          activeSpeakerIds={stage.activeSpeakerIds}
-          navigation={navigation}
-          selfUserId={selfUserId}
-          waiting={waiting}
-        />
-      )}
+                ? room.state.role === 'host'
+                : (controls?.isHost ?? canManage)
+            }
+            settings={settings}
+            settingsClockSkew={room?.state.settingsClockSkew}
+            onAdmitAll={onAdmitAll ?? actions?.admitAllWaiting}
+            onDenyAll={actions?.denyAllWaiting}
+            onCamerasLockedChange={onCamerasLockedChange}
+            onSettingsChange={actions?.updateSettings}
+            onMediaOverride={actions?.setMediaOverride}
+            onRoomAdmin={
+              (
+                room
+                  ? room.state.role === 'host' ||
+                    room.state.classRole === 'cohost'
+                  : controls?.isHost || controls?.isRoomAdmin
+              )
+                ? actions?.setRoomAdmin
+                : undefined
+            }
+            onPromote={
+              (room?.state.classViewersAvailable ??
+              controls?.classViewersAvailable)
+                ? actions?.promoteParticipant
+                : undefined
+            }
+            bulkRemaining={
+              (room?.state.bulkAdmission ?? controls?.bulkAdmission)?.remaining
+            }
+            onDecideAdmission={onDecideAdmission}
+            onMute={onMute}
+            onRemove={onRemove}
+            participants={participants}
+            raisedHandUserIds={stage.raisedHandUserIds}
+            activeSpeakerIds={stage.activeSpeakerIds}
+            navigation={navigation}
+            selfUserId={selfUserId}
+            waiting={waiting}
+          />
+        )}
+      </CallPanelBoundary>
     </ResizableCallPanel>
   );
 }

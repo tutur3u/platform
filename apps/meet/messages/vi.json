@@ -5629,6 +5629,8 @@
       "open_meeting": "Mở cuộc họp",
       "open_meeting_document": "Mở tài liệu cuộc họp",
       "output_unsupported": "Chọn loa trong cài đặt hệ thống với trình duyệt này.",
+      "panel_error_retry": "Thử lại",
+      "panel_error_title": "Không thể tải bảng này",
       "participant_identity": {
         "external": "Ngoài không gian làm việc này",
         "guest": "Khách, chưa đăng nhập"

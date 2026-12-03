@@ -5629,6 +5629,8 @@
       "open_meeting": "Open meeting",
       "open_meeting_document": "Open the meeting document",
       "output_unsupported": "Choose your speakers in system settings on this browser.",
+      "panel_error_retry": "Try again",
+      "panel_error_title": "This panel couldn't load",
       "participant_identity": {
         "external": "From outside this workspace",
         "guest": "Guest, not signed in"

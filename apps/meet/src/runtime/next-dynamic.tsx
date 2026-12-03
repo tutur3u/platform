@@ -13,10 +13,19 @@ export default function dynamic<P extends object>(
   loader: () => Promise<ComponentType<P> | { default: ComponentType<P> }>,
   options?: { ssr?: boolean; loading?: ComponentType }
 ) {
-  const Component = lazy(async () => {
-    const module = await loader();
-    return { default: 'default' in module ? module.default : module };
-  });
+  // React.lazy keeps a rejected load forever. A failed chunk, such as one
+  // removed by a deploy, gets a fresh loader so a remount can try again.
+  const deferred = (): ReturnType<typeof lazy<ComponentType<P>>> =>
+    lazy(async () => {
+      try {
+        const module = await loader();
+        return { default: 'default' in module ? module.default : module };
+      } catch (error) {
+        Component = deferred();
+        throw error;
+      }
+    });
+  let Component = deferred();
   return function DeferredComponent(props: P) {
     const hydrated = useSyncExternalStore(
       subscribe,

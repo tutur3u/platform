@@ -918,6 +918,19 @@ covers the native route's bilingual missing/error feedback. These fixtures do no
 establish successful hosted SFU/TURN connectivity or reproduce a specific user's
 production account failure.
 
+The full-page **Unable to connect to the meeting** screen is the room route's
+error boundary, so it is reserved for room load and connection failures. A render
+failure inside the chat, people, notes or personal panel, or inside an activity
+pane, stays in that panel: it shows **This panel couldn't load** with **Try
+again**, and the stage, media and signaling stay connected. Chat messages render
+Markdown from a separately loaded chunk; when that chunk cannot load (a tab opened
+before a deploy, or a dropped request) the message shows as plain text, and the
+native `next/dynamic` shim loads a failed chunk again on the next mount instead of
+keeping the rejection. Meet and Parley ship the copy in English and Vietnamese.
+Regression coverage: `call-panel-boundary.test.tsx` (panel containment, in-place
+retry, plain-text chat fallback) and `apps/meet/src/runtime/next-dynamic.test.tsx`
+(chunk reload after a failure).
+
 Meet's first-paint theme initializer is a literal script, not a serialized
 function. Worker bundlers that preserve function names can inject `__name` helpers
 inside functions; serializing such a function with `toString()` loses those helper

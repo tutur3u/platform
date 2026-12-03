@@ -15,6 +15,7 @@ import {
   ActivityPaneContext,
   type ActivityPaneValue,
 } from './activity-pane-context';
+import { CallPanelBoundary } from '../components/call-panel-boundary';
 import { usePaneSize } from './use-pane-size';
 
 /**
@@ -117,7 +118,7 @@ export function ActivityLayer({
         className={cn('size-full', tooSmall && 'invisible')}
       >
         <ActivityPaneContext.Provider value={value}>
-          {children}
+          <CallPanelBoundary>{children}</CallPanelBoundary>
         </ActivityPaneContext.Provider>
       </div>
       {visible && tooSmall && (
