@@ -194,7 +194,7 @@ export function CallEnded({
                   <EndedDocumentLink
                     wsId={wsId}
                     meetingId={meetingId}
-                    className={primaryClass}
+                    className="h-11 w-full"
                   />
                 )}
               </>

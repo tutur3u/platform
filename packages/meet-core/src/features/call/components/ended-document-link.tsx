@@ -28,7 +28,13 @@ export function EndedDocumentLink({
   });
   if (!data?.documentId) return null;
   return (
-    <Button asChild size="lg" variant="outline" className={className}>
+    <Button
+      asChild
+      size="lg"
+      variant="outline"
+      shape="pill"
+      className={className}
+    >
       <a
         href={`${TTR_URL}/${encodeURIComponent(wsId)}/documents/${encodeURIComponent(data.documentId)}`}
       >
