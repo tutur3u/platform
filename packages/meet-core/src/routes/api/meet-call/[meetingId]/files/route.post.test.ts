@@ -76,7 +76,21 @@ const url = `https://meet.test/api/meet-call/${meetingId}/files`;
 
 beforeEach(() => {
   fixture.callRoomService.mockReset();
-  fixture.callRoomService.mockResolvedValue({ reserved: true });
+  let claimedPath: string | undefined;
+  fixture.callRoomService.mockImplementation(
+    async (
+      _access,
+      command: { action?: string; path?: string; conflict?: true }
+    ) => {
+      if (command.action === 'attachment.writing') {
+        claimedPath = command.path;
+        return { path: command.path, storageWsId: 'ws-1' };
+      }
+      if (command.action === 'attachment.failed' && !command.conflict)
+        return { path: claimedPath, storageWsId: 'ws-1' };
+      return { reserved: true, deletes: [] };
+    }
+  );
   fixture.upload.mockReset();
   fixture.remove.mockReset();
   fixture.remove.mockResolvedValue(undefined);
@@ -172,15 +186,17 @@ it('refuses a filename extension that disagrees with the declared type', async (
 });
 
 it('strips directional controls and excludes the display name from the object key', async () => {
-  fixture.callRoomService.mockResolvedValue({ reserved: true });
   const form = new FormData();
   form.set('file', new File(['data'], 'shot\u202e.PNG', { type: 'image/png' }));
   const response = await post(form, 4);
   expect(response.status).toBe(200);
   const receipt = await response.json();
   expect(receipt.name).toBe('shot_.PNG');
-  expect(fixture.upload.mock.calls[0]?.[1]).toBe(
-    `Meet/${meetingId}/Chat/${receipt.id}.png`
+  expect(fixture.upload.mock.calls[0]?.[1]).toMatch(
+    new RegExp(
+      `^Meet/${meetingId}/Chat/${receipt.id}\\.[0-9a-f-]{36}\\.png$`,
+      'u'
+    )
   );
 });
 
@@ -257,8 +273,53 @@ it('deletes the object when attachment registration is rejected', async () => {
   expect(response.status).toBe(409);
   expect(fixture.remove).toHaveBeenCalledWith(
     'ws-1',
-    `Meet/${meetingId}/Chat/${uploadId}.png`
+    expect.stringMatching(
+      new RegExp(
+        `^Meet/${meetingId}/Chat/${uploadId}\\.[0-9a-f-]{36}\\.png$`,
+        'u'
+      )
+    )
   );
+});
+
+it('does not delete an object when the atomic create loses the race', async () => {
+  fixture.upload.mockRejectedValueOnce(
+    Object.assign(new Error('exists'), {
+      name: 'WorkspaceStorageError',
+      status: 409,
+    })
+  );
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(409);
+  expect(fixture.remove).not.toHaveBeenCalled();
+  expect(fixture.callRoomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      action: 'attachment.failed',
+      conflict: true,
+      clientUploadId: uploadId,
+    })
+  );
+});
+
+it('gives a retry its own storage key', async () => {
+  fixture.upload
+    .mockRejectedValueOnce(new Error('Drive full'))
+    .mockResolvedValueOnce(undefined);
+  const form = () => {
+    const body = new FormData();
+    body.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+    return body;
+  };
+  await post(form(), 4);
+  const first = fixture.upload.mock.calls[0]?.[1] as string;
+  await post(form(), 4);
+  const second = fixture.upload.mock.calls[1]?.[1] as string;
+  expect(first).not.toBe(second);
+  expect(fixture.remove).toHaveBeenCalledWith('ws-1', first);
+  expect(fixture.remove).not.toHaveBeenCalledWith('ws-1', second);
 });
 
 it('releases the reservation when the storage write throws', async () => {
@@ -267,17 +328,28 @@ it('releases the reservation when the storage write throws', async () => {
   form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
   const response = await post(form, 4);
   expect(response.status).toBe(500);
-  expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
-    action: 'attachment.writing',
-    clientUploadId: uploadId,
-  });
-  expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
-    action: 'attachment.failed',
-    clientUploadId: uploadId,
-  });
+  expect(fixture.callRoomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      action: 'attachment.writing',
+      clientUploadId: uploadId,
+    })
+  );
+  expect(fixture.callRoomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      action: 'attachment.failed',
+      clientUploadId: uploadId,
+    })
+  );
   expect(fixture.remove).toHaveBeenCalledWith(
     'ws-1',
-    `Meet/${meetingId}/Chat/${uploadId}.png`
+    expect.stringMatching(
+      new RegExp(
+        `^Meet/${meetingId}/Chat/${uploadId}\\.[0-9a-f-]{36}\\.png$`,
+        'u'
+      )
+    )
   );
   const writing = fixture.callRoomService.mock.calls.findIndex(
     ([, command]) =>

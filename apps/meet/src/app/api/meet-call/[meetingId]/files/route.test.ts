@@ -2,7 +2,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   personal: vi.fn(async () => 'creator-drive'),
-  service: vi.fn(async () => ({})),
+  service: vi.fn(
+    async (_access, command: { action?: string; path?: string }) =>
+      command?.action === 'attachment.writing'
+        ? { path: command.path, storageWsId: 'creator-drive' }
+        : {}
+  ),
   upload: vi.fn(
     async (
       _ws: string,
@@ -93,9 +98,11 @@ it('does not upload if room admission fails', async () => {
 });
 it('cleans up only this upload when attachment registration fails', async () => {
   mocks.service.mockImplementation(
-    async (_access, command: { action?: string }) => {
+    async (_access, command: { action?: string; path?: string }) => {
       if (command.action === 'attach')
         throw new MeetCallAccessError(403, 'Room ended');
+      if (command.action === 'attachment.writing')
+        return { path: command.path, storageWsId: 'creator-drive' };
       return {};
     }
   );
@@ -108,8 +115,10 @@ it('cleans up only this upload when attachment registration fails', async () => 
 
 it('preserves uploaded bytes when the registration outcome is uncertain', async () => {
   mocks.service.mockImplementation(
-    async (_access, command: { action?: string }) => {
+    async (_access, command: { action?: string; path?: string }) => {
       if (command.action === 'attach') throw new Error('Response lost');
+      if (command.action === 'attachment.writing')
+        return { path: command.path, storageWsId: 'creator-drive' };
       return {};
     }
   );

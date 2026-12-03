@@ -272,6 +272,22 @@ export async function pruneExpiredRoomPresence<
         socket.close(4000, 'heartbeat_timeout');
 }
 
+export async function scheduleRoomKeepAlives(
+  snapshot: MeetRoomSnapshot,
+  now: number,
+  scheduleSweep: (deadline?: number) => Promise<void>,
+  mediaCleanupDisabled?: boolean
+) {
+  await schedulePendingMediaCleanup(
+    snapshot.budget,
+    now,
+    scheduleSweep,
+    mediaCleanupDisabled
+  );
+  const uploadAlarm = nextChatUploadAlarm(snapshot, now);
+  if (uploadAlarm !== undefined) await scheduleSweep(uploadAlarm);
+}
+
 export async function scheduleRoomFollowUps(input: {
   snapshot: MeetRoomSnapshot;
   connectedUserIds: ReadonlySet<string>;

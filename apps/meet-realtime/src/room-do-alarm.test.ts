@@ -18,6 +18,7 @@ import {
   expiryDeadline,
   roomAlarmTime,
   scheduleRoomFollowUps,
+  scheduleRoomKeepAlives,
 } from './room-maintenance';
 import { selfOutbox } from './room-self-outbox';
 
@@ -97,6 +98,29 @@ function owingRoom(cleanupAt: number | undefined) {
     },
   };
 }
+
+test('arms the attachment deadline when an upload is reserved or restored', async () => {
+  const now = 1_000;
+  const reserved = admitOrHold(
+    createMeetRoomSnapshot(),
+    token,
+    new Date(now).toISOString()
+  ).state;
+  reserved.chatFiles = {
+    reservations: {
+      '00000000-0000-4000-8000-000000000040': {
+        accountId: token.accountId ?? token.userId,
+        bytes: 1,
+        at: now,
+      },
+    },
+  };
+  const sweeps: number[] = [];
+  await scheduleRoomKeepAlives(reserved, now, async (deadline) => {
+    if (deadline !== undefined) sweeps.push(deadline);
+  });
+  assert.ok(sweeps.includes(now + 15 * 60 * 1000));
+});
 
 test('hands setAlarm only future times', () => {
   const now = 1_800_000_000_000;

@@ -51,8 +51,8 @@ import {
   pruneExpiredRoomPresence,
   restoreHttpCounter,
   retainRoomAttendance,
-  schedulePendingMediaCleanup,
   scheduleRoomFollowUps,
+  scheduleRoomKeepAlives,
   wakeAttendanceCopies,
 } from './room-maintenance';
 import { roomDefaults } from './room-defaults';
@@ -591,10 +591,10 @@ export class MeetRoomDurableObject implements DurableObject {
     return armRoomAlarm(this.state.storage, deadline, Date.now());
   }
   private scheduleMediaCleanup(now = Date.now()) {
-    return schedulePendingMediaCleanup(
-      this.snapshot.budget,
+    return scheduleRoomKeepAlives(
+      this.snapshot,
       now,
-      (d) => this.scheduleSweep(d),
+      (deadline) => this.scheduleSweep(deadline),
       mediaCleanupFenced(this.env.MEET_MEDIA_CLEANUP_DISABLED)
     );
   }

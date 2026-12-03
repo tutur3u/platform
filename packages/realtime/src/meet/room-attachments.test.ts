@@ -4,6 +4,8 @@ import {
   MEET_CHAT_ACTOR_BYTE_BUDGET,
   MEET_CHAT_ACTOR_FILE_LIMIT,
   MEET_CHAT_ROOM_BYTE_BUDGET,
+  type ChatUploadDelete,
+  MEET_CHAT_REAP_LIMIT,
   MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
   nextChatUploadAlarm,
 } from './room-attachments';
@@ -398,7 +400,13 @@ it('hits the hourly cap when a cancel lands during the upload', () => {
     writes += 1;
     state = applyRoomAttachment(
       state,
-      { action: 'attachment.writing', clientUploadId: id },
+      {
+        action: 'attachment.writing',
+        clientUploadId: id,
+        generation: uid(3000 + index),
+        path: `Meet/m/Chat/${id}.${uid(3000 + index)}.png`,
+        storageWsId: member.wsId,
+      },
       caller,
       1000
     ).state;
@@ -445,7 +453,13 @@ it('counts an in-flight write against the actor byte budget', () => {
   ).state;
   state = applyRoomAttachment(
     state,
-    { action: 'attachment.writing', clientUploadId: uid(30) },
+    {
+      action: 'attachment.writing',
+      clientUploadId: uid(30),
+      generation: uid(90),
+      path: `Meet/m/Chat/${uid(30)}.${uid(90)}.png`,
+      storageWsId: member.wsId,
+    },
     caller,
     1000
   ).state;
@@ -537,27 +551,146 @@ it('PROBE-4 another actor cannot reserve, attach or release a reserved id', () =
   ).toBe(404);
 });
 
-it('schedules one alarm for an in-flight upload and does not repeat it once expired', () => {
+const generation = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const attempt = (id: string, n: number) => ({
+  action: 'attachment.writing' as const,
+  clientUploadId: id,
+  generation: generation(n),
+  path: `Meet/m/Chat/${id}.${generation(n)}.png`,
+  storageWsId: member.wsId,
+});
+
+it('arms a deadline as soon as an upload is reserved', () => {
   let state = createMeetRoomSnapshot();
+  expect(nextChatUploadAlarm(state, 1_000)).toBeUndefined();
   state = applyRoomAttachment(state, reserve(uid(40), 1), caller, 1_000).state;
+  expect(nextChatUploadAlarm(state, 1_000)).toBe(1_000 + 15 * 60 * 1000);
+});
+
+it('keeps an in-flight write fenced at the short expiry', () => {
+  let state = createMeetRoomSnapshot();
   state = applyRoomAttachment(
     state,
-    { action: 'attachment.writing', clientUploadId: uid(40) },
+    reserve(uid(42), MEET_CHAT_ACTOR_BYTE_BUDGET),
     caller,
     1_000
   ).state;
-  expect(nextChatUploadAlarm(state, 1_000)).toBe(
-    1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS
-  );
-  state = applyRoomAttachment(
+  state = applyRoomAttachment(state, attempt(uid(42), 42), caller, 1_000).state;
+  const later = applyRoomAttachment(
     state,
-    reserve(uid(41), 1),
+    reserve(uid(43), 1),
     caller,
     1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1
+  );
+  expect(later.status).toBe(429);
+  expect(later.state.chatFiles?.reservations?.[uid(42)]?.writing).toBe(true);
+});
+
+it('holds expired bytes until the recorded key is deleted', () => {
+  const chunk = 25 * 1024 * 1024;
+  let state = createMeetRoomSnapshot();
+  for (const [id, n] of [
+    [uid(50), 50],
+    [uid(51), 51],
+  ] as const) {
+    state = applyRoomAttachment(state, reserve(id, chunk), caller, 1_000).state;
+    state = applyRoomAttachment(state, attempt(id, n), caller, 1_000).state;
+    state = applyRoomAttachment(
+      state,
+      {
+        action: 'attachment.stored',
+        clientUploadId: id,
+        path: `Meet/m/Chat/${id}.${generation(n)}.png`,
+        storageWsId: member.wsId,
+      },
+      caller,
+      1_000
+    ).state;
+  }
+  const at = 1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1;
+  const expired = applyRoomAttachment(
+    state,
+    { action: 'attachment.reap' },
+    caller,
+    at
+  );
+  expect(expired.state.chatFiles?.pendingDeletes?.[uid(50)]?.bytes).toBe(chunk);
+  expect(
+    applyRoomAttachment(expired.state, reserve(uid(52), 1), caller, at).status
+  ).toBe(429);
+  const acked = applyRoomAttachment(
+    expired.state,
+    { action: 'attachment.reaped', ids: [uid(50), uid(51)] },
+    caller,
+    at
   ).state;
   expect(
-    nextChatUploadAlarm(state, 1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1)
+    applyRoomAttachment(acked, reserve(uid(52), chunk), caller, at).status
   ).toBe(undefined);
+});
+
+it('never reuses a storage key between attempts', () => {
+  const id = uid(60);
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(state, reserve(id, 10), caller, 1_000).state;
+  state = applyRoomAttachment(state, attempt(id, 1), caller, 1_000).state;
+  const failed = applyRoomAttachment(
+    state,
+    { action: 'attachment.failed', clientUploadId: id },
+    caller,
+    1_000
+  );
+  const first = (failed.body as { path?: string }).path;
+  state = applyRoomAttachment(
+    failed.state,
+    reserve(id, 10),
+    caller,
+    1_000
+  ).state;
+  const second = applyRoomAttachment(state, attempt(id, 2), caller, 1_000);
+  expect(second.body).toMatchObject({
+    path: `Meet/m/Chat/${id}.${generation(2)}.png`,
+  });
+  expect(first).not.toBe((second.body as { path?: string }).path);
+  expect(second.state.chatFiles?.pendingDeletes?.[id]?.path).toBe(first);
+});
+
+it('pages twenty-one expired objects without dropping the last', () => {
+  let state = createMeetRoomSnapshot();
+  const pendingDeletes: Record<string, ChatUploadDelete> = {};
+  for (let index = 0; index < MEET_CHAT_REAP_LIMIT + 1; index += 1) {
+    const id = uid(70 + index);
+    pendingDeletes[id] = {
+      path: `Meet/m/Chat/${id}.png`,
+      storageWsId: member.wsId,
+      accountId: uploader,
+      attempts: 0,
+      bytes: 1,
+    };
+  }
+  state = { ...state, chatFiles: { pendingDeletes } };
+  const first = applyRoomAttachment(
+    state,
+    { action: 'attachment.reap' },
+    caller,
+    1_000
+  );
+  const claimed = (first.body as { deletes: { id: string }[] }).deletes;
+  expect(claimed).toHaveLength(MEET_CHAT_REAP_LIMIT);
+  const acked = applyRoomAttachment(
+    first.state,
+    { action: 'attachment.reaped', ids: claimed.map((item) => item.id) },
+    caller,
+    1_000
+  ).state;
+  const second = applyRoomAttachment(
+    acked,
+    { action: 'attachment.reap' },
+    caller,
+    1_000
+  );
+  expect((second.body as { deletes: unknown[] }).deletes).toHaveLength(1);
 });
 
 afterEach(() => vi.useRealTimers());
