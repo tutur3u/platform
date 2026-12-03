@@ -4,7 +4,10 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { lintMigration, checkRepository } = require('./security-definer-guard');
-const { assertReviewedBlocks } = require('./security-definer-blocks');
+const {
+  assertReviewedBlocks,
+  verifiedFindingMatches,
+} = require('./security-definer-blocks');
 const verified = require('./security-definer-verified-findings.json');
 const {
   REVIEWED_EXCEPTIONS,
@@ -353,14 +356,39 @@ test('each verified finding binds file, line, rule and all source bytes', (t) =>
       verifiedFindings,
     });
   assert.deepEqual(run(), []);
+  const findings = run([]);
   const unadmitted = sortedIdentities(
-    run([]).map((finding) => ({
+    findings.map((finding) => ({
       ...finding,
       file: finding.file.replace(/^ledger-fixtures\//, ''),
     }))
   );
   assert.deepEqual(unadmitted, expectedVerifiedIdentities);
+  const [firstEntry, ...remainingEntries] = fixtureEntries;
+  assert.deepEqual(
+    run([{ ...firstEntry, sourceDigest: '0'.repeat(64) }, ...remainingEntries]),
+    findings.filter((finding) =>
+      verifiedFindingMatches(
+        firstEntry,
+        finding.file,
+        finding,
+        finding.sourceDigest
+      )
+    )
+  );
+
   for (const entry of fixtureEntries) {
+    const matchesFinding = (record, finding) =>
+      verifiedFindingMatches(
+        record,
+        finding.file,
+        finding,
+        finding.sourceDigest
+      );
+    const matches = findings.filter((finding) =>
+      matchesFinding(entry, finding)
+    );
+    assert.equal(matches.length, 1, JSON.stringify(identity(entry)));
     for (const changed of [
       { ...entry, file: 'copied.sql' },
       { ...entry, line: entry.line + 1 },
@@ -369,9 +397,9 @@ test('each verified finding binds file, line, rule and all source bytes', (t) =>
       { ...entry, digest: '0'.repeat(64) },
     ]) {
       assert.equal(
-        run(fixtureEntries.map((row) => (row === entry ? changed : row)))
-          .length,
-        1
+        findings.some((finding) => matchesFinding(changed, finding)),
+        false,
+        JSON.stringify(identity(changed))
       );
     }
   }
