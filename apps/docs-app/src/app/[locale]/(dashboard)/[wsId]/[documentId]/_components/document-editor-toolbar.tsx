@@ -12,6 +12,7 @@ import {
 import type { DocsDocumentProvider } from '@tuturuuu/realtime/documents';
 import type { WorkspaceDocumentSource } from '@tuturuuu/internal-api/documents';
 import type { WorkspaceDocument } from '@tuturuuu/types';
+import { BreadcrumbLink } from '@tuturuuu/ui/breadcrumb';
 import { Button } from '@tuturuuu/ui/button';
 import { DropdownMenuItem } from '@tuturuuu/ui/dropdown-menu';
 import { Input } from '@tuturuuu/ui/input';
@@ -85,13 +86,18 @@ export function DocumentEditorToolbar({
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
         <nav aria-label={t('docs-editor.breadcrumb')} className="shrink-0">
-          <Link
-            href={`/${wsId}`}
-            className="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground text-sm hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <ChevronLeft aria-hidden className="size-4 sm:hidden" />
-            <span className="max-sm:sr-only">{t('docs-markdown.plural')}</span>
-          </Link>
+          {/* The Sorbet breadcrumb slot gives this compact link a 44px tap area on touch. */}
+          <BreadcrumbLink asChild>
+            <Link
+              href={`/${wsId}`}
+              className="flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground text-sm hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ChevronLeft aria-hidden className="size-4 sm:hidden" />
+              <span className="max-sm:sr-only">
+                {t('docs-markdown.plural')}
+              </span>
+            </Link>
+          </BreadcrumbLink>
         </nav>
         <ChevronRight
           aria-hidden
@@ -104,7 +110,7 @@ export function DocumentEditorToolbar({
           placeholder={titleOf(document)}
           aria-label={t('documents.document-name')}
           // oxlint-disable-next-line shadcn/no-restyle -- the title reads as text until focused, like the heading it names
-          className="field-sizing-content h-8 w-auto min-w-[8ch] max-w-[40ch] truncate border-0 bg-transparent px-1.5 font-semibold text-base shadow-none focus-visible:bg-muted focus-visible:ring-0"
+          className="field-sizing-content h-8 w-auto min-w-[8ch] max-w-[40ch] border-0 max-sm:truncate bg-transparent px-1.5 font-semibold text-base shadow-none focus-visible:bg-muted focus-visible:ring-0"
           onChange={onTyping}
           onBlur={rename}
           onKeyDown={(event) => event.key === 'Enter' && rename()}

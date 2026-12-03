@@ -16,7 +16,7 @@ import { docsKeys } from '../../../../apps/docs-app/src/app/[locale]/(dashboard)
 import { documents, editorDocument, meetingEditorDocument } from './data';
 import './fixture.css';
 
-// Query: ?locale=vi&theme=dark&ui=sorbet&page=editor&doc=meeting
+// Query: ?locale=vi&theme=dark&ui=sorbet&page=editor&doc=meeting&name=…
 // &state=empty|loading|error&total=N&search=…&filter=…&sort=…&view=grid
 // (the list reads its own options from the URL; `total` is the server count).
 const params = new URLSearchParams(location.search);
@@ -67,9 +67,12 @@ function Page() {
         documentId="d1"
         wsId="ws"
         initialDocument={
-          (params.get('doc') === 'meeting'
-            ? meetingEditorDocument
-            : editorDocument) as never
+          {
+            ...(params.get('doc') === 'meeting'
+              ? meetingEditorDocument
+              : editorDocument),
+            ...(params.get('name') ? { name: params.get('name') } : {}),
+          } as never
         }
       />
     );
