@@ -27,6 +27,23 @@ export const attendee = {
   role: 'speaker' as const,
   userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
 };
+/** The attendee as a full workspace member (MEMBER, not GUEST). */
+export const memberAttendee = {
+  ...attendee,
+  scopes: ['meet:server', 'meet:workspace-member'],
+};
+/** An event-room participant admitted without a waiting room. */
+export const eventAttendee = {
+  ...attendee,
+  eventRoom: {
+    waitingRoom: false,
+    allowAnonymousGuests: false,
+    recording: false,
+    transcription: true,
+    mira: true,
+    pinnedQr: false,
+  },
+};
 export const voiceWorker = {
   ...host,
   scopes: ['meet:server', 'meet:live-server'],
@@ -35,11 +52,12 @@ export const voiceWorker = {
 export function roomVoiceFixture(
   additionalSpeakers = 0,
   settings?: RoomServiceState['settings'],
-  transcript = false
+  transcript = false,
+  speaker: typeof attendee = attendee
 ) {
   const joined = new Date().toISOString();
   const initial = admitOrHold(createMeetRoomSnapshot(), host, joined).state;
-  let state: RoomServiceState = admitOrHold(initial, attendee, joined).state;
+  let state: RoomServiceState = admitOrHold(initial, speaker, joined).state;
   state = {
     ...state,
     ...(settings ? { settings } : {}),

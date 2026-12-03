@@ -5,7 +5,9 @@ import { liveRoomAnnouncements } from './room-live';
 import { MIRA_ROOM_VOICE_MAX_MS, roomMiraVoiceView } from './room-mira-voice';
 import {
   attendee,
+  eventAttendee,
   host,
+  memberAttendee,
   roomVoiceFixture as fixture,
   sessionId,
   voiceWorker,
@@ -250,8 +252,13 @@ it('returns the meeting language to the inviting Worker route', () => {
   expect(unset.language).toBeUndefined();
 });
 
-function spokenFixture() {
-  const room = fixture(0, { shareNotes: false, miraProactive: true }, true);
+function spokenFixture(speaker = attendee) {
+  const room = fixture(
+    0,
+    { shareNotes: false, miraProactive: true },
+    true,
+    speaker
+  );
   room.run(host, { action: 'invite', sessionId, mode: 'proactive' }, 100);
   room.run(attendee, { action: 'consent', sessionId, allowed: true }, 101);
   const source = { sessionId: 'mic-session', trackName: 'speaker-audio' };
@@ -363,8 +370,25 @@ it.each([
   ).toBeUndefined();
 });
 
+it.each([
+  ['a workspace guest who skipped the lobby', attendee],
+  ['an event participant without a waiting room', eventAttendee],
+])('refuses %s in a members-only room', (_, speaker) => {
+  const { room, answer, completedAt } = spokenFixture(speaker);
+  room.patchSettings({ miraProactiveAudience: 'members' });
+  const post = { action: 'spoken-answer', sessionId, answer };
+  expect(
+    room.run(voiceWorker, post, completedAt + 8_000).messages
+  ).toBeUndefined();
+  // The same speaker is answered once the room opens to everyone.
+  room.patchSettings({ miraProactiveAudience: 'everyone' });
+  expect(
+    room.run(voiceWorker, post, completedAt + 8_000).messages
+  ).toHaveLength(1);
+});
+
 it('answers a member in a members-only room within the room’s own limits', () => {
-  const { room, answer, completedAt } = spokenFixture();
+  const { room, answer, completedAt } = spokenFixture(memberAttendee);
   room.patchSettings({
     miraProactiveAudience: 'members',
     miraProactiveRoomLimit: 1,

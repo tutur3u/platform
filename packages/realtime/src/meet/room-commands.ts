@@ -34,6 +34,7 @@ import {
 import { applyChatMessage } from './room-chat';
 import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
+import { recordWorkspaceMember } from './room-workspace-members';
 import { applyRoomNavigation } from './room-navigation';
 import { applySameRoomAudioCommand } from './room-same-room-audio';
 import { applySameRoomTelemetryCommand } from './room-same-room-telemetry';
@@ -271,6 +272,7 @@ function dispatchMeetRoomCommand(
           ...state.presence,
           [userId]: joined,
         },
+        workspaceMembers: recordWorkspaceMember(state, token),
       };
       return outcome(next, {
         broadcast: [meetPresenceMessage(next, roomId)],

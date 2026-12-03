@@ -130,6 +130,8 @@ export interface MeetRoomSnapshot
   retiredTracks?: Record<string, true>;
   retiredSessions?: Record<string, true>;
   presence: Record<string, MeetRealtimePresence>;
+  /** Server-only full workspace members by device; see room-workspace-members. */
+  workspaceMembers?: Record<string, true>;
   presenceSeq?: number;
   deniedAutoAdmission?: string[];
   /** When each listed account was last removed or denied. */

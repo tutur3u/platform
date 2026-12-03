@@ -70,6 +70,9 @@ type ProactiveAsker = {
   scopes: readonly string[];
 };
 
+/** Signed only for a full workspace MEMBER, never a workspace GUEST. */
+export const MEET_WORKSPACE_MEMBER_SCOPE = 'meet:workspace-member';
+
 /** Clock difference tolerated between the asker's device and the room. */
 const DELAY_SKEW_MS = 1000;
 
@@ -104,7 +107,14 @@ export function admitProactiveMira(
   const settings = effectiveProactiveSettings(room.settings);
   if (!settings.miraProactive || !settings.miraProactiveTyped)
     return { ok: false, error: 'Proactive Mira is off', status: 409 };
-  if (settings.miraProactiveAudience === 'members' && !isProactiveMember(asker))
+  if (
+    settings.miraProactiveAudience === 'members' &&
+    !isProactiveMember({
+      guest: asker.guest,
+      role: asker.role,
+      workspaceMember: asker.scopes.includes(MEET_WORKSPACE_MEMBER_SCOPE),
+    })
+  )
     return {
       ok: false,
       error: 'Proactive Mira answers members only',
@@ -201,11 +211,17 @@ export function reserveMiraProactiveBudget(
   };
 }
 
-/** Whether a token's holder counts as a member for the members audience. */
-function isProactiveMember(token: ProactiveAsker) {
+/**
+ * The members audience for typed and spoken questions alike: the host, or a
+ * signed-in full workspace member.
+ */
+export function isProactiveMember(person: {
+  guest?: boolean;
+  role?: string;
+  workspaceMember?: boolean;
+}) {
   return (
-    !token.guest &&
-    (token.role === 'host' || token.scopes.includes('meet:workspace-member'))
+    !person.guest && (person.role === 'host' || person.workspaceMember === true)
   );
 }
 

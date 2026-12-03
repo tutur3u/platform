@@ -231,6 +231,7 @@
     "../../packages/realtime/src/meet/room-viewer-identity.ts",
     "../../packages/realtime/src/meet/room-whiteboard.ts",
     "../../packages/realtime/src/meet/room-workspace-defaults.ts",
+    "../../packages/realtime/src/meet/room-workspace-members.ts",
     "../../packages/realtime/src/meet/room.ts",
     "../../packages/realtime/src/meet/service-credential.ts",
     "../../packages/realtime/src/meet/sfu.ts",

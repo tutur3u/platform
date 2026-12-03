@@ -48,6 +48,10 @@ import {
 } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import {
+  dropWorkspaceMember,
+  recordWorkspaceMember,
+} from './room-workspace-members';
+import {
   hasMeetMediaContextConflict,
   resolveMeetRoomMediaRole,
 } from './room-media-role';
@@ -280,6 +284,7 @@ export function admitOrHold(
       ...state.presence,
       [token.userId]: person,
     },
+    workspaceMembers: recordWorkspaceMember(state, token),
   };
 
   return outcome(next, {
@@ -427,6 +432,7 @@ function decideParticipant(
       ...state.presence,
       [targetId]: person,
     },
+    workspaceMembers: dropWorkspaceMember(state, targetId),
     waiting,
     ...timeUntimedDenial(state, accountId, nowMs),
     usage:

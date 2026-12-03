@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
+  isProactiveMember,
   isProactiveSkip,
   MEET_PROACTIVE_LIMITS,
   reserveMiraProactiveBudget,
@@ -19,6 +20,7 @@ import {
   meetTranscriptFence,
 } from './room-transcript-consent';
 import { roomVoiceSourceTrack } from './room-voice-adapter-contracts';
+import { isPresentWorkspaceMember } from './room-workspace-members';
 
 export const MIRA_SPOKEN_REPLY_HOLD_MS = 8_000;
 
@@ -54,10 +56,7 @@ function roomAllowsSpokenMira(
   );
 }
 
-/**
- * A members-only room answers its hosts and workspace members; presence
- * marks a signed-in non-member as external.
- */
+/** A members-only room answers the same people typed questions do. */
 function inSpokenAudience(
   state: RoomServiceState,
   person: RoomServiceState['presence'][string]
@@ -65,8 +64,11 @@ function inSpokenAudience(
   return (
     effectiveProactiveSettings(state.settings).miraProactiveAudience !==
       'members' ||
-    person.role === 'host' ||
-    (!person.guest && !person.external && person.participantKind !== 'guest')
+    isProactiveMember({
+      guest: person.guest,
+      role: person.role,
+      workspaceMember: isPresentWorkspaceMember(state, person.userId),
+    })
   );
 }
 
