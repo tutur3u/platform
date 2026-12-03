@@ -2,8 +2,6 @@
 
 import { AlertCircle, CircleCheck, Loader2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 
 export interface SyncStatus {
@@ -13,7 +11,10 @@ export interface SyncStatus {
   retryable?: boolean;
 }
 
-/** Autosave state next to the document name, with a retry on failure. */
+/**
+ * Autosave state next to the document name. A failure stays visible with its
+ * reason and a Retry button, so it is reachable without hovering.
+ */
 export function DocumentSyncIndicator({
   status,
   onRetry,
@@ -23,52 +24,45 @@ export function DocumentSyncIndicator({
 }) {
   const t = useTranslations();
 
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div
-          className={cn(
-            'flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors',
-            'cursor-default select-none hover:bg-muted/50',
-            status.type === 'saving' && 'bg-muted/30 text-muted-foreground',
-            status.type === 'saved' && 'text-dynamic-green',
-            status.type === 'error' &&
-              'text-destructive hover:bg-destructive/10'
-          )}
-        >
-          {status.type === 'saving' && (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          )}
-          {status.type === 'saved' && <CircleCheck className="h-3.5 w-3.5" />}
-          {status.type === 'error' && <AlertCircle className="h-3.5 w-3.5" />}
-        </div>
-      </TooltipTrigger>
-      {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
-      <TooltipContent side="bottom" sideOffset={4} className="text-xs">
-        {status.type === 'error' ? (
-          <div className="flex flex-col gap-1">
-            <span>{status.message}</span>
-            {status.retryable !== false && (
-              <Button
-                variant="ghost"
-                size="sm"
-                // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-                className="h-7 text-xs"
-                onClick={onRetry}
-              >
-                {t('common.retry_save')}
-              </Button>
-            )}
-          </div>
-        ) : (
-          t('common.last_saved', {
-            time: new Date(status.timestamp).toLocaleTimeString(undefined, {
-              hour: '2-digit',
-              minute: '2-digit',
-            }),
-          })
+  if (status.type === 'error')
+    return (
+      <div
+        role="alert"
+        className="flex min-w-0 items-center gap-1 text-destructive text-sm"
+      >
+        <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
+        <span className="truncate" title={status.message}>
+          {status.message}
+        </span>
+        {status.retryable !== false && (
+          <Button variant="ghost" size="compact" onClick={onRetry}>
+            {t('docs-app.retry')}
+          </Button>
         )}
-      </TooltipContent>
-    </Tooltip>
+      </div>
+    );
+
+  const saving = status.type === 'saving';
+  const label = saving
+    ? t('docs-app.saving')
+    : t('docs-app.saved_at', {
+        time: new Date(status.timestamp).toLocaleTimeString(undefined, {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      });
+  const Icon = saving ? Loader2 : CircleCheck;
+
+  return (
+    <span
+      role="status"
+      className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-sm"
+    >
+      <Icon
+        className={saving ? 'size-3.5 animate-spin' : 'size-3.5'}
+        aria-hidden="true"
+      />
+      <span className="sr-only sm:not-sr-only">{label}</span>
+    </span>
   );
 }

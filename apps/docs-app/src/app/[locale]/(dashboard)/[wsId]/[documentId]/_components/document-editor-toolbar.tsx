@@ -68,7 +68,7 @@ export function DocumentEditorToolbar({
               </span>
             </Link>
           </Button>
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 items-center gap-3">
             <Input
               ref={nameRef}
               type="text"
@@ -76,7 +76,7 @@ export function DocumentEditorToolbar({
               placeholder={t('docs-markdown.untitled')}
               aria-label={t('documents.document-name')}
               // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-              className="h-9 w-fit min-w-0 border bg-transparent px-2 font-medium text-lg focus-visible:ring-0"
+              className="field-sizing-content h-9 min-w-[8ch] max-w-[40ch] border-0 bg-transparent px-1.5 font-semibold text-lg shadow-none focus-visible:bg-muted focus-visible:ring-0"
               onChange={onTyping}
               onBlur={rename}
               onKeyDown={(event) => event.key === 'Enter' && rename()}

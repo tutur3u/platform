@@ -44,6 +44,8 @@
     "open_link": "Mở liên kết công khai",
     "retry": "Thử lại",
     "save_failed": "Chưa lưu: {reason}",
+    "saved_at": "Đã lưu {time}",
+    "saving": "Đang lưu…",
     "share_private_hint": "Chỉ thành viên không gian làm việc có quyền truy cập Docs mới mở được.",
     "share_public_hint": "Bất kỳ ai có liên kết đều có thể đọc.",
     "share_qr": "Mã QR cho liên kết công khai",

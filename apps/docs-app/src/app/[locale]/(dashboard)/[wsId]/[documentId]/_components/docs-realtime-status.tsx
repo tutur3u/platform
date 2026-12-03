@@ -18,8 +18,10 @@ export function DocsRealtimeStatus({
   documentName: string;
 }) {
   const t = useTranslations('docs-realtime');
+  // Quiet while healthy: only connecting, pending or failing states speak.
+  if (status === 'published' && !unsent) return null;
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b px-4 py-1 text-muted-foreground text-sm">
+    <div className="flex flex-wrap items-center gap-2 px-4 py-1 text-muted-foreground text-sm md:px-8">
       <span role="status">
         {t(status)}
         {unsent && (status === 'offline' || status === 'unavailable')

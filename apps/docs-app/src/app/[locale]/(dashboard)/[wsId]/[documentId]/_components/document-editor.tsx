@@ -79,7 +79,7 @@ export function DocumentEditor({
   );
 
   return (
-    <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-lg border bg-background">
+    <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden bg-background">
       <DocumentEditorToolbar
         wsId={wsId}
         document={document}

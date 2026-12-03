@@ -44,6 +44,8 @@
     "open_link": "Open public link",
     "retry": "Try again",
     "save_failed": "Not saved: {reason}",
+    "saved_at": "Saved {time}",
+    "saving": "Saving…",
     "share_private_hint": "Only workspace members with access to Docs can open it.",
     "share_public_hint": "Anyone with the link can read it.",
     "share_qr": "QR code for the public link",
