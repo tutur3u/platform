@@ -35,8 +35,12 @@ it('keeps Left and Right in the search field and lets Tab reach the grid', () =>
   }
   // The picker reads its grid keys from the document.
   expect(reached).toEqual(['ArrowDown', 'Enter']);
-  expect(
-    container.querySelector('[frimousse-viewport]')?.getAttribute('tabindex')
-  ).toBe('0');
+  const viewport = container.querySelector('[frimousse-viewport]');
+  expect(viewport?.getAttribute('tabindex')).toBe('0');
+  // The grid's Tab stop is a named group, so a screen reader knows where it is.
+  expect(viewport?.getAttribute('role')).toBe('group');
+  expect(viewport?.getAttribute('aria-label')).toBe(
+    messages.meet.call.reaction_more
+  );
   vi.unstubAllGlobals();
 });

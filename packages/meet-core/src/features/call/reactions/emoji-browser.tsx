@@ -38,6 +38,8 @@ export default function EmojiBrowser({
       />
       <EmojiPicker.Viewport
         tabIndex={0}
+        role="group"
+        aria-label={t('reaction_more')}
         className="relative flex-1 rounded-md outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50"
       >
         <EmojiPicker.Loading className="absolute inset-0">
