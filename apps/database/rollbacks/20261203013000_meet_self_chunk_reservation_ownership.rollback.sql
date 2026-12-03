@@ -5,6 +5,7 @@ set local statement_timeout = '30s';
 -- Stop new fenced uploads and finish or close all active fenced reservations
 -- before restoring the legacy contract.
 -- Settle expired dispatch claims through the same accounting authority.
+-- tuturuuu: reviewed(dynamic-sql-review): Static query and private settlement call.
 do $$
 declare
   expired_session uuid;
@@ -21,6 +22,7 @@ end;
 $$;
 
 lock table private.meet_ai_self_v1_chunk_attempts in access exclusive mode;
+-- tuturuuu: reviewed(dynamic-sql-review): Static existence check that aborts on active reservations.
 do $$
 begin
   if exists (
@@ -122,6 +124,10 @@ begin
   return new;
 end;
 $$;
+revoke all on function private.guard_meet_ai_self_v1_chunk_state()
+  from public, anon, authenticated;
+grant execute on function private.guard_meet_ai_self_v1_chunk_state()
+  to service_role;
 
 drop function private.meet_ai_self_v1_close_drained(uuid);
 drop function private.meet_ai_self_v1_reconcile_dispatch(uuid, uuid);
@@ -140,13 +146,20 @@ alter function private.meet_ai_self_v1_mark_dispatch_unchecked(uuid, uuid, integ
   rename to meet_ai_self_v1_mark_dispatch;
 alter function private.meet_ai_self_v1_settle_chunk_unchecked(uuid, text, text, jsonb, numeric)
   rename to meet_ai_self_v1_settle_chunk;
+-- tuturuuu: reviewed(alter-routine-review): Restores the renamed 20261124114200 routine with its pinned search_path and the explicit ACL below.
 alter function private.meet_ai_self_v1_mark_dispatch(uuid, uuid, integer)
   security definer;
+-- tuturuuu: reviewed(alter-routine-review): Restores the renamed 20261124114200 routine with its pinned search_path and the explicit ACL below.
 alter function private.meet_ai_self_v1_settle_chunk(uuid, text, text, jsonb, numeric)
   security definer;
 alter function private.meet_ai_self_v1_close_drained_unchecked(uuid)
   rename to meet_ai_self_v1_close_drained;
+-- tuturuuu: reviewed(alter-routine-review): Restores the renamed 20261124114200 routine with its pinned search_path and the explicit ACL below.
 alter function private.meet_ai_self_v1_close_drained(uuid) security definer;
+revoke all on function private.meet_ai_self_v1_mark_dispatch(uuid, uuid, integer),
+  private.meet_ai_self_v1_settle_chunk(uuid, text, text, jsonb, numeric),
+  private.meet_ai_self_v1_release_undispatched(uuid),
+  private.meet_ai_self_v1_close_drained(uuid) from public, anon, authenticated;
 grant execute on function private.meet_ai_self_v1_mark_dispatch(uuid, uuid, integer),
   private.meet_ai_self_v1_settle_chunk(uuid, text, text, jsonb, numeric),
   private.meet_ai_self_v1_release_undispatched(uuid),

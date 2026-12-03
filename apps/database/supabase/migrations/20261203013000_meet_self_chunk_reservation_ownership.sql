@@ -114,6 +114,10 @@ begin
   return new;
 end;
 $$;
+revoke all on function private.guard_meet_ai_self_v1_chunk_state()
+  from public, anon, authenticated;
+grant execute on function private.guard_meet_ai_self_v1_chunk_state()
+  to service_role;
 
 -- Keep the existing consent, accounting and state-transition implementation
 -- callable only by the guarded definer entry points.
@@ -137,6 +141,7 @@ revoke all on function private.meet_ai_self_v1_mark_dispatch_unchecked(uuid, uui
 
 -- The session lock serializes the token read with reservation, dispatch,
 -- settlement and the session's terminal cleanup.
+-- tuturuuu: no-grant (internal)
 create function private.meet_ai_self_v1_lock_chunk_attempt(p_chunk_id uuid)
 returns uuid language plpgsql set search_path = pg_catalog, pg_temp as $$
 declare
@@ -190,6 +195,7 @@ $$;
 
 -- Shared by rearm and a replay of a lost dispatch acknowledgement. The
 -- session lock must already be held by the caller.
+-- tuturuuu: no-grant (internal)
 create function private.meet_ai_self_v1_assert_retry_allowed(
   s public.meet_ai_sessions, c public.meet_ai_chunks
 ) returns void language plpgsql set search_path = pg_catalog, pg_temp as $$
@@ -336,6 +342,7 @@ $$;
 
 -- Dispatch expires after the provider deadline plus settlement headroom. This
 -- only moves an uncertain cost to unknown; it never grants a new dispatch.
+-- tuturuuu: no-grant (internal)
 create function private.meet_ai_self_v1_expire_owned_dispatches(
   p_session_id uuid, p_chunk_id uuid default null
 ) returns void language plpgsql set search_path = pg_catalog, pg_temp as $$
