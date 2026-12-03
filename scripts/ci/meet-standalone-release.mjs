@@ -204,6 +204,18 @@ export const RELEASE_EXCEPTIONS = [
     followUp:
       'Owners of any non-Meet red fix it on main. Any other failure is outside this grant.',
   },
+  {
+    // Test is red only on packages/sdk src/cli/guest-verification.test.ts
+    // ("Not logged in"), outside Meet's closure; the coverage shards fail
+    // only as its downstream. Security Checks and Meet Cloudflare stay
+    // required on this exact source. Expires 2026-12-04 05:59 ICT.
+    id: 'RA-20261203-1735-MEET-MIN-K',
+    source: 'e1db221f44f3d5677b11d621e7a225ec5c26a51d',
+    workflows: ['turbo-unit-tests.yaml'],
+    expires: '2026-12-03T22:59:00Z',
+    followUp:
+      'SDK owner fixes the guest-verification CLI test on main. Any other failure is outside this grant.',
+  },
 ];
 
 export function releaseException(
