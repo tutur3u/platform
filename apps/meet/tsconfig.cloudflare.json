@@ -136,6 +136,7 @@
     "../../packages/realtime/src/meet/primitives.ts",
     "../../packages/realtime/src/meet/reaction-emoji.ts",
     "../../packages/realtime/src/meet/room-account-alias.ts",
+    "../../packages/realtime/src/meet/room-account-revocation.ts",
     "../../packages/realtime/src/meet/room-admin-command.ts",
     "../../packages/realtime/src/meet/room-admins.ts",
     "../../packages/realtime/src/meet/room-admission.ts",
