@@ -10,10 +10,9 @@ import { PollsClosingError } from './use-polls-stop';
 
 type FailedRequest = { status?: unknown; message?: unknown; code?: unknown };
 
-/** The room answers a racing analysis with this while its lease holds. */
+/** The room's refusal code while another request holds the lease. */
 function analysisInProgress(error: unknown) {
-  const failed = (error ?? {}) as FailedRequest;
-  return failed.status === 409 && failed.message === 'Analysis in progress';
+  return ((error ?? {}) as FailedRequest).code === 'POLL_ANALYSIS_BUSY';
 }
 
 /**
@@ -31,7 +30,14 @@ export function useAnalysisFeedback(meetingId: string) {
         else toast.info(t('analysis_current'));
       },
       failed(error: unknown, manual: boolean, retry: () => void) {
-        if (error instanceof PollsClosingError) return;
+        // Polls is closing for everyone: a press still says it did not run.
+        if (error instanceof PollsClosingError) {
+          if (manual)
+            toast.error(t('analysis_failed'), {
+              id: `meet-poll-analysis:${meetingId}`,
+            });
+          return;
+        }
         // Another request holds the analysis, including one that died before
         // releasing it; its lease expires on its own within 90 seconds.
         if (analysisInProgress(error)) {

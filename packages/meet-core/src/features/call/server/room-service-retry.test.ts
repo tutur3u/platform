@@ -327,3 +327,41 @@ it('logs each room failure once and marks it as logged', async () => {
   expect(errors).toHaveBeenCalledTimes(2);
   errors.mockRestore();
 });
+
+it('passes a poll analysis lease refusal through with its retry hint', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(
+      Response.json(
+        {
+          error: 'Analysis in progress',
+          code: 'POLL_ANALYSIS_BUSY',
+          retryAfterSeconds: 42,
+        },
+        { status: 409, headers: { 'Retry-After': '42' } }
+      )
+    )
+  );
+  await expect(
+    callRoomService(access, { action: 'poll.analysis.input', pollId: 'p' })
+  ).rejects.toMatchObject({
+    status: 409,
+    code: 'POLL_ANALYSIS_BUSY',
+    retryAfterSeconds: 42,
+  });
+  // Without the header, the body's hint still reaches the caller.
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json(
+          { code: 'POLL_ANALYSIS_BUSY', retryAfterSeconds: 7.2 },
+          { status: 409 }
+        )
+      )
+  );
+  await expect(
+    callRoomService(access, { action: 'poll.analysis.input', pollId: 'p' })
+  ).rejects.toMatchObject({ code: 'POLL_ANALYSIS_BUSY', retryAfterSeconds: 8 });
+});

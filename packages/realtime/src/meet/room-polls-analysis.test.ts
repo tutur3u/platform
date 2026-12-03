@@ -568,9 +568,22 @@ describe('free-text answer analysis', () => {
       },
     });
     // The manager's preview of the room's copy and the room never get names.
+    expect(list(host).roomAnalysis).toBeDefined();
     expect(list(host).roomAnalysis).not.toHaveProperty('names');
-    expect(list(voters[0]!)).not.toHaveProperty('analysisCurrent');
-    expect(JSON.stringify(list(voters[0]!))).not.toContain('Name 2');
+    for (const voter of voters) {
+      const seen = list(voter);
+      // The participant does receive the shared report, without names.
+      expect(seen.analysis?.data.clusters).toHaveLength(1);
+      expect(seen.analysis).not.toHaveProperty('names');
+      expect(seen).not.toHaveProperty('analysisCurrent');
+      expect(JSON.stringify(seen)).not.toContain('"names"');
+      expect(JSON.stringify(seen)).not.toContain('Name 2');
+    }
+    for (const reader of [() => true, () => false])
+      expect(
+        projectPollsForUser(state.polls!, voterIds[0]!, false, reader)[0]!
+          .analysis ?? {}
+      ).not.toHaveProperty('names');
     // An anonymous question never names anyone, even for managers.
     state = {
       ...state,
@@ -595,6 +608,7 @@ describe('free-text answer analysis', () => {
     expect(racing.status).toBe(409);
     expect(racing.body).toEqual({
       error: 'Analysis in progress',
+      code: 'POLL_ANALYSIS_BUSY',
       retryAfterSeconds: 60,
     });
     // An abandoned lease expires on its own.

@@ -445,13 +445,12 @@ export function applyRoomPolls(
   const fail = (
     error: string,
     status: number,
-    retryAfterSeconds?: number
+    retryAfterSeconds?: number,
+    code?: string
   ): RoomServiceResult => ({
     state: snapshot,
-    body:
-      retryAfterSeconds === undefined
-        ? { error }
-        : { error, retryAfterSeconds },
+    // Unset fields drop out of the JSON body.
+    body: { error, code, retryAfterSeconds },
     status,
     ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
   });
@@ -625,7 +624,12 @@ export function applyRoomPolls(
         everyAnswer
       );
       if ('error' in result)
-        return fail(result.error, result.status, result.retryAfterSeconds);
+        return fail(
+          result.error,
+          result.status,
+          result.retryAfterSeconds,
+          result.code
+        );
       if (!result.poll)
         return { state: snapshot, body: 'body' in result ? result.body : null };
       return save(

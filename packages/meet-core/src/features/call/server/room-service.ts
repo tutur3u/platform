@@ -64,6 +64,7 @@ const ROOM_READ_RETRY_MS = 250;
 export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'account_confirmation_required',
   'ASSESSMENT_ANALYSIS_BUSY',
+  'POLL_ANALYSIS_BUSY',
   'MEET_SELF_MODE_LOCKED',
   'MEET_SELF_NOTICE_REQUIRED',
   'MEET_SELF_NOTICE_STALE',
@@ -290,10 +291,15 @@ export async function callRoomService<T>(
     const status = response?.status ?? 503;
     if (status >= 500)
       console.error('Meet room service failed', { action, status });
-    // The room's own retry hint passes through when it is busy or down.
+    // The room's own retry hint passes through when it is busy or down,
+    // including a 409 for an analysis lease another request holds.
+    const busy = code === 'POLL_ANALYSIS_BUSY';
     const retryAfter =
-      response && (status === 429 || status >= 500)
-        ? parseRetryAfter(response.headers.get('Retry-After'))
+      response && (status === 429 || status >= 500 || busy)
+        ? (parseRetryAfter(response.headers.get('Retry-After')) ??
+          (busy && typeof body?.retryAfterSeconds === 'number'
+            ? Math.max(1, Math.ceil(body.retryAfterSeconds))
+            : undefined))
         : undefined;
     const failure = new MeetRoomServiceError(
       status,

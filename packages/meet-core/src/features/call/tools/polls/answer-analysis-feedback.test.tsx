@@ -20,6 +20,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../../apps/meet/messages/en.json';
 import { MeetToolProvider } from '../context';
 import { PollsToolPanel } from './polls-tool-panel';
+import { PollsClosingError } from './use-polls-stop';
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -173,7 +174,13 @@ it('says why there is nothing new to analyze', async () => {
 
 it('says Mira is still analyzing while another run holds the lease', async () => {
   send.mockRejectedValueOnce(
-    Object.assign(new Error('Analysis in progress'), { status: 409 })
+    // As the polls route delivers the room's refusal: a fixed code, never
+    // the room's own message.
+    Object.assign(new Error('Room action is unavailable'), {
+      status: 409,
+      code: 'POLL_ANALYSIS_BUSY',
+      retryAfter: 42,
+    })
   );
   renderPanel([poll()]);
   analyzeNow();
@@ -181,6 +188,18 @@ it('says Mira is still analyzing while another run holds the lease', async () =>
     expect(toast.info).toHaveBeenCalledWith(m.analysis_in_progress)
   );
   expect(screen.queryByText(m.action_error)).toBeNull();
+});
+
+it('says a press during Polls closing did not run', async () => {
+  send.mockRejectedValueOnce(new PollsClosingError());
+  renderPanel([poll()]);
+  analyzeNow();
+  await waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(
+      m.analysis_failed,
+      expect.anything()
+    )
+  );
 });
 
 it('shows a failed analysis with a Retry action that runs it again', async () => {

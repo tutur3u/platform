@@ -55,6 +55,9 @@ export const pollAnalysisSchema = z.strictObject({
 });
 export type PollAnalysis = z.infer<typeof pollAnalysisSchema>;
 
+/** The room's refusal while another request holds the analysis lease. */
+export const POLL_ANALYSIS_BUSY = 'POLL_ANALYSIS_BUSY';
+
 /** How long one analysis may hold a question before another can start. */
 export const ANALYSIS_LEASE_MS = 90_000;
 /** Room poll storage an analysis needs before a model call starts: room
@@ -339,7 +342,12 @@ export const pollAnalysisCommands = [
 
 type AnalysisCommand = z.infer<(typeof pollAnalysisCommands)[number]>;
 type AnalysisResult =
-  | { error: string; status: number; retryAfterSeconds?: number }
+  | {
+      error: string;
+      status: number;
+      retryAfterSeconds?: number;
+      code?: typeof POLL_ANALYSIS_BUSY;
+    }
   | { body: unknown; poll?: RoomPoll; quiet?: true }
   | { poll: RoomPoll; withdrawn?: true };
 
@@ -396,6 +404,7 @@ export function applyPollAnalysis(
         return {
           error: 'Analysis in progress',
           status: 409,
+          code: POLL_ANALYSIS_BUSY,
           retryAfterSeconds: Math.ceil(
             ((poll.analysisLeaseUntil ?? 0) - now) / 1000
           ),
