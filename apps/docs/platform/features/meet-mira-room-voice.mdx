@@ -68,7 +68,12 @@ separate from the existing Room Mira consent and applies only to the
 current consent revision. Room voice accepts microphone tracks from at most
 four consenting participants. It excludes screen audio and guest devices.
 The voice runtime transmits audio and displays captions during the session.
-It does not store either as a recording or transcript.
+It does not store either as a recording or transcript. Captions appear in one
+strip at the bottom centre of the stage, marked as Mira's, with a private
+listening cue for the person Mira is hearing. Tapping it shows the last six
+lines. While Mira is in the call, the stage reserves room for the strip so
+it never covers a tile's controls. Participant tiles show a single Mira icon,
+with a tooltip, only while Mira can hear that person.
 
 Cloudflare's SFU uses separate WebSocket adapters for microphone egress and
 Mira's audio publication. A Durable Object runs the provider connection, so
@@ -78,7 +83,12 @@ minutes and ends after 45 seconds of inactivity while not paused. Each
 session holds at most four microphone adapters and one output adapter at a
 time. The short media lease
 expires if consent, workspace authorization, billing, or the key cannot be
-confirmed. The terminal alarm retries adapter closure and settlement at
+confirmed. When the media service refuses one participant's microphone
+adapter, Mira skips that microphone and keeps the session for everyone else.
+She retries it after 10 seconds, doubling to at most 60 seconds, and forgets
+the wait if the participant withdraws. Every retry spends one of the 16
+adapter claims. If Mira's own output adapter cannot open, the session ends
+with the `connect` reason. The terminal alarm retries adapter closure and settlement at
 most three times. A restarted instance closes its previous session.
 
 Room voice bills the selected payer. A workspace key is used only for the
@@ -96,10 +106,21 @@ closing. The transcript still waits for participant consent and for retired
 participant audio to clear. Per-speaker capture keeps its existing consent
 and session checks.
 
-In addressed mode, a standalone “Mira ơi”, “Mira”, “Mi ra”, “Mi-ra”, or “Mira hey” can address the next turn from
-the same microphone for up to four seconds after the provider closes the
-wake turn. An intervening speaker consumes the opportunity. Removing the
-source or pausing Mira clears it.
+A spoken turn ends after one second of silence, so a pause after the name
+does not cut the question. Speech that arrives while Mira is answering is
+held, from one microphone and for at most eight seconds, and replayed as the
+next turn. If the asker keeps talking, the partial answer is dropped and the
+replay carries the whole question. Held audio keeps the spoken-answer consent
+fence it was captured with, so a later grant never covers it. Interrupting
+Mira takes 300 milliseconds of continuous speech from one microphone, so a
+click or a neighbour's short reply does not cancel an answer.
+
+In addressed mode, a standalone wake (“Mira”, “Mira ơi”, “Hey Mira”,
+“OK Mira”, “Mi-ra”, and spellings such as Myra, Meera and Mirra) addresses
+the next turn from the same microphone for up to ten seconds after the
+provider closes the wake turn. After Mira answers, the asker can follow up
+without the name for twelve seconds. An intervening speaker consumes the
+opportunity. Removing the source or pausing Mira clears it.
 
 The speaking device receives a private hearing cue after the voice Worker
 forwards voiced microphone PCM to the Live provider connection. The room does
@@ -114,13 +135,16 @@ reply and suggestion flows in the same meeting.
 If Mira cannot post an eligible spoken reply because the budget or current
 consent prevents it, or a post fails, the asking device gets a private notice
 while the original microphone publication is still identifiable in the room.
-A new speaker or a human chat reply during the hold cancels the answer quietly.
+Sustained speech from a consented microphone or a human chat reply during the
+hold cancels the answer quietly.
 The notice carries no answer text. The hearing cue expires after 1.5 seconds
 and clears when input ends.
 
 Focused coverage lives in `room-transcript-consent.test.ts`,
-`turn.test.ts`, `mira-participant.test.tsx`, `meet-proactive.test.ts`
-and `proactive-mira.test.ts`.
+`turn.test.ts`, `turn-reliability.test.ts`, `session-sources.test.ts`,
+`end-reason.test.ts`, `mira-caption-strip.test.tsx`,
+`mira-participant.test.tsx`, `meet-proactive.test.ts` and
+`proactive-mira.test.ts`.
 
 ### Spoken questions in room chat
 
