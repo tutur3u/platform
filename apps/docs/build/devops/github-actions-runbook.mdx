@@ -384,6 +384,16 @@ If smoke or public verification fails, it can restore the captured Worker
 version while its lease and deployment ownership still hold. The existing
 staging, automatic production and artifact-only paths retain their own gates.
 
+### Independent Tasks releases
+
+Dispatch `tasks-cloudflare.yaml` on `main` with `release=true` and the
+main tip in `source_sha`. Tasks admits the same app closure and Security
+Checks, restores its same-run archive, and requires the protected
+`tasks-production` environment and enforced coordinator lease. The
+version upload and traffic writes check the main pin. Tasks retains its
+10-minute production observation and restores its captured Cloudflare
+version on a failed rollout while it owns the deployment and the lease.
+
 ### Trusted local build with hosted publication
 
 On an approved release build host, run `bun deploy:local <app>` from a

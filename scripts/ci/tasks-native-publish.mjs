@@ -17,16 +17,21 @@ import {
   uploadTasksVersion,
 } from './tasks-cf-upload.mjs';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
+import {
+  tasksGuardedUpload,
+  tasksReleaseFence,
+} from './tasks-release-fence.mjs';
 
 const origin = 'https://tasks.tuturuuu.com';
 const worker = 'tuturuuu-tasks';
 const sourceSha = process.env.TASKS_SOURCE_SHA;
 const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-const token = process.env.CLOUDFLARE_API_TOKEN;
 const directory = process.env.TASKS_PUBLICATION_DIR;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const sha = /^[0-9a-f]{40}$/u;
 assert.match(sourceSha ?? '', sha, 'Tasks source SHA required');
+const fence = tasksReleaseFence(process.env, sourceSha);
+const token = process.env.CLOUDFLARE_API_TOKEN;
 assert.match(account ?? '', /^[0-9a-f]{32}$/u, 'Cloudflare account required');
 assert.ok(token && directory, 'Tasks publication directory and token required');
 const deploymentsPath = `/workers/scripts/${worker}/deployments`;
@@ -146,20 +151,24 @@ async function setTraffic(receipt, phase, versions, expectedId) {
       receipt.previousDeployment,
       expectedId
     );
-    const ref = execFileSync(
-      'git',
-      ['ls-remote', '--exit-code', 'origin', 'refs/heads/production'],
-      { encoding: 'utf8', timeout: 30_000 }
-    ).trim();
-    assert.equal(
-      ref,
-      `${sourceSha}\trefs/heads/production`,
-      'Production ref advanced before Tasks activation'
-    );
+    if (!fence) {
+      const ref = execFileSync(
+        'git',
+        ['ls-remote', '--exit-code', 'origin', 'refs/heads/production'],
+        { encoding: 'utf8', timeout: 30_000 }
+      ).trim();
+      assert.equal(
+        ref,
+        `${sourceSha}\trefs/heads/production`,
+        'Production ref advanced before Tasks activation'
+      );
+    }
   } else {
     const active = await activeDeployment();
     assert.equal(active.id, expectedId, 'Active Tasks deployment changed');
   }
+  if (phase === 'rollback') fence?.lease();
+  else fence?.forward();
   return provider(deploymentsPath, {
     strategy: 'percentage',
     versions: versions.map(([version_id, percentage]) => ({
@@ -248,6 +257,24 @@ async function upload(receipt, previousVersion) {
     ? (await provider(`/workers/scripts/${worker}/versions/${previousVersion}`))
         .resources?.bindings
     : latest.resources?.bindings;
+  const publishOutput =
+    fence &&
+    tasksGuardedUpload({
+      directory,
+      env: process.env,
+      gate: {
+        account,
+        token,
+        reserve: fence.lease,
+        revalidate: fence.forward,
+        verifyDeployment: async () =>
+          assert.equal(
+            (await activeDeployment()).id,
+            receipt.previousDeployment,
+            'Active Tasks deployment changed before upload'
+          ),
+      },
+    });
   try {
     return await uploadTasksVersion(
       {
@@ -258,6 +285,7 @@ async function upload(receipt, previousVersion) {
         sourceSha,
       },
       {
+        publishOutput,
         onUploaded(version) {
           created.add(version);
           receipt.uploadedVersion = version;
@@ -281,6 +309,7 @@ async function upload(receipt, previousVersion) {
  */
 function discardCandidate(receipt, version) {
   try {
+    fence?.forward();
     const result = deleteTasksVersion(version, { created });
     if (result.deleted) receipt.deletedCandidate = version;
     else receipt.supersededCandidate = version;

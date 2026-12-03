@@ -46,6 +46,15 @@ export function releaseTarget(name) {
         : 'Publish or rehearse the sealed Worker',
     };
   }
+  if (name === 'tasks') {
+    return {
+      name,
+      workspace: name,
+      workflow: 'tasks-cloudflare.yaml',
+      inputs: {},
+      verifyStep: 'Upload, smoke at zero traffic, then publish and observe',
+    };
+  }
   if (wave1.has(name)) {
     return {
       name,

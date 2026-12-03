@@ -26,6 +26,7 @@ on:
       - 'scripts/ci/tasks-native-artifact*'
       - 'scripts/ci/tasks-cf-upload*'
       - 'scripts/ci/tasks-native-publish*'
+      - 'scripts/ci/tasks-release-fence*'
       - 'scripts/ci/void-cf-*'
       - 'scripts/ci/wave1-cf-output.mjs'
       - 'scripts/ci/cf-build-output-publisher.mjs'
@@ -63,6 +64,7 @@ on:
       - 'scripts/ci/tasks-native-artifact*'
       - 'scripts/ci/tasks-cf-upload*'
       - 'scripts/ci/tasks-native-publish*'
+      - 'scripts/ci/tasks-release-fence*'
       - 'scripts/ci/void-cf-*'
       - 'scripts/ci/wave1-cf-output.mjs'
       - 'scripts/ci/cf-build-output-publisher.mjs'
@@ -78,6 +80,9 @@ on:
         value: ${{ jobs.tasks-cutover-artifact.outputs.archive-sha256 }}
     inputs:
       production-tasks-only:
+        type: boolean
+        default: false
+      independent-tasks-release:
         type: boolean
         default: false
 permissions:
@@ -584,8 +589,12 @@ jobs:
     needs: check-ci
     if: >-
       (!cancelled() &&
-      ((inputs.production-tasks-only == true && github.ref == 'refs/heads/production' &&
+      ((inputs.production-tasks-only == true &&
+      ((inputs.independent-tasks-release != true && github.ref == 'refs/heads/production' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) ||
+      (inputs.independent-tasks-release == true && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == 'tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@refs/heads/main'))) ||
       (inputs.production-tasks-only != true && needs.check-ci.result == 'success' &&
       needs.check-ci.outputs.should_run == 'true' && toJSON(fromJSON(needs.check-ci.outputs.affected_jobs || '{}').tasks) != 'false'))) &&
       (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))

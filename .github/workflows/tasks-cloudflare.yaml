@@ -1,13 +1,26 @@
 name: Tasks Cloudflare Production
 on:
   workflow_call:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish Tasks from the protected main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 jobs:
   production-policy:
-    if: github.ref == 'refs/heads/production' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.ref == 'refs/heads/production' && inputs.release != true && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -16,9 +29,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.release && '0' || '1' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      - name: Admit the exact main dispatch and Tasks checks
+        if: inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          node --input-type=module <<'JS'
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          requireAppReleaseCi({ appDir: 'apps/tasks', source: process.env.SOURCE_SHA });
+          JS
       - name: Admit this Tasks production source
         id: policy
         run: node scripts/ci/production-publication-policy.ts tasks-cloudflare.yaml "$GITHUB_STEP_SUMMARY"
@@ -33,10 +58,11 @@ jobs:
     uses: ./.github/workflows/mail-calendar-tasks-builds.yaml
     with:
       production-tasks-only: true
+      independent-tasks-release: ${{ inputs.release || false }}
 
   publish:
     needs: [production-policy, artifact]
-    if: github.ref == 'refs/heads/production' && needs.production-policy.outputs.allowed == 'true'
+    if: needs.production-policy.outputs.allowed == 'true' && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce'))
     runs-on: ubuntu-latest
     concurrency:
       group: tasks-cloudflare-production-deploy
@@ -52,6 +78,13 @@ jobs:
       deployments: write
       id-token: write
     env:
+      TASKS_PUBLICATION_ENVIRONMENT: tasks-production
+      TASKS_INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+      TASKS_REQUESTED_SHA: ${{ inputs.source_sha }}
+      DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+      DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+      DC_PROJECT: tasks
+      DC_ENVIRONMENT: production
       TASKS_SOURCE_SHA: ${{ github.sha }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -90,9 +123,12 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: tasks
           environment: production
-      - name: Verify the release still belongs to the production ref
+      - name: Verify the release still belongs to the authorized ref
         if: steps.coordinator.outputs.publish != 'false'
-        run: test "$(git ls-remote origin refs/heads/production | cut -f1)" = "$TASKS_SOURCE_SHA"
+        run: |
+          ref=refs/heads/production
+          if [[ "$TASKS_INDEPENDENT_RELEASE" == "true" ]]; then ref=refs/heads/main; fi
+          test "$(git ls-remote origin "$ref" | cut -f1)" = "$TASKS_SOURCE_SHA"
       - name: Check the deployment coordinator lease
         if: steps.coordinator.outputs.publish != 'false' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator

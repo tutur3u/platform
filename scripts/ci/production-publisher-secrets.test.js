@@ -603,3 +603,24 @@ test('an inherited production publisher must wait for admission', () => {
     );
   }
 });
+
+test('Tasks main dispatch cannot reach production credentials without exact-release admission', () => {
+  const { jobs } = workflows['tasks-cloudflare.yaml'];
+  for (const release of [false, true]) {
+    for (const mode of ['observe', 'enforce']) {
+      for (const allowed of ['false', 'true']) {
+        const scope = context('refs/heads/main', allowed);
+        scope.inputs.release = release;
+        scope.vars.DEPLOY_COORDINATOR_MODE = mode;
+        assert.equal(
+          evaluate(jobs['production-policy'].if, scope),
+          release && mode === 'enforce'
+        );
+        assert.equal(
+          evaluate(jobs.publish.if, scope),
+          release && mode === 'enforce' && allowed === 'true'
+        );
+      }
+    }
+  }
+});

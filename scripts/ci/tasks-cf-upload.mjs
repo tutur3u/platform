@@ -3,7 +3,7 @@
 // rollback stay with tasks-native-publish.mjs.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfChildEnv, VERSION_ID } from './cf-build-output-publisher.mjs';
@@ -85,7 +85,7 @@ export async function uploadTasksVersion(
     await emitVoidCfOutput({ configPath, destination, vars, sourceSha }),
     configPath
   );
-  const result = publish(
+  const result = await (deps.publishOutput ?? publish)(
     {
       build: destination,
       worker: TASKS_WORKER,
@@ -298,21 +298,48 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-  const [command, destination, sourceSha] = process.argv.slice(2);
+  const [command, destination, sourceSha, receiptPath] = process.argv.slice(2);
   try {
-    assert.equal(
-      command,
-      'rehearse',
-      'usage: tasks-cf-upload.mjs rehearse <out> <sha>'
-    );
     assert.match(
       sourceSha ?? '',
-      /^[0-9a-f]{40}$/u,
+      /^[a-f0-9]{40}$/u,
       'exact source SHA required'
     );
-    console.log(
-      JSON.stringify(await rehearseTasksOutput({ destination, sourceSha }))
-    );
+    if (command === 'upload-prebuilt') {
+      const proxy = process.env.CLOUDFLARE_API_BASE_URL;
+      assert.match(
+        proxy ?? '',
+        /^http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/client\/v4$/u
+      );
+      assert.equal(process.env.CF_API_BASE_URL, proxy);
+      assert.match(process.env.CLOUDFLARE_API_TOKEN ?? '', VERSION_ID);
+      assert.ok(receiptPath, 'Upload requires a version receipt path');
+      const inheritedSecrets = JSON.parse(readFileSync(0, 'utf8'));
+      assert.ok(
+        Array.isArray(inheritedSecrets) &&
+          inheritedSecrets.every((name) => typeof name === 'string')
+      );
+      const result = publish(
+        {
+          build: destination,
+          worker: TASKS_WORKER,
+          message: sourceSha,
+          strict: true,
+        },
+        {
+          inheritedSecrets,
+          onUploaded(version) {
+            writeFileSync(receiptPath, version, { flag: 'wx', mode: 0o600 });
+          },
+        }
+      );
+      console.log(JSON.stringify(result));
+    } else {
+      assert.equal(command, 'rehearse');
+      console.log(
+        JSON.stringify(await rehearseTasksOutput({ destination, sourceSha }))
+      );
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

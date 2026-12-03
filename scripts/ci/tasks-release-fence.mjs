@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { VERSION_ID } from './cf-build-output-publisher.mjs';
+import { executeGatedPublisher } from './satellite-upload-gate.mjs';
+import { TASKS_WORKER } from './tasks-cf-upload.mjs';
+import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
+
+export function tasksReleaseFence(env, sha) {
+  if (env.TASKS_INDEPENDENT_RELEASE !== 'true') return undefined;
+  assert.equal(env.GITHUB_ACTIONS, 'true');
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+  assert.equal(
+    env.GITHUB_WORKFLOW_REF,
+    'tutur3u/platform/.github/workflows/tasks-cloudflare.yaml@refs/heads/main'
+  );
+  assert.equal(env.TASKS_PUBLICATION_ENVIRONMENT, 'tasks-production');
+  assert.equal(env.TASKS_REQUESTED_SHA, sha);
+  assert.equal(env.GITHUB_SHA, sha);
+  assert.equal(env.DEPLOY_COORDINATOR_MODE, 'enforce');
+  assert.equal(env.DC_PROJECT, 'tasks');
+  assert.equal(env.DC_ENVIRONMENT, 'production');
+  const coordinatorEnv = { ...env };
+  delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
+  const lease = () =>
+    execFileSync(
+      process.execPath,
+      ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
+      { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
+    );
+  return {
+    lease,
+    forward() {
+      lease();
+      assertProductionGitRef(sha, undefined, 'main');
+    },
+  };
+}
+
+export function tasksGuardedUpload({ directory, env, gate }) {
+  const receipt = join(directory, 'uploaded-version-id');
+  return async ({ build, message }, { inheritedSecrets, onUploaded }) => {
+    try {
+      const output = await executeGatedPublisher(
+        process.execPath,
+        [
+          'scripts/ci/tasks-cf-upload.mjs',
+          'upload-prebuilt',
+          build,
+          message,
+          receipt,
+        ],
+        env,
+        { ...gate, worker: TASKS_WORKER },
+        { input: JSON.stringify(inheritedSecrets), timeout: 180_000 }
+      );
+      return JSON.parse(output);
+    } finally {
+      if (existsSync(receipt)) {
+        const uploaded = readFileSync(receipt, 'utf8');
+        assert.match(uploaded, VERSION_ID, 'Invalid gated upload receipt');
+        onUploaded(uploaded);
+      }
+    }
+  };
+}

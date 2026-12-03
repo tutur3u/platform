@@ -210,7 +210,17 @@ export const PROJECTS: readonly ProjectEntry[] = [
   vercel('rewise'),
   vercel('shortener'),
   vercel('storefront'),
-  vercel('tasks', { production: ['tasks-cloudflare.yaml'] }),
+  vercel('tasks', {
+    production: [
+      'tasks-cloudflare.yaml',
+      {
+        reusable: 'tasks-cloudflare.yaml',
+        caller: 'tasks-cloudflare.yaml',
+        deploymentEnvironment: 'tasks-production',
+        allowMainDispatch: true,
+      },
+    ],
+  }),
   cutover('teach', SERVING_PRODUCTION),
   cutover('tools', SERVING_PRODUCTION),
   cutover('track'),

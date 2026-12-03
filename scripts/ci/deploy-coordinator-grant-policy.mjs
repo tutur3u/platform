@@ -17,6 +17,7 @@ const protectedProduction = new Set([
   'apps',
   'finance',
   'drive',
+  'tasks',
   ...Object.keys(SERVING_WORKERS),
 ]);
 

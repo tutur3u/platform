@@ -21,7 +21,7 @@ export async function gatedSatelliteUpload({
 }) {
   assert.match(account, /^[a-f0-9]{32}$/u);
   assert.ok(
-    /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive)$/u.test(
+    /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks)$/u.test(
       worker
     ) ||
       Object.values(SERVING_WORKERS).some((config) => config.worker === worker)
@@ -166,12 +166,12 @@ export async function executeGatedPublisher(
   args,
   env,
   gate,
-  { cwd, timeout = 600_000 } = {}
+  { cwd, input, timeout = 600_000 } = {}
 ) {
   return gatedSatelliteUpload({
     ...gate,
     execute: async (base, token) => {
-      const { stdout } = await run(command, args, {
+      const childRun = run(command, args, {
         env: {
           PATH: env.PATH,
           TMPDIR: env.TMPDIR,
@@ -185,7 +185,9 @@ export async function executeGatedPublisher(
         timeout,
         maxBuffer: 16 * 1024 * 1024,
       });
-      return stdout;
+      childRun.child.stdin.on('error', () => {});
+      childRun.child.stdin.end(input);
+      return (await childRun).stdout;
     },
   });
 }

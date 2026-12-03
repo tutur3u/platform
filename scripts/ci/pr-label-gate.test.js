@@ -77,7 +77,7 @@ const PROTECTED_TRIGGERS = {
   'inventory-cloudflare.yaml': 'bfed38cfa78d596b',
   'inventory-offline-contract.yaml': '0a3cc2c97958f5cd',
   'lettin-cloudflare.yaml': 'd043498fabfde801',
-  'mail-calendar-tasks-builds.yaml': '456e0c09daa44fe7',
+  'mail-calendar-tasks-builds.yaml': 'bce0b212329cf7d9',
   'mail-cloudflare.yaml': 'dd965acde3d1fd0a',
   'mail-profile-runtime-contract.yaml': '44136fa355b3678a',
   'mastermind-cloudflare.yaml': 'd1f8275025d3586a',
@@ -155,6 +155,7 @@ const EXTRA_PROTECTED_INPUTS = {
   'mail-calendar-tasks-builds.yaml': [
     'scripts/ci/tasks-cf-upload*',
     'scripts/ci/tasks-native-publish*',
+    'scripts/ci/tasks-release-fence*',
     'scripts/ci/void-cf-*',
     'scripts/ci/wave1-cf-output.mjs',
     'scripts/ci/cf-build-output-publisher.mjs',
