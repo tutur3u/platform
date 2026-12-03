@@ -208,22 +208,25 @@ and [account settings coverage](https://github.com/tutur3u/platform/blob/main/ap
 
 While a host acceptance is current, the call header shows one compact Mira
 control (a short label and a status dot: on, pending the participant's choice,
-or off). Its accessible name is the full statement **Mira is on, turned on by
-{acceptor}**, which is also the first line of its popover; it cannot be hidden.
-The popover opens on its own until the participant confirms their choice and
-stays compact: one status row (with the host's **Mira for everyone** switch,
-shown only to hosts, whose name stays the same and whose checked state says
-whether Mira is on), the Mira box, **Turn Mira off for me**, who is using Mira
-privately (shown to everyone in the call, guests and people without Mira
-included), a one-line **Open private assistant** row (opens the Private
+or off). In the compact layout below, its accessible name is **Mira** and its
+description is the full statement **Mira is on, turned on by {acceptor}** with
+the room notice; that statement is also the first line of its popover, and the
+control cannot be hidden. The popover opens on its own until the participant
+confirms their choice and stays compact: one status row (the room status and
+the person's own state, announced as they change; for hosts only, the
+**Mira in this room** switch, whose name stays the same, whose checked state
+says whether Mira is on, and whose description is the reminder shown under it
+that each person turns Mira on for themselves), the Mira box, **Turn Mira off
+for me**, a one-line **Open private assistant** row (opens the Private
 Assistant choice dialog), and a footer with **Mira settings** (signed-in people;
 it opens the Mira tab of meeting settings, where Mira's voice is chosen and
 locked while a private session runs), **About Mira** (a small popover with the
 18+ rule, retention and privacy links) and, while Mira is on, a two-step
 **Report someone under 18**. This compact popover is the Meet layout with
 `MEET_UX_V2` on (the production setting); with the flag off, and in Parley, the
-legacy notice keeps its own voice picker beside **Open private assistant**,
-with the same consent flow and gating. This is the only Mira control in the header. Without room
+legacy notice keeps its own voice picker beside **Open private assistant** and
+lists who is using Mira privately (shown to everyone in the call, guests and
+people without Mira included), with the same consent flow and gating. This is the only Mira control in the header. Without room
 Mira it still appears, named **Mira**, for anyone who has a Private Assistant,
 including when that assistant is unavailable (the choice dialog states the
 reason, such as a deployment without Private Mira). It is absent only when the

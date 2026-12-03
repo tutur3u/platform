@@ -186,9 +186,22 @@ it('tells only the host that each person turns Mira on for themselves', async ()
     await screen.findByRole('button', { name: messages.meet.live.title })
   );
   expect(screen.queryByText(m.host_each_person)).toBeNull();
+  // The person's own state is announced with the room status.
+  expect(
+    screen
+      .getAllByRole('status')
+      .some((status) => status.textContent?.includes(m.status_off_for_you))
+  ).toBe(true);
   update({ ...off, canAccept: true });
   const host = await screen.findByRole('region', { name: m.host_section });
   expect(within(host).getByText(m.host_each_person)).toBeTruthy();
+  // Reaching the switch directly still says each person opts in.
+  const described = within(host)
+    .getByRole('switch', { name: m.host_switch })
+    .getAttribute('aria-describedby');
+  expect(described && document.getElementById(described)?.textContent).toBe(
+    m.host_each_person
+  );
   update({ ...off, canAccept: true, acceptance: null });
   expect(
     within(
