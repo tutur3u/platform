@@ -15,38 +15,55 @@ describe('ascii request headers', () => {
     );
   });
 
-  it('leaves an ASCII request untouched and rewrites only the bad values', async () => {
-    const ascii = new Request('https://example.test/api', {
-      headers: { 'x-request-id': 'abc' },
+  it('returns the same request when the geo headers are ASCII', () => {
+    const request = new Request('https://example.test/api', {
+      headers: { 'cf-ipcity': 'Belleville', 'x-request-id': 'abc' },
     });
-    expect(requestWithAsciiHeaders(ascii)).toBe(ascii);
+    expect(requestWithAsciiHeaders(request)).toBe(request);
+  });
 
+  it('folds only the city and region headers and preserves the body', async () => {
     const request = new Request('https://example.test/api', {
       method: 'POST',
       body: 'hello',
-      headers: { 'x-request-id': 'abc' },
-    });
-    // Node rejects these city names at construction. Workers delivers them,
-    // then its Node layer warns. The iterator stands in for that request.
-    Object.defineProperty(request, 'headers', {
-      configurable: true,
-      value: [
-        ['cf-ipcity', 'Quận Bảy'],
-        ['x-middleware-request-cf-ipcity', 'Xuân Lộc'],
-        ['x-request-id', 'abc'],
-      ],
+      headers: {
+        'cf-ipcity': 'Montréal',
+        'cf-region': 'Québec',
+        'x-middleware-request-cf-ipcity': 'Zürich',
+        'x-middleware-request-cf-region': 'Île-de-France',
+        'x-custom-name': 'café',
+      },
     });
     const sanitized = requestWithAsciiHeaders(request);
     expect(sanitized).not.toBe(request);
-    expect(sanitized.headers.get('cf-ipcity')).toBe('Quan Bay');
+    expect(sanitized.headers.get('cf-ipcity')).toBe('Montreal');
+    expect(sanitized.headers.get('cf-region')).toBe('Quebec');
     expect(sanitized.headers.get('x-middleware-request-cf-ipcity')).toBe(
-      'Xuan Loc'
+      'Zurich'
     );
-    expect(sanitized.headers.get('x-request-id')).toBe('abc');
+    expect(sanitized.headers.get('x-middleware-request-cf-region')).toBe(
+      'Ile-de-France'
+    );
+    expect(sanitized.headers.get('x-custom-name')).toBe('café');
+    expect(request.headers.get('cf-ipcity')).toBe('Montréal');
     expect(sanitized.url).toBe(request.url);
     expect(await sanitized.text()).toBe('hello');
-    for (const value of sanitized.headers.values()) {
-      expect(value).toMatch(/^[\t\u0020-\u007e]*$/u);
-    }
+  });
+
+  it('returns the same request when only unrelated headers are non-ASCII', () => {
+    const request = new Request('https://example.test/api', {
+      headers: { 'x-custom-name': 'café' },
+    });
+    expect(requestWithAsciiHeaders(request)).toBe(request);
+    expect(request.headers.get('x-custom-name')).toBe('café');
+  });
+
+  it('keeps an ASCII placeholder when the geo name folds to whitespace', () => {
+    const request = new Request('https://example.test/api', {
+      headers: { 'cf-ipcity': 'Æ Æ' },
+    });
+    expect(requestWithAsciiHeaders(request).headers.get('cf-ipcity')).toBe(
+      'unknown'
+    );
   });
 });

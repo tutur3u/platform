@@ -1,10 +1,11 @@
 const ASCII_HEADER = /^[\t\u0020-\u007e]*$/u;
+const GEO_NAME_HEADERS = [
+  'cf-ipcity',
+  'cf-region',
+  'x-middleware-request-cf-ipcity',
+  'x-middleware-request-cf-region',
+];
 
-/**
- * HTTP header values are ASCII. Workers' Node compatibility layer warns, once
- * per request, when Cloudflare's Vietnamese city and region headers are not.
- * Folding to ASCII keeps the geographic hint and drops that warning.
- */
 export function asciiHeaderValue(value: string): string {
   const folded = value
     .normalize('NFD')
@@ -19,19 +20,20 @@ export function asciiHeaderValue(value: string): string {
   return ascii;
 }
 
-/** The same request when every header value is already ASCII. */
+/**
+ * Fold Cloudflare city and region names to avoid Workers' Node compatibility
+ * warning. Use "unknown" when no ASCII text remains. Copy the request only
+ * when an allowlisted value needs folding.
+ */
 export function requestWithAsciiHeaders(request: Request): Request {
-  const headers = new Headers();
-  let changed = false;
-  for (const [key, value] of request.headers) {
-    if (ASCII_HEADER.test(value)) {
-      headers.append(key, value);
-      continue;
-    }
-    changed = true;
-    const ascii = asciiHeaderValue(value);
-    if (ascii) headers.append(key, ascii);
+  const original = request.headers;
+  let headers: Headers | undefined;
+  for (let index = 0; index < GEO_NAME_HEADERS.length; index++) {
+    const name = GEO_NAME_HEADERS[index]!;
+    const value = original.get(name);
+    if (value === null || ASCII_HEADER.test(value)) continue;
+    headers ??= new Headers(original);
+    headers.set(name, asciiHeaderValue(value).trim() || 'unknown');
   }
-  if (!changed) return request;
-  return new Request(request, { headers });
+  return headers ? new Request(request, { headers }) : request;
 }
