@@ -163,7 +163,7 @@ function history({ distances, diffs, unrelated = [] }) {
     }
     if (args[0] === 'rev-list')
       return String(distances[args[2].split('..')[0]]);
-    if (args[0] === 'diff') return diffs[args[3]].join('\n');
+    if (args[0] === 'diff') return diffs[args[4]].join('\0');
     throw new Error(`unexpected git ${args.join(' ')}`);
   };
 }
@@ -408,7 +408,7 @@ function admission({ red, nearDiff, grep = '', skippedChecks = false }) {
         manifests.get(args[1].slice(41, -'/package.json'.length))
       );
     if (args[0] === 'rev-list') return '3';
-    if (args[0] === 'diff') return nearDiff.join('\n');
+    if (args[0] === 'diff') return nearDiff.join('\0');
     if (args[0] === 'grep') {
       if (!grep) throw Object.assign(new Error('none'), { status: 1 });
       return grep;

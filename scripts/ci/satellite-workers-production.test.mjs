@@ -6,6 +6,7 @@ import {
   assertOutputIdentity,
   checkCurrentProduction,
   satelliteConfig,
+  satelliteReleaseFences,
 } from './satellite-workers-production.mjs';
 
 const sha = 'a'.repeat(40);
@@ -151,4 +152,34 @@ test('independent release is bound to the exact main dispatch', async () => {
     assert.match(url, /\/git\/ref\/heads\/main$/u);
     return Response.json({ ref: independent.GITHUB_REF, object: { sha } });
   });
+});
+
+test('the recovery fence checks ownership through the coordinator even after main advances', async () => {
+  const fences = satelliteReleaseFences(
+    {
+      ...env,
+      APP: 'chat',
+      GITHUB_REF: 'refs/heads/main',
+      EXPECTED_SHA: '',
+      SOURCE_SHA: sha,
+      INDEPENDENT_RELEASE: 'true',
+      SATELLITE_TOKEN_SCOPE: 'chat',
+      DEPLOY_COORDINATOR_MODE: 'enforce',
+      SERVING_WORKERS_PUBLICATION: 'enabled',
+    },
+    {
+      fetcher: async () =>
+        Response.json({
+          ref: 'refs/heads/main',
+          object: { sha: 'b'.repeat(40) },
+        }),
+      checkLease: (_command, args, { env }) => {
+        assert.equal(args.at(-1), 'check');
+        assert.equal(JSON.parse(env.DC_SATELLITE_WRITE).operation, 'rollback');
+      },
+    }
+  );
+  const intent = { operation: 'rollback' };
+  await assert.rejects(fences.checkAdmission(intent), /Main advanced/);
+  await fences.checkRecovery(intent);
 });

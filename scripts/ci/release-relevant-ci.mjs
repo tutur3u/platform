@@ -234,18 +234,22 @@ export function equivalentAncestors({
       throw error;
     }
   };
-  const names = (args) =>
-    git(args)
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean);
   const qualified = [];
   for (const sha of candidates) {
     if (!isAncestor(sha, source)) continue;
     const distance = Number(git(['rev-list', '--count', `${sha}..${source}`]));
     if (!Number.isSafeInteger(distance) || distance > MAX_EQUIVALENT_DISTANCE)
       continue;
-    const changed = names(['diff', '--name-only', '--no-renames', sha, source]);
+    const changed = git([
+      'diff',
+      '-z',
+      '--name-only',
+      '--no-renames',
+      sha,
+      source,
+    ])
+      .split('\0')
+      .filter(Boolean);
     if (touchesRelevant(changed, closure, workflow, references)) continue;
     qualified.push({ sha, distance });
   }

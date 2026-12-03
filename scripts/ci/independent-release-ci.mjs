@@ -21,7 +21,9 @@ const sharedCiInput = (file) =>
   file.startsWith('scripts/') ||
   file.startsWith('packages/typescript-config/') ||
   /(^|\/)tsconfig[^/]*\.json$/u.test(file) ||
-  /(^|\/)(?:\.oxlintrc|\.oxfmtrc|oxfmt)/u.test(file);
+  /(^|\/)(?:\.?oxlint|\.?oxfmt|oxc|\.?biome|vitest\.(?:config|workspace))/u.test(
+    file
+  );
 
 const repositoryGit = (args) =>
   execFileSync('git', args, {

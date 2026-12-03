@@ -116,7 +116,10 @@ function gitAncestor(ancestor, descendant) {
   }
 }
 
-async function fence(env, { intent } = {}) {
+async function fence(
+  env,
+  { intent, recovery = false, fetcher = fetch, checkLease = execFileSync } = {}
+) {
   assert.equal(
     env.SATELLITE_TOKEN_SCOPE,
     env.APP,
@@ -132,16 +135,30 @@ async function fence(env, { intent } = {}) {
     'enabled',
     'Satellite publication is disabled'
   );
-  await checkCurrentProduction(env);
-  execFileSync(
+  if (recovery) admittedSource(env);
+  else await checkCurrentProduction(env, fetcher);
+  const coordinatorEnv = { ...env };
+  delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
+  checkLease(
     process.execPath,
     ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
     {
-      env: { ...env, DC_SATELLITE_WRITE: intent ? JSON.stringify(intent) : '' },
+      env: {
+        ...coordinatorEnv,
+        DC_SATELLITE_WRITE: intent ? JSON.stringify(intent) : '',
+      },
       stdio: 'inherit',
       timeout: 30_000,
     }
   );
+}
+
+export function satelliteReleaseFences(env, dependencies = {}) {
+  return {
+    checkAdmission: (intent) => fence(env, { ...dependencies, intent }),
+    checkRecovery: (intent) =>
+      fence(env, { ...dependencies, intent, recovery: true }),
+  };
 }
 
 async function main(mode, env) {
@@ -188,7 +205,7 @@ async function main(mode, env) {
     env,
     requireMatchingOrigin: true,
     hold: productionPublicationHold(`${app}-cloudflare.yaml`),
-    checkAdmission: (intent) => fence(env, { intent }),
+    ...satelliteReleaseFences(env),
     uploadGate: async (
       args,
       { before, serving, record, fence: check, verifyDeployment }

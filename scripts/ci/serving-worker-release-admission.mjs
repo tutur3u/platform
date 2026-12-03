@@ -33,6 +33,7 @@ export function servingReleaseFences(env, source) {
     );
   };
   return {
+    guardPublisherWrites: true,
     checkAdmission: () => {
       requireMainDispatchPin(env, source);
       checkLease();

@@ -111,6 +111,7 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
   };
   git(['init', '-q']);
   put('apps/web/package.json', '{"name":"@tuturuuu/web"}');
+  put('apps/web/古い.ts', 'export const version = 1;');
   put('apps/other/a.ts', 'export const version = 1;');
   const ancestor = commit('baseline');
   const prior = { ...run, head_sha: ancestor };
@@ -142,6 +143,9 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
     'packages/unrelated/.oxlintrc.json',
     'packages/unrelated/oxfmt.config.ts',
     'packages/unrelated/.oxfmtrc.json',
+    'packages/unrelated/vitest.config.ts',
+    'packages/unrelated/biome.jsonc',
+    'apps/web/日本語.ts',
   ]) {
     git(['checkout', '--detach', unrelated]);
     put(shared, 'new shared input');
@@ -151,4 +155,10 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
       /No passing type-check.yaml evidence/u
     );
   }
+  git(['checkout', '--detach', unrelated]);
+  git(['mv', 'apps/web/古い.ts', 'apps/other/移動.ts']);
+  assert.throws(
+    () => check(commit('rename Unicode app source')),
+    /No passing type-check.yaml evidence/u
+  );
 });

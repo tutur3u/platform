@@ -341,7 +341,7 @@ export async function publish(
       record,
       receipt,
       fence,
-      recoveryFence: fence,
+      recoveryFence: checkRecovery ?? fence,
       servingOnly,
       sameVersions,
     });

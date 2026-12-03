@@ -615,3 +615,41 @@ test('the final satellite deployment read fails on the first provider error', as
     assert.deepEqual(state.writes, []);
   }
 });
+
+test('a failed public verification restores the captured version after main advances', async () => {
+  const { state, out, options } = harness();
+  let mainAdvanced = false;
+  const recoveries = [];
+  await assert.rejects(
+    publish('learn', SHA, out, {
+      ...options,
+      guardPublisherWrites: true,
+      checkAdmission: async () => {
+        if (mainAdvanced) throw new Error('main advanced');
+      },
+      checkRecovery: async (intent) => {
+        if (intent) recoveries.push(intent);
+      },
+      fetchImpl: async (url, init) => {
+        if (
+          !init?.headers?.['Cloudflare-Workers-Version-Overrides'] &&
+          url.endsWith('/api/build-info') &&
+          state.deployment.versions[0].version_id === CANDIDATE
+        ) {
+          mainAdvanced = true;
+          return Response.json({ commitHash: LIVE });
+        }
+        return options.fetchImpl(url, init);
+      },
+    }),
+    /Public origin does not serve the assigned build/
+  );
+  assert.ok(mainAdvanced);
+  assert.ok(
+    recoveries.some(
+      ({ operation, baselineVersion }) =>
+        operation === 'rollback' && baselineVersion === SERVING
+    )
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
