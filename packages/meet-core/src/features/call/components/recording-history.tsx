@@ -1,25 +1,17 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
 import { Download } from '@tuturuuu/icons';
-import { readMeetRecording, readMeetRecordings } from '@tuturuuu/internal-api';
+import { readMeetRecording } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { retryRoomRead, roomReadRetryDelay } from '../lib/room-read-retry';
+import { useViewRecordings } from '../lib/view-recordings';
 export function RecordingHistory({ meetingId }: { meetingId: string }) {
   const t = useTranslations('meet.call');
   const [url, setUrl] = useState<string | null>(null);
-  const records = useQuery({
-    queryKey: ['meet-recordings', meetingId],
-    queryFn: () => readMeetRecordings(meetingId),
-    refetchInterval: 10000,
-    refetchOnMount: 'always',
-    retry: retryRoomRead,
-    retryDelay: roomReadRetryDelay,
-  });
-  // Cached rows from an earlier grant stay hidden until a read made for this
-  // view succeeds, so a revoked viewer never sees them.
+  const records = useViewRecordings(meetingId, { refetchInterval: 10000 });
+  // Rows appear only once a read made for this view succeeds, so a revoked
+  // viewer never sees rows read under an earlier grant.
   if (!records.isFetchedAfterMount || records.error)
     return (
       <p role="status" className="text-muted-foreground text-sm">

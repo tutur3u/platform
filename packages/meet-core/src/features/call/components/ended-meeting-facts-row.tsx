@@ -1,13 +1,11 @@
 'use client';
-import { useQuery } from '@tanstack/react-query';
 import { Clock, FileText, Users, Video } from '@tuturuuu/icons';
-import { readMeetRecordings } from '@tuturuuu/internal-api';
 import { useMeetingAi } from '@tuturuuu/meet-core/features/meeting-ai/use-meeting-ai';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { endedMeetingFacts } from '../lib/ended-meeting-facts';
-import { retryRoomRead, roomReadRetryDelay } from '../lib/room-read-retry';
+import { useViewRecordings } from '../lib/view-recordings';
 
 type Tone = 'neutral' | 'done' | 'pending';
 
@@ -27,19 +25,11 @@ export function EndedMeetingFactsRow({
 }) {
   const t = useTranslations('meet.call');
   const ai = useMeetingAi(wsId, meetingId, [], false, canSeeNotes);
-  const records = useQuery({
-    queryKey: ['meet-recordings', meetingId],
-    queryFn: () => readMeetRecordings(meetingId),
-    enabled: canSeeNotes,
-    refetchOnMount: 'always',
-    retry: retryRoomRead,
-    retryDelay: roomReadRetryDelay,
-  });
+  const records = useViewRecordings(meetingId, { enabled: canSeeNotes });
   if (!canSeeNotes) return null;
   const facts = endedMeetingFacts({
     ai: ai.data,
-    // Only a read made for this view counts; cached rows may predate a
-    // revocation.
+    // Only a successful read made for this view counts.
     recordings:
       records.isFetchedAfterMount && !records.error
         ? records.data?.recordings

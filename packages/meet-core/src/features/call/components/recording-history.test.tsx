@@ -24,10 +24,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderHistory() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+function renderHistory(
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+) {
   // Fresh by every staleTime: a cached grant from earlier in this tab.
   client.setQueryData(['meet-recordings', 'meeting'], cached);
   return render(
@@ -61,4 +60,47 @@ it('lists recordings the current read returned', async () => {
   api.readMeetRecordings.mockResolvedValue(cached);
   renderHistory();
   await waitFor(() => expect(screen.getByText(label)).toBeTruthy());
+});
+
+it('never fills a new view from a read started under an earlier grant', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let finishEarlier: (value: typeof cached) => void = () => undefined;
+  api.readMeetRecordings.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishEarlier = resolve;
+    })
+  );
+  const earlier = renderHistory(client);
+  expect(api.readMeetRecordings).toHaveBeenCalledTimes(1);
+  earlier.unmount();
+  api.readMeetRecordings.mockRejectedValue(
+    Object.assign(new Error('Forbidden'), { status: 403 })
+  );
+  renderHistory(client);
+  finishEarlier(cached);
+  expect(
+    await screen.findByText(messages.meet.call.recording_access_disabled)
+  ).toBeTruthy();
+  expect(api.readMeetRecordings).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(label)).toBeNull();
+});
+
+it('never fills a view mounted while an earlier read is still pending', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  let finishEarlier: (value: typeof cached) => void = () => undefined;
+  api.readMeetRecordings.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishEarlier = resolve;
+    })
+  );
+  renderHistory(client);
+  api.readMeetRecordings.mockReturnValue(new Promise(() => {}));
+  renderHistory(client);
+  finishEarlier(cached);
+  await waitFor(() => expect(screen.getAllByText(label)).toHaveLength(1));
+  expect(screen.getAllByRole('status')).toHaveLength(1);
 });
