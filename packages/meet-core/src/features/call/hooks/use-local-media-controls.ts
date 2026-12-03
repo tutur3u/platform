@@ -108,7 +108,7 @@ export function lockRoomMediaControls(
 ) {
   return {
     ...localControls,
-    selectDevice: async (kind, id) => {
+    selectDevice: async (kind: 'audio' | 'video', id: string) => {
       if (!localMediaLocks(stateRef.current)[kind])
         await localControls.selectDevice(kind, id);
     },
