@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@tuturuuu/utils/format';
-import type { ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { personInitials } from '../lib/person-initials';
 import { MiraMark } from './mira-mark';
 
@@ -122,7 +122,14 @@ export function Pill({
         className ?? 'bg-muted text-foreground'
       )}
     >
-      {children}
+      {/* Text ends in an ellipsis when the pill is narrower than its label. */}
+      {Children.map(children, (child) =>
+        typeof child === 'string' || typeof child === 'number' ? (
+          <span className="min-w-0 truncate">{child}</span>
+        ) : (
+          child
+        )
+      )}
     </span>
   );
 }
