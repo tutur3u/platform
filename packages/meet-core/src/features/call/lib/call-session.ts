@@ -78,6 +78,7 @@ export async function getMeetCallSession({
   classroomTools = false,
   maxRoomDurationSeconds = 7200,
   workspaceMember = false,
+  fullMember = false,
   avatarUrl,
   admission = 'open',
   guest = false,
@@ -109,6 +110,8 @@ export async function getMeetCallSession({
   classroomTools?: boolean;
   maxRoomDurationSeconds?: number;
   workspaceMember?: boolean;
+  /** A full workspace MEMBER (not GUEST); signs the participant's member claim. */
+  fullMember?: boolean;
   avatarUrl?: string;
   admission?: MeetRealtimeAdmission;
   /** Anonymous guests always wait in the lobby and never host. */
@@ -180,6 +183,9 @@ export async function getMeetCallSession({
     ...(service && miraAttendeeStaff ? { miraAttendeeStaff } : {}),
     ...(role === 'host' && eventHost && !eventRoom ? { eventHost } : {}),
     ...(eventRoom ? { eventRoom: eventRoomTokenPolicy(eventRoom) } : {}),
+    ...(fullMember && !service && !guest && !eventRoom
+      ? { workspaceMember: true as const }
+      : {}),
     ...(participantKind ? { participantKind } : {}),
     avatarUrl,
     displayName,

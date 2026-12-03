@@ -5,6 +5,7 @@ import {
   meetPresenceMessage,
   releaseParticipant,
 } from './index';
+import { decideRoomAdmission } from './room-admission';
 import {
   attendee,
   eventAttendee,
@@ -29,6 +30,17 @@ it.each([
   ['a full workspace member', memberAttendee, true],
   ['a workspace guest without the lobby', attendee, false],
   ['an event participant without a waiting room', eventAttendee, false],
+  [
+    'an event participant carrying the claim',
+    { ...eventAttendee, workspaceMember: true as const },
+    false,
+  ],
+  // Service calls use this scope as authority; it never marks a socket member.
+  [
+    'a socket holding only the service member scope',
+    { ...attendee, scopes: [...attendee.scopes, 'meet:workspace-member'] },
+    false,
+  ],
 ])('records %s from the signed scope', (_, token, member) => {
   const state = join(token);
   expect(state.presence[token.userId]).toBeDefined();
@@ -38,7 +50,7 @@ it.each([
 it('never records an anonymous guest, whatever scopes it holds', () => {
   const state = join(memberAttendee);
   expect(
-    recordWorkspaceMember(state, { ...memberAttendee, guest: true })
+    recordWorkspaceMember(state, { ...memberAttendee, guest: true as const })
   ).toEqual({});
 });
 
@@ -58,4 +70,30 @@ it('forgets a device once it leaves or is admitted from the waiting room', () =>
   // A later write prunes entries for devices no longer present.
   expect(recordWorkspaceMember(left.state, host)).toEqual({});
   expect(dropWorkspaceMember(state, memberAttendee.userId)).toEqual({});
+});
+
+it('does not carry a stale record through a waiting-room admission', () => {
+  // A member's device left; the same device returns through the lobby.
+  const left = releaseParticipant(
+    join(memberAttendee),
+    memberAttendee.userId,
+    'room',
+    now
+  ).state;
+  expect(left.workspaceMembers?.[memberAttendee.userId]).toBe(true);
+  // Forget the earlier admission so the device waits for a decision.
+  const waiting = admitOrHold(
+    { ...left, approved: {} },
+    { ...attendee, admission: 'lobby' as const },
+    now
+  ).state;
+  expect(waiting.waiting[attendee.userId]).toBeDefined();
+  const admitted = decideRoomAdmission(
+    waiting,
+    { type: 'admission.decide', userId: attendee.userId, admit: true },
+    host,
+    now
+  ).state;
+  expect(admitted.presence[attendee.userId]).toBeDefined();
+  expect(isPresentWorkspaceMember(admitted, attendee.userId)).toBe(false);
 });

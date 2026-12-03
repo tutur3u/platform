@@ -180,3 +180,51 @@ it('keys every guest token to the server-issued guest session, whatever the clie
   }
   expect(new Set(tokens.map((token) => token?.userId)).size).toBe(3);
 });
+
+it('signs the member claim only on a full member’s own participant token', async () => {
+  process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
+  const { verifyMeetRealtimeToken } =
+    await import('@tuturuuu/realtime/meet/token');
+  const id = '55555555-5555-4555-8555-555555555555';
+  const person = {
+    displayName: 'Minh',
+    isHost: false,
+    meetingId: id,
+    userId: id,
+    wsId: id,
+    fullMember: true,
+  };
+  const read = async (
+    input: Partial<Parameters<typeof getMeetCallSession>[0]>
+  ) =>
+    verifyMeetRealtimeToken(
+      (await getMeetCallSession({ ...person, ...input })).token,
+      'call-session-secret'
+    );
+  const member = await read({});
+  expect(member?.workspaceMember).toBe(true);
+  // The claim adds no service scope.
+  expect(member?.scopes).not.toContain('meet:workspace-member');
+  expect(member?.scopes).not.toContain('meet:server');
+  expect((await read({ fullMember: false }))?.workspaceMember).toBeUndefined();
+  expect((await read({ service: true }))?.workspaceMember).toBeUndefined();
+  expect((await read({ guest: true }))?.workspaceMember).toBeUndefined();
+  expect(
+    (
+      await read({
+        eventRoom: {
+          host_ids: [],
+          co_host_ids: [],
+          capacity: 50,
+          waiting_room: false,
+          access_mode: 'signed_in',
+          recording: false,
+          transcription: false,
+          mira: true,
+          pinned_qr: false,
+          default_activities: [],
+        } as never,
+      })
+    )?.workspaceMember
+  ).toBeUndefined();
+});

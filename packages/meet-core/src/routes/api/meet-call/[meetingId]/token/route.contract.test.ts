@@ -189,3 +189,17 @@ it('signs a verified link guest for the event lobby without host authority', asy
     eventRoom: { allowAnonymousGuests: true },
   });
 });
+
+it('signs no member claim for an event participant, even without a waiting room', async () => {
+  mocks.eventRoom.mockResolvedValue({ ...eventRoom, waiting_room: false });
+  const response = await request();
+  expect(response.status).toBe(200);
+  const { token } = await response.json();
+  const claims = verifyMeetRealtimeToken(token, secret, now);
+  expect(claims).toMatchObject({
+    admission: 'open',
+    eventRoom: { waitingRoom: false },
+  });
+  expect(claims).not.toHaveProperty('workspaceMember');
+  expect(claims?.scopes).not.toContain('meet:workspace-member');
+});

@@ -109,6 +109,7 @@ export async function POST(
         ? { guestTurnstileVerified: true as const }
         : {}),
       eventRoom,
+      fullMember: !resolved.guest && resolved.canReadWorkspace,
       coHost: classRole.coHost,
       participantKind: classRole.participantKind,
       maxRoomDurationSeconds,

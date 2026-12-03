@@ -27,11 +27,8 @@ export const attendee = {
   role: 'speaker' as const,
   userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
 };
-/** The attendee as a full workspace member (MEMBER, not GUEST). */
-export const memberAttendee = {
-  ...attendee,
-  scopes: ['meet:server', 'meet:workspace-member'],
-};
+/** The attendee's own socket token as a full workspace member. */
+export const memberAttendee = { ...attendee, workspaceMember: true as const };
 /** An event-room participant admitted without a waiting room. */
 export const eventAttendee = {
   ...attendee,

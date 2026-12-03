@@ -125,9 +125,12 @@ guests and accounts whose room Mira choice is off are excluded.
   to chat: proactive answers and **Spoken questions** both on, the members
   audience, and the room's own room and per-person limits, which spoken and
   typed answers share. Typed and spoken questions use one members rule: the
-  host, or a signed-in full workspace member (MEMBER, not GUEST) by the room
-  token's signed member scope. The room records that scope when a device
-  joins, keeps it out of presence, and drops it when the device leaves or is
+  host, or a signed-in full workspace member (MEMBER, not GUEST). A typed
+  question reads the server call's signed member scope. A spoken question
+  reads the speaker's participant token, which the join route signs with a
+  member claim only for a full member outside event rooms; the claim carries
+  no service authority. The room records that claim when a device joins,
+  keeps it out of presence, and drops it when the device leaves or is
   admitted from the waiting room. A workspace guest, and an event-room
   participant even without a waiting room, gets no members-only answer. Event
   rooms reach spoken answers only when their Mira policy is on; in a
@@ -151,7 +154,8 @@ Regression coverage: the proactive admission and question tests in
 admission tests (budget clamp and the fail-closed audience) in
 `meet-proactive-settings.test.ts`, the spoken settings, audience and limit
 cases in `packages/realtime/src/meet/room-mira-voice.test.ts`, the join-time
-membership record in `room-workspace-members.test.ts`, the room-owned
+membership record in `room-workspace-members.test.ts`, the member claim in
+`call-session.test.ts` and the token route tests, the room-owned
 confidence and fence-ordering tests in
 `packages/meet-core/src/features/call/server/assistant-generation-proactive.test.ts`,
 the client-option refusal in the assistant route's `route-ai-consent.test.ts`,

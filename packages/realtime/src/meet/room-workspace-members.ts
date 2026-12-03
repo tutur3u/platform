@@ -1,4 +1,3 @@
-import { MEET_WORKSPACE_MEMBER_SCOPE } from './meet-proactive';
 import type { MeetRoomSnapshot } from './room';
 
 type Members = NonNullable<MeetRoomSnapshot['workspaceMembers']>;
@@ -14,15 +13,21 @@ function present(state: Room, except: string): Members {
 
 /**
  * Records whether a joining device holds full workspace membership, read
- * from the same signed scope typed questions use. Presence goes to every
- * participant, so membership lives in this server-only record instead.
+ * from the participant token's signed member claim (never a service scope).
+ * Presence goes to every participant, so membership lives in this
+ * server-only record instead.
  */
 export function recordWorkspaceMember(
   state: Room,
-  token: { userId: string; guest?: boolean; scopes: readonly string[] }
+  token: {
+    userId: string;
+    guest?: boolean;
+    workspaceMember?: true;
+    eventRoom?: unknown;
+  }
 ): Members {
   const members = present(state, token.userId);
-  if (!token.guest && token.scopes.includes(MEET_WORKSPACE_MEMBER_SCOPE))
+  if (token.workspaceMember === true && !token.guest && !token.eventRoom)
     members[token.userId] = true;
   return members;
 }

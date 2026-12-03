@@ -96,6 +96,33 @@ beforeEach(() => {
   });
 });
 
+it.each([
+  ['a full workspace member', true, true],
+  ['a workspace guest', false, false],
+])(
+  'asks for the member claim only for %s',
+  async (_, canReadWorkspace, fullMember) => {
+    mocks.signedInAccess.mockResolvedValue({
+      ...guest(false),
+      admission: 'open',
+      canReadWorkspace,
+    });
+    expect((await POST(request(), params)).status).toBe(200);
+    expect(mocks.session.mock.calls[0]?.[0]).toMatchObject({ fullMember });
+  }
+);
+
+it('never asks for the member claim for an anonymous guest', async () => {
+  mocks.guestAccess.mockResolvedValue({
+    ...guest(true),
+    canReadWorkspace: false,
+  });
+  expect((await POST(request(), params)).status).toBe(200);
+  expect(mocks.session.mock.calls[0]?.[0]).toMatchObject({
+    fullMember: false,
+  });
+});
+
 it('carries a verified guest session into the realtime token', async () => {
   mocks.guestAccess.mockResolvedValue(guest(true));
   const response = await POST(request(), params);
