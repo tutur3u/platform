@@ -73,9 +73,12 @@ select w.id as personal_ws from public.workspaces w
 where w.personal and w.creator_id = :'owner'
 \gset
 
+-- Exercise a legacy row so the report still excludes Personal.
 delete from public.workspace_members where ws_id = :'personal_ws';
+alter table public.workspace_members disable trigger trg_enforce_personal_workspace_single_member;
 insert into public.workspace_members (ws_id, user_id, type)
 values (:'personal_ws', :'member', 'MEMBER');
+alter table public.workspace_members enable trigger trg_enforce_personal_workspace_single_member;
 
 select ok(not private.workspace_has_member_manager(:'personal_ws')
   and exists (select 1 from public.workspace_members

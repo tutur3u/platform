@@ -151,7 +151,7 @@ INSERT INTO definer_execute_expected VALUES
   ('public.detect_duplicate_workspace_users(uuid)', true, true),
   ('public.disconnect_sepay_integration(uuid,timestamp with time zone)', false, true),
   ('public.enforce_personal_workspace_member_limit()', true, true),
-  ('public.enforce_personal_workspace_single_member()', true, true),
+  ('public.enforce_personal_workspace_single_member()', false, false),
   ('public.enforce_platform_entity_creation_limits()', false, true),
   ('public.enforce_public_user_profile_policy()', false, false),
   ('public.enforce_single_parent_constraint()', true, true),
