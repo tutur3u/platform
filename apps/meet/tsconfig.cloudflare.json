@@ -126,6 +126,7 @@
     "../../packages/realtime/src/meet/live-qa-broadcast.ts",
     "../../packages/realtime/src/meet/live-qa-files.ts",
     "../../packages/realtime/src/meet/meet-proactive.ts",
+    "../../packages/realtime/src/meet/meet-proactive-settings.ts",
     "../../packages/realtime/src/meet/penboard.ts",
     "../../packages/realtime/src/meet/message-size.ts",
     "../../packages/realtime/src/meet/messages.ts",
