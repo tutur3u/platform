@@ -440,12 +440,20 @@ export function mergeSystemInstructions(...instructions: Array<string | null>) {
     .join('\n\n');
 }
 
-/** Search can use the latest user text. Attachments never contribute to the query. */
-export function latestPlainSearchQuestion(messages: ModelMessage[]): string {
-  const user = messages.findLast((message) => message.role === 'user');
-  if (!user) return '';
-  if (typeof user.content === 'string') return user.content;
-  return user.content.every((part) => part.type === 'text')
-    ? user.content.map((part) => part.text).join('\n')
-    : '';
+/**
+ * Search uses only the text the user typed in the latest message. It reads the
+ * UI messages, before chat files and budget notes are merged into the model
+ * input, so attachment names and system notes never reach the query. A message
+ * that carries a file part yields an empty query, which withholds Search.
+ */
+export function latestPlainSearchQuestion(
+  messages: readonly UIMessage[]
+): string {
+  const parts = messages.findLast((message) => message.role === 'user')?.parts;
+  if (!parts || parts.some((part) => part.type === 'file')) return '';
+  return parts
+    .filter((part) => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n')
+    .trim();
 }

@@ -256,9 +256,7 @@ export async function answerPersonalMeetChat(
       )
   );
   return {
-    text: routed.result.grounding
-      ? routed.result.text
-      : routed.result.text.slice(0, 16000),
+    text: routed.result.text.slice(0, 16000),
     ...(routed.result.grounding ? { grounding: routed.result.grounding } : {}),
     ...(routed.notices || routed.result.searchIssue
       ? {

@@ -455,6 +455,21 @@ it('reserves grounding before generation and prices the reported queries in the 
   );
 });
 
+it('caps a grounded private answer at the same length as an ungrounded one', async () => {
+  f.answer.mockResolvedValueOnce({
+    text: 'g'.repeat(20000),
+    grounding: { sources: [], renderedContent: '<div>Suggestions</div>' },
+    searchCount: 1,
+    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+  });
+  const reply = await answerPersonalMeetChat(requester, input, {
+    checkConsent: vi.fn(),
+    allowPublicSearch: async () => true,
+  });
+  expect(reply.text).toHaveLength(16000);
+  expect(reply).toHaveProperty('grounding');
+});
+
 it('withholds grounding when the meeting workspace switches Search off', async () => {
   f.allowsGoogleSearch.mockResolvedValue(false);
   await answerPersonalMeetChat(requester, input, {

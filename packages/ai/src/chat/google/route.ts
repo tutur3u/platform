@@ -559,7 +559,7 @@ export function createPOST(_options: CreatePostOptions) {
         prepareMiraRuntime({
           isMiraMode,
           modelId: resolvedModelId,
-          publicSearchQuestion: latestPlainSearchQuestion(processedMessages),
+          publicSearchQuestion: latestPlainSearchQuestion(normalizedMessages),
           wsId: normalizedWsId ?? undefined,
           workspaceContextId,
           creditWsId: billingWsId ?? normalizedWsId ?? undefined,

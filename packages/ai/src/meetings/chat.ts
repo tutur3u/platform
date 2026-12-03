@@ -447,6 +447,9 @@ export async function answerMeetChat(
             finishReason: result.finishReason,
             privateResult,
             messages: [...initialMessages, ...result.responseMessages],
+            // Generation stops at the step that grounds, so any model text
+            // from it was written before the search result existed. The
+            // grounded answer replaces it; approvals are still returned.
             text: grounding
               ? search.answer()
               : formatMeetSourceAnswer(result.text.trim(), sources),
