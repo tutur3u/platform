@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BaseEmailProvider } from '../base';
 
 class TestEmailProvider extends BaseEmailProvider {
@@ -26,6 +26,19 @@ const report = `<!doctype html><html><head>
 </body></html>`;
 
 describe('email provider document conversion', () => {
+  it('does not warn while keeping a style element for CSS inlining', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await provider.html(report);
+      expect(result).toMatch(/color: ?#123456/);
+      expect(warn.mock.calls.flat().join(' ')).not.toContain(
+        'inherently vulnerable'
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('discards document titles while retaining report headings and table layout', async () => {
     const result = await provider.html(report);
     expect(result).not.toContain('Hidden document title');

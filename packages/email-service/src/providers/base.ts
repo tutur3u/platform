@@ -120,6 +120,8 @@ export abstract class BaseEmailProvider implements EmailProvider {
         img: ['http', 'https', 'cid', 'data'],
       },
       allowProtocolRelative: false,
+      // `style` is kept so juice can inline it into email-client attributes.
+      allowVulnerableTags: true,
     });
 
     // Inline CSS for better email client compatibility
