@@ -111,7 +111,7 @@ describe('ttr guest-verification CLI', () => {
       },
       json: true,
       out: (line) => out.push(line),
-      positionals: ['guest-verification', 'disable'],
+      positionals: ['disable'],
     });
     expect(process.exitCode).toBeUndefined();
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
@@ -134,7 +134,7 @@ describe('ttr guest-verification CLI', () => {
       },
       json: false,
       out: (line) => out.push(line),
-      positionals: ['guest-verification', 'enable'],
+      positionals: ['enable'],
     });
     expect(out.join('')).toContain('Re-enabled guest verification for meet');
   });
@@ -160,7 +160,7 @@ describe('ttr guest-verification CLI', () => {
       },
       json: true,
       out: (line) => out1.push(line),
-      positionals: ['guest-verification', 'disable'],
+      positionals: ['disable'],
     });
     expect(process.exitCode).toBe(GUEST_VERIFICATION_EXIT.usage);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -176,8 +176,158 @@ describe('ttr guest-verification CLI', () => {
       },
       json: true,
       out: (line) => out2.push(line),
-      positionals: ['guest-verification', 'disable'],
+      positionals: ['disable'],
     });
     expect(process.exitCode).toBe(GUEST_VERIFICATION_EXIT.forbidden);
+  });
+
+  it('routes ttr guest-verification status|disable|enable through runCli with stripped positionals', async () => {
+    const fetchMock = vi.fn(async (url: string | URL, init?: RequestInit) => {
+      const href = String(url);
+      if ((init?.method ?? 'GET') === 'GET') {
+        expect(href).toContain('/api/v1/infrastructure/guest-verification');
+        expect(href).toContain('product=meet');
+        return Response.json({
+          evaluatedAt: '2026-12-03T03:00:00.000Z',
+          overrides: [],
+          audit: [],
+        });
+      }
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        action?: string;
+      };
+      if (body.action === 'disable') {
+        return Response.json(
+          {
+            ok: true,
+            verificationRequired: false,
+            override: {
+              id: '44444444-4444-4444-8444-444444444444',
+              product: 'meet',
+              scope: 'room',
+              scopeId: ROOM_ID,
+              reason: 'Venue NAT fallback',
+              createdBy: STAFF_ID,
+              createdByEmail: 'alice@tuturuuu.com',
+              createdAt: '2026-12-03T03:00:00.000Z',
+              expiresAt: '2026-12-03T05:00:00.000Z',
+              revokedAt: null,
+              revokedBy: null,
+              revokeReason: null,
+              active: true,
+              status: 'active',
+            },
+            audit: {
+              id: 1,
+              occurredAt: '2026-12-03T03:00:00.000Z',
+              action: 'disable',
+              product: 'meet',
+              scope: 'room',
+              scopeId: ROOM_ID,
+              overrideId: '44444444-4444-4444-8444-444444444444',
+              actorUserId: STAFF_ID,
+              actorEmail: 'alice@tuturuuu.com',
+              reason: 'Venue NAT fallback',
+              expiresAt: '2026-12-03T05:00:00.000Z',
+              client: 'cli',
+            },
+          },
+          { status: 201 }
+        );
+      }
+      return Response.json({
+        ok: true,
+        verificationRequired: true,
+        revokedCount: 1,
+        audit: {
+          id: 2,
+          occurredAt: '2026-12-03T03:10:00.000Z',
+          action: 'enable',
+          product: 'meet',
+          scope: 'room',
+          scopeId: ROOM_ID,
+          overrideId: '44444444-4444-4444-8444-444444444444',
+          actorUserId: STAFF_ID,
+          actorEmail: 'alice@tuturuuu.com',
+          reason: 'Resolved',
+          expiresAt: null,
+          client: 'cli',
+        },
+      });
+    });
+
+    const originalFetch = globalThis.fetch;
+    const stdoutSpy = vi
+      .spyOn(process.stdout, 'write')
+      .mockImplementation(() => true);
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = mkdtempSync(join(tmpdir(), 'ttr-gv-router-'));
+    const cfgPath = join(dir, 'config.json');
+    writeFileSync(
+      cfgPath,
+      JSON.stringify({
+        baseUrl: 'https://tuturuuu.com',
+        currentWorkspaceId: WS_ID,
+        session: {
+          accessToken: 'test-token',
+          refreshToken: 'test-refresh',
+          expiresAt: Math.floor(Date.now() / 1000) + 3600,
+        },
+      })
+    );
+    const prevCfg = process.env.TUTURUUU_CONFIG_PATH;
+    process.env.TUTURUUU_CONFIG_PATH = cfgPath;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      const { runCli } = await import('./commands');
+      await runCli([
+        'guest-verification',
+        'status',
+        '--product',
+        'meet',
+        '--json',
+        '--no-update-check',
+      ]);
+      expect(process.exitCode).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      await runCli([
+        'guest-verification',
+        'disable',
+        '--product',
+        'meet',
+        '--room',
+        ROOM_ID,
+        '--reason',
+        'Venue NAT fallback',
+        '--json',
+        '--no-update-check',
+      ]);
+      expect(process.exitCode).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      await runCli([
+        'guest-verification',
+        'enable',
+        '--product',
+        'meet',
+        '--room',
+        ROOM_ID,
+        '--reason',
+        'Resolved',
+        '--json',
+        '--no-update-check',
+      ]);
+      expect(process.exitCode).toBeUndefined();
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      globalThis.fetch = originalFetch;
+      stdoutSpy.mockRestore();
+      if (prevCfg === undefined) delete process.env.TUTURUUU_CONFIG_PATH;
+      else process.env.TUTURUUU_CONFIG_PATH = prevCfg;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

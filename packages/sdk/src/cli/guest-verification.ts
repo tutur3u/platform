@@ -135,7 +135,7 @@ function fail(
 }
 
 export async function runGuestVerificationCommand(options: Options) {
-  const action = options.positionals[1];
+  const action = options.positionals[0];
   try {
     if (action === 'status') {
       const product = parseProduct(getFlag(options.flags, 'product'), false);
