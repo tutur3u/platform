@@ -2609,11 +2609,15 @@ with an open invitation link, waits in the lobby. Only a host's explicit
 admission restores access. The room records when each account was admitted
 and when it was removed or denied; a remembered approval counts for a removed
 or denied account only when it comes from an admission at or after that
-denial, and an approval without an admission time never does. Loading a room
-from storage drops approvals that fail this rule. A full block list counts as revoked for every
+denial, and an approval without an admission time never does; a seated device
+of a denied account holds access only under such an approval. Loading a room
+from storage drops approvals and seated non-host devices that fail this rule.
+After a denial, moderators receive the final waiting and approved lists, and a
+bulk denial counts every lobby device it turned away. A full block list counts as revoked for every
 member, so non-host joins wait in the lobby. The ended recap shows recording
 times and downloads only from a read made for the current view, never from
-rows cached under an earlier grant. Regression coverage:
+rows cached under an earlier grant: each view keys its own request, so a read
+still in flight from an earlier view cannot fill it. Regression coverage:
 `packages/realtime/src/meet/room-recording-access.test.ts`,
 `packages/realtime/src/meet/room-approval-upgrade.test.ts`,
 `apps/meet-realtime/src/restore-room-approvals.test.ts`,

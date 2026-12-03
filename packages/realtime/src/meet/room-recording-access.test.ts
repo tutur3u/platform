@@ -196,4 +196,58 @@ describe('shared recordings for workspace members', () => {
     expect(list(denied).status).toBe(403);
     expect(read(end(denied)).status).toBe(403);
   });
+
+  it('sends managers the final approved list after a denial', () => {
+    let state = withRecording(
+      admitOrHold(createMeetRoomSnapshot(), host, now).state
+    );
+    state = admitOrHold(state, lobbyMember, now).state;
+    state = admitOrHold(
+      state,
+      { ...memberTablet, admission: 'lobby' },
+      now
+    ).state;
+    state = decide(state, member.userId, true);
+    const denied = decideRoomAdmission(
+      state,
+      { type: 'admission.decide', userId: memberTablet.userId, admit: false },
+      host,
+      now
+    );
+    const approvedFrame = denied.toManagers.find(
+      (frame) => frame.type === 'admission.approved'
+    );
+    expect(approvedFrame).toEqual({
+      type: 'admission.approved',
+      participants: [],
+    });
+  });
+
+  it('counts every lobby device a bulk denial turns away', () => {
+    let state = withRecording(
+      admitOrHold(createMeetRoomSnapshot(), host, now).state
+    );
+    state = admitOrHold(state, lobbyMember, now).state;
+    state = admitOrHold(
+      state,
+      { ...memberTablet, admission: 'lobby' },
+      now
+    ).state;
+    const result = decideRoomAdmission(
+      state,
+      { type: 'admission.decideAll', admit: false, requestId: 'r1' },
+      host,
+      now
+    );
+    expect(result.reply).toContainEqual({
+      type: 'admission.bulkResult',
+      requestId: 'r1',
+      admitted: 0,
+      denied: 2,
+      remaining: 0,
+    });
+    expect(
+      result.toManagers.some((frame) => frame.type === 'admission.approved')
+    ).toBe(true);
+  });
 });

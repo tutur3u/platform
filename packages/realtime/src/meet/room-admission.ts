@@ -61,13 +61,10 @@ import {
   skipsLobbyAsVerifiedGuest,
   timeUntimedDenial,
 } from './room-admission-policy';
-import { denyAccountDevices } from './room-account-revocation';
+import { denyLobbyAccount } from './room-account-revocation';
 import { buildReady } from './room-admission-ready';
 import { denied, outcome } from './room-outcome';
-import {
-  isGuestRemovalBlocked,
-  recordRemovedGuest,
-} from './room-removed-guests';
+import { isGuestRemovalBlocked } from './room-removed-guests';
 import { recordingMessage } from './room-recording';
 import { sameRoomAudioAdmissionDirect } from './room-same-room-audio';
 import { transcriptionAnnouncements } from './transcription';
@@ -374,23 +371,14 @@ function decideParticipant(
   const waiting = { ...state.waiting };
   delete waiting[targetId];
 
-  if (!admit) {
-    const blocked = blockAutoAdmission(state, accountId, nowMs);
-    // With "Admit everyone" on, a denied guest is banned like a removed one,
-    // which also pauses guest auto-admit for new guest ids.
-    const next = denyAccountDevices(
-      pending.guest && state.settings?.skipLobby
-        ? recordRemovedGuest(blocked, accountId, nowMs, true)
-        : blocked,
-      accountId,
-      [userId],
+  if (!admit)
+    return denyLobbyAccount(state, accountId, {
+      bansGuest: !!pending.guest && !!state.settings?.skipLobby,
+      decidedBy: userId,
       roomId,
       now,
-      userId,
-      features
-    );
-    return { ...next, toManagers: [meetAdmissionPendingMessage(next.state)] };
-  }
+      features,
+    });
 
   if (state.budget) state = startRoomBudget(state, token, nowMs);
   const role = pending.role;
@@ -601,11 +589,15 @@ export function decideRoomAdmission(
       result.disconnect.push(...next.disconnect);
       continue;
     }
+    // A denial clears every waiting device of the account; count each one.
+    const cleared =
+      Object.keys(result.state.waiting).length -
+      Object.keys(next.state.waiting).length;
     result.state = next.state;
     result.broadcast.push(...next.broadcast);
     result.direct.push(...next.direct);
     result.disconnect.push(...next.disconnect);
-    decided++;
+    decided += message.admit ? 1 : Math.max(1, cleared);
   }
   result.reply.push({
     type: 'admission.bulkResult',
@@ -636,8 +628,7 @@ export function decideRoomAdmission(
     if (message.admit && decided)
       result.broadcast.push(meetPresenceMessage(result.state, token.roomId));
     result.toManagers.push(meetAdmissionPendingMessage(result.state));
-    if (message.admit)
-      result.toManagers.push(approvedParticipantsMessage(result.state));
+    result.toManagers.push(approvedParticipantsMessage(result.state));
   }
   return result;
 }
