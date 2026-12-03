@@ -99,3 +99,19 @@ test('refuses to allocate an adapter while room voice is disabled', async () => 
   expect((await ingest(false, 'false')).status).toBe(404);
   expect(upstream).not.toHaveBeenCalled();
 });
+
+test('names the provider refusal behind a 502 without the request details', async () => {
+  spyOn(globalThis, 'fetch').mockResolvedValue(
+    Response.json(
+      { tracks: [{ errorCode: 'track_not_found' }] },
+      { status: 400 }
+    )
+  );
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+  expect((await ingest(false)).status).toBe(502);
+  expect(warn).toHaveBeenCalledWith('Meet room voice adapter refused', {
+    action: 'ingest',
+    status: 400,
+    errorCode: 'track_not_found',
+  });
+});

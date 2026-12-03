@@ -169,8 +169,15 @@ export async function roomVoiceAdapter(
     );
     const result = roomVoiceAdapterResponse.safeParse(await response.json());
     const adapter = result.success ? result.data.tracks[0] : undefined;
-    if (!response.ok || !adapter?.adapterId || adapter.errorCode)
+    if (!response.ok || !adapter?.adapterId || adapter.errorCode) {
+      // Fixed provider codes only; they name why Mira could not hear a track.
+      console.warn('Meet room voice adapter refused', {
+        action: command.action,
+        status: response.status,
+        errorCode: adapter?.errorCode?.slice(0, 64) ?? null,
+      });
       return empty(502);
+    }
     if (command.action === 'close')
       return empty(adapter.adapterId === command.adapterId ? 204 : 502);
     const proof = await crypto.subtle.sign(
@@ -188,7 +195,11 @@ export async function roomVoiceAdapter(
       },
       { headers: { 'cache-control': 'no-store' } }
     );
-  } catch {
+  } catch (error) {
+    console.warn('Meet room voice adapter request failed', {
+      action: command.action,
+      errorClass: error instanceof Error ? error.name : typeof error,
+    });
     return empty(502);
   }
 }

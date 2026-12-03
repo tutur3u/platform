@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
-import { beginLiveBilling, settleLiveBilling } from '../live/billing';
+import { beginLiveBilling } from '../live/billing';
 import { liveWorkspaceRefusal } from '../live/private-grant';
 import { accumulateLiveUsage } from '../live/usage';
 import {
@@ -25,8 +25,13 @@ import {
   roomVoiceRequest,
   settleRoomVoiceBilling,
 } from './room';
+import { releaseRoomVoiceResources } from './release';
 import { ReplyUsageTail } from './reply-usage-tail';
 import { sfuPcmPayload, toGeminiPcm } from './sfu-pcm';
+import {
+  isSourceAdapterRefusal,
+  RoomVoiceSourceBackoff,
+} from './source-backoff';
 import { claimRoomVoiceStart } from './session-starts';
 import {
   STORAGE,
@@ -66,6 +71,7 @@ export class MeetRoomVoiceDurableObject {
   private spokenFences = new Map<string, string>();
   private reportedSlots?: string;
   private readonly droppedSources = new Set<string>();
+  private readonly sourceBackoff = new RoomVoiceSourceBackoff();
   private turn?: RoomVoiceTurn;
   private providerAbort?: AbortController;
   private readonly replyTail = new ReplyUsageTail();
@@ -151,6 +157,7 @@ export class MeetRoomVoiceDurableObject {
           );
         this.saved = saved;
         this.droppedSources.clear();
+        this.sourceBackoff.clear();
         this.reportedSlots = undefined;
         this.accountChecks = 0;
         this.running = true;
@@ -278,21 +285,26 @@ export class MeetRoomVoiceDurableObject {
     this.media.push(slot);
     saved.mediaClaims += 1;
     await this.persist();
-    const adapter = voiceAdapter.parse(
-      await roomVoiceAdapterRequest(this.env, saved.ticket, {
-        action: source ? 'egress' : 'ingest',
-        voiceId: saved.ticket.id,
-        nonce: slot.nonce,
-        ...(source
-          ? {
-              source: {
-                sessionId: source.sessionId,
-                trackName: source.trackName,
-              },
-            }
-          : {}),
-      })
-    );
+    const opened = await roomVoiceAdapterRequest(this.env, saved.ticket, {
+      action: source ? 'egress' : 'ingest',
+      voiceId: saved.ticket.id,
+      nonce: slot.nonce,
+      ...(source
+        ? {
+            source: {
+              sessionId: source.sessionId,
+              trackName: source.trackName,
+            },
+          }
+        : {}),
+    }).catch((error: unknown) => {
+      if (!source || !isSourceAdapterRefusal(error)) throw error;
+      // One person's refused track leaves Mira up for everyone else.
+      this.media = this.media.filter((other) => other !== slot);
+      this.sourceBackoff.refuse(sourceKey(source), error);
+    });
+    if (!opened) return;
+    const adapter = voiceAdapter.parse(opened);
     slot.adapter = {
       adapterId: adapter.adapterId,
       closeProof: adapter.closeProof,
@@ -566,8 +578,11 @@ export class MeetRoomVoiceDurableObject {
       }
       await this.closeDroppedSources();
       if (!this.running || generation !== this.leaseGeneration) return;
+      this.sourceBackoff.forget(allowed);
       const eligible = sources.filter(
-        (source) => !this.droppedSources.has(sourceKey(source))
+        (source) =>
+          !this.droppedSources.has(sourceKey(source)) &&
+          !this.sourceBackoff.isParked(sourceKey(source))
       );
       if (eligible.length && !this.turn) {
         if (ticket.payer.kind !== 'workspace_key' && !saved.billing) {
@@ -662,29 +677,7 @@ export class MeetRoomVoiceDurableObject {
         saved.roomReleased = true;
       } catch {}
     }
-    for (const adapter of [...saved.adapters]) {
-      try {
-        await roomVoiceAdapterRequest(this.env, ticket, {
-          action: 'close',
-          voiceId: ticket.id,
-          ...adapter,
-        });
-        saved.adapters = saved.adapters.filter(
-          (other) => other.adapterId !== adapter.adapterId
-        );
-      } catch {}
-    }
-    if (saved.billing) {
-      try {
-        const settled = await settleLiveBilling(
-          this.env,
-          roomVoiceBillingClaims(ticket),
-          saved.billing,
-          true
-        );
-        if (settled.closed) saved.billing = undefined;
-      } catch {}
-    }
+    await releaseRoomVoiceResources(this.env, saved);
     await this.persist();
     if (saved.roomReleased && !saved.adapters.length && !saved.billing) {
       await this.state.storage.delete(STORAGE);
