@@ -5,10 +5,13 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import parleyEn from '../../../../../../apps/parley/messages/en.json';
+import parleyVi from '../../../../../../apps/parley/messages/vi.json';
 import { setArenaAnnouncement } from '../lib/quiz-arena-announcement';
 import { useCallActivities } from './call-activities';
 
@@ -71,9 +74,12 @@ function Harness({
   );
 }
 const forms = () => activities.entries.find((entry) => entry.id === 'forms');
-const mount = () =>
+const mount = (locale = 'en', bundle: object = messages) =>
   render(
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={bundle as typeof messages}
+    >
       <Harness />
     </NextIntlClientProvider>
   );
@@ -150,3 +156,30 @@ it('keeps the stage mounted and retries forms inside a dialog', async () => {
   );
   expect(screen.getByText('Call stage')).toBe(stage);
 });
+
+it('closes the forms fallback dialog and leaves the call in place', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  live.formsFailing = true;
+  mount();
+  const stage = screen.getByText('Call stage');
+  act(() => forms()?.toggle());
+  await screen.findByRole('dialog', { name: messages.meet.call.forms.title });
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(forms()?.active).toBe(false);
+  expect(screen.getByText('Call stage')).toBe(stage);
+});
+
+it.each([
+  ['en', parleyEn, 'Forms'],
+  ['vi', parleyVi, 'Biểu mẫu'],
+])(
+  'names the forms fallback from the Parley %s messages',
+  async (locale, bundle, name) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    live.formsFailing = true;
+    mount(locale, bundle);
+    act(() => forms()?.toggle());
+    expect(await screen.findByRole('dialog', { name })).toBeTruthy();
+  }
+);

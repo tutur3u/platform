@@ -6054,7 +6054,10 @@
       "thumbnail_mode_on_description": "Always use low-resolution thumbnails",
       "thumbnail_mode_off_description": "Always show cameras at full resolution",
       "panel_error_title": "This panel couldn't load",
-      "panel_error_retry": "Try again"
+      "panel_error_retry": "Try again",
+      "forms": {
+        "title": "Forms"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

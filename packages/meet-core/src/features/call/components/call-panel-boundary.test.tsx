@@ -7,10 +7,11 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
-import { Component, type ReactNode } from 'react';
+import { Component, type ReactNode, useEffect } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { ActivityLayer } from '../stage-layout/activity-layer';
+import { CallPanelBoundary } from './call-panel-boundary';
 import { ReactionPicker } from './call-reactions';
 import { SidePanel } from './side-panel';
 import { ResizableCallPanel } from './resizable-call-panel';
@@ -123,6 +124,33 @@ it('shows chat messages as plain text and logs a shared renderer rejection once'
     'hello **team**\nsecond line'
   );
   expect(await screen.findByText('An answer from Mira')).toBeTruthy();
+  expect(
+    vi
+      .mocked(console.error)
+      .mock.calls.filter(
+        ([message]) => message === 'Meet call panel failed to render'
+      )
+  ).toHaveLength(1);
+});
+
+/** Sibling effects all run, so one boundary catches each of them. */
+function FailingEffect() {
+  useEffect(() => {
+    throw new Error('effect failed');
+  }, []);
+  return null;
+}
+
+it('logs once for a boundary that catches several errors', () => {
+  render(
+    <Room>
+      <CallPanelBoundary>
+        <FailingEffect />
+        <FailingEffect />
+      </CallPanelBoundary>
+    </Room>
+  );
+  expect(screen.getByRole('alert')).toBeTruthy();
   expect(
     vi
       .mocked(console.error)

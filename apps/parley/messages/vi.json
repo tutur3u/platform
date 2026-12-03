@@ -6054,7 +6054,10 @@
       "thumbnail_mode_on_description": "Luôn dùng hình thu nhỏ độ phân giải thấp",
       "thumbnail_mode_off_description": "Luôn hiện camera ở độ phân giải đầy đủ",
       "panel_error_title": "Không thể tải bảng này",
-      "panel_error_retry": "Thử lại"
+      "panel_error_retry": "Thử lại",
+      "forms": {
+        "title": "Biểu mẫu"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",
