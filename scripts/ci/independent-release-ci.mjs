@@ -20,7 +20,8 @@ const sharedCiInput = (file) =>
   file.startsWith('.github/') ||
   file.startsWith('scripts/') ||
   file.startsWith('packages/typescript-config/') ||
-  /(^|\/)tsconfig[^/]*\.json$/u.test(file);
+  /(^|\/)tsconfig[^/]*\.json$/u.test(file) ||
+  /(^|\/)(?:\.oxlintrc|\.oxfmtrc|oxfmt)/u.test(file);
 
 const repositoryGit = (args) =>
   execFileSync('git', args, {
@@ -130,6 +131,7 @@ export function requireAppReleaseCi({
       ancestors.some(({ sha }) => {
         const changed = git([
           'diff',
+          '-z',
           '--name-only',
           '--no-renames',
           sha,

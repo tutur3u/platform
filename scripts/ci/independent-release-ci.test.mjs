@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
 
@@ -79,35 +83,72 @@ test('a workflow that skipped qualification cannot provide evidence', () => {
   );
 });
 
-test('an ancestor cannot cover changes to scripts used by shared CI', () => {
-  const ancestor = 'b'.repeat(40);
+test('shared CI changes are recognized across multiple real git diff paths', (t) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'release-ci-inputs-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  const put = (file, value) => {
+    mkdirSync(join(cwd, dirname(file)), { recursive: true });
+    writeFileSync(join(cwd, file), value);
+  };
+  const commit = (message) => {
+    git(['add', '.']);
+    git([
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '-qm',
+      message,
+    ]);
+    return git(['rev-parse', 'HEAD']).trim();
+  };
+  git(['init', '-q']);
+  put('apps/web/package.json', '{"name":"@tuturuuu/web"}');
+  put('apps/other/a.ts', 'export const version = 1;');
+  const ancestor = commit('baseline');
   const prior = { ...run, head_sha: ancestor };
-  const failure = { ...run, conclusion: 'failure' };
-  let changedInput = 'apps/other/a.ts';
-  const git = ([command]) =>
-    ({
-      'ls-tree': 'apps/web\n',
-      show: '{"name":"@tuturuuu/web"}',
-      grep: '',
-      'merge-base': '',
-      'rev-list': '1',
-      diff: changedInput,
-    })[command];
-  const check = () =>
+
+  const check = (candidate) =>
     requireAppReleaseCi({
       appDir: 'apps/web',
-      source,
+      source: candidate,
       git,
       gh: ([, path]) => {
         if (path.endsWith('/jobs?per_page=100')) return { jobs };
         if (path.includes('security-checks.yaml'))
-          return { workflow_runs: [run] };
-        if (path.includes(`head_sha=${source}`))
-          return { workflow_runs: [failure] };
+          return { workflow_runs: [{ ...run, head_sha: candidate }] };
+        if (path.includes(`head_sha=${candidate}`))
+          return {
+            workflow_runs: [
+              { ...run, head_sha: candidate, conclusion: 'failure' },
+            ],
+          };
         return { workflow_runs: [prior] };
       },
     });
-  assert.equal(check()['type-check.yaml'].source, ancestor);
-  changedInput = 'scripts/ci/run-with-backoff.sh';
-  assert.throws(check, /No passing type-check.yaml evidence/u);
+  put('apps/other/a.ts', 'export const version = 2;');
+  const unrelated = commit('unrelated app source');
+  assert.equal(check(unrelated)['type-check.yaml'].source, ancestor);
+
+  for (const shared of [
+    'scripts/ci/run-with-backoff.sh',
+    'packages/unrelated/.oxlintrc.json',
+    'packages/unrelated/oxfmt.config.ts',
+    'packages/unrelated/.oxfmtrc.json',
+  ]) {
+    git(['checkout', '--detach', unrelated]);
+    put(shared, 'new shared input');
+    const candidate = commit(shared);
+    assert.throws(
+      () => check(candidate),
+      /No passing type-check.yaml evidence/u
+    );
+  }
 });
