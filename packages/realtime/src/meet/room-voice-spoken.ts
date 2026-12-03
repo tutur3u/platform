@@ -118,6 +118,7 @@ export function postSpokenMiraAnswer(
   answer: Answer
 ): RoomServiceResult {
   const rejected = { state, body: { accepted: false } };
+  const notify = { state, body: { accepted: false, notify: true } };
   const { source } = answer;
   const { turnId, startedAt, completedAt, caption, fence } = answer;
   if (
@@ -142,8 +143,10 @@ export function postSpokenMiraAnswer(
         slot.sessionId === source.sessionId &&
         slot.trackName === source.trackName
     ) ||
-    spokenMiraFence(state, voice, speaker, meetingId, connected, now) !==
-      fence ||
+    spokenMiraFence(state, voice, speaker, meetingId, connected, now) !== fence
+  )
+    return notify;
+  if (
     state.chat?.some(
       (message) =>
         !message.assistant &&
@@ -159,7 +162,7 @@ export function postSpokenMiraAnswer(
     now,
     id
   );
-  if (!budget.ok) return rejected;
+  if (!budget.ok) return notify;
   const entry: RoomChatMessage = {
     type: 'chat.message',
     id,

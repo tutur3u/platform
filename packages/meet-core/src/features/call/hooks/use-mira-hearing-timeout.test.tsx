@@ -33,3 +33,28 @@ it('expires a private hearing cue when no end frame arrives', () => {
   expect(result.current).toMatchObject({ phase: 'listening', inputLevel: 0 });
   expect(result.current?.hearingSelf).toBeUndefined();
 });
+
+it('cancels the scheduled hearing update on unmount', () => {
+  vi.useFakeTimers();
+  const update = vi.fn();
+  const { unmount } = renderHook(() =>
+    useMiraHearingTimeout(
+      {
+        id: 'voice',
+        muted: false,
+        speaking: false,
+        mode: 'addressed',
+        expiresAt: Date.now() + 20_000,
+        phase: 'hearing-you',
+        hearingSelf: true,
+        inputLevel: 42,
+      },
+      update
+    )
+  );
+  expect(vi.getTimerCount()).toBe(1);
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
+  act(() => vi.advanceTimersByTime(1_500));
+  expect(update).not.toHaveBeenCalled();
+});

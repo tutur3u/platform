@@ -5,18 +5,10 @@ import { MEET_ASSISTANT_USER_ID } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { toast } from '@tuturuuu/ui/sonner';
 import type { CallChatMessage } from '../lib/call-state';
 import { requestRoomChatJump } from '../lib/room-chat-jump';
 
 const POPUP_MS = 12_000;
-
-export function useMiraSpokenMissedNotice(turnId?: string) {
-  const t = useTranslations('meet.call');
-  useEffect(() => {
-    if (turnId) toast.info(t('miraSuggest.spoken_missed'), { id: turnId });
-  }, [t, turnId]);
-}
 
 export function MiraSpokenAnswerPopup({
   chat,

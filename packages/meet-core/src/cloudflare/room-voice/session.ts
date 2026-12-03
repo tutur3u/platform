@@ -1,4 +1,3 @@
-import { RoomVoiceStatusQueue } from './status-queue';
 import { z } from 'zod';
 import { MIRA_WORKSPACE_UNAVAILABLE } from '../../features/live-assistant/workspace-acceptance';
 import { beginLiveBilling, settleLiveBilling } from '../live/billing';
@@ -40,8 +39,9 @@ import {
   type VoiceEnvironment,
   type VoiceState,
 } from './session-types';
-import { containsSpeech, RoomVoiceTurn } from './turn';
 import { roomVoiceSpokenFences, spokenMiraReplies } from './spoken-replies';
+import { RoomVoiceStatusQueue } from './status-queue';
+import { containsSpeech, RoomVoiceTurn } from './turn';
 
 export class MeetRoomVoiceDurableObject {
   private saved?: VoiceState;

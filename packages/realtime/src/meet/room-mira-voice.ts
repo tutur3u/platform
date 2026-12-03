@@ -444,8 +444,9 @@ export function applyRoomMiraVoice(
   if (command.action === 'spoken-answer') {
     if (token.scopes.includes('meet:private-mira'))
       return fail(403, 'permission_denied');
-    if (!proactiveEnabled || now >= transcriptExpiresAt)
-      return { state, body: { accepted: false } };
+    if (!proactiveEnabled) return { state, body: { accepted: false } };
+    if (now >= transcriptExpiresAt)
+      return { state, body: { accepted: false, notify: true } };
     return postSpokenMiraAnswer(
       state,
       current,

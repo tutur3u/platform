@@ -98,8 +98,8 @@ export interface CallState {
   /** The latest few captions of Mira's room voice, oldest first. */
   miraVoiceCaptions?: { sessionId: string; text: string; at: number }[];
   /** Why Mira's room voice last ended, when participants should be told. */
-  miraSpokenMissedId?: string;
   miraVoiceEnd?: { reason: RoomMiraVoiceEndReason; at: number };
+  miraSpokenMissedId?: string;
   title?: string;
   roomExpiresAt?: string;
   maxParticipants?: number;

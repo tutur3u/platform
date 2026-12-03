@@ -37,9 +37,12 @@ import type {
   MeetRoomController,
   UseMeetRoomOptions,
 } from '../lib/room-controller';
-import { useMiraHearingTimeout } from './use-mira-hearing-timeout';
+import { useMiraActivityFeedback } from './use-mira-activity-feedback';
 import { useCameraControls } from './use-camera-controls';
-import { useLocalMediaControls } from './use-local-media-controls';
+import {
+  lockRoomMediaControls,
+  useLocalMediaControls,
+} from './use-local-media-controls';
 import { usePublishSession } from './use-publish-session';
 import { useSoloTransport } from './use-solo-transport';
 export type {
@@ -127,7 +130,7 @@ export function useMeetRoom({
   const trackOwnersRef = useRef<Map<string, RemoteTrackOwner>>(new Map());
   const stateRef = useRef(state);
   stateRef.current = state;
-  useMiraHearingTimeout(state.miraVoice, setState);
+  useMiraActivityFeedback(state, setState);
   const mediaRef = useRef(media);
   mediaRef.current = media;
   const syncForcedMediaRef = useRef<
@@ -674,26 +677,6 @@ export function useMeetRoom({
     media,
     remoteStreams,
     state,
-    ...localControls,
-    selectDevice: async (kind, id) => {
-      if (!localMediaLocks(stateRef.current)[kind])
-        await localControls.selectDevice(kind, id);
-    },
-    toggleCamera: async () => {
-      if (!localMediaLocks(stateRef.current).video)
-        await localControls.toggleCamera();
-    },
-    toggleMicrophone: async () => {
-      if (!localMediaLocks(stateRef.current).audio)
-        await localControls.toggleMicrophone();
-    },
-    unmuteMicrophone: async () => {
-      if (!localMediaLocks(stateRef.current).audio)
-        await localControls.unmuteMicrophone();
-    },
-    toggleScreenShare: async () => {
-      if (!localMediaLocks(stateRef.current).screen)
-        await localControls.toggleScreenShare();
-    },
+    ...lockRoomMediaControls(localControls, stateRef),
   };
 }

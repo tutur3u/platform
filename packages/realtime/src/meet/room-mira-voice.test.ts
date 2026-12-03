@@ -149,6 +149,16 @@ function fixture(
       state = result.state;
       return result;
     },
+    disconnectSpeaker() {
+      connected.delete(attendee.userId);
+    },
+    holdSpeaker() {
+      state.waiting[attendee.userId] = {
+        userId: attendee.userId,
+        displayName: 'Attendee',
+        requestedAt: joined,
+      };
+    },
     makeSpeakerGuest() {
       const speaker = state.presence[attendee.userId];
       if (!speaker) throw new Error('Missing speaker');
@@ -676,4 +686,35 @@ it('delivers a missed spoken answer only to the original admitted device', () =>
   expect(
     room.run(voiceWorker, action, completedAt).directMessages
   ).toBeUndefined();
+});
+
+it.each([
+  'client token',
+  'non-service host',
+  'waiting',
+  'disconnected',
+] as const)('does not deliver a missed answer for %s', (reason) => {
+  const { room, answer, completedAt } = spokenFixture();
+  if (reason === 'waiting') room.holdSpeaker();
+  if (reason === 'disconnected') room.disconnectSpeaker();
+  const actor =
+    reason === 'client token'
+      ? { ...attendee, scopes: [] }
+      : reason === 'non-service host'
+        ? host
+        : voiceWorker;
+  const result = room.run(
+    actor,
+    {
+      action: 'spoken-missed',
+      sessionId,
+      source: 'mic-session/speaker-audio',
+      turnId: answer.turnId,
+    },
+    completedAt
+  );
+  expect(result.directMessages).toBeUndefined();
+  expect(result.messages).toBeUndefined();
+  if (reason === 'client token' || reason === 'non-service host')
+    expect(result.status).toBe(403);
 });

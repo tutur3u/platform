@@ -370,7 +370,7 @@ export class RoomVoiceTurn {
   }
 
   dropSource(source: string) {
-    this.spoken?.cancel();
+    this.spoken?.cancel(source);
     if (this.pendingWake?.source === source) this.pendingWake = undefined;
     if (this.playbackSource === source) this.clearPlayback();
     if (this.turn?.source !== source) return;

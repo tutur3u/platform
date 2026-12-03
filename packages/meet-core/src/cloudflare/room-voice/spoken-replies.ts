@@ -32,9 +32,10 @@ export function spokenMiraReplies(
     roomVoiceRequest(env, ticket, 'spoken-missed', candidate).catch(() =>
       console.warn('Meet room voice could not notify the asker')
     );
-  const cancel = () => {
+  const cancel = (refusedSource?: string) => {
+    if (refusedSource && pending?.source !== refusedSource) return;
     clearTimeout(timer);
-    if (pending) void missed(pending);
+    if (refusedSource && pending) void missed(pending);
     pending = undefined;
   };
   const fence = (source: string) => {
@@ -62,26 +63,21 @@ export function spokenMiraReplies(
           void missed(notice);
           return;
         }
-        void roomVoiceRequest<{ accepted: boolean }>(
-          env,
-          ticket,
-          'spoken-answer',
-          {
-            answer: {
-              source: {
-                sessionId: source.slice(0, separator),
-                trackName: source.slice(separator + 1),
-              },
-              turnId,
-              fence: candidate.fence,
-              startedAt,
-              completedAt,
-              caption,
+        void roomVoiceRequest<{ notify?: true }>(env, ticket, 'spoken-answer', {
+          answer: {
+            source: {
+              sessionId: source.slice(0, separator),
+              trackName: source.slice(separator + 1),
             },
-          }
-        ).then(
+            turnId,
+            fence: candidate.fence,
+            startedAt,
+            completedAt,
+            caption,
+          },
+        }).then(
           (result) => {
-            if (!result?.accepted) void missed(notice);
+            if (result?.notify) void missed(notice);
           },
           () => {
             void missed(notice);

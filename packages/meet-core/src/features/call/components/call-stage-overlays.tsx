@@ -13,10 +13,7 @@ import { useContext } from 'react';
 import { MiraFixRequestRelay } from './mira-fix-request-relay';
 import { CallPanelOwnerContext } from './resizable-call-panel';
 import { MiraSuggestions } from './mira-suggestions';
-import {
-  MiraSpokenAnswerPopup,
-  useMiraSpokenMissedNotice,
-} from './mira-spoken-answer-popup';
+import { MiraSpokenAnswerPopup } from './mira-spoken-answer-popup';
 import { useProactiveMira } from './use-proactive-mira';
 import { useRoomMiraConsent } from './use-room-mira';
 
@@ -60,7 +57,6 @@ export function CallStageOverlays({
     accountId: accountId ?? '',
     roomEnabled: mira && state.settings.miraProactive !== false,
   });
-  useMiraSpokenMissedNotice(state.miraSpokenMissedId);
   const entries = useCallStageOverlayEntries({
     meetingId,
     state,

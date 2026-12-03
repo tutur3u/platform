@@ -4,7 +4,11 @@ import type { VoiceEnvironment } from './session-types';
 import { spokenMiraReplies } from './spoken-replies';
 import { RoomVoiceTurn } from './turn';
 
-const request = vi.hoisted(() => vi.fn(async () => ({ accepted: true })));
+const request = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ accepted?: boolean; notify?: true }> => ({
+    accepted: true,
+  }))
+);
 vi.mock('./room', () => ({ roomVoiceRequest: request }));
 afterEach(() => {
   vi.useRealTimers();
@@ -85,8 +89,7 @@ it.each([
   if (condition === 'withdrawal') f.fences.clear();
   if (condition === 'pause') f.turn.pause();
   vi.advanceTimersByTime(8_000);
-  if (condition === 'unfinished transcript')
-    expect(request).not.toHaveBeenCalled();
+  if (condition !== 'withdrawal') expect(request).not.toHaveBeenCalled();
   else
     expect(request).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
@@ -98,7 +101,7 @@ it.each([
 });
 
 it('privately reports a refused post using only the source and turn identifier', async () => {
-  request.mockResolvedValueOnce({ accepted: false });
+  request.mockResolvedValueOnce({ notify: true });
   const f = fixture();
   f.question(true);
   await vi.advanceTimersByTimeAsync(8_000);

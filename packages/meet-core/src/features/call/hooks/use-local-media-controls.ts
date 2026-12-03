@@ -101,3 +101,32 @@ export function useLocalMediaControls({
   const { recoverMicrophone: _recoverMicrophone, ...callControls } = controls;
   return { ...callControls, microphoneMissing };
 }
+
+export function lockRoomMediaControls(
+  localControls: ReturnType<typeof useLocalMediaControls>,
+  stateRef: RefObject<CallState>
+) {
+  return {
+    ...localControls,
+    selectDevice: async (kind, id) => {
+      if (!localMediaLocks(stateRef.current)[kind])
+        await localControls.selectDevice(kind, id);
+    },
+    toggleCamera: async () => {
+      if (!localMediaLocks(stateRef.current).video)
+        await localControls.toggleCamera();
+    },
+    toggleMicrophone: async () => {
+      if (!localMediaLocks(stateRef.current).audio)
+        await localControls.toggleMicrophone();
+    },
+    unmuteMicrophone: async () => {
+      if (!localMediaLocks(stateRef.current).audio)
+        await localControls.unmuteMicrophone();
+    },
+    toggleScreenShare: async () => {
+      if (!localMediaLocks(stateRef.current).screen)
+        await localControls.toggleScreenShare();
+    },
+  };
+}
