@@ -83,6 +83,57 @@
     "visibility_private": "Chỉ không gian làm việc",
     "visibility_public": "Công khai"
   },
+  "docs-editor": {
+    "breadcrumb": "Vị trí tài liệu",
+    "collaborators": "{count} người đang ở đây: {names}",
+    "outline": "Mục lục",
+    "someone": "Một người"
+  },
+  "docs-home": {
+    "badge_meeting": "Cuộc họp",
+    "badge_public": "Công khai",
+    "edited": "Đã sửa {time}",
+    "empty": {
+      "first_description": "Viết từ đầu hoặc thả tệp Markdown vào đây.",
+      "first_title": "Tạo tài liệu đầu tiên",
+      "meetings_title": "Chưa có tài liệu cuộc họp nào",
+      "mine_title": "Bạn chưa sở hữu tài liệu nào",
+      "search_description": "Thử một từ khác trong tiêu đề.",
+      "search_title": "Không có tài liệu nào khớp với “{query}”",
+      "shared_title": "Chưa có tài liệu nào từ thành viên khác",
+      "show_all": "Hiện tất cả tài liệu"
+    },
+    "filter": {
+      "all": "Tất cả",
+      "meetings": "Cuộc họp",
+      "mine": "Của tôi",
+      "shared": "Được chia sẻ với tôi"
+    },
+    "filter_label": "Hiển thị",
+    "group": {
+      "all": "Tất cả tài liệu",
+      "earlier": "Cũ hơn",
+      "today": "Hôm nay",
+      "week": "7 ngày trước",
+      "yesterday": "Hôm qua"
+    },
+    "meeting_title": "Cuộc họp · {time}",
+    "open_new_tab": "Mở trong thẻ mới",
+    "owner_you": "Bạn",
+    "sort": {
+      "created": "Ngày tạo",
+      "edited": "Sửa gần nhất",
+      "name": "Tên"
+    },
+    "sort_label": "Sắp xếp theo",
+    "title": "Tài liệu",
+    "untitled": "Tài liệu chưa đặt tên",
+    "view": {
+      "grid": "Lưới",
+      "list": "Danh sách"
+    },
+    "view_label": "Bố cục"
+  },
   "docs-markdown": {
     "actions": "Thao tác tài liệu",
     "back_to_docs": "Quay lại Docs",

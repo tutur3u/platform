@@ -83,6 +83,57 @@
     "visibility_private": "Workspace only",
     "visibility_public": "Public"
   },
+  "docs-editor": {
+    "breadcrumb": "Document location",
+    "collaborators": "{count, plural, one {# person} other {# people}} here: {names}",
+    "outline": "Outline",
+    "someone": "Someone"
+  },
+  "docs-home": {
+    "badge_meeting": "Meeting",
+    "badge_public": "Public",
+    "edited": "Edited {time}",
+    "empty": {
+      "first_description": "Write from scratch or drop a Markdown file here.",
+      "first_title": "Start your first doc",
+      "meetings_title": "No meeting docs yet",
+      "mine_title": "You don't own any docs yet",
+      "search_description": "Try another word from the title.",
+      "search_title": "No docs match “{query}”",
+      "shared_title": "No docs from other members yet",
+      "show_all": "Show all docs"
+    },
+    "filter": {
+      "all": "All",
+      "meetings": "Meetings",
+      "mine": "Mine",
+      "shared": "Shared with me"
+    },
+    "filter_label": "Show",
+    "group": {
+      "all": "All docs",
+      "earlier": "Earlier",
+      "today": "Today",
+      "week": "Previous 7 days",
+      "yesterday": "Yesterday"
+    },
+    "meeting_title": "Meeting · {time}",
+    "open_new_tab": "Open in new tab",
+    "owner_you": "You",
+    "sort": {
+      "created": "Date created",
+      "edited": "Last edited",
+      "name": "Name"
+    },
+    "sort_label": "Sort by",
+    "title": "Docs",
+    "untitled": "Untitled doc",
+    "view": {
+      "grid": "Grid",
+      "list": "List"
+    },
+    "view_label": "Layout"
+  },
   "docs-markdown": {
     "actions": "Doc actions",
     "back_to_docs": "Back to Docs",

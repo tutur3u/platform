@@ -21,13 +21,14 @@ export function DocsImportButton({ wsId }: { wsId: string }) {
     <>
       <Button
         variant="outline"
-        // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-        className="gap-2"
+        aria-label={t('import_markdown')}
         disabled={importDocument.isPending}
         onClick={() => inputRef.current?.click()}
       >
-        <FileUp className="h-4 w-4" />
-        {importDocument.isPending ? t('importing') : t('import_markdown')}
+        <FileUp className="size-4" />
+        <span className="hidden sm:inline">
+          {importDocument.isPending ? t('importing') : t('import_markdown')}
+        </span>
       </Button>
       <input
         ref={inputRef}

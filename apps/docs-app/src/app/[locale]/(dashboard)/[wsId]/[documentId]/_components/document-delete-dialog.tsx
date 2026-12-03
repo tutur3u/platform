@@ -9,27 +9,22 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from '@tuturuuu/ui/alert-dialog';
-import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 
-/** A live room fences deletes, so the action is off while it is open. */
+/** Confirms a delete opened from the header menu. */
 export function DocumentDeleteDialog({
-  disabled,
+  open,
+  onOpenChange,
   onDelete,
 }: {
-  disabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onDelete: () => void;
 }) {
   const t = useTranslations('common');
   return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="destructive" size="sm" disabled={disabled}>
-          {t('delete')}
-        </Button>
-      </AlertDialogTrigger>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('confirm_delete_title')}</AlertDialogTitle>

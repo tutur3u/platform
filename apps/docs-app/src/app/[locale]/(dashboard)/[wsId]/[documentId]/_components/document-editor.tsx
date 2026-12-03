@@ -16,9 +16,13 @@ import { useDocumentCitations } from '../_citations/use-document-citations';
 import { collaboratorName } from './collaborator-name';
 import { DocsRealtimeStatus } from './docs-realtime-status';
 import { DocumentEditorToolbar } from './document-editor-toolbar';
+import { DocumentOutline } from './document-outline';
+import { OUTLINE_MIN_HEADINGS } from './document-outline-model';
+import { DocumentOutlineToggle } from './document-outline-toggle';
 import { useDocsRealtime } from './use-docs-realtime';
 import { useDocumentActions } from './use-document-actions';
 import { useDocumentAutosave } from './use-document-autosave';
+import { useDocumentOutline } from './use-document-outline';
 import './docs-print.css';
 
 interface DocumentEditorProps {
@@ -41,6 +45,10 @@ export function DocumentEditor({
     [tDocs]
   );
   const editorRef = useRef<Editor | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const outline = useDocumentOutline(editor, scrollRef);
+  const showOutline = outline.headings.length >= OUTLINE_MIN_HEADINGS;
   const flushPendingRef = useRef<(() => JSONContent | null) | undefined>(
     undefined
   );
@@ -88,46 +96,75 @@ export function DocumentEditor({
         content={content}
         readOnly={readOnly}
         realtime={realtime}
+        provider={room?.loaded ? room.provider : undefined}
+        outlineToggle={
+          showOutline && (
+            <DocumentOutlineToggle
+              headings={outline.headings}
+              active={outline.active}
+              onSelect={outline.goTo}
+            />
+          )
+        }
         onRetry={handleRetrySave}
         onRename={(name) => void actions.rename(name)}
         onTyping={actions.markSaving}
         onShare={() => setShareOpen(true)}
         onDelete={() => void actions.remove()}
       />
-      <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        data-docs-print-root
-      >
-        <h1 className="mb-6 hidden font-bold text-3xl print:block">
-          {document.name}
-        </h1>
-        {realtime && (
-          <DocsRealtimeStatus
-            status={room?.status ?? 'connecting'}
-            unsent={room?.unsent ?? false}
-            editorRef={editorRef}
-            documentName={document.name || ''}
-          />
+      <div className="flex min-h-0 flex-1">
+        <div
+          ref={scrollRef}
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto"
+          data-docs-print-root
+        >
+          <h1 className="mb-6 hidden font-bold text-3xl print:block">
+            {document.name}
+          </h1>
+          {realtime && (
+            <DocsRealtimeStatus
+              status={room?.status ?? 'connecting'}
+              unsent={room?.unsent ?? false}
+              editorRef={editorRef}
+              documentName={document.name || ''}
+            />
+          )}
+          <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-3 pt-4 md:px-6 md:pt-6">
+            <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
+              <RichTextEditor
+                editorRef={editorRef}
+                onEditorReady={setEditor}
+                content={content}
+                onChange={realtime ? undefined : handleContentChange}
+                readOnly={readOnly}
+                allowCollaboration={!!room?.loaded}
+                yjsDoc={room?.loaded ? room.provider.doc : undefined}
+                yjsProvider={room?.loaded ? room.provider : undefined}
+                collaborationUser={collaborationUser}
+                writePlaceholder={t('start_writing')}
+                fillHeight
+                // oxlint-disable-next-line shadcn/no-restyle -- the reading column draws no frame of its own
+                className="border-0 px-2 pb-24 focus-visible:outline-0 focus-visible:ring-0 md:px-4"
+                workspaceId={wsId}
+                onImageUpload={actions.uploadImage}
+                flushPendingRef={realtime ? undefined : flushPendingRef}
+                citations={citations}
+              />
+            </ToolbarLabelsProvider>
+          </div>
+        </div>
+        {showOutline && (
+          <aside
+            className="hidden w-64 shrink-0 overflow-y-auto border-l px-3 py-8 xl:block"
+            data-docs-print-hide
+          >
+            <DocumentOutline
+              headings={outline.headings}
+              active={outline.active}
+              onSelect={outline.goTo}
+            />
+          </aside>
         )}
-        <ToolbarLabelsProvider labels={toolbarLabels} slashCommands>
-          <RichTextEditor
-            editorRef={editorRef}
-            content={content}
-            onChange={realtime ? undefined : handleContentChange}
-            readOnly={readOnly}
-            allowCollaboration={!!room?.loaded}
-            yjsDoc={room?.loaded ? room.provider.doc : undefined}
-            yjsProvider={room?.loaded ? room.provider : undefined}
-            collaborationUser={collaborationUser}
-            writePlaceholder={t('start_writing')}
-            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-            className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
-            workspaceId={wsId}
-            onImageUpload={actions.uploadImage}
-            flushPendingRef={realtime ? undefined : flushPendingRef}
-            citations={citations}
-          />
-        </ToolbarLabelsProvider>
       </div>
       {document.id && (
         <DocumentShareDialog

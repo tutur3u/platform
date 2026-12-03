@@ -38,6 +38,7 @@
     "packages/meet-core"
   ],
   "apps/devbox-control/src/": ["packages/sdk"],
+  "apps/docs-app/": ["packages/ui"],
   "apps/docs-realtime/": ["apps/web"],
   "apps/drive/src/app/[locale]/(dashboard)/[wsId]/drive/": ["packages/ui"],
   "apps/drive/start-bridge.config": ["apps/learn"],

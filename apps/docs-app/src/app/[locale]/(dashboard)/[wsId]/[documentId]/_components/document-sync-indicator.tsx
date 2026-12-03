@@ -28,7 +28,7 @@ export function DocumentSyncIndicator({
     return (
       <div
         role="alert"
-        className="flex min-w-0 items-center gap-1 text-destructive text-sm"
+        className="flex min-w-0 items-center gap-1 rounded-full bg-destructive/10 py-0.5 pr-0.5 pl-2 text-destructive text-xs"
       >
         <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
         <span className="truncate" title={status.message}>
@@ -56,10 +56,10 @@ export function DocumentSyncIndicator({
   return (
     <span
       role="status"
-      className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-sm"
+      className="flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2 py-0.5 text-muted-foreground text-xs"
     >
       <Icon
-        className={saving ? 'size-3.5 animate-spin' : 'size-3.5'}
+        className={saving ? 'size-3 motion-safe:animate-spin' : 'size-3'}
         aria-hidden="true"
       />
       <span className="sr-only sm:not-sr-only">{label}</span>

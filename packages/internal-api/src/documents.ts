@@ -5,11 +5,24 @@ import {
   type InternalApiClientOptions,
 } from './client';
 
+/** Display name of a document owner; Web never returns an owner's email. */
+export type WorkspaceDocumentOwner = {
+  user_id: string;
+  full_name: string | null;
+};
+
+/**
+ * One document in a list. `updated_at`, `owner` and `owner_is_viewer` are
+ * absent while Web reads the legacy schema, so callers treat them as optional.
+ */
 export type WorkspaceDocumentSummary = Pick<
   WorkspaceDocument,
   'content' | 'created_at' | 'id' | 'is_public' | 'name'
 > &
-  Partial<Pick<WorkspaceDocument, 'parent_id' | 'position'>>;
+  Partial<Pick<WorkspaceDocument, 'parent_id' | 'position' | 'updated_at'>> & {
+    owner?: WorkspaceDocumentOwner | null;
+    owner_is_viewer?: boolean;
+  };
 
 export type WorkspaceDocumentDetail = WorkspaceDocumentSummary;
 

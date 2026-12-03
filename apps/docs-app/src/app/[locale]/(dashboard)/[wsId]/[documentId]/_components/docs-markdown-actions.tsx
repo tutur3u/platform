@@ -17,11 +17,12 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import {
   documentToMarkdown,
   markdownFileName,
@@ -42,6 +43,8 @@ interface DocsMarkdownActionsProps {
   editorRef: { current: Editor | null };
   getFallbackContent: () => JSONContent | null;
   readOnly?: boolean;
+  /** Further items below a separator, such as delete. */
+  extraItems?: ReactNode;
 }
 
 /** Export, import and print actions for the Docs editor header. */
@@ -50,6 +53,7 @@ export function DocsMarkdownActions({
   editorRef,
   getFallbackContent,
   readOnly = false,
+  extraItems,
 }: DocsMarkdownActionsProps) {
   const t = useTranslations('docs-markdown');
   const tCommon = useTranslations('common');
@@ -99,19 +103,18 @@ export function DocsMarkdownActions({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             size="icon"
             variant="ghost"
-            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="size-8 pointer-coarse:size-11"
             aria-label={t('actions')}
           >
-            <Ellipsis className="h-4 w-4" />
+            <Ellipsis className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuItem onSelect={exportMarkdown}>
             <FileDown className="h-4 w-4" />
             {t('export_markdown')}
@@ -127,6 +130,12 @@ export function DocsMarkdownActions({
             <Printer className="h-4 w-4" />
             {t('print')}
           </DropdownMenuItem>
+          {extraItems && (
+            <>
+              <DropdownMenuSeparator />
+              {extraItems}
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { documentHierarchyQueryKey } from '@tuturuuu/docs-core/hierarchy';
-import { FileText, Globe2, MoreHorizontal, Trash2 } from '@tuturuuu/icons';
+import { Ellipsis, ExternalLink, Trash2 } from '@tuturuuu/icons';
 import { deleteWorkspaceDocument } from '@tuturuuu/internal-api/documents';
 import {
   AlertDialog,
@@ -19,29 +19,34 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { toast } from '@tuturuuu/ui/sonner';
-import moment from 'moment';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Link } from '@/i18n/routing';
-import { type DocsListItem, docsKeys } from '../_lib/queries';
+import { docsKeys } from '../_lib/queries';
 
-export function DocumentCard({
+/**
+ * Row actions. Delete asks through the shared AlertDialog; Web still decides
+ * whether the viewer may delete.
+ */
+export function DocumentActionsMenu({
   wsId,
-  document,
+  documentId,
+  name,
 }: {
   wsId: string;
-  document: DocsListItem;
+  documentId: string;
+  name: string;
 }) {
   const t = useTranslations('docs-app');
-  const locale = useLocale();
+  const tHome = useTranslations('docs-home');
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
-  const name = document.name || t('untitled');
   const remove = useMutation({
-    mutationFn: () => deleteWorkspaceDocument(wsId, document.id),
+    mutationFn: () => deleteWorkspaceDocument(wsId, documentId),
     onSuccess: () => {
       toast.success(t('deleted'));
       setConfirming(false);
@@ -54,44 +59,30 @@ export function DocumentCard({
   });
 
   return (
-    <li className="relative flex items-center gap-3 px-3 py-2.5 transition-colors focus-within:bg-muted/50 hover:bg-muted/50">
-      <FileText
-        className="size-4 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
-        <Link
-          href={`/${wsId}/${document.id}`}
-          className="block truncate font-medium text-foreground text-sm after:absolute after:inset-0 focus-visible:outline-none sm:flex-1"
-        >
-          {name}
-        </Link>
-        <span className="block truncate text-muted-foreground text-xs sm:w-40 sm:shrink-0">
-          {t('created', {
-            time: moment(document.created_at).locale(locale).fromNow(),
-          })}
-        </span>
-      </div>
-      {document.is_public && (
-        <Globe2
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-label={t('visibility_public')}
-          role="img"
-        />
-      )}
-      <DropdownMenu>
+    <>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
             size="icon"
-            className="relative z-10 size-8 shrink-0"
+            className="relative z-10 size-8 shrink-0 pointer-coarse:size-11"
             aria-label={t('actions', { name })}
           >
-            <MoreHorizontal className="size-4" />
+            <Ellipsis className="size-4" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setConfirming(true)}>
+        <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuItem asChild>
+            <Link href={`/${wsId}/${documentId}`} target="_blank">
+              <ExternalLink className="size-4" />
+              {tHome('open_new_tab')}
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => setConfirming(true)}
+          >
             <Trash2 className="size-4" />
             {t('delete')}
           </DropdownMenuItem>
@@ -121,6 +112,6 @@ export function DocumentCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </li>
+    </>
   );
 }
