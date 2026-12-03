@@ -170,9 +170,31 @@ const STRUCTURED_PRIVATE = [
   /(?:^|[^\p{L}\p{N}+])(?:\+|0)\d(?:[\s().-]*\d){7,}(?![\p{L}\p{N}])/u,
   /(?:\(\d{3}\)\s*|\b\d{3}[.-])\d{3}[.-]\d{4}\b/u,
   /\/r\/[\p{L}\p{N}_-]{4,}/u,
-  /\b(?:[\p{L}\p{N}-]+\.)*tuturuuu\.com\/(?:meet|r)\b/iu,
-  /\bmeet\.tuturuuu\.com\b/iu,
 ];
+
+/** A dotted host name; each match is the longest run of host characters. */
+const HOST = /[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+const MEET_PATH = /^\/(?:meet|r)(?![a-z0-9_])/u;
+
+/**
+ * True when the comparison form names a Tuturuuu Meet host: meet.tuturuuu.com,
+ * or tuturuuu.com or one of its subdomains followed by a /meet or /r path. Hosts
+ * compare exactly or by a leading-dot suffix, so evil-tuturuuu.com and
+ * tuturuuu.com.evil.net are other hosts. A Tuturuuu link inside another URL's
+ * path or query still counts, because the search request would carry it.
+ */
+function namesTuturuuuMeet(form: string) {
+  for (const match of form.matchAll(HOST)) {
+    const host = match[0];
+    if (host === 'meet.tuturuuu.com') return true;
+    if (
+      (host === 'tuturuuu.com' || host.endsWith('.tuturuuu.com')) &&
+      MEET_PATH.test(form.slice(match.index + host.length))
+    )
+      return true;
+  }
+  return false;
+}
 
 const DECIMAL_DIGIT = /^\p{Nd}$/u;
 
@@ -365,6 +387,7 @@ export function mentionsPrivateMeetDetail(
 ) {
   const form = comparisonForm(question);
   if (STRUCTURED_PRIVATE.some((pattern) => pattern.test(form))) return true;
+  if (namesTuturuuuMeet(form)) return true;
   if (hasBarePhone(form)) return true;
   const compact = form.replace(/[^\p{L}\p{N}]+/gu, '');
   if (
