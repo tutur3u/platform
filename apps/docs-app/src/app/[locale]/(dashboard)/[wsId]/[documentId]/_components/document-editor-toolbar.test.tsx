@@ -57,6 +57,9 @@ it('gives the compact Back link the Sorbet breadcrumb slot for its touch target'
   expect(back.getAttribute('href')).toBe('/ws');
   // packages/ui/src/sorbet.css grows this slot to a 44px hit area on coarse pointers.
   expect(back.getAttribute('data-slot')).toBe('breadcrumb-link');
+  // That area reaches 8px past the 28px chevron; with the wrapper's 4px gap,
+  // the nav's 8px phone margin keeps the title clear of it.
+  expect(nav.className.split(/\s+/)).toContain('max-sm:pointer-coarse:mr-2');
   // Only phones ellipsize the title; wider screens keep the input's own overflow.
   const title = screen.getByRole('textbox', {
     name: en.documents['document-name'],

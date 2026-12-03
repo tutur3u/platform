@@ -85,8 +85,15 @@ export function DocumentEditorToolbar({
       data-docs-print-hide
     >
       <div className="flex min-w-0 flex-1 items-center gap-1">
-        <nav aria-label={t('docs-editor.breadcrumb')} className="shrink-0">
-          {/* The Sorbet breadcrumb slot gives this compact link a 44px tap area on touch. */}
+        {/*
+          The Sorbet breadcrumb slot gives this compact link a 44px tap area on
+          touch. On phones that area reaches 8px past the chevron, so the nav
+          keeps 8px more room before the title and the area ends before it.
+        */}
+        <nav
+          aria-label={t('docs-editor.breadcrumb')}
+          className="shrink-0 max-sm:pointer-coarse:mr-2"
+        >
           <BreadcrumbLink asChild>
             <Link
               href={`/${wsId}`}
