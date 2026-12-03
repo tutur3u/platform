@@ -51,7 +51,7 @@ export function MiraSpokenAnswerPopup({
           <p className="font-medium text-sm">{t('miraSuggest.answered')}</p>
           <Button
             aria-label={t('miraSuggest.dismiss')}
-            size="icon-sm"
+            size="icon"
             type="button"
             variant="ghost"
             onClick={() => setAnswer(null)}
