@@ -40,5 +40,11 @@ export const TUTURUUU_SOCIAL_LINKS: readonly TuturuuuSocialLink[] = [
   },
 ];
 
+/**
+ * Canonical socials page. Only the main web app serves it, so footers on other
+ * hosts link here instead of a path relative to their own origin.
+ */
+export const TUTURUUU_SOCIALS_URL = 'https://tuturuuu.com/socials';
+
 /** Public contact address for the CEO. No phone number is published. */
 export const TUTURUUU_CEO_EMAIL = 'phucvo@tuturuuu.com';

@@ -30,24 +30,30 @@ export function CopyEmailButton({
 }) {
   const [state, setState] = useState<CopyState>({ status: 'idle' });
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const unmounted = useRef(false);
 
-  // Cleanup only: a pending reset must not fire after the button unmounts.
-  useEffect(
-    () => () => {
+  // Cleanup only: once the button unmounts, a clipboard write that settles
+  // later must not toast or schedule a reset, and a pending reset is cleared.
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
       if (resetTimer.current) clearTimeout(resetTimer.current);
-    },
-    []
-  );
+      resetTimer.current = null;
+    };
+  }, []);
 
   const copy = async () => {
     try {
       if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(email);
     } catch {
-      if (selectVisibleText(targetId)) toast.info(labels.selected);
+      if (!unmounted.current && selectVisibleText(targetId))
+        toast.info(labels.selected);
       return;
     }
 
+    if (unmounted.current) return;
     toast.success(labels.copied);
     setState({ status: 'copied' });
     if (resetTimer.current) clearTimeout(resetTimer.current);

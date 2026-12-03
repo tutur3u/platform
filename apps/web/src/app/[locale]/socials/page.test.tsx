@@ -70,19 +70,28 @@ import { generateMetadata } from './layout';
 import SocialsPage from './page';
 
 /**
- * The company tax ID the Vietnamese copyright line publishes on purpose. It
- * has the shape of a local mobile number, so it is removed by its exact label
- * before the phone check and cannot hide any other number.
+ * The Vietnamese copyright line publishes the company tax ID (MST), which has
+ * the shape of a local mobile number. Only one occurrence of that exact
+ * catalog sentence is exempt: the ID anywhere else, a second copy of the
+ * sentence, or an altered ID inside it is still checked.
  */
-const PUBLISHED_TAX_ID = 'MST: 0318898402';
+const PUBLISHED_COPYRIGHT = (vi_ as { common: { copyright: string } }).common
+  .copyright;
 
+/**
+ * Each pattern ends at a non-digit, so sentence punctuation after a number
+ * (`0912345678.`) still matches; only a digit or a decimal continuation
+ * (`.5`) extends the run.
+ */
 const PHONE_PATTERNS = [
   // International: +1 415 555 0100, +84 (90) 123-4567, +44 20 7946 0958
-  /\+\d{1,3}[\s.()-]*(?:\d[\s.()-]*){6,14}\d/,
+  /\+\d{1,3}[\s.()-]*(?:\d[\s.()-]*){6,14}\d/u,
   // Vietnamese local: 0901234567, 090 123 4567, 028.3812.3456
-  /(?<![\d.])0\d{1,3}(?:[\s.-]?\d){7,9}(?![\d.])/,
+  /(?<!\d|\d\.)0\d{1,3}(?:[\s.-]?\d){7,9}(?!\d|\.\d)/u,
   // North American local: (415) 555-0100, 415-555-0100, 415.555.0100
-  /\(\d{3}\)\s?\d{3}[\s.-]\d{4}|(?<!\d)\d{3}[.-]\d{3}[.-]\d{4}(?!\d)/,
+  /\(\d{3}\)\s?\d{3}[\s.-]\d{4}(?!\d|\.\d)|(?<!\d|\d\.)\d{3}[\s.-]\d{3}[\s.-]\d{4}(?!\d|\.\d)/u,
+  // Any other bare run of nine or more digits
+  /\d{9,}/u,
 ];
 
 const PHONE_LABEL =
@@ -106,7 +115,7 @@ function publicText(html: string) {
   return [text, ...attributes]
     .join(' \n ')
     .replaceAll('&amp;', '&')
-    .replaceAll(PUBLISHED_TAX_ID, '');
+    .replace(PUBLISHED_COPYRIGHT, '');
 }
 
 function expectNoPhone(source: string) {
@@ -140,6 +149,20 @@ describe('phone guard', () => {
     '028.3812.3456',
     '(415) 555-0100',
     '415-555-0100',
+    '0912345678.',
+    '0912345678,',
+    '090 123 4567.',
+    '+1 415 555 0100.',
+    '(415) 555-0100.',
+    '415.555.0100.',
+    'Liên hệ qua số 090 123 4567.',
+    '415 555 0100',
+    '415 555 0100.',
+    'MST: 0318898402',
+    'MST: 03188984029',
+    'MST: 0318898402123',
+    '1MST: 0318898402',
+    'MST: 0318898402.5',
   ])('detects %s', (sample) => {
     expect(() => expectNoPhone(`<p>Call ${sample} today</p>`)).toThrow();
   });
@@ -153,12 +176,43 @@ describe('phone guard', () => {
     expect(() => expectNoPhone(sample)).toThrow();
   });
 
-  it('ignores dates, years and the published tax ID', () => {
-    expect(() =>
-      expectNoPhone(
-        `<p>© 2026 Tuturuuu (${PUBLISHED_TAX_ID}) · 2026-12-04 · v1.61.0</p>`
-      )
-    ).not.toThrow();
+  it('reads the tax ID from the Vietnamese copyright sentence', () => {
+    expect(PUBLISHED_COPYRIGHT).toContain('MST: 0318898402');
+  });
+
+  it.each([
+    `<p>${PUBLISHED_COPYRIGHT}</p>`,
+    `<p>2026-12-04 · v1.61.0</p><footer>${PUBLISHED_COPYRIGHT}</footer>`,
+  ])('allows dates, versions and one copyright sentence: %s', (sample) => {
+    expect(() => expectNoPhone(sample)).not.toThrow();
+  });
+
+  it.each([
+    [
+      'a second copyright sentence',
+      `<p>${PUBLISHED_COPYRIGHT}</p><p>${PUBLISHED_COPYRIGHT}</p>`,
+    ],
+    [
+      'a longer ID inside the sentence',
+      `<p>${PUBLISHED_COPYRIGHT.replace('0318898402', '03188984029')}</p>`,
+    ],
+    [
+      'the ID outside the sentence',
+      `<p>${PUBLISHED_COPYRIGHT}</p><p>Gọi 0318898402.</p>`,
+    ],
+  ])('detects %s', (_case, sample) => {
+    expect(() => expectNoPhone(sample)).toThrow();
+  });
+
+  it('detects a Vietnamese mobile number in the Vietnamese page body', async () => {
+    const html = await renderPage('vi');
+    expect(() => expectNoPhone(html)).not.toThrow();
+    const withPhone = html.replace(
+      '</main>',
+      '<p>Gọi cho chúng tôi: 0912345678.</p></main>'
+    );
+    expect(withPhone).not.toBe(html);
+    expect(() => expectNoPhone(withPhone)).toThrow();
   });
 });
 

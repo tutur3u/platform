@@ -1,4 +1,7 @@
-import { TUTURUUU_SOCIAL_LINKS } from '@tuturuuu/ui/custom/tuturuuu-socials';
+import {
+  TUTURUUU_SOCIAL_LINKS,
+  TUTURUUU_SOCIALS_URL,
+} from '@tuturuuu/ui/custom/tuturuuu-socials';
 import type { ReactNode } from 'react';
 import type { Translate } from './i18n';
 import type { ShellLink } from './types';
@@ -113,7 +116,7 @@ export function MarketingFooter({
         { label: t('common.partners'), href: `${TUTURUUU_URL}/partners` },
         { label: t('common.careers'), href: `${TUTURUUU_URL}/careers` },
         { label: t('common.contact'), href: `${TUTURUUU_URL}/contact` },
-        { label: t('common.socials'), href: `${TUTURUUU_URL}/socials` },
+        { label: t('common.socials'), href: TUTURUUU_SOCIALS_URL },
         { label: t('common.pricing'), href: `${TUTURUUU_URL}/pricing` },
       ],
     },

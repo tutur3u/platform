@@ -59,6 +59,24 @@ describe('shared marketing shell contract', () => {
       expect(html).not.toMatch(/rel="(?:prefetch|prerender)"/u);
     });
 
+  it('links the canonical socials page from a host with a relative site URL', () => {
+    // apps/marketing passes an empty siteUrl; /socials exists only on web.
+    const html = renderToStaticMarkup(
+      <MarketingShell
+        t={createTranslator('en')}
+        locale="en"
+        pathname="/"
+        logoSrc="/logo.png"
+        siteUrl=""
+      >
+        <h1>Content</h1>
+      </MarketingShell>
+    );
+    expect(html.match(/href="[^"]*\/socials"/gu)).toEqual([
+      'href="https://tuturuuu.com/socials"',
+    ]);
+  });
+
   for (const locale of ['en', 'vi'] as const)
     it(`links the shared social profiles and /socials in the footer (${locale})`, () => {
       const html = renderToStaticMarkup(
@@ -73,6 +91,9 @@ describe('shared marketing shell contract', () => {
         </MarketingShell>
       );
       expect(html).toContain('href="https://tuturuuu.com/socials"');
+      expect(html.match(/href="[^"]*\/socials"/gu)).toEqual([
+        'href="https://tuturuuu.com/socials"',
+      ]);
       expect(html).toContain(locale === 'en' ? '>Socials<' : '>Mạng xã hội<');
       for (const href of [
         'https://www.facebook.com/tuturuuu',
