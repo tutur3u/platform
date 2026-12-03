@@ -7,14 +7,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@tuturuuu/ui/dialog';
+import { Input } from '@tuturuuu/ui/input';
+import { Label } from '@tuturuuu/ui/label';
 import { WorkspacePeoplePicker } from '@tuturuuu/ui/custom/workspace-people-picker';
 import {
   meetMailOrigins,
   meetMailUrl,
 } from '@tuturuuu/utils/meet-mail-handoff';
 import { useLocale, useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { z } from 'zod';
 import { buildJoinUrl } from '../lib/room-code';
+
+const recipientEmail = z.string().trim().toLowerCase().email().max(320);
+const maxRecipients = 20;
 
 export function MeetMailShare({
   open,
@@ -35,19 +41,75 @@ export function MeetMailShare({
   const locale = useLocale();
   const [to, setTo] = useState<string[]>([]);
   const [failed, setFailed] = useState(false);
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<
+    'invalid_email' | 'duplicate_email'
+  >();
+  const emailId = useId();
+  const emailErrorId = useId();
+
+  function addRecipient(raw: string) {
+    const recipient = recipientEmail.safeParse(raw);
+    if (!recipient.success) return 'invalid_email';
+    if (to.includes(recipient.data)) return 'duplicate_email';
+    if (to.length >= maxRecipients) return;
+    setTo([...to, recipient.data]);
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
         </DialogHeader>
+        <form
+          className="grid min-w-0 gap-1.5"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            const error = addRecipient(email);
+            setEmailError(error);
+            if (!error) setEmail('');
+          }}
+        >
+          <Label htmlFor={emailId}>{t('email_address')}</Label>
+          <div className="flex min-w-0 gap-2">
+            <Input
+              id={emailId}
+              type="email"
+              value={email}
+              aria-invalid={!!emailError}
+              aria-describedby={emailError ? emailErrorId : undefined}
+              disabled={to.length >= maxRecipients}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setEmailError(undefined);
+              }}
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={!email.trim() || to.length >= maxRecipients}
+            >
+              {t('add')}
+            </Button>
+          </div>
+          {emailError && (
+            <p
+              id={emailErrorId}
+              role="alert"
+              className="text-destructive text-sm"
+            >
+              {t(emailError)}
+            </p>
+          )}
+        </form>
         <WorkspacePeoplePicker
           workspaceId={workspaceId}
           emailRequired
           excludedEmails={to}
-          disabled={to.length >= 20}
+          disabled={to.length >= maxRecipients}
           labels={{
-            trigger: t('add'),
+            trigger: t('search'),
             search: t('search'),
             minimumQuery: t('minimum_query'),
             // loading-text-allowed: the picker renders this as the sr-only label of its skeleton
@@ -59,20 +121,13 @@ export function MeetMailShare({
             member: t('member'),
           }}
           onSelect={(person) => {
-            const email = person.email?.trim().toLowerCase();
-            if (
-              email &&
-              /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(email) &&
-              !to.includes(email) &&
-              to.length < 20
-            )
-              setTo([...to, email]);
+            if (person.email) addRecipient(person.email);
           }}
         />
         <ul>
           {to.map((email) => (
-            <li key={email} className="flex items-center gap-2">
-              {email}
+            <li key={email} className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 break-all">{email}</span>
               <Button
                 size="icon"
                 variant="ghost"

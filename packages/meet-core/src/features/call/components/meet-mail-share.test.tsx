@@ -56,13 +56,27 @@ it('selects permitted emails in the real dialog and opens a known join link in a
     </QueryClientProvider>
   );
   expect(open).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'add' }));
+  fireEvent.click(screen.getByRole('button', { name: 'search' }));
   fireEvent.change(screen.getByRole('combobox'), {
     target: { value: 'guest' },
   });
   const allowed = await screen.findByRole('option', { name: /Allowed/ });
   expect(screen.queryByText('Hidden')).toBeNull();
   fireEvent.click(allowed);
+  const emailInput = screen.getByRole('textbox', { name: 'email_address' });
+  const add = screen.getByRole('button', { name: 'add' });
+  fireEvent.change(emailInput, { target: { value: 'invalid' } });
+  fireEvent.click(add);
+  expect(screen.getByRole('alert').textContent).toBe('invalid_email');
+  fireEvent.change(emailInput, {
+    target: { value: 'External@example.invalid' },
+  });
+  fireEvent.click(add);
+  fireEvent.change(emailInput, {
+    target: { value: 'external@example.invalid' },
+  });
+  fireEvent.click(add);
+  expect(screen.getByRole('alert').textContent).toBe('duplicate_email');
   fireEvent.click(screen.getByRole('button', { name: 'open' }));
   expect(open).toHaveBeenCalledOnce();
   const url = new URL(String(open.mock.calls[0]?.[0]));
@@ -71,7 +85,10 @@ it('selects permitted emails in the real dialog and opens a known join link in a
   const payload = JSON.parse(
     decodeURIComponent(url.hash.slice('#meet-mail='.length))
   );
-  expect(payload.to).toEqual(['guest@example.invalid']);
+  expect(payload.to).toEqual([
+    'guest@example.invalid',
+    'external@example.invalid',
+  ]);
   expect(payload.body).toContain(
     'https://meet.tuturuuu.com/r/bs91fqmvp-d7213csa9-nd7sz39w'
   );

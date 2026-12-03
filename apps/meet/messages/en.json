@@ -7086,8 +7086,11 @@
     "mail_handoff": {
       "add": "Add guest",
       "contact": "Contact",
+      "duplicate_email": "This email is already on the list.",
+      "email_address": "Guest email address",
       "empty": "No people found",
       "error": "Mail handoff is unavailable.",
+      "invalid_email": "Enter a valid email address.",
       "loading": "Loading…",
       "member": "Member",
       "minimum_query": "Enter at least 2 characters",

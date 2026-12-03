@@ -7086,8 +7086,11 @@
     "mail_handoff": {
       "add": "Thêm khách mời",
       "contact": "Liên hệ",
+      "duplicate_email": "Email này đã có trong danh sách.",
+      "email_address": "Địa chỉ email của khách mời",
       "empty": "Không tìm thấy người",
       "error": "Không thể chuyển sang Mail.",
+      "invalid_email": "Nhập địa chỉ email hợp lệ.",
       "loading": "Đang tải…",
       "member": "Thành viên",
       "minimum_query": "Nhập ít nhất 2 ký tự",

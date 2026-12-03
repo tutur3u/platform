@@ -20,6 +20,21 @@ tail when reported, and a participant whose upload was cut short sees a
 warning. The meeting AI and per-speaker capture controller regression suites
 cover the deadline and consent cutoff.
 
+## Meetings in Personal
+
+A Personal workspace is accessible only to its owner. Meet invitations grant
+room access through a join link and lobby admission. The host can copy the
+link or address a draft to an email address using **Share → Email**. Guests
+receive room access without a workspace invitation or membership.
+
+In-call chat, attachments, activities, and room controls use the meeting's
+permissions. Stored artifacts have their own access rules. A room role or
+artifact grant confers no workspace access. Recording and transcription still
+require their existing consent, and Mira uses the existing payer rules.
+
+The personal-room regression in `packages/meet-core/src/features/call/lib/call-access.test.ts`
+covers the external account's lobby admission and lack of workspace access.
+
 ## Preview resource budgets
 
 Hosting defaults to verified @tuturuuu.com accounts. External verified Plus, Pro, and Enterprise accounts are eligible only when the server flag `MEET_PAID_TIER_HOSTING_ENABLED` is exactly `true`; unset or any other value keeps external hosting disabled. Eligibility uses the current confirmed authentication email and the host’s personal subscription; session claims cannot override it. Other accounts can join by invitation. Workspace membership and Calendar permissions still apply when creating or scheduling a meeting.

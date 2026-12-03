@@ -247,6 +247,25 @@ it('preserves workspace guest admission without exposing member-only archives', 
   expect(mocks.host).not.toHaveBeenCalled();
 });
 
+it('keeps a personal meeting invite scoped to the external guest lobby', async () => {
+  mocks.meeting.mockResolvedValue({
+    data: {
+      id: meetingId,
+      ws_id: 'workspace',
+      creator_id: 'host',
+      workspaces: { personal: true },
+    },
+    error: null,
+  });
+
+  await expect(getMeetCallAccess(meetingId, 'Guest')).resolves.toMatchObject({
+    admission: 'lobby',
+    canReadWorkspace: false,
+    isHost: false,
+    user: { id: 'external' },
+  });
+});
+
 it('uses the profile name and canonical personal workspace path', async () => {
   mocks.user.mockResolvedValue({
     id: 'host',
