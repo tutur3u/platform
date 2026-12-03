@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -76,6 +77,61 @@ test('Tasks admission rejects a downgrade before capturing a release receipt', (
     publication,
     /await buildSha\(previousVersion\);\s+requireTasksForward\(\{ previousSha, sourceSha \}\);\s+const receipt =/u
   );
+});
+
+test('Tasks refuses a production commit behind the serving standalone source in Git', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'tasks-release-ancestry-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const git = (...args) =>
+    execFileSync('git', args, {
+      cwd: directory,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+  const commit = (message) => {
+    git(
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      message
+    );
+    return git('rev-parse', 'HEAD');
+  };
+  git('init', '-qb', 'main');
+  const production = commit('source before standalone publication');
+  const serving = commit('standalone release already serving');
+  const successor = commit('new production source');
+  git('checkout', '--detach', production);
+  const diverged = commit('unrelated production source');
+
+  const check = (sourceSha) =>
+    requireTasksForward({
+      previousSha: serving,
+      sourceSha,
+      gh: ([, endpoint]) => {
+        const comparison =
+          /^repos\/tutur3u\/platform\/compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})\?per_page=1$/u.exec(
+            endpoint
+          );
+        assert.ok(comparison);
+        const [, active, candidate] = comparison;
+        assert.equal(active, serving);
+        assert.equal(candidate, sourceSha);
+        if (active === candidate) return { status: 'identical' };
+        const common = git('merge-base', active, candidate);
+        if (common === active) return { status: 'ahead' };
+        if (common === candidate) return { status: 'behind' };
+        return { status: 'diverged' };
+      },
+    });
+  assert.throws(() => check(production), /downgrade/u);
+  assert.throws(() => check(diverged), /downgrade/u);
+  assert.doesNotThrow(() => check(serving));
+  assert.doesNotThrow(() => check(successor));
 });
 
 for (const advanced of [false, true]) {
