@@ -1,4 +1,6 @@
 import 'server-only';
+import type { MeetPersonalAssistantReply } from '@tuturuuu/internal-api/meet-call';
+import { GROUNDED_PRIVATE_CHAT_RECEIPT } from './chat-billing';
 import { personalChatFinalizationSchema } from '@tuturuuu/realtime/meet/personal-chat-finalization';
 import { Effect, Schedule } from '@tuturuuu/utils/effect';
 import { MeetCallAccessError } from '../lib/call-access';
@@ -46,6 +48,12 @@ type Input = Omit<Parameters<typeof answerPersonalMeetChat>[1], 'attempt'> & {
   requestId: string;
   startedAt: number;
 };
+function privateChatReply(text: string, notices?: string[]) {
+  if (text === GROUNDED_PRIVATE_CHAT_RECEIPT)
+    return { text: '', notices: [...(notices ?? []), 'search_result_expired'] };
+  return { text, ...(notices ? { notices } : {}) };
+}
+
 /**
  * The room fences generation by request ID and stages the outcome for
  * requester-only recovery before settlement.
@@ -54,7 +62,7 @@ export async function requestPersonalMeetChat(
   access: Access,
   input: Input,
   provider?: Parameters<typeof answerPersonalMeetChat>[2]
-) {
+): Promise<MeetPersonalAssistantReply> {
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(JSON.stringify(input))
@@ -105,7 +113,7 @@ export async function requestPersonalMeetChat(
         )
       )
     );
-    return { text, ...(notices ? { notices } : {}) };
+    return privateChatReply(text, notices);
   };
   const replayAnswer = async (text: string, notices?: string[]) => {
     const charge = await confirmPrivateChatCharge({
@@ -126,7 +134,7 @@ export async function requestPersonalMeetChat(
         'Private Mira could not confirm a credit charge',
         'MIRA_PRIVATE_BILLING_FAILED'
       );
-    return { text, ...(notices ? { notices } : {}) };
+    return privateChatReply(text, notices);
   };
   const recoverSavedAnswer = async (receipt: Receipt) => {
     if (typeof receipt.text === 'string')
@@ -293,8 +301,18 @@ export async function requestPersonalMeetChat(
     }
     throw error;
   }
+  const saved = await saveAnswer(
+    answer.grounding ? GROUNDED_PRIVATE_CHAT_RECEIPT : answer.text,
+    answer.notices
+  );
   return {
-    ...(await saveAnswer(answer.text, answer.notices)),
+    ...(answer.grounding
+      ? {
+          text: answer.text,
+          grounding: answer.grounding,
+          ...(answer.notices ? { notices: answer.notices } : {}),
+        }
+      : saved),
     ...(answer.providerWarning
       ? { providerWarning: answer.providerWarning }
       : {}),

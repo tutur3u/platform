@@ -32,7 +32,8 @@ export {
 export function createMiraStreamTools(
   ctx: MiraToolContext,
   withoutPermission?: (p: PermissionId) => boolean,
-  getSteps?: () => unknown[]
+  getSteps?: () => unknown[],
+  options?: { allowGoogleSearch: boolean }
 ): ToolSet {
   const tools: ToolSet = {};
   let renderUiInvalidAttempts = 0;
@@ -53,7 +54,11 @@ export function createMiraStreamTools(
     ]
   >;
 
+  const disabledBySearchPolicy = (name: MiraToolName) =>
+    options?.allowGoogleSearch === false &&
+    (name === 'google_search' || name === 'run_parallel_checks');
   for (const [name, def] of definitionEntries) {
+    if (disabledBySearchPolicy(name)) continue;
     // A client that cannot apply a UI effect never sees its tool.
     if (!isMiraToolAvailableToClient(name, ctx.clientCapabilities)) continue;
     const requiredPerm = MIRA_TOOL_PERMISSIONS[name];
@@ -86,6 +91,7 @@ export function createMiraStreamTools(
           ) as MiraToolName[]) {
             if (!isMiraToolAvailableToClient(candidate, ctx.clientCapabilities))
               continue;
+            if (disabledBySearchPolicy(candidate)) continue;
             const policy = MIRA_TOOL_ACCESS_POLICY[candidate];
             if (!policy) continue;
             const permission = MIRA_TOOL_PERMISSIONS[candidate];

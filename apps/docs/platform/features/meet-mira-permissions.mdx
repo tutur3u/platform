@@ -251,11 +251,33 @@ cover safe retries.
 
 ### Google Search in meeting chat
 
-Web search is an explicit, per-question choice in Room Mira and is off by
-default:
+Private Mira can look up current public facts in a typed conversation with an
+admitted Gemini model. Workspace admins can turn off **Google Search** in
+workspace settings. Search is on when the setting is absent. Both the meeting
+workspace and its paying workspace must allow it.
 
-- **Feature flag.** Meet offers Search only when `MEET_MIRA_SEARCH_ENABLED` is
-  `true`. Parley never offers it, and Private Mira never searches.
+Private Mira's search tool sends only the submitted question to Gemini's
+grounding request. Workspace names, meeting identifiers, and phrases copied
+from the private chat are checked locally. Search runs once per answer and
+requires a credit reservation. Gemini 2.5 bills a grounded prompt. Gemini 3
+and later bill the provider-reported queries. The consent and workspace policy
+are checked again before dispatch.
+
+Mira shows the grounded answer, provider citations and Google's Search
+Suggestions to the requester. Search results stay out of shared tutor chat,
+subsequent model requests and durable room receipts. [Gemini Search grounding terms](https://aistudio.google.com/docs/terms#grounding-with-google-search)
+
+A retry of a completed
+request can recover the charge receipt. It cannot replay the grounded result.
+
+The [Private Mira tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/personal-assistant.test.ts)
+cover the workspace policy and grounding charge. The [search tool tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/chat.test.ts)
+verify the question-only grounding request and provider-specific admission.
+
+Room Mira offers an explicit, per-question choice:
+
+- **Feature flag.** Meet offers Room Mira Search only when
+  `MEET_MIRA_SEARCH_ENABLED` is `true`. Parley excludes public Search.
 - **The requester's choice.** A signed-in requester writing an `@mira` question
   sees a **Search the web** switch with a disclosure of what goes to Google
   Search. It starts off and resets after every send, so each search is one
@@ -265,12 +287,12 @@ default:
   the requester's own mention, in the same step that reserves the request.
 - **Limits.** A room admits 20 searches per rolling hour, and an account 5. Over
   a limit, Mira answers without the web and tells the requester.
-- **One query.** Search runs before the answer, in a separate provider call that
+- **One grounding request.** Room search runs before the answer, in a separate provider call that
   receives only the question and the answer language. The model that writes
   the answer never has a search tool. The workspace reserve covers 10 provider
   queries, and settlement never charges more than that.
 
-Every search passes one guard before the provider call, and every query Google
+Every Room Mira search passes one guard before the provider call, and every query Google
 actually ran passes it again afterwards. A query that fails the second check
 discards the grounded answer: Mira answers without the web and says that it
 searched but withheld the result. The query is the explicit question with

@@ -61,3 +61,53 @@ it('does not charge blank query entries even when a native tool event exists', (
     )
   ).toBe(0);
 });
+
+it('counts reported Gemini 4 text queries and leaves a nested Mira tool to its own reservation', () => {
+  const model = 'google-vertex/gemini-4-hydrogen';
+  const nested = { toolName: 'google_search' };
+  expect(countGoogleSearchQueries(model, step(['one', 'two']), [search])).toBe(
+    2
+  );
+  expect(
+    countGoogleSearchQueries(
+      model,
+      {
+        sources: [{ url: 'https://example.com' }],
+        toolCalls: [nested],
+      },
+      [nested]
+    )
+  ).toBe(0);
+});
+
+it('does not bill other providers for Google Search', () => {
+  expect(
+    countGoogleSearchQueries(
+      'openai/gpt-6',
+      {
+        sources: [{ url: 'https://example.com' }],
+      },
+      []
+    )
+  ).toBe(0);
+});
+
+it('counts Vertex queries on either metadata key and never adds the duplicate alias', () => {
+  const model = 'google-vertex/gemini-4-hydrogen';
+  const metadata = {
+    groundingMetadata: { webSearchQueries: ['one', 'two'] },
+  };
+  for (const providerMetadata of [
+    { googleVertex: metadata },
+    { vertex: metadata },
+    { googleVertex: metadata, vertex: metadata },
+  ]) {
+    expect(
+      countGoogleSearchQueries(
+        model,
+        { steps: [{ toolCalls: [search] }], providerMetadata },
+        [search]
+      )
+    ).toBe(2);
+  }
+});

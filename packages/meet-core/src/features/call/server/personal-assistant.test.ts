@@ -411,3 +411,61 @@ it('settles once against the hold if an aborted model started work without usage
     expect.objectContaining({ status: 'failed', actualCredits: 30 })
   );
 });
+
+it('reserves grounding before generation and prices the reported queries in the same run', async () => {
+  f.answer.mockResolvedValueOnce({
+    text: 'Public event details',
+    grounding: {
+      sources: [],
+      renderedContent: '<div>Search suggestions</div>',
+    },
+    searchCount: 2,
+    usage: { available: true, inputTokens: 10, outputTokens: 20 },
+  });
+  f.price.mockImplementation(async ({ searchCount, inputTokens }) => ({
+    billedCredits: inputTokens ? 30 + 5 * (searchCount ?? 0) : 50,
+  }));
+  await expect(
+    answerPersonalMeetChat(requester, input, {
+      checkConsent: vi.fn(),
+      allowPublicSearch: async () => true,
+    })
+  ).resolves.toHaveProperty('grounding');
+  expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
+    automaticSearch: true,
+    allowSearch: true,
+  });
+  expect(f.begin).toHaveBeenCalledWith(
+    expect.objectContaining({
+      reservedCredits: 80,
+    })
+  );
+  expect(f.price).toHaveBeenCalledWith(
+    expect.objectContaining({
+      searchCount: 2,
+      inputTokens: 10,
+      outputTokens: 20,
+    })
+  );
+  expect(f.settle).toHaveBeenCalledWith(
+    expect.objectContaining({
+      actualCredits: 40,
+      metadata: expect.objectContaining({ search_count: 2 }),
+    })
+  );
+});
+
+it('withholds grounding when the meeting workspace switches Search off', async () => {
+  f.allowsGoogleSearch.mockResolvedValue(false);
+  await answerPersonalMeetChat(requester, input, {
+    checkConsent: vi.fn(),
+    allowPublicSearch: async () => true,
+  });
+  expect(f.answer.mock.calls[0]?.at(-1)).toMatchObject({
+    automaticSearch: false,
+    allowSearch: false,
+  });
+  expect(f.price).not.toHaveBeenCalledWith(
+    expect.objectContaining({ searchCount: 10 })
+  );
+});

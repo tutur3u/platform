@@ -504,3 +504,20 @@ it('reports a search that ran more queries than were reserved, by count only', a
     warn.mockRestore();
   }
 });
+
+it('withholds the provider dispatch when consent or workspace policy changes', async () => {
+  generate.mockClear();
+  const check = vi.fn(async () => false);
+  const search = publicMeetSearch(
+    'google/gemini-3.1-flash-lite',
+    256,
+    AbortSignal.timeout(1000),
+    'What is the EduFest schedule?',
+    [],
+    check
+  );
+  await expect(search.run()).resolves.toEqual({ issue: 'search_unavailable' });
+  expect(check).toHaveBeenCalledOnce();
+  expect(generate).not.toHaveBeenCalled();
+  expect(search.steps).toEqual([]);
+});

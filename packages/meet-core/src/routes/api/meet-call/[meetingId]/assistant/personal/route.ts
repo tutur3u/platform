@@ -270,6 +270,10 @@ async function answerPrivateMira(
   const answer = await requestPersonalMeetChat(access, payload.data, {
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
+    allowPublicSearch: async () => {
+      await checkConsent();
+      return !tutorShare.on;
+    },
     checkProgressConsent,
     timing,
     stream,
@@ -279,7 +283,7 @@ async function answerPrivateMira(
   await checkConsent();
   // Only while the owner shares their tutor chat, and never on the answer's
   // path: the room keeps it only while the share still holds.
-  if (tutorShare.on) {
+  if (tutorShare.on && !answer.grounding && answer.text) {
     const forward = forwardSharedTutorChat(
       access,
       [

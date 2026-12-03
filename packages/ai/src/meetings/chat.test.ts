@@ -407,3 +407,99 @@ it('bills a discarded search when the answer that follows fails', async () => {
     })
   );
 });
+
+it('lets Private Mira search the question alone and returns the unmodified grounded answer', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  const question = '@mira when is EduFest?';
+  const source = {
+    sourceType: 'url',
+    url: 'https://example.com/event',
+    title: 'EduFest',
+  };
+  const renderedContent =
+    '<a href="https://www.google.com/search?q=edufest">EduFest</a>';
+  const groundingMetadata = {
+    webSearchQueries: ['EduFest event date', 'EduFest schedule'],
+    searchEntryPoint: { renderedContent },
+  };
+  mocks.generate
+    .mockImplementationOnce(async ({ tools }) => {
+      expect(await tools.google_search.execute({})).toEqual({
+        completed: true,
+      });
+      return result();
+    })
+    .mockResolvedValueOnce({
+      ...result(),
+      text: 'EduFest starts this Saturday.',
+      sources: [source],
+      providerMetadata: { google: { groundingMetadata } },
+      steps: [
+        {
+          providerMetadata: {
+            google: {
+              usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 10 },
+              groundingMetadata,
+            },
+          },
+        },
+      ],
+    });
+
+  const answer = await answerMeetChat(
+    [
+      {
+        body: 'Synthetic private transcript to keep local',
+        displayName: 'Participant',
+      },
+    ],
+    900,
+    question,
+    model,
+    context,
+    { audience: 'private', automaticSearch: true, allowSearch: true }
+  );
+
+  expect(mocks.generate).toHaveBeenCalledTimes(2);
+  const searchRequest = mocks.generate.mock.calls[1]![0];
+  expect(JSON.parse(searchRequest.prompt)).toEqual({
+    query: 'when is EduFest?',
+  });
+  expect(searchRequest.tools.google_search.type).toBe('provider');
+  expect(searchRequest).not.toHaveProperty('messages');
+  expect(answer).toMatchObject({
+    text: 'EduFest starts this Saturday.',
+    grounding: {
+      sources: [{ url: source.url, title: source.title }],
+      renderedContent,
+    },
+    searchCount: 2,
+    usage: { available: true, inputTokens: 140, outputTokens: 30 },
+  });
+});
+
+it.each([
+  { id: 'anthropic/claude-opus-4', allowSearch: true },
+  { id: 'google/gemini-3.1-flash-lite', allowSearch: false },
+])(
+  'withholds the Private Mira search tool when the provider or admission excludes it (%j)',
+  async ({ id, allowSearch }) => {
+    vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+    mocks.generate.mockResolvedValueOnce(result());
+    await answerMeetChat(
+      [],
+      900,
+      'When is EduFest?',
+      { ...model, id },
+      context,
+      {
+        audience: 'private',
+        automaticSearch: true,
+        allowSearch,
+      }
+    );
+    expect(mocks.generate.mock.calls[0]![0].tools).not.toHaveProperty(
+      'google_search'
+    );
+  }
+);

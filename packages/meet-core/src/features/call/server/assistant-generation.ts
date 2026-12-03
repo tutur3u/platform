@@ -26,6 +26,7 @@ import {
 import { meetReplyLanguage } from '@tuturuuu/ai/meetings/chat-language';
 import type { MeetSearchIssue } from '@tuturuuu/ai/meetings/public-chat-search';
 import { createMeetWorkspaceTools } from '@tuturuuu/ai/meetings/workspace-tools';
+import { workspaceAllowsGoogleSearch } from '@tuturuuu/ai/tools/workspace-search-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import {
   getPermissions,
@@ -224,6 +225,7 @@ export async function generateMeetAssistant(
   }
   const contextStarted = performance.now();
   let context: RoomContext;
+  let searchPolicyDenied = false;
   let messages: MeetAssistantMessage[] | undefined;
   if (input.resume) {
     const review = await callRoomService<PrivateAssistantReview>(access, {
@@ -260,14 +262,20 @@ export async function generateMeetAssistant(
         })),
       },
     ];
-  } else
+  } else {
+    const searchAllowed =
+      input.search === 'requested' &&
+      !roomOnly &&
+      (await workspaceAllowsGoogleSearch(db, access.meeting.ws_id));
+    searchPolicyDenied = input.search === 'requested' && !searchAllowed;
     context = await callRoomService<RoomContext>(access, {
       action: 'ai.reserve',
       messageId: input.messageId,
       ...(input.attendee ? { attendee: true } : {}),
       ...(input.proactive ? { proactive: true } : {}),
-      ...(input.search === 'requested' && !roomOnly ? { search: true } : {}),
+      ...(searchAllowed ? { search: true } : {}),
     });
+  }
   input.timing?.record(
     'room_context_and_request_reservation',
     performance.now() - contextStarted
@@ -292,7 +300,9 @@ export async function generateMeetAssistant(
         })
       : undefined;
   let searchIssue: MeetSearchIssue | undefined =
-    input.search === 'off' || (context.search === true && !searchPrivacy)
+    input.search === 'off' ||
+    searchPolicyDenied ||
+    (context.search === true && !searchPrivacy)
       ? 'search_unavailable'
       : context.search === 'rate_limited'
         ? 'search_rate_limited'

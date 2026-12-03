@@ -15,6 +15,8 @@ import {
   reserveFixedAiCredits,
 } from '@tuturuuu/ai/credits/reservations';
 import type { SupabaseClient } from '@tuturuuu/supabase';
+import { supportsGeminiGoogleSearch } from '../../tools/google-search-tool';
+import { workspaceAllowsGoogleSearch } from '../../tools/workspace-search-policy';
 import {
   FINAL_ANSWER_RESERVE_TOKENS,
   TOOL_LOOP_PROMPT_OVERHEAD_TOKENS,
@@ -107,6 +109,7 @@ type CreditPreflightParams = {
   estimatedInputTokens?: number;
   reserveCredits?: boolean;
   enableNativeSearch?: boolean;
+  searchWorkspaceId?: string;
   /** Also hold the final step's prompt replay for multi-step tool loops. */
   reserveToolLoopAnswer?: boolean;
 };
@@ -119,6 +122,7 @@ export async function performCreditPreflight({
   estimatedInputTokens = 0,
   reserveCredits = false,
   enableNativeSearch = false,
+  searchWorkspaceId,
   reserveToolLoopAnswer = false,
 }: CreditPreflightParams): Promise<ChatCreditBudget | { error: Response }> {
   // The allowance RPC remains the admission gate for entitlement, balance, and
@@ -227,12 +231,17 @@ export async function performCreditPreflight({
         })
       : 0;
 
+  const canUseNativeSearch =
+    enableNativeSearch &&
+    supportsGeminiGoogleSearch(model) &&
+    (!searchWorkspaceId ||
+      (await workspaceAllowsGoogleSearch(sbAdmin, searchWorkspaceId)));
   const searchPrice = priceResult.prices?.searchPrice ?? 0;
   const estimatedNativeSearchUnits = /(?:^|\/)gemini-[12](?:[.-]|$)/.test(model)
     ? 1
     : 4;
   const nativeSearchCredits =
-    enableNativeSearch && searchPrice > 0
+    canUseNativeSearch && searchPrice > 0
       ? ((estimatedNativeSearchUnits * searchPrice) / 0.0001) * markupMultiplier
       : 0;
 
@@ -257,9 +266,9 @@ export async function performCreditPreflight({
   // the provider. When a workspace can afford tokens but not search grounding,
   // disable native search rather than incurring an unaffordable search charge.
   const canAffordNativeSearch =
-    enableNativeSearch &&
-    (nativeSearchCredits <= 0 ||
-      effectiveRemainingCredits > inputCreditCost + nativeSearchCredits);
+    canUseNativeSearch &&
+    nativeSearchCredits > 0 &&
+    effectiveRemainingCredits > inputCreditCost + nativeSearchCredits;
   const reservedSearchCredits = canAffordNativeSearch ? nativeSearchCredits : 0;
 
   const remainingForOutput = creditCheck

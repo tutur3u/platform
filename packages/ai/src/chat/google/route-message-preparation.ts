@@ -439,3 +439,13 @@ export function mergeSystemInstructions(...instructions: Array<string | null>) {
     .filter(Boolean)
     .join('\n\n');
 }
+
+/** Search can use the latest user text. Attachments never contribute to the query. */
+export function latestPlainSearchQuestion(messages: ModelMessage[]): string {
+  const user = messages.findLast((message) => message.role === 'user');
+  if (!user) return '';
+  if (typeof user.content === 'string') return user.content;
+  return user.content.every((part) => part.type === 'text')
+    ? user.content.map((part) => part.text).join('\n')
+    : '';
+}

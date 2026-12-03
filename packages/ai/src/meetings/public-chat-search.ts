@@ -1,3 +1,4 @@
+import type { MeetSearchGrounding } from '@tuturuuu/internal-api/meet-call';
 import {
   APICallError,
   generateText,
@@ -101,9 +102,7 @@ function executedQueries(steps: MeetGenerationStep[]) {
 }
 
 /**
- * One web search for the requester's explicit question. It is never a model
- * tool: only the requester's confirmed "Search the web" choice runs it, at most
- * once per answer. Search receives the question without assistant handles and
+ * One web search for the requester's question, at most once per answer. Search receives the question without assistant handles and
  * nothing else from the room; a question carrying a participant, workspace or
  * room detail never leaves. The queries Google actually ran are checked with
  * the same guard, and an answer from a query that names a private detail is
@@ -116,9 +115,10 @@ export function publicMeetSearch(
   question: string,
   /** Participant names to protect, or the full room privacy set. */
   privacy: string[] | MeetSearchPrivacy = [],
-  beforeSearch?: () => Promise<void>,
+  beforeSearch?: () => Promise<boolean | void>,
   recordTiming?: (phase: string, elapsedMs: number) => void,
-  replyLanguage?: MeetReplyLanguage
+  replyLanguage?: MeetReplyLanguage,
+  preserveGroundedResult = false
 ) {
   const steps: MeetGenerationStep[] = [];
   const sources: MeetCitationSource[] = [];
@@ -126,6 +126,7 @@ export function publicMeetSearch(
   const query = publicSearchQuery(question);
   let searched = false;
   let groundedAnswer = '';
+  let grounding: MeetSearchGrounding | undefined;
   let denied = false;
   let discarded = false;
   const allowed = () => !!query && !mentionsPrivateMeetDetail(query, guard);
@@ -133,6 +134,7 @@ export function publicMeetSearch(
     steps,
     sources,
     answer: () => groundedAnswer,
+    grounding: () => grounding,
     unavailable: () =>
       searched && !denied && !discarded && sources.length === 0,
     groundingDenied: () => denied,
@@ -150,7 +152,8 @@ export function publicMeetSearch(
             'The search attempt for this answer has already been used. Ask a follow-up to try again.',
         };
       searched = true;
-      await beforeSearch?.();
+      if ((await beforeSearch?.()) === false)
+        return { issue: 'search_unavailable' };
       steps.push({}); // A failed provider attempt has unknown usage, never zero cost.
       const started = performance.now();
       const result = await generateText({
@@ -229,7 +232,24 @@ export function publicMeetSearch(
           error:
             'Google did not return grounded sources for this question. No verified web answer is available.',
         };
-      groundedAnswer = resolveMeetCitations(result.text, sources).trim();
+      if (preserveGroundedResult) {
+        const entryPoint = z
+          .object({
+            searchEntryPoint: z.object({
+              renderedContent: z.string().min(1).max(64_000),
+            }),
+          })
+          .safeParse(result.providerMetadata?.google?.groundingMetadata);
+        if (!entryPoint.success || !result.text.trim())
+          return { issue: SEARCH_GROUNDING_UNAVAILABLE };
+        grounding = {
+          renderedContent: entryPoint.data.searchEntryPoint.renderedContent,
+          sources: sources.map(({ url, title }) => ({ url, title })),
+        };
+        groundedAnswer = result.text;
+      } else {
+        groundedAnswer = resolveMeetCitations(result.text, sources).trim();
+      }
       return {
         answer: groundedAnswer,
         sources: [

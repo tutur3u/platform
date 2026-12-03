@@ -3,6 +3,8 @@ import type { AssistantStream } from './assistant-stream';
 import type { AssistantTiming } from './assistant-timing';
 import { watchPrivateAssistantLifecycle } from './private-assistant-lifecycle';
 import { answerMeetChat } from '@tuturuuu/ai/meetings/chat';
+import { workspaceAllowsGoogleSearch } from '@tuturuuu/ai/tools/workspace-search-policy';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { MEETING_APP } from '../../../runtime';
 import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
 import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
@@ -12,6 +14,8 @@ import {
 } from '../../live-assistant/server/meet-ai-routing';
 import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
 import { MeetCallAccessError } from '../lib/call-access';
+import { encodeRoomCode } from '../lib/room-code';
+import { readSearchWorkspaceNames } from './room-search-projects';
 import {
   type FinalizePrivateMeetChat,
   type ObservedMeetUsage,
@@ -25,7 +29,7 @@ import { runMeetChatAttempt } from './meet-chat-attempt';
 export async function answerPersonalMeetChat(
   actor: {
     userId: string;
-    meeting: { id: string; ws_id: string; creator_id?: string };
+    meeting: { id: string; ws_id: string; creator_id?: string; name?: string };
   },
   input: {
     question: string;
@@ -38,6 +42,7 @@ export async function answerPersonalMeetChat(
   privateProvider?: {
     apiKey?: string;
     checkConsent: () => Promise<void>;
+    allowPublicSearch?: () => Promise<boolean>;
     checkProgressConsent?: () => Promise<void>;
     timing?: AssistantTiming;
     stream?: AssistantStream;
@@ -63,6 +68,28 @@ export async function answerPersonalMeetChat(
     MEETING_APP === 'meet'
       ? await meetAiModelCandidates(payer, input.task ?? 'chat', inputBudget)
       : [await getMeetChatModel(workspaceId)];
+  const searchAllowedByWorkspace = async () => {
+    const admin = await createAdminClient({ noCookie: true });
+    const workspaces = new Set([meeting.ws_id, workspaceId]);
+    const allowed = await Promise.all(
+      [...workspaces].map((id) => workspaceAllowsGoogleSearch(admin, id))
+    );
+    return allowed.every(Boolean);
+  };
+  const allowAutomaticSearch =
+    MEETING_APP === 'meet' &&
+    !!privateProvider?.allowPublicSearch &&
+    !legacyRoom &&
+    input.task !== 'summary' &&
+    payer.sourceKind !== 'workspace_key' &&
+    (await searchAllowedByWorkspace());
+  const searchWorkspaceNames = allowAutomaticSearch
+    ? await readSearchWorkspaceNames(
+        await createAdminClient({ noCookie: true }),
+        [meeting.ws_id, workspaceId]
+      ).catch(() => undefined)
+    : undefined;
+  const automaticSearch = !!searchWorkspaceNames;
   let outputStarted = false;
   const routed = await executeMeetAiCandidates(
     candidates,
@@ -95,9 +122,7 @@ export async function answerPersonalMeetChat(
           finalizePrivateChat,
           candidate,
           inputBudget,
-          // Private Mira has no room names to guard a web search with, so it
-          // never searches.
-          allowSearch: false,
+          allowSearch: automaticSearch && credential.billing === 'credits',
           legacyPrivateChat: legacyRoom,
           onReserved: privateProvider?.stream?.open,
           timing: privateProvider?.timing,
@@ -136,7 +161,25 @@ export async function answerPersonalMeetChat(
               inputTokenBudget: inputBudget,
               usageCheckpoint: checkpoint,
               signal: lifecycle?.signal,
-              beforeSearch: privateProvider?.checkConsent,
+              automaticSearch,
+              ...(automaticSearch
+                ? {
+                    searchPrivacy: {
+                      identifiers: [
+                        meeting.id,
+                        encodeRoomCode(meeting.id),
+                        meeting.ws_id,
+                        workspaceId,
+                      ],
+                      workspaces: searchWorkspaceNames,
+                      phrases: meeting.name ? [meeting.name] : [],
+                    },
+                  }
+                : {}),
+              beforeSearch: async () => {
+                if (!(await searchAllowedByWorkspace())) return false;
+                return (await privateProvider?.allowPublicSearch?.()) === true;
+              },
               onStreamFailure: (usage) => {
                 observed = usage;
               },
@@ -213,8 +256,18 @@ export async function answerPersonalMeetChat(
       )
   );
   return {
-    text: routed.result.text.slice(0, 16000),
-    ...(routed.notices ? { notices: routed.notices } : {}),
+    text: routed.result.grounding
+      ? routed.result.text
+      : routed.result.text.slice(0, 16000),
+    ...(routed.result.grounding ? { grounding: routed.result.grounding } : {}),
+    ...(routed.notices || routed.result.searchIssue
+      ? {
+          notices: [
+            ...(routed.notices ?? []),
+            ...(routed.result.searchIssue ? [routed.result.searchIssue] : []),
+          ],
+        }
+      : {}),
     ...(routed.providerWarning
       ? { providerWarning: routed.providerWarning }
       : {}),

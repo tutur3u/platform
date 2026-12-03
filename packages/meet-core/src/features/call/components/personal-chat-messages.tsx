@@ -1,5 +1,6 @@
 'use client';
 import { BookOpen, LockKeyhole, Mic, Share2 } from '@tuturuuu/icons';
+import type { MeetSearchGrounding } from '@tuturuuu/internal-api/meet-call';
 import { Button } from '@tuturuuu/ui/button';
 import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { useTranslations } from 'next-intl';
@@ -8,6 +9,7 @@ import type { LiveSessionSnapshot } from '../../live-assistant/live-session-stor
 import { LiveReviewCard } from '../../live-assistant/live-review-card';
 import { ChatMessageBody } from './chat-message-body';
 import { MiraAvatar, MiraProfile } from './mira-profile';
+import { PrivateSearchSources } from './private-search-sources';
 
 export type MiraTutorReference = {
   title: string;
@@ -15,7 +17,7 @@ export type MiraTutorReference = {
 };
 
 export type Turn = { id: string; body: string } & (
-  | { assistant: true; question: string }
+  | { assistant: true; question: string; grounding?: MeetSearchGrounding }
   | { assistant: false }
 );
 
@@ -39,12 +41,12 @@ function Bubble({ body }: { body: string }) {
   );
 }
 
-function Reply({ body, children }: { body: string; children?: ReactNode }) {
+function Reply({ body, children }: { body?: string; children?: ReactNode }) {
   return (
     <li className="flex min-w-0 gap-2.5 text-sm">
       <MiraMark />
       <div className="wrap-break-word min-w-0 flex-1 space-y-1.5">
-        <ChatMessageBody body={body} assistant />
+        {body !== undefined && <ChatMessageBody body={body} assistant />}
         {children}
       </div>
     </li>
@@ -159,6 +161,18 @@ export function PersonalChatMessages({
       <ol className="space-y-4 py-3" aria-live="polite">
         {history.map((turn) => {
           if (!turn.assistant) return <Bubble key={turn.id} body={turn.body} />;
+          if (turn.grounding)
+            return (
+              <Reply key={turn.id}>
+                <PrivateSearchSources grounding={turn.grounding}>
+                  <ChatMessageBody
+                    body={turn.body}
+                    assistant
+                    providerGrounded
+                  />
+                </PrivateSearchSources>
+              </Reply>
+            );
           const reference = referenceForAnswer?.({
             question: turn.question,
             body: turn.body,

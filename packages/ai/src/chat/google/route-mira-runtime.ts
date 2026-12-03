@@ -17,6 +17,8 @@ import {
   type MiraToolContext,
 } from '../../tools/mira-tools';
 import type { MiraWorkspaceContextState } from '../../tools/workspace-context';
+import { supportsGeminiGoogleSearch } from '../../tools/google-search-tool';
+import { workspaceAllowsGoogleSearch } from '../../tools/workspace-search-policy';
 import { resolveWorkspaceContextState } from '../../tools/workspace-context';
 import { buildMiraPrompt } from '../mira-prompt';
 import { buildMiraSystemInstruction } from '../mira-system-instruction';
@@ -48,6 +50,8 @@ type TaskBoardContextRow = {
 
 type PrepareMiraRuntimeParams = {
   isMiraMode?: boolean;
+  modelId?: string;
+  publicSearchQuestion?: string;
   wsId?: string;
   workspaceContextId?: string;
   creditWsId?: string;
@@ -162,6 +166,8 @@ When the user refers to "this board" or "this task board", use the server-verifi
 
 export async function prepareMiraRuntime({
   isMiraMode,
+  modelId,
+  publicSearchQuestion,
   wsId,
   workspaceContextId,
   creditWsId,
@@ -262,10 +268,14 @@ export async function prepareMiraRuntime({
   const [withoutPermission, { timezone: resolvedTimezone }, boardResult] =
     await Promise.all([permissionsPromise, timezonePromise, boardPromise]);
 
+  const isolatedGoogleSearch = !!modelId && supportsGeminiGoogleSearch(modelId);
   const ctx: MiraToolContext = {
     userId,
     wsId,
     creditWsId,
+    ...(isolatedGoogleSearch
+      ? { publicSearchQuestion: publicSearchQuestion ?? '' }
+      : {}),
     workspaceContext: resolvedWorkspaceContext,
     ...(restrictToPersonalWorkspace
       ? { restrictToPersonalWorkspace: true }
@@ -339,8 +349,21 @@ export async function prepareMiraRuntime({
     miraSystemPrompt = `${miraSystemPrompt}\n\n${capabilityInstruction}`;
   }
 
+  if (isolatedGoogleSearch) {
+    miraSystemPrompt +=
+      '\nUse google_search for public information from the latest user question. Keep workspace details, previous messages, attachments and tool results out of search queries.';
+  }
+  const allowGoogleSearch = (
+    await Promise.all(
+      [...new Set([wsId, resolvedWorkspaceContext.wsId])].map((id) =>
+        workspaceAllowsGoogleSearch(miraSupabase, id)
+      )
+    )
+  ).every(Boolean);
   const discovery = createMiraSdkToolSearch(
-    createMiraStreamTools(ctx, withoutPermission, getSteps),
+    createMiraStreamTools(ctx, withoutPermission, getSteps, {
+      allowGoogleSearch,
+    }),
     ctx,
     withoutPermission
   );

@@ -182,3 +182,34 @@ it('does not report success when native search produces no answer', async () => 
   ).toMatchObject({ ok: false });
   expect(mocks.generate).toHaveBeenCalledOnce();
 });
+
+it('grounds the typed Google Mira question without copying the model tool arguments', async () => {
+  mocks.generate.mockResolvedValue({
+    text: 'Public answer',
+    steps: [{ toolResults: [{ toolName: 'server:GOOGLE_SEARCH_WEB' }] }],
+    totalUsage: { inputTokens: 20, outputTokens: 15 },
+  });
+  await expect(
+    executeGoogleSearch(
+      { query: 'Synthetic private workspace information from a tool result' },
+      { ...ctx, publicSearchQuestion: '@mira When is EduFest?' }
+    )
+  ).resolves.toMatchObject({ ok: true });
+  expect(mocks.generate.mock.calls[0]?.[0].prompt).toContain(
+    'When is EduFest?'
+  );
+  expect(mocks.generate.mock.calls[0]?.[0].prompt).not.toContain(
+    'workspace information'
+  );
+});
+
+it('withholds a Google Mira search if the latest turn contains a private identifier', async () => {
+  await expect(
+    executeGoogleSearch(
+      { query: 'seemingly harmless intent' },
+      { ...ctx, publicSearchQuestion: 'Who owns private@example.com?' }
+    )
+  ).resolves.toMatchObject({ ok: false });
+  expect(mocks.reserveNestedModelBudget).not.toHaveBeenCalled();
+  expect(mocks.generate).not.toHaveBeenCalled();
+});

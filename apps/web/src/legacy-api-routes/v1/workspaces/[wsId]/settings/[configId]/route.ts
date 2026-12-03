@@ -1,3 +1,4 @@
+import { readWorkspaceGoogleSearch } from '@tuturuuu/ai/tools/workspace-search-policy';
 import { getFinanceRouteContext } from '@tuturuuu/apis/finance/request-access';
 import { resolveFinanceRouteAuthContext } from '@tuturuuu/finance-core/route-auth';
 import {
@@ -8,6 +9,7 @@ import {
   ENABLE_CMS_GAMES_CONFIG_ID,
   ENABLE_GUEST_SELF_JOIN_FROM_WORKSPACE_USER_EMAIL_CONFIG_ID,
   FINANCE_DEFAULT_RECONCILIATION_CATEGORY_CONFIG_ID,
+  MIRA_GOOGLE_SEARCH_CONFIG_ID,
 } from '@tuturuuu/internal-api/workspace-configs';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { NextResponse } from 'next/server';
@@ -188,6 +190,17 @@ export async function PUT(req: Request, { params }: Params) {
     );
   }
 
+  if (
+    id === MIRA_GOOGLE_SEARCH_CONFIG_ID &&
+    value !== 'true' &&
+    value !== 'false'
+  ) {
+    return NextResponse.json(
+      { message: 'Invalid Google Search setting' },
+      { status: 400 }
+    );
+  }
+
   const configValue =
     id === 'default_wallet_id' && typeof value === 'string'
       ? value.trim()
@@ -342,6 +355,16 @@ export async function GET(req: Request, { params }: Params) {
     return NextResponse.json({
       value: data.length > 0 ? data.join(',') : null,
     });
+  }
+
+  if (id === MIRA_GOOGLE_SEARCH_CONFIG_ID) {
+    const enabled = await readWorkspaceGoogleSearch(sbAdmin, wsId);
+    if (enabled === null)
+      return NextResponse.json(
+        { message: 'Google Search setting unavailable' },
+        { status: 503 }
+      );
+    return NextResponse.json({ value: String(enabled) });
   }
 
   const value = await getWorkspaceConfig(wsId, id);

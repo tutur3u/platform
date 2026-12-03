@@ -12,6 +12,10 @@ import { normalizeAiTokenUsage } from '../../credits/token-usage';
 import { withAiMemory } from '../../memory';
 import { aiErrorName } from '../../request-error-metadata';
 import { legacyGoogleModel } from '../../routing/legacy-provider';
+import {
+  mentionsPrivateMeetDetail,
+  publicSearchQuery,
+} from '../../meetings/public-search-privacy';
 import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
 import { isGoogleSearchToolName } from '../google-search-events';
 import { createGoogleSearchToolSet } from '../google-search-tool';
@@ -166,7 +170,11 @@ export async function executeGoogleSearch(
   args: Record<string, unknown>,
   ctx: MiraToolContext
 ) {
-  const parsed = SearchArgsSchema.safeParse(args);
+  const parsed = SearchArgsSchema.safeParse(
+    ctx.publicSearchQuestion === undefined
+      ? args
+      : { query: publicSearchQuery(ctx.publicSearchQuestion) }
+  );
   if (!parsed.success) {
     return {
       ok: false,
@@ -175,6 +183,18 @@ export async function executeGoogleSearch(
   }
 
   const { query } = parsed.data;
+  if (
+    ctx.publicSearchQuestion !== undefined &&
+    mentionsPrivateMeetDetail(query, {
+      workspaces: ctx.workspaceContext ? [ctx.workspaceContext.name] : [],
+      identifiers: [ctx.wsId, ctx.workspaceContext?.wsId ?? ctx.wsId],
+    })
+  )
+    return {
+      ok: false,
+      error:
+        'Search requires a public question without workspace or personal details.',
+    };
   if (!allowsLegacyAiProvider())
     return {
       ok: false,

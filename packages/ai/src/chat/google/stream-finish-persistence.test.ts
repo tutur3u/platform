@@ -139,6 +139,7 @@ describe('stream finish persistence', () => {
                   input: { query: 'latest updates' },
                   toolCallId: 'search-1',
                   toolName,
+                  providerExecuted: true,
                 },
               ],
               usage: { inputTokens: 10, outputTokens: 2 },

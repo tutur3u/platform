@@ -27,14 +27,17 @@ const assistantPlugins = [remarkMeetMentions, remarkUnresolvedCitations];
 export function ChatMessageBody({
   body,
   assistant = false,
+  providerGrounded = false,
 }: {
   body: string;
   assistant?: boolean;
+  providerGrounded?: boolean;
 }) {
   const t = useTranslations('meet.call');
-  const { text, sources } = assistant
-    ? splitChatSources(body)
-    : { text: body, sources: [] };
+  const { text, sources } =
+    assistant && !providerGrounded
+      ? splitChatSources(body)
+      : { text: body, sources: [] };
   return (
     <div className="min-w-0 space-y-3 text-sm leading-relaxed">
       {assistant && !text.trim() && (
@@ -50,7 +53,9 @@ export function ChatMessageBody({
       >
         <Markdown
           text={text}
-          remarkPlugins={assistant ? assistantPlugins : userPlugins}
+          remarkPlugins={
+            assistant && !providerGrounded ? assistantPlugins : userPlugins
+          }
           components={{
             blockquote: ({ children }) => (
               <blockquote className="my-3 rounded-r-lg border-primary/40 border-l-2 bg-muted/40 px-3 py-2 text-muted-foreground">

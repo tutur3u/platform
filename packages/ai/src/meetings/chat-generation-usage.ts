@@ -42,8 +42,8 @@ export function measureMeetGeneration(
         ? 1
         : queries.length;
       // Paid list-rate estimate before project-wide free allowance; verified
-      // 2026-09-09: https://ai.google.dev/gemini-api/docs/pricing
-      const fee = model.providerModelId.startsWith('gemini-3')
+      // https://ai.google.dev/gemini-api/docs/pricing
+      const fee = /^gemini-[34](?:[.-]|$)/u.test(model.providerModelId)
         ? queries.length * 0.014
         : model.providerModelId.startsWith('gemini-2.5')
           ? queries.length

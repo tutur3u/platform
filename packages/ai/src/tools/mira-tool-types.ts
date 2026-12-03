@@ -7,6 +7,8 @@ export interface MiraToolContext {
   userId: string;
   wsId: string;
   creditWsId?: string;
+  /** Verified latest user text for an isolated public Search request. */
+  publicSearchQuestion?: string;
   requestId?: string;
   workspaceContext?: MiraWorkspaceContextState;
   restrictToPersonalWorkspace?: boolean;

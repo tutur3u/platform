@@ -30,6 +30,9 @@ vi.mock('../../tools/mira-tools', () => ({
   ) => mocks.createMiraStreamTools(...args),
 }));
 
+vi.mock('../../tools/workspace-search-policy', () => ({
+  workspaceAllowsGoogleSearch: async () => true,
+}));
 vi.mock('../../tools/workspace-context', () => ({
   resolveWorkspaceContextState: (
     ...args: Parameters<typeof mocks.resolveWorkspaceContextState>
@@ -183,7 +186,8 @@ describe('prepareMiraRuntime', () => {
         wsId: 'workspace-1',
       }),
       withoutPermission,
-      undefined
+      undefined,
+      { allowGoogleSearch: true }
     );
     expect(result).toEqual({
       miraSystemPrompt:
@@ -438,7 +442,8 @@ describe('prepareMiraRuntime', () => {
     expect(mocks.createMiraStreamTools).toHaveBeenCalledWith(
       expect.objectContaining({ timezone: 'Asia/Ho_Chi_Minh' }),
       expect.any(Function),
-      undefined
+      undefined,
+      { allowGoogleSearch: true }
     );
   });
 
@@ -637,7 +642,8 @@ describe('prepareMiraRuntime', () => {
         wsId: 'workspace-1',
       }),
       withoutPermission,
-      undefined
+      undefined,
+      { allowGoogleSearch: true }
     );
   });
 });

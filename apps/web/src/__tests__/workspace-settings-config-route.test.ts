@@ -201,3 +201,58 @@ describe('workspace setting config route', () => {
     });
   });
 });
+
+describe('Mira Google Search setting', () => {
+  it.each([
+    { data: null, error: null, status: 200, value: 'true' },
+    { data: { value: 'false' }, error: null, status: 200, value: 'false' },
+    {
+      data: null,
+      error: { code: 'DB_FAILURE' },
+      status: 503,
+      value: undefined,
+    },
+  ])(
+    'reads the setting without treating a lookup failure as enabled (%j)',
+    async ({ data, error, status, value }) => {
+      mocks.sessionSupabase.auth.getUser.mockResolvedValue({
+        data: { user: { id: 'user-1' } },
+        error: null,
+      });
+      mocks.memberMaybeSingle.mockResolvedValue({
+        data: { type: 'MEMBER' },
+        error: null,
+      });
+      mocks.getPermissions.mockResolvedValue({
+        wsId: 'normalized-ws',
+        membershipType: 'MEMBER',
+        withoutPermission: vi.fn(() => false),
+      });
+      const query = {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue({ data, error }),
+      };
+      mocks.adminSupabase.from.mockReturnValueOnce(query);
+      const { GET } =
+        await import('@/legacy-api-routes/v1/workspaces/[wsId]/settings/[configId]/route');
+      const response = await GET(
+        new NextRequest(
+          'http://localhost/api/v1/workspaces/ws-1/settings/MIRA_GOOGLE_SEARCH'
+        ),
+        {
+          params: Promise.resolve({
+            wsId: 'ws-1',
+            configId: 'MIRA_GOOGLE_SEARCH',
+          }),
+        }
+      );
+      expect(response.status).toBe(status);
+      expect((await response.json()).value).toBe(value);
+      expect(query.eq.mock.calls).toEqual([
+        ['ws_id', 'normalized-ws'],
+        ['id', 'MIRA_GOOGLE_SEARCH'],
+      ]);
+    }
+  );
+});

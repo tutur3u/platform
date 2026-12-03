@@ -1,4 +1,8 @@
-import type { MeetAiRefusal } from './meet-ai-refusal';
+import type { MeetPersonalAssistantReply } from './meet-search-grounding';
+export type {
+  MeetPersonalAssistantReply,
+  MeetSearchGrounding,
+} from './meet-search-grounding';
 import type {
   MeetAiSettingsResponse,
   MeetAiSettingsUpdate,
@@ -241,15 +245,14 @@ export function askPersonalMeetAssistant(
     history: Array<{ body: string; assistant: boolean }>;
   }
 ) {
-  return getInternalApiClient().json<{
-    text: string;
-    notices?: string[];
-    providerWarning?: MeetAiRefusal;
-  }>(`/api/meet-call/${encodePathSegment(meetingId)}/assistant/personal`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-    headers: { 'Content-Type': 'application/json' },
-  });
+  return getInternalApiClient().json<MeetPersonalAssistantReply>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/assistant/personal`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+      headers: { 'Content-Type': 'application/json' },
+    }
+  );
 }
 
 export function readMeetAiSettings(

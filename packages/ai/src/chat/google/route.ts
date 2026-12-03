@@ -56,6 +56,7 @@ import {
 import { createChatStreamCreditFinalizer } from './route-credits-settlement';
 import {
   extractLatestUserMessageContent,
+  latestPlainSearchQuestion,
   mergeSystemInstructions,
   originalUserText,
   persistLatestUserMessage,
@@ -400,9 +401,7 @@ export function createPOST(_options: CreatePostOptions) {
         chatId,
         userId: user.id,
       });
-      if (moveFilesError) {
-        return moveFilesError;
-      }
+      if (moveFilesError) return moveFilesError;
 
       const normalizedMessages = mapToUIMessages(messages);
       const historyStartedAt = stageStartedAt();
@@ -525,6 +524,7 @@ export function createPOST(_options: CreatePostOptions) {
               estimateProcessedMessagesInputTokens(processedMessages),
             reserveCredits: true,
             enableNativeSearch: !isMiraMode,
+            searchWorkspaceId: normalizedWsId ?? undefined,
             reserveToolLoopAnswer: isMiraMode,
           });
       recordStage('credits', creditsStartedAt);
@@ -543,7 +543,6 @@ export function createPOST(_options: CreatePostOptions) {
         reservationSettlement
       );
       finalizeCreditReservation = creditFinalizer.finalize;
-
       const stepsRef: { current: unknown[] } = { current: [] };
       const effectiveSource = isMiraMode ? 'Mira' : 'Rewise';
       const needsDayOverview =
@@ -559,6 +558,8 @@ export function createPOST(_options: CreatePostOptions) {
       const [miraRuntime, resolvedGatewayModel] = await Promise.all([
         prepareMiraRuntime({
           isMiraMode,
+          modelId: resolvedModelId,
+          publicSearchQuestion: latestPlainSearchQuestion(processedMessages),
           wsId: normalizedWsId ?? undefined,
           workspaceContextId,
           creditWsId: billingWsId ?? normalizedWsId ?? undefined,
@@ -588,7 +589,6 @@ export function createPOST(_options: CreatePostOptions) {
       ]);
       const { miraSystemPrompt, miraTools, prepareMiraDiscoveryStep } =
         miraRuntime;
-
       const reasoning = resolveChatReasoningSettings(resolvedModelId, mode);
       const stepPolicyBase = buildMiraStepPolicyBase(
         processedMessages,

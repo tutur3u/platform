@@ -374,3 +374,41 @@ it('withholds a cached done reply when the scoped ledger shows zero charge', asy
   });
   expect(mocks.answer).not.toHaveBeenCalled();
 });
+
+it('delivers grounding only in the live response and replays the charge receipt alone', async () => {
+  const grounding = {
+    sources: [{ url: 'https://example.com/event', title: 'EduFest' }],
+    renderedContent: '<div>Search suggestions</div>',
+  };
+  mocks.answer.mockResolvedValue({ text: 'Public event details', grounding });
+  mocks.service
+    .mockResolvedValueOnce({ started: true, supportsFinalization: true })
+    .mockResolvedValueOnce({ ok: true })
+    .mockImplementationOnce(async () => ({
+      text: mocks.service.mock.calls[1]?.[1].text,
+    }));
+  const access = {
+    user: { id: 'user' },
+    meeting: { id: 'meeting', ws_id: 'host-workspace' },
+  } as Parameters<typeof requestPersonalMeetChat>[0];
+  const input = {
+    requestId: crypto.randomUUID(),
+    startedAt: Date.now(),
+    question: 'When is EduFest?',
+    timezone: 'UTC',
+    history: [],
+  };
+  await expect(requestPersonalMeetChat(access, input)).resolves.toEqual({
+    text: 'Public event details',
+    grounding,
+  });
+  expect(JSON.stringify(mocks.service.mock.calls)).not.toContain(
+    'Public event details'
+  );
+  expect(JSON.stringify(mocks.service.mock.calls)).not.toContain('example.com');
+  await expect(requestPersonalMeetChat(access, input)).resolves.toEqual({
+    text: '',
+    notices: ['search_result_expired'],
+  });
+  expect(mocks.answer).toHaveBeenCalledOnce();
+});

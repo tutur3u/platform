@@ -2,6 +2,7 @@ import { beforeEach, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   answer: vi.fn(),
+  allowsGoogleSearch: vi.fn(),
   check: vi.fn(),
   begin: vi.fn(),
   settle: vi.fn(),
@@ -65,6 +66,12 @@ vi.mock('@tuturuuu/ai/credits/check-credits', () => ({
 }));
 vi.mock('@tuturuuu/ai/credits/cap-output-tokens', () => ({
   capMaxOutputTokensByCredits: async () => 1024,
+}));
+vi.mock('@tuturuuu/ai/tools/workspace-search-policy', () => ({
+  workspaceAllowsGoogleSearch: mocks.allowsGoogleSearch,
+}));
+vi.mock('./room-search-projects', () => ({
+  readSearchWorkspaceNames: async () => ['Synthetic workspace'],
 }));
 vi.mock('@tuturuuu/ai/meetings/chat', () => ({ answerMeetChat: mocks.answer }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -176,6 +183,7 @@ export const input = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.app = 'meet';
+  mocks.allowsGoogleSearch.mockResolvedValue(true);
   mocks.ledger.status = 'running';
   mocks.capabilityMissing = false;
   mocks.ledger.billedCredits = 0;

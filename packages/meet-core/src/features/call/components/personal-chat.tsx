@@ -60,6 +60,7 @@ export function PersonalChat({
   }) => MiraTutorReference | undefined;
   permissions?: MiraPermissionsProps;
 }) {
+  const callT = useTranslations('meet.call');
   const liveT = useTranslations('meet.live');
   const settingsT = useTranslations('meet.ai_settings');
   const locale = useLocale();
@@ -135,10 +136,13 @@ export function PersonalChat({
       const result = await askPersonalMeetAssistant(meetingId, {
         ...retry.current,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        history: history.slice(-12).map(({ body, assistant }) => ({
-          body: body.slice(0, 2000),
-          assistant,
-        })),
+        history: history
+          .filter((turn) => !turn.assistant || !turn.grounding)
+          .slice(-12)
+          .map(({ body, assistant }) => ({
+            body: body.slice(0, 2000),
+            assistant,
+          })),
       });
       showModelFallbackNotice(result, settingsT('fallback_used'));
       setHistory((current) => {
@@ -147,8 +151,11 @@ export function PersonalChat({
           { id: crypto.randomUUID(), body: question, assistant: false },
           {
             id: crypto.randomUUID(),
-            body: result.text,
+            body: result.notices?.includes('search_result_expired')
+              ? callT('assistant_search_result_expired')
+              : result.text,
             assistant: true,
+            ...(result.grounding ? { grounding: result.grounding } : {}),
             question,
           },
         ];

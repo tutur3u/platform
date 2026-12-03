@@ -33,6 +33,7 @@ import {
 } from './room-chat-billing-receipt';
 
 type Answer = Awaited<ReturnType<typeof answerMeetChat>>;
+export const GROUNDED_PRIVATE_CHAT_RECEIPT = 'mira_private_grounding_delivered';
 export type FinalizeMeetChat = (
   settlement: SettleAiStudioRunInput,
   answer?: string
@@ -142,6 +143,7 @@ export async function billMeetChat(
   ]);
   const allowSearch =
     !!search &&
+    search.billedCredits > 0 &&
     base.billedCredits + search.billedCredits <= input.remainingCredits;
   const reservedCredits =
     base.billedCredits + (allowSearch ? (search?.billedCredits ?? 0) : 0);
@@ -342,7 +344,13 @@ export async function billMeetChat(
         : undefined;
       const finalized = await (
         finalizePrivateChat
-          ? finalizePrivateChat(settlement, success?.answer.text, attempt)
+          ? finalizePrivateChat(
+              settlement,
+              success?.answer.grounding
+                ? GROUNDED_PRIVATE_CHAT_RECEIPT
+                : success?.answer.text,
+              attempt
+            )
           : finalizeChat?.(settlement, success?.answer.text)
       )?.catch(() => 'pending' as const);
       settlementPending = !finalized || finalized === 'pending';
