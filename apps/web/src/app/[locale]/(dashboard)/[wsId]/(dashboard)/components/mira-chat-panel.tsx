@@ -7,19 +7,17 @@ import type { UIMessage } from '@tuturuuu/ai/types';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { handlers as jsonRenderHandlers } from '@/components/json-render/dashboard-registry';
 import {
-  type CreateTransactionInput,
-  useCreateTransaction,
-} from '@/components/json-render/dashboard-registry/shared';
-import {
-  createGenerativeUIAdapter,
-  useGenerativeUIStore,
-} from '@/components/json-render/generative-ui-store';
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { MiraChatBottomBar } from './mira-chat-bottom-bar';
 import { getGreetingKey, STORAGE_KEY_PREFIX } from './mira-chat-constants';
-import { MiraChatConversation } from './mira-chat-conversation';
 import {
   type MiraChatDenial,
   parseMiraChatDenial,
@@ -42,6 +40,23 @@ import { useMiraLatency } from './use-mira-latency';
 import { useMiraMessageQueue } from './use-mira-message-queue';
 import { useMiraTempAuthPrefetch } from './use-mira-temp-auth-prefetch';
 import { useMiraUiActions } from './use-mira-ui-actions';
+
+const importRichConversation = () => import('./mira-rich-conversation');
+let richConversationModule:
+  | ReturnType<typeof importRichConversation>
+  | undefined;
+
+function loadRichConversation() {
+  richConversationModule ??= importRichConversation().catch(
+    (error: unknown) => {
+      richConversationModule = undefined;
+      throw error;
+    }
+  );
+  return richConversationModule;
+}
+
+const MiraRichConversation = lazy(loadRichConversation);
 
 export interface MiraChatPanelProps {
   wsId: string;
@@ -88,7 +103,6 @@ export default function MiraChatPanel({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const toolbarContentRef = useRef<HTMLDivElement>(null);
   const greetingKey = useMemo(() => getGreetingKey(), []);
-  const generativeUIStore = useMemo(() => createGenerativeUIAdapter(), []);
 
   useEffect(() => {
     setRequestDenial(null);
@@ -113,40 +127,6 @@ export default function MiraChatPanel({
       window.clearTimeout(timer);
     };
   }, [autoFocusSignal]);
-
-  const createTransactionMutation = useCreateTransaction();
-  const createTransactionRef = useRef<
-    ((params: CreateTransactionInput) => Promise<void>) | null
-  >(null);
-  createTransactionRef.current = async (params) => {
-    await createTransactionMutation.mutateAsync(params);
-  };
-
-  const sendMessageRef = useRef<
-    ((message: UIMessage) => void | Promise<boolean> | Promise<void>) | null
-  >(null);
-  const submitTextRef = useRef<((value: string) => void) | null>(null);
-
-  const actionHandlers = useMemo(
-    () =>
-      jsonRenderHandlers(
-        () => (updater: any) => {
-          const prev = useGenerativeUIStore.getState().ui;
-          if (typeof updater === 'function') {
-            useGenerativeUIStore.setState({ ui: updater(prev) });
-          } else if (updater && typeof updater === 'object') {
-            useGenerativeUIStore.setState({ ui: { ...prev, ...updater } });
-          }
-        },
-        () => ({
-          ...useGenerativeUIStore.getState().ui,
-          createTransaction: createTransactionRef.current,
-          sendMessage: sendMessageRef.current,
-          submitText: submitTextRef.current,
-        })
-      ),
-    []
-  );
 
   const {
     activeCreditSource,
@@ -366,7 +346,6 @@ export default function MiraChatPanel({
       restorePrompt,
     ]
   );
-  sendMessageRef.current = sendMessageWithCurrentConfig;
 
   const handleModelChange = useCallback(
     (nextModel: typeof model) => {
@@ -471,7 +450,6 @@ export default function MiraChatPanel({
     },
     [handleSubmit]
   );
-  submitTextRef.current = handlePromptSubmit;
 
   const pendingDisplay =
     queuedText ??
@@ -554,7 +532,10 @@ export default function MiraChatPanel({
         if (document.activeElement === inputRef.current) warmTempAuth();
       }}
       onInputCapture={(event) => {
-        if (event.target === inputRef.current) warmTempAuth();
+        if (event.target === inputRef.current) {
+          warmTempAuth();
+          void loadRichConversation().catch(() => {});
+        }
       }}
     >
       <MiraVoiceModeSwitcher
@@ -588,25 +569,26 @@ export default function MiraChatPanel({
         {(onVoiceToggle, voiceActive, live) => (
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {hasMessages ? (
-              <MiraChatConversation
-                liveResults={live.results}
-                actionHandlers={actionHandlers}
-                assistantName={assistantName}
-                generativeUIStore={generativeUIStore}
-                hasFileOnlyPending={hasFileOnlyPending}
-                isBusy={isBusy}
-                messageAttachments={messageAttachments}
-                messages={messages}
-                onAutoSubmitMermaidFix={handlePromptSubmit}
-                pendingDisplay={pendingDisplay}
-                pendingPrompt={pendingPrompt}
-                queuedText={queuedText}
-                dispatchPending={dispatchPending}
-                onActivityVisible={timing.activityVisible}
-                scrollContainerRef={scrollContainerRef}
-                userAvatarUrl={userAvatarUrl}
-                userName={userName}
-              />
+              <Suspense fallback={<div aria-hidden className="flex-1" />}>
+                <MiraRichConversation
+                  liveResults={live.results}
+                  assistantName={assistantName}
+                  hasFileOnlyPending={hasFileOnlyPending}
+                  isBusy={isBusy}
+                  messageAttachments={messageAttachments}
+                  messages={messages}
+                  onAutoSubmitMermaidFix={handlePromptSubmit}
+                  pendingDisplay={pendingDisplay}
+                  pendingPrompt={pendingPrompt}
+                  queuedText={queuedText}
+                  dispatchPending={dispatchPending}
+                  onActivityVisible={timing.activityVisible}
+                  scrollContainerRef={scrollContainerRef}
+                  sendMessage={sendMessageWithCurrentConfig}
+                  userAvatarUrl={userAvatarUrl}
+                  userName={userName}
+                />
+              </Suspense>
             ) : (
               <MiraChatEmptyState
                 assistantName={assistantName}

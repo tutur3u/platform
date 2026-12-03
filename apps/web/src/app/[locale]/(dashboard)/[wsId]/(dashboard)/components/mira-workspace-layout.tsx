@@ -1,8 +1,13 @@
 'use client';
 import { cn } from '@tuturuuu/utils/format';
-import type { ReactNode } from 'react';
-import { MiraArtifactPanel } from './mira-artifact-panel';
+import { lazy, type ReactNode, Suspense } from 'react';
 import { useMiraWorkspace } from './mira-workspace-state';
+
+const MiraArtifactPanel = lazy(() =>
+  import('./mira-artifact-panel').then(({ MiraArtifactPanel }) => ({
+    default: MiraArtifactPanel,
+  }))
+);
 
 export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
   const workspace = useMiraWorkspace();
@@ -10,6 +15,19 @@ export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
   const automatic = workspace?.layout === 'auto';
   const grid = count > 1 && workspace?.layout === 'grid';
   const vertical = workspace?.layout === 'vertical';
+  const artifactPanels = workspace?.artifacts.map((artifact) => (
+    <Suspense
+      fallback={
+        <section
+          aria-hidden
+          className="min-h-0 animate-pulse rounded-xl border bg-card"
+        />
+      }
+      key={`${artifact.wsId}:${artifact.kind}`}
+    >
+      <MiraArtifactPanel artifact={artifact} />
+    </Suspense>
+  ));
   return (
     <div
       className={cn(
@@ -30,12 +48,7 @@ export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
         {children}
       </div>
       {grid
-        ? workspace?.artifacts.map((artifact) => (
-            <MiraArtifactPanel
-              key={`${artifact.wsId}:${artifact.kind}`}
-              artifact={artifact}
-            />
-          ))
+        ? artifactPanels
         : count > 0 && (
             <div
               className={cn(
@@ -46,12 +59,7 @@ export function MiraWorkspaceLayout({ children }: { children: ReactNode }) {
                   '@5xl:[&>section:last-child]:col-span-2'
               )}
             >
-              {workspace?.artifacts.map((artifact) => (
-                <MiraArtifactPanel
-                  key={`${artifact.wsId}:${artifact.kind}`}
-                  artifact={artifact}
-                />
-              ))}
+              {artifactPanels}
             </div>
           )}
     </div>

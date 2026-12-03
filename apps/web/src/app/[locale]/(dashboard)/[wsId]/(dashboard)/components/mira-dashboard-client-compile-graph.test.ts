@@ -36,6 +36,10 @@ const miraVoiceModeSwitcherSource = readFileSync(
   ),
   { encoding: 'utf8' }
 );
+const dashboardComponents = join(
+  process.cwd(),
+  'src/app/[locale]/(dashboard)/[wsId]/(dashboard)/components'
+);
 
 function staticImportPattern(modulePath: string) {
   const escapedModulePath = modulePath.replace(
@@ -114,5 +118,27 @@ describe('[wsId] Mira dashboard client compile graph', () => {
     expect(miraVoiceModeSwitcherSource).toContain(
       "import('../assistant/assistant-client')"
     );
+  });
+
+  it('keeps rich messages and artifact panels out of the empty dashboard graph', () => {
+    const panel = readFileSync(
+      join(dashboardComponents, 'mira-chat-panel.tsx'),
+      'utf8'
+    );
+    for (const modulePath of [
+      './mira-chat-conversation',
+      './mira-rich-conversation',
+      '@/components/json-render/dashboard-registry',
+    ]) {
+      expect(panel).not.toMatch(staticImportPattern(modulePath));
+    }
+    expect(panel).toContain("import('./mira-rich-conversation')");
+
+    const layout = readFileSync(
+      join(dashboardComponents, 'mira-workspace-layout.tsx'),
+      'utf8'
+    );
+    expect(layout).not.toMatch(staticImportPattern('./mira-artifact-panel'));
+    expect(layout).toContain("import('./mira-artifact-panel')");
   });
 });

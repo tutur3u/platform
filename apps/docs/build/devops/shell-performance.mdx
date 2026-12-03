@@ -1,7 +1,7 @@
 ---
 title: "Shell Performance"
 description: "Repeatable production benchmark for theme switching, app-to-app navigation, cold loads and shared chunk reuse across tuturuuu.com/<app>, with the measured baseline."
-updatedAt: "2026-11-25"
+updatedAt: "2026-12-03"
 ---
 
 Every app is served from one origin (`tuturuuu.com/<app>`) through the apex
@@ -32,6 +32,16 @@ override the default app lists. Point the origin at a staged 0% Worker
 version or a local production build to measure a change before promotion. Do
 not run the benchmark against a dev server, because dev bundles skew every
 number.
+
+For the Web dashboard, compare an empty Mira session with a restored
+conversation. The empty session loads the composer. Composing or opening
+a message loads the rich renderer and the generative UI registry. Workspace
+artifact panels load when the workspace has an artifact to show. In the
+sealed dashboard artifact, follow the static
+`imports` in the client `.vite/manifest.json` from the dashboard client,
+its implementation and `mira-chat-panel.tsx` to verify the empty-session
+module graph. Record JavaScript sizes separately from browser transfer and
+paint measurements.
 
 The benchmark measures:
 
