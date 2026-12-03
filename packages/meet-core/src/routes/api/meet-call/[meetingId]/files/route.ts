@@ -117,9 +117,15 @@ export async function POST(request: Request, { params }: Params) {
       wsId,
       path,
       new Uint8Array(await file.arrayBuffer()),
-      { contentType, upsert: true }
+      { contentType, upsert: false }
     );
     try {
+      await callRoomService(access, {
+        action: 'attachment.stored',
+        clientUploadId: id,
+        path,
+        storageWsId: wsId,
+      });
       await callRoomService(access, {
         action: 'attach',
         attachment: {
@@ -133,20 +139,27 @@ export async function POST(request: Request, { params }: Params) {
       });
     } catch (error) {
       // A lost response can follow a committed attachment. Never delete its
-      // bytes unless the service definitively rejected registration. The
-      // reservation is released only in that same definite case.
+      // bytes unless the service definitively rejected registration.
       if (
         error instanceof MeetCallAccessError &&
         error.status >= 400 &&
         error.status < 500
       ) {
-        await callRoomService(access, {
+        const released = await callRoomService<{
+          path?: string;
+          storageWsId?: string;
+        }>(access, {
           action: 'attachment.release',
           clientUploadId: id,
         }).catch(() => undefined);
         await deleteWorkspaceStorageObjectByPath(wsId, path).catch(
           () => undefined
         );
+        if (released?.path && released.storageWsId)
+          await callRoomService(access, {
+            action: 'attachment.purged',
+            clientUploadId: id,
+          }).catch(() => undefined);
       }
       throw error;
     }
@@ -171,7 +184,7 @@ export async function GET(request: Request, { params }: Params) {
     const downloadUrl = await createWorkspaceStorageSignedReadUrl(
       file.storageWsId,
       file.path,
-      { expiresIn: 120 }
+      { expiresIn: 120, contentType }
     );
     if (new URL(request.url).searchParams.get('download') === '1')
       return new Response(null, {
@@ -209,6 +222,7 @@ export async function DELETE(request: Request, { params }: Params) {
         path?: string;
         storageWsId?: string;
         id?: string;
+        pendingDelete?: boolean;
       }>(access, {
         action: 'attachment.release',
         clientUploadId: input.data.clientUploadId,
@@ -219,8 +233,8 @@ export async function DELETE(request: Request, { params }: Params) {
           released.path
         );
         await callRoomService(access, {
-          action: 'attachment.deleted',
-          id: released.id ?? input.data.clientUploadId,
+          action: 'attachment.purged',
+          clientUploadId: input.data.clientUploadId,
         });
       }
       return { ok: true };

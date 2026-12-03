@@ -2,6 +2,7 @@ import 'server-only';
 
 import { reserveStorageDownloadBudget } from './storage-download-budget';
 import { resolveStorageDownloadRange } from './storage-download-range';
+import { storageObjectForcesAttachment } from './storage-object-disposition';
 import {
   readStorageDownloadTicket,
   StorageDownloadError,
@@ -42,9 +43,6 @@ function contentLength(response: Response) {
   return size;
 }
 
-const ATTACHMENT_DISPOSITION =
-  /^(?:text\/html|application\/xhtml\+xml|image\/svg\+xml)(?:\s*;|$)/iu;
-
 function responseHeaders(response: Response) {
   const headers = new Headers(PRIVATE_HEADERS);
   for (const name of [
@@ -57,7 +55,7 @@ function responseHeaders(response: Response) {
     if (value) headers.set(name, value);
   }
   // Legacy HTML and SVG still match the sandbox, and must not render inline.
-  if (ATTACHMENT_DISPOSITION.test(headers.get('content-type') ?? ''))
+  if (storageObjectForcesAttachment(headers.get('content-type')))
     headers.set('content-disposition', 'attachment');
   return headers;
 }

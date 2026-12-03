@@ -7,6 +7,7 @@ import {
 const fixture = vi.hoisted(() => ({
   callRoomService: vi.fn(),
   upload: vi.fn(),
+  remove: vi.fn(),
 }));
 
 vi.mock('next/server', () => ({ connection: async () => undefined }));
@@ -28,7 +29,7 @@ vi.mock('@tuturuuu/meet-core/features/call/lib/call-access', () => {
 });
 vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
   createWorkspaceStorageSignedReadUrl: vi.fn(),
-  deleteWorkspaceStorageObjectByPath: vi.fn(),
+  deleteWorkspaceStorageObjectByPath: fixture.remove,
   uploadWorkspaceStorageFileDirect: fixture.upload,
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => {
@@ -68,7 +69,7 @@ vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => {
 });
 
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
-import { POST } from './route';
+import { DELETE, POST } from './route';
 
 const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
 const url = `https://meet.test/api/meet-call/${meetingId}/files`;
@@ -77,6 +78,8 @@ beforeEach(() => {
   fixture.callRoomService.mockReset();
   fixture.callRoomService.mockResolvedValue({ reserved: true });
   fixture.upload.mockReset();
+  fixture.remove.mockReset();
+  fixture.remove.mockResolvedValue(undefined);
 });
 
 const uploadId = '44444444-4444-4444-8444-444444444444';
@@ -149,6 +152,10 @@ it('returns 415 for a type outside the allowlist', async () => {
   expect(response.status).toBe(415);
   expect(await response.json()).toMatchObject({ code: 'file_type' });
   expect(fixture.upload).not.toHaveBeenCalled();
+  expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
+    action: 'attachment.release',
+    clientUploadId: uploadId,
+  });
 });
 
 it('refuses a filename extension that disagrees with the declared type', async () => {
@@ -171,4 +178,97 @@ it('strips directional controls and excludes the display name from the object ke
   expect(fixture.upload.mock.calls[0]?.[1]).toBe(
     `Meet/${meetingId}/Chat/${receipt.id}.png`
   );
+});
+
+it('does not read the body when the reservation is refused', async () => {
+  fixture.callRoomService.mockRejectedValueOnce(
+    new MeetCallAccessError(429, 'Room attachment limit reached', 'file_quota')
+  );
+  const response = await POST(
+    new Request(url, {
+      method: 'POST',
+      duplex: 'half',
+      headers: {
+        'content-type': 'multipart/form-data; boundary=x',
+        'x-meet-chat-upload-id': uploadId,
+        'x-meet-chat-upload-bytes': '8',
+      },
+      body: new ReadableStream({
+        pull(controller) {
+          controller.error(new Error('body was read'));
+        },
+      }),
+    }),
+    { params: Promise.resolve({ meetingId }) }
+  );
+  expect(response.status).toBe(429);
+  expect(fixture.upload).not.toHaveBeenCalled();
+});
+
+it('returns the stored receipt when the upload was already registered', async () => {
+  fixture.callRoomService.mockResolvedValueOnce({
+    already: true,
+    id: uploadId,
+    name: 'shot.png',
+    size: 4,
+    contentType: 'image/png',
+  });
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    id: uploadId,
+    name: 'shot.png',
+    size: 4,
+  });
+  expect(fixture.upload).not.toHaveBeenCalled();
+});
+
+it('deletes the object when attachment registration is rejected', async () => {
+  fixture.callRoomService
+    .mockResolvedValueOnce({ reserved: true })
+    .mockResolvedValueOnce({ ok: true })
+    .mockRejectedValueOnce(
+      new MeetCallAccessError(409, 'Attachment unavailable')
+    );
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(409);
+  expect(fixture.remove).toHaveBeenCalledWith(
+    'ws-1',
+    `Meet/${meetingId}/Chat/${uploadId}.png`
+  );
+});
+
+it('deletes storage for a cancelled upload and retries when that delete fails', async () => {
+  const body = () =>
+    new Request(url, {
+      method: 'DELETE',
+      body: JSON.stringify({ clientUploadId: uploadId }),
+    });
+  fixture.callRoomService.mockResolvedValue({
+    path: `Meet/${meetingId}/Chat/${uploadId}.png`,
+    storageWsId: 'ws-1',
+  });
+  fixture.remove.mockRejectedValueOnce(new Error('Storage unavailable'));
+  const failed = await DELETE(body(), {
+    params: Promise.resolve({ meetingId }),
+  });
+  expect(failed.status).toBe(500);
+  expect(fixture.callRoomService).not.toHaveBeenCalledWith(expect.anything(), {
+    action: 'attachment.purged',
+    clientUploadId: uploadId,
+  });
+  fixture.remove.mockResolvedValueOnce(undefined);
+  const retried = await DELETE(body(), {
+    params: Promise.resolve({ meetingId }),
+  });
+  expect(retried.status).toBe(200);
+  expect(fixture.remove).toHaveBeenCalledTimes(2);
+  expect(fixture.callRoomService).toHaveBeenLastCalledWith(expect.anything(), {
+    action: 'attachment.purged',
+    clientUploadId: uploadId,
+  });
 });

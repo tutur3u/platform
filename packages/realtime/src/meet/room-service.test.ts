@@ -21,6 +21,20 @@ const token = meetRealtimeTokenPayloadSchema.parse({
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
 });
 const now = '2026-09-09T00:00:00Z';
+function withAttachment<T extends { id: string; size: number }>(
+  state: RoomServiceState,
+  file: T
+) {
+  const reserved = roomService(state, token, {
+    action: 'attachment.reserve',
+    clientUploadId: file.id,
+    size: file.size,
+  }).state;
+  return roomService(reserved, token, {
+    action: 'attach',
+    attachment: file,
+  }).state;
+}
 const initial = (): RoomServiceState => ({
   ...admitOrHold(createMeetRoomSnapshot(), token, now).state,
   chat: [
@@ -182,23 +196,12 @@ it('discards only the uploader’s unsent files and preserves sent files after a
     path: 'Meet/chat/file.txt',
     storageWsId: token.wsId,
   };
-  const state = admitOrHold(
-    roomService(initial(), token, {
-      action: 'attach',
-      attachment: file,
-    }).state,
-    meetRealtimeTokenPayloadSchema.parse({
-      ...token,
-      userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
-      accountId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
-    }),
-    now
-  ).state;
   const other = meetRealtimeTokenPayloadSchema.parse({
     ...token,
     userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
     accountId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
   });
+  const state = admitOrHold(withAttachment(initial(), file), other, now).state;
   expect(
     roomService(state, other, { action: 'attachment.discard', id: account })
       .status
@@ -252,10 +255,7 @@ it('reclaims a discarded attachment slot only after storage deletion succeeds', 
     path: 'Meet/file.txt',
     storageWsId: token.wsId,
   };
-  const state = roomService(initial(), token, {
-    action: 'attach',
-    attachment: file,
-  }).state;
+  const state = withAttachment(initial(), file);
   for (let i = 0; i < 999; i++) {
     const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
     state.attachments![id] = { ...file, id };
@@ -272,8 +272,13 @@ it('reclaims a discarded attachment slot only after storage deletion succeeds', 
     action: 'attachment.discard',
     id: account,
   }).state;
-  expect(roomService(discarded, token, nextUpload).status).toBe(409);
-  const deleted = roomService(discarded, token, {
+  const reservedNext = roomService(discarded, token, {
+    action: 'attachment.reserve',
+    clientUploadId: token.meetingId,
+    size: file.size,
+  }).state;
+  expect(roomService(reservedNext, token, nextUpload).status).toBe(409);
+  const deleted = roomService(reservedNext, token, {
     action: 'attachment.deleted',
     id: account,
   });

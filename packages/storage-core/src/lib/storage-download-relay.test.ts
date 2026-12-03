@@ -80,7 +80,12 @@ describe('download relay protects every file transfer', () => {
   });
 
   it('downloads legacy HTML and SVG as attachments', async () => {
-    for (const contentType of ['text/html', 'image/svg+xml']) {
+    for (const contentType of [
+      'text/html',
+      'image/svg+xml',
+      'text/xml',
+      'application/xml',
+    ]) {
       mocks.fetch.mockReset();
       mocks.fetch
         .mockResolvedValueOnce(

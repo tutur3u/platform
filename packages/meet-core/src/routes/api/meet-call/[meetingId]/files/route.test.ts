@@ -89,4 +89,9 @@ it('returns only the file name, size, type and a fresh read URL', async () => {
     action: 'attachment',
     id,
   });
+  expect(fixture.signedRead).toHaveBeenCalledWith(
+    '0f1a64f7-780f-4d30-9d72-5530f204e95c',
+    `Meet/${meetingId}/Chat/${id}-slide.png`,
+    { expiresIn: 120, contentType: 'image/png' }
+  );
 });

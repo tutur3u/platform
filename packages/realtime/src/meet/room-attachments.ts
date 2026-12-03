@@ -23,6 +23,7 @@ export type RoomAttachment = z.infer<typeof roomAttachmentSchema> & {
 };
 
 export const MEET_CHAT_ROOM_BYTE_BUDGET = 200 * 1024 * 1024;
+export const MEET_CHAT_ACTOR_BYTE_BUDGET = 50 * 1024 * 1024;
 export const MEET_CHAT_ACTOR_FILE_LIMIT = 50;
 const HOUR_MS = 60 * 60 * 1000;
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
@@ -33,6 +34,10 @@ export type ChatAttachmentReservation = {
   bytes: number;
   at: number;
   committed?: boolean;
+  /** Set after the storage write. A later release does not refund the slot. */
+  stored?: boolean;
+  path?: string;
+  storageWsId?: string;
 };
 
 export type ChatAttachmentLedger = {
@@ -49,6 +54,16 @@ export const roomAttachmentCommands = [
   }),
   z.object({
     action: z.literal('attachment.release'),
+    clientUploadId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal('attachment.stored'),
+    clientUploadId: z.uuid(),
+    path: z.string().trim().min(1).max(1024),
+    storageWsId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal('attachment.purged'),
     clientUploadId: z.uuid(),
   }),
   z.object({ action: z.literal('attachment'), id: z.uuid() }),
@@ -121,20 +136,56 @@ function forgetActorSlot<State extends MeetRoomSnapshot>(
 
 function dropReservation<State extends MeetRoomSnapshot>(
   snapshot: State,
-  id: string
+  id: string,
+  refundSlot = true
 ): State {
   const row = snapshot.chatFiles?.reservations?.[id];
-  if (!row || row.committed) return snapshot;
+  if (!row) return snapshot;
   const reservations = { ...snapshot.chatFiles?.reservations };
   delete reservations[id];
-  return forgetActorSlot(
-    {
-      ...snapshot,
-      chatFiles: { ...snapshot.chatFiles, reservations },
-    },
-    row.accountId,
-    row.at
+  const next = {
+    ...snapshot,
+    chatFiles: { ...snapshot.chatFiles, reservations },
+  };
+  return refundSlot ? forgetActorSlot(next, row.accountId, row.at) : next;
+}
+
+function actorRetainedBytes(snapshot: MeetRoomSnapshot, accountId: string) {
+  const stored = Object.values(snapshot.attachments ?? {})
+    .filter((file) => !file.discarded && file.ownerAccountId === accountId)
+    .reduce((sum, file) => sum + file.size, 0);
+  const open = Object.values(snapshot.chatFiles?.reservations ?? {})
+    .filter((row) => !row.committed && row.accountId === accountId)
+    .reduce((sum, row) => sum + row.bytes, 0);
+  return stored + open;
+}
+
+function presentAccountIds(snapshot: MeetRoomSnapshot) {
+  return new Set(
+    Object.values(snapshot.presence).map(
+      (person) => person.accountId ?? person.userId
+    )
   );
+}
+
+function releaseAbsentReservations<State extends MeetRoomSnapshot>(
+  snapshot: State,
+  callerId: string
+): State {
+  const present = presentAccountIds(snapshot);
+  let next = snapshot;
+  for (const [id, row] of Object.entries(
+    snapshot.chatFiles?.reservations ?? {}
+  )) {
+    if (
+      row.accountId !== callerId &&
+      !row.committed &&
+      !row.stored &&
+      !present.has(row.accountId)
+    )
+      next = dropReservation(next, id, true);
+  }
+  return next;
 }
 
 function expireReservations<State extends MeetRoomSnapshot>(
@@ -146,7 +197,7 @@ function expireReservations<State extends MeetRoomSnapshot>(
     snapshot.chatFiles?.reservations ?? {}
   )) {
     if (!row.committed && now - row.at > RESERVATION_TTL_MS)
-      next = dropReservation(next, id);
+      if (!row.stored) next = dropReservation(next, id, true);
   }
   return next;
 }
@@ -166,10 +217,13 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
     body: { error },
     status,
   });
-  if (!admitted || snapshot.ended) return fail('Join the active meeting first');
-  const state = expireReservations(snapshot, now);
+  const state = releaseAbsentReservations(
+    expireReservations(snapshot, now),
+    accountId
+  );
   const mayRemove = (file: RoomAttachment) =>
-    file.ownerAccountId === accountId || (!!file.released && admin);
+    !file.published && (file.ownerAccountId === accountId || admin);
+  const gated = !admitted || snapshot.ended;
   if (command.action === 'attachment.deleted') {
     const file = state.attachments?.[command.id];
     if (!file) return { state, body: { ok: true } };
@@ -177,12 +231,22 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
       return fail('Attachment cannot be removed');
     const attachments = { ...state.attachments };
     delete attachments[command.id];
-    return { state: { ...state, attachments }, body: { ok: true } };
+    const reservations = { ...state.chatFiles?.reservations };
+    delete reservations[command.id];
+    return {
+      state: {
+        ...state,
+        attachments,
+        chatFiles: { ...state.chatFiles, reservations },
+      },
+      body: { ok: true },
+    };
   }
   if (command.action === 'attachment.discard') {
     const file = state.attachments?.[command.id];
-    if (!file || !mayRemove(file)) return fail('Attachment unavailable', 404);
+    if (!file) return fail('Attachment unavailable', 404);
     if (file.published) return fail('Attachment is already shared', 409);
+    if (!mayRemove(file)) return fail('Attachment unavailable', 404);
     return {
       state: {
         ...state,
@@ -197,52 +261,93 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
   if (command.action === 'attachment.release') {
     const row = state.chatFiles?.reservations?.[command.clientUploadId];
     const file = state.attachments?.[command.clientUploadId];
-    if (!row || row.accountId !== accountId)
-      return { state, body: { ok: true } };
+    if (!row && !file) return { state, body: { ok: true } };
     if (file?.published) return fail('Attachment is already shared', 409);
+    if (file && !mayRemove(file)) return fail('Attachment unavailable', 404);
+    if (row && row.accountId !== accountId && !admin)
+      return fail('Attachment unavailable', 404);
+    if (file)
+      return {
+        state,
+        body: { id: file.id, path: file.path, storageWsId: file.storageWsId },
+      };
+    if (row?.stored)
+      return {
+        state,
+        body: {
+          id: command.clientUploadId,
+          path: row.path,
+          storageWsId: row.storageWsId,
+        },
+      };
+    if (!row) return { state, body: { ok: true } };
     if (!row.committed || !file)
       return {
         state: dropReservation(state, command.clientUploadId),
         body: { ok: true },
       };
-    const released = forgetActorSlot(
-      {
+    return { state, body: { ok: true } };
+  }
+  if (command.action === 'attachment.purged') {
+    const file = state.attachments?.[command.clientUploadId];
+    if (file?.published) return fail('Attachment is already shared', 409);
+    if (file && !mayRemove(file)) return fail('Attachment unavailable', 404);
+    const attachments = { ...state.attachments };
+    delete attachments[command.clientUploadId];
+    const reservations = { ...state.chatFiles?.reservations };
+    delete reservations[command.clientUploadId];
+    return {
+      state: {
         ...state,
-        attachments: {
-          ...state.attachments,
-          [command.clientUploadId]: { ...file, discarded: true },
-        },
+        attachments,
+        chatFiles: { ...state.chatFiles, reservations },
+      },
+      body: { ok: true },
+    };
+  }
+  if (gated) return fail('Join the active meeting first');
+  if (command.action === 'attachment.stored') {
+    const row = state.chatFiles?.reservations?.[command.clientUploadId];
+    if (!row || row.accountId !== accountId || row.committed)
+      return fail('Attachment unavailable', 409);
+    return {
+      state: {
+        ...state,
         chatFiles: {
           ...state.chatFiles,
           reservations: {
             ...state.chatFiles?.reservations,
-            [command.clientUploadId]: { ...row, committed: false },
+            [command.clientUploadId]: {
+              ...row,
+              stored: true,
+              path: command.path,
+              storageWsId: command.storageWsId,
+            },
           },
         },
       },
-      accountId,
-      row.at
-    );
-    return {
-      state: dropReservation(released, command.clientUploadId),
-      body: { id: file.id, path: file.path, storageWsId: file.storageWsId },
+      body: { ok: true },
     };
   }
   if (command.action === 'attachment.reserve') {
     const existing = state.chatFiles?.reservations?.[command.clientUploadId];
+    const stored = state.attachments?.[command.clientUploadId];
+    if (stored && !stored.discarded && !existing)
+      return fail('Attachment already exists', 409);
     if (existing) {
       if (existing.accountId !== accountId)
         return fail('Attachment unavailable', 404);
-      const stored = state.attachments?.[command.clientUploadId];
       if (existing.committed && stored && !stored.discarded)
         return {
           state,
           body: { already: true, ...roomAttachmentRead(stored) },
         };
-      if (!existing.committed) return { state, body: { reserved: true } };
+      return fail('Upload already in progress', 409);
     }
     if (
       retainedBytes(state) + command.size > MEET_CHAT_ROOM_BYTE_BUDGET ||
+      actorRetainedBytes(state, accountId) + command.size >
+        MEET_CHAT_ACTOR_BYTE_BUDGET ||
       recentActorFiles(state.chatFiles?.actorFiles?.[accountId], now).length >=
         MEET_CHAT_ACTOR_FILE_LIMIT
     )
@@ -272,41 +377,27 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
   }
   if (command.action === 'attach') {
     const reservation = state.chatFiles?.reservations?.[command.attachment.id];
-    if (reservation && reservation.accountId !== accountId)
-      return fail('Attachment unavailable', 404);
-    if (reservation?.committed) return { state, body: { ok: true } };
-    if (reservation && command.attachment.size > reservation.bytes)
+    if (
+      !reservation ||
+      reservation.accountId !== accountId ||
+      reservation.committed ||
+      state.attachments?.[command.attachment.id]
+    )
+      return fail('Attachment unavailable', 409);
+    if (command.attachment.size > reservation.bytes)
       return fail('Files must be 25 MB or smaller', 413);
-    if (!reservation) {
-      if (
-        retainedBytes(state) + command.attachment.size >
-          MEET_CHAT_ROOM_BYTE_BUDGET ||
-        recentActorFiles(state.chatFiles?.actorFiles?.[accountId], now)
-          .length >= MEET_CHAT_ACTOR_FILE_LIMIT
-      )
-        return fail('Room attachment limit reached', 429);
-    }
     if (Object.keys(state.attachments ?? {}).length >= 1000)
       return fail('Room attachment limit reached', 409);
-    const reservations = reservation
-      ? {
-          ...state.chatFiles?.reservations,
-          [command.attachment.id]: { ...reservation, committed: true },
-        }
-      : state.chatFiles?.reservations;
-    const actorFiles = reservation
-      ? state.chatFiles?.actorFiles
-      : {
-          ...state.chatFiles?.actorFiles,
-          [accountId]: [
-            ...recentActorFiles(state.chatFiles?.actorFiles?.[accountId], now),
-            now,
-          ],
-        };
     return {
       state: {
         ...state,
-        chatFiles: { ...state.chatFiles, reservations, actorFiles },
+        chatFiles: {
+          ...state.chatFiles,
+          reservations: {
+            ...state.chatFiles?.reservations,
+            [command.attachment.id]: { ...reservation, committed: true },
+          },
+        },
         attachments: {
           ...state.attachments,
           [command.attachment.id]: {

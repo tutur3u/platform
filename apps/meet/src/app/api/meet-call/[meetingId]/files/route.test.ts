@@ -72,7 +72,7 @@ it('checks admission before uploading into the creator personal Drive', async ()
     'creator-drive',
     expect.stringMatching(/^Meet\/room\/Chat\//),
     expect.any(Uint8Array),
-    { contentType: 'image/png', upsert: true }
+    { contentType: 'image/png', upsert: false }
   );
   expect(mocks.service).toHaveBeenLastCalledWith(
     expect.anything(),

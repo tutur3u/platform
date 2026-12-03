@@ -19,6 +19,7 @@ import {
 } from './drive-path-policy';
 import { getWorkspaceStorageMetrics } from './storage-analytics';
 import { WorkspaceStorageError } from './storage-download-error';
+import { r2SignedReadOverrides } from './storage-object-disposition';
 import { downloadGuardedSupabaseStorageObject } from './storage-download-object';
 import { createGuardedSupabaseStorageReadUrl } from './storage-download-sign';
 import { getStorageLimit } from './storage-quota-reader';
@@ -412,6 +413,7 @@ export async function createWorkspaceStorageSignedReadUrl(
   path: string,
   options?: {
     allowReservedMobileDeploymentVault?: boolean;
+    contentType?: string;
     expiresIn?: number;
     provider?: WorkspaceStorageProvider;
     requireExists?: boolean;
@@ -458,6 +460,7 @@ export async function createWorkspaceStorageSignedReadUrl(
       new GetObjectCommand({
         Bucket: config.bucket,
         Key: fullPath,
+        ...r2SignedReadOverrides(options?.contentType),
       }),
       { expiresIn: options?.expiresIn ?? R2_SIGNED_URL_TTL_SECONDS }
     );

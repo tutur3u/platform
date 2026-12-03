@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import {
+  applyRoomAttachment,
+  MEET_CHAT_ACTOR_BYTE_BUDGET,
   MEET_CHAT_ACTOR_FILE_LIMIT,
   MEET_CHAT_ROOM_BYTE_BUDGET,
 } from './room-attachments';
@@ -36,6 +38,7 @@ function room(extra: Record<string, unknown> = {}): RoomServiceState {
   let state = createMeetRoomSnapshot();
   for (const entry of [member, host, other])
     state = admitOrHold(state, entry, now).state;
+  state = roomService(state, member, reserve(fileId, 10)).state;
   const attached = roomService(state, member, {
     action: 'attach',
     attachment: {
@@ -103,11 +106,12 @@ it('lets the uploader or a host remove a released file, and nobody else', () => 
     });
     expect(deleted.state.attachments?.[fileId]).toBeUndefined();
   }
-  // A host may not remove a file that no deleted answer released.
-  expect(
-    roomService(room(), host, { action: 'attachment.discard', id: fileId })
-      .status
-  ).toBe(404);
+  const unsent = roomService(room(), host, {
+    action: 'attachment.discard',
+    id: fileId,
+  });
+  expect(unsent.status).toBeUndefined();
+  expect(unsent.body).toMatchObject({ storageWsId: member.wsId });
 });
 
 const reserve = (id: string, size: number) => ({
@@ -142,6 +146,7 @@ it('reserves meeting bytes and an actor slot, then refunds a failed upload', () 
   expect(held.status).toBeUndefined();
   expect(held.state.chatFiles?.reservations?.[fileId]?.bytes).toBe(20);
   const again = roomService(held.state, member, reserve(fileId, 20));
+  expect(again.status).toBe(409);
   expect(again.state).toBe(held.state);
   const released = roomService(held.state, member, {
     action: 'attachment.release',
@@ -175,13 +180,23 @@ it('returns the same attachment when a committed upload is retried', () => {
 });
 
 it('stops a meeting at 200 MB and an actor at 50 files an hour', () => {
-  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
   const chunk = 25 * 1024 * 1024;
-  for (let index = 0; index < MEET_CHAT_ROOM_BYTE_BUDGET / chunk; index += 1) {
-    const id = `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
-    state = roomService(state, member, reserve(id, chunk)).state;
+  const fourth = token('9b5c036d-d38d-4c12-b8e8-2e0b2b4a2694');
+  const fifth = token('9b5c036d-d38d-4c12-b8e8-2e0b2b4a2695');
+  let state = createMeetRoomSnapshot();
+  for (const person of [member, host, other, fourth, fifth])
+    state = admitOrHold(state, person, now).state;
+  let index = 0;
+  for (const person of [member, host, other, fourth]) {
+    for (let copy = 0; copy < MEET_CHAT_ACTOR_BYTE_BUDGET / chunk; copy += 1) {
+      const id = `10000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+      index += 1;
+      const held = roomService(state, person, reserve(id, chunk));
+      expect(held.status).toBeUndefined();
+      state = held.state;
+    }
   }
-  expect(roomService(state, member, reserve(fileId, 1)).status).toBe(429);
+  expect(roomService(state, fifth, reserve(fileId, 1)).status).toBe(429);
   state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
   for (let index = 0; index < MEET_CHAT_ACTOR_FILE_LIMIT; index += 1) {
     const id = `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
@@ -190,4 +205,182 @@ it('stops a meeting at 200 MB and an actor at 50 files an hour', () => {
   const blocked = roomService(state, member, reserve(fileId, 1));
   expect(blocked.status).toBe(429);
   expect(blocked.state).toBe(state);
+});
+
+const upload = (id: string, size = 10) => ({
+  id,
+  name: 'a.png',
+  size,
+  contentType: 'image/png',
+  path: `Meet/m/Chat/${id}.png`,
+  storageWsId: member.wsId,
+});
+const caller = { accountId: uploader, admin: false, admitted: true };
+const uid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+it('caps one person at 50 MB while the meeting still has room', () => {
+  const chunk = 25 * 1024 * 1024;
+  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
+  state = admitOrHold(state, other, now).state;
+  for (let index = 0; index < 2; index += 1)
+    state = roomService(state, member, reserve(uid(index), chunk)).state;
+  expect(roomService(state, member, reserve(uid(2), chunk)).status).toBe(429);
+  expect(
+    roomService(state, other, reserve(uid(3), chunk)).status
+  ).toBeUndefined();
+  expect(MEET_CHAT_ACTOR_BYTE_BUDGET).toBe(MEET_CHAT_ROOM_BYTE_BUDGET / 4);
+});
+
+it('P1 refuses a second in-flight reservation of the same upload', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(
+    state,
+    reserve(uid(1), 25 * 1024 * 1024),
+    caller,
+    1000
+  ).state;
+  expect(
+    applyRoomAttachment(state, reserve(uid(1), 25 * 1024 * 1024), caller, 1001)
+      .status
+  ).toBeGreaterThanOrEqual(400);
+});
+
+it('P2b keeps the hourly slot after a committed upload is cancelled', () => {
+  let state = createMeetRoomSnapshot();
+  let writes = 0;
+  for (let index = 0; index < 500; index += 1) {
+    const id = uid(1000 + index);
+    const at = 1000 + index;
+    const reserved = applyRoomAttachment(state, reserve(id, 1), caller, at);
+    if (reserved.status) break;
+    state = reserved.state;
+    writes += 1;
+    state = applyRoomAttachment(
+      state,
+      { action: 'attach', attachment: upload(id, 1) },
+      caller,
+      at
+    ).state;
+    const released = applyRoomAttachment(
+      state,
+      { action: 'attachment.release', clientUploadId: id },
+      caller,
+      at
+    );
+    expect(released.body).toMatchObject({ path: upload(id, 1).path });
+    state = applyRoomAttachment(
+      released.state,
+      { action: 'attachment.purged', clientUploadId: id },
+      caller,
+      at
+    ).state;
+    expect(state.chatFiles?.reservations?.[id]).toBeUndefined();
+  }
+  expect(writes).toBe(MEET_CHAT_ACTOR_FILE_LIMIT);
+});
+
+it('P3 rejects attach after the reservation was released', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(state, reserve(uid(2), 10), caller, 1000).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.release', clientUploadId: uid(2) },
+    caller,
+    1000
+  ).state;
+  expect(
+    applyRoomAttachment(
+      state,
+      { action: 'attach', attachment: upload(uid(2)) },
+      caller,
+      1000
+    ).status
+  ).toBeGreaterThanOrEqual(400);
+});
+
+it('P5 lets the owner release an unsent file after leaving', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(state, reserve(uid(4), 10), caller, 1000).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attach', attachment: upload(uid(4)) },
+    caller,
+    1000
+  ).state;
+  const released = applyRoomAttachment(
+    state,
+    { action: 'attachment.release', clientUploadId: uid(4) },
+    { accountId: uploader, admin: false, admitted: false },
+    1000
+  );
+  expect(released.status).toBeUndefined();
+  expect(released.state.attachments?.[uid(4)]?.ownerAccountId).toBe(uploader);
+});
+
+it('P6 refuses a takeover of a published attachment with no ledger row', () => {
+  const id = uid(5);
+  const state = {
+    ...createMeetRoomSnapshot(),
+    attachments: {
+      [id]: { ...upload(id), ownerAccountId: uploader, published: true },
+    },
+  };
+  const intruder = { accountId: otherId, admin: false, admitted: true };
+  const reserved = applyRoomAttachment(state, reserve(id, 10), intruder, 1000);
+  const attached = applyRoomAttachment(
+    reserved.state,
+    { action: 'attach', attachment: upload(id) },
+    intruder,
+    1000
+  );
+  expect(reserved.status).toBeGreaterThanOrEqual(400);
+  expect(attached.status).toBeGreaterThanOrEqual(400);
+  expect(attached.state.attachments?.[id]).toMatchObject({
+    ownerAccountId: uploader,
+    published: true,
+  });
+});
+
+it('expires an uncommitted reservation after 15 minutes', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(
+    state,
+    reserve(uid(6), MEET_CHAT_ACTOR_BYTE_BUDGET),
+    caller,
+    0
+  ).state;
+  expect(
+    applyRoomAttachment(state, reserve(uid(7), 1), caller, 60_000).status
+  ).toBe(429);
+  expect(
+    applyRoomAttachment(state, reserve(uid(7), 1), caller, 16 * 60 * 1000)
+      .status
+  ).toBeUndefined();
+});
+
+it('drops one shared timestamp when one of two same-millisecond reservations is released', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(state, reserve(uid(8), 1), caller, 5000).state;
+  state = applyRoomAttachment(state, reserve(uid(9), 1), caller, 5000).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.release', clientUploadId: uid(8) },
+    caller,
+    5000
+  ).state;
+  expect(state.chatFiles?.actorFiles?.[uploader]).toEqual([5000]);
+});
+
+it('frees an unsent reservation once its owner leaves the room', () => {
+  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
+  state = admitOrHold(state, other, now).state;
+  state = roomService(state, member, reserve(uid(10), 20)).state;
+  const presence = { ...state.presence };
+  for (const [key, person] of Object.entries(presence)) {
+    if ((person.accountId ?? person.userId) === uploader) delete presence[key];
+  }
+  const swept = roomService({ ...state, presence }, other, reserve(uid(11), 1));
+  expect(swept.state.chatFiles?.reservations?.[uid(10)]).toBeUndefined();
+  expect(swept.state.chatFiles?.actorFiles?.[uploader]).toEqual([]);
 });
