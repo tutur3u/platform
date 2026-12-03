@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, RotateCcw } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
+import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import {
@@ -16,6 +17,11 @@ import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
 import type { PollAction } from '../../server/polls';
 import { useMeetTool } from '../context';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
+import {
+  ParticipantPreviewToggle,
+  useParticipantPreviewToggle,
+} from '../participant-preview';
+import { participantPolls } from '../../lib/participant-views';
 import { ToolAction } from '../tool-ui';
 import { useAnalysisFeedback } from './analysis-feedback';
 import { PollCard } from './poll-card';
@@ -58,6 +64,9 @@ export function PollsToolPanel() {
   const [summary, setSummary] = useState<{ pollId: string; text: string }>();
   const polls = query.data?.polls ?? [];
   const canManage = query.data?.canManage ?? false;
+  const ordered = orderPolls(polls);
+  const previewPolls = participantPolls(ordered);
+  const preview = useParticipantPreviewToggle();
   const activeCount = polls.filter((poll) => poll.status === 'active').length;
   const { track, closing } = usePollsStop({
     meetingId,
@@ -135,7 +144,7 @@ export function PollsToolPanel() {
       state={state}
       busy={busy}
     >
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 @5xl:max-w-none">
         {query.isError && query.data && (
           <div
             role="alert"
@@ -173,11 +182,17 @@ export function PollsToolPanel() {
             busy={busy}
             locale={locale}
             onSubmit={mutation.mutateAsync}
+            trailing={
+              previewPolls.length > 0 && (
+                <ParticipantPreviewToggle state={preview} />
+              )
+            }
           />
         )}
-        {canManage && (
+        {canManage && previewPolls.length > 0 && (
           <PollsParticipantPreview
-            polls={orderPolls(polls)}
+            state={preview}
+            polls={ordered}
             meetingId={meetingId}
             locale={locale}
             live={!query.isError}
@@ -186,20 +201,29 @@ export function PollsToolPanel() {
         {polls.length === 0 && (
           <Empty compact dashed icon={ChartColumn} title={t('empty')} />
         )}
-        {orderPolls(polls).map((poll) => (
-          <PollCard
-            key={poll.id}
-            poll={poll}
-            busy={busy}
-            canManage={canManage}
-            meetingId={meetingId}
-            onAction={mutation.mutate}
-            onAnalyze={analyze}
-            onSave={mutation.mutateAsync}
-            locale={locale}
-            summary={summary?.pollId === poll.id ? summary.text : undefined}
-          />
-        ))}
+        {polls.length > 0 && (
+          <div
+            className={cn(
+              'grid items-start gap-3',
+              ordered.length > 1 && '@5xl:grid-cols-2'
+            )}
+          >
+            {ordered.map((poll) => (
+              <PollCard
+                key={poll.id}
+                poll={poll}
+                busy={busy}
+                canManage={canManage}
+                meetingId={meetingId}
+                onAction={mutation.mutate}
+                onAnalyze={analyze}
+                onSave={mutation.mutateAsync}
+                locale={locale}
+                summary={summary?.pollId === poll.id ? summary.text : undefined}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </ActivityPanel>
   );

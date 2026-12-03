@@ -4936,7 +4936,9 @@
         "analysis_current": "Mira has already analyzed every answer",
         "analysis_in_progress": "Mira is still analyzing. Try again in a moment.",
         "analysis_failed": "Mira could not analyze the answers",
-        "analysis_names_more": "+{count} more"
+        "analysis_names_more": "+{count} more",
+        "responses_unit": "{count, plural, one {response} other {responses}}",
+        "answers": "Answers"
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

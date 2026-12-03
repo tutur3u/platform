@@ -5,7 +5,8 @@ import { participantPolls } from '../../lib/participant-views';
 import type { PollActionResult } from '../../lib/polls-client';
 import {
   ignorePreviewAction,
-  ParticipantPreview,
+  ParticipantPreviewBody,
+  type useParticipantPreviewToggle,
 } from '../participant-preview';
 import { PollCard } from './poll-card';
 
@@ -17,7 +18,9 @@ export function PollsParticipantPreview({
   meetingId,
   locale,
   live,
+  state,
 }: {
+  state: ReturnType<typeof useParticipantPreviewToggle>;
   polls: readonly ProjectedPoll[];
   meetingId: string;
   locale: 'en' | 'vi';
@@ -26,7 +29,7 @@ export function PollsParticipantPreview({
   const visible = participantPolls(polls);
   if (!visible.length) return null;
   return (
-    <ParticipantPreview live={live}>
+    <ParticipantPreviewBody state={state} live={live}>
       {visible.map((poll) => (
         <PollCard
           key={poll.id}
@@ -40,6 +43,6 @@ export function PollsParticipantPreview({
           locale={locale}
         />
       ))}
-    </ParticipantPreview>
+    </ParticipantPreviewBody>
   );
 }

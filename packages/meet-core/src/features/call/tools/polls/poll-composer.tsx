@@ -12,7 +12,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { Textarea } from '@tuturuuu/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { MiraAdultNotice } from '../../../live-assistant/mira-adult-notice';
 import type { PollActionResult } from '../../lib/polls-client';
 import type { PollAction } from '../../server/polls';
@@ -36,12 +36,15 @@ export function PollComposer({
   onSubmit,
   draft,
   onCancel,
+  trailing,
 }: {
   busy: boolean;
   locale: 'en' | 'vi';
   onSubmit: (action: PollAction) => Promise<PollActionResult>;
   draft?: ProjectedPoll;
   onCancel?: () => void;
+  /** A toolbar control kept at the end of the row, such as a preview toggle. */
+  trailing?: ReactNode;
 }) {
   const t = useTranslations('meet.call.polls');
   const id = useId();
@@ -147,7 +150,7 @@ export function PollComposer({
 
   if (!mode)
     return (
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex flex-wrap gap-2">
           <ToolAction
             variant="default"
@@ -164,7 +167,11 @@ export function PollComposer({
             onClick={() => setMode('mira')}
           />
         </div>
-        <MiraAdultNotice id={`${id}-adults`} />
+        <MiraAdultNotice
+          id={`${id}-adults`}
+          className="min-w-0 grow basis-48 @3xl:grow-0 @3xl:basis-auto"
+        />
+        {trailing && <div className="ms-auto">{trailing}</div>}
       </div>
     );
 
@@ -186,6 +193,7 @@ export function PollComposer({
           {!manual && <Sparkles aria-hidden className="size-4" />}
           {t(draft ? 'edit_draft' : manual ? 'new_poll' : 'mira_draft')}
         </h3>
+        {trailing}
         <ToolIconAction
           icon={X}
           label={t('cancel')}

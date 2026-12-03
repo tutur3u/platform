@@ -7,8 +7,9 @@ import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 
 /**
- * Live results: one bar per choice with its count and share of respondents,
- * the average for a rating, and the written answers for open text. A
+ * Live results: the response count as the headline, one bar per choice with
+ * its count and share of respondents, the average for a rating, and the
+ * written answers as cards that flow into columns on wide panes. A
  * multiple-choice share uses the respondent count, so shares can pass 100%.
  */
 export function PollResults({
@@ -30,11 +31,14 @@ export function PollResults({
   return (
     <section
       aria-label={t('results')}
-      className="flex flex-col gap-3 rounded-xl bg-muted/50 p-3"
+      className="@container flex flex-col gap-4 rounded-xl bg-muted/50 p-3 @md:p-4"
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <p className="font-medium text-foreground tabular-nums">
-          {t('responses', { count: responseCount })}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <p className="flex items-baseline gap-1.5 text-muted-foreground">
+          <span className="font-semibold text-3xl text-foreground tabular-nums leading-none">
+            {new Intl.NumberFormat(locale).format(responseCount)}
+          </span>{' '}
+          {t('responses_unit', { count: responseCount })}
         </p>
         {average !== undefined && (
           <p className="text-muted-foreground tabular-nums">
@@ -68,13 +72,19 @@ export function PollResults({
                     )}
                     {label}
                   </span>
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                  <span
+                    className={cn(
+                      'shrink-0 tabular-nums',
+                      leading ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
                     {t('tally', { count, share: percent.format(share) })}
                   </span>
                 </div>
                 <Progress
                   aria-label={label}
                   value={share * 100}
+                  grow
                   // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
                   className="h-2 bg-muted"
                   indicatorClassName={cn(
@@ -90,16 +100,21 @@ export function PollResults({
         </ul>
       )}
       {!!answers?.length && (
-        <ul className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
-          {answers.map((answer, index) => (
-            <li
-              key={`${index}-${answer}`}
-              className="wrap-break-word whitespace-pre-wrap rounded-lg bg-background px-3 py-2"
-            >
-              {answer}
-            </li>
-          ))}
-        </ul>
+        <div className="max-h-96 overflow-y-auto">
+          <ul
+            aria-label={t('answers')}
+            className="columns-1 gap-2 @lg:columns-2 @3xl:columns-3"
+          >
+            {answers.map((answer, index) => (
+              <li
+                key={`${index}-${answer}`}
+                className="mb-2 break-inside-avoid wrap-break-word whitespace-pre-wrap rounded-lg border bg-background px-3 py-2 motion-safe:animate-(--animate-fade-up)"
+              >
+                {answer}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

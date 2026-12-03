@@ -103,12 +103,90 @@ const draft: ProjectedPoll = {
   results: { responseCount: 0, tally: [] },
 };
 
+const OSMOSIS_ANSWERS = [
+  'The cell wall pushes back as the vacuole fills, so the pressure stops more water.',
+  'Water stops coming in once the cell is full.',
+  'Turgor pressure from the wall balances the water moving in.',
+  'The wall is rigid and holds the membrane in.',
+  'The cell lets water out as fast as it comes in.',
+  'Because the vacuole is full of water already.',
+  'The wall resists stretching, so pressure builds and balances osmosis.',
+  'Cellulose in the wall is strong enough to stop it bursting.',
+  'It has a membrane that only lets some water in.',
+];
+const responseIds = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => `r${from + index}`);
+const osmosis: ProjectedPoll = {
+  id: id(5),
+  kind: 'poll',
+  status: 'active',
+  type: 'long_answer',
+  question: 'Why does a plant cell not burst in pure water?',
+  anonymous: true,
+  resultsVisible: false,
+  myResponse: null,
+  results: { responseCount: 9, tally: [], answers: OSMOSIS_ANSWERS },
+  analysis: {
+    answerCount: 9,
+    generatedAt: 1,
+    shared: false,
+    authors: {},
+    quotes: { r1: OSMOSIS_ANSWERS[0]!, r7: OSMOSIS_ANSWERS[6]! },
+    data: {
+      summary:
+        'Most of the room links the cell wall to the pressure that stops more water entering. A third think water simply stops moving once the cell is full.',
+      clusters: [
+        {
+          label: 'Wall pressure balances osmosis',
+          description: 'Names turgor or the wall pushing back.',
+          verdict: 'correct',
+          responseIds: responseIds(1, 4),
+        },
+        {
+          label: 'Rigid wall only',
+          description: 'Mentions the wall without the pressure balance.',
+          verdict: 'partial',
+          responseIds: responseIds(5, 6),
+        },
+        {
+          label: 'Water stops entering',
+          description: 'Treats a full cell as a closed system.',
+          verdict: 'incorrect',
+          responseIds: responseIds(7, 9),
+        },
+      ],
+      trends: ['Answers grew more precise after the diagram.'],
+      misconceptions: [
+        {
+          text: 'Water stops moving once the cell is full',
+          responseIds: responseIds(7, 9),
+        },
+      ],
+      strengths: ['Direction of water movement', 'Role of the vacuole'],
+      gaps: ['Dynamic equilibrium'],
+      highlights: [
+        { responseId: 'r1', reason: 'Links pressure to the water balance' },
+        { responseId: 'r7', reason: 'Names the wall resisting stretch' },
+      ],
+      nextSteps: ['Compare with an animal cell in the same water'],
+    },
+  },
+} as ProjectedPoll;
+
 const VIEWS: Record<string, PollsView> = {
   empty: { canManage: true, polls: [] },
   composer: { canManage: true, polls: [] },
   host: {
     canManage: true,
     polls: [lunch, draft, { ...feedback }],
+  },
+  wide: { canManage: true, polls: [lunch, tools, draft, osmosis] },
+  'wide-attendee': {
+    canManage: false,
+    polls: [
+      { ...osmosis, analysis: undefined },
+      { ...tools, myResponse: null },
+    ],
   },
   'attendee-single': {
     canManage: false,

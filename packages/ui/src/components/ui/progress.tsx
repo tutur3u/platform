@@ -20,6 +20,7 @@ function Progress({
   indicatorStyle,
   indicatorTone = 'default',
   track = 'primary',
+  grow = false,
   value,
   ...props
 }: React.ComponentProps<typeof ProgressPrimitive.Root> & {
@@ -27,6 +28,8 @@ function Progress({
   indicatorStyle?: React.CSSProperties;
   indicatorTone?: keyof typeof INDICATOR_TONES;
   track?: 'primary' | 'muted';
+  /** The bar grows in from the start when it mounts, unless motion is reduced. */
+  grow?: boolean;
 }) {
   return (
     <ProgressPrimitive.Root
@@ -43,6 +46,7 @@ function Progress({
         className={cn(
           'h-full w-full flex-1 transition-all',
           INDICATOR_TONES[indicatorTone],
+          grow && 'motion-safe:animate-bar-grow',
           indicatorClassName
         )}
         style={{

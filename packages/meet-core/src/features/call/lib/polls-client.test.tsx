@@ -17,6 +17,10 @@ import {
   useCallPolls,
 } from './polls-client';
 
+/** The results headline, whose count and unit render in separate nodes. */
+const responseCount = (text: string) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && element.textContent === text;
+
 // jsdom has no ResizeObserver; the ballot's radio and checkbox measure
 // themselves with one.
 globalThis.ResizeObserver ??= class {
@@ -161,7 +165,7 @@ it('updates the guest UI to Closed immediately and coalesces the jittered WS ref
     await vi.advanceTimersByTimeAsync(10);
   });
   expect(mocks.json).toHaveBeenCalledTimes(2);
-  expect(screen.getByText('2 responses')).toBeTruthy();
+  expect(screen.getByText(responseCount('2 responses'))).toBeTruthy();
 });
 
 it('hides results and removes deleted polls immediately on polls.changed', async () => {
@@ -179,7 +183,7 @@ it('hides results and removes deleted polls immediately on polls.changed', async
   vi.spyOn(Math, 'random').mockReturnValue(0);
 
   renderGuestPolls();
-  await screen.findByText('2 responses');
+  await screen.findByText(responseCount('2 responses'));
 
   current = { canManage: false, polls: [activePoll] };
   act(() => {
@@ -191,7 +195,7 @@ it('hides results and removes deleted polls immediately on polls.changed', async
   });
 
   await screen.findByText('Results hidden');
-  expect(screen.queryByText('2 responses')).toBeNull();
+  expect(screen.queryByText(responseCount('2 responses'))).toBeNull();
 
   current = { canManage: false, polls: [] };
   act(() => {

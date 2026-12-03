@@ -165,7 +165,12 @@ it('gives hosts live results and grouped controls instead of a ballot', async ()
   send.mockResolvedValue({});
   renderPanel({ canManage: true, polls: [{ ...single, results }] });
   expect(screen.queryByRole('radio')).toBeNull();
-  expect(screen.getByText('4 responses')).toBeTruthy();
+  expect(
+    screen.getByText(
+      (_, element) =>
+        element?.tagName === 'P' && element.textContent === '4 responses'
+    )
+  ).toBeTruthy();
   expect(screen.getByText('75% · 3')).toBeTruthy();
   expect(screen.getByText('25% · 1')).toBeTruthy();
   const showResults = screen.getByRole('button', { name: m.show_room });

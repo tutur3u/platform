@@ -109,96 +109,139 @@ export function PollCard({
     />
   );
 
+  const answerPoll =
+    poll.type === 'short_answer' || poll.type === 'long_answer';
+  const results =
+    status === 'draft' ? null : poll.results ? (
+      <PollResults results={poll.results} mine={myTallyRows(poll)} />
+    ) : (
+      <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
+        <EyeOff aria-hidden className="size-3.5" />
+        {t('results_hidden')}
+      </p>
+    );
+  const analysis = answerPoll && (
+    <AnswerAnalysis
+      poll={poll}
+      canManage={canManage}
+      busy={busy}
+      onAction={onAction}
+      onAnalyze={onAnalyze}
+    />
+  );
+  const summaryNote = summary && (
+    <div
+      role="status"
+      className="flex flex-col gap-1 rounded-xl border bg-muted/30 p-3"
+    >
+      <p className="flex items-center gap-1.5 font-medium">
+        <Sparkles aria-hidden className="size-4" />
+        {t('mira_summary')}
+      </p>
+      <p className="wrap-break-word whitespace-pre-wrap">{summary}</p>
+    </div>
+  );
+  // Free-text polls keep the answers beside Mira's reading; choice polls
+  // keep the question beside its results. The side column only splits off
+  // once the card itself is wide, and stays in view while the answers scroll.
+  const side = answerPoll ? (
+    <>
+      {analysis}
+      {summaryNote}
+    </>
+  ) : (
+    <>
+      {results}
+      {summaryNote}
+    </>
+  );
+  const hasSide = answerPoll
+    ? canManage || !!poll.analysis || !!summary
+    : !!results;
+
   return (
     <article
       aria-label={poll.question}
-      className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-sm"
+      className={cn(
+        '@container/poll flex flex-col gap-3 rounded-2xl border bg-card p-4 text-sm motion-safe:animate-(--animate-fade-up)',
+        answerPoll && hasSide && '@5xl:col-span-2'
+      )}
     >
-      <header className="flex items-start gap-2">
-        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
-            <StatusBadge status={status} />
-            <span>{meta.join(' · ')}</span>
-          </div>
-          <h3 className="wrap-break-word font-semibold text-base text-foreground leading-snug">
-            {poll.question}
-          </h3>
-        </div>
-        {canManage && (
-          <PollHostMenu
-            meetingId={meetingId}
-            pollId={pollId}
-            question={poll.question}
-            launched={status !== 'draft'}
-            busy={busy}
-            onVote={
-              status === 'active' && !voting ? () => setVoting(true) : undefined
-            }
-            onSummarize={() =>
-              onAction({ action: 'mira_summarize', pollId, locale })
-            }
-            onDelete={() => onAction({ action: 'delete', pollId })}
-          />
+      <div
+        className={cn(
+          'grid gap-3',
+          hasSide && '@3xl/poll:grid-cols-2 @3xl/poll:gap-6'
         )}
-      </header>
-      {status === 'draft' && 'options' in poll && (
-        <ul className="flex flex-col gap-1.5 text-muted-foreground">
-          {poll.options.map((option) => (
-            <li key={option.id} className="flex items-center gap-2.5">
-              <span
-                aria-hidden
-                className={cn(
-                  'size-3.5 shrink-0 border border-muted-foreground/50',
-                  poll.type === 'multiple_choice'
-                    ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor
-                      'rounded-[4px]'
-                    : 'rounded-full'
-                )}
+      >
+        <div className="flex min-w-0 flex-col gap-3">
+          <header className="flex items-start gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+                <StatusBadge status={status} />
+                <span>{meta.join(' · ')}</span>
+              </div>
+              <h3 className="wrap-break-word font-semibold text-base text-foreground leading-snug @3xl/poll:text-lg">
+                {poll.question}
+              </h3>
+            </div>
+            {canManage && (
+              <PollHostMenu
+                meetingId={meetingId}
+                pollId={pollId}
+                question={poll.question}
+                launched={status !== 'draft'}
+                busy={busy}
+                onVote={
+                  status === 'active' && !voting
+                    ? () => setVoting(true)
+                    : undefined
+                }
+                onSummarize={() =>
+                  onAction({ action: 'mira_summarize', pollId, locale })
+                }
+                onDelete={() => onAction({ action: 'delete', pollId })}
               />
-              <span className="min-w-0 wrap-break-word">{option.label}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {ballot}
-      {status !== 'draft' &&
-        (poll.results ? (
-          <PollResults results={poll.results} mine={myTallyRows(poll)} />
-        ) : (
-          <p className="flex items-center gap-1.5 text-muted-foreground text-xs">
-            <EyeOff aria-hidden className="size-3.5" />
-            {t('results_hidden')}
-          </p>
-        ))}
-      {'modelAnswer' in poll && poll.modelAnswer && (
-        <div className="flex flex-col gap-1 rounded-xl bg-muted/50 p-3">
-          <p className="font-medium text-xs">{t('model_answer')}</p>
-          <p className="wrap-break-word whitespace-pre-wrap">
-            {poll.modelAnswer}
-          </p>
+            )}
+          </header>
+          {status === 'draft' && 'options' in poll && (
+            <ul className="flex flex-col gap-1.5 text-muted-foreground">
+              {poll.options.map((option) => (
+                <li key={option.id} className="flex items-center gap-2.5">
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'size-3.5 shrink-0 border border-muted-foreground/50',
+                      poll.type === 'multiple_choice'
+                        ? // oxlint-disable-next-line shadcn/no-arbitrary-values -- pin-2c follow-up: design-preserving refactor
+                          'rounded-[4px]'
+                        : 'rounded-full'
+                    )}
+                  />
+                  <span className="min-w-0 wrap-break-word">
+                    {option.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ballot}
+          {answerPoll && results}
+          {'modelAnswer' in poll && poll.modelAnswer && (
+            <div className="flex flex-col gap-1 rounded-xl bg-muted/50 p-3">
+              <p className="font-medium text-xs">{t('model_answer')}</p>
+              <p className="wrap-break-word whitespace-pre-wrap">
+                {poll.modelAnswer}
+              </p>
+            </div>
+          )}
+          {!hasSide && summaryNote}
         </div>
-      )}
-      {(poll.type === 'short_answer' || poll.type === 'long_answer') && (
-        <AnswerAnalysis
-          poll={poll}
-          canManage={canManage}
-          busy={busy}
-          onAction={onAction}
-          onAnalyze={onAnalyze}
-        />
-      )}
-      {summary && (
-        <div
-          role="status"
-          className="flex flex-col gap-1 rounded-xl border bg-muted/30 p-3"
-        >
-          <p className="flex items-center gap-1.5 font-medium">
-            <Sparkles aria-hidden className="size-4" />
-            {t('mira_summary')}
-          </p>
-          <p className="wrap-break-word whitespace-pre-wrap">{summary}</p>
-        </div>
-      )}
+        {hasSide && (
+          <div className="flex min-w-0 flex-col gap-3 @3xl/poll:sticky @3xl/poll:top-0 @3xl/poll:self-start">
+            {side}
+          </div>
+        )}
+      </div>
       {canManage && (status !== 'closed' || regularPoll) && (
         <footer className="flex flex-wrap gap-2 border-t pt-3">
           {status === 'draft' && (

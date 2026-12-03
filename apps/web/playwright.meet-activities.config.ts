@@ -11,6 +11,7 @@ export default defineConfig({
     'meet-presence-activities.fixture.ts',
     'meet-private-apps.fixture.ts',
     'meet-ux-polish.fixture.ts',
+    'meet-polls-wide.fixture.ts',
     'settings-dialog-stability.fixture.ts',
   ],
   fullyParallel: false,

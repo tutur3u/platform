@@ -641,6 +641,8 @@
   --animate-bloom-drift-slow: bloom-drift-slow 32s ease-in-out infinite;
   --animate-sheen: sheen 6s ease-in-out infinite;
   --animate-rise-in: rise-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-fade-up: fade-up 0.3s ease-out both;
+  --animate-bar-grow: bar-grow 0.7s cubic-bezier(0.16, 1, 0.3, 1);
   --animate-text-sheen: text-sheen 8s ease-in-out infinite;
   --animate-marquee: marquee 40s linear infinite;
   --animate-float-y: float-y 6s ease-in-out infinite;
@@ -739,6 +741,21 @@
 
 /* Hero entrance. Paired with an inline animation-delay for stagger, so the
    choreography needs no JavaScript and runs before hydration. */
+/* A new item settles into place: a short fade up for live lists. */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+/* A progress fill grows from the start to its own inline transform. */
+@keyframes bar-grow {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
 @keyframes rise-in {
   from {
     opacity: 0;

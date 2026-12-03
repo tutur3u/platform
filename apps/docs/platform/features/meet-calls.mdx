@@ -1268,6 +1268,32 @@ a host cannot answer or vote as a participant from it. It starts collapsed, is
 not shown to participants, and its Live badge reads Not up to date while the
 last read failed.
 
+### Polls layout by pane width
+
+The Polls panel lays out by its own width (container queries on the activity
+body and on each poll card), never by the viewport, so a docked side panel, a
+stage pane and a phone each get the layout that fits. Scope: the host and
+participant Polls panel and the participant preview in Meet and Parley.
+
+- **Narrow (below 64rem of pane).** One column: the toolbar, then each poll
+  with its results, then the Mira analysis. No sideways scroll; touch controls
+  are at least 44px tall on coarse pointers.
+- **Wide (64rem and up).** Choice polls sit two to a row. A short or long
+  answer poll with a Mira analysis spans the row, with the answers on one side
+  and the analysis on the other. The analysis column is sticky, so a short
+  analysis stays in view while a long answer list scrolls. A single poll takes
+  the full width.
+- **Toolbar.** New poll, Draft with Mira, the 18+ notice and the Participant
+  view toggle share one row; the preview opens below it.
+- **Results.** The response count is the headline. Written answers flow into
+  up to three columns as the results area widens.
+- **Motion.** Result bars grow in, and new answers and polls fade up, only when
+  the person has not asked for reduced motion.
+
+Regression coverage: `apps/web/e2e/meet-polls-wide.fixture.ts` (pane widths
+1700 and 390, sticky analysis, touch targets, reduced motion) and
+`poll-views.test.tsx`.
+
 ### Live Q&A
 
 Live Q&A is open to everyone admitted to the room, in Meet and Parley. People
