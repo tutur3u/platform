@@ -28,6 +28,7 @@ import type { MeetRoomController } from '../lib/room-controller';
 import { CallResizeHandle } from './call-resize-handle';
 import { MiraParticipant } from './mira-participant';
 import { ParticipantTile } from './participant-tile';
+import { PeopleRailHeader, PeopleRailRestore } from './people-rail-controls';
 import { StageAudio } from './stage-audio';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
 import {
@@ -101,6 +102,7 @@ export function CallStage({
   >;
 }) {
   const t = useTranslations('meet.call');
+  const stageT = useTranslations('meet.call.stage_layout');
   const labels = useLargeRoomLabels();
   const mobile = useCompactStage();
   const phone = usePhoneChrome();
@@ -113,6 +115,7 @@ export function CallStage({
   const [spotlightHeight, setSpotlightHeight] = useState(70);
   const [shareHeight, setShareHeight] = useState(78);
   const [requestedPage, setPage] = useState(0);
+  const [hiddenShareKey, setHiddenShareKey] = useState<string | null>(null);
   // Phone: tiles whose own audio the browser blocked, with their retries.
   const tileRetries = useRef(new Map<string, () => void>());
   const [tileBlocked, setTileBlocked] = useState(0);
@@ -273,15 +276,25 @@ export function CallStage({
     !mobile &&
     (layout === 'sidebar' || (!!share && layout !== 'spotlight'));
   const horizontalStrip = split && !!share && !sidebar;
+  // Each viewer may fold the people column away from a screen share, as
+  // beside open activities. The choice lasts while that share is on stage,
+  // so a later share from the same person starts with the column shown.
+  if (hiddenShareKey !== null && share?.key !== hiddenShareKey)
+    setHiddenShareKey(null);
+  const shareRail = sidebar && !!share && !activityRail;
+  const railHidden = shareRail && hiddenShareKey === share?.key;
+  const peopleCount = Object.keys(room.state.participants).length;
   const useStageAudio = paged;
-  const cameraIds = [
-    ...visible
-      .filter((tile) => tile.kind === 'camera')
-      .map((tile) => tile.userId),
-    ...ordered
-      .filter((tile) => tile.key === focus && tile.kind === 'camera')
-      .map((tile) => tile.userId),
-  ];
+  const cameraIds = railHidden
+    ? []
+    : [
+        ...visible
+          .filter((tile) => tile.kind === 'camera')
+          .map((tile) => tile.userId),
+        ...ordered
+          .filter((tile) => tile.key === focus && tile.kind === 'camera')
+          .map((tile) => tile.userId),
+      ];
   const cameraWindow = [...new Set(cameraIds)].sort().join(',');
   const spotlightUserId =
     spotlight && focused?.kind === 'camera' ? focused.userId : undefined;
@@ -383,7 +396,7 @@ export function CallStage({
             'order-[-2] col-span-full min-h-0',
             horizontalStrip && 'sticky left-1 z-10 w-[calc(100cqw-0.5rem)]'
           );
-    if (sidebar) return 'col-start-3 min-h-0';
+    if (sidebar) return railHidden ? 'hidden' : 'col-start-3 min-h-0';
     return horizontalStrip ? 'row-start-3 min-h-0' : 'min-h-0';
   };
   return (
@@ -415,6 +428,13 @@ export function CallStage({
             </SelectContent>
           </Select>
         </div>
+      )}
+      {railHidden && (
+        <PeopleRailRestore
+          label={stageT('people_show', { count: peopleCount })}
+          inlineClassName="flex shrink-0 justify-end px-1 pb-1"
+          onShow={() => setHiddenShareKey(null)}
+        />
       )}
       {paged && (
         <nav
@@ -527,16 +547,23 @@ export function CallStage({
                 : cn('grid gap-3', compact && 'flex gap-2 lg:flex-col'),
           !compact &&
             spotlight &&
-            (sidebar
-              ? 'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))] gap-2'
-              : horizontalStrip
-                ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
-                : cn(
-                    'auto-rows-[8rem] grid-cols-2',
-                    split
-                      ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
-                      : 'grid-rows-[minmax(0,1fr)]'
-                  )),
+            (railHidden
+              ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)]'
+              : sidebar
+                ? cn(
+                    'grid-cols-[minmax(0,1fr)_0.5rem_var(--stage-rail)] gap-2',
+                    shareRail
+                      ? 'grid-rows-[auto_repeat(var(--stage-rows),minmax(5rem,1fr))]'
+                      : 'grid-rows-[repeat(var(--stage-rows),minmax(5rem,1fr))]'
+                  )
+                : horizontalStrip
+                  ? 'grid-cols-[repeat(var(--stage-rows),minmax(9rem,1fr))] grid-rows-[minmax(0,min(var(--stage-primary),calc(100%-5rem)))_0.5rem_minmax(4.5rem,1fr)] gap-2'
+                  : cn(
+                      'auto-rows-[8rem] grid-cols-2',
+                      split
+                        ? 'grid-rows-[minmax(0,var(--stage-primary))_0.5rem] gap-2'
+                        : 'grid-rows-[minmax(0,1fr)]'
+                    )),
           !fit &&
             !compact &&
             !spotlight &&
@@ -547,7 +574,15 @@ export function CallStage({
                 : 'auto-rows-[minmax(6rem,1fr)] grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]')
         )}
       >
-        {split && (
+        {shareRail && !railHidden && (
+          <PeopleRailHeader
+            title={stageT('people_column_title', { count: peopleCount })}
+            hideLabel={stageT('people_hide')}
+            className="col-start-3 row-start-1"
+            onHide={() => setHiddenShareKey(share?.key ?? null)}
+          />
+        )}
+        {split && !railHidden && (
           <CallResizeHandle
             label={t('resize_filmstrip')}
             controls={stageId}

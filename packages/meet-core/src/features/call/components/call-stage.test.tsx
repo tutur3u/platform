@@ -233,8 +233,7 @@ it.each(['auto', 'grid'] as const)(
   }
 );
 
-it('shows no people count or hide toggle row above the stage', () => {
-  const stage = messages.meet.call.stage_layout;
+it('shows no people count row above the stage', () => {
   for (const layout of ['auto', 'sidebar', 'spotlight'] as const) {
     const { container } = render(
       <NextIntlClientProvider locale="en" messages={messages}>
@@ -248,16 +247,12 @@ it('shows no people count or hide toggle row above the stage', () => {
       </NextIntlClientProvider>
     );
     expect(screen.getByTestId('peer:camera')).toBeDefined();
-    expect(screen.queryByText('2 people')).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: stage.people_hide })
-    ).toBeNull();
     expect(
       container.querySelector('[data-slot="stage-people-bar"]')
     ).toBeNull();
-    expect(
-      container.querySelector('[data-slot="people-rail-header"]')
-    ).toBeNull();
+    // Only the share's own people column carries the count and hide toggle.
+    const header = container.querySelector('[data-slot="people-rail-header"]');
+    if (header) expect(header.className).toContain('col-start-3');
     cleanup();
   }
 });
