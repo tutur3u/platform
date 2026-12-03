@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(33);
+select plan(38);
 
 insert into public.users(id) values ('00000000-0000-4000-8000-0000004cc001');
 insert into public.workspaces(id, name, personal, creator_id) values
@@ -13,7 +13,7 @@ insert into public.workspace_members(ws_id, user_id, type) values
 insert into public.workspace_meetings(id, ws_id, creator_id, name, time) values
   ('00000000-0000-4000-8000-0000004cc003', '00000000-0000-4000-8000-0000004cc002',
    '00000000-0000-4000-8000-0000004cc001', 'Room completion', now());
--- A minute-old session admits the eight chunk sequences reserved below.
+-- A minute-old session admits the ten chunk sequences reserved below.
 insert into public.meet_ai_sessions(id, meeting_id, user_id, created_at) values
   ('00000000-0000-4000-8000-0000004cc004', '00000000-0000-4000-8000-0000004cc003',
    '00000000-0000-4000-8000-0000004cc001', now() - interval '1 minute');
@@ -29,15 +29,22 @@ select ok((
 create function pg_temp.attempt(p_id uuid) returns uuid language sql as $$
   select attempt_id from public.meet_ai_chunks where id = p_id
 $$;
-create function pg_temp.complete(p_id uuid, p_text text, p_revision bigint)
+create function pg_temp.complete_by(p_id uuid, p_text text, p_revision bigint,
+  p_commit_by timestamptz)
 returns public.meet_ai_chunks language sql as $$
   select public.complete_meet_ai_legacy_chunk(
-    p_id, pg_temp.attempt(p_id), p_text, null, null, p_revision)
+    p_id, pg_temp.attempt(p_id), p_text, null, null, p_revision, p_commit_by)
+$$;
+-- A completion that has just read the room commits inside its deadline.
+create function pg_temp.complete(p_id uuid, p_text text, p_revision bigint)
+returns public.meet_ai_chunks language sql as $$
+  select pg_temp.complete_by(p_id, p_text, p_revision,
+    clock_timestamp() + interval '10 seconds')
 $$;
 set local role service_role;
 do $$
 begin
-  for i in 0..7 loop
+  for i in 0..9 loop
     perform public.reserve_meet_ai_chunk(
       ('00000000-0000-4000-8000-0000004cc01' || i)::uuid,
       '00000000-0000-4000-8000-0000004cc004', i, i * 8, 8);
@@ -142,7 +149,7 @@ select is((select status || ':' || coalesce(transcript, '<null>')
 select throws_ok($$
   select public.complete_meet_ai_legacy_chunk(
     '00000000-0000-4000-8000-0000004cc013', gen_random_uuid(), 'other attempt',
-    null, null, 8)
+    null, null, 8, clock_timestamp() + interval '10 seconds')
 $$, '55000', 'Room chunk completion requires a current reservation',
   'another attempt cannot complete the chunk');
 update public.meet_ai_chunks set attempt_started_at = now() - interval '91 seconds'
@@ -173,6 +180,39 @@ update public.meet_ai_sessions
   where id = '00000000-0000-4000-8000-0000004cc004';
 select is((pg_temp.complete('00000000-0000-4000-8000-0000004cc016', 'after fence', 8)).transcript,
   'after fence', 'a completion after the fence lapses stores text');
+
+select throws_ok($$
+  select pg_temp.complete_by('00000000-0000-4000-8000-0000004cc018', 'no deadline', 8,
+    null)
+$$, '55000', 'Room chunk completion requires a commit deadline',
+  'a completion without a commit deadline is refused');
+
+-- A Decline or Mira Off whose fence could not be written records the room
+-- revision after the withdrawal. A completion that read the room earlier
+-- carries the older revision and is refused under the session lock.
+select lives_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', 12)
+$$, 'a withdrawal without a fence records the room revision after it');
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc019', 'stale read', 8)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a completion that read consent before the unfenced withdrawal is refused');
+
+-- When neither the fence nor the revision could be written, the withdrawal
+-- waits out the commit window. A completion that read the room before it, at
+-- the then-current revision, is refused once its deadline has passed.
+select throws_ok($$
+  select pg_temp.complete_by('00000000-0000-4000-8000-0000004cc018', 'waited out', 12,
+    clock_timestamp() - interval '1 second')
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a completion past its commit deadline is refused at the current revision');
+select is((select string_agg(status || ':' || coalesce(transcript, '<null>'), ','
+      order by id)
+    from public.meet_ai_chunks where id in ('00000000-0000-4000-8000-0000004cc018',
+      '00000000-0000-4000-8000-0000004cc019')),
+  'processing:<null>,processing:<null>',
+  'the refused late completions store no text');
 
 update public.meet_ai_sessions set ended_at = now()
   where id = '00000000-0000-4000-8000-0000004cc004';

@@ -11,6 +11,12 @@
 -- than 90 seconds, so once the fence lapses no reservation that could have
 -- read the room before the withdrawal can still complete.
 --
+-- Each completion also carries the deadline the Meet worker derived from its
+-- last room read, and is refused once the database clock passes it. When a
+-- withdrawal can write neither the fence nor the new room revision, the
+-- worker waits out that deadline window before acknowledging the withdrawal,
+-- so a completion that read the room before it can no longer commit.
+--
 -- The deployed writer completes a legacy chunk with a direct update. That
 -- path gains no reservation-expiry or lock-nowait failure here. Completed
 -- legacy text is immutable, and a completed legacy chunk never leaves the
@@ -119,7 +125,8 @@ create function public.complete_meet_ai_legacy_chunk(
   p_transcript text,
   p_usage jsonb,
   p_cost_usd numeric,
-  p_consent_revision bigint
+  p_consent_revision bigint,
+  p_commit_by timestamptz
 ) returns public.meet_ai_chunks
 language plpgsql
 set search_path = pg_catalog, pg_temp
@@ -132,6 +139,10 @@ declare
 begin
   if p_consent_revision is null then
     raise exception 'Room consent revision is required' using errcode = '55000';
+  end if;
+  if p_commit_by is null then
+    raise exception 'Room chunk completion requires a commit deadline'
+      using errcode = '55000';
   end if;
   select c.session_id into session_id
     from public.meet_ai_chunks c
@@ -166,7 +177,8 @@ begin
      or session.ended_at is not null
      or session.created_at <= checked_at - interval '3 hours'
      or session.room_consent_revision is distinct from p_consent_revision
-     or session.room_withdrawal_fenced_until > checked_at then
+     or session.room_withdrawal_fenced_until > checked_at
+     or checked_at > p_commit_by then
     raise exception 'Room chunk completion requires the current consent revision'
       using errcode = '55000';
   end if;
@@ -193,11 +205,11 @@ $$;
 
 revoke all on function public.note_meet_ai_room_consent_revision(uuid, bigint),
   public.fence_meet_ai_room_withdrawal(uuid),
-  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
+  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint, timestamptz)
   from public, anon, authenticated;
 grant execute on function public.note_meet_ai_room_consent_revision(uuid, bigint),
   public.fence_meet_ai_room_withdrawal(uuid),
-  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
+  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint, timestamptz)
   to service_role;
 
 reset statement_timeout;

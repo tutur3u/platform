@@ -51,7 +51,7 @@ create function pg_temp.complete_query(p_id uuid, p_revision bigint)
 returns text language sql as $$
   select format($query$
     select (public.complete_meet_ai_legacy_chunk(%L, %L, 'late text', null,
-      null, %s)).status
+      null, %s, clock_timestamp() + interval '10 seconds')).status
   $query$, c.id, c.attempt_id, p_revision)
   from public.meet_ai_chunks c where c.id = p_id;
 $$;
