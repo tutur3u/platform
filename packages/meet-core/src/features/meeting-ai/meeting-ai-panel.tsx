@@ -88,24 +88,28 @@ export function MeetingAiPanel({
   const [failureReason, setFailureReason] = useState<
     'failure_mira_self' | 'failure_transcript_consent' | null
   >(null);
-  const pending = useRef<{ sessionId?: string; at: number } | null>(null);
+  const pending = useRef<{
+    meetingId: string;
+    sessionId?: string;
+    at: number;
+  } | null>(null);
   const askOwnMira = (sessionId?: string) => {
     if (!openMiraControl) return false;
-    pending.current = { sessionId, at: Date.now() };
+    pending.current = { meetingId: ai.meetingId, sessionId, at: Date.now() };
     openMiraControl();
     return true;
   };
   const fail = (error: unknown) => {
     const { key } = meetingAiRequestFailure(error);
-    const own = miraConsentKey(roomMira) === 'failure_mira_self';
+    // Only a refusal of the caller's own Mira names it; a transcript source
+    // refusal may be about anyone.
     setFailureReason(
-      key === 'failure_mira_consent' || key === 'failure_transcript_consent'
-        ? own
+      key === 'failure_transcript_consent'
+        ? key
+        : key === 'failure_mira_consent' &&
+            miraConsentKey(roomMira) === 'failure_mira_self'
           ? 'failure_mira_self'
-          : key === 'failure_transcript_consent'
-            ? key
-            : null
-        : null
+          : null
     );
     showMeetingAiFailure(t, error, roomMira);
   };
@@ -155,15 +159,25 @@ export function MeetingAiPanel({
     if (ownMiraOff && askOwnMira(sessionId)) return;
     run(() => ai.finish(sessionId));
   };
+  const resume = useRef({ runStart, retryNotes });
+  resume.current = { runStart, retryNotes };
+  const selfOn = !!roomMira?.on && roomMira.selfOn === true;
+  // A waiting action belongs to one meeting and resumes only once a read of
+  // that meeting shows the person's own Mira on, never on another change.
   useEffect(() => {
     const waiting = pending.current;
-    if (!waiting || ownMiraOff || !roomMira?.on) return;
+    if (!waiting) return;
+    if (waiting.meetingId !== ai.meetingId) {
+      pending.current = null;
+      return;
+    }
+    if (!selfOn) return;
     pending.current = null;
     // Only a choice made right after the request resumes it.
     if (Date.now() - waiting.at >= PENDING_MIRA_MS) return;
-    if (waiting.sessionId) retryNotes(waiting.sessionId);
-    else runStart();
-  });
+    if (waiting.sessionId) resume.current.retryNotes(waiting.sessionId);
+    else resume.current.runStart();
+  }, [ai.meetingId, selfOn, mira.data]);
   const data = ai.data;
   const status = meetingAiStatus({
     isLoading: ai.isLoading,
@@ -215,9 +229,7 @@ export function MeetingAiPanel({
         creditFailure={ai.creditFailure}
         billingHref={`${TTR_URL}/${encodeURIComponent(ai.wsId)}/billing`}
         onStart={onStart}
-        failureReason={
-          failureReason ?? (ownMiraOff ? 'failure_mira_self' : undefined)
-        }
+        failureReason={failureReason ?? undefined}
         // Hosts see it only where Start can turn Mira on; readers learn to
         // ask the host.
         miraOffForRoom={

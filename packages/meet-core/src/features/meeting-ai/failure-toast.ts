@@ -70,9 +70,8 @@ export function showMeetingAiFailure(
     return;
   }
   if (key === 'failure_transcript_consent') {
-    // The caller's own Mira being off is the reason they can fix themselves.
-    const own = miraConsentKey(roomMira);
-    toast.error(t(own === 'failure_mira_self' ? own : key));
+    // A transcript source refusal may be about anyone in the transcript.
+    toast.error(t(key));
     return;
   }
   toast.error(t('failed'), { description: key ? t(key) : undefined });
