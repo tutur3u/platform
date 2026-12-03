@@ -3838,7 +3838,9 @@ In-meeting chat files are separate: `POST /api/meet-call/:meetingId/files`
 allows 25 MB plus 64 KB of multipart framing. The proxy rejects a larger
 `Content-Length` without reading the body. The route reserves room capacity
 only for someone admitted to that live meeting, and only then streams the
-body. A meeting holds 200 MB of chat files. Each person can hold 50 MB of
+body. That reservation includes the time spent reading the body and expires
+after 15 minutes, so a 25 MB file slower than about 0.22 Mbps does not finish.
+A meeting holds 200 MB of chat files. Each person can hold 50 MB of
 that and reserve 50 files an hour, including bytes already being written.
 A reservation is single-use. Cancelling before the upload starts releases it.
 Cancelling once the upload has started keeps that hourly count. Each attempt
@@ -3857,7 +3859,12 @@ ends, an unpublished file becomes a pending delete. Pending deletes keep a
 bounded alarm while the room is idle and after an event room stops. The
 alarm asks the Meet Worker to delete at most 20 due keys, and only a
 confirmed generation is dropped. Eight failed deletes stop that key and
-leave its charge. `MEET_CHAT_UPLOAD_CLEANUP_DISABLED=true` is the stop
+leave its charge. That alarm is not armed while the Meet Worker binding is
+absent. Pending deletes in an idle room stay charged and are deleted the next
+time the room wakes, including a later files request. There is no separate
+wake for rooms that stay idle. The binding stays off until its Wrangler usage
+digest is admitted, staging shows an ended room reaped by its alarm, a failing
+delete stopping at eight attempts, and the stop fence making no fetch. `MEET_CHAT_UPLOAD_CLEANUP_DISABLED=true` is the stop
 fence: it records `cleanupStopped` and skips storage deletes. Clearing the
 variable does not resume a room that already recorded `cleanupStopped`; that
 resume is not provided. The meeting

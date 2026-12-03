@@ -65,7 +65,10 @@ async function readBody(request: Request) {
  * the provider delete is idempotent.
  */
 const uuidPattern =
-  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const chatKey = new RegExp(
+  `^Meet/(${uuidPattern})/Chat/(${uuidPattern})\\.(${uuidPattern})\\.([a-z0-9]+)$`
+);
 
 /** The meeting id is the second segment of a `workspace:meeting` room name. */
 export function meetingIdFromRoom(roomId: string) {
@@ -85,11 +88,13 @@ export function chatUploadCleanupItemAllowed(
 ) {
   const meetingId = meetingIdFromRoom(roomId);
   if (!meetingId || item.storageWsId !== workspaceId) return false;
-  const path = new RegExp(
-    `^Meet/${meetingId}/Chat/${uuidPattern}\\.${item.generation}\\.[a-z0-9]+$`,
-    'iu'
+  const match = chatKey.exec(item.path);
+  if (!match) return false;
+  // `Meet` and `Chat` stay case-sensitive. Only the UUID segments ignore case.
+  return (
+    match[1]?.toLowerCase() === meetingId.toLowerCase() &&
+    match[3]?.toLowerCase() === item.generation.toLowerCase()
   );
-  return path.test(item.path);
 }
 
 async function creatorWorkspace(roomId: string) {

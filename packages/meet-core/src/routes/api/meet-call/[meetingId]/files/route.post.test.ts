@@ -353,6 +353,61 @@ it('keeps the byte charge when registration cleanup cannot delete the key', asyn
   );
 });
 
+it('acks a cancelled upload after deleting its key', async () => {
+  const generation = '10000000-0000-4000-8000-000000000077';
+  const storedPath = `Meet/${meetingId}/Chat/${uploadId}.${generation}.png`;
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.stored')
+        return {
+          cancelled: true,
+          path: storedPath,
+          storageWsId: 'ws-1',
+          generation,
+        };
+      return { reserved: true, deletes: [] };
+    }
+  );
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(409);
+  expect(fixture.remove).toHaveBeenCalledWith('ws-1', storedPath);
+  expect(fixture.callRoomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      action: 'attachment.reaped',
+      acks: [{ generation }],
+    })
+  );
+});
+
+it('deletes the key this request wrote when storage finished after the reservation was gone', async () => {
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string; path?: string }) => {
+      if (command.action === 'attachment.stored')
+        throw new MeetCallAccessError(409, 'Attachment unavailable');
+      if (command.action === 'attachment.release') return { ok: true };
+      if (command.action === 'attachment.writing')
+        return { path: command.path, storageWsId: 'ws-1', generation: 'gen' };
+      return { reserved: true, deletes: [] };
+    }
+  );
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(409);
+  expect(fixture.remove).toHaveBeenCalledWith(
+    'ws-1',
+    expect.stringMatching(
+      new RegExp(
+        `^Meet/${meetingId}/Chat/${uploadId}\\.[0-9a-f-]{36}\\.png$`,
+        'u'
+      )
+    )
+  );
+});
+
 it('does not delete an object when the atomic create loses the race', async () => {
   fixture.upload.mockRejectedValueOnce(
     Object.assign(new Error('exists'), {

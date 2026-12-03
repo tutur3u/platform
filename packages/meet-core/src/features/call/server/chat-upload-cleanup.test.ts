@@ -116,6 +116,43 @@ it('acks only a key whose delete resolved', async () => {
   );
 });
 
+it('does not delete a key for another meeting', async () => {
+  const otherMeeting = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const foreign = `Meet/${otherMeeting}/Chat/${uploadId}.${first}.png`;
+  const acked = await deleteClaimedChatUploads(
+    request({
+      roomId,
+      items: [{ generation: first, path: foreign, storageWsId: wsId }],
+    })
+  );
+  expect(acked).toEqual([]);
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it('does not delete a key whose generation is a different attempt', async () => {
+  const foreign = chatPath(second);
+  const acked = await deleteClaimedChatUploads(
+    request({
+      roomId,
+      items: [{ generation: first, path: foreign, storageWsId: wsId }],
+    })
+  );
+  expect(acked).toEqual([]);
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it('does not accept a case variant of the chat folder', async () => {
+  const folded = `MEET/${meetingId}/CHAT/${uploadId}.${first}.png`;
+  const acked = await deleteClaimedChatUploads(
+    request({
+      roomId,
+      items: [{ generation: first, path: folded, storageWsId: wsId }],
+    })
+  );
+  expect(acked).toEqual([]);
+  expect(remove).not.toHaveBeenCalled();
+});
+
 it('does not delete a key in another workspace', async () => {
   await deleteClaimedChatUploads(
     request({

@@ -155,7 +155,7 @@ export async function POST(request: Request, { params }: Params) {
     const name = sanitizeChatFileName(file.name);
     const wsId = await personalWorkspace(access.meeting.creator_id!);
     const generation = crypto.randomUUID();
-    const path = `Meet/${meetingId}/Chat/${id}.${generation}.${extension}`;
+    const path = `Meet/${meetingId.toLowerCase()}/Chat/${id}.${generation}.${extension}`;
     const claimed = await callRoomService<{ path: string }>(access, {
       action: 'attachment.writing',
       clientUploadId: id,
@@ -198,6 +198,7 @@ export async function POST(request: Request, { params }: Params) {
       }
       throw error;
     }
+    let refusedUploadCleaned = false;
     try {
       const stored = await callRoomService<{
         path?: string;
@@ -222,6 +223,7 @@ export async function POST(request: Request, { params }: Params) {
                 action: 'attachment.reaped',
                 acks: [{ generation: stored.generation }],
               });
+            refusedUploadCleaned = true;
           } catch (deleteError) {
             console.warn('Meet chat upload delete failed', deleteError);
           }
@@ -241,8 +243,10 @@ export async function POST(request: Request, { params }: Params) {
       });
     } catch (error) {
       // A lost response can follow a committed attachment. Never delete its
-      // bytes unless the service definitively rejected registration.
+      // bytes unless the service definitively rejected registration. A refusal
+      // that names no key still deletes the key this request just wrote.
       if (
+        !refusedUploadCleaned &&
         error instanceof MeetCallAccessError &&
         error.status >= 400 &&
         error.status < 500
@@ -255,24 +259,25 @@ export async function POST(request: Request, { params }: Params) {
           action: 'attachment.release',
           clientUploadId: id,
         }).catch(() => undefined);
-        if (released?.path && released.storageWsId) {
-          try {
-            await deleteWorkspaceStorageObjectByPath(
-              released.storageWsId,
-              released.path
-            );
-            if (released.generation)
-              await callRoomService(access, {
-                action: 'attachment.reaped',
-                acks: [{ generation: released.generation }],
-              });
+        const ownKey = !released?.path || !released.storageWsId;
+        try {
+          await deleteWorkspaceStorageObjectByPath(
+            ownKey ? wsId : released.storageWsId!,
+            ownKey ? path : released.path!
+          );
+          const acked = ownKey ? generation : released.generation;
+          if (acked)
+            await callRoomService(access, {
+              action: 'attachment.reaped',
+              acks: [{ generation: acked }],
+            });
+          if (!ownKey)
             await callRoomService(access, {
               action: 'attachment.purged',
               clientUploadId: id,
             });
-          } catch (deleteError) {
-            console.warn('Meet chat upload delete failed', deleteError);
-          }
+        } catch (deleteError) {
+          console.warn('Meet chat upload delete failed', deleteError);
         }
       }
       throw error;
