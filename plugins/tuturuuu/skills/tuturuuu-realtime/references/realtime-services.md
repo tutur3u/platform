@@ -191,14 +191,17 @@ for the adapter contract and planner, counted-handler and SQLite regressions.
 
 ## Offline channel checkpoint reservations
 
-Channel rooms persist a finite three-attempt, two-minute offline job before
-callback I/O. Failed reservation writes must spend zero callbacks; failed completion
-writes must not replenish persisted attempts. Keep 30-second minimum future
-reservation deadlines, terminal-state stops and retained document bytes. Only an
-authorized editor rejoin may reset a stopped job; viewer sockets and expired editor
-tickets do not establish recurring checkpoint authority.
+When no valid editor remains, a channel room persists a finite final-save job
+(`FINAL_SAVE_ATTEMPTS` attempts on the `FINAL_SAVE_DELAYS_MS` schedule within
+`FINAL_SAVE_WINDOW_MS`) before callback I/O. Failures while editors were connected
+never spend it. Failed reservation writes must spend zero callbacks; failed completion
+writes must not replenish persisted attempts. A `409` conflict is terminal. A spent
+job keeps the document bytes and records the `unsaved` checkpoint status instead
+of dropping state. Only an authorized editor rejoin may reset a stopped job; viewer
+sockets and expired editor tickets do not establish recurring checkpoint authority.
 
-Use `channel-retry-budget.test.ts` for counted failures, duplicates, reconstruction,
+Use `channel-final-save.test.ts` for the end-of-room journey (edit, everyone
+leaves, final save) and `channel-retry-budget.test.ts` for counted failures, duplicates, reconstruction,
 clock boundaries and recovery. The isolated `test-fixtures/channel-retry` Worker
 uses real SQLite and controlled callback/completion failures. Record written keys,
 not just batched put calls. This finite offline budget does not certify hosted alarm

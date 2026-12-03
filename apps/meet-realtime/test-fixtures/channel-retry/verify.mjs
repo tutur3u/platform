@@ -18,13 +18,17 @@ for (const scenario of ['provider-failure', 'completion-failure']) {
       await harness.listen();
       const response = await harness.fetch(`/${scenario}`);
       assert.equal(response.status, 200);
-      const { before, after, metadata } = await response.json();
-      assert.equal(before.provider, 3);
-      assert.equal(before.reservations, 3);
-      assert.equal(before.completions, 3);
-      assert.equal(before.alarms, scenario === 'completion-failure' ? 0 : 2);
+      const { before, after, attempts, metadata } = await response.json();
+      assert.equal(attempts, 5);
+      assert.equal(before.provider, attempts);
+      assert.equal(before.reservations, attempts);
+      assert.equal(before.completions, attempts);
+      assert.equal(
+        before.alarms,
+        scenario === 'completion-failure' ? 0 : attempts - 1
+      );
       assert.deepEqual(after, before);
-      assert.equal(metadata.checkpointRetry.attempts, 3);
+      assert.equal(metadata.checkpointRetry.attempts, attempts);
       assert.equal(metadata.documentId, 'document');
     } finally {
       await harness.close();

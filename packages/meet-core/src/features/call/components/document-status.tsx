@@ -18,7 +18,11 @@ export function DocumentStatus({
   const t = useTranslations('meet.collaboration');
   const warning = checkpoint && checkpoint !== 'saved';
   const message = t(
-    checkpoint === 'conflict' ? 'checkpoint_conflict' : 'checkpoint_deferred'
+    checkpoint === 'conflict'
+      ? 'checkpoint_conflict'
+      : checkpoint === 'unsaved'
+        ? 'checkpoint_unsaved'
+        : 'checkpoint_deferred'
   );
   return (
     <div className="flex items-center gap-2">

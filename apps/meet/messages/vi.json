@@ -6747,6 +6747,7 @@
       "board_view_only": "Chỉ xem",
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",
       "checkpoint_deferred": "Bản lưu tại không gian làm việc đang bị chậm. Nội dung cộng tác vẫn được giữ trong phòng trong khi hệ thống thử lưu lại.",
+      "checkpoint_unsaved": "Những chỉnh sửa mới nhất chưa có trong tài liệu không gian làm việc. Chúng vẫn được giữ trong phòng và hệ thống sẽ lưu lại khi có người chỉnh sửa.",
       "close_document": "Đóng tài liệu",
       "connecting": "Đang kết nối tài liệu chung…",
       "document": "Tài liệu chung",

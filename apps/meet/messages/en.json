@@ -6747,6 +6747,7 @@
       "board_view_only": "View only",
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",
       "checkpoint_deferred": "Workspace backup is delayed. Live edits remain in this room while saving is retried.",
+      "checkpoint_unsaved": "The latest edits are not in the workspace document yet. They are kept in this room, and saving starts again while someone edits.",
       "close_document": "Close document",
       "connecting": "Connecting to the shared document…",
       "document": "Shared document",

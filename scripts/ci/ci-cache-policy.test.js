@@ -64,6 +64,7 @@ function isFiniteRoomLifecycleStep(step) {
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/attendance-directory-spill.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/collaboration-retry-budget.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/channel-retry-budget.test.ts" \\',
+    '"$GITHUB_WORKSPACE/apps/meet-realtime/src/channel-final-save.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/whiteboard-room-do.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/whiteboard-room-do-guest-budget.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/whiteboard-room-do-guest-draw.test.ts" \\',

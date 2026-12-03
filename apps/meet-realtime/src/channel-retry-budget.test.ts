@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Y } from '../../../packages/realtime/src/collaboration';
-import { ChannelRoomDurableObject } from './channel-room-do';
+import {
+  ChannelRoomDurableObject,
+  FINAL_SAVE_ATTEMPTS,
+  FINAL_SAVE_DELAYS_MS,
+  FINAL_SAVE_WINDOW_MS,
+} from './channel-room-do';
+
+/** Waits out the reserved gap after final attempt `index` (0-based). */
+const gap = (index: number) =>
+  (FINAL_SAVE_DELAYS_MS[index] ?? FINAL_SAVE_WINDOW_MS) + 10_000;
 
 function fixture() {
   let now = 1_900_000_000_000;
@@ -167,20 +176,24 @@ function fixture() {
 test('offline attempts survive restarts and terminal duplicates perform no additional storage or provider work', async () => {
   const f = fixture();
   try {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
       await f.room().alarm();
-      f.advance(40_000);
+      f.advance(gap(i));
     }
-    assert.equal(f.counts.provider, 3);
-    assert.equal(f.counts.reservations, 3);
-    assert.equal(f.counts.completions, 3);
-    assert.equal(f.counts.alarms, 2);
+    assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.counts.reservations, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.counts.completions, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.counts.alarms, FINAL_SAVE_ATTEMPTS - 1);
     const terminal = f.room();
     await terminal.alarm();
     const before = { ...f.counts };
     for (let i = 0; i < 100; i++) await terminal.alarm();
     assert.deepEqual(f.counts, before);
-    assert.equal(f.values.get('metadata').checkpointRetry.attempts, 3);
+    assert.equal(
+      f.values.get('metadata').checkpointRetry.attempts,
+      FINAL_SAVE_ATTEMPTS
+    );
+    assert.equal(f.values.get('metadata').checkpointStatus, 'unsaved');
     assert.ok(f.values.has('document'));
   } finally {
     f.close();
@@ -206,15 +219,18 @@ test('post-provider write failures cannot replenish durable reservations', async
   const f = fixture();
   try {
     f.completionFailure();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
       await assert.rejects(f.room().alarm(), /completion failed/);
-      f.advance(40_000);
+      f.advance(gap(i));
     }
     for (let i = 0; i < 8; i++) await f.room().alarm();
-    assert.equal(f.counts.provider, 3);
-    assert.equal(f.counts.reservations, 3);
-    assert.equal(f.counts.completions, 3);
-    assert.equal(f.values.get('metadata').checkpointRetry.attempts, 3);
+    assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.counts.reservations, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.counts.completions, FINAL_SAVE_ATTEMPTS);
+    assert.equal(
+      f.values.get('metadata').checkpointRetry.attempts,
+      FINAL_SAVE_ATTEMPTS
+    );
   } finally {
     f.close();
   }
@@ -243,9 +259,9 @@ test('job age expires at the exact boundary and slow downstream work cannot resc
   for (const slow of [false, true]) {
     const f = fixture();
     try {
-      if (slow) f.delay(120_000);
+      if (slow) f.delay(FINAL_SAVE_WINDOW_MS);
       await f.room().alarm();
-      if (!slow) f.advance(120_000);
+      if (!slow) f.advance(FINAL_SAVE_WINDOW_MS);
       const alarms = f.counts.alarms;
       await f.room().alarm();
       assert.equal(f.counts.provider, 1);
@@ -264,13 +280,13 @@ test('viewers and expired editors cannot turn offline retries into a recurring l
       f.sockets.push(
         f.socket(role === 'viewer' ? 'viewer' : 'editor', role !== 'viewer')
       );
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
         await f.room().alarm();
-        f.advance(40_000);
+        f.advance(gap(i));
       }
-      assert.equal(f.counts.provider, 3);
+      assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
       await f.room().alarm();
-      assert.equal(f.counts.provider, 3);
+      assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
     } finally {
       f.close();
     }
@@ -294,20 +310,23 @@ test('confirmed success clears budget and unchanged content spends no extra prov
 test('viewer rejoin cannot recover a stopped job; authorized editor rejoin can save it', async () => {
   const f = fixture();
   try {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
       await f.room().alarm();
-      f.advance(40_000);
+      f.advance(gap(i));
     }
     const viewerRoom = f.room();
     await f.rejoin(viewerRoom, 'viewer');
     await viewerRoom.alarm();
-    assert.equal(f.counts.provider, 3);
-    assert.equal(f.values.get('metadata').checkpointRetry.attempts, 3);
+    assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
+    assert.equal(
+      f.values.get('metadata').checkpointRetry.attempts,
+      FINAL_SAVE_ATTEMPTS
+    );
     const editorRoom = f.room();
     await f.rejoin(editorRoom, 'editor');
     f.succeed();
     await editorRoom.alarm();
-    assert.equal(f.counts.provider, 4);
+    assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS + 1);
     assert.equal(f.values.get('metadata').checkpointRetry, undefined);
     const doc = new Y.Doc();
     Y.applyUpdate(doc, f.values.get('document'));
@@ -324,13 +343,16 @@ test('successful provider response followed by failed completion still retains a
     const retained = Array.from(f.values.get('document'));
     f.succeed();
     f.completionFailure();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
       await assert.rejects(f.room().alarm(), /completion failed/);
-      f.advance(40_000);
+      f.advance(gap(i));
     }
     await f.room().alarm();
-    assert.equal(f.counts.provider, 3);
-    assert.equal(f.values.get('metadata').checkpointRetry.attempts, 3);
+    assert.equal(f.counts.provider, FINAL_SAVE_ATTEMPTS);
+    assert.equal(
+      f.values.get('metadata').checkpointRetry.attempts,
+      FINAL_SAVE_ATTEMPTS
+    );
     assert.deepEqual(Array.from(f.values.get('document')), retained);
   } finally {
     f.close();

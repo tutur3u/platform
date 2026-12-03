@@ -23,6 +23,22 @@ import {
 } from '../../../packages/realtime/src/documents/checkpoint';
 
 const MEETING_DOCUMENT_TAB = /^meeting-document-[a-f0-9-]{36}-[a-f0-9-]{36}$/;
+/**
+ * Saves attempted once no editor is left to keep the room awake: when the
+ * host ends the meeting, the last person leaves, or every ticket expires.
+ * Each attempt is reserved durably before the request, so restarts and
+ * failed writes cannot add attempts.
+ */
+export const FINAL_SAVE_ATTEMPTS = 5;
+/** Wait after final attempt n (1-based) before attempt n + 1. */
+export const FINAL_SAVE_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000];
+/** No final attempt starts later than this after the first one. */
+export const FINAL_SAVE_WINDOW_MS = 3_600_000;
+const finalSaveStopped = (metadata: {
+  checkpointRetry?: { attempts: number; expiresAt: number };
+}) =>
+  (metadata.checkpointRetry?.attempts ?? 0) >= FINAL_SAVE_ATTEMPTS ||
+  (metadata.checkpointRetry?.expiresAt ?? Infinity) <= Date.now();
 export interface ChannelRoomEnv {
   CHANNEL_ROOM: DurableObjectNamespace;
   MEET_REALTIME_TOKEN_SECRET: string;
@@ -102,6 +118,14 @@ export class ChannelRoomDurableObject implements DurableObject {
       if (request.method !== 'GET') return new Response(null, { status: 405 });
       return Response.json({
         state: Array.from(Y.encodeStateAsUpdate(this.doc)),
+        ...(this.metadata?.checkpointStatus
+          ? {
+              checkpoint: {
+                status: this.metadata.checkpointStatus,
+                version: this.metadata.version,
+              },
+            }
+          : {}),
       });
     }
     if (ticket.kind === 'publish') {
@@ -141,8 +165,7 @@ export class ChannelRoomDurableObject implements DurableObject {
       this.metadata &&
       ticket.role === 'editor' &&
       ((this.metadata.checkpointFailures ?? 0) >= 3 ||
-        (this.metadata.checkpointRetry?.attempts ?? 0) >= 3 ||
-        (this.metadata.checkpointRetry?.expiresAt ?? Infinity) <= Date.now())
+        this.metadata.checkpointRetry)
     ) {
       this.metadata.checkpointFailures = 0;
       delete this.metadata.checkpointRetry;
@@ -408,12 +431,9 @@ export class ChannelRoomDurableObject implements DurableObject {
     // checkpoint accepts the primary meeting document, so calling it for a tab
     // would spend a refused request on every retry.
     if (!metadata || MEETING_DOCUMENT_TAB.test(metadata.topic)) return Infinity;
-    if (
-      ((metadata.checkpointFailures ?? 0) >= 3 && !this.hasActiveEditor()) ||
-      (metadata.checkpointRetry?.attempts ?? 0) >= 3 ||
-      (metadata.checkpointRetry?.expiresAt ?? Infinity) <= Date.now()
-    )
-      return Infinity;
+    // Failures while people were still editing never use up the final save:
+    // only attempts made with no editor left count against its budget.
+    if (finalSaveStopped(metadata)) return Infinity;
     const update = Y.encodeStateAsUpdate(this.doc);
     const version = metadata.version;
     const hash = Array.from(
@@ -427,11 +447,13 @@ export class ChannelRoomDurableObject implements DurableObject {
     if (!this.hasActiveEditor()) {
       const retry = metadata.checkpointRetry ?? {
         attempts: 0,
-        expiresAt: Date.now() + 120_000,
+        expiresAt: Date.now() + FINAL_SAVE_WINDOW_MS,
       };
       const reserved = {
         ...metadata,
-        checkpointAt: Date.now() + 30_000,
+        checkpointAt:
+          Date.now() +
+          (FINAL_SAVE_DELAYS_MS[retry.attempts] ?? FINAL_SAVE_WINDOW_MS),
         checkpointRetry: { ...retry, attempts: retry.attempts + 1 },
       };
       // Failed persistence must not spend provider work or replenish attempts.
@@ -489,11 +511,26 @@ export class ChannelRoomDurableObject implements DurableObject {
     } catch (error) {
       metadata.checkpointFailures = (metadata.checkpointFailures ?? 0) + 1;
       metadata.checkpointStatus = failure;
-      console.warn('Meeting document checkpoint deferred', {
-        status: failure,
-        failures: metadata.checkpointFailures,
-        reason: error instanceof Error ? error.message : 'unknown',
-      });
+      const offline = metadata.checkpointRetry;
+      // A conflict needs a person; retrying the same state cannot resolve it.
+      if (offline && failure === 'conflict')
+        offline.attempts = FINAL_SAVE_ATTEMPTS;
+      // The room keeps the state it could not save and says so; it is never
+      // dropped. An editor joining again starts a new final save.
+      if (offline && finalSaveStopped(metadata)) {
+        if (failure !== 'conflict') metadata.checkpointStatus = 'unsaved';
+        console.error('Meeting document left unsaved', {
+          topic: metadata.topic,
+          status: metadata.checkpointStatus,
+          attempts: offline.attempts,
+          reason: error instanceof Error ? error.message : 'unknown',
+        });
+      } else
+        console.warn('Meeting document checkpoint deferred', {
+          status: failure,
+          failures: metadata.checkpointFailures,
+          reason: error instanceof Error ? error.message : 'unknown',
+        });
     }
     this.broadcast({
       type: 'broadcast',
@@ -512,12 +549,7 @@ export class ChannelRoomDurableObject implements DurableObject {
       metadata,
       document: Y.encodeStateAsUpdate(this.doc),
     });
-    if (
-      ((metadata.checkpointFailures ?? 0) >= 3 && !this.hasActiveEditor()) ||
-      (metadata.checkpointRetry?.attempts ?? 0) >= 3 ||
-      (metadata.checkpointRetry?.expiresAt ?? Infinity) <= Date.now()
-    )
-      return Infinity;
+    if (finalSaveStopped(metadata)) return Infinity;
     return version !== metadata.version || metadata.savedHash !== hash
       ? Math.min(
           metadata.checkpointAt,

@@ -1,5 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
-import { ChannelRoomDurableObject } from '../../src/channel-room-do';
+import {
+  ChannelRoomDurableObject,
+  FINAL_SAVE_ATTEMPTS,
+} from '../../src/channel-room-do';
 
 export class ChannelRetryFixture extends DurableObject {
   async alarm() {
@@ -59,7 +62,7 @@ export class ChannelRetryFixture extends DurableObject {
       return new Response(null, { status: 503 });
     }) as typeof fetch;
     try {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < FINAL_SAVE_ATTEMPTS; i++) {
         if (i) {
           const metadata = (await this.ctx.storage.get('metadata')) as {
             checkpointAt: number;
@@ -85,6 +88,7 @@ export class ChannelRetryFixture extends DurableObject {
       return Response.json({
         before,
         after: counts,
+        attempts: FINAL_SAVE_ATTEMPTS,
         metadata: await this.ctx.storage.get('metadata'),
       });
     } finally {

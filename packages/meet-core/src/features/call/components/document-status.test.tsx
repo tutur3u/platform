@@ -8,7 +8,7 @@ import { DocumentStatus } from './document-status';
 afterEach(cleanup);
 function status(
   connected: boolean,
-  checkpoint: 'saved' | 'deferred' | 'conflict' | null
+  checkpoint: 'saved' | 'deferred' | 'conflict' | 'unsaved' | null
 ) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
@@ -28,14 +28,11 @@ it('retains an accessible reconnecting announcement', () => {
     messages.meet.collaboration.reconnecting
   );
 });
-it.each(['deferred', 'conflict'] as const)(
+it.each(['deferred', 'conflict', 'unsaved'] as const)(
   'exposes %s backup status on a focusable tooltip trigger without an in-body alert',
   (checkpoint) => {
     status(true, checkpoint);
-    const message =
-      checkpoint === 'conflict'
-        ? messages.meet.collaboration.checkpoint_conflict
-        : messages.meet.collaboration.checkpoint_deferred;
+    const message = messages.meet.collaboration[`checkpoint_${checkpoint}`];
     expect(screen.getByRole('button', { name: message })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   }

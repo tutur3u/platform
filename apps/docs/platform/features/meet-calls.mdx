@@ -5127,7 +5127,9 @@ never overwrites that external edit silently. The durable room state is retained
 for reconciliation. Web and native editors display a backup conflict warning;
 transient checkpoint failures display a delayed-backup warning. Editing continues,
 and a successful checkpoint clears the warning. Rejoining restores the current
-backup status. The Worker rejects client-authored backup status notifications.
+backup status, including `unsaved` after a room's final save stopped (see Final
+save when a meeting document room ends). The Worker rejects client-authored
+backup status notifications.
 
 The room Durable Object posts each checkpoint to the platform API from a Worker
 `fetch`, which carries no `User-Agent`. The web API proxy treats an anonymous
@@ -5584,22 +5586,41 @@ repair is missing state feedback, not proof of the reported production portal
 failure. Browser/provider runtime verification remains separate.
 
 
-### Offline room document checkpoint budget
+### Final save when a meeting document room ends
 
 Meet's private rich-text document keeps its durable unsaved state when checkpoint
-callbacks fail. Without a currently valid editor connection, it reserves at most
-three automatic attempts within two minutes, at least 30 seconds apart. Reservations
-persist before callback I/O; duplicate alarms, restarts and failed completion writes
-cannot replenish them. Exhaustion or age expiry stops automatic checkpoint work.
-An authorized editor rejoin can recover the retained document; a viewer rejoin cannot
-restart the stopped job. Active editor ticket leases keep their existing checkpoint
-behavior. This rule applies to meeting-document channel rooms, not programming
-project checkpoints, media cleanup or a platform spending cap.
+callbacks fail. A room ends for its document when no valid editor connection
+remains: the host ended the meeting, the last participant left, or the meeting
+expired (an ended room cannot refresh its editor tickets, and the room alarm
+closes expired sockets). Unsaved state then gets a final save that does not
+depend on how many checkpoints failed while people were still editing.
 
-Regression evidence: `channel-retry-budget.test.ts` counts operations and tests
-failure/clock/restart/recovery boundaries; `test-fixtures/channel-retry` verifies
-reservation persistence against real local Worker SQLite with controlled callback
-failures. Hosted alarm delivery and actual workspace storage remain separate gates.
+- Budget: at most five final attempts, spaced 30 seconds, 2 minutes, 10 minutes
+  and 30 minutes apart, within one hour of the room ending
+  (`FINAL_SAVE_ATTEMPTS`, `FINAL_SAVE_DELAYS_MS`, `FINAL_SAVE_WINDOW_MS` in
+  `apps/meet-realtime/src/channel-room-do.ts`).
+- Each reservation persists before callback I/O; duplicate alarms, restarts and
+  failed completion writes cannot replenish it. A spent budget or an expired
+  window is a durable stop fence: no further alarm is scheduled.
+- A `409` conflict (the workspace Document changed outside the room, or a
+  revision mismatch) is terminal at once; retrying cannot resolve it.
+- When the budget stops without a save, the room keeps the document and records
+  the checkpoint status `unsaved`. It never drops the state. Editors joining
+  later receive the status (**The latest edits are not in the workspace document
+  yet**), and the internal document read returns it as `checkpoint.status` for
+  recovery. An authorized editor join restarts saving; a viewer join cannot.
+- A successful save records `saved` and clears the reservation.
+
+This rule applies to meeting-document channel rooms, not programming project
+checkpoints, media cleanup or a platform spending cap.
+
+Regression evidence: `apps/meet-realtime/src/channel-final-save.test.ts` (an edit
+lands, everyone leaves, the room ends and the final save stores it; an outage
+longer than two minutes; the stop fence and `unsaved` status across restarts;
+terminal conflicts; the status on the document read), `channel-retry-budget.test.ts`
+(operation counts and clock/restart/recovery boundaries) and
+`test-fixtures/channel-retry` (reservation persistence against real local Worker
+SQLite). Hosted alarm delivery and actual workspace storage remain separate gates.
 
 ## Host identity and transcript reads
 
