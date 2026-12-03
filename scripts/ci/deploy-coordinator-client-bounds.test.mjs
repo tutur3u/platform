@@ -161,6 +161,13 @@ describe('qualifiedAncestry rejection and deterministic ordering matrix', () => 
 describe('coordinator client bounded retry matrix', () => {
   const retryCases = [
     [
+      'Calendar registration reset retries and refuses publication',
+      0,
+      { error: 'Error: ECONNRESET' },
+      LIMITS.attempts,
+      [1_000, 2_000],
+    ],
+    [
       'HTTP 500 retries to exact attempt cap',
       500,
       { error: 'INTERNAL' },
@@ -213,19 +220,22 @@ describe('coordinator client bounded retry matrix', () => {
           if (url.startsWith('https://tokens.test/'))
             return new Response(JSON.stringify({ value: 'oidc-token' }));
           coordinatorCalls += 1;
+          if (status === 0) throw new Error('ECONNRESET');
           return new Response(JSON.stringify(body), { status });
         },
         sleep: async (ms) => slept.push(ms),
         log: () => {},
       });
 
-      const result = await begin(client, {
-        now: () => 0,
-        sleep: async (ms) => slept.push(ms),
-        writeState: () => {},
-        startHeartbeat: async () => {},
-      });
-      assert.equal(result.publish, true);
+      await assert.rejects(
+        begin(client, {
+          now: () => 0,
+          sleep: async (ms) => slept.push(ms),
+          writeState: () => {},
+          startHeartbeat: async () => {},
+        }),
+        new RegExp(`registration failed \\(${status} ${body.error}\\)`)
+      );
       assert.equal(coordinatorCalls, expectedCalls);
       assert.deepEqual(slept, expectedSleeps);
     });

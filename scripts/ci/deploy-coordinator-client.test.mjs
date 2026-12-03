@@ -420,12 +420,11 @@ describe('deploy coordinator client', () => {
   });
 
   test('warns and falls open on outages and budgets, and blocks a durable stop', async () => {
-    const outage = run(
-      {},
-      {
-        [`POST ${PROD}/deployments`]: [new Error('ECONNRESET')],
-      }
-    );
+    const legacy = { DC_PROJECT: 'legacy-fixture' };
+    const legacyProd = '/v1/projects/legacy-fixture/environments/production';
+    const outage = run(legacy, {
+      [`POST ${legacyProd}/deployments`]: [new Error('ECONNRESET')],
+    });
     assert.equal((await begin(outage.client, outage.deps)).publish, true);
     assert.match(
       outage.logs.join('\n'),
@@ -438,14 +437,11 @@ describe('deploy coordinator client', () => {
     );
     assert.deepEqual(outage.slept, [1_000, 2_000]);
 
-    const budget = run(
-      {},
-      {
-        [`POST ${PROD}/deployments`]: [
-          { status: 429, body: { error: 'BUDGET_EXHAUSTED' } },
-        ],
-      }
-    );
+    const budget = run(legacy, {
+      [`POST ${legacyProd}/deployments`]: [
+        { status: 429, body: { error: 'BUDGET_EXHAUSTED' } },
+      ],
+    });
     assert.equal((await begin(budget.client, budget.deps)).publish, true);
     assert.equal(
       budget.server.calls.filter((c) => !c.path.startsWith('/request')).length,
@@ -482,8 +478,8 @@ describe('deploy coordinator client', () => {
       { ACTIONS_ID_TOKEN_REQUEST_URL: '', ACTIONS_ID_TOKEN_REQUEST_TOKEN: '' },
       {}
     );
-    assert.equal((await begin(noToken.client, noToken.deps)).publish, true);
-    assert.match(noToken.logs.join('\n'), /NO_ID_TOKEN/);
+    await assert.rejects(begin(noToken.client, noToken.deps), /NO_ID_TOKEN/);
+    assert.equal(noToken.server.calls.length, 0);
   });
 
   test('blocks a busy production lane at the deadline or on loss of contact', async () => {
