@@ -1,11 +1,10 @@
-import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
-// Automatically cleanup after each test to prevent React 19 scheduler issues
-afterEach(() => {
-  cleanup();
-});
+if (typeof document !== 'undefined') {
+  await import('@testing-library/jest-dom/vitest');
+  const { cleanup } = await import('@testing-library/react');
+  afterEach(cleanup);
+}
 
 // Setup global mocks for jsdom environment
 const createLocalStorageMock = () => {

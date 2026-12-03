@@ -443,6 +443,10 @@ workflow service. An inherited explicitly opted-in endpoint is reused by local
 and Turbo-filtered child environments; direct hosted calls provision their own
 disposable fixture.
 
+Web tests use the Node environment by default. Tests that need DOM matchers
+and React cleanup opt into a DOM environment with `@vitest-environment jsdom`.
+The shared setup loads the DOM helpers only in those workers.
+
 Automatic provisioning requires GitHub-hosted Linux. The helper pulls the official
 `library/redis` image by immutable digest, publishes only an ephemeral loopback
 port, disables persistence, and caps Redis memory at 16 MiB inside a 64 MiB
