@@ -305,7 +305,7 @@ test('the Tasks publisher wires the guarded upload and keeps recovery off the ma
   );
   assert.match(
     publication,
-    /function discardCandidate\([^)]*\)\s*\{\s*try\s*\{\s*const result = deleteTasksVersion/u
+    /function discardCandidate\([^)]*\)\s*\{\s*try\s*\{\s*fence\?\.assertNotStopped\(\);\s*const result = deleteTasksVersion/u
   );
 });
 
@@ -336,31 +336,7 @@ printf '%s\\n' '{"status":"behind"}'
   );
 });
 
-test('an owned Tasks rollback may recover during coordinator failure only', async () => {
-  const { allowTasksRecovery } =
-    await import('./tasks-coordinator-recovery.mjs');
-  const notices = [];
-  const check = (phase, status, error) =>
-    allowTasksRecovery(phase, { status, body: { error } }, (message) =>
-      notices.push(message)
-    );
-  assert.equal(check('check-tasks-recovery', 503, 'UNAVAILABLE'), true);
-  assert.equal(check('check-tasks-recovery', 0, 'Network unavailable'), true);
-  for (const [status, error] of [
-    [403, 'DENIED'],
-    [409, 'LEASE_EXPIRED'],
-    [503, 'STOPPED'],
-    [0, 'NO_ID_TOKEN'],
-  ]) {
-    assert.equal(check('check-tasks-recovery', status, error), false);
-  }
-  assert.equal(check('check', 503, 'UNAVAILABLE'), false);
-  assert.equal(notices.length, 2);
-  for (const notice of notices)
-    assert.match(notice, /proceeding without a lease/u);
-});
-
-test('the coordinator recovery child warns on outage and rejects explicit denial', (t) => {
+function coordinatorFixture(t) {
   const directory = mkdtempSync(join(tmpdir(), 'tasks-coordinator-recovery-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const state = join(directory, 'state.json');
@@ -371,37 +347,96 @@ test('the coordinator recovery child warns on outage and rejects explicit denial
       grant: { attemptId: 'fixture-attempt', epoch: 1 },
     })
   );
-  const run = (status, error) => {
+  const env = {
+    ...dispatch,
+    DC_STATE_FILE: state,
+    DEPLOY_COORDINATOR_ORIGIN: 'https://coordinator.invalid',
+    ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.invalid/token',
+    ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-bearer',
+  };
+  const run = (reply, phase = 'check-tasks-recovery') => {
     const fixture = `data:text/javascript,${encodeURIComponent(`
-      globalThis.fetch = async (url) => url.startsWith('https://oidc.invalid/')
-        ? Response.json({ value: 'fixture-oidc' })
-        : Response.json({ error: ${JSON.stringify(error)} }, { status: ${status} });
+      globalThis.fetch = async (url) => {
+        if (url.startsWith('https://oidc.invalid/'))
+          return Response.json({ value: 'fixture-oidc' });
+        ${reply}
+      };
     `)}`;
     return spawnSync(
       process.execPath,
-      [
-        '--import',
-        fixture,
-        'scripts/ci/deploy-coordinator-client.mjs',
-        'check-tasks-recovery',
-      ],
-      {
-        encoding: 'utf8',
-        timeout: 10_000,
-        env: {
-          ...dispatch,
-          DC_STATE_FILE: state,
-          DEPLOY_COORDINATOR_ORIGIN: 'https://coordinator.invalid',
-          ACTIONS_ID_TOKEN_REQUEST_URL: 'https://oidc.invalid/token',
-          ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'fixture-bearer',
-        },
-      }
+      ['--import', fixture, 'scripts/ci/deploy-coordinator-client.mjs', phase],
+      { encoding: 'utf8', timeout: 10_000, env }
     );
   };
-  const outage = run(503, 'UNAVAILABLE');
+  return { run, state, env };
+}
+
+const refusedConnection =
+  "throw new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });";
+const stoppedReply =
+  "return Response.json({ error: 'STOPPED' }, { status: 503 });";
+
+test('Tasks recovery warns only for an established pre-response transport failure', (t) => {
+  const { run } = coordinatorFixture(t);
+  const outage = run(refusedConnection);
   assert.equal(outage.status, 0, outage.stderr);
   assert.match(outage.stderr, /proceeding without a lease/u);
-  const denied = run(409, 'STOPPED');
-  assert.equal(denied.status, 1, denied.stderr);
-  assert.match(denied.stderr, /refused the lease \(STOPPED\)/u);
+  const unknown = run("throw new TypeError('fetch failed');");
+  assert.equal(unknown.status, 1, unknown.stderr);
+  assert.doesNotMatch(unknown.stderr, /proceeding without a lease/u);
+});
+
+for (const [name, reply] of [
+  [
+    'interrupted 503 body',
+    `return new Response(new ReadableStream({
+    start(controller) { controller.error(new Error('connection reset')); }
+  }), { status: 503 });`,
+  ],
+  ['malformed 503 JSON', "return new Response('{malformed', { status: 503 });"],
+  ['403 denial', "return Response.json({ error: 'DENIED' }, { status: 403 });"],
+  [
+    '409 denial',
+    "return Response.json({ error: 'LEASE_EXPIRED' }, { status: 409 });",
+  ],
+]) {
+  test(`Tasks recovery refuses ${name}`, (t) => {
+    const result = coordinatorFixture(t).run(reply);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /refused the lease/u);
+    assert.doesNotMatch(result.stderr, /proceeding without a lease/u);
+  });
+}
+
+test('STOP at activation prevents traffic writes during rollback outages', (t) => {
+  const { run, env } = coordinatorFixture(t);
+  let writes = 0;
+  const activate = run(stoppedReply, 'check');
+  assert.equal(activate.status, 1, activate.stderr);
+  assert.match(activate.stderr, /refused the lease \(STOPPED\)/u);
+  const fence = tasksReleaseFence(env, source, {
+    exec(_command, [, phase]) {
+      const result = run(refusedConnection, phase);
+      if (result.status !== 0) throw new Error(result.stderr);
+    },
+  });
+  const restore = () => {
+    fence.recovery();
+    writes += 1;
+  };
+  assert.throws(restore, /STOPPED/u);
+  // The same persisted attempt state is used by the separate reconciliation step.
+  assert.throws(restore, /STOPPED/u);
+  assert.throws(() => fence.assertNotStopped(), /release was stopped/u);
+  assert.equal(writes, 0);
+});
+
+test('an interrupted response preserves an already received STOP denial', (t) => {
+  const { run, state } = coordinatorFixture(t);
+  const result = run(`return new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"error":"STOPPED",')); },
+    pull(controller) { controller.error(new Error('interrupted')); }
+  }), { status: 503 });`);
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(readFileSync(`${state}.stopped`, 'utf8'), 'STOPPED');
 });

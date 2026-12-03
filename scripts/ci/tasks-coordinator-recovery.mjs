@@ -8,11 +8,8 @@ export function isTasksRecoveryContext({ project, environment, mode }) {
 export function allowTasksRecovery(phase, response, warn = console.warn) {
   if (
     phase !== 'check-tasks-recovery' ||
-    response.body?.error === 'STOPPED' ||
-    !(
-      (response.status === 0 && response.body?.error !== 'NO_ID_TOKEN') ||
-      response.status >= 500
-    )
+    response.status !== 0 ||
+    response.transportFailure !== true
   ) {
     return false;
   }

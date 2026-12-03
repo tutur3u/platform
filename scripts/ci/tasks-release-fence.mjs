@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
 import { requireForwardRelease } from './control-worker-release.mjs';
+import { readConfig } from './deploy-coordinator-client.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { TASKS_WORKER } from './tasks-cf-upload.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
@@ -45,6 +46,12 @@ export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   const lease = () => check('check');
   return {
     lease,
+    assertNotStopped() {
+      assert.ok(
+        !existsSync(`${readConfig(env).stateFile}.stopped`),
+        'Tasks release was stopped'
+      );
+    },
     recovery() {
       check('check-tasks-recovery');
     },

@@ -3,9 +3,7 @@
 //   begin     register the deploy job, wait for a grant, start a heartbeat
 //   check     before a provider effect: fail in enforce mode if the lease lapsed
 //   finish    stop the heartbeat and report the job outcome
-//   heartbeat internal background loop started by begin
-// DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce. Production enforce blocks a known
-// stop or busy lane and warns on coordinator errors before a queue is known.
+// DEPLOY_COORDINATOR_MODE selects off (default), observe or enforce.
 import {
   allowTasksRecovery,
   isTasksRecoveryContext,
@@ -19,6 +17,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { coordinatorRequest } from './deploy-coordinator-request.mjs';
 import { requiresGrant } from './deploy-coordinator-grant-policy.mjs';
 
 export const AUDIENCE = 'tuturuuu-deploy-coordinator';
@@ -173,6 +172,8 @@ export function createClient({
   log,
   git,
   requestTimeoutMs = 15_000,
+  strictResponse = false,
+  onStop = () => {},
 }) {
   const config = readConfig(env);
   const base = `${config.origin}/v1/projects/${encodeURIComponent(config.project)}/environments/${encodeURIComponent(config.environment)}`;
@@ -190,43 +191,31 @@ export function createClient({
       : null;
   }
 
-  // Retries network failures and 5xx only, a bounded number of times.
-  async function request(url, init) {
-    let last = { ok: false, status: 0, body: null };
-    for (let attempt = 1; attempt <= LIMITS.attempts; attempt += 1) {
-      try {
-        const response = await fetch(url, {
-          ...init,
-          signal: AbortSignal.timeout(requestTimeoutMs),
-          redirect: 'error',
-        });
-        const text = await response.text();
-        let body = null;
-        try {
-          body = text ? JSON.parse(text) : null;
-        } catch {
-          body = null;
-        }
-        last = { ok: response.ok, status: response.status, body };
-        if (response.status < 500 || body?.error === 'STOPPED') return last;
-      } catch (error) {
-        last = { ok: false, status: 0, body: { error: String(error) } };
-      }
-      if (attempt < LIMITS.attempts) await sleep(1_000 * 2 ** (attempt - 1));
-    }
-    return last;
-  }
+  const request = (url, init, strict = false) =>
+    coordinatorRequest(url, init, {
+      fetch,
+      sleep,
+      attempts: LIMITS.attempts,
+      timeoutMs: requestTimeoutMs,
+      strictResponse: strict,
+    });
 
   async function ciRequest(path, init) {
     const token = await idToken();
     if (!token) return { ok: false, status: 0, body: { error: 'NO_ID_TOKEN' } };
-    return request(`${base}${path}`, {
-      ...init,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(init.body && { 'Content-Type': 'application/json' }),
+    const response = await request(
+      `${base}${path}`,
+      {
+        ...init,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(init.body && { 'Content-Type': 'application/json' }),
+        },
       },
-    });
+      strictResponse
+    );
+    if (response.body?.error === 'STOPPED') onStop();
+    return response;
   }
 
   async function proof() {
@@ -546,9 +535,16 @@ async function main(phase) {
     sleep,
     log: (line) => console.log(line),
     requestTimeoutMs: phase === 'check-tasks-recovery' ? 3000 : undefined,
+    strictResponse: phase === 'check-tasks-recovery',
+    onStop: () => writeFileSync(stoppedFile, 'STOPPED', { mode: 0o600 }),
   });
   const { stateFile } = client.config;
   const fencedFile = `${stateFile}.fenced`;
+  const stoppedFile = `${stateFile}.stopped`;
+  if (phase !== 'finish' && existsSync(stoppedFile))
+    throw new AdmissionBlocked(
+      'Deploy coordinator refused the lease (STOPPED); do not start a provider effect.'
+    );
   const readState = () =>
     existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : null;
   const output = (name, value) => {
@@ -633,6 +629,10 @@ async function main(phase) {
             ...(intent && { satelliteWrite: intent }),
           }
         );
+        if (existsSync(stoppedFile))
+          throw new AdmissionBlocked(
+            'Deploy coordinator refused the lease (STOPPED); do not start a provider effect.'
+          );
         if (allowTasksRecovery(phase, response)) return;
         const confirmed = response.body;
         if (

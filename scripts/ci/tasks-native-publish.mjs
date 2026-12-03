@@ -170,6 +170,7 @@ async function setTraffic(receipt, phase, versions, expectedId) {
     assert.equal(active.id, expectedId, 'Active Tasks deployment changed');
   }
   if (phase !== 'rollback') fence?.forward();
+  fence?.assertNotStopped();
   return provider(deploymentsPath, {
     strategy: 'percentage',
     versions: versions.map(([version_id, percentage]) => ({
@@ -310,6 +311,7 @@ async function upload(receipt, previousVersion) {
  */
 function discardCandidate(receipt, version) {
   try {
+    fence?.assertNotStopped();
     const result = deleteTasksVersion(version, { created });
     if (result.deleted) receipt.deletedCandidate = version;
     else receipt.supersededCandidate = version;
