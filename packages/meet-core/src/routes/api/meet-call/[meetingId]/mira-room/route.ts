@@ -83,6 +83,8 @@ const command = z.discriminatedUnion('action', [
         .max(MIRA_ROOM_CAPABILITIES.length),
       audienceAdultConfirmed: z.literal(true),
       expectedActorId: z.uuid().optional(),
+      // The acceptance revision the caller saw; null while Mira was off.
+      expectedRevision: z.number().int().positive().nullable().optional(),
     })
     .strict(),
   z.object({ action: z.literal('end') }).strict(),
@@ -373,7 +375,7 @@ export async function POST(
     if (data.action === 'accept') {
       if (accountFlow && data.expectedActorId !== access.user.id)
         throw new MeetCallAccessError(403, 'Mira account changed');
-      await acceptRoomMira(access, data.capabilities);
+      await acceptRoomMira(access, data.capabilities, data.expectedRevision);
       return readView(access);
     }
     if (data.action === 'end' || data.action === 'report_minor') {

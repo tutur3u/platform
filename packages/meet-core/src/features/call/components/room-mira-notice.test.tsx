@@ -18,8 +18,12 @@ const f = vi.hoisted(() => ({
   transcript: vi.fn(),
   transcriptRead: vi.fn(),
   notice: vi.fn(),
+  info: vi.fn(),
+  error: vi.fn(),
 }));
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: { message: f.notice } }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: { message: f.notice, info: f.info, error: f.error },
+}));
 vi.mock('@tuturuuu/internal-api', () => ({
   readRoomMiraConsent: f.read,
   setRoomMiraChoice: f.choose,
@@ -115,8 +119,53 @@ it('lets the host turn Mira on only after confirming the 18+ audience', async ()
   fireEvent.click(screen.getByLabelText(m.host_adults));
   fireEvent.click(confirm);
   await vi.waitFor(() =>
-    expect(f.accept).toHaveBeenCalledWith('room', ['chat', 'captions', 'notes'])
+    expect(f.accept).toHaveBeenCalledWith(
+      'room',
+      ['chat', 'captions', 'notes'],
+      undefined,
+      // The acceptance the host saw: none while Mira was off.
+      null
+    )
   );
+});
+
+it('tells the host another host already updated Mira and shows the room as it is now', async () => {
+  // Both hosts saw Mira off; the other host's acceptance landed first.
+  f.read.mockResolvedValueOnce({ ...base, canAccept: true });
+  f.read.mockResolvedValue({ ...accepted, canAccept: true });
+  f.accept.mockRejectedValue(
+    Object.assign(new Error('Mira was already updated'), {
+      status: 409,
+      code: 'MIRA_ROOM_ALREADY_UPDATED',
+    })
+  );
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: m.host_turn_on }));
+  fireEvent.click(screen.getByLabelText(m.host_adults));
+  fireEvent.click(await screen.findByRole('button', { name: m.host_confirm }));
+  await vi.waitFor(() =>
+    expect(f.info).toHaveBeenCalledWith(m.host_already_updated, {
+      id: 'meet-mira-already-updated:room',
+    })
+  );
+  expect(f.error).not.toHaveBeenCalled();
+  expect(f.accept).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(f.read).toHaveBeenCalledTimes(2));
+  // The refreshed room offers turning Mira off, not a second acceptance.
+  expect(
+    await screen.findByRole('button', { name: m.host_turn_off })
+  ).toBeTruthy();
+});
+
+it('still reports any other host failure as a failure', async () => {
+  f.read.mockResolvedValue({ ...base, canAccept: true });
+  f.accept.mockRejectedValue(Object.assign(new Error('nope'), { status: 503 }));
+  show();
+  fireEvent.click(await screen.findByRole('button', { name: m.host_turn_on }));
+  fireEvent.click(screen.getByLabelText(m.host_adults));
+  fireEvent.click(await screen.findByRole('button', { name: m.host_confirm }));
+  await vi.waitFor(() => expect(f.error).toHaveBeenCalledWith(m.host_failed));
+  expect(f.info).not.toHaveBeenCalled();
 });
 
 it('keeps an indicator naming the acceptor and opens the box until the person confirms', async () => {

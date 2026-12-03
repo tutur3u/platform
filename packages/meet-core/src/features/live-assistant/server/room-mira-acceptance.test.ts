@@ -263,3 +263,42 @@ it('reconciles the evidence when a retried end finds the revision gone', async (
     reason: 'turned_off',
   });
 });
+
+it('refuses a host whose view is stale before allocating a revision', async () => {
+  f.room.mockResolvedValue({ canAccept: true, acceptance: { revision: 7 } });
+  await expect(acceptRoomMira(host, ['chat'], null)).rejects.toMatchObject({
+    status: 409,
+    code: 'MIRA_ROOM_ALREADY_UPDATED',
+  });
+  await expect(acceptRoomMira(host, ['chat'], 6)).rejects.toMatchObject({
+    status: 409,
+    code: 'MIRA_ROOM_ALREADY_UPDATED',
+  });
+  expect(f.record).not.toHaveBeenCalled();
+});
+
+it('sends the expected revision so the room refuses a concurrent acceptance, and ends the unapplied revision', async () => {
+  f.room.mockImplementation(async (_access, command: { action: string }) => {
+    if (command.action === 'mira.room.read') return { canAccept: true };
+    // Another co-host's acceptance landed between the read and this write.
+    throw Object.assign(new Error('Mira was already updated'), {
+      status: 409,
+      code: 'MIRA_ROOM_ALREADY_UPDATED',
+    });
+  });
+  await expect(acceptRoomMira(host, ['chat'], null)).rejects.toMatchObject({
+    code: 'MIRA_ROOM_ALREADY_UPDATED',
+  });
+  expect(f.room).toHaveBeenCalledWith(
+    host,
+    expect.objectContaining({
+      action: 'mira.room.accept',
+      revision: 4,
+      expectedRevision: null,
+    }),
+    {}
+  );
+  expect(f.end).toHaveBeenCalledWith(
+    expect.objectContaining({ revision: 4, reason: 'not_applied' })
+  );
+});

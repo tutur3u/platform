@@ -16,6 +16,8 @@ import type { RoomChatMessage, RoomServiceState } from './room-service';
 export const MIRA_ROOM_NOTICE_VERSION = '2026-12-03-room-v3';
 export const MIRA_ROOM_CAPABILITIES = ['chat', 'captions', 'notes'] as const;
 export type MiraRoomCapability = (typeof MIRA_ROOM_CAPABILITIES)[number];
+/** Another host or co-host changed room Mira after the caller last read it. */
+export const MIRA_ROOM_ALREADY_UPDATED = 'MIRA_ROOM_ALREADY_UPDATED';
 
 export type MiraRoomAcceptance = {
   revision: number;
@@ -42,6 +44,10 @@ export const miraRoomAcceptanceCommand = z.discriminatedUnion('action', [
     noticeVersion: z.literal(MIRA_ROOM_NOTICE_VERSION),
     audienceAdultConfirmed: z.literal(true),
     accountConfirmationRequired: z.literal(true).optional(),
+    // The acceptance revision the acceptor saw (null while Mira was off).
+    // When another host or co-host changed it first, the room refuses
+    // instead of applying a second, overlapping acceptance.
+    expectedRevision: z.number().int().positive().nullable().optional(),
   }),
   z.object({
     action: z.literal('mira.room.end'),
@@ -180,7 +186,19 @@ export function applyMiraRoomAcceptance(
       },
       status: 403,
     };
-  const { revision, capabilities } = parsed.data;
+  const { revision, capabilities, expectedRevision } = parsed.data;
+  if (
+    expectedRevision !== undefined &&
+    (current?.revision ?? null) !== expectedRevision
+  )
+    return {
+      state,
+      body: {
+        error: 'Mira was already updated',
+        code: MIRA_ROOM_ALREADY_UPDATED,
+      },
+      status: 409,
+    };
   if (revision <= (room.lastRevision ?? 0))
     return {
       state,

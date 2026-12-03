@@ -6270,6 +6270,7 @@
       "default_failed": "Không lưu được mặc định đồng ý Mira",
       "default_toggle": "Ô đồng ý Mira được chọn sẵn",
       "host_adults": "Mọi người trong cuộc họp này đều từ 18 tuổi trở lên",
+      "host_already_updated": "Một người chủ trì khác vừa cập nhật Mira",
       "host_confirm": "Chấp nhận và bật",
       "host_failed": "Không cập nhật được Mira cho cuộc họp này",
       "host_terms": "Bạn chấp nhận Điều khoản dịch vụ và việc dùng AI trong cuộc họp này, và chịu trách nhiệm về việc đó. Mọi người đều thấy bạn đã bật Mira, và mỗi người tự chọn cho mình.",

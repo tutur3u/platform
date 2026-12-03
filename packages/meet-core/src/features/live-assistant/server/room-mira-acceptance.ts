@@ -1,5 +1,6 @@
 import 'server-only';
 import {
+  MIRA_ROOM_ALREADY_UPDATED,
   MIRA_ROOM_NOTICE_VERSION,
   type MiraRoomCapability,
   type MiraRoomView,
@@ -27,6 +28,13 @@ async function roomOptions(access: MeetCallRouteAccess) {
   return coHost ? { coHost: true } : {};
 }
 
+const alreadyUpdated = () =>
+  new MeetCallAccessError(
+    409,
+    'Mira was already updated',
+    MIRA_ROOM_ALREADY_UPDATED
+  );
+
 type AcceptResult = {
   revision: number;
   acceptorName: string;
@@ -41,10 +49,16 @@ type AcceptResult = {
  * the host or a co-host who is present. The revision is allocated durably
  * first so it stays monotonic across room restores; a revision the room
  * then refuses is ended as not applied.
+ *
+ * `expectedRevision` is the acceptance revision the caller saw, null while
+ * Mira was off. When another host or co-host changed it first, the caller is
+ * refused with `MIRA_ROOM_ALREADY_UPDATED` and reads the room again; the room
+ * repeats the check atomically, so concurrent acceptances never both apply.
  */
 export async function acceptRoomMira(
   access: MeetCallRouteAccess,
-  capabilities: MiraRoomCapability[]
+  capabilities: MiraRoomCapability[],
+  expectedRevision?: number | null
 ) {
   if (isGuest(access))
     throw new MeetCallAccessError(403, 'Guests cannot turn on Mira');
@@ -67,6 +81,11 @@ export async function acceptRoomMira(
       403,
       'Only the host or a co-host in the meeting can turn on Mira'
     );
+  if (
+    expectedRevision !== undefined &&
+    (view.acceptance?.revision ?? null) !== expectedRevision
+  )
+    throw alreadyUpdated();
   // Mira stays off without its durable acceptance record; the caller can
   // retry, so the failure is reported as temporarily unavailable.
   const revision = await recordMiraAcceptance({
@@ -94,6 +113,7 @@ export async function acceptRoomMira(
         capabilities,
         noticeVersion: MIRA_ROOM_NOTICE_VERSION,
         audienceAdultConfirmed: true,
+        ...(expectedRevision !== undefined ? { expectedRevision } : {}),
         ...(accountFlow ? { accountConfirmationRequired: true } : {}),
       },
       options

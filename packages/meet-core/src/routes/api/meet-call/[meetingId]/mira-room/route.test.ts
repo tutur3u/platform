@@ -192,6 +192,12 @@ it('records the caller final state, notice, text hash and locale as their own ch
     choice({ choice: 'leave' }),
     choice({ textHash: 'short' }),
     { action: 'accept', capabilities: ['chat'] },
+    {
+      action: 'accept',
+      capabilities: ['chat'],
+      audienceAdultConfirmed: true,
+      expectedRevision: 0,
+    },
   ])
     await expect(post(body)).rejects.toMatchObject({ status: 400 });
 });
@@ -241,7 +247,25 @@ it('routes acceptance, turning off and minor reports to the acceptance flow', as
     capabilities: ['chat', 'captions'],
     audienceAdultConfirmed: true,
   });
-  expect(f.accept).toHaveBeenCalledWith(guestAccess, ['chat', 'captions']);
+  expect(f.accept).toHaveBeenCalledWith(
+    guestAccess,
+    ['chat', 'captions'],
+    undefined
+  );
+  // The acceptance the host saw travels with the request, null while off.
+  for (const expectedRevision of [null, 4]) {
+    await post({
+      action: 'accept',
+      capabilities: ['chat'],
+      audienceAdultConfirmed: true,
+      expectedRevision,
+    });
+    expect(f.accept).toHaveBeenLastCalledWith(
+      guestAccess,
+      ['chat'],
+      expectedRevision
+    );
+  }
   await post({ action: 'end' });
   expect(f.end).toHaveBeenCalledWith(guestAccess, 'turned_off');
   await post({ action: 'report_minor' });

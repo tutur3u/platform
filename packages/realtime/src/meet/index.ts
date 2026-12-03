@@ -422,6 +422,7 @@ export {
   type MiraSharedTurn,
 } from './room-mira-share';
 export {
+  MIRA_ROOM_ALREADY_UPDATED,
   MIRA_ROOM_CAPABILITIES,
   type MiraRoomCapability,
   type MiraRoomEndReason,

@@ -18,6 +18,7 @@ import {
 } from '@tuturuuu/internal-api';
 import {
   MEET_TRANSCRIPT_NOTICE_VERSION,
+  MIRA_ROOM_ALREADY_UPDATED,
   MIRA_ROOM_NOTICE_VERSION,
 } from '@tuturuuu/realtime/meet';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -43,6 +44,16 @@ import { useMiraNoticeMode } from './use-mira-notice-mode';
 import { miraRoomChoiceText } from '../../live-assistant/mira-notice-text';
 
 export { roomMiraConsentKey };
+
+/** True when another host or co-host changed room Mira first. */
+export function isRoomMiraAlreadyUpdated(error: unknown) {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === MIRA_ROOM_ALREADY_UPDATED
+  );
+}
 
 /** How often a caller in the room re-reads the room Mira state. */
 export const ROOM_MIRA_REFRESH_MS = 10_000;
@@ -284,9 +295,17 @@ export function useRoomMira(meetingId: string, accountId?: string) {
         const liveData = cached?.available ? cached : data;
         const useAccountFlow =
           meetUxV2 && liveData?.accountConfirmation !== undefined;
-        return useAccountFlow
-          ? acceptRoomMira(meetingId, ['chat', 'captions', 'notes'], accountId)
-          : acceptRoomMira(meetingId, ['chat', 'captions', 'notes']);
+        // The acceptance this host saw, so a concurrent change by another
+        // host or co-host is refused instead of applied twice.
+        const expectedRevision = liveData?.available
+          ? (liveData.acceptance?.revision ?? null)
+          : undefined;
+        return acceptRoomMira(
+          meetingId,
+          ['chat', 'captions', 'notes'],
+          useAccountFlow ? accountId : undefined,
+          expectedRevision
+        );
       }
       return action === 'turn_off'
         ? turnOffRoomMira(meetingId)
@@ -300,7 +319,20 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       save(next);
       refreshTranscript();
     },
-    onError: () => toast.error(t('host_failed')),
+    onError: (error, action) => {
+      if (action === 'accept' && isRoomMiraAlreadyUpdated(error)) {
+        // Another host or co-host changed Mira first: show their result.
+        toast.info(t('host_already_updated'), {
+          id: `meet-mira-already-updated:${meetingId}`,
+        });
+        void queryClient.invalidateQueries({
+          queryKey: roomMiraConsentKey(meetingId),
+        });
+        refreshTranscript();
+        return;
+      }
+      toast.error(t('host_failed'));
+    },
   });
 
   // The Join box state applies once, to an acceptance current at Join.

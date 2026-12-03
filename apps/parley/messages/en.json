@@ -6270,6 +6270,7 @@
       "default_failed": "Couldn't save the Mira consent default",
       "default_toggle": "Mira consent box ticked by default",
       "host_adults": "Everyone in this meeting is 18 or older",
+      "host_already_updated": "Another host already updated Mira",
       "host_confirm": "Accept and turn on",
       "host_failed": "Couldn't update Mira for this meeting",
       "host_terms": "You accept the Terms of Service and AI use for this meeting and are responsible for it. Everyone sees that you turned Mira on, and each person chooses for themselves.",

@@ -7088,6 +7088,7 @@
       "default_toggle": "Ô đồng ý Mira được chọn sẵn",
       "dismiss_line": "Ẩn",
       "host_adults": "Mọi người trong cuộc họp này đều từ 18 tuổi trở lên",
+      "host_already_updated": "Một người chủ trì khác vừa cập nhật Mira",
       "host_confirm": "Chấp nhận và bật",
       "host_each_person": "Mỗi người tự bật Mira cho mình.",
       "host_failed": "Không cập nhật được Mira cho cuộc họp này",

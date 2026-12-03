@@ -227,18 +227,22 @@ export function withdrawMeetMiraAccountFromSettings(expectedActorId: string) {
 /**
  * Turns room Mira on for the meeting as the host or a co-host, confirming the
  * audience is 18 or older. A later call with more capabilities is a new
- * acceptance that asks everyone to confirm again.
+ * acceptance that asks everyone to confirm again. `expectedRevision` is the
+ * acceptance revision the caller saw (null while Mira was off); when another
+ * host changed it first the call fails with `MIRA_ROOM_ALREADY_UPDATED`.
  */
 export function acceptRoomMira(
   meetingId: string,
   capabilities: Array<'chat' | 'captions' | 'notes'>,
-  expectedActorId?: string
+  expectedActorId?: string,
+  expectedRevision?: number | null
 ) {
   return postRoomMira(meetingId, {
     action: 'accept',
     capabilities,
     audienceAdultConfirmed: true,
     expectedActorId,
+    ...(expectedRevision !== undefined ? { expectedRevision } : {}),
   });
 }
 

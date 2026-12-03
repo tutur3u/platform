@@ -195,7 +195,9 @@ it('sends expectedActorId on the first click when room Mira becomes available af
     expect(api.acceptRoom).toHaveBeenCalledExactlyOnceWith(
       MEETING_ID,
       ['chat', 'captions', 'notes'],
-      ACCOUNT_ID
+      ACCOUNT_ID,
+      // Mira was off when the host accepted.
+      null
     )
   );
   expect(api.confirmAccount).not.toHaveBeenCalled();
@@ -230,7 +232,9 @@ it('shows the account statement before clicking when workspace consent and accou
     expect(api.acceptRoom).toHaveBeenCalledExactlyOnceWith(
       MEETING_ID,
       ['chat', 'captions', 'notes'],
-      ACCOUNT_ID
+      ACCOUNT_ID,
+      // Mira was off when the host accepted.
+      null
     )
   );
   expect(api.confirmAccount).toHaveBeenCalledExactlyOnceWith(
@@ -273,7 +277,9 @@ it('shows the account statement upfront when account confirmation status cannot 
     expect(api.acceptRoom).toHaveBeenCalledExactlyOnceWith(
       MEETING_ID,
       ['chat', 'captions', 'notes'],
-      ACCOUNT_ID
+      ACCOUNT_ID,
+      // Mira was off when the host accepted.
+      null
     )
   );
 });
@@ -310,7 +316,9 @@ it('reveals the account statement instead of silently confirming when account co
     expect(api.acceptRoom).toHaveBeenCalledExactlyOnceWith(
       MEETING_ID,
       ['chat', 'captions', 'notes'],
-      ACCOUNT_ID
+      ACCOUNT_ID,
+      // Mira was off when the host accepted.
+      null
     )
   );
   expect(api.updateAudience).toHaveBeenCalledTimes(1);
