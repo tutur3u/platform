@@ -9,5 +9,5 @@ export const docsKeys = {
 
 export type DocsListItem = Pick<
   WorkspaceDocumentSummary,
-  'id' | 'name' | 'created_at'
+  'id' | 'name' | 'created_at' | 'is_public'
 >;

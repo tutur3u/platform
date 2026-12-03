@@ -2,7 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { documentHierarchyQueryKey } from '@tuturuuu/docs-core/hierarchy';
-import { FileText, MoreHorizontal, Trash2 } from '@tuturuuu/icons';
+import { FileText, Globe2, MoreHorizontal, Trash2 } from '@tuturuuu/icons';
 import { deleteWorkspaceDocument } from '@tuturuuu/internal-api/documents';
 import {
   AlertDialog,
@@ -15,7 +15,6 @@ import {
   AlertDialogTitle,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
-import { Card } from '@tuturuuu/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,24 +54,31 @@ export function DocumentCard({
   });
 
   return (
-    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-    <Card className="relative flex items-start gap-2 p-4 transition-shadow hover:shadow-md">
-      <div className="min-w-0 flex-1">
+    <li className="relative flex items-center gap-3 px-3 py-2.5 transition-colors focus-within:bg-muted/50 hover:bg-muted/50">
+      <FileText
+        className="size-4 shrink-0 text-muted-foreground"
+        aria-hidden="true"
+      />
+      <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
         <Link
           href={`/${wsId}/${document.id}`}
-          className="line-clamp-2 font-semibold text-base text-foreground leading-tight after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-1 focus-visible:after:ring-ring"
+          className="block truncate font-medium text-foreground text-sm after:absolute after:inset-0 focus-visible:outline-none sm:flex-1"
         >
           {name}
         </Link>
-        <p className="mt-2 flex items-center gap-1 text-muted-foreground text-xs">
-          <FileText className="size-3 shrink-0" />
-          <span className="truncate">
-            {t('created', {
-              time: moment(document.created_at).locale(locale).fromNow(),
-            })}
-          </span>
-        </p>
+        <span className="block truncate text-muted-foreground text-xs sm:w-40 sm:shrink-0">
+          {t('created', {
+            time: moment(document.created_at).locale(locale).fromNow(),
+          })}
+        </span>
       </div>
+      {document.is_public && (
+        <Globe2
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-label={t('visibility_public')}
+          role="img"
+        />
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
@@ -115,6 +121,6 @@ export function DocumentCard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Card>
+    </li>
   );
 }

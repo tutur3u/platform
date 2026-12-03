@@ -4,9 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FilePlus, Search } from '@tuturuuu/icons';
 import { listWorkspaceDocuments } from '@tuturuuu/internal-api/documents';
 import { Button } from '@tuturuuu/ui/button';
-import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
-import { Separator } from '@tuturuuu/ui/separator';
 import { LoadingRegion, SkeletonList } from '@tuturuuu/ui/skeleton';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -51,21 +49,14 @@ export function DocsHome({
   });
 
   return (
-    <div className="space-y-4">
-      <FeatureSummary
-        pluralTitle={t('docs-markdown.product_name')}
-        singularTitle={t('docs-markdown.singular')}
-        description={t('ws-documents.description')}
-        createTitle={t('ws-documents.create')}
-        createDescription={t('ws-documents.create_description')}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <DocsImportButton wsId={wsId} />
-            <NewDocumentButton wsId={wsId} />
-          </div>
-        }
-      />
-      <Separator />
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto font-semibold text-2xl">
+          {t('docs-markdown.product_name')}
+        </h1>
+        <DocsImportButton wsId={wsId} />
+        <NewDocumentButton wsId={wsId} />
+      </div>
       <Suspense>
         <DocsSearch />
       </Suspense>
@@ -99,11 +90,14 @@ export function DocsHome({
             <NewDocumentButton wsId={wsId} />
           </div>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <ul
+            aria-label={t('docs-markdown.product_name')}
+            className="divide-y rounded-lg border"
+          >
             {list.data.map((document) => (
               <DocumentCard key={document.id} wsId={wsId} document={document} />
             ))}
-          </div>
+          </ul>
         )}
       </DocsImportDropZone>
     </div>
