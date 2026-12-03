@@ -53,6 +53,18 @@ vi.mock('./session-cleanup', () => ({ cleanupEndedLiveSession: vi.fn() }));
 vi.mock('./finalize-billing', () => ({
   finalizeSessionBilling: mocks.finalize,
   settlePublicBillings: vi.fn(),
+  closeEndedLiveSession: (
+    ...args: [
+      unknown,
+      unknown,
+      unknown,
+      unknown,
+      (task: Promise<unknown>) => void,
+    ]
+  ) => {
+    args[4](Promise.resolve());
+    return mocks.finalize();
+  },
 }));
 
 const origin = 'https://meet.example.test';

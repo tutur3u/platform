@@ -14,7 +14,7 @@ import { LiveAudioInput } from './audio-input';
 import { beginLiveBilling, LiveBillingRefusal } from './billing';
 import { executeLiveDecision } from './decision';
 import {
-  finalizeSessionBilling,
+  closeEndedLiveSession,
   settlePublicBillings,
 } from './finalize-billing';
 import { connectLiveProvider, drainLiveProvider } from './provider';
@@ -27,7 +27,7 @@ import {
   type LiveProposal,
   liveReviewEvent,
 } from './reviews';
-import { cleanupEndedLiveSession } from './session-cleanup';
+import { routeMiraOwnerNotice } from './mira-owner-notice-lock';
 import * as sessions from './session-state';
 import { executeLiveTool } from './session-tools';
 import { markInterruptedUsage, observeSessionUsage } from './session-usage';
@@ -118,6 +118,8 @@ export class MeetLiveDurableObject {
     return this.state.storage.put('session', this.saved);
   }
   async fetch(request: Request): Promise<Response> {
+    const notice = await routeMiraOwnerNotice(this.state.storage, request);
+    if (notice) return notice;
     const path = new URL(request.url).pathname;
     if (path.startsWith('/registry/') && request.method === 'POST')
       return this.registryQueue.fetch(request);
@@ -679,21 +681,15 @@ export class MeetLiveDurableObject {
     this.socket?.close(1000, 'Session ended');
     this.socket = undefined;
   }
-  private async finalizeBilling() {
+  private finalizeBilling() {
     if (!this.saved) return;
-    this.state.waitUntil(
-      cleanupEndedLiveSession(
-        this.env,
-        this.saved,
-        () => this.persist(),
-        () => this.state.storage.setAlarm(Date.now() + 60000)
-      )
-    );
-    await finalizeSessionBilling(
+    const retry = () => this.state.storage.setAlarm(Date.now() + 60_000);
+    return closeEndedLiveSession(
       this.env,
       this.saved,
       () => this.persist(),
-      () => this.state.storage.setAlarm(Date.now() + 60000),
+      retry,
+      (task) => this.state.waitUntil(task),
       this.state.storage
     );
   }

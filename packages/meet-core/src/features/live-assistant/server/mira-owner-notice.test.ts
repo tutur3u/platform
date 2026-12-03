@@ -26,6 +26,11 @@ vi.mock('../../call/lib/call-access', () => ({
 }));
 
 /** An in-memory notifications table behind the service-role client. */
+vi.mock('@opennextjs/cloudflare', () => ({
+  getCloudflareContext: async () => {
+    throw new Error('no bindings');
+  },
+}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     from: () => {

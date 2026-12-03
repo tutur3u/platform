@@ -1,5 +1,10 @@
 import 'server-only';
+import type { DurableObjectNamespace } from '@cloudflare/workers-types';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import {
+  withDurableMiraOwnerNoticeLock,
+  withRealmMiraOwnerNoticeLock,
+} from '../../../cloudflare/live/mira-owner-notice-lock';
 import { MeetCallAccessError } from '../../call/lib/call-access';
 import {
   callRoomService,
@@ -33,8 +38,6 @@ export type MiraOwnerNoticeStore = {
   create: (target: NoticeTarget) => Promise<void>;
 };
 
-const inFlight = new Map<string, Promise<MiraOwnerNoticeOutcome>>();
-
 /**
  * Tells the workspace owner, outside the meeting, that someone in it asked
  * for Mira while the workspace has not accepted the current Mira terms. One
@@ -63,17 +66,23 @@ export async function notifyMiraOwnerOfEnableRequest(
   // The owner in the meeting accepts there; nobody else needs telling.
   if (!ownerId || ownerId === access.user.id) return 'not_needed';
   const target = { workspaceId, ownerId, meetingId: access.meeting.id };
-  const key = `${workspaceId}:${target.meetingId}`;
-  const running = inFlight.get(key);
-  if (running) return running.then(() => 'duplicate' as const);
-  const delivery = deliver(store, target, now()).finally(() =>
-    inFlight.delete(key)
-  );
-  inFlight.set(key, delivery);
-  return delivery;
+  return deliver(store, target, now());
 }
 
 async function deliver(
+  store: MiraOwnerNoticeStore,
+  target: NoticeTarget,
+  now: Date
+): Promise<MiraOwnerNoticeOutcome> {
+  // One workspace lock covers every isolate. The meeting cap and the hourly
+  // cap are decided only while it is held, so concurrent participants cannot
+  // both pass the checks.
+  return withWorkspaceNoticeLock(target.workspaceId, () =>
+    deliverLocked(store, target, now)
+  );
+}
+
+async function deliverLocked(
   store: MiraOwnerNoticeStore,
   target: NoticeTarget,
   now: Date
@@ -82,8 +91,47 @@ async function deliver(
   const since = new Date(now.getTime() - MIRA_ENABLE_REQUEST_WINDOW_MS);
   if ((await store.countSince(target, since)) >= MIRA_ENABLE_REQUEST_LIMIT)
     return 'rate_limited';
-  await store.create(target);
+  try {
+    await store.create(target);
+  } catch (error) {
+    if (isDuplicateNotice(error)) return 'duplicate';
+    throw error;
+  }
   return 'sent';
+}
+
+async function withWorkspaceNoticeLock<T>(
+  workspaceId: string,
+  run: () => Promise<T>
+): Promise<T> {
+  const namespace = await readMeetLiveNamespace();
+  if (!namespace) return withRealmMiraOwnerNoticeLock(workspaceId, run);
+  try {
+    return await withDurableMiraOwnerNoticeLock(namespace, workspaceId, run);
+  } catch (error) {
+    if (error instanceof MeetCallAccessError) throw error;
+    throw noticeUnavailable();
+  }
+}
+
+async function readMeetLiveNamespace(): Promise<DurableObjectNamespace | null> {
+  try {
+    const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+    const { env } = await getCloudflareContext({ async: true });
+    const namespace = (env as { MEET_LIVE?: DurableObjectNamespace }).MEET_LIVE;
+    return namespace ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isDuplicateNotice(error: unknown) {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: unknown }).code === '23505'
+  );
 }
 
 const noticeRows = async (target: NoticeTarget) => {
@@ -129,7 +177,10 @@ const supabaseNoticeStore: MiraOwnerNoticeStore = {
       p_scope: 'workspace',
       p_priority: 'high',
     });
-    if (error) throw noticeUnavailable();
+    if (error) {
+      if (isDuplicateNotice(error)) throw error;
+      throw noticeUnavailable();
+    }
   },
 };
 

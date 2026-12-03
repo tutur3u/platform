@@ -2,6 +2,7 @@ import type { DurableObjectStorage } from '@cloudflare/workers-types';
 import { settleLiveBilling } from './billing';
 import { eraseEndedLiveContext } from './erase-context';
 import { liveRoomCommand } from './room';
+import { cleanupEndedLiveSession } from './session-cleanup';
 import type { SavedSession } from './session-state';
 import type { LiveEnvironment } from './storage';
 import { reportLiveUsage } from './usage-report';
@@ -102,4 +103,17 @@ export async function settlePublicBillings(
     }
   }
   await persist();
+}
+
+/** Alarm-backed cleanup, then billing, after a live session ends. */
+export function closeEndedLiveSession(
+  env: LiveEnvironment,
+  saved: SavedSession,
+  persist: () => Promise<void>,
+  retry: () => Promise<void>,
+  waitUntil: (task: Promise<unknown>) => void,
+  storage: DurableObjectStorage
+) {
+  waitUntil(cleanupEndedLiveSession(env, saved, persist, retry));
+  return finalizeSessionBilling(env, saved, persist, retry, storage);
 }

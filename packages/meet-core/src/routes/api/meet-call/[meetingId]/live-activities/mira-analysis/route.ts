@@ -1,4 +1,5 @@
 import type { SignedInMeetCallAccess } from '@tuturuuu/meet-core/features/call/server/room-service';
+import { readBoundedBody } from '@tuturuuu/utils/bounded-body';
 import { MeetCallAccessError } from '../../../../../../features/call/lib/call-access';
 import { requireMeetAiDataConsent } from '../../../../../../features/call/server/ai-data-consent';
 import { analyzeMeetAssessment } from '../../../../../../features/call/server/live-activities/mira-assessment-analysis';
@@ -10,13 +11,13 @@ type Params = { params: Promise<{ meetingId: string }> };
 const MAX_BODY_BYTES = 256;
 
 async function readBody(request: Request): Promise<unknown> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES)
+  const read = await readBoundedBody(request, MAX_BODY_BYTES);
+  if (read.kind === 'too-large')
     throw new MeetCallAccessError(413, 'Analysis request is too large');
-  const text = await request.text();
-  if (text.length > MAX_BODY_BYTES)
-    throw new MeetCallAccessError(413, 'Analysis request is too large');
+  if (read.kind === 'invalid')
+    throw new MeetCallAccessError(400, 'Invalid analysis request');
   try {
-    return JSON.parse(text);
+    return JSON.parse(read.text);
   } catch {
     throw new MeetCallAccessError(400, 'Invalid analysis request');
   }
