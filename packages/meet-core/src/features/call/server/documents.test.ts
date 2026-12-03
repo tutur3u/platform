@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { MeetCallAccessError } from '../lib/call-access';
-import { meetingDocumentChannel } from './documents';
+import { channelEndpoint, meetingDocumentChannel } from './documents';
 import type { SignedInMeetCallAccess } from './room-service';
 
 const backend = vi.hoisted(() => ({
@@ -34,6 +34,22 @@ const access = {
 } as SignedInMeetCallAccess;
 
 beforeEach(() => vi.resetAllMocks());
+
+it('treats a blank channels URL as the default and a bad one as unavailable', () => {
+  const previous = process.env.CLOUDFLARE_CHANNELS_URL;
+  try {
+    process.env.CLOUDFLARE_CHANNELS_URL = '';
+    expect(channelEndpoint().hostname).toBe('meet-realtime.tuturuuu.com');
+    process.env.CLOUDFLARE_CHANNELS_URL = 'not a url';
+    expect(() => channelEndpoint()).toThrow(MeetCallAccessError);
+    expect(() => channelEndpoint()).toThrow(
+      expect.objectContaining({ status: 503 })
+    );
+  } finally {
+    if (previous === undefined) delete process.env.CLOUDFLARE_CHANNELS_URL;
+    else process.env.CLOUDFLARE_CHANNELS_URL = previous;
+  }
+});
 
 it('keeps a room denial and never looks up the document before admission', async () => {
   backend.room.mockRejectedValue(new MeetCallAccessError(403, 'fixture'));

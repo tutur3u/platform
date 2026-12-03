@@ -28,10 +28,15 @@ type Access = SignedInMeetCallAccess;
 export type MeetingDocuments = ReturnType<typeof readRoomDocuments>;
 
 export function channelEndpoint() {
-  const endpoint = new URL(
-    process.env.CLOUDFLARE_CHANNELS_URL ??
-      'wss://meet-realtime.tuturuuu.com/channels'
-  );
+  const configured = process.env.CLOUDFLARE_CHANNELS_URL?.trim();
+  let endpoint: URL;
+  try {
+    endpoint = new URL(
+      configured || 'wss://meet-realtime.tuturuuu.com/channels'
+    );
+  } catch {
+    throw new MeetCallAccessError(503, 'Realtime unavailable');
+  }
   if (
     endpoint.protocol !== 'wss:' &&
     !(
