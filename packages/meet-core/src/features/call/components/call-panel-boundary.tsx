@@ -6,22 +6,37 @@ import { Empty } from '@tuturuuu/ui/empty';
 import { useTranslations } from 'next-intl';
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react';
 
+const reportedSharedErrors = new WeakSet<object>();
+
 /**
  * Catches a render failure in one part of the call and shows `fallback` in
  * its place. Without it the error reaches the room route's boundary, which
  * replaces the whole live call with the "Unable to connect" screen.
  */
 export class RenderBoundary extends Component<
-  { children: ReactNode; fallback: (error: unknown) => ReactNode },
+  {
+    children: ReactNode;
+    fallback: (error: unknown) => ReactNode;
+    sharedError?: boolean;
+  },
   { error: unknown; failed: boolean }
 > {
   override state = { error: null as unknown, failed: false };
+
+  private loggedError = false;
 
   static getDerivedStateFromError(error: unknown) {
     return { error, failed: true };
   }
 
   override componentDidCatch(error: unknown, info: ErrorInfo) {
+    if (this.loggedError) return;
+    this.loggedError = true;
+    // Multiple messages can observe the same rejected renderer load.
+    if (this.props.sharedError && error instanceof Error) {
+      if (reportedSharedErrors.has(error)) return;
+      reportedSharedErrors.add(error);
+    }
     console.error('Meet call panel failed to render', error, info);
   }
 
@@ -32,7 +47,7 @@ export class RenderBoundary extends Component<
   }
 }
 
-function CallPanelError({ onRetry }: { onRetry: () => void }) {
+export function CallPanelError({ onRetry }: { onRetry: () => void }) {
   const t = useTranslations('meet.call');
   return (
     <div

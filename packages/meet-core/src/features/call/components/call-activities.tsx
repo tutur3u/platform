@@ -1,6 +1,7 @@
 'use client';
 
 import { ClipboardList, LayoutGrid, PenTool } from '@tuturuuu/icons';
+import { Dialog, DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { type ComponentType, useState } from 'react';
@@ -10,6 +11,7 @@ import { ClassroomPanel } from '../../classroom-tools/classroom-panel';
 import { useCallPolls } from '../lib/polls-client';
 import { useArenaAnnouncement } from '../lib/quiz-arena-announcement';
 import { useCallQuizArena } from '../lib/quiz-arena-client';
+import { CallPanelError, RenderBoundary } from './call-panel-boundary';
 import { ControlButton } from './control-bar';
 import { PollsControl } from './polls-panel';
 import { QuizArenaControl } from './quiz-arena-panel';
@@ -74,6 +76,7 @@ export function useCallActivities({
   // closing it keeps a draft, its receipt and the submission id.
   const [formsOpen, setFormsOpen] = useState(false);
   const [hasOpenedForms, setHasOpenedForms] = useState(false);
+  const [formsAttempt, setFormsAttempt] = useState(0);
   const isOpen = (activity: ActivityDrawer) =>
     activity === 'forms' ? formsOpen : stage.isOpen(stageIdOf(activity));
   const canUseForms = enabled && formsEnabled && !requiresAccount;
@@ -195,15 +198,28 @@ export function useCallActivities({
     /** The in-call forms dialog; it renders over the room, not in a pane. */
     dialog:
       canUseForms && hasOpenedForms ? (
-        <MeetFormsActivity
-          key={JSON.stringify([meetingId, accountId])}
-          accountId={accountId}
-          meetingId={meetingId}
-          {...formsAccess}
-          turnstileSiteKey={formsTurnstileSiteKey}
-          open={formsOpen}
-          onClose={() => setFormsOpen(false)}
-        />
+        <RenderBoundary
+          key={JSON.stringify([meetingId, accountId, formsAttempt])}
+          fallback={() => (
+            <Dialog open={formsOpen} onOpenChange={setFormsOpen}>
+              <DialogContent aria-describedby={undefined}>
+                <DialogTitle>{formsT('forms.title')}</DialogTitle>
+                <CallPanelError
+                  onRetry={() => setFormsAttempt((attempt) => attempt + 1)}
+                />
+              </DialogContent>
+            </Dialog>
+          )}
+        >
+          <MeetFormsActivity
+            accountId={accountId}
+            meetingId={meetingId}
+            {...formsAccess}
+            turnstileSiteKey={formsTurnstileSiteKey}
+            open={formsOpen}
+            onClose={() => setFormsOpen(false)}
+          />
+        </RenderBoundary>
       ) : null,
     /** The pane content for a classroom activity or a live quiz arena. */
     renderPanel: (activity: string) => {

@@ -1,18 +1,39 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { Component, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
+import { ActivityLayer } from '../stage-layout/activity-layer';
+import { ReactionPicker } from './call-reactions';
+import { SidePanel } from './side-panel';
 import { ResizableCallPanel } from './resizable-call-panel';
 
-// The renderer chunk fails to load, as it does in a tab opened before a deploy.
-vi.mock('next/dynamic', () => ({
-  default: () =>
-    function FailedChunk(): never {
-      throw new TypeError('Failed to fetch dynamically imported module');
-    },
+vi.mock(
+  'next/dynamic',
+  () => import('../../../../../../apps/meet/src/runtime/next-dynamic')
+);
+vi.mock('@tuturuuu/ui/chat/ai-message-markdown', () => {
+  throw new TypeError('Failed to fetch markdown chunk');
+});
+
+vi.mock('./conversation-panel', () => ({
+  ConversationPanel: () => {
+    throw new Error('Chat panel failed');
+  },
 }));
+vi.mock('./participants-panel', () => ({ ParticipantsPanel: () => null }));
+vi.mock('./control-bar', () => ({ controlButtonClass: '' }));
+vi.mock('./control-button', () => ({ useCloseCallOverflow: () => undefined }));
+vi.mock('../reactions/emoji-browser', () => {
+  throw new TypeError('Failed to fetch emoji chunk');
+});
 
 const { ChatMessageBody } = await import('./chat-message-body');
 
@@ -40,16 +61,24 @@ function FlakyPanel() {
   return <p>Panel content</p>;
 }
 
-function Call({ panel }: { panel: ReactNode }) {
+function Room({ children }: { children: ReactNode }) {
   return (
-    <NextIntlClientProvider locale="en" messages={messages}>
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
       <RouteBoundary>
         <main>Call stage</main>
-        <ResizableCallPanel label="Chat" onClose={() => undefined}>
-          {panel}
-        </ResizableCallPanel>
+        {children}
       </RouteBoundary>
     </NextIntlClientProvider>
+  );
+}
+
+function Call({ panel }: { panel: ReactNode }) {
+  return (
+    <Room>
+      <ResizableCallPanel label="Chat" onClose={() => undefined}>
+        {panel}
+      </ResizableCallPanel>
+    </Room>
   );
 }
 
@@ -76,7 +105,7 @@ it('keeps a panel failure inside the panel and retries it in place', () => {
   expect(screen.getByText('Call stage')).toBeTruthy();
 });
 
-it('shows chat messages as plain text when the renderer chunk cannot load', () => {
+it('shows chat messages as plain text and logs a shared renderer rejection once', async () => {
   render(
     <Call
       panel={
@@ -90,8 +119,104 @@ it('shows chat messages as plain text when the renderer chunk cannot load', () =
   expect(screen.getByText('Call stage')).toBeTruthy();
   expect(screen.queryByRole('alert')).toBeNull();
   expect(screen.queryByText(messages.meet.call.join_error_title)).toBeNull();
-  expect(screen.getByText(/hello \*\*team\*\*/u).textContent).toBe(
+  expect((await screen.findByText(/hello \*\*team\*\*/u)).textContent).toBe(
     'hello **team**\nsecond line'
   );
-  expect(screen.getByText('An answer from Mira')).toBeTruthy();
+  expect(await screen.findByText('An answer from Mira')).toBeTruthy();
+  expect(
+    vi
+      .mocked(console.error)
+      .mock.calls.filter(
+        ([message]) => message === 'Meet call panel failed to render'
+      )
+  ).toHaveLength(1);
+});
+
+const noop = () => undefined;
+
+it('keeps the side panel header and call stage when the chat panel fails', () => {
+  render(
+    <Room>
+      <SidePanel
+        accountId="account"
+        approved={[]}
+        canManage={false}
+        chat={[]}
+        meetingId="meeting"
+        onClose={noop}
+        onDecideAdmission={noop}
+        onForget={noop}
+        onMute={noop}
+        onRemove={noop}
+        onSendChat={async () => ({ id: 'message' })}
+        panel="chat"
+        participants={[]}
+        selfUserId={null}
+        stage={{ activeSpeakerIds: [], raisedHandUserIds: [] }}
+        waiting={[]}
+      />
+    </Room>
+  );
+  expect(screen.getByText('Call stage')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: messages.meet.call.close_panel })
+  ).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain(
+    messages.meet.call.panel_error_title
+  );
+});
+
+it('keeps the call stage when an activity fails', () => {
+  panelState.failing = true;
+  render(
+    <Room>
+      <ActivityLayer
+        activityId="activity"
+        title="Activity"
+        style={{}}
+        visible
+        maximized={false}
+        slot={null}
+        canMaximize={false}
+        onToggleMaximize={noop}
+        onClose={noop}
+        onHeaderTitle={noop}
+      >
+        <FlakyPanel />
+      </ActivityLayer>
+    </Room>
+  );
+  expect(screen.getByText('Call stage')).toBeTruthy();
+  expect(screen.getByRole('alert').textContent).toContain(
+    messages.meet.call.panel_error_title
+  );
+});
+
+it('escapes markup in a message when the renderer chunk cannot load', async () => {
+  const body = '<img src=x onerror="window.chatFallbackRan=true">';
+  const { container } = render(
+    <Call panel={<ChatMessageBody body={body} />} />
+  );
+  expect((await screen.findByText(body)).textContent).toBe(body);
+  expect(container.querySelector('img')).toBeNull();
+});
+
+it('keeps the stage and quick reactions when the emoji chunk cannot load', async () => {
+  render(
+    <Room>
+      <ReactionPicker react={noop} reactEmoji={noop} />
+    </Room>
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.call.reaction_more })
+  );
+  await waitFor(() => {
+    expect(screen.getByRole('alert').textContent).toContain(
+      messages.meet.call.panel_error_title
+    );
+  });
+  expect(screen.getByText('Call stage')).toBeTruthy();
+  expect(
+    screen.getByRole('button', { name: messages.meet.call.reaction_like })
+  ).toBeTruthy();
 });

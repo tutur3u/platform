@@ -45,6 +45,7 @@ export function ChatMessageBody({
       {/* The renderer is a separately loaded chunk. When it cannot load,
           such as in a tab opened before a deploy, the text stays readable. */}
       <RenderBoundary
+        sharedError
         fallback={() => <p className="whitespace-pre-wrap">{text}</p>}
       >
         <Markdown

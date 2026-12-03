@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -9,6 +15,7 @@ import { useCallActivities } from './call-activities';
 const live = vi.hoisted(() => ({
   poll: undefined as unknown,
   arena: undefined as unknown,
+  formsFailing: false,
 }));
 vi.mock('../lib/polls-client', () => ({
   useCallPolls: () => ({ data: live.poll }),
@@ -21,11 +28,16 @@ vi.mock('../lib/quiz-arena-client', () => ({
   },
 }));
 vi.mock('./forms/meet-forms-activity', () => ({
-  MeetFormsActivity: ({ open }: { open: boolean }) => (
-    <div data-testid="forms" data-open={String(open)} />
-  ),
+  MeetFormsActivity: ({ open }: { open: boolean }) => {
+    if (live.formsFailing) throw new Error('Forms unavailable');
+    return <div data-testid="forms" data-open={String(open)} />;
+  },
 }));
-afterEach(cleanup);
+afterEach(() => {
+  live.formsFailing = false;
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 let activities: ReturnType<typeof useCallActivities>;
 const open = new Set<string>();
@@ -52,6 +64,7 @@ function Harness({
   });
   return (
     <>
+      <main>Call stage</main>
       {activities.dialog}
       {shortcuts && activities.controls}
     </>
@@ -115,4 +128,25 @@ it('keeps background Quiz Arena polling off for a guest with the panel closed', 
     </NextIntlClientProvider>
   );
   expect(arenaHook).toHaveBeenLastCalledWith('m', 'a', true, false);
+});
+
+it('keeps the stage mounted and retries forms inside a dialog', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  live.formsFailing = true;
+  mount();
+  const stage = screen.getByText('Call stage');
+  act(() => forms()?.toggle());
+  const fallback = await screen.findByRole('dialog', {
+    name: messages.meet.call.forms.title,
+  });
+  expect(fallback.textContent).toContain(messages.meet.call.panel_error_title);
+  expect(screen.getByText('Call stage')).toBe(stage);
+  live.formsFailing = false;
+  fireEvent.click(
+    screen.getByRole('button', { name: messages.meet.call.panel_error_retry })
+  );
+  expect((await screen.findByTestId('forms')).getAttribute('data-open')).toBe(
+    'true'
+  );
+  expect(screen.getByText('Call stage')).toBe(stage);
 });

@@ -14,17 +14,29 @@ import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
+import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { type ComponentType, lazy, Suspense, useState } from 'react';
+import { type ComponentType, useState } from 'react';
 import {
   readRecentReactionEmoji,
   rememberRecentReactionEmoji,
 } from '../reactions/recent-reactions';
 import { EmojiBrowserSkeleton } from '../reactions/emoji-browser-skeleton';
+import { CallPanelBoundary } from './call-panel-boundary';
 import { controlButtonClass } from './control-bar';
 import { useCloseCallOverflow } from './control-button';
 
-const EmojiBrowser = lazy(() => import('../reactions/emoji-browser'));
+const EmojiBrowser = dynamic(() => import('../reactions/emoji-browser'), {
+  loading: function EmojiBrowserLoading() {
+    const t = useTranslations('meet.call');
+    return (
+      <EmojiBrowserSkeleton
+        srLabel={t('reaction_loading')}
+        className="h-72 w-[min(18rem,calc(100vw-2.5rem))]"
+      />
+    );
+  },
+});
 
 /** One icon and token tone per reaction, shared by the picker and the overlay. */
 export const REACTION_ICONS: Record<
@@ -135,16 +147,9 @@ export function ReactionPicker({
         )}
       </fieldset>
       {reactEmoji && browsing && (
-        <Suspense
-          fallback={
-            <EmojiBrowserSkeleton
-              srLabel={t('reaction_loading')}
-              className="h-72 w-[min(18rem,calc(100vw-2.5rem))]"
-            />
-          }
-        >
+        <CallPanelBoundary>
           <EmojiBrowser onPick={sendEmoji} />
-        </Suspense>
+        </CallPanelBoundary>
       )}
     </div>
   );
