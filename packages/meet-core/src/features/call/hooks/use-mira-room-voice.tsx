@@ -244,19 +244,22 @@ export function MiraRoomVoiceProvider({
 }) {
   const t = useTranslations('meet.call.miraVoice');
   const roomMira = useRoomMiraConsent(meetingId, Boolean(accountId));
-  // Tell everyone once per ending, not on every render of the call.
-  const notifiedAt = useRef(endNotice?.at);
-  useEffect(() => {
-    if (!endNotice || notifiedAt.current === endNotice.at) return;
-    notifiedAt.current = endNotice.at;
-    if (endNotice.reason === 'reopen-limit')
-      toast.info(t('ended_reopen_limit'));
-  }, [endNotice, t]);
   const controller = useMiraRoomVoice({
     meetingId,
     voice,
     available: Boolean(accountId) && roomMira.data?.available === true,
   });
+  // Once per ending: everyone hears about the reopen limit, and whoever
+  // manages Mira learns why she left so they can fix it or invite her again.
+  const notifiedAt = useRef(endNotice?.at);
+  const canManage = controller.canManage;
+  useEffect(() => {
+    if (!endNotice || notifiedAt.current === endNotice.at) return;
+    notifiedAt.current = endNotice.at;
+    if (endNotice.reason === 'reopen-limit')
+      toast.info(t('ended_reopen_limit'));
+    else if (canManage) toast.info(t(`ended.${endNotice.reason}`));
+  }, [canManage, endNotice, t]);
   return (
     <MiraRoomVoiceContext.Provider value={controller}>
       {children}

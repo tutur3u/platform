@@ -253,6 +253,64 @@ it('stops the provider and tears down media when a credit reservation runs out',
   ]);
   expect(close).toHaveBeenCalledOnce();
   expect(data.has('voice')).toBe(false);
+  expect(operations.room).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    'end',
+    { reason: 'budget' }
+  );
+});
+
+it('tells the room why Mira left when the provider cannot connect', async () => {
+  const ticket = makeTicket();
+  const sync = {
+    voice: {
+      id: ticket.id,
+      expiresAt: ticket.expiresAt,
+      muted: false,
+      speaking: false,
+      mode: 'addressed',
+    },
+    sources: [{ sessionId: 'mic-session', trackName: 'speaker-audio' }],
+  };
+  operations.room.mockImplementation(async (_env, _ticket, action) =>
+    action === 'sync' ? sync : {}
+  );
+  operations.adapter.mockResolvedValue({
+    adapterId: 'media-id',
+    closeProof: 'f'.repeat(64),
+    sessionId: 'media-session',
+  });
+  operations.begin.mockResolvedValue({ usage: {}, incomplete: false });
+  operations.settle.mockImplementation(async (_env, _claims, state) => ({
+    ...state,
+    closed: true,
+  }));
+  operations.connect.mockRejectedValueOnce(
+    new Error('Room voice provider unavailable for someone@example.com')
+  );
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const { object, loaded } = makeObject();
+  await loaded;
+  await object.fetch(
+    new Request('https://room-voice.internal/start', {
+      method: 'POST',
+      body: JSON.stringify(ticket),
+    })
+  );
+  await object.alarm();
+  expect(operations.room).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    'end',
+    { reason: 'provider' }
+  );
+  expect(logged).toHaveBeenCalledWith('Meet room voice check failed', {
+    reason: 'provider',
+    errorClass: 'Error',
+  });
+  expect(JSON.stringify(logged.mock.calls)).not.toContain('example.com');
+  logged.mockRestore();
 });
 
 it('computes the media lease after async connect so immediate audio is not dropped', async () => {

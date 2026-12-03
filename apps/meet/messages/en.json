@@ -5550,6 +5550,16 @@
       },
       "miraVoice": {
         "daily_limit": "This room has reached today’s Mira voice limit. Try again after midnight UTC.",
+        "ended": {
+          "budget": "Mira left the call because the meeting's AI credits ran out.",
+          "connect": "Mira left the call because her audio connection dropped. Invite her again to retry.",
+          "expired": "Mira's voice session reached its time limit. Invite her again to continue.",
+          "failed": "Mira left the call because something went wrong. Invite her again to retry.",
+          "idle": "Mira left the call after a while with no one speaking. Invite her again to continue.",
+          "payer": "Mira left the call because the AI credit source for this meeting changed or is unavailable.",
+          "plan": "Mira left the call because Mira voice isn't available for this workspace's plan.",
+          "provider": "Mira left the call because the voice service stopped responding. Invite her again to retry."
+        },
         "ended_reopen_limit": "Mira left the call after being paused and resumed too many times. Invite her again to continue.",
         "failed": "Mira's voice could not be changed. Try again.",
         "hearing_on": "Hearing you",

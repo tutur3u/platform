@@ -10,6 +10,12 @@ import {
   type VoiceSource,
 } from './contracts';
 import { confirmedRoomVoiceSources } from './consent';
+import {
+  roomVoiceAbortReason,
+  roomVoiceEndReason,
+  roomVoiceErrorClass,
+  roomVoiceLapse,
+} from './end-reason';
 import { connectRoomVoiceProvider } from './provider';
 import { requireRoomVoicePayer } from './payer';
 import {
@@ -242,6 +248,8 @@ export class MeetRoomVoiceDurableObject {
   private abort(reason?: string) {
     if (!this.running) return;
     if (reason) console.warn('Meet room voice aborting', { reason });
+    if (reason && this.saved)
+      this.saved.endReason ??= roomVoiceAbortReason(reason);
     this.leaseUntil = 0;
     this.running = false;
     this.providerAbort?.abort();
@@ -473,14 +481,16 @@ export class MeetRoomVoiceDurableObject {
     if (!saved) return;
     const { ticket } = saved;
     const now = Date.now();
-    if (
-      !this.running ||
-      saved.stopped ||
-      !roomVoiceOperatorAllows(this.env, ticket) ||
-      now >= ticket.expiresAt ||
-      (!this.paused && now - this.lastSoundAt >= IDLE_MS)
-    )
+    if (!this.running || saved.stopped) return this.stop();
+    const ended = roomVoiceLapse(
+      roomVoiceOperatorAllows(this.env, ticket),
+      now >= ticket.expiresAt,
+      !this.paused && now - this.lastSoundAt >= IDLE_MS
+    );
+    if (ended) {
+      saved.endReason ??= ended;
       return this.stop();
+    }
     await this.state.storage.setAlarm(
       Math.min(ticket.expiresAt, now + CHECK_MS)
     );
@@ -496,6 +506,7 @@ export class MeetRoomVoiceDurableObject {
           false
         );
         await this.persist();
+        if (settled.exhausted) saved.endReason ??= 'budget';
         if (settled.exhausted || settled.closed || !this.running)
           return this.stop();
         if (generation !== this.leaseGeneration) return;
@@ -611,8 +622,10 @@ export class MeetRoomVoiceDurableObject {
       );
       if (saved.billing) await this.persist();
     } catch (error) {
+      saved.endReason ??= roomVoiceEndReason(error);
       console.error('Meet room voice check failed', {
-        error: error instanceof Error ? error.message : String(error),
+        reason: saved.endReason,
+        errorClass: roomVoiceErrorClass(error),
       });
       await this.stop();
     }

@@ -64,8 +64,20 @@ export type RoomMiraVoiceView = Pick<
   slotRevision?: number;
 };
 
-/** Why the room voice session ended, when participants should be told. */
-export type RoomMiraVoiceEndReason = 'reopen-limit';
+/** Why the room voice session ended, so the room can say why Mira left. */
+export const ROOM_MIRA_VOICE_END_REASONS = [
+  'reopen-limit',
+  'idle',
+  'expired',
+  'budget',
+  'plan',
+  'payer',
+  'provider',
+  'connect',
+  'failed',
+] as const;
+export type RoomMiraVoiceEndReason =
+  (typeof ROOM_MIRA_VOICE_END_REASONS)[number];
 
 export type RoomMiraVoiceMessage =
   | {
@@ -162,7 +174,7 @@ const voiceCommand = z.discriminatedUnion('action', [
     action: z.literal('end'),
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
-    reason: z.literal('reopen-limit').optional(),
+    reason: z.enum(ROOM_MIRA_VOICE_END_REASONS).optional(),
   }),
 ]);
 

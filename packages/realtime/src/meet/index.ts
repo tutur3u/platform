@@ -62,6 +62,7 @@ export * from './meet-proactive';
 export * from './room-presence-diff';
 export * from './room-viewer-identity';
 export {
+  ROOM_MIRA_VOICE_END_REASONS,
   roomVoiceControl,
   type RoomMiraVoiceEndReason,
   type RoomMiraVoicePhase,

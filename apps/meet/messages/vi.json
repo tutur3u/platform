@@ -5550,6 +5550,16 @@
       },
       "miraVoice": {
         "daily_limit": "Phòng này đã đạt giới hạn bật giọng nói Mira hôm nay. Hãy thử lại sau 0 giờ UTC.",
+        "ended": {
+          "budget": "Mira đã rời cuộc gọi vì cuộc họp đã hết tín dụng AI.",
+          "connect": "Mira đã rời cuộc gọi vì kết nối âm thanh bị ngắt. Hãy mời lại để thử lại.",
+          "expired": "Phiên giọng nói của Mira đã hết thời gian. Hãy mời lại để tiếp tục.",
+          "failed": "Mira đã rời cuộc gọi do có lỗi. Hãy mời lại để thử lại.",
+          "idle": "Mira đã rời cuộc gọi vì một lúc không ai nói. Hãy mời lại để tiếp tục.",
+          "payer": "Mira đã rời cuộc gọi vì nguồn tín dụng AI của cuộc họp đã thay đổi hoặc không khả dụng.",
+          "plan": "Mira đã rời cuộc gọi vì gói của không gian làm việc này chưa hỗ trợ giọng nói Mira.",
+          "provider": "Mira đã rời cuộc gọi vì dịch vụ giọng nói ngừng phản hồi. Hãy mời lại để thử lại."
+        },
         "ended_reopen_limit": "Mira đã rời cuộc họp vì bị tạm dừng và tiếp tục quá nhiều lần. Hãy mời Mira lại để tiếp tục.",
         "failed": "Không thể thay đổi giọng nói của Mira. Vui lòng thử lại.",
         "hearing_on": "Đang nghe bạn",
