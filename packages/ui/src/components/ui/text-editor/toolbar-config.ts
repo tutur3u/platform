@@ -25,7 +25,7 @@ const HOTKEYS = {
   'convert-to-task': '',
 } as const;
 
-export const TOOLBAR_LABELS: Record<string, string> = {
+export const TOOLBAR_LABELS = {
   'heading-1': 'Heading 1',
   'heading-2': 'Heading 2',
   'heading-3': 'Heading 3',
@@ -47,7 +47,7 @@ export const TOOLBAR_LABELS: Record<string, string> = {
   video: 'Upload Video',
   youtube: 'YouTube Video',
   'convert-to-task': 'Convert to Task',
-};
+} as const satisfies Record<string, string>;
 
 export const TOOLBAR_GROUPS = [
   ['heading-1', 'heading-2', 'heading-3'],

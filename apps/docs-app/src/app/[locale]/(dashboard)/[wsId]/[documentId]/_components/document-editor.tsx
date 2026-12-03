@@ -3,8 +3,12 @@
 import type { Editor, JSONContent } from '@tiptap/react';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
+import {
+  ToolbarLabelsProvider,
+  toolbarLabelsFrom,
+} from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../../_components/document-share-dialog';
 import { useDocumentCitations } from '../_citations/use-document-citations';
 import { DocsRealtimeStatus } from './docs-realtime-status';
@@ -28,6 +32,11 @@ export function DocumentEditor({
   realtime = false,
 }: DocumentEditorProps) {
   const t = useTranslations('documents');
+  const tDocs = useTranslations('docs-app');
+  const toolbarLabels = useMemo(
+    () => toolbarLabelsFrom((key) => tDocs(`toolbar.${key}`)),
+    [tDocs]
+  );
   const editorRef = useRef<Editor | null>(null);
   const flushPendingRef = useRef<(() => JSONContent | null) | undefined>(
     undefined
@@ -82,23 +91,25 @@ export function DocumentEditor({
             documentName={document.name || ''}
           />
         )}
-        <RichTextEditor
-          editorRef={editorRef}
-          content={content}
-          onChange={realtime ? undefined : handleContentChange}
-          readOnly={readOnly}
-          allowCollaboration={!!room?.loaded}
-          yjsDoc={room?.loaded ? room.provider.doc : undefined}
-          yjsProvider={room?.loaded ? room.provider : undefined}
-          collaborationUser={room?.user}
-          writePlaceholder={t('start_writing')}
-          // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-          className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
-          workspaceId={wsId}
-          onImageUpload={actions.uploadImage}
-          flushPendingRef={realtime ? undefined : flushPendingRef}
-          citations={citations}
-        />
+        <ToolbarLabelsProvider labels={toolbarLabels}>
+          <RichTextEditor
+            editorRef={editorRef}
+            content={content}
+            onChange={realtime ? undefined : handleContentChange}
+            readOnly={readOnly}
+            allowCollaboration={!!room?.loaded}
+            yjsDoc={room?.loaded ? room.provider.doc : undefined}
+            yjsProvider={room?.loaded ? room.provider : undefined}
+            collaborationUser={room?.user}
+            writePlaceholder={t('start_writing')}
+            // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
+            className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
+            workspaceId={wsId}
+            onImageUpload={actions.uploadImage}
+            flushPendingRef={realtime ? undefined : flushPendingRef}
+            citations={citations}
+          />
+        </ToolbarLabelsProvider>
       </div>
       {document.id && (
         <DocumentShareDialog

@@ -1,7 +1,8 @@
 import { Toggle } from '@tuturuuu/ui/toggle';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import type { ReactNode } from 'react';
-import { hotkeyLabel, TOOLBAR_LABELS } from './toolbar-config';
+import { hotkeyLabel } from './toolbar-config';
+import { useToolbarLabel } from './toolbar-labels';
 
 interface ToolbarButtonProps {
   id: string;
@@ -24,7 +25,8 @@ export function ToolbarButton({
   onClick,
   disabled,
 }: ToolbarButtonProps) {
-  const label = labelOverride ?? TOOLBAR_LABELS[id] ?? id;
+  const labelFor = useToolbarLabel();
+  const label = labelOverride ?? labelFor(id);
   const shortcut = hotkeyLabel(id);
 
   return (

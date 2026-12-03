@@ -8,8 +8,12 @@ import {
   updateMeetDocuments,
 } from '@tuturuuu/internal-api/meet-call';
 import { toast } from '@tuturuuu/ui/sonner';
+import {
+  ToolbarLabelsProvider,
+  toolbarLabelsFrom,
+} from '@tuturuuu/ui/text-editor/toolbar-labels';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   DocumentAssist,
   type MiraAssistEditor,
@@ -41,6 +45,10 @@ export function DocumentWorkspace({
 }) {
   const t = useTranslations('meet.collaboration');
   const title = useDocumentTabTitle();
+  const toolbarLabels = useMemo(
+    () => toolbarLabelsFrom((key) => t(`toolbar.${key}`)),
+    [t]
+  );
   const client = useQueryClient();
   const key = ['meeting-documents', meetingId, accountId];
   const documents = useQuery({
@@ -145,33 +153,35 @@ export function DocumentWorkspace({
         </div>
       )}
       <div className="min-h-0 flex-1">
-        <DocumentTab
-          key={activeTabId}
-          meetingId={meetingId}
-          accountId={accountId}
-          tabId={activeTabId}
-          admitted={admitted}
-          onRequestAccess={onRequestAccess}
-          editorRef={editorRef}
-          toolbarExtras={
-            documents.data
-              ? (awareness) => (
-                  <DocumentAssist
-                    meetingId={meetingId}
-                    tabId={activeTabId}
-                    awareness={awareness}
-                    editor={() =>
-                      editorRef.current as unknown as MiraAssistEditor | null
-                    }
-                    onInserted={(insertion) => {
-                      insertions.current.set(insertion.editId, insertion);
-                      void client.invalidateQueries({ queryKey: key });
-                    }}
-                  />
-                )
-              : undefined
-          }
-        />
+        <ToolbarLabelsProvider labels={toolbarLabels}>
+          <DocumentTab
+            key={activeTabId}
+            meetingId={meetingId}
+            accountId={accountId}
+            tabId={activeTabId}
+            admitted={admitted}
+            onRequestAccess={onRequestAccess}
+            editorRef={editorRef}
+            toolbarExtras={
+              documents.data
+                ? (awareness) => (
+                    <DocumentAssist
+                      meetingId={meetingId}
+                      tabId={activeTabId}
+                      awareness={awareness}
+                      editor={() =>
+                        editorRef.current as unknown as MiraAssistEditor | null
+                      }
+                      onInserted={(insertion) => {
+                        insertions.current.set(insertion.editId, insertion);
+                        void client.invalidateQueries({ queryKey: key });
+                      }}
+                    />
+                  )
+                : undefined
+            }
+          />
+        </ToolbarLabelsProvider>
       </div>
       <DocumentEdits
         edits={edits}
