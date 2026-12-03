@@ -6873,6 +6873,22 @@
       "unavailable_hint": "Event rooms are turned off right now. Try again later.",
       "unavailable_title": "Event rooms are unavailable"
     },
+    "insights": {
+      "activities": "Activities",
+      "guests": "Guests",
+      "load_failed": "Couldn't load meeting insights.",
+      "loading": "Loading meeting insights",
+      "members": "Members",
+      "no_activities": "No activities yet",
+      "not_recorded": "Attendance isn't recorded for this meeting.",
+      "participants": "Participants",
+      "participants_chart": "Participants over time",
+      "peak": "Most at once",
+      "people": "People who joined",
+      "retry": "Retry",
+      "tab": "Insights",
+      "truncated": "This meeting has more attendance than one view covers, so the chart is partial."
+    },
     "legacy_recorder": {
       "loading_recordings": "Loading recordings",
       "retired": "The old meeting recorder is retired. Record in Meet; existing recordings stay here."

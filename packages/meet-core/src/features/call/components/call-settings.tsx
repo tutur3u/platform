@@ -1,6 +1,7 @@
 'use client';
 import {
   Activity,
+  BarChart3,
   Globe,
   LayoutGrid,
   Lock,
@@ -39,6 +40,7 @@ import { useTranslations } from 'next-intl';
 import type { MediaDiagnostics } from '../lib/media-diagnostics';
 import type { MeetRoomController } from '../lib/room-controller';
 import { RoomAiSettings } from '../../meeting-ai-settings/room-ai-settings';
+import { MeetingInsights } from '../../meeting-analytics/meeting-insights';
 import { AiCosts } from './ai-costs';
 import { BandwidthSetting } from './bandwidth-setting';
 import { CallAppearanceSettings } from './call-appearance-settings';
@@ -106,6 +108,7 @@ export function CallSettings({
   const t = useTranslations('meet.call');
   const pageT = useTranslations('meet.call.settings_pages');
   const miraT = useTranslations('meet.mira_adults');
+  const insightsT = useTranslations('meet.insights');
   const labels = useLargeRoomLabels();
   const {
     open,
@@ -242,6 +245,15 @@ export function CallSettings({
                 description: pageT('mira'),
                 icon: Sparkles,
                 keywords: [miraT('toggle')],
+              },
+            ]
+          : []),
+        ...(canManage && MEETING_APP === 'meet'
+          ? [
+              {
+                name: 'insights',
+                label: insightsT('tab'),
+                icon: BarChart3,
               },
             ]
           : []),
@@ -391,6 +403,11 @@ export function CallSettings({
                 accountId={accountId}
               />
             )}
+          </MeetSettingsStack>
+        )}
+        {activeTab === 'insights' && canManage && MEETING_APP === 'meet' && (
+          <MeetSettingsStack>
+            <MeetingInsights meetingId={meetingId} />
           </MeetSettingsStack>
         )}
         {activeTab === 'public' && (

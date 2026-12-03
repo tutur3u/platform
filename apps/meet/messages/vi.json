@@ -6873,6 +6873,22 @@
       "unavailable_hint": "Phòng sự kiện hiện đang tắt. Vui lòng thử lại sau.",
       "unavailable_title": "Phòng sự kiện tạm thời không khả dụng"
     },
+    "insights": {
+      "activities": "Hoạt động",
+      "guests": "Khách",
+      "load_failed": "Không thể tải thông tin chi tiết của cuộc họp.",
+      "loading": "Đang tải thông tin chi tiết của cuộc họp",
+      "members": "Thành viên",
+      "no_activities": "Chưa có hoạt động nào",
+      "not_recorded": "Cuộc họp này không ghi nhận điểm danh.",
+      "participants": "Người tham gia",
+      "participants_chart": "Người tham gia theo thời gian",
+      "peak": "Đông nhất cùng lúc",
+      "people": "Số người đã tham gia",
+      "retry": "Thử lại",
+      "tab": "Thông tin chi tiết",
+      "truncated": "Cuộc họp này có nhiều lượt điểm danh hơn mức một lần xem có thể hiển thị, nên biểu đồ chỉ là một phần."
+    },
     "legacy_recorder": {
       "loading_recordings": "Đang tải các bản ghi",
       "retired": "Trình ghi âm cuộc họp cũ đã ngừng hoạt động. Hãy ghi âm trong Meet; các bản ghi hiện có vẫn ở đây."

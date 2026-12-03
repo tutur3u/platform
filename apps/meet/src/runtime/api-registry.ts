@@ -29,6 +29,8 @@ const api7 = () =>
   import('../app/api/meet-call/[meetingId]/assistant/personal/route');
 const apiMeetAiSettings = () =>
   import('../app/api/meet-call/[meetingId]/ai-settings/route');
+const apiMeetAnalytics = () =>
+  import('../app/api/meet-call/[meetingId]/analytics/route');
 const apiMeetAiUsage = () =>
   import('../app/api/meet-call/[meetingId]/ai-usage/route');
 const api8 = () =>
@@ -185,6 +187,17 @@ export const meetEndpoints: Endpoint[] = [
         }),
       PATCH: async (request, params) =>
         (await apiMeetAiSettings()).PATCH(request, {
+          params: Promise.resolve({
+            meetingId: routeParam(params, 'meetingId'),
+          }),
+        }),
+    },
+  },
+  {
+    pattern: '/api/meet-call/[meetingId]/analytics',
+    methods: {
+      GET: async (request, params) =>
+        (await apiMeetAnalytics()).GET(request, {
           params: Promise.resolve({
             meetingId: routeParam(params, 'meetingId'),
           }),

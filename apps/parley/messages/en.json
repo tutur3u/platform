@@ -6092,6 +6092,22 @@
       "recordings_hint": "Audio recordings and transcripts from this meeting",
       "scheduled": "Scheduled time"
     },
+    "insights": {
+      "activities": "Activities",
+      "guests": "Guests",
+      "load_failed": "Couldn't load meeting insights.",
+      "loading": "Loading meeting insights",
+      "members": "Members",
+      "no_activities": "No activities yet",
+      "not_recorded": "Attendance isn't recorded for this meeting.",
+      "participants": "Participants",
+      "participants_chart": "Participants over time",
+      "peak": "Most at once",
+      "people": "People who joined",
+      "retry": "Retry",
+      "tab": "Insights",
+      "truncated": "This meeting has more attendance than one view covers, so the chart is partial."
+    },
     "live": {
       "add_memory": "Add memory",
       "ai_participant": "AI assistant",
