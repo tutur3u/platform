@@ -284,6 +284,16 @@ const expectedVerifiedIdentities = [
     'public.has_workspace_permission(uuid,uuid,text)',
     'public-execute',
   ],
+  [
+    'apps/database/supabase/migrations/20261203223000_unlimited_ai_credit_workspace_allowance.sql',
+    'public.check_ai_credit_allowance(uuid,text,text,int4,uuid)',
+    'public-execute',
+  ],
+  [
+    'apps/database/supabase/migrations/20261203223000_unlimited_ai_credit_workspace_allowance.sql',
+    'public.get_or_create_credit_balance(uuid,uuid)',
+    'public-execute',
+  ],
 ];
 const identity = ({ file, signature, rule }) => [file, signature, rule];
 const sortedIdentities = (entries) =>

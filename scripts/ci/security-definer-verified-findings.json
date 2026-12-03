@@ -557,5 +557,27 @@
     "classification": "verified false positive",
     "effectiveRoles": [],
     "reason": "Fixed catalog invoker RPC replacement uses checked literal substitutions and wrapper hashes. Separate static ACL statements control EXECUTE. Verified false positive per review t3-thread://v2/2423a798-2db7-4b2e-b621-df0c22000db8/thread:delegated-task:command%3Amcp%3Aeb31312f-29fb-4932-8635-3e07fcb005e2%3Adelegate-task%3Afbac33f1-e9db-4726-a592-13a52296d7ee; approved by Iris under USER standing gate-approval rule."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261203223000_unlimited_ai_credit_workspace_allowance.sql",
+    "line": 207,
+    "sourceDigest": "9bb36128d1ccfcc3fbd767de8d9dfdd2194afb2e1b09c36c8938ef47d122d2cb",
+    "rule": "public-execute",
+    "signature": "public.get_or_create_credit_balance(uuid,uuid)",
+    "digest": "4a7362f85cfb130bb7217a256bdd03c9f42b89b0861dce3f50a2f24bd0bcbb1a",
+    "classification": "verified false positive",
+    "effectiveRoles": ["service_role"],
+    "reason": "CREATE OR REPLACE of the existing SECURITY DEFINER routine keeps its ACL; no statement in the file grants EXECUTE. A fresh replay of every migration leaves proacl {postgres=X/postgres,service_role=X/postgres}: PUBLIC, anon and authenticated cannot EXECUTE and service_role can, and the anon-definer-migration-b, anon-definer-execute and definer-execute-inventory pgTAP tests pass."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261203223000_unlimited_ai_credit_workspace_allowance.sql",
+    "line": 349,
+    "sourceDigest": "9bb36128d1ccfcc3fbd767de8d9dfdd2194afb2e1b09c36c8938ef47d122d2cb",
+    "rule": "public-execute",
+    "signature": "public.check_ai_credit_allowance(uuid,text,text,int4,uuid)",
+    "digest": "294ccb3871e619816a50c3be8ee2fbe2da3353b4fba871efa81616a25fe38096",
+    "classification": "verified false positive",
+    "effectiveRoles": ["service_role"],
+    "reason": "CREATE OR REPLACE of the existing SECURITY DEFINER routine keeps the ACL restated by 20261124111000_meet_transcription_model_entitlement.sql; no statement in the file grants EXECUTE. A fresh replay of every migration leaves proacl {postgres=X/postgres,service_role=X/postgres}: PUBLIC, anon and authenticated cannot EXECUTE and service_role can, and the definer-execute-inventory pgTAP test pins that outcome."
   }
 ]
