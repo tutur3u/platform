@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePlaybackVolume } from '../components/playback-volume';
 import {
+  carriesActivation,
   createBrowserAudioContext,
   createCueOutput,
 } from '../lib/call-cue-output';
@@ -19,8 +20,8 @@ import type { CallState } from '../lib/call-state';
  * Plays one short cue per room update. The context is created and resumed only
  * from a user gesture, so nothing sounds before the page has been interacted
  * with; muted playback and shared same-room audio keep every cue silent.
- * Cues are momentary: one that arrives while the output is switching or
- * stopped is dropped.
+ * Cues are momentary and play on the default output: one that arrives while
+ * audio is stopped is dropped.
  */
 export function useCallSounds({
   state,
@@ -29,7 +30,6 @@ export function useCallSounds({
   connected,
   chatOpen,
   audioSuppressed = false,
-  outputDeviceId = '',
 }: {
   state: CallState;
   prefs: CallSoundPrefs;
@@ -38,8 +38,6 @@ export function useCallSounds({
   connected: boolean;
   chatOpen: boolean;
   audioSuppressed?: boolean;
-  /** The call's selected speaker; empty for the system default. */
-  outputDeviceId?: string;
 }) {
   const volume = usePlaybackVolume();
   const [output] = useState(() => createCueOutput(createBrowserAudioContext));
@@ -48,18 +46,16 @@ export function useCallSounds({
   const throttle = useRef(INITIAL_CUE_THROTTLE);
 
   useEffect(() => {
-    document.addEventListener('pointerdown', output.unlock);
-    document.addEventListener('keydown', output.unlock);
+    const events = ['pointerdown', 'pointerup', 'keydown'];
+    const unlock = (event: Event) => {
+      if (carriesActivation(event)) output.unlock();
+    };
+    for (const type of events) document.addEventListener(type, unlock);
     return () => {
-      document.removeEventListener('pointerdown', output.unlock);
-      document.removeEventListener('keydown', output.unlock);
+      for (const type of events) document.removeEventListener(type, unlock);
       output.dispose();
     };
   }, [output]);
-
-  useEffect(() => {
-    output.select(outputDeviceId);
-  }, [output, outputDeviceId]);
 
   useEffect(() => {
     const before = previous.current;

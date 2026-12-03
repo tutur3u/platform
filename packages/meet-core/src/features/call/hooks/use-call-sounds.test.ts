@@ -16,10 +16,15 @@ import {
 import { useCallSounds } from './use-call-sounds';
 
 const frequencies: number[] = [];
-const sinks: string[] = [];
 let contexts = 0;
+const setSinkId = vi.fn(() => Promise.resolve());
+const playback = vi.hoisted(() => ({ volume: 1 }));
+vi.mock('../components/playback-volume', () => ({
+  usePlaybackVolume: () => playback.volume,
+}));
 class FakeAudio {
   state = 'suspended';
+  setSinkId = setSinkId;
   currentTime = 0;
   destination = {};
   constructor() {
@@ -55,15 +60,6 @@ class FakeAudio {
 class BlockedAudio extends FakeAudio {
   override resume = () => Promise.resolve();
 }
-class RoutableAudio extends FakeAudio {
-  setSinkId = (id: string) => {
-    sinks.push(id);
-    return id === 'gone'
-      ? Promise.reject(new Error('NotFoundError'))
-      : Promise.resolve();
-  };
-}
-
 const person = (userId: string) =>
   ({ userId, displayName: userId }) as MeetRealtimePresence;
 const initial: CallState = {
@@ -84,8 +80,9 @@ const firstNote = (cue: keyof typeof CUE_TONES) => CUE_TONES[cue][0]!.frequency;
 let now = 10_000;
 beforeEach(() => {
   frequencies.length = 0;
-  sinks.length = 0;
   contexts = 0;
+  setSinkId.mockClear();
+  playback.volume = 1;
   now = 10_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   vi.stubGlobal('AudioContext', FakeAudio);
@@ -99,7 +96,7 @@ afterEach(() => {
 
 function mount(prefs: CallSoundPrefs = DEFAULT_CALL_SOUND_PREFS) {
   return renderHook(
-    ({ state, chatOpen = false, suppressed = false, outputDeviceId }) =>
+    ({ state, chatOpen = false, suppressed = false }) =>
       useCallSounds({
         state,
         prefs,
@@ -107,14 +104,12 @@ function mount(prefs: CallSoundPrefs = DEFAULT_CALL_SOUND_PREFS) {
         connected: true,
         chatOpen,
         audioSuppressed: suppressed,
-        outputDeviceId,
       }),
     {
       initialProps: { state: initial } as {
         state: CallState;
         chatOpen?: boolean;
         suppressed?: boolean;
-        outputDeviceId?: string;
       },
     }
   );
@@ -141,114 +136,107 @@ it('stays silent while the context is still suspended', async () => {
   expect(frequencies).toEqual([]);
 });
 
-it('routes cues to the selected speaker and back to the default', async () => {
-  vi.stubGlobal('AudioContext', RoutableAudio);
-  const { rerender } = mount();
-  rerender({ state: initial, outputDeviceId: 'desk' });
-  await act(async () => document.dispatchEvent(new Event('pointerdown')));
-  await act(async () => document.dispatchEvent(new Event('pointerdown')));
-  expect(sinks).toEqual(['desk']);
-  rerender({ state: initial, outputDeviceId: 'headset' });
-  rerender({ state: initial, outputDeviceId: '' });
-  expect(sinks).toEqual(['desk', 'headset', '']);
-});
-
-it('keeps playing when the speaker cannot be selected', async () => {
-  vi.stubGlobal('AudioContext', RoutableAudio);
-  const { rerender } = mount();
-  await act(async () => document.dispatchEvent(new Event('pointerdown')));
-  expect(sinks).toEqual([]);
-  await act(async () => rerender({ state: initial, outputDeviceId: 'gone' }));
-  rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
-  expect(sinks).toEqual(['gone', '']);
-  expect(frequencies[0]).toBe(firstNote('join'));
-});
-
-/** A speaker switch that settles only when the test says so. */
-function slowSwitch() {
-  let finish = () => {};
-  let closed = 0;
-  class SlowAudio extends FakeAudio {
-    override close = () => {
-      closed += 1;
-      return Promise.resolve();
-    };
-    setSinkId = () =>
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-  }
-  vi.stubGlobal('AudioContext', SlowAudio);
-  return {
-    finish: () => act(async () => finish()),
-    closed: () => closed,
-  };
-}
-
-async function unlocked() {
-  const hook = mount();
-  await act(async () => document.dispatchEvent(new Event('pointerdown')));
-  return hook;
-}
-
-it('drops cues during a switch instead of using the old speaker or queueing', async () => {
-  const sink = slowSwitch();
-  const { rerender } = await unlocked();
-  rerender({ state: initial, outputDeviceId: 'headset' });
-  rerender({ state: withPeople('ann'), outputDeviceId: 'headset' });
-  expect(frequencies).toEqual([]);
-  await sink.finish();
-  expect(frequencies).toEqual([]);
+const press = (type = 'pointerdown', extra: object = {}) =>
+  act(async () => {
+    document.dispatchEvent(Object.assign(new Event(type), extra));
+  });
+/** Every update adds a newcomer, outside the join burst window. */
+function arrive(rerender: ReturnType<typeof mount>['rerender'], n: number) {
   now += PRESENCE_CUE_WINDOW_MS;
-  rerender({ state: withPeople('ann', 'bo'), outputDeviceId: 'headset' });
-  expect(frequencies[0]).toBe(firstNote('join'));
+  rerender({ state: withPeople(`p${n}`) });
+}
+
+it('never calls setSinkId, so cues stay on the default output', async () => {
+  const { rerender } = mount();
+  await press();
+  for (let n = 0; n < 3; n++) arrive(rerender, n);
+  await press('keydown');
+  expect(frequencies).not.toEqual([]);
+  expect(setSinkId).not.toHaveBeenCalled();
 });
 
-it('plays nothing late when shared audio starts during a switch', async () => {
-  const sink = slowSwitch();
-  const { rerender } = await unlocked();
-  rerender({ state: initial, outputDeviceId: 'headset' });
-  const state = withPeople('ann');
-  rerender({ state, outputDeviceId: 'headset' });
-  rerender({ state, suppressed: true, outputDeviceId: 'headset' });
-  await sink.finish();
+it('keeps at most one resume in flight under 100 room updates', async () => {
+  const resume = vi.fn(() => new Promise<void>(() => {}));
+  class PendingAudio extends FakeAudio {
+    override resume = resume;
+  }
+  vi.stubGlobal('AudioContext', PendingAudio);
+  const { rerender } = mount();
+  for (let n = 0; n < 100; n++) {
+    await press(n % 2 ? 'keydown' : 'pointerdown');
+    rerender({ state: withPeople(`p${n}`) });
+  }
+  expect(resume).toHaveBeenCalledTimes(1);
+  expect(contexts).toBe(1);
   expect(frequencies).toEqual([]);
 });
 
-it('abandons a pending switch when the call unmounts', async () => {
-  const sink = slowSwitch();
-  const { rerender, unmount } = await unlocked();
-  rerender({ state: initial, outputDeviceId: 'headset' });
-  unmount();
-  await sink.finish();
-  expect(sink.closed()).toBe(1);
+it.each(['closed', 'failed'])(
+  'recovers on the next gesture after a %s context',
+  async (kind) => {
+    const made: FakeAudio[] = [];
+    class FirstOneBreaks extends FakeAudio {
+      constructor() {
+        super();
+        made.push(this);
+        if (kind === 'failed' && made.length === 1)
+          this.resume = () => Promise.reject(new Error('InvalidStateError'));
+      }
+    }
+    vi.stubGlobal('AudioContext', FirstOneBreaks);
+    const { rerender } = mount();
+    await press();
+    if (kind === 'closed') made[0]!.state = 'closed';
+    arrive(rerender, 0);
+    expect(frequencies).toEqual([]);
+    await press();
+    // The cue missed while audio was stopped is not replayed.
+    expect(frequencies).toEqual([]);
+    arrive(rerender, 1);
+    expect(contexts).toBe(2);
+    expect(frequencies[0]).toBe(firstNote('join'));
+  }
+);
+
+it.each(['muted', 'shared audio'])(
+  'respects %s at play time and replays nothing afterwards',
+  async (silence) => {
+    const { rerender } = mount();
+    await press();
+    playback.volume = silence === 'muted' ? 0 : 1;
+    const state = withPeople('ann');
+    const suppressed = silence === 'shared audio';
+    rerender({ state, suppressed });
+    playback.volume = 1;
+    rerender({ state });
+    expect(frequencies).toEqual([]);
+    // The silenced cue took no throttle slot, so the next arrival sounds.
+    rerender({ state: withPeople('ann', 'bo') });
+    expect(frequencies[0]).toBe(firstNote('join'));
+  }
+);
+
+it('starts audio on a touch release, not on the touch press', async () => {
+  mount();
+  await press('pointerdown', { pointerType: 'touch' });
+  expect(contexts).toBe(0);
+  await press('pointerup', { pointerType: 'touch' });
   expect(contexts).toBe(1);
 });
 
-it.each([true, false])(
-  'stays on the default speaker without setSinkId (selected before unlock: %s)',
-  async (selectedBeforeUnlock) => {
-    let resumes = 0;
-    class UnroutableAudio extends FakeAudio {
-      override resume = () => {
-        resumes += 1;
-        this.state = 'running';
-        return Promise.resolve();
-      };
-    }
-    vi.stubGlobal('AudioContext', UnroutableAudio);
-    const { rerender } = mount();
-    const select = () => rerender({ state: initial, outputDeviceId: 'desk' });
-    if (selectedBeforeUnlock) select();
-    await act(async () => document.dispatchEvent(new Event('pointerdown')));
-    if (!selectedBeforeUnlock) await act(async () => select());
-    rerender({ state: withPeople('ann'), outputDeviceId: 'desk' });
-    expect(frequencies[0]).toBe(firstNote('join'));
-    // Nothing was switched, so a running context is not touched again.
-    expect(resumes).toBe(1);
-    expect(contexts).toBe(1);
+it('closes the context when the call unmounts', async () => {
+  const close = vi.fn(() => Promise.resolve());
+  class ClosingAudio extends FakeAudio {
+    override close = close;
   }
-);
+  vi.stubGlobal('AudioContext', ClosingAudio);
+  const { unmount } = mount();
+  await press();
+  unmount();
+  await press();
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(contexts).toBe(1);
+});
 
 it('plays distinct cues, never for our own hand, and collapses join bursts', async () => {
   const { rerender } = mount();

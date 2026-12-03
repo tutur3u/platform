@@ -1,9 +1,5 @@
-/** A switch or resume that takes longer than this counts as failed. */
-export const CUE_OUTPUT_TIMEOUT_MS = 3000;
-
-type RoutableContext = AudioContext & {
-  setSinkId?: (sinkId: string) => Promise<void>;
-};
+/** A resume still pending when a gesture arrives this much later has failed. */
+export const CUE_RESUME_STALL_MS = 2000;
 
 export function createBrowserAudioContext() {
   if (typeof window === 'undefined') return null;
@@ -14,102 +10,87 @@ export function createBrowserAudioContext() {
   return AudioCtor ? new AudioCtor() : null;
 }
 
-/** False when the operation throws, rejects or outlives the time limit. */
-function succeeds(operation: () => Promise<unknown>) {
-  return new Promise<boolean>((resolve) => {
-    const timer = setTimeout(() => resolve(false), CUE_OUTPUT_TIMEOUT_MS);
-    const settle = (succeeded: boolean) => {
-      clearTimeout(timer);
-      resolve(succeeded);
-    };
-    new Promise((start) => start(operation())).then(
-      () => settle(true),
-      () => settle(false)
-    );
-  });
+/**
+ * Browsers start audio only from events that carry user activation: a touch or
+ * pen press grants it on release, and Escape never does.
+ */
+export function carriesActivation(event: Event) {
+  const { type, key, pointerType } = event as Event & {
+    key?: string;
+    pointerType?: string;
+  };
+  if (type === 'keydown') return key !== 'Escape';
+  return (
+    type === 'pointerup' || (pointerType !== 'touch' && pointerType !== 'pen')
+  );
 }
 
 /**
- * Owns the audio context cues play on and keeps it on the call's speaker.
- *
- * Every change of context or speaker starts a new generation, and work from an
- * older one stops at its next step. A failed switch returns to the default
- * speaker; if that fails too, a new context replaces this one, which is on the
- * default speaker by construction.
+ * Owns the one audio context cues play on, on the system default output. Only
+ * user gestures create or resume it, with one resume in flight at a time. A
+ * context that is closed, or whose resume failed or stalled, is replaced on the
+ * next gesture.
  */
 export function createCueOutput(createContext: () => AudioContext | null) {
   let context: AudioContext | null = null;
-  let speaker = '';
-  let generation = 0;
-  let settled = true;
+  /** When the resume in flight on `context` started, or null. */
+  let resumingSince: number | null = null;
+  let failed = false;
 
-  const construct = () => {
+  const resume = (target: AudioContext) => {
+    const settle = () => {
+      // A replaced context no longer speaks for the output.
+      if (context !== target) return;
+      resumingSince = null;
+      failed = target.state !== 'running';
+    };
+    resumingSince = Date.now();
     try {
-      return createContext();
+      void target.resume().then(settle, settle);
     } catch {
-      return null;
+      settle();
     }
   };
-  const close = (target: AudioContext) => void succeeds(() => target.close());
-  const resume = (target: AudioContext) => void succeeds(() => target.resume());
 
-  const route = async (active: AudioContext) => {
-    const request = ++generation;
-    const stale = () => request !== generation;
-    const routable = active as RoutableContext;
-    if (!routable.setSinkId) {
-      // Without speaker selection the context is already on the default one.
-      settled = true;
-      if (active.state === 'suspended') resume(active);
-      return;
+  const discard = () => {
+    const previous = context;
+    context = null;
+    resumingSince = null;
+    failed = false;
+    try {
+      void previous?.close().catch(() => undefined);
+    } catch {
+      /* The context is already unusable. */
     }
-    settled = false;
-    // WebKit suspends while switching and its reported state can lag, so
-    // every switch is followed by a resume.
-    const moveTo = async (sinkId: string) =>
-      (await succeeds(() => routable.setSinkId!(sinkId))) &&
-      !stale() &&
-      (await succeeds(() => active.resume()));
-    const sinkId = speaker;
-    let moved = await moveTo(sinkId);
-    if (!moved && sinkId && !stale()) moved = await moveTo('');
-    if (stale()) return;
-    if (!moved) {
-      close(active);
-      // A failed construction leaves no context; the next gesture retries.
-      context = construct();
-      if (context) resume(context);
-    }
-    settled = true;
   };
 
   return {
-    /** Call from a user gesture: creates or resumes the context. */
+    /** Call from a user gesture. */
     unlock() {
-      if (!context || context.state === 'closed') {
-        generation += 1;
-        settled = true;
-        context = construct();
-        if (context && speaker) void route(context);
+      if (context?.state === 'running') {
+        failed = false;
+        return;
       }
-      if (context?.state === 'suspended') resume(context);
-    },
-    /** Moves to a speaker; empty selects the system default. */
-    select(sinkId: string) {
-      if (sinkId === speaker) return;
-      speaker = sinkId;
-      if (context) void route(context);
+      if (context && context.state !== 'closed') {
+        if (resumingSince !== null) {
+          if (Date.now() - resumingSince < CUE_RESUME_STALL_MS) return;
+        } else if (!failed) {
+          resume(context);
+          return;
+        }
+      }
+      discard();
+      try {
+        context = createContext();
+      } catch {
+        return;
+      }
+      if (context && context.state !== 'running') resume(context);
     },
     /** The context a cue can play on now, or null to drop the cue. */
     playable() {
-      return settled && context?.state === 'running' ? context : null;
+      return context?.state === 'running' ? context : null;
     },
-    /** Abandons pending work and closes the context. */
-    dispose() {
-      generation += 1;
-      settled = true;
-      if (context) close(context);
-      context = null;
-    },
+    dispose: discard,
   };
 }

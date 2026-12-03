@@ -1479,11 +1479,11 @@ Rules (`lib/call-sounds.ts`):
   of the previous one is dropped, except the lobby-waiting and admitted cues,
   which are spaced only from each other. Join and leave bursts collapse into one
   cue per 2.5 seconds.
-- Cues play on the speaker selected for the call where the browser supports
-  `AudioContext.setSinkId`, and on the default speaker otherwise. A switch that
-  fails or takes more than 3 seconds returns to the default speaker.
-- Cues are momentary and never queued: one that arrives while the speaker is
-  switching, or while the browser keeps audio stopped, is skipped.
+- Cues always play on the system default output. The speaker selected for the
+  call applies to call audio from other participants, not to cues.
+- Cues are momentary and never queued: one that arrives while the browser keeps
+  audio stopped is skipped. A later press resumes the audio context, or replaces
+  it if it was closed or could not resume.
 - Above 12 participants, join and leave cues are off by default; the
   **Join and leave in large rooms** setting turns them back on. Hand-raise cues
   still play for hosts in large rooms.
@@ -1498,9 +1498,10 @@ Rules (`lib/call-sounds.ts`):
 
 Regression coverage: `call-sounds.test.ts` (event mapping, self-suppression,
 throttling, lobby cues inside the gap, large-room default, toggles), `call-sound-tones.test.ts` (length,
-level and click-free envelopes), `call-cue-output.test.ts` (speaker fallback, time limits, superseded and
-disposed switches), `use-call-sounds.test.ts` (gesture unlock,
-playback, suspended context, speaker routing, persistence) and `settings-ds-polish.test.tsx` (settings switches).
+level and click-free envelopes), `call-cue-output.test.ts` (gesture activation,
+single resume, recovery), `use-call-sounds.test.ts` (gesture unlock, playback,
+suspended context, default output only, mute and shared audio, persistence) and
+`settings-ds-polish.test.tsx` (settings switches).
 
 ## Call controls and admission
 

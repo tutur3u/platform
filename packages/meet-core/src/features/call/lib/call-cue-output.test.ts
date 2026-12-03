@@ -1,40 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CUE_OUTPUT_TIMEOUT_MS, createCueOutput } from './call-cue-output';
+import { carriesActivation, createCueOutput } from './call-cue-output';
 
-type Step = 'ok' | 'reject' | 'throw' | 'hang';
-
-/**
- * A context whose switches and resumes follow a script. Like WebKit, it
- * suspends while switching and stays suspended until it is resumed.
- */
 class FakeContext {
   state = 'suspended';
-  /** The speaker audio currently leaves through. */
-  sink = '';
-  closed = 0;
   resumes = 0;
-  requests: string[] = [];
-  onSink: (sinkId: string) => Step | Promise<void> = () => 'ok';
-  onResume: () => Step | Promise<void> = () => 'ok';
-
-  private run(step: Step | Promise<void>, done: () => void) {
-    if (step === 'throw') throw new Error('NotSupportedError');
-    if (step === 'reject') return Promise.reject(new Error('AbortError'));
-    if (step === 'hang') return new Promise<void>(() => {});
-    return step === 'ok' ? Promise.resolve(done()) : step.then(done);
-  }
-  setSinkId = (sinkId: string) => {
-    this.requests.push(sinkId);
-    this.state = 'suspended';
-    return this.run(this.onSink(sinkId), () => {
-      this.sink = sinkId;
-    });
+  closed = 0;
+  /** What the next resume does; by default the context starts. */
+  onResume: () => Promise<void> = () => {
+    this.state = 'running';
+    return Promise.resolve();
   };
   resume = () => {
     this.resumes += 1;
-    return this.run(this.onResume(), () => {
-      this.state = 'running';
-    });
+    return this.onResume();
   };
   close = () => {
     this.closed += 1;
@@ -43,35 +21,29 @@ class FakeContext {
   };
 }
 
-function deferred() {
-  let resolve = () => {};
-  let reject = () => {};
-  const promise = new Promise<void>((yes, no) => {
-    resolve = yes;
-    reject = () => no(new Error('AbortError'));
-  });
-  return { promise, resolve, reject };
-}
+const never = () => new Promise<void>(() => {});
+const rejects = () => Promise.reject(new Error('InvalidStateError'));
 
 let made: FakeContext[] = [];
+let plan: Array<(context: FakeContext) => void> = [];
 let failConstruction = false;
 const setup = () =>
   createCueOutput(() => {
     if (failConstruction) throw new Error('unavailable');
     const context = new FakeContext();
+    plan.shift()?.(context);
     made.push(context);
     return context as unknown as AudioContext;
   });
-const flush = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-async function unlocked() {
-  const output = setup();
+const settled = () => vi.advanceTimersByTimeAsync(0);
+async function gesture(output: ReturnType<typeof setup>) {
   output.unlock();
-  await flush();
-  return { output, context: made[0]! };
+  await settled();
 }
 
 beforeEach(() => {
   made = [];
+  plan = [];
   failConstruction = false;
   vi.useFakeTimers();
 });
@@ -80,205 +52,141 @@ afterEach(() => {
 });
 
 describe('createCueOutput', () => {
-  it('is not playable until a switch has settled, even while running', async () => {
-    const { output, context } = await unlocked();
-    const sink = deferred();
-    context.onSink = () => sink.promise;
-    output.select('headset');
-    context.state = 'running';
+  it('creates one context on the first gesture and reuses it', async () => {
+    const output = setup();
+    expect(made).toHaveLength(0);
     expect(output.playable()).toBeNull();
-    sink.resolve();
-    await flush();
-    expect(output.playable()).toBe(context);
-    expect(context.sink).toBe('headset');
-  });
-
-  it('resumes a suspended context that cannot select speakers', async () => {
-    const { output, context } = await unlocked();
-    Reflect.deleteProperty(context, 'setSinkId');
-    context.state = 'suspended';
-    output.select('desk');
-    await flush();
-    expect(output.playable()).toBe(context);
+    await gesture(output);
+    await gesture(output);
     expect(made).toHaveLength(1);
+    expect(made[0]!.resumes).toBe(1);
+    expect(output.playable()).toBe(made[0]);
   });
 
-  it.each(['reject', 'throw'] as const)(
-    'returns to the default speaker when a switch fails by %s',
-    async (step) => {
-      const { output, context } = await unlocked();
-      context.onSink = (id) => (id ? step : 'ok');
-      output.select('gone');
-      await flush();
-      expect(context.requests).toEqual(['gone', '']);
-      expect(output.playable()).toBe(context);
+  it('keeps one resume in flight however many gestures arrive', async () => {
+    plan = [(context) => (context.onResume = never)];
+    const output = setup();
+    for (let i = 0; i < 100; i++) await gesture(output);
+    expect(made).toHaveLength(1);
+    expect(made[0]!.resumes).toBe(1);
+  });
+
+  it('resumes the same context when it is suspended again', async () => {
+    const output = setup();
+    await gesture(output);
+    made[0]!.state = 'suspended';
+    expect(output.playable()).toBeNull();
+    await gesture(output);
+    expect(made).toHaveLength(1);
+    expect(made[0]!.resumes).toBe(2);
+  });
+
+  it.each([
+    ['rejects', rejects],
+    [
+      'throws',
+      () => {
+        throw new Error('NotSupportedError');
+      },
+    ],
+    ['resolves without starting', () => Promise.resolve()],
+  ])(
+    'replaces a context on the next gesture when resume %s',
+    async (_, onResume) => {
+      plan = [(context) => (context.onResume = onResume)];
+      const output = setup();
+      await gesture(output);
       expect(made).toHaveLength(1);
+      await gesture(output);
+      expect(made).toHaveLength(2);
+      expect(made[0]!.closed).toBe(1);
+      expect(output.playable()).toBe(made[1]);
     }
   );
 
-  it('treats a stalled switch as failed after the time limit', async () => {
-    const { output, context } = await unlocked();
-    context.onSink = (id) => (id ? 'hang' : 'ok');
-    output.select('hung');
-    await flush(CUE_OUTPUT_TIMEOUT_MS - 1);
-    expect(context.requests).toEqual(['hung']);
+  it('replaces a closed context on the next gesture', async () => {
+    const output = setup();
+    await gesture(output);
+    made[0]!.state = 'closed';
     expect(output.playable()).toBeNull();
-    await flush(1);
-    expect(context.requests).toEqual(['hung', '']);
-    expect(output.playable()).toBe(context);
-  });
-
-  it('replaces the context when the default switch stalls too', async () => {
-    const { output, context } = await unlocked();
-    context.onSink = () => 'hang';
-    output.select('hung');
-    await flush(CUE_OUTPUT_TIMEOUT_MS * 2);
-    expect(context.closed).toBe(1);
+    await gesture(output);
     expect(output.playable()).toBe(made[1]);
   });
 
-  it('replaces the context when it cannot resume in time', async () => {
-    const { output, context } = await unlocked();
-    context.onResume = () => 'hang';
-    output.select('headset');
-    await flush(CUE_OUTPUT_TIMEOUT_MS * 2);
-    expect(context.requests).toEqual(['headset', '']);
-    expect(context.closed).toBe(1);
+  it('replaces a context whose resume is still pending 2 seconds on', async () => {
+    plan = [(context) => (context.onResume = never)];
+    const output = setup();
+    await gesture(output);
+    await vi.advanceTimersByTimeAsync(1999);
+    await gesture(output);
+    expect(made).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await gesture(output);
+    expect(made[0]!.closed).toBe(1);
     expect(output.playable()).toBe(made[1]);
   });
 
-  it('never stays on the previous speaker when the default switch fails', async () => {
-    const { output, context } = await unlocked();
-    output.select('desk');
-    await flush();
-    context.onSink = () => 'reject';
-    output.select('gone');
-    await flush();
-    expect(context.closed).toBe(1);
-    expect(made[1]!.sink).toBe('');
-    expect(output.playable()).toBe(made[1]);
+  it('ignores a late result from a replaced context', async () => {
+    let fail = () => {};
+    plan = [
+      (context) =>
+        (context.onResume = () =>
+          new Promise<void>((_, reject) => {
+            fail = () => reject(new Error('AbortError'));
+          })),
+    ];
+    const output = setup();
+    await gesture(output);
+    await vi.advanceTimersByTimeAsync(2000);
+    await gesture(output);
+    fail();
+    await settled();
+    made[1]!.state = 'suspended';
+    await gesture(output);
+    expect(made).toHaveLength(2);
+    expect(made[1]!.resumes).toBe(2);
   });
 
-  it('replaces the context when returning to the default speaker fails', async () => {
-    const { output, context } = await unlocked();
-    output.select('desk');
-    await flush();
-    context.onSink = () => 'reject';
-    output.select('');
-    await flush();
-    expect(context.requests).toEqual(['desk', '']);
-    expect(output.playable()).toBe(made[1]);
-  });
-
-  it('builds a new context on the next gesture after a failed construction', async () => {
-    const { output, context } = await unlocked();
-    context.onSink = () => 'reject';
+  it('retries a failed construction on the next gesture', async () => {
+    const output = setup();
     failConstruction = true;
-    output.select('gone');
-    await flush();
-    expect(context.closed).toBe(1);
+    await gesture(output);
     expect(output.playable()).toBeNull();
-    output.select('');
     failConstruction = false;
-    output.unlock();
-    await flush();
-    expect(made).toHaveLength(2);
-    expect(output.playable()).toBe(made[1]);
+    await gesture(output);
+    expect(output.playable()).toBe(made[0]);
   });
 
-  it('ignores a late failure of a superseded switch', async () => {
-    const { output, context } = await unlocked();
-    const slow = deferred();
-    context.onSink = (id) => (id === 'slow' ? slow.promise : 'ok');
-    output.select('slow');
-    output.select('headset');
-    slow.reject();
-    await flush();
-    expect(context.requests).toEqual(['slow', 'headset']);
-    expect(output.playable()).toBe(context);
+  it('does not resume a context that starts running', async () => {
+    plan = [(context) => (context.state = 'running')];
+    const output = setup();
+    await gesture(output);
+    expect(made[0]!.resumes).toBe(0);
   });
 
-  it('does not resume for a superseded switch that succeeds late', async () => {
-    const { output, context } = await unlocked();
-    const slow = deferred();
-    context.onSink = (id) => (id === 'slow' ? slow.promise : 'hang');
-    output.select('slow');
-    output.select('headset');
-    const resumes = context.resumes;
-    slow.resolve();
-    await flush();
-    expect(context.resumes).toBe(resumes);
-    expect(output.playable()).toBeNull();
-  });
-
-  it.each(['default switch', 'resume'] as const)(
-    'keeps the newer speaker when an older recovery fails at its %s',
-    async (stage) => {
-      const { output, context } = await unlocked();
-      const older = deferred();
-      context.onSink = (id) => {
-        if (id === 'gone') return 'reject';
-        return !id && stage === 'default switch' ? older.promise : 'ok';
-      };
-      if (stage === 'resume') context.onResume = () => older.promise;
-      output.select('gone');
-      await flush();
-      context.onResume = () => 'ok';
-      output.select('headset');
-      await flush();
-      older.reject();
-      await flush(CUE_OUTPUT_TIMEOUT_MS * 2);
-      expect(context.closed).toBe(0);
-      expect(made).toHaveLength(1);
-      expect(context.sink).toBe('headset');
-      expect(output.playable()).toBe(context);
-    }
-  );
-
-  it.each(['resolve', 'reject'] as const)(
-    'starts no work after disposal when a pending switch can %s',
-    async (outcome) => {
-      const { output, context } = await unlocked();
-      const sink = deferred();
-      context.onSink = () => sink.promise;
-      output.select('headset');
-      const resumes = context.resumes;
-      output.dispose();
-      sink[outcome]();
-      await flush(CUE_OUTPUT_TIMEOUT_MS * 2);
-      expect(context.requests).toEqual(['headset']);
-      expect(context.resumes).toBe(resumes);
-      expect(context.closed).toBe(1);
-      expect(made).toHaveLength(1);
-      expect(output.playable()).toBeNull();
-    }
-  );
-
-  it('routes the selected speaker again after disposal and a new gesture', async () => {
-    const { output } = await unlocked();
-    output.select('desk');
-    await flush();
+  it('closes on disposal and builds afresh on a later gesture', async () => {
+    const output = setup();
+    await gesture(output);
     output.dispose();
-    output.unlock();
-    await flush();
-    expect(made[1]!.sink).toBe('desk');
+    expect(made[0]!.closed).toBe(1);
+    expect(output.playable()).toBeNull();
+    await gesture(output);
     expect(output.playable()).toBe(made[1]);
   });
+});
 
-  it('replaces a context the browser closed, abandoning its pending switch', async () => {
-    const { output, context } = await unlocked();
-    const sink = deferred();
-    context.onSink = () => sink.promise;
-    output.select('headset');
-    output.select('');
-    context.state = 'closed';
-    output.unlock();
-    await flush();
-    // The gesture alone replaces it, while the old switch is still pending.
-    expect(output.playable()).toBe(made[1]);
-    sink.reject();
-    await flush(CUE_OUTPUT_TIMEOUT_MS * 2);
-    expect(made).toHaveLength(2);
-    expect(output.playable()).toBe(made[1]);
+describe('carriesActivation', () => {
+  it.each([
+    ['pointerdown', {}, true],
+    ['pointerdown', { pointerType: 'mouse' }, true],
+    ['pointerdown', { pointerType: 'touch' }, false],
+    ['pointerdown', { pointerType: 'pen' }, false],
+    ['pointerup', { pointerType: 'touch' }, true],
+    ['keydown', { key: 'a' }, true],
+    ['keydown', { key: 'Escape' }, false],
+  ])('%s %o is %s', (type, extra, expected) => {
+    expect(carriesActivation(Object.assign(new Event(type), extra))).toBe(
+      expected
+    );
   });
 });
