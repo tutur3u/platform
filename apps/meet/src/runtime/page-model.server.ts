@@ -378,7 +378,10 @@ async function detailModel(
     .eq('ws_id', wsId)
     .single();
   if (error || !meeting) throw notFound();
-  const isHost = meeting.creator_id === user.id;
+  // The creator hosts only while still a MEMBER, matching the room APIs.
+  const isHost =
+    meeting.creator_id === user.id &&
+    (await getMeetWorkspaceMemberAccess(wsId, user.id));
   // Policy, permissions, the calendar link and the duration limit are
   // independent reads; they resolve together. Errors keep their old order:
   // policy first, then permissions, calendar event and duration.

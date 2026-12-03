@@ -234,4 +234,28 @@ describe('ended meeting detail', () => {
       detail: { canReadWorkspace: true, canReadRecordings: true },
     });
   });
+
+  it('treats a creator who is no longer a MEMBER as an attendee', async () => {
+    signIn('host');
+    mocks.canRename.mockResolvedValue(false);
+    mocks.workspaceContext.mockResolvedValue({
+      user: { id: 'host', email: 'host@example.com' },
+      workspace: { id: 'workspace', personal: false, joined: true },
+      workspaceSlug: 'workspace',
+      wsId: 'workspace',
+    });
+    mocks.memberAccess.mockResolvedValue(false);
+    mocks.policy.mockImplementation(async (input: { isHost?: boolean }) => ({
+      ...(input.isHost ? hostPolicy : guestPolicy),
+      ended: true,
+    }));
+    const model = await loadPageModel(`/workspace/meetings/${meetingId}`);
+    expect(mocks.policy).toHaveBeenCalledWith(
+      expect.objectContaining({ isHost: false })
+    );
+    expect(model).toMatchObject({
+      kind: 'meeting',
+      detail: { isHost: false, canReadWorkspace: false },
+    });
+  });
 });

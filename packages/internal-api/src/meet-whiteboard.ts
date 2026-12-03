@@ -74,6 +74,23 @@ export function listMeetWhiteboards(
     { cache: 'no-store' }
   );
 }
+/** The boards an ended meeting linked, for its recap. */
+export interface MeetRecapWhiteboardList {
+  links: { boardId: string; title: string }[];
+}
+/**
+ * Lists an ended meeting's boards for its recap. Unlike the live list it
+ * needs no room connection; the server checks the viewer's current access.
+ */
+export function listMeetRecapWhiteboards(
+  meetingId: string,
+  options?: InternalApiClientOptions
+) {
+  return getInternalApiClient(options).json<MeetRecapWhiteboardList>(
+    `${whiteboardPath(meetingId)}?view=recap`,
+    { cache: 'no-store' }
+  );
+}
 export function joinMeetWhiteboard(
   meetingId: string,
   boardId: string,

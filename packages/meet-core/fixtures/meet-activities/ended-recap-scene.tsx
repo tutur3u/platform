@@ -92,9 +92,43 @@ function aiState(empty: boolean) {
 export function EndedRecapScene({ view }: { view: string | null }) {
   const client = useQueryClient();
   const empty = view === 'empty';
-  // Seeded once so the fixture never asks a server.
+  // Seeded once so the fixture never reaches a server. The recap re-reads
+  // documents, boards and recordings on every mount, so the fixture answers
+  // those routes; anything else stays pending.
   useState(() => {
-    globalThis.fetch = () => new Promise<Response>(() => undefined);
+    const recap = {
+      document: { documentId: empty ? null : 'doc-1' },
+      whiteboard: {
+        links: empty ? [] : [{ boardId: 'board-1', title: 'Launch plan' }],
+      },
+      recording: {
+        recordings: empty
+          ? []
+          : [
+              {
+                sessionId: 'r1',
+                startedAt: '2026-12-03T09:00:00Z',
+                endedAt: '2026-12-03T09:42:00Z',
+                status: 'ready',
+              },
+              {
+                sessionId: 'r2',
+                startedAt: '2026-12-03T09:45:00Z',
+                status: 'uploading',
+              },
+            ],
+      },
+    };
+    globalThis.fetch = (input) => {
+      const url = new URL(
+        String(input instanceof Request ? input.url : input),
+        'http://fixture.local'
+      );
+      const route = url.pathname.split('/').at(-1) as keyof typeof recap;
+      return route in recap
+        ? Promise.resolve(Response.json(recap[route]))
+        : new Promise<Response>(() => undefined);
+    };
     const seed = (key: readonly unknown[], data: unknown) => {
       client.setQueryDefaults(key as unknown[], {
         staleTime: Infinity,
@@ -103,33 +137,6 @@ export function EndedRecapScene({ view }: { view: string | null }) {
       client.setQueryData(key, data);
     };
     seed(['meet-ai', ACTOR, WS, MEETING], aiState(empty));
-    seed(['meet-document-link', MEETING, ACTOR], {
-      documentId: empty ? null : 'doc-1',
-    });
-    seed(['meet-ended-whiteboards', MEETING, ACTOR], {
-      canManage: true,
-      links: empty
-        ? []
-        : [{ boardId: 'board-1', title: 'Launch plan', role: 'editor' }],
-      available: [],
-    });
-    seed(['meet-recordings', MEETING, ACTOR], {
-      recordings: empty
-        ? []
-        : [
-            {
-              sessionId: 'r1',
-              startedAt: '2026-12-03T09:00:00Z',
-              endedAt: '2026-12-03T09:42:00Z',
-              status: 'ready',
-            },
-            {
-              sessionId: 'r2',
-              startedAt: '2026-12-03T09:45:00Z',
-              status: 'uploading',
-            },
-          ],
-    });
     seed(['meet-call-rating', ACTOR, MEETING], { rating: 4 });
   });
   return (

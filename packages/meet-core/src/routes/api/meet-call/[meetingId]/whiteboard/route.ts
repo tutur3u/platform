@@ -2,6 +2,7 @@ import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-
 import { guestPollRoomRoute } from '@tuturuuu/meet-core/features/call/server/room-service';
 import {
   joinMeetingWhiteboard,
+  listEndedMeetingWhiteboards,
   listMeetingWhiteboards,
   runMeetingWhiteboardAction,
   whiteboardActionSchema,
@@ -13,8 +14,9 @@ export async function GET(
   { params }: { params: Promise<{ meetingId: string }> }
 ) {
   await connection();
+  const recap = new URL(request.url).searchParams.get('view') === 'recap';
   return guestPollRoomRoute(request, (await params).meetingId, (access) =>
-    listMeetingWhiteboards(access)
+    recap ? listEndedMeetingWhiteboards(access) : listMeetingWhiteboards(access)
   );
 }
 

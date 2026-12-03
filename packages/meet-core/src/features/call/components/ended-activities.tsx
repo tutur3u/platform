@@ -8,17 +8,21 @@ import {
   Shapes,
   Video,
 } from '@tuturuuu/icons';
-import { readMeetRecording, readMeetRecordings } from '@tuturuuu/internal-api';
+import { readMeetRecording } from '@tuturuuu/internal-api';
 import { readMeetDocumentLink } from '@tuturuuu/internal-api/meet-call';
-import { listMeetWhiteboards } from '@tuturuuu/internal-api/meet-whiteboard';
+import { listMeetRecapWhiteboards } from '@tuturuuu/internal-api/meet-whiteboard';
 import { Empty } from '@tuturuuu/ui/empty';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useId, useState } from 'react';
 import { TTR_URL } from '../../../constants/common';
 import { type EndedActivity, endedActivities } from '../lib/ended-activities';
-import { endedQueryKeys } from '../lib/ended-query-keys';
-import { retryRoomRead, roomReadRetryDelay } from '../lib/room-read-retry';
+import {
+  confirmedEndedData,
+  endedQueryFreshness,
+  endedQueryKeys,
+} from '../lib/ended-query-keys';
+import { useViewKey, useViewRecordings } from '../lib/view-recordings';
 import { MeetingLocalTime } from './meeting-local-time';
 
 const ICONS = {
@@ -48,45 +52,39 @@ export function EndedActivities({
 }) {
   const t = useTranslations('meet.call');
   const titleId = useId();
-  // The document link opens a workspace page, so only members read it.
+  const view = useViewKey();
+  // Documents and boards open workspace pages, so only members read them.
   const document = useQuery({
-    queryKey: endedQueryKeys.documentLink(meetingId, accountId),
+    queryKey: [...endedQueryKeys.documentLink(meetingId, accountId), view],
     queryFn: () => readMeetDocumentLink(meetingId),
     enabled: canOpenWorkspace,
-    staleTime: 60_000,
+    ...endedQueryFreshness,
     retry: false,
   });
   const boards = useQuery({
-    queryKey: endedQueryKeys.whiteboards(meetingId, accountId),
-    queryFn: () => listMeetWhiteboards(meetingId),
-    staleTime: 60_000,
+    queryKey: [...endedQueryKeys.whiteboards(meetingId, accountId), view],
+    queryFn: () => listMeetRecapWhiteboards(meetingId),
+    enabled: canOpenWorkspace,
+    ...endedQueryFreshness,
     retry: false,
   });
-  const recordings = useQuery({
-    queryKey: endedQueryKeys.recordings(meetingId, accountId),
-    queryFn: () => readMeetRecordings(meetingId),
+  const recordings = useViewRecordings(meetingId, {
+    accountId,
     enabled: canReadRecordings,
-    retry: retryRoomRead,
-    retryDelay: roomReadRetryDelay,
   });
   const loading =
-    (canOpenWorkspace && document.isPending) ||
-    boards.isPending ||
+    (canOpenWorkspace && (document.isPending || boards.isPending)) ||
     (canReadRecordings && recordings.isPending);
-  // Cached answers render only while access holds: a refused refetch keeps
-  // its earlier data in the cache, so a failed query shows nothing.
+  // Access can change while the tab stays open, so every source renders only
+  // an answer its route gave this view, and nothing after a refusal.
   const items = endedActivities({
-    documentId:
-      canOpenWorkspace && !document.isError
-        ? (document.data?.documentId ?? null)
-        : null,
-    boards: boards.isError ? [] : (boards.data?.links ?? []),
-    // Only a list the room returned to this mount: access can change while
-    // the page is open, and the room decides it.
-    recordings:
-      canReadRecordings && recordings.isFetchedAfterMount && !recordings.isError
-        ? (recordings.data?.recordings ?? [])
-        : [],
+    documentId: canOpenWorkspace
+      ? (confirmedEndedData(document)?.documentId ?? null)
+      : null,
+    boards: canOpenWorkspace ? (confirmedEndedData(boards)?.links ?? []) : [],
+    recordings: canReadRecordings
+      ? (confirmedEndedData(recordings)?.recordings ?? [])
+      : [],
   });
   return (
     <section
@@ -104,12 +102,7 @@ export function EndedActivities({
         <ul className="grid divide-y border-t">
           {items.map((item) => (
             <li key={item.key}>
-              <ActivityRow
-                wsId={wsId}
-                meetingId={meetingId}
-                canOpenWorkspace={canOpenWorkspace}
-                item={item}
-              />
+              <ActivityRow wsId={wsId} meetingId={meetingId} item={item} />
             </li>
           ))}
         </ul>
@@ -135,12 +128,10 @@ const rowClass =
 function ActivityRow({
   wsId,
   meetingId,
-  canOpenWorkspace,
   item,
 }: {
   wsId: string;
   meetingId: string;
-  canOpenWorkspace: boolean;
   item: EndedActivity;
 }) {
   const t = useTranslations('meet.call');
@@ -169,7 +160,6 @@ function ActivityRow({
   const base = `${TTR_URL}/${encodeURIComponent(wsId)}`;
   switch (item.kind) {
     case 'document':
-      if (!canOpenWorkspace) return null;
       return (
         <a
           className={rowClass}
@@ -179,14 +169,6 @@ function ActivityRow({
         </a>
       );
     case 'whiteboard':
-      // The board page requires workspace membership, so other attendees
-      // see the board listed without a link they could not open.
-      if (!canOpenWorkspace)
-        return (
-          <div className={rowClass}>
-            {body(item.title, t('ended_activity_whiteboard'))}
-          </div>
-        );
       return (
         <a
           className={rowClass}

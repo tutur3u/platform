@@ -7,6 +7,16 @@ import { retryRoomRead, roomReadRetryDelay } from './room-read-retry';
 let views = 0;
 
 /**
+ * A number unique to one mounted view. Appended to a query key, it keeps a
+ * request started for an earlier view, even one still in flight, out of
+ * this view's answers.
+ */
+export function useViewKey() {
+  const [view] = useState(() => ++views);
+  return view;
+}
+
+/**
  * The meeting's recordings as read for one mounted view. Each view keys its
  * own query, so a request started under an earlier grant, even one still in
  * flight, never fills it, and the entry is dropped when the view unmounts.
@@ -19,7 +29,7 @@ export function useViewRecordings(
     ...options
   }: { accountId?: string; enabled?: boolean; refetchInterval?: number } = {}
 ) {
-  const [view] = useState(() => ++views);
+  const view = useViewKey();
   return useQuery({
     queryKey: ['meet-recordings', meetingId, accountId ?? null, 'view', view],
     queryFn: () => readMeetRecordings(meetingId),

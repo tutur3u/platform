@@ -5,6 +5,7 @@ import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { endedMeetingFacts } from '../lib/ended-meeting-facts';
+import { confirmedEndedData } from '../lib/ended-query-keys';
 import { useViewRecordings } from '../lib/view-recordings';
 
 type Tone = 'neutral' | 'done' | 'pending';
@@ -39,10 +40,9 @@ export function EndedMeetingFactsRow({
   const facts = endedMeetingFacts({
     ai: ai.data,
     // Only a successful read made for this view counts.
-    recordings:
-      canReadRecordings && records.isFetchedAfterMount && !records.isError
-        ? records.data?.recordings
-        : null,
+    recordings: canReadRecordings
+      ? (confirmedEndedData(records)?.recordings ?? null)
+      : null,
   });
   const chips: Array<{
     key: string;

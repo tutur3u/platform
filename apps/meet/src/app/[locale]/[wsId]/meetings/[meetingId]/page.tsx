@@ -87,7 +87,6 @@ export default async function MeetingDetailPage({
     notFound();
   }
 
-  const isHost = meeting.creator_id === user.id;
   const title = meetingDisplayName(meeting.name, t('untitled_meeting'));
   const rename = (
     <Suspense>
@@ -106,6 +105,8 @@ export default async function MeetingDetailPage({
     (error: unknown) => ({ error })
   );
   const memberPromise = getMeetWorkspaceMemberAccess(wsId, user.id);
+  // The creator hosts only while still a MEMBER, matching the room APIs.
+  const isHost = meeting.creator_id === user.id && (await memberPromise);
   const policy = await readMeetingRoomPolicy({
     meetingId,
     wsId,

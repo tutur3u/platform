@@ -169,6 +169,33 @@ const roleOf = (access: Access, level: BoardGuestAccess) =>
     { guestDraw: isMeetGuestWhiteboardDrawEnabled() }
   );
 
+/**
+ * The boards a meeting linked, for its recap after the room ends. Like the
+ * recap's document link it answers only current workspace MEMBERs, the
+ * people the workspace's board pages admit, and needs no room connection, so
+ * it works once the room has closed. Everyone else is refused; guests and
+ * outside attendees keep only the live, connection-bound board tickets.
+ */
+export async function listEndedMeetingWhiteboards(access: Access) {
+  if (isGuest(access) || !access.canReadWorkspace)
+    throw new MeetCallAccessError(403, 'Whiteboard access denied');
+  const db = await adminDb();
+  const links = await readLinks(db, access.meeting.id);
+  const boards = await readBoards(
+    db,
+    access.meeting.ws_id,
+    links.map((link) => link.whiteboard_id)
+  );
+  return {
+    links: boards
+      .filter((board) => !board.archived_at)
+      .map((board) => ({
+        boardId: board.id as string,
+        title: board.title as string,
+      })),
+  };
+}
+
 export async function listMeetingWhiteboards(access: Access) {
   await proveBoardAdmission(access);
   const db = await adminDb();
