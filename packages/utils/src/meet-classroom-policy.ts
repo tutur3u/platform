@@ -49,7 +49,9 @@ async function resolveHostCap(
   }
   const staff =
     identity.data.user?.id === hostId &&
-    isVerifiedTuturuuuStaffSession(identity.data.user);
+    isVerifiedTuturuuuStaffSession(identity.data.user, {
+      requireAzureTenant: true,
+    });
   if (staff) return STAFF_CLASSROOM_PARTICIPANT_CAP;
   if (!strict) return tierCap;
   if (tierCap === 10)

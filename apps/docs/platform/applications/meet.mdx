@@ -18,9 +18,10 @@ suite covers changing tabs and workspaces.
 
 A Meet call created by verified Tuturuuu staff can stay open for up to seven
 days from first admission. Meet reads the stored meeting creator and verifies
-their current Auth identity. Receiving ownership of the workspace does not
-qualify its existing meetings. Other calls use the creator’s personal-plan
-limits.
+their current Auth identity against `TUTURUUU_AZURE_TENANT_ID`. Without a
+configured tenant and a matching Azure identity, the creator’s personal-plan
+limits apply. Receiving workspace ownership does not change a meeting’s
+creator or its entitlement.
 
 The staff room uses top-tier capacity and media quality for admitted attendees,
 including guests. The same creator rule applies to the workspace-tier response
@@ -28,8 +29,9 @@ and meeting short links. Short-link management still requires its existing room
 role and workspace permission. Participants keep their existing admission and
 consent requirements. Personal workspaces remain owner-only.
 
-Root funds AI in staff-created meetings under the Meet payer policy. Workspace
-AI consent, operator stops and per-meeting spending limits still apply. BYOK
+The host retains the credit-source choice. Automatic uses root funding for
+staff-created meetings under the Meet payer policy. Workspace AI consent,
+operator stops and per-meeting spending limits still apply. BYOK
 and Gemini 4 Live stay subject to their separate release controls. Calendar
 invites and event rooms keep their own scheduled end. Meet ends an ordinary call
 after five minutes with no admitted connection.
@@ -38,6 +40,11 @@ Anonymous guests can retain their meeting-bound identity for up to seven days
 in a staff-created call. Meet rechecks the creator and the guest’s access when
 that identity is used. Short-lived realtime join credentials keep their existing
 lifetimes. Active media peers renew TURN credentials if the call outlives them.
+
+Publish the compatible realtime Worker before either token issuer. The Meet
+Cloudflare workflow deploys signaling before its frontend. The production
+workflow deploys Web before the Meet workflow, so a Worker-first rollout is
+required before publishing a Web build that issues seven-day tokens.
 
 The meeting-duration and realtime room-lifecycle tests cover the staff ceiling,
 ordinary tiers, creator identity and idle teardown.

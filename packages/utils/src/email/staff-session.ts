@@ -26,6 +26,8 @@ function issuerDirectory(issuer: unknown): string | null {
 export type StaffSessionDomainPolicy = {
   /** Also accept @xwf.tuturuuu.com. Only for gates that already accepted it. */
   allowXwf?: boolean;
+  /** Require a linked Azure identity from the configured staff tenant. */
+  requireAzureTenant?: boolean;
 };
 
 /**
@@ -34,7 +36,10 @@ export type StaffSessionDomainPolicy = {
  */
 export function isVerifiedTuturuuuStaffSession(
   user: StaffSessionUser | null | undefined,
-  { allowXwf = false }: StaffSessionDomainPolicy = {}
+  {
+    allowXwf = false,
+    requireAzureTenant = false,
+  }: StaffSessionDomainPolicy = {}
 ): boolean {
   if (
     !user?.email_confirmed_at ||
@@ -49,7 +54,7 @@ export function isVerifiedTuturuuuStaffSession(
   const azureIdentities = user.identities.filter(
     (identity) => identity.provider === 'azure'
   );
-  if (azureIdentities.length === 0) return true;
+  if (azureIdentities.length === 0) return !requireAzureTenant;
   const expected = process.env.TUTURUUU_AZURE_TENANT_ID;
   if (!expected) return false;
   return azureIdentities.every((identity) => {

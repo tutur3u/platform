@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   getHostMeetingDurationSeconds,
   STAFF_MEETING_DURATION_SECONDS,
@@ -31,11 +31,14 @@ const staff = {
   id: 'staff',
   email: 'creator@tuturuuu.com',
   email_confirmed_at: '2026-01-01',
-  identities: [{ provider: 'email' }],
+  identities: [
+    { provider: 'azure', identity_data: { tid: 'staff-directory' } },
+  ],
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', 'staff-directory');
   fixtures.identity.mockResolvedValue({ data: { user: null }, error: null });
   fixtures.personalWorkspace.mockResolvedValue({
     data: { id: 'personal' },
@@ -43,6 +46,24 @@ beforeEach(() => {
   });
   fixtures.tier.mockResolvedValue({ data: 'FREE', error: null });
 });
+
+afterEach(() => vi.unstubAllEnvs());
+
+it.each([
+  { tenant: undefined, identities: staff.identities },
+  { tenant: 'different-directory', identities: staff.identities },
+  { tenant: 'staff-directory', identities: [{ provider: 'email' }] },
+])(
+  'keeps ordinary limits without a tenant-bound identity (%#)',
+  async ({ tenant, identities }) => {
+    vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', tenant);
+    fixtures.identity.mockResolvedValue({
+      data: { user: { ...staff, identities } },
+      error: null,
+    });
+    expect(await getHostMeetingDurationSeconds(staff.id)).toBe(7200);
+  }
+);
 
 it('gives a verified meeting creator seven days without a paid plan', async () => {
   fixtures.identity.mockResolvedValue({ data: { user: staff }, error: null });

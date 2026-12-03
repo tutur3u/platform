@@ -17,7 +17,7 @@ export async function isVerifiedMeetCreator(
     return (
       !error &&
       data.user?.id === creatorId &&
-      isVerifiedTuturuuuStaffSession(data.user)
+      isVerifiedTuturuuuStaffSession(data.user, { requireAzureTenant: true })
     );
   } catch {
     return false;

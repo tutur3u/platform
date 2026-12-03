@@ -20,6 +20,7 @@ import {
 const host = '11111111-1111-4111-8111-111111111111';
 function setup(tier = 'FREE', email = 'teacher@tuturuuu.com') {
   vi.stubEnv('MEET_CLASSROOM_LIMITS_ENABLED', 'true');
+  vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', 'staff-directory');
   fixtures.tier.mockResolvedValue(tier);
   const query = {
     select: vi.fn().mockReturnThis(),
@@ -36,7 +37,9 @@ function setup(tier = 'FREE', email = 'teacher@tuturuuu.com') {
         id: host,
         email,
         email_confirmed_at: '2026-01-01',
-        identities: [{ provider: 'email' }],
+        identities: [
+          { provider: 'azure', identity_data: { tid: 'staff-directory' } },
+        ],
       },
     },
     error: null,
@@ -159,7 +162,9 @@ it('auth lookup subject mismatch is refused', async () => {
         id: 'other',
         email: 'teacher@tuturuuu.com',
         email_confirmed_at: 'date',
-        identities: [{ provider: 'email' }],
+        identities: [
+          { provider: 'azure', identity_data: { tid: 'staff-directory' } },
+        ],
       },
     },
     error: null,
@@ -183,7 +188,9 @@ it('unconfirmed host identity cannot use Free capacity', async () => {
         id: host,
         email: 'teacher@tuturuuu.com',
         email_confirmed_at: null,
-        identities: [{ provider: 'email' }],
+        identities: [
+          { provider: 'azure', identity_data: { tid: 'staff-directory' } },
+        ],
       },
     },
     error: null,
