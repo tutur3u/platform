@@ -11,10 +11,18 @@ vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
     focusKey,
     className,
+    audioSuppressed,
   }: {
     focusKey: string;
     className: string;
-  }) => <div data-testid={focusKey} className={className} />,
+    audioSuppressed?: boolean;
+  }) => (
+    <div
+      data-testid={focusKey}
+      data-audio-suppressed={String(!!audioSuppressed)}
+      className={className}
+    />
+  ),
 }));
 
 afterEach(cleanup);
@@ -147,8 +155,32 @@ it('moves focus between Hide and Show so the keyboard never loses its place', ()
   );
 });
 
-it('keeps hidden people audible through the stage audio and its retry', () => {
-  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+it('hands focus over once, so a later remount of the column header leaves focus alone', () => {
+  const { rerender } = render(view(true));
+  fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
+  // Another layout unmounts the header while the same share stays on stage.
+  rerender(view(true, { layout: 'spotlight' }));
+  const elsewhere = document.createElement('button');
+  document.body.append(elsewhere);
+  try {
+    elsewhere.focus();
+    rerender(view(true));
+    expect(
+      screen.getByRole('button', { name: stage.people_hide })
+    ).toBeDefined();
+    expect(document.activeElement).toBe(elsewhere);
+  } finally {
+    elsewhere.remove();
+  }
+});
+
+it('plays hidden people through one element each and keeps their audio retry', async () => {
+  const play = vi
+    .spyOn(HTMLMediaElement.prototype, 'play')
+    .mockRejectedValue(
+      Object.assign(new Error('blocked'), { name: 'NotAllowedError' })
+    );
   vi.stubGlobal(
     'MediaStream',
     class {
@@ -162,12 +194,29 @@ it('keeps hidden people audible through the stage audio and its retry', () => {
     const { container } = render(view(true, { peerAudio: true }));
     const stageAudio = () =>
       container.querySelectorAll('audio[data-stage-audio]').length;
+    const tileSuppressed = () =>
+      screen.getByTestId('peer:camera').getAttribute('data-audio-suppressed');
     // Shown tiles play their own audio and offer their own retry.
     expect(stageAudio()).toBe(0);
+    expect(tileSuppressed()).toBe('false');
+
     fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
-    // Hidden tiles hand their audio to the stage, whose Resume audio button
-    // covers any playback the browser blocks.
+    // Hidden tiles hand their audio to the stage, never playing it alongside.
     expect(stageAudio()).toBe(1);
+    expect(tileSuppressed()).toBe('true');
+    // The browser blocks playback, so the stage offers Resume audio, which
+    // retries the stage element.
+    const resume = await screen.findByRole('button', {
+      name: messages.meet.call.resume_audio,
+    });
+    const before = play.mock.calls.length;
+    fireEvent.click(resume);
+    expect(play.mock.calls.length).toBeGreaterThan(before);
+
+    // Showing the column hands audio back to the tiles.
+    fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
+    expect(stageAudio()).toBe(0);
+    expect(tileSuppressed()).toBe('false');
   } finally {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();

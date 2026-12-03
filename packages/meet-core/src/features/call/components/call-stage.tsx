@@ -116,7 +116,9 @@ export function CallStage({
   const [shareHeight, setShareHeight] = useState(78);
   const [requestedPage, setPage] = useState(0);
   const [hiddenShareKey, setHiddenShareKey] = useState<string | null>(null);
-  // Which rail control takes focus when Hide or Show replaces the other.
+  // Which rail control takes focus when Hide or Show replaces the other. The
+  // request clears once that control has focus, so a later remount (a layout
+  // change, an activity closing) never pulls focus away from the viewer.
   const [railFocus, setRailFocus] = useState<'hide' | 'show' | null>(null);
   // Phone: tiles whose own audio the browser blocked, with their retries.
   const tileRetries = useRef(new Map<string, () => void>());
@@ -439,6 +441,7 @@ export function CallStage({
           label={stageT('people_show', { count: peopleCount })}
           inlineClassName="flex shrink-0 justify-end px-1 pb-1"
           autoFocus={railFocus === 'show'}
+          onFocus={() => setRailFocus(null)}
           onShow={() => {
             setHiddenShareKey(null);
             setRailFocus('hide');
@@ -589,6 +592,7 @@ export function CallStage({
             hideLabel={stageT('people_hide')}
             className="col-start-3 row-start-1"
             autoFocus={railFocus === 'hide'}
+            onFocus={() => setRailFocus(null)}
             onHide={() => {
               setHiddenShareKey(share?.key ?? null);
               setRailFocus('show');

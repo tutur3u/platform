@@ -86,6 +86,7 @@ export function PeopleRailHeader({
   orientation = 'vertical',
   onHide,
   autoFocus,
+  onFocus,
   className,
 }: {
   title: string;
@@ -94,6 +95,7 @@ export function PeopleRailHeader({
   onHide: () => void;
   /** Focus the hide button on mount, as when Show replaced it. */
   autoFocus?: boolean;
+  onFocus?: () => void;
   className?: string;
 }) {
   const Icon =
@@ -117,6 +119,7 @@ export function PeopleRailHeader({
         aria-label={hideLabel}
         title={hideLabel}
         autoFocus={autoFocus}
+        onFocus={onFocus}
         onClick={onHide}
       >
         <Icon aria-hidden="true" className="size-4" />
@@ -130,11 +133,13 @@ export function PeopleRailRestoreButton({
   label,
   onShow,
   autoFocus,
+  onFocus,
   className,
 }: {
   label: string;
   onShow: () => void;
   autoFocus?: boolean;
+  onFocus?: () => void;
   className?: string;
 }) {
   return (
@@ -144,6 +149,7 @@ export function PeopleRailRestoreButton({
       variant="outline"
       className={cn('shrink-0 pointer-coarse:h-11', className)}
       autoFocus={autoFocus}
+      onFocus={onFocus}
       onClick={onShow}
     >
       <UsersRound aria-hidden="true" className="size-4" />
@@ -162,6 +168,7 @@ export function PeopleRailRestore({
   onShow,
   allowHeader = true,
   autoFocus,
+  onFocus,
   inlineClassName,
   inlineSlot,
 }: {
@@ -170,6 +177,7 @@ export function PeopleRailRestore({
   allowHeader?: boolean;
   /** Focus the restore button on mount, as when Hide replaced it. */
   autoFocus?: boolean;
+  onFocus?: () => void;
   inlineClassName?: string;
   inlineSlot?: string;
 }) {
@@ -180,6 +188,7 @@ export function PeopleRailRestore({
       label={label}
       onShow={onShow}
       autoFocus={autoFocus}
+      onFocus={onFocus}
     />
   );
   if (allowHeader && desktopRail && headerSlot) {
