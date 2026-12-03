@@ -13,6 +13,11 @@ import {
   verifySealedFamily,
 } from './web-vinext-sealed-artifact.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
+import {
+  loadRollbackPlan,
+  restoreWebVersion,
+  rollbackInput,
+} from './web-vinext-hosted-rollback.mjs';
 import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
@@ -89,6 +94,16 @@ export function assertProtectedEnvironment(gh = ghCli) {
 }
 
 export function resolveTriggerAdmission(env, gh = ghCli) {
+  if (env.VINEXT_ROLLBACK_RUN_ID) {
+    const input = rollbackInput(env);
+    assertProtectedEnvironment(gh);
+    loadRollbackPlan(input, env.RUNNER_TEMP, gh);
+    return {
+      shouldPublish: false,
+      rollbackRunId: input.runId,
+      families: input.family,
+    };
+  }
   if (env.GITHUB_EVENT_NAME === 'workflow_dispatch') {
     const independent = env.VINEXT_INDEPENDENT_RELEASE === 'true';
     if (independent) {
@@ -493,10 +508,11 @@ async function main(mode, env) {
         env.GITHUB_OUTPUT,
         [
           `should_publish=${resolved.shouldPublish}`,
-          `sha=${resolved.sha}`,
-          `seal_run_id=${resolved.runId}`,
+          `sha=${resolved.sha ?? ''}`,
+          `seal_run_id=${resolved.runId ?? ''}`,
           `families=${resolved.families}`,
           `independent_release=${resolved.independent === true}`,
+          `rollback_run_id=${resolved.rollbackRunId ?? ''}`,
         ].join('\n') + '\n'
       );
     }
@@ -505,6 +521,18 @@ async function main(mode, env) {
   if (mode === 'admit') return admitPublish(options);
   if (mode === 'prepare') return preparePublish(options);
   assert.equal(mode, 'publish', 'Unknown publisher command');
+  if (env.VINEXT_ROLLBACK_RUN_ID) {
+    const plan = loadRollbackPlan(rollbackInput(env), env.RUNNER_TEMP);
+    const token = hostedPublishToken(env);
+    const receipt = join(env.RUNNER_TEMP, 'vinext-rollback-receipt.json');
+    const record = (data) => {
+      writeFileSync(receipt + '.next', JSON.stringify(data) + '\n', {
+        mode: 0o600,
+      });
+      renameSync(receipt + '.next', receipt);
+    };
+    return restoreWebVersion(plan, cloudflareProvider({ token }), record);
+  }
   const token = hostedPublishToken(env);
   admitPublish(options);
   const plan = readPublishPlan(options);

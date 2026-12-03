@@ -1,5 +1,5 @@
 name: Web Vinext Families Publish
-run-name: Publish sealed Vinext ${{ inputs.source_sha || inputs.sha || github.event.workflow_run.head_sha }} from run ${{ inputs.seal_run_id || github.event.workflow_run.id }}
+run-name: ${{ inputs.rollback_run_id && 'Restore Vinext from prior rollout' || 'Publish sealed Vinext' }} ${{ inputs.source_sha || inputs.sha || github.event.workflow_run.head_sha }} from run ${{ inputs.seal_run_id || github.event.workflow_run.id }}
 
 on:
   workflow_run:
@@ -25,7 +25,11 @@ on:
         type: string
       seal_run_id:
         description: Successful Web vinext Families Build run for that exact commit.
-        required: true
+        required: false
+        type: string
+      rollback_run_id:
+        description: Successful Web publish run whose previous Worker version should be restored.
+        required: false
         type: string
       families:
         description: Explicit comma-separated allowlist of Vinext families to publish.
@@ -54,6 +58,7 @@ jobs:
       seal_run_id: ${{ steps.admit.outputs.seal_run_id }}
       families: ${{ steps.admit.outputs.families }}
       independent_release: ${{ steps.admit.outputs.independent_release }}
+      rollback_run_id: ${{ steps.admit.outputs.rollback_run_id }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -184,10 +189,11 @@ jobs:
           VINEXT_SOURCE_SHA: ${{ inputs.source_sha }}
           VINEXT_SEAL_RUN_ID: ${{ inputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ inputs.families }}
+          VINEXT_ROLLBACK_RUN_ID: ${{ inputs.rollback_run_id }}
 
   publish:
     needs: admission
-    if: needs.admission.outputs.trusted_trigger == 'true' && needs.admission.outputs.should_publish == 'true'
+    if: needs.admission.outputs.trusted_trigger == 'true' && (needs.admission.outputs.should_publish == 'true' || needs.admission.outputs.rollback_run_id != '')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: web-vinext-production-publish
@@ -200,6 +206,7 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Download and verify the exact attested seal
+        if: needs.admission.outputs.rollback_run_id == ''
         run: node scripts/ci/web-vinext-hosted-publish.mjs prepare
         env:
           GH_TOKEN: ${{ github.token }}
@@ -213,6 +220,7 @@ jobs:
           cache-enabled: "false"
           package-cache-enabled: "false"
       - name: Install locked publisher dependencies
+        if: needs.admission.outputs.rollback_run_id == ''
         run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile --ignore-scripts --filter tutur3u
       - name: Stage, prove and publish the approved families
         run: node scripts/ci/web-vinext-hosted-publish.mjs publish
@@ -222,6 +230,7 @@ jobs:
           VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
+          VINEXT_ROLLBACK_RUN_ID: ${{ needs.admission.outputs.rollback_run_id }}
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -229,5 +238,12 @@ jobs:
         with:
           name: web-vinext-publish-receipt
           path: ${{ runner.temp }}/vinext-publish-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && needs.admission.outputs.rollback_run_id != ''
+        with:
+          name: web-vinext-rollback-receipt
+          path: ${{ runner.temp }}/vinext-rollback-receipt.json
           if-no-files-found: warn
           retention-days: 14

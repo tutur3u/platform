@@ -371,6 +371,32 @@ the requested source label at 100% traffic. These Workers use provider version
 identity for rollout verification. Enable the main dispatch branch in each
 protected production environment after deploying the coordinator authorization.
 
+### Trusted local build with hosted publication
+
+On an approved release build host, run `bun deploy:local <app>` from a
+clean checkout at the current `origin/main` tip. For a split Web target,
+use `bun deploy:local web/<family>`. Supply `--sha <full-sha>` to pin the
+expected main tip. `--override <reason>` records a locally dirty checkout
+or a different local HEAD when the explicit source SHA still matches main.
+The build always starts from a fresh canonical clone and runs through the
+host resource broker with at least 50 GiB free.
+
+The command builds with disposable fixture inputs. Protected GitHub Actions
+rebuilds and publishes with its production configuration, using the
+same provider commands and version metadata as a regular CI release.
+For Web, the command waits for an attested hosted seal before dispatching
+the publisher. The local build gets no provider credential, and each
+dispatch and verification appears in the local receipt under `~/ci`.
+The hosted run retains its deployment coordinator and provider receipts.
+
+For a split Web Worker, use
+`bun deploy:local:rollback web/<family> --run <publish-run-id>`. The
+protected publisher reads that run's verified receipt and restores the
+recorded previous Cloudflare Worker version only if its recorded rollout
+still serves 100% of traffic. The rollback verifies the prior build identity
+and records the provider restoration. Use the app's existing release
+recovery procedure for other Workers.
+
 ### Parley production deploys
 
 Parley's deploy job runs only on the `production` ref; there is no pinned-source

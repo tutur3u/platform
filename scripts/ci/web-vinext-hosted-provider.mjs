@@ -658,5 +658,16 @@ export function cloudflareProvider({
     );
   };
 
-  return { snapshot, active, upload, assign, parity, verifyActive, smoke };
+  const versionIdentity = async (family, id) =>
+    previousSha({ family }, await version(family, id));
+  return {
+    snapshot,
+    active,
+    upload,
+    assign,
+    parity,
+    verifyActive,
+    smoke,
+    versionIdentity,
+  };
 }

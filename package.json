@@ -101,6 +101,8 @@
     "setup:mobile": "cd apps/mobile && flutter pub get && flutter pub upgrade",
     "ttr": "node scripts/trusted-ttr.js",
     "git-sync": "node scripts/git-sync.js",
+    "deploy:local": "node scripts/ci/local-release.mjs",
+    "deploy:local:rollback": "node scripts/ci/local-release.mjs rollback",
     "git-commit-window": "node scripts/git-commit-window.js",
     "coordination:audit": "node scripts/coordination-notes.js audit",
     "turbo:local": "bun --no-install run turbo --",

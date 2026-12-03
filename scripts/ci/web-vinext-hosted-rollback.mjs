@@ -1,0 +1,164 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ghCli } from './web-vinext-sealed-provenance.mjs';
+import { VINEXT_FAMILIES } from './web-vinext-hosted-provider.mjs';
+
+const REPO = 'tutur3u/platform';
+const PATH = '.github/workflows/web-vinext-families-publish.yaml';
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
+const SHA = /^[a-f0-9]{40}$/u;
+const RUN = /^[1-9]\d{0,19}$/u;
+
+export function rollbackInput(env) {
+  const runId = env.VINEXT_ROLLBACK_RUN_ID;
+  const family = env.VINEXT_FAMILIES;
+  assert.match(runId ?? '', RUN);
+  assert.ok(
+    VINEXT_FAMILIES.includes(family),
+    'Rollback requires a single known Web family'
+  );
+  assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
+  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  assert.ok(
+    env.VINEXT_INDEPENDENT_RELEASE !== 'true' &&
+      !env.VINEXT_SOURCE_SHA &&
+      !env.VINEXT_PRODUCTION_SHA &&
+      !env.VINEXT_SEAL_RUN_ID,
+    'Rollback accepts only a family and a completed publish run ID'
+  );
+  return { runId, family };
+}
+
+export function rollbackPlan(receipt, { family, runId }) {
+  assert.equal(
+    String(receipt.runIdentity),
+    runId,
+    'Publish receipt run differs'
+  );
+  assert.match(receipt.sha ?? '', SHA);
+  assert.ok(
+    receipt.verifiedAt && !receipt.failed,
+    'Publish receipt has no successful rollout'
+  );
+  const leg = receipt.families?.[family];
+  assert.equal(leg?.status, 'live', 'The run did not change this family');
+  for (const id of [
+    leg.preimage?.version,
+    leg.promoteDeployment,
+    leg.candidateVersion,
+  ])
+    assert.match(id ?? '', UUID);
+  assert.notEqual(leg.preimage.version, leg.candidateVersion);
+  return {
+    family,
+    runId,
+    releasedSha: receipt.sha,
+    priorVersion: leg.preimage.version,
+    activeDeployment: leg.promoteDeployment,
+    activeVersion: leg.candidateVersion,
+  };
+}
+
+function unpack(bytes, runnerTemp) {
+  const folder = mkdtempSync(join(runnerTemp, 'vinext-rollback-'));
+  const file = join(folder, 'receipt.zip');
+  try {
+    writeFileSync(file, bytes, { mode: 0o600 });
+    return JSON.parse(
+      execFileSync('unzip', ['-p', file, 'vinext-publish-receipt.json'], {
+        encoding: 'utf8',
+        maxBuffer: 128 * 1024,
+        timeout: 5000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+export function loadRollbackPlan(input, runnerTemp, gh = ghCli) {
+  const endpoint = `repos/${REPO}/actions/runs/${input.runId}`;
+  const run = gh(['api', endpoint]);
+  assert.ok(
+    String(run.id) === input.runId &&
+      run.repository?.full_name === REPO &&
+      run.head_repository?.full_name === REPO &&
+      [PATH, `${PATH}@refs/heads/main`].includes(run.path) &&
+      run.head_branch === 'main' &&
+      ['workflow_dispatch', 'workflow_run'].includes(run.event) &&
+      run.status === 'completed' &&
+      run.conclusion === 'success' &&
+      run.run_attempt === 1,
+    'Rollback requires a successful trusted Web publish run'
+  );
+  const { artifacts } = gh([
+    'api',
+    `${endpoint}/artifacts?name=web-vinext-publish-receipt`,
+  ]);
+  assert.equal(artifacts?.length, 1, 'Expected one available publish receipt');
+  const [artifact] = artifacts;
+  assert.ok(
+    artifact.name === 'web-vinext-publish-receipt' && artifact.expired === false
+  );
+  assert.match(String(artifact.id), RUN);
+  assert.ok(
+    Number.isSafeInteger(artifact.size_in_bytes) &&
+      artifact.size_in_bytes < 128 * 1024
+  );
+  assert.match(artifact.digest ?? '', /^sha256:[a-f0-9]{64}$/u);
+  const bytes = gh(
+    ['api', `repos/${REPO}/actions/artifacts/${artifact.id}/zip`],
+    { raw: true }
+  );
+  assert.equal(
+    `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+    artifact.digest,
+    'Publish receipt artifact digest changed'
+  );
+  return rollbackPlan(unpack(bytes, runnerTemp), input);
+}
+
+export async function restoreWebVersion(plan, provider, record) {
+  const active = await provider.active(plan.family);
+  assert.equal(
+    active.id,
+    plan.activeDeployment,
+    'Current rollout changed after the selected publish'
+  );
+  assert.deepEqual(active.versions, [
+    { version_id: plan.activeVersion, percentage: 100 },
+  ]);
+  assert.equal(
+    await provider.versionIdentity(plan.family, plan.activeVersion),
+    plan.releasedSha
+  );
+  const restoredSha = await provider.versionIdentity(
+    plan.family,
+    plan.priorVersion
+  );
+  const target = { family: plan.family, seal: { sha: restoredSha } };
+  const shares = { [plan.priorVersion]: 100 };
+  const mark = `hosted vinext rollback ${plan.runId} ${plan.family} ${plan.releasedSha}`;
+  record({ ...plan, restoredSha, status: 'armed' });
+  const restored = await provider.assign(target, active, shares, mark, {
+    rollback: true,
+    onAccepted: (restoredDeployment) =>
+      record({ ...plan, restoredSha, restoredDeployment, status: 'accepted' }),
+  });
+  await provider.smoke(target, plan.releasedSha);
+  const verified = await provider.active(plan.family);
+  assert.equal(verified.id, restored.id, 'Another deployment moved traffic');
+  assert.deepEqual(verified.versions, [
+    { version_id: plan.priorVersion, percentage: 100 },
+  ]);
+  record({
+    ...plan,
+    restoredSha,
+    restoredDeployment: restored.id,
+    status: 'verified',
+  });
+}
