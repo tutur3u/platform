@@ -6127,6 +6127,7 @@
     "sign_in_with_google": "Sign in with Google",
     "sign_in_with_microsoft": "Sign in with Microsoft",
     "smart_focus": "Smart Focus",
+    "socials": "Socials",
     "solutions": "Solutions",
     "something_went_wrong": "Something went wrong.",
     "sort": "Sort",
@@ -11715,6 +11716,10 @@
     "security_bug_bounty": {
       "description": "Find the scope, reporting process, and guidelines for responsibly disclosing a security vulnerability to Tuturuuu.",
       "title": "Report a Security Vulnerability"
+    },
+    "socials": {
+      "description": "Follow Tuturuuu on Facebook, Instagram and LinkedIn, or email the CEO.",
+      "title": "Tuturuuu socials"
     },
     "solutions_construction": {
       "description": "Coordinate construction projects, team tasks, schedules, documents, and operational records in a connected Tuturuuu workspace.",
@@ -18985,6 +18990,18 @@
     "description": "Join the waitlist to be among the first to experience our intelligent business management platform when it launches.",
     "join_waitlist": "Join waitlist",
     "title": "Ready to get started?"
+  },
+  "socials": {
+    "contact_ceo": "Contact the CEO",
+    "copied": "Email address copied",
+    "copy_email": "Copy email address",
+    "copy_failed": "Could not copy the email address",
+    "email": "Email",
+    "follow_us": "Follow us",
+    "home": "Tuturuuu home",
+    "language": "Language",
+    "send_email": "Send an email",
+    "tagline": "Your intelligent workspace, all in one place."
   },
   "sso_consent": {
     "approve": "Allow",

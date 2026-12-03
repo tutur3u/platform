@@ -20,6 +20,7 @@ export const APP_PUBLIC_PATHS = [
   '/about',
   '/download',
   '/contact',
+  '/socials',
   '/features',
   '/products',
   '/solutions',

@@ -14,8 +14,6 @@ export {
   Circle as CodesandboxIcon,
   Circle as Dribbble,
   Circle as DribbbleIcon,
-  Circle as Facebook,
-  Circle as FacebookIcon,
   Circle as Figma,
   Circle as FigmaIcon,
   Circle as Framer,
@@ -24,10 +22,6 @@ export {
   Circle as GithubIcon,
   Circle as Gitlab,
   Circle as GitlabIcon,
-  Circle as Instagram,
-  Circle as InstagramIcon,
-  Circle as Linkedin,
-  Circle as LinkedinIcon,
   Circle as Pocket,
   Circle as PocketIcon,
   Circle as RailSymbol,
@@ -43,3 +37,13 @@ export {
   Circle as Youtube,
   Circle as YoutubeIcon,
 } from 'lucide-react';
+
+// Brand glyphs Lucide does not ship.
+export {
+  Facebook,
+  FacebookIcon,
+  Instagram,
+  InstagramIcon,
+  Linkedin,
+  LinkedinIcon,
+} from './brands';

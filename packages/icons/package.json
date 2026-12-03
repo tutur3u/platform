@@ -27,6 +27,10 @@
       "types": "./src/icons.tsx",
       "import": "./src/icons.tsx"
     },
+    "./brands": {
+      "types": "./src/brands.tsx",
+      "import": "./src/brands.tsx"
+    },
     "./lab": {
       "types": "./src/lab.tsx",
       "import": "./src/lab.tsx"

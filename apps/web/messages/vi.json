@@ -6127,6 +6127,7 @@
     "sign_in_with_google": "Đăng nhập bằng Google",
     "sign_in_with_microsoft": "Đăng nhập bằng Microsoft",
     "smart_focus": "Tập trung thông minh",
+    "socials": "Mạng xã hội",
     "solutions": "Giải pháp",
     "something_went_wrong": "Đã xảy ra lỗi.",
     "sort": "Sắp xếp",
@@ -11715,6 +11716,10 @@
     "security_bug_bounty": {
       "description": "Tìm hiểu phạm vi, quy trình báo cáo và hướng dẫn công bố có trách nhiệm các lỗ hổng bảo mật cho Tuturuuu.",
       "title": "Báo cáo lỗ hổng bảo mật"
+    },
+    "socials": {
+      "description": "Theo dõi Tuturuuu trên Facebook, Instagram và LinkedIn, hoặc gửi email cho CEO.",
+      "title": "Mạng xã hội của Tuturuuu"
     },
     "solutions_construction": {
       "description": "Phối hợp dự án xây dựng, công việc nhóm, lịch trình, tài liệu và hồ sơ vận hành trong không gian làm việc Tuturuuu kết nối.",
@@ -18992,6 +18997,18 @@
     "description": "Hãy tham gia danh sách chờ để trở thành một trong những người đầu tiên trải nghiệm nền tảng quản lý doanh nghiệp thông minh của chúng tôi khi nền tảng này ra mắt.",
     "join_waitlist": "Tham gia danh sách chờ",
     "title": "Sẵn sàng để bắt đầu?"
+  },
+  "socials": {
+    "contact_ceo": "Liên hệ CEO",
+    "copied": "Đã sao chép địa chỉ email",
+    "copy_email": "Sao chép địa chỉ email",
+    "copy_failed": "Không thể sao chép địa chỉ email",
+    "email": "Email",
+    "follow_us": "Theo dõi",
+    "home": "Trang chủ Tuturuuu",
+    "language": "Ngôn ngữ",
+    "send_email": "Gửi email",
+    "tagline": "Không gian làm việc thông minh, gói gọn một nơi."
   },
   "sso_consent": {
     "approve": "Cho phép",

@@ -1,0 +1,34 @@
+---
+title: "Public socials page"
+description: "The tuturuuu.com/socials link page and the shared social profile list."
+updatedAt: "2026-12-04"
+audience: users
+---
+
+`tuturuuu.com/socials` (`/vi/socials` in Vietnamese) is a standalone link page in
+`apps/web`. It shows the Tuturuuu mark and tagline, the official Facebook,
+Instagram and LinkedIn profiles, and a contact card for the CEO.
+
+## Rules
+
+- **Scope:** the `/socials` page and the shared marketing footer
+  (`@tuturuuu/ui/custom/common-footer`), which `apps/web`, `apps/meet` and
+  `apps/nova` render.
+- **Single source:** both surfaces read profiles from `TUTURUUU_SOCIAL_LINKS`
+  and the CEO address from `TUTURUUU_CEO_EMAIL` in
+  `@tuturuuu/ui/custom/tuturuuu-socials`. Change a profile there, never inline.
+- **Contact:** the CEO card shows the email address only, as a `mailto:` link
+  with a copy button. No phone number is published on either surface.
+- **External links** open in a new tab with `rel="noopener noreferrer"`.
+- **Footer:** the Company column links to `/socials`, and the icon row renders
+  the brand glyphs from `@tuturuuu/icons/brands`.
+- **Exception:** the page carries its own language switch and sign-off instead
+  of the marketing navbar and footer, so every link stays above the fold on a
+  phone.
+
+## Regression coverage
+
+`apps/web/src/app/[locale]/socials/page.test.tsx` renders the page in English and
+Vietnamese and fails if a phone number, a `tel:` link or a phone label appears,
+if an external profile link loses `noopener noreferrer`, or if the contact card
+offers anything other than the CEO email.

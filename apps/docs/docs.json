@@ -104,6 +104,7 @@
               "platform/features/search-indexing",
               "platform/features/citation-helper",
               "platform/features/legal-publications",
+              "platform/features/public-socials",
               "platform/features/command-center-dashboard",
               "platform/features/document-hierarchy",
               "platform/features/docs-realtime",

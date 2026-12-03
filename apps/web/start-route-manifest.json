@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1006,
+    "total": 1007,
     "categories": {
       "api": 788,
       "api-rewrite": 4,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 187,
+      "page": 188,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 994 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 995 }
   },
   "routes": [
     {
@@ -1544,6 +1544,14 @@
     {
       "pattern": "/[locale]/shared/user-profile/[code]",
       "source": "apps/web/src/app/[locale]/shared/user-profile/[code]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/socials",
+      "source": "apps/web/src/app/[locale]/socials/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",
