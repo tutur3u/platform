@@ -50,10 +50,10 @@ export type ActivityTile = {
 function OpenBadge() {
   const t = useTranslations('meet.call.activities');
   return (
-    <Badge variant="success" className="gap-1.5 rounded-full">
+    <Badge variant="success">
       <span
         aria-hidden="true"
-        className="size-1.5 rounded-full bg-current motion-safe:animate-pulse"
+        className="mr-0.5 size-1.5 rounded-full bg-current motion-safe:animate-pulse"
       />
       {t('open_state')}
     </Badge>

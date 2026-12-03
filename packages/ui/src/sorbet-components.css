@@ -121,7 +121,12 @@
   }
 
   :root[data-ui="sorbet"]
-    :where([data-slot="toggle-group"][data-variant="default"]) {
+    :where(
+      [data-slot="toggle-group"]:is(
+        [data-variant="default"],
+        [data-variant="segmented"]
+      )
+    ) {
     --toggle-group-radius: var(--sorbet-control-radius);
     background-color: var(--muted);
     padding: 2px;
@@ -130,7 +135,10 @@
 
   :root[data-ui="sorbet"]
     :where(
-      [data-slot="toggle-group"][data-variant="default"]
+      [data-slot="toggle-group"]:is(
+          [data-variant="default"],
+          [data-variant="segmented"]
+        )
         [data-slot="toggle-group-item"][data-state="on"]
     ) {
     --toggle-on-bg: var(--card);
@@ -140,7 +148,10 @@
   /* Items nest inside the 2px track padding, so their corners match. */
   :root[data-ui="sorbet"]
     :where(
-      [data-slot="toggle-group"][data-variant="default"]
+      [data-slot="toggle-group"]:is(
+          [data-variant="default"],
+          [data-variant="segmented"]
+        )
         [data-slot="toggle-group-item"]
     ) {
     --toggle-radius: max(0px, calc(var(--sorbet-control-radius) - 2px));
@@ -149,7 +160,10 @@
   /* Dark cards sit below the track, so the dark thumb lifts toward the ink. */
   :root[data-ui="sorbet"].dark
     :where(
-      [data-slot="toggle-group"][data-variant="default"]
+      [data-slot="toggle-group"]:is(
+          [data-variant="default"],
+          [data-variant="segmented"]
+        )
         [data-slot="toggle-group-item"][data-state="on"]
     ) {
     --toggle-on-bg: color-mix(in oklab, var(--foreground) 12%, var(--card));

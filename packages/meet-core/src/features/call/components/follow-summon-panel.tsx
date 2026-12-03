@@ -11,7 +11,6 @@ import type {
 } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
 import { DialogFooter } from '@tuturuuu/ui/dialog';
-import { Label } from '@tuturuuu/ui/label';
 import {
   Select,
   SelectContent,
@@ -54,9 +53,9 @@ function SwitchRow({
   const id = useId();
   return (
     <div className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3 py-2">
-      <Label htmlFor={id} className="font-normal text-sm leading-5">
+      <label htmlFor={id} className="text-sm leading-5">
         {label}
-      </Label>
+      </label>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />
     </div>
   );
