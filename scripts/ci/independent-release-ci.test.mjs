@@ -113,6 +113,15 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
   put('apps/web/package.json', '{"name":"@tuturuuu/web"}');
   put('apps/web/古い.ts', 'export const version = 1;');
   put('apps/other/a.ts', 'export const version = 1;');
+  put(
+    'packages/literal/vitest.config.ts',
+    "import { defineConfig } from 'vitest/config'; export default defineConfig({ test: { setupFiles: ['./tests/setup-state-root.ts'] } });"
+  );
+  put('packages/literal/tests/setup-state-root.ts', 'export {};');
+  put(
+    'packages/dynamic/vitest.browser.config.ts',
+    'export default makeConfig({ setupFiles: configureSetup() });'
+  );
   const ancestor = commit('baseline');
   const prior = { ...run, head_sha: ancestor };
 
@@ -135,11 +144,14 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
       },
     });
   put('apps/other/a.ts', 'export const version = 2;');
+  put('packages/literal/ordinary.ts', 'export {};');
   const unrelated = commit('unrelated app source');
   assert.equal(check(unrelated)['type-check.yaml'].source, ancestor);
 
   for (const shared of [
     'scripts/ci/run-with-backoff.sh',
+    'packages/literal/tests/setup-state-root.ts',
+    'packages/dynamic/ordinary.ts',
     'packages/unrelated/.oxlintrc.json',
     'packages/unrelated/oxfmt.config.ts',
     'packages/unrelated/.oxfmtrc.json',

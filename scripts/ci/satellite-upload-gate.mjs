@@ -70,6 +70,7 @@ export async function gatedSatelliteUpload({
       const read =
         method === 'GET' &&
         (pathname === script ||
+          pathname === `${accountPath}/workers/services/${worker}` ||
           [
             '/versions',
             '/deployments',

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import test from 'node:test';
 import {
   executeGatedPublisher,
@@ -272,3 +276,112 @@ test('Serving Worker assets can upload but version creation rechecks changed mai
     `/client/v4${servingPath}/assets-upload-session`,
   ]);
 });
+
+for (const advance of [false, true]) {
+  test(`pinned cf publish ${advance ? 'refuses advanced main at POST' : 'creates a version on pinned main'}`, async (t) => {
+    const build = mkdtempSync(join(tmpdir(), 'pinned-cf-upload-'));
+    t.after(() => rmSync(build, { recursive: true, force: true }));
+    const output = join(build, '.cloudflare/output/v0');
+    const dir = join(output, 'workers/default');
+    mkdirSync(join(dir, 'bundle'), { recursive: true });
+    writeFileSync(join(dir, 'bundle/index.js'), 'export default {};');
+    writeFileSync(
+      join(output, 'config.json'),
+      JSON.stringify({
+        buildContext: { mode: 'production', isPreview: false },
+      })
+    );
+    const servingWorker = 'tuturuuu-learn';
+    writeFileSync(
+      join(dir, 'worker.config.json'),
+      JSON.stringify({
+        name: servingWorker,
+        compatibilityDate: '2026-01-01',
+        env: {},
+        manifest: {
+          type: 'complete',
+          mainModule: 'index.js',
+          modules: { 'index.js': { type: 'esm' } },
+        },
+      })
+    );
+    writeFileSync(
+      join(build, 'void-cf-receipt.json'),
+      JSON.stringify({ worker: servingWorker })
+    );
+    const baseline = '10000000-0000-4000-8000-000000000000';
+    const uploaded = '20000000-0000-4000-8000-000000000000';
+    let mainAdvanced = false;
+    let serviceReads = 0;
+    let admittedPosts = 0;
+    let forwardedPosts = 0;
+    const run = () =>
+      executeGatedPublisher(
+        process.execPath,
+        [
+          'scripts/ci/void-cf-publisher.mjs',
+          'publish',
+          '--build',
+          build,
+          '--worker',
+          servingWorker,
+          '--message',
+          'fixture',
+        ],
+        process.env,
+        {
+          account,
+          worker: servingWorker,
+          token: 'synthetic-write-token',
+          reserve: async (phase) => {
+            assert.equal(phase, 'upload');
+            admittedPosts += 1;
+          },
+          verifyDeployment: async () => {},
+          revalidate: async () => {
+            assert.equal(mainAdvanced, false, 'Main advanced');
+          },
+          cloudflare: async (url, { method }) => {
+            let result;
+            if (url.pathname.endsWith('/deployments')) {
+              result = {
+                deployments: [
+                  { versions: [{ version_id: baseline, percentage: 100 }] },
+                ],
+              };
+            } else if (url.pathname.endsWith(`/services/${servingWorker}`)) {
+              assert.equal(method, 'GET');
+              serviceReads += 1;
+              mainAdvanced = advance;
+              result = {
+                id: servingWorker,
+                default_environment: {
+                  environment: 'production',
+                  script: { id: servingWorker },
+                },
+              };
+            } else if (
+              method === 'POST' &&
+              url.pathname.endsWith('/versions')
+            ) {
+              forwardedPosts += 1;
+              result = { id: uploaded, metadata: { has_preview: false } };
+            } else {
+              result = {
+                id: url.pathname.split('/').at(-1),
+                bindings: [],
+                compatibility_date: '2026-01-01',
+                main_module: 'index.js',
+              };
+            }
+            return Response.json({ success: true, result });
+          },
+        }
+      );
+    if (advance) await assert.rejects(run, /refused the request/u);
+    else assert.equal(JSON.parse(await run()).versionId, uploaded);
+    assert.equal(serviceReads, 1);
+    assert.equal(admittedPosts, 1);
+    assert.equal(forwardedPosts, advance ? 0 : 1);
+  });
+}

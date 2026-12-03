@@ -134,7 +134,6 @@ describe('deploy coordinator client', () => {
     );
     const result = await begin(h.client, h.deps);
     assert.deepEqual(result, { publish: true, deploymentId: ID, grant });
-    // The poll interval never drops below the floor.
     assert.deepEqual(h.slept, [30_000]);
     assert.equal(h.state.heartbeats, 1);
     assert.deepEqual(h.state.value.grant, grant);
@@ -162,7 +161,6 @@ describe('deploy coordinator client', () => {
       }
     );
     assert.equal((await begin(h.client, h.deps)).publish, true);
-    // The coordinator's 60 s floor, then doubling to the 180 s cap.
     assert.deepEqual(h.slept, [60_000, 60_000, 120_000, 180_000, 180_000]);
   });
 
@@ -571,7 +569,6 @@ describe('deploy coordinator client', () => {
     const calls = h.server.calls.filter((call) =>
       call.path.endsWith('/heartbeat')
     ).length;
-    // About nine one-minute retries of three attempts each, then it stops.
     assert.ok(calls <= 30, String(calls));
   });
 
@@ -599,7 +596,6 @@ describe('deploy coordinator client', () => {
     });
     assert.equal(result, 'fenced');
     assert.equal(fenced, 'LEASE_EXPIRED');
-    // A failed heartbeat (503, retried three times) retries after a minute.
     assert.deepEqual(h.slept, [240_000, 240_000, 1_000, 2_000, 60_000]);
 
     const done = run({}, {});

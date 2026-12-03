@@ -9,6 +9,7 @@ import {
   runExecuted,
   workspaceClosure,
 } from './release-relevant-ci.mjs';
+import { vitestReleaseInput } from './vitest-release-inputs.mjs';
 
 const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[a-f0-9]{40}$/u;
@@ -103,6 +104,7 @@ export function requireAppReleaseCi({
   const evidence = { 'security-checks.yaml': { source, id: security.id } };
   let closure;
   let references;
+  let vitestInput;
   for (const workflow of EQUIVALENT_WORKFLOWS) {
     const recorded = (run, sha) => {
       if (!succeeded(run)) return false;
@@ -118,6 +120,7 @@ export function requireAppReleaseCi({
 
     closure ??= workspaceClosure(appDir, readWorkspaceManifests(git, source));
     references ??= externalReferences(git, source, closure);
+    vitestInput ??= vitestReleaseInput(git, source);
     const candidates = equivalentCandidates(
       query(workflow, 'branch=main&event=push&status=success&per_page=40'),
       source
@@ -141,7 +144,10 @@ export function requireAppReleaseCi({
           source,
         ]);
         return (
-          !changed.split('\0').some(sharedCiInput) &&
+          !changed
+            .split('\0')
+            .filter(Boolean)
+            .some((file) => sharedCiInput(file) || vitestInput(file)) &&
           recorded(exact(workflow, sha), sha)
         );
       }),
