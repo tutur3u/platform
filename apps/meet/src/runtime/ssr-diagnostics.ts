@@ -258,21 +258,30 @@ export function parseMeetSsrRecord(value: unknown): MeetSsrRecord | undefined {
   }
 }
 let reported = 0;
+
 export function reportMeetSsr(
   value: unknown,
   phase: Phase,
   outcome: Outcome,
-  context?: MeetSsrContext
+  context?: MeetSsrContext,
+  status?: number
 ) {
   try {
     if (typeof window !== 'undefined' || reported > 64) return;
     if (reported++ === 64) {
-      console.error(`${MEET_SSR_MARKER}{"version":1,"overflow":true}`);
+      console.info(`${MEET_SSR_MARKER}{"version":1,"overflow":true}`);
       return;
     }
-    console.error(
-      `${MEET_SSR_MARKER}${JSON.stringify(projectMeetSsr(value, phase, outcome, context))}`
-    );
+    const line = `${MEET_SSR_MARKER}${JSON.stringify(projectMeetSsr(value, phase, outcome, context))}`;
+    if (
+      outcome === 'threw' ||
+      outcome === 'returned500' ||
+      (status !== undefined && status >= 500)
+    ) {
+      console.error(line);
+    } else {
+      console.info(line);
+    }
   } catch {
     /* Diagnostics cannot replace the owning throw, response or fallback. */
   }
@@ -289,7 +298,7 @@ export async function observeMeetSsr<T>(
     ['proxy', 'start'].includes(context.stage)
   )
     reportMeetSsr(undefined, phase, 'delegating', context);
-  function reportTerminal(value: unknown, outcome: Outcome) {
+  function reportTerminal(value: unknown, outcome: Outcome, status?: number) {
     let finalContext = context;
     try {
       if (
@@ -303,7 +312,7 @@ export async function observeMeetSsr<T>(
     } catch {
       /* Preserve the primary result and the existing terminal record. */
     }
-    reportMeetSsr(value, phase, outcome, finalContext);
+    reportMeetSsr(value, phase, outcome, finalContext, status);
   }
   let value: T;
   try {
@@ -312,20 +321,25 @@ export async function observeMeetSsr<T>(
     reportTerminal(error, 'threw');
     throw error;
   }
-  let outcome: Outcome = 'returnedother';
+  let status: number | undefined;
   try {
     if (value instanceof Response) {
-      const status: unknown = Reflect.get(Response.prototype, 'status', value);
-      outcome =
-        status === 500
-          ? 'returned500'
-          : typeof status === 'number' && status >= 300 && status <= 399
-            ? 'returnedredirect'
-            : 'returnedother';
+      const responseStatus: unknown = Reflect.get(
+        Response.prototype,
+        'status',
+        value
+      );
+      if (typeof responseStatus === 'number') status = responseStatus;
     }
   } catch {
     /* Preserve a returned value even when its diagnostic inspection fails. */
   }
-  reportTerminal(value, outcome);
+  const outcome =
+    status === 500
+      ? 'returned500'
+      : status !== undefined && status >= 300 && status < 400
+        ? 'returnedredirect'
+        : 'returnedother';
+  reportTerminal(value, outcome, status);
   return value;
 }

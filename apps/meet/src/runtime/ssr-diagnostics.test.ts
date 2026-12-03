@@ -76,30 +76,49 @@ describe('closed Meet SSR observations', () => {
     expect(JSON.stringify(records)).not.toMatch(/private|token/);
   });
   it('observes import and model independently and preserves response identity', async () => {
-    const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const infos = vi.spyOn(console, 'info').mockImplementation(() => {});
     for (const [status, outcome] of [
       [500, 'returned500'],
       [307, 'returnedredirect'],
       [200, 'returnedother'],
     ] as const) {
       const response = new Response(null, { status });
+      const sink = outcome === 'returned500' ? errors : infos;
+      errors.mockClear();
+      infos.mockClear();
       expect(await observeMeetSsr('handler', () => response)).toBe(response);
       expect(
         JSON.parse(
           String(sink.mock.calls.at(-1)?.[0]).split('meet-ssr-diagnostic ')[1]!
         ).outcome
       ).toBe(outcome);
+      if (outcome === 'returned500') expect(infos).not.toHaveBeenCalled();
+      else expect(errors).not.toHaveBeenCalled();
     }
     const model = {};
     expect(await observeMeetSsr('loader-import', () => model)).toBe(model);
     expect(await observeMeetSsr('loader-model', () => model)).toBe(model);
-    expect(sink.mock.calls.map(([s]) => String(s))).toEqual(
+    expect(infos.mock.calls.map(([s]) => String(s))).toEqual(
       expect.arrayContaining([
         expect.stringContaining('"phase":"loader-import"'),
         expect.stringContaining('"phase":"loader-model"'),
       ])
     );
   });
+  it.each([502, 503])(
+    'logs HTTP %i at error with the returnedother outcome',
+    async (status) => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const infos = vi.spyOn(console, 'info').mockImplementation(() => {});
+      const response = new Response(null, { status });
+      expect(await observeMeetSsr('handler', () => response)).toBe(response);
+      expect(errors).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('"outcome":"returnedother"')
+      );
+      expect(infos).not.toHaveBeenCalled();
+    }
+  );
   it('does not invoke cause, message, stack or name accessors or serialize payloads', () => {
     const accessed = vi.fn(() => {
       throw new Error('SECRET');
@@ -215,8 +234,10 @@ it('throwing owning redirect inspection and parser getters cannot replace primar
 it('emission is bounded per instance with explicit overflow, not silent success', async () => {
   vi.resetModules();
   const { reportMeetSsr: freshReport } = await import('./ssr-diagnostics');
-  const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const sink = vi.spyOn(console, 'info').mockImplementation(() => {});
   for (let i = 0; i < 70; i++) freshReport(null, 'handler', 'returnedother');
+  expect(errors).not.toHaveBeenCalled();
   expect(sink).toHaveBeenCalledTimes(65);
   expect(sink.mock.calls.at(-1)?.[0]).toBe(
     'meet-ssr-diagnostic {"version":1,"overflow":true}'
@@ -317,7 +338,7 @@ it('R9 predicate instanceof accessor is checked before invocation', () => {
 });
 
 it('real handler binds login/callback/other locally and records proxy/start before delegation and outcomes', async () => {
-  const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const sink = vi.spyOn(console, 'info').mockImplementation(() => {});
   const records = () =>
     sink.mock.calls.map(([line]) =>
       JSON.parse(String(line).split('meet-ssr-diagnostic ')[1]!)
@@ -433,7 +454,13 @@ it('scope is a closed canonical pathname classification, never query text or a r
   }
 });
 it('concurrent real handler outcomes retain their own local scope and response identities', async () => {
-  const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const lines: string[] = [];
+  vi.spyOn(console, 'error').mockImplementation((line) => {
+    lines.push(String(line));
+  });
+  vi.spyOn(console, 'info').mockImplementation((line) => {
+    lines.push(String(line));
+  });
   const completions = new Map<string, (response: Response) => void>();
   let enteredResolve = () => {};
   const entered = new Promise<void>((resolve) => {
@@ -472,8 +499,8 @@ it('concurrent real handler outcomes retain their own local scope and response i
   expect(await callback).toBe(callbackResponse);
   completions.get('/login')!(loginResponse);
   expect(await login).toBe(loginResponse);
-  const records = sink.mock.calls.map(([line]) =>
-    JSON.parse(String(line).split('meet-ssr-diagnostic ')[1]!)
+  const records = lines.map((line) =>
+    JSON.parse(line.split('meet-ssr-diagnostic ')[1]!)
   );
   expect(
     records
@@ -549,7 +576,8 @@ it('R21 accepts only strict enum projection on the terminal handler/login/proxy 
 });
 
 it('R21 terminal hook failures preserve the exact primary result and the existing record', async () => {
-  const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const infos = vi.spyOn(console, 'info').mockImplementation(() => {});
   const hook = vi.fn(() => {
     throw Error('SECRET');
   });
@@ -571,8 +599,11 @@ it('R21 terminal hook failures preserve the exact primary result and the existin
     )
   ).rejects.toBe(original);
   expect(hook).toHaveBeenCalledTimes(2);
-  expect(sink).toHaveBeenCalledTimes(4);
-  expect(sink.mock.calls.map(([line]) => String(line)).join('')).not.toContain(
-    'SECRET'
-  );
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(infos).toHaveBeenCalledTimes(3);
+  expect(
+    [...errors.mock.calls, ...infos.mock.calls]
+      .map(([line]) => String(line))
+      .join('')
+  ).not.toContain('SECRET');
 });

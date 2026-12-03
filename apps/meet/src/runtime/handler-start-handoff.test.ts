@@ -68,6 +68,8 @@ const ctx = { waitUntil() {} };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
   ports.proxy.mockImplementation(async () => NextResponse.next());
 });
 afterEach(() => {
@@ -80,7 +82,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
   it('joins actual navigation and final Start/proxy headers on one existing terminal record before logging', async () => {
     let late: ObserveLoginNavigation | undefined;
     let startResponse: Response | undefined;
-    const sink = vi.spyOn(console, 'error').mockImplementation((line) => {
+    const sink = vi.mocked(console.info).mockImplementation((line) => {
       if (typeof line === 'string' && line.includes('"loginRedirect"')) {
         // The sink runs after sealing, including callbacks at this exact boundary.
         late?.(
@@ -119,6 +121,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
     expect(final.bodyUsed).toBe(false);
     expect(startResponse?.bodyUsed).toBe(false);
     const all = records(sink.mock.calls);
+    expect(console.error).not.toHaveBeenCalled();
     expect(all.map(({ stage, outcome }) => [stage, outcome])).toEqual([
       ['proxy', 'delegating'],
       ['start', 'delegating'],
@@ -144,7 +147,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
   });
 
   it('retains exact early proxy Response identity with no Start call or navigation', async () => {
-    const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sink = vi.mocked(console.info);
     const original = NextResponse.redirect(
       'https://tuturuuu.com/login?SECRET=one'
     );
@@ -158,6 +161,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
     ).toBe(original);
     expect(ports.start).not.toHaveBeenCalled();
     expect(original.bodyUsed).toBe(false);
+    expect(console.error).not.toHaveBeenCalled();
     expect(records(sink.mock.calls).at(-1)?.loginRedirect).toMatchObject({
       navigationCalls: 'none',
       startResponse: { origin: 'MISSING', path: 'MISSING' },
@@ -166,7 +170,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
   });
 
   it('seals on exact Start throw and ignores retained callback after terminal rejection', async () => {
-    const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sink = vi.mocked(console.error);
     const original = new Error('SECRET_PRIMARY');
     let late: ObserveLoginNavigation | undefined;
     ports.start.mockImplementation(async () => {
@@ -177,6 +181,21 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
     await expect(
       handleMeetRequest(new Request('https://meet.invalid/login'), {}, ctx)
     ).rejects.toBe(original);
+    expect(
+      records(vi.mocked(console.info).mock.calls).map(({ stage, outcome }) => [
+        stage,
+        outcome,
+      ])
+    ).toEqual([
+      ['proxy', 'delegating'],
+      ['start', 'delegating'],
+    ]);
+    expect(
+      records(sink.mock.calls).map(({ stage, outcome }) => [stage, outcome])
+    ).toEqual([
+      ['start', 'threw'],
+      ['proxy', 'threw'],
+    ]);
     const before = JSON.stringify(records(sink.mock.calls));
     late?.('/', new Response(null));
     expect(JSON.stringify(records(sink.mock.calls))).toBe(before);
@@ -194,7 +213,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
   });
 
   it('isolates concurrent login callbacks, saturation and reverse completion without correlation state', async () => {
-    const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const sink = vi.mocked(console.info);
     const first = deferred<Response>();
     const second = deferred<Response>();
     const entered = deferred<void>();
@@ -239,6 +258,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
       })
     );
     expect((await a).bodyUsed).toBe(false);
+    expect(console.error).not.toHaveBeenCalled();
     const projections = records(sink.mock.calls).flatMap((record) =>
       record.loginRedirect ? [record.loginRedirect] : []
     );
@@ -264,7 +284,7 @@ describe('R21 actual handler request-local diagnostic handoff with fixed depende
 });
 
 it('R21 late asynchronous navigation keeps inherited ALS wiring after terminal return without new records', async () => {
-  const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const sink = vi.mocked(console.info);
   const release = deferred<void>();
   let lateWork: Promise<void> | undefined;
   ports.start.mockImplementation(async () => {
@@ -288,10 +308,37 @@ it('R21 late asynchronous navigation keeps inherited ALS wiring after terminal r
   release.resolve();
   await lateWork;
   expect(JSON.stringify(records(sink.mock.calls))).toBe(output);
+  expect(console.error).not.toHaveBeenCalled();
   expect(records(sink.mock.calls).at(-1)?.loginRedirect?.navigationCalls).toBe(
     'one'
   );
 });
+
+it.each([
+  { status: 200, outcome: 'returnedother', level: 'info' },
+  { status: 500, outcome: 'returned500', level: 'error' },
+] as const)(
+  'logs HTTP $status terminal events at $level',
+  async ({ status, outcome, level }) => {
+    ports.start.mockResolvedValue(new Response(null, { status }));
+    const result = await handleMeetRequest(
+      new Request('https://meet.invalid/login'),
+      {},
+      ctx
+    );
+    expect(result.status).toBe(status);
+    const info = records(vi.mocked(console.info).mock.calls);
+    const errors = records(vi.mocked(console.error).mock.calls);
+    expect(
+      info.filter((record) => record.outcome === 'delegating')
+    ).toHaveLength(2);
+    const terminal = info.filter((record) => record.outcome !== 'delegating');
+    expect(
+      (level === 'info' ? terminal : errors).map((record) => record.outcome)
+    ).toEqual([outcome, outcome]);
+    expect(level === 'info' ? errors : terminal).toEqual([]);
+  }
+);
 
 describe('legacy web Meet AI defense in depth behind proxy()', () => {
   it.each([
@@ -301,7 +348,6 @@ describe('legacy web Meet AI defense in depth behind proxy()', () => {
   ])(
     'never forwards %s to apps/web even if proxy() passes it through',
     async (path) => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
       const response = await handleMeetRequest(
         new Request(`https://meet.invalid${path}`, { method: 'POST' }),
         {},
