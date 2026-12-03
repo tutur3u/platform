@@ -277,8 +277,8 @@ describe('ttr guest-verification CLI', () => {
         },
       })
     );
-    const prevCfg = process.env.TUTURUUU_CONFIG_PATH;
-    process.env.TUTURUUU_CONFIG_PATH = cfgPath;
+    const prevCfg = process.env.TUTURUUU_CONFIG;
+    process.env.TUTURUUU_CONFIG = cfgPath;
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     try {
       const { runCli } = await import('./commands');
@@ -325,8 +325,8 @@ describe('ttr guest-verification CLI', () => {
     } finally {
       globalThis.fetch = originalFetch;
       stdoutSpy.mockRestore();
-      if (prevCfg === undefined) delete process.env.TUTURUUU_CONFIG_PATH;
-      else process.env.TUTURUUU_CONFIG_PATH = prevCfg;
+      if (prevCfg === undefined) delete process.env.TUTURUUU_CONFIG;
+      else process.env.TUTURUUU_CONFIG = prevCfg;
       rmSync(dir, { recursive: true, force: true });
     }
   });
