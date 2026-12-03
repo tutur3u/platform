@@ -78,3 +78,36 @@ test('a workflow that skipped qualification cannot provide evidence', () => {
     /Fixture has no equivalent ancestors/
   );
 });
+
+test('an ancestor cannot cover changes to scripts used by shared CI', () => {
+  const ancestor = 'b'.repeat(40);
+  const prior = { ...run, head_sha: ancestor };
+  const failure = { ...run, conclusion: 'failure' };
+  let changedInput = 'apps/other/a.ts';
+  const git = ([command]) =>
+    ({
+      'ls-tree': 'apps/web\n',
+      show: '{"name":"@tuturuuu/web"}',
+      grep: '',
+      'merge-base': '',
+      'rev-list': '1',
+      diff: changedInput,
+    })[command];
+  const check = () =>
+    requireAppReleaseCi({
+      appDir: 'apps/web',
+      source,
+      git,
+      gh: ([, path]) => {
+        if (path.endsWith('/jobs?per_page=100')) return { jobs };
+        if (path.includes('security-checks.yaml'))
+          return { workflow_runs: [run] };
+        if (path.includes(`head_sha=${source}`))
+          return { workflow_runs: [failure] };
+        return { workflow_runs: [prior] };
+      },
+    });
+  assert.equal(check()['type-check.yaml'].source, ancestor);
+  changedInput = 'scripts/ci/run-with-backoff.sh';
+  assert.throws(check, /No passing type-check.yaml evidence/u);
+});

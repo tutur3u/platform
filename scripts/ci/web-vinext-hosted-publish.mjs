@@ -458,6 +458,26 @@ export async function publishFamilies(
   }
 }
 
+export function hostedPublishToken(env, gh = ghCli) {
+  assert.equal(env.GITHUB_ACTIONS, 'true', 'Hosted Actions context required');
+  assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted');
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
+  assert.equal(env.GITHUB_REF, 'refs/heads/main');
+  assert.equal(
+    env.GITHUB_WORKFLOW_REF,
+    'tutur3u/platform/.github/workflows/web-vinext-families-publish.yaml@refs/heads/main'
+  );
+  assert.ok(
+    ['workflow_dispatch', 'workflow_run'].includes(env.GITHUB_EVENT_NAME),
+    'Unexpected hosted publish trigger'
+  );
+  assert.equal(env.VINEXT_PUBLISH_ENVIRONMENT, ENVIRONMENT);
+  assertProtectedEnvironment(gh);
+  const token = env.VINEXT_HOSTED_PUBLISH_TOKEN;
+  delete env.VINEXT_HOSTED_PUBLISH_TOKEN;
+  return token;
+}
+
 async function main(mode, env) {
   const options = {
     sha: env.VINEXT_PRODUCTION_SHA,
@@ -485,8 +505,7 @@ async function main(mode, env) {
   if (mode === 'admit') return admitPublish(options);
   if (mode === 'prepare') return preparePublish(options);
   assert.equal(mode, 'publish', 'Unknown publisher command');
-  const token = env.VINEXT_HOSTED_PUBLISH_TOKEN;
-  delete env.VINEXT_HOSTED_PUBLISH_TOKEN;
+  const token = hostedPublishToken(env);
   admitPublish(options);
   const plan = readPublishPlan(options);
   const directory = join(env.RUNNER_TEMP, 'vinext-publish-work');

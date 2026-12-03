@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   assertProductionRef,
   assertProtectedEnvironment,
+  hostedPublishToken,
   preparePublish,
   publishFamilies,
   readPublishPlan,
@@ -413,4 +414,36 @@ test('the independent write fence requires the exact main tip', () => {
     },
     'main'
   );
+});
+
+test('the hosted publisher refuses to read credentials outside the trusted Actions context', () => {
+  const trusted = {
+    GITHUB_ACTIONS: 'true',
+    RUNNER_ENVIRONMENT: 'github-hosted',
+    GITHUB_REPOSITORY: 'tutur3u/platform',
+    GITHUB_REF: 'refs/heads/main',
+    GITHUB_WORKFLOW_REF:
+      'tutur3u/platform/.github/workflows/web-vinext-families-publish.yaml@refs/heads/main',
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    VINEXT_PUBLISH_ENVIRONMENT: 'web-vinext-production-publish',
+  };
+  for (const credentials of [
+    { GITHUB_ACTIONS: undefined },
+    { RUNNER_ENVIRONMENT: 'self-hosted' },
+    { GITHUB_REPOSITORY: 'another/repo' },
+    { GITHUB_REF: 'refs/heads/untrusted' },
+    { VINEXT_PUBLISH_ENVIRONMENT: 'other' },
+    {},
+  ]) {
+    const env = { ...trusted, ...credentials };
+    let read = false;
+    Object.defineProperty(env, 'VINEXT_HOSTED_PUBLISH_TOKEN', {
+      get() {
+        read = true;
+        return 'fixture';
+      },
+    });
+    assert.throws(() => hostedPublishToken(env, () => ({})));
+    assert.equal(read, false);
+  }
 });

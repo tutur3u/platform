@@ -14,6 +14,14 @@ const REPOSITORY = 'tutur3u/platform';
 const SHA = /^[a-f0-9]{40}$/u;
 const RUN_ID = /^[1-9][0-9]{0,19}$/u;
 
+// Shared CI can run helpers outside each app closure. A change to any
+// workflow, action, script or base config requires an exact-source run.
+const sharedCiInput = (file) =>
+  file.startsWith('.github/') ||
+  file.startsWith('scripts/') ||
+  file.startsWith('packages/typescript-config/') ||
+  /(^|\/)tsconfig[^/]*\.json$/u.test(file);
+
 const repositoryGit = (args) =>
   execFileSync('git', args, {
     encoding: 'utf8',
@@ -119,7 +127,19 @@ export function requireAppReleaseCi({
       workflow,
     });
     assert.ok(
-      ancestors.some(({ sha }) => recorded(exact(workflow, sha), sha)),
+      ancestors.some(({ sha }) => {
+        const changed = git([
+          'diff',
+          '--name-only',
+          '--no-renames',
+          sha,
+          source,
+        ]);
+        return (
+          !changed.split('\0').some(sharedCiInput) &&
+          recorded(exact(workflow, sha), sha)
+        );
+      }),
       `No passing ${workflow} evidence for the app release source`
     );
   }

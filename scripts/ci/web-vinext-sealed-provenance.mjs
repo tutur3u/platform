@@ -205,6 +205,12 @@ export function ghCli(args, { raw = false } = {}) {
     encoding: raw ? 'buffer' : 'utf8',
     maxBuffer: 1024 ** 3,
     stdio: ['ignore', 'pipe', 'pipe'],
+    env: {
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
+      GH_CONFIG_DIR: process.env.GH_CONFIG_DIR,
+      GH_TOKEN: process.env.GH_TOKEN || process.env.GITHUB_TOKEN,
+    },
   });
   return raw ? out : JSON.parse(out);
 }
