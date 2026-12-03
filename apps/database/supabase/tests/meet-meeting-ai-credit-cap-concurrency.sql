@@ -6,6 +6,11 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 select plan(4);
+-- Remove anything an interrupted earlier run left committed.
+delete from private.ai_credit_reservations
+ where metadata ->> 'meetingId' = '56000000-0000-4000-8000-0000000000c1';
+delete from public.workspace_meetings where id = '56000000-0000-4000-8000-0000000000c1';
+drop table if exists public.fixture_cap_balance;
 insert into public.users (id, display_name) values
   ('56000000-0000-4000-8000-000000000001', 'Concurrent cap host')
 on conflict (id) do nothing;
@@ -62,5 +67,5 @@ select dblink_disconnect('cap_competitor');
 delete from private.ai_credit_reservations
  where metadata ->> 'meetingId' = '56000000-0000-4000-8000-0000000000c1';
 delete from public.workspace_meetings where id = '56000000-0000-4000-8000-0000000000c1';
-drop table public.fixture_cap_balance;
+drop table if exists public.fixture_cap_balance;
 select * from finish();
