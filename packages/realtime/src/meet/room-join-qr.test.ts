@@ -119,7 +119,13 @@ describe('stage join QR settings', () => {
     );
     const expected = {
       type: 'room.settings',
-      features: ['joinQr', 'joinQrPin', 'assistantLanguage', 'reactionEmoji'],
+      features: [
+        'joinQr',
+        'joinQrPin',
+        'assistantLanguage',
+        'reactionEmoji',
+        'miraProactiveOptions',
+      ],
       serverNow: later,
     };
     expect(result.reply).toEqual([

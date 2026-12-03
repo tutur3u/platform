@@ -4,6 +4,7 @@ import {
   type MeetWorkspaceRoomDefaults,
   meetWorkspaceRoomDefaultsSchema,
 } from '@tuturuuu/realtime/meet/room-defaults-schema';
+import { PLATFORM_PROACTIVE_SETTINGS } from '@tuturuuu/realtime/meet/meet-proactive-settings';
 import { z } from 'zod';
 
 /** A workspace's Meet defaults as the API reads and writes them. */
@@ -102,6 +103,7 @@ export const PLATFORM_ROOM_DEFAULTS = {
   shareNotesAfterMeeting: false,
   shareRecordings: false,
   allowParticipantRecording: false,
+  ...PLATFORM_PROACTIVE_SETTINGS,
 } as const satisfies Required<
   Omit<MeetWorkspaceRoomDefaults, 'maxParticipants'>
 >;

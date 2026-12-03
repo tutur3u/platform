@@ -50,7 +50,11 @@ import {
 } from '../lib/mira-slash-commands';
 import { useMiraDraftRequest } from '../lib/mira-draft-request';
 import { personInitial } from '../lib/person-initials';
-import { ProactiveAnswer, ProactiveAnswerTag } from './proactive-answer';
+import {
+  ProactiveAnswer,
+  ProactiveAnswerTag,
+  ProactivePendingNote,
+} from './proactive-answer';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
 import { AskMiraMenu } from './ask-mira-menu';
 import { AssistantPrivateReview } from './assistant-private-review';
@@ -385,6 +389,10 @@ export function ChatPanel({
                       />
                     </div>
                   </ProactiveAnswer>
+                  <ProactivePendingNote
+                    meetingId={meetingId}
+                    messageId={message.id}
+                  />
                   {isMeetAssistant(message) &&
                     mira?.toolsByMessageId
                       ?.get(message.id)

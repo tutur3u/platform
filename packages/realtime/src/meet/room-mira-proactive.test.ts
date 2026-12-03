@@ -71,6 +71,7 @@ it('reserves the asker’s own question and posts a linked, labelled answer', ()
   expect(reserved.status ?? 200).toBe(200);
   expect(reserved.body).toMatchObject({
     prompt: 'Is osmosis the same as diffusion?',
+    proactive: { confidence: 'balanced', length: 'standard', language: 'auto' },
   });
   expect(room.aiRequests?.['q-bob']).toMatchObject({
     proactive: true,

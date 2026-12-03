@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { meetAssistantLanguageSchema } from './assistant-language';
+import { meetProactiveSettingsShape } from './meet-proactive-settings';
 import { meetJoinQrPatchSettings, meetJoinQrSettings } from './room-join-qr';
 import { meetingProgrammingSchema } from './room-programming';
 
@@ -64,8 +65,8 @@ export const meetRoomSettingsPatchSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
-  /** Mira answers unmentioned chat questions; on unless a host turns it off. */
-  miraProactive: z.boolean().optional(),
+  /** Proactive Mira: unmentioned chat questions, timing, limits and cards. */
+  ...meetProactiveSettingsShape,
   shareNotes: z.boolean().optional(),
   shareRecordings: z.boolean().optional(),
   allowParticipantRecording: z.boolean().optional(),
@@ -89,7 +90,7 @@ export const meetRoomSettingsSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
-  miraProactive: z.boolean().optional(),
+  ...meetProactiveSettingsShape,
   shareNotes: z.boolean().default(false),
   shareRecordings: z.boolean().optional(),
   allowParticipantRecording: z.boolean().optional(),

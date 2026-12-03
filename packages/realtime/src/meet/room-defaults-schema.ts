@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetProactiveSettingsShape } from './meet-proactive-settings';
 
 /**
  * Room settings a workspace can preset for all of its meetings. They are the
@@ -7,7 +8,7 @@ import { z } from 'zod';
  * overrides, event mode, join QR, programming and closing a room to new
  * joins stay per meeting.
  *
- * This module depends on zod only, so the realtime token schema can carry
+ * This module depends on zod and other zod-only schemas, so the realtime token schema can carry
  * the defaults without importing room state.
  */
 export const meetWorkspaceRoomDefaultsSchema = z
@@ -27,6 +28,7 @@ export const meetWorkspaceRoomDefaultsSchema = z
     shareNotesAfterMeeting: z.boolean().optional(),
     shareRecordings: z.boolean().optional(),
     allowParticipantRecording: z.boolean().optional(),
+    ...meetProactiveSettingsShape,
   })
   .strict();
 

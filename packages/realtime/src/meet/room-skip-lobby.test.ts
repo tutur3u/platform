@@ -152,7 +152,13 @@ describe('automatic admission of signed-in people', () => {
       {
         type: 'room.settings',
         settings: expect.objectContaining({ skipLobby: true }),
-        features: ['joinQr', 'joinQrPin', 'assistantLanguage', 'reactionEmoji'],
+        features: [
+          'joinQr',
+          'joinQrPin',
+          'assistantLanguage',
+          'reactionEmoji',
+          'miraProactiveOptions',
+        ],
         serverNow: expect.any(String),
         requestId: 'req-1',
       },

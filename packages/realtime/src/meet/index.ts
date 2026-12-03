@@ -59,6 +59,7 @@ export {
   MEET_ASSISTANT_USER_ID,
 } from './assistant-mentions';
 export * from './meet-proactive';
+export * from './meet-proactive-settings';
 export * from './room-presence-diff';
 export * from './room-viewer-identity';
 export {

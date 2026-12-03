@@ -34,6 +34,7 @@
     "./meet/board-sync-schema": "./src/meet/board-sync-schema.ts",
     "./meet/classroom-tools-schema": "./src/meet/classroom-tools-schema.ts",
     "./meet/room-defaults-schema": "./src/meet/room-defaults-schema.ts",
+    "./meet/meet-proactive-settings": "./src/meet/meet-proactive-settings.ts",
     "./meet/room-breakouts": "./src/meet/room-breakouts.ts",
     "./meet/room-whiteboard": "./src/meet/room-whiteboard.ts",
     "./meet/personal-chat-finalization": "./src/meet/personal-chat-finalization.ts",

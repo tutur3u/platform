@@ -68,6 +68,7 @@ describe('admitProactiveMira', () => {
     expect(result).toEqual({
       ok: true,
       state: { reserved: [{ accountId: 'asker', at: now }] },
+      options: { confidence: 'balanced', length: 'standard', language: 'auto' },
     });
   });
 

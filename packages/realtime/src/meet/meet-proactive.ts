@@ -1,18 +1,26 @@
 import { hasMeetAssistantMention } from './assistant-mentions';
+import {
+  effectiveProactiveSettings,
+  MEET_PROACTIVE_SERVER_LIMITS,
+  type MeetProactiveAnswerOptions,
+  type MeetProactiveSettingKey,
+  proactiveAnswerOptions,
+} from './meet-proactive-settings';
 
 /**
- * Proactive room Mira: an unmentioned chat question is answered straight away
- * when the room allows it. The asker's own device requests the answer, so the
- * asker's room Mira choice, account checks and billing apply unchanged.
+ * Proactive room Mira: an unmentioned chat question is answered straight
+ * away, or after the room's wait, when the room allows it. The asker's own
+ * device requests the answer, so the asker's room Mira choice, account
+ * checks and billing apply unchanged.
  * The room limits below only bound abuse and spend.
  */
 export const MEET_PROACTIVE_LIMITS = {
   /** Window for the per-room answer budget. */
   windowMs: 5 * 60_000,
-  /** Answers each room may reserve per window. */
-  perWindow: 8,
-  /** Answers each account may reserve per window. */
-  perAccount: 3,
+  /** Answers each room may reserve per window, at most. */
+  perWindow: MEET_PROACTIVE_SERVER_LIMITS.perWindow,
+  /** Answers each account may reserve per window, at most. */
+  perAccount: MEET_PROACTIVE_SERVER_LIMITS.perAccount,
   /** A question older than this is no longer answered proactively. */
   maxAgeMs: 2 * 60_000,
 } as const;
@@ -55,25 +63,55 @@ type ProactiveChat = {
   userId: string;
 };
 
+/** The asker's room token fields the audience setting reads. */
+type ProactiveAsker = {
+  guest?: boolean;
+  role?: string;
+  scopes: readonly string[];
+};
+
+/** Clock difference tolerated between the asker's device and the room. */
+const DELAY_SKEW_MS = 1000;
+
 /**
- * Checks one proactive reservation against the room switch, the question and
- * the room and account budgets. Returns the next budget state when admitted.
+ * Checks one proactive reservation against the room's proactive settings,
+ * the question and the room and account budgets. Every limit comes from the
+ * room's settings, clamped to the server limits, never from the request.
+ * Returns the next budget state and the answer options when admitted.
+ *
+ * - 409: off, typed questions off, or the asker is outside the audience;
+ * - 410: a person replied during the room's wait, so Mira stays quiet;
+ * - 425: the room's wait has not passed yet;
+ * - 429: a budget is spent.
  */
 export function admitProactiveMira(
   room: {
-    settings?: { miraProactive?: boolean };
+    settings?: Partial<Record<MeetProactiveSettingKey, unknown>>;
     chat?: readonly ProactiveChat[];
     miraProactive?: MeetProactiveState;
   },
   accountId: string,
   messageId: string,
-  now: number
+  now: number,
+  asker: ProactiveAsker = { scopes: ['meet:workspace-member'] }
 ):
-  | { ok: true; state: MeetProactiveState }
+  | {
+      ok: true;
+      state: MeetProactiveState;
+      options: MeetProactiveAnswerOptions;
+    }
   | { ok: false; error: string; status: number } {
-  if (room.settings?.miraProactive === false)
+  const settings = effectiveProactiveSettings(room.settings);
+  if (!settings.miraProactive || !settings.miraProactiveTyped)
     return { ok: false, error: 'Proactive Mira is off', status: 409 };
-  const original = room.chat?.find((message) => message.id === messageId);
+  if (settings.miraProactiveAudience === 'members' && !isProactiveMember(asker))
+    return {
+      ok: false,
+      error: 'Proactive Mira answers members only',
+      status: 409,
+    };
+  const index = room.chat?.findIndex((message) => message.id === messageId);
+  const original = index === undefined ? undefined : room.chat?.[index];
   if (
     !original ||
     original.assistant ||
@@ -89,27 +127,67 @@ export function admitProactiveMira(
     now - createdAt > MEET_PROACTIVE_LIMITS.maxAgeMs
   )
     return { ok: false, error: 'Question is too old', status: 409 };
-  return reserveMiraProactiveBudget(room.miraProactive, accountId, now);
+  const delayMs = settings.miraProactiveDelay * 1000;
+  if (delayMs > 0) {
+    if (now - createdAt < delayMs - DELAY_SKEW_MS)
+      return { ok: false, error: 'Proactive Mira is waiting', status: 425 };
+    const replied = room.chat
+      ?.slice((index ?? 0) + 1)
+      .some(
+        (message) =>
+          !message.assistant &&
+          !message.notice &&
+          !message.replayed &&
+          (message.accountId ?? message.userId) !== accountId
+      );
+    if (replied)
+      return { ok: false, error: 'A person already replied', status: 410 };
+  }
+  const budget = reserveMiraProactiveBudget(
+    room.miraProactive,
+    accountId,
+    now,
+    undefined,
+    {
+      room: settings.miraProactiveRoomLimit,
+      account: settings.miraProactiveAccountLimit,
+    }
+  );
+  return budget.ok
+    ? { ...budget, options: proactiveAnswerOptions(settings) }
+    : budget;
 }
 
-/** Room and per-account budgets shared by typed and spoken proactive answers. */
+/**
+ * Room and per-account budgets shared by typed and spoken proactive answers.
+ * Limits default to the server maxima; a room's own limits can only be lower.
+ */
 export function reserveMiraProactiveBudget(
   previous: MeetProactiveState | undefined,
   accountId: string,
   now: number,
-  spokenId?: string
+  spokenId?: string,
+  limits: { room: number; account: number } = {
+    room: MEET_PROACTIVE_LIMITS.perWindow,
+    account: MEET_PROACTIVE_LIMITS.perAccount,
+  }
 ):
   | { ok: true; state: MeetProactiveState }
   | { ok: false; error: string; status: number } {
+  const roomLimit = Math.min(limits.room, MEET_PROACTIVE_LIMITS.perWindow);
+  const accountLimit = Math.min(
+    limits.account,
+    MEET_PROACTIVE_LIMITS.perAccount
+  );
   const reserved = (previous?.reserved ?? []).filter(
     (entry) => now - entry.at < MEET_PROACTIVE_LIMITS.windowMs
   );
   if (spokenId && reserved.some((entry) => entry.spokenId === spokenId))
     return { ok: false, error: 'Spoken answer already posted', status: 409 };
   if (
-    reserved.length >= MEET_PROACTIVE_LIMITS.perWindow ||
+    reserved.length >= roomLimit ||
     reserved.filter((entry) => entry.accountId === accountId).length >=
-      MEET_PROACTIVE_LIMITS.perAccount
+      accountLimit
   )
     return { ok: false, error: 'Proactive Mira limit reached', status: 429 };
   return {
@@ -121,6 +199,14 @@ export function reserveMiraProactiveBudget(
       ],
     },
   };
+}
+
+/** Whether a token's holder counts as a member for the members audience. */
+function isProactiveMember(token: ProactiveAsker) {
+  return (
+    !token.guest &&
+    (token.role === 'host' || token.scopes.includes('meet:workspace-member'))
+  );
 }
 
 /** Reply text Mira returns when she should stay quiet. */

@@ -5526,6 +5526,57 @@
         "typing": "Mira đang nhập…",
         "where": "Mira đang làm việc ở đâu"
       },
+      "miraProactiveSettings": {
+        "account_limit": "Số câu trả lời mỗi người",
+        "audience": "Trả lời câu hỏi của",
+        "audiences": {
+          "everyone": "Mọi người",
+          "members": "Thành viên không gian làm việc"
+        },
+        "choose": "Chọn một tùy chọn",
+        "confidence": "Độ tự tin tối thiểu",
+        "confidence_hint": "Mira chỉ trả lời khi chắc chắn ít nhất ở mức này.",
+        "confidences": {
+          "balanced": "Cân bằng",
+          "relaxed": "Thoải mái",
+          "strict": "Nghiêm ngặt"
+        },
+        "custom_seconds": "Thời gian chờ (giây)",
+        "custom_seconds_range": "Nhập một số nguyên từ 1 đến {max}.",
+        "enabled": "Mira trả lời câu hỏi",
+        "enabled_hint": "Mira trả lời trong khung chat những câu hỏi mà cô ấy chắc chắn, có gắn nhãn AI.",
+        "language": "Ngôn ngữ trả lời",
+        "languages": {
+          "auto": "Theo ngôn ngữ chat",
+          "en": "Tiếng Anh",
+          "vi": "Tiếng Việt"
+        },
+        "length": "Độ dài câu trả lời",
+        "lengths": {
+          "brief": "Ngắn gọn",
+          "detailed": "Chi tiết",
+          "standard": "Tiêu chuẩn"
+        },
+        "minutes": "{count, plural, other {# phút}}",
+        "per_window": "{count, plural, other {# mỗi 5 phút}}",
+        "questions": "{count, plural, other {# câu hỏi}}",
+        "room_limit": "Số câu trả lời của phòng",
+        "seconds_placeholder": "Số giây",
+        "spoken": "Câu hỏi nói trong cuộc gọi",
+        "suggestion_minutes": "Tính trong",
+        "suggestion_questions": "Số câu hỏi trước khi hiện thẻ",
+        "suggestions": "Thẻ gợi ý",
+        "suggestions_hint": "Mira đề nghị giải thích một thuật ngữ khi nhiều người cùng hỏi.",
+        "timing": "Thời điểm trả lời",
+        "timing_hint": "Thời gian Mira chờ người khác trả lời trước.",
+        "timings": {
+          "custom": "Tùy chỉnh",
+          "instant": "Ngay lập tức",
+          "short": "Chờ ngắn (5 giây)"
+        },
+        "title": "Mira chủ động",
+        "typed": "Câu hỏi gõ trong chat"
+      },
       "miraSuggest": {
         "actions": {
           "actions_private": "Việc của tôi",
@@ -5540,6 +5591,7 @@
         },
         "ai_answer": "Câu trả lời AI",
         "answered": "Mira đã trả lời",
+        "answering": "Mira đang trả lời…",
         "badge": "Mira gợi ý",
         "collapse": "Thu gọn",
         "corrected_by": "{name} đã đính chính",
@@ -7523,6 +7575,7 @@
         "joining": "Tham gia",
         "media": "Micrô, camera và màn hình",
         "media_hint": "Chỉ người tổ chức và người đồng tổ chức mới có thể bật những gì đã khóa.",
+        "mira_proactive": "Mira chủ động",
         "records": "Trò chuyện, ghi chú và bản ghi"
       },
       "title": "Mặc định cuộc họp"

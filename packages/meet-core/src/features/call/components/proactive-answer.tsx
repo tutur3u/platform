@@ -1,12 +1,13 @@
 'use client';
 
-import { ChevronDown, ChevronUp } from '@tuturuuu/icons';
+import { ChevronDown, ChevronUp, Sparkles } from '@tuturuuu/icons';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import type { CallChatMessage } from '../lib/call-state';
 import { proactiveAnswerState } from '../lib/proactive-mira';
+import { useProactivePending } from '../lib/proactive-pending';
 
 /** The label on a Mira answer nobody asked her for. */
 export function ProactiveAnswerTag() {
@@ -68,5 +69,28 @@ export function ProactiveAnswer({
       </Button>
       {open && children}
     </div>
+  );
+}
+
+/** Under the asker's own question while Mira prepares her answer. */
+export function ProactivePendingNote({
+  meetingId,
+  messageId,
+}: {
+  meetingId: string;
+  messageId: string;
+}) {
+  const t = useTranslations('meet.call.miraSuggest');
+  const waiting = useProactivePending(meetingId, messageId);
+  if (!waiting) return null;
+  return (
+    <p
+      role="status"
+      data-testid="meet-mira-proactive-pending"
+      className="mt-1 flex items-center gap-1.5 text-muted-foreground text-xs"
+    >
+      <Sparkles aria-hidden className="size-3 animate-pulse" />
+      {t('answering')}
+    </p>
   );
 }

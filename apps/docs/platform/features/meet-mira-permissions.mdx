@@ -65,18 +65,58 @@ Scope: room chat in Meet meetings where room Mira is available. Parley,
 guests and accounts whose room Mira choice is off are excluded.
 
 - **Smart chat answers.** When a person sends a chat line that reads like a
-  question, without mentioning Mira, their own device asks room Mira at once.
-  Mira replies in room chat only when the question asks for information, is
-  relevant to the meeting, is not addressed to someone, and she is at least
-  75% confident. Otherwise she stays silent and nothing is posted. Every such
-  reply carries an **AI answer** label and links to the question.
+  question, without mentioning Mira, their own device asks room Mira at once,
+  or after the room's wait. Mira replies in room chat only when the question
+  asks for information, is relevant to the meeting, is not addressed to
+  someone, and her stated confidence reaches the room's minimum. Otherwise she
+  stays silent and nothing is posted. Every such reply carries an **AI
+  answer** label and links to the question. While the request is open, the
+  asker sees **Mira is answering…** under their question.
+- **Fast path.** A proactive answer is one tool-free model call: the current
+  time, timezone, meeting title and people go into the prompt, and the model
+  runs at its lowest catalogued thinking setting (models without one keep the
+  provider default). The workspace setting and AI acceptance clear first, so
+  a refusal never contacts the room; the consent fence and the payer read then
+  run together, and the plan's models load while the room reserves the turn. The
+  model choice, BYOK keys and Gemini Live are unchanged.
 - **Who pays and who consents.** The asker is the requester, so the asker's
   account checks, current room Mira choice, the workspace 18+ terms, consent
   and credits apply exactly as for an @mira question. The hosting workspace
   pays by the same payer rule. The request uses room chat only; it opens no
   personal workspace, tools or web search.
 - **Limits.** The room admits at most 8 proactive answers per 5 minutes and 3
-  per account in that window. A question older than 2 minutes is skipped.
+  per account in that window; rooms may set lower limits, never higher. A
+  question older than 2 minutes is skipped.
+- **Settings (decision 3 December 2026).** Hosts set these in the call's chat
+  settings, and workspace settings managers preset them in **Meeting
+  defaults**. Each setting resolves on its own: the meeting's choice, then the
+  workspace default, then the platform default below. Older rooms show only
+  the on/off switch until their realtime Worker lists `miraProactiveOptions`.
+
+  | Setting | Values | Platform default |
+  | --- | --- | --- |
+  | Mira answers questions | on, off | on |
+  | Response timing | instant, short wait (5 s), custom 1–30 s | instant |
+  | Minimum confidence | relaxed (50), balanced (70), strict (90) | balanced |
+  | Answers questions from | everyone, workspace members | everyone |
+  | Typed questions | on, off | on |
+  | Spoken questions | on, off (schema only until spoken questions reach chat) | off |
+  | Answer length | brief, standard, detailed | standard |
+  | Answer language | match the chat, Vietnamese, English | match the chat |
+  | Room answers | 1–8 every 5 minutes | 8 |
+  | Answers per person | 1–3 every 5 minutes | 3 |
+  | Suggestion cards | on, off | on |
+  | Questions before a card | 2–10 | 3 |
+  | Counted over | 1–30 minutes | 10 |
+
+  The room enforces every value again when it reserves the turn: off, typed
+  questions off or an asker outside the audience refuse (409), a send before
+  the wait refuses (425), a reply from another person during the wait keeps
+  Mira quiet (410), and a spent limit refuses (429). Generation reads the
+  confidence, length and language from that reservation, never from the
+  request; the model states its confidence on the first line and the server
+  removes it and compares it with the minimum. Who pays for an outsider's
+  question follows the payer rule, not this setting.
 - **Off switch.** Hosts turn proactive answers off for the room in chat
   settings (**Mira answers questions**). Explicit @mira questions keep working.
 - **Auto-collapse.** When someone else answers the same question after Mira,
@@ -91,8 +131,13 @@ guests and accounts whose room Mira choice is off are excluded.
   for 10 minutes and that card for the rest of the call.
 
 Regression coverage: the proactive admission and question tests in
-`packages/realtime/src/meet/meet-proactive.test.ts` and the collapse and card
-tests in `packages/meet-core/src/features/call/lib/proactive-mira.test.ts`.
+`packages/realtime/src/meet/meet-proactive.test.ts`, the settings, clamping and
+admission tests in `meet-proactive-settings.test.ts`, the wait, pending and
+confidence tests in
+`packages/meet-core/src/features/call/components/use-proactive-mira-settings.test.tsx`,
+the single-pass test in `packages/ai/src/meetings/chat-single-pass.test.ts`,
+and the collapse and card tests in
+`packages/meet-core/src/features/call/lib/proactive-mira.test.ts`.
 
 ### Fixing a blocked Mira in the meeting
 

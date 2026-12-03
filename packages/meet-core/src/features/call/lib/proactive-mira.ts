@@ -89,29 +89,32 @@ export type MiraSuggestion = {
   count: number;
 };
 
-const SUGGESTION_WINDOW_MS = 10 * 60_000;
+/** Questions sharing a term, within the window, before a clarify card. */
+const SUGGESTION_DEFAULTS = { questions: 3, windowMs: 10 * 60_000 };
 const ACTION_CUES =
   /(?:^|[^\p{L}\p{N}])(todo|to-do|action item|deadline|due|follow up|next step|i'?ll|we'?ll|will send|assign|hạn chót|việc cần làm|giao cho|sẽ gửi|bước tiếp)(?=$|[^\p{L}\p{N}])/iu;
 
 /**
- * Picks at most one contextual Mira card from recent room chat:
- * - clarify: three or more questions in ten minutes share a term;
+ * Picks at most one contextual Mira card from recent room chat. The room sets
+ * the question count and window; three questions in ten minutes by default.
+ * - clarify: that many questions inside the window share a term;
  * - quiz: the same term after the room has already clarified it once;
- * - actions: three or more lines in ten minutes read like commitments;
+ * - actions: three or more lines inside the window read like commitments;
  * - summarize: forty or more lines since the last summary card.
  * Dismissed keys never return.
  */
 export function pickMiraSuggestion(
   chat: readonly CallChatMessage[],
   now: number,
-  dismissed: ReadonlySet<string>
+  dismissed: ReadonlySet<string>,
+  limits: { questions: number; windowMs: number } = SUGGESTION_DEFAULTS
 ): MiraSuggestion | null {
   const recent = chat.filter(
     (message) =>
       !message.assistant &&
       !message.notice &&
       !message.replayed &&
-      now - Date.parse(message.createdAt) <= SUGGESTION_WINDOW_MS
+      now - Date.parse(message.createdAt) <= limits.windowMs
   );
   const questions = recent.filter(({ body }) => isLikelyMeetQuestion(body));
   const termAuthors = new Map<string, Set<string>>();
@@ -126,7 +129,8 @@ export function pickMiraSuggestion(
   if (
     term &&
     authors &&
-    questions.filter(({ body }) => terms(body).has(term)).length >= 3
+    questions.filter(({ body }) => terms(body).has(term)).length >=
+      limits.questions
   ) {
     const clarify = `clarify:${term}`;
     if (!dismissed.has(clarify))

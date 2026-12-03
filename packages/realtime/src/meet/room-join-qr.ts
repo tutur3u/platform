@@ -31,12 +31,16 @@ export type MeetJoinQrPlacement = (typeof MEET_JOIN_QR_PLACEMENTS)[number];
  * clients hide the language picker because older Workers drop the key.
  * `reactionEmoji` accepts `reaction.emoji.send`; until a room lists it,
  * clients send only the preset reactions.
+ * `miraProactiveOptions` stores the proactive Mira timing, confidence,
+ * audience, style, limit and suggestion-card keys; until a room lists it,
+ * clients offer only the on/off switch because older Workers drop the rest.
  */
 export const MEET_ROOM_SETTINGS_FEATURES = [
   'joinQr',
   'joinQrPin',
   'assistantLanguage',
   'reactionEmoji',
+  'miraProactiveOptions',
 ] as const;
 export type MeetRoomSettingsFeature =
   (typeof MEET_ROOM_SETTINGS_FEATURES)[number];

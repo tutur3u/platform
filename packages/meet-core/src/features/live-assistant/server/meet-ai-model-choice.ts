@@ -145,10 +145,12 @@ export async function meetAiModelCandidates(
     models: Partial<Record<MeetAiTaskClass, string | null>>;
   },
   task: MeetAiTaskClass,
-  inputSize?: number
+  inputSize?: number,
+  /** The payer's plan models, when the caller started loading them earlier. */
+  planModels?: Promise<Model[]>
 ) {
   const candidates = orderMeetAiCandidates(
-    await readMeetAiPlanModels(payer.workspaceId),
+    await (planModels ?? readMeetAiPlanModels(payer.workspaceId)),
     task,
     payer.models[task],
     inputSize

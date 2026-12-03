@@ -6014,6 +6014,7 @@
           "actions_private": "Việc nào trong cuộc họp này là của tôi?",
           "summary_private": "Tóm tắt cuộc thảo luận đến giờ cho tôi"
         },
+        "answering": "Mira đang trả lời…",
         "spoken_missed": "Mira không thể đăng câu trả lời này"
       },
       "mira_proactive": "Mira trả lời câu hỏi",
@@ -6070,7 +6071,58 @@
       "ended_activity_document": "Tài liệu",
       "ended_activity_whiteboard": "Bảng trắng",
       "ended_activity_recording": "Bản ghi",
-      "ended_activity_recording_minutes": "Bản ghi · {minutes} phút"
+      "ended_activity_recording_minutes": "Bản ghi · {minutes} phút",
+      "miraProactiveSettings": {
+        "title": "Mira chủ động",
+        "choose": "Chọn một tùy chọn",
+        "enabled": "Mira trả lời câu hỏi",
+        "enabled_hint": "Mira trả lời trong khung chat những câu hỏi mà cô ấy chắc chắn, có gắn nhãn AI.",
+        "timing": "Thời điểm trả lời",
+        "timing_hint": "Thời gian Mira chờ người khác trả lời trước.",
+        "timings": {
+          "instant": "Ngay lập tức",
+          "short": "Chờ ngắn (5 giây)",
+          "custom": "Tùy chỉnh"
+        },
+        "custom_seconds": "Thời gian chờ (giây)",
+        "custom_seconds_range": "Nhập một số nguyên từ 1 đến {max}.",
+        "seconds_placeholder": "Số giây",
+        "confidence": "Độ tự tin tối thiểu",
+        "confidence_hint": "Mira chỉ trả lời khi chắc chắn ít nhất ở mức này.",
+        "confidences": {
+          "relaxed": "Thoải mái",
+          "balanced": "Cân bằng",
+          "strict": "Nghiêm ngặt"
+        },
+        "audience": "Trả lời câu hỏi của",
+        "audiences": {
+          "everyone": "Mọi người",
+          "members": "Thành viên không gian làm việc"
+        },
+        "typed": "Câu hỏi gõ trong chat",
+        "spoken": "Câu hỏi nói trong cuộc gọi",
+        "length": "Độ dài câu trả lời",
+        "lengths": {
+          "brief": "Ngắn gọn",
+          "standard": "Tiêu chuẩn",
+          "detailed": "Chi tiết"
+        },
+        "language": "Ngôn ngữ trả lời",
+        "languages": {
+          "auto": "Theo ngôn ngữ chat",
+          "vi": "Tiếng Việt",
+          "en": "Tiếng Anh"
+        },
+        "room_limit": "Số câu trả lời của phòng",
+        "account_limit": "Số câu trả lời mỗi người",
+        "per_window": "{count, plural, other {# mỗi 5 phút}}",
+        "suggestions": "Thẻ gợi ý",
+        "suggestions_hint": "Mira đề nghị giải thích một thuật ngữ khi nhiều người cùng hỏi.",
+        "suggestion_questions": "Số câu hỏi trước khi hiện thẻ",
+        "questions": "{count, plural, other {# câu hỏi}}",
+        "suggestion_minutes": "Tính trong",
+        "minutes": "{count, plural, other {# phút}}"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

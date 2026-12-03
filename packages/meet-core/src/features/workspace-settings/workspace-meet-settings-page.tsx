@@ -30,6 +30,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { ProactiveMiraFields } from '../call/components/proactive-mira-fields';
 import { LiveModelRow } from '../meeting-ai-settings/live-model-row';
 import {
   effectiveRoomDefaults,
@@ -174,6 +175,15 @@ export function WorkspaceMeetSettingsPanel({
             <SettingsSwitchPlaceholder hint />
           </SettingsSection>
           <SettingsSection title={sectionTitlePlaceholder}>
+            <SettingsSwitchPlaceholder hint />
+            <SettingItemTab
+              title={<SkeletonLine barClassName="w-32" />}
+              controlWidth="sm"
+            >
+              <Skeleton className="h-9 w-full" />
+            </SettingItemTab>
+          </SettingsSection>
+          <SettingsSection title={sectionTitlePlaceholder}>
             {MEET_SETTINGS_SECTIONS.records.map((name) => (
               <SettingsSwitchPlaceholder key={name} />
             ))}
@@ -276,6 +286,13 @@ export function WorkspaceMeetSettingsPanel({
           }
         />
         <LiveModelRow />
+      </SettingsSection>
+      <SettingsSection title={t('sections.mira_proactive')}>
+        <ProactiveMiraFields
+          values={values.roomDefaults}
+          disabled={pending || !values.roomMiraEnabled}
+          onChange={set}
+        />
       </SettingsSection>
       <SettingsSection title={t('sections.records')}>
         {MEET_SETTINGS_SECTIONS.records.map(presetSwitch)}

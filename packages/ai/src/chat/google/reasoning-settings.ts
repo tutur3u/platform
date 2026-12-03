@@ -114,3 +114,22 @@ export function resolveChatReasoningSettings(
     thinkingConfig: { includeThoughts },
   };
 }
+
+/**
+ * The lowest thinking setting a catalogued model accepts, as a Gemini
+ * `thinkingConfig`, for answers that must arrive quickly. Unlisted models and
+ * models without text thinking controls return undefined and keep the
+ * provider default, so an unknown model never receives a setting it rejects.
+ */
+export function fastGoogleThinkingConfig(
+  modelId: string
+):
+  | { thinkingBudget: number }
+  | { thinkingLevel: 'minimal' | 'low' }
+  | undefined {
+  const fastReasoning = fastReasoningByModel.get(toBareModelName(modelId));
+  if (!fastReasoning) return undefined;
+  if (typeof fastReasoning === 'object') return fastReasoning;
+  if (fastReasoning === 'none') return { thinkingBudget: 0 };
+  return { thinkingLevel: fastReasoning };
+}

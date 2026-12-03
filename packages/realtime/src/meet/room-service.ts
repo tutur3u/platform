@@ -454,7 +454,7 @@ export function roomService(
       return fail('Room assistant limit reached', 409);
     const proactive =
       message.proactive &&
-      admitProactiveMira(snapshot, accountId, message.messageId, now);
+      admitProactiveMira(snapshot, accountId, message.messageId, now, token);
     if (proactive && !proactive.ok)
       return fail(proactive.error, proactive.status);
     const original = snapshot.chat?.find(
@@ -485,6 +485,7 @@ export function roomService(
       body: {
         chat: snapshot.chat?.slice(-40) ?? [],
         prompt: original.body,
+        ...(proactive ? { proactive: proactive.options } : {}),
       },
     };
   }

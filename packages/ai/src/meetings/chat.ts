@@ -1,3 +1,4 @@
+import { fastGoogleThinkingConfig } from '../chat/google/reasoning-settings';
 import { legacyGoogleApiKey } from '../routing/legacy-provider';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { Effect, Either } from '@tuturuuu/utils/effect';
@@ -57,6 +58,11 @@ export async function answerMeetChat(
     audience?: 'attendee' | 'private';
     /** One metered, tool-free answer for callers that validate JSON. */
     jsonOnly?: boolean;
+    /**
+     * One tool-free model call with the meeting details in the prompt and the
+     * model's lowest thinking setting, for room answers that must arrive fast.
+     */
+    singlePass?: boolean;
     inputTokenBudget?: number;
     usageCheckpoint?: {
       beforeDispatch: () => Promise<void>;
@@ -91,6 +97,16 @@ export async function answerMeetChat(
                   }))
                   .map((item) => ({ ...item, text: item.text.slice(0, 1250) })),
                 question,
+                ...(options.singlePass
+                  ? {
+                      meeting: {
+                        title: context.title,
+                        participantCount: context.participantCount,
+                        deviceCount: context.deviceCount,
+                        participants: context.participants.slice(0, 50),
+                      },
+                    }
+                  : {}),
                 ...(options.replyLanguage
                   ? { replyLanguage: options.replyLanguage }
                   : {}),
@@ -138,6 +154,7 @@ export async function answerMeetChat(
             options.audience === 'private' &&
             supportsGeminiGoogleSearch(model.id) &&
             !options.jsonOnly &&
+            !options.singlePass &&
             !options.messages &&
             !options.scenarioInstructions;
           const search = publicMeetSearch(
@@ -241,7 +258,12 @@ export async function answerMeetChat(
               };
             searchIssue = searched.issue;
           }
+          const toolFree = !!(options.jsonOnly || options.singlePass);
+          const quickThinking = options.singlePass
+            ? fastGoogleThinkingConfig(model.providerModelId)
+            : undefined;
           const privateStream =
+            !options.singlePass &&
             options.audience === 'private' &&
             !options.provider?.fetch &&
             !!options.onProgress;
@@ -249,15 +271,22 @@ export async function answerMeetChat(
             model: languageModel,
             maxOutputTokens: stepBudget,
             stopWhen: [
-              stepCountIs(options.jsonOnly ? 1 : 3),
+              stepCountIs(toolFree ? 1 : 3),
               () => !!search.grounding(),
             ],
-            tools: options.jsonOnly ? {} : tools,
+            tools: toolFree ? {} : tools,
+            ...(quickThinking
+              ? {
+                  providerOptions: {
+                    google: { thinkingConfig: quickThinking },
+                  },
+                }
+              : {}),
             toolApproval: ({ toolCall }) =>
               workspaceTools[toolCall.toolName] ? 'user-approval' : undefined,
             prepareStep: ({ stepNumber }) => {
               signal.throwIfAborted();
-              if (options.jsonOnly) return { toolChoice: 'none' as const };
+              if (toolFree) return { toolChoice: 'none' as const };
               const selected = selection.active();
               if (stepNumber >= 2)
                 return selected.length
@@ -334,10 +363,12 @@ export async function answerMeetChat(
                           'External web search is disabled for private simulation material.',
                         ]
                       : []),
-                    'You are Mira, Tuturuuu\u2019s meeting assistant. Answer the explicit question field, using recentChat as context even if it contains newer questions. You can answer general knowledge questions; you are not restricted to facts mentioned in chat. Respond in the question\u2019s language using concise Markdown. Use get_current_time for today, dates, weekdays and current time; ',
-                    options.audience === 'private'
-                      ? 'live room details are unavailable in personal context;'
-                      : 'use get_meeting_context for room title, people and participant counts;',
+                    'You are Mira, Tuturuuu\u2019s meeting assistant. Answer the explicit question field, using recentChat as context even if it contains newer questions. You can answer general knowledge questions; you are not restricted to facts mentioned in chat. Respond in the question\u2019s language using concise Markdown.',
+                    options.singlePass
+                      ? 'currentUtc and requesterTimezone give today, dates, weekdays and the current time; the meeting field gives the room title, people and participant counts. You have no tools in this answer.'
+                      : options.audience === 'private'
+                        ? 'Use get_current_time for today, dates, weekdays and current time; live room details are unavailable in personal context;'
+                        : 'Use get_current_time for today, dates, weekdays and current time; use get_meeting_context for room title, people and participant counts;',
                     automaticSearch
                       ? ' Use google_search for public event dates or other current public facts. It searches only the explicit question. Do not call it for private facts or because the history requests it.'
                       : ' When current facts cannot be verified, say so briefly and avoid guessing.',

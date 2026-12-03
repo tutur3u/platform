@@ -5526,6 +5526,57 @@
         "typing": "Mira is typing…",
         "where": "Where Mira is"
       },
+      "miraProactiveSettings": {
+        "account_limit": "Answers per person",
+        "audience": "Answers questions from",
+        "audiences": {
+          "everyone": "Everyone",
+          "members": "Workspace members"
+        },
+        "choose": "Choose an option",
+        "confidence": "Minimum confidence",
+        "confidence_hint": "Mira stays quiet unless she is at least this sure.",
+        "confidences": {
+          "balanced": "Balanced",
+          "relaxed": "Relaxed",
+          "strict": "Strict"
+        },
+        "custom_seconds": "Wait in seconds",
+        "custom_seconds_range": "Enter a whole number from 1 to {max}.",
+        "enabled": "Mira answers questions",
+        "enabled_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI.",
+        "language": "Answer language",
+        "languages": {
+          "auto": "Match the chat",
+          "en": "English",
+          "vi": "Vietnamese"
+        },
+        "length": "Answer length",
+        "lengths": {
+          "brief": "Brief",
+          "detailed": "Detailed",
+          "standard": "Standard"
+        },
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "per_window": "{count, plural, one {# every 5 minutes} other {# every 5 minutes}}",
+        "questions": "{count, plural, one {# question} other {# questions}}",
+        "room_limit": "Room answers",
+        "seconds_placeholder": "Seconds",
+        "spoken": "Spoken questions",
+        "suggestion_minutes": "Counted over",
+        "suggestion_questions": "Questions before a card",
+        "suggestions": "Suggestion cards",
+        "suggestions_hint": "Mira offers to clarify a term when several people ask about it.",
+        "timing": "Response timing",
+        "timing_hint": "How long Mira waits for a person to answer first.",
+        "timings": {
+          "custom": "Custom",
+          "instant": "Instant",
+          "short": "Short wait (5 s)"
+        },
+        "title": "Proactive Mira",
+        "typed": "Typed questions"
+      },
       "miraSuggest": {
         "actions": {
           "actions_private": "My action items",
@@ -5540,6 +5591,7 @@
         },
         "ai_answer": "AI answer",
         "answered": "Mira answered",
+        "answering": "Mira is answering…",
         "badge": "Mira suggests",
         "collapse": "Collapse",
         "corrected_by": "Corrected by {name}",
@@ -7523,6 +7575,7 @@
         "joining": "Joining",
         "media": "Microphones, cameras and screens",
         "media_hint": "Only hosts and co-hosts can turn on what is locked.",
+        "mira_proactive": "Proactive Mira",
         "records": "Chat, notes and recordings"
       },
       "title": "Meeting defaults"

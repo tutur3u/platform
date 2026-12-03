@@ -101,11 +101,14 @@ export async function POST(
             'MIRA_PROACTIVE_DISABLED'
           );
       }
+      // The generation module loads while consent is checked.
+      const generation =
+        import('@tuturuuu/meet-core/features/call/server/assistant-generation');
+      generation.catch(() => undefined);
       await timing.measure('data_consent', () =>
         requireMeetAiDataConsent(request, access.user.id)
       );
-      const { generateMeetAssistant } =
-        await import('@tuturuuu/meet-core/features/call/server/assistant-generation');
+      const { generateMeetAssistant } = await generation;
       const { search: searchRequested, ...ask } = input.data;
       return generateMeetAssistant(access, {
         ...ask,

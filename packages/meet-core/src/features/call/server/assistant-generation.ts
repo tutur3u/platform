@@ -1,4 +1,7 @@
-import { meetAiModelCandidates } from '../../live-assistant/server/meet-ai-model-choice';
+import {
+  meetAiModelCandidates,
+  readMeetAiPlanModels,
+} from '../../live-assistant/server/meet-ai-model-choice';
 import { meetProviderFailure } from '../../live-assistant/server/meet-ai-provider-failure';
 import { executeMeetAiCandidates } from '../../live-assistant/server/meet-ai-routing';
 import {
@@ -32,10 +35,13 @@ import {
   getPermissions,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
-import { isProactiveSkip } from '@tuturuuu/realtime/meet';
+import { meetProactiveAnswerOptionsSchema } from '@tuturuuu/realtime/meet';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
-import { PROACTIVE_MIRA_INSTRUCTIONS } from './proactive-instructions';
+import {
+  gateProactiveAnswer,
+  proactiveMiraInstructions,
+} from './proactive-instructions';
 import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
 import { roomSearchPrivacy } from './room-search-privacy';
@@ -89,7 +95,24 @@ const roomContextSchema = z.object({
   searchChat: z.array(z.string()).optional(),
   /** The room admitted the requester's search, or its search budget is spent. */
   search: z.union([z.literal(true), z.literal('rate_limited')]).optional(),
+  /** The room's proactive answer settings; absent on rooms that predate them. */
+  proactive: meetProactiveAnswerOptionsSchema.optional(),
 });
+
+/**
+ * Runs independent read-only checks together and reports the first failure
+ * in the listed order, so a refusal reads the same as when they run in turn.
+ */
+async function inOrder<T extends readonly unknown[]>(work: {
+  [K in keyof T]: Promise<T[K]>;
+}): Promise<T> {
+  const settled = await Promise.allSettled(work);
+  for (const result of settled)
+    if (result.status === 'rejected') throw result.reason;
+  return settled.map(
+    (result) => (result as PromiseFulfilledResult<unknown>).value
+  ) as unknown as T;
+}
 type RoomContext = z.infer<typeof roomContextSchema>;
 
 export async function generateMeetAssistant(
@@ -146,32 +169,45 @@ export async function generateMeetAssistant(
       );
     }
   }
-  const room = roomBilling
-    ? {
-        apiKey: await requireMiraAttendeeAuthority(access),
-        billingWorkspaceId: roomBilling.workspaceId,
-      }
-    : await requireRoomMiraAuthority(access);
-  if (roomBilling && !(await roomChatRecoveryAvailable()))
-    throw new MeetCallAccessError(
-      503,
-      'Mira attendee answers are temporarily unavailable',
-      'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE'
-    );
-  await requireRoomMiraFence(access);
-  const selectedSettings = roomBilling
-    ? await readRoomAiSettings(access.meeting.id)
-    : undefined;
-  const payer =
-    roomBilling &&
-    selectedSettings?.settings.creditSource.kind !== 'workspace_key'
-      ? {
-          workspaceId: roomBilling.workspaceId,
-          models: {},
-          revalidate: undefined,
-          sourceKind: undefined,
-        }
-      : await resolveRoomAiPayer(access.meeting, selectedSettings);
+  let room: { apiKey?: string; billingWorkspaceId: string };
+  let payer:
+    | Awaited<ReturnType<typeof resolveRoomAiPayer>>
+    | {
+        workspaceId: string;
+        models: Record<string, never>;
+        revalidate: undefined;
+        sourceKind: undefined;
+      };
+  if (roomBilling) {
+    room = {
+      apiKey: await requireMiraAttendeeAuthority(access),
+      billingWorkspaceId: roomBilling.workspaceId,
+    };
+    if (!(await roomChatRecoveryAvailable()))
+      throw new MeetCallAccessError(
+        503,
+        'Mira attendee answers are temporarily unavailable',
+        'MIRA_ATTENDEE_RECOVERY_UNAVAILABLE'
+      );
+    await requireRoomMiraFence(access);
+    const selectedSettings = await readRoomAiSettings(access.meeting.id);
+    payer =
+      selectedSettings?.settings.creditSource.kind !== 'workspace_key'
+        ? {
+            workspaceId: roomBilling.workspaceId,
+            models: {},
+            revalidate: undefined,
+            sourceKind: undefined,
+          }
+        : await resolveRoomAiPayer(access.meeting, selectedSettings);
+  } else {
+    // The workspace setting and AI acceptance clear before the room is
+    // contacted; the room's consent fence and the payer read then overlap.
+    room = await requireRoomMiraAuthority(access);
+    [, payer] = await inOrder<
+      [void, Awaited<ReturnType<typeof resolveRoomAiPayer>>]
+    >([requireRoomMiraFence(access), resolveRoomAiPayer(access.meeting)]);
+  }
   const wsId = payer.workspaceId;
   input.timing?.record(
     'room_authority_and_consent',
@@ -223,6 +259,12 @@ export async function generateMeetAssistant(
       user: access.user,
     });
   }
+  // The paying workspace's plan models load while the room reserves the turn.
+  const planModels =
+    !roomBilling && !input.resume && MEETING_APP === 'meet'
+      ? readMeetAiPlanModels(payer.workspaceId)
+      : undefined;
+  planModels?.catch(() => undefined);
   const contextStarted = performance.now();
   let context: RoomContext;
   let searchPolicyDenied = false;
@@ -323,7 +365,7 @@ export async function generateMeetAssistant(
     | undefined;
   try {
     const scenarioInstructions = input.proactive
-      ? PROACTIVE_MIRA_INSTRUCTIONS
+      ? proactiveMiraInstructions(context.proactive)
       : input.attendee
         ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
         : MEETING_APP === 'parley'
@@ -340,7 +382,7 @@ export async function generateMeetAssistant(
     const candidates = attendeeModel
       ? [attendeeModel]
       : MEETING_APP === 'meet'
-        ? await meetAiModelCandidates(payer, 'chat', inputBudget)
+        ? await meetAiModelCandidates(payer, 'chat', inputBudget, planModels)
         : [await getMeetChatModel(wsId)];
     const { result: answer, ...routingNotice } = await executeMeetAiCandidates(
       candidates,
@@ -429,11 +471,17 @@ export async function generateMeetAssistant(
                     }
                   : undefined,
                 signal: input.stream?.signal ?? input.signal,
-                replyLanguage: meetReplyLanguage(
-                  context.chat,
-                  context.prompt,
-                  input.locale
-                ),
+                replyLanguage:
+                  context.proactive?.language === 'vi'
+                    ? 'Vietnamese'
+                    : context.proactive?.language === 'en'
+                      ? 'English'
+                      : meetReplyLanguage(
+                          context.chat,
+                          context.prompt,
+                          input.locale
+                        ),
+                ...(input.proactive ? { singlePass: true } : {}),
                 allowSearch,
                 search: !!searchPrivacy,
                 searchPrivacy,
@@ -486,7 +534,14 @@ export async function generateMeetAssistant(
     ).finally(() => searchCreditStep);
     deliveryNotice = routingNotice;
     costUsd = answer.costUsd;
-    if (input.proactive && isProactiveSkip(answer.text)) {
+    const gated = input.proactive
+      ? gateProactiveAnswer(
+          answer.text,
+          context.proactive?.confidence ?? 'balanced'
+        )
+      : undefined;
+    const answerText = gated && 'answer' in gated ? gated.answer : answer.text;
+    if (gated && 'skip' in gated) {
       await callRoomService(access, {
         action: 'ai.finish',
         messageId: input.messageId,
@@ -495,7 +550,7 @@ export async function generateMeetAssistant(
       return { ok: true, skipped: true, ...deliveryNotice };
     }
     searchIssue ??= answer.searchIssue;
-    if (!answer.text.trim() && !answer.approvals?.length)
+    if (!answerText.trim() && !answer.approvals?.length)
       throw new MeetCallAccessError(
         503,
         'AI returned no answer. Please try again.'
@@ -506,7 +561,7 @@ export async function generateMeetAssistant(
           messageId: input.messageId,
           costUsd,
           review: {
-            text: answer.text.slice(0, 16000),
+            text: answerText.slice(0, 16000),
             continuation: JSON.stringify({
               messages: answer.messages,
               context,
@@ -520,7 +575,7 @@ export async function generateMeetAssistant(
       : {
           action: 'ai.finish',
           messageId: input.messageId,
-          body: answer.text.slice(0, 16000),
+          body: answerText.slice(0, 16000),
           costUsd,
         };
     for (let attempt = 0; attempt < 3; attempt++) {

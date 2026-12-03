@@ -59,7 +59,8 @@ export function CallStageOverlays({
     chat: state.chat,
     selfUserId: state.selfUserId,
     accountId: accountId ?? '',
-    roomEnabled: mira && state.settings.miraProactive !== false,
+    roomEnabled: mira,
+    settings: state.settings,
   });
   useMiraActivityFeedback(
     state.miraSpokenMissedId,
@@ -98,6 +99,7 @@ export function CallStageOverlays({
           chat={state.chat}
           manages={!!(state.canManageParticipants ?? state.role === 'host')}
           available={roomMira.data?.available === true}
+          settings={state.settings}
           onOpenChat={() => setDrawer?.('chat')}
         />
       )}

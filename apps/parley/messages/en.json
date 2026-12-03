@@ -6014,6 +6014,7 @@
           "actions_private": "Which action items from this meeting are mine?",
           "summary_private": "Summarize the discussion so far for me"
         },
+        "answering": "Mira is answering…",
         "spoken_missed": "Mira couldn’t post this answer"
       },
       "mira_proactive": "Mira answers questions",
@@ -6070,7 +6071,58 @@
       "ended_activity_document": "Document",
       "ended_activity_whiteboard": "Whiteboard",
       "ended_activity_recording": "Recording",
-      "ended_activity_recording_minutes": "Recording · {minutes} min"
+      "ended_activity_recording_minutes": "Recording · {minutes} min",
+      "miraProactiveSettings": {
+        "title": "Proactive Mira",
+        "choose": "Choose an option",
+        "enabled": "Mira answers questions",
+        "enabled_hint": "Mira replies in chat to questions she can answer confidently, labelled as AI.",
+        "timing": "Response timing",
+        "timing_hint": "How long Mira waits for a person to answer first.",
+        "timings": {
+          "instant": "Instant",
+          "short": "Short wait (5 s)",
+          "custom": "Custom"
+        },
+        "custom_seconds": "Wait in seconds",
+        "custom_seconds_range": "Enter a whole number from 1 to {max}.",
+        "seconds_placeholder": "Seconds",
+        "confidence": "Minimum confidence",
+        "confidence_hint": "Mira stays quiet unless she is at least this sure.",
+        "confidences": {
+          "relaxed": "Relaxed",
+          "balanced": "Balanced",
+          "strict": "Strict"
+        },
+        "audience": "Answers questions from",
+        "audiences": {
+          "everyone": "Everyone",
+          "members": "Workspace members"
+        },
+        "typed": "Typed questions",
+        "spoken": "Spoken questions",
+        "length": "Answer length",
+        "lengths": {
+          "brief": "Brief",
+          "standard": "Standard",
+          "detailed": "Detailed"
+        },
+        "language": "Answer language",
+        "languages": {
+          "auto": "Match the chat",
+          "vi": "Vietnamese",
+          "en": "English"
+        },
+        "room_limit": "Room answers",
+        "account_limit": "Answers per person",
+        "per_window": "{count, plural, one {# every 5 minutes} other {# every 5 minutes}}",
+        "suggestions": "Suggestion cards",
+        "suggestions_hint": "Mira offers to clarify a term when several people ask about it.",
+        "suggestion_questions": "Questions before a card",
+        "questions": "{count, plural, one {# question} other {# questions}}",
+        "suggestion_minutes": "Counted over",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}"
+      }
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",
