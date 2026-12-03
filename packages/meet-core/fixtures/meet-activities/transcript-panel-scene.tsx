@@ -27,24 +27,24 @@ const session = (over: Partial<MeetAiSession> = {}): MeetAiSession => ({
 });
 const SILENT = '[Không có lời nói nghe được]';
 const script: [string | null, string][] = [
-  ['Lan Pham', 'Chào mọi người, mình bắt đầu với checklist ra mắt nhé.'],
-  ['Lan Pham', 'Đầu tiên là phần chép lời trong cuộc gọi.'],
-  ['Minh Tran', 'QA đã duyệt thanh điều khiển cuộc gọi hôm qua.'],
+  ['Host', 'Chào mọi người, mình bắt đầu với checklist ra mắt nhé.'],
+  ['Host', 'Đầu tiên là phần chép lời trong cuộc gọi.'],
+  ['Player 2', 'QA đã duyệt thanh điều khiển cuộc gọi hôm qua.'],
   [null, SILENT],
   [null, SILENT],
   [null, SILENT],
   [null, SILENT],
-  ['Minh Tran', 'Xin lỗi, mình vừa mất kết nối một chút.'],
-  ['Lan Pham', 'Không sao. Tiếp theo là ghi chú AI và việc cần làm.'],
+  ['Player 2', 'Xin lỗi, mình vừa mất kết nối một chút.'],
+  ['Host', 'Không sao. Tiếp theo là ghi chú AI và việc cần làm.'],
   [null, '[Music]'],
   [null, '[Music]'],
-  ['An Vo', 'Mình sẽ cập nhật tài liệu hướng dẫn trước thứ Sáu.'],
-  ['An Vo', 'Và gửi bản xem trước cho cả nhóm.'],
+  ['Player 3', 'Mình sẽ cập nhật tài liệu hướng dẫn trước thứ Sáu.'],
+  ['Player 3', 'Và gửi bản xem trước cho cả nhóm.'],
   [null, '[crosstalk]'],
-  ['Lan Pham', 'Tốt, vậy chốt lịch ra mắt vào tuần sau.'],
+  ['Host', 'Tốt, vậy chốt lịch ra mắt vào tuần sau.'],
   [null, SILENT],
   [null, SILENT],
-  ['Minh Tran', 'Mình đồng ý.'],
+  ['Player 2', 'Mình đồng ý.'],
 ];
 const chunks = script.map(
   ([name, transcript], sequence): MeetAiChunk =>

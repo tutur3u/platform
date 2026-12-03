@@ -174,7 +174,7 @@ export function StageOverlayScene({ params }: { params: URLSearchParams }) {
           canManage: host,
           enabled: true,
           selfUserId: SELF,
-          people: { [SELF]: { displayName: 'Ana' } },
+          people: { [SELF]: { displayName: 'Player 1' } },
           close: () => {},
         }}
       >

@@ -42,7 +42,7 @@ import type { MeetToolDefinition } from '../../src/features/call/tools/registry'
 
 const SCREEN_PARTICIPANT = {
   userId: '00000000-0000-4000-8000-000000000001',
-  displayName: 'vmkhoiii',
+  displayName: 'Player 2',
   role: 'speaker' as const,
   joinedAt: '2026-11-27T00:00:00.000Z',
   lastSeenAt: '2026-11-27T00:00:00.000Z',

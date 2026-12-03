@@ -32,30 +32,30 @@ const person = (
   }) as MeetRealtimePresence;
 
 const participants = [
-  person('u-thanh', 'Thanh Pham', { role: 'host' }),
-  person('u-lan', 'Lan Nguyen', {
+  person('u-host', 'Host', { role: 'host' }),
+  person('u-player-2', 'Player 2', {
     canManageParticipants: true,
     media: media(false, true),
   }),
-  person('u-minh', 'Minh Tran'),
-  person('u-an', 'Ân Lê', { guest: true, media: media(false, false) }),
-  person('u-khoi', 'Khoi Vo', {
+  person('u-player-3', 'Player 3'),
+  person('u-player-4', 'Player 4', { guest: true, media: media(false, false) }),
+  person('u-player-5', 'Player 5', {
     external: true,
-    followingUserId: 'u-thanh',
+    followingUserId: 'u-host',
     media: media(true, false),
   }),
-  person('u-ha', 'Nguyễn Hà', { role: 'viewer' }),
-  person('u-vy', 'Vy Đặng', {
+  person('u-player-6', 'Player 6', { role: 'viewer' }),
+  person('u-player-7', 'Player 7', {
     role: 'viewer',
     activeActivityId: 'tool:polls',
   }),
-  person('u-bao', 'Bao Hoang', { role: 'viewer' }),
+  person('u-player-8', 'Player 8', { role: 'viewer' }),
 ];
 const waiting: MeetRealtimeWaitingParticipant[] = [
-  { userId: 'w-quan', displayName: 'Quân Phạm', requestedAt: '' },
+  { userId: 'w-player-9', displayName: 'Player 9', requestedAt: '' },
   {
     userId: 'w-guest',
-    displayName: 'Linh',
+    displayName: 'Guest',
     requestedAt: '',
     guest: true,
     unverified: true,
@@ -63,8 +63,8 @@ const waiting: MeetRealtimeWaitingParticipant[] = [
 ];
 const settings = { transport: 'media' } as MeetRoomSettings;
 const stage = {
-  raisedHandUserIds: ['u-ha', 'u-minh'],
-  activeSpeakerIds: ['u-minh'],
+  raisedHandUserIds: ['u-player-6', 'u-player-3'],
+  activeSpeakerIds: ['u-player-3'],
 };
 const navigation = {
   allowed: true,
@@ -130,8 +130,8 @@ function PeopleTab({
 export function PeopleScene() {
   return (
     <div className="flex min-h-screen flex-wrap items-start gap-6 bg-muted/30 p-6 text-foreground">
-      <PeopleTab title="Host" selfUserId="u-thanh" manage />
-      <PeopleTab title="Attendee" selfUserId="u-ha" manage={false} />
+      <PeopleTab title="Host" selfUserId="u-host" manage />
+      <PeopleTab title="Attendee" selfUserId="u-player-6" manage={false} />
     </div>
   );
 }

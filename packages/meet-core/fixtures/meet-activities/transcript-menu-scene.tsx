@@ -122,9 +122,9 @@ const states = {
     data: {
       sessions: [session()],
       chunks: [
-        line(0, 'Lan Pham', 'Let’s go through the launch checklist first.'),
-        line(1, 'Minh Tran', 'QA signed off on the call dock yesterday.'),
-        line(2, 'Lan Pham', 'Great. Then the transcript panel is next.'),
+        line(0, 'Host', 'Let’s go through the launch checklist first.'),
+        line(1, 'Player 2', 'QA signed off on the call dock yesterday.'),
+        line(2, 'Host', 'Great. Then the transcript panel is next.'),
       ],
     },
   }),

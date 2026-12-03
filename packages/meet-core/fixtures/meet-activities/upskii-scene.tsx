@@ -36,7 +36,7 @@ const lesson: UpskiiNativeState = {
       },
     ],
   },
-  requests: [{ id: 'fixture-request', displayName: 'An Nguyễn' }],
+  requests: [{ id: 'fixture-request', displayName: 'Player 2' }],
 };
 
 const assessment: UpskiiNativeState = {

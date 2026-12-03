@@ -33,10 +33,10 @@ test('multiplayer caret labels near the top flip below and clear the sticky tool
   await page.goto('/?theme=dark&ui=sorbet', { waitUntil: 'networkidle' });
 
   const topLabel = page.locator(
-    '.collaboration-carets__label[data-user-id="u-vmkhoiii"]'
+    '.collaboration-carets__label[data-user-id="u-player-2"]'
   );
   const lowerLabel = page.locator(
-    '.collaboration-carets__label[data-user-id="u-alex"]'
+    '.collaboration-carets__label[data-user-id="u-player-3"]'
   );
   await expect(topLabel).toBeVisible();
   await expect(topLabel).toHaveAttribute('data-placement', 'bottom');
@@ -55,7 +55,7 @@ test('multiplayer caret labels near the top flip below and clear the sticky tool
       window as unknown as {
         __moveRemoteCaret?: (id: string, block: number, offset: number) => void;
       }
-    ).__moveRemoteCaret?.('u-alex', 0, 1);
+    ).__moveRemoteCaret?.('u-player-3', 0, 1);
   });
   await expect(lowerLabel).toHaveAttribute('data-placement', 'bottom');
   const movedTop = await lowerLabel.evaluate(
@@ -191,7 +191,7 @@ test('presence shows in every activity header, on the Activities dock, and on pa
   ).toBeVisible();
   await expect(
     page.locator(
-      '[data-activity-presence="tool:live-qa"] [aria-label="Alex (following)"]'
+      '[data-activity-presence="tool:live-qa"] [aria-label="Player 3 (following)"]'
     )
   ).toBeVisible();
   await expect(page.locator('[data-activity-presence]')).toHaveCount(2);

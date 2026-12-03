@@ -84,8 +84,8 @@ const qaClient = createLiveQaClient({
 const DOCUMENT_FIELD = 'prosemirror';
 const LOCAL_USER = { id: 'u-you', name: 'You', color: '#16a34a' };
 const REMOTE_USERS = [
-  { id: 'u-vmkhoiii', name: 'vmkhoiii', color: '#e11d48', block: 0, offset: 3 },
-  { id: 'u-alex', name: 'Alex', color: '#2563eb', block: 3, offset: 2 },
+  { id: 'u-player-2', name: 'Player 2', color: '#e11d48', block: 0, offset: 3 },
+  { id: 'u-player-3', name: 'Player 3', color: '#2563eb', block: 3, offset: 2 },
 ] as const;
 
 function seedDocument() {
@@ -215,7 +215,7 @@ const closedForEveryone: string[] = [];
 
 const FIXTURE_PARTICIPANT = {
   userId: '00000000-0000-4000-8000-000000000001',
-  displayName: 'vmkhoiii',
+  displayName: 'Player 2',
   role: 'speaker' as const,
   joinedAt: '2026-11-27T00:00:00.000Z',
   lastSeenAt: '2026-11-27T00:00:00.000Z',
@@ -227,7 +227,7 @@ const FIXTURE_PARTICIPANTS = [
   FIXTURE_PARTICIPANT,
   {
     userId: '00000000-0000-4000-8000-000000000002',
-    displayName: 'Alex',
+    displayName: 'Player 3',
     activeActivityId: 'tool:live-qa',
     followingUserId: FIXTURE_PARTICIPANT.userId,
   },

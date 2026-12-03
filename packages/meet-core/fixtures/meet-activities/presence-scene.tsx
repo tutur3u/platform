@@ -30,7 +30,7 @@ const ACTIVE_PARTICIPANTS: readonly MeetRealtimePresence[] = [
   },
   {
     userId: '00000000-0000-4000-8000-000000000001',
-    displayName: 'Minh Nguyen',
+    displayName: 'Player 2',
     role: 'speaker',
     joinedAt: '2026-11-27T00:00:00.000Z',
     lastSeenAt: '2026-11-27T00:00:00.000Z',
@@ -39,7 +39,7 @@ const ACTIVE_PARTICIPANTS: readonly MeetRealtimePresence[] = [
   },
   {
     userId: '00000000-0000-4000-8000-000000000002',
-    displayName: 'Alex Tran',
+    displayName: 'Player 3',
     role: 'speaker',
     joinedAt: '2026-11-27T00:00:00.000Z',
     lastSeenAt: '2026-11-27T00:00:00.000Z',
@@ -49,7 +49,7 @@ const ACTIVE_PARTICIPANTS: readonly MeetRealtimePresence[] = [
   },
   {
     userId: '00000000-0000-4000-8000-000000000003',
-    displayName: 'Linh Pham',
+    displayName: 'Player 4',
     role: 'speaker',
     joinedAt: '2026-11-27T00:00:00.000Z',
     lastSeenAt: '2026-11-27T00:00:00.000Z',

@@ -18,10 +18,10 @@ import {
 // the realtime events behind the prompts are stood in for.
 const noop = () => {};
 const people = [
-  { userId: 'u-lan', displayName: 'Lan Pham' },
-  { userId: 'u-minh', displayName: 'Minh Tran' },
-  { userId: 'u-an', displayName: 'An Nguyen' },
-  { userId: 'u-khoi', displayName: 'Khoi Vo' },
+  { userId: 'u-player-2', displayName: 'Player 2' },
+  { userId: 'u-player-3', displayName: 'Player 3' },
+  { userId: 'u-player-4', displayName: 'Player 4' },
+  { userId: 'u-player-5', displayName: 'Player 5' },
 ];
 const you = { userId: 'u-you', displayName: 'You' };
 
@@ -65,14 +65,14 @@ const presenting = navigation({
   groups: [{ leader: you, followers: people.slice(0, 3) }],
 });
 const attendee = navigation({
-  selfUserId: 'u-minh',
+  selfUserId: 'u-player-3',
   canManage: false,
   allowed: false,
-  others: [you, ...people.filter((p) => p.userId !== 'u-minh')],
-  following: { leaderId: you.userId, name: 'Thanh (host)' },
+  others: [you, ...people.filter((p) => p.userId !== 'u-player-3')],
+  following: { leaderId: you.userId, name: 'Host' },
   groups: [
     {
-      leader: { userId: you.userId, displayName: 'Thanh (host)' },
+      leader: { userId: you.userId, displayName: 'Host' },
       followers: people.slice(0, 3),
     },
   ],
@@ -80,7 +80,7 @@ const attendee = navigation({
 const brokeAway = navigation({
   ...attendee,
   following: null,
-  presenter: { leaderId: you.userId, name: 'Thanh (host)' },
+  presenter: { leaderId: you.userId, name: 'Host' },
 });
 const preset: MeetRoomView = { surface: 'tool', toolId: 'polls' };
 
@@ -112,7 +112,7 @@ function MoreMenuRow({ nav }: { nav: FollowSummonNavigation }) {
 function useAttendeePrompts() {
   const t = useTranslations('meet.call');
   useEffect(() => {
-    const name = 'Thanh (host)';
+    const name = 'Host';
     const prompt = { duration: Number.POSITIVE_INFINITY };
     const later = { label: t('navigation.not_now'), onClick: noop };
     toast(t('summon.invite', { name, surface: 'Polls' }), {
