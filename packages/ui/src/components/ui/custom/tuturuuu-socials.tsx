@@ -21,7 +21,7 @@ export const TUTURUUU_SOCIAL_LINKS: readonly TuturuuuSocialLink[] = [
     id: 'facebook',
     label: 'Facebook',
     handle: 'Tuturuuu',
-    href: 'https://www.facebook.com/share/1EMfKtHHwF/',
+    href: 'https://www.facebook.com/tuturuuu',
     icon: Facebook,
   },
   {
@@ -35,7 +35,7 @@ export const TUTURUUU_SOCIAL_LINKS: readonly TuturuuuSocialLink[] = [
     id: 'linkedin',
     label: 'LinkedIn',
     handle: 'Tuturuuu',
-    href: 'https://www.linkedin.com/company/tuturuuu/posts/',
+    href: 'https://www.linkedin.com/company/tuturuuu/',
     icon: Linkedin,
   },
 ];

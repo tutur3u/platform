@@ -30,6 +30,8 @@ const LOCALES = [
   { locale: 'vi', label: 'VI' },
 ] as const;
 
+const CEO_EMAIL_ID = 'socials-ceo-email';
+
 const eyebrow =
   'px-1 font-mono-ui text-muted-foreground text-xs uppercase tracking-widest';
 
@@ -149,16 +151,18 @@ export default async function SocialsPage({ params }: Props) {
                 aria-label={`${t('send_email')}: ${TUTURUUU_CEO_EMAIL}`}
                 className="block truncate font-medium font-mono-ui underline-offset-4 hover:underline"
                 href={`mailto:${TUTURUUU_CEO_EMAIL}`}
+                id={CEO_EMAIL_ID}
               >
                 {TUTURUUU_CEO_EMAIL}
               </a>
             </div>
             <CopyEmailButton
               email={TUTURUUU_CEO_EMAIL}
+              targetId={CEO_EMAIL_ID}
               labels={{
                 copy: t('copy_email'),
                 copied: t('copied'),
-                failed: t('copy_failed'),
+                selected: t('copy_selected'),
               }}
             />
           </div>

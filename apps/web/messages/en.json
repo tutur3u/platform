@@ -18995,7 +18995,7 @@
     "contact_ceo": "Contact the CEO",
     "copied": "Email address copied",
     "copy_email": "Copy email address",
-    "copy_failed": "Could not copy the email address",
+    "copy_selected": "Email selected. Press Ctrl+C or Cmd+C to copy.",
     "email": "Email",
     "follow_us": "Follow us",
     "home": "Tuturuuu home",

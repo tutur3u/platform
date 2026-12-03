@@ -11,16 +11,19 @@ Instagram and LinkedIn profiles, and a contact card for the CEO.
 
 ## Rules
 
-- **Scope:** the `/socials` page and the shared marketing footer
-  (`@tuturuuu/ui/custom/common-footer`), which `apps/web`, `apps/meet` and
-  `apps/nova` render.
+- **Scope:** the `/socials` page and both shared footers:
+  `@tuturuuu/ui/custom/common-footer` (rendered by `apps/web`, `apps/meet` and
+  `apps/nova`) and `@tuturuuu/marketing-shell` (rendered by `apps/marketing`
+  and the roadmap app).
 - **Single source:** both surfaces read profiles from `TUTURUUU_SOCIAL_LINKS`
   and the CEO address from `TUTURUUU_CEO_EMAIL` in
   `@tuturuuu/ui/custom/tuturuuu-socials`. Change a profile there, never inline.
 - **Contact:** the CEO card shows the email address only, as a `mailto:` link
-  with a copy button. No phone number is published on either surface.
+  with a copy button. When the clipboard API is missing or refused, the button
+  selects the visible address and a toast says how to copy it. No phone number
+  is published on the page, the footers or the page metadata.
 - **External links** open in a new tab with `rel="noopener noreferrer"`.
-- **Footer:** the Company column links to `/socials`, and the icon row renders
+- **Footers:** the Company column links to `/socials`, and the icon row renders
   the brand glyphs from `@tuturuuu/icons/brands`.
 - **Exception:** the page carries its own language switch and sign-off instead
   of the marketing navbar and footer, so every link stays above the fold on a
@@ -28,7 +31,12 @@ Instagram and LinkedIn profiles, and a contact card for the CEO.
 
 ## Regression coverage
 
-`apps/web/src/app/[locale]/socials/page.test.tsx` renders the page in English and
-Vietnamese and fails if a phone number, a `tel:` link or a phone label appears,
-if an external profile link loses `noopener noreferrer`, or if the contact card
-offers anything other than the CEO email.
+`apps/web/src/app/[locale]/socials/page.test.tsx` renders the page, its metadata
+and the common footer in English and Vietnamese. It fails on any `tel:` link, a
+phone label, or a number in international (`+1 415 555 0100`), Vietnamese
+(`090 123 4567`) or North American (`(415) 555-0100`) form, if a profile link
+loses `noopener noreferrer`, or if the contact card offers anything other than
+the CEO email. The Vietnamese copyright line's tax ID (`MST: 0318898402`) is
+the one allowed digit run, matched by its exact label.
+`packages/marketing-shell/src/shell.test.tsx` checks that the marketing-shell
+footer links the shared profiles and `/socials`.

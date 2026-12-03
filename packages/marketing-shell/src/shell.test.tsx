@@ -58,6 +58,30 @@ describe('shared marketing shell contract', () => {
       expect(html).toContain('src="/logo.png"');
       expect(html).not.toMatch(/rel="(?:prefetch|prerender)"/u);
     });
+
+  for (const locale of ['en', 'vi'] as const)
+    it(`links the shared social profiles and /socials in the footer (${locale})`, () => {
+      const html = renderToStaticMarkup(
+        <MarketingShell
+          t={createTranslator(locale)}
+          locale={locale}
+          pathname="/"
+          logoSrc="/logo.png"
+          siteUrl="https://tuturuuu.com"
+        >
+          <h1>Content</h1>
+        </MarketingShell>
+      );
+      expect(html).toContain('href="https://tuturuuu.com/socials"');
+      expect(html).toContain(locale === 'en' ? '>Socials<' : '>Mạng xã hội<');
+      for (const href of [
+        'https://www.facebook.com/tuturuuu',
+        'https://www.instagram.com/tutu.ruuu',
+        'https://www.linkedin.com/company/tuturuuu/',
+      ])
+        expect(html).toContain(`href="${href}"`);
+      expect(html).not.toMatch(/tel:/iu);
+    });
   it('keeps closed menu links hidden and supports click/Escape', () => {
     act(() =>
       root.render(

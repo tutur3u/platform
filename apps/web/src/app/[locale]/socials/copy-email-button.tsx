@@ -3,27 +3,48 @@
 import { Check, Copy } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type CopyState = { status: 'idle' } | { status: 'copied' };
 
 const COPIED_RESET_MS = 2000;
 
+/** Selects the visible address so a person can copy it with the keyboard. */
+function selectVisibleText(targetId: string) {
+  const target = document.getElementById(targetId);
+  const selection = window.getSelection();
+  if (!target || !selection) return false;
+  selection.selectAllChildren(target);
+  return true;
+}
+
 export function CopyEmailButton({
   email,
+  targetId,
   labels,
 }: {
   email: string;
-  labels: { copy: string; copied: string; failed: string };
+  /** Element that shows the address, selected when the clipboard is unavailable. */
+  targetId: string;
+  labels: { copy: string; copied: string; selected: string };
 }) {
   const [state, setState] = useState<CopyState>({ status: 'idle' });
   const resetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Cleanup only: a pending reset must not fire after the button unmounts.
+  useEffect(
+    () => () => {
+      if (resetTimer.current) clearTimeout(resetTimer.current);
+    },
+    []
+  );
+
   const copy = async () => {
     try {
+      if (!navigator.clipboard) throw new Error('Clipboard API unavailable');
       await navigator.clipboard.writeText(email);
     } catch {
-      toast.error(labels.failed);
+      if (selectVisibleText(targetId)) toast.info(labels.selected);
       return;
     }
 

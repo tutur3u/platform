@@ -103,6 +103,7 @@ export const ROOT_CLIENT_MESSAGE_PATHS = [
   'common.qr_generator',
   'common.resources',
   'common.security',
+  'common.socials',
   'common.switch_language_to',
   'common.language',
   'common.theme',
