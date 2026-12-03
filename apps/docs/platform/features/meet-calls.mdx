@@ -2606,11 +2606,17 @@ account cannot list recordings or receive a download link after the call.
 Removal and denial apply to the whole account: every device it has seated or
 waiting leaves the room, its saved approval is dropped, and a later join, even
 with an open invitation link, waits in the lobby. Only a host's explicit
-admission restores access. A full block list counts as revoked for every
+admission restores access. The room records when each account was admitted
+and when it was removed or denied; a remembered approval counts for a removed
+or denied account only when it comes from an admission at or after that
+denial, and an approval without an admission time never does. Loading a room
+from storage drops approvals that fail this rule. A full block list counts as revoked for every
 member, so non-host joins wait in the lobby. The ended recap shows recording
 times and downloads only from a read made for the current view, never from
 rows cached under an earlier grant. Regression coverage:
 `packages/realtime/src/meet/room-recording-access.test.ts`,
+`packages/realtime/src/meet/room-approval-upgrade.test.ts`,
+`apps/meet-realtime/src/restore-room-approvals.test.ts`,
 `packages/meet-core/src/features/call/components/recording-history.test.tsx`
 and the recording route test under `packages/meet-core/src/routes/api/meet-call/`.
 

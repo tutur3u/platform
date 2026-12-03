@@ -101,6 +101,8 @@ export type MeetApprovedParticipant = {
   displayName: string;
   eventProof?: number;
   admissionEventExpiresAt?: number;
+  /** When a moderator or an open link last admitted this account. */
+  admittedAt?: number;
   avatarUrl?: string;
   classMediaRole?: 'viewer' | 'speaker' | 'promoted';
   /** Anonymous guest without a Tuturuuu account. Labelling only. */

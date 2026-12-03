@@ -67,7 +67,12 @@ import {
   pruneMiraShares,
   withMiraShareStatus,
 } from './room-mira-share';
-import { isRoomAccessRevoked } from './room-admission-policy';
+import {
+  approvalGrantsAccess,
+  isSeated,
+  memberGrantsAccess,
+  seatedWithAccess,
+} from './room-admission-policy';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import {
   applyRoomAttachment,
@@ -260,15 +265,11 @@ export function roomService(
       formsEnv.accountAlias
     );
   const accountId = token.accountId ?? token.userId;
-  const admitted = Object.values(snapshot.presence).some(
-    (person) => (person.accountId ?? person.userId) === accountId
-  );
-  // Membership counts until the host removes or denies this account.
+  const admitted = seatedWithAccess(snapshot, accountId);
   const approved =
     admitted ||
-    !!snapshot.approved?.[accountId] ||
-    (token.scopes.includes('meet:workspace-member') &&
-      !isRoomAccessRevoked(snapshot, accountId));
+    approvalGrantsAccess(snapshot, accountId) ||
+    memberGrantsAccess(snapshot, accountId, token.scopes);
   const admin = token.role === 'host';
   const { message } = parsed.data;
   // Manager checks live with the actions; a run's release and finish
@@ -281,10 +282,8 @@ export function roomService(
       return fail('Per-speaker sessions attribute speakers on the server', 409);
     const known =
       message.accountId === accountId ||
-      !!snapshot.approved?.[message.accountId] ||
-      Object.values(snapshot.presence).some(
-        (person) => (person.accountId ?? person.userId) === message.accountId
-      );
+      approvalGrantsAccess(snapshot, message.accountId) ||
+      isSeated(snapshot, message.accountId);
     if (!known) return fail('Unknown audio source');
     return { state: snapshot, body: { accountId: message.accountId } };
   }

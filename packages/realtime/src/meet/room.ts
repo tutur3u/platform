@@ -129,6 +129,8 @@ export interface MeetRoomSnapshot
   presence: Record<string, MeetRealtimePresence>;
   presenceSeq?: number;
   deniedAutoAdmission?: string[];
+  /** When each listed account was last removed or denied. */
+  deniedAt?: Record<string, number>;
   /** Stable guest account id -> removal ban expires at (epoch ms). */
   removedGuests?: Record<string, number>;
   recordings?: RoomRecording[];

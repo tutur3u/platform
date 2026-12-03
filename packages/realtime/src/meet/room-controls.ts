@@ -396,12 +396,17 @@ export function rememberAdmission(
   state: MeetRoomSnapshot,
   person: MeetRealtimePresence,
   promotion?: 'promoted',
-  admission?: { eventProof?: number; admissionEventExpiresAt?: number }
+  admission?: {
+    eventProof?: number;
+    admissionEventExpiresAt?: number;
+    admittedAt?: number;
+  }
 ) {
   if (person.role === 'host') return state.approved;
   const accountId = person.accountId ?? person.userId;
   const prior = state.approved?.[accountId];
   const { eventProof, admissionEventExpiresAt } = admission ?? prior ?? {};
+  const admittedAt = admission?.admittedAt ?? prior?.admittedAt;
   const priorRole = prior?.classMediaRole;
   const classMediaRole: MeetApprovedParticipant['classMediaRole'] =
     promotion ??
@@ -417,6 +422,7 @@ export function rememberAdmission(
       ...(person.guest ? { guest: true as const } : {}),
       ...(eventProof ? { eventProof } : {}),
       ...(admissionEventExpiresAt ? { admissionEventExpiresAt } : {}),
+      ...(admittedAt !== undefined ? { admittedAt } : {}),
       ...(person.external ? { external: true as const } : {}),
     },
   };

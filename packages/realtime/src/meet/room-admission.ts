@@ -54,10 +54,12 @@ import {
 import {
   blockAutoAdmission,
   isEarlyClosedWaiter,
+  approvalGrantsAccess,
   isRoomAccessRevoked,
   qaWaitingExclusionFlags,
   skipsLobby,
   skipsLobbyAsVerifiedGuest,
+  timeUntimedDenial,
 } from './room-admission-policy';
 import { denyAccountDevices } from './room-account-revocation';
 import { buildReady } from './room-admission-ready';
@@ -121,7 +123,9 @@ export function admitOrHold(
       disconnect: [token.userId],
     });
   const accountId = token.accountId ?? token.userId;
-  const approved = state.approved?.[accountId];
+  const approved = approvalGrantsAccess(state, accountId)
+    ? state.approved?.[accountId]
+    : undefined;
   const approvalEvent =
     approved?.admissionEventExpiresAt ?? approved?.eventProof;
   const matchesApproval =
@@ -273,6 +277,7 @@ export function admitOrHold(
     approved: rememberAdmission(state, person, undefined, {
       eventProof: token.guestEventProof,
       admissionEventExpiresAt: token.guest ? event : undefined,
+      admittedAt: Date.parse(now),
     }),
     presence: {
       ...state.presence,
@@ -370,7 +375,7 @@ function decideParticipant(
   delete waiting[targetId];
 
   if (!admit) {
-    const blocked = blockAutoAdmission(state, accountId);
+    const blocked = blockAutoAdmission(state, accountId, nowMs);
     // With "Admit everyone" on, a denied guest is banned like a removed one,
     // which also pauses guest auto-admit for new guest ids.
     const next = denyAccountDevices(
@@ -435,6 +440,7 @@ function decideParticipant(
       [targetId]: person,
     },
     waiting,
+    ...timeUntimedDenial(state, accountId, nowMs),
     usage:
       state.usage && !pending.excludeBilling && !pending.excludeAnalytics
         ? {
@@ -456,6 +462,7 @@ function decideParticipant(
       admissionEventExpiresAt: pending.guest
         ? (event ?? pending.eventProof)
         : undefined,
+      admittedAt: nowMs,
     }),
   };
 

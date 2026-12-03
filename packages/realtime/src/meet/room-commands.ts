@@ -483,7 +483,11 @@ function dispatchMeetRoomCommand(
           .map((person) => person.userId),
       ];
       const uniqueRemovedIds = [...new Set(removedIds)];
-      let current = blockAutoAdmission({ ...state, approved }, targetAccountId);
+      let current = blockAutoAdmission(
+        { ...state, approved },
+        targetAccountId,
+        Date.parse(now)
+      );
       let released = releaseParticipant(
         current,
         uniqueRemovedIds[0]!,

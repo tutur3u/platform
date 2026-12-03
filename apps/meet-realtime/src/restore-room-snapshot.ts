@@ -3,6 +3,7 @@ import {
   type MeetRealtimeTokenPayload,
   type MeetRealtimeServerMessage,
 } from '../../../packages/realtime/src/meet';
+import { dropRevokedApprovals } from '../../../packages/realtime/src/meet/room-admission-policy';
 import { upgradeLegacyGuestMarkers } from '../../../packages/realtime/src/meet/room-display-name';
 import { recoverMeetMediaRoles } from '../../../packages/realtime/src/meet/room-media-role';
 import { normalizeTranscriptionConsent } from '../../../packages/realtime/src/meet/transcription';
@@ -27,7 +28,9 @@ export function restoreRoomSnapshot(
   // A Mira on still awaiting its confirm is dropped when the room loads from
   // storage: the person keeps the previous state and asks again.
   const unstaged = expireMiraOn(loaded, 0, true);
-  const consented = normalizeTranscriptionConsent(unstaged);
+  // A removal or denial outranks any approval it cannot be ordered after.
+  const unrevoked = dropRevokedApprovals(unstaged);
+  const consented = normalizeTranscriptionConsent(unrevoked);
   const normalized = upgradeLegacyGuestMarkers(consented);
   const snapshot = recoverMeetMediaRoles(
     normalized,
@@ -38,6 +41,7 @@ export function restoreRoomSnapshot(
   );
   let migrated =
     unstaged !== loaded ||
+    unrevoked !== unstaged ||
     consented !== normalized ||
     normalized !== snapshot ||
     stored.transcriptionConsents !== snapshot.transcriptionConsents;
