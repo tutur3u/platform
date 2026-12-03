@@ -365,3 +365,84 @@ it('passes a poll analysis lease refusal through with its retry hint', async () 
     callRoomService(access, { action: 'poll.analysis.input', pollId: 'p' })
   ).rejects.toMatchObject({ code: 'POLL_ANALYSIS_BUSY', retryAfterSeconds: 8 });
 });
+
+const busyRefusal = (body: string, header?: string) =>
+  new Response(body, {
+    status: 409,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(header ? { 'Retry-After': header } : {}),
+    },
+  });
+
+it.each([
+  ['a huge finite body hint', '1e308', undefined, 90],
+  ['an infinite body hint', '1e309', undefined, undefined],
+  ['a negative body hint', '-5', undefined, 1],
+  ['a string body hint', '"12"', undefined, undefined],
+  ['a NaN string body hint', '"NaN"', undefined, undefined],
+  ['a long header', '7', '600', 90],
+  ['a header over a body hint', '1e308', '12', 12],
+])(
+  'bounds the poll analysis busy hint for %s to the lease',
+  async (_name, hint, header, retryAfterSeconds) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          busyRefusal(
+            `{"code":"POLL_ANALYSIS_BUSY","retryAfterSeconds":${hint}}`,
+            header
+          )
+        )
+    );
+    const failure = await callRoomService(access, {
+      action: 'poll.analysis.input',
+      pollId: 'p',
+    }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ status: 409, code: 'POLL_ANALYSIS_BUSY' });
+    expect((failure as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(
+      retryAfterSeconds
+    );
+  }
+);
+
+it.each([
+  ['1e308', '90', 90],
+  ['1e309', null, undefined],
+])(
+  'sends a busy analysis refusal as 409 with its code and a bounded hint (%s)',
+  async (hint, header, retryAfterSeconds) => {
+    vi.mocked(cookies).mockResolvedValue({
+      get: () => undefined,
+    } as Awaited<ReturnType<typeof cookies>>);
+    vi.mocked(getMeetCallAccess).mockResolvedValue(access);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          busyRefusal(
+            `{"code":"POLL_ANALYSIS_BUSY","retryAfterSeconds":${hint}}`
+          )
+        )
+    );
+    const response = await meetCallRoomRoute(
+      new Request('https://meet.test/api/meet-call/meeting/polls', {
+        headers: { Origin: 'https://meet.test' },
+        method: 'POST',
+      }),
+      'meeting',
+      false,
+      (actor) =>
+        callRoomService(actor, { action: 'poll.analysis.input', pollId: 'p' }),
+      { aiRefusals: true }
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get('Retry-After')).toBe(header);
+    const body = await response.json();
+    expect(body.code).toBe('POLL_ANALYSIS_BUSY');
+    expect(body.retryAfterSeconds).toBe(retryAfterSeconds);
+  }
+);

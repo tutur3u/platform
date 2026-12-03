@@ -10,6 +10,10 @@ import {
   type MeetAiRefusal,
 } from '@tuturuuu/internal-api/meet-ai-refusal';
 import { QUIZ_ARENA_REFUSAL_CODES } from '@tuturuuu/realtime/meet';
+import {
+  ANALYSIS_LEASE_MS,
+  POLL_ANALYSIS_BUSY,
+} from '@tuturuuu/realtime/meet/room-polls';
 import { WorkspaceStorageError } from '@tuturuuu/storage-core/storage-download-error';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
@@ -64,7 +68,7 @@ const ROOM_READ_RETRY_MS = 250;
 export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
   'account_confirmation_required',
   'ASSESSMENT_ANALYSIS_BUSY',
-  'POLL_ANALYSIS_BUSY',
+  POLL_ANALYSIS_BUSY,
   'MEET_SELF_MODE_LOCKED',
   'MEET_SELF_NOTICE_REQUIRED',
   'MEET_SELF_NOTICE_STALE',
@@ -149,6 +153,25 @@ export function parseRetryAfter(value: string | null, now = Date.now()) {
     : (Date.parse(trimmed) - now) / 1000;
   if (!Number.isFinite(seconds)) return undefined;
   return Math.min(3600, Math.max(1, Math.ceil(seconds)));
+}
+
+/** The longest wait a poll analysis lease can ask for, in seconds. */
+const POLL_ANALYSIS_LEASE_SECONDS = Math.ceil(ANALYSIS_LEASE_MS / 1000);
+
+/**
+ * The busy refusal's retry hint: the room's `Retry-After`, else a finite
+ * numeric body hint, as whole seconds from 1 up to the analysis lease.
+ * Anything else, including a non-finite number, reads as absent.
+ */
+export function pollAnalysisRetryAfter(header: string | null, body: unknown) {
+  const seconds =
+    parseRetryAfter(header) ??
+    (typeof body === 'number' && Number.isFinite(body)
+      ? Math.ceil(body)
+      : undefined);
+  return seconds === undefined
+    ? undefined
+    : Math.min(POLL_ANALYSIS_LEASE_SECONDS, Math.max(1, seconds));
 }
 
 function tagRoomServiceAction(error: unknown, action: string) {
@@ -291,15 +314,16 @@ export async function callRoomService<T>(
     const status = response?.status ?? 503;
     if (status >= 500)
       console.error('Meet room service failed', { action, status });
-    // The room's own retry hint passes through when it is busy or down,
-    // including a 409 for an analysis lease another request holds.
-    const busy = code === 'POLL_ANALYSIS_BUSY';
-    const retryAfter =
-      response && (status === 429 || status >= 500 || busy)
-        ? (parseRetryAfter(response.headers.get('Retry-After')) ??
-          (busy && typeof body?.retryAfterSeconds === 'number'
-            ? Math.max(1, Math.ceil(body.retryAfterSeconds))
-            : undefined))
+    // The room's own retry hint passes through when it is busy or down.
+    // A held analysis lease answers 409 with a hint bounded by the lease.
+    const busy = code === POLL_ANALYSIS_BUSY;
+    const retryAfter = busy
+      ? pollAnalysisRetryAfter(
+          response?.headers.get('Retry-After') ?? null,
+          body?.retryAfterSeconds
+        )
+      : response && (status === 429 || status >= 500)
+        ? parseRetryAfter(response.headers.get('Retry-After'))
         : undefined;
     const failure = new MeetRoomServiceError(
       status,

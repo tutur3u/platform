@@ -4951,7 +4951,8 @@
         "analysis_failed": "Mira không thể phân tích các câu trả lời",
         "analysis_names_more": "+{count} người khác",
         "responses_unit": "câu trả lời",
-        "answers": "Câu trả lời"
+        "answers": "Câu trả lời",
+        "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây."
       },
       "preferences": "Tùy chọn",
       "preparing_call": "Đang thiết lập cuộc họp",

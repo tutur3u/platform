@@ -5794,6 +5794,7 @@
         "analysis_groups": "Nhóm câu trả lời",
         "analysis_highlights": "Câu trả lời nổi bật",
         "analysis_in_progress": "Mira vẫn đang phân tích. Hãy thử lại sau giây lát.",
+        "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây.",
         "analysis_misconceptions": "Hiểu lầm",
         "analysis_names_more": "+{count} người khác",
         "analysis_next": "Hướng tiếp theo",

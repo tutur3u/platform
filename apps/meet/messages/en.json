@@ -5794,6 +5794,7 @@
         "analysis_groups": "Answer groups",
         "analysis_highlights": "Outstanding answers",
         "analysis_in_progress": "Mira is still analyzing. Try again in a moment.",
+        "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "analysis_misconceptions": "Misconceptions",
         "analysis_names_more": "+{count} more",
         "analysis_next": "Next directions",

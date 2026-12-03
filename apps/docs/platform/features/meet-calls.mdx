@@ -2293,10 +2293,13 @@ status colours.
   abort or an evicted Worker) leaves a lease that expires on its own, and
   the room answers 409 `POLL_ANALYSIS_BUSY` with `Retry-After` until then.
   The Meet server passes that code and hint through to the client, which
-  matches on the code (regression coverage: `room-service-retry.test.ts`).
+  matches on the code. The hint is whole seconds from 1 to the 90-second
+  lease; a non-finite or non-numeric hint is dropped (regression coverage:
+  `room-service-retry.test.ts`).
 - Every **Analyze now** press ends with a toast: "Analysis updated", "Mira
   has already analyzed every answer", "Mira is still analyzing. Try again in
-  a moment." for a held lease, Mira's refusal state (credits, plan, consent)
+  N seconds." for a held lease (or "in a moment" without a hint; nothing
+  retries on its own), Mira's refusal state (credits, plan, consent)
   with its own action, or "Mira could not analyze the answers" with the
   server's reason and **Retry**. A press while Polls is closing for everyone
   shows the same failure toast. An automatic refresh shows only failures

@@ -172,22 +172,53 @@ it('says why there is nothing new to analyze', async () => {
   );
 });
 
-it('says Mira is still analyzing while another run holds the lease', async () => {
+const busy = (retryAfter?: number) =>
+  // As the polls route delivers the room's refusal: a fixed code, never
+  // the room's own message.
+  Object.assign(new Error('Room action is unavailable'), {
+    status: 409,
+    code: 'POLL_ANALYSIS_BUSY',
+    ...(retryAfter === undefined ? {} : { retryAfter }),
+  });
+
+it.each([
+  [42, 'Mira is still analyzing. Try again in 42 seconds.'],
+  [1, 'Mira is still analyzing. Try again in 1 second.'],
+  // A hint past the 90-second lease reads as the lease.
+  [1e308, 'Mira is still analyzing. Try again in 90 seconds.'],
+  [Number.POSITIVE_INFINITY, m.analysis_in_progress],
+  [undefined, m.analysis_in_progress],
+])(
+  'says Mira is still analyzing with a bounded wait (%s)',
+  async (retryAfter, message) => {
+    send.mockRejectedValueOnce(busy(retryAfter));
+    renderPanel([poll()]);
+    analyzeNow();
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith(message));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.queryByText(m.action_error)).toBeNull();
+    // Nothing retries on its own.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(send).toHaveBeenCalledTimes(1);
+  }
+);
+
+it('treats a 409 without the busy code as a failure', async () => {
   send.mockRejectedValueOnce(
-    // As the polls route delivers the room's refusal: a fixed code, never
-    // the room's own message.
     Object.assign(new Error('Room action is unavailable'), {
       status: 409,
-      code: 'POLL_ANALYSIS_BUSY',
-      retryAfter: 42,
+      retryAfter: 12,
     })
   );
   renderPanel([poll()]);
   analyzeNow();
   await waitFor(() =>
-    expect(toast.info).toHaveBeenCalledWith(m.analysis_in_progress)
+    expect(toast.error).toHaveBeenCalledWith(
+      m.analysis_failed,
+      expect.anything()
+    )
   );
-  expect(screen.queryByText(m.action_error)).toBeNull();
+  expect(toast.info).not.toHaveBeenCalled();
 });
 
 it('says a press during Polls closing did not run', async () => {

@@ -4951,7 +4951,8 @@
         "analysis_failed": "Mira could not analyze the answers",
         "analysis_names_more": "+{count} more",
         "responses_unit": "{count, plural, one {response} other {responses}}",
-        "answers": "Answers"
+        "answers": "Answers",
+        "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}."
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

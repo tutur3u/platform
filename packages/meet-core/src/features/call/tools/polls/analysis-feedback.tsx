@@ -8,7 +8,23 @@ import { showMeetAiRefusalToast } from '../../../meet-ai-refusal/refusal-toast';
 import { structuredMeetAiRefusal } from '../../../meet-ai-refusal/refusal-from-error';
 import { PollsClosingError } from './use-polls-stop';
 
-type FailedRequest = { status?: unknown; message?: unknown; code?: unknown };
+type FailedRequest = {
+  status?: unknown;
+  message?: unknown;
+  code?: unknown;
+  retryAfter?: unknown;
+};
+
+/** The longest wait the analysis lease can ask for, in seconds. */
+const LEASE_SECONDS = 90;
+
+/** The room's bounded wait for a held lease, in whole seconds, if any. */
+function analysisWait(error: unknown) {
+  const { retryAfter } = (error ?? {}) as FailedRequest;
+  return typeof retryAfter === 'number' && Number.isFinite(retryAfter)
+    ? Math.min(LEASE_SECONDS, Math.max(1, Math.ceil(retryAfter)))
+    : undefined;
+}
 
 /** The room's refusal code while another request holds the lease. */
 function analysisInProgress(error: unknown) {
@@ -41,7 +57,14 @@ export function useAnalysisFeedback(meetingId: string) {
         // Another request holds the analysis, including one that died before
         // releasing it; its lease expires on its own within 90 seconds.
         if (analysisInProgress(error)) {
-          if (manual) toast.info(t('analysis_in_progress'));
+          // The press only reports the wait; nothing retries on its own.
+          const seconds = analysisWait(error);
+          if (manual)
+            toast.info(
+              seconds === undefined
+                ? t('analysis_in_progress')
+                : t('analysis_in_progress_wait', { seconds })
+            );
           return;
         }
         const refusal = structuredMeetAiRefusal(error);
