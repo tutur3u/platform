@@ -1,5 +1,7 @@
 'use client';
 
+import { useMiraActivityFeedback } from '../hooks/use-mira-activity-feedback';
+
 import {
   offersJoinQrPin,
   type StageJoinQrState,
@@ -57,6 +59,10 @@ export function CallStageOverlays({
     accountId: accountId ?? '',
     roomEnabled: mira && state.settings.miraProactive !== false,
   });
+  useMiraActivityFeedback(
+    state.miraSpokenMissedId,
+    room.dismissMiraSpokenMissed
+  );
   const entries = useCallStageOverlayEntries({
     meetingId,
     state,

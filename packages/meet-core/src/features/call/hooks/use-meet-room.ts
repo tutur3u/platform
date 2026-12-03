@@ -37,7 +37,7 @@ import type {
   MeetRoomController,
   UseMeetRoomOptions,
 } from '../lib/room-controller';
-import { useMiraActivityFeedback } from './use-mira-activity-feedback';
+import { useMiraHearingTimeout } from './use-mira-hearing-timeout';
 import { useCameraControls } from './use-camera-controls';
 import {
   lockRoomMediaControls,
@@ -130,7 +130,14 @@ export function useMeetRoom({
   const trackOwnersRef = useRef<Map<string, RemoteTrackOwner>>(new Map());
   const stateRef = useRef(state);
   stateRef.current = state;
-  useMiraActivityFeedback(state, setState);
+  useMiraHearingTimeout(state.miraVoice, setState);
+  const dismissMiraSpokenMissed = useCallback((turnId: string) => {
+    setState((current) => {
+      if (current.miraSpokenMissedId !== turnId) return current;
+      const { miraSpokenMissedId: _, ...rest } = current;
+      return rest;
+    });
+  }, []);
   const mediaRef = useRef(media);
   mediaRef.current = media;
   const syncForcedMediaRef = useRef<
@@ -676,6 +683,7 @@ export function useMeetRoom({
     localPreview: screenStream ?? localStream,
     media,
     remoteStreams,
+    dismissMiraSpokenMissed,
     state,
     ...lockRoomMediaControls(localControls, stateRef),
   };

@@ -63,6 +63,7 @@ export interface MeetRoomController extends ReturnType<
 
   setRecordingState: (state: 'recording' | 'idle', sessionId?: string) => void;
   state: CallState;
+  dismissMiraSpokenMissed?: (turnId: string) => void;
   toggleCamera: () => Promise<void>;
   toggleMicrophone: () => Promise<void>;
   /** Idempotent mute, including pending microphone acquisition. */

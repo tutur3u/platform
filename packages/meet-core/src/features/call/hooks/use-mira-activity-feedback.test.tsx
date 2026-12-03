@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { renderHook } from '@testing-library/react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import type { CallState } from '../lib/call-state';
 import { INITIAL_PRESENCE_STATE } from '../lib/presence-transport';
@@ -17,7 +17,8 @@ it('consumes the private notice once the toast has been displayed', () => {
       ...INITIAL_PRESENCE_STATE,
       miraSpokenMissedId: 'missed-turn',
     });
-    useMiraActivityFeedback(state, setState);
+    const onShown = useCallback(() => setState(INITIAL_PRESENCE_STATE), []);
+    useMiraActivityFeedback(state.miraSpokenMissedId, onShown);
     return state;
   });
   expect(result.current.miraSpokenMissedId).toBeUndefined();
