@@ -826,6 +826,7 @@ jobs:
           MEET_GUEST_WHITEBOARD_DRAW: ${{ vars.MEET_GUEST_WHITEBOARD_DRAW || 'false' }}
           MEET_AI_PER_SPEAKER_WORKSPACES: ${{ vars.MEET_AI_PER_SPEAKER_WORKSPACES || '' }}
           MEET_REALTIME_STANDALONE: ${{ inputs.realtime_only || false }}
+          GH_TOKEN: ${{ github.token }}
           DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
           DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           DC_PROJECT: meet-realtime
@@ -841,12 +842,14 @@ jobs:
           if [ "$MEET_AI_RELEASE" = contained ]; then contain=(--var MEET_AI_DISABLED:true); fi
           set -o pipefail
           export MEET_REALTIME_RELEASE_MESSAGE="$SOURCE_SHA / meet-realtime / $GITHUB_RUN_ID / $GITHUB_RUN_ATTEMPT"
-          bash scripts/ci/meet-release-operations.sh realtime-preimage
           if [ "$MEET_REALTIME_STANDALONE" = true ]; then
+            bash scripts/ci/meet-release-operations.sh realtime-preimage
             node scripts/ci/meet-realtime-standalone.mjs before-effect
           else
             node scripts/ci/meet-frontend-release.mjs verify-serving "$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")"
+            node scripts/ci/meet-realtime-standalone.mjs full-preimage
           fi
+          unset GH_TOKEN
           bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
             --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")

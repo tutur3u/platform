@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { realtimeVersion } from './meet-realtime-standalone.mjs';
+import {
+  realtimeVersion,
+  requireFullRealtimeForward,
+} from './meet-realtime-standalone.mjs';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const { readWorkflow } = require('./workflow-yaml-test-helper.js');
 
 const source = 'a'.repeat(40);
 test('realtime provider version requires the canonical release label', () => {
@@ -36,5 +43,41 @@ test('standalone realtime uses the same serialization and publisher as Meet', ()
   assert.match(
     meet,
     /name: Deploy the verified frontend\n        if: inputs.realtime_only != true/u
+  );
+});
+
+test('full Meet refuses to overwrite a newer standalone Realtime version', () => {
+  const newer = 'b'.repeat(40);
+  const current = { message: `${newer} / meet-realtime / 555 / 1` };
+  for (const status of ['behind', 'diverged']) {
+    assert.throws(
+      () =>
+        requireFullRealtimeForward({
+          current,
+          source,
+          gh([command, resource]) {
+            assert.equal(command, 'api');
+            assert.equal(
+              resource,
+              `repos/tutur3u/platform/compare/${newer}...${source}?per_page=1`
+            );
+            return { status };
+          },
+        }),
+      /would downgrade the active source/u
+    );
+  }
+  assert.doesNotThrow(() =>
+    requireFullRealtimeForward({
+      current,
+      source,
+      gh: () => ({ status: 'ahead' }),
+    })
+  );
+  const deploy = readWorkflow('meet-cloudflare.yaml').jobs.deploy.steps;
+  const signaling = deploy.find(({ id }) => id === 'signaling').run;
+  assert.match(
+    signaling,
+    /else[\s\S]*meet-realtime-standalone\.mjs full-preimage\s+fi\s+unset GH_TOKEN\s+bun x --no-install wrangler deploy/u
   );
 });

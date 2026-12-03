@@ -20,6 +20,17 @@ export function realtimeVersion(message) {
   return match ? { source: match[1], run: match[2], attempt: match[3] } : null;
 }
 
+export function requireFullRealtimeForward({ current, source, gh }) {
+  // Existing unlabeled versions predate independent publication. Every
+  // standalone publication carries the canonical source label.
+  requireForwardRelease({
+    live: realtimeVersion(current.message)?.source ?? current.source,
+    source,
+    release: false,
+    gh,
+  });
+}
+
 function emittedConfig() {
   const directory = 'dist/worker';
   const paths = readdirSync(directory)
@@ -39,6 +50,19 @@ async function main(mode, env) {
     return;
   }
   const file = join(env.RUNNER_TEMP, 'meet-release-realtime-preflight.json');
+  if (mode === 'full-preimage') {
+    const current = await currentVersion('meet-realtime', env);
+    requireFullRealtimeForward({ current, source: env.SOURCE_SHA });
+    writeFileSync(
+      join(env.RUNNER_TEMP, 'meet-release-realtime-activation.json'),
+      JSON.stringify({
+        previous: current.version,
+        message: env.MEET_REALTIME_RELEASE_MESSAGE,
+      }),
+      { mode: 0o600 }
+    );
+    return;
+  }
   if (mode === 'before') {
     requireMainDispatchPin(env, env.SOURCE_SHA);
     const { version, message } = await currentVersion('meet-realtime', env);
@@ -103,9 +127,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     await main(process.argv[2], process.env);
   } catch {
-    console.error(
-      'Meet Realtime standalone source or provider verification failed.'
-    );
+    console.error('Meet Realtime source or provider verification failed.');
     process.exitCode = 1;
   }
 }

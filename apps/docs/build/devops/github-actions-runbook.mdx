@@ -358,7 +358,9 @@ and restores its Worker, and shares the Meet deploy queue with full
 Meet releases. The protected production environment and enforced
 coordinator lease must be enabled. The workflow verifies the provider
 version, the signaling health endpoint and authenticated SFU behavior.
-Use the saved preimage for manual realtime recovery if the release fails.
+A full Meet release checks the live Realtime source before publishing and
+refuses a downgrade. Use the saved preimage for manual realtime recovery if
+the release fails.
 
 ### Independent control Worker releases
 
