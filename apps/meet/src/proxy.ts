@@ -35,7 +35,7 @@ import {
 } from '@tuturuuu/utils/api-proxy-guard';
 import { isAppCoordinationToken } from '@tuturuuu/utils/app-coordination-token';
 import { isMeetQaCliRequest } from '@tuturuuu/utils/meet-qa-operator-contract';
-import { isTrustedMeetSelfOutboxRequest } from '@tuturuuu/utils/realtime-service-ticket';
+import { isTrustedMeetRoomDeliveryRequest } from '@tuturuuu/utils/realtime-service-ticket';
 import Negotiator from 'negotiator';
 import { type NextRequest, NextResponse } from 'next/server';
 import createIntlMiddleware from 'next-intl/middleware';
@@ -311,8 +311,8 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
     // Build identity is public metadata; all other API admission is unchanged.
     const isPublicBuildInfo =
       req.method === 'GET' && req.nextUrl.pathname === '/api/build-info';
-    // The room's outbox delivery is a signed service call with no session.
-    const isSelfOutboxDelivery = isTrustedMeetSelfOutboxRequest(
+    // The room's outbox and chat-upload cleanup are signed service calls.
+    const isSelfOutboxDelivery = isTrustedMeetRoomDeliveryRequest(
       req.nextUrl.pathname,
       req.headers,
       req.method

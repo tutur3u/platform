@@ -14,6 +14,8 @@ const apiTranscriptConsent = () =>
 const apiWorkspaceTier = () =>
   import('../app/api/meet-call/[meetingId]/workspace-tier/route');
 const apiSelfOutbox = () => import('../app/api/meet-ai/self/outbox/route');
+const apiChatUploadDeletes = () =>
+  import('../app/api/meet-call/chat-upload-deletes/route');
 
 const meetingParams = (params: RouteParams) => ({
   params: Promise.resolve({
@@ -52,6 +54,12 @@ export const meetTranscriptEndpoints: Endpoint[] = [
     pattern: '/api/meet-ai/self/outbox',
     methods: {
       POST: async (request) => (await apiSelfOutbox()).POST(request),
+    },
+  },
+  {
+    pattern: '/api/meet-call/chat-upload-deletes',
+    methods: {
+      POST: async (request) => (await apiChatUploadDeletes()).POST(request),
     },
   },
   {

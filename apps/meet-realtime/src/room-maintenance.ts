@@ -18,6 +18,10 @@ import {
 } from '../../../packages/realtime/src/meet';
 import { publicationCleanupKey } from '../../../packages/realtime/src/meet/room-tracks';
 import { nextChatUploadAlarm } from '../../../packages/realtime/src/meet/room-attachments';
+import { expireChatUploadReservations } from '../../../packages/realtime/src/meet/room-attachment-deletes';
+import { runChatUploadReaper } from '../../../packages/realtime/src/meet/room-attachment-reaper';
+export { chatUploadCleanupAction } from '../../../packages/realtime/src/meet/room-attachments';
+export { expireChatUploadReservations } from '../../../packages/realtime/src/meet/room-attachment-deletes';
 import {
   finishDirectoryAlarm,
   publishStoredAttendance,
@@ -288,50 +292,69 @@ export async function scheduleRoomKeepAlives(
   if (uploadAlarm !== undefined) await scheduleSweep(uploadAlarm);
 }
 
-export async function scheduleRoomFollowUps(input: {
-  snapshot: MeetRoomSnapshot;
+export async function scheduleRoomFollowUps<T extends MeetRoomSnapshot>(input: {
+  snapshot: T;
   connectedUserIds: ReadonlySet<string>;
   now: number;
   mediaCleanupDisabled?: boolean;
   scheduleSweep: (deadline?: number) => Promise<void>;
   scheduleEmptyRoom: () => Promise<void>;
+  env?: object;
+  roomName?: string;
+  read?: () => T;
+  commit?: (snapshot: T) => Promise<void>;
 }) {
+  const expired = expireChatUploadReservations(input.snapshot, input.now);
+  if (input.commit && expired !== input.snapshot) await input.commit(expired);
+  let snapshot = input.read ? input.read() : expired;
+  let schedulePending = true;
+  if (input.env && input.read && input.commit) {
+    const secret = (input.env as { MEET_REALTIME_TOKEN_SECRET?: string })
+      .MEET_REALTIME_TOKEN_SECRET;
+    const drained = await runChatUploadReaper({
+      env: input.env,
+      secret,
+      roomName: input.roomName,
+      now: input.now,
+      read: input.read,
+      commit: input.commit,
+    });
+    if (drained === 'unbound') schedulePending = false;
+    snapshot = input.read();
+  }
   await input.scheduleEmptyRoom();
   if (
-    Object.keys(input.snapshot.presence).some(
-      (id) => !input.connectedUserIds.has(id)
-    )
+    Object.keys(snapshot.presence).some((id) => !input.connectedUserIds.has(id))
   )
     await input.scheduleSweep();
-  if (input.snapshot.liveAssistant)
+  if (snapshot.liveAssistant)
     await input.scheduleSweep(
-      input.snapshot.ended
+      snapshot.ended
         ? input.now
-        : expiryDeadline(input.snapshot.liveAssistant.expiresAt, input.now)
+        : expiryDeadline(snapshot.liveAssistant.expiresAt, input.now)
     );
   await schedulePendingMediaCleanup(
-    input.snapshot.budget,
+    snapshot.budget,
     input.now,
     input.scheduleSweep,
     input.mediaCleanupDisabled
   );
-  if (input.snapshot.budget?.expiresAt !== undefined && !input.snapshot.ended)
+  if (snapshot.budget?.expiresAt !== undefined && !snapshot.ended)
     await input.scheduleSweep(
-      expiryDeadline(input.snapshot.budget.expiresAt, input.now)
+      expiryDeadline(snapshot.budget.expiresAt, input.now)
     );
-  const attendanceAlarm = nextAttendanceAlarm(
-    input.snapshot.attendance,
-    input.now
-  );
+  const attendanceAlarm = nextAttendanceAlarm(snapshot.attendance, input.now);
   if (attendanceAlarm !== undefined && attendanceAlarm > input.now)
     await input.scheduleSweep(attendanceAlarm);
-  const uploadAlarm = nextChatUploadAlarm(input.snapshot, input.now);
+  const uploadAlarm = nextChatUploadAlarm(snapshot, input.now, {
+    pending: schedulePending,
+  });
   if (uploadAlarm !== undefined) await input.scheduleSweep(uploadAlarm);
-  const indexAt = input.snapshot.attendanceIndex?.nextAt;
+  const indexAt = snapshot.attendanceIndex?.nextAt;
   if (
     indexAt !== undefined &&
     indexAt > input.now &&
-    !input.snapshot.attendanceIndex?.stopped
+    !snapshot.attendanceIndex?.stopped
   )
     await input.scheduleSweep(indexAt);
 }

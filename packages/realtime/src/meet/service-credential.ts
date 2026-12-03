@@ -9,7 +9,9 @@ export type MeetServicePurpose =
   | 'attendance-erase'
   | 'attendance-index'
   /** Room to Meet Worker delivery of the per-speaker legal outbox. */
-  | 'self-outbox';
+  | 'self-outbox'
+  /** Room to Meet Worker deletion of chat-upload objects no request will drain. */
+  | 'chat-upload-delete';
 
 export type MeetServiceClaims = {
   aud: 'meet-service';
@@ -130,4 +132,35 @@ export function verifyMeetSelfOutboxCredential(
   )
     return null;
   return parsed as MeetServiceClaims & { purpose: 'self-outbox' };
+}
+
+/**
+ * Verifies a room's chat-upload delete delivery. Only the Meet Worker
+ * accepts this purpose; the realtime Worker's own service endpoints refuse it.
+ */
+export function verifyMeetChatUploadCleanupCredential(
+  token: string,
+  secret?: string,
+  nowMs = Date.now()
+): (MeetServiceClaims & { purpose: 'chat-upload-delete' }) | null {
+  let parsed: unknown;
+  try {
+    parsed = verifyRealtimePayload(token, secret);
+  } catch {
+    return null;
+  }
+  if (
+    !isRecord(parsed) ||
+    parsed.aud !== 'meet-service' ||
+    parsed.purpose !== 'chat-upload-delete' ||
+    typeof parsed.roomId !== 'string' ||
+    !parsed.roomId ||
+    typeof parsed.exp !== 'number' ||
+    parsed.exp * 1000 <= nowMs ||
+    parsed.exp * 1000 >
+      nowMs +
+        (MEET_SERVICE_TTL_SECONDS + MEET_SERVICE_CLOCK_SKEW_SECONDS) * 1000
+  )
+    return null;
+  return parsed as MeetServiceClaims & { purpose: 'chat-upload-delete' };
 }

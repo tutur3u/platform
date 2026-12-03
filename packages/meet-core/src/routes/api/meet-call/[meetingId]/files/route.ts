@@ -38,23 +38,27 @@ async function drainExpiredUploads(
 ) {
   for (let page = 0; page < 5; page += 1) {
     const reaped = await callRoomService<{
-      deletes?: { id: string; path: string; storageWsId: string }[];
+      deletes?: { generation: string; path: string; storageWsId: string }[];
     }>(access, { action: 'attachment.reap' });
     const claimed = reaped.deletes ?? [];
     if (!claimed.length) return;
-    const removed: string[] = [];
+    const removed: { generation: string }[] = [];
     for (const item of claimed) {
       try {
         await deleteWorkspaceStorageObjectByPath(item.storageWsId, item.path);
-        removed.push(item.id);
+        removed.push({ generation: item.generation });
       } catch (error) {
         console.warn('Meet chat upload delete failed', error);
+        await callRoomService(access, {
+          action: 'attachment.reapFailed',
+          generation: item.generation,
+        }).catch(() => undefined);
       }
     }
     if (removed.length)
       await callRoomService(access, {
         action: 'attachment.reaped',
-        ids: removed,
+        acks: removed,
       });
     if (claimed.length < 20) return;
   }
@@ -212,18 +216,30 @@ export async function POST(request: Request, { params }: Params) {
         const released = await callRoomService<{
           path?: string;
           storageWsId?: string;
+          generation?: string;
         }>(access, {
           action: 'attachment.release',
           clientUploadId: id,
         }).catch(() => undefined);
-        await deleteWorkspaceStorageObjectByPath(wsId, path).catch(
-          () => undefined
-        );
-        if (released?.path && released.storageWsId)
-          await callRoomService(access, {
-            action: 'attachment.purged',
-            clientUploadId: id,
-          }).catch(() => undefined);
+        if (released?.path && released.storageWsId) {
+          try {
+            await deleteWorkspaceStorageObjectByPath(
+              released.storageWsId,
+              released.path
+            );
+            if (released.generation)
+              await callRoomService(access, {
+                action: 'attachment.reaped',
+                acks: [{ generation: released.generation }],
+              });
+            await callRoomService(access, {
+              action: 'attachment.purged',
+              clientUploadId: id,
+            });
+          } catch (deleteError) {
+            console.warn('Meet chat upload delete failed', deleteError);
+          }
+        }
       }
       throw error;
     }
@@ -288,7 +304,7 @@ export async function DELETE(request: Request, { params }: Params) {
         path?: string;
         storageWsId?: string;
         id?: string;
-        pendingDelete?: boolean;
+        generation?: string;
       }>(access, {
         action: 'attachment.release',
         clientUploadId: input.data.clientUploadId,
@@ -298,6 +314,11 @@ export async function DELETE(request: Request, { params }: Params) {
           released.storageWsId,
           released.path
         );
+        if (released.generation)
+          await callRoomService(access, {
+            action: 'attachment.reaped',
+            acks: [{ generation: released.generation }],
+          });
         await callRoomService(access, {
           action: 'attachment.purged',
           clientUploadId: input.data.clientUploadId,
@@ -305,11 +326,17 @@ export async function DELETE(request: Request, { params }: Params) {
       }
       return { ok: true };
     }
-    const file = await callRoomService<{ path: string; storageWsId: string }>(
-      access,
-      { action: 'attachment.discard', id: input.data.id! }
-    );
+    const file = await callRoomService<{
+      path: string;
+      storageWsId: string;
+      generation?: string;
+    }>(access, { action: 'attachment.discard', id: input.data.id! });
     await deleteWorkspaceStorageObjectByPath(file.storageWsId, file.path);
+    if (file.generation)
+      await callRoomService(access, {
+        action: 'attachment.reaped',
+        acks: [{ generation: file.generation }],
+      });
     await callRoomService(access, {
       action: 'attachment.deleted',
       id: input.data.id,

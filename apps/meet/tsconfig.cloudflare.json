@@ -142,6 +142,8 @@
     "../../packages/realtime/src/meet/room-admission.ts",
     "../../packages/realtime/src/meet/room-admission-policy.ts",
     "../../packages/realtime/src/meet/room-admission-ready.ts",
+    "../../packages/realtime/src/meet/room-attachment-deletes.ts",
+    "../../packages/realtime/src/meet/room-attachment-reaper.ts",
     "../../packages/realtime/src/meet/room-attachments.ts",
     "../../packages/realtime/src/meet/room-board-access.ts",
     "../../packages/realtime/src/meet/room-board-presence.ts",

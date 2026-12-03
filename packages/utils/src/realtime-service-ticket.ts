@@ -154,6 +154,9 @@ export function isTrustedDocsServiceRequest(
 
 /** The Meet room's outbox delivery route, inside the Meet Worker. */
 export const MEET_SELF_OUTBOX_PATH = '/api/meet-ai/self/outbox';
+/** The Meet room's chat-upload delete route, inside the Meet Worker. */
+export const MEET_CHAT_UPLOAD_CLEANUP_PATH =
+  '/api/meet-call/chat-upload-deletes';
 /** Outbox credentials live 60 s plus 30 s of clock skew at most. */
 const MEET_SELF_OUTBOX_MAX_LIFETIME_MS = 90_000;
 
@@ -184,6 +187,67 @@ export function verifyMeetSelfOutboxTicket(
   )
     return null;
   return { roomId, exp };
+}
+
+/**
+ * The realtime room's chat-upload cleanup credential: same lifetime and
+ * audience as the outbox, purpose `chat-upload-delete`.
+ */
+export function verifyMeetChatUploadCleanupTicket(
+  token: string | null | undefined,
+  secret: string | undefined,
+  now = Date.now()
+): { roomId: string; exp: number } | null {
+  if (!token || !secret?.trim()) return null;
+  const payload = decodeSignedPayload(token, secret.trim());
+  if (!payload) return null;
+  const { aud, purpose, roomId, exp } = payload;
+  if (
+    aud !== 'meet-service' ||
+    purpose !== 'chat-upload-delete' ||
+    typeof roomId !== 'string' ||
+    !roomId ||
+    typeof exp !== 'number' ||
+    !Number.isFinite(exp) ||
+    exp * 1000 <= now ||
+    exp * 1000 > now + MEET_SELF_OUTBOX_MAX_LIFETIME_MS
+  )
+    return null;
+  return { roomId, exp };
+}
+
+/** Only a POST to the exact cleanup path with a valid cleanup credential. */
+export function isTrustedMeetChatUploadCleanupRequest(
+  pathname: string,
+  headers: Headers,
+  method: string | undefined,
+  secret = process.env.MEET_REALTIME_TOKEN_SECRET,
+  now = Date.now()
+) {
+  if (method !== 'POST' || pathname !== MEET_CHAT_UPLOAD_CLEANUP_PATH)
+    return false;
+  const token = headers.get('authorization')?.match(/^Bearer (\S+)$/)?.[1];
+  return verifyMeetChatUploadCleanupTicket(token, secret, now) !== null;
+}
+
+/** A room delivery the Meet proxy admits without a user session. */
+export function isTrustedMeetRoomDeliveryRequest(
+  pathname: string,
+  headers: Headers,
+  method: string | undefined,
+  secret = process.env.MEET_REALTIME_TOKEN_SECRET,
+  now = Date.now()
+) {
+  return (
+    isTrustedMeetSelfOutboxRequest(pathname, headers, method, secret, now) ||
+    isTrustedMeetChatUploadCleanupRequest(
+      pathname,
+      headers,
+      method,
+      secret,
+      now
+    )
+  );
 }
 
 /** Only a POST to the exact outbox path with a valid outbox credential. */

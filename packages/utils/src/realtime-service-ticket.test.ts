@@ -2,8 +2,10 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TRUSTED_BYPASS_RULES } from './api-proxy-bypass-rules';
 import {
+  isTrustedMeetChatUploadCleanupRequest,
   isTrustedMeetSelfOutboxRequest,
   isTrustedRealtimeServiceRequest,
+  MEET_CHAT_UPLOAD_CLEANUP_PATH,
   MEET_SELF_OUTBOX_PATH,
   REALTIME_SERVICE_TICKET_ROUTES,
   verifyMeetSelfOutboxTicket,
@@ -399,5 +401,44 @@ describe('Meet per-speaker outbox credential', () => {
         rule.matches(MEET_SELF_OUTBOX_PATH, headers, 'GET')
       )
     ).toBe(false);
+  });
+});
+
+describe('Meet chat-upload cleanup credential', () => {
+  const now = Date.now();
+  const seconds = Math.floor(now / 1000);
+  const ticket = sign({
+    aud: 'meet-service',
+    purpose: 'chat-upload-delete',
+    roomId: 'ws:meeting',
+    exp: seconds + 60,
+  });
+  const headers = new Headers({ authorization: `Bearer ${ticket}` });
+
+  it('trusts only a POST to the cleanup path', () => {
+    process.env.MEET_REALTIME_TOKEN_SECRET = secret;
+    expect(
+      isTrustedMeetChatUploadCleanupRequest(
+        MEET_CHAT_UPLOAD_CLEANUP_PATH,
+        headers,
+        'POST',
+        secret,
+        now
+      )
+    ).toBe(true);
+    expect(
+      isTrustedMeetChatUploadCleanupRequest(
+        MEET_SELF_OUTBOX_PATH,
+        headers,
+        'POST',
+        secret,
+        now
+      )
+    ).toBe(false);
+    expect(
+      DEFAULT_TRUSTED_BYPASS_RULES.some((rule) =>
+        rule.matches(MEET_CHAT_UPLOAD_CLEANUP_PATH, headers, 'POST')
+      )
+    ).toBe(true);
   });
 });

@@ -19,6 +19,10 @@ export interface MeetRoomEnv
   MEET_AI_PROTECTED_WORKSPACE_IDS?: string;
   /** Stop fence: `true` or `1` halts provider media cleanup calls, writes and alarms. */
   MEET_MEDIA_CLEANUP_DISABLED?: string;
+  /** Stop fence: `true` or `1` halts chat-upload delete calls and their alarms. */
+  MEET_CHAT_UPLOAD_CLEANUP_DISABLED?: string;
+  /** Meet Worker binding that deletes pending chat-upload objects. */
+  MEET_CHAT_UPLOADS?: { fetch(request: Request): Promise<Response> };
   /** Feature flag and stop fence for same-room audio groups (default off). */
   MEET_SAME_ROOM_AUDIO_ENABLED?: string;
   /** Staff-only trial gate for same-room audio groups (default true; exact `"false"` for GA). */

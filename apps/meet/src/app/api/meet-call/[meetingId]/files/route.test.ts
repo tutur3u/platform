@@ -97,12 +97,17 @@ it('does not upload if room admission fails', async () => {
   expect(mocks.upload).not.toHaveBeenCalled();
 });
 it('cleans up only this upload when attachment registration fails', async () => {
+  let claimedPath: string | undefined;
   mocks.service.mockImplementation(
     async (_access, command: { action?: string; path?: string }) => {
       if (command.action === 'attach')
         throw new MeetCallAccessError(403, 'Room ended');
-      if (command.action === 'attachment.writing')
+      if (command.action === 'attachment.writing') {
+        claimedPath = command.path;
         return { path: command.path, storageWsId: 'creator-drive' };
+      }
+      if (command.action === 'attachment.release')
+        return { path: claimedPath, storageWsId: 'creator-drive' };
       return {};
     }
   );

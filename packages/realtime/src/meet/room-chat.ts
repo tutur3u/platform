@@ -37,6 +37,7 @@ export function applyChatMessage(
     if (
       !file ||
       file.discarded ||
+      file.deleting ||
       file.published ||
       file.withheld ||
       file.ownerAccountId !== (token.accountId ?? userId)

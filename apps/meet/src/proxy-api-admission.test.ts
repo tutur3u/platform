@@ -344,6 +344,18 @@ describe('per-speaker outbox delivery admission', () => {
     expect(mocks.guardApiProxyRequest).toHaveBeenCalledOnce();
   });
 
+  it('skips the session refresh for a chat-upload cleanup credential', async () => {
+    const token = sign({
+      aud: 'meet-service',
+      purpose: 'chat-upload-delete',
+      roomId: 'ws:meeting',
+      exp: now() + 60,
+    });
+    const response = await deliver(token, '/api/meet-call/chat-upload-deletes');
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(mocks.refreshAppSessionForRequest).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['a missing credential', () => null, undefined, undefined],
     [

@@ -4,8 +4,6 @@ import {
   MEET_CHAT_ACTOR_BYTE_BUDGET,
   MEET_CHAT_ACTOR_FILE_LIMIT,
   MEET_CHAT_ROOM_BYTE_BUDGET,
-  type ChatUploadDelete,
-  MEET_CHAT_REAP_LIMIT,
   MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
   nextChatUploadAlarm,
 } from './room-attachments';
@@ -497,18 +495,27 @@ it('PROBE-3 expires a stored upload after a few minutes and keeps the slot', () 
   vi.setSystemTime(new Date('2026-11-23T00:00:00Z'));
   let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
   state = admitOrHold(state, other, now).state;
+  const gen = uid(80);
   state = roomService(state, member, reserve(uid(1), 5)).state;
+  state = roomService(state, member, {
+    action: 'attachment.writing',
+    clientUploadId: uid(1),
+    generation: gen,
+    path: `Meet/m/Chat/${uid(1)}.${gen}.png`,
+    storageWsId: member.wsId,
+  }).state;
   state = roomService(state, member, {
     action: 'attachment.stored',
     clientUploadId: uid(1),
-    path: `Meet/m/Chat/${uid(1)}.png`,
+    path: `Meet/m/Chat/${uid(1)}.${gen}.png`,
     storageWsId: member.wsId,
   }).state;
   vi.setSystemTime(new Date('2026-11-30T00:00:00Z'));
   state = roomService(state, other, reserve(uid(2), 1)).state;
   expect(state.chatFiles?.reservations?.[uid(1)]).toBeUndefined();
-  expect(state.chatFiles?.pendingDeletes?.[uid(1)]).toMatchObject({
-    path: `Meet/m/Chat/${uid(1)}.png`,
+  expect(state.chatFiles?.pendingDeletes?.[gen]).toMatchObject({
+    path: `Meet/m/Chat/${uid(1)}.${gen}.png`,
+    bytes: 5,
   });
   expect(state.chatFiles?.actorFiles?.[uploader]).toHaveLength(1);
   expect(MEET_CHAT_UPLOAD_ORPHAN_TTL_MS).toBeLessThan(60 * 60 * 1000);
@@ -615,13 +622,18 @@ it('holds expired bytes until the recorded key is deleted', () => {
     caller,
     at
   );
-  expect(expired.state.chatFiles?.pendingDeletes?.[uid(50)]?.bytes).toBe(chunk);
+  expect(expired.state.chatFiles?.pendingDeletes?.[generation(50)]?.bytes).toBe(
+    chunk
+  );
   expect(
     applyRoomAttachment(expired.state, reserve(uid(52), 1), caller, at).status
   ).toBe(429);
   const acked = applyRoomAttachment(
     expired.state,
-    { action: 'attachment.reaped', ids: [uid(50), uid(51)] },
+    {
+      action: 'attachment.reaped',
+      acks: [{ generation: generation(50) }, { generation: generation(51) }],
+    },
     caller,
     at
   ).state;
@@ -653,44 +665,9 @@ it('never reuses a storage key between attempts', () => {
     path: `Meet/m/Chat/${id}.${generation(2)}.png`,
   });
   expect(first).not.toBe((second.body as { path?: string }).path);
-  expect(second.state.chatFiles?.pendingDeletes?.[id]?.path).toBe(first);
-});
-
-it('pages twenty-one expired objects without dropping the last', () => {
-  let state = createMeetRoomSnapshot();
-  const pendingDeletes: Record<string, ChatUploadDelete> = {};
-  for (let index = 0; index < MEET_CHAT_REAP_LIMIT + 1; index += 1) {
-    const id = uid(70 + index);
-    pendingDeletes[id] = {
-      path: `Meet/m/Chat/${id}.png`,
-      storageWsId: member.wsId,
-      accountId: uploader,
-      attempts: 0,
-      bytes: 1,
-    };
-  }
-  state = { ...state, chatFiles: { pendingDeletes } };
-  const first = applyRoomAttachment(
-    state,
-    { action: 'attachment.reap' },
-    caller,
-    1_000
+  expect(second.state.chatFiles?.pendingDeletes?.[generation(1)]?.path).toBe(
+    first
   );
-  const claimed = (first.body as { deletes: { id: string }[] }).deletes;
-  expect(claimed).toHaveLength(MEET_CHAT_REAP_LIMIT);
-  const acked = applyRoomAttachment(
-    first.state,
-    { action: 'attachment.reaped', ids: claimed.map((item) => item.id) },
-    caller,
-    1_000
-  ).state;
-  const second = applyRoomAttachment(
-    acked,
-    { action: 'attachment.reap' },
-    caller,
-    1_000
-  );
-  expect((second.body as { deletes: unknown[] }).deletes).toHaveLength(1);
 });
 
 afterEach(() => vi.useRealTimers());

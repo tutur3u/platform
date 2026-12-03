@@ -1,6 +1,7 @@
 import { DEV_MODE } from './constants';
 import {
   isTrustedDocsServiceRequest,
+  isTrustedMeetChatUploadCleanupRequest,
   isTrustedMeetSelfOutboxRequest,
   isTrustedRealtimeServiceRequest,
 } from './realtime-service-ticket';
@@ -77,5 +78,10 @@ export const DEFAULT_TRUSTED_BYPASS_RULES: TrustedProxyBypassRule[] = [
   {
     matches: (pathname, headers, method) =>
       isTrustedMeetSelfOutboxRequest(pathname, headers, method),
+  },
+  // The room alarm's chat-upload delete carries the same kind of credential.
+  {
+    matches: (pathname, headers, method) =>
+      isTrustedMeetChatUploadCleanupRequest(pathname, headers, method),
   },
 ];

@@ -77,17 +77,35 @@ const url = `https://meet.test/api/meet-call/${meetingId}/files`;
 beforeEach(() => {
   fixture.callRoomService.mockReset();
   let claimedPath: string | undefined;
+  let claimedGeneration: string | undefined;
   fixture.callRoomService.mockImplementation(
     async (
       _access,
-      command: { action?: string; path?: string; conflict?: true }
+      command: {
+        action?: string;
+        path?: string;
+        generation?: string;
+        conflict?: true;
+      }
     ) => {
       if (command.action === 'attachment.writing') {
         claimedPath = command.path;
-        return { path: command.path, storageWsId: 'ws-1' };
+        claimedGeneration = command.generation;
+        return {
+          path: command.path,
+          storageWsId: 'ws-1',
+          generation: command.generation,
+        };
       }
-      if (command.action === 'attachment.failed' && !command.conflict)
-        return { path: claimedPath, storageWsId: 'ws-1' };
+      if (
+        (command.action === 'attachment.failed' && !command.conflict) ||
+        command.action === 'attachment.release'
+      )
+        return {
+          path: claimedPath,
+          storageWsId: 'ws-1',
+          generation: claimedGeneration,
+        };
       return { reserved: true, deletes: [] };
     }
   );
@@ -260,10 +278,25 @@ it('returns the stored receipt when the upload was already registered', async ()
 });
 
 it('deletes the object when attachment registration is rejected', async () => {
+  let claimedPath: string | undefined;
+  let claimedGeneration: string | undefined;
   fixture.callRoomService.mockImplementation(
-    async (_access, command: { action?: string }) => {
+    async (
+      _access,
+      command: { action?: string; path?: string; generation?: string }
+    ) => {
       if (command.action === 'attach')
         throw new MeetCallAccessError(409, 'Attachment unavailable');
+      if (command.action === 'attachment.writing') {
+        claimedPath = command.path;
+        claimedGeneration = command.generation;
+      }
+      if (command.action === 'attachment.release')
+        return {
+          path: claimedPath,
+          storageWsId: 'ws-1',
+          generation: claimedGeneration,
+        };
       return { reserved: true, deletes: [] };
     }
   );
@@ -279,6 +312,44 @@ it('deletes the object when attachment registration is rejected', async () => {
         'u'
       )
     )
+  );
+});
+
+it('keeps the byte charge when registration cleanup cannot delete the key', async () => {
+  fixture.callRoomService.mockImplementation(
+    async (
+      _access,
+      command: { action?: string; path?: string; generation?: string }
+    ) => {
+      if (command.action === 'attach')
+        throw new MeetCallAccessError(409, 'Attachment unavailable');
+      if (command.action === 'attachment.writing')
+        return {
+          path: command.path,
+          storageWsId: 'ws-1',
+          generation: command.generation,
+        };
+      if (command.action === 'attachment.release')
+        return {
+          path: 'Meet/room/Chat/kept.png',
+          storageWsId: 'ws-1',
+          generation: '10000000-0000-4000-8000-000000000099',
+        };
+      return { deletes: [] };
+    }
+  );
+  fixture.remove.mockRejectedValueOnce(new Error('Storage unavailable'));
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(409);
+  expect(fixture.callRoomService).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ action: 'attachment.reaped' })
+  );
+  expect(fixture.callRoomService).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ action: 'attachment.purged' })
   );
 });
 

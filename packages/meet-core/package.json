@@ -632,6 +632,8 @@
     "./routes/api/meet-call/[meetingId]/quiz-arena/route.ts": "./src/routes/api/meet-call/[meetingId]/quiz-arena/route.ts",
     "./routes/api/meet-call/[meetingId]/files/route": "./src/routes/api/meet-call/[meetingId]/files/route.ts",
     "./routes/api/meet-call/[meetingId]/files/route.ts": "./src/routes/api/meet-call/[meetingId]/files/route.ts",
+    "./routes/api/meet-call/chat-upload-deletes/route": "./src/routes/api/meet-call/chat-upload-deletes/route.ts",
+    "./routes/api/meet-call/chat-upload-deletes/route.ts": "./src/routes/api/meet-call/chat-upload-deletes/route.ts",
     "./routes/api/auth/verify-app-token/route": "./src/routes/api/auth/verify-app-token/route.ts",
     "./routes/api/auth/verify-app-token/route.ts": "./src/routes/api/auth/verify-app-token/route.ts",
     "./routes/api/auth/logout/route": "./src/routes/api/auth/logout/route.ts",
