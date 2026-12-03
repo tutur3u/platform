@@ -197,8 +197,13 @@ it('grows the composer buttons and the tabs to 44px on touch screens', () => {
         .classList.contains('pointer-coarse:size-11')
     ).toBe(true);
   }
-  // The list pads its triggers by 3px, so 48px leaves each tab 44px tall.
+  // The list pads its triggers, so each tab sets its own 44px height and the
+  // list grows around them instead of squeezing them.
+  for (const tab of screen.getAllByRole('tab')) {
+    expect(tab.classList.contains('pointer-coarse:min-h-11')).toBe(true);
+  }
+  expect(screen.getAllByRole('tab')).toHaveLength(2);
   expect(
-    screen.getByRole('tablist').classList.contains('pointer-coarse:h-12')
+    screen.getByRole('tablist').classList.contains('pointer-coarse:h-auto')
   ).toBe(true);
 });

@@ -9,6 +9,9 @@ import { ChatPanel } from './chat-panel';
 import { PersonalChat } from './personal-chat';
 import { useMiraSurface } from './use-mira-surface';
 
+// The list pads its triggers, so each trigger sets its own touch height.
+const TOUCH_TAB = 'pointer-coarse:min-h-11';
+
 export function ConversationPanel({
   solo: _solo,
   wsId,
@@ -45,12 +48,12 @@ export function ConversationPanel({
       className="flex min-h-0 flex-1 flex-col gap-0"
     >
       {!off && (
-        <TabsList className="mx-4 my-2 grid grid-cols-2 pointer-coarse:h-12">
-          <TabsTrigger value="room">
+        <TabsList className="mx-4 my-2 grid grid-cols-2 pointer-coarse:h-auto">
+          <TabsTrigger value="room" className={TOUCH_TAB}>
             <Users aria-hidden className="size-4" />
             <span className="truncate">{tm('roomTab')}</span>
           </TabsTrigger>
-          <TabsTrigger ref={privateTab} value="personal">
+          <TabsTrigger ref={privateTab} value="personal" className={TOUCH_TAB}>
             <LockKeyhole aria-hidden className="size-4" />
             <span className="truncate">{tm('tutor.tab')}</span>
           </TabsTrigger>
