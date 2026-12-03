@@ -10,7 +10,14 @@ export default defineConfig({
   envDir: false,
   define: { 'process.env': {} },
   plugins: [react()],
-  css: { postcss: { plugins: [tailwind()] } },
+  css: {
+    postcss: {
+      // Scans meet-core for classes, as apps/meet meet.css does with its
+      // source directives; the shared UI stylesheet stays the root so its
+      // Tailwind plugins resolve from packages/ui.
+      plugins: [tailwind({ base: local('../..') })],
+    },
+  },
   resolve: {
     // Supabase exposes source for entries such as next/client under `bun`.
     conditions: ['bun', 'module', 'browser', 'development|production'],
