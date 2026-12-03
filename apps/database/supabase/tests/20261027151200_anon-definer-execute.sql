@@ -4,7 +4,6 @@ SET LOCAL search_path = public, extensions;
 SELECT no_plan();
 CREATE TEMP TABLE anon_definer_allowlist (signature text PRIMARY KEY);
 INSERT INTO anon_definer_allowlist VALUES
-  ('public.is_org_member(uuid,uuid)'),
   ('public.has_workspace_permission(uuid,uuid,text)'),
   ('public.check_request()'),
   ('public.validate_cross_app_token_with_session(text,text)');
@@ -58,6 +57,10 @@ SELECT throws_ok('SELECT public.get_recent_audit_logs(1)', '42501',
   'permission denied for function get_recent_audit_logs', 'anon cannot call audit logs');
 SELECT lives_ok('SELECT * FROM public.guest_users_lead_generation LIMIT 1',
   'anon SELECT on an existing RLS-helper table still prepares and runs');
+SELECT lives_ok('SELECT * FROM public.aurora_statistical_metrics LIMIT 1',
+  'anon SELECT on metrics can evaluate the remaining policies');
+SELECT lives_ok('SELECT * FROM storage.objects LIMIT 1',
+  'anon storage reads can evaluate unrelated bucket policies');
 SELECT lives_ok($$SELECT public.validate_cross_app_token_with_session('sb19-invalid-token', 'web')$$,
   'anonymous token validation still returns a normal invalid-token result');
 SELECT set_config('request.method', 'GET', true);
@@ -82,12 +85,12 @@ CREATE TABLE public.sb19_policy_probe (ws_id uuid);
 INSERT INTO public.sb19_policy_probe VALUES ('00000000-0000-0000-0000-000000000000');
 ALTER TABLE public.sb19_policy_probe ENABLE ROW LEVEL SECURITY;
 GRANT SELECT ON public.sb19_policy_probe TO anon;
-CREATE POLICY sb19_policy_probe ON public.sb19_policy_probe FOR SELECT TO anon
+CREATE POLICY sb19_policy_probe ON public.sb19_policy_probe FOR SELECT TO authenticated
   USING (public.is_org_member(auth.uid(), ws_id)
     OR public.has_workspace_permission(ws_id, auth.uid(), 'view_transactions'));
 SET LOCAL ROLE anon;
 SELECT is((SELECT count(*)::integer FROM public.sb19_policy_probe), 0,
-  'row-bearing anonymous policy evaluation returns zero rows without a privilege error');
+  'anonymous callers retain a zero-row result for a signed-in membership policy');
 RESET ROLE;
 CREATE FUNCTION pg_temp.sb19_signed_in_default_probe() RETURNS integer
 LANGUAGE sql SET search_path = pg_catalog, pg_temp AS $$SELECT 1$$;

@@ -16,6 +16,10 @@ with expected(signature, role_name, privilege_name) as (
 values
   ('private.can_join_form_realtime_topic(text,uuid)', 'authenticated', 'EXECUTE'),
   ('private.can_join_task_realtime_topic(text,uuid)', 'authenticated', 'EXECUTE'),
+  ('private.personal_workspace_actor_may_read(uuid)', 'anon', 'EXECUTE'),
+  ('private.personal_workspace_actor_may_read(uuid)', 'authenticated', 'EXECUTE'),
+  ('private.personal_workspace_role_actor_may_read(uuid)', 'anon', 'EXECUTE'),
+  ('private.personal_workspace_role_actor_may_read(uuid)', 'authenticated', 'EXECUTE'),
   ('private.valid_subscription_months(date[])', 'authenticated', 'EXECUTE'),
   ('private.get_rate_limit_trust_decision(uuid,inet,uuid)', 'authenticator', 'EXECUTE')
 ),

@@ -134,6 +134,7 @@ UPDATE private.sso_saml_clients SET acs_urls = ARRAY['https://sp.signer.test/acs
 SELECT isnt(pg_temp.probe(), NULL::jsonb, 'control: probe confirms after client restore');
 -- One personal workspace per creator: lend the flag from the actor's own.
 ALTER TABLE public.workspaces DISABLE TRIGGER enforce_unique_personal_workspace_tr;
+ALTER TABLE public.workspaces DISABLE TRIGGER zz_guard_personal_workspace_identity;
 CREATE TEMP TABLE own_personal AS SELECT w.id FROM public.workspaces w, sf f
   WHERE w.creator_id = f.actor AND w.personal AND w.id <> f.ws;
 UPDATE public.workspaces SET personal = false WHERE id IN (SELECT id FROM own_personal);
@@ -142,6 +143,7 @@ SELECT is(pg_temp.probe(), NULL::jsonb, 'personal workspace returns NULL');
 UPDATE public.workspaces SET personal = false WHERE id = (SELECT ws FROM sf);
 UPDATE public.workspaces SET personal = true WHERE id IN (SELECT id FROM own_personal);
 ALTER TABLE public.workspaces ENABLE TRIGGER enforce_unique_personal_workspace_tr;
+ALTER TABLE public.workspaces ENABLE TRIGGER zz_guard_personal_workspace_identity;
 UPDATE public.workspaces SET deleted = true WHERE id = (SELECT ws FROM sf);
 SELECT is(pg_temp.probe(), NULL::jsonb, 'deleted workspace returns NULL');
 UPDATE public.workspaces SET deleted = false WHERE id = (SELECT ws FROM sf);

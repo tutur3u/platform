@@ -108,9 +108,11 @@ on conflict (ws_id, user_id) do update set type = 'MEMBER';
 insert into public.workspace_default_permissions (ws_id, member_type, permission, enabled)
 values (pg_temp.w('team'), 'MEMBER', 'admin', true)
 on conflict do nothing;
--- The route only lets a creator without another personal workspace flip one.
+-- Free the fixture creator's Personal slot before testing conversion.
+alter table public.workspaces disable trigger zz_guard_personal_workspace_identity;
 update public.workspaces set personal = false
 where creator_id = pg_temp.uid('creator') and personal is true;
+alter table public.workspaces enable trigger zz_guard_personal_workspace_identity;
 
 select ok(has_table_privilege('authenticated', 'public.workspaces', 'UPDATE'),
   'authenticated keeps table-level UPDATE on workspaces');
@@ -235,13 +237,10 @@ select is(pg_temp.as_err(pg_temp.uid('admin'), format(
   'non-creator admin cannot flip personal');
 select is((select personal from public.workspaces where id = pg_temp.w('team')),
   false, 'personal is unchanged after the rejected admin flip');
--- A non-creator cannot turn personal off either.
-update public.workspaces set personal = true where id = pg_temp.w('team');
-select is(pg_temp.as_err(pg_temp.uid('admin'), format(
-  'update public.workspaces set personal = false where id = %L', pg_temp.w('team'))),
-  '42501: Only the workspace creator can change personal status',
-  'non-creator admin cannot turn personal off');
-update public.workspaces set personal = false where id = pg_temp.w('team');
+select is(pg_temp.as_err(null, format(
+  'update public.workspaces set personal = true where id = %L', pg_temp.w('team')),
+  'service_role'), '22023: A personal workspace must have exactly one member',
+  'service role cannot convert a multi-member workspace to Personal');
 select is((select count(*)::integer from public.workspace_members
   where ws_id = pg_temp.w('team')), 4, 'the team workspace has several members');
 select is(pg_temp.as_err(pg_temp.uid('creator'), format(
@@ -261,25 +260,20 @@ select is(pg_temp.as_err(pg_temp.uid('creator'), format(
   'update public.workspaces set name = %L where id = %L', 'WOP solo renamed', pg_temp.w('solo'))), 'ok',
   'creator can still update settings on their personal workspace');
 select is(pg_temp.as_err(pg_temp.uid('creator'), format(
-  'update public.workspaces set personal = false where id = %L', pg_temp.w('solo'))), 'ok',
-  'creator can turn personal off again');
-select is(pg_temp.as_err(pg_temp.uid('creator'), format(
-  'update public.workspaces set personal = true where id = %L', pg_temp.w('solo'))), 'ok',
-  'creator can mark the solo workspace personal again');
--- A second member blocks the flip for the creator; service_role still bypasses.
-update public.workspaces set personal = false where id = pg_temp.w('solo');
-insert into public.workspace_members (ws_id, user_id, type)
-values (pg_temp.w('solo'), pg_temp.uid('member'), 'MEMBER');
-select is(pg_temp.as_err(pg_temp.uid('creator'), format(
-  'update public.workspaces set personal = true where id = %L', pg_temp.w('solo'))),
-  '22023: A personal workspace must have exactly one member',
-  'the creator cannot mark a workspace with two members personal');
+  'update public.workspaces set personal = false where id = %L', pg_temp.w('solo'))),
+  '23514: Personal workspace identity is immutable',
+  'creator cannot turn Personal off');
 select is(pg_temp.as_err(null, format(
-  'update public.workspaces set personal = true where id = %L', pg_temp.w('solo')),
-  'service_role'), 'ok',
-  'service_role can still set personal on a multi-member workspace');
-delete from public.workspace_members
-where ws_id = pg_temp.w('solo') and user_id = pg_temp.uid('member');
+  'update public.workspaces set personal = false where id = %L', pg_temp.w('solo')),
+  'service_role'), '23514: Personal workspace identity is immutable',
+  'service role cannot turn Personal off');
+select is(pg_temp.as_err(null, format(
+  'update public.workspaces set creator_id = %L where id = %L',
+  pg_temp.uid('member'), pg_temp.w('solo')), 'service_role'),
+  '23514: Personal workspace identity is immutable',
+  'service role cannot change the Personal creator');
+select is((select personal from public.workspaces where id = pg_temp.w('solo')),
+  true, 'Personal survives the attempted changes');
 
 -- Workspace creation still records the caller as creator.
 select is(pg_temp.as_err(pg_temp.uid('outsider'), format(
