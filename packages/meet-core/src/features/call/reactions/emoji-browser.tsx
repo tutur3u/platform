@@ -2,13 +2,16 @@
 
 import { EmojiPicker } from 'frimousse';
 import { useLocale, useTranslations } from 'next-intl';
+import type { KeyboardEvent } from 'react';
 import { EmojiBrowserSkeleton } from './emoji-browser-skeleton';
 import { resolveReactionEmojiData } from './emoji-data';
 
 /**
  * The full emoji set for a custom reaction: search, then a virtualised grid by
- * category. Arrow keys move through the grid and Enter picks. Loaded on
- * demand, so the call never pays for the emoji data until someone opens it.
+ * category. In the search field Left and Right edit the query while Up, Down
+ * and Enter move through the grid and pick; Tab reaches the grid itself, where
+ * every arrow key moves. Loaded on demand, so the call never pays for the emoji
+ * data until someone opens it.
  */
 export default function EmojiBrowser({
   onPick,
@@ -30,9 +33,13 @@ export default function EmojiBrowser({
         autoFocus
         aria-label={t('reaction_search')}
         placeholder={t('reaction_search')}
+        onKeyDown={keepCaretKeys}
         className="z-10 mx-1 mt-1 h-8 appearance-none rounded-md border bg-background px-2.5 text-sm outline-hidden placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring/50"
       />
-      <EmojiPicker.Viewport className="relative flex-1 outline-hidden">
+      <EmojiPicker.Viewport
+        tabIndex={0}
+        className="relative flex-1 rounded-md outline-hidden focus-visible:ring-1 focus-visible:ring-ring/50"
+      >
         <EmojiPicker.Loading className="absolute inset-0">
           <EmojiBrowserSkeleton srLabel={t('reaction_loading')} />
         </EmojiPicker.Loading>
@@ -68,4 +75,13 @@ export default function EmojiBrowser({
       </EmojiPicker.Viewport>
     </EmojiPicker.Root>
   );
+}
+
+/**
+ * The picker reads arrow keys from the document, so Left and Right stop at the
+ * search field to move its caret instead of the grid selection.
+ */
+export function keepCaretKeys(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+    event.stopPropagation();
 }
