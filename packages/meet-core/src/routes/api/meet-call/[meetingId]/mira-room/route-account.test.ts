@@ -21,7 +21,7 @@ vi.mock('server-only', () => ({}));
 vi.mock(
   '../../../../../features/meeting-ai/server/room-consent-revision',
   () => ({
-    beginMeetRoomWithdrawal: async () => true,
+    beginMeetRoomWithdrawal: async () => 'all',
     settleMeetRoomWithdrawal: async () => undefined,
   })
 );

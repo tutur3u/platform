@@ -2,12 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const db = vi.hoisted(() => ({ rpc: vi.fn(), session: vi.fn() }));
 vi.mock('server-only', () => ({}));
+/** A query builder: awaitable, and abortable like the Supabase client. */
+const builder = (result: unknown) => {
+  const promise = Promise.resolve(result);
+  return Object.assign(promise, { abortSignal: () => promise });
+};
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
-    rpc: db.rpc,
+    rpc: (...args: unknown[]) => builder(db.rpc(...args)),
     from: () => ({
       select: () => ({
-        eq: () => ({ is: () => ({ maybeSingle: db.session }) }),
+        eq: () => ({
+          is: () => ({
+            abortSignal: () => ({ maybeSingle: () => builder(db.session()) }),
+          }),
+        }),
       }),
     }),
   }),
@@ -16,6 +25,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 import {
   beginMeetRoomWithdrawal,
   MEET_ROOM_COMMIT_WINDOW_MS,
+  recordMeetRoomConsentRevision,
   settleMeetRoomWithdrawal,
 } from './room-consent-revision';
 
@@ -23,6 +33,7 @@ const meetingId = '00000000-0000-4000-8000-0000000000a1';
 const sessionId = '00000000-0000-4000-8000-0000000000a2';
 const failure = { data: null, error: { code: '08006' } };
 const ok = { data: null, error: null };
+const never = () => new Promise(() => {});
 const calls = (name: string) =>
   db.rpc.mock.calls.filter(([called]) => called === name);
 let warn: ReturnType<typeof vi.spyOn>;
@@ -30,7 +41,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers();
-  db.session.mockResolvedValue({ data: { id: sessionId }, error: null });
+  db.session.mockReturnValue({ data: { id: sessionId }, error: null });
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -47,40 +58,59 @@ async function settled<T>(promise: Promise<T>, ms: number) {
   return done;
 }
 
+const settle = (
+  fence: Parameters<typeof settleMeetRoomWithdrawal>[0]['fence'],
+  revision: number | undefined = 9
+) => settleMeetRoomWithdrawal({ meetingId, fence, revision });
+const noted = () => calls('note_meet_ai_room_consent_revision');
+
 it('retries the withdrawal fence a bounded number of times', async () => {
-  db.rpc.mockResolvedValueOnce(failure).mockResolvedValueOnce(ok);
+  db.rpc
+    .mockReturnValueOnce(failure)
+    .mockReturnValueOnce({ data: [sessionId], error: null });
   const fenced = beginMeetRoomWithdrawal(meetingId);
   await vi.advanceTimersByTimeAsync(1_000);
-  await expect(fenced).resolves.toBe(true);
+  await expect(fenced).resolves.toEqual([sessionId]);
   expect(calls('fence_meet_ai_room_withdrawal')).toEqual([
     ['fence_meet_ai_room_withdrawal', { p_meeting_id: meetingId }],
     ['fence_meet_ai_room_withdrawal', { p_meeting_id: meetingId }],
   ]);
 
-  db.rpc.mockReset().mockResolvedValue(failure);
+  db.rpc.mockReset().mockReturnValue(failure);
   const unfenced = beginMeetRoomWithdrawal(meetingId);
   await vi.advanceTimersByTimeAsync(1_000);
-  await expect(unfenced).resolves.toBe(false);
+  await expect(unfenced).resolves.toBeNull();
   expect(calls('fence_meet_ai_room_withdrawal')).toHaveLength(3);
   expect(warn).toHaveBeenCalledWith(
-    '[meet-ai] room withdrawal fence was not recorded'
+    '[meet-ai] room withdrawal fence was not recorded',
+    { code: '08006' }
+  );
+});
+
+it('abandons a hanging fence within its time budget', async () => {
+  db.rpc.mockImplementation(never);
+  const fenced = beginMeetRoomWithdrawal(meetingId);
+  expect(await settled(fenced, 3_000)).toBe(true);
+  await expect(fenced).resolves.toBeNull();
+  expect(calls('fence_meet_ai_room_withdrawal').length).toBeLessThanOrEqual(3);
+  expect(warn).toHaveBeenCalledWith(
+    '[meet-ai] room withdrawal fence was not recorded',
+    { code: 'timeout' }
   );
 });
 
 it('treats a database without the fence as already closed', async () => {
-  db.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
-  await expect(beginMeetRoomWithdrawal(meetingId)).resolves.toBe(true);
+  db.rpc.mockReturnValue({ data: null, error: { code: 'PGRST202' } });
+  await expect(beginMeetRoomWithdrawal(meetingId)).resolves.toBe('all');
+  db.rpc.mockClear();
+  expect(await settled(settle('all'), 0)).toBe(true);
+  expect(db.rpc).not.toHaveBeenCalled();
 });
 
 it('records the post-withdrawal revision when the fence failed', async () => {
-  db.rpc.mockResolvedValueOnce(failure).mockResolvedValueOnce(ok);
-  const settle = settleMeetRoomWithdrawal({
-    meetingId,
-    fenced: false,
-    revision: 9,
-  });
-  expect(await settled(settle, 1_000)).toBe(true);
-  expect(calls('note_meet_ai_room_consent_revision')).toEqual([
+  db.rpc.mockReturnValueOnce(failure).mockReturnValueOnce(ok);
+  expect(await settled(settle(null), 1_000)).toBe(true);
+  expect(noted()).toEqual([
     [
       'note_meet_ai_room_consent_revision',
       { p_session_id: sessionId, p_revision: 9 },
@@ -93,31 +123,61 @@ it('records the post-withdrawal revision when the fence failed', async () => {
 });
 
 it.each([
-  ['the revision cannot be written', 9],
-  ['the room revision is unknown', undefined],
+  ['the revision cannot be written', 9, () => failure],
+  ['the revision write hangs', 9, never],
+  ['the room revision is unknown', undefined, () => failure],
 ])(
   'waits out the commit window when the fence failed and %s',
-  async (_case, revision) => {
-    db.rpc.mockResolvedValue(failure);
-    const settle = settleMeetRoomWithdrawal({
-      meetingId,
-      fenced: false,
-      revision,
-    });
+  async (_case, revision, note) => {
+    db.rpc.mockImplementation(note);
+    const done = settle(null, revision);
     // Any completion that read the room before the withdrawal carries a
-    // deadline inside this window and is refused once it has passed.
-    expect(await settled(settle, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
-    // The bounded revision retries finish well inside this allowance.
-    expect(await settled(settle, 2_500)).toBe(true);
+    // deadline inside this window and is refused once it has passed. The
+    // bounded revision write adds at most its three-second budget.
+    expect(await settled(done, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
+    expect(await settled(done, 2_000 + 3_500)).toBe(true);
   }
 );
 
-it('does not wait when the fence was written', async () => {
-  db.rpc.mockResolvedValue(failure);
-  const settle = settleMeetRoomWithdrawal({
-    meetingId,
-    fenced: true,
-    revision: 9,
-  });
-  expect(await settled(settle, 1_000)).toBe(true);
+it('does not wait when the fence covers the open session', async () => {
+  db.rpc.mockReturnValue(failure);
+  expect(await settled(settle([sessionId]), 1_000)).toBe(true);
+  expect(warn).toHaveBeenCalledWith(
+    '[meet-ai] room withdrawal revision was not recorded',
+    { code: '08006' }
+  );
+});
+
+it('waits for a session that opened after the fence', async () => {
+  db.rpc.mockReturnValue(failure);
+  const done = settle(['00000000-0000-4000-8000-0000000000a3']);
+  expect(await settled(done, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
+  expect(await settled(done, 3_000)).toBe(true);
+});
+
+it('waits when the open session cannot be read, even after a fence', async () => {
+  db.session.mockReturnValue({ data: null, error: { code: '08006' } });
+  const done = settle([sessionId]);
+  expect(await settled(done, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
+  expect(await settled(done, 3_000)).toBe(true);
+  expect(warn).toHaveBeenCalledWith(
+    '[meet-ai] room withdrawal session was not read',
+    { code: '08006' }
+  );
+});
+
+it('does not wait when no session is open', async () => {
+  db.session.mockReturnValue({ data: null, error: null });
+  expect(await settled(settle(null), 0)).toBe(true);
+  expect(db.rpc).not.toHaveBeenCalled();
+});
+
+it('records a revision outside a withdrawal without waiting on a hang', async () => {
+  db.rpc.mockImplementation(never);
+  const done = recordMeetRoomConsentRevision({ meetingId, revision: 7 });
+  expect(await settled(done, 1_500)).toBe(true);
+  expect(warn).toHaveBeenCalledWith(
+    '[meet-ai] room consent revision was not recorded',
+    { code: 'timeout' }
+  );
 });

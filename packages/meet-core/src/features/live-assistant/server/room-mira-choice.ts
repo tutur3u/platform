@@ -110,7 +110,10 @@ async function roomCaptureRevision(access: MeetCallRouteAccess) {
     return typeof view?.captureRevision === 'number'
       ? view.captureRevision
       : undefined;
-  } catch {
+  } catch (error) {
+    console.warn('[meet-ai] room revision was not read after a Mira off', {
+      code: error instanceof Error ? error.name : 'unknown',
+    });
     return undefined;
   }
 }
@@ -131,7 +134,7 @@ async function recordOff(
   // legacy chunk completion is closed before the room changes, and the room
   // revision after it is recorded. Neither step blocks the off.
   const meetingId = access.meeting.id;
-  const fenced = await beginMeetRoomWithdrawal(meetingId);
+  const fence = await beginMeetRoomWithdrawal(meetingId);
   try {
     await roomChoice(access, input);
   } catch (error) {
@@ -139,7 +142,7 @@ async function recordOff(
   }
   await settleMeetRoomWithdrawal({
     meetingId,
-    fenced,
+    fence,
     revision: await roomCaptureRevision(access),
   });
   try {

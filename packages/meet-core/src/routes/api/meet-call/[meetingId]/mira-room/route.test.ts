@@ -613,7 +613,7 @@ it('offers the Search choice only to signed-in callers while the flag is on', as
 });
 
 it('closes legacy transcript completion before the room records an off', async () => {
-  f.begin.mockResolvedValue(false);
+  f.begin.mockResolvedValue(null);
   f.room.mockImplementation(async (access, command) =>
     command.action === 'transcript.consent.read'
       ? { ...read, captureRevision: 11 }
@@ -631,7 +631,7 @@ it('closes legacy transcript completion before the room records an off', async (
   // consent before it is refused even when the fence was not written.
   expect(f.settle).toHaveBeenCalledExactlyOnceWith({
     meetingId: 'room',
-    fenced: false,
+    fence: null,
     revision: 11,
   });
   expect(f.settle.mock.invocationCallOrder[0]).toBeGreaterThan(

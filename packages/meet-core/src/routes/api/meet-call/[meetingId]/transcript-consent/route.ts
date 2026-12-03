@@ -16,7 +16,7 @@ import {
 import { withoutPending } from '../../../../../features/meeting-ai/server/self-v1-view';
 import {
   beginMeetRoomWithdrawal,
-  publishMeetRoomConsentRevision,
+  recordMeetRoomConsentRevision,
   settleMeetRoomWithdrawal,
 } from '../../../../../features/meeting-ai/server/room-consent-revision';
 import { readMeetTranscriptionAvailability } from '../../../../../features/meeting-ai/server/transcription-availability';
@@ -83,7 +83,7 @@ export async function POST(
     // records the revision after it, so transcript text cannot be stored once
     // the withdrawal is acknowledged. Neither step blocks the Decline.
     const declining = input.data.choice === 'decline';
-    const fenced = declining ? await beginMeetRoomWithdrawal(meetingId) : false;
+    const fence = declining ? await beginMeetRoomWithdrawal(meetingId) : null;
     const consent = withoutPending(
       await callRoomService<MeetTranscriptConsentView>(access, {
         action: 'transcript.consent.choice',
@@ -93,15 +93,13 @@ export async function POST(
     if (declining)
       await settleMeetRoomWithdrawal({
         meetingId,
-        fenced,
+        fence,
         revision: consent.captureRevision,
       });
     else
-      await publishMeetRoomConsentRevision({
+      await recordMeetRoomConsentRevision({
         meetingId,
         revision: consent.captureRevision,
-      }).catch(() => {
-        console.warn('[meet-ai] room consent revision was not recorded');
       });
     return {
       available: true,

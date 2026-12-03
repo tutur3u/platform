@@ -5,19 +5,36 @@ const f = vi.hoisted(() => ({
   room: vi.fn(),
   extras: vi.fn(),
   selfChoice: vi.fn(),
-  publish: vi.fn(),
+  record: vi.fn(),
   begin: vi.fn(),
   settle: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(
   '../../../../../features/meeting-ai/server/room-consent-revision',
   () => ({
-    beginMeetRoomWithdrawal: f.begin,
-    settleMeetRoomWithdrawal: f.settle,
-    publishMeetRoomConsentRevision: f.publish,
+    beginMeetRoomWithdrawal: (...args: unknown[]) => f.begin(...args),
+    settleMeetRoomWithdrawal: (...args: unknown[]) => f.settle(...args),
+    recordMeetRoomConsentRevision: f.record,
   })
 );
+/** A database whose every call hangs until it is aborted, and then later. */
+const hanging = () => ({ abortSignal: () => new Promise(() => {}) });
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    rpc: f.rpc,
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          is: () => ({
+            abortSignal: () => ({ maybeSingle: hanging().abortSignal }),
+          }),
+        }),
+      }),
+    }),
+  }),
+}));
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock(
   '../../../../../features/meeting-ai/server/transcription-availability',
@@ -88,7 +105,7 @@ beforeEach(() => {
   f.room.mockResolvedValue(read);
   f.extras.mockResolvedValue(roomMode);
   f.selfChoice.mockResolvedValue(null);
-  f.publish.mockResolvedValue('noted');
+  f.record.mockResolvedValue(undefined);
 });
 
 it('reports the unavailable reason without touching the room', async () => {
@@ -188,32 +205,40 @@ it('always lets a participant decline, but Allow needs the transcript available'
 });
 
 it('records the room revision after a Decline even when the fence failed', async () => {
-  f.begin.mockResolvedValue(false);
+  f.begin.mockResolvedValue(null);
   f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
   const response = await post({ choice: 'decline', version });
   expect(response.status).toBe(200);
   expect(f.settle).toHaveBeenCalledExactlyOnceWith({
     meetingId: 'room',
-    fenced: false,
+    fence: null,
     revision: 6,
   });
   expect(f.settle.mock.invocationCallOrder[0]).toBeGreaterThan(
     f.room.mock.invocationCallOrder[0]!
   );
-  expect(f.publish).not.toHaveBeenCalled();
+  expect(f.record).not.toHaveBeenCalled();
 });
 
-it('records the room revision from an Allow without blocking it', async () => {
+it('passes the fenced sessions to the settle step', async () => {
+  f.begin.mockResolvedValue(['session']);
+  f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
+  await post({ choice: 'decline', version });
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    fence: ['session'],
+    revision: 6,
+  });
+});
+
+it('records the room revision from an Allow without a withdrawal', async () => {
   f.room.mockResolvedValue({ ...read, choice: 'allow', captureRevision: 7 });
-  f.publish.mockRejectedValue(new Error('database unavailable'));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const response = await post({ choice: 'allow', version });
   expect(response.status).toBe(200);
-  expect(f.publish).toHaveBeenCalledExactlyOnceWith({
+  expect(f.record).toHaveBeenCalledExactlyOnceWith({
     meetingId: 'room',
     revision: 7,
   });
-  expect(warn).toHaveBeenCalledOnce();
   expect(f.settle).not.toHaveBeenCalled();
 });
 
@@ -226,4 +251,41 @@ it('closes legacy transcript completion before the room records a Decline', asyn
   f.begin.mockClear();
   await post({ choice: 'allow', version });
   expect(f.begin).not.toHaveBeenCalled();
+});
+
+it('still reaches the room when every database call hangs', async () => {
+  const actual = await vi.importActual<
+    typeof import('../../../../../features/meeting-ai/server/room-consent-revision')
+  >('../../../../../features/meeting-ai/server/room-consent-revision');
+  f.begin.mockImplementation(actual.beginMeetRoomWithdrawal);
+  f.settle.mockImplementation(actual.settleMeetRoomWithdrawal);
+  f.rpc.mockImplementation(hanging);
+  f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.useFakeTimers();
+  try {
+    let status = 0;
+    const done = post({ choice: 'decline', version }).then((response) => {
+      status = response.status;
+    });
+    // The fence is abandoned within its three-second budget.
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(f.room).toHaveBeenCalledWith(expect.anything(), {
+      action: 'transcript.consent.choice',
+      choice: 'decline',
+      version,
+    });
+    expect(status).toBe(0);
+    // Nothing was recorded, so the Decline waits out the commit window.
+    await vi.advanceTimersByTimeAsync(3_000 + 12_000);
+    await done;
+    expect(status).toBe(200);
+    expect(warn).toHaveBeenCalledWith(
+      '[meet-ai] room withdrawal fence was not recorded',
+      { code: 'timeout' }
+    );
+  } finally {
+    vi.useRealTimers();
+    warn.mockRestore();
+  }
 });

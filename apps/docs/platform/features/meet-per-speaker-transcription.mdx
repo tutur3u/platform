@@ -485,24 +485,34 @@ path verifies consent immediately before provider dispatch and again
 before saving. A withdrawal discards provider output that finishes afterwards.
 The worker records the room capture revision, and the fenced completion
 compares that revision under the session and chunk locks, using the clock
-after those locks. Postgres cannot see Durable Object consent. A direct
-update from the deployed writer does not gain a reservation-expiry or
-lock-wait failure. Completed legacy text cannot be replaced, and a completed
+after those locks. Postgres cannot see Durable Object consent. Only the
+fenced completion can complete a legacy chunk or write its text: a direct
+update, such as one from an older app version still serving requests, is
+refused and its provider output is discarded. API roles cannot write chunks
+at all. Completed legacy text cannot be replaced, and a completed
 legacy chunk never leaves the completed status, so it cannot be failed and
 reserved again for new text. A transcript Decline or a Mira Off first writes
 a two-minute withdrawal fence on the meeting's open legacy sessions, then
 changes the room. The fence waits for an in-flight completion to commit, and
 every later completion is refused. Two minutes outlasts a room call and the
 90-second reservation, so no reservation that read the room before the
-withdrawal can store text. The withdrawal is never blocked: the fence write is
-retried a bounded number of times, and after the room changes the worker
-records the room revision that follows the Decline or Off, also with bounded
-retries. A completion that read consent before the withdrawal carries the older
-revision and is refused under the session lock. Each completion also carries a
-commit deadline ten seconds after its last room read, and the database refuses
-it once that deadline has passed. When neither the fence nor the revision can
-be recorded, the withdrawal waits out that window, plus a clock margin, before
-it is acknowledged. Only the fenced completion
+withdrawal can store text. The withdrawal is never blocked: each database
+call on its path is abandoned after 1.5 seconds, and the fence gets at most
+three attempts within three seconds before the room changes. After the room
+changes, the worker records the room revision that follows the Decline or Off
+on the open legacy session, with the same bounds. A completion that read
+consent before the withdrawal carries the older revision and is refused under
+the session lock. Each completion also carries a commit deadline ten seconds
+after its last room read, and the database refuses it once that deadline has
+passed. When the revision is not recorded and the fence does not cover the
+open session (it failed, or the session opened after it), the withdrawal waits
+out that window plus a two-second clock margin before it is acknowledged.
+This assumes the worker clock runs at most two seconds ahead of the database
+clock; the database refuses a deadline more than twelve seconds ahead of its
+own clock. A repeated Decline or Off fences the meeting again for two
+minutes rather than wait on a room read first. It costs only legacy transcript
+availability, and while the participant who declined stays connected, room
+capture is already paused. Only the fenced completion
 function stores legacy text. When it or the revision note is unavailable, the
 provider output is discarded and the chunk is marked failed. A completion
 without a revision is refused. A future heartbeat does not extend a

@@ -64540,7 +64540,7 @@ export type Database = {
       extract_referrer_domain: { Args: { url: string }; Returns: string };
       fence_meet_ai_room_withdrawal: {
         Args: { p_meeting_id: string };
-        Returns: undefined;
+        Returns: string[];
       };
       fetch_workspace_invoice_configs: {
         Args: { p_ws_id: string };
