@@ -62,6 +62,8 @@ shared-package changes.
   each app; browser Performance entries separate activity, prepared request,
   first rendered text and finish. See
   [Mira client activity](../../../../../apps/docs/platform/features/mira-client-actions.mdx#typed-chat-response-activity).
+  For dashboard code splitting, measure the empty Mira session and a restored
+  conversation with the [shell performance benchmark](../../../../../apps/docs/build/devops/shell-performance.mdx#running-the-benchmark).
 
 - Shared Google new-chat creation derives a bounded grapheme-safe title from the
   first message and returns after chat/message persistence. Keep title models off
