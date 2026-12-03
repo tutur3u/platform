@@ -155,11 +155,20 @@ select results_eq($$select target_kind, requested_ws_id, requested_user_id, requ
     75::numeric(14,4), 'free member grant'::text, '51000000-0000-4000-8000-000000000001'::uuid)$$,
   'the receipt keeps the normalized target, recipient, amount, reason and operator');
 
-select is(pg_temp.grant('51000000-0000-4000-8000-0000000000a3', '00000000-0000-0000-0000-000000000000', 5,
-  'root grant', p_user => case
-    when public._resolve_workspace_tier('00000000-0000-0000-0000-000000000000') = 'FREE'
-    then '51000000-0000-4000-8000-000000000001'::uuid end) ->> 'ws_id',
-  '00000000-0000-0000-0000-000000000000', 'the root workspace accepts a grant');
+-- Root holds the unlimited allowance: on FREE its spend never draws on
+-- member wallets, so a member grant there is refused instead of stranded; a
+-- paid root still takes a workspace grant.
+select * from (
+  select throws_ok($$select pg_temp.grant('51000000-0000-4000-8000-0000000000a3', '00000000-0000-0000-0000-000000000000', 5,
+    'root grant', p_user => '51000000-0000-4000-8000-000000000001'::uuid)$$,
+    'P0002', 'Member balance missing', 'a root grant lands only where root spends')
+  where public._resolve_workspace_tier('00000000-0000-0000-0000-000000000000') = 'FREE'
+  union all
+  select is(pg_temp.grant('51000000-0000-4000-8000-0000000000a3', '00000000-0000-0000-0000-000000000000', 5,
+    'root grant') ->> 'ws_id', '00000000-0000-0000-0000-000000000000',
+    'a root grant lands only where root spends')
+  where public._resolve_workspace_tier('00000000-0000-0000-0000-000000000000') <> 'FREE'
+) root_grant;
 select is(jsonb_array_length(private.list_workspace_ai_credit_grants('51000000-0000-4000-8000-0000000000f0', 50)),
   1, 'history lists the workspace''s grants');
 
