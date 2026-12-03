@@ -1,7 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
-const { existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { execFileSync, spawnSync } = require('node:child_process');
+const {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} = require('node:fs');
 const { join } = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 const {
@@ -451,6 +457,50 @@ for (const { workflow, job } of publishers) {
     assert.match(result.summary, heldReason);
   });
 }
+
+test('standalone Realtime qualification executes the held production policy', (t) => {
+  const root = fixture(t, heldPolicy);
+  for (const module of [
+    'independent-release-ci',
+    'release-relevant-ci',
+    'vitest-release-inputs',
+  ]) {
+    const path = `scripts/ci/${module}.mjs`;
+    copyFileSync(join(repoRoot, path), join(root, path));
+  }
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const source = 'a'.repeat(40);
+  writeFileSync(
+    join(bin, 'gh'),
+    `#!/bin/sh
+[ "$2" = repos/tutur3u/platform/git/ref/heads/main ] || exit 1
+printf '%s\n' '{"ref":"refs/heads/main","object":{"sha":"${source}"}}'
+`,
+    { mode: 0o700 }
+  );
+  const qualify = readWorkflow('meet-realtime-cloudflare.yaml').jobs.qualify;
+  const step = qualify.steps.find(
+    ({ name }) =>
+      name === 'Require exact main admission and the realtime closure'
+  );
+  assert.ok(step);
+  const result = spawnSync('bash', ['-c', step.run], {
+    cwd: root,
+    encoding: 'utf8',
+    timeout: subprocessTimeout,
+    env: {
+      PATH: `${bin}:${process.env.PATH}`,
+      GITHUB_REPOSITORY: 'tutur3u/platform',
+      GITHUB_EVENT_NAME: 'workflow_dispatch',
+      GITHUB_REF: 'refs/heads/main',
+      GITHUB_SHA: source,
+      SOURCE_SHA: source,
+    },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Error:.*held for wave-\d cutover/u);
+});
 
 test('all unrelated real production targets retain planner selection with invalid wave-1 policy', (t) => {
   const output = execFileSync(
