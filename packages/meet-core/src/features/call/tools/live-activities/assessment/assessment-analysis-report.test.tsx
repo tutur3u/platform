@@ -8,7 +8,7 @@ import { AssessmentAnalysisReport } from './assessment-analysis-report';
 
 afterEach(cleanup);
 
-const analysis = (withheld: '<5' | '5-9' | '10+') => ({
+const analysis = (withheld: 'none' | '<5' | '5-9' | '10+') => ({
   summary: 'Most answered well.',
   items: [],
   misconceptions: [],
@@ -40,3 +40,20 @@ it('reports the band in Vietnamese too', () => {
     screen.getByText(/^Từ 5 đến 9 câu trả lời không được đưa vào/)
   ).toBeTruthy();
 });
+
+it.each([
+  ['en', en, /were left out because/],
+  ['vi', vi, /không được đưa vào vì/],
+] as const)(
+  'hides the exclusion notice in %s when every answer was included',
+  (locale, messages, notice) => {
+    render(
+      <NextIntlClientProvider locale={locale} messages={messages}>
+        <AssessmentAnalysisReport analysis={analysis('none')} items={[]} />
+      </NextIntlClientProvider>
+    );
+    expect(screen.getByText('Most answered well.')).toBeTruthy();
+    expect(screen.queryByText(notice)).toBeNull();
+    expect(screen.queryByText(/undefined/)).toBeNull();
+  }
+);

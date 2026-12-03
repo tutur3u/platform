@@ -2,6 +2,7 @@ import {
   type AssessmentAnalysisInput,
   type AssessmentAnalysisItem,
   type AssessmentCountBand,
+  type AssessmentWithheldBand,
   assessmentCountBand,
   shareableAssessmentCounts,
 } from '@tuturuuu/realtime/meet';
@@ -52,7 +53,7 @@ export type AssessmentAnalysis = z.infer<
    * so reports from repeated runs cannot be compared to single anyone out.
    */
   answered: AssessmentCountBand;
-  withheld: AssessmentCountBand;
+  withheld: AssessmentWithheldBand;
 };
 
 const band = z.enum(['<5', '5-9', '10+']);
@@ -60,7 +61,7 @@ const band = z.enum(['<5', '5-9', '10+']);
 /** A report the room kept from an earlier current run, read back strictly. */
 export const cachedAnalysisSchema = assessmentAnalysisOutputSchema.extend({
   answered: band,
-  withheld: band,
+  withheld: z.union([z.literal('none'), band]),
 });
 
 export type AssessmentAnalysisResult =

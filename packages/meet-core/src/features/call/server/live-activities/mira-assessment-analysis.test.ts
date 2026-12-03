@@ -208,7 +208,7 @@ describe('analyzeMeetAssessment', () => {
     ]);
     expect(room.assessmentAnalysis?.finishedAt).toBeDefined();
     if (result.kind !== 'ready') throw new Error('Expected a report');
-    expect(result.analysis).toMatchObject({ answered: '<5', withheld: '<5' });
+    expect(result.analysis).toMatchObject({ answered: '<5', withheld: 'none' });
     expect(room.assessmentAnalysisRelease?.report).toEqual(result.analysis);
   });
 

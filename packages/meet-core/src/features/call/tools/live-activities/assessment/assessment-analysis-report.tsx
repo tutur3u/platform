@@ -42,9 +42,11 @@ export function AssessmentAnalysisReport({
   return (
     <div className="flex flex-col gap-3">
       <p className="wrap-break-word text-sm">{analysis.summary}</p>
-      <p className="text-muted-foreground text-xs">
-        {t('withheld', { band: WITHHELD_BAND[analysis.withheld] })}
-      </p>
+      {analysis.withheld !== 'none' && (
+        <p className="text-muted-foreground text-xs">
+          {t('withheld', { band: WITHHELD_BAND[analysis.withheld] })}
+        </p>
+      )}
       <ol aria-label={t('breakdown')} className="flex flex-col gap-2">
         {items.map((item, index) => {
           const read = byId.get(item.id);

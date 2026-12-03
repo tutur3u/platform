@@ -44,6 +44,8 @@ export const ASSESSMENT_ANALYSIS_LIMITS = {
  */
 export type AssessmentCountBand = '<5' | '5-9' | '10+';
 
+export type AssessmentWithheldBand = 'none' | AssessmentCountBand;
+
 export function assessmentCountBand(count: number): AssessmentCountBand {
   return count < 5 ? '<5' : count < 10 ? '5-9' : '10+';
 }
@@ -76,7 +78,7 @@ export type AssessmentAnalysisInput =
   | {
       empty: true;
       /** Responses that exist but that no current choice covers, banded. */
-      withheld?: AssessmentCountBand;
+      withheld?: AssessmentWithheldBand;
     }
   | {
       empty: false;
@@ -86,7 +88,7 @@ export type AssessmentAnalysisInput =
        * Responses left out across questions, banded: their author has Mira
        * off, or gave them under another choice than their current on.
        */
-      withheld: AssessmentCountBand;
+      withheld: AssessmentWithheldBand;
     };
 
 /**
@@ -225,9 +227,10 @@ export function assessmentAnalysisRead(
       ),
     };
   });
+  const withheldBand = withheld === 0 ? 'none' : assessmentCountBand(withheld);
   if (!Object.keys(sources).length)
     return {
-      input: { empty: true, withheld: assessmentCountBand(withheld) },
+      input: { empty: true, withheld: withheldBand },
       sources,
       responseKeys,
     };
@@ -236,7 +239,7 @@ export function assessmentAnalysisRead(
       empty: false,
       status: assessment.status,
       items,
-      withheld: assessmentCountBand(withheld),
+      withheld: withheldBand,
     },
     sources,
     responseKeys,

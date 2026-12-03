@@ -84,7 +84,7 @@ export type MeetAssessmentAnalysis = {
    * room Mira off or gave them under another choice, as bands only.
    */
   answered: '<5' | '5-9' | '10+';
-  withheld: '<5' | '5-9' | '10+';
+  withheld: 'none' | '<5' | '5-9' | '10+';
 };
 
 export type MeetAssessmentAnalysisResult =

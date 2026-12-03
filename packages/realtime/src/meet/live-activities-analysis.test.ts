@@ -104,6 +104,15 @@ describe('assessmentAnalysisInput', () => {
     });
   });
 
+  it('distinguishes no excluded answers from a small exclusion band', () => {
+    const input = assessmentAnalysisInput(
+      answered([guest.userId, other.userId]),
+      meetingId,
+      true
+    );
+    expect(input).toMatchObject({ empty: false, withheld: 'none' });
+  });
+
   it('withholds votes and written answers with Mira off, and a breakdown of too few voters', () => {
     const input = assessmentAnalysisInput(
       answered([guest.userId]),
