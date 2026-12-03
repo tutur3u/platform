@@ -138,7 +138,10 @@ function retainedAudio(
   if (!connectedUsers) return undefined;
   if (
     state.budget?.pendingPublications?.some(
-      (track) => track.kind !== 'video' && track.kind !== 'screen'
+      (track) =>
+        track.userId !== MEET_ASSISTANT_USER_ID &&
+        track.kind !== 'video' &&
+        track.kind !== 'screen'
     )
   )
     return state.budget.cleanupStopped ? 'retirement_timeout' : 'retiring';

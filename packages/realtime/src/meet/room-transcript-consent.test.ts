@@ -202,6 +202,32 @@ describe('meeting transcript all-participant fence', () => {
     });
   });
 
+  it('keeps transcription live while only Mira playback is retiring', () => {
+    const state = choose(
+      admit(createMeetRoomSnapshot(), host),
+      host,
+      'allow'
+    ).state;
+    const retiring = {
+      ...state,
+      budget: {
+        ...state.budget!,
+        pendingPublications: [
+          {
+            kind: 'audio',
+            sessionId,
+            mid: '0',
+            userId: MEET_ASSISTANT_USER_ID,
+          },
+        ],
+        cleanupStopped: true,
+      },
+    };
+    expect(
+      meetTranscriptFence(retiring, meetingId, new Set([host]))
+    ).toMatchObject({ ready: true, pending: 0, declined: 0 });
+  });
+
   it('waits for provider confirmation after the room drops its audio publication', async () => {
     const state = choose(
       admit(admit(createMeetRoomSnapshot(), host), guest),
