@@ -2,6 +2,7 @@
 // evaluates before vinext captures the network fetch.
 import './install-workers-fetch';
 import { withAiProviderBrokerPolicy } from '@tuturuuu/ai/routing/legacy-provider-policy';
+import { requestWithAsciiHeaders } from '@tuturuuu/utils/worker-ascii-headers';
 import { aiProviderBrokerPolicy } from '@tuturuuu/ai/routing/resolve';
 import handler from 'vinext/server/fetch-handler';
 import { withApiPathAdmission } from '../../../gateway/src/api-path-admission';
@@ -21,7 +22,7 @@ export default withBuildStamp(
     ) {
       return withAiProviderBrokerPolicy(
         aiProviderBrokerPolicy(env.AI_BYOK_ENABLED),
-        () => handler.fetch(request, env, ctx)
+        () => handler.fetch(requestWithAsciiHeaders(request), env, ctx)
       );
     },
   }),

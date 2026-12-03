@@ -1,4 +1,5 @@
 import { safeErrorFields } from '@tuturuuu/utils/log-safety';
+import { requestWithAsciiHeaders } from '@tuturuuu/utils/worker-ascii-headers';
 import {
   CSP_REPORT_PATH,
   collectDocumentSecurityReport,
@@ -216,6 +217,7 @@ export function createBridgeHandler<
     env: Env,
     ctx: Ctx
   ): Promise<Response> {
+    incoming = requestWithAsciiHeaders(incoming);
     const refusedSpeculation = refuseSpeculativeRequest(incoming, env);
     if (refusedSpeculation) return refusedSpeculation;
     const url = new URL(incoming.url);

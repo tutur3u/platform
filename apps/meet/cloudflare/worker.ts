@@ -2,6 +2,7 @@ import {
   type AnalyticsEngineWriter,
   readCountry,
 } from '@tuturuuu/utils/app-switch-rum';
+import { requestWithAsciiHeaders } from '@tuturuuu/utils/worker-ascii-headers';
 import {
   createAppSwitchWriteBudget,
   handleAppSwitchBeacon,
@@ -28,7 +29,8 @@ export {
 } from './live/session';
 export { MeetingAIProvider } from './provider';
 export default {
-  async fetch(incoming: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+  async fetch(raw: Request, env: CloudflareEnv, ctx: ExecutionContext) {
+    const incoming = requestWithAsciiHeaders(raw);
     const config = meetOneOriginConfig(env);
     const stagingOrigin =
       /^https:\/\/tuturuuu-meet-wave1-staging\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.workers\.dev$/u.test(
