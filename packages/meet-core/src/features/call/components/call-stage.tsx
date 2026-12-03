@@ -116,6 +116,8 @@ export function CallStage({
   const [shareHeight, setShareHeight] = useState(78);
   const [requestedPage, setPage] = useState(0);
   const [hiddenShareKey, setHiddenShareKey] = useState<string | null>(null);
+  // Which rail control takes focus when Hide or Show replaces the other.
+  const [railFocus, setRailFocus] = useState<'hide' | 'show' | null>(null);
   // Phone: tiles whose own audio the browser blocked, with their retries.
   const tileRetries = useRef(new Map<string, () => void>());
   const [tileBlocked, setTileBlocked] = useState(0);
@@ -281,10 +283,13 @@ export function CallStage({
   // so a later share from the same person starts with the column shown.
   if (hiddenShareKey !== null && share?.key !== hiddenShareKey)
     setHiddenShareKey(null);
+  if (!share && railFocus !== null) setRailFocus(null);
   const shareRail = sidebar && !!share && !activityRail;
   const railHidden = shareRail && hiddenShareKey === share?.key;
   const peopleCount = Object.keys(room.state.participants).length;
-  const useStageAudio = paged;
+  // Hidden tiles cannot offer their own audio retry, so the stage plays their
+  // audio and its Resume audio button covers any playback the browser blocks.
+  const useStageAudio = paged || railHidden;
   const cameraIds = railHidden
     ? []
     : [
@@ -433,7 +438,11 @@ export function CallStage({
         <PeopleRailRestore
           label={stageT('people_show', { count: peopleCount })}
           inlineClassName="flex shrink-0 justify-end px-1 pb-1"
-          onShow={() => setHiddenShareKey(null)}
+          autoFocus={railFocus === 'show'}
+          onShow={() => {
+            setHiddenShareKey(null);
+            setRailFocus('hide');
+          }}
         />
       )}
       {paged && (
@@ -579,7 +588,11 @@ export function CallStage({
             title={stageT('people_column_title', { count: peopleCount })}
             hideLabel={stageT('people_hide')}
             className="col-start-3 row-start-1"
-            onHide={() => setHiddenShareKey(share?.key ?? null)}
+            autoFocus={railFocus === 'hide'}
+            onHide={() => {
+              setHiddenShareKey(share?.key ?? null);
+              setRailFocus('show');
+            }}
           />
         )}
         {split && !railHidden && (

@@ -1414,8 +1414,10 @@ beside open activities; hiding it gives the share the full stage and a
 slot is unavailable) brings it back. The column starts shown, each viewer's
 choice lasts while that share stays on stage, and a new share starts shown
 again. While the column is hidden, that viewer stops receiving those people's
-camera video and keeps hearing their audio; the people button in the dock stays
-available
+camera video and keeps hearing their audio through the stage's own audio, whose
+**Resume audio** button covers playback the browser blocks. Hide and Show each
+move focus to the control that replaces them. The people button in the dock
+stays available
 (`components/call-stage-share-rail.test.tsx`). Mira's
 stage tile collapses its labelled actions to icon buttons with tooltips, wraps
 its controls and omits the caption when the tile is under 20rem wide, as in the

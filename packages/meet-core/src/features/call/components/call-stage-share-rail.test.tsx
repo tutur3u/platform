@@ -22,9 +22,16 @@ afterEach(cleanup);
 const stage = messages.meet.call.stage_layout;
 const hidden = /(^|\s)hidden(\s|$)/;
 
-const room = (sharing: boolean, peerSharing = false) =>
+type Options = {
+  layout?: CallLayout;
+  activityRail?: boolean;
+  peerSharing?: boolean;
+  peerAudio?: boolean;
+};
+
+const room = (sharing: boolean, { peerSharing, peerAudio }: Options) =>
   ({
-    remoteMedia: {},
+    remoteMedia: peerAudio ? { peer: { audio: { kind: 'audio' } } } : {},
     state: {
       ...INITIAL_CALL_STATE,
       participants: {
@@ -43,24 +50,19 @@ const room = (sharing: boolean, peerSharing = false) =>
           media: {
             audioEnabled: false,
             videoEnabled: true,
-            screenEnabled: peerSharing,
+            screenEnabled: !!peerSharing,
           },
         },
       },
     },
   }) as unknown as MeetRoomController;
 
-const view = (
-  sharing: boolean,
-  layout: CallLayout = 'auto',
-  activityRail = false,
-  peerSharing = false
-) => (
+const view = (sharing: boolean, options: Options = {}) => (
   <NextIntlClientProvider locale="en" messages={messages}>
     <CallStage
-      room={room(sharing, peerSharing)}
-      layout={layout}
-      activityRail={activityRail}
+      room={room(sharing, options)}
+      layout={options.layout ?? 'auto'}
+      activityRail={options.activityRail}
       focus={null}
       onFocus={vi.fn()}
       onChat={vi.fn()}
@@ -108,16 +110,16 @@ it('returns to the shown column once the share ends', () => {
 });
 
 it('leaves the toggle to other layouts and the activity rail', () => {
-  render(view(true, 'spotlight'));
+  render(view(true, { layout: 'spotlight' }));
   expect(screen.queryByRole('button', { name: stage.people_hide })).toBeNull();
   cleanup();
   // Beside open activities the activity layout owns the column toggle.
-  render(view(true, 'auto', true));
+  render(view(true, { activityRail: true }));
   expect(screen.queryByRole('button', { name: stage.people_hide })).toBeNull();
 });
 
 it('forgets the choice once that share leaves the stage, even with another share on', () => {
-  const both = (presenter: boolean) => view(presenter, 'auto', false, true);
+  const both = (presenter: boolean) => view(presenter, { peerSharing: true });
   const { rerender } = render(view(true));
   fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
   // A second share starts while the hidden one stays on stage.
@@ -131,4 +133,43 @@ it('forgets the choice once that share leaves the stage, even with another share
   expect(screen.getByTestId('presenter:screen').className).not.toMatch(hidden);
   expect(screen.getByTestId('peer:camera').className).not.toMatch(hidden);
   expect(screen.getByRole('button', { name: stage.people_hide })).toBeDefined();
+});
+
+it('moves focus between Hide and Show so the keyboard never loses its place', () => {
+  render(view(true));
+  fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Show people (2)' })
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Show people (2)' }));
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: stage.people_hide })
+  );
+});
+
+it('keeps hidden people audible through the stage audio and its retry', () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  vi.stubGlobal(
+    'MediaStream',
+    class {
+      constructor(private readonly tracks: MediaStreamTrack[]) {}
+      getTracks() {
+        return this.tracks;
+      }
+    }
+  );
+  try {
+    const { container } = render(view(true, { peerAudio: true }));
+    const stageAudio = () =>
+      container.querySelectorAll('audio[data-stage-audio]').length;
+    // Shown tiles play their own audio and offer their own retry.
+    expect(stageAudio()).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
+    // Hidden tiles hand their audio to the stage, whose Resume audio button
+    // covers any playback the browser blocks.
+    expect(stageAudio()).toBe(1);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
 });

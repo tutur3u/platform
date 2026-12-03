@@ -85,12 +85,15 @@ export function PeopleRailHeader({
   hideLabel,
   orientation = 'vertical',
   onHide,
+  autoFocus,
   className,
 }: {
   title: string;
   hideLabel: string;
   orientation?: PeopleRailOrientation;
   onHide: () => void;
+  /** Focus the hide button on mount, as when Show replaced it. */
+  autoFocus?: boolean;
   className?: string;
 }) {
   const Icon =
@@ -113,6 +116,7 @@ export function PeopleRailHeader({
         className="size-7 shrink-0 pointer-coarse:size-11"
         aria-label={hideLabel}
         title={hideLabel}
+        autoFocus={autoFocus}
         onClick={onHide}
       >
         <Icon aria-hidden="true" className="size-4" />
@@ -125,10 +129,12 @@ export function PeopleRailHeader({
 export function PeopleRailRestoreButton({
   label,
   onShow,
+  autoFocus,
   className,
 }: {
   label: string;
   onShow: () => void;
+  autoFocus?: boolean;
   className?: string;
 }) {
   return (
@@ -137,6 +143,7 @@ export function PeopleRailRestoreButton({
       size="sm"
       variant="outline"
       className={cn('shrink-0 pointer-coarse:h-11', className)}
+      autoFocus={autoFocus}
       onClick={onShow}
     >
       <UsersRound aria-hidden="true" className="size-4" />
@@ -154,18 +161,27 @@ export function PeopleRailRestore({
   label,
   onShow,
   allowHeader = true,
+  autoFocus,
   inlineClassName,
   inlineSlot,
 }: {
   label: string;
   onShow: () => void;
   allowHeader?: boolean;
+  /** Focus the restore button on mount, as when Hide replaced it. */
+  autoFocus?: boolean;
   inlineClassName?: string;
   inlineSlot?: string;
 }) {
   const desktopRail = useDesktopRailViewport();
   const headerSlot = usePeopleRailHeaderSlot();
-  const button = <PeopleRailRestoreButton label={label} onShow={onShow} />;
+  const button = (
+    <PeopleRailRestoreButton
+      label={label}
+      onShow={onShow}
+      autoFocus={autoFocus}
+    />
+  );
   if (allowHeader && desktopRail && headerSlot) {
     return createPortal(button, headerSlot);
   }
