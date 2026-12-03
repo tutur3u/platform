@@ -403,7 +403,9 @@ export function CallStage({
     <div
       className={cn(
         'flex h-full min-h-0 flex-1 flex-col',
-        !focusView && '[container-type:size]'
+        !focusView && '[container-type:size]',
+        // Room for the caption strip, so it never covers a tile's controls.
+        room.state.miraVoice && 'pb-12 pointer-coarse:pb-14'
       )}
     >
       <IncomingVideoStatus status={room.receiveStatus} />

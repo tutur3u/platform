@@ -303,6 +303,8 @@ it('renders Mira as a first-class participant tile in CallStage when room voice 
   const miraTile = screen.getByTestId('participant-mira');
   expect(miraTile.getAttribute('data-mira-state')).toBe('speaking');
   expect(miraTile.textContent).not.toContain('Hello from Mira');
+  // The stage leaves room for the caption strip below Mira's controls.
+  expect(miraTile.closest('.pb-12')).not.toBeNull();
   fireEvent.click(
     screen.getByRole('button', { name: messages.meet.live.pin_mira })
   );
