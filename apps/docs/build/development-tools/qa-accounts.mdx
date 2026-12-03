@@ -36,6 +36,15 @@ revokes Meet QA guest sessions and removes local caches immediately). To recover
 a failed session command, use the reported run and user IDs with the legacy
 session and cleanup commands.
 
+## QA session transport
+
+The CLI sends the product's cookie origin in the JSON request body. It uses
+the Node HTTP client for QA session minting, since Node's Fetch API adds
+`Sec-Fetch-Mode: cors` even for a terminal request. The QA API rejects browser
+request headers before issuing session credentials. If a host reports
+`MOBILE_SESSION_BROWSER_REFUSED`, check the installed CLI version, runtime,
+and any request proxy for synthesized Fetch Metadata or `Origin` headers.
+
 ## Staff-only guest verification overrides
 
 Verified `@tuturuuu.com` staff with active root workspace membership can

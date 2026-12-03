@@ -12,12 +12,13 @@ import { WorkspaceRolesAdminClient } from '../platform-workspace-roles';
 import { runAccountsCommand } from './accounts';
 import { defaultEmployeesDeps, runEmployeesCommand } from './employees';
 import { createEmployeeSecretStore } from './employees-secrets';
+import { fetchQaSession } from './qa-session-fetch';
 import { runUpskiiQaCommand } from './qa-upskii';
 import { runQaCommand } from './qa-users';
 import { runWorkspaceConfigCommand } from './workspace-config';
 import { runWorkspaceRolesCommand } from './workspace-roles';
 
-export function getClient(config: CliConfig) {
+export function getClient(config: CliConfig, fetch?: typeof globalThis.fetch) {
   if (!config.session?.accessToken || !config.session.refreshToken) {
     throw new Error('Not logged in. Run `ttr login` first.');
   }
@@ -26,6 +27,7 @@ export function getClient(config: CliConfig) {
     accessToken: config.session.accessToken,
     baseUrl: config.baseUrl,
     expiresAt: config.session.expiresAt,
+    fetch,
     onSessionRefresh: async (session) => {
       await writeCliConfig({ ...config, session });
     },
@@ -120,7 +122,7 @@ export async function runAccountGroup(
       return true;
     }
     await runQaCommand({
-      client: getClient(config),
+      client: getClient(config, fetchQaSession),
       flags,
       json,
       positionals: positionals.slice(1),
