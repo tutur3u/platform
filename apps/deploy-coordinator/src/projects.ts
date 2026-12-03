@@ -144,6 +144,26 @@ const worker = (id: string, workflow: WorkflowRule): ProjectEntry => ({
   workflows: { production: [workflow], staging: [], preview: [] },
 });
 
+const controlWorker = (id: string): ProjectEntry => {
+  const workflow = `${id}-cloudflare.yaml`;
+  const project = worker(id, workflow);
+  return {
+    ...project,
+    workflows: {
+      ...project.workflows,
+      production: [
+        workflow,
+        {
+          reusable: workflow,
+          caller: workflow,
+          deploymentEnvironment: `${id}-production`,
+          allowMainDispatch: true,
+        },
+      ],
+    },
+  };
+};
+
 // Staging is listed only where a workflow publishes it and the token's `sha`
 // is the published commit. `wave1-web-staging.yaml` publishes a dispatched
 // `source_sha` that may differ from the token's commit, so `platform` staging
@@ -191,11 +211,17 @@ export const PROJECTS: readonly ProjectEntry[] = [
   worker('lms', SERVING_RULE),
   worker('mastermind', 'mastermind-cloudflare.yaml'),
   worker('colab', 'colab-cloudflare.yaml'),
-  worker('coordination', 'coordination-cloudflare.yaml'),
-  worker('cron-control', 'cron-control-cloudflare.yaml'),
-  worker('devbox-control', 'devbox-control-cloudflare.yaml'),
+  controlWorker('coordination'),
+  controlWorker('cron-control'),
+  controlWorker('devbox-control'),
   worker('lettin', 'lettin-cloudflare.yaml'),
   worker('meet-worker', 'meet-cloudflare.yaml'),
+  worker('meet-realtime', {
+    reusable: 'meet-cloudflare.yaml',
+    caller: 'meet-realtime-cloudflare.yaml',
+    deploymentEnvironment: 'meet-cloudflare-production',
+    allowMainDispatch: true,
+  }),
   worker('parley', 'parley-cloudflare.yaml'),
   cutover('worlds', [
     {

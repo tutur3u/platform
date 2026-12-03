@@ -1,0 +1,91 @@
+name: Meet Realtime Cloudflare
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish only Meet Realtime from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && inputs.release && vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && vars.DEPLOY_COORDINATOR_MODE == 'enforce'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact-sha256: ${{ steps.seal.outputs.sha256 }}
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.0
+      - name: Require exact main admission and the realtime closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          import { productionPublicationHold } from './scripts/ci/production-publication-policy.ts';
+          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          const hold = productionPublicationHold('meet-cloudflare.yaml');
+          if (hold) throw new Error(hold);
+          requireAppReleaseCi({ appDir: 'apps/meet-realtime', source: process.env.SOURCE_SHA });
+          JS
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - name: Type-check and build the realtime closure
+        uses: ./.github/actions/run-with-turbo-remote-cache
+        with:
+          command: >-
+            bun turbo:local run type-check --filter=@tuturuuu/meet-realtime --concurrency=2 &&
+            bun turbo:local run build --filter=@tuturuuu/meet-realtime --concurrency=2
+          token: ''
+          team: ''
+      - name: Verify emitted runtime and SQLite routing
+        working-directory: apps/meet-realtime
+        run: |
+          export MEET_REALTIME_TEST_CONFIG="$(node ../../scripts/ci/meet-realtime-standalone.mjs config)"
+          bun run test:runtime
+      - name: Seal the realtime Worker artifact
+        id: seal
+        run: |
+          node scripts/ci/meet-realtime-release.mjs seal "$SOURCE_SHA"
+          tar -czf "$RUNNER_TEMP/meet-realtime-worker.tar.gz" -C apps/meet-realtime dist meet-release.json
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/meet-realtime-worker.tar.gz" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meet-realtime-release-artifact-${{ github.sha }}
+          path: ${{ runner.temp }}/meet-realtime-worker.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+  publish:
+    needs: qualify
+    if: needs.qualify.result == 'success' && vars.DEPLOY_COORDINATOR_MODE == 'enforce'
+    uses: ./.github/workflows/meet-cloudflare.yaml
+    permissions:
+      actions: read
+      contents: read
+      deployments: write
+      id-token: write
+    with:
+      release: true
+      source_sha: ${{ inputs.source_sha }}
+      realtime_only: true
+      realtime_sha256: ${{ needs.qualify.outputs.artifact-sha256 }}

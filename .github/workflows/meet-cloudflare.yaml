@@ -93,6 +93,19 @@ on:
         type: string
         default: ''
   workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
+      source_sha:
+        type: string
+        default: ''
+      realtime_only:
+        type: boolean
+        default: false
+      realtime_sha256:
+        type: string
+        default: ''
 permissions:
   contents: read
   deployments: read
@@ -144,7 +157,7 @@ jobs:
           app: meet
   check-ci:
     needs: affected-gate
-    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (inputs.realtime_only != true && !cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     uses: ./.github/workflows/ci-check.yml
     permissions:
       actions: read
@@ -550,7 +563,7 @@ jobs:
     name: Evaluate Meet production publication and exact-source CI
     permissions: { contents: read, actions: read }
     needs: affected-gate
-    if: ${{ (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: (inputs.realtime_only != true && (!cancelled() && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     runs-on: ubuntu-latest
     outputs:
       allowed: ${{ steps.admission.outputs.superseded != 'true' && steps.policy.outputs.allowed == 'true' }}
@@ -576,7 +589,7 @@ jobs:
           if-no-files-found: warn
   deploy:
     needs: [validate, restored-artifact, production-policy]
-    if: (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && ((inputs.realtime_only == true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main' && inputs.source_sha == github.sha && inputs.realtime_sha256 != '' && vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && vars.DEPLOY_COORDINATOR_MODE == 'enforce') || (inputs.realtime_only != true && (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write
@@ -621,46 +634,54 @@ jobs:
           node-version: 24.22.0
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: inputs.realtime_only != true
         with:
           name: meet-worker-${{ env.SOURCE_SHA }}
           path: ${{ runner.temp }}/meet-worker
       - name: Restore and verify exact frontend artifact
+        if: inputs.realtime_only != true
         run: |
           tar -xzf "$RUNNER_TEMP/meet-worker/meet-worker.tar.gz" -C apps/meet
           GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js verify apps/meet apps/meet/meet-artifact.json
       - name: Download exact-source fixture transport
+        if: inputs.realtime_only != true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: "meet-fixture-${{ env.SOURCE_SHA }}", path: "${{ runner.temp }}/meet-fixture-transport" }
       - name: Restore and admit fixture graph
+        if: inputs.realtime_only != true
         id: meet-restored-fixture
         timeout-minutes: 8
         run: node scripts/ci/meet-native-fixture-supplier.mjs restore "$SOURCE_SHA" "$RUNNER_TEMP/meet-fixture-transport/fixture-transport.tar.gz" "$RUNNER_TEMP"
       - name: Download production provenance
-        if: env.MEET_PRODUCTION == 'true'
+        if: inputs.realtime_only != true && (env.MEET_PRODUCTION == 'true')
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: "meet-production-provenance-${{ env.SOURCE_SHA }}", path: "${{ runner.temp }}" }
       - name: Discover restored native Void Start output
+        if: inputs.realtime_only != true
         id: meet-output
         run: GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js config-restored apps/meet
       - name: Dry-run restored frontend artifact
+        if: inputs.realtime_only != true
         working-directory: apps/meet
         run: node ../../scripts/ci/meet-dry-run-scratch.mjs "$SOURCE_SHA" --production-receipt "$RUNNER_TEMP/meet-production-receipt.json"
       - name: Verify restored fixture semantic runtime
+        if: inputs.realtime_only != true
         timeout-minutes: 3
         env: { WRANGLER_SEND_METRICS: 'false', MEET_FIXTURE_RECEIPT: "${{ steps.meet-restored-fixture.outputs.receipt }}" }
         run: TMPDIR="$RUNNER_TEMP" node scripts/ci/meet-native-launcher.mjs "$SOURCE_SHA" --fixture-receipt "$MEET_FIXTURE_RECEIPT"
       - name: Verify restored Start runtime before production writes
+        if: inputs.realtime_only != true
         timeout-minutes: 3
         env: { WRANGLER_SEND_METRICS: 'false' }
         run: |
           node scripts/ci/meet-standalone-release.mjs verify
           TMPDIR="$RUNNER_TEMP" node scripts/ci/meet-native-launcher.mjs "$SOURCE_SHA" --production-receipt "$RUNNER_TEMP/meet-production-receipt.json"
       - name: Pack restored finite Meet graph evidence
-        if: always()
+        if: inputs.realtime_only != true && (always())
         working-directory: ${{ runner.temp }}
         run: bash "$GITHUB_WORKSPACE/scripts/ci/meet-release-operations.sh" pack-graph
       - name: Retain restored finite Meet graph evidence
-        if: always()
+        if: inputs.realtime_only != true && (always())
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: meet-restored-native-graph-${{ env.SOURCE_SHA }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -668,8 +689,10 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
       - name: Recheck artifact after restored runtime qualification
+        if: inputs.realtime_only != true
         run: GITHUB_SHA="$SOURCE_SHA" node scripts/ci/verify-meet-start-output.js verify apps/meet apps/meet/meet-artifact.json
       - name: Admit exact Meet release
+        if: inputs.realtime_only != true
         id: admission
         env:
           GH_TOKEN: ${{ github.token }}
@@ -685,11 +708,13 @@ jobs:
           node "$policy/meet-standalone-release.mjs"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         if: steps.admission.outputs.superseded != 'true'
-        with: { name: "meet-realtime-worker-${{ env.SOURCE_SHA }}", path: "${{ runner.temp }}/meet-realtime-worker" }
+        with:
+          name: ${{ inputs.realtime_only && format('meet-realtime-release-artifact-{0}', env.SOURCE_SHA) || format('meet-realtime-worker-{0}', env.SOURCE_SHA) }}
+          path: ${{ runner.temp }}/meet-realtime-worker
       - name: Restore verified realtime artifact
         if: steps.admission.outputs.superseded != 'true'
         env:
-          EXPECTED_REALTIME_SHA256: ${{ needs.validate.outputs.realtime_sha256 }}
+          EXPECTED_REALTIME_SHA256: ${{ inputs.realtime_only && inputs.realtime_sha256 || needs.validate.outputs.realtime_sha256 }}
         run: |
           node scripts/ci/meet-realtime-release.mjs archive "$RUNNER_TEMP/meet-realtime-worker/meet-realtime-worker.tar.gz" "$EXPECTED_REALTIME_SHA256"
           tar -xzf "$RUNNER_TEMP/meet-realtime-worker/meet-realtime-worker.tar.gz" -C apps/meet-realtime
@@ -718,14 +743,14 @@ jobs:
           jq -e --argjson required '["MEET_REALTIME_TOKEN_SECRET","NEXT_PUBLIC_SUPABASE_URL","NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY","SUPABASE_SECRET_KEY","GOOGLE_GENERATIVE_AI_API_KEY","MEET_AI_DISABLED_WORKSPACE_IDS","MEET_AI_PROTECTED_WORKSPACE_IDS","TURNSTILE_SECRET_KEY"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/meet-secrets.json" > /dev/null
           jq -e --argjson required '["MEET_REALTIME_TOKEN_SECRET","CLOUDFLARE_REALTIME_APP_ID","CLOUDFLARE_REALTIME_APP_SECRET","CLOUDFLARE_TURN_KEY_ID","CLOUDFLARE_TURN_API_TOKEN","MEET_AI_DISABLED_WORKSPACE_IDS","MEET_AI_PROTECTED_WORKSPACE_IDS"]' 'map(.name) as $names | all($required[]; . as $name | $names | index($name) != null)' "$RUNNER_TEMP/meet-realtime-secrets.json" > /dev/null
       - name: Capture existing frontend and realtime rollback versions
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN) ||
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY != 'true' && (secrets.MEET_CLOUDFLARE_API_TOKEN || secrets.COLAB_CLOUDFLARE_API_TOKEN)) || '' }}
         run: bash scripts/ci/meet-release-operations.sh capture
       - name: Retain rollback version evidence
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: meet-rollback-${{ github.sha }}-${{ github.run_id }}
@@ -746,7 +771,7 @@ jobs:
           '
       - name: Prepare verified Meet frontend Build Output
         id: meet-preflight
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         working-directory: apps/meet
         env:
           CLOUDFLARE_API_TOKEN: ${{
@@ -769,6 +794,25 @@ jobs:
           MEET_FRONTEND_CONFIG_PATH: ${{ steps.meet-output.outputs.config }}
           MEET_SERVING_VERSION_FILE: ${{ runner.temp }}/meet-frontend-serving.txt
         run: bash ../../scripts/ci/meet-frontend-release-output.sh "$MEET_FRONTEND_CONFIG_PATH" preflight
+      - name: Acquire the standalone realtime lease
+        if: inputs.realtime_only == true
+        id: realtime-coordinator
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: begin
+          mode: enforce
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: meet-realtime
+          environment: production
+      - name: Require realtime admission and verify its active source
+        if: inputs.realtime_only == true && steps.admission.outputs.superseded != 'true'
+        env:
+          ADMITTED: ${{ steps.realtime-coordinator.outputs.publish }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN }}
+        run: |
+          test "$ADMITTED" = true
+          node scripts/ci/meet-realtime-standalone.mjs before
       - name: Deploy signaling before the frontend
         if: steps.admission.outputs.superseded != 'true'
         env:
@@ -781,6 +825,11 @@ jobs:
           MEET_GUEST_WHITEBOARD: ${{ vars.MEET_GUEST_WHITEBOARD || 'false' }}
           MEET_GUEST_WHITEBOARD_DRAW: ${{ vars.MEET_GUEST_WHITEBOARD_DRAW || 'false' }}
           MEET_AI_PER_SPEAKER_WORKSPACES: ${{ vars.MEET_AI_PER_SPEAKER_WORKSPACES || '' }}
+          MEET_REALTIME_STANDALONE: ${{ inputs.realtime_only || false }}
+          DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          DC_PROJECT: meet-realtime
+          DC_ENVIRONMENT: production
         id: signaling
         run: |
           test -n "$CLOUDFLARE_API_TOKEN" || { echo 'Missing Cloudflare deployment credential'; exit 1; }
@@ -793,12 +842,21 @@ jobs:
           set -o pipefail
           export MEET_REALTIME_RELEASE_MESSAGE="$SOURCE_SHA / meet-realtime / $GITHUB_RUN_ID / $GITHUB_RUN_ATTEMPT"
           bash scripts/ci/meet-release-operations.sh realtime-preimage
-          node scripts/ci/meet-frontend-release.mjs verify-serving "$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")"
+          if [ "$MEET_REALTIME_STANDALONE" = true ]; then
+            node scripts/ci/meet-realtime-standalone.mjs before-effect
+          else
+            node scripts/ci/meet-frontend-release.mjs verify-serving "$(cat "$RUNNER_TEMP/meet-frontend-serving.txt")"
+          fi
           bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
             --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")
+      - name: Verify realtime deployment identity and 100 percent rollout
+        if: inputs.realtime_only == true && steps.admission.outputs.superseded != 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/meet-realtime-standalone.mjs verify
       - name: Deploy the verified frontend
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{
             (vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && secrets.MEET_DEDICATED_CLOUDFLARE_API_TOKEN) ||
@@ -826,7 +884,7 @@ jobs:
           curl --fail --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 20 --retry-max-time 150 https://meet-realtime.tuturuuu.com/health
           curl --fail --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 20 --retry-max-time 150 --output /dev/null https://meet.tuturuuu.com/login
       - name: Verify canonical frontend build identity
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         timeout-minutes: 5
         env:
           MEET_PREVIOUS_LIVE_SHA: ${{ steps.admission.outputs.live }}
@@ -864,7 +922,7 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
       - name: Record successful Cloudflare deployment
-        if: steps.admission.outputs.superseded != 'true'
+        if: inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'
         continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -881,5 +939,15 @@ jobs:
           mode: observe
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: meet-worker
+          environment: production
+          job-status: ${{ job.status }}
+      - name: Report the standalone realtime result
+        if: always() && inputs.realtime_only == true && steps.realtime-coordinator.outcome == 'success' && steps.realtime-coordinator.outputs.publish == 'true'
+        uses: ./.github/actions/deploy-coordinator
+        with:
+          phase: finish
+          mode: enforce
+          origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          project: meet-realtime
           environment: production
           job-status: ${{ job.status }}

@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 const PARITY =
@@ -41,10 +42,18 @@ test('Cron Control qualifies its cf Build Output and deploys the same immutable 
     '${{ runner.temp }}/cron-control-build-output'
   );
 
-  assert.equal(
-    workflow.jobs.deploy.if,
-    "!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production'"
-  );
+  const deploys = (ref, release, mode, event_name = 'workflow_dispatch') =>
+    evaluateExpression(workflow.jobs.deploy.if, {
+      github: { ref: `refs/heads/${ref}`, event_name },
+      inputs: { release },
+      needs: { validate: { result: 'success' } },
+      vars: { DEPLOY_COORDINATOR_MODE: mode },
+    });
+  assert.equal(deploys('production', false, 'observe'), true);
+  assert.equal(deploys('main', true, 'enforce'), true);
+  assert.equal(deploys('main', true, 'observe'), false);
+  assert.equal(deploys('main', false, 'enforce'), false);
+  assert.equal(deploys('main', true, 'enforce', 'push'), false);
   const deployment = workflow.jobs.deploy.steps;
   const download = deployment.findIndex((step) =>
     step.uses?.startsWith('actions/download-artifact@')

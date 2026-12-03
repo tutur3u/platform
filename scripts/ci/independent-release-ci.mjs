@@ -34,7 +34,7 @@ const repositoryGit = (args) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-const githubApi = (args) =>
+export const githubApi = (args) =>
   JSON.parse(
     execFileSync('gh', args, {
       encoding: 'utf8',

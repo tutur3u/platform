@@ -20,8 +20,8 @@ describe('project catalog', () => {
   // The cost ceiling in the deployment coordinator design scales with this
   // count; growing the catalog is a reviewed change to that figure.
   it('pins the catalog size and unique ids', () => {
-    expect(PROJECTS).toHaveLength(53);
-    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(53);
+    expect(PROJECTS).toHaveLength(54);
+    expect(new Set(PROJECTS.map((project) => project.id)).size).toBe(54);
   });
 
   it('keeps the CI registry apart from every project environment', () => {
@@ -102,6 +102,13 @@ describe('project catalog', () => {
               `uses: ./.github/workflows/${rule.reusable}`
             );
           }
+        } else if (rule.caller === 'meet-realtime-cloudflare.yaml') {
+          expect(project.id).toBe('meet-realtime');
+          expect(caller).toContain(
+            `uses: ./.github/workflows/${rule.reusable}`
+          );
+          expect(caller).toContain('realtime_only: true');
+          expect(rule.deploymentEnvironment).toBe('meet-cloudflare-production');
         } else if (rule.caller === 'serving-workers-production.yaml') {
           // The planner supplies one publish matrix entry per selected app.
           const publish = /^ {2}publish:\n((?: {4,}[^\n]*\n|\n)*)/m.exec(

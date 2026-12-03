@@ -31,6 +31,15 @@ on:
       - 'package.json'
       - 'tuturuuu.ts'
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish this control Worker from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA for an independent release
+        type: string
+        default: ''
   workflow_call:
 permissions:
   contents: read
@@ -92,16 +101,27 @@ jobs:
     needs: [check-ci, affected-gate]
     if: ${{ (!cancelled() && needs.check-ci.result == 'success' && ((github.event_name != 'pull_request' && needs.affected-gate.result == 'skipped') || needs.affected-gate.outputs.run == 'true') && (needs.check-ci.outputs.should_run == 'true')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          fetch-depth: ${{ inputs.release && '0' || '1' }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+      - name: Admit exact main release
+        if: inputs.release == true || inputs.source_sha != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+        run: node scripts/ci/control-worker-release.mjs admit devbox-control
       - run: bun install --frozen-lockfile
       - name: Check Devbox Control types
         uses: ./.github/actions/run-with-turbo-remote-cache
@@ -149,7 +169,7 @@ jobs:
           include-hidden-files: true
   deploy:
     needs: validate
-    if: (!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    if: (!cancelled() && needs.validate.result == 'success' && ((github.ref == 'refs/heads/production' && !inputs.release) || (github.ref == 'refs/heads/main' && inputs.release && github.event_name == 'workflow_dispatch' && vars.DEPLOY_COORDINATOR_MODE == 'enforce'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
     permissions:
       contents: read
       deployments: write
@@ -208,6 +228,14 @@ jobs:
           origin: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
           project: devbox-control
           environment: production
+      - name: Verify source and captured rollback target before publication
+        if: steps.coordinator.outputs.publish != 'false'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.COLAB_CLOUDFLARE_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+        run: node scripts/ci/control-worker-release.mjs before devbox-control
       - name: Publish the exact prebuilt artifact with secrets
         if: steps.coordinator.outputs.publish != 'false'
         working-directory: apps/devbox-control
@@ -246,6 +274,11 @@ jobs:
         run: |
           test -n "$WORKERS_SUBDOMAIN" || { echo 'Missing workers.dev subdomain; no success marker is recorded'; exit 1; }
           curl --fail --silent --show-error --retry 5 --retry-delay 5 --connect-timeout 5 --max-time 20 --retry-max-time 120 "https://tuturuuu-devbox-control.${WORKERS_SUBDOMAIN}.workers.dev/health" | jq -e '.ok == true' > /dev/null
+      - name: Verify the exact Worker version at 100 percent
+        if: steps.coordinator.outputs.publish != 'false' && inputs.release
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.COLAB_CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ci/control-worker-release.mjs verify devbox-control
       - name: Record successful Cloudflare deployment
         if: steps.coordinator.outputs.publish != 'false'
         continue-on-error: true

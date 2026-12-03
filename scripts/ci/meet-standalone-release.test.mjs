@@ -408,7 +408,10 @@ test('workflow keeps admission, policy, serialization, token isolation and no-bu
     const gate = workflow.jobs[job].steps.find(
       (step) => step.name === 'Admit exact Meet release'
     );
-    assert.equal(gate.if, undefined);
+    assert.equal(
+      gate.if,
+      job === 'deploy' ? 'inputs.realtime_only != true' : undefined
+    );
     assert.match(gate.run, /meet-standalone-release.mjs/);
   }
   assert.equal(
@@ -425,18 +428,18 @@ test('workflow keeps admission, policy, serialization, token isolation and no-bu
   );
   assert.equal(
     restore.env.EXPECTED_REALTIME_SHA256,
-    '${{ needs.validate.outputs.realtime_sha256 }}'
+    '${{ inputs.realtime_only && inputs.realtime_sha256 || needs.validate.outputs.realtime_sha256 }}'
   );
   assert.ok(restore.run.indexOf(' archive ') < restore.run.indexOf('tar -xzf'));
   for (const step of deploy.filter(
     (step) => step.env?.CLOUDFLARE_API_TOKEN && step.id !== 'recovery'
   ))
-    assert.equal(step.if, "steps.admission.outputs.superseded != 'true'");
+    assert.match(step.if, /steps\.admission\.outputs\.superseded != 'true'/u);
   assert.equal(
     deploy.find(
       (step) => step.name === 'Record successful Cloudflare deployment'
     ).if,
-    "steps.admission.outputs.superseded != 'true'"
+    "inputs.realtime_only != true && steps.admission.outputs.superseded != 'true'"
   );
   const publish = deploy.find((step) => step.id === 'signaling');
   assert.match(

@@ -350,6 +350,27 @@ The Web `sha` and satellite `expected_sha` inputs retain the protected
 production-branch republish path. Web gateway routing and the production
 Web marker follow their separate workflows.
 
+### Independent Meet Realtime releases
+
+Dispatch `meet-realtime-cloudflare.yaml` with `release=true` and the
+exact main tip in `source_sha`. It qualifies the realtime closure, seals
+and restores its Worker, and shares the Meet deploy queue with full
+Meet releases. The protected production environment and enforced
+coordinator lease must be enabled. The workflow verifies the provider
+version, the signaling health endpoint and authenticated SFU behavior.
+Use the saved preimage for manual realtime recovery if the release fails.
+
+### Independent control Worker releases
+
+Cron Control, Coordination and Devbox Control accept `release=true` with
+`source_sha` at the main tip in their own Cloudflare workflows. Each
+requires the app's CI evidence, an enforced coordinator lease, an immutable
+same-run prebuilt artifact and the existing settings verification. The
+publisher checks the prior serving version for a fast-forward, then verifies
+the requested source label at 100% traffic. These Workers use provider version
+identity for rollout verification. Enable the main dispatch branch in each
+protected production environment after deploying the coordinator authorization.
+
 ### Parley production deploys
 
 Parley's deploy job runs only on the `production` ref; there is no pinned-source
