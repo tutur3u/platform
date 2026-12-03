@@ -153,13 +153,7 @@ function jobField(name, key) {
 }
 
 test('restored follows qualify and publish keeps its production gate', () => {
-  const policyIf =
-    "${{ github.ref == 'refs/heads/production' && inputs['release-artifact'] != true }}";
-  const qualifyIf =
-    "${{ !cancelled() && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (github.ref == 'refs/heads/production' && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}";
   const restoredIf = "${{ !cancelled() && needs.qualify.result == 'success' }}";
-  assert.equal(jobIf('production-policy'), policyIf);
-  assert.equal(jobIf('qualify'), qualifyIf);
   assert.match(jobIf('publish'), /^\$\{\{ !cancelled\(\) && /);
   assert.equal(
     jobField('qualify', 'needs'),
@@ -506,4 +500,37 @@ test('mail release inputs fail closed and agree with the sealed digest', () => {
   assert.match(workflow, /assertReceiptDigest/);
   assert.match(workflow, /assertReleaseInputs/);
   assert.match(workflow, /assertMainReleaseAdmission/);
+});
+
+test('independent main publication requires enforcement and remains separate from artifact admission', () => {
+  const scope = {
+    github: { ref: 'refs/heads/main', event_name: 'workflow_dispatch' },
+    inputs: { app: 'mail', release: true },
+    vars: { DEPLOY_COORDINATOR_MODE: 'enforce' },
+    needs: {
+      'production-policy': { result: 'success', outputs: { allowed: 'true' } },
+      'release-admission': { result: 'skipped' },
+      qualify: { result: 'success' },
+      restored: { result: 'success' },
+    },
+    cancelled: () => false,
+  };
+  for (const job of ['production-policy', 'qualify', 'publish']) {
+    assert.equal(evaluate(jobIf(job), scope), true);
+    for (const override of [
+      { github: { ...scope.github, event_name: 'push' } },
+      { inputs: { ...scope.inputs, 'release-artifact': true } },
+      { vars: { DEPLOY_COORDINATOR_MODE: 'observe' } },
+    ]) {
+      assert.equal(evaluate(jobIf(job), { ...scope, ...override }), false, job);
+    }
+  }
+  assert.equal(evaluate(jobIf('release-admission'), scope), false);
+  assert.equal(
+    evaluate(jobIf('publish'), {
+      ...scope,
+      needs: { ...scope.needs, restored: { result: 'failure' } },
+    }),
+    false
+  );
 });
