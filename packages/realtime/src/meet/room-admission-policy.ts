@@ -57,6 +57,18 @@ export function skipsLobbyAsVerifiedGuest(
   );
 }
 
+/**
+ * Whether the host removed or denied this account in this room. A full block
+ * list stops recording new entries, so it counts as revoked for everyone.
+ */
+export function isRoomAccessRevoked(
+  state: Pick<MeetRoomSnapshot, 'deniedAutoAdmission'>,
+  accountId: string
+) {
+  const blocked = state.deniedAutoAdmission ?? [];
+  return blocked.length >= 256 || blocked.includes(accountId);
+}
+
 export function blockAutoAdmission(state: MeetRoomSnapshot, id: string) {
   const blocked = state.deniedAutoAdmission ?? [];
   return blocked.length >= 256 || blocked.includes(id)

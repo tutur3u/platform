@@ -67,6 +67,7 @@ import {
   pruneMiraShares,
   withMiraShareStatus,
 } from './room-mira-share';
+import { isRoomAccessRevoked } from './room-admission-policy';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import {
   applyRoomAttachment,
@@ -262,10 +263,12 @@ export function roomService(
   const admitted = Object.values(snapshot.presence).some(
     (person) => (person.accountId ?? person.userId) === accountId
   );
+  // Membership counts until the host removes or denies this account.
   const approved =
     admitted ||
     !!snapshot.approved?.[accountId] ||
-    token.scopes.includes('meet:workspace-member');
+    (token.scopes.includes('meet:workspace-member') &&
+      !isRoomAccessRevoked(snapshot, accountId));
   const admin = token.role === 'host';
   const { message } = parsed.data;
   // Manager checks live with the actions; a run's release and finish
