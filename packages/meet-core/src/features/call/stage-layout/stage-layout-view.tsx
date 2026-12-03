@@ -421,6 +421,11 @@ export function StageLayoutView({
                   onToggleMaximize={() => toggleMaximize(pane.id)}
                   onClose={() => controller.close(activity.id)}
                   onHeaderTitle={onHeaderTitle}
+                  onFocus={
+                    pane.id === layout.focusedPaneId
+                      ? undefined
+                      : () => controller.focusPane(pane.id)
+                  }
                 >
                   {activity.content}
                 </ActivityLayer>

@@ -3037,6 +3037,10 @@ media, or tool access.
   panes into tabs for display and returns them when the window widens.
 - **What is active stands out.** The focused pane has a primary-color border and
   header, the selected tab is filled with the primary color, and the phone
+- **Focus on first press.** Pressing or tabbing anywhere in a pane, its body
+  included, focuses that pane in the same press: the press still reaches its
+  target (a poll option, the document text), and keyboard focus stays in the
+  control that was pressed. Covered by `stage-layout-body-focus.test.tsx`.
   switcher marks the one on screen. The Activities button and its cards turn
   green while something is open.
 - **Title row.** A pane's title row names what is open in it: an activity can

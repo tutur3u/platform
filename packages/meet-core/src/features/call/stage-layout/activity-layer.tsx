@@ -35,6 +35,7 @@ export function ActivityLayer({
   onToggleMaximize,
   onClose,
   onHeaderTitle,
+  onFocus,
   children,
 }: {
   activityId: string;
@@ -51,6 +52,11 @@ export function ActivityLayer({
   onClose: () => void;
   /** Stable; see `ActivityPaneValue.setHeaderTitle`. */
   onHeaderTitle: (activityId: string, title: string | null) => void;
+  /**
+   * Makes this activity's pane the focused one. Read in the capture phase, so
+   * the first press both focuses the pane and reaches its target.
+   */
+  onFocus?: () => void;
   children: ReactNode;
 }) {
   const t = useTranslations('meet.call.stage_layout');
@@ -103,6 +109,8 @@ export function ActivityLayer({
         '@container absolute overflow-hidden rounded-b-[calc(var(--radius-lg)-1px)] bg-card [contain:layout_paint]',
         !visible && 'invisible'
       )}
+      onPointerDownCapture={onFocus}
+      onFocusCapture={onFocus}
     >
       <div
         inert={tooSmall || undefined}
