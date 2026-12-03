@@ -494,8 +494,15 @@ a two-minute withdrawal fence on the meeting's open legacy sessions, then
 changes the room. The fence waits for an in-flight completion to commit, and
 every later completion is refused. Two minutes outlasts a room call and the
 90-second reservation, so no reservation that read the room before the
-withdrawal can store text. Recording the fence or the revision is best effort,
-so a participant can always pause the transcript. Only the fenced completion
+withdrawal can store text. The withdrawal is never blocked: the fence write is
+retried a bounded number of times, and after the room changes the worker
+records the room revision that follows the Decline or Off, also with bounded
+retries. A completion that read consent before the withdrawal carries the older
+revision and is refused under the session lock. Each completion also carries a
+commit deadline ten seconds after its last room read, and the database refuses
+it once that deadline has passed. When neither the fence nor the revision can
+be recorded, the withdrawal waits out that window, plus a clock margin, before
+it is acknowledged. Only the fenced completion
 function stores legacy text. When it or the revision note is unavailable, the
 provider output is discarded and the chunk is marked failed. A completion
 without a revision is refused. A future heartbeat does not extend a
@@ -505,7 +512,8 @@ nothing until every member has a current lease. A fresh Decline, and a Decline w
 lease has expired while the socket stays open, both keep the legacy fence
 closed. See `room-do-consent.test.ts`, `room-transcript-consent.test.ts`,
 `room-transcript-liveness.test.ts`, `chunks-fence.test.ts`,
-`chunks.test.ts`, `meet-room-chunk-completion.sql`, and
+`chunks.test.ts`, `room-consent-revision.test.ts`,
+`meet-room-chunk-completion.sql`, and
 `meet-room-chunk-completion-lock-wait.sql`.
 
 The creator and room admins authorized by the room grant list can see the names of connected participants who still need to

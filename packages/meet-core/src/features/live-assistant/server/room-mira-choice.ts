@@ -10,7 +10,10 @@ import {
   MiraChoiceRecordError,
   recordMiraChoice,
 } from './room-mira-evidence';
-import { fenceMeetRoomWithdrawalBestEffort } from '../../meeting-ai/server/room-consent-revision';
+import {
+  beginMeetRoomWithdrawal,
+  settleMeetRoomWithdrawal,
+} from '../../meeting-ai/server/room-consent-revision';
 import { compensateLegacyOn, roomOutcomeUnknown } from './room-mira-legacy-on';
 
 export type RoomMiraChoiceInput = {
@@ -98,6 +101,20 @@ const roomChoice = (
     ...(accountConfirmed ? { accountConfirmed: true } : {}),
   });
 
+/** The room capture revision after a change, or undefined when unreadable. */
+async function roomCaptureRevision(access: MeetCallRouteAccess) {
+  try {
+    const view = await callRoomService<{ captureRevision?: unknown }>(access, {
+      action: 'transcript.consent.read',
+    });
+    return typeof view?.captureRevision === 'number'
+      ? view.captureRevision
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A participant's own off. The withdrawal is recorded whatever the room
  * answers, with one retry; a ledger that cannot be written is a 503 so the
@@ -110,14 +127,21 @@ async function recordOff(
   input: RoomMiraChoiceInput
 ) {
   let roomError: MeetCallAccessError | undefined;
-  // Off also declines the room transcript, so legacy chunk completion is
-  // closed before the room changes.
-  await fenceMeetRoomWithdrawalBestEffort(access.meeting.id);
+  // Off also declines the room transcript, so it is a transcript withdrawal:
+  // legacy chunk completion is closed before the room changes, and the room
+  // revision after it is recorded. Neither step blocks the off.
+  const meetingId = access.meeting.id;
+  const fenced = await beginMeetRoomWithdrawal(meetingId);
   try {
     await roomChoice(access, input);
   } catch (error) {
     roomError = roomFailure(error);
   }
+  await settleMeetRoomWithdrawal({
+    meetingId,
+    fenced,
+    revision: await roomCaptureRevision(access),
+  });
   try {
     await recordWithRetry(evidenceOf(access, input, false));
   } catch (error) {

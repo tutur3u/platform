@@ -44,30 +44,90 @@ export async function publishMeetRoomConsentRevision(input: {
 }
 
 /**
+ * How long a legacy completion may take to commit after its last room read.
+ * The database refuses the completion once its clock passes the deadline.
+ */
+export const MEET_ROOM_COMMIT_WINDOW_MS = 10_000;
+/** Allowance for clock skew between the worker and the database. */
+const COMMIT_CLOCK_MARGIN_MS = 2_000;
+const WITHDRAWAL_WRITE_ATTEMPTS = 3;
+
+const pause = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function withRetry<T>(run: () => Promise<T>) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt >= WITHDRAWAL_WRITE_ATTEMPTS) throw error;
+      await pause(100 * 3 ** (attempt - 1));
+    }
+  }
+}
+
+/**
  * Closes legacy chunk completion for the meeting's open sessions before a
- * participant's withdrawal reaches the room. Call it before the room change:
- * a completion that commits after it is refused, so no transcript text from
- * before the withdrawal can be stored once the withdrawal is acknowledged.
+ * participant's withdrawal reaches the room. A completion that commits after
+ * it is refused. Returns `missing` when this database has no fence yet; that
+ * database has no fenced completion either, so nothing can be stored.
  */
 export async function fenceMeetRoomWithdrawal(meetingId: string) {
   const db = await createAdminClient({ noCookie: true });
   const fenced = await db.rpc('fence_meet_ai_room_withdrawal', {
     p_meeting_id: meetingId,
   });
-  if (fenced.error && !missingRpc(fenced.error))
-    throw new MeetAiError(503, 'Meeting room is unavailable');
+  if (missingRpc(fenced.error)) return 'missing' as const;
+  if (fenced.error) throw new MeetAiError(503, 'Meeting room is unavailable');
+  return 'fenced' as const;
 }
 
 /**
- * Runs the withdrawal fence without blocking the withdrawal itself: a
- * participant can always pause the transcript. A failed fence is logged.
+ * First step of a transcript Decline or Mira Off, before the room changes.
+ * The fence is retried a bounded number of times and never blocks the
+ * withdrawal. Returns whether completions are already refused.
  */
-export async function fenceMeetRoomWithdrawalBestEffort(meetingId: string) {
+export async function beginMeetRoomWithdrawal(meetingId: string) {
   try {
-    await fenceMeetRoomWithdrawal(meetingId);
+    await withRetry(() => fenceMeetRoomWithdrawal(meetingId));
+    return true;
   } catch {
     console.warn('[meet-ai] room withdrawal fence was not recorded');
+    return false;
   }
+}
+
+/**
+ * Last step of a withdrawal, after the room changed. It records the room
+ * revision that follows the withdrawal, retried a bounded number of times;
+ * a completion that read the room earlier carries an older revision and is
+ * refused under the session lock. When neither the fence nor that revision
+ * was recorded, the withdrawal waits out the commit window before it is
+ * acknowledged, so a completion that read the room earlier has passed its
+ * deadline and is refused.
+ */
+export async function settleMeetRoomWithdrawal(input: {
+  meetingId: string;
+  fenced: boolean;
+  revision: number | undefined;
+}) {
+  let noted = false;
+  try {
+    noted =
+      (await withRetry(() =>
+        publishMeetRoomConsentRevision({
+          meetingId: input.meetingId,
+          revision: input.revision,
+        })
+      )) === 'noted';
+  } catch {
+    noted = false;
+  }
+  if (noted || input.fenced) return;
+  console.warn(
+    '[meet-ai] room withdrawal was not recorded; waiting out the commit window'
+  );
+  await pause(MEET_ROOM_COMMIT_WINDOW_MS + COMMIT_CLOCK_MARGIN_MS);
 }
 
 export const roomConsentRpcMissing = missingRpc;

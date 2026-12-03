@@ -64171,6 +64171,7 @@ export type Database = {
       complete_meet_ai_legacy_chunk: {
         Args: {
           p_attempt_id: string;
+          p_commit_by: string;
           p_consent_revision: number;
           p_cost_usd: number;
           p_id: string;

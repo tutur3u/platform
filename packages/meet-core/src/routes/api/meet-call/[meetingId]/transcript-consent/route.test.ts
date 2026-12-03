@@ -6,13 +6,15 @@ const f = vi.hoisted(() => ({
   extras: vi.fn(),
   selfChoice: vi.fn(),
   publish: vi.fn(),
-  fence: vi.fn(),
+  begin: vi.fn(),
+  settle: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(
   '../../../../../features/meeting-ai/server/room-consent-revision',
   () => ({
-    fenceMeetRoomWithdrawalBestEffort: f.fence,
+    beginMeetRoomWithdrawal: f.begin,
+    settleMeetRoomWithdrawal: f.settle,
     publishMeetRoomConsentRevision: f.publish,
   })
 );
@@ -185,36 +187,43 @@ it('always lets a participant decline, but Allow needs the transcript available'
   });
 });
 
-it('records the room revision from the choice view', async () => {
+it('records the room revision after a Decline even when the fence failed', async () => {
+  f.begin.mockResolvedValue(false);
   f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
-  await post({ choice: 'decline', version });
-  expect(f.publish).toHaveBeenCalledExactlyOnceWith({
-    meetingId: 'room',
-    revision: 6,
-  });
-});
-
-it('keeps a recorded Decline when the revision note fails', async () => {
-  f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
-  f.publish.mockRejectedValue(new Error('database unavailable'));
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   const response = await post({ choice: 'decline', version });
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({
-    available: true,
-    choice: 'decline',
-    captureRevision: 6,
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    fenced: false,
+    revision: 6,
+  });
+  expect(f.settle.mock.invocationCallOrder[0]).toBeGreaterThan(
+    f.room.mock.invocationCallOrder[0]!
+  );
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+it('records the room revision from an Allow without blocking it', async () => {
+  f.room.mockResolvedValue({ ...read, choice: 'allow', captureRevision: 7 });
+  f.publish.mockRejectedValue(new Error('database unavailable'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const response = await post({ choice: 'allow', version });
+  expect(response.status).toBe(200);
+  expect(f.publish).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    revision: 7,
   });
   expect(warn).toHaveBeenCalledOnce();
+  expect(f.settle).not.toHaveBeenCalled();
 });
 
 it('closes legacy transcript completion before the room records a Decline', async () => {
   await post({ choice: 'decline', version });
-  expect(f.fence).toHaveBeenCalledExactlyOnceWith('room');
-  expect(f.fence.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(f.begin).toHaveBeenCalledExactlyOnceWith('room');
+  expect(f.begin.mock.invocationCallOrder[0]).toBeLessThan(
     f.room.mock.invocationCallOrder[0]!
   );
-  f.fence.mockClear();
+  f.begin.mockClear();
   await post({ choice: 'allow', version });
-  expect(f.fence).not.toHaveBeenCalled();
+  expect(f.begin).not.toHaveBeenCalled();
 });

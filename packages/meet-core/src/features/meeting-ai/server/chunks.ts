@@ -16,6 +16,7 @@ import { transcribeSelfChunk } from './self-v1-chunks';
 import { admitMeetCredits } from './credit-admission';
 import { requireMeetTranscriptPayer } from './transcript-authority';
 import {
+  MEET_ROOM_COMMIT_WINDOW_MS,
   publishMeetRoomConsentRevision,
   roomConsentRpcMissing,
 } from './room-consent-revision';
@@ -290,6 +291,9 @@ async function transcribeLegacyChunk(
         try: async () => {
           // Recheck after the provider. A withdrawal discards this output:
           // the transcript is not written, and the reserved row is failed.
+          // The commit deadline counts from before the room read, so it is
+          // never later than the room's own check plus the window.
+          const readAt = Date.now();
           const revision = await requireCurrentConsent();
           const published = await publishMeetRoomConsentRevision({
             sessionId,
@@ -310,6 +314,9 @@ async function transcribeLegacyChunk(
             // parameter accepts null, but the generated argument type omits it.
             p_cost_usd: result.costUsd as number,
             p_consent_revision: revision,
+            p_commit_by: new Date(
+              readAt + MEET_ROOM_COMMIT_WINDOW_MS
+            ).toISOString(),
           });
           if (roomConsentRpcMissing(saved.error)) {
             console.warn('[meet-ai] fenced room completion is unavailable');

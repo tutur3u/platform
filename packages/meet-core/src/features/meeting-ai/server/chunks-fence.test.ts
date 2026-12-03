@@ -22,6 +22,7 @@ vi.mock('./transcript-fence', () => ({
   recordMeetTranscriptSession: async () => {},
 }));
 vi.mock('./room-consent-revision', () => ({
+  MEET_ROOM_COMMIT_WINDOW_MS: 10_000,
   publishMeetRoomConsentRevision: mocks.publish,
   roomConsentRpcMissing: (error: { code?: string } | null) =>
     error?.code === '42883' || error?.code === 'PGRST202',
@@ -255,6 +256,7 @@ it('discards provider output when the locked completion revision is stale', asyn
     expect.objectContaining({
       p_consent_revision: 4,
       p_transcript: 'kept\nout',
+      p_commit_by: expect.any(String),
     })
   );
   expect(failure.update).toHaveBeenCalledExactlyOnceWith({ status: 'failed' });
@@ -302,3 +304,38 @@ it.each([
     ).toHaveLength(completionError ? 1 : 0);
   }
 );
+
+it('gives the fenced completion a deadline counted from before its last room read', async () => {
+  const { from, rpc } = setup();
+  const readAt = Date.parse('2026-12-04T00:00:00.000Z');
+  let reads = 0;
+  mocks.fence.mockImplementation(async () => {
+    // The persistence-time read is the third room read.
+    if (++reads === 3) vi.setSystemTime(readAt + 4_000);
+    return 4;
+  });
+  mocks.publish.mockResolvedValue('noted');
+  rpc
+    .mockResolvedValueOnce({ data: { id, attempt_id: id }, error: null })
+    .mockResolvedValueOnce({ data: { id, status: 'completed' }, error: null });
+  from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+  mocks.generate.mockImplementation(
+    async (_input, _actor, _admission, hooks) => {
+      await hooks.beforeProvider();
+      vi.setSystemTime(readAt);
+      return { transcripts: ['kept', 'out'], usage: {} };
+    }
+  );
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    await meetAiResponse(() => transcribeMeetChunk(batchRequest(), params));
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(rpc).toHaveBeenCalledWith(
+    'complete_meet_ai_legacy_chunk',
+    expect.objectContaining({
+      p_commit_by: new Date(readAt + 10_000).toISOString(),
+    })
+  );
+});

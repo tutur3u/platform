@@ -18,6 +18,13 @@ const f = vi.hoisted(() => ({
   updateUserById: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock(
+  '../../../../../features/meeting-ai/server/room-consent-revision',
+  () => ({
+    beginMeetRoomWithdrawal: async () => true,
+    settleMeetRoomWithdrawal: async () => undefined,
+  })
+);
 vi.mock('next-intl/server', () => ({
   getTranslations: async ({ locale }: { locale: 'en' | 'vi' }) => {
     f.checkTranslation();

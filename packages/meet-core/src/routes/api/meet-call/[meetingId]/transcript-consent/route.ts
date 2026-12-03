@@ -15,8 +15,9 @@ import {
 } from '../../../../../features/meeting-ai/server/self-v1-controls';
 import { withoutPending } from '../../../../../features/meeting-ai/server/self-v1-view';
 import {
-  fenceMeetRoomWithdrawalBestEffort,
+  beginMeetRoomWithdrawal,
   publishMeetRoomConsentRevision,
+  settleMeetRoomWithdrawal,
 } from '../../../../../features/meeting-ai/server/room-consent-revision';
 import { readMeetTranscriptionAvailability } from '../../../../../features/meeting-ai/server/transcription-availability';
 
@@ -78,24 +79,30 @@ export async function POST(
       if (!availability.available)
         throw new MeetCallAccessError(403, 'Live transcript is unavailable');
     }
-    // A Decline closes legacy chunk completion before the room changes, so
-    // transcript text cannot be stored after the withdrawal is acknowledged.
-    if (input.data.choice === 'decline')
-      await fenceMeetRoomWithdrawalBestEffort(meetingId);
+    // A Decline closes legacy chunk completion before the room changes and
+    // records the revision after it, so transcript text cannot be stored once
+    // the withdrawal is acknowledged. Neither step blocks the Decline.
+    const declining = input.data.choice === 'decline';
+    const fenced = declining ? await beginMeetRoomWithdrawal(meetingId) : false;
     const consent = withoutPending(
       await callRoomService<MeetTranscriptConsentView>(access, {
         action: 'transcript.consent.choice',
         ...input.data,
       })
     );
-    // The Durable Object has already recorded the choice. A missed revision
-    // note only delays the database fence until the next consent read.
-    await publishMeetRoomConsentRevision({
-      meetingId,
-      revision: consent.captureRevision,
-    }).catch(() => {
-      console.warn('[meet-ai] room consent revision was not recorded');
-    });
+    if (declining)
+      await settleMeetRoomWithdrawal({
+        meetingId,
+        fenced,
+        revision: consent.captureRevision,
+      });
+    else
+      await publishMeetRoomConsentRevision({
+        meetingId,
+        revision: consent.captureRevision,
+      }).catch(() => {
+        console.warn('[meet-ai] room consent revision was not recorded');
+      });
     return {
       available: true,
       ...consent,

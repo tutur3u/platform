@@ -15,12 +15,16 @@ const f = vi.hoisted(() => ({
   access: { guest: true, userId: '' },
   getUserById: vi.fn(),
   updateUserById: vi.fn(),
-  fence: vi.fn(),
+  begin: vi.fn(),
+  settle: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(
   '../../../../../features/meeting-ai/server/room-consent-revision',
-  () => ({ fenceMeetRoomWithdrawalBestEffort: f.fence })
+  () => ({
+    beginMeetRoomWithdrawal: f.begin,
+    settleMeetRoomWithdrawal: f.settle,
+  })
 );
 vi.mock('next-intl/server', () => ({
   getTranslations: async ({ locale }: { locale: 'en' | 'vi' }) => {
@@ -378,11 +382,14 @@ it('records a per-speaker off without requiring its mode or reading the room', a
       requireNoticeMode: false,
     })
   );
-  const reads = f.room.mock.calls.filter(
-    ([, command]) =>
-      (command as { action: string }).action === 'transcript.consent.read'
+  // The off is never gated on a room read; the capture revision is read
+  // only after the room has recorded it.
+  const actions = f.room.mock.calls.map(
+    ([, command]) => (command as { action: string }).action
   );
-  expect(reads).toHaveLength(0);
+  expect(actions.indexOf('transcript.consent.read')).toBeGreaterThan(
+    actions.indexOf('mira.room.choice')
+  );
 });
 
 it('keeps the room-capture on payload and evidence unchanged', async () => {
@@ -606,17 +613,34 @@ it('offers the Search choice only to signed-in callers while the flag is on', as
 });
 
 it('closes legacy transcript completion before the room records an off', async () => {
+  f.begin.mockResolvedValue(false);
+  f.room.mockImplementation(async (access, command) =>
+    command.action === 'transcript.consent.read'
+      ? { ...read, captureRevision: 11 }
+      : roomDefault(access, command)
+  );
   await post(choice({ choice: 'off' }));
-  expect(f.fence).toHaveBeenCalledExactlyOnceWith('room');
+  expect(f.begin).toHaveBeenCalledExactlyOnceWith('room');
   const roomOff = f.room.mock.calls.findIndex(
     ([, command]) => (command as { choice?: string }).choice === 'off'
   );
-  expect(f.fence.mock.invocationCallOrder[0]).toBeLessThan(
+  expect(f.begin.mock.invocationCallOrder[0]).toBeLessThan(
+    f.room.mock.invocationCallOrder[roomOff]!
+  );
+  // The revision read after the off is recorded, so a completion that read
+  // consent before it is refused even when the fence was not written.
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    fenced: false,
+    revision: 11,
+  });
+  expect(f.settle.mock.invocationCallOrder[0]).toBeGreaterThan(
     f.room.mock.invocationCallOrder[roomOff]!
   );
 });
 
 it('does not fence legacy transcript completion for an on', async () => {
   await post(choice());
-  expect(f.fence).not.toHaveBeenCalled();
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
 });

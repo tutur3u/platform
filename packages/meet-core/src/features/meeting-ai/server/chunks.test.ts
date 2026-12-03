@@ -25,6 +25,7 @@ vi.mock('./transcript-fence', () => ({
 // The revision note is covered by transcript-fence tests; completion here
 // always goes through the fenced function.
 vi.mock('./room-consent-revision', () => ({
+  MEET_ROOM_COMMIT_WINDOW_MS: 10_000,
   publishMeetRoomConsentRevision: async () => 'noted' as const,
   roomConsentRpcMissing: (error: { code?: string } | null) =>
     error?.code === '42883' || error?.code === 'PGRST202',
@@ -239,6 +240,7 @@ describe('Meet chunk idempotency', () => {
       expect(args).toMatchObject({
         p_usage: { speaker },
         p_consent_revision: 0,
+        p_commit_by: expect.any(String),
       });
   });
   function persistenceFixture(
@@ -297,6 +299,7 @@ describe('Meet chunk idempotency', () => {
         p_usage: f.payload.usage,
         p_cost_usd: f.payload.costUsd,
         p_consent_revision: 0,
+        p_commit_by: expect.any(String),
       });
     expect(f.cleanup.update).not.toHaveBeenCalled();
   });

@@ -24,6 +24,7 @@ vi.mock('./transcript-fence', () => ({
   recordMeetTranscriptSession: async () => {},
 }));
 vi.mock('./room-consent-revision', () => ({
+  MEET_ROOM_COMMIT_WINDOW_MS: 10_000,
   publishMeetRoomConsentRevision: async () => 'noted' as const,
   roomConsentRpcMissing: () => false,
 }));
