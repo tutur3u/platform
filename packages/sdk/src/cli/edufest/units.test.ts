@@ -6,6 +6,7 @@ import { LIMIT_BOUNDS, parseNet } from './catalog-ops';
 import { parseEndsAt } from './catalog-votes';
 import { toApiError } from './client';
 import { cleanReason, planMutation, retryHint } from './guard';
+import { renderTimeline } from './incident';
 import { parseTokenResponse } from './login';
 import { detectAnomalies, type StatusSnapshot, totalVotes } from './status';
 import { normalizeOrigin, resolveTarget } from './targets';
@@ -352,4 +353,15 @@ describe('anomaly detection', () => {
     expect(totalVotes({ booths: [{ count: 1 }, { votes: 2 }] })).toBe(3);
     expect(totalVotes({ booths: [{ other: 1 }] })).toBeUndefined();
   });
+});
+
+it('keeps repeated pipes and line breaks in a single timeline cell', () => {
+  const at = '2026-12-03T12:00:00.000Z';
+  const markdown = renderTimeline('inc_fixture', [
+    { at, source: 'incident', text: 'A | B | C\r\nD' },
+  ]);
+
+  expect(markdown.split('\n').slice(4)).toEqual([
+    `| ${at} | incident | A &#124; B &#124; C D |`,
+  ]);
 });

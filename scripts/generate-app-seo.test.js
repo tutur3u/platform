@@ -12,6 +12,8 @@ const {
 } = require('./generate-app-seo');
 const policy = require('../packages/utils/src/seo-policy.json');
 const root = path.resolve(__dirname, '..');
+const legacyToolsLocation =
+  /^[ \t]*<loc>https?:\/\/tools\.tuturuuu\.com(?:[/:?#][^<]*)?<\/loc>[ \t]*$/im;
 
 test('static assets are current, own their host, and omit private sitemaps', () => {
   assert.deepEqual(generate({ check: true }), []);
@@ -46,7 +48,7 @@ test('an apex-mounted app publishes its sitemap under the mount', () => {
   const xml = sitemap(policy.tools);
   assert.match(xml, /<loc>https:\/\/tuturuuu\.com\/tools<\/loc>/);
   assert.match(xml, /<loc>https:\/\/tuturuuu\.com\/tools\/qr<\/loc>/);
-  assert.doesNotMatch(xml, /tools\.tuturuuu\.com/);
+  assert.doesNotMatch(xml, legacyToolsLocation);
   assert.match(
     outputs().get('apps/tools/public/robots.txt'),
     /Sitemap: https:\/\/tuturuuu\.com\/tools\/sitemap\.xml/
@@ -54,6 +56,17 @@ test('an apex-mounted app publishes its sitemap under the mount', () => {
   assert.throws(
     () => validateConfig('x', { ...policy.tools, basePath: '/tools/' }),
     /Invalid base path/
+  );
+});
+
+test('the legacy Tools location check only matches the sitemap host', () => {
+  assert.doesNotMatch(
+    '    <loc>https://tuturuuu.com/tools/tools.tuturuuu.com</loc>',
+    legacyToolsLocation
+  );
+  assert.match(
+    '    <loc>https://tools.tuturuuu.com/qr</loc>',
+    legacyToolsLocation
   );
 });
 

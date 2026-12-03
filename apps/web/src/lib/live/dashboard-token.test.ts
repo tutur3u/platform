@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Modality } from '@google/genai';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -51,6 +52,11 @@ it('derives a stable denial cache key without storing the credential', () => {
   expect(key).toMatch(/^[a-f0-9]{64}$/);
   expect(key).toBe(dashboardProviderDenialKey(credential, model));
   expect(key).not.toContain(credential);
+  expect(key).not.toBe(
+    createHash('sha256')
+      .update(JSON.stringify([credential, model]))
+      .digest('hex')
+  );
   expect(key).not.toBe(
     dashboardProviderDenialKey(credential, 'gemini-3.8-live')
   );

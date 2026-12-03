@@ -202,9 +202,13 @@ export function renderTimeline(id: string, rows: TimelineRow[]) {
     '',
     '| Time (UTC) | Source | Event |',
     '| --- | --- | --- |',
-    ...rows.map(
-      (row) =>
-        `| ${row.at} | ${row.source} | ${row.text.replace(/\|/gu, '\\|')} |`
-    ),
+    ...rows.map((row) => {
+      const event = row.text
+        .replaceAll(/\r\n|[\r\n]/gu, ' ')
+        .replaceAll('&', '&amp;')
+        .replaceAll('\\', '&#92;')
+        .replaceAll('|', '&#124;');
+      return `| ${row.at} | ${row.source} | ${event} |`;
+    }),
   ].join('\n');
 }
