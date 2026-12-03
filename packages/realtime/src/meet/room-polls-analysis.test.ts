@@ -488,4 +488,47 @@ describe('free-text answer analysis', () => {
       }).success
     ).toBe(false);
   });
+
+  it('analyzes from the first answer and refreshes on any new answer', () => {
+    let state = room();
+    state = applyRoomPolls(state, voters[0]!, {
+      action: 'poll.vote',
+      pollId,
+      response: { type: 'long_answer', text: 'Answer 0' },
+    }).state;
+    // A participant cannot ask for the analysis input, even with one answer.
+    expect(
+      applyRoomPolls(state, voters[1]!, {
+        action: 'poll.analysis.input',
+        pollId,
+      }).status
+    ).toBe(403);
+    const first = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    });
+    const { answers, answerHash } = first.body as {
+      answers: { id: string }[];
+      answerHash: string;
+    };
+    expect(answers).toHaveLength(1);
+    state = applyRoomPolls(first.state, host, {
+      action: 'poll.analysis.save',
+      pollId,
+      answerHash,
+      answerCount: 1,
+      analysis: analysis(answers.map(({ id }) => id)),
+    }).state;
+    state = applyRoomPolls(state, voters[1]!, {
+      action: 'poll.vote',
+      pollId,
+      response: { type: 'long_answer', text: 'Answer 1' },
+    }).state;
+    // One new answer on a running question is enough for a fresh run.
+    const next = applyRoomPolls(state, host, {
+      action: 'poll.analysis.input',
+      pollId,
+    }).body as { answers?: unknown[] };
+    expect(next.answers).toHaveLength(2);
+  });
 });

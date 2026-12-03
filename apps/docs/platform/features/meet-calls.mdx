@@ -2134,11 +2134,17 @@ directions for the teacher, and a small sketch of the key idea. The report
 shows a verdict bar and one bar per answer group in the design system's
 status colours.
 
-- A host's device asks for a fresh analysis after every five new answers
-  and once more when the question closes; **Analyze now** refreshes on
-  demand. The room reuses the stored analysis when the answer set is
-  unchanged, or when fewer than five answers are new on a running question,
-  so it makes no model call. One analysis runs at a time per question (a
+- Decision (3 December 2026): analysis has no minimum answer count. Scope:
+  Polls Short and Long answer questions in Meet and Parley calls; default:
+  on for every host. A host's device asks for the first analysis as soon as
+  one answer arrives, refreshes it on its own after every five new answers
+  (an automatic pacing step, not a requirement) and once more when the
+  question closes, and **Analyze now** runs a fresh analysis for any new
+  answer. The room reuses the stored analysis only when the answer set is
+  unchanged, so it makes no model call. The per-author Mira consent fence,
+  the manager-only input, the AI data consent, credits, the one-run lease
+  and the storage limit all still apply; the five-answer pacing is not a
+  privacy safeguard. One analysis runs at a time per question (a
   90-second lease), so hosts racing each other make one call, and the room
   refuses to start one when its poll storage is nearly full.
 - Each analysis sends at most the latest 150 answers, 700 characters each and
@@ -2156,9 +2162,11 @@ status colours.
 
 Coverage: `packages/realtime/src/meet/room-polls-analysis.test.ts` covers
 answer IDs, the manager-only input, bounded storage, sharing and reveal, and
-the length limits, the lease and reuse, and the participant projection.
-`answer-analysis.test.tsx` covers the five-answer refresh, the final
-analysis on close, the report, reveal and share, and the polls route's
+the length limits, the lease and reuse, analysis from one answer, and the
+participant projection.
+`answer-analysis.test.tsx` covers the first-answer analysis, the on-demand
+refresh for one new answer, the host-only request, the final analysis on
+close, the report, reveal and share, and the polls route's
 `route-ai-consent.test.ts` covers the AI data consent gate.
 
 ### Event-room admission
@@ -3029,6 +3037,10 @@ media, or tool access.
   activities, the pen board, the classroom whiteboard and breakouts,
   Co-Programming and the live document all open as panes of one layout. Opening
   an activity that is already open focuses its pane and brings its tab forward.
+- **Focus on first press.** Pressing or tabbing anywhere in a pane, its body
+  included, focuses that pane in the same press: the press still reaches its
+  target (a poll option, the document text), and keyboard focus stays in the
+  control that was pressed. Covered by `stage-layout-body-focus.test.tsx`.
 - **Panes and tabs.** Up to three panes are visible on a desktop (1024px and
   wider), two on a tablet (768px to 1023px), and one on a phone. A new activity
   splits the focused pane while there is room for another pane, and stacks as a
@@ -3037,10 +3049,6 @@ media, or tool access.
   panes into tabs for display and returns them when the window widens.
 - **What is active stands out.** The focused pane has a primary-color border and
   header, the selected tab is filled with the primary color, and the phone
-- **Focus on first press.** Pressing or tabbing anywhere in a pane, its body
-  included, focuses that pane in the same press: the press still reaches its
-  target (a poll option, the document text), and keyboard focus stays in the
-  control that was pressed. Covered by `stage-layout-body-focus.test.tsx`.
   switcher marks the one on screen. The Activities button and its cards turn
   green while something is open.
 - **Title row.** A pane's title row names what is open in it: an activity can

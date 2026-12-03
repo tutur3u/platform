@@ -14,8 +14,9 @@ import { AnswerAnalysisReport } from './answer-analysis-report';
 
 /**
  * Mira's room-wide reading of short and long answers. A host's device asks
- * for a fresh analysis after every five new answers and once more when the
- * question closes; the room keeps one copy, which hosts can share.
+ * for an analysis from the first answer, refreshes it after every five new
+ * answers and once more when the question closes, and Analyze now runs one
+ * for any new answer; the room keeps one copy, which hosts can share.
  */
 export function AnswerAnalysis({
   poll,
@@ -40,7 +41,9 @@ export function AnswerAnalysis({
     poll.status !== 'draft' &&
     count > 0 &&
     count !== analyzed &&
-    (poll.status === 'closed' || count - analyzed >= ANALYSIS_REFRESH_EVERY);
+    (!analysis ||
+      poll.status === 'closed' ||
+      count - analyzed >= ANALYSIS_REFRESH_EVERY);
   useEffect(() => {
     if (!due || busy || requested.current === count) return;
     requested.current = count;
@@ -79,9 +82,7 @@ export function AnswerAnalysis({
         {analysis
           ? t('analysis_progress', { analyzed, count })
           : count
-            ? t('analysis_waiting', {
-                count: Math.max(0, ANALYSIS_REFRESH_EVERY - count),
-              })
+            ? t('analysis_running')
             : t('analysis_empty')}
       </p>
       {analysis && (

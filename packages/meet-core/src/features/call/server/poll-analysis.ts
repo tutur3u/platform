@@ -209,9 +209,9 @@ const INSTRUCTIONS = [
 /**
  * Reads every free-text answer to a question for the room's managers and
  * stores one bounded analysis in the room. The room re-checks that the
- * caller manages polls, reuses the stored analysis for an unchanged set or
- * fewer than five new answers on a running question, holds a lease so one
- * analysis runs at a time, and refuses when its poll storage is short.
+ * caller manages polls, reuses the stored analysis only for an unchanged
+ * answer set, holds a lease so one analysis runs at a time, and refuses when
+ * its poll storage is short.
  */
 export async function analyzePollAnswers(
   access: SignedInMeetCallAccess,

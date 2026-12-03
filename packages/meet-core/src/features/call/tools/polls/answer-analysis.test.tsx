@@ -81,15 +81,36 @@ const renderIt = (
   return onAction;
 };
 
-it('asks Mira once five answers arrive, and not before', () => {
-  expect(renderIt({ poll: poll(4) })).not.toHaveBeenCalled();
+it('asks Mira from the first answer without a minimum', () => {
+  expect(renderIt({ poll: poll(0) })).not.toHaveBeenCalled();
   cleanup();
-  const onAction = renderIt({ poll: poll(5) });
+  const onAction = renderIt({ poll: poll(1) });
   expect(onAction).toHaveBeenCalledWith({
     action: 'mira_analyze',
-    pollId: poll(5).id,
+    pollId: poll(1).id,
     locale: 'en',
   });
+  expect(screen.getByRole('status').textContent).toBe(m.analysis_running);
+});
+
+it('lets a host analyze one new answer on demand', () => {
+  const onAction = renderIt({
+    poll: poll(6, { analysis: analysis as never }),
+  });
+  // Automatic refreshes wait for five new answers; the host need not.
+  expect(onAction).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: m.analysis_refresh }));
+  expect(onAction).toHaveBeenCalledWith({
+    action: 'mira_analyze',
+    pollId: poll(6).id,
+    locale: 'en',
+  });
+});
+
+it('never asks Mira from a participant device', () => {
+  const onAction = renderIt({ poll: poll(1), canManage: false });
+  expect(onAction).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: m.analysis_refresh })).toBeNull();
 });
 
 it('runs a final analysis when the question closes with new answers', () => {

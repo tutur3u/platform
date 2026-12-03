@@ -4909,7 +4909,6 @@
         "analysis_title": "Mira analysis",
         "analysis_refresh": "Analyze now",
         "analysis_progress": "{analyzed} of {count} answers analyzed",
-        "analysis_waiting": "{count, plural, =0 {Analyzing…} one {Analysis starts after # more answer} other {Analysis starts after # more answers}}",
         "analysis_empty": "No answers yet",
         "analysis_share": "Share analysis with the room",
         "analysis_groups": "Answer groups",
@@ -4920,6 +4919,7 @@
         "analysis_highlights": "Outstanding answers",
         "analysis_student": "Student {number}",
         "analysis_reveal": "Reveal name",
+        "analysis_running": "Analyzing…",
         "analysis_next": "Next directions",
         "verdict": {
           "correct": "Correct",

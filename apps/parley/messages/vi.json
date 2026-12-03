@@ -4909,7 +4909,6 @@
         "analysis_title": "Phân tích của Mira",
         "analysis_refresh": "Phân tích ngay",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",
-        "analysis_waiting": "{count, plural, =0 {Đang phân tích…} other {Phân tích sau # câu trả lời nữa}}",
         "analysis_empty": "Chưa có câu trả lời",
         "analysis_share": "Chia sẻ phân tích với cả phòng",
         "analysis_groups": "Nhóm câu trả lời",
@@ -4920,6 +4919,7 @@
         "analysis_highlights": "Câu trả lời nổi bật",
         "analysis_student": "Học viên {number}",
         "analysis_reveal": "Hiện tên",
+        "analysis_running": "Đang phân tích…",
         "analysis_next": "Hướng tiếp theo",
         "verdict": {
           "correct": "Đúng",

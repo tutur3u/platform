@@ -5,7 +5,11 @@ import type { RoomPoll } from './room-polls';
 export const SHORT_ANSWER_MAX = 280;
 /** Longest long answer, in characters. */
 export const LONG_ANSWER_MAX = 2000;
-/** New answers that make a live analysis worth refreshing. */
+/**
+ * New answers after which a host's device refreshes a running question's
+ * analysis on its own. It only paces automatic refreshes: the first answer
+ * starts an analysis, and a host can analyze any changed answer set.
+ */
 export const ANALYSIS_REFRESH_EVERY = 5;
 
 const line = (max: number) => z.string().trim().min(1).max(max);
@@ -297,15 +301,11 @@ export function applyPollAnalysis(
       // (its author turned Mira off) is always refreshed.
       const dropped =
         !!analyzed && analysisIds(analyzed).some((id) => !known.has(id));
-      // Otherwise an unchanged set, or fewer than five new answers on a
-      // running question, reuses the stored analysis without a model call.
+      // Otherwise an unchanged set reuses the stored analysis without a
+      // model call. Any changed set, even one answer, gets a fresh run.
       if (
         (!answers.length && !dropped) ||
-        (analyzed &&
-          !dropped &&
-          (analyzed.answerHash === answerHash ||
-            (poll.status === 'active' &&
-              answers.length - analyzed.answerCount < ANALYSIS_REFRESH_EVERY)))
+        (analyzed && !dropped && analyzed.answerHash === answerHash)
       )
         return { body: { current: true } };
       // Every answer it drew on was withdrawn and none remain: drop it
