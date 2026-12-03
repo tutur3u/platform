@@ -94,6 +94,12 @@ describe('vinext route table', () => {
     expect(route('/api/build-info')).toBe('api-core');
   });
 
+  it('serves the public socials page from web-rest, never a workspace slug', () => {
+    for (const path of ['/socials', '/en/socials', '/vi/socials']) {
+      expect(route(path), path).toBe('web-rest');
+    }
+  });
+
   it('keeps framework and non-canonical paths on the catch-all', () => {
     for (const path of [
       '/_next/image',
