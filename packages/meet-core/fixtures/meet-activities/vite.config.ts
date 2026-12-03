@@ -42,6 +42,12 @@ export default defineConfig({
       },
     ],
   },
+  build: {
+    // Both fixture pages ship in the production build the e2e suite serves.
+    rolldownOptions: {
+      input: { main: local('index.html'), settings: local('settings.html') },
+    },
+  },
   server: {
     host: '127.0.0.1',
     port: 5213,
