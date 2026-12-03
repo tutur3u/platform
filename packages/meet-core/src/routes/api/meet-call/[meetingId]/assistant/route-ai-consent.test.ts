@@ -142,3 +142,20 @@ it('passes the Search choice only while the flag is on, never for proactive or a
     vi.unstubAllEnvs();
   }
 });
+
+it('refuses proactive asks that carry their own answer options', async () => {
+  // Confidence, length and language come only from the room's settings.
+  for (const extra of [
+    { confidence: 'relaxed' },
+    { length: 'detailed' },
+    { language: 'en' },
+    { proactiveOptions: { confidence: 'relaxed' } },
+  ]) {
+    const response = await assistantPost(
+      post({ messageId: 'm1', proactive: true, ...extra }),
+      params
+    );
+    expect(response.status).toBe(400);
+  }
+  expect(fixture.generate).not.toHaveBeenCalled();
+});
