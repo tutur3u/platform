@@ -4952,7 +4952,9 @@
         "analysis_names_more": "+{count} người khác",
         "responses_unit": "câu trả lời",
         "answers": "Câu trả lời",
-        "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây."
+        "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây.",
+        "analysis_unclassified": "Chưa phân loại",
+        "analysis_themes": "Chủ đề"
       },
       "preferences": "Tùy chọn",
       "preparing_call": "Đang thiết lập cuộc họp",

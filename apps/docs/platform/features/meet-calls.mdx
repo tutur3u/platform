@@ -2290,12 +2290,12 @@ replaces their answer, the room stops seeing that analysis, the host's view
 drops the replaced answer's quote, name and ID, and the next analysis request
 sends the current answers only. An analysis whose answers were all replaced
 is cleared without a model call. The
-analysis gives: groups of answers with counts and
-a correct, partly correct, incorrect or other verdict, trends,
+analysis gives: groups of answers with counts and, when the question has a
+model answer, a correct, partly correct, incorrect or other verdict, trends,
 misconceptions, strengths and gaps, up to three outstanding answers, next
 directions for the teacher, and a small sketch of the key idea. The report
-shows a verdict bar and one bar per answer group in the design system's
-status colours.
+shows a verdict bar (only with a model answer) and one bar per answer group
+in the design system's status colours.
 
 - Decision (3 December 2026): analysis has no minimum answer count. Scope:
   Polls Short and Long answer questions in Meet and Parley calls; default:
@@ -2327,6 +2327,32 @@ status colours.
   shows the same failure toast. An automatic refresh shows only failures
   the host can act on, and analysis errors leave the panel's error line to
   other poll actions.
+- Decision (4 December 2026): the analysis stays truthful about its state,
+  counts and framing. Scope: Polls Short and Long answer analysis in Meet and
+  Parley calls; default: on.
+  - The status line reads **Analyzing…** only while a request for that
+    question runs. It shows nothing while idle, **No answers yet** before any
+    answer, and the analysed count once a report exists.
+  - A 502, 503 or 504 gets one automatic retry after 1.5 seconds inside the
+    same request. Only a second failure reaches the toasts; refusals and a
+    held lease never retry.
+  - Framing follows the question. A question with a model answer gets
+    verdicts and a verdict bar. A question without one, such as an opinion
+    question, gets theme or stance groups and no verdict bar, and the server
+    sets every verdict to other.
+  - The server keeps each answer in one group and drops IDs it did not send.
+    The report counts every analysed answer once, so group counts plus
+    **Unclassified** equal the analysed total. Empty strengths, gaps and
+    trends leave no heading.
+  - The report sits in its own bordered **Mira analysis** card. The question
+    and everything under it scroll inside the poll card (24rem, 32rem from
+    `md`), so the host actions below stay in place; the scroll region is
+    keyboard focusable.
+
+  Regression coverage: `answer-analysis.test.tsx` (status, themes,
+  Unclassified), `answer-analysis-buckets.test.ts` (count conservation and
+  framing properties), `analysis-retry.test.ts` and
+  `answer-analysis-feedback.test.tsx` (the silent retry).
 - Each analysis sends at most the latest 150 answers, 700 characters each and
   48,000 characters in total, and runs on the existing Mira poll path: the
   native AI data consent, the workspace 18+ terms, the requester's Private

@@ -13,7 +13,7 @@ import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
 import { Badge } from '@tuturuuu/ui/badge';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type ComponentProps, useState } from 'react';
+import { type ComponentProps, useId, useState } from 'react';
 import type { PollActionResult } from '../../lib/polls-client';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
@@ -63,6 +63,7 @@ export function PollCard({
   canManage,
   onAction,
   onAnalyze,
+  analyzing = false,
   onSave,
   locale,
   summary,
@@ -73,6 +74,8 @@ export function PollCard({
   canManage: boolean;
   onAction: (action: PollAction) => void;
   onAnalyze: ComponentProps<typeof AnswerAnalysis>['onAnalyze'];
+  /** An analysis request for this question is running. */
+  analyzing?: boolean;
   onSave: (action: PollAction) => Promise<PollActionResult>;
   locale: 'en' | 'vi';
   summary?: string;
@@ -80,6 +83,7 @@ export function PollCard({
   const t = useTranslations('meet.call.polls');
   const [editing, setEditing] = useState(false);
   const [voting, setVoting] = useState(false);
+  const questionId = useId();
   const { id: pollId, status } = poll;
   const regularPoll = !poll.kind || poll.kind === 'poll';
   if (editing && canManage && regularPoll && status === 'draft')
@@ -127,6 +131,7 @@ export function PollCard({
       busy={busy}
       onAction={onAction}
       onAnalyze={onAnalyze}
+      analyzing={analyzing}
     />
   );
   const summaryNote = summary && (
@@ -167,9 +172,16 @@ export function PollCard({
         answerPoll && hasSide && '@5xl:col-span-2'
       )}
     >
+      {/* The question and everything under it scroll inside a fixed height,
+          so the host actions below stay in place. */}
       <div
+        role="region"
+        aria-labelledby={questionId}
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard
+        tabIndex={0}
+        data-testid="meet-poll-body"
         className={cn(
-          'grid gap-3',
+          '-m-1 grid max-h-96 gap-3 overflow-y-auto overscroll-contain rounded-lg p-1 focus-visible:outline-2 focus-visible:outline-ring md:max-h-128',
           hasSide && '@3xl/poll:grid-cols-2 @3xl/poll:gap-6'
         )}
       >
@@ -180,7 +192,10 @@ export function PollCard({
                 <StatusBadge status={status} />
                 <span>{meta.join(' · ')}</span>
               </div>
-              <h3 className="wrap-break-word font-semibold text-base text-foreground leading-snug @3xl/poll:text-lg">
+              <h3
+                id={questionId}
+                className="wrap-break-word font-semibold text-base text-foreground leading-snug @3xl/poll:text-lg"
+              >
                 {poll.question}
               </h3>
             </div>

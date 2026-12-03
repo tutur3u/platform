@@ -203,6 +203,15 @@ it.each([
   }
 );
 
+it('leaves a busy refusal to the person past the outage retry window', async () => {
+  send.mockRejectedValueOnce(busy(42));
+  renderPanel([poll()]);
+  analyzeNow();
+  await waitFor(() => expect(toast.info).toHaveBeenCalled());
+  await new Promise((resolve) => setTimeout(resolve, 1600));
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
 it('treats a 409 without the busy code as a failure', async () => {
   send.mockRejectedValueOnce(
     Object.assign(new Error('Room action is unavailable'), {
@@ -234,20 +243,22 @@ it('says a press during Polls closing did not run', async () => {
 });
 
 it('shows a failed analysis with a Retry action that runs it again', async () => {
+  const unavailable = () =>
+    Object.assign(new Error('Mira could not analyze the answers. Try again.'), {
+      status: 503,
+      code: 'POLL_ANALYSIS_UNAVAILABLE',
+    });
+  // The first outage is retried once inside the request; the second fails.
   send
-    .mockRejectedValueOnce(
-      Object.assign(
-        new Error('Mira could not analyze the answers. Try again.'),
-        {
-          status: 503,
-          code: 'POLL_ANALYSIS_UNAVAILABLE',
-        }
-      )
-    )
+    .mockRejectedValueOnce(unavailable())
+    .mockRejectedValueOnce(unavailable())
     .mockResolvedValueOnce({ analyzed: true });
   renderPanel([poll()]);
   analyzeNow();
-  await waitFor(() => expect(toast.error).toHaveBeenCalled());
+  await waitFor(() => expect(toast.error).toHaveBeenCalled(), {
+    timeout: 3000,
+  });
+  expect(send).toHaveBeenCalledTimes(2);
   const [title, options] = toast.error.mock.calls[0]!;
   expect(title).toBe(m.analysis_failed);
   expect(options.description).toBe(
@@ -257,10 +268,26 @@ it('shows a failed analysis with a Retry action that runs it again', async () =>
   // The toast replaces the panel's error line for analysis.
   expect(screen.queryByText(m.action_error)).toBeNull();
   options.action.onClick();
-  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(3));
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith(m.analysis_updated)
   );
+});
+
+it('retries a brief outage once without a failure toast', async () => {
+  send
+    .mockRejectedValueOnce(
+      Object.assign(new Error('Bad gateway'), { status: 502 })
+    )
+    .mockResolvedValueOnce({ analyzed: true });
+  renderPanel([poll()]);
+  analyzeNow();
+  await waitFor(
+    () => expect(toast.success).toHaveBeenCalledWith(m.analysis_updated),
+    { timeout: 3000 }
+  );
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(toast.error).not.toHaveBeenCalled();
 });
 
 it('shows a Mira refusal with its own state', async () => {

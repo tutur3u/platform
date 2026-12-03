@@ -7,6 +7,7 @@ import { Button } from '@tuturuuu/ui/button';
 import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
+import { analysisBuckets, analysisFraming } from './answer-analysis-buckets';
 import { AnswerAnalysisIllustration } from './answer-analysis-illustration';
 import { AnswerNamesTooltip } from './answer-names-tooltip';
 
@@ -48,9 +49,11 @@ function List({ title, items }: { title: string; items: string[] }) {
 }
 
 /**
- * The analysis as a teacher reads it: the overall reading, a verdict bar,
- * answer groups with counts, misconceptions, strengths and gaps, outstanding
- * answers (anonymous until revealed), next directions and a sketch.
+ * The analysis as a teacher reads it: the overall reading, a verdict bar for
+ * a question with an answer key (theme groups for one without), answer
+ * groups whose counts plus Unclassified equal the analysed total,
+ * misconceptions, non-empty strengths and gaps, outstanding answers
+ * (anonymous until revealed), next directions and a sketch.
  */
 export function AnswerAnalysisReport({
   analysis,
@@ -68,97 +71,137 @@ export function AnswerAnalysisReport({
     style: 'percent',
     maximumFractionDigits: 0,
   });
-  const { data } = analysis;
-  const clusters = data.clusters.toSorted(
-    (a, b) => b.responseIds.length - a.responseIds.length
-  );
-  const top = Math.max(1, ...clusters.map((c) => c.responseIds.length));
+  const { data, names } = analysis;
+  const framing = analysisFraming(data.clusters);
+  const { groups, unclassified } = analysisBuckets(data.clusters, count);
+  const total = Math.max(1, count);
+  const top = Math.max(1, unclassified, ...groups.map((group) => group.count));
   const byVerdict = VERDICTS.map((verdict) => {
-    const ids = clusters
-      .filter((cluster) => cluster.verdict === verdict)
-      .flatMap((cluster) => cluster.responseIds);
+    const ids = groups
+      .filter((group) => group.verdict === verdict)
+      .flatMap((group) => group.ids);
     return { verdict, ids, count: ids.length };
-  });
-  const { names } = analysis;
-  const grouped = Math.max(1, ...[byVerdict.reduce((s, v) => s + v.count, 0)]);
+  }).filter(({ count: n }) => n > 0);
   const verdictSegments = byVerdict.reduce<
     { verdict: Verdict; x: number; width: number }[]
   >((segments, { verdict, count: n }) => {
     const last = segments.at(-1);
-    if (n)
-      segments.push({ verdict, x: last ? last.x + last.width : 0, width: n });
+    segments.push({ verdict, x: last ? last.x + last.width : 0, width: n });
     return segments;
   }, []);
+  const legend = [
+    ...byVerdict.map(({ verdict, ids, count: n }) => ({
+      key: verdict,
+      label: t(`verdict.${verdict}`),
+      tone: VERDICT_TONE[verdict],
+      ids,
+      count: n,
+    })),
+    ...(unclassified
+      ? [
+          {
+            key: 'unclassified',
+            label: t('analysis_unclassified'),
+            tone: 'bg-muted-foreground/30',
+            ids: [],
+            count: unclassified,
+          },
+        ]
+      : []),
+  ];
+  const rows = [
+    ...groups,
+    ...(unclassified
+      ? [
+          {
+            label: t('analysis_unclassified'),
+            description: '',
+            verdict: 'other' as const,
+            ids: [],
+            count: unclassified,
+          },
+        ]
+      : []),
+  ];
+  const tally = (n: number) =>
+    t('tally', { count: n, share: percent.format(n / total) });
   return (
     <div className="flex flex-col gap-4 text-sm">
       <p className="wrap-break-word">{data.summary}</p>
-      <div className="flex flex-col gap-1.5">
-        <div
-          role="img"
-          aria-label={byVerdict
-            .map((v) => `${t(`verdict.${v.verdict}`)} ${v.count}`)
-            .join(', ')}
-          className="flex h-3 overflow-hidden rounded-full bg-muted"
-        >
-          <svg
-            aria-hidden
-            className="block size-full"
-            viewBox={`0 0 ${grouped} 1`}
-            preserveAspectRatio="none"
+      {framing === 'correctness' && (
+        <div className="flex flex-col gap-1.5">
+          <div
+            role="img"
+            aria-label={legend
+              .map((item) => `${item.label} ${item.count}`)
+              .join(', ')}
+            className="flex h-3 overflow-hidden rounded-full bg-muted"
           >
-            {verdictSegments.map(({ verdict, x, width }) => (
-              <rect
-                key={verdict}
-                className={VERDICT_FILL[verdict]}
-                x={x}
-                width={width}
-                height={1}
-              />
+            <svg
+              aria-hidden
+              className="block size-full"
+              viewBox={`0 0 ${total} 1`}
+              preserveAspectRatio="none"
+            >
+              {verdictSegments.map(({ verdict, x, width }) => (
+                <rect
+                  key={verdict}
+                  className={VERDICT_FILL[verdict]}
+                  x={x}
+                  width={width}
+                  height={1}
+                />
+              ))}
+            </svg>
+          </div>
+          <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
+            {legend.map((item) => (
+              <li key={item.key} className="flex items-center gap-1.5">
+                <span
+                  aria-hidden
+                  className={cn('size-2 rounded-full', item.tone)}
+                />
+                <AnswerNamesTooltip names={names} ids={item.ids}>
+                  {item.label} · {tally(item.count)}
+                </AnswerNamesTooltip>
+              </li>
             ))}
-          </svg>
+          </ul>
         </div>
-        <ul className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground text-xs">
-          {byVerdict.map(({ verdict, ids, count: n }) => (
-            <li key={verdict} className="flex items-center gap-1.5">
-              <span
-                aria-hidden
-                className={cn('size-2 rounded-full', VERDICT_TONE[verdict])}
-              />
-              <AnswerNamesTooltip names={names} ids={ids}>
-                {t(`verdict.${verdict}`)} ·{' '}
-                {t('tally', { count: n, share: percent.format(n / grouped) })}
-              </AnswerNamesTooltip>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {clusters.length > 0 && (
-        <ul className="flex flex-col gap-2.5" aria-label={t('analysis_groups')}>
-          {clusters.map((cluster) => (
-            <li key={cluster.label} className="flex flex-col gap-1">
+      )}
+      {rows.length > 0 && (
+        <ul
+          className="flex flex-col gap-2.5"
+          aria-label={t(
+            framing === 'themes' ? 'analysis_themes' : 'analysis_groups'
+          )}
+        >
+          {rows.map((group) => (
+            <li key={group.label} className="flex flex-col gap-1">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 wrap-break-word font-medium">
-                  {cluster.label}
+                  {group.label}
                 </span>
                 <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-                  <AnswerNamesTooltip names={names} ids={cluster.responseIds}>
-                    {t('tally', {
-                      count: cluster.responseIds.length,
-                      share: percent.format(
-                        cluster.responseIds.length / Math.max(1, count)
-                      ),
-                    })}
+                  <AnswerNamesTooltip names={names} ids={group.ids}>
+                    {tally(group.count)}
                   </AnswerNamesTooltip>
                 </span>
               </div>
               <Progress
-                aria-label={cluster.label}
-                value={(cluster.responseIds.length / top) * 100}
-                indicatorTone={VERDICT_PROGRESS_TONE[cluster.verdict]}
+                aria-label={group.label}
+                value={(group.count / top) * 100}
+                indicatorTone={
+                  framing === 'themes'
+                    ? 'neutral'
+                    : VERDICT_PROGRESS_TONE[group.verdict]
+                }
               />
-              <p className="wrap-break-word text-muted-foreground text-xs">
-                {cluster.description}
-              </p>
+              {group.description && (
+                <p className="wrap-break-word text-muted-foreground text-xs">
+                  {group.description}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -183,11 +226,13 @@ export function AnswerAnalysisReport({
           </ul>
         </div>
       )}
-      <div className="grid gap-3 @md:grid-cols-2">
-        <List title={t('analysis_strengths')} items={data.strengths} />
-        <List title={t('analysis_gaps')} items={data.gaps} />
-        <List title={t('analysis_trends')} items={data.trends} />
-      </div>
+      {data.strengths.length + data.gaps.length + data.trends.length > 0 && (
+        <div className="grid gap-3 @md:grid-cols-2">
+          <List title={t('analysis_strengths')} items={data.strengths} />
+          <List title={t('analysis_gaps')} items={data.gaps} />
+          <List title={t('analysis_trends')} items={data.trends} />
+        </div>
+      )}
       {data.highlights.length > 0 && (
         <div className="flex flex-col gap-2">
           <h5 className="font-medium text-xs">{t('analysis_highlights')}</h5>

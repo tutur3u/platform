@@ -24,6 +24,7 @@ import {
 import { participantPolls } from '../../lib/participant-views';
 import { ToolAction } from '../tool-ui';
 import { useAnalysisFeedback } from './analysis-feedback';
+import { withTransientRetry } from './analysis-retry';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
 import { PollsParticipantPreview } from './polls-participant-preview';
@@ -76,7 +77,13 @@ export function PollsToolPanel() {
   });
   const mutation = useMutation<PollActionResult, Error, PollAction>({
     mutationKey: pollActionKey(meetingId),
-    mutationFn: (action) => track(() => sendPollAction(meetingId, action)),
+    // An analysis gets one quiet retry after a brief provider outage.
+    mutationFn: (action) =>
+      track(() =>
+        action.action === 'mira_analyze'
+          ? withTransientRetry(() => sendPollAction(meetingId, action))
+          : sendPollAction(meetingId, action)
+      ),
     onMutate: (action) => {
       setDraftFallback(false);
       if (action.action === 'mira_summarize') setSummary(undefined);
@@ -217,6 +224,11 @@ export function PollsToolPanel() {
                 meetingId={meetingId}
                 onAction={mutation.mutate}
                 onAnalyze={analyze}
+                analyzing={
+                  mutation.isPending &&
+                  mutation.variables?.action === 'mira_analyze' &&
+                  mutation.variables.pollId === poll.id
+                }
                 onSave={mutation.mutateAsync}
                 locale={locale}
                 summary={summary?.pollId === poll.id ? summary.text : undefined}

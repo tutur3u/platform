@@ -4952,7 +4952,9 @@
         "analysis_names_more": "+{count} more",
         "responses_unit": "{count, plural, one {response} other {responses}}",
         "answers": "Answers",
-        "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}."
+        "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+        "analysis_unclassified": "Unclassified",
+        "analysis_themes": "Themes"
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

@@ -12,12 +12,27 @@ import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
 import { AnswerAnalysisReport } from './answer-analysis-report';
 
+/** The status line: exactly one of these, never "Analyzing…" while idle. */
+export type AnalysisStatus = 'empty' | 'idle' | 'running' | 'progress';
+
+export function analysisStatus(
+  count: number,
+  hasAnalysis: boolean,
+  analyzing: boolean
+): AnalysisStatus {
+  if (!count) return 'empty';
+  if (analyzing) return 'running';
+  return hasAnalysis ? 'progress' : 'idle';
+}
+
 /**
  * Mira's room-wide reading of short and long answers. A host's device asks
  * for an analysis from the first answer, refreshes it after every five new
  * answers and once more when the question closes, and Analyze now runs one
  * for any new answer; the room keeps one copy, which hosts can share.
- * A room manager's analysis covers every submitted answer.
+ * A room manager's analysis covers every submitted answer. The status line
+ * says "Analyzing…" only while a request for this question runs; results and
+ * failures arrive through the analysis toasts.
  */
 export function AnswerAnalysis({
   poll,
@@ -25,6 +40,7 @@ export function AnswerAnalysis({
   busy,
   onAction,
   onAnalyze,
+  analyzing = false,
 }: {
   poll: ProjectedPoll;
   canManage: boolean;
@@ -35,6 +51,8 @@ export function AnswerAnalysis({
     action: Extract<PollAction, { action: 'mira_analyze' }>,
     manual: boolean
   ) => void;
+  /** An analysis request for this question is running. */
+  analyzing?: boolean;
 }) {
   const t = useTranslations('meet.call.polls');
   const locale = useLocale() === 'vi' ? 'vi' : 'en';
@@ -43,6 +61,7 @@ export function AnswerAnalysis({
   const analysis = poll.analysis;
   const analyzed = analysis?.answerCount ?? 0;
   const requested = useRef(-1);
+  const status = analysisStatus(count, !!analysis, analyzing);
   // The room says whether its copy covers the current answers; an answer
   // replaced with the same count still needs a run.
   const current = poll.analysisCurrent ?? count === analyzed;
@@ -65,7 +84,7 @@ export function AnswerAnalysis({
     <section
       aria-labelledby={`${id}-title`}
       data-testid="meet-quiz-analysis"
-      className="flex flex-col gap-3 rounded-xl border p-3"
+      className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-xs"
     >
       <header className="flex flex-wrap items-center gap-2">
         <h4
@@ -79,7 +98,7 @@ export function AnswerAnalysis({
           <ToolAction
             icon={RefreshCw}
             label={t('analysis_refresh')}
-            busy={busy}
+            busy={analyzing}
             disabled={busy || current}
             onClick={() => {
               requested.current = count;
@@ -91,13 +110,13 @@ export function AnswerAnalysis({
           />
         )}
       </header>
-      <p className="text-muted-foreground text-xs tabular-nums" role="status">
-        {analysis
-          ? t('analysis_progress', { analyzed, count })
-          : count
-            ? t('analysis_running')
-            : t('analysis_empty')}
-      </p>
+      {status !== 'idle' && (
+        <p className="text-muted-foreground text-xs tabular-nums" role="status">
+          {status === 'progress'
+            ? t('analysis_progress', { analyzed, count })
+            : t(`analysis_${status}`)}
+        </p>
+      )}
       {analysis && (
         <AnswerAnalysisReport
           analysis={analysis}

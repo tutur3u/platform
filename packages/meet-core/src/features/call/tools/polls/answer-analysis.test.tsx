@@ -91,7 +91,78 @@ it('asks Mira from the first answer without a minimum', () => {
     pollId: poll(1).id,
     locale: 'en',
   });
+  // The parent marks the request as running; until then nothing claims
+  // Mira is analyzing.
+  expect(screen.queryByText(m.analysis_running)).toBeNull();
+});
+
+it('says Analyzing only while a request for the question runs', () => {
+  renderIt({ poll: poll(2), analyzing: true });
   expect(screen.getByRole('status').textContent).toBe(m.analysis_running);
+  cleanup();
+  // Idle with answers and no analysis: no status line, Analyze now offered.
+  renderIt({ poll: poll(2), busy: true });
+  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText(m.analysis_running)).toBeNull();
+  expect(screen.getByRole('button', { name: m.analysis_refresh })).toBeTruthy();
+  cleanup();
+  renderIt({ poll: poll(0) });
+  expect(screen.getByRole('status').textContent).toBe(m.analysis_empty);
+  cleanup();
+  renderIt({ poll: poll(5, { analysis: analysis as never }) });
+  expect(screen.getByRole('status').textContent).toBe(
+    '5 of 5 answers analyzed'
+  );
+});
+
+it('reads an opinion question as themes with every answer counted', () => {
+  const opinion = {
+    ...analysis,
+    answerCount: 7,
+    data: {
+      ...analysis.data,
+      clusters: [
+        {
+          label: 'For',
+          description: 'Agree',
+          verdict: 'other',
+          responseIds: ['a1', 'a2', 'a3', 'a3'],
+        },
+        {
+          label: 'Against',
+          description: 'Disagree',
+          verdict: 'other',
+          responseIds: ['a4', 'a5'],
+        },
+      ],
+      misconceptions: [],
+      strengths: [],
+      gaps: [],
+    },
+  };
+  renderIt({ poll: poll(7, { analysis: opinion as never }) });
+  // No correctness bar or verdict legend without an answer key.
+  expect(screen.queryByRole('img', { name: /Correct|Other/ })).toBeNull();
+  const themes = screen.getByRole('list', { name: m.analysis_themes });
+  expect(themes.textContent).toContain('For');
+  // 3 + 2 grouped answers plus 2 unclassified equal the 7 analysed.
+  expect(themes.textContent).toContain(`${m.analysis_unclassified}`);
+  expect(themes.textContent).toContain('29% · 2');
+  expect(themes.textContent).toContain('43% · 3');
+  // Empty sections leave no heading behind.
+  expect(screen.queryByText(m.analysis_gaps)).toBeNull();
+  expect(screen.queryByText(m.analysis_misconceptions)).toBeNull();
+});
+  expect(screen.queryByRole('button', { name: m.analysis_export })).toBeNull();
+  cleanup();
+  renderIt({ poll: poll(5, { analysis: analysis as never }) });
+  expect(screen.getByRole('button', { name: m.analysis_export })).toBeTruthy();
+  cleanup();
+  renderIt({
+    poll: poll(5, { analysis: { ...analysis, shared: true } as never }),
+    canManage: false,
+  });
+  expect(screen.queryByRole('button', { name: m.analysis_export })).toBeNull();
 });
 
 it('lets a host analyze one new answer on demand', () => {
