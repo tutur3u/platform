@@ -37,12 +37,14 @@ export function TrustedAwayGroup({
             data-away-row=""
             className="flex min-h-12 items-center gap-3 rounded-lg px-2 py-1.5 [contain-intrinsic-size:auto_3rem] [content-visibility:auto] hover:bg-muted/60"
           >
-            <Avatar className="size-8 shrink-0 opacity-60">
-              <AvatarImage src={person.avatarUrl} alt="" />
-              <AvatarFallback>
-                {personInitial(person.displayName)}
-              </AvatarFallback>
-            </Avatar>
+            <span className="flex shrink-0 opacity-60">
+              <Avatar className="size-8 shrink-0">
+                <AvatarImage src={person.avatarUrl} alt="" />
+                <AvatarFallback>
+                  {personInitial(person.displayName)}
+                </AvatarFallback>
+              </Avatar>
+            </span>
             <span className="grid min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-sm">
                 <span className="truncate">{name}</span>
@@ -54,9 +56,9 @@ export function TrustedAwayGroup({
             </span>
             <Button
               type="button"
-              variant="ghost"
+              variant="muted"
               size="icon"
-              className="size-8 shrink-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+              className="size-8 shrink-0 pointer-coarse:size-11"
               aria-label={`${t('forget_approval')}: ${name}`}
               title={t('forget_approval')}
               onClick={() => onForget(person.userId)}

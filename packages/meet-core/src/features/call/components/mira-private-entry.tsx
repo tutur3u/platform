@@ -27,11 +27,13 @@ export function MiraPrivateEntry({
         type="button"
         size="sm"
         variant="ghost"
-        className="-mx-2 w-[calc(100%+1rem)] justify-start font-normal pointer-coarse:h-11"
+        className="-mx-2 w-[calc(100%+1rem)] justify-start pointer-coarse:h-11"
         onClick={onOpen}
       >
         <Lock aria-hidden className="size-4" />
-        <span className="flex-1 text-left">{t('open_private')}</span>
+        <span className="flex-1 text-left font-normal">
+          {t('open_private')}
+        </span>
         <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
       </Button>
     );

@@ -66,7 +66,7 @@ export function CallHeaderActions({
           size="icon"
           type="button"
           variant="ghost"
-          className="rounded-full"
+          shape="pill"
           onClick={() => settingsDialog.setOpen(true)}
         >
           <Settings2 aria-hidden="true" className="size-4" />
@@ -90,7 +90,8 @@ export function CallHeaderActions({
           <Button
             ref={moreTrigger}
             aria-label={t('more_actions')}
-            className="size-11 shrink-0 rounded-full"
+            className="size-11 shrink-0"
+            shape="pill"
             size="icon"
             type="button"
             variant="ghost"

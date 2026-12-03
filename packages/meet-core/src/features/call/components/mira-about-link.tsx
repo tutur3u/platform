@@ -30,8 +30,8 @@ export function MiraAboutLink({
         <Button
           type="button"
           size="compact"
-          variant="ghost"
-          className="text-muted-foreground pointer-coarse:h-11"
+          variant="muted"
+          className="pointer-coarse:h-11"
         >
           <Info aria-hidden className="size-3.5" />
           {t('about')}
@@ -42,10 +42,12 @@ export function MiraAboutLink({
         align="end"
         side="bottom"
         collisionPadding={12}
-        className="max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-1.5rem))] space-y-2 overflow-y-auto text-sm"
+        className="max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-1.5rem))] overflow-y-auto"
       >
-        <MiraConsentInfoContent mode={mode} accountFlow />
-        {children}
+        <div className="space-y-2 text-sm">
+          <MiraConsentInfoContent mode={mode} accountFlow />
+          {children}
+        </div>
       </PopoverContent>
     </Popover>
   );

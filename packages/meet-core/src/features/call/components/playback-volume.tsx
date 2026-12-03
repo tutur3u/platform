@@ -92,13 +92,18 @@ export function PlaybackVolumeSection({
         onChange={volume.setMaster}
       />
       <Collapsible>
-        <CollapsibleTrigger className="group flex min-h-8 w-full items-center gap-2 rounded-md text-muted-foreground text-xs outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
-          <ChevronRight
-            aria-hidden
-            className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-          />
-          <span className="flex-1 text-left">{t('individual_volumes')}</span>
-          <span className="tabular-nums">{others.length + 1}</span>
+        <CollapsibleTrigger asChild>
+          <button
+            type="button"
+            className="group flex min-h-8 w-full items-center gap-2 rounded-md text-muted-foreground text-xs outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+          >
+            <ChevronRight
+              aria-hidden
+              className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            />
+            <span className="flex-1 text-left">{t('individual_volumes')}</span>
+            <span className="tabular-nums">{others.length + 1}</span>
+          </button>
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-2 pb-1">
           <VolumeSlider

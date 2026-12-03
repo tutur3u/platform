@@ -90,7 +90,8 @@ export function ReactionPicker({
             type="button"
             size="icon"
             variant="ghost"
-            className="size-10 shrink-0 rounded-full"
+            shape="pill"
+            className="size-10 shrink-0"
             aria-label={t(`reaction_${reaction}`)}
             title={t(`reaction_${reaction}`)}
             onClick={() => {
@@ -109,18 +110,20 @@ export function ReactionPicker({
                 type="button"
                 size="icon"
                 variant="ghost"
-                className="size-10 shrink-0 rounded-full text-xl"
+                shape="pill"
+                className="size-10 shrink-0"
                 aria-label={t('reaction_custom', { emoji })}
                 onClick={() => sendEmoji(emoji)}
               >
-                {emoji}
+                <span className="text-xl">{emoji}</span>
               </Button>
             ))}
             <Button
               type="button"
               size="icon"
               variant={browsing ? 'secondary' : 'ghost'}
-              className="size-10 shrink-0 rounded-full"
+              shape="pill"
+              className="size-10 shrink-0"
               aria-label={t('reaction_more')}
               title={t('reaction_more')}
               aria-expanded={browsing}

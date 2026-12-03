@@ -28,8 +28,8 @@ export function RoomMiraFooter({
         <Button
           type="button"
           size="compact"
-          variant="ghost"
-          className="text-muted-foreground pointer-coarse:h-11"
+          variant="muted"
+          className="pointer-coarse:h-11"
           onClick={onSettings}
         >
           <Settings aria-hidden className="size-3.5" />

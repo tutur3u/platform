@@ -89,35 +89,42 @@ export function SharedAudioControl({
 
   return (
     <Popover open={audio.open} onOpenChange={audio.setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={
-                indicator.attention
-                  ? `${t('audio_control')}: ${indicator.label}`
-                  : t('audio_control')
-              }
-              className={cn(
-                'relative size-9 shrink-0 rounded-full',
-                toneClass[indicator.tone]
-              )}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              {indicator.attention && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-1 right-1 size-1.5 rounded-full bg-current"
-                />
-              )}
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent>{indicator.label}</TooltipContent>
-      </Tooltip>
+      {/* The tone tints a plain wrapper behind the ghost Button, which keeps
+          its own shape and colours and inherits the tone's text colour. */}
+      <span
+        className={cn(
+          'inline-flex shrink-0 rounded-full',
+          toneClass[indicator.tone]
+        )}
+      >
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                aria-label={
+                  indicator.attention
+                    ? `${t('audio_control')}: ${indicator.label}`
+                    : t('audio_control')
+                }
+                shape="pill"
+                className="relative size-9 shrink-0"
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                {indicator.attention && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1 right-1 size-1.5 rounded-full bg-current"
+                  />
+                )}
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{indicator.label}</TooltipContent>
+        </Tooltip>
+      </span>
       <PopoverContent
         align="end"
         aria-label={t('audio_control')}
