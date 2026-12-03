@@ -1,5 +1,4 @@
-// Source-bound security-review findings; separate from historical debt.
-// Hardening migration from the separate pin-definer-search-path PR; absent means fail closed.
+// Source-bound security-review findings, separate from historical debt; the pin-definer-search-path hardening migration must exist (fail closed).
 const HARDENING_MIGRATION_FILENAME =
   '20261030030000_pin_time_tracking_definer_search_path.sql';
 const requiredMigration = `apps/database/supabase/migrations/${HARDENING_MIGRATION_FILENAME}`;
@@ -14,6 +13,7 @@ module.exports = [
   ...require('./sql-grant-guard-verified-findings-feedback'),
   ...require('./sql-grant-guard-verified-findings-workspace-secrets'),
   ...require('./sql-grant-guard-verified-findings-provider-credentials'),
+  ...require('./sql-grant-guard-verified-findings-ai-credits'),
   {
     path: 'apps/database/supabase/migrations/20261121205000_cms_publish_event_payload_limit.sql',
     line: 1,
