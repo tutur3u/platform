@@ -10,10 +10,7 @@ function closeQuietly(socket: WebSocket) {
   } catch {}
 }
 
-function hasModelRefusal(
-  event: CloseEvent,
-  model: DashboardRelayPreparation['model']
-) {
+function hasModelRefusal(event: CloseEvent) {
   if (event.code !== 1007 && event.code !== 1008) return false;
   const reason = event.reason.slice(0, 512).toLowerCase();
   if (
@@ -22,17 +19,15 @@ function hasModelRefusal(
     )
   )
     return false;
-  return (
-    reason.includes(model) ||
-    /model.{0,80}(?:not found|not supported|not available|unavailable|not allowed)|(?:unknown|unsupported) model|permission[_ ]denied|(?:account|key|api|billing|pricing|access) tier|model quota|resource[_ ]exhausted/.test(
-      reason
-    )
+  return /\b(?:model|(?:models\/)?gemini-(?:4-live|3\.8-live)) (?:(?:is|was) )?(?:not (?:found|supported|available|allowed|permitted|enabled)|unavailable|unsupported)\b|\b(?:unknown|unsupported|unavailable) model(?=$|[.!?,:;])|\b(?:permission[_ ]denied|access denied) (?:for|to) (?:(?:the|this|requested) )?model(?=$|[.!?,:;])/.test(
+    reason
   );
 }
 
 type ProviderSetup =
   | { status: 'ready'; socket: WebSocket }
   | { status: 'model_denied' }
+  | { status: 'empty_failure' }
   | { status: 'failed' };
 
 export async function establishProvider({
@@ -50,14 +45,16 @@ export async function establishProvider({
       redirect: 'manual',
       signal: AbortSignal.timeout(relaySetupTimeoutMs / 2),
     });
-    if (response.status !== 101) return { status: 'failed' };
+    if (response.status !== 101) {
+      await response.body?.cancel().catch(() => undefined);
+      return { status: 'empty_failure' };
+    }
     upstream = response.webSocket ?? undefined;
     if (!upstream) return { status: 'failed' };
     const socket = upstream;
     socket.binaryType = 'arraybuffer';
     socket.accept();
     return await new Promise<ProviderSetup>((resolve) => {
-      let sawOutput = false;
       const timer = setTimeout(
         () => finish({ status: 'failed' }),
         relaySetupTimeoutMs / 2
@@ -77,10 +74,7 @@ export async function establishProvider({
 
       function closed(event: CloseEvent) {
         finish({
-          status:
-            !sawOutput && hasModelRefusal(event, model)
-              ? 'model_denied'
-              : 'failed',
+          status: hasModelRefusal(event) ? 'model_denied' : 'empty_failure',
         });
       }
 
@@ -91,10 +85,12 @@ export async function establishProvider({
               ? event.data
               : new TextDecoder().decode(event.data);
           const payload = JSON.parse(text);
-          sawOutput ||= Boolean(
-            payload.serverContent || payload.toolCall || payload.usageMetadata
-          );
-          if (sawOutput) return failed();
+          if (
+            payload.serverContent ||
+            payload.toolCall ||
+            payload.usageMetadata
+          )
+            return failed();
           if (payload.setupComplete) finish({ status: 'ready', socket });
         } catch {
           failed();

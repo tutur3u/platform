@@ -27,6 +27,7 @@ export type DashboardRelayPreparation = z.infer<typeof relayPreparationSchema>;
 export const relayOutcomeSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('ready'), attempt: digest, token: ticket }),
   z.object({ status: z.literal('model_denied'), attempt: digest }),
+  z.object({ status: z.literal('empty_failure'), attempt: digest }),
   z.object({ status: z.literal('failed'), attempt: digest }),
 ]);
 export type DashboardRelayOutcome = z.infer<typeof relayOutcomeSchema>;

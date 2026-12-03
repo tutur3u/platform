@@ -35,6 +35,11 @@ export default {
         socket.send(event.data);
       } else if (token === 'auth_tokens/refused') {
         socket.close(1008, 'Requested model is not available to this project');
+      } else if (token === 'auth_tokens/model-mentioned') {
+        socket.close(1008, 'Invalid setup for models/gemini-4-live');
+      } else if (token === 'auth_tokens/usage-before-setup') {
+        socket.send('{"usageMetadata":{"totalTokenCount":1}}');
+        socket.close(1008, 'Requested model is not available');
       } else if (token === 'auth_tokens/malformed') {
         socket.close(1007, '');
       } else {
@@ -225,7 +230,7 @@ it('rejects forged setup reports and declines fallback for generic 1007', async 
     body: JSON.stringify(first),
   });
   expect(forged.status).toBe(403);
-  expect((await prepare(relay, first)).status).toBe('failed');
+  expect((await prepare(relay, first)).status).toBe('empty_failure');
   expect(
     (
       await prepare(relay, {
@@ -240,7 +245,7 @@ it('rejects forged setup reports and declines fallback for generic 1007', async 
 it('declines a provider redirect without admitting a replacement', async () => {
   const relay = await start();
   const first = { ...input(), token: 'auth_tokens/redirected' };
-  expect((await prepare(relay, first)).status).toBe('failed');
+  expect((await prepare(relay, first)).status).toBe('empty_failure');
   expect(
     (
       await prepare(relay, {
@@ -250,4 +255,25 @@ it('declines a provider redirect without admitting a replacement', async () => {
       })
     ).status
   ).toBe('failed');
+}, 20_000);
+
+it('reports a model name in a setup error as an empty failure without fallback', async () => {
+  const relay = await start();
+  const first = { ...input(), token: 'auth_tokens/model-mentioned' };
+  expect((await prepare(relay, first)).status).toBe('empty_failure');
+  expect(
+    (
+      await prepare(relay, {
+        ...first,
+        token: 'auth_tokens/previous',
+        model: 'gemini-3.8-live',
+      })
+    ).status
+  ).toBe('failed');
+}, 20_000);
+
+it('retains uncertainty when upstream emits usage before closing', async () => {
+  const relay = await start();
+  const first = { ...input(), token: 'auth_tokens/usage-before-setup' };
+  expect((await prepare(relay, first)).status).toBe('failed');
 }, 20_000);

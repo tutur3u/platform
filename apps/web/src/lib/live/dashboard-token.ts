@@ -18,6 +18,7 @@ export type PrepareDashboardLiveRelay = (input: {
 }) => Promise<
   | { status: 'ready'; token: string }
   | { status: 'model_denied' }
+  | { status: 'empty_failure' }
   | { status: 'failed' }
 >;
 
@@ -111,6 +112,8 @@ export async function mintDashboardLiveToken({
         throw new DashboardSetupModelDenied();
       if (prepared.status === 'failed')
         throw new DashboardLiveStartUnreconciled();
+      if (prepared.status === 'empty_failure')
+        throw new Error('Live provider setup failed');
       return { billing, model, token: prepared.token };
     } catch (error) {
       if (error instanceof DashboardLiveStartUnreconciled) throw error;

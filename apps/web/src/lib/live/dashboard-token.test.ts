@@ -106,3 +106,17 @@ it('keeps the original reservation when relay evidence is unavailable', async ()
     expect.objectContaining({ model: 'gemini-4-live' })
   );
 });
+
+it('releases the hold after a verified empty failure without another mint', async () => {
+  mocks.begin.mockResolvedValue({ liveSessionId: 'preferred' });
+  mocks.mint.mockResolvedValue('auth_tokens/preferred');
+  const prepareRelay = vi.fn().mockResolvedValue({ status: 'empty_failure' });
+  await expect(
+    mintDashboardLiveToken({ ...request, prepareRelay })
+  ).rejects.toThrow('Live provider setup failed');
+  expect(mocks.abort).toHaveBeenCalledExactlyOnceWith({
+    liveSessionId: 'preferred',
+    userId: 'actor',
+  });
+  expect(mocks.begin).toHaveBeenCalledOnce();
+});

@@ -273,14 +273,13 @@ export class MultimodalLiveClient extends EventEmitter<MultimodalLiveClientEvent
             if (generation === this.connectionGeneration)
               this.handleMessage(message);
           },
-          onerror: (e: ErrorEvent) => {
+          onerror: () => {
             if (generation !== this.connectionGeneration) return;
+            const error = createLiveConnectionError();
             console.error('[Live API] Error:', {
-              message: e.message,
-              type: e.type,
-              error: e,
+              code: error.code,
+              reason: error.message,
             });
-            const error = createLiveConnectionError(e.message, e);
             this.log('server.error', error.message);
             if (connectionSettled) this.emit('error', error);
             failConnection(error);
