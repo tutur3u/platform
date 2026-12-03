@@ -12,7 +12,12 @@ export type Provider = 'cloudflare' | 'store' | 'supabase' | 'vercel';
 // publisher is therefore bound to a project through its calling workflow.
 export type WorkflowRule =
   | string
-  | { reusable: string; caller: string; deploymentEnvironment?: string };
+  | {
+      reusable: string;
+      caller: string;
+      deploymentEnvironment?: string;
+      allowMainDispatch?: boolean;
+    };
 
 export type ProjectEntry = {
   id: string;
@@ -76,7 +81,14 @@ const SERVING_RULE: WorkflowRule = {
   reusable: 'serving-worker-publish.yaml',
   caller: 'serving-workers-production.yaml',
 };
-const SERVING_PRODUCTION: WorkflowRule[] = [SERVING_RULE];
+const SERVING_PRODUCTION: WorkflowRule[] = [
+  SERVING_RULE,
+  {
+    ...SERVING_RULE,
+    deploymentEnvironment: 'cloudflare-release-production',
+    allowMainDispatch: true,
+  },
+];
 
 export function isSatelliteProduction(
   project: string,
@@ -92,6 +104,7 @@ const satelliteRule = (app: string): WorkflowRule => ({
   reusable: 'satellite-workers-production.yaml',
   caller: 'satellite-workers-production.yaml',
   deploymentEnvironment: `satellite-${app}-production`,
+  allowMainDispatch: true,
 });
 
 // Apps whose production moved from Vercel to a native Cloudflare release

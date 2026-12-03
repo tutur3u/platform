@@ -215,10 +215,25 @@ export function authorizeForEnvironment(
   )
     return 'BAD_EVENT';
   const ref = repository ? 'refs/heads/main' : requiredRef(environment);
-  if (claims.ref !== ref) return 'BAD_REF';
+  const rules = allowedWorkflows(project, environment);
+  const mainDispatch =
+    !repository &&
+    environment === 'production' &&
+    claims.ref === 'refs/heads/main' &&
+    claims.event_name === 'workflow_dispatch';
+  const mainRules = mainDispatch
+    ? rules.filter(
+        (rule) =>
+          typeof rule !== 'string' &&
+          rule.allowMainDispatch &&
+          rule.deploymentEnvironment
+      )
+    : [];
+  if (claims.ref !== ref && mainRules.length === 0) return 'BAD_REF';
+  const matchedRules = claims.ref === ref ? rules : mainRules;
   const at = (file: string) =>
-    `${claims.repository}/.github/workflows/${file}@${ref}`;
-  const allowed = allowedWorkflows(project, environment).some((rule) =>
+    `${claims.repository}/.github/workflows/${file}@${claims.ref}`;
+  const allowed = matchedRules.some((rule) =>
     typeof rule === 'string'
       ? claims.job_workflow_ref === at(rule) &&
         (!repository || claims.workflow_ref === at(rule))

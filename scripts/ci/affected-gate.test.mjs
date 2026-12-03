@@ -166,6 +166,7 @@ function repo() {
   git('config', 'user.email', 't@example.com');
   for (const [dir, name] of [
     ['packages/core', '@x/core'],
+    ['packages/utils', '@x/utils'],
     ['apps/alpha', '@x/alpha'],
     ['apps/beta', '@x/beta'],
   ]) {
@@ -174,7 +175,8 @@ function repo() {
       path.join(cwd, dir, 'package.json'),
       JSON.stringify({
         name,
-        dependencies: dir === 'apps/alpha' ? { '@x/core': '1' } : {},
+        dependencies:
+          dir === 'apps/alpha' ? { '@x/core': '1', '@x/utils': '1' } : {},
       })
     );
   }
@@ -243,7 +245,7 @@ test('gate end to end: an extra edge makes the dependent app run', () => {
     r.close();
   }
 });
-test('main push deploys the full set even when the app is outside the diff', () => {
+test('main push selects only the changed app closure and fails open without a base', () => {
   const r = repo();
   try {
     r.change('apps/beta/index.js');
@@ -265,8 +267,7 @@ test('main push deploys the full set even when the app is outside the diff', () 
       { ...env, APP: 'alpha' },
       { cwd: r.cwd, extraEdges: {} }
     );
-    assert.equal(alpha.run, true);
-    assert.equal(alpha.reason, 'main pushes deploy the full set');
+    assert.equal(alpha.run, false);
     assert.equal(
       gate({ ...env, APP: 'beta' }, { cwd: r.cwd, extraEdges: {} }).run,
       true
@@ -300,7 +301,7 @@ test('main push deploys the full set even when the app is outside the diff', () 
         apps: 'cms',
         result: affected([]),
       }).run,
-      true
+      false
     );
   } finally {
     r.close();
@@ -379,6 +380,27 @@ test('CLI writes run and reason to GITHUB_OUTPUT and exits 0', () => {
       readFileSync(out, 'utf8'),
       /^run=false\nreason=alpha not affected\n$/u
     );
+  } finally {
+    r.close();
+  }
+});
+
+test('utils unit tests do not select dependent app builds on main', () => {
+  const r = repo();
+  try {
+    r.change('packages/utils/src/validation.test.ts');
+    const env = {
+      EVENT_NAME: 'push',
+      REF: 'refs/heads/main',
+      BEFORE_SHA: execFileSync('git', ['rev-parse', 'HEAD~1'], {
+        cwd: r.cwd,
+        encoding: 'utf8',
+      }).trim(),
+      APP: 'alpha',
+    };
+    assert.equal(gate(env, { cwd: r.cwd, extraEdges: {} }).run, false);
+    r.change('packages/utils/src/validation.ts');
+    assert.equal(gate(env, { cwd: r.cwd, extraEdges: {} }).run, true);
   } finally {
     r.close();
   }

@@ -1,8 +1,8 @@
 name: Affected app gate
 description: >-
-  Decide whether an app's heavy jobs should run. Pull requests skip when the
-  diff plan is certain and the app is absent. Pushes to main deploy the full
-  set. Every other event, an uncertain plan, and any error resolve to run=true.
+  Decide whether an app's heavy jobs should run. Pull requests and pushes to main skip when the
+  diff plan is certain and the app is absent. Every other event, an
+  uncertain plan, and any error resolve to run=true.
 inputs:
   app:
     description: >-
@@ -28,6 +28,7 @@ runs:
         BEFORE_SHA: ${{ github.event.before }}
         HEAD_SHA: ${{ github.sha }}
         APP: ${{ inputs.app }}
+        GITHUB_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.token || '' }}
       run: |
         # Fail open: if the script cannot even start, run everything.
         if ! node "${GITHUB_WORKSPACE}/scripts/ci/affected-gate.mjs"; then

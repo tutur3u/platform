@@ -120,20 +120,18 @@ concurrency:
   cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && !(github.ref == 'refs/heads/main' && (vars.PROMOTION_PIN_SHAS != '' || !endsWith(github.workflow_ref, '/.github/workflows/whiteboards-cloudflare.yaml@refs/heads/main'))) && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
 jobs:
   affected-gate:
-    # Pull requests only: skip the heavy jobs when whiteboards is unaffected.
-    # Non-PR events skip this job completely (0s, no runner allocated) so a
-    # gate failure can never block a main or production deploy.
-    if: ${{ (github.event_name == 'pull_request') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    if: ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     timeout-minutes: 5
     outputs:
-      run: ${{ github.event_name != 'pull_request' && 'true' || steps.app.outputs.run || 'true' }}
+      run: ${{ (!(github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))) && 'true' || steps.app.outputs.run || 'true' }}
       reason: ${{ steps.app.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         continue-on-error: true
         with:
           fetch-depth: 0
@@ -146,11 +144,13 @@ jobs:
             /scripts/ci/affected-gate.mjs
             /scripts/ci/ci-plan.mjs
             /scripts/ci/ci-plan-catalog.json
+            /scripts/ci/main-supersession.mjs
+            /scripts/ci/main-supersession.json
             /apps/*/package.json
             /packages/*/package.json
           sparse-checkout-cone-mode: false
       - id: app
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         continue-on-error: true
         uses: ./.github/actions/affected-gate
         with:

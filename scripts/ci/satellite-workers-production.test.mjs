@@ -133,3 +133,22 @@ test('Pay production artifact trust is bound to the exact publisher dispatch', (
     /env\.TRUSTED == 'true' && 'production' \|\| 'fixture'/
   );
 });
+
+test('independent release is bound to the exact main dispatch', async () => {
+  const independent = {
+    ...env,
+    GITHUB_REF: 'refs/heads/main',
+    EXPECTED_SHA: '',
+    SOURCE_SHA: sha,
+    INDEPENDENT_RELEASE: 'true',
+  };
+  assert.equal(admittedSource(independent), sha);
+  assert.throws(() => admittedSource({ ...independent, EXPECTED_SHA: sha }));
+  assert.throws(() =>
+    admittedSource({ ...independent, GITHUB_REF: env.GITHUB_REF })
+  );
+  await checkCurrentProduction(independent, async (url) => {
+    assert.match(url, /\/git\/ref\/heads\/main$/u);
+    return Response.json({ ref: independent.GITHUB_REF, object: { sha } });
+  });
+});

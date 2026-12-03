@@ -14,6 +14,10 @@ on:
         description: Whether this app built and uploaded its sealed artifact successfully
         type: boolean
         required: true
+      independent-release:
+        description: Publish this admitted main dispatch
+        type: boolean
+        default: false
       rehearse:
         description: Smoke the candidate at 0% and restore the serving deployment
         type: boolean
@@ -35,7 +39,7 @@ jobs:
     # The script also requires credentials and policy admission.
     # Cancelling a running publisher leaves its current step as it is; the
     # receipt's rollbackVersion restores serving in one deployment.
-    if: ${{ github.ref == 'refs/heads/production' && inputs.build-ready && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
+    if: ${{ ((github.ref == 'refs/heads/production' && !inputs.independent-release) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.independent-release && vars.DEPLOY_COORDINATOR_MODE == 'enforce' && !inputs.rehearse)) && inputs.build-ready && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
     runs-on: ubuntu-latest
     environment: cloudflare-release-production
     # Includes up to 5 minutes waiting for the coordinator's lane.
@@ -56,6 +60,7 @@ jobs:
       ARTIFACT_NAME: ${{ inputs.artifact }}
       SERVING_MODE: ${{ inputs.rehearse && 'rehearse' || 'publish' }}
       SERVING_SUPERSEDE: ${{ inputs.supersede }}
+      INDEPENDENT_RELEASE: ${{ inputs.independent-release }}
       CF_SEND_TELEMETRY: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,6 +127,11 @@ jobs:
           SERVING_WORKERS_PUBLICATION: ${{ vars.SERVING_WORKERS_PUBLICATION }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.SERVING_WORKERS_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+          DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+          DC_PROJECT: ${{ inputs.app }}
+          DC_ENVIRONMENT: production
         run: node scripts/ci/serving-workers.mjs publish "$APP" "$SOURCE_SHA" "$RUNNER_TEMP/serving-cf"
       - name: Record an unpublished leg
         if: always() && ((steps.coordinator.outcome == 'success' && steps.coordinator.outputs.publish == 'false') || steps.restore.outcome == 'failure')

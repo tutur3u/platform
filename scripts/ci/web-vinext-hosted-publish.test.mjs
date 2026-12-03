@@ -52,7 +52,7 @@ test('wrong production SHA fails before downloading an artifact', () => {
         gh: () => ref(BEFORE),
         verify: () => assert.fail('must not download when the pin differs'),
       }),
-    /Production ref does not resolve/u
+    /Release branch production does not resolve/u
   );
 });
 
@@ -384,5 +384,33 @@ test('the workflow uses trusted source and a single protected credential step', 
   assert.doesNotMatch(
     workflow,
     /github\.actor == 'vhpx'|triggering_actor == 'vhpx'/u
+  );
+});
+
+test('independent Web release rejects a different dispatch head before reading CI', () => {
+  assert.throws(
+    () =>
+      resolveTriggerAdmission(
+        {
+          GITHUB_EVENT_NAME: 'workflow_dispatch',
+          GITHUB_REF: 'refs/heads/main',
+          VINEXT_INDEPENDENT_RELEASE: 'true',
+          VINEXT_SOURCE_SHA: SHA,
+          TRIGGER_HEAD_SHA: BEFORE,
+        },
+        () => assert.fail('mismatched source reached GitHub')
+      ),
+    { code: 'ERR_ASSERTION' }
+  );
+});
+
+test('the independent write fence requires the exact main tip', () => {
+  assertProductionGitRef(
+    SHA,
+    (_, args) => {
+      assert.deepEqual(args.slice(-1), ['refs/heads/main']);
+      return `${SHA}\trefs/heads/main\n`;
+    },
+    'main'
   );
 });

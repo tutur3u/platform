@@ -1,0 +1,42 @@
+import { execFileSync } from 'node:child_process';
+import {
+  requireAppReleaseCi,
+  requireMainDispatchPin,
+} from './independent-release-ci.mjs';
+import { appConfig } from './serving-workers-apps.mjs';
+
+export function admitServingRelease(env, app, source) {
+  if (env.INDEPENDENT_RELEASE !== 'true') {
+    if (env.REQUESTED_SHA) throw new Error('source_sha requires release=true');
+    return;
+  }
+  appConfig(app);
+  if (env.SUPERSEDE || env.REHEARSE !== 'false')
+    throw new Error('Independent release requires one app in publish mode');
+  requireMainDispatchPin(env, env.REQUESTED_SHA);
+  if (source !== env.REQUESTED_SHA)
+    throw new Error('Serving Worker SHA differs from the admitted source');
+  requireAppReleaseCi({ appDir: `apps/${app}`, source });
+}
+
+export function servingReleaseFences(env, source) {
+  if (env.INDEPENDENT_RELEASE !== 'true') return {};
+  const coordinatorEnv = { ...env };
+  delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
+  const checkLease = () => {
+    if (env.DEPLOY_COORDINATOR_MODE !== 'enforce')
+      throw new Error('Independent release requires an enforced lease');
+    execFileSync(
+      process.execPath,
+      ['scripts/ci/deploy-coordinator-client.mjs', 'check'],
+      { env: coordinatorEnv, timeout: 30_000, stdio: 'inherit' }
+    );
+  };
+  return {
+    checkAdmission: () => {
+      requireMainDispatchPin(env, source);
+      checkLease();
+    },
+    checkRecovery: checkLease,
+  };
+}

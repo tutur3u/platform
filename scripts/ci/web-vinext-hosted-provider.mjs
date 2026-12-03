@@ -250,6 +250,7 @@ export { matchesDigest } from './web-vinext-hosted-candidate.mjs';
 
 export function cloudflareProvider({
   token,
+  pinBranch = 'production',
   wrangler = resolve('node_modules/wrangler/bin/wrangler.js'),
   fetcher = fetch,
   smokeDelayMs = 6000,
@@ -430,6 +431,7 @@ export function cloudflareProvider({
             VINEXT_UPLOAD_WORKER: worker(target.family),
             VINEXT_UPLOAD_LEDGER: ledger,
             VINEXT_PRODUCTION_SHA: target.seal.sha,
+            VINEXT_PIN_BRANCH: pinBranch,
           },
         }
       );
@@ -500,7 +502,8 @@ export function cloudflareProvider({
       'Active deployment changed before write'
     );
     assert.deepEqual(deploymentShares(current), deploymentShares(expected));
-    if (!rollback) assertProductionGitRef(target.seal.sha);
+    if (!rollback)
+      assertProductionGitRef(target.seal.sha, undefined, pinBranch);
     onSending?.();
     const accepted = await request(family, 'deployments', {
       strategy: 'percentage',

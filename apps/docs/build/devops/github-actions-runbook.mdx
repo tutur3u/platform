@@ -202,6 +202,22 @@ entries.
   audit and coalesces pending pushes. Exact-artifact consumers and paused
   or specialized workflows have individual reasons in the inventory.
 
+### Affected Cloudflare app qualification on main
+
+Per-app workflows with an affected gate compare the main push to the most
+recent successful main push of that workflow. The gate uses the workspace
+dependency graph and explicit cross-app ownership paths. If GitHub cannot
+establish a successful ancestor, the workflow runs its full qualification.
+A newer push therefore includes app changes from cancelled or failed runs.
+
+Vitest unit test files under `packages/utils/src` and `packages/utils/test`
+are omitted from main app build selection. The shared test and type-check
+plans keep those paths. Broad GitHub path triggers can still start the small
+affected-gate job, which skips build jobs when the app has no relevant change.
+Manual dispatch and production publication still use full app qualification.
+Rerun a failed validation run or dispatch the owning workflow for a fresh
+qualification of that app.
+
 ### Recover Security Checks with an audited base
 
 Security Checks on a main push can use the repository Actions variable
@@ -298,6 +314,39 @@ normal `production`-ref promotion instead (see
 The `production`-ref Meet `deploy` job deploys Realtime (`meet-realtime`)
 before it stages, verifies and assigns the frontend in the same job. Restore
 both captured versions together when the room protocol changed between them.
+
+### Independent Web and hosted satellite releases
+
+Use the current protected `main` tip and pass the same full SHA as
+`source_sha` with `release=true`. The publish workflows refuse a different
+dispatch SHA and stop if the branch advances before a provider write.
+Security Checks must pass on the selected SHA. Shared test, type-check and
+Oxc evidence can come from an earlier green main push when the app
+workspace closure and referenced repository inputs are unchanged.
+
+- For a Web Vinext family, dispatch `web-vinext-families-build.yaml` on
+  `main` with `sha` and the desired `families`. Use the successful seal run
+  ID and the same explicit family list in
+  `web-vinext-families-publish.yaml`. The publisher verifies the sealed
+  artifact, stages it, and verifies public build identity and traffic
+  after activation. Use its receipt to identify the prior Worker version.
+- For Chat, CMS, Pay, Forms or Inventory, dispatch
+  `satellite-workers-production.yaml` on `main` with one `app`. The
+  workflow builds that app and uses the same production environment,
+  coordinator lease, provider settings guards and rollback receipt as a
+  production-branch republish. Enable the main dispatch branch on that
+  app's protected GitHub environment after the coordinator authorizes the
+  exact workflow and environment. Keep publication admission and holds
+  in their existing configuration.
+
+- For Roadmap, Learn, Teach, Nova, Tools or LMS, dispatch
+  `serving-workers-production.yaml` on `main` with one `app`. Enforce the
+  coordinator lease and allow the protected release environment to admit
+  `main`. Each write rechecks the main pin and lease.
+
+The Web `sha` and satellite `expected_sha` inputs retain the protected
+production-branch republish path. Web gateway routing and the production
+Web marker follow their separate workflows.
 
 ### Parley production deploys
 

@@ -23,8 +23,16 @@ on:
     branches: [production]
   workflow_dispatch:
     inputs:
+      release:
+        description: Publish one serving Worker from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA for an independent release
+        type: string
+        default: ''
       app:
-        description: Serving app to republish from the production branch head
+        description: Serving app to publish
         type: choice
         options: [all, roadmap, learn, teach, nova, tools, lms]
         default: all
@@ -45,7 +53,7 @@ jobs:
   # No environment: planning reads public build-info and the policy only, so it
   # never waits for an approval. The token is checked where it is used.
   plan:
-    if: ${{ github.ref == 'refs/heads/production' && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
+    if: ${{ ((github.ref == 'refs/heads/production' && !inputs.release) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && ((!inputs.rehearse && vars.SERVING_WORKERS_PUBLICATION == 'enabled') || (inputs.rehearse && github.event_name == 'workflow_dispatch' && vars.SERVING_WORKERS_PUBLICATION == 'rehearse')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -58,6 +66,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -73,6 +83,9 @@ jobs:
           ONLY: ${{ inputs.app || 'all' }}
           REHEARSE: ${{ inputs.rehearse && 'true' || 'false' }}
           SUPERSEDE: ${{ inputs.supersede }}
+          INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+          REQUESTED_SHA: ${{ inputs.source_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           if [[ "$REHEARSE" == true && ( "$ONLY" == all || -n "$SUPERSEDE" ) ]]; then
             echo "::error::A rehearsal requires one app and an empty supersede input."
@@ -159,6 +172,7 @@ jobs:
       build-ready: ${{ needs[format('build-{0}', matrix.app)].result == 'success' }}
       rehearse: ${{ inputs.rehearse || false }}
       supersede: ${{ inputs.supersede || '' }}
+      independent-release: ${{ inputs.release || false }}
 
   fleet-summary:
     # Only a full publish round's summary is named fleet-summary, the job the

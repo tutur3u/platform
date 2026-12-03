@@ -350,10 +350,19 @@ export function planFromGit({
   head = 'HEAD',
   extraEdges,
   ownership,
+  appQualification = false,
 }) {
   try {
     if (!base) return openPlan('diff base is missing', ownership ?? {});
-    const files = diffFiles(cwd, base, head);
+    let files = diffFiles(cwd, base, head);
+    if (appQualification) {
+      // The shared utils unit tests are discovered by Vitest and have no
+      // package exports. Global test and type-check plans retain these paths.
+      files = files.filter(
+        (file) =>
+          !/^packages\/utils\/(src|test)\/.+\.test\.[cm]?[jt]sx?$/u.test(file)
+      );
+    }
     const headGraph = graphAt(cwd, head);
     const edges = extraEdges ?? loadExtraEdges();
     return buildPlan({
@@ -465,6 +474,7 @@ export function planFromEnv(env = process.env, options = {}) {
       base: resolved.base,
       head: env.HEAD_SHA || 'HEAD',
       extraEdges: options.extraEdges,
+      appQualification: options.appQualification,
       ownership,
     });
   } catch (error) {

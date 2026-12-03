@@ -43,10 +43,19 @@ test('only the protected provider step receives the named release token', () => 
     [...publisher.matchAll(/secrets\.([A-Z_0-9]+)/g)].map((m) => m[1]),
     [TOKEN]
   );
+  const publishStep = publishJob
+    .split('      - name: Publish or rehearse the sealed Worker\n')[1]
+    .split('      - name: ')[0];
   assert.ok(
-    publishJob.includes(
-      `          CLOUDFLARE_API_TOKEN: \${{ secrets.${TOKEN} }}\n          CLOUDFLARE_ACCOUNT_ID: \${{ vars.CLOUDFLARE_ACCOUNT_ID }}\n        run: node scripts/ci/serving-workers.mjs publish`
-    )
+    publishStep.includes(`CLOUDFLARE_API_TOKEN: \${{ secrets.${TOKEN} }}`)
+  );
+  assert.match(
+    publishStep,
+    /CLOUDFLARE_ACCOUNT_ID: \$\{\{ vars\.CLOUDFLARE_ACCOUNT_ID \}\}/u
+  );
+  assert.match(
+    publishStep,
+    /run: node scripts\/ci\/serving-workers\.mjs publish/u
   );
   assert.doesNotMatch(production + publisher, /^\s+secrets: inherit$/m);
 });

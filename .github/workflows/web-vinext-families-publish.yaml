@@ -1,5 +1,5 @@
 name: Web Vinext Families Publish
-run-name: Publish sealed Vinext ${{ inputs.sha || github.event.workflow_run.head_sha }} from run ${{ inputs.seal_run_id || github.event.workflow_run.id }}
+run-name: Publish sealed Vinext ${{ inputs.source_sha || inputs.sha || github.event.workflow_run.head_sha }} from run ${{ inputs.seal_run_id || github.event.workflow_run.id }}
 
 on:
   workflow_run:
@@ -11,9 +11,17 @@ on:
       - production
   workflow_dispatch:
     inputs:
+      release:
+        description: Publish the selected Web families directly from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA for an independent release
+        type: string
+        default: ''
       sha:
-        description: Exact 40-hex commit already at refs/heads/production.
-        required: true
+        description: Exact production-branch commit for a production republish
+        required: false
         type: string
       seal_run_id:
         description: Successful Web vinext Families Build run for that exact commit.
@@ -45,6 +53,7 @@ jobs:
       sha: ${{ steps.admit.outputs.sha }}
       seal_run_id: ${{ steps.admit.outputs.seal_run_id }}
       families: ${{ steps.admit.outputs.families }}
+      independent_release: ${{ steps.admit.outputs.independent_release }}
     steps:
       - name: Verify trusted trigger
         id: trigger
@@ -152,6 +161,8 @@ jobs:
         if: steps.trigger.outputs.trusted == 'true'
         with:
           ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
           sparse-checkout: |
             .node-version
@@ -169,6 +180,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TRIGGER_HEAD_SHA: ${{ steps.trigger.outputs.head_sha }}
           VINEXT_PRODUCTION_SHA: ${{ inputs.sha }}
+          VINEXT_INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+          VINEXT_SOURCE_SHA: ${{ inputs.source_sha }}
           VINEXT_SEAL_RUN_ID: ${{ inputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ inputs.families }}
 
@@ -191,6 +204,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VINEXT_PRODUCTION_SHA: ${{ needs.admission.outputs.sha }}
+          VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
       - uses: ./.github/actions/setup-bun-with-retry
@@ -205,6 +219,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VINEXT_PRODUCTION_SHA: ${{ needs.admission.outputs.sha }}
+          VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}

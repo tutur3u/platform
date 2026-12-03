@@ -1,9 +1,3 @@
-// Serving-worker publisher:
-//   node scripts/ci/serving-workers.mjs plan <sha>
-//   node scripts/ci/serving-workers.mjs restore <app> <sha> <artifact-dir> <cf-output-dir>
-//   node scripts/ci/serving-workers.mjs publish <app> <sha> <cf-output-dir>
-//     env: SERVING_MODE=publish|rehearse, SERVING_SUPERSEDE=<live sha>,
-//          ARTIFACT_NAME, ARTIFACT_SHA256 (recorded in the receipt)
 //
 // Republishes an already-serving Worker from the sealed artifact its own
 // workflow built at the exact production SHA, through the cf Build Output path
@@ -16,8 +10,6 @@
 //   header and compares every probe with serving, then restores serving alone;
 // - moves traffic only while serving is still the captured version, waits for
 //   the public build, and restores the captured version on any failure.
-// The receipt keeps the serving version as the one-step rollback.
-// Rehearse mode stops after the 0% smoke and unstage: no traffic moves.
 import { execFileSync } from 'node:child_process';
 import {
   appendFileSync,
@@ -30,6 +22,10 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import {
+  admitServingRelease,
+  servingReleaseFences,
+} from './serving-worker-release-admission.mjs';
 import { appConfig, SERVING_WORKERS } from './serving-workers-apps.mjs';
 import {
   satelliteWrites,
@@ -290,6 +286,7 @@ export async function publish(
     run: runIdentity = {},
     config = appConfig(app),
     checkAdmission,
+    checkRecovery,
     requireMatchingOrigin = false,
     guardPublisherWrites = false,
     uploadGate,
@@ -361,6 +358,7 @@ export async function publish(
       });
       return;
     }
+    await checkRecovery?.();
     const restored = await cf.deploy(
       config.worker,
       servingOnly(),
@@ -643,6 +641,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [mode, ...args] = process.argv.slice(2);
   if (mode === 'plan') {
     const only = args[1] && args[1] !== 'all' ? args[1] : undefined;
+    admitServingRelease(process.env, only, args[0]);
     const { productionPublicationHold } =
       await import('./production-publication-policy.ts');
     const stale = (await plan(args[0], { only })).filter(
@@ -670,6 +669,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const { productionPublicationHold } =
       await import('./production-publication-policy.ts');
     const result = await publish(app, sha, outDir, {
+      ...servingReleaseFences(process.env, sha),
       hold: productionPublicationHold(`${app}-cloudflare.yaml`),
       // RUNNER_TEMP is per-job; elsewhere use a private directory, never a
       // predictable path in the shared temp dir.

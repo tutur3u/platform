@@ -223,6 +223,26 @@ it('binds the satellite lease to the dispatch and app environment', async () => 
   );
   if (!result.ok) throw new Error(result.reason);
   const { claims } = result;
+  const mainWorkflow = workflow.replace(/production$/u, 'main');
+  const mainClaims = {
+    ...claims,
+    ref: 'refs/heads/main',
+    job_workflow_ref: mainWorkflow,
+    workflow_ref: mainWorkflow,
+  };
+  expect(
+    authorizeForEnvironment(mainClaims, findProject('chat')!, 'production')
+  ).toBeNull();
+  expect(
+    authorizeForEnvironment(mainClaims, findProject('pay')!, 'production')
+  ).toBe('BAD_WORKFLOW');
+  expect(
+    authorizeForEnvironment(
+      { ...mainClaims, event_name: 'push' },
+      findProject('chat')!,
+      'production'
+    )
+  ).toBe('BAD_REF');
   expect(
     authorizeForEnvironment(claims, findProject('chat')!, 'production')
   ).toBeNull();

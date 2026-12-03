@@ -11,6 +11,8 @@ const gated = Object.entries(workflows).filter(([, workflow]) =>
   Object.hasOwn(workflow.jobs ?? {}, 'affected-gate')
 );
 const needsOf = (job) => [job.needs ?? []].flat();
+const selectsMain = (workflow) =>
+  workflow.on?.push?.branches?.includes('main') ?? false;
 
 const scopedCallers = {
   'git-cloudflare.yaml': { app: 'git', jobs: ['build', 'native'] },
@@ -129,7 +131,12 @@ for (const [file, workflow] of gated) {
     const gate = workflow.jobs['affected-gate'];
     assert.equal(Object.keys(workflow.jobs)[0], 'affected-gate');
     assert.equal(gate['runs-on'], 'ubuntu-latest');
-    assert.deepEqual(gate.permissions, { contents: 'read' });
+    assert.deepEqual(
+      gate.permissions,
+      selectsMain(workflow)
+        ? { actions: 'read', contents: 'read' }
+        : { contents: 'read' }
+    );
     assert.equal(gate['timeout-minutes'], 5);
     assert.equal(gate.needs, undefined);
     // Step failures must never fail the job; run defaults to true.
@@ -144,9 +151,10 @@ for (const [file, workflow] of gated) {
     assert.equal(checkout.with['persist-credentials'], false);
     assert.equal(step.uses, './.github/actions/affected-gate');
     assert.equal(step['continue-on-error'], true);
-    // Only pull requests check out. Main and every other event stay run-true.
     assert.match(checkout.uses, /^actions\/checkout@/u);
-    const selectable = "github.event_name == 'pull_request'";
+    const selectable = selectsMain(workflow)
+      ? "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')"
+      : "github.event_name == 'pull_request'";
     assert.equal(checkout.if, selectable);
     assert.equal(step.if, selectable);
     for (const file of [
@@ -155,6 +163,9 @@ for (const [file, workflow] of gated) {
       'affected-gate.mjs',
       'ci-plan.mjs',
       'ci-plan-catalog.json',
+      ...(selectsMain(workflow)
+        ? ['main-supersession.mjs', 'main-supersession.json']
+        : []),
     ]) {
       assert.ok(
         checkout.with['sparse-checkout'].includes(`/scripts/ci/${file}`),
@@ -169,7 +180,7 @@ for (const [file, workflow] of gated) {
     }
   });
 
-  test(`${file}: the gate output fails open except a certain pull request miss`, () => {
+  test(`${file}: the gate output fails open outside the affected selection events`, () => {
     const output = workflow.jobs['affected-gate'].outputs.run;
     const run = (eventName, steps, ref) =>
       evaluateExpression(output, {
@@ -203,7 +214,7 @@ for (const [file, workflow] of gated) {
     assert.equal(run('push', {}, 'refs/heads/main'), 'true');
     assert.equal(
       run('push', { app: { outputs: { run: 'false' } } }, 'refs/heads/main'),
-      'true'
+      selectsMain(workflow) ? 'false' : 'true'
     );
     assert.equal(run('pull_request', {}), 'true');
     assert.equal(
@@ -222,8 +233,8 @@ for (const [file, workflow] of gated) {
       evaluateExpression(gateIf, {
         github: { event_name: 'push', ref: 'refs/heads/main' },
       }),
-      false,
-      'affected-gate must skip on main push (no empty runner allocated)'
+      selectsMain(workflow),
+      'affected-gate must run for the workflow’s main push trigger'
     );
     assert.equal(
       evaluateExpression(gateIf, admittedPrContext('true')),

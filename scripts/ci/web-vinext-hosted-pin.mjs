@@ -2,12 +2,20 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
 const REMOTE = 'https://github.com/tutur3u/platform.git';
-const REF = 'refs/heads/production';
 
 /** Public Git transport keeps the Cloudflare and GitHub tokens out of this check. */
-export function assertProductionGitRef(sha, exec = execFileSync) {
+export function assertProductionGitRef(
+  sha,
+  exec = execFileSync,
+  branch = 'production'
+) {
   assert.match(sha ?? '', /^[a-f0-9]{40}$/u);
-  const result = exec('git', ['ls-remote', '--exit-code', REMOTE, REF], {
+  assert.ok(
+    ['main', 'production'].includes(branch),
+    'Unexpected release pin branch'
+  );
+  const ref = `refs/heads/${branch}`;
+  const result = exec('git', ['ls-remote', '--exit-code', REMOTE, ref], {
     cwd: '/',
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -21,7 +29,7 @@ export function assertProductionGitRef(sha, exec = execFileSync) {
   });
   assert.equal(
     result.trimEnd(),
-    `${sha}\t${REF}`,
+    `${sha}\t${ref}`,
     'Production ref changed before write'
   );
 }

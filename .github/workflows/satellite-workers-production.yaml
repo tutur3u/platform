@@ -6,11 +6,20 @@ on:
         type: choice
         options: [chat, cms, pay, forms, inventory, all]
         required: true
-      expected_sha:
-        description: Exact 40-hex production commit to publish
+      release:
+        description: Publish the selected satellite directly from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA for an independent release
         type: string
-        required: true
+        default: ''
+      expected_sha:
+        description: Exact production-branch commit for a production republish
+        type: string
+        required: false
 permissions:
+  actions: read
   contents: read
 jobs:
   plan:
@@ -22,6 +31,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -31,6 +42,8 @@ jobs:
         env:
           APP: ${{ inputs.app }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          INDEPENDENT_RELEASE: ${{ inputs.release }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci/satellite-workers-production.mjs plan
 
@@ -83,7 +96,7 @@ jobs:
 
   publish:
     needs: [plan, build-chat, build-cms, build-pay, build-forms, build-inventory]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/production' && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (github.ref == 'refs/heads/production' || (github.ref == 'refs/heads/main' && inputs.release)) }}
     strategy:
       fail-fast: false
       matrix:
@@ -101,6 +114,8 @@ jobs:
     env:
       APP: ${{ matrix.app }}
       EXPECTED_SHA: ${{ inputs.expected_sha }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      INDEPENDENT_RELEASE: ${{ inputs.release }}
       CF_SEND_TELEMETRY: 'false'
     steps:
       - name: Require successful qualification for this app

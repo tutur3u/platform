@@ -31,7 +31,7 @@ function guard(options) {
     url.pathname === `${scriptPath}/versions` &&
     url.searchParams.get('bindings_inherit') === 'strict'
   ) {
-    assertProductionGitRef(sha);
+    assertProductionGitRef(sha, undefined, process.env.VINEXT_PIN_BRANCH);
     const fd = openSync(ledger, 'wx', 0o600);
     try {
       writeFileSync(fd, 'strict version-only upload\n');
@@ -45,7 +45,7 @@ function guard(options) {
     url.pathname === `${scriptPath}/assets-upload-session` &&
     !assetSessionStarted
   ) {
-    assertProductionGitRef(sha);
+    assertProductionGitRef(sha, undefined, process.env.VINEXT_PIN_BRANCH);
     assetSessionStarted = true;
     return;
   }
@@ -54,7 +54,7 @@ function guard(options) {
     url.pathname === `${accountPath}/workers/assets/upload` &&
     assetSessionStarted
   ) {
-    assertProductionGitRef(sha);
+    assertProductionGitRef(sha, undefined, process.env.VINEXT_PIN_BRANCH);
     return;
   }
   throw new Error('Unexpected Wrangler write');

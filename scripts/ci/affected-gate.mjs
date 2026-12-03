@@ -5,10 +5,13 @@ import { affectedResult, planFromEnv } from './ci-plan.mjs';
 
 // Decide whether a per-app workflow's heavy jobs should run.
 //
-// Pull requests can skip when the diff plan is certain and the app is absent.
-// Main pushes deploy the full set: an incremental skip would hide a failed
-// deploy from the previous commit. Every other event, a missing base, and
-// every uncertain plan resolve to run=true.
+function usesAffectedPlan(eventName, ref) {
+  return (
+    eventName === 'pull_request' ||
+    (eventName === 'push' && ref === 'refs/heads/main')
+  );
+}
+
 export function decide({
   eventName,
   ref,
@@ -16,14 +19,8 @@ export function decide({
   result,
   appExists = () => true,
 }) {
-  if (eventName !== 'pull_request')
-    return {
-      run: true,
-      reason:
-        eventName === 'push' && ref === 'refs/heads/main'
-          ? 'main pushes deploy the full set'
-          : 'not a pull request',
-    };
+  if (!usesAffectedPlan(eventName, ref))
+    return { run: true, reason: 'event uses full app qualification' };
   const wanted = String(apps ?? '')
     .split(',')
     .map((app) => app.trim())
@@ -63,9 +60,15 @@ export function gate(
   try {
     const eventName = env.EVENT_NAME ?? '';
     const ref = env.REF ?? '';
-    if (eventName !== 'pull_request')
+    if (!usesAffectedPlan(eventName, ref))
       return decide({ eventName, ref, apps: env.APP });
-    const result = affectedResult(planFromEnv(env, { cwd, extraEdges }));
+    const result = affectedResult(
+      planFromEnv(env, {
+        cwd,
+        extraEdges,
+        appQualification: eventName === 'push',
+      })
+    );
     return decide({
       eventName,
       ref,
@@ -88,7 +91,19 @@ export function gate(
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   let decision;
   try {
-    decision = gate();
+    const env = { ...process.env };
+    if (env.EVENT_NAME === 'push' && env.REF === 'refs/heads/main') {
+      const { lastGreenMainBase } = await import('./main-supersession.mjs');
+      const { base, reason } =
+        Number(env.GITHUB_RUN_ATTEMPT) > 1
+          ? { reason: 'rerun requests full app qualification' }
+          : await lastGreenMainBase({ env });
+      if (!base) console.log(`affected-gate: ${reason}`);
+      env.MAIN_SUPERSESSION_CHECK = 'true';
+      env.MAIN_SUPERSESSION_ACTIVE = base ? 'true' : '';
+      env.MAIN_SUPERSESSION_BASE = base ?? '';
+    }
+    decision = gate(env);
   } catch {
     decision = { run: true, reason: 'gate error' };
   }

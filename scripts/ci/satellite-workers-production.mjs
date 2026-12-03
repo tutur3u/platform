@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, createReadStream, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { publish, restore } from './serving-workers.mjs';
 
@@ -43,21 +44,28 @@ export function satelliteConfig(app) {
 
 export function admittedSource(env) {
   assert.equal(env.GITHUB_EVENT_NAME, 'workflow_dispatch');
-  assert.equal(env.GITHUB_REF, 'refs/heads/production');
-  assert.match(env.EXPECTED_SHA ?? '', SHA);
+  const independent = env.INDEPENDENT_RELEASE === 'true';
   assert.equal(
-    env.GITHUB_SHA,
-    env.EXPECTED_SHA,
-    'Production pin differs from dispatch'
+    env.GITHUB_REF,
+    independent ? 'refs/heads/main' : 'refs/heads/production'
   );
-  return env.EXPECTED_SHA;
+  assert.ok(
+    independent ? !env.EXPECTED_SHA : !env.SOURCE_SHA,
+    'Choose one release source'
+  );
+  const sha = independent ? env.SOURCE_SHA : env.EXPECTED_SHA;
+  assert.match(sha ?? '', SHA);
+  assert.equal(env.GITHUB_SHA, sha, 'Release pin differs from dispatch');
+  return sha;
 }
 
 export async function checkCurrentProduction(env, fetcher = fetch) {
   const sha = admittedSource(env);
   assert.ok(env.GITHUB_TOKEN, 'GitHub read token is required');
+  const branch = env.INDEPENDENT_RELEASE === 'true' ? 'main' : 'production';
+  assert.equal(env.GITHUB_REPOSITORY, 'tutur3u/platform');
   const response = await fetcher(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/git/ref/heads/production`,
+    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/git/ref/heads/${branch}`,
     {
       headers: { authorization: `Bearer ${env.GITHUB_TOKEN}` },
       redirect: 'error',
@@ -67,8 +75,14 @@ export async function checkCurrentProduction(env, fetcher = fetch) {
   );
   assert.ok(response.ok, 'Cannot read the current production ref');
   const { ref, object } = await response.json();
-  assert.equal(ref, 'refs/heads/production');
-  assert.equal(object?.sha, sha, 'Production advanced after dispatch');
+  assert.equal(ref, `refs/heads/${branch}`);
+  assert.equal(
+    object?.sha,
+    sha,
+    branch === 'main'
+      ? 'Main advanced after dispatch'
+      : 'Production advanced after dispatch'
+  );
 }
 
 export function assertOutputIdentity(output, config, sha) {
@@ -138,6 +152,14 @@ async function main(mode, env) {
     await checkCurrentProduction(env);
     const selected = app === 'all' ? Object.keys(apps) : [app];
     selected.forEach(satelliteConfig);
+    if (env.INDEPENDENT_RELEASE === 'true') {
+      assert.equal(
+        selected.length,
+        1,
+        'Independent release requires one satellite'
+      );
+      requireAppReleaseCi({ appDir: `apps/${app}`, source: sha });
+    }
     appendFileSync(env.GITHUB_OUTPUT, `apps=${JSON.stringify(selected)}\n`);
 
     return;
