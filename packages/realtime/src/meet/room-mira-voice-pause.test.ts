@@ -197,7 +197,7 @@ describe('mid-call Mira voice controls', () => {
       sessionId,
       speaking: true,
       phase: 'speaking',
-      inputLevel: 40,
+      inputLevel: 0,
     });
     const paused = call.run(host, pause(true));
     expect(paused.body).toMatchObject({
