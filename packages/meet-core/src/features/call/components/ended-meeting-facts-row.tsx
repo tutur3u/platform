@@ -31,13 +31,19 @@ export function EndedMeetingFactsRow({
     queryKey: ['meet-recordings', meetingId],
     queryFn: () => readMeetRecordings(meetingId),
     enabled: canSeeNotes,
+    refetchOnMount: 'always',
     retry: retryRoomRead,
     retryDelay: roomReadRetryDelay,
   });
   if (!canSeeNotes) return null;
   const facts = endedMeetingFacts({
     ai: ai.data,
-    recordings: records.error ? null : records.data?.recordings,
+    // Only a read made for this view counts; cached rows may predate a
+    // revocation.
+    recordings:
+      records.isFetchedAfterMount && !records.error
+        ? records.data?.recordings
+        : null,
   });
   const chips: Array<{
     key: string;

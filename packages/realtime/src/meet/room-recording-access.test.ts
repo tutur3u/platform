@@ -39,6 +39,11 @@ const memberService = meetRealtimeTokenPayloadSchema.parse({
   ...member,
   scopes: ['meet:server', 'meet:workspace-member'],
 });
+// A second device signed in to the same member account.
+const memberTablet = meetRealtimeTokenPayloadSchema.parse({
+  ...member,
+  userId: '55555555-5555-4555-8555-555555555555',
+});
 const sessionId = '44444444-4444-4444-8444-444444444444';
 
 function live(): RoomServiceState {
@@ -74,6 +79,14 @@ const list = (state: RoomServiceState) =>
   roomService(state, memberService, { action: 'recording.list' });
 const read = (state: RoomServiceState) =>
   roomService(state, memberService, { action: 'recording.read', sessionId });
+
+const decide = (state: RoomServiceState, userId: string, admit: boolean) =>
+  decideRoomAdmission(
+    state,
+    { type: 'admission.decide', userId, admit },
+    host,
+    now
+  ).state as RoomServiceState;
 
 function remove(state: RoomServiceState) {
   return applyMeetRoomCommand(state, {
@@ -143,5 +156,44 @@ describe('shared recordings for workspace members', () => {
     };
     expect(list(full).status).toBe(403);
     expect(read(full).status).toBe(403);
+  });
+
+  it('holds an open-token rejoin of a removed member for the host', () => {
+    const rejoined = admitOrHold(remove(live()), member, now).state;
+    expect(rejoined.waiting[member.userId]).toBeDefined();
+    expect(rejoined.presence[member.userId]).toBeUndefined();
+    expect(rejoined.approved?.[member.accountId!]).toBeUndefined();
+    expect(list(rejoined).status).toBe(403);
+    expect(read(end(rejoined)).status).toBe(403);
+    const readmitted = decide(rejoined, member.userId, true);
+    expect(read(end(readmitted)).status).toBeUndefined();
+  });
+
+  it('removes every device of a removed member account', () => {
+    const twoDevices = admitOrHold(live(), memberTablet, now).state;
+    expect(twoDevices.presence[memberTablet.userId]).toBeDefined();
+    const removed = remove(twoDevices);
+    expect(removed.presence[memberTablet.userId]).toBeUndefined();
+    expect(list(removed).status).toBe(403);
+    expect(read(end(removed)).status).toBe(403);
+  });
+
+  it('revokes an approved device when another device is denied', () => {
+    let state = withRecording(
+      admitOrHold(createMeetRoomSnapshot(), host, now).state
+    );
+    state = admitOrHold(state, lobbyMember, now).state;
+    state = admitOrHold(
+      state,
+      { ...memberTablet, admission: 'lobby' },
+      now
+    ).state;
+    state = decide(state, member.userId, true);
+    expect(state.presence[member.userId]).toBeDefined();
+    const denied = decide(state, memberTablet.userId, false);
+    expect(denied.presence[member.userId]).toBeUndefined();
+    expect(denied.approved?.[member.accountId!]).toBeUndefined();
+    expect(list(denied).status).toBe(403);
+    expect(read(end(denied)).status).toBe(403);
   });
 });

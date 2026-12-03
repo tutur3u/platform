@@ -2603,10 +2603,16 @@ When the host shares recordings, the room lists and signs them for the host,
 for people present or approved, and for signed-in workspace MEMBERs. A host who
 removes or denies an account revokes that membership path for the room, so the
 account cannot list recordings or receive a download link after the call.
-Re-admitting the account restores access through its approval. A full block
-list counts as revoked for every member. Regression coverage:
-`packages/realtime/src/meet/room-recording-access.test.ts` and the recording
-route test under `packages/meet-core/src/routes/api/meet-call/`.
+Removal and denial apply to the whole account: every device it has seated or
+waiting leaves the room, its saved approval is dropped, and a later join, even
+with an open invitation link, waits in the lobby. Only a host's explicit
+admission restores access. A full block list counts as revoked for every
+member, so non-host joins wait in the lobby. The ended recap shows recording
+times and downloads only from a read made for the current view, never from
+rows cached under an earlier grant. Regression coverage:
+`packages/realtime/src/meet/room-recording-access.test.ts`,
+`packages/meet-core/src/features/call/components/recording-history.test.tsx`
+and the recording route test under `packages/meet-core/src/routes/api/meet-call/`.
 
 ## Cloudflare hosting
 

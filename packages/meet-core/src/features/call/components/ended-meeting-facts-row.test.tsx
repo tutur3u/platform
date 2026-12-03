@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import baseMessages from '../../../../../../apps/meet/messages/en.json';
@@ -37,13 +37,13 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderRow(canSeeNotes: boolean) {
+function renderRow(canSeeNotes: boolean, cached?: unknown) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (cached) client.setQueryData(['meet-recordings', 'meeting'], cached);
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <EndedMeetingFactsRow
           wsId="ws"
@@ -106,4 +106,27 @@ it('treats a refused recordings list as unknown rather than empty', async () => 
   renderRow(true);
   expect(await screen.findByText('Transcript processing')).toBeTruthy();
   expect(screen.queryByText(/Recording/)).toBeNull();
+});
+
+it('ignores cached recordings until the current read succeeds', async () => {
+  useMeetingAi.mockReturnValue({
+    data: { sessions: [], chunks: [{ status: 'processing' }] },
+  });
+  readMeetRecordings.mockRejectedValue(
+    Object.assign(new Error('Forbidden'), { status: 403 })
+  );
+  renderRow(true, {
+    recordings: [
+      {
+        sessionId: 's',
+        startedAt: '2026-11-18T10:00:00Z',
+        endedAt: '2026-11-18T10:30:00Z',
+        status: 'ready',
+      },
+    ],
+  });
+  expect(screen.queryByText(/Recording|30 min/)).toBeNull();
+  expect(await screen.findByText('Transcript processing')).toBeTruthy();
+  await waitFor(() => expect(readMeetRecordings).toHaveBeenCalled());
+  expect(screen.queryByText(/Recording|30 min/)).toBeNull();
 });

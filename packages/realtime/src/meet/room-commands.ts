@@ -467,28 +467,20 @@ function dispatchMeetRoomCommand(
       const removedPerson =
         state.presence[message.userId] ?? state.waiting[message.userId];
       const targetAccountId = accountId ?? message.userId;
+      // Removal revokes the account, so every other device it has seated or
+      // waiting leaves too and none keeps the account's room grants.
+      const sameAccount = (person: { accountId?: string; userId: string }) =>
+        person.userId !== message.userId &&
+        person.userId !== userId &&
+        (person.accountId ?? person.userId) === targetAccountId;
       const removedIds = [
         message.userId,
-        ...(removedPerson?.guest
-          ? [
-              ...Object.values(state.presence)
-                .filter(
-                  (person) =>
-                    person.userId !== message.userId &&
-                    person.userId !== userId &&
-                    (person.accountId ?? person.userId) === targetAccountId
-                )
-                .map((person) => person.userId),
-              ...Object.values(state.waiting)
-                .filter(
-                  (person) =>
-                    person.userId !== message.userId &&
-                    person.userId !== userId &&
-                    (person.accountId ?? person.userId) === targetAccountId
-                )
-                .map((person) => person.userId),
-            ]
-          : []),
+        ...Object.values(state.presence)
+          .filter(sameAccount)
+          .map((person) => person.userId),
+        ...Object.values(state.waiting)
+          .filter(sameAccount)
+          .map((person) => person.userId),
       ];
       const uniqueRemovedIds = [...new Set(removedIds)];
       let current = blockAutoAdmission({ ...state, approved }, targetAccountId);

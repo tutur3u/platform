@@ -54,10 +54,12 @@ import {
 import {
   blockAutoAdmission,
   isEarlyClosedWaiter,
+  isRoomAccessRevoked,
   qaWaitingExclusionFlags,
   skipsLobby,
   skipsLobbyAsVerifiedGuest,
 } from './room-admission-policy';
+import { denyAccountDevices } from './room-account-revocation';
 import { buildReady } from './room-admission-ready';
 import { denied, outcome } from './room-outcome';
 import {
@@ -160,8 +162,12 @@ export function admitOrHold(
       broadcast: released?.broadcast ?? [],
       disconnect: [token.userId],
     });
+  // A removed or denied account waits for a moderator even with an open
+  // token, so rejoining cannot restore its grants on its own.
   if (
-    (token.guest || token.admission === 'lobby') &&
+    (token.guest ||
+      token.admission === 'lobby' ||
+      (token.role !== 'host' && isRoomAccessRevoked(state, accountId))) &&
     !state.presence[token.userId] &&
     !matchesApproval &&
     !(!token.guest && skipsLobby(state, token.accountId ?? token.userId)) &&
@@ -367,26 +373,18 @@ function decideParticipant(
     const blocked = blockAutoAdmission(state, accountId);
     // With "Admit everyone" on, a denied guest is banned like a removed one,
     // which also pauses guest auto-admit for new guest ids.
-    const next = {
-      ...(pending.guest && state.settings?.skipLobby
+    const next = denyAccountDevices(
+      pending.guest && state.settings?.skipLobby
         ? recordRemovedGuest(blocked, accountId, nowMs, true)
-        : blocked),
-      waiting,
-    };
-    return outcome(next, {
-      direct: [
-        {
-          message: {
-            admitted: false,
-            decidedBy: userId,
-            type: 'admission.result',
-          },
-          userId: targetId,
-        },
-      ],
-      disconnect: [targetId],
-      toManagers: [meetAdmissionPendingMessage(next)],
-    });
+        : blocked,
+      accountId,
+      [userId],
+      roomId,
+      now,
+      userId,
+      features
+    );
+    return { ...next, toManagers: [meetAdmissionPendingMessage(next.state)] };
   }
 
   if (state.budget) state = startRoomBudget(state, token, nowMs);
@@ -597,6 +595,7 @@ export function decideRoomAdmission(
       continue;
     }
     result.state = next.state;
+    result.broadcast.push(...next.broadcast);
     result.direct.push(...next.direct);
     result.disconnect.push(...next.disconnect);
     decided++;

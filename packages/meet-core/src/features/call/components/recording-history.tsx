@@ -14,10 +14,13 @@ export function RecordingHistory({ meetingId }: { meetingId: string }) {
     queryKey: ['meet-recordings', meetingId],
     queryFn: () => readMeetRecordings(meetingId),
     refetchInterval: 10000,
+    refetchOnMount: 'always',
     retry: retryRoomRead,
     retryDelay: roomReadRetryDelay,
   });
-  if (records.isPending || records.error)
+  // Cached rows from an earlier grant stay hidden until a read made for this
+  // view succeeds, so a revoked viewer never sees them.
+  if (!records.isFetchedAfterMount || records.error)
     return (
       <p role="status" className="text-muted-foreground text-sm">
         {t(records.error ? 'recording_access_disabled' : 'upload_loading')}
