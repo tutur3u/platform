@@ -85,6 +85,7 @@ import { webProxyPayloadLimit } from './lib/proxy-payload-limit';
 import { isRoadmapPublicPath } from './lib/roadmap-public-proxy';
 import { guardApiCostAndCsrf } from './lib/security/api-request-guard';
 import { isVerifiedStaffCliSession } from './lib/staff-cli-session';
+import { expireSupabaseAuthCookies } from './lib/auth/expire-auth-cookies';
 import { proxyPublicPageRequest } from './lib/public-page-proxy';
 import { getRuntimePublicEnvValue, WEB_APP_URL } from './lib/web-app-origin';
 import { withWebProxyGuards } from './lib/web-proxy-guards';
@@ -509,16 +510,6 @@ function buildProxyBlockResponse(
   });
 }
 
-function applyExpiredCookies(response: NextResponse, cookieNames: string[]) {
-  for (const cookieName of cookieNames) {
-    response.cookies.set(cookieName, '', {
-      expires: new Date(0),
-      maxAge: 0,
-      path: '/',
-    });
-  }
-}
-
 async function blockMalformedApiAuthCookieRequest(
   req: NextRequest
 ): Promise<NextResponse | null> {
@@ -529,14 +520,20 @@ async function blockMalformedApiAuthCookieRequest(
     return null;
   }
 
+  const supabaseUrl = getRuntimePublicEnvValue('SUPABASE_URL');
   const malformedCookieNames = getMalformedSupabaseAuthCookieNames(
     req.cookies.getAll(),
-    getRuntimePublicEnvValue('SUPABASE_URL')
+    supabaseUrl
   );
 
   if (malformedCookieNames.length === 0) {
     return null;
   }
+  const expire = (response: NextResponse) =>
+    expireSupabaseAuthCookies(response, malformedCookieNames, {
+      requestUrl: req.nextUrl,
+      supabaseUrl,
+    });
 
   const ipAddress = extractIPFromRequest(req.headers);
   if (isLikelyBrowserRequest(req)) {
@@ -545,7 +542,7 @@ async function blockMalformedApiAuthCookieRequest(
       'malformed-supabase-auth-cookie',
       { ipAddress }
     );
-    applyExpiredCookies(response, malformedCookieNames);
+    expire(response);
     return response;
   }
 
@@ -562,7 +559,7 @@ async function blockMalformedApiAuthCookieRequest(
       ipAddress,
       retryAfter,
     });
-    applyExpiredCookies(response, malformedCookieNames);
+    expire(response);
     return response;
   }
 
@@ -577,7 +574,7 @@ async function blockMalformedApiAuthCookieRequest(
       ipAddress,
       retryAfter,
     });
-    applyExpiredCookies(response, malformedCookieNames);
+    expire(response);
     return response;
   }
 
@@ -586,7 +583,7 @@ async function blockMalformedApiAuthCookieRequest(
     'malformed-supabase-auth-cookie',
     { ipAddress }
   );
-  applyExpiredCookies(response, malformedCookieNames);
+  expire(response);
   return response;
 }
 

@@ -77,7 +77,11 @@ without project JWT-signing material, which Tuturuuu does not hold.
   flip. Track live writers, deletion-only paths, forwarders and local fixtures
   separately:
   - `packages/auth/src/app-session.ts` (shared cleanup);
-  - the malformed-cookie cleanup in `apps/web/src/proxy.ts`;
+  - the malformed-cookie cleanup in `apps/web/src/proxy.ts`
+    (`apps/web/src/lib/auth/expire-auth-cookies.ts`). It expires each refused
+    name both host-only and on the shared domain. A host-only expiry alone
+    leaves the `Domain=.tuturuuu.com` copy in place, and that browser's API
+    requests are then refused until its site data is cleared;
   - `apps/web/src/app/~recover-browser-state/route.ts`;
   - the host-only clear serializer in `common.ts`;
   - the local-only dev-session mirror
