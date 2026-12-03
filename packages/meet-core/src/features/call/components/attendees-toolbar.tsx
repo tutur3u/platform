@@ -27,7 +27,7 @@ export function AttendeesToolbar({
   return (
     <div className="sticky top-0 z-10 grid gap-2 border-b bg-background/95 px-3 py-2 backdrop-blur">
       {searchable && (
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-2">
           <Input
             type="search"
             aria-label={t('search')}
@@ -41,7 +41,7 @@ export function AttendeesToolbar({
         </div>
       )}
       {(filters || (!searchable && permissions)) && (
-        <div className="flex min-w-0 items-start gap-1">
+        <div className="flex min-w-0 items-start gap-2">
           {filters ?? <span className="flex-1" />}
           {permissions}
         </div>

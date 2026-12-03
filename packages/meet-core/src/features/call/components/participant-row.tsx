@@ -95,7 +95,7 @@ export function ParticipantRow({
           // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
           'size-8 shrink-0 ring-offset-2 ring-offset-background transition-shadow',
           // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-          speaking && 'ring-2 ring-dynamic-green'
+          speaking && 'ring-2 ring-success'
         )}
       >
         <AvatarImage src={person.avatarUrl} alt="" />
@@ -120,14 +120,14 @@ export function ParticipantRow({
       </span>
       <span className="flex shrink-0 items-center gap-0.5">
         {handRaised && (
-          <StatusIcon label={t('hand_raised')} className="text-dynamic-orange">
+          <StatusIcon label={t('hand_raised')} className="text-warning">
             <Hand />
           </StatusIcon>
         )}
         {speaking && (
           <StatusIcon
             label={t('people_panel.speaking')}
-            className="text-dynamic-green"
+            className="text-success"
           >
             <AudioLines />
           </StatusIcon>
@@ -140,7 +140,7 @@ export function ParticipantRow({
           ) : (
             <StatusIcon
               label={t('microphone_muted')}
-              className="text-dynamic-red"
+              className="text-destructive"
             >
               <MicOff />
             </StatusIcon>

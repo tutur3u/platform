@@ -32,7 +32,7 @@ export function AttendeesPermissions({
             <Button
               type="button"
               size="icon"
-              variant="ghost"
+              variant="outline"
               aria-label={label}
               className="size-8 shrink-0 pointer-coarse:size-11"
             >
