@@ -34,6 +34,7 @@ export function CallEnded({
   canManage,
   canReadNotes,
   canStartMeeting = false,
+  canReadWorkspace = false,
   hostName,
   shareNotesAfterMeeting,
   wsId,
@@ -53,6 +54,8 @@ export function CallEnded({
   canReadNotes: boolean;
   /** Workspace members outside Parley may start another meeting from here. */
   canStartMeeting?: boolean;
+  /** Workspace members may open the meeting's workspace pages. */
+  canReadWorkspace?: boolean;
   /** The host's display name, for the default title of the next meeting. */
   hostName?: string;
   shareNotesAfterMeeting?: boolean;
@@ -136,7 +139,14 @@ export function CallEnded({
     : null;
   const aside = (
     <>
-      {ended && <EndedActivities wsId={wsId} meetingId={meetingId} />}
+      {ended && (
+        <EndedActivities
+          wsId={wsId}
+          meetingId={meetingId}
+          canOpenWorkspace={canReadWorkspace}
+          canReadRecordings={canSeeNotes}
+        />
+      )}
       <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
     </>
   );

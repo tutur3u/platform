@@ -170,6 +170,7 @@ export default async function RoomPage({
           canManage={isHost}
           canReadNotes={policy.canReadNotes}
           canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
+          canReadWorkspace={canReadWorkspace}
           hostName={access.suggestedDisplayName}
           shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
           meetingId={meetingId}

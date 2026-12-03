@@ -50,7 +50,10 @@ afterEach(() => {
   api.recordings.mockResolvedValue({ recordings: [] });
 });
 
-function renderActivities() {
+function renderActivities({
+  canOpenWorkspace = true,
+  canReadRecordings = true,
+}: { canOpenWorkspace?: boolean; canReadRecordings?: boolean } = {}) {
   return render(
     <QueryClientProvider
       client={
@@ -58,7 +61,12 @@ function renderActivities() {
       }
     >
       <NextIntlClientProvider locale="en" messages={messages}>
-        <EndedActivities wsId="workspace-id" meetingId="meeting-id" />
+        <EndedActivities
+          wsId="workspace-id"
+          meetingId="meeting-id"
+          canOpenWorkspace={canOpenWorkspace}
+          canReadRecordings={canReadRecordings}
+        />
       </NextIntlClientProvider>
     </QueryClientProvider>
   );
@@ -112,4 +120,26 @@ it('shows one empty state when every source is empty or refused', async () => {
     ).toBeTruthy()
   );
   expect(screen.queryByRole('link')).toBeNull();
+});
+
+it('lists boards without a workspace link for viewers outside the workspace', async () => {
+  api.boards.mockResolvedValue({
+    canManage: false,
+    links: [{ boardId: 'board-id', title: 'Sprint plan', role: 'viewer' }],
+    available: [],
+  });
+  renderActivities({ canOpenWorkspace: false });
+  expect(await screen.findByText('Sprint plan')).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /Sprint plan/ })).toBeNull();
+  expect(document.querySelector('a[href*="/whiteboards/"]')).toBeNull();
+});
+
+it('never reads recordings for viewers who cannot read notes or recordings', async () => {
+  renderActivities({ canReadRecordings: false });
+  await waitFor(() =>
+    expect(
+      screen.getByText(messages.meet.call.ended_activities_empty)
+    ).toBeTruthy()
+  );
+  expect(api.recordings).not.toHaveBeenCalled();
 });

@@ -44,7 +44,7 @@ it('keeps notes available while revalidating a cached ended hint', () => {
     screen
       .getByRole('link', { name: 'View notes & transcript' })
       .getAttribute('href')
-  ).toContain('?notes=1');
+  ).toMatch(/\/r\/[^?]+$/);
   expect(mocks.state).toHaveBeenCalledOnce();
 });
 it('fetches independently for another account and remembers only an observed terminal state', async () => {
@@ -161,7 +161,7 @@ it('compact mode keeps the same link and accessible name without visible text', 
   rememberEndedRoom('account-a', meetingId);
   mount('account-a', true);
   const link = screen.getByRole('link', { name: 'View notes & transcript' });
-  expect(link.getAttribute('href')).toContain('?notes=1');
+  expect(link.getAttribute('href')).toMatch(/\/r\/[^?]+$/);
   expect(link.textContent).toBe('');
   expect(link.getAttribute('aria-label')).toBe('View notes & transcript');
 });

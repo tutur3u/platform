@@ -62,7 +62,7 @@ export function EndedMeetingFactsRow({
     chips.push({
       key: 'transcript',
       tone: facts.transcript === 'ready' ? 'done' : 'pending',
-      icon: <FileText className="size-3.5" />,
+      icon: <FileText className="size-4" />,
       href: facts.transcript === 'ready' ? '#meet-recap-notes' : undefined,
       label: t(
         facts.transcript === 'ready'

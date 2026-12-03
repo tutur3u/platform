@@ -113,6 +113,7 @@ export default async function MeetingDetailPage({
         accountId={user.id}
         canManage={isHost}
         canReadNotes={policy.canReadNotes}
+        canReadWorkspace
         shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}

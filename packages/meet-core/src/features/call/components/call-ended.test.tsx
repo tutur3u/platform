@@ -255,6 +255,30 @@ it('offers one Generate missing notes action for every session without notes', a
   expect(finish.mock.calls.map(([id]) => id)).toEqual(['s2', 's3']);
 });
 
+it('never offers Generate missing notes to viewers who cannot manage notes', () => {
+  aiState.value = {
+    error: null,
+    data: {
+      canManage: false,
+      configured: true,
+      available: true,
+      sessions: [
+        { id: 's1', ended_at: 'x', notes_status: 'completed', notes },
+        { id: 's2', ended_at: 'x', notes_status: 'failed', notes: null },
+      ],
+      chunks: [spoken],
+    },
+  };
+  for (const canManage of [false, true]) {
+    renderEnded({ canManage });
+    expect(screen.getByTestId('session-notes')).toBeTruthy();
+    expect(
+      screen.queryAllByRole('button', { name: messages.meet.ai.retry_notes })
+    ).toHaveLength(0);
+    cleanup();
+  }
+});
+
 it('keeps the host task action in the overflow when there is no reader', () => {
   withAi('none');
   renderEnded({ canManage: true });

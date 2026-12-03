@@ -65,6 +65,7 @@ export function RoomView({
           canManage={isHost}
           canReadNotes={policy.canReadNotes}
           canStartMeeting={canReadWorkspace}
+          canReadWorkspace={canReadWorkspace}
           hostName={access.suggestedDisplayName}
           shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
           meetingId={meeting.id}

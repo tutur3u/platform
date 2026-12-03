@@ -34,9 +34,14 @@ const ICONS = {
 export function EndedActivities({
   wsId,
   meetingId,
+  canOpenWorkspace,
+  canReadRecordings,
 }: {
   wsId: string;
   meetingId: string;
+  /** Workspace members may follow links into the workspace's own pages. */
+  canOpenWorkspace: boolean;
+  canReadRecordings: boolean;
 }) {
   const t = useTranslations('meet.call');
   const titleId = useId();
@@ -55,11 +60,14 @@ export function EndedActivities({
   const recordings = useQuery({
     queryKey: ['meet-recordings', meetingId],
     queryFn: () => readMeetRecordings(meetingId),
+    enabled: canReadRecordings,
     retry: retryRoomRead,
     retryDelay: roomReadRetryDelay,
   });
   const loading =
-    document.isPending || boards.isPending || recordings.isPending;
+    document.isPending ||
+    boards.isPending ||
+    (canReadRecordings && recordings.isPending);
   const items = endedActivities({
     documentId: document.data?.documentId ?? null,
     boards: boards.data?.links ?? [],
@@ -81,7 +89,12 @@ export function EndedActivities({
         <ul className="grid divide-y border-t">
           {items.map((item) => (
             <li key={item.key}>
-              <ActivityRow wsId={wsId} meetingId={meetingId} item={item} />
+              <ActivityRow
+                wsId={wsId}
+                meetingId={meetingId}
+                canOpenWorkspace={canOpenWorkspace}
+                item={item}
+              />
             </li>
           ))}
         </ul>
@@ -107,10 +120,12 @@ const rowClass =
 function ActivityRow({
   wsId,
   meetingId,
+  canOpenWorkspace,
   item,
 }: {
   wsId: string;
   meetingId: string;
+  canOpenWorkspace: boolean;
   item: EndedActivity;
 }) {
   const t = useTranslations('meet.call');
@@ -148,6 +163,14 @@ function ActivityRow({
         </a>
       );
     case 'whiteboard':
+      // The board page requires workspace membership, so other attendees
+      // see the board listed without a link they could not open.
+      if (!canOpenWorkspace)
+        return (
+          <div className={rowClass}>
+            {body(item.title, t('ended_activity_whiteboard'))}
+          </div>
+        );
       return (
         <a
           className={rowClass}

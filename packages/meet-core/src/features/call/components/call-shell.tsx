@@ -364,17 +364,17 @@ function CallShellContent({
         leaveHref={meetingListHref(leaveHref)}
       />
     );
+  const shareNotes = state.settings.shareNotesAfterMeeting;
   if (left || lifecycle === 'ended')
     return (
       <CallEnded
         accountId={accountId}
         lifecycle={lifecycle}
         canManage={canManage}
-        canReadNotes={
-          state.ended ? !!state.settings.shareNotesAfterMeeting : canReadNotes
-        }
+        canReadNotes={state.ended ? !!shareNotes : canReadNotes}
         canStartMeeting={canReadWorkspace && MEETING_APP !== 'parley'}
-        shareNotesAfterMeeting={state.settings.shareNotesAfterMeeting}
+        canReadWorkspace={canReadWorkspace}
+        shareNotesAfterMeeting={shareNotes}
         wsId={wsId}
         meetingId={meetingId}
         meetingName={state.title ?? meetingName}

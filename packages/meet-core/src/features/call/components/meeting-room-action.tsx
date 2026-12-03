@@ -60,7 +60,7 @@ export function MeetingRoomAction({
           ? 'join_call'
           : 'open_meeting'
   );
-  const href = `/r/${encodeRoomCode(meetingId)}${notes ? '?notes=1' : ''}`;
+  const href = `/r/${encodeRoomCode(meetingId)}`;
   const Icon = ended ? FileText : Video;
   if (compact)
     return (
