@@ -27,6 +27,8 @@ export const MEET_CHAT_ACTOR_BYTE_BUDGET = 50 * 1024 * 1024;
 export const MEET_CHAT_ACTOR_FILE_LIMIT = 50;
 const HOUR_MS = 60 * 60 * 1000;
 const RESERVATION_TTL_MS = 15 * 60 * 1000;
+/** Stored or in-flight bytes that never attach are deleted after this. */
+export const MEET_CHAT_UPLOAD_ORPHAN_TTL_MS = 5 * 60 * 1000;
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
 export type ChatAttachmentReservation = {
@@ -34,15 +36,27 @@ export type ChatAttachmentReservation = {
   bytes: number;
   at: number;
   committed?: boolean;
+  /** Set before the storage write. A later cancel does not refund the slot. */
+  writing?: boolean;
+  /** The client cancelled after the write started. */
+  cancelled?: boolean;
   /** Set after the storage write. A later release does not refund the slot. */
   stored?: boolean;
   path?: string;
   storageWsId?: string;
 };
 
+export type ChatUploadDelete = {
+  path: string;
+  storageWsId: string;
+  accountId: string;
+  attempts: number;
+};
+
 export type ChatAttachmentLedger = {
   reservations?: Record<string, ChatAttachmentReservation>;
   actorFiles?: Record<string, number[]>;
+  pendingDeletes?: Record<string, ChatUploadDelete>;
 };
 
 export const roomAttachmentCommands = [
@@ -61,6 +75,19 @@ export const roomAttachmentCommands = [
     clientUploadId: z.uuid(),
     path: z.string().trim().min(1).max(1024),
     storageWsId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal('attachment.writing'),
+    clientUploadId: z.uuid(),
+  }),
+  z.object({
+    action: z.literal('attachment.failed'),
+    clientUploadId: z.uuid(),
+  }),
+  z.object({ action: z.literal('attachment.reap') }),
+  z.object({
+    action: z.literal('attachment.reaped'),
+    ids: z.array(z.uuid()).max(20),
   }),
   z.object({
     action: z.literal('attachment.purged'),
@@ -181,6 +208,7 @@ function releaseAbsentReservations<State extends MeetRoomSnapshot>(
       row.accountId !== callerId &&
       !row.committed &&
       !row.stored &&
+      !row.writing &&
       !present.has(row.accountId)
     )
       next = dropReservation(next, id, true);
@@ -188,7 +216,31 @@ function releaseAbsentReservations<State extends MeetRoomSnapshot>(
   return next;
 }
 
-function expireReservations<State extends MeetRoomSnapshot>(
+function queueUploadDelete<State extends MeetRoomSnapshot>(
+  snapshot: State,
+  id: string,
+  row: ChatAttachmentReservation
+): State {
+  if (!row.path || !row.storageWsId) return snapshot;
+  const existing = snapshot.chatFiles?.pendingDeletes?.[id];
+  return {
+    ...snapshot,
+    chatFiles: {
+      ...snapshot.chatFiles,
+      pendingDeletes: {
+        ...snapshot.chatFiles?.pendingDeletes,
+        [id]: {
+          path: row.path,
+          storageWsId: row.storageWsId,
+          accountId: row.accountId,
+          attempts: existing?.attempts ?? 0,
+        },
+      },
+    },
+  };
+}
+
+export function expireChatUploadReservations<State extends MeetRoomSnapshot>(
   snapshot: State,
   now: number
 ): State {
@@ -196,10 +248,34 @@ function expireReservations<State extends MeetRoomSnapshot>(
   for (const [id, row] of Object.entries(
     snapshot.chatFiles?.reservations ?? {}
   )) {
+    if (row.committed) continue;
+    const inFlight = row.stored || row.writing;
+    const ttl = inFlight ? MEET_CHAT_UPLOAD_ORPHAN_TTL_MS : RESERVATION_TTL_MS;
+    if (now - row.at <= ttl) continue;
     if (!row.committed && now - row.at > RESERVATION_TTL_MS)
-      if (!row.stored) next = dropReservation(next, id, true);
+      if (!row.stored && !row.writing) {
+        next = dropReservation(next, id, true);
+        continue;
+      }
+    if (!inFlight) continue;
+    if (row.stored) next = queueUploadDelete(next, id, row);
+    next = dropReservation(next, id, false);
   }
   return next;
+}
+
+export function nextChatUploadAlarm(
+  snapshot: MeetRoomSnapshot,
+  now: number
+): number | undefined {
+  let earliest: number | undefined;
+  for (const row of Object.values(snapshot.chatFiles?.reservations ?? {})) {
+    if (row.committed || (!row.stored && !row.writing)) continue;
+    const due = row.at + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS;
+    if (due <= now) return now;
+    if (earliest === undefined || due < earliest) earliest = due;
+  }
+  return earliest;
 }
 
 export function applyRoomAttachment<State extends MeetRoomSnapshot>(
@@ -218,7 +294,7 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
     status,
   });
   const state = releaseAbsentReservations(
-    expireReservations(snapshot, now),
+    expireChatUploadReservations(snapshot, now),
     accountId
   );
   const mayRemove = (file: RoomAttachment) =>
@@ -271,6 +347,21 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
         state,
         body: { id: file.id, path: file.path, storageWsId: file.storageWsId },
       };
+    if (row?.writing && !row.stored && !file) {
+      return {
+        state: {
+          ...state,
+          chatFiles: {
+            ...state.chatFiles,
+            reservations: {
+              ...state.chatFiles?.reservations,
+              [command.clientUploadId]: { ...row, cancelled: true },
+            },
+          },
+        },
+        body: { ok: true },
+      };
+    }
     if (row?.stored)
       return {
         state,
@@ -290,25 +381,112 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
   }
   if (command.action === 'attachment.purged') {
     const file = state.attachments?.[command.clientUploadId];
+    const row = state.chatFiles?.reservations?.[command.clientUploadId];
+    const pending = state.chatFiles?.pendingDeletes?.[command.clientUploadId];
+    if (row && row.accountId !== accountId && !admin)
+      return fail('Attachment unavailable', 404);
+    if (pending && pending.accountId !== accountId && !admin)
+      return fail('Attachment unavailable', 404);
     if (file?.published) return fail('Attachment is already shared', 409);
     if (file && !mayRemove(file)) return fail('Attachment unavailable', 404);
     const attachments = { ...state.attachments };
     delete attachments[command.clientUploadId];
     const reservations = { ...state.chatFiles?.reservations };
     delete reservations[command.clientUploadId];
+    const pendingDeletes = { ...state.chatFiles?.pendingDeletes };
+    delete pendingDeletes[command.clientUploadId];
     return {
       state: {
         ...state,
         attachments,
-        chatFiles: { ...state.chatFiles, reservations },
+        chatFiles: { ...state.chatFiles, reservations, pendingDeletes },
+      },
+      body: { ok: true },
+    };
+  }
+  if (command.action === 'attachment.reap') {
+    const pendingDeletes = { ...state.chatFiles?.pendingDeletes };
+    const deletes: { id: string; path: string; storageWsId: string }[] = [];
+    for (const [id, item] of Object.entries(pendingDeletes)) {
+      if (item.attempts >= 2) continue;
+      if (!admin && item.accountId !== accountId) continue;
+      deletes.push({
+        id,
+        path: item.path,
+        storageWsId: item.storageWsId,
+      });
+      pendingDeletes[id] = { ...item, attempts: item.attempts + 1 };
+    }
+    return {
+      state: {
+        ...state,
+        chatFiles: { ...state.chatFiles, pendingDeletes },
+      },
+      body: { deletes },
+    };
+  }
+  if (command.action === 'attachment.reaped') {
+    const pendingDeletes = { ...state.chatFiles?.pendingDeletes };
+    for (const id of command.ids) {
+      const item = pendingDeletes[id];
+      if (!item || (!admin && item.accountId !== accountId)) continue;
+      delete pendingDeletes[id];
+    }
+    return {
+      state: {
+        ...state,
+        chatFiles: { ...state.chatFiles, pendingDeletes },
       },
       body: { ok: true },
     };
   }
   if (gated) return fail('Join the active meeting first');
+  if (command.action === 'attachment.writing') {
+    const row = state.chatFiles?.reservations?.[command.clientUploadId];
+    if (
+      !row ||
+      row.accountId !== accountId ||
+      row.committed ||
+      row.stored ||
+      row.cancelled
+    )
+      return fail('Attachment unavailable', 409);
+    return {
+      state: {
+        ...state,
+        chatFiles: {
+          ...state.chatFiles,
+          reservations: {
+            ...state.chatFiles?.reservations,
+            [command.clientUploadId]: { ...row, writing: true },
+          },
+        },
+      },
+      body: { ok: true },
+    };
+  }
+  if (command.action === 'attachment.failed') {
+    const row = state.chatFiles?.reservations?.[command.clientUploadId];
+    if (row && row.accountId !== accountId && !admin)
+      return fail('Attachment unavailable', 404);
+    if (row?.stored)
+      return {
+        state,
+        body: {
+          id: command.clientUploadId,
+          path: row.path,
+          storageWsId: row.storageWsId,
+        },
+      };
+    if (!row) return { state, body: { ok: true } };
+    return {
+      state: dropReservation(state, command.clientUploadId, !row.cancelled),
+      body: { ok: true },
+    };
+  }
   if (command.action === 'attachment.stored') {
     const row = state.chatFiles?.reservations?.[command.clientUploadId];
-    if (!row || row.accountId !== accountId || row.committed)
+    if (!row || row.accountId !== accountId || row.committed || row.cancelled)
       return fail('Attachment unavailable', 409);
     return {
       state: {

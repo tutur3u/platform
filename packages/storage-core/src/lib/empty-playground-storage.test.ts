@@ -95,6 +95,13 @@ beforeEach(() => {
         throw Object.assign(new Error('Fixture missing'), { name: 'NotFound' });
       case 'ListObjectsV2Command':
         return { Contents: [{ Key: `${wsId}/existing.txt`, Size: used }] };
+      case 'PutObjectCommand':
+        if (duplicate && command.input?.IfNoneMatch === '*')
+          throw Object.assign(new Error('Fixture exists'), {
+            name: 'PreconditionFailed',
+            $metadata: { httpStatusCode: 412 },
+          });
+        return {};
       default:
         return {};
     }

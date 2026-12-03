@@ -23,6 +23,28 @@ import { z } from 'zod';
 const uploadIdHeader = 'x-meet-chat-upload-id';
 const uploadBytesHeader = 'x-meet-chat-upload-bytes';
 
+async function drainExpiredUploads(
+  access: Parameters<Parameters<typeof roomRoute>[2]>[0]
+) {
+  const reaped = await callRoomService<{
+    deletes?: { id: string; path: string; storageWsId: string }[];
+  }>(access, { action: 'attachment.reap' });
+  const removed: string[] = [];
+  for (const item of reaped.deletes ?? []) {
+    try {
+      await deleteWorkspaceStorageObjectByPath(item.storageWsId, item.path);
+      removed.push(item.id);
+    } catch (error) {
+      console.warn('Meet chat upload delete failed', error);
+    }
+  }
+  if (removed.length)
+    await callRoomService(access, {
+      action: 'attachment.reaped',
+      ids: removed,
+    });
+}
+
 function declaredUpload(request: Request) {
   const clientUploadId = request.headers.get(uploadIdHeader) ?? '';
   const size = Number(request.headers.get(uploadBytesHeader));
@@ -43,6 +65,7 @@ export async function POST(request: Request, { params }: Params) {
     // Admission and the room/actor budget run before the body is read and
     // before any storage call. A repeated client upload id returns the file
     // that was already registered.
+    await drainExpiredUploads(access);
     const declared = declaredUpload(request);
     const reserved = await callRoomService<{
       already?: boolean;
@@ -113,12 +136,27 @@ export async function POST(request: Request, { params }: Params) {
     const name = sanitizeChatFileName(file.name);
     const wsId = await personalWorkspace(access.meeting.creator_id!);
     const path = `Meet/${meetingId}/Chat/${id}.${extension}`;
-    await uploadWorkspaceStorageFileDirect(
-      wsId,
-      path,
-      new Uint8Array(await file.arrayBuffer()),
-      { contentType, upsert: false }
-    );
+    await callRoomService(access, {
+      action: 'attachment.writing',
+      clientUploadId: id,
+    });
+    try {
+      await uploadWorkspaceStorageFileDirect(
+        wsId,
+        path,
+        new Uint8Array(await file.arrayBuffer()),
+        { contentType, upsert: false }
+      );
+    } catch (error) {
+      await callRoomService(access, {
+        action: 'attachment.failed',
+        clientUploadId: id,
+      }).catch(() => undefined);
+      await deleteWorkspaceStorageObjectByPath(wsId, path).catch(
+        () => undefined
+      );
+      throw error;
+    }
     try {
       await callRoomService(access, {
         action: 'attachment.stored',
@@ -170,6 +208,7 @@ export async function GET(request: Request, { params }: Params) {
   await connection();
   const { meetingId } = await params;
   return roomRoute(request, meetingId, async (access) => {
+    await drainExpiredUploads(access);
     const id = new URL(request.url).searchParams.get('id');
     if (!z.uuid().safeParse(id).success)
       throw new MeetCallAccessError(400, 'Invalid attachment');
@@ -211,6 +250,7 @@ export async function GET(request: Request, { params }: Params) {
 export async function DELETE(request: Request, { params }: Params) {
   const { meetingId } = await params;
   return roomRoute(request, meetingId, async (access) => {
+    await drainExpiredUploads(access);
     const input = z
       .object({ id: z.uuid().optional(), clientUploadId: z.uuid().optional() })
       .refine((value) => value.id || value.clientUploadId)

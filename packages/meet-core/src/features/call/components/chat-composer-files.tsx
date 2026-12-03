@@ -6,6 +6,7 @@ import {
   uploadMeetChatFile,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { Progress } from '@tuturuuu/ui/progress';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -216,9 +217,8 @@ export function ChatComposerFiles({
                 : ''}
             </span>
             {item.status === 'uploading' && (
-              <progress
-                className="mt-1 block h-1 w-full appearance-none overflow-hidden rounded-full bg-background [&::-moz-progress-bar]:bg-foreground [&::-webkit-progress-bar]:bg-background [&::-webkit-progress-value]:bg-foreground"
-                max={100}
+              <Progress
+                className="mt-1"
                 value={Math.round(item.progress * 100)}
                 aria-label={t('file_uploading')}
               />

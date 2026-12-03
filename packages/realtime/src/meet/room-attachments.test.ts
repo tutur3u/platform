@@ -1,9 +1,11 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import {
   applyRoomAttachment,
   MEET_CHAT_ACTOR_BYTE_BUDGET,
   MEET_CHAT_ACTOR_FILE_LIMIT,
   MEET_CHAT_ROOM_BYTE_BUDGET,
+  MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
+  nextChatUploadAlarm,
 } from './room-attachments';
 import {
   admitOrHold,
@@ -384,3 +386,178 @@ it('frees an unsent reservation once its owner leaves the room', () => {
   expect(swept.state.chatFiles?.reservations?.[uid(10)]).toBeUndefined();
   expect(swept.state.chatFiles?.actorFiles?.[uploader]).toEqual([]);
 });
+
+it('hits the hourly cap when a cancel lands during the upload', () => {
+  let state = createMeetRoomSnapshot();
+  let writes = 0;
+  for (let index = 0; index < MEET_CHAT_ACTOR_FILE_LIMIT + 10; index += 1) {
+    const id = uid(2000 + index);
+    const reserved = applyRoomAttachment(state, reserve(id, 1), caller, 1000);
+    if (reserved.status) break;
+    state = reserved.state;
+    writes += 1;
+    state = applyRoomAttachment(
+      state,
+      { action: 'attachment.writing', clientUploadId: id },
+      caller,
+      1000
+    ).state;
+    state = applyRoomAttachment(
+      state,
+      { action: 'attachment.release', clientUploadId: id },
+      caller,
+      1000
+    ).state;
+    expect(
+      applyRoomAttachment(
+        state,
+        {
+          action: 'attachment.stored',
+          clientUploadId: id,
+          path: `Meet/m/Chat/${id}.png`,
+          storageWsId: member.wsId,
+        },
+        caller,
+        1000
+      ).status
+    ).toBe(409);
+    state = applyRoomAttachment(
+      state,
+      { action: 'attachment.purged', clientUploadId: id },
+      caller,
+      1000
+    ).state;
+  }
+  expect(writes).toBe(MEET_CHAT_ACTOR_FILE_LIMIT);
+  expect(state.chatFiles?.actorFiles?.[uploader]).toHaveLength(
+    MEET_CHAT_ACTOR_FILE_LIMIT
+  );
+});
+
+it('counts an in-flight write against the actor byte budget', () => {
+  const chunk = 25 * 1024 * 1024;
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(
+    state,
+    reserve(uid(30), chunk),
+    caller,
+    1000
+  ).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.writing', clientUploadId: uid(30) },
+    caller,
+    1000
+  ).state;
+  state = applyRoomAttachment(
+    state,
+    reserve(uid(31), chunk),
+    caller,
+    1000
+  ).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.release', clientUploadId: uid(30) },
+    caller,
+    1000
+  ).state;
+  expect(
+    applyRoomAttachment(state, reserve(uid(32), chunk), caller, 1000).status
+  ).toBe(429);
+});
+
+it('PROBE-2 refuses to purge another person reservation', () => {
+  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
+  state = admitOrHold(state, other, now).state;
+  state = roomService(state, member, reserve(uid(1), 5)).state;
+  const purged = roomService(state, other, {
+    action: 'attachment.purged',
+    clientUploadId: uid(1),
+  });
+  expect(purged.status).toBe(404);
+  expect(purged.state.chatFiles?.reservations?.[uid(1)]).toBeDefined();
+});
+
+it('PROBE-3 expires a stored upload after a few minutes and keeps the slot', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-23T00:00:00Z'));
+  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
+  state = admitOrHold(state, other, now).state;
+  state = roomService(state, member, reserve(uid(1), 5)).state;
+  state = roomService(state, member, {
+    action: 'attachment.stored',
+    clientUploadId: uid(1),
+    path: `Meet/m/Chat/${uid(1)}.png`,
+    storageWsId: member.wsId,
+  }).state;
+  vi.setSystemTime(new Date('2026-11-30T00:00:00Z'));
+  state = roomService(state, other, reserve(uid(2), 1)).state;
+  expect(state.chatFiles?.reservations?.[uid(1)]).toBeUndefined();
+  expect(state.chatFiles?.pendingDeletes?.[uid(1)]).toMatchObject({
+    path: `Meet/m/Chat/${uid(1)}.png`,
+  });
+  expect(state.chatFiles?.actorFiles?.[uploader]).toHaveLength(1);
+  expect(MEET_CHAT_UPLOAD_ORPHAN_TTL_MS).toBeLessThan(60 * 60 * 1000);
+  vi.useRealTimers();
+});
+
+it('PROBE-4 another actor cannot reserve, attach or release a reserved id', () => {
+  let state = admitOrHold(createMeetRoomSnapshot(), member, now).state;
+  state = admitOrHold(state, other, now).state;
+  state = roomService(state, member, reserve(uid(1), 5)).state;
+  expect(roomService(state, other, reserve(uid(1), 5)).status).toBe(404);
+  expect(
+    roomService(state, other, {
+      action: 'attachment.stored',
+      clientUploadId: uid(1),
+      path: 'x',
+      storageWsId: other.wsId,
+    }).status
+  ).toBe(409);
+  expect(
+    roomService(state, other, {
+      action: 'attach',
+      attachment: upload(uid(1)),
+    }).status
+  ).toBe(409);
+  expect(
+    roomService(state, other, {
+      action: 'attachment.release',
+      clientUploadId: uid(1),
+    }).status
+  ).toBe(404);
+  state = roomService(state, member, {
+    action: 'attach',
+    attachment: upload(uid(1)),
+  }).state;
+  expect(roomService(state, other, reserve(uid(1), 5)).status).toBe(404);
+  expect(
+    roomService(state, other, { action: 'attachment.discard', id: uid(1) })
+      .status
+  ).toBe(404);
+});
+
+it('schedules one alarm for an in-flight upload and does not repeat it once expired', () => {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(state, reserve(uid(40), 1), caller, 1_000).state;
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.writing', clientUploadId: uid(40) },
+    caller,
+    1_000
+  ).state;
+  expect(nextChatUploadAlarm(state, 1_000)).toBe(
+    1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS
+  );
+  state = applyRoomAttachment(
+    state,
+    reserve(uid(41), 1),
+    caller,
+    1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1
+  ).state;
+  expect(
+    nextChatUploadAlarm(state, 1_000 + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1)
+  ).toBe(undefined);
+});
+
+afterEach(() => vi.useRealTimers());

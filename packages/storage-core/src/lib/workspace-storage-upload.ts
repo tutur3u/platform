@@ -25,6 +25,7 @@ import {
   resolveWorkspaceStorageConfig,
 } from './workspace-storage-provider-config';
 import type { WorkspaceStorageUploadPayload } from './workspace-storage-provider-types';
+import { isR2Precondition, r2PutIfAbsent } from './r2-conditional-put';
 import {
   createR2Client,
   createR2SignedUrl,
@@ -128,16 +129,6 @@ export async function uploadWorkspaceStorageFileDirectToProvider(
 
     const client = createR2Client(config);
 
-    if (!(options?.upsert ?? false)) {
-      const exists = await hasR2Object(client, config.bucket, fullPath);
-      if (exists) {
-        throw new WorkspaceStorageError(
-          'File already exists. Set upsert=true to overwrite.',
-          409
-        );
-      }
-    }
-
     if (!options?.skipCapacityCheck) {
       await ensureWorkspaceCapacity(wsId, buffer.byteLength, {
         provider,
@@ -147,14 +138,24 @@ export async function uploadWorkspaceStorageFileDirectToProvider(
       });
     }
 
-    await client.send(
-      new PutObjectCommand({
-        Bucket: config.bucket,
-        Key: fullPath,
-        Body: buffer,
-        ContentType: options?.contentType || 'application/octet-stream',
-      })
-    );
+    try {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: fullPath,
+          Body: buffer,
+          ContentType: options?.contentType || 'application/octet-stream',
+          ...r2PutIfAbsent(options?.upsert),
+        })
+      );
+    } catch (error) {
+      if (!(options?.upsert ?? false) && isR2Precondition(error))
+        throw new WorkspaceStorageError(
+          'File already exists. Set upsert=true to overwrite.',
+          409
+        );
+      throw error;
+    }
 
     return {
       path: relativePath,

@@ -22,6 +22,7 @@ import {
   releaseParticipant,
 } from '../../../packages/realtime/src/meet';
 import { isMeetMessageWithinLimit } from '../../../packages/realtime/src/meet/message-size';
+import { expireChatUploadReservations } from '../../../packages/realtime/src/meet/room-attachments';
 import { createMeetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
 import {
   expireEmptyRoom,
@@ -683,6 +684,9 @@ export class MeetRoomDurableObject implements DurableObject {
       this.broadcast(empty.broadcast);
       this.delivery.disconnect(empty.disconnect);
     }
+    const expiredUploads = expireChatUploadReservations(this.snapshot, now);
+    if (expiredUploads !== this.snapshot)
+      await this.commitSnapshot(expiredUploads);
     await scheduleRoomFollowUps({
       snapshot: this.snapshot,
       connectedUserIds,

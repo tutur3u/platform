@@ -3839,9 +3839,10 @@ allows 25 MB plus 64 KB of multipart framing. The proxy rejects a larger
 `Content-Length` without reading the body. The route reserves room capacity
 only for someone admitted to that live meeting, and only then streams the
 body. A meeting holds 200 MB of chat files. Each person can hold 50 MB of
-that and reserve 50 files an hour. A reservation is single-use. Cancelling
-before the file is stored releases it. Cancelling after the file is stored
-keeps that hourly count. The meeting host can remove another person's unsent
+that and reserve 50 files an hour, including bytes already being written.
+A reservation is single-use. Cancelling before the upload starts releases it.
+Cancelling once the upload has started keeps that hourly count. A file that
+was stored and never attached is deleted after 5 minutes. The meeting host can remove another person's unsent
 file, and a person who has left can still discard their own. The declared
 MIME type and filename extension must match a supported image, video, PDF,
 text, zip, or Office format.

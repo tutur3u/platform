@@ -98,8 +98,12 @@ function post(body: BodyInit, size: number, headers?: HeadersInit) {
 }
 
 it('refuses a non-participant before reading the upload', async () => {
-  fixture.callRoomService.mockRejectedValueOnce(
-    new MeetCallAccessError(403, 'Workspace access denied')
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.reserve')
+        throw new MeetCallAccessError(403, 'Workspace access denied');
+      return { deletes: [] };
+    }
   );
   const response = await post('not-read', 8, { 'content-length': '8' });
   expect(response.status).toBe(403);
@@ -181,8 +185,16 @@ it('strips directional controls and excludes the display name from the object ke
 });
 
 it('does not read the body when the reservation is refused', async () => {
-  fixture.callRoomService.mockRejectedValueOnce(
-    new MeetCallAccessError(429, 'Room attachment limit reached', 'file_quota')
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.reserve')
+        throw new MeetCallAccessError(
+          429,
+          'Room attachment limit reached',
+          'file_quota'
+        );
+      return { deletes: [] };
+    }
   );
   const response = await POST(
     new Request(url, {
@@ -206,13 +218,19 @@ it('does not read the body when the reservation is refused', async () => {
 });
 
 it('returns the stored receipt when the upload was already registered', async () => {
-  fixture.callRoomService.mockResolvedValueOnce({
-    already: true,
-    id: uploadId,
-    name: 'shot.png',
-    size: 4,
-    contentType: 'image/png',
-  });
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.reserve')
+        return {
+          already: true,
+          id: uploadId,
+          name: 'shot.png',
+          size: 4,
+          contentType: 'image/png',
+        };
+      return { deletes: [] };
+    }
+  );
   const form = new FormData();
   form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
   const response = await post(form, 4);
@@ -226,12 +244,13 @@ it('returns the stored receipt when the upload was already registered', async ()
 });
 
 it('deletes the object when attachment registration is rejected', async () => {
-  fixture.callRoomService
-    .mockResolvedValueOnce({ reserved: true })
-    .mockResolvedValueOnce({ ok: true })
-    .mockRejectedValueOnce(
-      new MeetCallAccessError(409, 'Attachment unavailable')
-    );
+  fixture.callRoomService.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attach')
+        throw new MeetCallAccessError(409, 'Attachment unavailable');
+      return { reserved: true, deletes: [] };
+    }
+  );
   const form = new FormData();
   form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
   const response = await post(form, 4);
@@ -239,6 +258,39 @@ it('deletes the object when attachment registration is rejected', async () => {
   expect(fixture.remove).toHaveBeenCalledWith(
     'ws-1',
     `Meet/${meetingId}/Chat/${uploadId}.png`
+  );
+});
+
+it('releases the reservation when the storage write throws', async () => {
+  fixture.upload.mockRejectedValueOnce(new Error('Drive full'));
+  const form = new FormData();
+  form.set('file', new File(['data'], 'shot.png', { type: 'image/png' }));
+  const response = await post(form, 4);
+  expect(response.status).toBe(500);
+  expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
+    action: 'attachment.writing',
+    clientUploadId: uploadId,
+  });
+  expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
+    action: 'attachment.failed',
+    clientUploadId: uploadId,
+  });
+  expect(fixture.remove).toHaveBeenCalledWith(
+    'ws-1',
+    `Meet/${meetingId}/Chat/${uploadId}.png`
+  );
+  const writing = fixture.callRoomService.mock.calls.findIndex(
+    ([, command]) =>
+      (command as { action?: string }).action === 'attachment.writing'
+  );
+  const failed = fixture.callRoomService.mock.calls.findIndex(
+    ([, command]) =>
+      (command as { action?: string }).action === 'attachment.failed'
+  );
+  expect(writing).toBeGreaterThanOrEqual(0);
+  expect(failed).toBeGreaterThan(writing);
+  expect(fixture.upload.mock.invocationCallOrder[0]).toBeGreaterThan(
+    fixture.callRoomService.mock.invocationCallOrder[writing]!
   );
 });
 

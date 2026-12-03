@@ -62,7 +62,7 @@ beforeEach(() => vi.clearAllMocks());
 it('checks admission before uploading into the creator personal Drive', async () => {
   const response = await POST(request(), params);
   expect(response.status).toBe(200);
-  expect(mocks.service).toHaveBeenNthCalledWith(1, expect.anything(), {
+  expect(mocks.service).toHaveBeenCalledWith(expect.anything(), {
     action: 'attachment.reserve',
     clientUploadId: uploadId,
     size: 7,
@@ -92,9 +92,13 @@ it('does not upload if room admission fails', async () => {
   expect(mocks.upload).not.toHaveBeenCalled();
 });
 it('cleans up only this upload when attachment registration fails', async () => {
-  mocks.service
-    .mockResolvedValueOnce({})
-    .mockRejectedValueOnce(new MeetCallAccessError(403, 'Room ended'));
+  mocks.service.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attach')
+        throw new MeetCallAccessError(403, 'Room ended');
+      return {};
+    }
+  );
   await expect(POST(request(), params)).rejects.toThrow('Room ended');
   expect(mocks.remove).toHaveBeenCalledWith(
     'creator-drive',
@@ -103,19 +107,25 @@ it('cleans up only this upload when attachment registration fails', async () => 
 });
 
 it('preserves uploaded bytes when the registration outcome is uncertain', async () => {
-  mocks.service
-    .mockResolvedValueOnce({})
-    .mockRejectedValueOnce(new Error('Response lost'));
+  mocks.service.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attach') throw new Error('Response lost');
+      return {};
+    }
+  );
   await expect(POST(request(), params)).rejects.toThrow('Response lost');
   expect(mocks.remove).not.toHaveBeenCalled();
 });
 
 it('reclaims the attachment slot only after deleting its server-owned storage path', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
-  mocks.service.mockResolvedValueOnce({
-    path: 'Meet/chat/file',
-    storageWsId: 'creator-drive',
-  });
+  mocks.service.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.discard')
+        return { path: 'Meet/chat/file', storageWsId: 'creator-drive' };
+      return {};
+    }
+  );
   await DELETE(
     new Request('https://meet.test/files', {
       method: 'DELETE',
@@ -134,10 +144,13 @@ it('reclaims the attachment slot only after deleting its server-owned storage pa
 });
 it('retains cleanup metadata when storage deletion fails', async () => {
   const id = '11111111-1111-4111-8111-111111111111';
-  mocks.service.mockResolvedValueOnce({
-    path: 'Meet/chat/file',
-    storageWsId: 'creator-drive',
-  });
+  mocks.service.mockImplementation(
+    async (_access, command: { action?: string }) => {
+      if (command.action === 'attachment.discard')
+        return { path: 'Meet/chat/file', storageWsId: 'creator-drive' };
+      return {};
+    }
+  );
   mocks.remove.mockRejectedValueOnce(new Error('Storage unavailable'));
   await expect(
     DELETE(
@@ -148,5 +161,8 @@ it('retains cleanup metadata when storage deletion fails', async () => {
       params
     )
   ).rejects.toThrow('Storage unavailable');
-  expect(mocks.service).toHaveBeenCalledOnce();
+  expect(mocks.service).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ action: 'attachment.deleted' })
+  );
 });

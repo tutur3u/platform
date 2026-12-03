@@ -17,6 +17,7 @@ import {
   type MeetRoomSnapshot,
 } from '../../../packages/realtime/src/meet';
 import { publicationCleanupKey } from '../../../packages/realtime/src/meet/room-tracks';
+import { nextChatUploadAlarm } from '../../../packages/realtime/src/meet/room-attachments';
 import {
   finishDirectoryAlarm,
   publishStoredAttendance,
@@ -308,6 +309,8 @@ export async function scheduleRoomFollowUps(input: {
   );
   if (attendanceAlarm !== undefined && attendanceAlarm > input.now)
     await input.scheduleSweep(attendanceAlarm);
+  const uploadAlarm = nextChatUploadAlarm(input.snapshot, input.now);
+  if (uploadAlarm !== undefined) await input.scheduleSweep(uploadAlarm);
   const indexAt = input.snapshot.attendanceIndex?.nextAt;
   if (
     indexAt !== undefined &&
