@@ -18,6 +18,13 @@ export function requireTasksForward({ previousSha, sourceSha, gh }) {
   });
 }
 
+export function assertTasksNotStopped(env = process.env) {
+  assert.ok(
+    !existsSync(`${readConfig(env).stateFile}.stopped`),
+    'Tasks release was stopped'
+  );
+}
+
 export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   if (env.TASKS_INDEPENDENT_RELEASE !== 'true') return undefined;
   assert.equal(env.GITHUB_ACTIONS, 'true');
@@ -46,18 +53,13 @@ export function tasksReleaseFence(env, sha, { exec = execFileSync } = {}) {
   const lease = () => check('check');
   return {
     lease,
-    assertNotStopped() {
-      assert.ok(
-        !existsSync(`${readConfig(env).stateFile}.stopped`),
-        'Tasks release was stopped'
-      );
-    },
     recovery() {
       check('check-tasks-recovery');
     },
     forward() {
       lease();
       assertProductionGitRef(sha, exec, 'main');
+      assertTasksNotStopped(env);
     },
   };
 }

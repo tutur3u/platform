@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -7,10 +7,13 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
+  assertTasksNotStopped,
   requireTasksForward,
   tasksGuardedUpload,
   tasksReleaseFence,
@@ -293,7 +296,7 @@ test('the Tasks publisher wires the guarded upload and keeps recovery off the ma
   );
   assert.match(
     publication,
-    /await uploadTasksVersion\([\s\S]*?\{\s*publishOutput,\s*onUploaded/u
+    /await uploadTasksVersion\([\s\S]*?\{\s*publishOutput,\s*beforeWrite: assertTasksNotStopped,\s*onUploaded/u
   );
   assert.match(
     publication,
@@ -305,7 +308,7 @@ test('the Tasks publisher wires the guarded upload and keeps recovery off the ma
   );
   assert.match(
     publication,
-    /function discardCandidate\([^)]*\)\s*\{\s*try\s*\{\s*fence\?\.assertNotStopped\(\);\s*const result = deleteTasksVersion/u
+    /function discardCandidate\([^)]*\)\s*\{\s*try\s*\{\s*assertTasksNotStopped\(\);\s*const result = deleteTasksVersion/u
   );
 });
 
@@ -427,7 +430,7 @@ test('STOP at activation prevents traffic writes during rollback outages', (t) =
   assert.throws(restore, /STOPPED/u);
   // The same persisted attempt state is used by the separate reconciliation step.
   assert.throws(restore, /STOPPED/u);
-  assert.throws(() => fence.assertNotStopped(), /release was stopped/u);
+  assert.throws(() => assertTasksNotStopped(env), /release was stopped/u);
   assert.equal(writes, 0);
 });
 
@@ -439,4 +442,126 @@ test('an interrupted response preserves an already received STOP denial', (t) =>
   }), { status: 503 });`);
   assert.equal(result.status, 1, result.stderr);
   assert.equal(readFileSync(`${state}.stopped`, 'utf8'), 'STOPPED');
+});
+
+async function runPublisherRollback(t, extraEnv, loopback) {
+  const { env, state } = coordinatorFixture(t);
+  const directory = dirname(state);
+  const writes = join(directory, 'traffic-writes');
+  const candidate = '22222222-2222-4222-8222-222222222222';
+  const deploymentId = '11111111-1111-4111-8111-111111111111';
+  const operation = 'tasks:33333333-3333-4333-8333-333333333333';
+  writeFileSync(writes, '');
+  writeFileSync(
+    join(directory, 'receipt.json'),
+    JSON.stringify({
+      sourceSha: source,
+      previousSha: 'b'.repeat(40),
+      previousVersion: '44444444-4444-4444-8444-444444444444',
+      candidateVersion: candidate,
+      operation,
+    })
+  );
+  if (extraEnv.TASKS_INDEPENDENT_RELEASE === 'false')
+    writeFileSync(`${state}.stopped`, 'STOPPED');
+  const fixture = `data:text/javascript,${encodeURIComponent(`
+    import assert from 'node:assert/strict';
+    import { appendFileSync } from 'node:fs';
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input);
+      if (url.origin === 'https://oidc.invalid') return Response.json({ value: 'fixture' });
+      if (url.origin === 'https://coordinator.invalid') {
+        assert.ok(${JSON.stringify(loopback ?? '')}, 'Unexpected coordinator request');
+        return realFetch(new URL(url.pathname, ${JSON.stringify(loopback ?? '')}), init);
+      }
+      if (url.origin === 'https://tasks.tuturuuu.com') {
+        return Response.json({ commitHash: '${'b'.repeat(40)}', appName: 'tasks' },
+          { headers: { 'x-tuturuuu-runtime': 'native' } });
+      }
+      assert.equal(url.origin, 'https://api.cloudflare.com');
+      assert.match(url.pathname, /\\/workers\\/scripts\\/tuturuuu-tasks\\/deployments$/u);
+      if (init.method === 'POST') {
+        appendFileSync(${JSON.stringify(writes)}, 'rollback\\n');
+        return Response.json({ success: true, result: { id: '${deploymentId}' } });
+      }
+      assert.equal(init.method, 'GET');
+      return Response.json({ success: true, result: { deployments: [{
+        id: '${deploymentId}',
+        versions: [{ version_id: '${candidate}', percentage: 100 }],
+        annotations: { 'workers/message': '${operation}:preview' },
+      }] } });
+    };
+  `)}`;
+  const child = spawn(
+    process.execPath,
+    ['scripts/ci/tasks-native-publish.mjs', 'rollback'],
+    {
+      env: {
+        ...env,
+        ...extraEnv,
+        TASKS_SOURCE_SHA: source,
+        TASKS_PUBLICATION_DIR: directory,
+        CLOUDFLARE_API_TOKEN: 'fixture',
+        CLOUDFLARE_ACCOUNT_ID: 'c'.repeat(32),
+        NODE_OPTIONS: `--import=${fixture}`,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 20_000,
+    }
+  );
+  let output = '';
+  for (const stream of [child.stdout, child.stderr])
+    stream.setEncoding('utf8').on('data', (chunk) => {
+      output += chunk;
+    });
+  const [status] = await once(child, 'close');
+  return { status, output, writes: readFileSync(writes, 'utf8') };
+}
+
+for (const interruption of ['reset', 'timeout']) {
+  test(`real Tasks rollback refuses a ${interruption} after partial 503 headers`, async (t) => {
+    const sockets = new Set();
+    let prefixes = 0;
+    const server = createServer((socket) => {
+      sockets.add(socket);
+      socket.on('error', () => {});
+      socket.once('close', () => sockets.delete(socket));
+      socket.once('data', () => {
+        prefixes += 1;
+        socket.write(
+          'HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n'
+        );
+        if (interruption === 'reset') {
+          const timer = setTimeout(() => socket.resetAndDestroy(), 100);
+          socket.once('close', () => clearTimeout(timer));
+        }
+      });
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => {
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    });
+    const result = await runPublisherRollback(
+      t,
+      {},
+      `http://127.0.0.1:${server.address().port}`
+    );
+    assert.ok(prefixes > 0, result.output);
+    assert.equal(result.writes, '', result.output);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /LEASE_NOT_CONFIRMED/u);
+  });
+}
+
+test('production-branch Tasks rollback honors a persisted coordinator STOP', async (t) => {
+  const result = await runPublisherRollback(t, {
+    TASKS_INDEPENDENT_RELEASE: 'false',
+    GITHUB_REF: 'refs/heads/production',
+  });
+  assert.equal(result.writes, '', result.output);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /Tasks release was stopped/u);
 });

@@ -396,9 +396,10 @@ dispatch serves source X, older production-branch pushes fail the Tasks job
 until the production branch contains X. Tasks retains its
 10-minute production observation and restores its captured Cloudflare
 version on a failed rollout while it owns the deployment. During a
-verified coordinator transport outage before an HTTP response, recovery
-logs that it is proceeding without a lease. An observed STOP remains in
-force for the release attempt and its reconciliation step.
+coordinator DNS failure or connection refusal, independent recovery logs
+that it is proceeding without a lease. Resets and timeouts can conceal
+partial HTTP responses and block recovery. Both release paths honor an
+observed STOP for the release attempt and its reconciliation step.
 
 ### Trusted local build with hosted publication
 

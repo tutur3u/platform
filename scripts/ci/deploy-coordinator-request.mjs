@@ -1,17 +1,10 @@
-const transportCodes = new Set([
-  'ECONNREFUSED',
-  'ECONNRESET',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'ETIMEDOUT',
-  'UND_ERR_CONNECT_TIMEOUT',
-]);
+const preConnectCodes = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
-function preResponseTransportFailure(error, signal) {
-  return (
-    (signal.aborted && signal.reason?.name === 'TimeoutError') ||
-    transportCodes.has(error?.cause?.code ?? error?.code)
-  );
+function preResponseTransportFailure(error) {
+  // DNS and connection refusal establish that a connection could not be
+  // made. Fetch can hide partial HTTP headers behind resets and timeouts.
+  const cause = error?.cause ?? error;
+  return !Array.isArray(cause?.errors) && preConnectCodes.has(cause?.code);
 }
 
 async function readReply(response) {
@@ -56,7 +49,7 @@ export async function coordinatorRequest(
     try {
       response = await fetch(url, { ...init, signal, redirect: 'error' });
     } catch (error) {
-      onlyTransportFailures &&= preResponseTransportFailure(error, signal);
+      onlyTransportFailures &&= preResponseTransportFailure(error);
       last = { ok: false, status: 0, body: { error: String(error) } };
     }
     if (response) {
