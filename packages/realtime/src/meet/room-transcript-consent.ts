@@ -55,6 +55,11 @@ export type MeetTranscriptConsentView = {
   fence: MeetTranscriptFence;
   active: boolean;
   activeSince: number | null;
+  /**
+   * Room capture revision. It increases when a choice changes the fence,
+   * including a fresh Decline, and when the sampled grant changes.
+   */
+  captureRevision: number;
   /** A short-lived grant to attach room-capture taps for these devices. */
   captureGrant?: {
     sessionId: string;
@@ -255,6 +260,7 @@ function view(
       : undefined;
   return {
     ...(captureGrant ? { captureGrant } : {}),
+    captureRevision: state.transcriptConsent?.captureRevision ?? 0,
     mode: state.selfCapture?.mode ?? 'room',
     session: sessionView(state, now),
     canManageMode:
@@ -338,6 +344,8 @@ export function applyMeetTranscriptConsent(
         transcriptConsent: { ...current, active: undefined },
       });
     }
+    if (token.role !== 'host')
+      return { state, body: { error: 'Forbidden' }, status: 403 };
     if (
       state.ended ||
       !admittedMeetAccounts(state, connectedUsers).includes(accountId)
@@ -348,8 +356,7 @@ export function applyMeetTranscriptConsent(
         status: 403,
       };
     if (
-      connectedUsers &&
-      state.selfCapture?.mode !== 'self' &&
+      !connectedUsers ||
       !meetTranscriptFence(state, meetingId, connectedUsers).ready
     )
       return {
@@ -417,6 +424,8 @@ export function applyMeetTranscriptConsent(
         ...(sources
           ? {
               sourcesAllowed:
+                sources.length > 0 &&
+                result.body.fence.ready &&
                 (captureRevision === undefined ||
                   captureRevision === result.body.captureGrant?.revision) &&
                 sources.every(
@@ -457,6 +466,9 @@ export function applyMeetTranscriptConsent(
     ...state,
     transcriptConsent: {
       ...current,
+      // A new choice, including a fresh Decline, fences completions that
+      // already read the previous revision.
+      captureRevision: Math.max(now, (current.captureRevision ?? 0) + 1),
       choices: {
         ...current.choices,
         [accountId]: {

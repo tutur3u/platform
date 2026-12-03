@@ -6,6 +6,7 @@ import {
 import { getMeetCallAccess } from '../../call/lib/call-access';
 import { callRoomService } from '../../call/server/room-service';
 import { MeetAiError } from './access';
+import { publishMeetRoomConsentRevision } from './room-consent-revision';
 
 const status = (error: unknown) =>
   typeof error === 'object' && error !== null && 'status' in error
@@ -50,6 +51,13 @@ export async function requireMeetTranscriptFence(input: {
         )
       : new MeetAiError(503, 'Meeting room is unavailable');
   }
+  const revision = view.captureRevision ?? view.captureGrant?.revision;
+  // Record the revision even when this read refuses, so a completion that
+  // already sampled an older revision cannot store text afterwards.
+  await publishMeetRoomConsentRevision({
+    sessionId: input.sessionId,
+    revision,
+  });
   // The chunk must belong to the session the room shows as recording.
   if (view.sessionActive !== true)
     throw new MeetAiError(409, 'Transcription has ended');
@@ -63,6 +71,7 @@ export async function requireMeetTranscriptFence(input: {
       MEET_TRANSCRIPT_CONSENT_REQUIRED,
       'MEET_TRANSCRIPT_CONSENT_REQUIRED'
     );
+  return revision ?? input.captureRevision;
 }
 
 /** The most accounts one room read checks. */

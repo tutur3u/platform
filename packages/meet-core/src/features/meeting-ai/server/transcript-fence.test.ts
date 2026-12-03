@@ -1,9 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ access: vi.fn(), room: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  access: vi.fn(),
+  publish: vi.fn(),
+  room: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));
 vi.mock('@tuturuuu/supabase/next/server', () => ({}));
+vi.mock('./room-consent-revision', () => ({
+  publishMeetRoomConsentRevision: mocks.publish,
+}));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({}));
 vi.mock('../../call/lib/call-access', () => ({
   getMeetCallAccess: mocks.access,
@@ -44,11 +51,12 @@ const require_ = () =>
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.access.mockResolvedValue(room);
+  mocks.publish.mockResolvedValue('noted');
 });
 
 it('admits only when everyone and every chunk source allows', async () => {
   mocks.room.mockResolvedValue(fence(true, true));
-  await expect(require_()).resolves.toBeUndefined();
+  await expect(require_()).resolves.toBe(3);
   expect(mocks.room).toHaveBeenCalledWith(room, {
     action: 'transcript.consent.read',
     accounts: [host, guest],
@@ -116,6 +124,28 @@ it('refuses previously captured audio after consent recovers on a new revision',
   await expect(require_()).rejects.toMatchObject({
     status: 409,
     code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+});
+
+it('records the view capture revision before any refusal', async () => {
+  mocks.room.mockResolvedValue({ ...fence(true, true), captureRevision: 3 });
+  await expect(require_()).resolves.toBe(3);
+  expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({
+    sessionId,
+    revision: 3,
+  });
+  mocks.publish.mockClear();
+  mocks.room.mockResolvedValue({
+    ...fence(false, true),
+    captureRevision: 9,
+  });
+  await expect(require_()).rejects.toMatchObject({
+    status: 409,
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  expect(mocks.publish).toHaveBeenCalledExactlyOnceWith({
+    sessionId,
+    revision: 9,
   });
 });
 

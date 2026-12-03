@@ -474,12 +474,31 @@ Regression coverage:
 
 Meet defaults to per-speaker capture in eligible workspaces. A host can
 choose room capture before starting a session. The session locks its mode
-until it ends. Room capture requires Allow from every participant with a current
-connection lease before it starts. A disconnected audio publication holds the
-room fence until the SFU confirms retirement. If cleanup exhausts its retry budget, the host sees a room-capture block. Per-speaker capture remains available in eligible rooms. Browser taps require a fresh
+until it ends. Only the meeting host can start room capture. Every participant
+with a current connection lease must allow it. An admitted participant who
+declines keeps room capture paused while their WebSocket is open, even if their
+lease expires or they publish no audio. A disconnected audio publication holds
+the room fence until the SFU confirms retirement. If cleanup exhausts its retry budget, the host sees a room-capture block. Per-speaker capture remains available in eligible rooms. Browser taps require a fresh
 session and revision grant with a deadline measured from request start. The
 worklet drops buffered samples on expiry or a hard stop signal. The upload
-path verifies consent again immediately before dispatch to the provider.
+path verifies consent immediately before provider dispatch and again
+before saving. A withdrawal discards provider output that finishes afterwards.
+The worker records the room capture revision, and the fenced completion
+compares that revision under the session and chunk locks, using the clock
+after those locks. Postgres cannot see Durable Object consent. A direct
+update from the deployed writer does not gain a reservation-expiry or
+lock-wait failure. Completed legacy text cannot be replaced, and a completed
+legacy chunk never leaves the completed status, so it cannot be failed and
+reserved again for new text. Recording a revision is best effort when a
+participant declines: the room has already recorded the Decline, and the next
+consent read records the revision. A future heartbeat does not extend a
+connection lease. A heartbeat ahead of the worker clock still counts its
+participant in the room's consent set. A fresh Decline, and a Decline whose
+lease has expired while the socket stays open, both keep the legacy fence
+closed. See `room-do-consent.test.ts`, `room-transcript-consent.test.ts`,
+`room-transcript-liveness.test.ts`, `chunks-fence.test.ts`,
+`meet-room-chunk-completion.sql`, and
+`meet-room-chunk-completion-lock-wait.sql`.
 
 The creator and room admins authorized by the room grant list can see the names of connected participants who still need to
 decide, and can nudge each person at most once per minute. Starting a

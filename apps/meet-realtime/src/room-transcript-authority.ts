@@ -6,6 +6,7 @@ import { meetTranscriptConsentView } from '../../../packages/realtime/src/meet/r
 import {
   CONSENT_CONNECTION_LEASE_MS,
   consentConnectionDeadline,
+  consentHeartbeatAhead,
 } from './room-transcript-liveness';
 
 export function createRoomTranscriptAuthority(
@@ -18,17 +19,30 @@ export function createRoomTranscriptAuthority(
   function connections(now: number, room: RoomServiceState) {
     const continuous = new Set<string>();
     const live = new Map<string, number>();
+    const declining = new Set<string>();
+    const ahead = new Set<string>();
     for (const socket of state().getWebSockets()) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       const token = delivery.tokenOf(socket);
       if (!token || !room.presence[token.userId] || room.waiting[token.userId])
         continue;
+      const accountId = token.accountId ?? token.userId;
+      const choice = room.transcriptConsent?.choices[accountId];
+      // An admitted participant's open socket keeps their room-capture veto
+      // even when its lease is too old to authorize capture.
+      if (
+        room.selfCapture?.mode !== 'self' &&
+        choice?.meetingId === token.meetingId &&
+        choice?.choice === 'decline'
+      )
+        declining.add(token.userId);
       const attachment = delivery.attachmentOf(socket);
       const joinedAt =
         attachment?.consentConnectedAt ??
         Date.parse(room.presence[token.userId]?.lastSeenAt ?? '');
       const heartbeat = state().getWebSocketAutoResponseTimestamp?.(socket);
       const deadline = consentConnectionDeadline(joinedAt, heartbeat, now);
+      if (consentHeartbeatAhead(heartbeat, now)) ahead.add(token.userId);
       if (deadline !== undefined) {
         live.set(token.userId, Math.max(live.get(token.userId) ?? 0, deadline));
         const previous = previousLeases.get(token.userId);
@@ -42,7 +56,7 @@ export function createRoomTranscriptAuthority(
     return {
       live,
       continuous,
-      transcriptUsers: new Set(live.keys()),
+      transcriptUsers: new Set([...live.keys(), ...declining, ...ahead]),
       transcriptExpiresAt: Math.min(...live.values()),
     };
   }

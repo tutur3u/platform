@@ -23,6 +23,8 @@ export type MeetTranscriptConsent =
       /** The host's transcript session is running. */
       active: boolean;
       activeSince: number | null;
+      /** Room capture revision recorded with a consent choice. */
+      captureRevision?: number;
     };
 
 const consentPath = (meetingId: string) =>

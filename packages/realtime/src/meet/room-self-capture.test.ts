@@ -3,6 +3,7 @@ import { createMeetRoomSnapshot } from './index';
 import { MEET_CLASS_COHOST_SCOPE } from './class-timer';
 import { isMeetAiPerSpeakerEnabled } from './per-speaker-gate';
 import { applyMeetRoomCommand } from './room-commands';
+import { acceptMira } from './room-mira.fixtures';
 import type { RoomServiceState } from './room-service';
 import {
   admit,
@@ -13,6 +14,7 @@ import {
   commit,
   env,
   host,
+  miraOn,
   ok,
   open,
   otherSession,
@@ -25,7 +27,10 @@ import {
   transcriptChoice,
   ws,
 } from './room-self-capture.fixtures';
-import { MEET_TRANSCRIPT_NOTICE_VERSION } from './room-transcript-consent';
+import {
+  applyMeetTranscriptConsent,
+  MEET_TRANSCRIPT_NOTICE_VERSION,
+} from './room-transcript-consent';
 import { applyTranscription } from './transcription';
 
 const T = 1_000_000;
@@ -121,13 +126,16 @@ describe('transcript.mode.set', () => {
     // A legacy session locks it too.
     let legacy: RoomServiceState = admit(createMeetRoomSnapshot(), host);
     legacy = ok(set(legacy, host, 'room'));
+    legacy = miraOn(acceptMira(legacy, host, 1, T - 1), host, T);
+    legacy = ok(svc(legacy, host, transcriptChoice('allow'), T));
     legacy = ok(
-      svc(
+      applyMeetTranscriptConsent(
         legacy,
-        host,
+        tokenOf(host),
         { action: 'transcript.session', sessionId, active: true },
-        T
-      )
+        T,
+        new Set([host])
+      )!
     );
     expect(set(legacy, host, 'self').status).toBe(409);
   });

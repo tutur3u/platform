@@ -45057,6 +45057,7 @@ export type Database = {
           notes_usage: Json | null;
           protocol: string;
           purge_after: string | null;
+          room_consent_revision: number | null;
           share_notes_after: boolean;
           share_notes_live: boolean;
           share_revision: number;
@@ -45100,6 +45101,7 @@ export type Database = {
           notes_usage?: Json | null;
           protocol?: string;
           purge_after?: string | null;
+          room_consent_revision?: number | null;
           share_notes_after?: boolean;
           share_notes_live?: boolean;
           share_revision?: number;
@@ -45142,6 +45144,7 @@ export type Database = {
           notes_usage?: Json | null;
           protocol?: string;
           purge_after?: string | null;
+          room_consent_revision?: number | null;
           share_notes_after?: boolean;
           share_notes_live?: boolean;
           share_revision?: number;
@@ -64162,6 +64165,53 @@ export type Database = {
         };
         Returns: string;
       };
+      complete_meet_ai_legacy_chunk: {
+        Args: {
+          p_attempt_id: string;
+          p_consent_revision: number;
+          p_cost_usd: number;
+          p_id: string;
+          p_transcript: string;
+          p_usage: Json;
+        };
+        Returns: {
+          account_id: string | null;
+          attempt_id: string | null;
+          attempt_started_at: string;
+          attempts: number;
+          capture_consent_revision: number | null;
+          content_digest: string | null;
+          cost_usd: number | null;
+          created_at: string;
+          dispatch_consent_revision: number | null;
+          duration_seconds: number;
+          end_ms: number | null;
+          erase_generation: number | null;
+          id: string;
+          prior_cost_usd: number;
+          reservation_state: string | null;
+          reserved_cost_usd: number | null;
+          sequence: number;
+          session_id: string;
+          source_kind: string | null;
+          start_ms: number | null;
+          start_sample: number | null;
+          start_seconds: number;
+          status: string;
+          stream_id: string | null;
+          timing_uncertainty_ms: number | null;
+          transcript: string | null;
+          transcript_revision: number | null;
+          unpriced_attempts: number;
+          usage: Json | null;
+        };
+        SetofOptions: {
+          from: '*';
+          to: 'meet_ai_chunks';
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
       complete_mira_focus_session: {
         Args: { p_notes?: string; p_session_id: string };
         Returns: {
@@ -67218,6 +67268,10 @@ export type Database = {
       normalize_workspace_user_search_text: {
         Args: { input: string };
         Returns: string;
+      };
+      note_meet_ai_room_consent_revision: {
+        Args: { p_revision: number; p_session_id: string };
+        Returns: undefined;
       };
       parse_user_agent: {
         Args: { user_agent: string };

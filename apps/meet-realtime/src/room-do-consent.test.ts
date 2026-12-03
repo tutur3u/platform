@@ -47,6 +47,7 @@ function fixture(
     close: () => undefined,
   });
   let heartbeat: Date | undefined;
+  const heartbeatBySocket = new Map<object, Date>();
   let observeHeartbeat: (() => void) | undefined;
   const sockets = [socketOf(host), socketOf(alice)];
   const state = {
@@ -64,9 +65,9 @@ function fixture(
       },
     },
     setWebSocketAutoResponse: () => undefined,
-    getWebSocketAutoResponseTimestamp: () => {
+    getWebSocketAutoResponseTimestamp: (socket: object) => {
       observeHeartbeat?.();
-      return heartbeat;
+      return heartbeatBySocket.get(socket) ?? heartbeat;
     },
     getWebSockets: () => sockets,
     blockConcurrencyWhile: (run: () => Promise<void>) => run(),
@@ -95,8 +96,9 @@ function fixture(
     onHeartbeat(fn: () => void) {
       observeHeartbeat = fn;
     },
-    heartbeat(at: number) {
-      heartbeat = new Date(at);
+    heartbeat(at: number, socket?: object) {
+      if (socket) heartbeatBySocket.set(socket, new Date(at));
+      else heartbeat = new Date(at);
     },
     snapshot: () => values.get('snapshot') as RoomServiceState,
     deadline: () => deadline,
@@ -333,6 +335,58 @@ test.each(['lapse', 'quiet-renewal', 'boundary'] as const)(
     }
   }
 );
+
+test('room capture preserves an admitted open-socket decline until disconnect', async () => {
+  const now = Date.now();
+  setSystemTime(now);
+  try {
+    const seed = selfRoom(now);
+    const consent = seed.transcriptConsent!;
+    const f = fixture({
+      ...seed,
+      miraRoom: {
+        ...seed.miraRoom!,
+        choices: {
+          ...seed.miraRoom!.choices,
+          [host]: { ...seed.miraRoom!.choices[host]!, noticeMode: 'room' },
+        },
+      },
+      selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
+      transcriptConsent: {
+        ...consent,
+        choices: {
+          ...consent.choices,
+          [alice]: { ...consent.choices[alice]!, choice: 'decline' },
+        },
+        active: { sessionId, accountId: host, since: now },
+      },
+    });
+    const read = async () =>
+      (
+        await serviceCall(f.room, host, { action: 'transcript.consent.read' })
+      ).json() as Promise<{
+        captureGrant?: { revision: number };
+        fence: { ready: boolean; declined: number };
+      }>;
+    f.heartbeat(now + 1, f.sockets[1]);
+    const fresh = await read();
+    assert.equal(fresh.fence.declined, 1);
+    assert.equal(fresh.captureGrant, undefined);
+    setSystemTime(now + 90_001);
+    f.heartbeat(now + 90_001, f.sockets[0]);
+    const stale = await read();
+    assert.equal(stale.fence.ready, false);
+    assert.equal(stale.fence.declined, 1);
+    assert.equal(stale.captureGrant, undefined);
+    f.sockets[1]!.readyState = WebSocket.CLOSED;
+    const closed = await read();
+    assert.equal(closed.fence.ready, true);
+    assert.equal(closed.fence.declined, 0);
+    assert.ok(closed.captureGrant);
+  } finally {
+    setSystemTime();
+  }
+});
 
 for (const retry of [false, true]) {
   test(`an expired lease compensates a self stream commit (retry: ${retry})`, async () => {

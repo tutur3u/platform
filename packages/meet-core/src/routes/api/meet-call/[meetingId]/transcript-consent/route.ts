@@ -14,6 +14,7 @@ import {
   selfModeConsentChoice,
 } from '../../../../../features/meeting-ai/server/self-v1-controls';
 import { withoutPending } from '../../../../../features/meeting-ai/server/self-v1-view';
+import { publishMeetRoomConsentRevision } from '../../../../../features/meeting-ai/server/room-consent-revision';
 import { readMeetTranscriptionAvailability } from '../../../../../features/meeting-ai/server/transcription-availability';
 
 const choice = z
@@ -80,6 +81,14 @@ export async function POST(
         ...input.data,
       })
     );
+    // The Durable Object has already recorded the choice. A missed revision
+    // note only delays the database fence until the next consent read.
+    await publishMeetRoomConsentRevision({
+      meetingId,
+      revision: consent.captureRevision,
+    }).catch(() => {
+      console.warn('[meet-ai] room consent revision was not recorded');
+    });
     return {
       available: true,
       ...consent,

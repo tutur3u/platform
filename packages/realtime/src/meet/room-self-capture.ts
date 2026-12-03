@@ -495,20 +495,35 @@ function recordSession(
       )!.body,
     };
   }
-  const result = applyMeetTranscriptConsent(
-    state,
-    token,
-    legacy,
-    now,
-    connectedUsers
-  )!;
-  if (result.status || !message.active) return result;
-  if (protocol !== 'self_v1') return result;
+  if (!message.active || protocol !== 'self_v1')
+    return applyMeetTranscriptConsent(
+      state,
+      token,
+      legacy,
+      now,
+      connectedUsers
+    )!;
+
+  // Each speaker's consent is enforced when authorizing their own stream.
+  if (!admittedMeetAccounts(state, connectedUsers).includes(accountId))
+    return {
+      state,
+      body: { error: 'Join an active meeting first' },
+      status: 403,
+    };
+  const indicated: RoomServiceState = {
+    ...state,
+    transcriptConsent: {
+      choices: {},
+      ...state.transcriptConsent,
+      active: { accountId, sessionId: message.sessionId, since: now },
+    },
+  };
   const same = existing?.sessionId === message.sessionId;
   return {
-    ...result,
+    body: meetTranscriptConsentView(indicated, token, now, connectedUsers),
     state: {
-      ...result.state,
+      ...indicated,
       selfCapture: {
         ...(same ? capture : endSelfCaptureSession(capture, now)!),
         // A new session starts an empty ledger. Revocations and the room

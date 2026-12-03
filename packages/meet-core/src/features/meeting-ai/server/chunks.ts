@@ -15,6 +15,10 @@ import { MEET_SELF_REQUEST_MAX_BYTES } from './self-v1-audio';
 import { transcribeSelfChunk } from './self-v1-chunks';
 import { admitMeetCredits } from './credit-admission';
 import { requireMeetTranscriptPayer } from './transcript-authority';
+import {
+  publishMeetRoomConsentRevision,
+  roomConsentRpcMissing,
+} from './room-consent-revision';
 import { requireMeetTranscriptFence } from './transcript-fence';
 import { resolveTranscriptSpeaker } from './transcript-speaker';
 import { enforceMeetAiUsage } from './usage-limit';
@@ -256,7 +260,11 @@ async function transcribeLegacyChunk(
         : { audio: parts[0]!.bytes, hints },
       { userId: user.id, meetingId, attemptId: inserted.data.attempt_id ?? id },
       admission,
-      { beforeProvider: requireCurrentConsent }
+      {
+        beforeProvider: async () => {
+          await requireCurrentConsent();
+        },
+      }
     );
     const segments = batched
       ? parts.map((part, index) => ({
@@ -285,10 +293,47 @@ async function transcribeLegacyChunk(
     const persisted = await Effect.runPromise(
       Effect.tryPromise({
         try: async () => {
+          // Recheck after the provider. A withdrawal discards this output:
+          // the transcript is not written, and the reserved row is failed.
+          const revision = await requireCurrentConsent();
+          const published = await publishMeetRoomConsentRevision({
+            sessionId,
+            revision,
+          });
+          if (published === 'noted' && inserted.data.attempt_id) {
+            const saved = await db.rpc('complete_meet_ai_legacy_chunk', {
+              p_id: id,
+              p_attempt_id: inserted.data.attempt_id,
+              p_transcript: transcript,
+              p_usage: payload.usage,
+              // Null is passed deliberately when the attempt has no price; the SQL
+              // parameter accepts null, but the generated argument type omits it.
+              p_cost_usd: result.costUsd as number,
+              p_consent_revision: revision,
+            });
+            if (!roomConsentRpcMissing(saved.error)) {
+              if (saved.error?.code === '55000')
+                throw new MeetAiError(
+                  409,
+                  'Transcription has ended or reservation expired'
+                );
+              if (saved.error)
+                throw new MeetAiError(500, 'Could not save transcript');
+              if (!saved.data)
+                throw new MeetAiError(409, 'Transcription attempt changed');
+              return saved.data;
+            }
+          }
+          // The deployed database has no fenced completion function yet.
           let write = db.from('meet_ai_chunks').update(payload).eq('id', id);
           if (inserted.data.attempt_id)
             write = write.eq('attempt_id', inserted.data.attempt_id);
           const saved = await write.select('*').maybeSingle();
+          if (saved.error?.code === '55000')
+            throw new MeetAiError(
+              409,
+              'Transcription has ended or reservation expired'
+            );
           if (saved.error)
             throw new MeetAiError(500, 'Could not save transcript');
           if (!saved.data)

@@ -5,8 +5,13 @@ const f = vi.hoisted(() => ({
   room: vi.fn(),
   extras: vi.fn(),
   selfChoice: vi.fn(),
+  publish: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock(
+  '../../../../../features/meeting-ai/server/room-consent-revision',
+  () => ({ publishMeetRoomConsentRevision: f.publish })
+);
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock(
   '../../../../../features/meeting-ai/server/transcription-availability',
@@ -77,6 +82,7 @@ beforeEach(() => {
   f.room.mockResolvedValue(read);
   f.extras.mockResolvedValue(roomMode);
   f.selfChoice.mockResolvedValue(null);
+  f.publish.mockResolvedValue('noted');
 });
 
 it('reports the unavailable reason without touching the room', async () => {
@@ -173,4 +179,27 @@ it('always lets a participant decline, but Allow needs the transcript available'
     choice: 'decline',
     version,
   });
+});
+
+it('records the room revision from the choice view', async () => {
+  f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
+  await post({ choice: 'decline', version });
+  expect(f.publish).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    revision: 6,
+  });
+});
+
+it('keeps a recorded Decline when the revision note fails', async () => {
+  f.room.mockResolvedValue({ ...read, choice: 'decline', captureRevision: 6 });
+  f.publish.mockRejectedValue(new Error('database unavailable'));
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const response = await post({ choice: 'decline', version });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    available: true,
+    choice: 'decline',
+    captureRevision: 6,
+  });
+  expect(warn).toHaveBeenCalledOnce();
 });

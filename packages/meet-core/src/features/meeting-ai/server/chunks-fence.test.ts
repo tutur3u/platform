@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   enforce: vi.fn(),
   fence: vi.fn(),
   generate: vi.fn(),
+  publish: vi.fn(async () => 'missing' as const),
 }));
 vi.mock('server-only', () => ({}));
 // Entitlement and payer are covered by transcript-authority tests.
@@ -19,6 +20,13 @@ vi.mock('./transcript-authority', () => ({
 vi.mock('./transcript-fence', () => ({
   requireMeetTranscriptFence: mocks.fence,
   recordMeetTranscriptSession: async () => {},
+}));
+vi.mock('./room-consent-revision', () => ({
+  publishMeetRoomConsentRevision: mocks.publish,
+  roomConsentRpcMissing: (error: { code?: string; message?: string } | null) =>
+    error?.code === '42883' ||
+    error?.code === 'PGRST202' ||
+    (error?.message ?? '').includes('complete_meet_ai_legacy_chunk'),
 }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));
@@ -99,6 +107,7 @@ function batchRequest() {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.publish.mockResolvedValue('missing');
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'test-only');
 });
 
@@ -169,4 +178,85 @@ it('refuses dispatch when consent is withdrawn after admission and reservation',
   expect(mocks.fence).toHaveBeenCalledTimes(2);
   expect(rpc).toHaveBeenCalledWith('reserve_meet_ai_chunk', expect.anything());
   expect(provider).not.toHaveBeenCalled();
+});
+
+it.each([false, true])(
+  'requires consent at persistence after the provider settles (retry: %s)',
+  async (retry) => {
+    const { from, rpc } = setup();
+    const refusal = new MeetAiError(
+      409,
+      'consent',
+      'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+    );
+    const save = chain({ data: null, error: { code: '08006' } });
+    const failure = chain({ data: null, error: null });
+    mocks.fence
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce(undefined);
+    if (retry) mocks.fence.mockResolvedValueOnce(undefined);
+    mocks.fence.mockRejectedValue(refusal);
+    rpc.mockResolvedValue({ data: { id, attempt_id: id }, error: null });
+    from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+    if (retry) from.mockReturnValueOnce(save);
+    from.mockReturnValueOnce(failure);
+    mocks.generate.mockImplementation(
+      async (_input, _actor, _admission, hooks) => {
+        await hooks.beforeProvider();
+        return { transcripts: ['test first', 'test second'], usage: {} };
+      }
+    );
+
+    const response = await meetAiResponse(() =>
+      transcribeMeetChunk(batchRequest(), params)
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+    });
+    expect(mocks.generate).toHaveBeenCalledOnce();
+    expect(mocks.fence).toHaveBeenCalledTimes(retry ? 4 : 3);
+    expect(save.update).toHaveBeenCalledTimes(retry ? 1 : 0);
+    expect(failure.update).toHaveBeenCalledExactlyOnceWith({
+      status: 'failed',
+    });
+    expect(rpc).not.toHaveBeenCalledWith(
+      'complete_meet_ai_legacy_chunk',
+      expect.anything()
+    );
+  }
+);
+
+it('discards provider output when the locked completion revision is stale', async () => {
+  const { from, rpc } = setup();
+  mocks.fence.mockResolvedValue(4);
+  mocks.publish.mockResolvedValue('noted');
+  rpc
+    .mockResolvedValueOnce({ data: { id, attempt_id: id }, error: null })
+    .mockResolvedValueOnce({
+      data: null,
+      error: { code: '55000', message: 'revision' },
+    });
+  from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+  const failure = chain({ data: null, error: null });
+  from.mockReturnValueOnce(failure);
+  mocks.generate.mockImplementation(
+    async (_input, _actor, _admission, hooks) => {
+      await hooks.beforeProvider();
+      return { transcripts: ['kept', 'out'], usage: {} };
+    }
+  );
+
+  const response = await meetAiResponse(() =>
+    transcribeMeetChunk(batchRequest(), params)
+  );
+  expect(response.status).toBe(409);
+  expect(rpc).toHaveBeenCalledWith(
+    'complete_meet_ai_legacy_chunk',
+    expect.objectContaining({
+      p_consent_revision: 4,
+      p_transcript: 'kept\nout',
+    })
+  );
+  expect(failure.update).toHaveBeenCalledExactlyOnceWith({ status: 'failed' });
 });

@@ -30,7 +30,7 @@ const token = (id: string, scopes = ['meet:server']) =>
     limits: {},
     meetingId,
     mode: 'call',
-    role: 'speaker',
+    role: id === host ? 'host' : 'speaker',
     roomId: 'room',
     scopes,
     userId: id,
@@ -39,8 +39,12 @@ const token = (id: string, scopes = ['meet:server']) =>
   });
 const admit = (state: RoomServiceState, id: string) =>
   admitOrHold(state, token(id), '2026-11-23T00:00:00Z').state;
-const run = (state: RoomServiceState, id: string, input: object) =>
-  applyMeetTranscriptConsent(state, token(id), input, 1000)!;
+const run = (
+  state: RoomServiceState,
+  id: string,
+  input: object,
+  connected?: ReadonlySet<string>
+) => applyMeetTranscriptConsent(state, token(id), input, 1000, connected)!;
 /** Room Mira accepted with this account on, as a transcript Allow needs. */
 const miraOn = (state: RoomServiceState, id: string): RoomServiceState => ({
   ...state,
@@ -385,12 +389,18 @@ describe('meeting transcript all-participant fence', () => {
   });
 
   it('tracks the host session for the recording indicator', () => {
-    const state = admit(admit(createMeetRoomSnapshot(), host), guest);
-    const started = run(state, host, {
-      action: 'transcript.session',
-      sessionId,
-      active: true,
-    });
+    const state = choose(
+      choose(admit(admit(createMeetRoomSnapshot(), host), guest), host, 'allow')
+        .state,
+      guest,
+      'allow'
+    ).state;
+    const started = run(
+      state,
+      host,
+      { action: 'transcript.session', sessionId, active: true },
+      new Set([host, guest])
+    );
     expect(
       run(started.state, guest, { action: 'transcript.consent.read' })
     ).toMatchObject({ body: { active: true, activeSince: 1000 } });
@@ -409,6 +419,61 @@ describe('meeting transcript all-participant fence', () => {
       active: false,
     });
     expect(ended.state.transcriptConsent?.active).toBeUndefined();
+  });
+
+  it('requires the legacy session host and a sampled connection set', () => {
+    const state = choose(
+      choose(admit(admit(createMeetRoomSnapshot(), host), guest), host, 'allow')
+        .state,
+      guest,
+      'allow'
+    ).state;
+    const start = { action: 'transcript.session', sessionId, active: true };
+    expect(run(state, guest, start, new Set([host, guest])).status).toBe(403);
+    expect(run(state, host, start).status).toBe(409);
+    expect(run(state, host, start, new Set([host, guest])).state).toMatchObject(
+      {
+        transcriptConsent: { active: { sessionId, accountId: host } },
+      }
+    );
+  });
+
+  it('a fresh decline fences the room and advances the capture revision', () => {
+    const allowed = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    const declined = choose(allowed, guest, 'decline');
+    expect(declined.state.transcriptConsent?.captureRevision).toBeGreaterThan(
+      allowed.transcriptConsent?.captureRevision ?? 0
+    );
+    expect(
+      meetTranscriptFence(declined.state, meetingId, new Set([host, guest]))
+    ).toMatchObject({ ready: false, declined: 1 });
+  });
+
+  it('reports an empty attributed source list as disallowed', () => {
+    const state = choose(
+      admit(createMeetRoomSnapshot(), host),
+      host,
+      'allow'
+    ).state;
+    expect(
+      run(state, host, { action: 'transcript.consent.read', accounts: [] }).body
+    ).toMatchObject({ fence: { ready: true }, sourcesAllowed: false });
+  });
+
+  it('refuses attributed sources while the room fence is not ready', () => {
+    const state = choose(
+      admit(admit(createMeetRoomSnapshot(), host), guest),
+      host,
+      'allow'
+    ).state;
+    expect(
+      run(state, host, { action: 'transcript.consent.read', accounts: [host] })
+        .body
+    ).toMatchObject({ fence: { ready: false }, sourcesAllowed: false });
   });
 
   it('refuses to start the indicator for someone outside the room', () => {
@@ -438,7 +503,10 @@ describe('meeting transcript all-participant fence', () => {
     state = choose(state, host, 'allow').state;
     const read = (accounts: string[]) =>
       run(state, host, { action: 'transcript.consent.read', accounts }).body;
-    expect(read([host])).toMatchObject({ sourcesAllowed: true });
+    expect(read([host])).toMatchObject({
+      fence: { ready: false },
+      sourcesAllowed: false,
+    });
     expect(read([host, guest])).toMatchObject({ sourcesAllowed: false });
     state = choose(state, guest, 'allow').state;
     state = { ...state, presence: { ...state.presence } };
@@ -449,17 +517,22 @@ describe('meeting transcript all-participant fence', () => {
   });
 
   it('reports whether a chunk belongs to the running recording', () => {
-    const state = admit(createMeetRoomSnapshot(), host);
+    const state = choose(
+      admit(createMeetRoomSnapshot(), host),
+      host,
+      'allow'
+    ).state;
     const other = '00000000-0000-4000-8000-0000000000c4';
     const read = (current: RoomServiceState, id: string) =>
       run(current, host, { action: 'transcript.consent.read', sessionId: id })
         .body;
     expect(read(state, sessionId)).toMatchObject({ sessionActive: false });
-    const started = run(state, host, {
-      action: 'transcript.session',
-      sessionId,
-      active: true,
-    }).state;
+    const started = run(
+      state,
+      host,
+      { action: 'transcript.session', sessionId, active: true },
+      new Set([host])
+    ).state;
     expect(read(started, sessionId)).toMatchObject({ sessionActive: true });
     expect(read(started, other)).toMatchObject({ sessionActive: false });
   });
