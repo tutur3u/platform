@@ -16,6 +16,7 @@ import {
 import { useCallSounds } from './use-call-sounds';
 
 const frequencies: number[] = [];
+const sinks: string[] = [];
 let contexts = 0;
 class FakeAudio {
   state = 'suspended';
@@ -50,6 +51,19 @@ class FakeAudio {
   });
 }
 
+/** The browser keeps the context suspended despite the resume request. */
+class BlockedAudio extends FakeAudio {
+  override resume = () => Promise.resolve();
+}
+class RoutableAudio extends FakeAudio {
+  setSinkId = (id: string) => {
+    sinks.push(id);
+    return id === 'gone'
+      ? Promise.reject(new Error('NotFoundError'))
+      : Promise.resolve();
+  };
+}
+
 const person = (userId: string) =>
   ({ userId, displayName: userId }) as MeetRealtimePresence;
 const initial: CallState = {
@@ -70,6 +84,7 @@ const firstNote = (cue: keyof typeof CUE_TONES) => CUE_TONES[cue][0]!.frequency;
 let now = 10_000;
 beforeEach(() => {
   frequencies.length = 0;
+  sinks.length = 0;
   contexts = 0;
   now = 10_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -84,7 +99,7 @@ afterEach(() => {
 
 function mount(prefs: CallSoundPrefs = DEFAULT_CALL_SOUND_PREFS) {
   return renderHook(
-    ({ state, chatOpen = false, suppressed = false }) =>
+    ({ state, chatOpen = false, suppressed = false, outputDeviceId }) =>
       useCallSounds({
         state,
         prefs,
@@ -92,12 +107,14 @@ function mount(prefs: CallSoundPrefs = DEFAULT_CALL_SOUND_PREFS) {
         connected: true,
         chatOpen,
         audioSuppressed: suppressed,
+        outputDeviceId,
       }),
     {
       initialProps: { state: initial } as {
         state: CallState;
         chatOpen?: boolean;
         suppressed?: boolean;
+        outputDeviceId?: string;
       },
     }
   );
@@ -112,6 +129,38 @@ it('stays silent until the page has been interacted with', async () => {
   now += PRESENCE_CUE_WINDOW_MS;
   rerender({ state: withPeople('ann', 'bo') });
   expect(contexts).toBe(1);
+  expect(frequencies[0]).toBe(firstNote('join'));
+});
+
+it('stays silent while the context is still suspended', async () => {
+  vi.stubGlobal('AudioContext', BlockedAudio);
+  const { rerender } = mount();
+  await act(async () => document.dispatchEvent(new Event('pointerdown')));
+  rerender({ state: withPeople('ann') });
+  expect(contexts).toBe(1);
+  expect(frequencies).toEqual([]);
+});
+
+it('routes cues to the selected speaker and back to the default', async () => {
+  vi.stubGlobal('AudioContext', RoutableAudio);
+  const { rerender } = mount();
+  rerender({ state: initial, outputDeviceId: 'desk' });
+  await act(async () => document.dispatchEvent(new Event('pointerdown')));
+  await act(async () => document.dispatchEvent(new Event('pointerdown')));
+  expect(sinks).toEqual(['desk']);
+  rerender({ state: initial, outputDeviceId: 'headset' });
+  rerender({ state: initial, outputDeviceId: '' });
+  expect(sinks).toEqual(['desk', 'headset', '']);
+});
+
+it('keeps playing when the speaker cannot be selected', async () => {
+  vi.stubGlobal('AudioContext', RoutableAudio);
+  const { rerender } = mount();
+  await act(async () => document.dispatchEvent(new Event('pointerdown')));
+  expect(sinks).toEqual([]);
+  await act(async () => rerender({ state: initial, outputDeviceId: 'gone' }));
+  rerender({ state: withPeople('ann'), outputDeviceId: 'gone' });
+  expect(sinks).toEqual(['gone']);
   expect(frequencies[0]).toBe(firstNote('join'));
 });
 

@@ -1467,14 +1467,20 @@ playback volume.
 | New chat message | Soft pop | Everyone else, only while the chat panel is closed |
 | You are let in from the lobby | Three-note rise | The admitted person |
 | Someone is waiting in the lobby | Two even knocks | Hosts |
-| Recording starts | Low steady pair | Everyone except the device that started it |
+| Recording starts | Low steady pair | Everyone except the person who started it |
 
 Rules (`lib/call-sounds.ts`):
 
 - Your own actions never play a cue. Lowering a hand, the initial roster,
-  reconnect replays and replayed chat are silent.
-- One cue plays per room update, the most important first. Cues never overlap,
-  and join and leave bursts collapse into one cue per 2.5 seconds.
+  reconnect replays and replayed chat are silent. A second device that you add
+  to the same call counts as another participant, so it hears the cues for your
+  actions on the first one.
+- One cue plays per room update, the most important first. A cue within 400 ms
+  of the previous one is dropped, except the lobby-waiting and admitted cues,
+  which are spaced only from each other. Join and leave bursts collapse into one
+  cue per 2.5 seconds.
+- Cues play on the speaker selected for the call where the browser supports
+  `AudioContext.setSinkId`, and on the default speaker otherwise.
 - Above 12 participants, join and leave cues are off by default; the
   **Join and leave in large rooms** setting turns them back on. Hand-raise cues
   still play for hosts in large rooms.
@@ -1488,9 +1494,9 @@ Rules (`lib/call-sounds.ts`):
   like other Meet call preferences, so no account data changes.
 
 Regression coverage: `call-sounds.test.ts` (event mapping, self-suppression,
-throttling, large-room default, toggles), `call-sound-tones.test.ts` (length,
+throttling, lobby cues inside the gap, large-room default, toggles), `call-sound-tones.test.ts` (length,
 level and click-free envelopes), `use-call-sounds.test.ts` (gesture unlock,
-playback, persistence) and `settings-ds-polish.test.tsx` (settings switches).
+playback, suspended context, speaker routing, persistence) and `settings-ds-polish.test.tsx` (settings switches).
 
 ## Call controls and admission
 

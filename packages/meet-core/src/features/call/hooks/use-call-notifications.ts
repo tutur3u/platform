@@ -13,7 +13,8 @@ export function useCallNotifications(
   connected: boolean,
   openPanel: (panel: 'chat' | 'participants') => void,
   activePanel: 'chat' | 'participants' | null,
-  audioSuppressed = false
+  audioSuppressed = false,
+  outputDeviceId = ''
 ) {
   const t = useTranslations('meet.call');
   const { prefs } = useCallSoundPrefs();
@@ -24,6 +25,7 @@ export function useCallNotifications(
     connected,
     chatOpen: activePanel === 'chat',
     audioSuppressed,
+    outputDeviceId,
   });
   const pending = useRef(new Map<string, CallNotice>());
   const [visibilityRevision, setVisibilityRevision] = useState(0);

@@ -16,7 +16,7 @@ export type CallSoundCue = (typeof CALL_SOUND_CUES)[number];
 export const LARGE_ROOM_PARTICIPANTS = 12;
 /** Join and leave bursts collapse into one cue per window. */
 export const PRESENCE_CUE_WINDOW_MS = 2500;
-/** Cues never overlap: a second cue inside this gap is dropped. */
+/** A second cue inside this gap is dropped, except a lobby cue. */
 export const CUE_MIN_GAP_MS = 400;
 
 export interface CallSoundPrefs {
@@ -153,13 +153,21 @@ const PRIORITY: CallSoundCue[] = [
   'leave',
 ];
 
+/**
+ * Lobby cues ask someone to act or to join, so an earlier ordinary cue does not
+ * silence them. They are spaced from each other by {@link CUE_MIN_GAP_MS}.
+ */
+const URGENT: CallSoundCue[] = ['waiting', 'admitted'];
+
 export interface CueThrottleState {
   lastAt: number;
+  lastUrgentAt: number;
   lastPresenceAt: number;
 }
 
 export const INITIAL_CUE_THROTTLE: CueThrottleState = {
   lastAt: Number.NEGATIVE_INFINITY,
+  lastUrgentAt: Number.NEGATIVE_INFINITY,
   lastPresenceAt: Number.NEGATIVE_INFINITY,
 };
 
@@ -172,19 +180,24 @@ export function pickSoundCue(
   throttle: CueThrottleState,
   now: number
 ): { cue: CallSoundCue | null; throttle: CueThrottleState } {
-  if (now - throttle.lastAt < CUE_MIN_GAP_MS) return { cue: null, throttle };
+  const gapOpen = now - throttle.lastAt >= CUE_MIN_GAP_MS;
+  const urgentOpen = now - throttle.lastUrgentAt >= CUE_MIN_GAP_MS;
   const presenceOpen = now - throttle.lastPresenceAt >= PRESENCE_CUE_WINDOW_MS;
   const cue =
     PRIORITY.find(
       (candidate) =>
         cues.includes(candidate) &&
-        (presenceOpen || (candidate !== 'join' && candidate !== 'leave'))
+        (URGENT.includes(candidate)
+          ? urgentOpen
+          : gapOpen &&
+            (presenceOpen || (candidate !== 'join' && candidate !== 'leave')))
     ) ?? null;
   if (!cue) return { cue, throttle };
   return {
     cue,
     throttle: {
       lastAt: now,
+      lastUrgentAt: URGENT.includes(cue) ? now : throttle.lastUrgentAt,
       lastPresenceAt:
         cue === 'join' || cue === 'leave' ? now : throttle.lastPresenceAt,
     },

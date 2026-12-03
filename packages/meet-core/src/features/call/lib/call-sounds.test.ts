@@ -246,6 +246,19 @@ describe('pickSoundCue', () => {
     expect(hand.cue).toBe('hand');
     expect(hand.throttle.lastPresenceAt).toBe(0);
   });
+
+  it('plays a lobby knock or admission inside the gap, without stacking them', () => {
+    const join = pickSoundCue(['join'], INITIAL_CUE_THROTTLE, 0);
+    const knock = pickSoundCue(['chat', 'waiting'], join.throttle, 300);
+    expect(knock.cue).toBe('waiting');
+    expect(knock.throttle.lastPresenceAt).toBe(0);
+    expect(pickSoundCue(['admitted'], join.throttle, 300).cue).toBe('admitted');
+    expect(pickSoundCue(['recording'], join.throttle, 300).cue).toBeNull();
+    expect(pickSoundCue(['waiting'], knock.throttle, 350).cue).toBeNull();
+    expect(
+      pickSoundCue(['waiting'], knock.throttle, 300 + CUE_MIN_GAP_MS).cue
+    ).toBe('waiting');
+  });
 });
 
 describe('parseCallSoundPrefs', () => {

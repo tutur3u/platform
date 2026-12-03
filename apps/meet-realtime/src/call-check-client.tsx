@@ -225,7 +225,6 @@ function CallCheck() {
     return () => clearInterval(timer);
   }, []);
   const [outputDeviceId, setOutputDeviceId] = useState('');
-  const [sound, setSound] = useState(true);
   const [showRequest, setShowRequest] = useState(true);
   const [diagnostics, setDiagnostics] = useState('');
   const [error, setError] = useState('');
@@ -278,8 +277,6 @@ function CallCheck() {
             meetingId={config.meetingId}
             ai={{ data: undefined } as ReturnType<typeof useMeetingAi>}
             canManage={room.state.role === 'host'}
-            sound={sound}
-            onSound={() => setSound(!sound)}
             outputDeviceId={outputDeviceId}
             onOutput={setOutputDeviceId}
           />

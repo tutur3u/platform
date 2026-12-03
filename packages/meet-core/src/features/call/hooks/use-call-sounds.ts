@@ -20,6 +20,14 @@ function audioConstructor() {
   );
 }
 
+/** Best effort: without support, cues stay on the default speaker. */
+function routeCues(context: AudioContext, outputDeviceId: string) {
+  const routable = context as unknown as {
+    setSinkId?: (sinkId: string) => Promise<void>;
+  };
+  void routable.setSinkId?.(outputDeviceId).catch(() => undefined);
+}
+
 /**
  * Plays one short cue per room update. The context is created and resumed only
  * from a user gesture, so nothing sounds before the page has been interacted
@@ -32,6 +40,7 @@ export function useCallSounds({
   connected,
   chatOpen,
   audioSuppressed = false,
+  outputDeviceId = '',
 }: {
   state: CallState;
   prefs: CallSoundPrefs;
@@ -40,19 +49,26 @@ export function useCallSounds({
   connected: boolean;
   chatOpen: boolean;
   audioSuppressed?: boolean;
+  /** The call's selected speaker; empty for the system default. */
+  outputDeviceId?: string;
 }) {
   const volume = usePlaybackVolume();
   const audio = useRef<AudioContext | null>(null);
   const previous = useRef(state);
   const wasConnected = useRef(false);
   const throttle = useRef(INITIAL_CUE_THROTTLE);
+  const output = useRef(outputDeviceId);
 
   useEffect(() => {
     const unlock = () => {
       try {
         const AudioCtor = audioConstructor();
         if (!AudioCtor) return;
-        audio.current ??= new AudioCtor();
+        if (!audio.current) {
+          audio.current = new AudioCtor();
+          // A new context already uses the default speaker.
+          if (output.current) routeCues(audio.current, output.current);
+        }
         if (audio.current.state === 'suspended')
           void audio.current.resume().catch(() => undefined);
       } catch {
@@ -68,6 +84,12 @@ export function useCallSounds({
       audio.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (output.current === outputDeviceId) return;
+    output.current = outputDeviceId;
+    if (audio.current) routeCues(audio.current, outputDeviceId);
+  }, [outputDeviceId]);
 
   useEffect(() => {
     const before = previous.current;

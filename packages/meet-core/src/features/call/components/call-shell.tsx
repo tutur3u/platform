@@ -158,7 +158,8 @@ function CallShellContent({
     room.connectionStatus === 'open',
     setDrawer,
     panel,
-    sharedAudio.shared
+    sharedAudio.shared,
+    outputDeviceId
   );
   const canManage = state.role === 'host';
   const toolMode = state.settings.advancedTools;
