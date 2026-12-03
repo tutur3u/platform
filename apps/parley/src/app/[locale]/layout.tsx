@@ -1,13 +1,13 @@
 import '@tuturuuu/meet-core/styles.css';
 import '@tuturuuu/ui/globals.css';
 import { Providers } from '@tuturuuu/satellite/providers';
-import { Toaster } from '@tuturuuu/ui/sonner';
 import { font, generateCommonMetadata } from '@tuturuuu/utils/common/nextjs';
 import { resolveRootLocale } from '@tuturuuu/utils/i18n-root-locale';
 import type { Metadata } from 'next';
 import { locale as getRootLocale } from 'next/root-params';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import type { ReactNode } from 'react';
+import { ParleyToaster } from '@/features/toaster/parley-toaster';
 import { supportedLocales } from '@/i18n/routing';
 
 export async function generateMetadata({
@@ -50,7 +50,7 @@ export default async function Layout({
         <NuqsAdapter>
           <Providers appName="Tuturuuu Parley">{children}</Providers>
         </NuqsAdapter>
-        <Toaster />
+        <ParleyToaster locale={locale} />
       </body>
     </html>
   );
