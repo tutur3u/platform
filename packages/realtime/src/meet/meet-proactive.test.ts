@@ -45,6 +45,13 @@ describe('admitProactiveMira', () => {
     });
   });
 
+  it('accepts a Vietnamese chat question with decomposed accents', () => {
+    const message = line('vi', 'Hạn nộp bài là khi nào vậy'.normalize('NFD'));
+    expect(
+      admitProactiveMira({ chat: [message] }, 'asker', message.id, now)
+    ).toMatchObject({ ok: true });
+  });
+
   it('refuses when the host turned proactive answers off', () => {
     expect(
       admitProactiveMira(

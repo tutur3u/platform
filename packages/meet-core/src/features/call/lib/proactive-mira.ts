@@ -91,7 +91,7 @@ export type MiraSuggestion = {
 
 const SUGGESTION_WINDOW_MS = 10 * 60_000;
 const ACTION_CUES =
-  /\b(todo|to-do|action item|deadline|due|follow up|next step|i'?ll|we'?ll|will send|assign)\b|\b(hạn chót|việc cần làm|giao cho|sẽ gửi|bước tiếp)\b/i;
+  /(?:^|[^\p{L}\p{N}])(todo|to-do|action item|deadline|due|follow up|next step|i'?ll|we'?ll|will send|assign|hạn chót|việc cần làm|giao cho|sẽ gửi|bước tiếp)(?=$|[^\p{L}\p{N}])/iu;
 
 /**
  * Picks at most one contextual Mira card from recent room chat:
@@ -135,7 +135,9 @@ export function pickMiraSuggestion(
     if (!dismissed.has(quiz))
       return { kind: 'quiz', key: quiz, term, count: authors.size };
   }
-  const commitments = recent.filter(({ body }) => ACTION_CUES.test(body));
+  const commitments = recent.filter(({ body }) =>
+    ACTION_CUES.test(body.normalize('NFC'))
+  );
   if (commitments.length >= 3) {
     const key = `actions:${commitments[0]!.id}`;
     if (!dismissed.has(key))

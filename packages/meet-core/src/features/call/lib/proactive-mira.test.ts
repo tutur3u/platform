@@ -96,6 +96,18 @@ describe('pickMiraSuggestion', () => {
     });
   });
 
+  it('offers action items for Vietnamese commitments in either Unicode form', () => {
+    const lines = [
+      msg('Hạn chót là thứ Sáu.', 'an'),
+      msg('Mình sẽ gửi slide tối nay.'.normalize('NFD'), 'binh'),
+      msg('Giao cho Chi soạn báo cáo.', 'chi'),
+    ];
+    expect(pickMiraSuggestion(lines, now, new Set())).toMatchObject({
+      kind: 'actions',
+      count: 3,
+    });
+  });
+
   it('stays quiet for short calm chats and ignores Mira lines', () => {
     expect(
       pickMiraSuggestion([msg('hello all', 'an')], now, new Set())

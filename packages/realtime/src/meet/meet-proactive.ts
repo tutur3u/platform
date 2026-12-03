@@ -31,7 +31,10 @@ export function isLikelyMeetQuestion(text: string) {
   if (body.length < 8 || body.length > 600) return false;
   if (/^\/|^```/.test(body)) return false;
   if (hasMeetAssistantMention(body)) return false;
-  const words = body.replace(/[?？]+$/, '').trim();
+  const words = body
+    .normalize('NFC')
+    .replace(/[?？]+$/, '')
+    .trim();
   if (words.split(/\s+/).length < 3) return false;
   return (
     /[?？]\s*$/.test(body) || EN_STARTERS.test(words) || VI_MARKERS.test(words)
