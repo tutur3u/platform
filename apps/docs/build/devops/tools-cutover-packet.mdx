@@ -74,13 +74,22 @@ covers both cases.
 
 ### Switch order
 
-No provider write happens before step 2 returns an ACK. Each step names the
-command that undoes it; run the rollbacks in reverse order.
+No provider write happens before step 2 returns an ACK. If a readback or
+smoke check fails after a write, roll back the completed writes in reverse
+order.
+Run steps 3–5 back to back. Between publication and reattachment, the legacy
+Tools host still serves a `200` with `noindex`.
 
 1. **Capture rollback anchors.** Record the version IDs serving
-   `tuturuuu-tools` and `tuturuuu-apex-redirect`, and the current
-   `tools.tuturuuu.com` attachment (Workers custom domain ID, service and zone,
-   or route pattern and script). This step is read-only.
+   `tuturuuu-tools` and `tuturuuu-apex-redirect`. Read the live redirect
+   version's metadata (`GET /accounts/<account>/workers/scripts/tuturuuu-apex-redirect/versions/<version>`)
+   and save its variables and bindings. Record binding names, types and
+   targets, with secret names and types only. Include the live values of
+   `SUBDOMAIN_REDIRECT_APPS` and `TASKS_LEGACY_REDIRECT_STATUS` when present.
+   Record the effective `tools.tuturuuu.com` attachment with its Custom
+   Domain ID, service, zone and routing settings, or its route ID, pattern
+   and script. Capture the existing redirect host smoke baseline below.
+   This step is read-only.
 2. **Request the ACK.** Send Iris the source commit, the packet SHA-256 and the
    anchors from step 1. Continue only after the ACK names that SHA-256.
    Nothing to undo.
@@ -91,19 +100,45 @@ command that undoes it; run the rollbacks in reverse order.
    `cf workers deployments create --worker tuturuuu-tools --strategy percentage --versions '[{"version_id":"<tools anchor>","percentage":100}]'`.
 4. **Publish the redirect Worker.** Render the config with
    `node scripts/active-app-mounts.mjs --render-redirect` into the Worker
-   source directory and publish `tuturuuu-apex-redirect`. Confirm the live
-   version lists `tools` in `SUBDOMAIN_REDIRECT_APPS` with `APP_TOOLS` bound to
-   `tuturuuu-tools`. Only `tools` is added, so the hosts already attached keep
-   their behavior, and `tools.tuturuuu.com` is not attached yet.
+   source directory. Re-read the live version to confirm the step 1 preimage
+   still applies. Normalize the live and rendered variables and bindings to
+   the same shape and diff them. Proceed only if the diff adds `tools` to
+   the live `SUBDOMAIN_REDIRECT_APPS` set and adds the service binding
+   `APP_TOOLS` → `tuturuuu-tools`, with every other value and binding identical.
+   The renderer starts from a committed allowlist, so carry forward all live
+   settings, including any `TASKS_LEGACY_REDIRECT_STATUS`, and repeat the diff
+   if the initial render differs. Stop before publishing if the preimage
+   drifted or an unexpected difference remains. If the packet changes,
+   get an ACK for its new SHA-256. Publish `tuturuuu-apex-redirect`, verify
+   that the live version matches the approved diff, and re-smoke the existing
+   redirect host before moving the Tools hostname.
    Rollback:
    `cf workers deployments create --worker tuturuuu-apex-redirect --strategy percentage --versions '[{"version_id":"<redirect anchor>","percentage":100}]'`.
-5. **Reattach.** Move `tools.tuturuuu.com` from `tuturuuu-tools` to
-   `tuturuuu-apex-redirect`
-   (`PUT /accounts/<account>/workers/domains` with `service`
-   `tuturuuu-apex-redirect`, or the equivalent route change).
-   Rollback: `PUT /accounts/<account>/workers/domains` with the captured
-   hostname, zone and `service` `tuturuuu-tools`, or restore the captured
-   route. Every `301` is `no-store`, so the next request follows the restored
+5. **Reattach.** For a Custom Domain, use
+   [Attach Worker Domain](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/update/)
+   (`PUT /accounts/<account>/workers/domains`) with the captured hostname,
+   zone and routing settings and `service` set to `tuturuuu-apex-redirect`.
+   Read the domain back to confirm the live attachment. The API reference
+   does not guarantee replacement of an existing attachment. If the call
+   explicitly conflicts with the existing attachment, re-read it to verify
+   that it matches step 1. Then use
+   [Detach Worker Domain](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/delete/)
+   (`DELETE /accounts/<account>/workers/domains/<current-domain-id>`), followed
+   immediately by the same attach request. If attaching the redirect Worker
+   fails after detaching, restore the captured attachment immediately. For
+   an existing Workers route, `PUT /zones/<zone>/workers/routes/<route-id>`
+   with the captured pattern and the redirect Worker's script. Verify the
+   effective attachment and re-smoke the existing redirect host.
+
+   Rollback: for a Custom Domain, send the same `PUT` with the captured
+   `tuturuuu-tools` service, hostname, zone and routing settings. If that
+   conflicts, re-read the domain, verify it points to the redirect Worker,
+   detach it by its current ID, and immediately attach the captured Tools
+   service. When the hostname is already detached, attach Tools directly.
+   For a Workers route, send the same route `PUT` with the captured pattern
+   and script. Verify the restored attachment. After an ambiguous API result,
+   read back the current attachment before retrying or detaching. Each redirect carries
+   `Cache-Control: no-store` so the next request follows the restored
    attachment.
 6. **Smoke.** Run the smoke checks below. Any failure rolls back step 5, then
    step 4, then step 3, and is reported to Iris before a fix forward.
@@ -111,11 +146,17 @@ command that undoes it; run the rollbacks in reverse order.
 ## Rollback
 
 Rollback targets are the Cloudflare Worker versions and the attachment
-captured in step 1. They take one step each and touch no data. A Vercel
-deployment is never a rollback target.
+captured in step 1. The actions affect only Worker deployments and routing.
+A Vercel deployment is never a rollback target.
 
 ## Smoke checks
 
+- Existing redirect host: in step 1 and after both steps 4 and 5, check a
+  host already served by `tuturuuu-apex-redirect`, such as
+  `apps.tuturuuu.com`. Send a navigation with `Accept: text/html` to
+  `/?ref=a&ref=b` and check that the redirect status and `Location` match
+  the baseline. Confirm that `/api/build-info` still reaches the app Worker
+  and returns the baseline status and build identity.
 - Legacy `301`: a navigation to `tools.tuturuuu.com/`, `/en/qr?text=a&text=b`
   and `/vi/random` answers `301` with `Cache-Control: no-store` and a
   `Location` of `https://tuturuuu.com/tools`, `/tools/qr?text=a&text=b` and
