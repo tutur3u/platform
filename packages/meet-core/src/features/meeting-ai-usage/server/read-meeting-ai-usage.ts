@@ -5,14 +5,17 @@ import type {
   MeetAiUsageResponse,
 } from '@tuturuuu/internal-api/meet-ai-usage';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { MeetCallAccessError } from '../../call/lib/call-access';
+import { meetAiSourceAuthority } from '../../live-assistant/server/meet-ai-credit-source';
 import { resolveRoomAiPayer } from '../../live-assistant/server/meet-ai-settings';
 
-type AdminClient = Awaited<ReturnType<typeof createAdminClient>>;
 type Meeting = { id: string; ws_id: string; creator_id: string };
 
 /** One read sums at most this many usage rows; more marks the sum partial. */
-export const MEETING_USAGE_ROW_LIMIT = 5000;
+// PostgREST caps responses at 1,000 rows. Reserve one to detect truncation.
+export const MEETING_USAGE_ROW_LIMIT = 999;
+const CREDIT_PACK_LIMIT = 1000;
 
 const readFailed = () =>
   new MeetCallAccessError(
@@ -32,7 +35,7 @@ function monthStart(now: Date) {
  * dashboard view never allocates credits or writes a transaction.
  */
 async function readWorkspaceBalance(
-  db: AdminClient,
+  db: TypedSupabaseClient,
   workspaceId: string,
   now: Date
 ): Promise<MeetAiUsageBalance> {
@@ -55,9 +58,11 @@ async function readWorkspaceBalance(
       .select('tokens_granted, tokens_remaining')
       .eq('ws_id', workspaceId)
       .in('status', ['active', 'canceled'])
-      .gt('expires_at', now.toISOString()),
+      .gt('expires_at', now.toISOString())
+      .limit(CREDIT_PACK_LIMIT),
   ]);
-  if (balance.error || packs.error) throw readFailed();
+  if (balance.error || packs.error || packs.data.length === CREDIT_PACK_LIMIT)
+    throw readFailed();
   if (!balance.data) return { kind: 'not_started', tier };
   const allocated =
     Number(balance.data.total_allocated ?? 0) +
@@ -87,7 +92,7 @@ async function readWorkspaceBalance(
  * the read; meeting attribution lives in the row metadata.
  */
 async function readMeetingUsage(
-  db: AdminClient,
+  db: TypedSupabaseClient,
   workspaceId: string,
   meetingId: string,
   since: string
@@ -152,29 +157,44 @@ export async function readMeetingAiUsage(
     throw cause;
   }
   const db = await createAdminClient({ noCookie: true });
-  const [workspace, meetingRow] = await Promise.all([
-    db
-      .from('workspaces')
-      .select('name, personal, creator_id')
-      .eq('id', payer.workspaceId)
-      .maybeSingle(),
-    db
-      .from('workspace_meetings')
-      .select('created_at')
-      .eq('id', meeting.id)
-      .maybeSingle(),
-  ]);
-  if (workspace.error || meetingRow.error || !meetingRow.data)
-    throw readFailed();
-  const personal = workspace.data?.personal === true;
-  const ownsPayer = workspace.data?.creator_id === viewerId;
+  const workspace = await db
+    .from('workspaces')
+    .select('name, personal, creator_id')
+    .eq('id', payer.workspaceId)
+    .maybeSingle();
+  if (workspace.error || !workspace.data) throw readFailed();
+  const personal = workspace.data.personal === true;
+  const ownsPayer = workspace.data.creator_id === viewerId;
   const sourceKind = payer.sourceKind ?? 'host_workspace';
+  if (personal && !ownsPayer)
+    return {
+      status: 'ok',
+      payer: { sourceKind, workspaceName: null, personal },
+      balance: { kind: 'personal_hidden' },
+      meeting: null,
+    };
+  if (
+    payer.workspaceId !== meeting.ws_id &&
+    !ownsPayer &&
+    !(await meetAiSourceAuthority.canAdministerCredits(
+      viewerId,
+      payer.workspaceId
+    ))
+  )
+    throw new MeetCallAccessError(403, 'Credit source access denied');
+
+  const meetingRow = await db
+    .from('workspace_meetings')
+    .select('created_at')
+    .eq('id', meeting.id)
+    .eq('ws_id', meeting.ws_id)
+    .maybeSingle();
+  if (meetingRow.error || !meetingRow.data) throw readFailed();
+
   const [balance, usage] = await Promise.all([
     sourceKind === 'workspace_key'
       ? ({ kind: 'workspace_key' } as const)
-      : personal && !ownsPayer
-        ? ({ kind: 'personal_hidden' } as const)
-        : readWorkspaceBalance(db, payer.workspaceId, now),
+      : readWorkspaceBalance(db, payer.workspaceId, now),
     readMeetingUsage(
       db,
       payer.workspaceId,
@@ -186,8 +206,7 @@ export async function readMeetingAiUsage(
     status: 'ok',
     payer: {
       sourceKind,
-      workspaceName:
-        personal && !ownsPayer ? null : (workspace.data?.name ?? null),
+      workspaceName: workspace.data.name ?? null,
       personal,
     },
     balance,

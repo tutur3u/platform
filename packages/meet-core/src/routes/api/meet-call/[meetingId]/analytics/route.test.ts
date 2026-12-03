@@ -11,15 +11,22 @@ const mocks = vi.hoisted(() => ({
   },
   access: vi.fn(),
   canAuthorize: vi.fn(),
+  classRole: vi.fn(),
   read: vi.fn(),
 }));
 
+vi.mock('../../../../../features/call/server/class-role', () => ({
+  resolveMeetClassRole: mocks.classRole,
+}));
 vi.mock('../../../../../features/call/lib/call-access', () => ({
   MeetCallAccessError: mocks.MeetCallAccessError,
 }));
 vi.mock(
   '../../../../../features/live-assistant/server/meet-ai-credit-source',
-  () => ({ canAuthorizeRoomAiSettings: mocks.canAuthorize })
+  () => ({
+    canAuthorizeRoomAiSettings: mocks.canAuthorize,
+    requireMeetWorkspaceOwner: vi.fn(),
+  })
 );
 vi.mock(
   '../../../../../features/meeting-analytics/server/read-meeting-analytics',
@@ -51,6 +58,7 @@ const call = () =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.classRole.mockResolvedValue({ coHost: false });
   mocks.read.mockResolvedValue({
     participants: { kind: 'not_recorded' },
     activities: [],
@@ -89,4 +97,29 @@ it('serves the hosting workspace owner who manages meeting AI', async () => {
   });
   mocks.canAuthorize.mockResolvedValue(true);
   expect((await call()).status).toBe(200);
+});
+
+it('refuses a lobby viewer before reading room data', async () => {
+  mocks.access.mockResolvedValue({
+    meeting,
+    user: { id: 'owner' },
+    isHost: false,
+    admission: 'lobby',
+  });
+  mocks.canAuthorize.mockResolvedValue(true);
+  expect((await call()).status).toBe(403);
+  expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it('serves an admitted room admin without workspace AI authority', async () => {
+  mocks.access.mockResolvedValue({
+    meeting,
+    user: { id: 'co-host' },
+    isHost: false,
+    admission: 'open',
+  });
+  mocks.canAuthorize.mockResolvedValue(false);
+  mocks.classRole.mockResolvedValue({ coHost: true });
+  expect((await call()).status).toBe(200);
+  expect(mocks.read).toHaveBeenCalledOnce();
 });

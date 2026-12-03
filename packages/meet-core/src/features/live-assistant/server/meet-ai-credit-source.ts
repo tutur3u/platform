@@ -52,9 +52,16 @@ export const meetAiSourceAuthority: SourceAuthority = {
     return data && data.deleted !== true ? data.id : null;
   },
   async canAdministerCredits(userId, wsId) {
-    const owner = await readMiraWorkspaceOwnerId(wsId);
-    if (!owner) return false;
-    if (owner === userId) return true;
+    const db = await createAdminClient({ noCookie: true });
+    const { data, error } = await db
+      .from('workspaces')
+      .select('creator_id, deleted')
+      .eq('id', wsId)
+      .eq('personal', false)
+      .maybeSingle();
+    if (error) throw new Error('Credit source workspace lookup failed');
+    if (!data?.creator_id || data.deleted === true) return false;
+    if (data.creator_id === userId) return true;
     const permissions = await getPermissions({
       wsId,
       user: { id: userId, email: null },
@@ -66,6 +73,17 @@ export const meetAiSourceAuthority: SourceAuthority = {
     );
   },
 };
+
+export async function requireMeetWorkspaceOwner(
+  meeting: { ws_id: string; workspaces: { personal: boolean } | null },
+  viewerId: string
+) {
+  if (
+    meeting.workspaces?.personal &&
+    (await readMiraWorkspaceOwnerId(meeting.ws_id)) !== viewerId
+  )
+    throw new MeetCallAccessError(403, 'Workspace access denied');
+}
 
 export async function canAuthorizeRoomAiSettings(
   meeting: { creator_id: string; ws_id: string },

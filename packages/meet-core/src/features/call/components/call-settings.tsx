@@ -31,7 +31,10 @@ import {
   roomSupportsAssistantLanguage,
 } from '../../live-assistant/assistant-language-setting';
 import { MiraAudienceSettings } from '../../live-assistant/mira-audience-settings';
-import { MIRA_SETTINGS_TAB } from '../../live-assistant/use-mira-audience';
+import {
+  MIRA_SETTINGS_TAB,
+  useMiraAudience,
+} from '../../live-assistant/use-mira-audience';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
 import { PlaybackTrialPanel } from '../same-room-audio/playback-trial-panel';
 import type { PlaybackTrial } from '../same-room-audio/use-playback-trial';
@@ -133,6 +136,12 @@ export function CallSettings({
     : undefined;
   // Signed-in participants see who decides whether Mira is on; guests do not.
   const miraWorkspaceId = accountId ? wsId : undefined;
+  const isRoomAdmin = canManage || room.state.classRole === 'cohost';
+  const { owner: workspaceOwner } = useMiraAudience(
+    open && MEETING_APP === 'meet' && !isRoomAdmin ? miraWorkspaceId : undefined
+  );
+  const canReadInsights =
+    MEETING_APP === 'meet' && (isRoomAdmin || workspaceOwner);
   const navItems: SettingsNavGroup[] = [
     {
       label: t('you'),
@@ -248,7 +257,7 @@ export function CallSettings({
               },
             ]
           : []),
-        ...(canManage && MEETING_APP === 'meet'
+        ...(canReadInsights
           ? [
               {
                 name: 'insights',
@@ -405,7 +414,7 @@ export function CallSettings({
             )}
           </MeetSettingsStack>
         )}
-        {activeTab === 'insights' && canManage && MEETING_APP === 'meet' && (
+        {activeTab === 'insights' && canReadInsights && (
           <MeetSettingsStack>
             <MeetingInsights meetingId={meetingId} />
           </MeetSettingsStack>

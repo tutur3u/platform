@@ -526,6 +526,22 @@ Postgres, run with `MEET_ATTENDANCE_PG_URL`),
 `meet-attendance-erasure.test.ts` in Cron Control, and
 `attendance-room-erase.test.ts` in Meet realtime.
 
+## Call settings insights and AI usage
+
+In Meet, signed-in hosts, room admins, and AI settings managers can view
+activity and aggregate attendance for an admitted room. Attendance appears
+when collection is enabled. The workspace owner alone can access these
+settings views for calls hosted in a personal workspace.
+
+AI usage shows the meeting payer's credit status and the deductions attributed
+to the call. An alternate team workspace requires its own billing permission.
+Only the owner of a personal payer workspace can view its name, credit balance,
+and usage. The settings page never allocates credits when opened.
+
+The Meet Core `ai-usage/route.test.ts`, `analytics/route.test.ts`, and
+`read-meeting-ai-usage.test.ts` suites cover room authorization and payer
+visibility.
+
 ## Pieces
 
 | piece | where |

@@ -145,22 +145,28 @@ export function MeetingAiUsageSection({ meetingId }: { meetingId: string }) {
           )}
         </>
       )}
-      <Row
-        title={t('meeting_used')}
-        value={t('meeting_used_value', {
-          amount: credits(meeting.credits),
-          requests: meeting.requests,
-        })}
-      />
-      {groupMeetAiUsage(meeting.byFeature).map(({ group, credits: spent }) => (
-        <Row
-          key={group}
-          title={t(`feature_${group}`)}
-          value={t('credits', { amount: credits(spent) })}
-        />
-      ))}
-      {meeting.truncated && (
-        <SettingsSectionMessage>{t('truncated')}</SettingsSectionMessage>
+      {meeting && (
+        <>
+          <Row
+            title={t('meeting_used')}
+            value={t('meeting_used_value', {
+              amount: credits(meeting.credits),
+              requests: meeting.requests,
+            })}
+          />
+          {groupMeetAiUsage(meeting.byFeature).map(
+            ({ group, credits: spent }) => (
+              <Row
+                key={group}
+                title={t(`feature_${group}`)}
+                value={t('credits', { amount: credits(spent) })}
+              />
+            )
+          )}
+          {meeting.truncated && (
+            <SettingsSectionMessage>{t('truncated')}</SettingsSectionMessage>
+          )}
+        </>
       )}
     </SettingsSection>
   );

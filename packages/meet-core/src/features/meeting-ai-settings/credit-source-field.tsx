@@ -38,7 +38,7 @@ function decode(value: string): MeetAiCreditSource | null {
 /**
  * Who pays for Mira in this meeting; the hosting workspace by default. The
  * hosting workspace's own AI key is offered when the workspace has one with
- * Meet access, or when it is already the choice. Mira chat, analysis and
+ * Meet access and workspace keys are enabled. Mira chat, analysis and
  * Live requests stop if that key is unavailable.
  */
 export function CreditSourceField({
@@ -56,14 +56,14 @@ export function CreditSourceField({
   // A revoked payer is no source at all: the picker asks for a choice, so
   // picking the hosting workspace saves instead of matching a stale default.
   const revoked = settings.refusal?.code === 'credit_source_revoked';
-  const workspaceKey =
-    settings.workspaceKeyAvailable === true ||
-    settings.creditSource.kind === 'workspace_key';
+  const workspaceKey = settings.workspaceKeyAvailable === true;
+  const unavailableKey =
+    !workspaceKey && settings.creditSource.kind === 'workspace_key';
   return (
     <SettingsField label={t('credit_source')} layout="compact">
       {(field) => (
         <Select
-          value={revoked ? '' : encode(settings.creditSource)}
+          value={revoked || unavailableKey ? '' : encode(settings.creditSource)}
           disabled={disabled}
           onValueChange={(value) => {
             const source = decode(value);

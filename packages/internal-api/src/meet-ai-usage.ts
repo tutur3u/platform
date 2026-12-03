@@ -55,7 +55,7 @@ export type MeetAiUsageResponse =
       status: 'ok';
       payer: MeetAiUsagePayer;
       balance: MeetAiUsageBalance;
-      meeting: MeetAiMeetingUsage;
+      meeting: MeetAiMeetingUsage | null;
     }
   | { status: 'credit_source_revoked' };
 

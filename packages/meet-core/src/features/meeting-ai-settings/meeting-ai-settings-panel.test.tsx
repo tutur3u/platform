@@ -226,7 +226,12 @@ it('explains a failed load and retries it, in Vietnamese too', async () => {
 });
 
 it('offers the workspace key only when the workspace has one, and saves it', async () => {
-  api.read.mockResolvedValueOnce(settings());
+  api.read.mockResolvedValueOnce(
+    settings({
+      creditSource: { kind: 'workspace_key' },
+      workspaceKeyAvailable: false,
+    })
+  );
   show();
   await screen.findByText(copy.credit_source);
   expect(

@@ -3,6 +3,7 @@ import { formsEndpoints } from './forms-registry';
 import { meetActivityInstancesEndpoint } from './meet-activity-instances-registry';
 import { meetActivityMiraEndpoints } from './meet-activity-mira-registry';
 import { meetTranscriptEndpoints } from './meet-ai-self-registry';
+import { meetCallSettingsEndpoints } from './meet-call-settings-registry';
 import { meetRecordEndpoints } from './meet-record-registry';
 import { parleyEndpoints } from './parley-registry';
 import {
@@ -29,10 +30,6 @@ const api7 = () =>
   import('../app/api/meet-call/[meetingId]/assistant/personal/route');
 const apiMeetAiSettings = () =>
   import('../app/api/meet-call/[meetingId]/ai-settings/route');
-const apiMeetAnalytics = () =>
-  import('../app/api/meet-call/[meetingId]/analytics/route');
-const apiMeetAiUsage = () =>
-  import('../app/api/meet-call/[meetingId]/ai-usage/route');
 const api8 = () =>
   import('../app/api/meet-call/[meetingId]/assistant/review/route');
 const api9 = () => import('../app/api/meet-call/[meetingId]/assistant/route');
@@ -193,28 +190,7 @@ export const meetEndpoints: Endpoint[] = [
         }),
     },
   },
-  {
-    pattern: '/api/meet-call/[meetingId]/analytics',
-    methods: {
-      GET: async (request, params) =>
-        (await apiMeetAnalytics()).GET(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
-  {
-    pattern: '/api/meet-call/[meetingId]/ai-usage',
-    methods: {
-      GET: async (request, params) =>
-        (await apiMeetAiUsage()).GET(request, {
-          params: Promise.resolve({
-            meetingId: routeParam(params, 'meetingId'),
-          }),
-        }),
-    },
-  },
+  ...meetCallSettingsEndpoints,
   {
     pattern: '/api/meet-call/[meetingId]/assistant/review',
     methods: {

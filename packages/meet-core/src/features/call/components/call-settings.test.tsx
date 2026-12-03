@@ -115,7 +115,11 @@ it('finds permissions with shared settings search and dispatches all host lock t
 
 function renderSettings(
   role: 'host' | 'participant',
-  manage: { canManage?: boolean; canManageParticipants?: boolean } = {}
+  manage: {
+    canManage?: boolean;
+    canManageParticipants?: boolean;
+    classRole?: 'cohost';
+  } = {}
 ) {
   vi.stubGlobal(
     'matchMedia',
@@ -136,6 +140,7 @@ function renderSettings(
       participants: {},
       settings: { shareNotes: false },
       canManageParticipants: manage.canManageParticipants,
+      classRole: manage.classRole,
     },
   } as unknown as MeetRoomController;
   render(
@@ -197,4 +202,11 @@ it('keeps Notes access hidden for a participant who can manage', () => {
     canManageParticipants: true,
   });
   expect(screen.queryByRole('button', { name: pages.notes_access })).toBeNull();
+});
+
+it('shows Insights to an assigned room admin', () => {
+  renderSettings('participant', { classRole: 'cohost' });
+  expect(
+    screen.getByRole('button', { name: messages.meet.insights.tab })
+  ).toBeDefined();
 });

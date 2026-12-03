@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     }
   },
   payer: vi.fn(),
+  canAdministerCredits: vi.fn(),
   tables: {} as Record<string, { data: unknown; error: unknown }>,
   filters: [] as { table: string; method: string; args: unknown[] }[],
   tier: 'PRO' as string,
@@ -22,6 +23,9 @@ vi.mock('../../call/lib/call-access', () => ({
 }));
 vi.mock('../../live-assistant/server/meet-ai-settings', () => ({
   resolveRoomAiPayer: mocks.payer,
+}));
+vi.mock('../../live-assistant/server/meet-ai-credit-source', () => ({
+  meetAiSourceAuthority: { canAdministerCredits: mocks.canAdministerCredits },
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
@@ -115,7 +119,8 @@ describe('readMeetingAiUsage', () => {
         truncated: false,
       },
     });
-    if (result.status !== 'ok') throw new Error('expected ok');
+    if (result.status !== 'ok' || !result.meeting)
+      throw new Error('expected ok');
     expect(result.meeting.byFeature[0]).toEqual({
       feature: 'voice_live',
       credits: 30,
@@ -146,11 +151,33 @@ describe('readMeetingAiUsage', () => {
       status: 'ok',
       payer: { workspaceName: null, personal: true },
       balance: { kind: 'personal_hidden' },
+      meeting: null,
     });
+    expect(
+      mocks.filters.some(({ table }) => table === 'ai_credit_transactions')
+    ).toBe(false);
     expect(
       mocks.filters.some(
         (call) => call.table === 'workspace_ai_credit_balances'
       )
+    ).toBe(false);
+  });
+
+  it('requires billing access before reading an alternate workspace', async () => {
+    mocks.payer.mockResolvedValue({
+      workspaceId: 'alternate',
+      sourceKind: 'workspace',
+    });
+    mocks.canAdministerCredits.mockResolvedValue(false);
+    await expect(readMeetingAiUsage(meeting, 'host')).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(mocks.canAdministerCredits).toHaveBeenCalledWith(
+      'host',
+      'alternate'
+    );
+    expect(
+      mocks.filters.some(({ table }) => table === 'ai_credit_transactions')
     ).toBe(false);
   });
 

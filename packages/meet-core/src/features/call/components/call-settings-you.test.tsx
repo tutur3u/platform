@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
@@ -66,22 +67,24 @@ function renderSettings(accountId?: string) {
     },
   } as unknown as MeetRoomController;
   render(
-    <NextIntlClientProvider locale="en" messages={messages}>
-      <NuqsTestingAdapter>
-        <CallSettingsLinkProvider siteKey="site-key">
-          <CallSettings
-            room={room}
-            meetingId="meeting"
-            canManage={false}
-            ai={{} as Parameters<typeof CallSettings>[0]['ai']}
-            sound={false}
-            onSound={vi.fn()}
-            outputDeviceId=""
-            onOutput={vi.fn()}
-          />
-        </CallSettingsLinkProvider>
-      </NuqsTestingAdapter>
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <NuqsTestingAdapter>
+          <CallSettingsLinkProvider siteKey="site-key">
+            <CallSettings
+              room={room}
+              meetingId="meeting"
+              canManage={false}
+              ai={{} as Parameters<typeof CallSettings>[0]['ai']}
+              sound={false}
+              onSound={vi.fn()}
+              outputDeviceId=""
+              onOutput={vi.fn()}
+            />
+          </CallSettingsLinkProvider>
+        </NuqsTestingAdapter>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
   fireEvent.click(screen.getByRole('button', { name: call.settings_title }));
 }

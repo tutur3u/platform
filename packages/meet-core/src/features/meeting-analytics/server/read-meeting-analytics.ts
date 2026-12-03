@@ -6,7 +6,8 @@ import { MeetCallAccessError } from '../../call/lib/call-access';
 import { participantTimeline } from '../participant-timeline';
 
 /** One read covers at most this many attendance sessions. */
-export const ATTENDANCE_ROW_LIMIT = 5000;
+export // PostgREST caps responses at 1,000 rows. Reserve one to detect truncation.
+const ATTENDANCE_ROW_LIMIT = 999;
 const ACTIVITY_LIMIT = 50;
 
 const readFailed = () =>
