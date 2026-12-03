@@ -1,0 +1,158 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select plan(25);
+
+insert into public.users(id) values ('00000000-0000-4000-8000-0000004cc001');
+insert into public.workspaces(id, name, personal, creator_id) values
+  ('00000000-0000-4000-8000-0000004cc002', 'Room completion', false,
+   '00000000-0000-4000-8000-0000004cc001');
+insert into public.workspace_members(ws_id, user_id, type) values
+  ('00000000-0000-4000-8000-0000004cc002', '00000000-0000-4000-8000-0000004cc001',
+   'MEMBER') on conflict do nothing;
+insert into public.workspace_meetings(id, ws_id, creator_id, name, time) values
+  ('00000000-0000-4000-8000-0000004cc003', '00000000-0000-4000-8000-0000004cc002',
+   '00000000-0000-4000-8000-0000004cc001', 'Room completion', now());
+-- A minute-old session admits the six chunk sequences reserved below.
+insert into public.meet_ai_sessions(id, meeting_id, user_id, created_at) values
+  ('00000000-0000-4000-8000-0000004cc004', '00000000-0000-4000-8000-0000004cc003',
+   '00000000-0000-4000-8000-0000004cc001', now() - interval '1 minute');
+
+-- The final schema never installs the reservation-expiry or lock-nowait guard
+-- on the deployed writer's direct update.
+select ok((
+  select p.prosrc !~* 'nowait|interval|meet_ai_sessions'
+    from pg_proc p
+    where p.oid = 'private.guard_meet_ai_room_chunk_completion()'::regprocedure
+), 'the direct-update guard has no expiry, session read or NOWAIT lock');
+
+create function pg_temp.attempt(p_id uuid) returns uuid language sql as $$
+  select attempt_id from public.meet_ai_chunks where id = p_id
+$$;
+create function pg_temp.complete(p_id uuid, p_text text, p_revision bigint)
+returns public.meet_ai_chunks language sql as $$
+  select public.complete_meet_ai_legacy_chunk(
+    p_id, pg_temp.attempt(p_id), p_text, null, null, p_revision)
+$$;
+set local role service_role;
+do $$
+begin
+  for i in 0..5 loop
+    perform public.reserve_meet_ai_chunk(
+      ('00000000-0000-4000-8000-0000004cc01' || i)::uuid,
+      '00000000-0000-4000-8000-0000004cc004', i, i * 8, 8);
+  end loop;
+end $$;
+
+-- Deployed direct-update writer.
+select lives_ok($$
+  update public.meet_ai_chunks set status = 'completed', transcript = 'fixture'
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, 'the deployed writer completes a legacy chunk directly');
+select throws_ok($$
+  update public.meet_ai_chunks set transcript = 'replaced'
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, '55000', 'Completed room chunk text is immutable',
+  'a replay cannot replace completed text');
+select lives_ok($$
+  update public.meet_ai_chunks set status = 'completed', transcript = 'fixture'
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, 'an identical direct replay is not a new error');
+select throws_ok($$
+  update public.meet_ai_chunks set status = 'failed'
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, '55000', 'Completed room chunk text is immutable',
+  'a completed chunk cannot be failed');
+select throws_ok($$
+  update public.meet_ai_chunks set status = 'processing', transcript = null,
+      attempt_id = gen_random_uuid(), attempt_started_at = now()
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, '55000', 'Completed room chunk text is immutable',
+  'a completed chunk cannot be put back into processing');
+select is(public.reserve_meet_ai_chunk('00000000-0000-4000-8000-0000004cc010',
+    '00000000-0000-4000-8000-0000004cc004', 0, 0, 8), null,
+  'a completed chunk cannot be re-reserved');
+select is((select status || ':' || transcript from public.meet_ai_chunks
+    where id = '00000000-0000-4000-8000-0000004cc010'),
+  'completed:fixture', 'the completed chunk keeps its status and text');
+
+update public.meet_ai_chunks set attempt_started_at = now() - interval '91 seconds'
+  where id = '00000000-0000-4000-8000-0000004cc011';
+select lives_ok($$
+  update public.meet_ai_chunks set status = 'completed', transcript = 'late'
+    where id = '00000000-0000-4000-8000-0000004cc011'
+$$, 'the deployed writer is not refused for a slow reservation');
+
+-- Recorded room revision.
+select lives_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', 4)
+$$, 'the worker records the room revision');
+select lives_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', 2)
+$$, 'an older revision is accepted without error');
+select is((select room_consent_revision from public.meet_ai_sessions
+    where id = '00000000-0000-4000-8000-0000004cc004'), 4::bigint,
+  'an older revision never lowers the recorded one');
+select throws_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', null)
+$$, '55000', 'Room consent revision is required', 'a missing revision is refused');
+select throws_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', -1)
+$$, '55000', 'Room consent revision is required', 'a negative revision is refused');
+
+-- Fenced completion.
+select is((pg_temp.complete('00000000-0000-4000-8000-0000004cc012', 'rpc', 4)).transcript,
+  'rpc', 'the fenced completion stores text for the recorded revision');
+select is((select cost_usd from public.meet_ai_chunks
+    where id = '00000000-0000-4000-8000-0000004cc012'), null::numeric,
+  'the fenced completion accepts and stores a null cost for an unpriced attempt');
+select is((pg_temp.complete('00000000-0000-4000-8000-0000004cc012', 'rpc', 4)).status,
+  'completed', 'an identical fenced replay returns the completed chunk');
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc012', 'other', 4)
+$$, '55000', 'Completed room chunk text is immutable',
+  'a fenced replay cannot replace completed text');
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc013', 'ahead', 5)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a revision the worker has not recorded is refused');
+
+select lives_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', 8)
+$$, 'a newer revision replaces the recorded one');
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc013', 'after withdrawal', 4)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a completion after a withdrawal stores no new text');
+select is((select status || ':' || coalesce(transcript, '<null>')
+    from public.meet_ai_chunks where id = '00000000-0000-4000-8000-0000004cc013'),
+  'processing:<null>', 'the withdrawn completion leaves the chunk untouched');
+
+select throws_ok($$
+  select public.complete_meet_ai_legacy_chunk(
+    '00000000-0000-4000-8000-0000004cc013', gen_random_uuid(), 'other attempt',
+    null, null, 8)
+$$, '55000', 'Room chunk completion requires a current reservation',
+  'another attempt cannot complete the chunk');
+update public.meet_ai_chunks set attempt_started_at = now() - interval '91 seconds'
+  where id = '00000000-0000-4000-8000-0000004cc014';
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc014', 'expired', 8)
+$$, '55000', 'Room chunk completion requires a current reservation',
+  'an expired reservation cannot complete through the fence');
+
+update public.meet_ai_sessions set ended_at = now()
+  where id = '00000000-0000-4000-8000-0000004cc004';
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc015', 'ended', 8)
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'an ended session cannot complete through the fence');
+reset role;
+
+select * from finish();
+rollback;

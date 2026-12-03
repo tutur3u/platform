@@ -1,0 +1,162 @@
+-- Room-capture consent lives in the Meet room Durable Object, which Postgres
+-- cannot read. The Meet worker records the room capture revision it read on
+-- the legacy session, and the fenced completion function compares it.
+--
+-- The deployed writer completes a legacy chunk with a direct update. That
+-- path gains no reservation-expiry or lock-nowait failure here. Completed
+-- legacy text is immutable, and a completed legacy chunk never leaves the
+-- completed status, so it cannot be failed, re-reserved and rewritten. An
+-- identical replay is allowed.
+--
+-- The Supabase CLI ignores SET LOCAL, so the timeouts are session settings
+-- with a reset at the end.
+set lock_timeout = '5s';
+set statement_timeout = '30s';
+
+alter table public.meet_ai_sessions
+  add column room_consent_revision bigint,
+  add constraint meet_ai_sessions_room_consent_revision_check
+    check (room_consent_revision is null or room_consent_revision >= 0);
+
+comment on column public.meet_ai_sessions.room_consent_revision is
+  'Highest room capture revision the Meet worker has recorded for this session.';
+
+create function private.guard_meet_ai_room_chunk_completion()
+returns trigger
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+begin
+  if old.status = 'completed'
+     and (new.status is distinct from old.status
+       or new.transcript is distinct from old.transcript
+       or new.usage is distinct from old.usage
+       or new.cost_usd is distinct from old.cost_usd) then
+    raise exception 'Completed room chunk text is immutable'
+      using errcode = '55000';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function private.guard_meet_ai_room_chunk_completion()
+  from public, anon, authenticated;
+
+create trigger guard_meet_ai_room_chunk_completion
+before update of status, transcript, usage, cost_usd
+on public.meet_ai_chunks
+for each row
+when (new.stream_id is null)
+execute function private.guard_meet_ai_room_chunk_completion();
+
+create function public.note_meet_ai_room_consent_revision(
+  p_session_id uuid,
+  p_revision bigint
+) returns void
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  current_revision bigint;
+begin
+  if p_revision is null or p_revision < 0 then
+    raise exception 'Room consent revision is required' using errcode = '55000';
+  end if;
+  select s.room_consent_revision into current_revision
+    from public.meet_ai_sessions s
+    where s.id = p_session_id
+    for update;
+  if not found then
+    raise exception 'Session not found' using errcode = '55000';
+  end if;
+  if current_revision is null or p_revision > current_revision then
+    update public.meet_ai_sessions
+      set room_consent_revision = p_revision
+      where id = p_session_id;
+  end if;
+end;
+$$;
+
+create function public.complete_meet_ai_legacy_chunk(
+  p_id uuid,
+  p_attempt_id uuid,
+  p_transcript text,
+  p_usage jsonb,
+  p_cost_usd numeric,
+  p_consent_revision bigint
+) returns public.meet_ai_chunks
+language plpgsql
+set search_path = pg_catalog, pg_temp
+as $$
+declare
+  session_id uuid;
+  session public.meet_ai_sessions;
+  chunk public.meet_ai_chunks;
+  checked_at timestamptz;
+begin
+  select c.session_id into session_id
+    from public.meet_ai_chunks c
+    where c.id = p_id;
+  if not found then
+    raise exception 'Chunk not found' using errcode = '55000';
+  end if;
+  -- Same lock order as reservation: session, then chunk. The clock is read
+  -- after both locks so a wait cannot hide an expired reservation.
+  select s.* into session
+    from public.meet_ai_sessions s
+    where s.id = session_id
+    for update;
+  if not found then
+    raise exception 'Session not found' using errcode = '55000';
+  end if;
+  select c.* into chunk
+    from public.meet_ai_chunks c
+    where c.id = p_id
+    for update;
+  if not found then
+    raise exception 'Chunk not found' using errcode = '55000';
+  end if;
+  checked_at := clock_timestamp();
+  if chunk.stream_id is not null or chunk.attempt_id is distinct from p_attempt_id
+     or chunk.attempt_started_at is null
+     or chunk.attempt_started_at <= checked_at - interval '90 seconds' then
+    raise exception 'Room chunk completion requires a current reservation'
+      using errcode = '55000';
+  end if;
+  if session.protocol is distinct from 'legacy'
+     or session.ended_at is not null
+     or session.created_at <= checked_at - interval '3 hours'
+     or session.room_consent_revision is distinct from p_consent_revision then
+    raise exception 'Room chunk completion requires the current consent revision'
+      using errcode = '55000';
+  end if;
+  if chunk.status = 'completed'
+     and chunk.transcript is not distinct from p_transcript
+     and chunk.usage is not distinct from p_usage
+     and chunk.cost_usd is not distinct from p_cost_usd then
+    return chunk;
+  end if;
+  if chunk.status <> 'processing' then
+    raise exception 'Completed room chunk text is immutable'
+      using errcode = '55000';
+  end if;
+  update public.meet_ai_chunks
+    set status = 'completed',
+        transcript = p_transcript,
+        usage = p_usage,
+        cost_usd = p_cost_usd
+    where id = p_id
+    returning * into chunk;
+  return chunk;
+end;
+$$;
+
+revoke all on function public.note_meet_ai_room_consent_revision(uuid, bigint),
+  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
+  from public, anon, authenticated;
+grant execute on function public.note_meet_ai_room_consent_revision(uuid, bigint),
+  public.complete_meet_ai_legacy_chunk(uuid, uuid, text, jsonb, numeric, bigint)
+  to service_role;
+
+reset statement_timeout;
+reset lock_timeout;
