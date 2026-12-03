@@ -24,6 +24,7 @@ function createRouteMocks() {
       error: null,
     },
     duration: vi.fn().mockResolvedValue(36000),
+    creatorTier: vi.fn().mockResolvedValue('PLUS'),
     capacity: vi.fn().mockResolvedValue({}),
     eventRoom: vi.fn(),
     eventRoomRpc: vi.fn(),
@@ -84,6 +85,8 @@ vi.mock('@tuturuuu/utils/meet-classroom-policy', () => ({
 }));
 vi.mock('@tuturuuu/utils/meet-duration', () => ({
   getHostMeetingDurationSeconds: (id: string) => mocks.duration(id),
+  getHostMeetingTier: (id: string) => mocks.creatorTier(id),
+  meetingDurationSeconds: (tier: string) => (tier === 'PLUS' ? 36000 : 7200),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   normalizeWorkspaceId: (
@@ -288,6 +291,41 @@ describe('Meet realtime token route', () => {
     expect(payload?.meetingApp).toBeUndefined();
     expect(payload?.limits).toMatchObject({ maxPublishers: 8, maxViewers: 96 });
   });
+
+  it.each([
+    {
+      name: 'compatible Worker',
+      health: { ok: true, maxRoomDurationSeconds: 604800 },
+      duration: 604800,
+    },
+    { name: 'old Worker', health: { ok: true }, duration: 36000 },
+    { name: 'unreachable Worker', health: null, duration: 36000 },
+  ])(
+    'signs a compatible duration with a $name',
+    async ({ health, duration }) => {
+      mocks.duration.mockResolvedValue(604800);
+      vi.stubEnv('MEET_REALTIME_URL', 'wss://signal.example.test/realtime');
+      const probe = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(async () => {
+          if (!health) throw new Error('unreachable');
+          return Response.json(health);
+        });
+      const response = await requestToken({ mode: 'call' });
+      expect(response.status).toBe(200);
+      const payload = verifyMeetRealtimeToken(
+        (await response.json()).token,
+        TOKEN_SECRET
+      );
+      expect(payload?.limits.maxRoomDurationSeconds).toBe(duration);
+      expect(probe).toHaveBeenCalledExactlyOnceWith(
+        new URL('https://signal.example.test/health'),
+        expect.objectContaining({ cache: 'no-store', redirect: 'error' })
+      );
+      if (duration === 36000)
+        expect(mocks.creatorTier).toHaveBeenCalledExactlyOnceWith(CREATOR_ID);
+    }
+  );
 
   it('keeps Parley tokens outside the enabled classroom cap', async () => {
     process.env.MEET_CLASSROOM_LIMITS_ENABLED = 'true';

@@ -41,10 +41,12 @@ in a staff-created call. Meet rechecks the creator and the guest’s access when
 that identity is used. Short-lived realtime join credentials keep their existing
 lifetimes. Active media peers renew TURN credentials if the call outlives them.
 
-Publish the compatible realtime Worker before either token issuer. The Meet
-Cloudflare workflow deploys signaling before its frontend. The production
-workflow deploys Web before the Meet workflow, so a Worker-first rollout is
-required before publishing a Web build that issues seven-day tokens.
+Web issues seven-day join tokens when the realtime Worker advertises support
+through its health endpoint. Until then, Web uses the creator's ordinary plan
+duration. The Meet release deploys signaling before its own frontend.
+
+The live-transcription indicator in a staff-created call follows the transcript
+admission policy for the selected credit source and attendee.
 
 The meeting-duration and realtime room-lifecycle tests cover the staff ceiling,
 ordinary tiers, creator identity and idle teardown.

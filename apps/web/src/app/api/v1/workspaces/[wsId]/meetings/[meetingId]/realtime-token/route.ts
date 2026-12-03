@@ -10,11 +10,16 @@ import {
   getMeetRoomCapacityLimits,
   MeetClassroomPolicyError,
 } from '@tuturuuu/utils/meet-classroom-policy';
-import type {
-  MeetRealtimeRole,
-  MeetRealtimeRoomMode,
+import {
+  type MeetRealtimeRole,
+  type MeetRealtimeRoomMode,
+  MEET_STAFF_ROOM_DURATION_SECONDS,
 } from '@tuturuuu/realtime/meet';
-import { getHostMeetingDurationSeconds } from '@tuturuuu/utils/meet-duration';
+import {
+  getHostMeetingDurationSeconds,
+  getHostMeetingTier,
+  meetingDurationSeconds,
+} from '@tuturuuu/utils/meet-duration';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import {
   normalizeWorkspaceId,
@@ -28,7 +33,24 @@ import {
   meetAccountDeviceIdentity,
   meetDeviceIdentity,
   signMeetJoinToken,
+  supportsSevenDayMeetRooms,
 } from '@/lib/meet/realtime-token';
+
+async function getWebMeetDuration(creatorId: string) {
+  try {
+    const duration = await getHostMeetingDurationSeconds(creatorId);
+    if (
+      duration === MEET_STAFF_ROOM_DURATION_SECONDS &&
+      !(await supportsSevenDayMeetRooms())
+    ) {
+      return meetingDurationSeconds(await getHostMeetingTier(creatorId));
+    }
+    return duration;
+  } catch {
+    console.warn('Meet room duration entitlement unavailable');
+    return 7200;
+  }
+}
 
 const requestSchema = z.object({
   mode: z.enum(['call', 'webinar', 'stream']).default('call'),
@@ -236,12 +258,7 @@ export async function POST(request: Request, { params }: Params) {
     });
     const maxRoomDurationSeconds = parley
       ? 7200
-      : await getHostMeetingDurationSeconds(meeting.creator_id).catch(
-          (error) => {
-            console.warn('Meet room duration entitlement unavailable');
-            return 7200;
-          }
-        );
+      : await getWebMeetDuration(meeting.creator_id);
     const signed = signMeetJoinToken({
       accountId: auth.user.id,
       ...capacity,

@@ -36,6 +36,30 @@ export function getMeetRealtimeUrl() {
   );
 }
 
+export async function supportsSevenDayMeetRooms(): Promise<boolean> {
+  try {
+    const url = new URL('/health', getMeetRealtimeUrl());
+    if (url.protocol === 'wss:') url.protocol = 'https:';
+    if (url.protocol === 'ws:') url.protocol = 'http:';
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    const response = await fetch(url, {
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(1500),
+    });
+    if (!response.ok) return false;
+    const body: unknown = await response.json();
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      'maxRoomDurationSeconds' in body &&
+      body.maxRoomDurationSeconds === MEET_STAFF_ROOM_DURATION_SECONDS
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Who a join token speaks for. A person's token always names their account:
  * their connection id may be per device, and the room keeps per-person limits,

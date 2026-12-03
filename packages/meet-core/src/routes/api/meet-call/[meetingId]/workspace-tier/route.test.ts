@@ -1,11 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const { rpc, from, maybeSingle, roomAccess } = vi.hoisted(() => ({
-  rpc: vi.fn(),
-  from: vi.fn(),
-  maybeSingle: vi.fn(),
-  roomAccess: vi.fn(),
-}));
+const { rpc, from, maybeSingle, roomAccess, creatorStaff, transcriptPayer } =
+  vi.hoisted(() => ({
+    rpc: vi.fn(),
+    from: vi.fn(),
+    maybeSingle: vi.fn(),
+    roomAccess: vi.fn(),
+    creatorStaff: vi.fn(),
+    transcriptPayer: vi.fn(),
+  }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/server', () => ({ connection: async () => {} }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -24,6 +27,16 @@ vi.mock('../../../../../features/call/lib/call-access', () => ({
 vi.mock('../../../../../features/call/server/room-service', () => ({
   guestPollRoomRoute: roomAccess,
 }));
+
+vi.mock('@tuturuuu/utils/meet-duration', () => ({
+  isVerifiedMeetCreator: creatorStaff,
+}));
+vi.mock(
+  '../../../../../features/meeting-ai/server/transcript-authority',
+  () => ({
+    requireMeetTranscriptPayer: transcriptPayer,
+  })
+);
 
 import { GET } from './route';
 
@@ -131,3 +144,34 @@ it('omits the hosting workspace name for guests and non-member participants', as
   expect(body).not.toHaveProperty('workspaceName');
   expect(from).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+  'reports staff room transcription availability from admission (%s)',
+  async (allowed) => {
+    creatorStaff.mockResolvedValue(true);
+    rpc.mockResolvedValue({ data: 'FREE', error: null });
+    if (allowed)
+      transcriptPayer.mockResolvedValue({ billingWorkspaceId: 'root' });
+    else
+      transcriptPayer.mockRejectedValue(new Error('Saved payer plan refused'));
+    roomAccess.mockImplementationOnce(async (_request, _meetingId, read) =>
+      Response.json(
+        await read({
+          meeting: { id: meetingId, ws_id: workspaceId, creator_id: 'staff' },
+          user: { id: 'participant' },
+          canReadWorkspace: false,
+          guest: false,
+        })
+      )
+    );
+    expect(await (await GET(url, context)).json()).toMatchObject({
+      tier: 'ENTERPRISE',
+      features: { liveTranscription: allowed },
+    });
+    expect(transcriptPayer).toHaveBeenCalledExactlyOnceWith({
+      userId: 'participant',
+      meetingId,
+      wsId: workspaceId,
+    });
+  }
+);

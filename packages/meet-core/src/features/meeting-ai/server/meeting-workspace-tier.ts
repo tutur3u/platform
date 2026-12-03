@@ -14,7 +14,10 @@ export async function resolveMeetingWorkspaceTier(
     ws_id: string;
     creator_id?: string | null;
   },
-  options?: { includeWorkspaceName?: boolean }
+  options?: {
+    includeWorkspaceName?: boolean;
+    staffTranscriptionAvailable?: () => Promise<boolean>;
+  }
 ): Promise<{ workspaceId: string; plan: MeetingWorkspaceTier }> {
   const workspaceId = meeting.ws_id;
   const db = await createAdminClient({ noCookie: true });
@@ -42,7 +45,9 @@ export async function resolveMeetingWorkspaceTier(
       tier: tier === 'MAX' || tier === 'ULTRA' ? 'PRO' : tier,
       ...(workspaceName ? { workspaceName } : {}),
       features: {
-        liveTranscription: paid,
+        liveTranscription: staff
+          ? ((await options?.staffTranscriptionAvailable?.()) ?? false)
+          : paid,
         mira: paid,
         liveAssessments: MEET_LIVE_ASSESSMENT_ENABLED,
       },

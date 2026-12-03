@@ -14,6 +14,7 @@ import { whiteboardRequest } from './whiteboard-worker';
 export { WhiteboardRoomDurableObject } from './whiteboard-room-do';
 
 import { ATTENDANCE_DIRECTORY_ROOM } from '../../../packages/realtime/src/meet/attendance-directory';
+import { MEET_STAFF_ROOM_DURATION_SECONDS } from '../../../packages/realtime/src/meet/primitives';
 import { verifyMeetServiceCredential } from '../../../packages/realtime/src/meet/service-credential';
 import { meetRoomRequest } from './meet-room-worker';
 import type { MeetRoomEnv } from './room-do';
@@ -55,7 +56,10 @@ export default {
     if (url.pathname === '/whiteboard') return whiteboardRequest(request, env);
 
     if (url.pathname === '/health') {
-      return Response.json({ ok: true });
+      return Response.json(
+        { ok: true, maxRoomDurationSeconds: MEET_STAFF_ROOM_DURATION_SECONDS },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     if (

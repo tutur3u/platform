@@ -78,7 +78,11 @@ after(async () => {
 test('serves complete health and rejects invalid credentials before room dispatch', async () => {
   const response = await server.fetch('/health');
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { ok: true });
+  assert.deepEqual(await response.json(), {
+    ok: true,
+    maxRoomDurationSeconds: 604800,
+  });
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
   const nonUpgrade = await server.fetch('/realtime', {
     headers: { Origin: 'https://tuturuuu.com' },
   });

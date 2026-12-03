@@ -5364,7 +5364,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/meetings/[meetingId]/realtime-token/route.ts",
-    "sourceSha256": "e0bcf686e7a750e00b153bfff1306f9bf68c735ef032cb539b51ef3f1f33b60e",
+    "sourceSha256": "8b191c3f68aeb0ecf3e2f6aff6967cfc9a5755968be2fc9e8115ad3bd8126d24",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
