@@ -24,7 +24,11 @@ export default async function DocsListPage({
   return (
     <DocsHome
       wsId={wsId}
-      initial={{ search: search ?? '', documents: page.data }}
+      initial={{
+        search: search ?? '',
+        documents: page.data,
+        total: page.pagination.filteredTotal,
+      }}
     />
   );
 }

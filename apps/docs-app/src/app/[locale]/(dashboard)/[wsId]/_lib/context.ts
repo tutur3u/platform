@@ -9,6 +9,7 @@ import { InternalApiError } from '@tuturuuu/internal-api/client';
 import { notFound } from 'next/navigation';
 import { cache } from 'react';
 import { docsApiOptions, requireDocsSession } from '@/lib/docs-api';
+import { DOCS_LIST_LIMIT } from './queries';
 
 /** Web answers 401, 403 or 404 for a workspace or document the actor can't open. */
 export async function readDocs<T>(read: () => Promise<T>) {
@@ -37,7 +38,7 @@ export const loadDocsWorkspace = cache(async (ws: string) => {
 export async function loadDocsList(ws: string, search?: string) {
   const { wsId, options } = await loadDocsWorkspace(ws);
   const page = await readDocs(() =>
-    listWorkspaceDocuments(wsId, { search, limit: 100 }, options)
+    listWorkspaceDocuments(wsId, { search, limit: DOCS_LIST_LIMIT }, options)
   );
   return { wsId, page };
 }

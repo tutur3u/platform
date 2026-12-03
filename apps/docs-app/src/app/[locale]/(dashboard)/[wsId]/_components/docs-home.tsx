@@ -9,7 +9,7 @@ import { useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
 import { filterDocs, groupDocs, sortDocs } from '../_lib/document-list-view';
-import { type DocsListItem, docsKeys } from '../_lib/queries';
+import { DOCS_LIST_LIMIT, type DocsListItem, docsKeys } from '../_lib/queries';
 import MyDialogContent from './dialog-content';
 import { DocsErrorState } from './docs-error-state';
 import { DocsImportButton, DocsImportDropZone } from './docs-import';
@@ -39,7 +39,7 @@ export function DocsHome({
   initial,
 }: {
   wsId: string;
-  initial: { search: string; documents: DocsListItem[] };
+  initial: { search: string; documents: DocsListItem[]; total: number };
 }) {
   const t = useTranslations('docs-home');
   const locale = useLocale();
@@ -50,19 +50,31 @@ export function DocsHome({
   const { titleOf, metaOf } = useDocumentMeta(now);
   const list = useQuery({
     queryKey: docsKeys.list(wsId, search),
-    queryFn: async () =>
-      (await listWorkspaceDocuments(wsId, { search, limit: 100 })).data,
-    initialData: search === initial.search ? initial.documents : undefined,
+    queryFn: async () => {
+      const page = await listWorkspaceDocuments(wsId, {
+        search,
+        limit: DOCS_LIST_LIMIT,
+      });
+      return { documents: page.data, total: page.pagination.filteredTotal };
+    },
+    initialData:
+      search === initial.search
+        ? { documents: initial.documents, total: initial.total }
+        : undefined,
   });
+  const documents = list.data?.documents;
+  // Filters and sorts only see the most recent page, so say when more exist.
+  const truncated =
+    documents != null && (list.data?.total ?? 0) > documents.length;
   const groups = useMemo(() => {
-    if (!list.data) return [];
-    const visible = filterDocs(list.data, params.filter);
+    if (!documents) return [];
+    const visible = filterDocs(documents, params.filter);
     const sorted = sortDocs(visible, params.sort, titleOf, locale);
     if (sorted.length === 0) return [];
     // Cards read as one gallery; day groups would leave mostly empty rows.
     if (params.view === 'grid') return [{ key: null, docs: sorted }];
     return groupDocs(sorted, params.sort, new Date(now));
-  }, [list.data, params, titleOf, locale, now]);
+  }, [documents, params, titleOf, locale, now]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
@@ -86,6 +98,7 @@ export function DocsHome({
         ) : groups.length === 0 ? (
           <DocsListEmpty
             search={search}
+            searchMatched={(documents?.length ?? 0) > 0}
             filter={params.filter}
             createAction={<NewDocumentButton wsId={wsId} />}
             onShowAll={() => update({ filter: 'all' })}
@@ -97,6 +110,11 @@ export function DocsHome({
             groups={groups}
             metaOf={metaOf}
           />
+        )}
+        {truncated && !list.isError && (
+          <p className="mt-4 text-center text-muted-foreground text-xs">
+            {t('showing_recent', { count: documents.length })}
+          </p>
         )}
       </DocsImportDropZone>
     </div>

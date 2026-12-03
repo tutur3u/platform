@@ -18,27 +18,18 @@ const paragraph = (...texts: string[]) => ({
 });
 
 describe('documentSource', () => {
-  it('reads Meet stored default names as meeting docs in either locale', () => {
-    expect(documentSource('Untitled meeting')).toBe('meeting');
-    expect(documentSource('  Untitled meeting ')).toBe('meeting');
-    expect(documentSource('Cuộc họp chưa đặt tên')).toBe('meeting');
-    // Decomposed diacritics still match after NFC normalization.
-    expect(documentSource('Cuộc họp chưa đặt tên'.normalize('NFD'))).toBe(
-      'meeting'
-    );
-  });
-
-  it('treats chosen names and blanks as ordinary docs', () => {
-    expect(documentSource('Untitled meeting notes')).toBe('doc');
-    expect(documentSource('')).toBe('doc');
-    expect(documentSource(null)).toBe('doc');
+  it('reads the source Web returns, never the name', () => {
+    expect(documentSource({ source: 'meeting' })).toBe('meeting');
+    expect(documentSource({ source: null })).toBe('doc');
+    expect(documentSource({})).toBe('doc');
   });
 });
 
 describe('documentTitle', () => {
   const at = '2026-12-01T09:30:00.000Z';
+  const meeting = 'meeting' as const;
 
-  it('keeps a chosen name', () => {
+  it('keeps a chosen name, including a named meeting', () => {
     expect(
       documentTitle({
         name: 'Roadmap',
@@ -46,6 +37,24 @@ describe('documentTitle', () => {
         created_at: at,
       })
     ).toEqual({ kind: 'named', text: 'Roadmap' });
+    expect(
+      documentTitle({
+        name: 'Design review',
+        content: doc(),
+        created_at: at,
+        source: meeting,
+      })
+    ).toEqual({ kind: 'named', text: 'Design review' });
+  });
+
+  it('keeps an ordinary doc a person called "Untitled meeting"', () => {
+    expect(
+      documentTitle({
+        name: 'Untitled meeting',
+        content: doc(),
+        created_at: at,
+      })
+    ).toEqual({ kind: 'named', text: 'Untitled meeting' });
   });
 
   it('names a default meeting doc after its first heading', () => {
@@ -54,18 +63,22 @@ describe('documentTitle', () => {
         name: 'Untitled meeting',
         content: doc(paragraph(''), heading('  Weekly   sync ', 2)),
         created_at: at,
+        source: meeting,
       })
     ).toEqual({ kind: 'heading', text: 'Weekly sync' });
   });
 
   it('falls back to the meeting time, then to untitled', () => {
-    expect(
-      documentTitle({
-        name: 'Untitled meeting',
-        content: doc(),
-        created_at: at,
-      })
-    ).toEqual({ kind: 'meeting', at });
+    for (const name of [
+      'Untitled meeting',
+      ' Untitled meeting ',
+      'Cuộc họp chưa đặt tên'.normalize('NFD'),
+      null,
+    ]) {
+      expect(
+        documentTitle({ name, content: doc(), created_at: at, source: meeting })
+      ).toEqual({ kind: 'meeting', at });
+    }
     expect(
       documentTitle({ name: null, content: null, created_at: at })
     ).toEqual({ kind: 'untitled' });

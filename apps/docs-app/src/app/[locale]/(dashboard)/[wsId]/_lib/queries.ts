@@ -17,4 +17,8 @@ export type DocsListItem = Pick<
   | 'updated_at'
   | 'owner'
   | 'owner_is_viewer'
+  | 'source'
 >;
+
+/** The most docs one list request returns; filters and sorts run over these. */
+export const DOCS_LIST_LIMIT = 100;

@@ -51,7 +51,7 @@ export function filterDocs(docs: DocsListItem[], filter: DocsFilter) {
     case 'shared':
       return docs.filter((doc) => doc.owner != null && !doc.owner_is_viewer);
     case 'meetings':
-      return docs.filter((doc) => documentSource(doc.name) === 'meeting');
+      return docs.filter((doc) => documentSource(doc) === 'meeting');
     default: {
       const unreachable: never = filter;
       return unreachable;

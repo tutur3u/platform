@@ -28,20 +28,38 @@ const FILTER_ICONS = { mine: FileText, shared: Users, meetings: Video };
 
 /**
  * Nothing to list: a first-run prompt, a search with no match, or a filter
- * that leaves nothing, each with its one next step.
+ * that leaves nothing, each with its one next step. `searchMatched` says the
+ * search found docs before the filter narrowed them away.
  */
 export function DocsListEmpty({
   search,
+  searchMatched,
   filter,
   createAction,
   onShowAll,
 }: {
   search: string;
+  searchMatched: boolean;
   filter: DocsFilter;
   createAction: ReactNode;
   onShowAll: () => void;
 }) {
   const t = useTranslations('docs-home');
+  const showAll = (
+    <Button variant="outline" onClick={onShowAll}>
+      {t('empty.show_all')}
+    </Button>
+  );
+  if (search && filter !== 'all' && searchMatched)
+    return (
+      <Empty
+        announce
+        dashed
+        icon={FILTER_ICONS[filter]}
+        title={t('empty.filtered_search_title', { query: search })}
+        action={showAll}
+      />
+    );
   if (search)
     return (
       <Empty
@@ -59,11 +77,7 @@ export function DocsListEmpty({
         dashed
         icon={FILTER_ICONS[filter]}
         title={t(`empty.${filter}_title`)}
-        action={
-          <Button variant="outline" onClick={onShowAll}>
-            {t('empty.show_all')}
-          </Button>
-        }
+        action={showAll}
       />
     );
   return (

@@ -13,11 +13,12 @@ import viCommon3 from '../../../../apps/docs-app/src/i18n/shell-messages/vi.comm
 import { DocumentEditor } from '../../../../apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/[documentId]/_components/document-editor';
 import { DocsHome } from '../../../../apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_components/docs-home';
 import { docsKeys } from '../../../../apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_lib/queries';
-import { documents, editorDocument } from './data';
+import { documents, editorDocument, meetingEditorDocument } from './data';
 import './fixture.css';
 
-// Query: ?locale=vi&theme=dark&ui=sorbet&page=editor&state=empty|loading|error
-// &filter=…&sort=…&view=grid (the list reads its own options from the URL).
+// Query: ?locale=vi&theme=dark&ui=sorbet&page=editor&doc=meeting
+// &state=empty|loading|error&total=N&search=…&filter=…&sort=…&view=grid
+// (the list reads its own options from the URL; `total` is the server count).
 const params = new URLSearchParams(location.search);
 const locale = params.get('locale') === 'vi' ? 'vi' : 'en';
 document.documentElement.classList.toggle(
@@ -45,11 +46,19 @@ window.fetch = async () =>
   state === 'error'
     ? Response.json({ message: 'Server error' }, { status: 500 })
     : new Promise<Response>(() => {});
-if (state !== 'loading' && state !== 'error')
-  client.setQueryData(
-    docsKeys.list('ws', ''),
-    state === 'empty' ? [] : documents
-  );
+const search = params.get('search')?.trim() ?? '';
+if (state !== 'loading' && state !== 'error') {
+  const listed =
+    state === 'empty'
+      ? []
+      : documents.filter((doc) =>
+          (doc.name ?? '').toLowerCase().includes(search.toLowerCase())
+        );
+  client.setQueryData(docsKeys.list('ws', search), {
+    documents: listed,
+    total: Number(params.get('total')) || listed.length,
+  });
+}
 
 function Page() {
   if (params.get('page') === 'editor')
@@ -57,12 +66,19 @@ function Page() {
       <DocumentEditor
         documentId="d1"
         wsId="ws"
-        initialDocument={editorDocument as never}
+        initialDocument={
+          (params.get('doc') === 'meeting'
+            ? meetingEditorDocument
+            : editorDocument) as never
+        }
       />
     );
   return (
     <div className="p-4 md:p-6">
-      <DocsHome wsId="ws" initial={{ search: 'unused', documents: [] }} />
+      <DocsHome
+        wsId="ws"
+        initial={{ search: 'unused', documents: [], total: 0 }}
+      />
     </div>
   );
 }

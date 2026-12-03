@@ -25,12 +25,14 @@ export type DocumentMeta = {
   ownedByViewer: boolean;
 };
 
-/** Reads one doc into the strings its row or card shows. */
-export function useDocumentMeta(now: number) {
+type TitleSource = Parameters<typeof documentTitle>[0];
+
+/** The title a doc shows in the list, also used by the editor's name field. */
+export function useDocumentTitleText() {
   const t = useTranslations('docs-home');
   const locale = useLocale();
-  const titleOf = useCallback(
-    (doc: DocsListItem) => {
+  return useCallback(
+    (doc: TitleSource) => {
       const title = documentTitle(doc);
       switch (title.kind) {
         case 'named':
@@ -48,6 +50,13 @@ export function useDocumentMeta(now: number) {
     },
     [t, locale]
   );
+}
+
+/** Reads one doc into the strings its row or card shows. */
+export function useDocumentMeta(now: number) {
+  const t = useTranslations('docs-home');
+  const locale = useLocale();
+  const titleOf = useDocumentTitleText();
   const metaOf = useCallback(
     (doc: DocsListItem): DocumentMeta => {
       const kind = documentTitle(doc).kind;
@@ -55,7 +64,7 @@ export function useDocumentMeta(now: number) {
       return {
         title: titleOf(doc),
         derivedTitle: kind !== 'named',
-        source: documentSource(doc.name),
+        source: documentSource(doc),
         preview: documentPreview(doc.content),
         edited: t('edited', { time: relativeTime(editedIso, now, locale) }),
         editedIso,

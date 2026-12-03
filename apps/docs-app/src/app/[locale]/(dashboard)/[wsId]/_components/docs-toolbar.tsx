@@ -48,7 +48,11 @@ export function DocsToolbar({
           variant="default"
         >
           {DOCS_FILTERS.map((filter) => (
-            <ToggleGroupItem key={filter} value={filter}>
+            <ToggleGroupItem
+              className="pointer-coarse:h-11"
+              key={filter}
+              value={filter}
+            >
               {t(`filter.${filter}`)}
             </ToggleGroupItem>
           ))}
@@ -86,14 +90,14 @@ export function DocsToolbar({
         >
           <ToggleGroupItem
             aria-label={t('view.list')}
-            className="pointer-coarse:min-w-11"
+            className="pointer-coarse:h-11 pointer-coarse:min-w-11"
             value="list"
           >
             <LayoutList className="size-4" />
           </ToggleGroupItem>
           <ToggleGroupItem
             aria-label={t('view.grid')}
-            className="pointer-coarse:min-w-11"
+            className="pointer-coarse:h-11 pointer-coarse:min-w-11"
             value="grid"
           >
             <LayoutGrid className="size-4" />

@@ -34,7 +34,7 @@ export function DocumentDeleteDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={onDelete}>
+          <AlertDialogAction variant="destructive" onClick={onDelete}>
             {t('delete')}
           </AlertDialogAction>
         </AlertDialogFooter>

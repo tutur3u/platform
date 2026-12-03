@@ -3,7 +3,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { Editor, JSONContent } from '@tiptap/react';
 import { getCurrentUserProfile } from '@tuturuuu/internal-api';
-import type { WorkspaceDocument } from '@tuturuuu/types';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
 import {
   ToolbarLabelsProvider,
@@ -12,10 +11,14 @@ import {
 import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../../_components/document-share-dialog';
+import { useDocumentTitleText } from '../../_components/use-document-meta';
 import { useDocumentCitations } from '../_citations/use-document-citations';
 import { collaboratorName } from './collaborator-name';
 import { DocsRealtimeStatus } from './docs-realtime-status';
-import { DocumentEditorToolbar } from './document-editor-toolbar';
+import {
+  DocumentEditorToolbar,
+  type EditorDocument,
+} from './document-editor-toolbar';
 import { DocumentOutline } from './document-outline';
 import { OUTLINE_MIN_HEADINGS } from './document-outline-model';
 import { DocumentOutlineToggle } from './document-outline-toggle';
@@ -28,7 +31,7 @@ import './docs-print.css';
 interface DocumentEditorProps {
   documentId: string;
   wsId: string;
-  initialDocument: Partial<WorkspaceDocument>;
+  initialDocument: EditorDocument;
   realtime?: boolean;
 }
 
@@ -53,6 +56,7 @@ export function DocumentEditor({
     undefined
   );
   const [document, setDocument] = useState(initialDocument);
+  const titleOf = useDocumentTitleText();
   const [shareOpen, setShareOpen] = useState(false);
   const citations = useDocumentCitations(wsId);
   const actions = useDocumentActions({
@@ -119,7 +123,7 @@ export function DocumentEditor({
           data-docs-print-root
         >
           <h1 className="mb-6 hidden font-bold text-3xl print:block">
-            {document.name}
+            {titleOf(document)}
           </h1>
           {realtime && (
             <DocsRealtimeStatus

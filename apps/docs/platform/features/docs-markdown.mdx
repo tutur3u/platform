@@ -66,20 +66,30 @@ key `docs-app`). It serves `tuturuuu.com/docs/{locale?}/{wsId}` for the list and
 
 The Docs home has one title, **New document** as the primary action and
 **Import Markdown** beside it, with no product slogan. Under it sit search
-(press `/` to focus), a filter (All, Mine, Shared with me, Meetings), a sort
+(press `/` to focus), a filter (All, Mine, From others, Meetings), a sort
 (Last edited, Date created, Name) and a List or Grid layout. Filter, sort and
 layout live in the URL (`?filter=`, `?sort=`, `?view=`), so a view can be
 shared; defaults are All, Last edited and List.
 
 - **Filters only narrow.** They apply to the docs Web already returned for the
   viewer and never widen a query or bypass row-level security. *Mine* is docs
-  the viewer owns; *Shared with me* is docs another visible member owns. A doc
-  whose owner is not visible to the viewer appears only under All.
-- **Meeting docs.** A doc named with Meet's stored default meeting name
-  (`Untitled meeting` or `Cuộc họp chưa đặt tên`) is a meeting doc: it gets a
-  Meeting badge and the Meetings filter, and is titled by its first heading,
-  else `Meeting · {date, time}` in the viewer's locale. The check lives in
-  `documentSource` so a stored source field can replace it.
+  the viewer owns; *From others* is docs another visible member owns (every
+  member sees the workspace's docs, so it does not mean explicitly shared). A
+  doc whose owner is not visible to the viewer is in neither: it appears under
+  All, and under Meetings when it backs a meeting.
+- **The 100 most recent docs.** One list request returns at most the 100 most
+  recently edited docs matching the search, and filters and sorts run over
+  those. When the workspace has more, the list says "Showing the 100 most
+  recent docs" under the results; search reaches the rest.
+- **Meeting docs.** Web's list and document reads return `source: 'meeting'`
+  for a doc that backs a Meet meeting or one of its tabs
+  (`private.meeting_documents`), and `null` otherwise. The flag is read only
+  for rows the viewer can already open and carries no meeting id, tab or
+  participant. A meeting doc gets the Meeting badge and the Meetings filter,
+  whatever its name. When its name is still Meet's stored default
+  (`Untitled meeting` or `Cuộc họp chưa đặt tên`), the list and the editor's
+  title field both show its first heading, else `Meeting · {date, time}` in the
+  viewer's locale; an ordinary doc keeps any name it was given.
 - **Rows and cards** show the title, a one-line preview of the body (the title
   heading is skipped), Meeting and Public badges, the owner's display name and
   initials, and "Edited {time}" from `updated_at` (`created_at` on the legacy
@@ -90,13 +100,19 @@ shared; defaults are All, Last edited and List.
   the ends, Enter opens.
 - **States.** A layout-matched skeleton while loading, the named error state
   with retry, and an empty state for a new workspace, a search with no match,
-  or a filter with nothing in it (with **Show all docs**). Delete is in each
-  row's menu and confirms in an in-app dialog; Web still decides whether the
-  viewer may delete.
+  or a filter with nothing in it (with **Show all docs**). A search whose
+  matches the filter hides offers **Show all docs** too. Delete is in each
+  row's menu and confirms in an in-app dialog with a destructive button; Web
+  still decides whether the viewer may delete.
+- **Touch and assistive tech.** Filter chips and layout toggles are 44px tall
+  on coarse pointers; a focused row draws the same ring as a focused card; on
+  phones, where rows hide the Meeting and Public badges, their labels stay
+  readable to screen readers.
 
-The editor header holds a breadcrumb back to Docs, the inline title, the save
-chip (Saving, Saved {time}, or the failure with Retry), the other people in the
-live room from its presence, Share (the existing share dialog) and one actions
+The editor header holds a breadcrumb back to Docs (the only navigation
+landmark), the inline title, the save chip (Saving, Saved {time}, or the
+failure with Retry), the other people in the live room from its presence, Share
+(labelled at every width; opens the existing share dialog) and one actions
 menu with export, import, print and delete. Delete stays disabled while a live
 room is open. The text sits in a centered reading column under the sticky
 formatting toolbar. A doc with three or more level 1–3 headings shows an
@@ -157,7 +173,9 @@ the Web context, app-session and suspension gates in
 unknown handles and non-UUID IDs in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/[documentId]/route.test.ts`
 and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;
-titles, previews and meeting detection in
+the meeting source in
+`apps/web/src/app/api/v1/workspaces/[wsId]/documents/route-source.test.ts`;
+titles, previews and sources in
 `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_lib/document-display.test.ts`;
 filters, sorting and grouping in
 `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_lib/document-list-view.test.ts`;
@@ -176,5 +194,5 @@ and `apps/gateway/src/web-family.test.ts`. Source tests do not establish
 browser acceptance; render the list and editor at 390px and 1440px in both
 themes, and check print preview, before release. The
 `packages/ui/fixtures/docs-home` fixture renders the real list and editor with
-QA data (`?page=editor`, `?state=empty|loading|error`, `?theme=dark`,
-`?locale=vi`).
+QA data (`?page=editor`, `?doc=meeting`, `?state=empty|loading|error`,
+`?search=`, `?total=` for a capped list, `?theme=dark`, `?locale=vi`).

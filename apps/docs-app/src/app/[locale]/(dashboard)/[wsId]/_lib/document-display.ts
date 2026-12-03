@@ -6,8 +6,8 @@
 /**
  * Names Meet stores for a meeting created without one, in every locale it has
  * shipped. Mirrors `STORED_DEFAULT_MEETING_NAMES` in meet-core's
- * `meeting-display-name.ts`. A doc with one of these names came from a
- * meeting; a source column on the document can replace this check.
+ * `meeting-display-name.ts`. Only a meeting doc's name is read against this
+ * list, to tell a stored default from a name someone chose.
  */
 const STORED_DEFAULT_MEETING_NAMES = [
   'Untitled meeting',
@@ -16,16 +16,18 @@ const STORED_DEFAULT_MEETING_NAMES = [
 
 export type DocumentSource = 'meeting' | 'doc';
 
-export function documentSource(
-  name: string | null | undefined
-): DocumentSource {
-  const stored = name?.trim().normalize('NFC');
-  if (!stored) return 'doc';
+/** Web marks a doc that backs a Meet meeting; anything else is a doc. */
+export function documentSource(doc: {
+  source?: 'meeting' | null;
+}): DocumentSource {
+  return doc.source === 'meeting' ? 'meeting' : 'doc';
+}
+
+function isStoredDefaultMeetingName(name: string) {
+  const stored = name.normalize('NFC');
   return STORED_DEFAULT_MEETING_NAMES.some(
     (known) => known.normalize('NFC') === stored
-  )
-    ? 'meeting'
-    : 'doc';
+  );
 }
 
 type Node = {
@@ -99,19 +101,22 @@ export type DocumentTitle =
   | { kind: 'untitled' };
 
 /**
- * What to call a doc. A meeting doc with a stored default name takes its
- * first heading, else its meeting time, so a list of them stays scannable.
+ * What to call a doc. A doc without a chosen name takes its first heading;
+ * a meeting doc then falls back to its meeting time, so a list of them stays
+ * scannable. The list and the editor both read this.
  */
 export function documentTitle(doc: {
-  name: string | null;
-  content: unknown;
-  created_at: string;
+  name?: string | null;
+  content?: unknown;
+  created_at?: string;
+  source?: 'meeting' | null;
 }): DocumentTitle {
   const name = doc.name?.trim();
-  if (name && documentSource(name) === 'doc')
+  const meeting = documentSource(doc) === 'meeting';
+  if (name && !(meeting && isStoredDefaultMeetingName(name)))
     return { kind: 'named', text: name };
   const heading = firstHeading(doc.content);
   if (heading) return { kind: 'heading', text: heading };
-  if (name) return { kind: 'meeting', at: doc.created_at };
+  if (meeting && doc.created_at) return { kind: 'meeting', at: doc.created_at };
   return { kind: 'untitled' };
 }

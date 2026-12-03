@@ -19,7 +19,7 @@ export function DocsRow({
 }) {
   const Icon = meta.source === 'meeting' ? Video : FileText;
   return (
-    <li className="group/row relative flex items-start gap-3 px-4 py-3 transition-colors has-focus-visible:bg-muted/60 hover:bg-muted/50 md:items-center md:px-5">
+    <li className="group/row relative flex items-start gap-3 px-4 py-3 transition-colors has-focus-visible:bg-muted/60 has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset hover:bg-muted/50 md:items-center md:px-5">
       <span
         aria-hidden
         className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground md:mt-0"
@@ -38,12 +38,11 @@ export function DocsRow({
           >
             {meta.title}
           </Link>
-          <span className="hidden sm:flex">
-            <DocsSourceBadges
-              source={meta.source}
-              isPublic={document.is_public === true}
-            />
-          </span>
+          <DocsSourceBadges
+            source={meta.source}
+            isPublic={document.is_public === true}
+            phoneHidden
+          />
         </div>
         {meta.preview && (
           <p className="mt-0.5 line-clamp-1 text-muted-foreground text-sm">

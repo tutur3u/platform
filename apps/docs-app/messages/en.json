@@ -94,6 +94,7 @@
     "badge_public": "Public",
     "edited": "Edited {time}",
     "empty": {
+      "filtered_search_title": "No docs in this view match “{query}”",
       "first_description": "Write from scratch or drop a Markdown file here.",
       "first_title": "Start your first doc",
       "meetings_title": "No meeting docs yet",
@@ -107,7 +108,7 @@
       "all": "All",
       "meetings": "Meetings",
       "mine": "Mine",
-      "shared": "Shared with me"
+      "shared": "From others"
     },
     "filter_label": "Show",
     "group": {
@@ -120,6 +121,7 @@
     "meeting_title": "Meeting · {time}",
     "open_new_tab": "Open in new tab",
     "owner_you": "You",
+    "showing_recent": "Showing the {count} most recent docs",
     "sort": {
       "created": "Date created",
       "edited": "Last edited",

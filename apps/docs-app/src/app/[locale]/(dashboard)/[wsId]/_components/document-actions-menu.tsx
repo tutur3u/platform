@@ -101,6 +101,7 @@ export function DocumentActionsMenu({
               {t('cancel')}
             </AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               disabled={remove.isPending}
               onClick={(event) => {
                 event.preventDefault();

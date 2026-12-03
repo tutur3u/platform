@@ -94,6 +94,7 @@
     "badge_public": "Công khai",
     "edited": "Đã sửa {time}",
     "empty": {
+      "filtered_search_title": "Không có tài liệu nào trong mục này khớp với “{query}”",
       "first_description": "Viết từ đầu hoặc thả tệp Markdown vào đây.",
       "first_title": "Tạo tài liệu đầu tiên",
       "meetings_title": "Chưa có tài liệu cuộc họp nào",
@@ -107,19 +108,20 @@
       "all": "Tất cả",
       "meetings": "Cuộc họp",
       "mine": "Của tôi",
-      "shared": "Được chia sẻ với tôi"
+      "shared": "Của người khác"
     },
     "filter_label": "Hiển thị",
     "group": {
       "all": "Tất cả tài liệu",
       "earlier": "Cũ hơn",
       "today": "Hôm nay",
-      "week": "7 ngày trước",
+      "week": "7 ngày qua",
       "yesterday": "Hôm qua"
     },
     "meeting_title": "Cuộc họp · {time}",
     "open_new_tab": "Mở trong thẻ mới",
     "owner_you": "Bạn",
+    "showing_recent": "Đang hiện {count} tài liệu gần đây nhất",
     "sort": {
       "created": "Ngày tạo",
       "edited": "Sửa gần nhất",

@@ -27,7 +27,16 @@ const theirs = item('theirs', {
   owner: { user_id: 'b', full_name: 'B' },
 });
 const orphan = item('orphan', { owner: null });
-const meeting = item('m', { name: 'Untitled meeting', owner_is_viewer: true });
+const meeting = item('m', {
+  name: 'Design review',
+  owner_is_viewer: true,
+  source: 'meeting',
+});
+// A person may call an ordinary doc anything, including Meet's default name.
+const lookalike = item('lookalike', {
+  name: 'Untitled meeting',
+  source: null,
+});
 
 describe('parseDocsListParams', () => {
   it('reads known values and falls back on anything else', () => {
@@ -53,6 +62,13 @@ describe('filterDocs', () => {
     // A doc without a visible owner is never labelled as shared.
     expect(filterDocs(docs, 'shared').map((d) => d.id)).toEqual(['theirs']);
     expect(filterDocs(docs, 'meetings').map((d) => d.id)).toEqual(['m']);
+  });
+
+  it('lists meeting docs by the source Web returns, not by name', () => {
+    const unnamedTab = item('tab', { name: 'Notes', source: 'meeting' });
+    const all = [...docs, lookalike, unnamedTab];
+    expect(filterDocs(all, 'meetings').map((d) => d.id)).toEqual(['m', 'tab']);
+    expect(filterDocs([lookalike], 'meetings')).toEqual([]);
   });
 });
 

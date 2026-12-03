@@ -48,6 +48,7 @@ export const documents: DocsListItem[] = [
     updated_at: ago(2),
     owner: qa(2),
     owner_is_viewer: false,
+    source: 'meeting',
   },
   {
     id: 'd3',
@@ -60,6 +61,29 @@ export const documents: DocsListItem[] = [
     updated_at: ago(25),
     owner: qa(1),
     owner_is_viewer: true,
+    source: 'meeting',
+  },
+  {
+    id: 'd8',
+    name: 'Weekly platform sync',
+    content: doc(p('Release train status, blockers and owners for the week.')),
+    is_public: false,
+    created_at: ago(50),
+    updated_at: ago(48),
+    owner: qa(3),
+    owner_is_viewer: false,
+    source: 'meeting',
+  },
+  {
+    id: 'd9',
+    name: 'Untitled meeting',
+    content: doc(p('A personal doc that only borrows the default name.')),
+    is_public: false,
+    created_at: ago(60),
+    updated_at: ago(58),
+    owner: qa(1),
+    owner_is_viewer: true,
+    source: null,
   },
   {
     id: 'd4',
@@ -85,6 +109,7 @@ export const documents: DocsListItem[] = [
     updated_at: ago(79),
     owner: qa(2),
     owner_is_viewer: false,
+    source: 'meeting',
   },
   {
     id: 'd6',
@@ -141,4 +166,14 @@ export const editorDocument = {
       'Should meeting docs link back to their meeting? Should the outline show level 4 headings?'
     )
   ),
+};
+
+/** A meeting doc that still has Meet's stored default name. */
+export const meetingEditorDocument = {
+  id: 'd5',
+  name: 'Untitled meeting',
+  is_public: false,
+  created_at: ago(80),
+  source: 'meeting' as const,
+  content: doc(p('Notes from the call.')),
 };
