@@ -37,6 +37,7 @@ import {
 import { PhoneSwitcher } from './phone-switcher';
 import type { ActivityPresentation } from './use-activity-presentation';
 import type { StageLayoutController } from './use-stage-layout';
+import { StageFullscreenContext } from './stage-fullscreen-context';
 import { useStageFullscreen } from './use-stage-fullscreen';
 
 export interface StageActivity {
@@ -454,7 +455,9 @@ export function StageLayoutView({
               onHide={() => setPeopleHidden(true)}
             />
           )}
-          {stage}
+          <StageFullscreenContext.Provider value={full.fullscreen}>
+            {stage}
+          </StageFullscreenContext.Provider>
           {mode === 'overlay' && (
             <Button
               type="button"

@@ -5,7 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { INITIAL_CALL_STATE } from '../lib/call-state';
 import type { MeetRoomController } from '../lib/room-controller';
+import { StageFullscreenContext } from '../stage-layout/stage-fullscreen-context';
 import { CallStage, type CallLayout } from './call-stage';
+import {
+  PeopleRailHeaderSlot,
+  PeopleRailHeaderSlotProvider,
+} from './people-rail-controls';
 
 vi.mock('./participant-tile', () => ({
   ParticipantTile: ({
@@ -172,6 +177,56 @@ it('hands focus over once, so a later remount of the column header leaves focus 
     expect(document.activeElement).toBe(elsewhere);
   } finally {
     elsewhere.remove();
+  }
+});
+
+it('hands focus to Show once, so a later remount of the restore leaves focus alone', () => {
+  const { rerender } = render(view(true));
+  fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
+  // Another layout unmounts Show while the same share stays hidden on stage.
+  rerender(view(true, { layout: 'spotlight' }));
+  const elsewhere = document.createElement('button');
+  document.body.append(elsewhere);
+  try {
+    elsewhere.focus();
+    rerender(view(true));
+    expect(
+      screen.getByRole('button', { name: 'Show people (2)' })
+    ).toBeDefined();
+    expect(document.activeElement).toBe(elsewhere);
+  } finally {
+    elsewhere.remove();
+  }
+});
+
+it('keeps Show beside the stage while the stage is fullscreen', () => {
+  // A desktop viewport, where Show moves into the call header.
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('min-width: 1024px'),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const shell = (fullscreen: boolean) => (
+    <PeopleRailHeaderSlotProvider>
+      <header data-testid="call-header">
+        <PeopleRailHeaderSlot />
+      </header>
+      <StageFullscreenContext.Provider value={fullscreen}>
+        {view(true)}
+      </StageFullscreenContext.Provider>
+    </PeopleRailHeaderSlotProvider>
+  );
+  try {
+    const { rerender } = render(shell(false));
+    fireEvent.click(screen.getByRole('button', { name: stage.people_hide }));
+    const header = screen.getByTestId('call-header');
+    const show = () => screen.getByRole('button', { name: 'Show people (2)' });
+    expect(header.contains(show())).toBe(true);
+    // Fullscreen hides the call header, so Show stays on the stage.
+    rerender(shell(true));
+    expect(header.contains(show())).toBe(false);
+  } finally {
+    vi.unstubAllGlobals();
   }
 });
 

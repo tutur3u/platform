@@ -31,6 +31,7 @@ import { ParticipantTile } from './participant-tile';
 import { PeopleRailHeader, PeopleRailRestore } from './people-rail-controls';
 import { StageAudio } from './stage-audio';
 import { usePhoneChrome } from '../phone/use-phone-chrome';
+import { useStageFullscreenActive } from '../stage-layout/stage-fullscreen-context';
 import {
   PHONE_GRID_MAX,
   PHONE_TILE_ASPECT,
@@ -103,6 +104,7 @@ export function CallStage({
 }) {
   const t = useTranslations('meet.call');
   const stageT = useTranslations('meet.call.stage_layout');
+  const fullscreen = useStageFullscreenActive();
   const labels = useLargeRoomLabels();
   const mobile = useCompactStage();
   const phone = usePhoneChrome();
@@ -439,6 +441,7 @@ export function CallStage({
       {railHidden && (
         <PeopleRailRestore
           label={stageT('people_show', { count: peopleCount })}
+          allowHeader={!fullscreen}
           inlineClassName="flex shrink-0 justify-end px-1 pb-1"
           autoFocus={railFocus === 'show'}
           onFocus={() => setRailFocus(null)}
