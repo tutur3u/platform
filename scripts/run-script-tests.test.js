@@ -164,6 +164,7 @@ test('runs timing-sensitive files serially and preserves failure from either gro
   const repoRoot = createFixture(t);
   write(repoRoot, 'scripts/ordinary.test.js');
   write(repoRoot, 'scripts/check-cli-options.test.js');
+  write(repoRoot, 'scripts/ci/cf-worker-settings-cli.test.mjs');
   write(repoRoot, 'scripts/ci/meet-build-metadata.test.js');
   const invocations = [];
 
@@ -183,6 +184,7 @@ test('runs timing-sensitive files serially and preserves failure from either gro
     '--test',
     '--test-concurrency=1',
     'scripts/check-cli-options.test.js',
+    'scripts/ci/cf-worker-settings-cli.test.mjs',
     'scripts/ci/meet-build-metadata.test.js',
   ]);
   assert.deepEqual(invocations[1].slice(3), ['scripts/ordinary.test.js']);

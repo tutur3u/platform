@@ -12,6 +12,7 @@ const DEFAULT_ROOTS = ['scripts'];
 // fixture setup so that contention cannot consume the process-start budget.
 const TIMING_SENSITIVE_TESTS = new Set([
   'scripts/check-cli-options.test.js',
+  'scripts/ci/cf-worker-settings-cli.test.mjs',
   'scripts/ci/mail-node-imports.test.mjs',
   'scripts/ci/meet-build-metadata.test.js',
   'scripts/desktop-deployment/vault-hydrator.test.mjs',

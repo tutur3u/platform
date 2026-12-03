@@ -152,6 +152,12 @@ function runCli(routes, index) {
       },
     }
   );
+  assert.ifError(result.error);
+  assert.equal(
+    result.signal,
+    null,
+    `Worker settings CLI case ${index} was terminated`
+  );
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
