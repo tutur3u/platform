@@ -323,6 +323,8 @@ dispatch SHA and stop if the branch advances before a provider write.
 Security Checks must pass on the selected SHA. Shared test, type-check and
 Oxc evidence can come from an earlier green main push when the app
 workspace closure and referenced repository inputs are unchanged.
+Test must pass on the selected SHA whenever Vitest setup dependencies
+cannot be resolved statically.
 
 - For a Web Vinext family, dispatch `web-vinext-families-build.yaml` on
   `main` with `sha` and the desired `families`. Use the successful seal run

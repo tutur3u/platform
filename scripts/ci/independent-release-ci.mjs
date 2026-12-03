@@ -121,6 +121,10 @@ export function requireAppReleaseCi({
     closure ??= workspaceClosure(appDir, readWorkspaceManifests(git, source));
     references ??= externalReferences(git, source, closure);
     vitestInput ??= vitestReleaseInput(git, source);
+    assert.ok(
+      workflow !== 'turbo-unit-tests.yaml' || vitestInput.bounded,
+      'Exact-source Test evidence is required when Vitest setup inputs cannot be bounded'
+    );
     const candidates = equivalentCandidates(
       query(workflow, 'branch=main&event=push&status=success&per_page=40'),
       source
@@ -147,7 +151,7 @@ export function requireAppReleaseCi({
           !changed
             .split('\0')
             .filter(Boolean)
-            .some((file) => sharedCiInput(file) || vitestInput(file)) &&
+            .some((file) => sharedCiInput(file) || vitestInput.matches(file)) &&
           recorded(exact(workflow, sha), sha)
         );
       }),

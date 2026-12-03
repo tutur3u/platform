@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -114,18 +120,16 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
   put('apps/web/古い.ts', 'export const version = 1;');
   put('apps/other/a.ts', 'export const version = 1;');
   put(
-    'packages/literal/vitest.config.ts',
-    "import { defineConfig } from 'vitest/config'; export default defineConfig({ test: { setupFiles: ['./tests/setup-state-root.ts'] } });"
+    'packages/agent-quota/vitest.config.ts',
+    readFileSync(
+      new URL('../../packages/agent-quota/vitest.config.ts', import.meta.url),
+      'utf8'
+    )
   );
-  put('packages/literal/tests/setup-state-root.ts', 'export {};');
-  put(
-    'packages/dynamic/vitest.browser.config.ts',
-    'export default makeConfig({ setupFiles: configureSetup() });'
-  );
+  put('packages/agent-quota/tests/setup-state-root.ts', 'export {};');
   const ancestor = commit('baseline');
-  const prior = { ...run, head_sha: ancestor };
 
-  const check = (candidate) =>
+  const check = (candidate, baseline = ancestor, exactTest = false) =>
     requireAppReleaseCi({
       appDir: 'apps/web',
       source: candidate,
@@ -137,21 +141,27 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
         if (path.includes(`head_sha=${candidate}`))
           return {
             workflow_runs: [
-              { ...run, head_sha: candidate, conclusion: 'failure' },
+              {
+                ...run,
+                head_sha: candidate,
+                conclusion:
+                  exactTest && path.includes('turbo-unit-tests.yaml')
+                    ? 'success'
+                    : 'failure',
+              },
             ],
           };
-        return { workflow_runs: [prior] };
+        return { workflow_runs: [{ ...run, head_sha: baseline }] };
       },
     });
   put('apps/other/a.ts', 'export const version = 2;');
-  put('packages/literal/ordinary.ts', 'export {};');
+  put('packages/agent-quota/ordinary.ts', 'export {};');
   const unrelated = commit('unrelated app source');
   assert.equal(check(unrelated)['type-check.yaml'].source, ancestor);
 
   for (const shared of [
     'scripts/ci/run-with-backoff.sh',
-    'packages/literal/tests/setup-state-root.ts',
-    'packages/dynamic/ordinary.ts',
+    'packages/agent-quota/tests/setup-state-root.ts',
     'packages/unrelated/.oxlintrc.json',
     'packages/unrelated/oxfmt.config.ts',
     'packages/unrelated/.oxfmtrc.json',
@@ -170,6 +180,30 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
       () => check(candidate),
       /No passing type-check.yaml evidence/u
     );
+  }
+  for (const [config, setup] of [
+    ['vitest.config.ts', './fixtures/custom-hook.ts'],
+    [
+      'packages/dynamic/vitest.browser.config.ts',
+      '../../fixtures/custom-hook.ts',
+    ],
+  ]) {
+    git(['checkout', '--detach', unrelated]);
+    put(
+      config,
+      `export default makeConfig({ setupFiles: configureSetup('${setup}') });`
+    );
+    put('fixtures/custom-hook.ts', 'export const value = 1;');
+    const baseline = commit('dynamic configuration and its shared hook');
+    put('fixtures/custom-hook.ts', 'export const value = 2;');
+    const changed = commit('change only the out-of-workspace setup hook');
+    assert.throws(
+      () => check(changed, baseline),
+      /Exact-source Test evidence is required/u
+    );
+    const admitted = check(changed, baseline, true);
+    assert.equal(admitted['turbo-unit-tests.yaml'].source, changed);
+    assert.equal(admitted['type-check.yaml'].source, baseline);
   }
   git(['checkout', '--detach', unrelated]);
   git(['mv', 'apps/web/古い.ts', 'apps/other/移動.ts']);
