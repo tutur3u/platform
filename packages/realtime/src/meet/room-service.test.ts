@@ -182,11 +182,23 @@ it('discards only the uploader’s unsent files and preserves sent files after a
     path: 'Meet/chat/file.txt',
     storageWsId: token.wsId,
   };
-  const state = roomService(initial(), token, {
-    action: 'attach',
-    attachment: file,
-  }).state;
-  const other = { ...token, accountId: token.meetingId };
+  const state = admitOrHold(
+    roomService(initial(), token, {
+      action: 'attach',
+      attachment: file,
+    }).state,
+    meetRealtimeTokenPayloadSchema.parse({
+      ...token,
+      userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
+      accountId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
+    }),
+    now
+  ).state;
+  const other = meetRealtimeTokenPayloadSchema.parse({
+    ...token,
+    userId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
+    accountId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2693',
+  });
   expect(
     roomService(state, other, { action: 'attachment.discard', id: account })
       .status

@@ -20,13 +20,54 @@ import {
 import { connection } from 'next/server';
 import { z } from 'zod';
 
+const uploadIdHeader = 'x-meet-chat-upload-id';
+const uploadBytesHeader = 'x-meet-chat-upload-bytes';
+
+function declaredUpload(request: Request) {
+  const clientUploadId = request.headers.get(uploadIdHeader) ?? '';
+  const size = Number(request.headers.get(uploadBytesHeader));
+  if (
+    !z.uuid().safeParse(clientUploadId).success ||
+    !Number.isSafeInteger(size) ||
+    size < 1 ||
+    size > MEET_CHAT_FILE_MAX_BYTES
+  )
+    throw new MeetCallAccessError(400, 'Invalid attachment', 'file_type');
+  return { clientUploadId, size };
+}
+
 type Params = { params: Promise<{ meetingId: string }> };
 export async function POST(request: Request, { params }: Params) {
   const { meetingId } = await params;
   return roomRoute(request, meetingId, async (access) => {
-    // Participant check before any body read. The proxy also skips buffering
-    // this path and rejects an oversized Content-Length unread.
-    await callRoomService(access, { action: 'read' });
+    // Admission and the room/actor budget run before the body is read and
+    // before any storage call. A repeated client upload id returns the file
+    // that was already registered.
+    const declared = declaredUpload(request);
+    const reserved = await callRoomService<{
+      already?: boolean;
+      reserved?: boolean;
+      id?: string;
+      name?: string;
+      size?: number;
+      contentType?: string;
+    }>(access, {
+      action: 'attachment.reserve',
+      clientUploadId: declared.clientUploadId,
+      size: declared.size,
+    });
+    if (reserved.already)
+      return {
+        id: reserved.id,
+        name: reserved.name,
+        size: reserved.size,
+        contentType: reserved.contentType,
+      };
+    const release = () =>
+      callRoomService(access, {
+        action: 'attachment.release',
+        clientUploadId: declared.clientUploadId,
+      }).catch(() => undefined);
     let form: FormData;
     try {
       form = await readBoundedFormData(
@@ -34,6 +75,7 @@ export async function POST(request: Request, { params }: Params) {
         MEET_CHAT_FILE_REQUEST_MAX_BYTES
       );
     } catch (error) {
+      await release();
       if (error instanceof MeetCallAccessError && error.status === 413)
         throw new MeetCallAccessError(
           413,
@@ -43,25 +85,31 @@ export async function POST(request: Request, { params }: Params) {
       throw error;
     }
     const file = form.get('file');
+    const extension =
+      file instanceof File ? chatFileExtension(file.name, file.type) : null;
     if (
       !(file instanceof File) ||
       !file.size ||
+      file.size > declared.size ||
       file.size > MEET_CHAT_FILE_MAX_BYTES
-    )
+    ) {
+      await release();
       throw new MeetCallAccessError(
         413,
         'Files must be 25 MB or smaller',
         'file_too_large'
       );
-    const contentType = file.type;
-    const extension = chatFileExtension(file.name, contentType);
-    if (!extension)
+    }
+    if (!extension) {
+      await release();
       throw new MeetCallAccessError(
         415,
         'This file type is not supported',
         'file_type'
       );
-    const id = crypto.randomUUID();
+    }
+    const contentType = file.type;
+    const id = declared.clientUploadId;
     const name = sanitizeChatFileName(file.name);
     const wsId = await personalWorkspace(access.meeting.creator_id!);
     const path = `Meet/${meetingId}/Chat/${id}.${extension}`;
@@ -69,7 +117,7 @@ export async function POST(request: Request, { params }: Params) {
       wsId,
       path,
       new Uint8Array(await file.arrayBuffer()),
-      { contentType, upsert: false }
+      { contentType, upsert: true }
     );
     try {
       await callRoomService(access, {
@@ -85,15 +133,21 @@ export async function POST(request: Request, { params }: Params) {
       });
     } catch (error) {
       // A lost response can follow a committed attachment. Never delete its
-      // bytes unless the service definitively rejected registration.
+      // bytes unless the service definitively rejected registration. The
+      // reservation is released only in that same definite case.
       if (
         error instanceof MeetCallAccessError &&
         error.status >= 400 &&
         error.status < 500
-      )
+      ) {
+        await callRoomService(access, {
+          action: 'attachment.release',
+          clientUploadId: id,
+        }).catch(() => undefined);
         await deleteWorkspaceStorageObjectByPath(wsId, path).catch(
           () => undefined
         );
+      }
       throw error;
     }
     return { id, name, size: file.size, contentType };
@@ -145,13 +199,35 @@ export async function DELETE(request: Request, { params }: Params) {
   const { meetingId } = await params;
   return roomRoute(request, meetingId, async (access) => {
     const input = z
-      .object({ id: z.uuid() })
+      .object({ id: z.uuid().optional(), clientUploadId: z.uuid().optional() })
+      .refine((value) => value.id || value.clientUploadId)
       .safeParse(await request.json().catch(() => null));
     if (!input.success)
       throw new MeetCallAccessError(400, 'Invalid attachment');
+    if (input.data.clientUploadId) {
+      const released = await callRoomService<{
+        path?: string;
+        storageWsId?: string;
+        id?: string;
+      }>(access, {
+        action: 'attachment.release',
+        clientUploadId: input.data.clientUploadId,
+      });
+      if (released.path && released.storageWsId) {
+        await deleteWorkspaceStorageObjectByPath(
+          released.storageWsId,
+          released.path
+        );
+        await callRoomService(access, {
+          action: 'attachment.deleted',
+          id: released.id ?? input.data.clientUploadId,
+        });
+      }
+      return { ok: true };
+    }
     const file = await callRoomService<{ path: string; storageWsId: string }>(
       access,
-      { action: 'attachment.discard', id: input.data.id }
+      { action: 'attachment.discard', id: input.data.id! }
     );
     await deleteWorkspaceStorageObjectByPath(file.storageWsId, file.path);
     await callRoomService(access, {

@@ -75,11 +75,21 @@ const url = `https://meet.test/api/meet-call/${meetingId}/files`;
 
 beforeEach(() => {
   fixture.callRoomService.mockReset();
+  fixture.callRoomService.mockResolvedValue({ reserved: true });
   fixture.upload.mockReset();
 });
 
-function post(body: BodyInit, headers?: HeadersInit) {
-  return POST(new Request(url, { method: 'POST', body, headers }), {
+const uploadId = '44444444-4444-4444-8444-444444444444';
+function post(body: BodyInit, size: number, headers?: HeadersInit) {
+  const drafted = new Request(url, { method: 'POST', body });
+  const requestHeaders = new Headers(drafted.headers);
+  if (headers) {
+    for (const [name, value] of new Headers(headers))
+      requestHeaders.set(name, value);
+  }
+  requestHeaders.set('x-meet-chat-upload-id', uploadId);
+  requestHeaders.set('x-meet-chat-upload-bytes', String(size));
+  return POST(new Request(drafted, { headers: requestHeaders }), {
     params: Promise.resolve({ meetingId }),
   });
 }
@@ -88,23 +98,25 @@ it('refuses a non-participant before reading the upload', async () => {
   fixture.callRoomService.mockRejectedValueOnce(
     new MeetCallAccessError(403, 'Workspace access denied')
   );
-  const response = await post('not-read', { 'content-length': '8' });
+  const response = await post('not-read', 8, { 'content-length': '8' });
   expect(response.status).toBe(403);
   expect(fixture.upload).not.toHaveBeenCalled();
   expect(fixture.callRoomService).toHaveBeenCalledWith(expect.anything(), {
-    action: 'read',
+    action: 'attachment.reserve',
+    clientUploadId: uploadId,
+    size: 8,
   });
 });
 
 it('stores a 600 KB PNG for a participant', async () => {
-  fixture.callRoomService.mockResolvedValueOnce(undefined);
+  fixture.callRoomService.mockResolvedValueOnce({ reserved: true });
   fixture.upload.mockResolvedValueOnce(undefined);
   const file = new File([new Uint8Array(600 * 1024)], 'shot.png', {
     type: 'image/png',
   });
   const form = new FormData();
   form.set('file', file);
-  const response = await post(form);
+  const response = await post(form, file.size);
   expect(response.status).toBe(200);
   const body = await response.json();
   expect(body).toMatchObject({
@@ -116,8 +128,8 @@ it('stores a 600 KB PNG for a participant', async () => {
 });
 
 it('returns 413 for a body over 25 MB', async () => {
-  fixture.callRoomService.mockResolvedValueOnce(undefined);
-  const response = await post('small', {
+  fixture.callRoomService.mockResolvedValueOnce({ reserved: true });
+  const response = await post('small', 1, {
     'content-length': String(MEET_CHAT_FILE_REQUEST_MAX_BYTES + 1),
   });
   expect(response.status).toBe(413);
@@ -127,32 +139,32 @@ it('returns 413 for a body over 25 MB', async () => {
 });
 
 it('returns 415 for a type outside the allowlist', async () => {
-  fixture.callRoomService.mockResolvedValueOnce(undefined);
+  fixture.callRoomService.mockResolvedValueOnce({ reserved: true });
   const file = new File([new Uint8Array(32)], 'run.exe', {
     type: 'application/x-msdownload',
   });
   const form = new FormData();
   form.set('file', file);
-  const response = await post(form);
+  const response = await post(form, file.size);
   expect(response.status).toBe(415);
   expect(await response.json()).toMatchObject({ code: 'file_type' });
   expect(fixture.upload).not.toHaveBeenCalled();
 });
 
 it('refuses a filename extension that disagrees with the declared type', async () => {
-  fixture.callRoomService.mockResolvedValueOnce(undefined);
+  fixture.callRoomService.mockResolvedValueOnce({ reserved: true });
   const form = new FormData();
   form.set('file', new File(['data'], 'document.html', { type: 'image/png' }));
-  const response = await post(form);
+  const response = await post(form, 4);
   expect(response.status).toBe(415);
   expect(fixture.upload).not.toHaveBeenCalled();
 });
 
 it('strips directional controls and excludes the display name from the object key', async () => {
-  fixture.callRoomService.mockResolvedValue(undefined);
+  fixture.callRoomService.mockResolvedValue({ reserved: true });
   const form = new FormData();
   form.set('file', new File(['data'], 'shot\u202e.PNG', { type: 'image/png' }));
-  const response = await post(form);
+  const response = await post(form, 4);
   expect(response.status).toBe(200);
   const receipt = await response.json();
   expect(receipt.name).toBe('shot_.PNG');

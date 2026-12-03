@@ -45,27 +45,34 @@ import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-
 import { DELETE, POST } from './route';
 
 const params = { params: Promise.resolve({ meetingId: 'room' }) };
+const uploadId = '44444444-4444-4444-8444-444444444444';
 function request() {
   const form = new FormData();
   form.set('file', new File(['picture'], 'photo.png', { type: 'image/png' }));
-  return new Request('https://meet.test/api/meet-call/room/files', {
+  const drafted = new Request('https://meet.test/api/meet-call/room/files', {
     method: 'POST',
     body: form,
   });
+  const headers = new Headers(drafted.headers);
+  headers.set('x-meet-chat-upload-id', uploadId);
+  headers.set('x-meet-chat-upload-bytes', '7');
+  return new Request(drafted, { headers });
 }
 beforeEach(() => vi.clearAllMocks());
 it('checks admission before uploading into the creator personal Drive', async () => {
   const response = await POST(request(), params);
   expect(response.status).toBe(200);
   expect(mocks.service).toHaveBeenNthCalledWith(1, expect.anything(), {
-    action: 'read',
+    action: 'attachment.reserve',
+    clientUploadId: uploadId,
+    size: 7,
   });
   expect(mocks.personal).toHaveBeenCalledWith('creator');
   expect(mocks.upload).toHaveBeenCalledWith(
     'creator-drive',
     expect.stringMatching(/^Meet\/room\/Chat\//),
     expect.any(Uint8Array),
-    { contentType: 'image/png', upsert: false }
+    { contentType: 'image/png', upsert: true }
   );
   expect(mocks.service).toHaveBeenLastCalledWith(
     expect.anything(),

@@ -13,6 +13,7 @@ type MeetChatFileReceipt = {
 };
 
 export type MeetChatFileUploadOptions = {
+  clientUploadId: string;
   signal?: AbortSignal;
   onProgress?: (loaded: number, total: number) => void;
 };
@@ -20,22 +21,29 @@ export type MeetChatFileUploadOptions = {
 export function uploadMeetChatFile(
   meetingId: string,
   file: File,
-  options?: MeetChatFileUploadOptions
+  options: MeetChatFileUploadOptions
 ) {
   const path = `/api/meet-call/${encodePathSegment(meetingId)}/files`;
   const form = new FormData();
   form.set('file', file);
-  if (typeof XMLHttpRequest === 'undefined' || !options?.onProgress)
+  const headers = {
+    'X-Meet-Chat-Upload-Id': options.clientUploadId,
+    'X-Meet-Chat-Upload-Bytes': String(file.size),
+  };
+  if (typeof XMLHttpRequest === 'undefined' || !options.onProgress)
     return getInternalApiClient().json<MeetChatFileReceipt>(path, {
       method: 'POST',
       body: form,
-      signal: options?.signal,
+      headers,
+      signal: options.signal,
     });
   const url = resolveInternalApiUrl(path);
   return new Promise<MeetChatFileReceipt>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', url);
     xhr.withCredentials = true;
+    for (const [name, value] of Object.entries(headers))
+      xhr.setRequestHeader(name, value);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable)
         options.onProgress?.(event.loaded, event.total);
@@ -72,4 +80,14 @@ export function uploadMeetChatFile(
     });
     xhr.send(form);
   });
+}
+
+export function releaseMeetChatFile(meetingId: string, clientUploadId: string) {
+  return getInternalApiClient().json<{ ok: boolean }>(
+    `/api/meet-call/${encodePathSegment(meetingId)}/files`,
+    {
+      method: 'DELETE',
+      body: JSON.stringify({ clientUploadId }),
+    }
+  );
 }

@@ -116,6 +116,7 @@ export {
 } from './meet-mira-attendee-limits';
 
 export {
+  releaseMeetChatFile,
   uploadMeetChatFile,
   type MeetChatFileUploadOptions,
 } from './meet-chat-upload';

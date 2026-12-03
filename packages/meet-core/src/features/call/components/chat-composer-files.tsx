@@ -2,7 +2,7 @@
 
 import { Paperclip, RefreshCw, X } from '@tuturuuu/icons';
 import {
-  discardMeetChatFile,
+  releaseMeetChatFile,
   uploadMeetChatFile,
 } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
@@ -28,6 +28,8 @@ import {
 type Translate = (
   key:
     | 'file_cancel'
+    | 'file_join'
+    | 'file_quota'
     | 'file_retry'
     | 'file_too_large'
     | 'file_too_many'
@@ -55,8 +57,7 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
         controller.abort();
       for (const item of itemsRef.current) {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
-        if (item.id)
-          void discardMeetChatFile(meetingId, item.id).catch(() => undefined);
+        void releaseMeetChatFile(meetingId, item.key).catch(() => undefined);
       }
     };
   }, [meetingId]);
@@ -66,6 +67,7 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
     const controllers = controllersRef.current;
     controllers.set(item.key, controller);
     void uploadMeetChatFile(meetingId, file, {
+      clientUploadId: item.key,
       signal: controller.signal,
       onProgress: (loaded, total) => {
         if (!mounted.current || !total) return;
@@ -78,10 +80,11 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
     })
       .then((receipt) => {
         controllers.delete(item.key);
-        if (!mounted.current) {
-          void discardMeetChatFile(meetingId, receipt.id).catch(
-            () => undefined
-          );
+        if (
+          !mounted.current ||
+          !itemsRef.current.some((row) => row.key === item.key)
+        ) {
+          void releaseMeetChatFile(meetingId, item.key).catch(() => undefined);
           return;
         }
         setItems((current) =>
@@ -136,8 +139,7 @@ export function useChatComposerFiles(meetingId: string, t: Translate) {
     controllersRef.current.delete(key);
     const current = itemsRef.current.find((item) => item.key === key);
     if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
-    if (current?.id)
-      void discardMeetChatFile(meetingId, current.id).catch(() => undefined);
+    void releaseMeetChatFile(meetingId, key).catch(() => undefined);
     filesRef.current.delete(key);
     setItems((all) => removeChatUpload(all, key));
   };

@@ -1,4 +1,9 @@
-export type ChatUploadErrorKey = 'file_too_large' | 'file_type' | 'file_retry';
+export type ChatUploadErrorKey =
+  | 'file_too_large'
+  | 'file_type'
+  | 'file_quota'
+  | 'file_join'
+  | 'file_retry';
 
 export type ChatUploadItem = {
   key: string;
@@ -23,6 +28,8 @@ export function chatUploadErrorKey(error: unknown): ChatUploadErrorKey {
   const code = recordField(error, 'code');
   if (status === 413 || code === 'file_too_large') return 'file_too_large';
   if (status === 415 || code === 'file_type') return 'file_type';
+  if (status === 429 || code === 'file_quota') return 'file_quota';
+  if (status === 403 || code === 'file_join') return 'file_join';
   return 'file_retry';
 }
 

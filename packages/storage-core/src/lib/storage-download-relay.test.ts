@@ -71,10 +71,35 @@ describe('download relay protects every file transfer', () => {
     expect(response.headers.get('content-security-policy')).toContain(
       'sandbox'
     );
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('content-disposition')).toBeNull();
     expect(mocks.fetch.mock.calls[0]?.[1]).toMatchObject({
       method: 'HEAD',
       redirect: 'manual',
     });
+  });
+
+  it('downloads legacy HTML and SVG as attachments', async () => {
+    for (const contentType of ['text/html', 'image/svg+xml']) {
+      mocks.fetch.mockReset();
+      mocks.fetch
+        .mockResolvedValueOnce(
+          new Response(null, {
+            headers: { 'Content-Length': '4', 'Content-Type': contentType },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response('<svg></svg>', {
+            headers: { 'Content-Length': '4', 'Content-Type': contentType },
+          })
+        );
+      const response = await relayStorageDownload(
+        new Request('https://web.example.test/file'),
+        token
+      );
+      expect(response.headers.get('content-disposition')).toBe('attachment');
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    }
   });
 
   it('never fetches bulk bytes after exhaustion or an unavailable limiter', async () => {

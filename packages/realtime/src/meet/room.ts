@@ -15,6 +15,7 @@ import {
   receivesMeetToolFrame,
 } from './permissions';
 import { meetRoomAdminFlag, withMeetRoomAdmin } from './room-admins';
+import type { ChatAttachmentLedger } from './room-attachments';
 import type { RoomBudget } from './room-budget';
 import type { RoomFormsState } from './room-forms';
 import { hasMeetMediaContextConflict } from './room-media-role';
@@ -95,6 +96,8 @@ export interface MeetRoomSnapshot
     resumeAfterPolicyCheck?: true;
   };
   attachments?: Record<string, RoomAttachment>;
+  /** Chat-file reservations: meeting bytes and each actor's hourly file times. */
+  chatFiles?: ChatAttachmentLedger;
   usage?: RoomUsage;
   mediaQuality?: import('./room-media-quality').RoomMediaQuality;
   approved?: Record<string, MeetApprovedParticipant>;

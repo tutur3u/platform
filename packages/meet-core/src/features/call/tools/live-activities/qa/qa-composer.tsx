@@ -107,7 +107,9 @@ export function QaComposer({
       for (const file of files) {
         const receipt =
           uploaded.current.get(file) ??
-          (await uploadMeetChatFile(meetingId, file));
+          (await uploadMeetChatFile(meetingId, file, {
+            clientUploadId: crypto.randomUUID(),
+          }));
         if (!mounted.current) {
           void discardMeetChatFile(meetingId, receipt.id).catch(
             () => undefined
