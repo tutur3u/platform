@@ -104,8 +104,13 @@ it('fills only the open activity when hosts can also bring people along', () => 
     reveal: vi.fn(),
     openPanel: vi.fn(),
   });
-  const variant = (name: string) =>
-    screen.getByRole('button', { name }).getAttribute('data-variant');
+  // A split control takes its fill from the group that joins its halves.
+  const variant = (name: string) => {
+    const button = screen.getByRole('button', { name });
+    return (
+      button.closest('[data-slot="button-group"]') ?? button
+    ).getAttribute('data-variant');
+  };
   expect(variant(`Open ${pollsLabel}`)).toBe('default');
   expect(variant(`Follow & Summon for ${pollsLabel}`)).toBe('default');
   expect(variant('Open Q&A')).toBe('outline');

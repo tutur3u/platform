@@ -134,6 +134,8 @@ export function ActivitiesDialog({
       activeTab={tab}
       onActiveTabChange={setTab}
       keyboardNavigation
+      // The sidebar and each page heading already say where the reader is.
+      showBreadcrumb={false}
     >
       {!current ? (
         <AllActivitiesPage

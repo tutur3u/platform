@@ -74,6 +74,7 @@ function renderShell(
     navItems?: SettingsNavGroup[];
     onUrlUpdate?: OnUrlUpdateFunction;
     searchParams?: string;
+    showBreadcrumb?: boolean;
     showOnboardingGuide?: boolean;
   }
 ) {
@@ -88,6 +89,7 @@ function renderShell(
           keyboardNavigation
           navItems={options?.navItems ?? navItems}
           onActiveTabChange={setActiveTab}
+          showBreadcrumb={options?.showBreadcrumb}
           showOnboardingGuide={options?.showOnboardingGuide}
         >
           {options?.content}
@@ -268,6 +270,19 @@ describe('SettingsDialogShell keyboard navigation', () => {
       screen.getByRole('button', { name: 'Switch workspace' })
     );
     expect(breadcrumb).not.toHaveTextContent('Account');
+  });
+
+  it('drops the breadcrumb trail when a dialog turns it off', () => {
+    renderShell(undefined, { showBreadcrumb: false });
+
+    const header = document.querySelector('[data-settings-pane="header"]');
+    expect(header?.querySelector('[data-slot="breadcrumb"]')).toBeNull();
+    expect(
+      screen.queryByTestId('settings-active-group-breadcrumb')
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByTestId('settings-mobile-close-icon')
+    ).toBeInTheDocument();
   });
 
   it('focuses settings search with slash and modifier search shortcuts', () => {

@@ -181,7 +181,12 @@ Sorbet supplies the pill through `--button-radius` in `@layer components`, so a
 half's `rounded-r-none` or `rounded-l-none` utility squares the seam while the
 outer corners keep the sibling buttons' pill. A chevron half carries an
 `aria-label` and opens a `DropdownMenu` with `modal={false}`, so a dialog opened
-from a menu item does not inherit the menu's pointer lock. A filter is the shared `ToggleGroup` with
+from a menu item does not inherit the menu's pointer lock. A pill-shaped split
+control uses `ButtonGroup` and `ButtonGroupItem` from `@tuturuuu/ui/button-group`:
+the group draws the fill, the single outer stroke and the shadow, and its items
+draw only the divider between them, so no edge doubles at the seam in either
+variant, theme or Sorbet. Meet's Activities **Open** control uses it
+(`components/people-rail-alignment.test.tsx`). A filter is the shared `ToggleGroup` with
 `variant="default"` (a segmented track with inner padding and gap), kept 8px or
 more from an adjacent search box and at its height. Meet's Meetings page
 applies both.

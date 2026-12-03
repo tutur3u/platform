@@ -99,9 +99,22 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('maximizes a lone pane and folds the people into a small overlay', () => {
+it('hides Maximize while only one activity is open', () => {
   view();
   open('a');
+  expect(screen.queryByRole('button', { name: /^Maximize a/ })).toBeNull();
+  open('b');
+  expect(screen.getByRole('button', { name: /^Maximize a/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Maximize a/ }));
+  // A maximized pane keeps Restore after the other activity closes.
+  act(() => controller.close('b'));
+  expect(controller.layout.maximizedPaneId).not.toBeNull();
+  expect(screen.getByRole('button', { name: /^Restore a/ })).toBeTruthy();
+});
+
+it('maximizes a pane and folds the people into a small overlay', () => {
+  view();
+  open('a', 'b');
   const people = screen.getByTestId('people');
   fireEvent.click(screen.getByRole('button', { name: 'Maximize a' }));
   expect(controller.layout.maximizedPaneId).not.toBeNull();
@@ -115,7 +128,7 @@ it('maximizes a lone pane and folds the people into a small overlay', () => {
 
 it('lets the overlay be hidden and shown again without remounting the people', () => {
   view();
-  open('a');
+  open('a', 'b');
   const people = screen.getByTestId('people');
   fireEvent.click(screen.getByRole('button', { name: 'Maximize a' }));
   fireEvent.click(screen.getByRole('button', { name: 'Collapse video' }));
@@ -195,7 +208,7 @@ it("does not end the stage's fullscreen when a tile takes fullscreen for itself"
 
 it('ignores a tile fullscreen that the stage did not start', () => {
   view();
-  open('a');
+  open('a', 'b');
   fireEvent.click(screen.getByRole('button', { name: 'Maximize a' }));
   const maximized = controller.layout.maximizedPaneId;
   setFullscreen(screen.getByTestId('people'));
@@ -251,7 +264,7 @@ it('offers no fullscreen where the browser or the layout cannot', () => {
     get: () => false,
   });
   view();
-  open('a');
+  open('a', 'b');
   expect(screen.queryByRole('button', { name: /^Full screen/ })).toBeNull();
   expect(screen.getByRole('button', { name: 'Maximize a' })).toBeTruthy();
   cleanup();

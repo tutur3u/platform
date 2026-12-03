@@ -113,9 +113,15 @@
     [data-slot="input-otp-slot"],
     [data-slot="checkbox"],
     [data-slot="radio-group-item"],
-    [data-slot="switch"]
+    [data-slot="switch"],
+    [data-slot="button-group"]
   ) {
     --field-stroke: var(--input);
+  }
+
+  /* A joined button draws its divider with the stroke of its group. */
+  :where([data-slot="button-group"] > [data-slot="button"]) {
+    --field-stroke: inherit;
   }
 
   :where([data-slot="card"]) {

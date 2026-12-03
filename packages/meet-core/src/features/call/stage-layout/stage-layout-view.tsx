@@ -317,7 +317,13 @@ export function StageLayoutView({
               hidden={hiddenPane(pane.id)}
               maximized={pane.id === maximizedId}
               reorderable={paneCount > 1 && !phone && !locked}
-              canMaximize={!phone && !locked}
+              // One open activity has nothing to maximize over; a pane that
+              // is maximized keeps its Restore button.
+              canMaximize={
+                !phone &&
+                !locked &&
+                (controller.openIds.length > 1 || pane.id === maximizedId)
+              }
               locked={locked}
               fullscreen={full.fullscreen}
               onToggleFullscreen={canFullscreen ? full.toggle : undefined}

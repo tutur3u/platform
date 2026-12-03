@@ -45,10 +45,15 @@ export function ActivityPresenceRow({
     <ul
       data-activity-presence={activityId}
       aria-label={t('presence_in_activity', { count: people.length })}
-      className="flex shrink-0 items-center -space-x-1.5"
+      // Fixed-height row of fixed-size items: each item is a flex box, so no
+      // line box or font size can shift an avatar off the shared centre line.
+      className={cn(
+        'flex shrink-0 items-center -space-x-1.5',
+        compact ? 'h-5' : 'h-6'
+      )}
     >
       {visible.map((person) => (
-        <li key={person.userId}>
+        <li key={person.userId} className="flex shrink-0">
           <PresenceAvatar
             person={person}
             className={cn(
@@ -60,11 +65,14 @@ export function ActivityPresenceRow({
         </li>
       ))}
       {hidden.length > 0 && (
-        <li>
+        <li className="flex shrink-0">
           <PresenceTooltip
             label={hidden.map((person) => label(person)).join(', ')}
             content={<PresenceList people={hidden} />}
-            className="grid size-6 place-items-center border-2 border-card bg-muted px-1 font-medium text-[10px] text-muted-foreground"
+            className={cn(
+              compact ? 'size-5' : 'size-6',
+              'grid place-items-center border-2 border-card bg-muted px-1 font-medium text-[10px] text-muted-foreground leading-none'
+            )}
           >
             +{hidden.length}
           </PresenceTooltip>

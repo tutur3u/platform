@@ -114,7 +114,7 @@ export function PeopleRailHeader({
       <Button
         type="button"
         size="icon"
-        variant="outline"
+        variant="ghost"
         className="size-7 shrink-0 pointer-coarse:size-11"
         aria-label={hideLabel}
         title={hideLabel}

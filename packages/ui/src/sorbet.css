@@ -340,6 +340,12 @@
     --field-stroke: var(--sorbet-field-stroke);
   }
 
+  /* An outline button group draws one stroke around its joined buttons. */
+  :root[data-ui="sorbet"]
+    :where([data-slot="button-group"][data-variant="outline"]) {
+    --field-stroke: var(--sorbet-field-stroke);
+  }
+
   /* An unchecked switch track is a control edge too: fill it with the stroke. */
   :root[data-ui="sorbet"] :where([data-slot="switch"][data-state="unchecked"]) {
     --field-stroke: var(--sorbet-field-stroke);

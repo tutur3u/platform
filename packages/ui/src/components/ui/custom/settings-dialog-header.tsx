@@ -19,7 +19,8 @@ import type {
 
 /**
  * Top bar of the settings content pane: the mobile navigation trigger, the
- * Settings / group / tab breadcrumb, and the close button.
+ * Settings / group / tab breadcrumb unless the dialog turns it off, and the
+ * close button.
  */
 export function SettingsDialogHeader({
   activeGroup,
@@ -28,6 +29,7 @@ export function SettingsDialogHeader({
   closeLabel,
   mobileNav,
   settingsLabel,
+  showBreadcrumb = true,
 }: {
   activeGroup?: SettingsNavGroup;
   activeGroupBreadcrumb?: ReactNode;
@@ -35,6 +37,7 @@ export function SettingsDialogHeader({
   closeLabel: string;
   mobileNav?: ReactNode;
   settingsLabel: string;
+  showBreadcrumb?: boolean;
 }) {
   return (
     <header
@@ -44,31 +47,33 @@ export function SettingsDialogHeader({
       <div className="flex flex-1 items-center gap-2 md:flex-initial">
         {mobileNav}
 
-        <Breadcrumb className="hidden md:flex">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink href="#" className="pointer-events-none">
-                {settingsLabel}
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            {activeGroup && (
-              <>
-                <BreadcrumbItem data-testid="settings-active-group-breadcrumb">
-                  {activeGroupBreadcrumb ?? (
-                    <BreadcrumbPage className="text-muted-foreground">
-                      {activeGroup.label}
-                    </BreadcrumbPage>
-                  )}
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-              </>
-            )}
-            <BreadcrumbItem>
-              <BreadcrumbPage>{activeItem?.label}</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
+        {showBreadcrumb && (
+          <Breadcrumb className="hidden md:flex">
+            <BreadcrumbList>
+              <BreadcrumbItem>
+                <BreadcrumbLink href="#" className="pointer-events-none">
+                  {settingsLabel}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+              {activeGroup && (
+                <>
+                  <BreadcrumbItem data-testid="settings-active-group-breadcrumb">
+                    {activeGroupBreadcrumb ?? (
+                      <BreadcrumbPage className="text-muted-foreground">
+                        {activeGroup.label}
+                      </BreadcrumbPage>
+                    )}
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator />
+                </>
+              )}
+              <BreadcrumbItem>
+                <BreadcrumbPage>{activeItem?.label}</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+        )}
       </div>
       <DialogClose asChild>
         <Button

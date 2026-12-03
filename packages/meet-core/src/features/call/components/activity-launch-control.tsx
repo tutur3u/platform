@@ -3,6 +3,7 @@
 import { Magnet, Navigation } from '@tuturuuu/icons';
 import type { MeetRoomView } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
+import { ButtonGroup, ButtonGroupItem } from '@tuturuuu/ui/button-group';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '@tuturuuu/ui/dropdown-menu';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId } from 'react';
 import type { RoomNavigation } from '../hooks/use-room-navigation';
@@ -58,50 +58,45 @@ export function ActivityLaunchControl({
   const t = useTranslations('meet.call');
   const pausedId = useId();
   const canGuide = !!view && navigation.allowed && !!navigation.others.length;
-  const open = (
-    <Button
-      type="button"
-      size="sm"
-      variant={active ? 'default' : 'outline'}
-      className={
-        canGuide
-          ? 'rounded-l-full rounded-r-none shadow-none focus-visible:z-10'
-          : 'rounded-full'
-      }
-      aria-label={t('activities.open_named', { name: label })}
-      onClick={() => onOpen()}
-    >
-      {t('activities.open')}
-    </Button>
-  );
-  if (!canGuide) return open;
+  const groupVariant = active ? 'default' : 'outline';
+  const openLabel = t('activities.open_named', { name: label });
+  if (!canGuide)
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant={groupVariant}
+        shape="pill"
+        aria-label={openLabel}
+        onClick={() => onOpen()}
+      >
+        {t('activities.open')}
+      </Button>
+    );
   return (
-    // One pill with a shared stroke: the halves overlap by the stroke width
-    // so the outline reads as a single border with one divider.
-    <div
-      className="inline-flex rounded-full shadow-xs"
-      role="group"
-      aria-label={label}
-    >
-      {open}
+    <ButtonGroup variant={groupVariant} aria-label={label}>
+      <ButtonGroupItem
+        type="button"
+        groupVariant={groupVariant}
+        aria-label={openLabel}
+        onClick={() => onOpen()}
+      >
+        {t('activities.open')}
+      </ButtonGroupItem>
       <DropdownMenu modal={false}>
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button
+              <ButtonGroupItem
                 type="button"
-                size="sm"
-                variant={active ? 'default' : 'outline'}
-                className={cn(
-                  'w-9 rounded-l-none rounded-r-full px-0 shadow-none focus-visible:z-10',
-                  active ? 'border-primary-foreground/25 border-l' : '-ml-px'
-                )}
+                groupVariant={groupVariant}
+                icon
                 aria-label={t('activities.follow_summon_named', {
                   name: label,
                 })}
               >
                 <Navigation aria-hidden="true" className="size-4" />
-              </Button>
+              </ButtonGroupItem>
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent>{t('follow.title')}</TooltipContent>
@@ -140,6 +135,6 @@ export function ActivityLaunchControl({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </ButtonGroup>
   );
 }

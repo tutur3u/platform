@@ -2674,7 +2674,9 @@ activity that is already open stays open. Timer and
 Room activities render inside the dialog. While open, the dialog keeps its tab
 in the `activitiesTab` URL parameter, apart from Settings' `settingsTab`;
 closing clears it, so the dock and presence-roster entries both reopen on the
-overview. It has no onboarding entry.
+overview. It has no onboarding entry and no breadcrumb trail: the sidebar
+and the page heading already say where the reader is
+(`activities-dialog.test.tsx`).
 
 **Room activities**, for people who may use the room's tools, holds the live
 poll and Quiz Arena shortcuts, private tools, and for hosts the Activity
@@ -3086,6 +3088,9 @@ media, or tool access.
   stay mounted but hidden and report themselves inactive. Restore returns the
   exact split. Opening a new activity restores the split; summoning an activity
   that lives in another pane moves the maximized view to that pane.
+  Maximize shows only while two or more activities are open, since one
+  activity already fills the stage; a pane that is still maximized keeps its
+  Restore button (`stage-layout/stage-fullscreen.test.tsx`).
 - **Reorder and close.** Drag a pane's grip onto another pane to swap them, or
   focus the grip and use the arrow keys. In a tab list, Left and Right select a
   tab and Alt with Left or Right reorders it. F6 and Shift+F6 move focus
@@ -3125,7 +3130,12 @@ media, or tool access.
   name and tile stay in proportion. Each person can fold it away with **Hide
   people** ("Ẩn người tham gia") and bring it back from **Show people (N)**,
   which takes the column's place in the layout so no stage corner overlay
-  covers it; the choice is theirs alone and the media stays mounted. Activity windows use
+  covers it; the choice is theirs alone and the media stays mounted. Hide
+  people is a borderless ghost icon button. In that column each tile reserves
+  the activity chip's row as well as the name row, so every avatar centres on
+  its tile whether or not a chip shows, and the pane-header presence stack
+  holds fixed-size avatars on one centre line
+  (`components/people-rail-alignment.test.tsx`). Activity windows use
   the theme's row radius (12px under Sorbet's default corners) and participant
   tiles its small radius (8px), closer to Zoom and Google Meet (COO feedback,
   1 Dec 2026; `stage-layout/stage-layout-media.test.tsx`).

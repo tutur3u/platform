@@ -35,6 +35,7 @@ import {
 import { createLiveQaClient } from '../../src/features/call/tools/live-activities/qa/qa-store';
 import { PresenceSceneFixture } from './presence-scene';
 import { PrivateAppsFixtureScene } from './private-apps-scene';
+import { RailScene } from './rail-scene';
 import { StageOverlayScene } from './stage-overlay-scene';
 import { TranscriptMenuScene } from './transcript-menu-scene';
 import { TranscriptPanelScene } from './transcript-panel-scene';
@@ -264,7 +265,7 @@ function FixtureApp() {
 
   useEffect(() => {
     controller.open('document');
-    controller.open('tool:live-qa');
+    if (params.get('single') !== '1') controller.open('tool:live-qa');
   }, [controller.open]);
 
   return (
@@ -377,6 +378,8 @@ createRoot(document.getElementById('root')!).render(
             <TranscriptPanelScene view={params.get('view')} />
           ) : scene === 'people' ? (
             <PeopleScene />
+          ) : scene === 'rail' ? (
+            <RailScene />
           ) : scene === 'polls' ? (
             <Suspense fallback={null}>
               <PollsScene

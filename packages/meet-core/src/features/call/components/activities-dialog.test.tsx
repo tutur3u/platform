@@ -100,6 +100,12 @@ it('opens a Settings-like dialog with grouped sidebar and an overview', () => {
   expect(screen.getByRole('heading', { name: a.start_section })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: a.open_now })).toBeNull();
   expect(screen.getByText(a.descriptions.polls)).toBeTruthy();
+  // The sidebar and the page heading place the reader; no trail repeats them.
+  expect(
+    within(screen.getByRole('dialog')).queryByRole('navigation', {
+      name: 'breadcrumb',
+    })
+  ).toBeNull();
 });
 
 it('closes the dialog and opens the activity it starts', () => {

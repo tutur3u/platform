@@ -78,6 +78,11 @@ export interface SettingsDialogShellProps {
   showOnboardingGuide?: boolean;
   /** Optional context control that replaces the active group breadcrumb */
   activeGroupBreadcrumb?: ReactNode;
+  /**
+   * Show the Settings / group / tab trail in the content header. A dialog
+   * whose sidebar and page heading already place the reader turns it off.
+   */
+  showBreadcrumb?: boolean;
   /** Content to render in the main area */
   children: ReactNode;
 }
@@ -100,6 +105,7 @@ export function SatelliteSettingsDialogShell({
   keyboardNavigation = false,
   showOnboardingGuide = true,
   activeGroupBreadcrumb,
+  showBreadcrumb = true,
   children,
 }: SettingsDialogShellProps) {
   const isMobile = useIsMobile();
@@ -238,6 +244,7 @@ export function SatelliteSettingsDialogShell({
           <SettingsDialogHeader
             activeGroup={activeGroup}
             activeGroupBreadcrumb={activeGroupBreadcrumb}
+            showBreadcrumb={showBreadcrumb}
             activeItem={activeItem}
             closeLabel={t('common.close')}
             mobileNav={
