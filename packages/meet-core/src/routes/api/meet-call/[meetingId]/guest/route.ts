@@ -39,6 +39,8 @@ import {
   meetGuestRequestHost,
   meetGuestRiskRefusal,
 } from '../../../../../features/call/server/guest-risk-refusal';
+import { MEET_STAFF_ROOM_DURATION_SECONDS } from '@tuturuuu/realtime/meet';
+import { isVerifiedMeetCreator } from '@tuturuuu/utils/meet-duration';
 import { networkSubject } from '@tuturuuu/utils/network-subject';
 import { cookies } from 'next/headers';
 import { z } from 'zod';
@@ -173,6 +175,18 @@ export async function handleMeetGuestJoinPost(
     meetingId,
     tokenSecret
   );
+  const sessionResponse = async (
+    session: Omit<Parameters<typeof guestSessionResponse>[0], 'staffMeeting'>
+  ) =>
+    guestSessionResponse({
+      ...session,
+      staffMeeting:
+        !event &&
+        !state.eventRoom &&
+        !existing?.qa &&
+        !!state.meeting.creator_id &&
+        (await isVerifiedMeetCreator(state.meeting.creator_id)),
+    });
   // Staff-only temporary override: while unexpired, guests may join without
   // Turnstile/puzzle verification. Rate limits and host admission still apply.
   // Reverts automatically the instant the override expires or is revoked.
@@ -183,7 +197,7 @@ export async function handleMeetGuestJoinPost(
     !eventWork &&
     !beginEventWork
   ) {
-    return guestSessionResponse({
+    return sessionResponse({
       guestId: existing?.guestId ?? crypto.randomUUID(),
       meetingId,
       displayName,
@@ -197,7 +211,7 @@ export async function handleMeetGuestJoinPost(
       !parsed.data.turnstileToken &&
       !parsed.data.humanPassToken);
   const respondWithSession = async (
-    session: Parameters<typeof guestSessionResponse>[0]
+    session: Parameters<typeof sessionResponse>[0]
   ) => {
     if (event && Date.now() >= event)
       return Response.json(
@@ -231,7 +245,7 @@ export async function handleMeetGuestJoinPost(
         { error: 'Event expired', code: 'MEET_GUEST_VERIFICATION_REQUIRED' },
         { status: 403, headers }
       );
-    return guestSessionResponse(session);
+    return sessionResponse(session);
   };
   /** The unverified, host-admission-only fallback described above. */
   const holdForHost = async (assessed?: MeetGuestUnverifiedRisk) => {
@@ -459,6 +473,7 @@ async function guestSessionResponse({
   secret,
   verified,
   eventProof,
+  staffMeeting,
 }: {
   guestId: string;
   meetingId: string;
@@ -466,14 +481,19 @@ async function guestSessionResponse({
   secret: string;
   verified: boolean;
   eventProof?: number;
+  staffMeeting: boolean;
 }) {
-  const exp = Math.floor(Date.now() / 1000) + MEET_GUEST_TTL_SECONDS;
+  const maxAge = staffMeeting
+    ? MEET_STAFF_ROOM_DURATION_SECONDS
+    : MEET_GUEST_TTL_SECONDS;
+  const exp = Math.floor(Date.now() / 1000) + maxAge;
   const cookie = await signMeetGuestSession(
     {
       guestId,
       meetingId,
       displayName,
       exp,
+      ...(staffMeeting ? { staffMeeting: true } : {}),
       ...(eventProof ? { eventProof } : {}),
       ...(verified ? { turnstileVerified: true } : {}),
     },
@@ -488,7 +508,7 @@ async function guestSessionResponse({
     {
       headers: {
         ...headers,
-        'Set-Cookie': meetGuestCookieHeader(cookie, MEET_GUEST_TTL_SECONDS),
+        'Set-Cookie': meetGuestCookieHeader(cookie, maxAge),
       },
     }
   );

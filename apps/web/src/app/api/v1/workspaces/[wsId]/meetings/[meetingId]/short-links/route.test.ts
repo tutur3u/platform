@@ -47,6 +47,7 @@ vi.mock('@tuturuuu/utils/email/staff-session', () => ({
   isVerifiedTuturuuuStaffSession: state.isStaff,
 }));
 vi.mock('@tuturuuu/utils/meet-duration', () => ({
+  isVerifiedMeetCreator: async () => false,
   getHostMeetingTier: state.hostTier,
 }));
 vi.mock('@/lib/meet-short-links/supabase-repository', () => ({

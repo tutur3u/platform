@@ -11,7 +11,8 @@ export function usePublishSession(
   session: Ref<string | null>,
   signaling: Ref<MeetSignaling | null>,
   reset: (recover?: boolean) => void,
-  mediaAllowed: () => boolean = () => true
+  mediaAllowed: () => boolean = () => true,
+  roomExpiresAt?: () => string | undefined
 ) {
   const retry = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -35,15 +36,22 @@ export function usePublishSession(
       () => peer.current === pc,
       () => reset(true)
     );
-    const result = await openPeerSession(pc, peer, session, signaling, () => {
-      reset();
-      if (!active.current) return;
-      const delay = Math.min(15000, 1500 * 2 ** Math.min(retry.current++, 4));
-      timer.current = setTimeout(() => {
-        if (!peer.current && !session.current) reset(true);
-      }, delay);
-    });
+    const result = await openPeerSession(
+      pc,
+      peer,
+      session,
+      signaling,
+      () => {
+        reset();
+        if (!active.current) return;
+        const delay = Math.min(15000, 1500 * 2 ** Math.min(retry.current++, 4));
+        timer.current = setTimeout(() => {
+          if (!peer.current && !session.current) reset(true);
+        }, delay);
+      },
+      roomExpiresAt && { roomExpiresAt, recover: () => reset(true) }
+    );
     retry.current = 0;
     return result;
-  }, [peer, session, signaling, reset, mediaAllowed]);
+  }, [peer, session, signaling, reset, mediaAllowed, roomExpiresAt]);
 }

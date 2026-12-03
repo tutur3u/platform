@@ -7,8 +7,10 @@
  * a purpose label, so a guest cookie can never be replayed as a realtime token.
  */
 
+import { MEET_STAFF_ROOM_DURATION_SECONDS } from '@tuturuuu/realtime/meet';
+
 export const MEET_GUEST_COOKIE = '__Host-meet-guest';
-/** A guest stays recognised for one long class or workshop, never longer. */
+/** Default guest identity lifetime for ordinary and event rooms. */
 export const MEET_GUEST_TTL_SECONDS = 12 * 60 * 60;
 /** Disposable QA guest sessions auto-expire within 60 minutes. */
 export const MEET_QA_GUEST_MAX_TTL_SECONDS = 60 * 60;
@@ -25,6 +27,7 @@ export type MeetGuestQaTag = {
 export type MeetGuestSession = {
   guestId: string;
   turnstileVerified?: true;
+  staffMeeting?: true;
   eventProof?: number;
   meetingId: string;
   displayName: string;
@@ -104,6 +107,7 @@ export async function signMeetGuestSession(
         m: session.meetingId,
         n: session.displayName,
         e: session.exp,
+        ...(session.staffMeeting ? { s: true } : {}),
         ...(session.eventProof ? { p: session.eventProof } : {}),
         ...(session.turnstileVerified ? { t: true } : {}),
         ...(session.qa
@@ -155,6 +159,7 @@ export async function verifyMeetGuestSession(
       n?: unknown;
       e?: unknown;
       t?: unknown;
+      s?: unknown;
       p?: unknown;
       q?: unknown;
     };
@@ -182,7 +187,12 @@ export async function verifyMeetGuestSession(
         excludeBilling: true,
       };
     }
-    const maxTtl = qa ? MEET_QA_GUEST_MAX_TTL_SECONDS : MEET_GUEST_TTL_SECONDS;
+    const staffMeeting = !qa && parsed.s === true;
+    const maxTtl = qa
+      ? MEET_QA_GUEST_MAX_TTL_SECONDS
+      : staffMeeting
+        ? MEET_STAFF_ROOM_DURATION_SECONDS
+        : MEET_GUEST_TTL_SECONDS;
     if (
       parsed.v !== 1 ||
       typeof parsed.g !== 'string' ||
@@ -205,6 +215,7 @@ export async function verifyMeetGuestSession(
       parsed.p > 0
         ? { eventProof: parsed.p }
         : {}),
+      ...(staffMeeting ? { staffMeeting: true } : {}),
       ...(parsed.t === true ? { turnstileVerified: true } : {}),
       ...(qa ? { qa } : {}),
     };

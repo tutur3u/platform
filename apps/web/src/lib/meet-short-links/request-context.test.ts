@@ -26,6 +26,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 vi.mock('@tuturuuu/utils/meet-duration', () => ({
+  isVerifiedMeetCreator: async () => false,
   getHostMeetingTier: mocks.hostTier,
 }));
 vi.mock('@tuturuuu/utils/meet-short-link-policy', async (importOriginal) => ({

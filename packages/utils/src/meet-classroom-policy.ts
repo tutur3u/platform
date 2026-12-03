@@ -42,13 +42,16 @@ async function resolveHostCap(
   const hostId = meeting.data.creator_id;
   const tier = await getHostMeetingTier(hostId);
   const tierCap = classroomParticipantCap(tier);
-  if (!strict) return tierCap;
-  const identity = await db.auth.admin.getUserById(hostId);
-  if (identity.error) throw new Error('Host unavailable');
+  const identity = await db.auth.admin.getUserById(hostId).catch(() => null);
+  if (!identity || identity.error) {
+    if (strict) throw new Error('Host unavailable');
+    return tierCap;
+  }
   const staff =
     identity.data.user?.id === hostId &&
     isVerifiedTuturuuuStaffSession(identity.data.user);
   if (staff) return STAFF_CLASSROOM_PARTICIPANT_CAP;
+  if (!strict) return tierCap;
   if (tierCap === 10)
     throw new MeetClassroomPolicyError(
       403,

@@ -2,6 +2,7 @@ import { mediaNavigator, watchMediaResume } from './media-resume';
 
 type MediaPeer = EventTarget &
   Pick<RTCPeerConnection, 'connectionState' | 'iceConnectionState'>;
+const turnRenewals = new WeakMap<MediaPeer, ReturnType<typeof setTimeout>>();
 const recoveryListeners = new WeakMap<MediaPeer, () => void>();
 
 /** Explicitly detach page and network listeners before closing a peer. */
@@ -10,7 +11,38 @@ export function closeMediaPeer(
 ) {
   if (!peer) return;
   recoveryListeners.get(peer)?.();
+  clearTimeout(turnRenewals.get(peer));
+  turnRenewals.delete(peer);
   peer.close();
+}
+
+/** Reuse peer recovery for an active room that outlives its relay credentials. */
+export function scheduleTurnRenewal({
+  peer,
+  turnExpiresAt,
+  roomExpiresAt,
+  recover,
+}: {
+  peer: MediaPeer;
+  turnExpiresAt: number;
+  roomExpiresAt: () => string | undefined;
+  recover: () => void;
+}) {
+  clearTimeout(turnRenewals.get(peer));
+  const roomDeadline = () => Date.parse(roomExpiresAt() ?? '');
+  if (!Number.isFinite(turnExpiresAt) || !(roomDeadline() > turnExpiresAt))
+    return;
+  turnRenewals.set(
+    peer,
+    setTimeout(
+      () => {
+        turnRenewals.delete(peer);
+        if (Date.now() < roomDeadline() && recoveryState(peer) !== 'closed')
+          recover();
+      },
+      Math.max(0, turnExpiresAt - Date.now() - 5 * 60_000)
+    )
+  );
 }
 
 function recoveryState(peer: MediaPeer): RTCPeerConnectionState {

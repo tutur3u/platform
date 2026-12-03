@@ -5,6 +5,8 @@ import {
   type MeetRealtimeRole,
   type MeetRealtimeRoomMode,
   meetRealtimeTokenPayloadSchema,
+  meetStreamEntitlement,
+  MEET_STAFF_ROOM_DURATION_SECONDS,
   resolveMeetRealtimeUrl,
 } from '@tuturuuu/realtime/meet';
 import { signMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
@@ -76,6 +78,10 @@ export function signMeetJoinToken(
     exp: Math.floor(expiresAt.getTime() / 1000),
     limits: {
       maxRoomDurationSeconds: input.maxRoomDurationSeconds,
+      stream:
+        input.maxRoomDurationSeconds === MEET_STAFF_ROOM_DURATION_SECONDS
+          ? meetStreamEntitlement('paid')
+          : undefined,
       maxParticipants: input.maxParticipants,
       maxPublishers:
         input.maxPublishers ??

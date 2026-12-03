@@ -25,7 +25,8 @@ class MeetCallController extends ChangeNotifier {
       onMessage: _onMessage,
       onStatus: _onStatus,
     );
-    media = MeetNativeMedia(_signaling)..addListener(_notify);
+    media = MeetNativeMedia(_signaling, onTurnCredentials: _scheduleTurnRenewal)
+      ..addListener(_notify);
     roomAudio = MeetRoomAudio()..addListener(_notify);
     personalChat = MeetPersonalChat(
       workspaceId: workspaceId,
@@ -78,6 +79,8 @@ class MeetCallController extends ChangeNotifier {
   bool _mediaSyncQueued = false;
   int _mediaFailures = 0;
   Timer? _mediaRetryTimer;
+  Timer? _turnRenewal;
+  DateTime? _turnRenewalAt;
   final notices = <MeetCallNotice>[];
   final _noticeTracker = MeetCallNotices();
   final participants = <String, Map<String, dynamic>>{};
@@ -165,6 +168,7 @@ class MeetCallController extends ChangeNotifier {
     if (_disposed) return;
     status = next;
     if (next != 'open') {
+      _cancelTurnRenewal();
       _noticeTracker.resetConnection();
       _lastPresenceMedia = null;
     }
@@ -323,6 +327,7 @@ class MeetCallController extends ChangeNotifier {
         title = message['title'] as String?;
       case 'room.ended':
         ended = true;
+        _cancelTurnRenewal();
         roomMira.reset();
         unawaited(_signaling.close());
       case 'error':
@@ -408,7 +413,34 @@ class MeetCallController extends ChangeNotifier {
     );
   }
 
+  void _scheduleTurnRenewal(int expiresAt) {
+    if (_disposed || ended || status != 'open') return;
+    final expiry = DateTime.fromMillisecondsSinceEpoch(expiresAt);
+    if (roomExpiresAt?.isAfter(expiry) != true) return;
+    final renewalAt = expiry.subtract(const Duration(minutes: 5));
+    if (_turnRenewalAt?.isAfter(renewalAt) == false) return;
+    _turnRenewal?.cancel();
+    _turnRenewalAt = renewalAt;
+    _turnRenewal = Timer(renewalAt.difference(DateTime.now()), () {
+      _cancelTurnRenewal();
+      if (!_disposed &&
+          !ended &&
+          status == 'open' &&
+          admission == 'admitted' &&
+          roomExpiresAt?.isAfter(DateTime.now()) == true) {
+        unawaited(retryMedia());
+      }
+    });
+  }
+
+  void _cancelTurnRenewal() {
+    _turnRenewal?.cancel();
+    _turnRenewal = null;
+    _turnRenewalAt = null;
+  }
+
   Future<void> retryMedia() async {
+    _cancelTurnRenewal();
     _mediaRetryTimer?.cancel();
     _mediaRetryTimer = null;
     _mediaFailures = 0;
@@ -592,6 +624,7 @@ class MeetCallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _cancelTurnRenewal();
     _mediaRetryTimer?.cancel();
     media
       ..removeListener(_notify)

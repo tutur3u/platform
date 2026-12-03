@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
+  creatorIsStaff: vi.fn(),
   cookie: vi.fn(),
   verify: vi.fn(),
   limit: vi.fn(),
@@ -14,6 +15,9 @@ vi.mock('next/headers', () => ({
   cookies: async () => ({ get: mocks.cookie }),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock('@tuturuuu/utils/meet-duration', () => ({
+  isVerifiedMeetCreator: mocks.creatorIsStaff,
+}));
 vi.mock('../../../../../features/call/server/guest-event-network', () => ({
   meetEventClientIp: (headers: Headers) =>
     headers.get('cf-connecting-ip') ?? '203.0.113.4',
@@ -96,6 +100,7 @@ beforeEach(() => {
   mocks.cookie.mockReturnValue(undefined);
   mocks.limit.mockResolvedValue({ ok: true });
   mocks.resolve.mockResolvedValue({ kind: 'available', meeting: {} });
+  mocks.creatorIsStaff.mockResolvedValue(false);
   mocks.verify.mockResolvedValue(undefined);
   mocks.unverifiedLimit.mockResolvedValue({ ok: true });
   mocks.networkAllowed.mockResolvedValue(true);
@@ -115,6 +120,30 @@ async function cookieSession(response: Response) {
     'meet-local-development-token-secret'
   );
 }
+
+it.each([
+  [true, 604800],
+  [false, 43200],
+])(
+  'uses the verified creator status %s for guest cookie lifetime',
+  async (staff, maxAge) => {
+    mocks.resolve.mockResolvedValue({
+      kind: 'available',
+      meeting: { creator_id: 'creator' },
+    });
+    mocks.creatorIsStaff.mockResolvedValue(staff);
+    const response = await POST(
+      request({ displayName: 'An', turnstileToken: 'proof' }),
+      params
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Set-Cookie')).toContain(`Max-Age=${maxAge}`);
+    expect((await cookieSession(response))?.staffMeeting).toBe(
+      staff ? true : undefined
+    );
+    expect(mocks.creatorIsStaff).toHaveBeenCalledExactlyOnceWith('creator');
+  }
+);
 
 it('refuses cross-origin requests before any check', async () => {
   const response = await POST(

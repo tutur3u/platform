@@ -293,12 +293,14 @@ export function useMeetRoom({
     setMedia,
     publishPresence
   );
+  const roomExpiresAt = useCallback(() => stateRef.current.roomExpiresAt, []);
   const ensurePublishSession = usePublishSession(
     publishPcRef,
     publishSessionRef,
     signalingRef,
     resetPublisher,
-    mediaAllowed
+    mediaAllowed,
+    roomExpiresAt
   );
   const ensureSubscribeSession = useCallback(async () => {
     if (!mediaAllowed()) throw new Error('presence_only');
@@ -331,9 +333,10 @@ export function useMeetRoom({
       subscribePcRef,
       subscribeSessionRef,
       signalingRef,
-      resetSubscriber
+      resetSubscriber,
+      { roomExpiresAt, recover: resetSubscriber }
     );
-  }, [resetSubscriber, mediaAllowed, receiveRecovery]);
+  }, [resetSubscriber, mediaAllowed, receiveRecovery, roomExpiresAt]);
   /** Pushes newly enabled local tracks to the SFU. */
   const syncLocalTracks = useCallback(
     async (stream: MediaStream, next: MeetMediaState) => {

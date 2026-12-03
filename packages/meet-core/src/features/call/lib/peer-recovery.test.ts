@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { closeMediaPeer, watchPeerRecovery } from './peer-recovery';
+import {
+  closeMediaPeer,
+  scheduleTurnRenewal,
+  watchPeerRecovery,
+} from './peer-recovery';
 
 class Peer extends EventTarget {
   connectionState: RTCPeerConnectionState = 'new';
@@ -20,6 +24,32 @@ class Peer extends EventTarget {
 describe('media connection recovery', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('renews relay credentials only while the peer and longer room are live', () => {
+    const recover = vi.fn();
+    const expiresAt = Date.now() + 86400_000;
+    const activePeer = new Peer();
+    const closedPeer = new Peer();
+    const shortRoomPeer = new Peer();
+    const roomExpiresAt = () => new Date(expiresAt + 3600_000).toISOString();
+    for (const peer of [activePeer, closedPeer, shortRoomPeer])
+      scheduleTurnRenewal({
+        peer,
+        turnExpiresAt: expiresAt,
+        roomExpiresAt:
+          peer === shortRoomPeer
+            ? () => new Date(expiresAt - 1000).toISOString()
+            : roomExpiresAt,
+        recover,
+      });
+    closeMediaPeer(closedPeer);
+    vi.advanceTimersByTime(86400_000 - 5 * 60_000 - 1);
+    expect(recover).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(recover).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(86400_000);
+    expect(recover).toHaveBeenCalledOnce();
+  });
 
   it('recovers a failed media peer even when signaling remains connected', () => {
     const peer = new Peer();

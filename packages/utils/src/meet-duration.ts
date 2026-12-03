@@ -1,7 +1,27 @@
 import 'server-only';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { WorkspaceProductTier } from '@tuturuuu/types';
+import { isVerifiedTuturuuuStaffSession } from './email/staff-session';
 import { workspaceTierRank } from './feature-tier-policy';
+
+export const STAFF_MEETING_DURATION_SECONDS = 7 * 24 * 3600;
+
+export async function isVerifiedMeetCreator(
+  creatorId: string,
+  db?: Awaited<ReturnType<typeof createAdminClient>>
+) {
+  try {
+    const admin = db ?? (await createAdminClient({ noCookie: true }));
+    const { data, error } = await admin.auth.admin.getUserById(creatorId);
+    return (
+      !error &&
+      data.user?.id === creatorId &&
+      isVerifiedTuturuuuStaffSession(data.user)
+    );
+  } catch {
+    return false;
+  }
+}
 
 export class MeetDurationError extends Error {
   readonly status = 503;
@@ -40,6 +60,12 @@ export async function getHostMeetingTier(
   return tier;
 }
 
-export async function getHostMeetingDurationSeconds(hostId: string) {
+export async function getHostMeetingDurationSeconds(
+  hostId: string,
+  app: 'meet' | 'parley' = 'meet'
+) {
+  if (app === 'meet' && (await isVerifiedMeetCreator(hostId))) {
+    return STAFF_MEETING_DURATION_SECONDS;
+  }
   return meetingDurationSeconds(await getHostMeetingTier(hostId));
 }

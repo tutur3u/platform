@@ -9,6 +9,7 @@ import {
   type MeetRealtimeRole,
   meetRealtimeTokenPayloadSchema,
   meetStreamEntitlement,
+  MEET_STAFF_ROOM_DURATION_SECONDS,
   type MeetStreamTier,
 } from '@tuturuuu/realtime/meet';
 import { MEET_CLASSROOM_TOOLS_SCOPE } from '@tuturuuu/realtime/meet/classroom-tools-schema';
@@ -190,7 +191,14 @@ export async function getMeetCallSession({
     limits: {
       maxRoomDurationSeconds: eventRoom ? undefined : maxRoomDurationSeconds,
       ...capacity,
-      stream: meetStreamEntitlement(guest ? 'free' : streamTier),
+      stream: meetStreamEntitlement(
+        !eventRoom &&
+          maxRoomDurationSeconds === MEET_STAFF_ROOM_DURATION_SECONDS
+          ? 'paid'
+          : guest
+            ? 'free'
+            : streamTier
+      ),
       video: {
         defaultCameraEnabled: false,
         maxFrameRate: 24,

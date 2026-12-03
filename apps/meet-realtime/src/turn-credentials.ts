@@ -1,4 +1,6 @@
 /** Long-lived TURN keys stay in the Worker; clients receive expiring credentials. */
+export const TURN_CREDENTIAL_TTL_SECONDS = 86400;
+
 export interface TurnEnv {
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
@@ -27,7 +29,7 @@ export async function generateTurnCredentials(
           Authorization: `Bearer ${env.CLOUDFLARE_TURN_API_TOKEN}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ ttl: 86400 }),
+        body: JSON.stringify({ ttl: TURN_CREDENTIAL_TTL_SECONDS }),
         signal: AbortSignal.timeout(5000),
       }
     );

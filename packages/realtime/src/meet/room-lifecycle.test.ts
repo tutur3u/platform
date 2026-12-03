@@ -28,9 +28,9 @@ const host = meetRealtimeTokenPayloadSchema.parse({
   accountId: '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691',
   wsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
 });
-function joined(): RoomServiceState {
+function joined(token = host): RoomServiceState {
   return observeRoomConnections(
-    admitOrHold(createMeetRoomSnapshot(), host, new Date(now).toISOString())
+    admitOrHold(createMeetRoomSnapshot(), token, new Date(now).toISOString())
       .state,
     new Set([host.userId]),
     now,
@@ -73,6 +73,25 @@ describe('empty-room lifecycle', () => {
       )
     ).toBeNull();
   });
+  it('ends an empty staff room after five minutes even with seven days of budget', () => {
+    const token = meetRealtimeTokenPayloadSchema.parse({
+      ...host,
+      limits: { ...host.limits, maxRoomDurationSeconds: 7 * 24 * 3600 },
+    });
+    const state = observeRoomConnections(joined(token), new Set(), now + 1000);
+    expect(state.budget?.expiresAt).toBe(now + 7 * 24 * 3600_000);
+    const deadline = now + 1000 + MEET_EMPTY_ROOM_TIMEOUT_MS;
+    expect(emptyRoomDeadline(state)).toBe(deadline);
+    const ended = expireEmptyRoom(
+      state,
+      state.lifecycle?.version,
+      new Set(),
+      deadline
+    )?.state;
+    expect(ended?.ended).toBe(true);
+    expect(ended && emptyRoomDeadline(ended)).toBeUndefined();
+  });
+
   it('quiet and muted connected calls remain live', () => {
     const state = observeRoomConnections(
       joined(),

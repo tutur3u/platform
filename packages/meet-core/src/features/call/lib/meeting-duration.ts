@@ -7,12 +7,13 @@ import {
   getHostMeetingTier,
   getHostMeetingDurationSeconds as resolveDuration,
 } from '@tuturuuu/utils/meet-duration';
+import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { MeetCallAccessError } from './call-access';
 
 export { meetingDurationSeconds } from '@tuturuuu/utils/meet-duration';
 export async function getHostMeetingDurationSeconds(hostId: string) {
   try {
-    return await resolveDuration(hostId);
+    return await resolveDuration(hostId, MEETING_APP);
   } catch {
     throw new MeetCallAccessError(503, 'Meeting entitlement lookup failed');
   }

@@ -1,5 +1,5 @@
 import { configurePeerIce } from './peer-connection';
-import { closeMediaPeer } from './peer-recovery';
+import { closeMediaPeer, scheduleTurnRenewal } from './peer-recovery';
 import type { SfuSessionResponse } from './sfu-response';
 import type { MeetSignaling } from './signaling';
 
@@ -10,7 +10,11 @@ export async function openPeerSession(
   peer: Ref<RTCPeerConnection | null>,
   session: Ref<string | null>,
   signaling: Ref<MeetSignaling | null>,
-  reset: () => void
+  reset: () => void,
+  renewal?: {
+    roomExpiresAt: () => string | undefined;
+    recover: () => void;
+  }
 ) {
   try {
     const result = await signaling.current?.request<SfuSessionResponse>({
@@ -20,6 +24,12 @@ export async function openPeerSession(
     if (peer.current !== pc) throw new Error('sfu_session_replaced');
     configurePeerIce(pc, result.iceServers);
     session.current = result.sessionId;
+    if (renewal && result.turnExpiresAt !== undefined)
+      scheduleTurnRenewal({
+        peer: pc,
+        turnExpiresAt: result.turnExpiresAt,
+        ...renewal,
+      });
     return { pc, sessionId: result.sessionId };
   } catch (error) {
     if (peer.current === pc) reset();

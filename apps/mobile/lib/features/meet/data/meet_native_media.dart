@@ -12,9 +12,10 @@ typedef MeetRoomTrack = Map<String, dynamic>;
 
 /// Native capture and Cloudflare SFU transport. The room server owns SFU keys.
 class MeetNativeMedia extends ChangeNotifier {
-  MeetNativeMedia(this.signaling);
+  MeetNativeMedia(this.signaling, {this.onTurnCredentials});
 
   final MeetSignaling signaling;
+  final ValueChanged<int>? onTurnCredentials;
   final localRenderer = RTCVideoRenderer();
   final remoteRenderers = <String, RTCVideoRenderer>{};
   final _remoteStreams = <String, MediaStream>{};
@@ -326,6 +327,8 @@ class MeetNativeMedia extends ChangeNotifier {
         _subscriber = pc;
         _subscribeSession = id;
       }
+      final turnExpiresAt = response['turnExpiresAt'];
+      if (turnExpiresAt is int) onTurnCredentials?.call(turnExpiresAt);
       return (pc, id);
     } on Object {
       await pc.dispose();

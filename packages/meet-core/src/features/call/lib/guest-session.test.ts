@@ -77,6 +77,25 @@ describe('meet guest session', () => {
     ).resolves.toBeNull();
   });
 
+  it('bounds a staff room cookie at seven days and preserves its meeting binding', async () => {
+    const expiresAt = now + 604800;
+    const value = await cookie({ staffMeeting: true, exp: expiresAt });
+    await expect(
+      verifyMeetGuestSession(value, meetingId, secret, now + 43201)
+    ).resolves.toMatchObject({ staffMeeting: true, exp: expiresAt });
+    await expect(
+      verifyMeetGuestSession(value, meetingId, secret, expiresAt)
+    ).resolves.toBeNull();
+    await expect(
+      verifyMeetGuestSession(
+        await cookie({ staffMeeting: true, exp: expiresAt + 1 }),
+        meetingId,
+        secret,
+        now
+      )
+    ).resolves.toBeNull();
+  });
+
   it('normalizes display names and strips control characters', () => {
     expect(normalizeMeetGuestName('  An ‮ Nguyen\n ')).toBe('An Nguyen');
     expect(normalizeMeetGuestName('x'.repeat(200))).toHaveLength(60);
@@ -129,6 +148,7 @@ describe('meet guest session', () => {
         meetingId,
         displayName: 'QA Guest',
         exp: now + MEET_QA_GUEST_MAX_TTL_SECONDS + 60,
+        staffMeeting: true,
         turnstileVerified: true,
         qa,
       },

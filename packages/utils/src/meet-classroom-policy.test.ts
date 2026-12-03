@@ -97,6 +97,16 @@ it('staff host gets 100 on any tier', async () => {
     maxViewers: 100,
   });
 });
+it('gives a staff room Enterprise capacity outside classroom mode', async () => {
+  setup();
+  vi.stubEnv('MEET_CLASSROOM_LIMITS_ENABLED', 'false');
+  expect(await capacityFor('call')).toEqual({
+    maxParticipants: undefined,
+    maxPublishers: 100,
+    maxViewers: 100,
+  });
+});
+
 it('non-staff paid hosts keep tier caps and Free non-staff is refused', async () => {
   for (const [tier, cap] of [
     ['PLUS', 50],
@@ -216,6 +226,7 @@ it.each([
       maxViewers: 250,
     });
     fixtures.identity.mockClear();
+    setup(tier, 'teacher@example.com');
     vi.stubEnv('MEET_CLASSROOM_LIMITS_ENABLED', 'false');
     expect(await capacityFor('call')).toEqual({
       maxParticipants: undefined,
@@ -227,7 +238,7 @@ it.each([
       maxPublishers: webinarPublishers,
       maxViewers: 250,
     });
-    expect(fixtures.identity).not.toHaveBeenCalled();
+    expect(fixtures.identity.mock.calls).toEqual([[host], [host]]);
   }
 );
 

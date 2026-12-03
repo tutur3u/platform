@@ -100,9 +100,17 @@ export const meetVideoLimitsSchema = z
   })
   .default(DEFAULT_VIDEO_LIMITS);
 
+export const MEET_STAFF_ROOM_DURATION_SECONDS = 7 * 24 * 3600;
+
 export const meetRoomLimitsSchema = z
   .object({
-    maxRoomDurationSeconds: z.number().int().min(7200).max(86400).optional(),
+    // The seven-day value is issued by the server after verifying the meeting creator.
+    maxRoomDurationSeconds: z
+      .union([
+        z.number().int().min(7200).max(86400),
+        z.literal(MEET_STAFF_ROOM_DURATION_SECONDS),
+      ])
+      .optional(),
     maxParticipants: z.number().int().min(1).max(100).optional(),
     maxPublishers: z.number().int().min(1).max(128).default(8),
     maxViewers: z.number().int().min(1).max(10_000).default(96),

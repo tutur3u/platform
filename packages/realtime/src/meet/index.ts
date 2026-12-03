@@ -272,6 +272,7 @@ export {
   cloudflareSfuSessionDescriptionSchema,
   cloudflareSfuTrackSchema,
   meetMediaStateSchema,
+  MEET_STAFF_ROOM_DURATION_SECONDS,
   meetRealtimeAdmissionSchema,
   meetRealtimePresenceSchema,
   meetRealtimeRecordingStateSchema,

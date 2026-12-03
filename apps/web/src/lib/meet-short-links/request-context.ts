@@ -4,7 +4,10 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-session';
-import { getHostMeetingTier } from '@tuturuuu/utils/meet-duration';
+import {
+  getHostMeetingTier,
+  isVerifiedMeetCreator,
+} from '@tuturuuu/utils/meet-duration';
 import { meetShortLinksEnabled } from '@tuturuuu/utils/meet-short-link-policy';
 import {
   normalizeWorkspaceId,
@@ -102,7 +105,9 @@ export async function resolveMeetShortLinkContext(
     // Off until ttr.gg resolves /meet/{code}; then staff or a paid host.
     const eligible =
       meetShortLinksEnabled() &&
-      (staff || (await getHostMeetingTier(meeting.creator_id)) !== 'FREE');
+      (staff ||
+        (await isVerifiedMeetCreator(meeting.creator_id, admin)) ||
+        (await getHostMeetingTier(meeting.creator_id)) !== 'FREE');
     const manager =
       meeting.creator_id === user.id ||
       (await isWorkspaceAdmin(admin, wsId, user.id));

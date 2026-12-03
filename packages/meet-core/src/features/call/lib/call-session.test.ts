@@ -80,6 +80,14 @@ it('gives a member without a device id a stable connection id that is not the ac
   // A guest id is already a per-meeting pseudonym and stays as issued.
   const guest = await read({ guest: true });
   expect(guest?.userId).toBe(account);
+  expect(guest?.limits.stream?.tier).toBe('free');
+  const staffRoomGuest = await read({
+    guest: true,
+    maxRoomDurationSeconds: 604800,
+  });
+  expect(staffRoomGuest?.admission).toBe('lobby');
+  expect(staffRoomGuest?.limits.stream?.tier).toBe('paid');
+  expect(staffRoomGuest?.limits.maxRoomDurationSeconds).toBe(604800);
 });
 
 it('skips the workspace defaults read for read-only room-state tokens', async () => {

@@ -8,6 +8,7 @@ import { readMeetingRoomPolicy } from '@tuturuuu/meet-core/features/meeting-ai/s
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import { isVerifiedMeetCreator } from '@tuturuuu/utils/meet-duration';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import type {
@@ -238,6 +239,13 @@ export async function getMeetGuestCallAccess(
   }
   const state = await resolveMeetGuestJoin(meetingId, sources);
   if (state.kind !== 'available') return null;
+  if (
+    session.staffMeeting &&
+    (state.eventRoom ||
+      state.eventExpiresAt ||
+      !(await isVerifiedMeetCreator(state.meeting.creator_id)))
+  )
+    return null;
   const verificationDisabled = Boolean(state.guestVerificationOverride);
   // A session without any proof only ever waits for a host's individual
   // decision, in an event lobby too; a stale event proof is refused.
