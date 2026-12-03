@@ -1,6 +1,6 @@
 'use client';
 
-import { RefreshCw, Share2, Sparkles } from '@tuturuuu/icons';
+import { FileDown, RefreshCw, Share2, Sparkles } from '@tuturuuu/icons';
 import {
   ANALYSIS_REFRESH_EVERY,
   type ProjectedPoll,
@@ -10,6 +10,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef } from 'react';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
+import { analysisPrintDocument, printDocument } from './answer-analysis-print';
 import { AnswerAnalysisReport } from './answer-analysis-report';
 
 /** The status line: exactly one of these, never "Analyzing…" while idle. */
@@ -94,6 +95,40 @@ export function AnswerAnalysis({
           <Sparkles aria-hidden className="size-4" />
           {t('analysis_title')}
         </h4>
+        {canManage && analysis && (
+          <ToolAction
+            icon={FileDown}
+            label={t('analysis_export')}
+            onClick={() =>
+              printDocument(
+                analysisPrintDocument({
+                  question: poll.question,
+                  responseCount: count,
+                  analysis,
+                  generatedAt: new Intl.DateTimeFormat(locale, {
+                    dateStyle: 'medium',
+                    timeStyle: 'short',
+                  }).format(analysis.generatedAt),
+                  locale,
+                  labels: {
+                    title: t('analysis_title'),
+                    responses: t('analysis_progress', { analyzed, count }),
+                    generated: t('analysis_generated'),
+                    groups: t('analysis_groups'),
+                    unclassified: t('analysis_unclassified'),
+                    misconceptions: t('analysis_misconceptions'),
+                    strengths: t('analysis_strengths'),
+                    gaps: t('analysis_gaps'),
+                    trends: t('analysis_trends'),
+                    highlights: t('analysis_highlights'),
+                    next: t('analysis_next'),
+                    student: (number) => t('analysis_student', { number }),
+                  },
+                })
+              )
+            }
+          />
+        )}
         {canManage && count > 0 && (
           <ToolAction
             icon={RefreshCw}

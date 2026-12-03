@@ -153,6 +153,9 @@ it('reads an opinion question as themes with every answer counted', () => {
   expect(screen.queryByText(m.analysis_gaps)).toBeNull();
   expect(screen.queryByText(m.analysis_misconceptions)).toBeNull();
 });
+
+it('offers Export PDF to hosts only, once an analysis exists', () => {
+  renderIt({ poll: poll(5) });
   expect(screen.queryByRole('button', { name: m.analysis_export })).toBeNull();
   cleanup();
   renderIt({ poll: poll(5, { analysis: analysis as never }) });

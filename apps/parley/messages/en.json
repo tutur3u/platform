@@ -4954,7 +4954,9 @@
         "answers": "Answers",
         "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "analysis_unclassified": "Unclassified",
-        "analysis_themes": "Themes"
+        "analysis_themes": "Themes",
+        "analysis_export": "Export PDF",
+        "analysis_generated": "Generated"
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

@@ -2348,11 +2348,17 @@ in the design system's status colours.
     and everything under it scroll inside the poll card (24rem, 32rem from
     `md`), so the host actions below stay in place; the scroll region is
     keyboard focusable.
+  - **Export PDF** (hosts only) prints the card alone through the browser's
+    print dialog, with no server call: the question, analysed and total
+    answer counts, generation time and every non-empty section. Outstanding
+    answers carry a name only after a host revealed it; otherwise they read
+    **Student N**.
 
   Regression coverage: `answer-analysis.test.tsx` (status, themes,
-  Unclassified), `answer-analysis-buckets.test.ts` (count conservation and
-  framing properties), `analysis-retry.test.ts` and
-  `answer-analysis-feedback.test.tsx` (the silent retry).
+  Unclassified, Export PDF), `answer-analysis-buckets.test.ts` (count
+  conservation and framing properties), `analysis-retry.test.ts`,
+  `answer-analysis-feedback.test.tsx` (the silent retry) and
+  `answer-analysis-print.test.ts`.
 - Each analysis sends at most the latest 150 answers, 700 characters each and
   48,000 characters in total, and runs on the existing Mira poll path: the
   native AI data consent, the workspace 18+ terms, the requester's Private
