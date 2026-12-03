@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   parseMoneyLoverAmount,
@@ -51,6 +52,55 @@ describe('parseMoneyLoverDate', () => {
     '',
   ])('rejects %j', (input) => {
     expect(parseMoneyLoverDate(input)).toBeNull();
+  });
+});
+
+describe('Money Lover import properties', () => {
+  it('accepts plain integer amounts and rejects grouped forms of the same digits', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('', '+', '-'),
+        fc.integer({ min: 1, max: 999 }),
+        fc.array(fc.integer({ min: 0, max: 999 }), {
+          minLength: 2,
+          maxLength: 3,
+        }),
+        (sign, lead, groups) => {
+          const digits = [
+            String(lead),
+            ...groups.map((group) => String(group).padStart(3, '0')),
+          ];
+          const plain = sign + digits.join('');
+
+          expect(parseMoneyLoverAmount(plain)).toBe(Number(plain));
+          for (const separator of [',', '.']) {
+            expect(
+              parseMoneyLoverAmount(sign + digits.join(separator))
+            ).toBeNull();
+          }
+        }
+      ),
+      { seed: 20261203, numRuns: 96 }
+    );
+  });
+
+  it('accepts the last civil day of every month and rejects the following day in that month', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1600, max: 2400 }),
+        fc.integer({ min: 1, max: 12 }),
+        (year, month) => {
+          const lastDay = new Date(Date.UTC(year, month, 0));
+          const day = lastDay.getUTCDate();
+
+          expect(parseMoneyLoverDate(`${day}/${month}/${year}`)).toBe(
+            lastDay.toISOString().slice(0, 10)
+          );
+          expect(parseMoneyLoverDate(`${day + 1}/${month}/${year}`)).toBeNull();
+        }
+      ),
+      { seed: 20261203, numRuns: 128 }
+    );
   });
 });
 

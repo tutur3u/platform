@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -257,6 +258,49 @@ describe('invoice civil dates remain stable across materialization', () => {
       expect(await calendarDates(value, 'projected')).toEqual(materialized);
     }
   );
+  it('uses the same billing date on either side of UTC midnight before and after materialization', async () => {
+    const timezone = fc.constantFrom(
+      { name: 'Asia/Ho_Chi_Minh', hour: 23, dayShift: 1 },
+      { name: 'Pacific/Auckland', hour: 23, dayShift: 1 },
+      { name: 'America/Los_Angeles', hour: 0, dayShift: -1 },
+      { name: 'Pacific/Honolulu', hour: 0, dayShift: -1 }
+    );
+    await fc.assert(
+      fc.asyncProperty(
+        timezone,
+        fc.integer({ min: 0, max: 1_460 }),
+        fc.integer({ min: 0, max: 59 }),
+        async (billing, days, minutes) => {
+          const dayMs = 86_400_000;
+          const dayStart = Date.UTC(2024, 0, 1) + days * dayMs;
+          const start = dayStart + (billing.hour * 60 + minutes) * 60_000;
+          const startsAt = new Date(start).toISOString();
+          const endsAt = new Date(start + 30 * 60_000).toISOString();
+          const billingDate = new Date(dayStart + billing.dayShift * dayMs)
+            .toISOString()
+            .slice(0, 10);
+          const fixture = {
+            date: startsAt.slice(0, 10),
+            startsAt,
+            endsAt,
+            startTime: startsAt.slice(11, 19),
+            endTime: endsAt.slice(11, 19),
+            seriesTimezone: 'UTC',
+            workspaceTimezone: billing.name,
+            billingDate,
+          };
+
+          const materialized = await calendarDates(fixture, 'materialized');
+          expect(materialized).toEqual([billingDate]);
+          expect(await calendarDates(fixture, 'projected')).toEqual(
+            materialized
+          );
+        }
+      ),
+      { seed: 20261203, numRuns: 32 }
+    );
+  });
+
   it('deduplicates projected and materialized classes on one workspace billing date', async () => {
     expect(
       await calendarDates(

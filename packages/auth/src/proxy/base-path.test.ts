@@ -1,4 +1,5 @@
 import './required-mfa-test-fixture';
+import fc from 'fast-check';
 import { NextRequest, NextResponse } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumeVerifyTokenRequest, createCentralizedAuthProxy } from './index';
@@ -75,6 +76,31 @@ describe('auth proxy under a Next basePath', () => {
       'https://tuturuuu.com/tasks/personal?view=week'
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves an app-relative destination and query under the request mount', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.constantFrom('en', 'vi'),
+        fc.integer({ min: 1, max: 10_000 }),
+        fc.string({ maxLength: 24 }),
+        fc.boolean(),
+        async (locale, item, query, alreadyMounted) => {
+          const path = `/${locale}/personal/boards/${item}`;
+          const search = new URLSearchParams({ query }).toString();
+          const fullPath = `/tasks${path}`;
+          const nextUrl = `${alreadyMounted ? fullPath : path}?${search}`;
+          const response = await consumeVerifyTokenRequest(
+            mounted(`/verify-token?${new URLSearchParams({ nextUrl })}`)
+          );
+
+          expect(response?.headers.get('location')).toBe(
+            `https://tuturuuu.com${fullPath}?${search}`
+          );
+        }
+      ),
+      { seed: 20261203, numRuns: 48 }
+    );
   });
 
   it('keeps unsafe nextUrl fallbacks inside the mount', async () => {

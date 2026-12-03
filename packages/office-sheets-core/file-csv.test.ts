@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   type CsvFieldParser,
@@ -292,6 +293,57 @@ describe('CSV bounds', () => {
     );
     expect(exportCsv(book([cell(0, 0, { kind: 'number', value: 1e21 })]))).toBe(
       `"${String(1e21)}"`
+    );
+  });
+});
+
+describe('CSV encoding properties', () => {
+  it('enforces the encoded byte limit including quotes and sparse cells', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 5 }),
+        fc.integer({ min: 0, max: 5 }),
+        fc.array(fc.constantFrom('ế', '🧪', '"', ',', '\n'), {
+          minLength: 1,
+          maxLength: 12,
+        }),
+        (row, column, fragments) => {
+          const workbook = book([
+            cell(column, row, text('é' + fragments.join(''))),
+          ]);
+          const rendered = exportCsv(workbook);
+          const bytes = new TextEncoder().encode(rendered).byteLength;
+
+          expect(exportCsv(workbook, { maxOutputBytes: bytes })).toBe(rendered);
+          expect(
+            capture(() => exportCsv(workbook, { maxOutputBytes: bytes - 1 }))
+              .code
+          ).toBe('output-bytes');
+        }
+      ),
+      { seed: 20261203, numRuns: 64 }
+    );
+  });
+
+  it('accepts complete surrogate pairs and rejects a terminal high surrogate', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0xd800, max: 0xdbff }),
+        fc.integer({ min: 0xdc00, max: 0xdfff }),
+        (high, low) => {
+          const scalar = String.fromCharCode(high, low);
+
+          expect(importCsv('value' + scalar, parser)).toEqual(
+            book([cell(0, 0, text('value' + scalar))])
+          );
+          expect(
+            capture(() =>
+              importCsv('value' + String.fromCharCode(high), parser)
+            ).code
+          ).toBe('csv-parse');
+        }
+      ),
+      { seed: 20261203, numRuns: 64 }
     );
   });
 });

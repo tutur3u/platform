@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   admitProactiveMira,
@@ -50,6 +51,41 @@ describe('admitProactiveMira', () => {
     expect(
       admitProactiveMira({ chat: [message] }, 'asker', message.id, now)
     ).toMatchObject({ ok: true });
+  });
+
+  it('admits canonically equivalent Vietnamese questions identically', () => {
+    const wording = fc.constantFrom(
+      ['Tại sao', 'bị trì hoãn'],
+      ['Khi nào', 'bắt đầu'],
+      ['Vì sao', 'lại quan trọng']
+    );
+    fc.assert(
+      fc.property(
+        wording,
+        fc.constantFrom(
+          'bản báo cáo',
+          'buổi học',
+          'thí nghiệm',
+          'bài kiểm tra'
+        ),
+        fc.integer({ min: 0, max: 60_000 }),
+        ([opening, ending], topic, ageMs) => {
+          const question = `${opening} ${topic} ${ending}`;
+          const reserve = (form: 'NFC' | 'NFD') =>
+            admitProactiveMira(
+              { chat: [line('vi', question.normalize(form), 'asker', ageMs)] },
+              'asker',
+              'vi',
+              now
+            );
+
+          const composed = reserve('NFC');
+          expect(composed.ok).toBe(true);
+          expect(reserve('NFD')).toEqual(composed);
+        }
+      ),
+      { seed: 20261203, numRuns: 64 }
+    );
   });
 
   it('refuses when the host turned proactive answers off', () => {

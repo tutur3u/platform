@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
 import { MEET_ASSISTANT_USER_ID } from './assistant-mentions';
 import {
@@ -117,6 +118,48 @@ describe('meeting transcript all-participant fence', () => {
       fence: { ready: true, pending: 0, declined: 0, admitted: 1 },
       sourcesAllowed: false,
     });
+  });
+
+  it('counts consent choices from connected participants with no retained audio', () => {
+    const participant = fc.record({
+      connected: fc.boolean(),
+      choice: fc.constantFrom('allow', 'decline', 'pending'),
+    });
+    fc.assert(
+      fc.property(fc.array(participant, { maxLength: 6 }), (roster) => {
+        let state = choose(
+          admit(createMeetRoomSnapshot(), host),
+          host,
+          'allow'
+        ).state;
+        // A disconnected guest with no active track remains in stored presence.
+        state = admit(state, guest);
+        const connected = new Set([host]);
+        for (const [index, person] of roster.entries()) {
+          const id = `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`;
+          state = admit(state, id);
+          if (person.choice !== 'pending') {
+            state = choose(state, id, person.choice).state;
+          }
+          if (person.connected) connected.add(id);
+        }
+        const connectedGuests = roster.filter(({ connected }) => connected);
+        const pending = connectedGuests.filter(
+          ({ choice }) => choice !== 'allow'
+        );
+        const declined = connectedGuests.filter(
+          ({ choice }) => choice === 'decline'
+        );
+
+        expect(meetTranscriptFence(state, meetingId, connected)).toEqual({
+          ready: pending.length === 0,
+          pending: pending.length,
+          declined: declined.length,
+          admitted: 1 + connectedGuests.length,
+        });
+      }),
+      { seed: 20261203, numRuns: 64 }
+    );
   });
 
   it('refuses room capture until every live participant has agreed', () => {
