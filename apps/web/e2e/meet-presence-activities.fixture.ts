@@ -142,8 +142,10 @@ test('desktop and mobile VI: presence-only live activities render Vietnamese onl
     expect(bodyText).not.toMatch(/\bJoin\b/);
     await assertNoHorizontalOverflow(page);
 
+    // Participant avatars on the card are buttons too; take the card action.
     await liveSection
-      .locator('[data-live-activity="tool:live-qa"] button')
+      .locator('[data-live-activity="tool:live-qa"]')
+      .getByRole('button', { name: /^(Tham gia|Mở) / })
       .click();
     await expect(page.locator('section[data-pane-id]')).toBeVisible();
   }
@@ -166,13 +168,17 @@ test('restricted participant respects tool permissions and can still join shortc
     liveSection.locator('[data-live-activity="document"]')
   ).toBeVisible();
   await expect(
-    liveSection.locator('[data-live-activity="document"] button')
+    liveSection
+      .locator('[data-live-activity="document"]')
+      .getByRole('button', { name: /^(Join|Open) / })
   ).toHaveCount(0);
   await expect(
     liveSection.locator('[data-live-activity="tool:live-qa"]')
   ).toBeVisible();
   await expect(
-    liveSection.locator('[data-live-activity="tool:live-qa"] button')
+    liveSection
+      .locator('[data-live-activity="tool:live-qa"]')
+      .getByRole('button', { name: /^(Join|Open) / })
   ).toHaveCount(0);
 
   // Polls shortcut remains joinable and opens the Polls pane.

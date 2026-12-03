@@ -20,22 +20,20 @@ const QUESTION = /Algebra question 1/;
 
 /**
  * Holds this person's actions at the network until released, so a test can
- * show what their screen draws before the room answers.
+ * show what their screen draws before the room answers. The hold stays
+ * routed after release and passes every request on: unrouting it while a
+ * held action resumes would hand that request to the room twice.
  */
 async function holdActions(page: Page) {
   let release = () => {};
   const gate = new Promise<void>((done) => {
     release = done;
   });
-  const pattern = '**/api/meet-call/**';
-  await page.route(pattern, async (route) => {
+  await page.route('**/api/meet-call/**', async (route) => {
     if (route.request().method() !== 'GET') await gate;
     await route.fallback();
   });
-  return async () => {
-    release();
-    await page.unroute(pattern);
-  };
+  return async () => release();
 }
 
 const tile = (page: Page, points = 100, category = 'Algebra') =>

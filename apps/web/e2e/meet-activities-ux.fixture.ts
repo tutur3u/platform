@@ -75,7 +75,7 @@ test('multiplayer caret labels near the top flip below and clear the sticky tool
   expect(scrolledTop).toBeGreaterThanOrEqual(await stickyChromeBottom(page));
 });
 
-test('dark-mode focused pane uses a subtle token ring, not a thick bright one', async ({
+test('dark-mode focused pane marks focus with the primary token border and a soft primary ring', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -84,8 +84,9 @@ test('dark-mode focused pane uses a subtle token ring, not a thick bright one', 
   const qaPane = page.locator(QA_PANE);
   await expect(qaPane).toHaveAttribute('data-focused', 'true');
   const classes = (await qaPane.getAttribute('class')) ?? '';
-  expect(classes).toContain('ring-1');
-  expect(classes).not.toContain('ring-2');
+  const tokens = classes.split(/\s+/);
+  expect(tokens).toContain('border-primary');
+  expect(tokens).toContain('ring-primary/30');
   expect(classes).not.toContain('border-ring');
   expect(classes).not.toMatch(COLOR_CLASS);
 
@@ -122,7 +123,7 @@ test('every activity pane shows one consistent set of window controls', async ({
   }
 });
 
-test('closing an activity opens a popover; members see only "Close for me" and no native dialog', async ({
+test('closing an activity opens a menu; members see only "Close for me" and no native dialog', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -135,17 +136,19 @@ test('closing an activity opens a popover; members see only "Close for me" and n
   const qaPane = page.locator(QA_PANE);
   await qaPane.getByRole('button', { name: 'Close Q&A' }).click();
   await expect(
-    page.getByRole('button', { name: 'Close for me' })
+    page.getByRole('menuitem', { name: 'Close for me', exact: true })
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Close for everyone' })
+    page.getByRole('menuitem', { name: 'Close for everyone', exact: true })
   ).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close for me' }).click();
+  await page
+    .getByRole('menuitem', { name: 'Close for me', exact: true })
+    .click();
   await expect(qaPane).toHaveCount(0);
   expect(nativeDialog).toBe(false);
 });
 
-test('hosts see "Close for everyone" in the same popover and it closes the activity', async ({
+test('hosts see "Close for everyone" in the same menu and it closes the activity', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -156,12 +159,14 @@ test('hosts see "Close for everyone" in the same popover and it closes the activ
   const qaPane = page.locator(QA_PANE);
   await qaPane.getByRole('button', { name: 'Close Q&A' }).click();
   await expect(
-    page.getByRole('button', { name: 'Close for me' })
+    page.getByRole('menuitem', { name: 'Close for me', exact: true })
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: 'Close for everyone' })
+    page.getByRole('menuitem', { name: 'Close for everyone', exact: true })
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Close for everyone' }).click();
+  await page
+    .getByRole('menuitem', { name: 'Close for everyone', exact: true })
+    .click();
   await expect(qaPane).toHaveCount(0);
   const closed = await page.evaluate(
     () =>
