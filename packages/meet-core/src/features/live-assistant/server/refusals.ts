@@ -38,6 +38,10 @@ const legacyCodes: Readonly<Record<string, GenericMeetAiRefusalCode>> = {
   MIRA_ROOM_CONSENT_REQUIRED: Code.ConsentRequired,
   MEET_TRANSCRIPT_CONSENT_REQUIRED: Code.ConsentRequired,
   MEET_SELF_MIRA_REQUIRED: Code.ConsentRequired,
+  // A Mira on under another notice, or a per-speaker Allow without its notice
+  // evidence, is a consent step, not a temporary failure.
+  MIRA_ROOM_NOTICE_MODE_STALE: Code.ConsentRequired,
+  MEET_SELF_EVIDENCE_REQUIRED: Code.ConsentRequired,
   MIRA_ACCOUNT_CONFIRMATION_REQUIRED: Code.AccountConfirmationRequired,
   account_confirmation_required: Code.AccountConfirmationRequired,
   ai_consent_required: Code.AiDataConsentRequired,

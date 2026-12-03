@@ -40,6 +40,7 @@ export function MeetingAiStatusBar({
   onReload,
   reloading,
   miraOffForRoom = false,
+  failureReason,
   retirementTimedOut = false,
   block = false,
 }: {
@@ -58,6 +59,8 @@ export function MeetingAiStatusBar({
   reloading: boolean;
   /** Mira is off for the room, so Start first asks to turn it on. */
   miraOffForRoom?: boolean;
+  /** A known consent reason for a failed run, named instead of a generic one. */
+  failureReason?: 'failure_mira_self' | 'failure_transcript_consent';
   retirementTimedOut?: boolean;
   /** Stretches the action across a narrow side panel. */
   block?: boolean;
@@ -153,7 +156,9 @@ export function MeetingAiStatusBar({
           </AlertTitle>
           {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
           <AlertDescription className="text-muted-foreground">
-            <p>{credits ? t(credits) : t('failure_unavailable')}</p>
+            <p>
+              {credits ? t(credits) : t(failureReason ?? 'failure_unavailable')}
+            </p>
             {billing && (
               <Button
                 asChild

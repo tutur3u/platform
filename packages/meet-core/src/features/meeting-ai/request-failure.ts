@@ -28,7 +28,9 @@ const codes = new Set([
   'account_confirmation_required',
   'ai_data_consent_required',
   'MIRA_ROOM_CONSENT_REQUIRED',
+  'MIRA_ROOM_NOTICE_MODE_STALE',
   'MEET_SELF_MIRA_REQUIRED',
+  'MEET_SELF_EVIDENCE_REQUIRED',
 ]);
 const creditReasons: Record<string, MeetingAiCreditReason> = {
   out_of_credits: 'credits_exhausted',
@@ -59,12 +61,19 @@ export function meetingAiRequestFailure(error: unknown) {
     typeof rawCode === 'string' && codes.has(rawCode) ? rawCode : null;
   if (
     code === 'MIRA_ROOM_CONSENT_REQUIRED' ||
+    code === 'MIRA_ROOM_NOTICE_MODE_STALE' ||
     code === 'MEET_SELF_MIRA_REQUIRED' ||
     code === 'consent_required' ||
     code === 'account_confirmation_required' ||
     code === 'ai_data_consent_required'
   )
     return { status, code, key: 'failure_mira_consent' } as const;
+  // Someone whose words are in the transcript has not allowed it.
+  if (
+    code === 'MEET_TRANSCRIPT_CONSENT_REQUIRED' ||
+    code === 'MEET_SELF_EVIDENCE_REQUIRED'
+  )
+    return { status, code, key: 'failure_transcript_consent' } as const;
   if (code === 'MEET_AI_MODEL_UNAVAILABLE' || code === 'model_unavailable')
     return { status, code, key: 'failure_model_unavailable' } as const;
   if (code === 'rate_limited')

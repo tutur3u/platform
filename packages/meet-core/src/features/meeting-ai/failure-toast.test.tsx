@@ -92,13 +92,18 @@ for (const [locale, messages, expected] of [
 }
 
 const consentRefusal = { status: 409, code: 'MIRA_ROOM_CONSENT_REQUIRED' };
-const roomMira = (acceptance: boolean, canAccept: boolean) =>
+const roomMira = (
+  acceptance: boolean,
+  canAccept: boolean,
+  choice: 'on' | null = 'on'
+) =>
   roomMiraFailureContext({
     available: true,
     acceptance: acceptance
       ? { revision: 1, acceptorName: 'Host', capabilities: [], acceptedAt: 1 }
       : null,
     canAccept,
+    choice,
   } as unknown as Parameters<typeof roomMiraFailureContext>[0]);
 
 it('asks for Confirm only while room Mira is on', () => {
@@ -108,6 +113,13 @@ it('asks for Confirm only while room Mira is on', () => {
   // Unknown room Mira state keeps the Confirm wording.
   showMeetingAiFailure((key) => key, consentRefusal);
   expect(mocks.error).toHaveBeenLastCalledWith('failure_mira_consent');
+  // The caller's own Mira is off: they are told to turn it on themselves.
+  showMeetingAiFailure(
+    (key) => key,
+    consentRefusal,
+    roomMira(true, false, null)
+  );
+  expect(mocks.error).toHaveBeenLastCalledWith('failure_mira_self');
 });
 
 it('asks the host to turn room Mira on while it is off', () => {

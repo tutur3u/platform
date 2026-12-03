@@ -5,13 +5,18 @@ import type { MeetAiSession } from '@tuturuuu/internal-api';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { TTR_URL } from '../../constants/common';
 import { useRoomMiraConsent } from '../call/components/use-room-mira';
 import { useMiraEnableOpener } from '../live-assistant/mira-enable-request';
 import { showModelFallbackNotice } from '../meeting-ai-settings/model-fallback';
 import { CallPanelHeader } from '../call/tools/tool-ui';
-import { roomMiraFailureContext, showMeetingAiFailure } from './failure-toast';
+import { useMiraControlOpener } from '../call/components/mira-control-request';
+import {
+  miraConsentKey,
+  roomMiraFailureContext,
+  showMeetingAiFailure,
+} from './failure-toast';
 import { MeetingAiPanelOptions } from './meeting-ai-panel-options';
 import { MeetingAiStatusBar } from './meeting-ai-status-bar';
 import { meetingAiStatus } from './meeting-ai-status';
@@ -21,6 +26,9 @@ import { meetingAiRequestFailure } from './request-failure';
 import { readSelfRoom } from './self-room';
 import type { useMeetingAi } from './use-meeting-ai';
 import { useTranscriptConsent } from './use-transcript-consent';
+
+/** How long a Start or notes retry waits for the person's own Mira choice. */
+const PENDING_MIRA_MS = 2 * 60_000;
 
 /**
  * Transcript and notes for one meeting: a header with the status chip and a
@@ -70,12 +78,43 @@ export function MeetingAiPanel({
   // Only a per-speaker session needs room Mira on before it starts; a
   // room-capture start runs as is and asks only if the server refuses it.
   const startNeedsMira = canEnableMira && perSpeaker;
+  // Room Mira is on but this person's own Mira is off or under another
+  // notice: the room refuses their Allow and their words in notes, so the
+  // action waits for them to turn it on in the Mira control, which shows
+  // the notice it records the choice under.
+  const openMiraControl = useMiraControlOpener(ai.meetingId);
+  const ownMiraOff =
+    inCall && !perSpeaker && miraConsentKey(roomMira) === 'failure_mira_self';
+  const [failureReason, setFailureReason] = useState<
+    'failure_mira_self' | 'failure_transcript_consent' | null
+  >(null);
+  const pending = useRef<{ sessionId?: string; at: number } | null>(null);
+  const askOwnMira = (sessionId?: string) => {
+    if (!openMiraControl) return false;
+    pending.current = { sessionId, at: Date.now() };
+    openMiraControl();
+    return true;
+  };
+  const fail = (error: unknown) => {
+    const { key } = meetingAiRequestFailure(error);
+    const own = miraConsentKey(roomMira) === 'failure_mira_self';
+    setFailureReason(
+      key === 'failure_mira_consent' || key === 'failure_transcript_consent'
+        ? own
+          ? 'failure_mira_self'
+          : key === 'failure_transcript_consent'
+            ? key
+            : null
+        : null
+    );
+    showMeetingAiFailure(t, error, roomMira);
+  };
   const run = (work: () => Promise<unknown>) =>
     void work()
       .then((response) =>
         showModelFallbackNotice(response, settingsT('fallback_used'))
       )
-      .catch((error: unknown) => showMeetingAiFailure(t, error, roomMira));
+      .catch(fail);
   const enableAndStart = () =>
     openEnable?.({
       meetingId: ai.meetingId,
@@ -84,25 +123,47 @@ export function MeetingAiPanel({
       onEnabled: () =>
         start().catch((error: unknown) => {
           // The dialog has turned Mira on, so the refusal is not about it.
-          showMeetingAiFailure(
-            t,
-            error,
-            roomMira ? { ...roomMira, on: true } : undefined
-          );
+          const context = roomMira ? { ...roomMira, on: true } : undefined;
+          showMeetingAiFailure(t, error, context);
+          // Turning room Mira on leaves the host's own choice to them.
+          if (
+            meetingAiRequestFailure(error).key === 'failure_mira_consent' &&
+            miraConsentKey(context) === 'failure_mira_self'
+          )
+            askOwnMira();
           throw error;
         }),
     });
-  const runStart = () =>
+  const runStart = (): void =>
     void start().catch((error: unknown) => {
-      if (
-        canEnableMira &&
-        meetingAiRequestFailure(error).key === 'failure_mira_consent'
-      ) {
+      const { key } = meetingAiRequestFailure(error);
+      if (canEnableMira && key === 'failure_mira_consent') {
         enableAndStart();
         return;
       }
-      showMeetingAiFailure(t, error, roomMira);
+      fail(error);
+      if (key === 'failure_mira_consent' && ownMiraOff) askOwnMira();
     });
+  const onStart = () => {
+    setFailureReason(null);
+    if (startNeedsMira) return enableAndStart();
+    if (ownMiraOff && askOwnMira()) return;
+    runStart();
+  };
+  const retryNotes = (sessionId: string) => {
+    setFailureReason(null);
+    if (ownMiraOff && askOwnMira(sessionId)) return;
+    run(() => ai.finish(sessionId));
+  };
+  useEffect(() => {
+    const waiting = pending.current;
+    if (!waiting || ownMiraOff || !roomMira?.on) return;
+    pending.current = null;
+    // Only a choice made right after the request resumes it.
+    if (Date.now() - waiting.at >= PENDING_MIRA_MS) return;
+    if (waiting.sessionId) retryNotes(waiting.sessionId);
+    else runStart();
+  });
   const data = ai.data;
   const status = meetingAiStatus({
     isLoading: ai.isLoading,
@@ -153,7 +214,10 @@ export function MeetingAiPanel({
         busy={ai.busy || choose.isPending}
         creditFailure={ai.creditFailure}
         billingHref={`${TTR_URL}/${encodeURIComponent(ai.wsId)}/billing`}
-        onStart={() => (startNeedsMira ? enableAndStart() : runStart())}
+        onStart={onStart}
+        failureReason={
+          failureReason ?? (ownMiraOff ? 'failure_mira_self' : undefined)
+        }
         // Hosts see it only where Start can turn Mira on; readers learn to
         // ask the host.
         miraOffForRoom={
@@ -163,7 +227,7 @@ export function MeetingAiPanel({
           (canManage ? startNeedsMira : true)
         }
         onFinish={(sessionId) => run(() => finish(sessionId))}
-        onRetryNotes={(sessionId) => run(() => ai.finish(sessionId))}
+        onRetryNotes={retryNotes}
         onReload={() => void ai.refetch()}
         reloading={ai.isFetching}
         block={!!onClose}

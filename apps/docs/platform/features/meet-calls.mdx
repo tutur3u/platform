@@ -4353,6 +4353,17 @@ default applies to the original flow, including Parley.
   transcript decline stays in force. The host section of the Mira control
   says **Each person turns Mira on for themselves.** (see the
   [account flow decision](/platform/features/meet-mira-host-consent#account-flow-each-person-turns-mira-on)).
+- In a room-capture meeting with room Mira on, a host whose own Mira is off
+  or under another notice cannot allow the transcript or have their words
+  used in notes. **Start transcript** and **Generate missing notes** open the
+  Mira control (the notice and the **Mira for me** switch) instead of sending
+  an Allow the room refuses, and continue once that person turns Mira on
+  within two minutes. The panel never records the choice itself. A failed
+  notes card and the toast name that reason; refused Allows under another
+  notice (`MIRA_ROOM_NOTICE_MODE_STALE`) or without per-speaker notice
+  evidence (`MEET_SELF_EVIDENCE_REQUIRED`) are consent refusals, not temporary
+  failures. Regression coverage:
+  `packages/meet-core/src/features/meeting-ai/meeting-ai-own-mira.test.tsx`.
 - **Open private assistant** opens the private chat and displays the private
   input summary. The first text or voice request uses the same account
   confirmation if needed. Private Mira still checks meeting access and

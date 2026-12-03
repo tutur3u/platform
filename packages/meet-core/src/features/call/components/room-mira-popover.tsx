@@ -12,6 +12,7 @@ import { useMiraRoomVoiceContext } from '../hooks/use-mira-room-voice';
 import { MIRA_SETTINGS_TAB } from '../../live-assistant/use-mira-audience';
 import { RoomMiraFooter } from './room-mira-footer';
 import { MiraConfirmDialog } from './mira-confirm-dialog';
+import { useMiraControlHost } from './mira-control-request';
 import { MiraPrivateEntry } from './mira-private-entry';
 import { MiraRoomVoiceSection } from './mira-voice-bar';
 import { ReportMinor } from './mira-report-minor';
@@ -71,6 +72,7 @@ export function RoomMiraPopover({
       });
   }, [acceptanceEventId, meetingId, queryClient]);
 
+  useMiraControlHost(meetingId, () => setOpen(true));
   const { mutate: choose } = mira.choose;
   const choicePrompt = useMiraChoicePrompt({
     meetingId,

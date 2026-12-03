@@ -95,6 +95,8 @@ it.each([
   ['MIRA_DEPLOYMENT_DISABLED', 403, Code.OperatorDisabled],
   ['MIRA_PRIVATE_PROVIDER_FAILED', 502, Code.TemporaryErrorRetry],
   ['MIRA_CONSENT_REQUIRED', 403, Code.ConsentRequired],
+  ['MIRA_ROOM_NOTICE_MODE_STALE', 409, Code.ConsentRequired],
+  ['MEET_SELF_EVIDENCE_REQUIRED', 409, Code.ConsentRequired],
   ['MIRA_ACCOUNT_CONFIRMATION_REQUIRED', 403, Code.AccountConfirmationRequired],
   ['ai_consent_required', 403, Code.AiDataConsentRequired],
   ['MIRA_ACCOUNT_UNAVAILABLE', 403, Code.AccountIneligible],
