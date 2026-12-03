@@ -3,6 +3,8 @@ import type { ChatAttachmentReservation } from './room-attachments';
 
 export const RESERVATION_TTL_MS = 15 * 60 * 1000;
 export const MEET_CHAT_UPLOAD_ORPHAN_TTL_MS = 5 * 60 * 1000;
+/** A write that never reports back is deleted after this, not left in flight. */
+export const MEET_CHAT_UPLOAD_WRITING_TTL_MS = 60 * 60 * 1000;
 export const MEET_CHAT_DELETE_MAX_ATTEMPTS = 8;
 export const MEET_CHAT_DELETE_RETRY_MS = 30_000;
 
@@ -81,11 +83,20 @@ export function expireChatUploadReservations<State extends MeetRoomSnapshot>(
   for (const [id, row] of Object.entries(
     snapshot.chatFiles?.reservations ?? {}
   )) {
-    if (row.committed || (row.writing && !row.stored)) continue;
+    if (row.committed) continue;
+    if (row.writing && !row.stored) {
+      if (now - row.at <= MEET_CHAT_UPLOAD_WRITING_TTL_MS) continue;
+      if (row.path && row.storageWsId && row.generation) {
+        next = queueUploadDelete(next, id, row, now);
+        next = dropReservation(next, id, false);
+      } else next = dropReservation(next, id, true);
+      continue;
+    }
+    const started = row.stored ? (row.storedAt ?? row.at) : row.at;
     const ttl = row.stored
       ? MEET_CHAT_UPLOAD_ORPHAN_TTL_MS
       : RESERVATION_TTL_MS;
-    if (now - row.at <= ttl) continue;
+    if (now - started <= ttl) continue;
     if (!row.stored) {
       next = dropReservation(next, id, true);
       continue;
@@ -139,10 +150,12 @@ export function nextChatUploadAlarm(
 ): number | undefined {
   let earliest: number | undefined;
   for (const row of Object.values(snapshot.chatFiles?.reservations ?? {})) {
-    if (row.committed || (row.writing && !row.stored)) continue;
+    if (row.committed) continue;
     const due =
-      row.at +
-      (row.stored ? MEET_CHAT_UPLOAD_ORPHAN_TTL_MS : RESERVATION_TTL_MS);
+      row.writing && !row.stored
+        ? row.at + MEET_CHAT_UPLOAD_WRITING_TTL_MS
+        : (row.stored ? (row.storedAt ?? row.at) : row.at) +
+          (row.stored ? MEET_CHAT_UPLOAD_ORPHAN_TTL_MS : RESERVATION_TTL_MS);
     if (due <= now) return now;
     if (earliest === undefined || due < earliest) earliest = due;
   }

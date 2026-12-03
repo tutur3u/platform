@@ -175,25 +175,59 @@ export async function POST(request: Request, { params }: Params) {
       const failed = await callRoomService<{
         path?: string;
         storageWsId?: string;
+        generation?: string;
       }>(access, {
         action: 'attachment.failed',
         clientUploadId: id,
         ...(conflict ? { conflict: true as const } : {}),
       }).catch(() => undefined);
-      if (!conflict && failed?.path && failed.storageWsId)
-        await deleteWorkspaceStorageObjectByPath(
-          failed.storageWsId,
-          failed.path
-        ).catch(() => undefined);
+      if (!conflict && failed?.path && failed.storageWsId) {
+        try {
+          await deleteWorkspaceStorageObjectByPath(
+            failed.storageWsId,
+            failed.path
+          );
+          if (failed.generation)
+            await callRoomService(access, {
+              action: 'attachment.reaped',
+              acks: [{ generation: failed.generation }],
+            });
+        } catch (deleteError) {
+          console.warn('Meet chat upload delete failed', deleteError);
+        }
+      }
       throw error;
     }
     try {
-      await callRoomService(access, {
+      const stored = await callRoomService<{
+        path?: string;
+        storageWsId?: string;
+        generation?: string;
+        cancelled?: boolean;
+      }>(access, {
         action: 'attachment.stored',
         clientUploadId: id,
         path,
         storageWsId: wsId,
       });
+      if (stored.cancelled) {
+        if (stored.path && stored.storageWsId) {
+          try {
+            await deleteWorkspaceStorageObjectByPath(
+              stored.storageWsId,
+              stored.path
+            );
+            if (stored.generation)
+              await callRoomService(access, {
+                action: 'attachment.reaped',
+                acks: [{ generation: stored.generation }],
+              });
+          } catch (deleteError) {
+            console.warn('Meet chat upload delete failed', deleteError);
+          }
+        }
+        throw new MeetCallAccessError(409, 'Attachment was cancelled');
+      }
       await callRoomService(access, {
         action: 'attach',
         attachment: {

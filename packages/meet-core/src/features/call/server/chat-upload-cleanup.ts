@@ -1,5 +1,6 @@
 import { verifyMeetChatUploadCleanupCredential } from '@tuturuuu/realtime/meet/service-credential';
 import { deleteWorkspaceStorageObjectByPath } from '@tuturuuu/storage-core/workspace-storage-provider';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { z } from 'zod';
 import { getMeetRealtimeTokenSecret } from '../lib/realtime-token-secret';
 
@@ -63,12 +64,65 @@ async function readBody(request: Request) {
  * only after that key's delete resolves. A missing object still resolves:
  * the provider delete is idempotent.
  */
+const uuidPattern =
+  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+/** The meeting id is the second segment of a `workspace:meeting` room name. */
+export function meetingIdFromRoom(roomId: string) {
+  const [workspaceId, meetingId, ...rest] = roomId.split(':');
+  if (rest.length || !workspaceId || !meetingId) return undefined;
+  return z.uuid().safeParse(meetingId).success ? meetingId : undefined;
+}
+
+/**
+ * A cleanup item may name only this room's chat key in the meeting creator's
+ * personal workspace. Anything else is ignored.
+ */
+export function chatUploadCleanupItemAllowed(
+  roomId: string,
+  item: { generation: string; path: string; storageWsId: string },
+  workspaceId: string
+) {
+  const meetingId = meetingIdFromRoom(roomId);
+  if (!meetingId || item.storageWsId !== workspaceId) return false;
+  const path = new RegExp(
+    `^Meet/${meetingId}/Chat/${uuidPattern}\\.${item.generation}\\.[a-z0-9]+$`,
+    'iu'
+  );
+  return path.test(item.path);
+}
+
+async function creatorWorkspace(roomId: string) {
+  const meetingId = meetingIdFromRoom(roomId);
+  if (!meetingId) throw new ChatUploadCleanupError(403);
+  const db = await createAdminClient({ noCookie: true });
+  const meeting = await db
+    .from('workspace_meetings')
+    .select('creator_id')
+    .eq('id', meetingId)
+    .maybeSingle();
+  if (meeting.error || !meeting.data?.creator_id)
+    throw new ChatUploadCleanupError(403);
+  const workspace = await db
+    .from('workspaces')
+    .select('id, deleted')
+    .eq('creator_id', meeting.data.creator_id)
+    .eq('personal', true)
+    .maybeSingle();
+  if (workspace.error || !workspace.data || workspace.data.deleted === true)
+    throw new ChatUploadCleanupError(403);
+  return workspace.data.id;
+}
+
 export async function deleteClaimedChatUploads(request: Request) {
   const claims = verifyCredential(request);
   const body = await readBody(request);
   if (claims.roomId !== body.roomId) throw new ChatUploadCleanupError(403);
+  const workspaceId = await creatorWorkspace(claims.roomId);
   const acked: string[] = [];
   for (const item of body.items) {
+    if (!chatUploadCleanupItemAllowed(claims.roomId, item, workspaceId))
+      continue;
     try {
       await deleteWorkspaceStorageObjectByPath(item.storageWsId, item.path);
       acked.push(item.generation);

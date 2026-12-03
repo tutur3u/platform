@@ -122,6 +122,36 @@ test('arms the attachment deadline when an upload is reserved or restored', asyn
   assert.ok(sweeps.includes(now + 15 * 60 * 1000));
 });
 
+test('does not arm a pending-delete alarm while the upload binding is absent', async () => {
+  const now = 1_000;
+  const generation = '10000000-0000-4000-8000-000000000041';
+  const snapshot = createMeetRoomSnapshot();
+  snapshot.chatFiles = {
+    pendingDeletes: {
+      [generation]: {
+        generation,
+        clientUploadId: '00000000-0000-4000-8000-000000000041',
+        path: 'Meet/m/Chat/file.png',
+        storageWsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
+        accountId: token.accountId ?? token.userId,
+        attempts: 0,
+        bytes: 1,
+        nextAttemptAt: now,
+      },
+    },
+  };
+  const sweeps: number[] = [];
+  await scheduleRoomKeepAlives(
+    snapshot,
+    now,
+    async (deadline) => {
+      if (deadline !== undefined) sweeps.push(deadline);
+    },
+    {}
+  );
+  assert.deepEqual(sweeps, []);
+});
+
 test('hands setAlarm only future times', () => {
   const now = 1_800_000_000_000;
   assert.equal(roomAlarmTime(0, now), now + 1);

@@ -5,6 +5,7 @@ import {
   MEET_CHAT_DELETE_MAX_ATTEMPTS,
   MEET_CHAT_DELETE_RETRY_MS,
   MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
+  MEET_CHAT_UPLOAD_WRITING_TTL_MS,
   nextChatUploadAlarm,
   queueUploadDelete,
   RESERVATION_TTL_MS,
@@ -64,6 +65,8 @@ export type ChatAttachmentReservation = {
   cancelled?: boolean;
   /** Set after the storage write. A later release does not refund the slot. */
   stored?: boolean;
+  /** When storage finished. The orphan deadline is measured from here. */
+  storedAt?: number;
   /** One storage key for this attempt. A later attempt uses a new one. */
   generation?: string;
   path?: string;
@@ -230,6 +233,7 @@ export {
   MEET_CHAT_DELETE_MAX_ATTEMPTS,
   MEET_CHAT_DELETE_RETRY_MS,
   MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
+  MEET_CHAT_UPLOAD_WRITING_TTL_MS,
   nextChatUploadAlarm,
   RESERVATION_TTL_MS,
 };
@@ -277,8 +281,8 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
   if (command.action === 'attachment.discard') {
     const file = state.attachments?.[command.id];
     if (!file) return fail('Attachment unavailable', 404);
-    if (file.published || file.deleting)
-      return fail('Attachment is already shared', 409);
+    if (file.published) return fail('Attachment is already shared', 409);
+    if (file.deleting) return fail('Attachment is being removed', 409);
     if (!mayRemove(file)) return fail('Attachment unavailable', 404);
     const queued = file.generation
       ? queueUploadDelete(
@@ -319,7 +323,7 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
     if (row && row.accountId !== accountId && !admin)
       return fail('Attachment unavailable', 404);
     if (file) {
-      if (file.deleting) return fail('Attachment is already shared', 409);
+      if (file.deleting) return fail('Attachment is being removed', 409);
       const generation = file.generation ?? row?.generation;
       const queued =
         generation && file.path && file.storageWsId
@@ -528,6 +532,7 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
         id: command.clientUploadId,
         path: row.path,
         storageWsId: row.storageWsId,
+        generation: row.generation,
       },
     };
   }
@@ -537,10 +542,32 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
       !row ||
       row.accountId !== accountId ||
       row.committed ||
-      row.cancelled ||
       (row.path !== undefined && row.path !== command.path)
     )
       return fail('Attachment unavailable', 409);
+    if (row.cancelled) {
+      const recorded = {
+        ...row,
+        path: command.path,
+        storageWsId: command.storageWsId,
+      };
+      const queued = queueUploadDelete(
+        state,
+        command.clientUploadId,
+        recorded,
+        now
+      );
+      return {
+        state: dropReservation(queued, command.clientUploadId, false),
+        body: {
+          cancelled: true,
+          id: command.clientUploadId,
+          path: command.path,
+          storageWsId: command.storageWsId,
+          generation: row.generation,
+        },
+      };
+    }
     return {
       state: {
         ...state,
@@ -552,6 +579,7 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
               ...row,
               stored: true,
               writing: false,
+              storedAt: now,
               path: command.path,
               storageWsId: command.storageWsId,
             },

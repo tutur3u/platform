@@ -595,7 +595,7 @@ export class MeetRoomDurableObject implements DurableObject {
       this.snapshot,
       now,
       (deadline) => this.scheduleSweep(deadline),
-      mediaCleanupFenced(this.env.MEET_MEDIA_CLEANUP_DISABLED)
+      this.env
     );
   }
 

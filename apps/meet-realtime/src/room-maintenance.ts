@@ -18,6 +18,8 @@ import {
 } from '../../../packages/realtime/src/meet';
 import { publicationCleanupKey } from '../../../packages/realtime/src/meet/room-tracks';
 import { nextChatUploadAlarm } from '../../../packages/realtime/src/meet/room-attachments';
+import { chatUploadBinding } from '../../../packages/realtime/src/meet/room-attachment-reaper';
+import { mediaCleanupFenced } from '../../../packages/realtime/src/meet/room-budget';
 import { expireChatUploadReservations } from '../../../packages/realtime/src/meet/room-attachment-deletes';
 import { runChatUploadReaper } from '../../../packages/realtime/src/meet/room-attachment-reaper';
 export { chatUploadCleanupAction } from '../../../packages/realtime/src/meet/room-attachments';
@@ -280,15 +282,17 @@ export async function scheduleRoomKeepAlives(
   snapshot: MeetRoomSnapshot,
   now: number,
   scheduleSweep: (deadline?: number) => Promise<void>,
-  mediaCleanupDisabled?: boolean
+  env?: { MEET_MEDIA_CLEANUP_DISABLED?: string }
 ) {
   await schedulePendingMediaCleanup(
     snapshot.budget,
     now,
     scheduleSweep,
-    mediaCleanupDisabled
+    env ? mediaCleanupFenced(env.MEET_MEDIA_CLEANUP_DISABLED) : undefined
   );
-  const uploadAlarm = nextChatUploadAlarm(snapshot, now);
+  const uploadAlarm = nextChatUploadAlarm(snapshot, now, {
+    pending: env ? chatUploadBinding(env) !== null : true,
+  });
   if (uploadAlarm !== undefined) await scheduleSweep(uploadAlarm);
 }
 

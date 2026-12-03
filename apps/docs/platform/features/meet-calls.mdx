@@ -3846,8 +3846,11 @@ writes its own storage key and generation. A cleanup acknowledgement drops
 that attempt's charge only when it names the same generation as the current
 record. Those bytes stay in the budget until storage confirms that exact key
 is gone; a failed delete keeps the charge. A file that was stored and never
-attached is deleted after 5 minutes. An upload whose write is still in flight
-is not swept, including after the 15-minute reservation window. Releasing a
+attached is deleted 5 minutes after storage finished, not 5 minutes after the
+reservation. An upload whose write is still in flight is not swept during that
+window. A write that never reports back becomes a pending delete one hour
+after it started. Cancelling during the write keeps the reservation until
+storage finishes, and that completion queues the key for deletion. Releasing a
 registered file marks it non-publishable before the key is returned, so a
 chat send cannot publish it while deletion is pending. After the meeting
 ends, an unpublished file becomes a pending delete. Pending deletes keep a
@@ -3855,7 +3858,9 @@ bounded alarm while the room is idle and after an event room stops. The
 alarm asks the Meet Worker to delete at most 20 due keys, and only a
 confirmed generation is dropped. Eight failed deletes stop that key and
 leave its charge. `MEET_CHAT_UPLOAD_CLEANUP_DISABLED=true` is the stop
-fence: it records `cleanupStopped` and skips storage deletes. The meeting
+fence: it records `cleanupStopped` and skips storage deletes. Clearing the
+variable does not resume a room that already recorded `cleanupStopped`; that
+resume is not provided. The meeting
 host can remove another person's unsent file, and a person who has left
 can still discard their own. Coverage: `room-attachments-r6.test.ts`. The declared
 MIME type and filename extension must match a supported image, video, PDF,

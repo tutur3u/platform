@@ -432,6 +432,10 @@ it('releases the reservation when the storage write throws', async () => {
   );
   expect(writing).toBeGreaterThanOrEqual(0);
   expect(failed).toBeGreaterThan(writing);
+  expect(fixture.callRoomService).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ action: 'attachment.reaped' })
+  );
   expect(fixture.upload.mock.invocationCallOrder[0]).toBeGreaterThan(
     fixture.callRoomService.mock.invocationCallOrder[writing]!
   );

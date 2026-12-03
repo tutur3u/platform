@@ -13,6 +13,8 @@ import {
   expireChatUploadReservations,
   MEET_CHAT_ACTOR_BYTE_BUDGET,
   MEET_CHAT_REAP_LIMIT,
+  MEET_CHAT_UPLOAD_ORPHAN_TTL_MS,
+  MEET_CHAT_UPLOAD_WRITING_TTL_MS,
   nextChatUploadAlarm,
   RESERVATION_TTL_MS,
   type ChatUploadDelete,
@@ -456,4 +458,242 @@ it('leaves an unpublished file in place until the meeting ends', () => {
   );
   expect(ended.attachments?.[id]?.deleting).toBe(true);
   expect(ended.chatFiles?.pendingDeletes?.[gen(1)]?.bytes).toBe(10);
+});
+
+function writing(at = 1_000) {
+  let state = createMeetRoomSnapshot();
+  state = applyRoomAttachment(
+    state,
+    { action: 'attachment.reserve', clientUploadId: id, size: 10 },
+    caller,
+    at
+  ).state;
+  return applyRoomAttachment(
+    state,
+    {
+      action: 'attachment.writing',
+      clientUploadId: id,
+      generation: gen(1),
+      path: `Meet/m/Chat/${id}.${gen(1)}.png`,
+      storageWsId: wsId,
+    },
+    caller,
+    at
+  ).state;
+}
+
+it('turns a cancelled in-flight write into a pending delete when storage finishes', () => {
+  const cancelled = applyRoomAttachment(
+    writing(),
+    { action: 'attachment.release', clientUploadId: id },
+    caller,
+    1_000
+  );
+  expect(cancelled.body).toEqual({ ok: true });
+  expect(cancelled.state.chatFiles?.reservations?.[id]?.cancelled).toBe(true);
+  const stored = applyRoomAttachment(
+    cancelled.state,
+    {
+      action: 'attachment.stored',
+      clientUploadId: id,
+      path: `Meet/m/Chat/${id}.${gen(1)}.png`,
+      storageWsId: wsId,
+    },
+    caller,
+    2_000
+  );
+  expect(stored.status).toBeUndefined();
+  expect(stored.body).toMatchObject({
+    cancelled: true,
+    path: `Meet/m/Chat/${id}.${gen(1)}.png`,
+    generation: gen(1),
+    storageWsId: wsId,
+  });
+  expect(stored.state.chatFiles?.reservations?.[id]).toBeUndefined();
+  expect(stored.state.chatFiles?.pendingDeletes?.[gen(1)]?.bytes).toBe(10);
+  const again = applyRoomAttachment(
+    stored.state,
+    { action: 'attachment.release', clientUploadId: id },
+    caller,
+    2_000
+  );
+  expect(again.body).toEqual({ ok: true });
+});
+
+it('deletes a write that never reports back once the writing ceiling passes', () => {
+  const open = writing();
+  const early = expireChatUploadReservations(
+    open,
+    1_000 + MEET_CHAT_UPLOAD_WRITING_TTL_MS
+  );
+  expect(early.chatFiles?.reservations?.[id]?.writing).toBe(true);
+  expect(early.chatFiles?.pendingDeletes?.[gen(1)]).toBeUndefined();
+  const late = expireChatUploadReservations(
+    open,
+    1_000 + MEET_CHAT_UPLOAD_WRITING_TTL_MS + 1
+  );
+  expect(late.chatFiles?.reservations?.[id]).toBeUndefined();
+  expect(late.chatFiles?.pendingDeletes?.[gen(1)]?.bytes).toBe(10);
+  expect(nextChatUploadAlarm(open, 1_000)).toBe(
+    1_000 + MEET_CHAT_UPLOAD_WRITING_TTL_MS
+  );
+});
+
+it('measures the orphan deadline from when storage finished', () => {
+  const at = 1_000;
+  const storedAt = at + 6 * 60 * 1000;
+  const path = `Meet/m/Chat/${id}.${gen(1)}.png`;
+  const stored = applyRoomAttachment(
+    writing(at),
+    {
+      action: 'attachment.stored',
+      clientUploadId: id,
+      path,
+      storageWsId: wsId,
+    },
+    caller,
+    storedAt
+  );
+  expect(stored.status).toBeUndefined();
+  expect(stored.state.chatFiles?.reservations?.[id]?.storedAt).toBe(storedAt);
+  const attached = applyRoomAttachment(
+    stored.state,
+    {
+      action: 'attach',
+      attachment: {
+        id,
+        name: 'a.png',
+        size: 10,
+        contentType: 'image/png',
+        path,
+        storageWsId: wsId,
+      },
+    },
+    caller,
+    storedAt
+  );
+  expect(attached.status).toBeUndefined();
+  const held = expireChatUploadReservations(
+    stored.state,
+    storedAt + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS
+  );
+  expect(held.chatFiles?.reservations?.[id]?.stored).toBe(true);
+  const swept = expireChatUploadReservations(
+    stored.state,
+    storedAt + MEET_CHAT_UPLOAD_ORPHAN_TTL_MS + 1
+  );
+  expect(swept.chatFiles?.pendingDeletes?.[gen(1)]?.path).toBe(path);
+});
+
+it('says a file is being removed when a delete is already in progress', () => {
+  const released = applyRoomAttachment(
+    ready(),
+    { action: 'attachment.release', clientUploadId: id },
+    caller,
+    1_000
+  ).state;
+  expect(
+    applyRoomAttachment(
+      released,
+      { action: 'attachment.release', clientUploadId: id },
+      caller,
+      1_000
+    ).body
+  ).toMatchObject({ error: 'Attachment is being removed' });
+});
+
+it('posts at most twenty due keys and skips a row that has used its attempts', async () => {
+  const pendingDeletes: Record<string, ChatUploadDelete> = {
+    [gen(200)]: { ...pending(gen(200), 1), attempts: 8 },
+  };
+  for (let index = 0; index < 25; index += 1)
+    pendingDeletes[gen(80 + index)] = pending(gen(80 + index), 1);
+  let posted: { generation: string }[] = [];
+  let state: MeetRoomSnapshot = {
+    ...createMeetRoomSnapshot(),
+    chatFiles: { pendingDeletes },
+  };
+  await runChatUploadReaper({
+    env: {
+      MEET_CHAT_UPLOADS: {
+        fetch: async (request: Request) => {
+          posted = (
+            (await request.json()) as { items: { generation: string }[] }
+          ).items;
+          return Response.json({ acked: [] });
+        },
+      },
+    },
+    secret: 'secret',
+    roomName: 'room',
+    now: 1_000,
+    read: () => state,
+    commit: async (next) => {
+      state = next;
+    },
+  });
+  expect(posted).toHaveLength(20);
+  expect(posted.some((item) => item.generation === gen(200))).toBe(false);
+});
+
+it('does not re-arm pending deletes when no delete binding is configured', async () => {
+  let state: MeetRoomSnapshot = {
+    ...createMeetRoomSnapshot(),
+    chatFiles: { pendingDeletes: { [gen(1)]: pending(gen(1), 10) } },
+  };
+  const result = await runChatUploadReaper({
+    env: {},
+    secret: 'secret',
+    roomName: 'room',
+    now: 1_000,
+    read: () => state,
+    commit: async (next) => {
+      state = next;
+    },
+  });
+  expect(result).toBe('unbound');
+  expect(nextChatUploadAlarm(state, 1_000, { pending: false })).toBeUndefined();
+});
+
+it('uses the stored room name after eviction and does not re-arm without one', async () => {
+  let state: MeetRoomSnapshot = {
+    ...createMeetRoomSnapshot(),
+    roomName: 'room-from-storage',
+    chatFiles: { pendingDeletes: { [gen(1)]: pending(gen(1), 10) } },
+  };
+  let postedRoom = '';
+  const woke = await runChatUploadReaper({
+    env: {
+      MEET_CHAT_UPLOADS: {
+        fetch: async (request: Request) => {
+          postedRoom = ((await request.json()) as { roomId: string }).roomId;
+          return Response.json({ acked: [gen(1)] });
+        },
+      },
+    },
+    secret: 'secret',
+    roomName: undefined,
+    now: 1_000,
+    read: () => state,
+    commit: async (next) => {
+      state = next;
+    },
+  });
+  expect(woke).toBe('ran');
+  expect(postedRoom).toBe('room-from-storage');
+  const cold: MeetRoomSnapshot = {
+    ...createMeetRoomSnapshot(),
+    chatFiles: { pendingDeletes: { [gen(1)]: pending(gen(1), 10) } },
+  };
+  const missing = await runChatUploadReaper({
+    env: {
+      MEET_CHAT_UPLOADS: { fetch: async () => Response.json({ acked: [] }) },
+    },
+    secret: undefined,
+    roomName: undefined,
+    now: 1_000,
+    read: () => cold,
+    commit: async () => undefined,
+  });
+  expect(missing).toBe('unbound');
 });

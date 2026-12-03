@@ -78,7 +78,9 @@ export async function runChatUploadReaper<T extends MeetRoomSnapshot>(input: {
   const binding = chatUploadBinding(input.env);
   const due = dueDeletes(snapshot, input.now);
   if (!binding) return due.length ? 'unbound' : 'ran';
-  if (!due.length || !input.secret || !input.roomName) return 'ran';
+  if (!due.length) return 'ran';
+  const roomName = input.roomName || snapshot.roomName;
+  if (!input.secret || !roomName) return 'unbound';
   let acked: string[] = [];
   let refused = false;
   try {
@@ -90,7 +92,7 @@ export async function runChatUploadReaper<T extends MeetRoomSnapshot>(input: {
             {
               aud: 'meet-service',
               purpose: 'chat-upload-delete',
-              roomId: input.roomName,
+              roomId: roomName,
               exp: Math.floor(input.now / 1000) + MEET_SERVICE_TTL_SECONDS,
             },
             input.secret
@@ -98,7 +100,7 @@ export async function runChatUploadReaper<T extends MeetRoomSnapshot>(input: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          roomId: input.roomName,
+          roomId: roomName,
           items: due.map((item) => ({
             generation: item.generation,
             path: item.path,

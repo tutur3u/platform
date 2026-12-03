@@ -2,28 +2,53 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { signMeetServiceCredential } from '@tuturuuu/realtime/meet/service-credential';
 
 const remove = vi.hoisted(() => vi.fn());
+const lookup = vi.hoisted(() => ({
+  meeting: vi.fn(),
+  workspace: vi.fn(),
+}));
 
 vi.mock('@tuturuuu/storage-core/workspace-storage-provider', () => ({
   deleteWorkspaceStorageObjectByPath: remove,
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: async () => ({
+    from(table: string) {
+      const result =
+        table === 'workspace_meetings' ? lookup.meeting : lookup.workspace;
+      const chain = {
+        select: () => chain,
+        eq: () => chain,
+        maybeSingle: () => result(),
+      };
+      return chain;
+    },
+  }),
 }));
 
 import { deleteClaimedChatUploads } from './chat-upload-cleanup';
 
 const secret = 'cleanup-test-secret';
 const wsId = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
+const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
+const roomId = `${wsId}:${meetingId}`;
+const uploadId = '44444444-4444-4444-8444-444444444444';
 const first = '10000000-0000-4000-8000-000000000001';
 const second = '10000000-0000-4000-8000-000000000002';
+
+function chatPath(generation: string) {
+  return `Meet/${meetingId}/Chat/${uploadId}.${generation}.png`;
+}
 
 function request(
   body: unknown,
   purpose: 'chat-upload-delete' | 'self-outbox' = 'chat-upload-delete',
-  roomId = 'room'
+  credentialRoom = roomId
 ) {
   const token = signMeetServiceCredential(
     {
       aud: 'meet-service',
       purpose,
-      roomId,
+      roomId: credentialRoom,
       exp: Math.floor(Date.now() / 1000) + 60,
     },
     secret
@@ -45,6 +70,16 @@ beforeEach(() => {
   process.env.MEET_REALTIME_TOKEN_SECRET = secret;
   remove.mockReset();
   remove.mockResolvedValue({ provider: 'r2' });
+  lookup.meeting.mockReset();
+  lookup.workspace.mockReset();
+  lookup.meeting.mockResolvedValue({
+    data: { creator_id: 'creator' },
+    error: null,
+  });
+  lookup.workspace.mockResolvedValue({
+    data: { id: wsId, deleted: false },
+    error: null,
+  });
 });
 
 it('acks only a key whose delete resolved', async () => {
@@ -54,22 +89,47 @@ it('acks only a key whose delete resolved', async () => {
   });
   const acked = await deleteClaimedChatUploads(
     request({
-      roomId: 'room',
+      roomId,
       items: [
         {
           generation: first,
-          path: 'Meet/m/Chat/a.1.png',
+          path: chatPath(first),
           storageWsId: wsId,
         },
         {
           generation: second,
-          path: 'Meet/m/Chat/a.2.png',
+          path: chatPath(second),
+          storageWsId: wsId,
+        },
+        {
+          generation: first,
+          path: 'Meet/other/Chat/not-this-room.png',
           storageWsId: wsId,
         },
       ],
     })
   );
   expect(acked).toEqual([first]);
+  expect(remove).not.toHaveBeenCalledWith(
+    wsId,
+    'Meet/other/Chat/not-this-room.png'
+  );
+});
+
+it('does not delete a key in another workspace', async () => {
+  await deleteClaimedChatUploads(
+    request({
+      roomId,
+      items: [
+        {
+          generation: first,
+          path: chatPath(first),
+          storageWsId: '11111111-1111-4111-8111-111111111111',
+        },
+      ],
+    })
+  );
+  expect(remove).not.toHaveBeenCalled();
 });
 
 it('refuses a credential that is not for this room', async () => {
