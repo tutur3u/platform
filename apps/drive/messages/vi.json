@@ -6798,6 +6798,10 @@
         "description": "Đồng bộ lịch đã tạm dừng vì nhà cung cấp không còn chấp nhận quyền truy cập. Hãy kết nối lại tài khoản để tiếp tục.",
         "title": "Kết nối lại lịch của bạn"
       },
+      "meet_mira_enable_requested": {
+        "description": "Một người trong cuộc họp muốn dùng Mira. Hãy chấp nhận điều khoản Mira hiện tại trong cài đặt không gian làm việc để bật Mira.",
+        "title": "Mira đang chờ bạn chấp nhận điều khoản"
+      },
       "tutoring_session_completed": {
         "description": "Giáo viên kèm đã đánh dấu hoàn thành một buổi kèm của học viên trong lớp bạn chủ nhiệm.",
         "title": "Đã hoàn thành buổi kèm"

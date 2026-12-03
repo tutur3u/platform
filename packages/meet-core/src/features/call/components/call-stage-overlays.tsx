@@ -66,7 +66,9 @@ export function CallStageOverlays({
     <>
       <ReactionOverlay state={state} />
       <StageOverlaySlot entries={entries} />
-      {mira && <MiraFixRequestRelay sendChat={room.sendChat} />}
+      {mira && (
+        <MiraFixRequestRelay meetingId={meetingId} sendChat={room.sendChat} />
+      )}
       {mira && (
         <MiraSuggestions
           chat={state.chat}

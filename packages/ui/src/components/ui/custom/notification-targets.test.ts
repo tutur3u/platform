@@ -62,6 +62,26 @@ describe('resolveNotificationTarget', () => {
     );
   });
 
+  it('opens the workspace settings where the owner accepts the Mira terms', () => {
+    const target = resolve(
+      {
+        type: 'system_announcement',
+        entity_type: 'meet_mira_terms',
+        entity_id: TASK,
+        ws_id: WS,
+      },
+      OTHER_WS
+    );
+    expect(target).toMatchObject({ kind: 'link', app: 'platform' });
+    expect(new URL(target!.href).pathname.endsWith(`/${WS}/settings`)).toBe(
+      true
+    );
+    // Only the notification's own workspace, never the page's.
+    expect(
+      resolve({ entity_type: 'meet_mira_terms', entity_id: TASK }, WS)
+    ).toBeNull();
+  });
+
   it('ignores stored URLs and non-UUID ids', () => {
     expect(
       resolve({

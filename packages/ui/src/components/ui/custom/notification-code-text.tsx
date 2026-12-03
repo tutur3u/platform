@@ -3,6 +3,7 @@
 // the stored text when an app does not ship the keys.
 export const LOCALIZED_NOTIFICATION_CODES = [
   'calendar_reconnect_required',
+  'meet_mira_enable_requested',
   'tutoring_session_completed',
 ] as const;
 

@@ -9169,6 +9169,10 @@
         "description": "Calendar sync paused because the provider stopped accepting access. Reconnect the account to resume.",
         "title": "Reconnect your calendar"
       },
+      "meet_mira_enable_requested": {
+        "description": "Someone in a meeting asked to use Mira. Accept the current Mira terms in workspace settings to turn it on.",
+        "title": "Mira is waiting for your workspace terms"
+      },
       "tutoring_session_completed": {
         "description": "A tutor marked a tutoring session for a learner in your class as complete.",
         "title": "Tutoring session completed"

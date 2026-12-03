@@ -36,6 +36,7 @@ import {
   acceptRoomMira,
   endRoomMira,
 } from '../../../../../features/live-assistant/server/room-mira-acceptance';
+import { notifyMiraOwnerOfEnableRequest } from '../../../../../features/live-assistant/server/mira-owner-notice';
 import { meetAiRefusal } from '../../../../../features/live-assistant/server/refusals';
 import { readRoomMiraAvailability } from '../../../../../features/live-assistant/server/room-mira-authority';
 import { requireMiraChoiceNotice } from '../../../../../features/live-assistant/server/room-mira-notice-hash';
@@ -89,6 +90,12 @@ const command = z.discriminatedUnion('action', [
     .strict(),
   z.object({ action: z.literal('end') }).strict(),
   z.object({ action: z.literal('report_minor') }).strict(),
+  z
+    .object({
+      action: z.literal('request_fix'),
+      blocker: z.literal('workspace_terms'),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('confirm_account'),
@@ -296,6 +303,11 @@ export async function POST(
     const input = command.safeParse(await request.json().catch(() => null));
     if (!input.success) throw new MeetCallAccessError(400, 'Invalid request');
     const data = input.data;
+    if (data.action === 'request_fix') {
+      // Whether the owner was told is theirs to know, never the requester's.
+      await notifyMiraOwnerOfEnableRequest(access);
+      return { ok: true as const };
+    }
     const accountFlow = usesMiraAccountConfirmation();
     if (data.action === 'confirm_account') {
       if (!accountFlow)

@@ -5,6 +5,7 @@ const f = vi.hoisted(() => ({
   room: vi.fn(),
   accept: vi.fn(),
   end: vi.fn(),
+  notifyOwner: vi.fn(),
   record: vi.fn(),
   boxDefault: vi.fn(),
   lastChoice: vi.fn(),
@@ -42,6 +43,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 vi.mock(
   '../../../../../features/live-assistant/server/room-mira-authority',
   () => ({ readRoomMiraAvailability: f.available })
+);
+vi.mock(
+  '../../../../../features/live-assistant/server/mira-owner-notice',
+  () => ({ notifyMiraOwnerOfEnableRequest: f.notifyOwner })
 );
 vi.mock(
   '../../../../../features/live-assistant/server/room-mira-acceptance',
@@ -270,6 +275,24 @@ it('routes acceptance, turning off and minor reports to the acceptance flow', as
   expect(f.end).toHaveBeenCalledWith(guestAccess, 'turned_off');
   await post({ action: 'report_minor' });
   expect(f.end).toHaveBeenCalledWith(guestAccess, 'minor_reported');
+});
+
+it('asks the workspace owner to fix the terms without telling the requester the outcome', async () => {
+  for (const outcome of ['sent', 'duplicate', 'rate_limited', 'not_needed']) {
+    f.notifyOwner.mockResolvedValueOnce(outcome);
+    const response = await post({
+      action: 'request_fix',
+      blocker: 'workspace_terms',
+    });
+    expect(await response.json()).toEqual({ ok: true });
+  }
+  expect(f.notifyOwner).toHaveBeenCalledWith(guestAccess);
+  for (const body of [
+    { action: 'request_fix' },
+    { action: 'request_fix', blocker: 'model' },
+    { action: 'request_fix', blocker: 'workspace_terms', note: 'transcript' },
+  ])
+    await expect(post(body)).rejects.toMatchObject({ status: 400 });
 });
 
 it('gives a participant who is not admitted yet the join box default and the open revision', async () => {

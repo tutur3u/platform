@@ -110,6 +110,18 @@ account that left the workspace is never one, so its acceptance stops counting.
   says what is needed, at most once per blocker every five minutes from a
   device. The owners, admins and staff in the call see it, and their own
   Mira surfaces show **Accept terms**.
+- **Owner notice outside the meeting.** A Request fix for the workspace terms
+  also sends the workspace owner a first-party notification, through their
+  own notification preferences: one per workspace and meeting, and at most
+  three per workspace each hour. The check reads existing notifications, so
+  two requests reaching different servers in the same instant can each send
+  one. It names neither the meeting content nor
+  the requester, and opens the web workspace settings, where the owner
+  accepts the Mira terms. Only a participant present in the room can send
+  it; nothing is sent when the terms are already accepted or the requester
+  is the owner. The requester always gets the same answer, whether or not a
+  notice went out. The title and description are shown in the viewer's
+  language (`meet_mira_enable_requested`).
 - **CLI.** `ttr meet ai status <workspace-id | room:<meeting-id>>` shows
   the blocker and whether you may fix it. `ttr meet ai fix <target>` is a
   dry run; `--apply --confirm-adults-only` records the acceptance in your
@@ -119,8 +131,10 @@ account that left the workspace is never one, so its acceptance stops counting.
 Regression coverage: `workspace-acceptor.test.ts` (eligibility, demotion,
 fail-closed lookups), the web `mira-audience/route.test.ts` (owner, admin,
 staff, confirmation, membership, audit rows and logging), `mira-workspace/route.test.ts`, the
-refusal and enable dialog component tests, `mira-fix-request.test.ts` and
-the CLI's `meet-ai.test.ts`.
+refusal and enable dialog component tests, `mira-fix-request.test.ts`,
+`mira-owner-notice.test.ts` (dedupe, rate bound, privacy, presence),
+`notification-targets.test.ts` (settings deep link) and the CLI's
+`meet-ai.test.ts`.
 
 ### Activity availability
 

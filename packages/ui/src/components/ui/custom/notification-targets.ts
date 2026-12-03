@@ -12,7 +12,12 @@ import {
  * item when it loads; a stale or revoked item shows that app's not-found or
  * access state.
  */
-export type NotificationTargetApp = 'tasks' | 'mail' | 'chat' | 'track';
+export type NotificationTargetApp =
+  | 'tasks'
+  | 'mail'
+  | 'chat'
+  | 'track'
+  | 'platform';
 
 export type NotificationTarget =
   | { kind: 'task'; app: 'tasks'; taskId: string; wsId?: string; href: string }
@@ -88,6 +93,20 @@ export function resolveNotificationTarget(
     if (!conversationId || !wsId) return null;
     const href = appUrl('chat', `/${wsId}`, { conversationId }, currentOrigin);
     return href ? { kind: 'link', app: 'chat', href } : null;
+  }
+
+  // A meeting asked for Mira while the workspace has not accepted the Mira
+  // terms: the owner accepts them in the workspace settings.
+  if (notification.entity_type === 'meet_mira_terms') {
+    const termsWsId = uuid(notification.ws_id);
+    if (!termsWsId) return null;
+    const href = appUrl(
+      'platform',
+      `/${termsWsId}/settings`,
+      undefined,
+      currentOrigin
+    );
+    return href ? { kind: 'link', app: 'platform', href } : null;
   }
 
   if (notification.entity_type === 'time_tracking_request' && entityId) {

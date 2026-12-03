@@ -250,6 +250,21 @@ export function turnOffRoomMira(meetingId: string) {
   return postRoomMira(meetingId, { action: 'end' });
 }
 
+/**
+ * Asks the workspace owner, outside the meeting, to accept the current Mira
+ * terms. The server sends at most one notice per workspace and meeting.
+ */
+export function requestRoomMiraFix(
+  meetingId: string,
+  blocker: 'workspace_terms'
+) {
+  return getInternalApiClient().json<{ ok: true }>(roomMiraPath(meetingId), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'request_fix', blocker }),
+  });
+}
+
 /** Any participant may report that someone under 18 is present. */
 export function reportRoomMiraMinor(meetingId: string) {
   return postRoomMira(meetingId, { action: 'report_minor' });
