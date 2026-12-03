@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(38);
+select plan(47);
 
 insert into public.users(id) values ('00000000-0000-4000-8000-0000004cc001');
 insert into public.workspaces(id, name, personal, creator_id) values
@@ -51,11 +51,49 @@ begin
   end loop;
 end $$;
 
--- Deployed direct-update writer.
-select lives_ok($$
+-- An older writer's direct update cannot complete a legacy chunk or write
+-- its text; only the fenced completion can.
+select throws_ok($$
   update public.meet_ai_chunks set status = 'completed', transcript = 'fixture'
     where id = '00000000-0000-4000-8000-0000004cc010'
-$$, 'the deployed writer completes a legacy chunk directly');
+$$, '55000', 'Room chunk completion requires the fenced completion',
+  'a direct update cannot complete a legacy chunk');
+select throws_ok($$
+  update public.meet_ai_chunks set transcript = 'partial'
+    where id = '00000000-0000-4000-8000-0000004cc010'
+$$, '55000', 'Room chunk completion requires the fenced completion',
+  'a direct update cannot write legacy chunk text');
+select is((select status || ':' || coalesce(transcript, '<null>')
+    from public.meet_ai_chunks where id = '00000000-0000-4000-8000-0000004cc010'),
+  'processing:<null>', 'the refused direct writes store no text');
+update public.meet_ai_chunks set attempt_started_at = now() - interval '91 seconds'
+  where id = '00000000-0000-4000-8000-0000004cc011';
+select lives_ok($$
+  update public.meet_ai_chunks set status = 'failed'
+    where id = '00000000-0000-4000-8000-0000004cc011'
+$$, 'a direct update can still fail a legacy chunk');
+
+-- A session with no recorded revision never matches a null argument.
+select throws_ok($$
+  select pg_temp.complete('00000000-0000-4000-8000-0000004cc017', 'unrecorded', null)
+$$, '55000', 'Room consent revision is required',
+  'a null revision does not match an unrecorded session revision');
+
+select lives_ok($$
+  select public.note_meet_ai_room_consent_revision(
+    '00000000-0000-4000-8000-0000004cc004', 4)
+$$, 'the worker records the room revision');
+select is((pg_temp.complete('00000000-0000-4000-8000-0000004cc010', 'fixture', 4)).transcript,
+  'fixture', 'the fenced completion completes a legacy chunk');
+select is(coalesce(current_setting('meet_ai.fenced_room_completion', true), ''), '',
+  'the fenced completion clears its setting before it returns');
+select throws_ok($$
+  update public.meet_ai_chunks set status = 'completed', transcript = 'after rpc'
+    where id = '00000000-0000-4000-8000-0000004cc013'
+$$, '55000', 'Room chunk completion requires the fenced completion',
+  'a direct update after a fenced completion in the same transaction is refused');
+
+-- Completed legacy text is immutable.
 select throws_ok($$
   update public.meet_ai_chunks set transcript = 'replaced'
     where id = '00000000-0000-4000-8000-0000004cc010'
@@ -83,24 +121,7 @@ select is((select status || ':' || transcript from public.meet_ai_chunks
     where id = '00000000-0000-4000-8000-0000004cc010'),
   'completed:fixture', 'the completed chunk keeps its status and text');
 
-update public.meet_ai_chunks set attempt_started_at = now() - interval '91 seconds'
-  where id = '00000000-0000-4000-8000-0000004cc011';
-select lives_ok($$
-  update public.meet_ai_chunks set status = 'completed', transcript = 'late'
-    where id = '00000000-0000-4000-8000-0000004cc011'
-$$, 'the deployed writer is not refused for a slow reservation');
-
--- A session with no recorded revision never matches a null argument.
-select throws_ok($$
-  select pg_temp.complete('00000000-0000-4000-8000-0000004cc017', 'unrecorded', null)
-$$, '55000', 'Room consent revision is required',
-  'a null revision does not match an unrecorded session revision');
-
 -- Recorded room revision.
-select lives_ok($$
-  select public.note_meet_ai_room_consent_revision(
-    '00000000-0000-4000-8000-0000004cc004', 4)
-$$, 'the worker records the room revision');
 select lives_ok($$
   select public.note_meet_ai_room_consent_revision(
     '00000000-0000-4000-8000-0000004cc004', 2)
@@ -165,9 +186,11 @@ $$, '55000', 'Room consent revision is required',
   'a completion without a revision is refused');
 
 -- A withdrawal fence refuses a completion even at the recorded revision.
-select lives_ok($$
-  select public.fence_meet_ai_room_withdrawal('00000000-0000-4000-8000-0000004cc003')
-$$, 'a withdrawal fences the open legacy session');
+select is(public.fence_meet_ai_room_withdrawal('00000000-0000-4000-8000-0000004cc003'),
+  array['00000000-0000-4000-8000-0000004cc004']::uuid[],
+  'a withdrawal fences the open legacy session and returns it');
+select is(public.fence_meet_ai_room_withdrawal(gen_random_uuid()), '{}'::uuid[],
+  'a meeting without an open legacy session fences nothing');
 select throws_ok($$
   select pg_temp.complete('00000000-0000-4000-8000-0000004cc016', 'fenced', 8)
 $$, '55000', 'Room chunk completion requires the current consent revision',
@@ -207,6 +230,12 @@ select throws_ok($$
     clock_timestamp() - interval '1 second')
 $$, '55000', 'Room chunk completion requires the current consent revision',
   'a completion past its commit deadline is refused at the current revision');
+-- A deadline beyond the window plus the clock margin came from a fast clock.
+select throws_ok($$
+  select pg_temp.complete_by('00000000-0000-4000-8000-0000004cc018', 'fast clock', 12,
+    clock_timestamp() + interval '13 seconds')
+$$, '55000', 'Room chunk completion requires the current consent revision',
+  'a deadline too far ahead of the database clock is refused');
 select is((select string_agg(status || ':' || coalesce(transcript, '<null>'), ','
       order by id)
     from public.meet_ai_chunks where id in ('00000000-0000-4000-8000-0000004cc018',
@@ -225,6 +254,18 @@ reset role;
 select ok(not has_function_privilege('service_role',
     'private.guard_meet_ai_room_chunk_completion()', 'execute'),
   'the trigger function is not executable by service_role');
+-- API roles cannot write chunks, so the completion setting gives them no
+-- path around the guard, and only the fenced completion sets it.
+select ok(not has_table_privilege('anon', 'public.meet_ai_chunks', 'update')
+  and not has_table_privilege('authenticated', 'public.meet_ai_chunks', 'update')
+  and not has_table_privilege('anon', 'public.meet_ai_chunks', 'insert')
+  and not has_table_privilege('authenticated', 'public.meet_ai_chunks', 'insert'),
+  'API roles cannot write room chunks');
+select is((select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text)
+    from pg_proc p where p.prosrc like '%fenced_room_completion%'),
+  array['complete_meet_ai_legacy_chunk(uuid,uuid,text,jsonb,numeric,bigint,timestamp with time zone)',
+    'private.guard_meet_ai_room_chunk_completion()'],
+  'only the fenced completion and its guard use the completion setting');
 select ok(not has_function_privilege('authenticated',
     'public.fence_meet_ai_room_withdrawal(uuid)', 'execute')
   and has_function_privilege('service_role',

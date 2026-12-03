@@ -14,14 +14,21 @@
 -- Each completion also carries the deadline the Meet worker derived from its
 -- last room read, and is refused once the database clock passes it. When a
 -- withdrawal can write neither the fence nor the new room revision, the
--- worker waits out that deadline window before acknowledging the withdrawal,
--- so a completion that read the room before it can no longer commit.
+-- worker waits out that deadline window, plus a two-second clock margin,
+-- before acknowledging the withdrawal, so a completion that read the room
+-- before it can no longer commit. That holds while the worker clock runs at
+-- most two seconds ahead of the database clock. A deadline more than the
+-- window plus that margin ahead of the database clock comes from a clock
+-- outside the assumption and is refused.
 --
--- The deployed writer completes a legacy chunk with a direct update. That
--- path gains no reservation-expiry or lock-nowait failure here. Completed
--- legacy text is immutable, and a completed legacy chunk never leaves the
--- completed status, so it cannot be failed, re-reserved and rewritten. An
--- identical replay is allowed.
+-- Only the fenced completion function may complete a legacy chunk or write
+-- its text. It marks its own update with a transaction-local setting and
+-- clears it before returning. A direct update from an older writer is
+-- refused and its provider output is discarded. API roles hold no privilege
+-- on meet_ai_chunks, so they cannot reach the update with or without the
+-- setting. Completed legacy text is immutable, and a completed legacy chunk
+-- never leaves the completed status, so it cannot be failed, re-reserved and
+-- rewritten. An identical replay is allowed.
 --
 -- The Supabase CLI ignores SET LOCAL, so the timeouts are session settings
 -- with a reset at the end.
@@ -54,6 +61,15 @@ begin
        or new.usage is distinct from old.usage
        or new.cost_usd is distinct from old.cost_usd) then
     raise exception 'Completed room chunk text is immutable'
+      using errcode = '55000';
+  end if;
+  if old.status is distinct from 'completed'
+     and (new.status = 'completed'
+       or (new.transcript is not null
+         and new.transcript is distinct from old.transcript))
+     and coalesce(current_setting('meet_ai.fenced_room_completion', true), '')
+       <> 'on' then
+    raise exception 'Room chunk completion requires the fenced completion'
       using errcode = '55000';
   end if;
   return new;
@@ -99,23 +115,32 @@ begin
 end;
 $$;
 
+-- Returns the sessions it fenced. A legacy session that opens afterwards is
+-- not covered, so the worker records the room revision on it instead.
 create function public.fence_meet_ai_room_withdrawal(p_meeting_id uuid)
-returns void
+returns uuid[]
 language plpgsql
 set search_path = pg_catalog, pg_temp
 as $$
+declare
+  fenced uuid[];
 begin
   if p_meeting_id is null then
     raise exception 'Meeting is required' using errcode = '55000';
   end if;
   -- The row update waits for any completion holding the session lock.
-  update public.meet_ai_sessions s
-    set room_withdrawal_fenced_until = greatest(
-      coalesce(s.room_withdrawal_fenced_until, '-infinity'::timestamptz),
-      clock_timestamp() + interval '2 minutes')
-    where s.meeting_id = p_meeting_id
-      and s.protocol = 'legacy'
-      and s.ended_at is null;
+  with covered as (
+    update public.meet_ai_sessions s
+      set room_withdrawal_fenced_until = greatest(
+        coalesce(s.room_withdrawal_fenced_until, '-infinity'::timestamptz),
+        clock_timestamp() + interval '2 minutes')
+      where s.meeting_id = p_meeting_id
+        and s.protocol = 'legacy'
+        and s.ended_at is null
+      returning s.id
+  )
+  select coalesce(array_agg(id order by id), '{}') into fenced from covered;
+  return fenced;
 end;
 $$;
 
@@ -178,7 +203,10 @@ begin
      or session.created_at <= checked_at - interval '3 hours'
      or session.room_consent_revision is distinct from p_consent_revision
      or session.room_withdrawal_fenced_until > checked_at
-     or checked_at > p_commit_by then
+     or checked_at > p_commit_by
+     -- Further ahead than the ten-second window plus the two-second clock
+     -- margin, the deadline came from a worker clock the wait cannot cover.
+     or p_commit_by > checked_at + interval '12 seconds' then
     raise exception 'Room chunk completion requires the current consent revision'
       using errcode = '55000';
   end if;
@@ -192,6 +220,7 @@ begin
     raise exception 'Completed room chunk text is immutable'
       using errcode = '55000';
   end if;
+  perform set_config('meet_ai.fenced_room_completion', 'on', true);
   update public.meet_ai_chunks
     set status = 'completed',
         transcript = p_transcript,
@@ -199,6 +228,7 @@ begin
         cost_usd = p_cost_usd
     where id = p_id
     returning * into chunk;
+  perform set_config('meet_ai.fenced_room_completion', '', true);
   return chunk;
 end;
 $$;
