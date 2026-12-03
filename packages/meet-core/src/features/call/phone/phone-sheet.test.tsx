@@ -70,3 +70,42 @@ it('sizes to the visual viewport so the composer clears the keyboard', () => {
     value: undefined,
   });
 });
+
+function setViewport(height: number) {
+  Object.defineProperty(window, 'innerHeight', {
+    configurable: true,
+    value: 844,
+  });
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: {
+      height,
+      offsetTop: 0,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    },
+  });
+}
+
+it('keeps the composer above the home indicator until the keyboard opens', () => {
+  setViewport(844);
+  show();
+  const dialog = screen.getByRole('dialog');
+  // With the keyboard closed, the bottom row clears the safe-area inset.
+  expect(dialog.dataset.keyboard).toBe('closed');
+  const inset = (element: HTMLElement) =>
+    element.style.getPropertyValue('--phone-sheet-inset');
+  expect(dialog.className).toContain('pb-(--phone-sheet-inset)');
+  expect(inset(dialog)).toContain('env(safe-area-inset-bottom');
+  cleanup();
+  // The open keyboard covers the home indicator, so no inset is added above it.
+  setViewport(420);
+  show();
+  const open = screen.getByRole('dialog');
+  expect(open.dataset.keyboard).toBe('open');
+  expect(inset(open)).not.toContain('safe-area');
+  Object.defineProperty(window, 'visualViewport', {
+    configurable: true,
+    value: undefined,
+  });
+});

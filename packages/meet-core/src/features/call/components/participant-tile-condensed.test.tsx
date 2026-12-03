@@ -37,3 +37,12 @@ it('keeps the full local label and the other names outside the filmstrip', () =>
   expect(markup).toContain('· You');
   expect(html({ condensed: true })).toContain('>Nguyễn Minh Anh<');
 });
+
+it('gives a narrow filmstrip tile its width for the name, not the receive pills', () => {
+  const markup = html({ condensed: true });
+  // The pills hide below 12rem of tile width; the name and badge stay.
+  expect(markup).toMatch(
+    /class="contents @max-\[12rem\]:hidden" data-slot="receiving"/
+  );
+  expect(markup).toContain('>Nguyễn Minh Anh<');
+});

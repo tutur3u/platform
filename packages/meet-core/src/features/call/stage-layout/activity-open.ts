@@ -17,6 +17,8 @@ export interface OpenActivityInput {
 }
 
 export interface StageOpenTarget {
+  /** How many activities the stage shows side by side at this width. */
+  maxPanes?: number;
   open: (
     id: string,
     options?: {
@@ -111,14 +113,21 @@ export function resolveActivityOpenAction({
   targetId,
   openIds,
   rememberedPlacement,
+  maxPanes,
 }: {
   targetId: string;
   openIds: readonly string[];
   rememberedPlacement: ActivityPlacementPreference;
+  /** Panes the stage fits; with one there is no "alongside" view to ask about. */
+  maxPanes?: number;
 }): ActivityOpenDecision {
   if (openIds.includes(targetId)) return { kind: 'focus' };
   if (openIds.length === 0) return { kind: 'open', placement: 'alongside' };
   if (rememberedPlacement)
     return { kind: 'open', placement: rememberedPlacement };
+  // A one-pane stage (phones) shows the new activity either way; opening it
+  // beside the others keeps them open for everyone a host launch reaches.
+  if (maxPanes !== undefined && maxPanes <= 1)
+    return { kind: 'open', placement: 'alongside' };
   return { kind: 'prompt' };
 }

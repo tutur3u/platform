@@ -87,6 +87,7 @@ export function useActivityOpenPrompt({
   const requestOpen = useCallback(
     (id: string, options: RequestActivityOpenOptions = {}) => {
       const {
+        stage: currentStage,
         openIds: currentOpenIds,
         preference: rememberedPlacement,
         canBroadcast: hostCanBroadcast,
@@ -100,6 +101,7 @@ export function useActivityOpenPrompt({
         targetId: id,
         openIds: currentOpenIds,
         rememberedPlacement,
+        maxPanes: currentStage.maxPanes,
       });
       if (decision.kind === 'focus') {
         applyOpen(

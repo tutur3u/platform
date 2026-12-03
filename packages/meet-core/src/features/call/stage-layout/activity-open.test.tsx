@@ -105,6 +105,26 @@ describe('activity-open pure logic and coordinated Lane L7 helper', () => {
     ).toEqual({ kind: 'open', placement: 'only' });
   });
 
+  it('opens beside the others without asking where only one pane fits', () => {
+    expect(
+      resolveActivityOpenAction({
+        targetId: 'programming',
+        openIds: ['board'],
+        rememberedPlacement: null,
+        maxPanes: 1,
+      })
+    ).toEqual({ kind: 'open', placement: 'alongside' });
+    // A remembered choice still wins, so "Only this" keeps closing the rest.
+    expect(
+      resolveActivityOpenAction({
+        targetId: 'programming',
+        openIds: ['board'],
+        rememberedPlacement: 'only',
+        maxPanes: 1,
+      })
+    ).toEqual({ kind: 'open', placement: 'only' });
+  });
+
   it('remembers and clears placement preference per user and meeting session', () => {
     expect(readActivityPlacementPreference('u1', 'm1')).toBeNull();
     writeActivityPlacementPreference('u1', 'm1', 'only');
@@ -121,15 +141,17 @@ describe('useActivityOpenPrompt and ActivityOpenPlacementDialog', () => {
   function Harness({
     canBroadcast = false,
     onHostLaunch = vi.fn(),
+    tier = 'desktop',
   }: {
     canBroadcast?: boolean;
     onHostLaunch?: (id: string, placement: 'only' | 'alongside') => void;
+    tier?: 'phone' | 'desktop';
   }) {
     const stage = useStageLayout({
       accountId: 'u1',
       meetingId: 'm1',
       isAvailable: () => true,
-      tier: 'desktop',
+      tier,
     });
     const prompt = useActivityOpenPrompt({
       stage,
@@ -177,6 +199,28 @@ describe('useActivityOpenPrompt and ActivityOpenPlacementDialog', () => {
       </NextIntlClientProvider>
     );
   }
+
+  it('never asks on a phone, where the stage shows one activity at a time', () => {
+    const onHostLaunch = vi.fn();
+    render(<Harness tier="phone" canBroadcast onHostLaunch={onHostLaunch} />);
+    fireEvent.click(screen.getByText('open-board'));
+    fireEvent.click(screen.getByText('open-programming'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Both stay open; the one pane shows the newer activity.
+    expect(screen.getByTestId('open-ids').textContent).toBe(
+      'board,programming'
+    );
+    // Others keep their activities: the phone host's open is not a close.
+    expect(onHostLaunch).toHaveBeenLastCalledWith('programming', 'alongside');
+  });
+
+  it('keeps the dialog title clear of its close button on phones', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByText('open-board'));
+    fireEvent.click(screen.getByText('open-programming'));
+    const title = screen.getByText('How should Co-Programming open?');
+    expect(title.parentElement?.className).toContain('max-sm:px-6');
+  });
 
   it('opens first activity without prompting, then asks on second activity and remembers choice', () => {
     render(<Harness />);

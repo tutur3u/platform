@@ -135,8 +135,9 @@ export function MiraEnableDialogContent({
       onEscapeKeyDown={hold}
       onInteractOutside={hold}
     >
-      <DialogHeader>
-        <DialogTitle className="flex items-center">
+      {/* Phones center the title; the inset keeps it clear of the close button. */}
+      <DialogHeader className="max-sm:px-6">
+        <DialogTitle className="flex items-center max-sm:justify-center">
           <Sparkles aria-hidden className="me-2 size-4" />
           {plan.workspace ? t('consent_title') : ai('enable_title')}
         </DialogTitle>

@@ -50,6 +50,9 @@ export function RoomCountdown({
     : { remaining: null, fraction: 1 };
   const isCritical = remaining !== null && remaining <= 60_000;
   const isWarning = !isCritical && remaining !== null && remaining <= 300_000;
+  // On a phone the header keeps the ring alone while an hour or more remains,
+  // so the meeting title keeps its room; the popover still reads the time.
+  const ringOnly = compact && (remaining === null || remaining >= 3_600_000);
   const minutes = remaining === null ? 0 : Math.ceil(remaining / 60_000);
   const time =
     minutes >= 60
@@ -148,7 +151,13 @@ export function RoomCountdown({
                   aria-hidden="true"
                 />
               </span>
-              <span aria-hidden="true" className="tracking-tight tabular-nums">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'tracking-tight tabular-nums',
+                  ringOnly && 'max-sm:hidden'
+                )}
+              >
                 {compactTime}
               </span>
             </button>

@@ -7459,6 +7459,10 @@
       "vanity_placeholder": "hop-nhom",
       "vanity_title": "Liên kết tùy chỉnh"
     },
+    "toaster": {
+      "close": "Đóng thông báo",
+      "region": "Thông báo"
+    },
     "transcription": {
       "empty": "Bản ghi này không có dữ liệu âm thanh để phiên âm. Bản ghi đã lưu vẫn còn khả dụng.",
       "legacy_disabled": "Không thể xác minh sự đồng ý của người nói cho bản ghi cũ. Hãy sử dụng Meet AI.",

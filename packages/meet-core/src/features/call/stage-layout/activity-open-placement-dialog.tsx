@@ -70,7 +70,8 @@ export function ActivityOpenPlacementDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
       <DialogContent className="gap-4 rounded-2xl sm:max-w-md">
-        <DialogHeader>
+        {/* Phones center the title; the inset keeps it clear of the close button. */}
+        <DialogHeader className="max-sm:px-6">
           <DialogTitle>
             {pending?.label
               ? t('title_named', { name: pending.label })

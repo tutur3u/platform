@@ -17,7 +17,8 @@ const dots: Record<RoomMiraChipState, string> = {
 
 /**
  * The one Mira control in the call header: the name and a status dot (green
- * on, amber while a choice is pending, muted off). `title` is the full
+ * on, amber while a choice is pending, muted off). Phones keep the mark and
+ * the dot, so the meeting title has room in the header row. `title` is the full
  * statement of the room's Mira state; it is the accessible name and the
  * popover's label, so the short visible label never hides who turned Mira on.
  */
@@ -55,7 +56,9 @@ export function RoomMiraChip({
           className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border bg-background px-2.5 font-medium text-xs outline-hidden transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:h-11"
         >
           <MiraAvatar size={16} />
-          <span aria-hidden>Mira</span>
+          <span aria-hidden className="max-sm:hidden">
+            Mira
+          </span>
           <span
             aria-hidden
             data-state={state}

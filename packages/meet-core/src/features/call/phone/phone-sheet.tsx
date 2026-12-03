@@ -3,6 +3,7 @@
 import { Sheet, SheetContent, SheetTitle } from '@tuturuuu/ui/sheet';
 import { cn } from '@tuturuuu/utils/format';
 import {
+  type CSSProperties,
   type PointerEvent,
   type ReactNode,
   useRef,
@@ -12,6 +13,8 @@ import {
 
 const DISMISS_DISTANCE = 96;
 const TOP_GAP = 12;
+/** A visual viewport this much shorter than the window means the keyboard is up. */
+const KEYBOARD_MIN = 120;
 
 function subscribe(onChange: () => void) {
   const viewport = window.visualViewport;
@@ -23,12 +26,15 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** `height,top` of the visual viewport, which shrinks while the keyboard is open. */
+/**
+ * `height,top,keyboard` of the visual viewport, which shrinks while the
+ * keyboard is open; `keyboard` is 1 while it is.
+ */
 function readViewport() {
   const viewport = window.visualViewport;
-  return viewport
-    ? `${Math.round(viewport.height)},${Math.round(viewport.offsetTop)}`
-    : '';
+  if (!viewport) return '';
+  const keyboard = window.innerHeight - viewport.height >= KEYBOARD_MIN;
+  return `${Math.round(viewport.height)},${Math.round(viewport.offsetTop)},${keyboard ? 1 : 0}`;
 }
 
 /**
@@ -36,6 +42,7 @@ function readViewport() {
  * restores focus, hides the call behind it from assistive technology and closes
  * on Escape or a tap on the scrim. It follows the visual viewport, so the
  * composer stays above the keyboard, and the handle drags it down to dismiss.
+ * With the keyboard closed, its bottom row clears the home indicator.
  */
 export function PhoneSheet({
   label,
@@ -47,7 +54,7 @@ export function PhoneSheet({
   children: ReactNode;
 }) {
   const viewport = useSyncExternalStore(subscribe, readViewport, () => '');
-  const [height, offsetTop] = viewport.split(',').map(Number);
+  const [height, offsetTop, keyboard] = viewport.split(',').map(Number);
   const [drag, setDrag] = useState(0);
   const start = useRef<number | null>(null);
   const distance = useRef(0);
@@ -72,18 +79,24 @@ export function PhoneSheet({
     <Sheet onOpenChange={(open) => !open && onDismiss()} open>
       <SheetContent
         aria-describedby={undefined}
+        data-keyboard={keyboard ? 'open' : 'closed'}
         className={cn(
-          'inset-x-0 gap-0 rounded-t-3xl p-0 pb-[env(keyboard-inset-height,0px)] [&>button:last-child]:hidden',
+          'inset-x-0 gap-0 rounded-t-3xl p-0 pb-(--phone-sheet-inset) [&>button:last-child]:hidden',
           height ? 'bottom-auto' : 'top-3 bottom-0 h-auto',
           drag !== 0 && 'transition-none'
         )}
         side="bottom"
-        style={{
-          ...(height
-            ? { top: (offsetTop ?? 0) + TOP_GAP, height: height - TOP_GAP }
-            : null),
-          transform: drag ? `translateY(${drag}px)` : undefined,
-        }}
+        style={
+          {
+            '--phone-sheet-inset': keyboard
+              ? 'env(keyboard-inset-height, 0px)'
+              : 'max(env(safe-area-inset-bottom, 0px), env(keyboard-inset-height, 0px))',
+            ...(height
+              ? { top: (offsetTop ?? 0) + TOP_GAP, height: height - TOP_GAP }
+              : null),
+            transform: drag ? `translateY(${drag}px)` : undefined,
+          } as CSSProperties
+        }
       >
         <SheetTitle className="sr-only">{label}</SheetTitle>
         <div

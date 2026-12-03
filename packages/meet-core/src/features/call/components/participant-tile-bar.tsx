@@ -80,16 +80,20 @@ export function ParticipantTileBar({
         </span>
       )}
       {!isSelf && !presenceOnly && (
-        <MediaReceivingStatus
-          audio={receivingAudio}
-          video={receivingVideo}
-          expectAudio={kind === 'camera' && participant.media.audioEnabled}
-          expectVideo={
-            kind === 'camera'
-              ? participant.media.videoEnabled
-              : participant.media.screenEnabled
-          }
-        />
+        // A filmstrip thumbnail keeps its width for the name; the stage tile
+        // and the people panel still show what is arriving.
+        <span className="contents @max-[12rem]:hidden" data-slot="receiving">
+          <MediaReceivingStatus
+            audio={receivingAudio}
+            video={receivingVideo}
+            expectAudio={kind === 'camera' && participant.media.audioEnabled}
+            expectVideo={
+              kind === 'camera'
+                ? participant.media.videoEnabled
+                : participant.media.screenEnabled
+            }
+          />
+        </span>
       )}
       {miraActive && kind === 'camera' && !presenceOnly && (
         <MiraAudioStatus participant={participant} />

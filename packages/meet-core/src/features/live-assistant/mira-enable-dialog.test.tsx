@@ -353,3 +353,12 @@ it('stays closed for a participant who is neither owner nor host', async () => {
   await act(async () => {});
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('keeps the consent title clear of the close button on phones', async () => {
+  show();
+  await primary(copy.allow_and_enable);
+  const title = screen.getByRole('heading', {
+    name: messages.meet.mira_adults.consent_title,
+  });
+  expect(title.parentElement?.className).toContain('max-sm:px-6');
+});

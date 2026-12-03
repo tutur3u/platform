@@ -126,3 +126,26 @@ it('supports compact header sizing and returns null when expiresAt is absent', (
   );
   expect(container.innerHTML).toBe('');
 });
+it('keeps the phone header to the ring until the last hour', () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-09-15T10:00:00Z'));
+  const readout = (expiresAt: string) => {
+    render(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+        <TooltipProvider>
+          <RoomCountdown compact expiresAt={expiresAt} />
+        </TooltipProvider>
+      </NextIntlClientProvider>
+    );
+    const button = screen.getByRole('button', { name: 'Meeting ends in' });
+    const time = button.querySelector('span:last-child') as HTMLElement;
+    cleanup();
+    return time;
+  };
+  // Hours away, phones show the ring alone so the meeting title has room.
+  expect(readout('2026-09-16T09:59:00Z').className).toContain('max-sm:hidden');
+  // In the last hour the time reads on every screen.
+  expect(readout('2026-09-15T10:45:00Z').className).not.toContain(
+    'max-sm:hidden'
+  );
+});

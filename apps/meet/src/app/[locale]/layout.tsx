@@ -1,7 +1,6 @@
 import { ProductionIndicator } from '@tuturuuu/ui/custom/production-indicator';
 import { StaffToolbar } from '@tuturuuu/ui/custom/staff-toolbar';
 import { TailwindIndicator } from '@tuturuuu/ui/custom/tailwind-indicator';
-import { Toaster } from '@tuturuuu/ui/sonner';
 import { font, generateCommonMetadata } from '@tuturuuu/utils/common/nextjs';
 import { cn } from '@tuturuuu/utils/format';
 import { resolveRootLocale } from '@tuturuuu/utils/i18n-root-locale';
@@ -17,6 +16,7 @@ import viMessages from '../../../messages/vi.json';
 import { Providers } from './providers';
 import './meet.css';
 import '@tuturuuu/ui/document-transitions.css';
+import { MeetToaster } from '@/features/meet-toaster';
 
 export { viewport } from '@tuturuuu/utils/common/nextjs';
 
@@ -85,7 +85,9 @@ export default async function RootLayout({ children }: Props) {
         <TailwindIndicator />
         <ProductionIndicator />
         <StaffToolbar />
-        <Toaster />
+        <MeetToaster
+          labels={(locale === 'vi' ? viMessages : enMessages).meet.toaster}
+        />
       </body>
     </html>
   );
