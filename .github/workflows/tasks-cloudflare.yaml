@@ -144,6 +144,7 @@ jobs:
         timeout-minutes: 22
         env:
           TASKS_PUBLICATION_DIR: ${{ runner.temp }}/tasks-publication
+          GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.TASKS_CLOUDFLARE_API_TOKEN }}
         run: node scripts/ci/tasks-native-publish.mjs publish
       - name: Reconcile rollback after a failed or cancelled release

@@ -18,6 +18,7 @@ import {
 } from './tasks-cf-upload.mjs';
 import { waitForTasksPreview } from './tasks-preview-readback.mjs';
 import {
+  requireTasksForward,
   tasksGuardedUpload,
   tasksReleaseFence,
 } from './tasks-release-fence.mjs';
@@ -333,7 +334,8 @@ async function publish() {
     'Tasks needs one rollback version at 100%'
   );
   assert.match(previousVersion, uuid);
-  const previousSha = await buildSha();
+  const previousSha = await buildSha(previousVersion);
+  requireTasksForward({ previousSha, sourceSha });
   const receipt = {
     sourceSha,
     previousSha,

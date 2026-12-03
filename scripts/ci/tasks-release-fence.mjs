@@ -3,9 +3,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { VERSION_ID } from './cf-build-output-publisher.mjs';
+import { requireForwardRelease } from './control-worker-release.mjs';
 import { executeGatedPublisher } from './satellite-upload-gate.mjs';
 import { TASKS_WORKER } from './tasks-cf-upload.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
+
+export function requireTasksForward({ previousSha, sourceSha, gh }) {
+  requireForwardRelease({
+    live: previousSha,
+    source: sourceSha,
+    release: true,
+    gh,
+  });
+}
 
 export function tasksReleaseFence(env, sha) {
   if (env.TASKS_INDEPENDENT_RELEASE !== 'true') return undefined;
@@ -25,6 +35,7 @@ export function tasksReleaseFence(env, sha) {
   assert.equal(env.DC_ENVIRONMENT, 'production');
   const coordinatorEnv = { ...env };
   delete coordinatorEnv.CLOUDFLARE_API_TOKEN;
+  delete coordinatorEnv.GH_TOKEN;
   const lease = () =>
     execFileSync(
       process.execPath,

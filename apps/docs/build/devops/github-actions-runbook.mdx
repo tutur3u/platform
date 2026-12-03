@@ -390,7 +390,8 @@ Dispatch `tasks-cloudflare.yaml` on `main` with `release=true` and the
 main tip in `source_sha`. Tasks admits the same app closure and Security
 Checks, restores its same-run archive, and requires the protected
 `tasks-production` environment and enforced coordinator lease. The
-version upload and traffic writes check the main pin. Tasks retains its
+version upload and traffic writes check the main pin. Both release paths
+refuse a source older than the captured serving Tasks version. Tasks retains its
 10-minute production observation and restores its captured Cloudflare
 version on a failed rollout while it owns the deployment and the lease.
 

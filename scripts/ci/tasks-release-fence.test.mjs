@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import {
+  requireTasksForward,
   tasksGuardedUpload,
   tasksReleaseFence,
 } from './tasks-release-fence.mjs';
@@ -41,6 +48,34 @@ test('the Tasks writer admits only its protected exact main dispatch', () => {
       tasksReleaseFence({ ...dispatch, ...override }, source)
     );
   }
+});
+
+test('Tasks admission rejects a downgrade before capturing a release receipt', () => {
+  const previousSha = 'b'.repeat(40);
+  const check = (status) =>
+    requireTasksForward({
+      previousSha,
+      sourceSha: source,
+      gh: ([command, endpoint]) => {
+        assert.equal(command, 'api');
+        assert.equal(
+          endpoint,
+          `repos/tutur3u/platform/compare/${previousSha}...${source}?per_page=1`
+        );
+        return { status };
+      },
+    });
+  assert.throws(() => check('behind'), /downgrade/u);
+  assert.throws(() => check('diverged'), /downgrade/u);
+  assert.doesNotThrow(() => check('ahead'));
+  const publication = readFileSync(
+    new URL('./tasks-native-publish.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    publication,
+    /await buildSha\(previousVersion\);\s+requireTasksForward\(\{ previousSha, sourceSha \}\);\s+const receipt =/u
+  );
 });
 
 for (const advanced of [false, true]) {
