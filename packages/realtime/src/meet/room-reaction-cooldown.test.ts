@@ -120,7 +120,7 @@ describe('reaction limit across leaving and rejoining', () => {
     expect(run(back, clap, fresh, at(1100)).broadcast).toHaveLength(1);
   });
 
-  it('keeps guests on their own device limit', () => {
+  it('shares one limit between two devices of the same guest session', () => {
     const otherGuest = meetRealtimeTokenPayloadSchema.parse({
       ...guest,
       userId: '4c8f5e1a-9d3b-4a4c-8e7f-1b2c3d4e5f04',
@@ -145,8 +145,11 @@ describe('reaction limit across leaving and rejoining', () => {
     const first = run(state, clap, otherGuest, at(100));
     expect(first.broadcast).toHaveLength(1);
     expect(first.state.presence[anotherGuest.userId]).toBeTruthy();
+    expect(run(first.state, unicorn, anotherGuest, at(200)).broadcast).toEqual(
+      []
+    );
     expect(
-      run(first.state, clap, anotherGuest, at(200)).broadcast
+      run(first.state, clap, anotherGuest, at(1100)).broadcast
     ).toHaveLength(1);
   });
 });

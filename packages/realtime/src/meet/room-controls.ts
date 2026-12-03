@@ -105,8 +105,8 @@ export function applyRoomControl(
   ) {
     if (!state.presence[token.userId])
       return denied(state, 'awaiting_admission');
-    // Built-in and custom reactions share one limit per account (per device
-    // for guests), so a second device or a new device id cannot skip it.
+    // Built-in and custom reactions share one limit per signed account or
+    // guest session, so a second device or a new device id cannot skip it.
     const time = Date.parse(now);
     const actor = reactionActor(token);
     if (time - (state.lastReactionAt?.[actor] ?? 0) < MEET_REACTION_COOLDOWN_MS)

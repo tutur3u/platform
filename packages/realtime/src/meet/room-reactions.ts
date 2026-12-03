@@ -4,16 +4,16 @@ export const MEET_REACTION_COOLDOWN_MS = 1000;
 type ReactionIdentity = {
   userId: string;
   accountId?: string;
-  guest?: boolean;
 };
 
 /**
- * Whose reaction limit a token or presence spends: a signed-in account across
- * all of its devices, or a guest's own device. A second device, or a rejoin
- * under a new device id, therefore shares the account's limit.
+ * Whose reaction limit a token or presence spends: the server-signed identity
+ * behind the connection, which is a signed-in account or a guest's signed
+ * session, across all of its devices. A second device, or a rejoin under a new
+ * device id, therefore shares that identity's limit.
  */
 export function reactionActor(person: ReactionIdentity): string {
-  return person.guest ? person.userId : (person.accountId ?? person.userId);
+  return person.accountId ?? person.userId;
 }
 
 /**
