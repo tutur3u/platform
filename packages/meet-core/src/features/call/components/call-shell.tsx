@@ -267,8 +267,7 @@ function CallShellContent({
     available: roomTools.canUse || runsRoomActivities(state),
     activitiesOnly: !roomTools.canUse,
   };
-  // Meet UX v2: one Timer pane with the room timer, and one Whiteboard whose
-  // board depends on guests and the guest switch (see `whiteboardPolicy`).
+  // One Timer pane and one Whiteboard, whose board follows `whiteboardPolicy`.
   const merged = useMeetCallUx();
   const whiteboard = whiteboardPolicy({
     merged,
@@ -374,6 +373,7 @@ function CallShellContent({
         canReadNotes={state.ended ? !!shareNotes : canReadNotes}
         canStartMeeting={canReadWorkspace && MEETING_APP !== 'parley'}
         canReadWorkspace={canReadWorkspace}
+        canReadRecordings={canManage || !!state.settings.shareRecordings}
         shareNotesAfterMeeting={shareNotes}
         wsId={wsId}
         meetingId={meetingId}

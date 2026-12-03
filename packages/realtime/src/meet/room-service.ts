@@ -70,7 +70,6 @@ import {
 import {
   approvalGrantsAccess,
   isSeated,
-  memberGrantsAccess,
   seatedWithAccess,
 } from './room-admission-policy';
 import { isGuestRemovalBlocked } from './room-removed-guests';
@@ -82,6 +81,7 @@ import {
 } from './room-attachments';
 
 import type { MeetTranscriptState } from './room-transcript-consent';
+import { canReadRoomRecordings } from './room-controls';
 export type { RoomAttachment } from './room-attachments';
 export type RoomChatMessage = Extract<
   MeetRealtimeServerMessage,
@@ -266,10 +266,6 @@ export function roomService(
     );
   const accountId = token.accountId ?? token.userId;
   const admitted = seatedWithAccess(snapshot, accountId);
-  const approved =
-    admitted ||
-    approvalGrantsAccess(snapshot, accountId) ||
-    memberGrantsAccess(snapshot, accountId, token.scopes);
   const admin = token.role === 'host';
   const { message } = parsed.data;
   // Manager checks live with the actions; a run's release and finish
@@ -343,7 +339,7 @@ export function roomService(
     return { state: { ...snapshot, recordings }, body: { ok: true } };
   }
   if (message.action === 'recording.list') {
-    if (!admin && !(approved && snapshot.settings?.shareRecordings))
+    if (!canReadRoomRecordings(snapshot, token))
       return fail('Recording access is disabled');
     return {
       state: snapshot,
@@ -360,7 +356,7 @@ export function roomService(
     };
   }
   if (message.action === 'recording.read') {
-    if (!admin && !(approved && snapshot.settings?.shareRecordings))
+    if (!canReadRoomRecordings(snapshot, token))
       return fail('Recording access is disabled');
     const record = snapshot.recordings?.find(
       (r) => r.sessionId === message.sessionId && r.status === 'ready'

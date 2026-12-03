@@ -248,3 +248,19 @@ test('renders the shared calm coverage notice on the ended route', async () => {
   expect(html).toContain('partial_notice_body');
   expect(html).not.toContain('role="alert"');
 });
+
+test('ended meetings pass the detail model workspace and recording access', () => {
+  const policy = { ended: true, canReadNotes: false };
+  for (const access of [false, true]) {
+    const view = MeetingView({
+      model: model({
+        kind: 'ended',
+        policy,
+        canReadWorkspace: access,
+        canReadRecordings: access,
+      }),
+    });
+    expect(view.props.canReadWorkspace).toBe(access);
+    expect(view.props.canReadRecordings).toBe(access);
+  }
+});

@@ -54,12 +54,23 @@ function renderActivities({
   canOpenWorkspace = true,
   canReadRecordings = true,
 }: { canOpenWorkspace?: boolean; canReadRecordings?: boolean } = {}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  // A list another viewer left in the cache must not leak to this one.
+  if (!canReadRecordings)
+    client.setQueryData(['meet-recordings', 'meeting-id'], {
+      recordings: [
+        {
+          sessionId: 'cached-recording',
+          startedAt: '2026-12-03T09:00:00Z',
+          endedAt: '2026-12-03T09:42:00Z',
+          status: 'ready',
+        },
+      ],
+    });
   return render(
-    <QueryClientProvider
-      client={
-        new QueryClient({ defaultOptions: { queries: { retry: false } } })
-      }
-    >
+    <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <EndedActivities
           wsId="workspace-id"
@@ -134,7 +145,7 @@ it('lists boards without a workspace link for viewers outside the workspace', as
   expect(document.querySelector('a[href*="/whiteboards/"]')).toBeNull();
 });
 
-it('never reads recordings for viewers who cannot read notes or recordings', async () => {
+it('never reads or shows recordings for viewers who cannot read them', async () => {
   renderActivities({ canReadRecordings: false });
   await waitFor(() =>
     expect(
@@ -142,4 +153,5 @@ it('never reads recordings for viewers who cannot read notes or recordings', asy
     ).toBeTruthy()
   );
   expect(api.recordings).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: /Open recording/ })).toBeNull();
 });

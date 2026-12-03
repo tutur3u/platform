@@ -14,6 +14,7 @@ import {
   MeetingPublicInvite,
 } from './public-invite-view';
 import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
+import { canReadMeetingRecordings } from '@tuturuuu/meet-core/features/call/lib/recording-access';
 
 export function RoomView({
   model,
@@ -66,6 +67,7 @@ export function RoomView({
           canReadNotes={policy.canReadNotes}
           canStartMeeting={canReadWorkspace}
           canReadWorkspace={canReadWorkspace}
+          canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
           hostName={access.suggestedDisplayName}
           shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
           meetingId={meeting.id}

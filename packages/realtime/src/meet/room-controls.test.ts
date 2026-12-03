@@ -11,7 +11,12 @@ import {
   createMeetRoomSnapshot,
   releaseParticipant,
 } from './room';
-import { canReadRoomNotes, roomSettingsMessage } from './room-controls';
+import { meetRoomStateView } from './room-class-view';
+import {
+  canReadRoomNotes,
+  canReadRoomRecordings,
+  roomSettingsMessage,
+} from './room-controls';
 
 const hostId = '9b5c036d-d38d-4c12-b8e8-2e0b2b4a2691';
 const guestId = '4b320da6-6c8a-43fe-b1bf-09fbe77303f9';
@@ -604,5 +609,45 @@ it('flags first-party lobby tokens with an accountId as outside accounts', () =>
   expect(changed.state.waiting[guestId]?.displayName).toBe('host again');
   expect(changed.toManagers[0]).toMatchObject({
     participants: [expect.objectContaining({ displayName: 'host again' })],
+  });
+});
+
+describe('canReadRoomRecordings', () => {
+  const ended = () => ({
+    ...createMeetRoomSnapshot(),
+    ended: true,
+  });
+
+  it('lets the host read and approved accounts read only while shared', () => {
+    const state = ended();
+    expect(canReadRoomRecordings(state, host)).toBe(true);
+    expect(canReadRoomRecordings(state, guest)).toBe(false);
+    state.approved = { [guestId]: { userId: guestId, displayName: 'Guest' } };
+    expect(canReadRoomRecordings(state, guest)).toBe(false);
+    state.settings = { shareNotes: false, shareRecordings: true };
+    expect(canReadRoomRecordings(state, guest)).toBe(true);
+    state.approved = {};
+    expect(canReadRoomRecordings(state, guest)).toBe(false);
+    expect(
+      canReadRoomRecordings(state, {
+        ...guest,
+        scopes: [...guest.scopes, 'meet:workspace-member'],
+      })
+    ).toBe(true);
+  });
+
+  it('reports the decision in room state while notes stay private', () => {
+    const state = ended();
+    state.approved = { [guestId]: { userId: guestId, displayName: 'Guest' } };
+    state.settings = {
+      shareNotes: false,
+      shareNotesAfterMeeting: false,
+      shareRecordings: true,
+    };
+    expect(meetRoomStateView(state, guest)).toMatchObject({
+      canReadNotes: false,
+      canReadRecordings: true,
+      shareRecordings: true,
+    });
   });
 });

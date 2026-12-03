@@ -392,6 +392,8 @@
     "./features/call/lib/meeting-code-input.ts": "./src/features/call/lib/meeting-code-input.ts",
     "./features/call/lib/recover-media-state": "./src/features/call/lib/recover-media-state.ts",
     "./features/call/lib/recover-media-state.ts": "./src/features/call/lib/recover-media-state.ts",
+    "./features/call/lib/recording-access": "./src/features/call/lib/recording-access.ts",
+    "./features/call/lib/recording-access.ts": "./src/features/call/lib/recording-access.ts",
     "./features/call/lib/room-controller": "./src/features/call/lib/room-controller.ts",
     "./features/call/lib/room-controller.ts": "./src/features/call/lib/room-controller.ts",
     "./features/call/lib/forced-media": "./src/features/call/lib/forced-media.ts",

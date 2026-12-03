@@ -36,6 +36,11 @@ import { publicationCleanupKey } from './room-tracks';
 import { recordRoomSettingOverrides } from './room-workspace-defaults';
 import { meetClassFeatures } from './class-features';
 import { endMeetRoom } from './room-ending';
+import {
+  approvalGrantsAccess,
+  memberGrantsAccess,
+  seatedWithAccess,
+} from './room-admission-policy';
 import { canAcceptMiraRoom } from './room-mira-acceptance';
 import { denied, outcome } from './room-outcome';
 import { applyTranscription } from './transcription';
@@ -56,6 +61,26 @@ export function roomSettingsMessage(state: MeetRoomSnapshot, now?: string) {
     ...(now ? { serverNow: now } : {}),
   } satisfies MeetRealtimeServerMessage;
 }
+/**
+ * Recordings are readable by the host, and by an approved account when the
+ * host shares recordings. An account is approved when it is in the room, the
+ * host approved it, or the server vouched for its workspace membership and
+ * the host has not removed or denied it.
+ */
+export function canReadRoomRecordings(
+  state: MeetRoomSnapshot,
+  token: MeetRealtimeTokenPayload
+) {
+  if (token.role === 'host') return true;
+  if (!state.settings?.shareRecordings) return false;
+  const accountId = token.accountId ?? token.userId;
+  return (
+    seatedWithAccess(state, accountId) ||
+    approvalGrantsAccess(state, accountId) ||
+    memberGrantsAccess(state, accountId, token.scopes)
+  );
+}
+
 export function canReadRoomNotes(
   state: MeetRoomSnapshot,
   token: MeetRealtimeTokenPayload

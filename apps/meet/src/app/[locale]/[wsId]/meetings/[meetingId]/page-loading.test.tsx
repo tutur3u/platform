@@ -2,6 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   context: vi.fn(),
+  member: vi.fn(),
   meeting: vi.fn(),
   permissions: vi.fn(),
   policy: vi.fn(),
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('../../workspace-context', () => ({
   getMeetWorkspaceContext: mocks.context,
+  getMeetWorkspaceMemberAccess: mocks.member,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => {
@@ -144,6 +146,7 @@ beforeEach(() => {
   mocks.permissions.mockResolvedValue(permission);
   mocks.policy.mockResolvedValue(active);
   mocks.calendar.mockResolvedValue(null);
+  mocks.member.mockResolvedValue(true);
 });
 
 test('starts scoped permissions while room policy is pending, without reading Calendar', async () => {
@@ -301,4 +304,39 @@ test('ended rooms keep notes closed for viewers the policy denies', async () => 
   mocks.policy.mockResolvedValue({ ended: true, canReadNotes: false });
   const result = await MeetingDetailPage(props);
   expect(result.props.canReadNotes).toBe(false);
+});
+
+test('a workspace GUEST gets no workspace links on the ended recap', async () => {
+  mocks.member.mockResolvedValue(false);
+  mocks.policy.mockResolvedValue({
+    ended: true,
+    canReadNotes: false,
+    canReadRecordings: false,
+    shareRecordings: true,
+  });
+  const result = await MeetingDetailPage(props);
+  expect(mocks.member).toHaveBeenCalledWith('canonical-workspace', actor.id);
+  expect(result.props).toEqual(
+    expect.objectContaining({
+      canReadWorkspace: false,
+      canReadRecordings: false,
+    })
+  );
+});
+
+test('a workspace MEMBER reads shared recordings while notes stay private', async () => {
+  mocks.policy.mockResolvedValue({
+    ended: true,
+    canReadNotes: false,
+    canReadRecordings: false,
+    shareRecordings: true,
+  });
+  const result = await MeetingDetailPage(props);
+  expect(result.props).toEqual(
+    expect.objectContaining({
+      canReadNotes: false,
+      canReadWorkspace: true,
+      canReadRecordings: true,
+    })
+  );
 });

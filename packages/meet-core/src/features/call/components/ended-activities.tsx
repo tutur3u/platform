@@ -71,7 +71,8 @@ export function EndedActivities({
   const items = endedActivities({
     documentId: document.data?.documentId ?? null,
     boards: boards.data?.links ?? [],
-    recordings: recordings.data?.recordings ?? [],
+    // A cached list from an earlier viewer never renders without access.
+    recordings: canReadRecordings ? (recordings.data?.recordings ?? []) : [],
   });
   return (
     <section

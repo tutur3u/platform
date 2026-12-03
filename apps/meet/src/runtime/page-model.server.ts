@@ -58,7 +58,11 @@ import { isVerifiedTuturuuuStaffSession } from '@tuturuuu/utils/email/staff-sess
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { loadMeetingCalendarEvent } from '../app/[locale]/[wsId]/meetings/[meetingId]/meeting-calendar-event';
-import { getMeetWorkspaceContext } from '../app/[locale]/[wsId]/workspace-context';
+import {
+  getMeetWorkspaceContext,
+  getMeetWorkspaceMemberAccess,
+} from '../app/[locale]/[wsId]/workspace-context';
+import { canReadMeetingRecordings } from '@tuturuuu/meet-core/features/call/lib/recording-access';
 import { markSignedInDocument } from './document-cache';
 import { eventRoomModel } from './event-room-model.server';
 import { getLocale, getTranslations } from './intl-server';
@@ -396,14 +400,19 @@ async function detailModel(
     userId: user.id,
     isHost,
   }).catch(settleThenThrow);
-  if (policy.ended)
+  if (policy.ended) {
+    // A GUEST row opens this page but not the workspace's own pages.
+    const canReadWorkspace = await getMeetWorkspaceMemberAccess(wsId, user.id);
     return {
       kind: 'ended' as const,
       meeting,
       isHost,
       policy,
       canRename: await renamePromise,
+      canReadWorkspace,
+      canReadRecordings: canReadMeetingRecordings(policy, canReadWorkspace),
     };
+  }
   await permissionsPromise.catch(settleThenThrow);
   const calendarEvent = await calendarPromise.catch(settleThenThrow);
   const durationSeconds = await durationPromise;

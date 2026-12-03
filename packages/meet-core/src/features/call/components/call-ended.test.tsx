@@ -83,7 +83,16 @@ vi.mock('./ended-meeting-rating', () => ({
 }));
 vi.mock('./ended-manual-task', () => ({ EndedManualTask: () => null }));
 vi.mock('./ended-activities', () => ({
-  EndedActivities: () => <div data-testid="activities" />,
+  EndedActivities: (props: {
+    canOpenWorkspace: boolean;
+    canReadRecordings: boolean;
+  }) => (
+    <div
+      data-testid="activities"
+      data-workspace={String(props.canOpenWorkspace)}
+      data-recordings={String(props.canReadRecordings)}
+    />
+  ),
 }));
 vi.mock('./new-meeting-button', () => ({
   NewMeetingButton: () => <button type="button">New meeting</button>,
@@ -528,3 +537,36 @@ it.each([
     expect(screen.getAllByRole('note')).toHaveLength(1);
   }
 );
+
+it('lists shared recordings for an approved attendee while notes stay private', () => {
+  withAi('none');
+  const view = (canReadRecordings?: boolean) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <CallEnded
+            accountId="attendee"
+            canManage={false}
+            canReadNotes={false}
+            canReadRecordings={canReadRecordings}
+            wsId="workspace-id"
+            meetingId="meeting-id"
+            meetingName="Test"
+            backHref="/"
+          />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
+    );
+  view(true);
+  expect(screen.getByTestId('activities').getAttribute('data-recordings')).toBe(
+    'true'
+  );
+  expect(screen.getByTestId('activities').getAttribute('data-workspace')).toBe(
+    'false'
+  );
+  cleanup();
+  view();
+  expect(screen.getByTestId('activities').getAttribute('data-recordings')).toBe(
+    'false'
+  );
+});

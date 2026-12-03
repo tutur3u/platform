@@ -39,6 +39,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { getTranslations } from 'next-intl/server';
 import { meetingDetailsPath } from '@tuturuuu/meet-core/features/call/lib/meeting-details-path';
+import { canReadMeetingRecordings } from '@tuturuuu/meet-core/features/call/lib/recording-access';
 
 export async function generateMetadata({
   params,
@@ -171,6 +172,7 @@ export default async function RoomPage({
           canReadNotes={policy.canReadNotes}
           canStartMeeting={MEETING_APP !== 'parley' && canReadWorkspace}
           canReadWorkspace={canReadWorkspace}
+          canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
           hostName={access.suggestedDisplayName}
           shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
           meetingId={meetingId}

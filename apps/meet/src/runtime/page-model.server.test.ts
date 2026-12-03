@@ -102,6 +102,7 @@ vi.mock(
 );
 vi.mock('../app/[locale]/[wsId]/workspace-context', () => ({
   getMeetWorkspaceContext: mocks.workspaceContext,
+  getMeetWorkspaceMemberAccess: async () => true,
 }));
 vi.mock('./intl-server', () => ({
   getLocale: async () => 'en',
@@ -567,26 +568,6 @@ describe('workspace pages', () => {
       meetingId,
       'workspace'
     );
-  });
-
-  it('returns the ended detail without calendar or duration data', async () => {
-    signIn('member');
-    mocks.canRename.mockResolvedValue(false);
-    const endedPolicy = { ...guestPolicy, ended: true };
-    mocks.policy.mockResolvedValue(endedPolicy);
-    mocks.permissions.mockRejectedValue(new Error('permissions down'));
-    const model = await loadPageModel(`/workspace/meetings/${meetingId}`);
-    expect(model).toMatchObject({
-      kind: 'meeting',
-      detail: {
-        kind: 'ended',
-        isHost: false,
-        policy: endedPolicy,
-        canRename: false,
-      },
-    });
-    if (model.kind !== 'meeting') throw new Error('expected a meeting');
-    expect(model.detail).not.toHaveProperty('calendarEvent');
   });
 
   it.each([

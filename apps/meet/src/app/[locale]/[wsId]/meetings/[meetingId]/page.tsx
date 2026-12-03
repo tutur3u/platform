@@ -31,10 +31,14 @@ import { MeetingDurationInfo } from '@/features/call/components/meeting-duration
 import { MeetingLocalTime } from '@/features/call/components/meeting-local-time';
 import { MeetingPublicSettings } from '@/features/call/components/meeting-public-settings';
 import { buildCalendarEventUrl } from '@/features/call/lib/calendar-link';
+import { canReadMeetingRecordings } from '@tuturuuu/meet-core/features/call/lib/recording-access';
 import { encodeRoomCode } from '@/features/call/lib/room-code';
 import { readMeetingRoomPolicy } from '@/features/meeting-ai/server/room-access';
 import { MeetingNotesSection } from '@/features/meeting-notes/meeting-notes-section';
-import { getMeetWorkspaceContext } from '../../workspace-context';
+import {
+  getMeetWorkspaceContext,
+  getMeetWorkspaceMemberAccess,
+} from '../../workspace-context';
 import { MeetingActions } from './meeting-actions';
 import { loadMeetingCalendarEvent } from './meeting-calendar-event';
 import { MeetingDetailRename } from './meeting-detail-rename';
@@ -101,19 +105,23 @@ export default async function MeetingDetailPage({
     (permissions) => ({ permissions }),
     (error: unknown) => ({ error })
   );
+  const memberPromise = getMeetWorkspaceMemberAccess(wsId, user.id);
   const policy = await readMeetingRoomPolicy({
     meetingId,
     wsId,
     userId: user.id,
     isHost,
   });
+  // A GUEST row opens this page but not the workspace's own pages.
+  const canReadWorkspace = policy.ended ? await memberPromise : false;
   if (policy.ended)
     return (
       <CallEnded
         accountId={user.id}
         canManage={isHost}
         canReadNotes={policy.canReadNotes}
-        canReadWorkspace
+        canReadRecordings={canReadMeetingRecordings(policy, canReadWorkspace)}
+        canReadWorkspace={canReadWorkspace}
         shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}

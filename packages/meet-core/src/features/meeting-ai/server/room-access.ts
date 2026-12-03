@@ -58,6 +58,9 @@ export async function readMeetingRoomPolicy(
   if (!response.ok) throw new Error('meet_room_policy_unavailable');
   const policy = (await response.json()) as {
     canReadNotes: boolean;
+    /** Host, or an approved account while the host shares recordings. */
+    canReadRecordings?: boolean;
+    shareRecordings?: boolean;
     ended: boolean;
     lifecycleVersion?: number;
     settings?: {

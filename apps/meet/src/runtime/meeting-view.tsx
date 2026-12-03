@@ -58,7 +58,8 @@ export function MeetingView({ model }: { model: DetailModel }) {
         canManage={isHost}
         canReadNotes={policy.canReadNotes}
         canStartMeeting
-        canReadWorkspace
+        canReadWorkspace={model.detail.canReadWorkspace}
+        canReadRecordings={model.detail.canReadRecordings}
         shareNotesAfterMeeting={policy.settings?.shareNotesAfterMeeting}
         meetingId={meetingId}
         wsId={wsId}

@@ -35,6 +35,7 @@ export function CallEnded({
   canReadNotes,
   canStartMeeting = false,
   canReadWorkspace = false,
+  canReadRecordings = false,
   hostName,
   shareNotesAfterMeeting,
   wsId,
@@ -56,6 +57,8 @@ export function CallEnded({
   canStartMeeting?: boolean;
   /** Workspace members may open the meeting's workspace pages. */
   canReadWorkspace?: boolean;
+  /** The room's recording rule: the host, or approved while shared. */
+  canReadRecordings?: boolean;
   /** The host's display name, for the default title of the next meeting. */
   hostName?: string;
   shareNotesAfterMeeting?: boolean;
@@ -144,7 +147,7 @@ export function CallEnded({
           wsId={wsId}
           meetingId={meetingId}
           canOpenWorkspace={canReadWorkspace}
-          canReadRecordings={canSeeNotes}
+          canReadRecordings={canReadRecordings}
         />
       )}
       <EndedMeetingRating accountId={accountId} meetingId={meetingId} />
