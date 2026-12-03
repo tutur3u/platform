@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -55,43 +61,77 @@ it('shows no explanation while audio is shared', () => {
   );
 });
 
-it('explains a whole-screen share without audio in one text for every cause', () => {
+function silentBadge(title: string) {
+  const trigger = screen.getByRole('button', { name: title });
+  expect(trigger.getAttribute('title')).toBeNull();
+  expect(trigger.querySelector('svg')?.getAttribute('aria-hidden')).toBe(
+    'true'
+  );
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  return trigger;
+}
+
+function expectGuidance(title: string, guidance: string) {
+  const trigger = silentBadge(title);
+  expect(trigger.textContent).not.toContain(guidance);
+  fireEvent.focus(trigger);
+  expect(screen.getByRole('tooltip').textContent).toBe(title + guidance);
+  fireEvent.blur(trigger);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+}
+
+it('keeps a whole-screen share without audio as an icon until focus', () => {
   show(stream('monitor', false));
-  const status = screen.getByRole('status');
-  expect(status.textContent).toBe(
-    messages.meet.call.screen_audio_off +
-      messages.meet.call.screen_audio_reason_system_audio_off
+  expectGuidance(
+    messages.meet.call.screen_audio_off,
+    messages.meet.call.screen_audio_reason_system_audio_off
   );
 });
 
 it('explains a whole-screen share without audio in Vietnamese', () => {
   show(stream('monitor', false), 'vi');
-  expect(screen.getByRole('status').textContent).toBe(
-    viMessages.meet.call.screen_audio_off +
-      viMessages.meet.call.screen_audio_reason_system_audio_off
+  expectGuidance(
+    viMessages.meet.call.screen_audio_off,
+    viMessages.meet.call.screen_audio_reason_system_audio_off
   );
 });
 
 it('explains a tab share without audio in each language', () => {
   show(stream('browser', false));
-  expect(screen.getByRole('status').textContent).toBe(
-    messages.meet.call.screen_audio_off +
-      messages.meet.call.screen_audio_reason_tab_audio_off
+  expectGuidance(
+    messages.meet.call.screen_audio_off,
+    messages.meet.call.screen_audio_reason_tab_audio_off
   );
   cleanup();
   show(stream('browser', false), 'vi');
-  expect(screen.getByRole('status').textContent).toBe(
-    viMessages.meet.call.screen_audio_off +
-      viMessages.meet.call.screen_audio_reason_tab_audio_off
+  expectGuidance(
+    viMessages.meet.call.screen_audio_off,
+    viMessages.meet.call.screen_audio_reason_tab_audio_off
   );
 });
 
 it('explains a window share without audio', () => {
   show(stream('window', false));
-  expect(screen.getByRole('status').textContent).toBe(
-    messages.meet.call.screen_audio_off +
-      messages.meet.call.screen_audio_reason_window_audio_unavailable
+  expectGuidance(
+    messages.meet.call.screen_audio_off,
+    messages.meet.call.screen_audio_reason_window_audio_unavailable
   );
+});
+
+it('toggles the guidance on tap and leaves it closed at rest', () => {
+  show(stream('monitor', false));
+  const trigger = silentBadge(messages.meet.call.screen_audio_off);
+  const tap = () => {
+    fireEvent.pointerDown(trigger, { pointerType: 'touch' });
+    fireEvent.click(trigger);
+  };
+  tap();
+  expect(screen.getByRole('tooltip').textContent).toBe(
+    messages.meet.call.screen_audio_off +
+      messages.meet.call.screen_audio_reason_system_audio_off
+  );
+  tap();
+  expect(screen.queryByRole('tooltip')).toBeNull();
 });
 
 it('claims nothing while the audio track is muted, then reports sharing once it delivers', () => {
@@ -129,7 +169,9 @@ it('falls back to the no-audio explanation after the track stays muted, and rest
   act(() => vi.advanceTimersByTime(PENDING_AUDIO_MS - 1000));
   expect(screen.queryByRole('status')).toBeNull();
   act(() => vi.advanceTimersByTime(1000));
-  expect(screen.getByRole('status').textContent).toBe(
+  const trigger = silentBadge(messages.meet.call.screen_audio_off);
+  fireEvent.focus(trigger);
+  expect(screen.getByRole('tooltip').textContent).toBe(
     messages.meet.call.screen_audio_off +
       messages.meet.call.screen_audio_reason_system_audio_off
   );
