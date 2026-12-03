@@ -4456,6 +4456,33 @@
       "source_platform": "Platform default",
       "title": "Meeting AI"
     },
+    "ai_usage": {
+      "balance_not_started": "Full allowance, nothing used this period",
+      "balance_per_person": "Each person uses their own credits on the free plan",
+      "balance_personal_hidden": "Private to the host's personal workspace",
+      "balance_workspace_key": "Billed to the workspace key",
+      "credits": "{amount} credits",
+      "feature_chat": "Chat",
+      "feature_notes": "Notes and transcripts",
+      "feature_other": "Other",
+      "feature_voice": "Voice",
+      "included": "Plan allowance",
+      "load_failed": "Couldn't load AI credits.",
+      "loading": "Loading AI credits",
+      "meeting_used": "Used in this meeting",
+      "meeting_used_value": "{amount} credits · {requests, plural, one {# request} other {# requests}}",
+      "paid_by": "Paid by",
+      "payer_personal": "Host's personal workspace",
+      "payer_unknown": "Unknown workspace",
+      "payer_workspace_key": "Workspace key",
+      "purchased": "Purchased credits left",
+      "remaining": "Remaining",
+      "retry": "Retry",
+      "source_revoked": "The credit source for this meeting is no longer available. Choose another in Meeting AI.",
+      "title": "AI credits",
+      "truncated": "This meeting has more usage than one view sums, so the totals are partial.",
+      "used_of": "{used} of {total} used"
+    },
     "call": {
       "actions_prompt": "List the action items, owners, and due dates mentioned in this meeting.",
       "activities": {

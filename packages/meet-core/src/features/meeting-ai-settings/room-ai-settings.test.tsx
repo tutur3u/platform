@@ -26,6 +26,9 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
   readMeetAiSettings: api.read,
   updateMeetAiSettings: api.update,
 }));
+vi.mock('@tuturuuu/internal-api/meet-ai-usage', () => ({
+  readMeetAiUsage: async () => ({ status: 'credit_source_revoked' }),
+}));
 // Ownership comes from the real Mira audience read over these responses.
 vi.mock('@tuturuuu/internal-api/workspaces', () => ({
   getWorkspace: api.workspace,

@@ -6437,6 +6437,33 @@
       "automatic": "Tự động (khuyến nghị)",
       "fallback_used": "Mô hình đã chọn không khả dụng nên Mira đã dùng mô hình tự động.",
       "credit_workspace_key": "Dùng khóa của không gian làm việc"
+    },
+    "ai_usage": {
+      "balance_not_started": "Còn nguyên hạn mức, chưa dùng trong kỳ này",
+      "balance_per_person": "Ở gói miễn phí, mỗi người dùng tín dụng của riêng mình",
+      "balance_personal_hidden": "Riêng tư với không gian làm việc cá nhân của người chủ trì",
+      "balance_workspace_key": "Tính phí vào khóa của không gian làm việc",
+      "credits": "{amount} tín dụng",
+      "feature_chat": "Trò chuyện",
+      "feature_notes": "Ghi chú và bản ghi lời",
+      "feature_other": "Khác",
+      "feature_voice": "Giọng nói",
+      "included": "Hạn mức của gói",
+      "load_failed": "Không thể tải tín dụng AI.",
+      "loading": "Đang tải tín dụng AI",
+      "meeting_used": "Đã dùng trong cuộc họp này",
+      "meeting_used_value": "{amount} tín dụng · {requests, plural, other {# yêu cầu}}",
+      "paid_by": "Thanh toán bởi",
+      "payer_personal": "Không gian làm việc cá nhân của người chủ trì",
+      "payer_unknown": "Không gian làm việc không xác định",
+      "payer_workspace_key": "Khóa của không gian làm việc",
+      "purchased": "Tín dụng đã mua còn lại",
+      "remaining": "Còn lại",
+      "retry": "Thử lại",
+      "source_revoked": "Nguồn tín dụng của cuộc họp này không còn khả dụng. Hãy chọn nguồn khác trong AI cuộc họp.",
+      "title": "Tín dụng AI",
+      "truncated": "Cuộc họp này có nhiều lượt dùng hơn mức một lần xem có thể cộng, nên tổng chỉ là một phần.",
+      "used_of": "Đã dùng {used} / {total}"
     }
   },
   "meet_workspace": {

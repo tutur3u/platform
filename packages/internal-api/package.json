@@ -566,6 +566,11 @@
       "import": "./dist/meet-ai-settings.js",
       "require": "./dist/meet-ai-settings.js"
     },
+    "./meet-ai-usage": {
+      "types": "./dist/meet-ai-usage.d.ts",
+      "import": "./dist/meet-ai-usage.js",
+      "require": "./dist/meet-ai-usage.js"
+    },
     "./meet-ai-refusal": {
       "types": "./dist/meet-ai-refusal.d.ts",
       "import": "./dist/meet-ai-refusal.js",

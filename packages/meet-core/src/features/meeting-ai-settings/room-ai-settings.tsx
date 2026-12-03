@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useContext } from 'react';
 import { useMiraAudience } from '../live-assistant/use-mira-audience';
+import { MeetingAiUsageSection } from '../meeting-ai-usage/meeting-ai-usage-section';
 import { MeetingAiSettingsPanel } from './meeting-ai-settings-panel';
 
 const Available = createContext(false);
@@ -21,8 +22,8 @@ export function MeetingAiSettingsAvailability({
 }
 
 /**
- * Meeting AI settings for the people the server lets change them: the host
- * who created the room and the hosting workspace owner. The owner check
+ * Meeting AI settings and AI credit usage for the people the server lets
+ * see them: room hosts and admins and the hosting workspace owner. The owner check
  * reuses the Mira audience read the same settings tab already makes; the
  * server still decides every read and save.
  */
@@ -39,5 +40,10 @@ export function RoomAiSettings({
   const audience = useMiraAudience(available && !isHost ? wsId : undefined);
   const canManage = available && (isHost || audience.owner);
   if (!canManage) return null;
-  return <MeetingAiSettingsPanel meetingId={meetingId} wsId={wsId} canManage />;
+  return (
+    <>
+      <MeetingAiSettingsPanel meetingId={meetingId} wsId={wsId} canManage />
+      <MeetingAiUsageSection meetingId={meetingId} />
+    </>
+  );
 }
