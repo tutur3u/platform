@@ -309,3 +309,106 @@ it('releases the lease and raises POLL_ANALYSIS_UNAVAILABLE when model output ha
     'poll.analysis.release',
   ]);
 });
+
+const longAnswers = Array.from({ length: 100 }, (_, index) => ({
+  id: `r${index}`,
+  text: `${index} `.padEnd(700, 'x'),
+}));
+const sampleReply = () => ({
+  text: JSON.stringify({
+    summary: 'Long answers.',
+    clusters: [
+      {
+        label: 'All',
+        description: 'Every answer read',
+        verdict: 'other',
+        responseIds: longAnswers.map(({ id }) => id),
+      },
+    ],
+    trends: [],
+    misconceptions: [],
+    strengths: [],
+    gaps: [],
+    highlights: [],
+    nextSteps: [],
+    illustration: null,
+  }),
+});
+
+it('saves how many answers the model read when it reads a sample', async () => {
+  mocks.room
+    .mockResolvedValueOnce({
+      ...shortAnswerInput,
+      type: 'long_answer',
+      answers: longAnswers,
+      answerHash: '100:abc',
+      acceptsSampledCount: true,
+    })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await expect(runPollAction(access, analyzeAction)).resolves.toEqual({
+    analyzed: true,
+  });
+  const saved = mocks.room.mock.calls[1]?.[1];
+  // 48,000 characters hold the latest 68 answers of 700 characters.
+  expect(saved).toMatchObject({ answerCount: 100, sampledCount: 68 });
+  expect(saved.analysis.clusters[0].responseIds).toEqual(
+    longAnswers.slice(-68).map(({ id }) => id)
+  );
+});
+
+it('saves the total alone when the model read every answer', async () => {
+  mocks.room
+    .mockResolvedValueOnce(shortAnswerInput)
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await runPollAction(access, analyzeAction);
+  const saved = mocks.room.mock.calls[1]?.[1];
+  expect(saved.answerCount).toBe(2);
+  expect(saved).not.toHaveProperty('sampledCount');
+});
+
+it('saves the total alone to a room that predates the sampled count', async () => {
+  mocks.room
+    .mockResolvedValueOnce({
+      ...shortAnswerInput,
+      answers: longAnswers,
+      answerHash: '100:abc',
+    })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await expect(runPollAction(access, analyzeAction)).resolves.toEqual({
+    analyzed: true,
+  });
+  const saves = mocks.room.mock.calls.slice(1).map(([, cmd]) => cmd);
+  expect(saves).toHaveLength(1);
+  expect(saves[0]).toMatchObject({
+    action: 'poll.analysis.save',
+    answerCount: 100,
+  });
+  expect(saves[0]).not.toHaveProperty('sampledCount');
+});
+
+it('hands any room refusal of a sampled save back unchanged', async () => {
+  const { MeetCallAccessError } = await import('../lib/call-access');
+  const refusal = new MeetCallAccessError(400, 'Invalid request');
+  mocks.room
+    .mockResolvedValueOnce({
+      ...shortAnswerInput,
+      answers: longAnswers,
+      answerHash: '100:abc',
+      acceptsSampledCount: true,
+    })
+    .mockRejectedValueOnce(refusal)
+    .mockResolvedValue({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await expect(runPollAction(access, analyzeAction)).rejects.toBe(refusal);
+  const calls = mocks.room.mock.calls.map(([, cmd]) => cmd);
+  // One save with the sampled count, never a second save without it.
+  expect(calls.map(({ action }) => action)).toEqual([
+    'poll.analysis.input',
+    'poll.analysis.save',
+    'poll.analysis.release',
+  ]);
+  expect(calls[1]).toHaveProperty('sampledCount', 68);
+});

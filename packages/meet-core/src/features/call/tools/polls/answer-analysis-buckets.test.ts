@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest';
 import { conservePollAnalysis } from '../../server/poll-analysis-conserve';
-import { analysisBuckets, analysisFraming } from './answer-analysis-buckets';
+import {
+  analysisBuckets,
+  analysisFraming,
+  analysisSampled,
+} from './answer-analysis-buckets';
 
 type Verdict = 'correct' | 'partial' | 'incorrect' | 'other';
 const VERDICTS: Verdict[] = ['correct', 'partial', 'incorrect', 'other'];
@@ -113,4 +117,30 @@ it('shows the 61-answer opinion poll as 47 grouped and 14 unclassified', () => {
   const { groups, unclassified } = analysisBuckets(clusters, 61);
   expect(groups.map(({ count }) => count)).toEqual([36, 11]);
   expect(unclassified).toBe(14);
+});
+
+it('splits answers the model never read from unclassified ones (property)', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const { answerIds, data } = generated(seed);
+    const next = random(seed * 7);
+    const total = answerIds.length + next(60);
+    const read = answerIds.length;
+    const conserved = conservePollAnalysis(data, answerIds, true);
+    const { groups, unclassified, notInSample } = analysisBuckets(
+      conserved.clusters,
+      total,
+      read
+    );
+    const grouped = groups.reduce((sum, group) => sum + group.count, 0);
+    expect(grouped + unclassified, `seed ${seed}`).toBe(read);
+    expect(notInSample).toBe(total - read);
+    expect(unclassified).toBeGreaterThanOrEqual(0);
+  }
+});
+
+it('takes an analysis without a sampled count to cover every answer', () => {
+  expect(analysisSampled({ answerCount: 100 })).toBe(100);
+  expect(analysisSampled({ answerCount: 100, sampledCount: 68 })).toBe(68);
+  expect(analysisSampled({ answerCount: 5, sampledCount: 9 })).toBe(5);
+  expect(analysisBuckets([], 5).notInSample).toBe(0);
 });

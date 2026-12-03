@@ -1,5 +1,5 @@
 import type { ProjectedPollAnalysis } from '@tuturuuu/realtime/meet/room-polls';
-import { analysisBuckets } from './answer-analysis-buckets';
+import { analysisBuckets, analysisSampled } from './answer-analysis-buckets';
 
 export type AnalysisPrintLabels = {
   title: string;
@@ -7,6 +7,7 @@ export type AnalysisPrintLabels = {
   generated: string;
   groups: string;
   unclassified: string;
+  notInSample: string;
   misconceptions: string;
   strengths: string;
   gaps: string;
@@ -34,13 +35,13 @@ const list = (title: string, items: readonly string[]) =>
 
 /**
  * A standalone document of one poll's Mira analysis for printing to PDF:
- * the question, response count, generation time and every non-empty
- * section. Outstanding answers carry a name only when a host revealed it,
+ * the question, how many answers were analysed, the generation time and
+ * every non-empty section. Answers outside the sample the model read are
+ * counted as not in sample, never as unclassified. Outstanding answers carry a name only when a host revealed it,
  * exactly as the card shows them.
  */
 export function analysisPrintDocument(input: {
   question: string;
-  responseCount: number;
   analysis: ProjectedPollAnalysis;
   generatedAt: string;
   locale: string;
@@ -48,13 +49,15 @@ export function analysisPrintDocument(input: {
 }) {
   const { analysis, labels } = input;
   const { data } = analysis;
-  const { groups, unclassified } = analysisBuckets(
+  const { groups, unclassified, notInSample } = analysisBuckets(
     data.clusters,
-    analysis.answerCount
+    analysis.answerCount,
+    analysisSampled(analysis)
   );
   const rows = [
     ...groups.map((group) => [group.label, group.count, group.description]),
     ...(unclassified ? [[labels.unclassified, unclassified, '']] : []),
+    ...(notInSample ? [[labels.notInSample, notInSample, '']] : []),
   ] as Array<[string, number, string]>;
   const highlights = data.highlights.map(
     ({ responseId, reason }, index) =>
@@ -93,11 +96,20 @@ export function analysisPrintDocument(input: {
 }
 
 /**
- * Prints a document from a hidden frame, so the browser's own print dialog
- * offers Save as PDF for the analysis alone. The frame is removed after.
+ * Sandbox tokens for the print frame. Without `allow-scripts` nothing in the
+ * document can run; `allow-same-origin` lets this page call the frame's
+ * `print()`, and `allow-modals` lets that call open the print dialog.
+ */
+export const PRINT_FRAME_SANDBOX = 'allow-modals allow-same-origin';
+
+/**
+ * Prints a document from a hidden, sandboxed frame, so the browser's own
+ * print dialog offers Save as PDF for the analysis alone. The frame is
+ * removed after.
  */
 export function printDocument(html: string) {
   const frame = document.createElement('iframe');
+  frame.setAttribute('sandbox', PRINT_FRAME_SANDBOX);
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
   frame.style.position = 'fixed';

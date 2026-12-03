@@ -7,7 +7,11 @@ import { Button } from '@tuturuuu/ui/button';
 import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
-import { analysisBuckets, analysisFraming } from './answer-analysis-buckets';
+import {
+  analysisBuckets,
+  analysisFraming,
+  analysisSampled,
+} from './answer-analysis-buckets';
 import { AnswerAnalysisIllustration } from './answer-analysis-illustration';
 import { AnswerNamesTooltip } from './answer-names-tooltip';
 
@@ -51,7 +55,8 @@ function List({ title, items }: { title: string; items: string[] }) {
 /**
  * The analysis as a teacher reads it: the overall reading, a verdict bar for
  * a question with an answer key (theme groups for one without), answer
- * groups whose counts plus Unclassified equal the analysed total,
+ * groups whose counts plus Unclassified and Not in sample equal the analysed
+ * total,
  * misconceptions, non-empty strengths and gaps, outstanding answers
  * (anonymous until revealed), next directions and a sketch.
  */
@@ -73,9 +78,30 @@ export function AnswerAnalysisReport({
   });
   const { data, names } = analysis;
   const framing = analysisFraming(data.clusters);
-  const { groups, unclassified } = analysisBuckets(data.clusters, count);
+  const { groups, unclassified, notInSample } = analysisBuckets(
+    data.clusters,
+    count,
+    analysisSampled(analysis)
+  );
   const total = Math.max(1, count);
-  const top = Math.max(1, unclassified, ...groups.map((group) => group.count));
+  const top = Math.max(
+    1,
+    unclassified,
+    notInSample,
+    ...groups.map((group) => group.count)
+  );
+  const remainder = [
+    {
+      key: 'unclassified',
+      label: t('analysis_unclassified'),
+      count: unclassified,
+    },
+    {
+      key: 'not-in-sample',
+      label: t('analysis_not_in_sample'),
+      count: notInSample,
+    },
+  ].filter(({ count: n }) => n > 0);
   const byVerdict = VERDICTS.map((verdict) => {
     const ids = groups
       .filter((group) => group.verdict === verdict)
@@ -97,31 +123,25 @@ export function AnswerAnalysisReport({
       ids,
       count: n,
     })),
-    ...(unclassified
-      ? [
-          {
-            key: 'unclassified',
-            label: t('analysis_unclassified'),
-            tone: 'bg-muted-foreground/30',
-            ids: [],
-            count: unclassified,
-          },
-        ]
-      : []),
+    ...remainder.map((item) => ({
+      ...item,
+      tone: 'bg-muted-foreground/30',
+      ids: [],
+    })),
   ];
+  // Model labels can repeat or match a fixed label, so rows are keyed by
+  // their position or their fixed role, never by label alone.
   const rows = [
-    ...groups,
-    ...(unclassified
-      ? [
-          {
-            label: t('analysis_unclassified'),
-            description: '',
-            verdict: 'other' as const,
-            ids: [],
-            count: unclassified,
-          },
-        ]
-      : []),
+    ...groups.map((group, index) => ({
+      ...group,
+      key: `group-${index}-${group.label}`,
+    })),
+    ...remainder.map((item) => ({
+      ...item,
+      description: '',
+      verdict: 'other' as const,
+      ids: [],
+    })),
   ];
   const tally = (n: number) =>
     t('tally', { count: n, share: percent.format(n / total) });
@@ -177,7 +197,7 @@ export function AnswerAnalysisReport({
           )}
         >
           {rows.map((group) => (
-            <li key={group.label} className="flex flex-col gap-1">
+            <li key={group.key} className="flex flex-col gap-1">
               <div className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 wrap-break-word font-medium">
                   {group.label}
@@ -213,8 +233,11 @@ export function AnswerAnalysisReport({
             {t('analysis_misconceptions')}
           </h5>
           <ul className="space-y-1">
-            {data.misconceptions.map((item) => (
-              <li key={item.text} className="flex justify-between gap-3">
+            {data.misconceptions.map((item, index) => (
+              <li
+                key={`${index}-${item.text}`}
+                className="flex justify-between gap-3"
+              >
                 <span className="min-w-0 wrap-break-word">{item.text}</span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
                   <AnswerNamesTooltip names={names} ids={item.responseIds}>
@@ -280,8 +303,8 @@ export function AnswerAnalysisReport({
             {t('analysis_next')}
           </h5>
           <ul className="list-disc space-y-1 pl-4">
-            {data.nextSteps.map((step) => (
-              <li key={step} className="wrap-break-word">
+            {data.nextSteps.map((step, index) => (
+              <li key={`${index}-${step}`} className="wrap-break-word">
                 {step}
               </li>
             ))}

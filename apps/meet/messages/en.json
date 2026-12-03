@@ -5864,6 +5864,7 @@
         "analysis_misconceptions": "Misconceptions",
         "analysis_names_more": "+{count} more",
         "analysis_next": "Next directions",
+        "analysis_not_in_sample": "Not in sample",
         "analysis_notice": "The host can analyze answers with Mira, an AI service.",
         "analysis_progress": "{analyzed} of {count} answers analyzed",
         "analysis_refresh": "Analyze now",

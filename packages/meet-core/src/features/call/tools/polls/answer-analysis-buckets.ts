@@ -17,17 +17,34 @@ export function analysisFraming(clusters: readonly Cluster[]): AnalysisFraming {
 }
 
 /**
- * Groups with each analysed answer counted once, largest first, and the
- * answers no group holds. Group counts plus `unclassified` always equal the
- * analysed total. Hidden placeholder IDs (counts only, for participants)
- * count as listed; a total above the analysed count is trimmed from the
- * smallest groups.
+ * How many answers the model read: the latest `sampledCount` when the server
+ * sent it a sample, otherwise every answer counted. An analysis stored
+ * without a sampled count covers every answer it counted.
+ */
+export function analysisSampled(
+  analysis: Pick<ProjectedPollAnalysis, 'answerCount' | 'sampledCount'>
+) {
+  return Math.min(
+    analysis.answerCount,
+    analysis.sampledCount ?? analysis.answerCount
+  );
+}
+
+/**
+ * Groups with each answer the model read counted once, largest first, the
+ * read answers no group holds (`unclassified`), and the answers outside the
+ * sample the model read (`notInSample`). Groups, `unclassified` and
+ * `notInSample` always add up to the analysed total. Hidden placeholder IDs
+ * (counts only, for participants) count as listed; groups holding more
+ * answers than were read are trimmed from the smallest groups.
  */
 export function analysisBuckets(
   clusters: readonly Cluster[],
-  analysed: number
-): { groups: AnalysisGroup[]; unclassified: number } {
+  analysed: number,
+  sampled: number = analysed
+): { groups: AnalysisGroup[]; unclassified: number; notInSample: number } {
   const total = Math.max(0, Math.trunc(analysed));
+  const read = Math.min(total, Math.max(0, Math.trunc(sampled)));
   const seen = new Set<string>();
   const groups = clusters
     .toSorted((a, b) => b.responseIds.length - a.responseIds.length)
@@ -39,7 +56,7 @@ export function analysisBuckets(
       });
       return { ...cluster, ids, count: ids.length };
     });
-  let excess = groups.reduce((sum, group) => sum + group.count, 0) - total;
+  let excess = groups.reduce((sum, group) => sum + group.count, 0) - read;
   for (let index = groups.length - 1; excess > 0 && index >= 0; index--) {
     const group = groups[index]!;
     const cut = Math.min(group.count, excess);
@@ -50,6 +67,7 @@ export function analysisBuckets(
   const classified = groups.reduce((sum, group) => sum + group.count, 0);
   return {
     groups: groups.filter((group) => group.count > 0),
-    unclassified: total - classified,
+    unclassified: read - classified,
+    notInSample: total - read,
   };
 }

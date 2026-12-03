@@ -4961,6 +4961,7 @@
         "answers": "Câu trả lời",
         "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây.",
         "analysis_unclassified": "Chưa phân loại",
+        "analysis_not_in_sample": "Ngoài mẫu",
         "analysis_themes": "Chủ đề",
         "analysis_export": "Xuất PDF",
         "analysis_generated": "Tạo lúc"

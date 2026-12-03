@@ -5864,6 +5864,7 @@
         "analysis_misconceptions": "Hiểu lầm",
         "analysis_names_more": "+{count} người khác",
         "analysis_next": "Hướng tiếp theo",
+        "analysis_not_in_sample": "Ngoài mẫu",
         "analysis_notice": "Người chủ trì có thể dùng Mira, một dịch vụ AI, để phân tích câu trả lời.",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",
         "analysis_refresh": "Phân tích ngay",

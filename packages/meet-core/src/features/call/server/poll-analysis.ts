@@ -22,6 +22,8 @@ const inputSchema = z.union([
     modelAnswer: z.string().max(1000).optional(),
     answers: z.array(z.object({ id: z.string(), text: z.string() })).min(1),
     answerHash: z.string(),
+    /** Set by a room that stores the sampled count beside the total. */
+    acceptsSampledCount: z.literal(true).optional(),
   }),
 ]);
 
@@ -242,11 +244,14 @@ export async function analyzePollAnswers(
   const input = parsed.data;
   if ('current' in input) return { analyzed: false };
   const count = input.answers.length;
+  // The latest answers that fit the character budget, in submission order.
   let budget = MAX_PROMPT_CHARS;
   const answers = input.answers
     .slice(-MAX_ANSWERS)
     .map(({ id, text }) => ({ id, text: text.slice(0, MAX_ANSWER_CHARS) }))
-    .filter(({ text }) => (budget -= text.length) >= 0);
+    .reverse()
+    .filter(({ text }) => (budget -= text.length) >= 0)
+    .reverse();
   const generated = await generatePollJson(
     access,
     [
@@ -279,18 +284,29 @@ export async function analyzePollAnswers(
       'POLL_ANALYSIS_UNAVAILABLE'
     );
   }
+  const save = {
+    action: 'poll.analysis.save',
+    pollId: action.pollId,
+    answerHash: input.answerHash,
+    answerCount: count,
+    analysis: conservePollAnalysis(
+      generated.data,
+      answers.map(({ id }) => id),
+      !!input.modelAnswer
+    ),
+  };
   try {
-    await callRoomService(access, {
-      action: 'poll.analysis.save',
-      pollId: action.pollId,
-      answerHash: input.answerHash,
-      answerCount: count,
-      analysis: conservePollAnalysis(
-        generated.data,
-        answers.map(({ id }) => id),
-        !!input.modelAnswer
-      ),
-    });
+    // The stored analysis records how many answers the model read, so the
+    // room never reports answers it skipped as analysed. Only a room that
+    // says it accepts the sampled count gets it: an older room Worker's
+    // strict command schema would refuse the save, so it keeps the total
+    // alone. Every room refusal reaches the caller unchanged.
+    await callRoomService(
+      access,
+      input.acceptsSampledCount && answers.length < count
+        ? { ...save, sampledCount: answers.length }
+        : save
+    );
   } catch (error) {
     await release();
     throw error;

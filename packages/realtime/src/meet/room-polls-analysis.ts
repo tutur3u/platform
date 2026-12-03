@@ -67,6 +67,11 @@ export const ANALYSIS_STORAGE_HEADROOM = 96_000;
 export type StoredPollAnalysis = {
   data: PollAnalysis;
   answerCount: number;
+  /**
+   * How many of the latest answers the model read, when it read fewer than
+   * `answerCount`. Absent when it read every answer.
+   */
+  sampledCount?: number;
   answerHash: string;
   generatedAt: number;
   shared: boolean;
@@ -326,6 +331,7 @@ export const pollAnalysisCommands = [
     pollId: z.uuid(),
     answerHash: z.string().max(40),
     answerCount: z.number().int().nonnegative().max(500),
+    sampledCount: z.number().int().nonnegative().max(500).optional(),
     analysis: pollAnalysisSchema,
   }),
   z.strictObject({
@@ -421,6 +427,8 @@ export function applyPollAnalysis(
           modelAnswer: 'modelAnswer' in poll ? poll.modelAnswer : undefined,
           answers,
           answerHash,
+          // The analysis save takes `sampledCount`; an older room refuses it.
+          acceptsSampledCount: true,
         },
       };
     }
@@ -444,6 +452,10 @@ export function applyPollAnalysis(
           analysis: {
             data: boundPollAnalysis(command.analysis, known),
             answerCount: command.answerCount,
+            ...(command.sampledCount !== undefined &&
+            command.sampledCount < command.answerCount
+              ? { sampledCount: command.sampledCount }
+              : {}),
             answerHash: command.answerHash,
             answerIds: [...known],
             generatedAt: now,

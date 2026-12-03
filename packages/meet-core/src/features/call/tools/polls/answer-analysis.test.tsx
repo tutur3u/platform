@@ -7,6 +7,12 @@ import en from '../../../../../../../apps/meet/messages/en.json';
 import vi_ from '../../../../../../../apps/meet/messages/vi.json';
 import { AnswerAnalysis } from './answer-analysis';
 
+const print = vi.hoisted(() => vi.fn());
+vi.mock('./answer-analysis-print', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./answer-analysis-print')>()),
+  printDocument: print,
+}));
+
 const m = en.meet.call.polls;
 afterEach(cleanup);
 
@@ -152,6 +158,74 @@ it('reads an opinion question as themes with every answer counted', () => {
   // Empty sections leave no heading behind.
   expect(screen.queryByText(m.analysis_gaps)).toBeNull();
   expect(screen.queryByText(m.analysis_misconceptions)).toBeNull();
+});
+
+it('counts only the sampled answers as analysed, the rest as not in sample', () => {
+  // The server sent the model the latest 68 of 100 long answers.
+  const ids = (prefix: string, n: number) =>
+    Array.from({ length: n }, (_, index) => `${prefix}${index}`);
+  const sampled = {
+    ...analysis,
+    answerCount: 100,
+    sampledCount: 68,
+    data: {
+      ...analysis.data,
+      clusters: [
+        { ...analysis.data.clusters[0], responseIds: ids('a', 40) },
+        { ...analysis.data.clusters[1], responseIds: ids('b', 20) },
+      ],
+    },
+  };
+  renderIt({ poll: poll(100, { analysis: sampled as never }) });
+  expect(screen.getByRole('status').textContent).toBe(
+    '68 of 100 answers analyzed'
+  );
+  const groups = screen.getByRole('list', { name: m.analysis_groups });
+  // 40 + 20 grouped and 8 unclassified make the 68 read; 32 were not read.
+  expect(
+    screen.getByRole('progressbar', { name: m.analysis_unclassified })
+  ).toBeTruthy();
+  expect(
+    screen.getByRole('progressbar', { name: m.analysis_not_in_sample })
+  ).toBeTruthy();
+  expect(groups.textContent).toContain('8% · 8');
+  expect(groups.textContent).toContain('32% · 32');
+  fireEvent.click(screen.getByRole('button', { name: m.analysis_export }));
+  const html = String(print.mock.calls.at(-1)?.[0]);
+  expect(html).toContain('68 of 100 answers analyzed');
+  expect(html).toContain(`<tr><th>${m.analysis_unclassified}</th><td>8</td>`);
+  expect(html).toContain(`<tr><th>${m.analysis_not_in_sample}</th><td>32</td>`);
+});
+
+it('reads an analysis stored without a sampled count as covering every answer', () => {
+  renderIt({ poll: poll(5, { analysis: analysis as never }) });
+  expect(screen.getByRole('status').textContent).toBe(
+    '5 of 5 answers analyzed'
+  );
+  expect(screen.queryByText(m.analysis_not_in_sample)).toBeNull();
+});
+
+it('keys answer groups apart when the model repeats a label', () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const repeated = {
+    ...analysis,
+    answerCount: 6,
+    data: {
+      ...analysis.data,
+      clusters: [
+        { ...analysis.data.clusters[0], label: m.analysis_unclassified },
+        { ...analysis.data.clusters[1], label: m.analysis_unclassified },
+      ],
+    },
+  };
+  renderIt({ poll: poll(6, { analysis: repeated as never }) });
+  expect(
+    screen.getAllByRole('progressbar', { name: m.analysis_unclassified })
+  ).toHaveLength(3);
+  expect(
+    errors.mock.calls.some((call) => String(call[0]).includes('same key'))
+  ).toBe(false);
+  errors.mockRestore();
 });
 
 it('offers Export PDF to hosts only, once an analysis exists', () => {

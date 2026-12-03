@@ -11,6 +11,7 @@ import { useEffect, useId, useRef } from 'react';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
 import { analysisPrintDocument, printDocument } from './answer-analysis-print';
+import { analysisSampled } from './answer-analysis-buckets';
 import { AnswerAnalysisReport } from './answer-analysis-report';
 
 /** The status line: exactly one of these, never "Analyzing…" while idle. */
@@ -61,6 +62,9 @@ export function AnswerAnalysis({
   const count = poll.results?.responseCount ?? 0;
   const analysis = poll.analysis;
   const analyzed = analysis?.answerCount ?? 0;
+  // The status line and the export count only answers the model read; the
+  // refresh schedule follows every answer the analysis covers.
+  const read = analysis ? analysisSampled(analysis) : 0;
   const requested = useRef(-1);
   const status = analysisStatus(count, !!analysis, analyzing);
   // The room says whether its copy covers the current answers; an answer
@@ -103,7 +107,6 @@ export function AnswerAnalysis({
               printDocument(
                 analysisPrintDocument({
                   question: poll.question,
-                  responseCount: count,
                   analysis,
                   generatedAt: new Intl.DateTimeFormat(locale, {
                     dateStyle: 'medium',
@@ -112,10 +115,14 @@ export function AnswerAnalysis({
                   locale,
                   labels: {
                     title: t('analysis_title'),
-                    responses: t('analysis_progress', { analyzed, count }),
+                    responses: t('analysis_progress', {
+                      analyzed: read,
+                      count,
+                    }),
                     generated: t('analysis_generated'),
                     groups: t('analysis_groups'),
                     unclassified: t('analysis_unclassified'),
+                    notInSample: t('analysis_not_in_sample'),
                     misconceptions: t('analysis_misconceptions'),
                     strengths: t('analysis_strengths'),
                     gaps: t('analysis_gaps'),
@@ -148,7 +155,7 @@ export function AnswerAnalysis({
       {status !== 'idle' && (
         <p className="text-muted-foreground text-xs tabular-nums" role="status">
           {status === 'progress'
-            ? t('analysis_progress', { analyzed, count })
+            ? t('analysis_progress', { analyzed: read, count })
             : t(`analysis_${status}`)}
         </p>
       )}

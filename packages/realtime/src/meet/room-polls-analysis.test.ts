@@ -482,6 +482,40 @@ describe('free-text answer analysis', () => {
     ).toBe(false);
   });
 
+  it('stores how many answers the model read only when it read a sample', () => {
+    const save = (sampledCount?: number) => {
+      const input = applyRoomPolls(answered(), host, {
+        action: 'poll.analysis.input',
+        pollId,
+      });
+      // The input tells the server this room stores the sampled count.
+      expect(input.body).toMatchObject({ acceptsSampledCount: true });
+      const { answers, answerHash } = input.body as {
+        answers: { id: string }[];
+        answerHash: string;
+      };
+      return applyRoomPolls(input.state, host, {
+        action: 'poll.analysis.save',
+        pollId,
+        answerHash,
+        answerCount: 2,
+        ...(sampledCount === undefined ? {} : { sampledCount }),
+        analysis: analysis(answers.slice(-1).map(({ id }) => id)),
+      }).state.polls!;
+    };
+    const sampled = save(1);
+    expect(sampled[0]!.analysis).toMatchObject({
+      answerCount: 2,
+      sampledCount: 1,
+    });
+    expect(
+      projectPollsForUser(sampled, hostId, true, readsAll)[0]!.analysis
+    ).toMatchObject({ answerCount: 2, sampledCount: 1 });
+    // Reading every answer, or a save without the field, stores no sample.
+    expect(save(2)[0]!.analysis).not.toHaveProperty('sampledCount');
+    expect(save()[0]!.analysis).not.toHaveProperty('sampledCount');
+  });
+
   it('analyzes from the first answer and refreshes on any new answer', () => {
     let state = room();
     state = applyRoomPolls(state, voters[0]!, {
