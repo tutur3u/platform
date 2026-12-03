@@ -6,11 +6,15 @@ const f = vi.hoisted(() => ({
   extras: vi.fn(),
   selfChoice: vi.fn(),
   publish: vi.fn(),
+  fence: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock(
   '../../../../../features/meeting-ai/server/room-consent-revision',
-  () => ({ publishMeetRoomConsentRevision: f.publish })
+  () => ({
+    fenceMeetRoomWithdrawalBestEffort: f.fence,
+    publishMeetRoomConsentRevision: f.publish,
+  })
 );
 vi.mock('next/server', () => ({ connection: async () => undefined }));
 vi.mock(
@@ -202,4 +206,15 @@ it('keeps a recorded Decline when the revision note fails', async () => {
     captureRevision: 6,
   });
   expect(warn).toHaveBeenCalledOnce();
+});
+
+it('closes legacy transcript completion before the room records a Decline', async () => {
+  await post({ choice: 'decline', version });
+  expect(f.fence).toHaveBeenCalledExactlyOnceWith('room');
+  expect(f.fence.mock.invocationCallOrder[0]).toBeLessThan(
+    f.room.mock.invocationCallOrder[0]!
+  );
+  f.fence.mockClear();
+  await post({ choice: 'allow', version });
+  expect(f.fence).not.toHaveBeenCalled();
 });

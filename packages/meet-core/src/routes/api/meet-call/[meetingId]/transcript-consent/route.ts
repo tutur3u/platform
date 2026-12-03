@@ -14,7 +14,10 @@ import {
   selfModeConsentChoice,
 } from '../../../../../features/meeting-ai/server/self-v1-controls';
 import { withoutPending } from '../../../../../features/meeting-ai/server/self-v1-view';
-import { publishMeetRoomConsentRevision } from '../../../../../features/meeting-ai/server/room-consent-revision';
+import {
+  fenceMeetRoomWithdrawalBestEffort,
+  publishMeetRoomConsentRevision,
+} from '../../../../../features/meeting-ai/server/room-consent-revision';
 import { readMeetTranscriptionAvailability } from '../../../../../features/meeting-ai/server/transcription-availability';
 
 const choice = z
@@ -75,6 +78,10 @@ export async function POST(
       if (!availability.available)
         throw new MeetCallAccessError(403, 'Live transcript is unavailable');
     }
+    // A Decline closes legacy chunk completion before the room changes, so
+    // transcript text cannot be stored after the withdrawal is acknowledged.
+    if (input.data.choice === 'decline')
+      await fenceMeetRoomWithdrawalBestEffort(meetingId);
     const consent = withoutPending(
       await callRoomService<MeetTranscriptConsentView>(access, {
         action: 'transcript.consent.choice',

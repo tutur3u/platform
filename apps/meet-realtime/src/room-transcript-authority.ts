@@ -57,7 +57,12 @@ export function createRoomTranscriptAuthority(
       live,
       continuous,
       transcriptUsers: new Set([...live.keys(), ...declining, ...ahead]),
-      transcriptExpiresAt: Math.min(...live.values()),
+      // A member seen only through a heartbeat ahead of the clock blocks
+      // capture but has no lease, so the room grants nothing until it does.
+      transcriptExpiresAt:
+        live.size === 0 || [...ahead].some((userId) => !live.has(userId))
+          ? 0
+          : Math.min(...live.values()),
     };
   }
   function refresh(

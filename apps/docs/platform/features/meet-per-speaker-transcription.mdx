@@ -489,15 +489,23 @@ after those locks. Postgres cannot see Durable Object consent. A direct
 update from the deployed writer does not gain a reservation-expiry or
 lock-wait failure. Completed legacy text cannot be replaced, and a completed
 legacy chunk never leaves the completed status, so it cannot be failed and
-reserved again for new text. Recording a revision is best effort when a
-participant declines: the room has already recorded the Decline, and the next
-consent read records the revision. A future heartbeat does not extend a
+reserved again for new text. A transcript Decline or a Mira Off first writes
+a two-minute withdrawal fence on the meeting's open legacy sessions, then
+changes the room. The fence waits for an in-flight completion to commit, and
+every later completion is refused. Two minutes outlasts a room call and the
+90-second reservation, so no reservation that read the room before the
+withdrawal can store text. Recording the fence or the revision is best effort,
+so a participant can always pause the transcript. Only the fenced completion
+function stores legacy text. When it or the revision note is unavailable, the
+provider output is discarded and the chunk is marked failed. A completion
+without a revision is refused. A future heartbeat does not extend a
 connection lease. A heartbeat ahead of the worker clock still counts its
-participant in the room's consent set. A fresh Decline, and a Decline whose
+participant in the room's consent set, which blocks capture: the room grants
+nothing until every member has a current lease. A fresh Decline, and a Decline whose
 lease has expired while the socket stays open, both keep the legacy fence
 closed. See `room-do-consent.test.ts`, `room-transcript-consent.test.ts`,
 `room-transcript-liveness.test.ts`, `chunks-fence.test.ts`,
-`meet-room-chunk-completion.sql`, and
+`chunks.test.ts`, `meet-room-chunk-completion.sql`, and
 `meet-room-chunk-completion-lock-wait.sql`.
 
 The creator and room admins authorized by the room grant list can see the names of connected participants who still need to

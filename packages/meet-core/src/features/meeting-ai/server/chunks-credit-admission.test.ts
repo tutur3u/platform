@@ -20,8 +20,12 @@ vi.mock('./transcript-authority', () => ({
 }));
 // The consent fence is covered by transcript-fence and chunks-fence tests.
 vi.mock('./transcript-fence', () => ({
-  requireMeetTranscriptFence: async () => {},
+  requireMeetTranscriptFence: async () => 0,
   recordMeetTranscriptSession: async () => {},
+}));
+vi.mock('./room-consent-revision', () => ({
+  publishMeetRoomConsentRevision: async () => 'noted' as const,
+  roomConsentRpcMissing: () => false,
 }));
 // Limiter behavior is covered by usage-limit and chunks-limit tests.
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: async () => {} }));
@@ -99,10 +103,16 @@ function storage(...results: unknown[]) {
     ...results,
   ])
     from.mockReturnValueOnce(query(result));
-  const rpc = vi.fn().mockResolvedValue({
-    data: { id, attempt_id: id },
-    error: null,
-  });
+  const saved = results.find(
+    (result) =>
+      (result as { data?: { status?: string } } | null)?.data?.status ===
+      'completed'
+  );
+  const rpc = vi.fn(async (name: string) =>
+    name === 'complete_meet_ai_legacy_chunk'
+      ? (saved ?? { data: null, error: null })
+      : { data: { id, attempt_id: id }, error: null }
+  );
   mocks.access.mockResolvedValue({
     db: { from, rpc },
     meetingId: id,
@@ -181,6 +191,7 @@ it('retries a transient credit check and transcribes with that admission', async
     { data: { ended_at: null }, error: null },
     { data: saved, error: null }
   );
+  // The saved row is returned by the fenced completion, not a direct write.
   const allowance = { allowed: true, tier: 'FREE', maxOutputTokens: 2048 };
   mocks.check
     .mockResolvedValueOnce({ allowed: false, errorCode: 'CREDIT_CHECK_FAILED' })
@@ -197,7 +208,10 @@ it('retries a transient credit check and transcribes with that admission', async
     speaker: null,
   });
   expect(mocks.check).toHaveBeenCalledTimes(2);
-  expect(rpc).toHaveBeenCalledTimes(1);
+  expect(rpc.mock.calls.map(([name]) => name)).toEqual([
+    'reserve_meet_ai_chunk',
+    'complete_meet_ai_legacy_chunk',
+  ]);
   expect(mocks.generate).toHaveBeenCalledWith(
     { audio: expect.any(Uint8Array), hints: expect.anything() },
     expect.objectContaining({ userId: id, attemptId: id }),

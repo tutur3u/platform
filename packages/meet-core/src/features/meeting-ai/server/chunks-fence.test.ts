@@ -23,10 +23,8 @@ vi.mock('./transcript-fence', () => ({
 }));
 vi.mock('./room-consent-revision', () => ({
   publishMeetRoomConsentRevision: mocks.publish,
-  roomConsentRpcMissing: (error: { code?: string; message?: string } | null) =>
-    error?.code === '42883' ||
-    error?.code === 'PGRST202' ||
-    (error?.message ?? '').includes('complete_meet_ai_legacy_chunk'),
+  roomConsentRpcMissing: (error: { code?: string } | null) =>
+    error?.code === '42883' || error?.code === 'PGRST202',
 }));
 vi.mock('@opennextjs/cloudflare', () => ({ getCloudflareContext: vi.fn() }));
 vi.mock('@tuturuuu/satellite/auth', () => ({}));
@@ -189,16 +187,17 @@ it.each([false, true])(
       'consent',
       'MEET_TRANSCRIPT_CONSENT_REQUIRED'
     );
-    const save = chain({ data: null, error: { code: '08006' } });
     const failure = chain({ data: null, error: null });
+    mocks.publish.mockResolvedValue('noted');
     mocks.fence
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce(undefined);
     if (retry) mocks.fence.mockResolvedValueOnce(undefined);
     mocks.fence.mockRejectedValue(refusal);
-    rpc.mockResolvedValue({ data: { id, attempt_id: id }, error: null });
+    rpc.mockResolvedValueOnce({ data: { id, attempt_id: id }, error: null });
+    if (retry)
+      rpc.mockResolvedValueOnce({ data: null, error: { code: '08006' } });
     from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
-    if (retry) from.mockReturnValueOnce(save);
     from.mockReturnValueOnce(failure);
     mocks.generate.mockImplementation(
       async (_input, _actor, _admission, hooks) => {
@@ -216,14 +215,14 @@ it.each([false, true])(
     });
     expect(mocks.generate).toHaveBeenCalledOnce();
     expect(mocks.fence).toHaveBeenCalledTimes(retry ? 4 : 3);
-    expect(save.update).toHaveBeenCalledTimes(retry ? 1 : 0);
+    expect(
+      rpc.mock.calls.filter(
+        ([name]) => name === 'complete_meet_ai_legacy_chunk'
+      )
+    ).toHaveLength(retry ? 1 : 0);
     expect(failure.update).toHaveBeenCalledExactlyOnceWith({
       status: 'failed',
     });
-    expect(rpc).not.toHaveBeenCalledWith(
-      'complete_meet_ai_legacy_chunk',
-      expect.anything()
-    );
   }
 );
 
@@ -260,3 +259,46 @@ it('discards provider output when the locked completion revision is stale', asyn
   );
   expect(failure.update).toHaveBeenCalledExactlyOnceWith({ status: 'failed' });
 });
+
+it.each([
+  ['the revision note is missing', 'missing', null],
+  ['the fenced completion is missing', 'noted', { code: 'PGRST202' }],
+] as const)(
+  'discards provider output without a direct write when %s',
+  async (_case, published, completionError) => {
+    const { from, rpc } = setup();
+    mocks.fence.mockResolvedValue(4);
+    mocks.publish.mockResolvedValue(published);
+    rpc.mockResolvedValueOnce({ data: { id, attempt_id: id }, error: null });
+    if (completionError)
+      rpc.mockResolvedValueOnce({ data: null, error: completionError });
+    from.mockReturnValueOnce(chain({ data: { ended_at: null }, error: null }));
+    const failure = chain({ data: null, error: null });
+    from.mockReturnValueOnce(failure);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.generate.mockImplementation(
+      async (_input, _actor, _admission, hooks) => {
+        await hooks.beforeProvider();
+        return { transcripts: ['kept', 'out'], usage: {} };
+      }
+    );
+
+    const response = await meetAiResponse(() =>
+      transcribeMeetChunk(batchRequest(), params)
+    );
+    expect(response.status).toBe(503);
+    expect(warn).toHaveBeenCalledWith(
+      '[meet-ai] fenced room completion is unavailable'
+    );
+    // The only chunk write is the failure mark; no transcript is stored.
+    expect(failure.update).toHaveBeenCalledExactlyOnceWith({
+      status: 'failed',
+    });
+    expect(from).toHaveBeenCalledTimes(4);
+    expect(
+      rpc.mock.calls.filter(
+        ([name]) => name === 'complete_meet_ai_legacy_chunk'
+      )
+    ).toHaveLength(completionError ? 1 : 0);
+  }
+);

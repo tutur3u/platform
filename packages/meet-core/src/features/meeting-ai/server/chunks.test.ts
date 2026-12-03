@@ -19,8 +19,15 @@ vi.mock('./transcript-authority', () => ({
 }));
 // The consent fence is covered by transcript-fence and chunks-fence tests.
 vi.mock('./transcript-fence', () => ({
-  requireMeetTranscriptFence: async () => {},
+  requireMeetTranscriptFence: async () => 0,
   recordMeetTranscriptSession: async () => {},
+}));
+// The revision note is covered by transcript-fence tests; completion here
+// always goes through the fenced function.
+vi.mock('./room-consent-revision', () => ({
+  publishMeetRoomConsentRevision: async () => 'noted' as const,
+  roomConsentRpcMissing: (error: { code?: string } | null) =>
+    error?.code === '42883' || error?.code === 'PGRST202',
 }));
 // Limiter behavior is covered by usage-limit and chunks-limit tests.
 vi.mock('./usage-limit', () => ({ enforceMeetAiUsage: async () => {} }));
@@ -61,6 +68,24 @@ function query(result: unknown) {
   value.eq.mockReturnValue(value);
   return value;
 }
+/** Answers the reservation, then each fenced completion in order. */
+function rpcWith(
+  reservation: unknown,
+  completions: Array<{ data: unknown; error: unknown } | Error> = []
+) {
+  const queue = [...completions];
+  return vi.fn(async (name: string) => {
+    if (name !== 'complete_meet_ai_legacy_chunk')
+      return { data: reservation, error: null };
+    const next = queue.shift() ?? { data: null, error: null };
+    if (next instanceof Error) throw next;
+    return next;
+  });
+}
+const completions = (rpc: ReturnType<typeof rpcWith>) =>
+  rpc.mock.calls
+    .filter(([name]) => name === 'complete_meet_ai_legacy_chunk')
+    .map((call) => (call as unknown[])[1] as Record<string, unknown>);
 function request(audio = encodeMeetWav(new Float32Array(16000))) {
   const body = new FormData();
   body.set('id', id);
@@ -189,15 +214,14 @@ describe('Meet chunk idempotency', () => {
         })
       )
       .mockReturnValueOnce(query({ data: null, error: null }))
-      .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }))
-      .mockReturnValueOnce(
-        query({ data: null, error: { message: 'temporary failure' } })
-      )
-      .mockReturnValueOnce(query({ data: saved, error: null }));
-    const rpc = vi.fn().mockResolvedValue({
-      data: { id, created_at: new Date().toISOString() },
-      error: null,
-    });
+      .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }));
+    const rpc = rpcWith(
+      { id, attempt_id: id, created_at: new Date().toISOString() },
+      [
+        { data: null, error: { message: 'temporary failure' } },
+        { data: saved, error: null },
+      ]
+    );
     mocks.access.mockResolvedValue({
       db: { from, rpc },
       meetingId: id,
@@ -210,12 +234,12 @@ describe('Meet chunk idempotency', () => {
     });
     expect(await transcribeMeetChunk(request(), params)).toMatchObject(saved);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(from.mock.results[3]?.value.update).toHaveBeenCalledWith(
-      expect.objectContaining({ usage: { speaker } })
-    );
-    expect(from.mock.results[4]?.value.update).toHaveBeenCalledWith(
-      expect.objectContaining({ usage: { speaker } })
-    );
+    expect(completions(rpc)).toHaveLength(2);
+    for (const args of completions(rpc))
+      expect(args).toMatchObject({
+        p_usage: { speaker },
+        p_consent_revision: 0,
+      });
   });
   function persistenceFixture(
     outcomes: Array<'throw' | 'error' | 'missing' | 'saved'>
@@ -227,18 +251,18 @@ describe('Meet chunk idempotency', () => {
     };
     const attemptId = 'synthetic-attempt';
     const saved = { id, status: 'completed', transcript: payload.text };
-    const writes = outcomes.map((outcome) => {
-      const write = query({
-        data: outcome === 'missing' ? null : saved,
-        error:
-          outcome === 'error' ? { message: 'Synthetic storage error' } : null,
-      });
-      if (outcome === 'throw')
-        write.maybeSingle.mockRejectedValue(
-          new Error('Synthetic unknown commit')
-        );
-      return write;
-    });
+    const outcomesFor = outcomes.map((outcome) =>
+      outcome === 'throw'
+        ? new Error('Synthetic unknown commit')
+        : {
+            data: outcome === 'missing' ? null : saved,
+            error:
+              outcome === 'error'
+                ? { message: 'Synthetic storage error' }
+                : null,
+          }
+    );
+    const rpc = rpcWith({ id, attempt_id: attemptId }, outcomesFor);
     const cleanup = query({ data: null, error: null });
     const from = vi
       .fn()
@@ -250,48 +274,37 @@ describe('Meet chunk idempotency', () => {
       )
       .mockReturnValueOnce(query({ data: null, error: null }))
       .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }));
-    for (const write of writes) from.mockReturnValueOnce(write);
     from.mockReturnValue(cleanup);
     mocks.access.mockResolvedValue({
-      db: {
-        from,
-        rpc: vi.fn().mockResolvedValue({
-          data: { id, attempt_id: attemptId },
-          error: null,
-        }),
-      },
+      db: { from, rpc },
       meetingId: id,
       user: { id },
     });
     mocks.generate.mockResolvedValue(payload);
-    return { payload, saved, writes, cleanup, attemptId };
+    return { payload, saved, rpc, cleanup, attemptId };
   }
   it('recovers a thrown persistence response using the same settled output', async () => {
     const f = persistenceFixture(['throw', 'saved']);
     expect(await transcribeMeetChunk(request(), params)).toMatchObject(f.saved);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    for (const write of f.writes) {
-      expect(write.update).toHaveBeenCalledWith({
-        status: 'completed',
-        transcript: f.payload.text,
-        usage: f.payload.usage,
-        cost_usd: f.payload.costUsd,
+    const calls = completions(f.rpc);
+    expect(calls).toHaveLength(2);
+    for (const args of calls)
+      expect(args).toEqual({
+        p_id: id,
+        p_attempt_id: f.attemptId,
+        p_transcript: f.payload.text,
+        p_usage: f.payload.usage,
+        p_cost_usd: f.payload.costUsd,
+        p_consent_revision: 0,
       });
-      expect(write.eq).toHaveBeenCalledWith('id', id);
-      expect(write.eq).toHaveBeenCalledWith('attempt_id', f.attemptId);
-    }
-    expect(f.writes[0]!.update.mock.calls[0]![0]).toBe(
-      f.writes[1]!.update.mock.calls[0]![0]
-    );
     expect(f.cleanup.update).not.toHaveBeenCalled();
   });
   it('bounds mixed returned and thrown storage failures to three persistence attempts', async () => {
     const f = persistenceFixture(['error', 'throw', 'saved']);
     expect(await transcribeMeetChunk(request(), params)).toMatchObject(f.saved);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(
-      f.writes.every((write) => write.maybeSingle.mock.calls.length === 1)
-    ).toBe(true);
+    expect(completions(f.rpc)).toHaveLength(3);
   });
   it('treats a missing same-attempt CAS row as conflict without retrying', async () => {
     const f = persistenceFixture(['missing']);
@@ -300,13 +313,14 @@ describe('Meet chunk idempotency', () => {
     );
     expect(response.status).toBe(409);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(f.writes[0]!.maybeSingle).toHaveBeenCalledTimes(1);
+    expect(completions(f.rpc)).toHaveLength(1);
     expect(f.cleanup.eq).toHaveBeenCalledWith('status', 'processing');
   });
   it('reports exhaustion safely and fences cleanup against an uncertain completed row', async () => {
     const f = persistenceFixture(['throw', 'error', 'throw']);
     let status = 'processing';
-    f.writes[0]!.maybeSingle.mockImplementation(async () => {
+    const answer = f.rpc.getMockImplementation()!;
+    f.rpc.mockImplementationOnce(answer).mockImplementationOnce(async () => {
       status = 'completed'; // Commit happened before the response was lost.
       throw new Error('Synthetic unknown commit');
     });
@@ -335,9 +349,7 @@ describe('Meet chunk idempotency', () => {
       attempt_id: f.attemptId,
     });
     expect(mocks.generate).toHaveBeenCalledTimes(1);
-    expect(
-      f.writes.every((write) => write.maybeSingle.mock.calls.length === 1)
-    ).toBe(true);
+    expect(completions(f.rpc)).toHaveLength(3);
   });
   it.each([
     { ended: true, elapsed: 0, lookupError: false, status: 409 },
@@ -421,16 +433,16 @@ it('reserves and charges once for a multi-source upload while persisting verifie
   mocks.speaker
     .mockResolvedValueOnce(speakers[0])
     .mockResolvedValueOnce(speakers[1]);
-  const persisted = query({ data: { id, status: 'completed' }, error: null });
   const from = vi
     .fn()
     .mockReturnValueOnce(
       query({ data: { id, created_at: new Date().toISOString() }, error: null })
     )
     .mockReturnValueOnce(query({ data: null, error: null }))
-    .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }))
-    .mockReturnValue(persisted);
-  const rpc = vi.fn().mockResolvedValue({ data: { id }, error: null });
+    .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }));
+  const rpc = rpcWith({ id, attempt_id: id }, [
+    { data: { id, status: 'completed' }, error: null },
+  ]);
   mocks.access.mockResolvedValue({
     db: { from, rpc },
     meetingId: id,
@@ -468,13 +480,13 @@ it('reserves and charges once for a multi-source upload while persisting verifie
     }),
     params
   );
-  expect(rpc).toHaveBeenCalledOnce();
+  expect(rpc).toHaveBeenCalledWith('reserve_meet_ai_chunk', expect.anything());
   expect(mocks.generate).toHaveBeenCalledOnce();
   expect(mocks.generate.mock.calls[0]?.[0].audioSegments).toHaveLength(2);
-  expect(persisted.update).toHaveBeenCalledWith(
+  expect(completions(rpc)).toEqual([
     expect.objectContaining({
-      transcript: 'Alice speaks\nShared audio',
-      usage: {
+      p_transcript: 'Alice speaks\nShared audio',
+      p_usage: {
         inputTokens: 10,
         segments: [
           {
@@ -491,8 +503,8 @@ it('reserves and charges once for a multi-source upload while persisting verifie
           },
         ],
       },
-    })
-  );
+    }),
+  ]);
 });
 
 it('accepts a multipart batch over 2 MiB at the audio chunk route', async () => {
@@ -505,9 +517,10 @@ it('accepts a multipart batch over 2 MiB at the audio chunk route', async () => 
       query({ data: { id, created_at: new Date().toISOString() }, error: null })
     )
     .mockReturnValueOnce(query({ data: null, error: null }))
-    .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }))
-    .mockReturnValue(query({ data: { id, status: 'completed' }, error: null }));
-  const rpc = vi.fn().mockResolvedValue({ data: { id }, error: null });
+    .mockReturnValueOnce(query({ data: { ended_at: null }, error: null }));
+  const rpc = rpcWith({ id, attempt_id: id }, [
+    { data: { id, status: 'completed' }, error: null },
+  ]);
   mocks.access.mockResolvedValue({
     db: { from, rpc },
     meetingId: id,
@@ -550,7 +563,7 @@ it('accepts a multipart batch over 2 MiB at the audio chunk route', async () => 
   const response = await POST(request, params);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ id, status: 'completed' });
-  expect(rpc).toHaveBeenCalledOnce();
+  expect(completions(rpc)).toHaveLength(1);
   expect(mocks.generate).toHaveBeenCalledOnce();
   expect(mocks.generate.mock.calls[0]?.[0].audioSegments).toHaveLength(
     clipCount

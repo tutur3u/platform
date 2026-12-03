@@ -424,3 +424,50 @@ for (const retry of [false, true]) {
     }
   });
 }
+
+test('a heartbeat ahead of the clock never authorizes room capture without a lease', async () => {
+  const now = Date.now();
+  setSystemTime(now);
+  try {
+    const seed = selfRoom(now);
+    const { selfCapture: _self, ...room } = seed;
+    const choices = Object.fromEntries(
+      Object.entries(seed.miraRoom!.choices).map(([id, choice]) => [
+        id,
+        { ...choice, noticeMode: 'room' as const },
+      ])
+    );
+    const f = fixture({
+      ...room,
+      miraRoom: { ...seed.miraRoom!, choices },
+      selfCapture: { ...seed.selfCapture!, mode: 'room', session: undefined },
+      transcriptConsent: {
+        ...seed.transcriptConsent!,
+        active: { sessionId, accountId: host, since: now },
+      },
+    });
+    const read = (captureRevision?: number) =>
+      serviceCall(f.room, host, {
+        action: 'transcript.consent.read',
+        accounts: [host],
+        sessionId,
+        captureRevision,
+      }).then(
+        (r) =>
+          r.json() as Promise<{
+            captureGrant?: { revision: number };
+            sourcesAllowed: boolean;
+          }>
+      );
+    const first = await read();
+    assert.ok(first.captureGrant);
+    // Every connection lease has expired; only future heartbeats remain.
+    setSystemTime(now + 91_000);
+    f.heartbeat(now + 92_000);
+    const ahead = await read(first.captureGrant.revision);
+    assert.equal(ahead.captureGrant, undefined);
+    assert.equal(ahead.sourcesAllowed, false);
+  } finally {
+    setSystemTime();
+  }
+});

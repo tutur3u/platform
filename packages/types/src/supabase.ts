@@ -45058,6 +45058,7 @@ export type Database = {
           protocol: string;
           purge_after: string | null;
           room_consent_revision: number | null;
+          room_withdrawal_fenced_until: string | null;
           share_notes_after: boolean;
           share_notes_live: boolean;
           share_revision: number;
@@ -45102,6 +45103,7 @@ export type Database = {
           protocol?: string;
           purge_after?: string | null;
           room_consent_revision?: number | null;
+          room_withdrawal_fenced_until?: string | null;
           share_notes_after?: boolean;
           share_notes_live?: boolean;
           share_revision?: number;
@@ -45145,6 +45147,7 @@ export type Database = {
           protocol?: string;
           purge_after?: string | null;
           room_consent_revision?: number | null;
+          room_withdrawal_fenced_until?: string | null;
           share_notes_after?: boolean;
           share_notes_live?: boolean;
           share_revision?: number;
@@ -64534,6 +64537,10 @@ export type Database = {
       };
       extract_domain: { Args: { url: string }; Returns: string };
       extract_referrer_domain: { Args: { url: string }; Returns: string };
+      fence_meet_ai_room_withdrawal: {
+        Args: { p_meeting_id: string };
+        Returns: undefined;
+      };
       fetch_workspace_invoice_configs: {
         Args: { p_ws_id: string };
         Returns: {

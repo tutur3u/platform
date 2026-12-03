@@ -281,14 +281,9 @@ async function transcribeLegacyChunk(
       : result.text;
     const speaker = speakers[0];
     // Preserve the settled provider output across persistence-only retries.
-    const payload = {
-      status: 'completed',
-      transcript,
-      usage: {
-        ...result.usage,
-        ...(segments ? { segments } : speaker ? { speaker } : {}),
-      },
-      cost_usd: result.costUsd,
+    const usage = {
+      ...result.usage,
+      ...(segments ? { segments } : speaker ? { speaker } : {}),
     };
     const persisted = await Effect.runPromise(
       Effect.tryPromise({
@@ -300,35 +295,26 @@ async function transcribeLegacyChunk(
             sessionId,
             revision,
           });
-          if (published === 'noted' && inserted.data.attempt_id) {
-            const saved = await db.rpc('complete_meet_ai_legacy_chunk', {
-              p_id: id,
-              p_attempt_id: inserted.data.attempt_id,
-              p_transcript: transcript,
-              p_usage: payload.usage,
-              // Null is passed deliberately when the attempt has no price; the SQL
-              // parameter accepts null, but the generated argument type omits it.
-              p_cost_usd: result.costUsd as number,
-              p_consent_revision: revision,
-            });
-            if (!roomConsentRpcMissing(saved.error)) {
-              if (saved.error?.code === '55000')
-                throw new MeetAiError(
-                  409,
-                  'Transcription has ended or reservation expired'
-                );
-              if (saved.error)
-                throw new MeetAiError(500, 'Could not save transcript');
-              if (!saved.data)
-                throw new MeetAiError(409, 'Transcription attempt changed');
-              return saved.data;
-            }
+          // Only the fenced completion may store text. Without it the output
+          // is discarded: the reserved row is failed and nothing is written.
+          if (published !== 'noted' || !inserted.data.attempt_id) {
+            console.warn('[meet-ai] fenced room completion is unavailable');
+            throw new MeetAiError(503, 'Transcript could not be saved');
           }
-          // The deployed database has no fenced completion function yet.
-          let write = db.from('meet_ai_chunks').update(payload).eq('id', id);
-          if (inserted.data.attempt_id)
-            write = write.eq('attempt_id', inserted.data.attempt_id);
-          const saved = await write.select('*').maybeSingle();
+          const saved = await db.rpc('complete_meet_ai_legacy_chunk', {
+            p_id: id,
+            p_attempt_id: inserted.data.attempt_id,
+            p_transcript: transcript,
+            p_usage: usage,
+            // Null is passed deliberately when the attempt has no price; the SQL
+            // parameter accepts null, but the generated argument type omits it.
+            p_cost_usd: result.costUsd as number,
+            p_consent_revision: revision,
+          });
+          if (roomConsentRpcMissing(saved.error)) {
+            console.warn('[meet-ai] fenced room completion is unavailable');
+            throw new MeetAiError(503, 'Transcript could not be saved');
+          }
           if (saved.error?.code === '55000')
             throw new MeetAiError(
               409,

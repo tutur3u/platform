@@ -10,6 +10,7 @@ import {
   MiraChoiceRecordError,
   recordMiraChoice,
 } from './room-mira-evidence';
+import { fenceMeetRoomWithdrawalBestEffort } from '../../meeting-ai/server/room-consent-revision';
 import { compensateLegacyOn, roomOutcomeUnknown } from './room-mira-legacy-on';
 
 export type RoomMiraChoiceInput = {
@@ -109,6 +110,9 @@ async function recordOff(
   input: RoomMiraChoiceInput
 ) {
   let roomError: MeetCallAccessError | undefined;
+  // Off also declines the room transcript, so legacy chunk completion is
+  // closed before the room changes.
+  await fenceMeetRoomWithdrawalBestEffort(access.meeting.id);
   try {
     await roomChoice(access, input);
   } catch (error) {

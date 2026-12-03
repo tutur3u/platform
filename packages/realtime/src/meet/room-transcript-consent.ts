@@ -235,20 +235,24 @@ function view(
       ? undefined
       : indicator;
   const fence = meetTranscriptFence(state, meetingId, connectedUsers);
+  const remainingMs = Math.max(
+    0,
+    Math.min(ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt - now)
+  );
+  // A grant needs time left on every member's connection lease, so a room
+  // with an unleased member, or no lease at all, grants nothing.
   const captureGrant =
     token?.role === 'host' &&
     active &&
     connectedUsers &&
     admittedMeetAccounts(state, connectedUsers).includes(accountId) &&
     fence.ready &&
+    remainingMs > 0 &&
     state.selfCapture?.mode !== 'self'
       ? {
           sessionId: active.sessionId,
           revision: state.transcriptConsent?.captureRevision ?? 0,
-          remainingMs: Math.max(
-            0,
-            Math.min(ROOM_CAPTURE_GRANT_MS, transcriptExpiresAt - now)
-          ),
+          remainingMs,
           participantIds: Object.values(state.presence)
             .filter(
               (person) =>

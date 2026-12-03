@@ -15,8 +15,13 @@ const f = vi.hoisted(() => ({
   access: { guest: true, userId: '' },
   getUserById: vi.fn(),
   updateUserById: vi.fn(),
+  fence: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
+vi.mock(
+  '../../../../../features/meeting-ai/server/room-consent-revision',
+  () => ({ fenceMeetRoomWithdrawalBestEffort: f.fence })
+);
 vi.mock('next-intl/server', () => ({
   getTranslations: async ({ locale }: { locale: 'en' | 'vi' }) => {
     const { default: messages } =
@@ -598,4 +603,20 @@ it('offers the Search choice only to signed-in callers while the flag is on', as
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it('closes legacy transcript completion before the room records an off', async () => {
+  await post(choice({ choice: 'off' }));
+  expect(f.fence).toHaveBeenCalledExactlyOnceWith('room');
+  const roomOff = f.room.mock.calls.findIndex(
+    ([, command]) => (command as { choice?: string }).choice === 'off'
+  );
+  expect(f.fence.mock.invocationCallOrder[0]).toBeLessThan(
+    f.room.mock.invocationCallOrder[roomOff]!
+  );
+});
+
+it('does not fence legacy transcript completion for an on', async () => {
+  await post(choice());
+  expect(f.fence).not.toHaveBeenCalled();
 });
