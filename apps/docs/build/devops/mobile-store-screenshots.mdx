@@ -45,8 +45,8 @@ It renders each page in English and Vietnamese at every store device size in
   the page tolerates before it shows its "jump to latest" button. The search
   skips icons: an icon's RichText line box is far taller than the drawn icon
   and would hide every gap beside a tool card.
-- The shell signs in as the fixture profile (`storeAuth`, Linh Tran), so
-  account labels show her name, and the Mira history panel lists the open
+- The shell signs in as the fixture profile (`storeAuth`, Kiri Demo), so
+  account labels show that name, and the Mira history panel lists the open
   conversation and two earlier ones on wide layouts.
 - The design render harness loads Nunito, Noto Sans and JetBrains Mono. Sorbet's
   overline and numeric roles use JetBrains Mono, and without it those runs draw
@@ -109,7 +109,7 @@ live in `template-layout.mjs` as percentages of the canvas width.
 | `stack` | iPhone 6.9/6.3/6.5, iPhone Duo outer, Play phone, Play 7" tablet | Caption centred above the device. On a tall canvas the device narrows (to at least 70% of the width) to show all of it; otherwise it bleeds off the bottom |
 | `tablet` | iPad 13", Play 10" tablet | Caption above a wide device (86% of the width) bleeding off the bottom |
 | `side` | iPhone Duo inner (2853x2007) | Caption left, foldable device right with a thin centre line |
-| `window` | Mac, Windows | Caption left, a plain window card (neutral grey dots or Windows controls) right |
+| `window` | Mac, Windows | Caption left, a plain window card (neutral grey dots or Windows controls) right, 59% of the width and centred on the height, wholly on the canvas so no line of the capture is cut |
 
 Headlines come from `scripts/store-screenshots/store-captions.json`, keyed by
 screen id (its overline and chip fields are not drawn). The
@@ -264,6 +264,10 @@ workflow does not upload screenshots.
   runs at most two lines, has a headline of at least 4.2% of the canvas width
   on phones and 2.6% on iPad, Mac and Windows, and stays clear of the
   measured device or window box;
+- card edges from `layout-report.json`: no device or window box comes within
+  2% of the width of the left or right edge (a box past an edge cuts the
+  app's text), and a window box keeps that margin on the top and bottom too.
+  Device frames may bleed off the bottom by design;
 - per-store file limits, opaque graphics, the web gallery limits (each
   locale lists the same screens as English) and the 40 MiB budget for
   committed screenshots;

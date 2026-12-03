@@ -101,7 +101,9 @@ const WINDOW = {
     headline: 4.2,
     overline: 1.6,
   },
-  card: { x: 36, w: 67, yMode: 'bottom', bleed: 0.08, radius: 1.8 },
+  // The window sits wholly on the canvas: its capture is the app's text, so
+  // no edge of it may be cut off.
+  card: { x: 36, w: 59, yMode: 'center', radius: 1.8 },
   wave: { mode: 'bottom', value: 0.32, relativeTo: 'height' },
 };
 

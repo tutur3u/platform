@@ -4,7 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  CARD_INSET,
   checkCaptionLayout,
+  checkCardEdges,
   checkCardLayout,
   checkLayoutReport,
   LAYOUT_REPORT_FILE,
@@ -17,7 +19,7 @@ import {
 import { chromeKind, STATUS_TIME } from './device-chrome.mjs';
 import { SCREEN_IDS, SCREENSHOT_TARGETS } from './specs.mjs';
 import { FEATURE_HUES, screenshotHtml, screenshotSpec } from './template.mjs';
-import { LAYOUTS } from './template-layout.mjs';
+import { LAYOUTS, screenshotLayout } from './template-layout.mjs';
 
 const PHONE = { frame: 'phone' };
 const TABLET = { frame: 'tablet' };
@@ -95,6 +97,7 @@ test('checks the whole report against the screenshots', () => {
       'c.jpg': entry({
         canvas: { width: 900, height: 2000 },
         caption: { x: 100, y: 200, width: 700, height: 400 },
+        card: { x: 60, y: 700, width: 780, height: 1400 },
       }),
       'gone.jpg': entry(),
     },
@@ -343,4 +346,64 @@ test('every screen has its own Sorbet hue', () => {
   const hues = SCREEN_IDS.map((id) => FEATURE_HUES[id]);
   assert.ok(hues.every(Boolean));
   assert.equal(new Set(hues).size, hues.length);
+});
+
+/** Mac and Windows entries as compose.mjs measured the 103%-wide window. */
+const CLIPPED_WINDOWS = [
+  {
+    canvas: { width: 2880, height: 1800 },
+    layout: 'window',
+    card: { x: 1036.8, y: 630.1, width: 1929.6, height: 1271.6 },
+  },
+  {
+    canvas: { width: 1920, height: 1080 },
+    layout: 'window',
+    card: { x: 691.2, y: 374, width: 1286.4, height: 767.3 },
+  },
+];
+
+test('flags a window card that runs off the right or bottom edge', () => {
+  for (const clipped of CLIPPED_WINDOWS) {
+    const problems = checkCardEdges('mac.jpg', clipped);
+    assert.equal(problems.length, 2, JSON.stringify(problems));
+    assert.match(problems[0], /runs \d+ px past the right edge/);
+    assert.match(problems[1], /runs \d+ px past the bottom edge/);
+    assert.ok(checkCardLayout('mac.jpg', clipped, TABLET).length >= 2);
+  }
+});
+
+test('accepts a window card wholly on the canvas', () => {
+  const placed = {
+    canvas: { width: 2880, height: 1800 },
+    layout: 'window',
+    card: { x: 1036.8, y: 340, width: 1699.2, height: 1120 },
+  };
+  assert.deepEqual(checkCardEdges('mac.jpg', placed), []);
+});
+
+test('lets a device frame bleed off the bottom but not the sides', () => {
+  const bleeding = entry({
+    layout: 'tablet',
+    card: { x: 60, y: 700, width: 880, height: 1600 },
+  });
+  assert.deepEqual(checkCardEdges('ipad.jpg', bleeding), []);
+  const [problem] = checkCardEdges(
+    'ipad.jpg',
+    entry({
+      layout: 'tablet',
+      card: { x: 60, y: 700, width: 950, height: 1300 },
+    })
+  );
+  assert.match(problem, /runs 10 px past the right edge/);
+});
+
+test('every layout keeps its card inside the side insets', () => {
+  for (const target of SCREENSHOT_TARGETS) {
+    const { card } = screenshotLayout(target);
+    const inset = CARD_INSET * target.width;
+    const label = `${target.store}/${target.device}`;
+    assert.ok(card.x + 0.5 >= inset, `${label} left`);
+    assert.ok(card.x + card.w <= target.width - inset + 0.5, `${label} right`);
+    if (target.layout === 'window') assert.equal(card.bleed, 0, label);
+  }
 });

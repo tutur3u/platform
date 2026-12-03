@@ -74,6 +74,47 @@ function overlaps(a, b) {
 }
 
 /**
+ * Cards keep this share of the canvas width clear of the left and right
+ * edges; a window card keeps it on every edge.
+ */
+export const CARD_INSET = 0.02;
+
+/**
+ * Problems with where one entry's card meets the canvas edges. No card runs
+ * off the left or right edge, where it would cut the app's lines of text. A
+ * window card (Mac, Windows) shows its whole capture, so it also stays clear
+ * of the top and bottom; device frames may bleed off the bottom by design.
+ * @param {string} file
+ * @param {{ canvas: { width: number, height: number }, layout?: string,
+ *   card: { x: number, y: number, width: number, height: number } }} entry
+ */
+export function checkCardEdges(file, entry) {
+  const { canvas, card, layout } = entry;
+  const need = CARD_INSET * canvas.width;
+  const gaps = [
+    ['left', card.x],
+    ['right', canvas.width - (card.x + card.width)],
+  ];
+  if (layout === 'window') {
+    gaps.push(
+      ['top', card.y],
+      ['bottom', canvas.height - (card.y + card.height)]
+    );
+  }
+  const problems = [];
+  for (const [name, gap] of gaps) {
+    if (gap + TOLERANCE < need) {
+      problems.push(
+        gap < 0
+          ? `${file}: the card runs ${(-gap).toFixed(0)} px past the ${name} edge`
+          : `${file}: the card is ${gap.toFixed(0)} px from the ${name} edge, needs at least ${need.toFixed(0)} px (${CARD_INSET * 100}% of the width)`
+      );
+    }
+  }
+  return problems;
+}
+
+/**
  * Problems with the measured card and chip boxes of one report entry: the
  * caption stays clear of the card, and the chip sits inside the card at a
  * readable size.
@@ -88,6 +129,7 @@ export function checkCardLayout(file, entry, target) {
   if (caption && overlaps(caption, card)) {
     problems.push(`${file}: the caption overlaps the card`);
   }
+  if (canvas) problems.push(...checkCardEdges(file, entry));
   if (chip) {
     const inside =
       chip.x + TOLERANCE >= card.x &&

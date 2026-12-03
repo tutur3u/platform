@@ -6,42 +6,42 @@
       "file": "apps/mobile/store/screenshots/windows/web/01-dashboard.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 29880
+      "bytes": 28694
     },
     {
       "id": "assistant",
       "file": "apps/mobile/store/screenshots/windows/web/02-assistant.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 26228
+      "bytes": 25176
     },
     {
       "id": "tasks",
       "file": "apps/mobile/store/screenshots/windows/web/03-tasks.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 36798
+      "bytes": 36962
     },
     {
       "id": "calendar",
       "file": "apps/mobile/store/screenshots/windows/web/04-calendar.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 34044
+      "bytes": 34480
     },
     {
       "id": "time-tracker",
       "file": "apps/mobile/store/screenshots/windows/web/05-time-tracker.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 21188
+      "bytes": 22034
     },
     {
       "id": "notes",
       "file": "apps/mobile/store/screenshots/windows/web/06-notes.webp",
       "width": 1280,
       "height": 720,
-      "bytes": 36270
+      "bytes": 34002
     }
   ],
   "localized": {
@@ -53,42 +53,42 @@
           "file": "apps/mobile/store/screenshots/windows/web/vi/01-dashboard.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 31878
+          "bytes": 30176
         },
         {
           "id": "assistant",
           "file": "apps/mobile/store/screenshots/windows/web/vi/02-assistant.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 29032
+          "bytes": 28238
         },
         {
           "id": "tasks",
           "file": "apps/mobile/store/screenshots/windows/web/vi/03-tasks.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 41658
+          "bytes": 41988
         },
         {
           "id": "calendar",
           "file": "apps/mobile/store/screenshots/windows/web/vi/04-calendar.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 35810
+          "bytes": 35498
         },
         {
           "id": "time-tracker",
           "file": "apps/mobile/store/screenshots/windows/web/vi/05-time-tracker.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 21348
+          "bytes": 22392
         },
         {
           "id": "notes",
           "file": "apps/mobile/store/screenshots/windows/web/vi/06-notes.webp",
           "width": 1280,
           "height": 720,
-          "bytes": 39810
+          "bytes": 37026
         }
       ]
     }

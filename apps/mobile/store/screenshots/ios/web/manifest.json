@@ -27,7 +27,7 @@
       "file": "apps/mobile/store/screenshots/ios/web/04-calendar.webp",
       "width": 589,
       "height": 1280,
-      "bytes": 44466
+      "bytes": 44510
     },
     {
       "id": "time-tracker",
@@ -74,7 +74,7 @@
           "file": "apps/mobile/store/screenshots/ios/web/vi/04-calendar.webp",
           "width": 589,
           "height": 1280,
-          "bytes": 43854
+          "bytes": 43816
         },
         {
           "id": "time-tracker",

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T04:43:47.549Z",
+  "generatedAt": "2026-12-03T05:22:54.786Z",
   "items": [
     {
       "screen": "tasks",
@@ -586,8 +586,8 @@
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-en.webp",
-      "avifBytes": 50093,
-      "webpBytes": 71300
+      "avifBytes": 50123,
+      "webpBytes": 71238
     },
     {
       "screen": "calendar",
@@ -598,8 +598,8 @@
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-light-vi.webp",
-      "avifBytes": 50479,
-      "webpBytes": 71872
+      "avifBytes": 50606,
+      "webpBytes": 71912
     },
     {
       "screen": "calendar",
@@ -610,8 +610,8 @@
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-en.webp",
-      "avifBytes": 42899,
-      "webpBytes": 63698
+      "avifBytes": 42908,
+      "webpBytes": 63578
     },
     {
       "screen": "calendar",
@@ -622,8 +622,8 @@
       "height": 1279,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/iphone-dark-vi.webp",
-      "avifBytes": 43192,
-      "webpBytes": 64456
+      "avifBytes": 43316,
+      "webpBytes": 64348
     },
     {
       "screen": "calendar",
@@ -634,8 +634,8 @@
       "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-en.webp",
-      "avifBytes": 75231,
-      "webpBytes": 104938
+      "avifBytes": 75018,
+      "webpBytes": 104758
     },
     {
       "screen": "calendar",
@@ -646,8 +646,8 @@
       "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-light-vi.webp",
-      "avifBytes": 74850,
-      "webpBytes": 104506
+      "avifBytes": 74693,
+      "webpBytes": 104718
     },
     {
       "screen": "calendar",
@@ -658,8 +658,8 @@
       "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-en.webp",
-      "avifBytes": 65438,
-      "webpBytes": 93578
+      "avifBytes": 65373,
+      "webpBytes": 93380
     },
     {
       "screen": "calendar",
@@ -670,8 +670,8 @@
       "height": 1598,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-dark-vi.webp",
-      "avifBytes": 64894,
-      "webpBytes": 93896
+      "avifBytes": 64863,
+      "webpBytes": 93756
     },
     {
       "screen": "calendar",
@@ -682,8 +682,8 @@
       "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-en.webp",
-      "avifBytes": 77227,
-      "webpBytes": 112506
+      "avifBytes": 76894,
+      "webpBytes": 112370
     },
     {
       "screen": "calendar",
@@ -694,8 +694,8 @@
       "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-light-vi.webp",
-      "avifBytes": 77302,
-      "webpBytes": 112628
+      "avifBytes": 77092,
+      "webpBytes": 113626
     },
     {
       "screen": "calendar",
@@ -706,8 +706,8 @@
       "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-en.webp",
-      "avifBytes": 63632,
-      "webpBytes": 96752
+      "avifBytes": 63550,
+      "webpBytes": 96572
     },
     {
       "screen": "calendar",
@@ -718,8 +718,8 @@
       "height": 1315,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/ipad-landscape-dark-vi.webp",
-      "avifBytes": 64115,
-      "webpBytes": 97788
+      "avifBytes": 64064,
+      "webpBytes": 97708
     },
     {
       "screen": "calendar",
@@ -730,8 +730,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-en.webp",
-      "avifBytes": 69730,
-      "webpBytes": 101612
+      "avifBytes": 69469,
+      "webpBytes": 101470
     },
     {
       "screen": "calendar",
@@ -742,8 +742,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-light-vi.webp",
-      "avifBytes": 69402,
-      "webpBytes": 102360
+      "avifBytes": 69150,
+      "webpBytes": 102232
     },
     {
       "screen": "calendar",
@@ -754,8 +754,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-en.webp",
-      "avifBytes": 60063,
-      "webpBytes": 88938
+      "avifBytes": 60089,
+      "webpBytes": 88614
     },
     {
       "screen": "calendar",
@@ -766,8 +766,8 @@
       "height": 1148,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/mac-dark-vi.webp",
-      "avifBytes": 60285,
-      "webpBytes": 89908
+      "avifBytes": 60290,
+      "webpBytes": 89572
     },
     {
       "screen": "calendar",
@@ -778,8 +778,8 @@
       "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-en.webp",
-      "avifBytes": 58439,
-      "webpBytes": 83158
+      "avifBytes": 58701,
+      "webpBytes": 83132
     },
     {
       "screen": "calendar",
@@ -790,8 +790,8 @@
       "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-light-vi.webp",
-      "avifBytes": 57937,
-      "webpBytes": 82628
+      "avifBytes": 58108,
+      "webpBytes": 82478
     },
     {
       "screen": "calendar",
@@ -802,8 +802,8 @@
       "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-en.webp",
-      "avifBytes": 46616,
-      "webpBytes": 71656
+      "avifBytes": 46758,
+      "webpBytes": 70674
     },
     {
       "screen": "calendar",
@@ -814,8 +814,8 @@
       "height": 1278,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-folded-dark-vi.webp",
-      "avifBytes": 46001,
-      "webpBytes": 71240
+      "avifBytes": 46043,
+      "webpBytes": 70786
     },
     {
       "screen": "calendar",
@@ -826,8 +826,8 @@
       "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-en.webp",
-      "avifBytes": 76075,
-      "webpBytes": 111696
+      "avifBytes": 76016,
+      "webpBytes": 111304
     },
     {
       "screen": "calendar",
@@ -838,8 +838,8 @@
       "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-light-vi.webp",
-      "avifBytes": 80160,
-      "webpBytes": 116734
+      "avifBytes": 80054,
+      "webpBytes": 116580
     },
     {
       "screen": "calendar",
@@ -850,8 +850,8 @@
       "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-en.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-en.webp",
-      "avifBytes": 62742,
-      "webpBytes": 95140
+      "avifBytes": 62980,
+      "webpBytes": 94938
     },
     {
       "screen": "calendar",
@@ -862,8 +862,8 @@
       "height": 1261,
       "avif": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-vi.avif",
       "webp": "packages/roadmap-core/src/assets/previews/app/calendar/duo-unfolded-dark-vi.webp",
-      "avifBytes": 66595,
-      "webpBytes": 101938
+      "avifBytes": 66729,
+      "webpBytes": 100158
     },
     {
       "screen": "assistant",
