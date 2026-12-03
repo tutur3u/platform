@@ -66,4 +66,41 @@ describe('ascii request headers', () => {
       'unknown'
     );
   });
+
+  it.each([
+    { label: 'ASCII', value: 'a'.repeat(129) },
+    { label: 'accented', value: 'é'.repeat(65) },
+  ])(
+    'replaces an oversized $label geo value with the placeholder',
+    ({ value }) => {
+      const request = new Request('https://example.test/api', {
+        headers: { 'cf-ipcity': value },
+      });
+      expect(requestWithAsciiHeaders(request).headers.get('cf-ipcity')).toBe(
+        'unknown'
+      );
+    }
+  );
+
+  it('keeps a geo value at the exact byte limit', () => {
+    const boundary = 'a'.repeat(128);
+    const request = new Request('https://example.test/api', {
+      headers: { 'cf-ipcity': boundary, 'cf-region': 'é'.repeat(64) },
+    });
+    const headers = requestWithAsciiHeaders(request).headers;
+    expect(headers.get('cf-ipcity')).toBe(boundary);
+    expect(headers.get('cf-region')).toBe('e'.repeat(64));
+  });
+
+  it.each(['San\tJose', 'Qué\u0085bec'])(
+    'replaces a geo value containing a control character',
+    (value) => {
+      const request = new Request('https://example.test/api', {
+        headers: { 'cf-region': value, 'x-custom-name': value },
+      });
+      const headers = requestWithAsciiHeaders(request).headers;
+      expect(headers.get('cf-region')).toBe('unknown');
+      expect(headers.get('x-custom-name')).toBe(value);
+    }
+  );
 });

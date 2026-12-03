@@ -1,4 +1,4 @@
-import { redirect } from '@tanstack/react-router';
+import { notFound, redirect } from '@tanstack/react-router';
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -54,26 +54,87 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('closed Meet SSR observations', () => {
-  it('preserves actual router redirect and normal error identities', async () => {
-    const sink = vi.spyOn(console, 'error').mockImplementation(() => {});
-    for (const original of [
-      redirect({ href: 'https://private.invalid/token' }),
-      new Error('private-message'),
-    ]) {
+  it.each([
+    {
+      label: 'TanStack redirect',
+      signal: redirect({ href: 'https://private.invalid/token' }),
+      level: 'info',
+      kind: 'router-redirect',
+    },
+    {
+      label: 'TanStack notFound',
+      signal: notFound(),
+      level: 'info',
+      kind: 'other',
+    },
+    {
+      label: 'Next redirect',
+      signal: Object.assign(new Error('NEXT_REDIRECT'), {
+        digest: 'NEXT_REDIRECT;replace;https://private.invalid/token;307;',
+      }),
+      level: 'info',
+      kind: 'error',
+    },
+    {
+      label: 'Next notFound',
+      signal: Object.assign(new Error('private-message'), {
+        digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
+      }),
+      level: 'info',
+      kind: 'error',
+    },
+    {
+      label: 'real error',
+      signal: new Error('private-message'),
+      level: 'error',
+      kind: 'error',
+    },
+  ])(
+    'logs $label at $level and preserves the thrown value',
+    async ({ signal, level, kind }) => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const infos = vi.spyOn(console, 'info').mockImplementation(() => {});
+      await expect(
+        observeMeetSsr('loader-model', () => {
+          throw signal;
+        })
+      ).rejects.toBe(signal);
+      const sink = level === 'error' ? errors : infos;
+      expect(sink).toHaveBeenCalledTimes(1);
+      expect(level === 'error' ? infos : errors).not.toHaveBeenCalled();
+      const line = String(sink.mock.calls[0]?.[0]);
+      const record = parseMeetSsrRecord(
+        JSON.parse(line.split('meet-ssr-diagnostic ')[1]!)
+      );
+      expect(record).toMatchObject({
+        phase: 'loader-model',
+        outcome: 'threw',
+        kind,
+      });
+      expect(line).not.toMatch(/private|token|digest/);
+    }
+  );
+
+  it('keeps an error with a malformed or accessor-based digest at error', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const infos = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const accessor = vi.fn(() => 'NEXT_HTTP_ERROR_FALLBACK;404');
+    const malformed = Object.assign(new Error('NEXT_REDIRECT'), {
+      digest: 'NEXT_REDIRECT;replace;/;500;',
+    });
+    const withAccessor = Object.defineProperty(new Error('private'), 'digest', {
+      get: accessor,
+    });
+    for (const original of [malformed, withAccessor]) {
       await expect(
         observeMeetSsr('loader-model', () => {
           throw original;
         })
       ).rejects.toBe(original);
     }
-    const records = sink.mock.calls.map(([line]) =>
-      JSON.parse(String(line).split('meet-ssr-diagnostic ')[1]!)
-    );
-    expect(records.map((r) => [r.phase, r.outcome, r.kind])).toEqual([
-      ['loader-model', 'threw', 'router-redirect'],
-      ['loader-model', 'threw', 'error'],
-    ]);
-    expect(JSON.stringify(records)).not.toMatch(/private|token/);
+    expect(accessor).not.toHaveBeenCalled();
+    expect(errors).toHaveBeenCalledTimes(2);
+    expect(infos).not.toHaveBeenCalled();
   });
   it('observes import and model independently and preserves response identity', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});

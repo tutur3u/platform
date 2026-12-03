@@ -257,6 +257,35 @@ export function parseMeetSsrRecord(value: unknown): MeetSsrRecord | undefined {
     return undefined;
   }
 }
+
+function isNavigationThrow(
+  value: unknown,
+  kind: MeetSsrRecord['kind']
+): boolean {
+  if (!value || typeof value !== 'object') return false;
+  try {
+    if (kind === 'router-redirect') {
+      const status: unknown = Reflect.get(Response.prototype, 'status', value);
+      return typeof status === 'number' && status >= 300 && status < 400;
+    }
+    if (kind === 'other') return data(value, 'isNotFound') === true;
+    if (kind !== 'error') return false;
+
+    // Next digests can contain private redirect destinations.
+    const digest = data(value, 'digest');
+    if (typeof digest !== 'string') return false;
+    if (digest === 'NEXT_HTTP_ERROR_FALLBACK;404') return true;
+    const prefix = /^NEXT_REDIRECT;(?:push|replace);/u.exec(digest);
+    return (
+      prefix !== null &&
+      digest.length >= prefix[0].length + 5 &&
+      /^;(?:303|307|308);$/u.test(digest.slice(-5))
+    );
+  } catch {
+    return false;
+  }
+}
+
 let reported = 0;
 
 export function reportMeetSsr(
@@ -272,9 +301,10 @@ export function reportMeetSsr(
       console.info(`${MEET_SSR_MARKER}{"version":1,"overflow":true}`);
       return;
     }
-    const line = `${MEET_SSR_MARKER}${JSON.stringify(projectMeetSsr(value, phase, outcome, context))}`;
+    const record = projectMeetSsr(value, phase, outcome, context);
+    const line = `${MEET_SSR_MARKER}${JSON.stringify(record)}`;
     if (
-      outcome === 'threw' ||
+      (outcome === 'threw' && !isNavigationThrow(value, record.kind)) ||
       outcome === 'returned500' ||
       (status !== undefined && status >= 500)
     ) {
