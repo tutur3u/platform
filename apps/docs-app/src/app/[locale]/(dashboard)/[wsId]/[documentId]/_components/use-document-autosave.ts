@@ -7,6 +7,7 @@ import {
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { useTranslations } from 'next-intl';
 import { type RefObject, useCallback, useState } from 'react';
+import { docsErrorDetail } from '../../_lib/error-reason';
 import { resolveDocumentImageSources } from './document-image-sources';
 import type { SyncStatus } from './document-sync-indicator';
 
@@ -85,7 +86,9 @@ export function useDocumentAutosave(
         console.error('Error saving document:', error);
         updateSyncStatus({
           type: 'error',
-          message: t('common.error_saving'),
+          message: t('docs-app.save_failed', {
+            reason: t(`docs-app.error.${docsErrorDetail(error).reason}_title`),
+          }),
           timestamp: Date.now(),
         });
       }

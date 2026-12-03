@@ -14,6 +14,7 @@ import { Suspense } from 'react';
 import { type DocsListItem, docsKeys } from '../_lib/queries';
 import { DocumentCard } from './card';
 import MyDialogContent from './dialog-content';
+import { DocsErrorState } from './docs-error-state';
 import { DocsImportButton, DocsImportDropZone } from './docs-import';
 import { DocsSearch } from './docs-search';
 
@@ -74,17 +75,11 @@ export function DocsHome({
             <SkeletonList rows={4} withAvatar={false} />
           </LoadingRegion>
         ) : list.isError ? (
-          <div
-            role="alert"
-            className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-16 text-center"
-          >
-            <p className="text-muted-foreground text-sm">
-              {t('docs-app.load_error')}
-            </p>
-            <Button variant="outline" onClick={() => void list.refetch()}>
-              {t('docs-app.retry')}
-            </Button>
-          </div>
+          <DocsErrorState
+            error={list.error}
+            retrying={list.isFetching}
+            onRetry={() => void list.refetch()}
+          />
         ) : list.data.length === 0 && search ? (
           <div className="flex flex-col items-center rounded-lg border border-dashed py-16 text-center">
             <Search className="mb-4 size-10 text-muted-foreground" />
