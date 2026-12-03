@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
-import { requireAppReleaseCi } from './independent-release-ci.mjs';
+import { githubApi, requireAppReleaseCi } from './independent-release-ci.mjs';
 
 const source = 'a'.repeat(40);
 const repository = { full_name: 'tutur3u/platform' };
@@ -211,4 +211,28 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
     () => check(commit('rename Unicode app source')),
     /No passing type-check.yaml evidence/u
   );
+});
+
+test('githubApi reads a response larger than the default output buffer', () => {
+  // A real child process writes 2 MiB through githubApi's own exec options,
+  // twice Node's 1 MiB default that fails a large compare with ENOBUFS.
+  const size = 2 * 1024 * 1024;
+  const exec = (command, args, options) => {
+    assert.equal(command, 'gh');
+    assert.deepEqual(args, ['api', 'repos/tutur3u/platform/compare/a...b']);
+    return execFileSync(
+      process.execPath,
+      [
+        '-e',
+        `process.stdout.write(JSON.stringify({ status: 'ahead', files: 'x'.repeat(${size}) }))`,
+      ],
+      options
+    );
+  };
+  const payload = githubApi(
+    ['api', 'repos/tutur3u/platform/compare/a...b'],
+    exec
+  );
+  assert.equal(payload.status, 'ahead');
+  assert.equal(payload.files.length, size);
 });

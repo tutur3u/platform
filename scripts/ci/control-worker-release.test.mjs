@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  COMPARE_FIELDS,
   releaseVersionSha,
   requireForwardRelease,
 } from './control-worker-release.mjs';
@@ -50,4 +51,25 @@ test('an independent release cannot overwrite an unverified, newer or divergent 
       gh: () => ({ status: 'ahead' }),
     })
   );
+});
+
+test('the forward-release check requests only the comparison status fields', () => {
+  let requested;
+  requireForwardRelease({
+    live: prior,
+    source,
+    release: true,
+    gh: (args) => {
+      requested = args;
+      return { status: 'ahead', ahead_by: 3, behind_by: 0 };
+    },
+  });
+  assert.deepEqual(requested, [
+    'api',
+    `repos/tutur3u/platform/compare/${prior}...${source}?per_page=1`,
+    '--jq',
+    COMPARE_FIELDS,
+  ]);
+  assert.doesNotMatch(COMPARE_FIELDS, /files|commits/);
+  assert.match(COMPARE_FIELDS, /status: \.status/);
 });

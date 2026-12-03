@@ -27,17 +27,22 @@ const sharedCiInput = (file) =>
     file
   );
 
+// Node's 1 MiB default stdout buffer fails with ENOBUFS on large git and
+// GitHub API payloads, such as a compare between distant commits.
+const OUTPUT_BUFFER = 64 * 1024 * 1024;
+
 const repositoryGit = (args) =>
   execFileSync('git', args, {
     encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: OUTPUT_BUFFER,
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-export const githubApi = (args) =>
+export const githubApi = (args, exec = execFileSync) =>
   JSON.parse(
-    execFileSync('gh', args, {
+    exec('gh', args, {
       encoding: 'utf8',
+      maxBuffer: OUTPUT_BUFFER,
       timeout: 20_000,
       stdio: ['ignore', 'pipe', 'ignore'],
       env: {

@@ -16,6 +16,8 @@ const CONTROL_WORKERS = new Set([
 ]);
 const SHA = /^[0-9a-f]{40}$/u;
 const VERSION = /^[0-9a-f-]{36}$/u;
+export const COMPARE_FIELDS =
+  '{status: .status, ahead_by: .ahead_by, behind_by: .behind_by}';
 
 export function releaseVersionSha(version, app) {
   const message = version?.annotations?.['workers/message'];
@@ -35,9 +37,13 @@ export function requireForwardRelease({
   assert.match(source ?? '', SHA);
   if (!live && !release) return;
   assert.match(live ?? '', SHA, 'Live Worker does not identify its source');
+  // Only the comparison status is needed; the full response also carries
+  // every changed file, which grows with the distance between the commits.
   const { status } = gh([
     'api',
     `repos/tutur3u/platform/compare/${live}...${source}?per_page=1`,
+    '--jq',
+    COMPARE_FIELDS,
   ]);
   assert.ok(
     status === 'ahead' || status === 'identical',
