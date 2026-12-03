@@ -1,5 +1,10 @@
 import type { LiveServerMessage, Session } from '@google/genai/web';
-import type { RoomMiraVoicePhase } from '@tuturuuu/realtime/meet';
+import {
+  isLikelyMeetQuestion,
+  isProactiveSkip,
+  type RoomMiraVoicePhase,
+} from '@tuturuuu/realtime/meet';
+import type { SpokenMiraReplies } from './spoken-replies';
 import { encodeSfuPcm, toSfuPcm } from './sfu-pcm';
 
 export const ROOM_VOICE_SILENCE_MS = 700;
@@ -63,6 +68,10 @@ type VoiceTurn = {
   generation: number;
   phase: 'input' | 'response';
   heard: string;
+  transcriptFinished: boolean;
+  speakerLabel?: string;
+  mixedTranscript?: true;
+  spokenFence?: string;
   addressedByWake: boolean;
   caption: string;
   audio: Uint8Array[];
@@ -72,6 +81,7 @@ type VoiceTurn = {
 /** A single speaker holds the floor. Audio queued for a reply stays in memory. */
 export class RoomVoiceTurn {
   private turn?: VoiceTurn;
+  private ambiguousTranscript = false;
   private pendingWake?: { source: string; expiresAt: number };
   private silence?: ReturnType<typeof setTimeout>;
   private playbackSource?: string;
@@ -97,7 +107,8 @@ export class RoomVoiceTurn {
       speaking: boolean,
       activity?: RoomVoiceActivity
     ) => void,
-    private readonly stop: () => void
+    private readonly stop: () => void,
+    private readonly spoken?: SpokenMiraReplies
   ) {}
 
   private emitActivity(
@@ -120,6 +131,7 @@ export class RoomVoiceTurn {
   push(source: string, pcm: Uint8Array, now: number) {
     if (!this.current()) return;
     const voiced = containsSpeech(pcm);
+    if (voiced) this.spoken?.cancel();
     const level = voiced ? Math.max(12, speechLevel(pcm)) : 0;
     let turn = this.turn;
     if (this.speaking || turn?.phase === 'response') {
@@ -144,6 +156,8 @@ export class RoomVoiceTurn {
         phase: 'input',
         generation: ++this.generation,
         heard: '',
+        transcriptFinished: false,
+        spokenFence: this.spoken?.fence(source),
         addressedByWake:
           this.pendingWake?.source === source &&
           this.pendingWake.expiresAt > Date.now(),
@@ -199,11 +213,19 @@ export class RoomVoiceTurn {
     const content = message.serverContent;
     const turn = this.turn;
     if (!content || !turn) return;
+    turn.transcriptFinished ||= content.inputTranscription?.finished === true;
+    const speaker = content.inputTranscription?.speakerLabel;
+    if (speaker) {
+      if (turn.speakerLabel && turn.speakerLabel !== speaker)
+        turn.mixedTranscript = true;
+      turn.speakerLabel = speaker;
+    }
     if (
       (!this.current() && !this.playbackSuspended) ||
       turn.generation !== this.generation
     ) {
       if (content.turnComplete) {
+        this.ambiguousTranscript ||= !turn.transcriptFinished;
         clearTimeout(this.silence);
         this.turn = undefined;
         if (this.current() && !this.speaking && this.phase !== 'listening') {
@@ -248,6 +270,13 @@ export class RoomVoiceTurn {
     if (!content.turnComplete) return;
     clearTimeout(this.silence);
     this.turn = undefined;
+    const mayPostSpokenReply =
+      turn.transcriptFinished &&
+      !turn.mixedTranscript &&
+      !this.ambiguousTranscript;
+    // An unfinished provider transcript can arrive during a later speaker's
+    // turn. Keep spoken posting fenced until this provider connection ends.
+    this.ambiguousTranscript ||= !turn.transcriptFinished;
     const wakeOnly =
       this.mode() === 'addressed' && isStandaloneWake(turn.heard);
     if (wakeOnly && this.current() && turn.generation === this.generation)
@@ -258,7 +287,6 @@ export class RoomVoiceTurn {
     if (
       turn.generation !== this.generation ||
       wakeOnly ||
-      !turn.audio.length ||
       (this.mode() === 'addressed' &&
         !turn.addressedByWake &&
         !containsMiraWake(turn.heard))
@@ -268,7 +296,27 @@ export class RoomVoiceTurn {
       }
       return;
     }
-    this.play(turn);
+    if (
+      mayPostSpokenReply &&
+      this.mode() === 'proactive' &&
+      !containsMiraWake(turn.heard) &&
+      isLikelyMeetQuestion(turn.heard) &&
+      turn.spokenFence &&
+      !isProactiveSkip(turn.caption) &&
+      !/^no[ _]+answer[.!]?$/iu.test(turn.caption.trim()) &&
+      this.spoken?.stage({
+        source: turn.source,
+        fence: turn.spokenFence,
+        startedAt: turn.started,
+        caption: turn.caption,
+      })
+    ) {
+      this.emitActivity('listening', 0);
+      return;
+    }
+    if (turn.audio.length) this.play(turn);
+    else if (this.current() && !this.speaking)
+      this.emitActivity('listening', 0);
   }
 
   private play(turn: VoiceTurn) {
@@ -315,6 +363,7 @@ export class RoomVoiceTurn {
   }
 
   dropSource(source: string) {
+    this.spoken?.cancel();
     if (this.pendingWake?.source === source) this.pendingWake = undefined;
     if (this.playbackSource === source) this.clearPlayback();
     if (this.turn?.source !== source) return;
@@ -323,6 +372,7 @@ export class RoomVoiceTurn {
   }
 
   pause() {
+    this.spoken?.cancel();
     this.pendingWake = undefined;
     this.clearPlayback();
     if (!this.turn) return;
@@ -331,6 +381,7 @@ export class RoomVoiceTurn {
   }
 
   close() {
+    this.spoken?.cancel();
     this.pendingWake = undefined;
     clearTimeout(this.silence);
     this.clearPlayback(false);

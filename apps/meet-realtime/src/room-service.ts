@@ -58,6 +58,7 @@ export type RoomServiceEnv = MeetRoomFormsEnv &
     MEET_UPSKII_LIVE_ENABLED?: string;
     MEET_MIRA_ATTENDEE_ENABLED?: string;
     MEET_ROOM_VOICE_ENABLED?: string;
+    MEET_MIRA_PROACTIVE_DISABLED?: string;
   };
 
 const aliases = new Map<string, MeetAccountAlias>();
@@ -207,13 +208,19 @@ function roomCommands(
     formsEnv.transcriptUsers ?? formsEnv.connectedUsers
   );
   if (consent) return consent;
+  const proactiveOff =
+    formsEnv.MEET_MIRA_PROACTIVE_DISABLED?.trim().toLowerCase();
   const voice = applyRoomMiraVoice(
     state,
     token,
     input,
     isMeetRoomVoiceEnabled(formsEnv.MEET_ROOM_VOICE_ENABLED) &&
       passesMeetAiOperatorControls(token.wsId, formsEnv),
-    formsEnv.connectedUsers ?? new Set()
+    formsEnv.connectedUsers ?? new Set(),
+    Date.now(),
+    !proactiveOff || proactiveOff === 'false' || proactiveOff === '0',
+    formsEnv.transcriptUsers ?? new Set(),
+    formsEnv.transcriptExpiresAt ?? 0
   );
   if (voice) return voice;
   // A transcript Allow needs the participant's own room Mira choice on.

@@ -1,4 +1,8 @@
 'use client';
+import {
+  roomChatMessageElementId,
+  useRoomChatScroll,
+} from '../lib/room-chat-jump';
 import { useQuery } from '@tanstack/react-query';
 import {
   Download,
@@ -275,13 +279,7 @@ export function ChatPanel({
     input = useRef<HTMLInputElement>(null);
   const miraTyping = thinking || !!mira?.typing;
   const newest = `${miraTyping}:${chat.at(-1)?.id ?? ''}:${reviews.data?.map((review) => review.id).join(',') ?? ''}`;
-  useEffect(() => {
-    bottom.current?.scrollIntoView?.({
-      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-        ? 'instant'
-        : 'smooth',
-    });
-  }, [newest]);
+  useRoomChatScroll(meetingId, newest, bottom);
   const submit = async () => {
     if (
       busy ||
@@ -355,7 +353,11 @@ export function ChatPanel({
                 />
               </li>
             ) : (
-              <li key={message.id} className="@container flex gap-2">
+              <li
+                key={message.id}
+                id={roomChatMessageElementId(meetingId, message.id)}
+                className="@container flex gap-2"
+              >
                 {isMeetAssistant(message) ? (
                   <MiraProfile>
                     <MiraAvatar />

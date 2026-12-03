@@ -114,6 +114,24 @@ Focused coverage lives in `room-transcript-consent.test.ts`,
 `turn.test.ts`, `mira-participant.test.tsx`, `meet-proactive.test.ts`
 and `proactive-mira.test.ts`.
 
+### Spoken questions in room chat
+
+In proactive Room Voice mode, Mira can put the caption from a completed
+answer to an unnamed spoken question in room chat. The question must come
+from one attributed Room Voice microphone with current microphone and
+transcript consent. The room requires an active transcript and checks the
+source and consent again when it posts. Private Live, guests, mixed input
+and unfinished or ambiguous transcriptions are excluded.
+
+The Worker holds the caption for eight seconds. A human chat reply or
+another voiced turn on a permitted microphone cancels the candidate. The
+room switch, operator controls and the same per-room and per-account
+proactive budgets as typed questions apply. One chat line is posted per
+turn, according to chat retention settings, and the popup opens that line.
+
+Tests: `room-mira-voice.test.ts`, `spoken-replies.test.ts`,
+`mira-spoken-answer-popup.test.tsx` and `meet-proactive.test.ts`.
+
 ## Private Live and room voice
 
 | Path | Behavior today |

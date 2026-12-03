@@ -41,7 +41,7 @@ export function isLikelyMeetQuestion(text: string) {
 
 export type MeetProactiveState = {
   /** Reservations inside the current window: account id and time. */
-  reserved: { accountId: string; at: number }[];
+  reserved: { accountId: string; at: number; spokenId?: string }[];
 };
 
 type ProactiveChat = {
@@ -89,9 +89,23 @@ export function admitProactiveMira(
     now - createdAt > MEET_PROACTIVE_LIMITS.maxAgeMs
   )
     return { ok: false, error: 'Question is too old', status: 409 };
-  const reserved = (room.miraProactive?.reserved ?? []).filter(
+  return reserveMiraProactiveBudget(room.miraProactive, accountId, now);
+}
+
+/** Room and per-account budgets shared by typed and spoken proactive answers. */
+export function reserveMiraProactiveBudget(
+  previous: MeetProactiveState | undefined,
+  accountId: string,
+  now: number,
+  spokenId?: string
+):
+  | { ok: true; state: MeetProactiveState }
+  | { ok: false; error: string; status: number } {
+  const reserved = (previous?.reserved ?? []).filter(
     (entry) => now - entry.at < MEET_PROACTIVE_LIMITS.windowMs
   );
+  if (spokenId && reserved.some((entry) => entry.spokenId === spokenId))
+    return { ok: false, error: 'Spoken answer already posted', status: 409 };
   if (
     reserved.length >= MEET_PROACTIVE_LIMITS.perWindow ||
     reserved.filter((entry) => entry.accountId === accountId).length >=
@@ -100,7 +114,12 @@ export function admitProactiveMira(
     return { ok: false, error: 'Proactive Mira limit reached', status: 429 };
   return {
     ok: true,
-    state: { reserved: [...reserved, { accountId, at: now }] },
+    state: {
+      reserved: [
+        ...reserved,
+        { accountId, at: now, ...(spokenId ? { spokenId } : {}) },
+      ],
+    },
   };
 }
 

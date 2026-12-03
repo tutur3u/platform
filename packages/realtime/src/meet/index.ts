@@ -1,3 +1,4 @@
+export { MIRA_SPOKEN_REPLY_HOLD_MS } from './room-voice-spoken';
 export {
   EMPTY_LIVE_ACTIVITIES_MINE,
   EMPTY_LIVE_ACTIVITIES_SNAPSHOT,

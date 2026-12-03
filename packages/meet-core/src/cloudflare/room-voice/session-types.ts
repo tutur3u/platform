@@ -21,6 +21,7 @@ export const MAX_ACCOUNT_CHECKS = Math.ceil(SESSION_MAX_MS / CHECK_MS) + 1;
 
 export type VoiceEnvironment = LiveEnvironment & {
   MEET_ROOM_VOICE_ENABLED?: string;
+  MEET_MIRA_PROACTIVE_DISABLED?: string;
 };
 export type VoiceState = {
   ticket: RoomVoiceTicket;

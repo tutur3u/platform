@@ -11,6 +11,7 @@ import type { RoomServiceState } from './room-service';
 import { applySfuCommand } from './room-sfu';
 import { roomVoiceAdapterSync } from './room-voice-adapter-contracts';
 import { MEET_REALTIME_SCOPES } from './permissions';
+import { MEET_TRANSCRIPT_NOTICE_VERSION } from './room-transcript-consent';
 
 const meetingId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
 const sessionId = '5e5217de-9bb3-4e20-8d99-526ad3e7e34a';
@@ -34,7 +35,8 @@ const voiceWorker = { ...host, scopes: ['meet:server', 'meet:live-server'] };
 
 function fixture(
   additionalSpeakers = 0,
-  settings?: RoomServiceState['settings']
+  settings?: RoomServiceState['settings'],
+  transcript = false
 ) {
   const joined = new Date().toISOString();
   const initial = admitOrHold(createMeetRoomSnapshot(), host, joined).state;
@@ -106,6 +108,24 @@ function fixture(
       userId: actor.userId,
     };
   }
+  if (transcript) {
+    state.transcriptConsent = {
+      active: { accountId: host.userId, sessionId, since: 100 },
+      choices: Object.fromEntries(
+        [host, attendee, ...extra].map(({ userId }) => [
+          userId,
+          {
+            choice: 'allow',
+            version: MEET_TRANSCRIPT_NOTICE_VERSION,
+            meetingId,
+            accountId: userId,
+            recordedAt: 100,
+            revision: 1,
+          },
+        ])
+      ),
+    };
+  }
   const connected = new Set(
     [host, attendee, ...extra].map(({ userId }) => userId)
   );
@@ -123,6 +143,48 @@ function fixture(
       if (!result) throw new Error('Expected a voice command');
       state = result.state;
       return result;
+    },
+    withdrawTranscript(accountId: string) {
+      const choice = state.transcriptConsent?.choices[accountId];
+      if (!choice) throw new Error('Missing transcript choice');
+      choice.choice = 'decline';
+      choice.revision++;
+    },
+    addHumanReply(at: number) {
+      state = {
+        ...state,
+        chat: [
+          {
+            type: 'chat.message',
+            id: 'human-reply',
+            body: 'Here is the answer.',
+            userId: host.userId,
+            displayName: 'Host',
+            createdAt: new Date(at).toISOString(),
+          },
+        ],
+      };
+    },
+    fillProactiveBudget(at: number) {
+      state = {
+        ...state,
+        miraProactive: {
+          reserved: Array.from({ length: 8 }, (_, index) => ({
+            accountId: `other-${index}`,
+            at,
+          })),
+        },
+      };
+    },
+    disableProactive() {
+      state = {
+        ...state,
+        settings: {
+          shareNotes: false,
+          ...state.settings,
+          miraProactive: false,
+        },
+      };
     },
     reconsent() {
       const choices = state.miraRoom!.choices;
@@ -370,4 +432,112 @@ it('returns the meeting language to the inviting Worker route', () => {
   const unset = fixture().run(host, invite).body as Record<string, unknown>;
   expect(unset.voice).toMatchObject({ id: sessionId });
   expect(unset.language).toBeUndefined();
+});
+
+function spokenFixture() {
+  const room = fixture(0, { shareNotes: false, miraProactive: true }, true);
+  room.run(host, { action: 'invite', sessionId, mode: 'proactive' }, 100);
+  room.run(attendee, { action: 'consent', sessionId, allowed: true }, 101);
+  const source = { sessionId: 'mic-session', trackName: 'speaker-audio' };
+  room.run(
+    voiceWorker,
+    { action: 'source-slots', sessionId, slots: [source], atCapacity: false },
+    102
+  );
+  const sync = room.run(voiceWorker, { action: 'sync', sessionId }, 103).body;
+  const parsed = sync as { sources: Array<{ spokenFence?: string }> };
+  const fence = parsed.sources[0]?.spokenFence;
+  if (!fence) throw new Error('Missing spoken transcript fence');
+  const completedAt = 2_000;
+  return {
+    room,
+    completedAt,
+    answer: {
+      source,
+      fence,
+      startedAt: 1_000,
+      completedAt,
+      turnId: crypto.randomUUID(),
+      caption: 'It is four.',
+    },
+  };
+}
+
+it('posts a consented spoken answer after the hold, once, under the shared budget', () => {
+  const { room, answer, completedAt } = spokenFixture();
+  const submit = (at: number) =>
+    room.run(voiceWorker, { action: 'spoken-answer', sessionId, answer }, at);
+  expect(submit(completedAt + 7_999).messages).toBeUndefined();
+  expect(submit(completedAt + 8_000).messages).toMatchObject([
+    {
+      type: 'chat.message',
+      id: `mira-voice-${answer.turnId}`,
+      assistant: true,
+      proactive: true,
+      body: answer.caption,
+    },
+  ]);
+  expect(submit(completedAt + 8_001).messages).toBeUndefined();
+  for (let index = 0; index < 2; index++) {
+    expect(
+      room.run(
+        voiceWorker,
+        {
+          action: 'spoken-answer',
+          sessionId,
+          answer: { ...answer, turnId: crypto.randomUUID() },
+        },
+        completedAt + 8_002 + index
+      ).messages
+    ).toHaveLength(1);
+  }
+  expect(
+    room.run(
+      voiceWorker,
+      {
+        action: 'spoken-answer',
+        sessionId,
+        answer: { ...answer, turnId: crypto.randomUUID() },
+      },
+      completedAt + 8_005
+    ).messages
+  ).toBeUndefined();
+});
+
+it.each([
+  'mic withdrawal',
+  'transcript withdrawal',
+  'different source',
+  'human reply',
+  'room switch',
+] as const)('drops a spoken candidate on %s', (change) => {
+  const { room, answer, completedAt } = spokenFixture();
+  if (change === 'mic withdrawal')
+    room.run(attendee, { action: 'consent', sessionId, allowed: false });
+  if (change === 'transcript withdrawal')
+    room.withdrawTranscript(attendee.userId);
+  if (change === 'different source') answer.source.sessionId = 'other-mic';
+  if (change === 'human reply') room.addHumanReply(completedAt + 1);
+  if (change === 'room switch') room.disableProactive();
+  expect(
+    room.run(
+      voiceWorker,
+      { action: 'spoken-answer', sessionId, answer },
+      completedAt + 8_000
+    ).messages
+  ).toBeUndefined();
+});
+
+it('refuses spoken posting from Private Mira and shares the typed-room quota', () => {
+  const { room, answer, completedAt } = spokenFixture();
+  const post = { action: 'spoken-answer', sessionId, answer };
+  const privateMira = {
+    ...voiceWorker,
+    scopes: [...voiceWorker.scopes, 'meet:private-mira'],
+  };
+  expect(room.run(privateMira, post, completedAt + 8_000).status).toBe(403);
+  room.fillProactiveBudget(completedAt);
+  expect(
+    room.run(voiceWorker, post, completedAt + 8_000).messages
+  ).toBeUndefined();
 });

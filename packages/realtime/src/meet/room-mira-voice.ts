@@ -14,6 +14,11 @@ import { isCurrentMiraRoomOn } from './room-mira-choices';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import { meetTrackKey } from './room-tracks';
 import { roomVoiceSourceTrack } from './room-voice-adapter-contracts';
+import {
+  postSpokenMiraAnswer,
+  spokenMiraAnswer,
+  spokenMiraFence,
+} from './room-voice-spoken';
 
 export const MIRA_ROOM_VOICE_MAX_MS = 5 * 60_000;
 export const MIRA_ROOM_VOICE_MAX_SOURCES = 4;
@@ -138,6 +143,12 @@ const voiceCommand = z.discriminatedUnion('action', [
     caption: z.string().trim().min(1).max(500).optional(),
   }),
   z.strictObject({
+    action: z.literal('spoken-answer'),
+    ...voiceScope,
+    sessionId: z.uuid(),
+    answer: spokenMiraAnswer,
+  }),
+  z.strictObject({
     action: z.literal('end'),
     scope: z.literal('meeting-voice'),
     sessionId: z.uuid(),
@@ -231,7 +242,10 @@ export function applyRoomMiraVoice(
   raw: unknown,
   enabled: boolean,
   connected: ReadonlySet<string>,
-  now = Date.now()
+  now = Date.now(),
+  proactiveEnabled = true,
+  transcriptUsers = connected,
+  transcriptExpiresAt = Infinity
 ): RoomServiceResult | null {
   const parsed = voiceCommand.safeParse(raw);
   if (!parsed.success) return null;
@@ -380,6 +394,21 @@ export function applyRoomMiraVoice(
   }
   if (!service || command.sessionId !== current.id)
     return fail(403, 'permission_denied');
+  if (command.action === 'spoken-answer') {
+    if (token.scopes.includes('meet:private-mira'))
+      return fail(403, 'permission_denied');
+    if (!proactiveEnabled || now >= transcriptExpiresAt)
+      return { state, body: { accepted: false } };
+    return postSpokenMiraAnswer(
+      state,
+      current,
+      roomVoiceSources(state, token, current, connected),
+      token.meetingId,
+      transcriptUsers,
+      now,
+      command.answer
+    );
+  }
   if (command.action === 'sync') {
     return {
       state:
@@ -389,11 +418,28 @@ export function applyRoomMiraVoice(
       body: {
         voice: roomMiraVoiceView(current),
         sources: roomVoiceSources(state, token, current, connected).map(
-          ({ accountId, sessionId, trackName }) => ({
-            sessionId,
-            trackName,
-            ...(command.includeAccount ? { accountId } : {}),
-          })
+          (source) => {
+            const { accountId, sessionId, trackName } = source;
+            const spokenFence =
+              proactiveEnabled &&
+              !token.scopes.includes('meet:private-mira') &&
+              now < transcriptExpiresAt
+                ? spokenMiraFence(
+                    state,
+                    current,
+                    source,
+                    token.meetingId,
+                    transcriptUsers,
+                    now
+                  )
+                : undefined;
+            return {
+              sessionId,
+              trackName,
+              ...(command.includeAccount ? { accountId } : {}),
+              ...(spokenFence ? { spokenFence } : {}),
+            };
+          }
         ),
       },
     };

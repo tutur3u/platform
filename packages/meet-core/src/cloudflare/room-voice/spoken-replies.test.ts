@@ -1,0 +1,98 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import type { RoomVoiceTicket } from './contracts';
+import type { VoiceEnvironment } from './session-types';
+import { spokenMiraReplies } from './spoken-replies';
+import { RoomVoiceTurn } from './turn';
+
+const request = vi.hoisted(() => vi.fn(async () => ({})));
+vi.mock('./room', () => ({ roomVoiceRequest: request }));
+afterEach(() => {
+  vi.useRealTimers();
+  request.mockClear();
+});
+
+function fixture() {
+  vi.useFakeTimers();
+  const fences = new Map([['mic-session/speaker-audio', 'transcript-fence']]);
+  const sink = spokenMiraReplies(
+    {} as VoiceEnvironment,
+    {} as RoomVoiceTicket,
+    () => fences,
+    () => true
+  );
+  const output = vi.fn(() => true);
+  const turn = new RoomVoiceTurn(
+    { sendRealtimeInput: vi.fn(), close: vi.fn() },
+    () => true,
+    () => 'proactive',
+    output,
+    vi.fn(),
+    vi.fn(),
+    sink
+  );
+  const speech = Uint8Array.of(0, 16);
+  const source = 'mic-session/speaker-audio';
+  function question(finished: boolean) {
+    turn.push(source, speech, Date.now());
+    vi.advanceTimersByTime(700);
+    turn.message({
+      serverContent: {
+        inputTranscription: { text: 'What is two plus two?', finished },
+        outputTranscription: { text: 'It is four.' },
+        turnComplete: true,
+      },
+    });
+  }
+  return { fences, output, question, turn, speech };
+}
+
+it('posts only the completed caption after the hold, without playing or dispatching it early', () => {
+  const f = fixture();
+  f.question(true);
+  vi.advanceTimersByTime(7_999);
+  expect(f.output).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    expect.anything(),
+    'spoken-answer',
+    {
+      answer: expect.objectContaining({
+        caption: 'It is four.',
+        fence: 'transcript-fence',
+        source: { sessionId: 'mic-session', trackName: 'speaker-audio' },
+      }),
+    }
+  );
+  expect(JSON.stringify(request.mock.calls)).not.toContain(
+    'What is two plus two?'
+  );
+  f.turn.close();
+});
+
+it.each([
+  'unfinished transcript',
+  'other microphone',
+  'withdrawal',
+  'pause',
+] as const)('avoids a room post after %s', (condition) => {
+  const f = fixture();
+  f.question(condition !== 'unfinished transcript');
+  if (condition === 'other microphone')
+    f.turn.push('other-mic/audio', f.speech, Date.now());
+  if (condition === 'withdrawal') f.fences.clear();
+  if (condition === 'pause') f.turn.pause();
+  vi.advanceTimersByTime(8_000);
+  expect(request).not.toHaveBeenCalled();
+  f.turn.close();
+});
+
+it('never attributes a later provider turn after an unfinished transcript', () => {
+  const f = fixture();
+  f.question(false);
+  f.question(true);
+  vi.advanceTimersByTime(8_000);
+  expect(request).not.toHaveBeenCalled();
+  f.turn.close();
+});

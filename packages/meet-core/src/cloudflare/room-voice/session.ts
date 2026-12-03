@@ -40,6 +40,7 @@ import {
   type VoiceState,
 } from './session-types';
 import { containsSpeech, RoomVoiceTurn } from './turn';
+import { roomVoiceSpokenFences, spokenMiraReplies } from './spoken-replies';
 
 export class MeetRoomVoiceDurableObject {
   private saved?: VoiceState;
@@ -55,6 +56,7 @@ export class MeetRoomVoiceDurableObject {
   private paused = false;
   private mode: 'addressed' | 'proactive' = 'addressed';
   private media: MediaSocket[] = [];
+  private spokenFences = new Map<string, string>();
   private reportedSlots?: string;
   private readonly droppedSources = new Set<string>();
   private turn?: RoomVoiceTurn;
@@ -425,7 +427,13 @@ export class MeetRoomVoiceDurableObject {
           });
         this.state.waitUntil(this.statusQueue);
       },
-      () => this.abort('turn_stopped')
+      () => this.abort('turn_stopped'),
+      spokenMiraReplies(
+        this.env,
+        ticket,
+        () => this.spokenFences,
+        () => this.current()
+      )
     );
     this.lastSoundAt = Date.now();
   }
@@ -546,6 +554,7 @@ export class MeetRoomVoiceDurableObject {
         return this.stop();
       const sources = await confirmedRoomVoiceSources(this.env, roomSources);
       if (!this.running || generation !== this.leaseGeneration) return;
+      this.spokenFences = roomVoiceSpokenFences(sources);
       const allowed = new Set(sources.map(sourceKey));
       for (const slot of this.media) {
         if (
