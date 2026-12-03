@@ -14,6 +14,7 @@
   "docs-app": {
     "actions": "Actions for {name}",
     "cancel": "Cancel",
+    "collaborator": "Collaborator",
     "copy_link": "Copy public link",
     "created": "Created {time}",
     "delete": "Delete document",

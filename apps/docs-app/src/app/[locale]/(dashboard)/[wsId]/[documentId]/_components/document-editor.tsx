@@ -1,6 +1,8 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import type { Editor, JSONContent } from '@tiptap/react';
+import { getCurrentUserProfile } from '@tuturuuu/internal-api';
 import type { WorkspaceDocument } from '@tuturuuu/types';
 import { RichTextEditor } from '@tuturuuu/ui/text-editor/editor';
 import {
@@ -11,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { useMemo, useRef, useState } from 'react';
 import DocumentShareDialog from '../../_components/document-share-dialog';
 import { useDocumentCitations } from '../_citations/use-document-citations';
+import { collaboratorName } from './collaborator-name';
 import { DocsRealtimeStatus } from './docs-realtime-status';
 import { DocumentEditorToolbar } from './document-editor-toolbar';
 import { useDocsRealtime } from './use-docs-realtime';
@@ -59,6 +62,21 @@ export function DocumentEditor({
   );
   const room = useDocsRealtime(realtime, wsId, documentId);
   const readOnly = realtime && (!room?.loaded || room.status === 'unavailable');
+  const { data: profile } = useQuery({
+    queryKey: ['docs-app', 'current-user-profile'],
+    queryFn: () => getCurrentUserProfile(),
+    enabled: realtime,
+    staleTime: 5 * 60_000,
+  });
+  const roomUser = room?.user;
+  const collaborationUser = useMemo(
+    () =>
+      roomUser && {
+        ...roomUser,
+        name: collaboratorName(profile, tDocs('collaborator')),
+      },
+    [roomUser, profile, tDocs]
+  );
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-lg border bg-background">
@@ -100,7 +118,7 @@ export function DocumentEditor({
             allowCollaboration={!!room?.loaded}
             yjsDoc={room?.loaded ? room.provider.doc : undefined}
             yjsProvider={room?.loaded ? room.provider : undefined}
-            collaborationUser={room?.user}
+            collaborationUser={collaborationUser}
             writePlaceholder={t('start_writing')}
             // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
             className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"

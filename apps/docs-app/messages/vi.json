@@ -14,6 +14,7 @@
   "docs-app": {
     "actions": "Thao tác cho {name}",
     "cancel": "Hủy",
+    "collaborator": "Cộng tác viên",
     "copy_link": "Sao chép liên kết công khai",
     "created": "Đã tạo {time}",
     "delete": "Xóa tài liệu",

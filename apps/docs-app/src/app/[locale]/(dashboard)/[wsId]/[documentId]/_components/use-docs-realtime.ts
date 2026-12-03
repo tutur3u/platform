@@ -15,7 +15,8 @@ import { useEffect, useState } from 'react';
 
 type Room = {
   provider: DocsDocumentProvider;
-  user: { id: string; name: string; color: string } | undefined;
+  /** Caret identity; the editor adds the profile name. */
+  user: { id: string; color: string } | undefined;
   status: DocsSyncState;
   loaded: boolean;
   unsent: boolean;
@@ -51,11 +52,7 @@ export function useDocsRealtime(
           }
           epoch = data.epoch;
           ticket = data.token;
-          user ??= {
-            id: data.actor,
-            name: data.actor.slice(0, 6),
-            color: collaborationColor(data.actor),
-          };
+          user ??= { id: data.actor, color: collaborationColor(data.actor) };
           return { ...data, user: { id: data.actor, user_metadata: {} } };
         } catch (error) {
           if (error instanceof InternalApiError && error.status < 500)
