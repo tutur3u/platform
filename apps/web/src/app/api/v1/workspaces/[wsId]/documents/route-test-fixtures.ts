@@ -30,6 +30,9 @@ const mocks = vi.hoisted(() => ({
     maybeSingle: vi.fn(),
   },
   from: vi.fn(),
+  schema: vi.fn(),
+  privateFrom: vi.fn(),
+  privateQuery: { select: vi.fn(), in: vi.fn() },
   viewerFrom: vi.fn(),
   viewerQuery: {
     select: vi.fn(),
@@ -57,7 +60,7 @@ vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
     anonymous: mockIsolatedClient(request),
     from: mocks.viewerFrom,
   }),
-  createAdminClient: async () => ({ from: mocks.from }),
+  createAdminClient: async () => ({ from: mocks.from, schema: mocks.schema }),
 }));
 vi.mock(
   '@tuturuuu/utils/abuse-protection/user-suspension',
@@ -108,6 +111,10 @@ beforeEach(() => {
     withoutPermission: () => !mocks.permission,
   }));
   mocks.from.mockReturnValue(mocks.query);
+  mocks.schema.mockReturnValue({ from: mocks.privateFrom });
+  mocks.privateFrom.mockReturnValue(mocks.privateQuery);
+  mocks.privateQuery.select.mockReturnValue(mocks.privateQuery);
+  mocks.privateQuery.in.mockResolvedValue({ data: [], error: null });
   mocks.viewerFrom.mockReturnValue(mocks.viewerQuery);
   mocks.viewerQuery.select.mockReturnValue(mocks.viewerQuery);
   mocks.viewerQuery.eq.mockReturnValue(mocks.viewerQuery);

@@ -49,7 +49,15 @@ vi.mock('@tuturuuu/supabase/next/server', async (original) => ({
     anonymous: mockIsolatedClient(request),
     from: mocks.viewerFrom,
   }),
-  createAdminClient: async () => ({ from: mocks.from }),
+  createAdminClient: async () => ({
+    from: mocks.from,
+    // No document in these cases backs a meeting.
+    schema: () => ({
+      from: () => ({
+        select: () => ({ in: async () => ({ data: [], error: null }) }),
+      }),
+    }),
+  }),
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', async (original) => ({

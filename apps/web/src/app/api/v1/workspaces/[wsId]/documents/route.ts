@@ -16,6 +16,10 @@ import {
   restoreDocumentMetadata,
   selectDocumentsWithSchemaFallback,
 } from '@/lib/documents/schema-fallback';
+import {
+  attachDocumentSource,
+  loadMeetingDocumentIds,
+} from '@/lib/documents/source';
 
 interface Params {
   params: Promise<{
@@ -91,8 +95,14 @@ export async function GET(req: Request, { params }: Params) {
     seenOwners.add(ownerId);
     ownerIds.push(ownerId);
   }
-  const owners = await loadDocumentOwners(auth, ownerIds);
-  if (owners == null) {
+  const [owners, meetingIds] = await Promise.all([
+    loadDocumentOwners(auth, ownerIds),
+    loadMeetingDocumentIds(
+      sbAdmin,
+      rows.map((row) => row.id)
+    ),
+  ]);
+  if (owners == null || meetingIds == null) {
     return NextResponse.json(
       { message: 'Error listing documents' },
       { status: 500 }
@@ -100,7 +110,9 @@ export async function GET(req: Request, { params }: Params) {
   }
 
   return NextResponse.json({
-    data: rows.map((row) => attachDocumentOwner(row, owners, userId)),
+    data: rows.map((row) =>
+      attachDocumentSource(attachDocumentOwner(row, owners, userId), meetingIds)
+    ),
     pagination: {
       limit,
       offset,

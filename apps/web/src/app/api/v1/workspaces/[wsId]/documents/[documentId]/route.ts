@@ -18,6 +18,10 @@ import {
   restoreDocumentMetadata,
   selectDocumentsWithSchemaFallback,
 } from '@/lib/documents/schema-fallback';
+import {
+  attachDocumentSource,
+  loadMeetingDocumentIds,
+} from '@/lib/documents/source';
 
 const notFound = () =>
   NextResponse.json({ error: 'Document not found' }, { status: 404 });
@@ -125,11 +129,11 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   const document = restoreDocumentMetadata(row, legacy);
-  const owners = await loadDocumentOwners(
-    auth,
-    document.owner_id ? [document.owner_id] : []
-  );
-  if (owners == null) {
+  const [owners, meetingIds] = await Promise.all([
+    loadDocumentOwners(auth, document.owner_id ? [document.owner_id] : []),
+    loadMeetingDocumentIds(sbAdmin, [document.id]),
+  ]);
+  if (owners == null || meetingIds == null) {
     return NextResponse.json(
       { error: 'Error loading document' },
       { status: 500 }
@@ -137,7 +141,10 @@ export async function GET(request: Request, { params }: Params) {
   }
 
   return NextResponse.json({
-    data: attachDocumentOwner(document, owners, auth.userId),
+    data: attachDocumentSource(
+      attachDocumentOwner(document, owners, auth.userId),
+      meetingIds
+    ),
     // Whether the editor opens this document in the live co-editing room.
     realtime: await offerDocsRealtime(auth.wsId, documentId),
   });

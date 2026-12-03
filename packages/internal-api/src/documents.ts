@@ -11,9 +11,13 @@ export type WorkspaceDocumentOwner = {
   full_name: string | null;
 };
 
+/** `meeting` when the document backs a Meet meeting; `null` otherwise. */
+export type WorkspaceDocumentSource = 'meeting' | null;
+
 /**
- * One document in a list. `updated_at`, `owner` and `owner_is_viewer` are
- * absent while Web reads the legacy schema, so callers treat them as optional.
+ * One document in a list. `updated_at`, `owner`, `owner_is_viewer` and
+ * `source` are absent while Web reads the legacy schema or runs an older
+ * build, so callers treat them as optional.
  */
 export type WorkspaceDocumentSummary = Pick<
   WorkspaceDocument,
@@ -22,6 +26,7 @@ export type WorkspaceDocumentSummary = Pick<
   Partial<Pick<WorkspaceDocument, 'parent_id' | 'position' | 'updated_at'>> & {
     owner?: WorkspaceDocumentOwner | null;
     owner_is_viewer?: boolean;
+    source?: WorkspaceDocumentSource;
   };
 
 export type WorkspaceDocumentDetail = WorkspaceDocumentSummary;
