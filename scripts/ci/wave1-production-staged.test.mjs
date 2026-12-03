@@ -237,3 +237,58 @@ test('a healthy release compares the uploaded modules once before staging', asyn
   assert.equal(p.state.writesBeforeModuleRead, 0);
   assert.deepEqual(p.state.deploymentWrites[0], stage);
 });
+
+test('main advancing after staged smoke restores only the owned preimage', async () => {
+  const { stageSmokeSwitch } = await import('./wave1-staged-publish.mjs');
+  const record = {
+    state: 'uploaded-version',
+    versionId: newId,
+    rollback: { versions: serving },
+  };
+  let active = serving;
+  let mainAdvanced = false;
+  let checkedRecovery = false;
+  await assert.rejects(
+    stageSmokeSwitch({
+      app: 'calendar',
+      sha,
+      worker: 'tuturuuu-calendar',
+      record,
+      save() {},
+      script: 'https://fixture.invalid/worker',
+      token: 'fixture',
+      request: async (_url, _token, body) => {
+        if (body) {
+          active = body.versions;
+          return { success: true };
+        }
+        return {
+          success: true,
+          result: { deployments: [{ versions: active }] },
+        };
+      },
+      cases: [],
+      smokeFetcher: async (url) => {
+        mainAdvanced = true;
+        if (url.endsWith('/api/build-info'))
+          return Response.json({ appName: 'calendar', commitHash: sha });
+        return new Response(null, {
+          status: 307,
+          headers: { location: 'https://tuturuuu.com/login' },
+        });
+      },
+      smokeOptions: { attempts: 1 },
+      beforeEffect() {
+        assert.equal(mainAdvanced, false, 'Main advanced');
+      },
+      beforeRecovery() {
+        assert.equal(mainAdvanced, true);
+        assert.deepEqual(active, stage);
+        checkedRecovery = true;
+      },
+    }),
+    /Switching traffic failed.*Main advanced/u
+  );
+  assert.equal(checkedRecovery, true);
+  assert.deepEqual(active, serving);
+});

@@ -54,6 +54,11 @@ const WAVE1_DISPATCH: WorkflowRule = {
   reusable: 'wave1-native-production.yaml',
   caller: 'wave1-native-production.yaml',
 };
+const wave1MainDispatch = (app: string): WorkflowRule => ({
+  ...WAVE1_DISPATCH,
+  deploymentEnvironment: `wave1-${app}-production`,
+  allowMainDispatch: true,
+});
 const WAVE1_PRODUCTION: WorkflowRule[] = [
   {
     reusable: 'wave1-native-production.yaml',
@@ -72,7 +77,7 @@ const wave1 = (app: string) =>
         caller: `${app}-cloudflare.yaml`,
       },
     ],
-    production: WAVE1_PRODUCTION,
+    production: [...WAVE1_PRODUCTION, wave1MainDispatch(app)],
   });
 
 // Serving Workers republished from their sealed production build by the
@@ -187,8 +192,10 @@ export const PROJECTS: readonly ProjectEntry[] = [
   cutover('chat', [satelliteRule('chat')]),
   cutover('cms', [satelliteRule('cms')]),
   vercel('contacts'),
-  cutover('drive', [WAVE1_DISPATCH]),
-  vercel('finance', { production: [WAVE1_DISPATCH] }),
+  cutover('drive', [WAVE1_DISPATCH, wave1MainDispatch('drive')]),
+  vercel('finance', {
+    production: [WAVE1_DISPATCH, wave1MainDispatch('finance')],
+  }),
   cutover('forms', [satelliteRule('forms')]),
   vercel('git'),
   vercel('infrastructure'),

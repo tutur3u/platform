@@ -373,6 +373,17 @@ the requested source label at 100% traffic. These Workers use provider version
 identity for rollout verification. Enable the main dispatch branch in each
 protected production environment after deploying the coordinator authorization.
 
+### Independent Wave 1 releases
+
+Dispatch `wave1-native-production.yaml` on `main` with `release=true`,
+the main tip in `source_sha`, and one of Calendar, Mail, Apps, Finance or
+Drive. Existing production policy and the protected per-app environment
+must both admit the release. The publisher qualifies the exact closure,
+holds the coordinator lease, and checks the main pin at provider effects.
+If smoke or public verification fails, it can restore the captured Worker
+version while its lease and deployment ownership still hold. The existing
+staging, automatic production and artifact-only paths retain their own gates.
+
 ### Trusted local build with hosted publication
 
 On an approved release build host, run `bun deploy:local <app>` from a

@@ -51,6 +51,7 @@ function scope({
   policy,
   gates = {},
   inputs = {},
+  coordinatorMode,
   workflowRef = PLANNER_REF,
 }) {
   const outcome = (result) => ({ result, outputs: {} });
@@ -62,6 +63,7 @@ function scope({
       event: { pull_request: { labelNames: [READY], draft: false } },
     },
     inputs,
+    vars: { DEPLOY_COORDINATOR_MODE: coordinatorMode },
     needs: {
       'affected-gate': { result: 'success', outputs: { run: 'true' } },
       'check-ci': {
@@ -235,5 +237,29 @@ test('a called publisher enforces the automatic hold; a manual dispatch does not
       'native-publish-production'
     ];
     assert.deepEqual(caller.with, { app });
+  }
+});
+
+test('independent main upload reaches protected credentials only with admission and enforcement', () => {
+  const { jobs } = readWorkflow('wave1-native-production.yaml');
+  for (const cell of matrix()) {
+    for (const coordinatorMode of ['observe', 'enforce']) {
+      const context = scope({
+        ...cell,
+        inputs: { release: true },
+        coordinatorMode,
+      });
+      const policy =
+        cell.ref === 'refs/heads/main' &&
+        cell.event === 'workflow_dispatch' &&
+        coordinatorMode === 'enforce';
+      assert.equal(evaluate(jobs['production-policy'].if, context), policy);
+      assert.equal(
+        evaluate(jobs.publish.if, context),
+        policy &&
+          cell.policy.result === 'success' &&
+          cell.policy.allowed === 'true'
+      );
+    }
   }
 });

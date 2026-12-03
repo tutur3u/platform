@@ -22,7 +22,7 @@ const environment = {
   NEXT_TELEMETRY_DISABLED: '1',
   PLATFORM_BUILD_ENVIRONMENT: 'production',
   PLATFORM_BUILD_COMMIT_HASH: sha,
-  PLATFORM_BUILD_REF_NAME: 'main',
+  PLATFORM_BUILD_REF_NAME: target.wave1 ? 'production' : 'main',
   NEXT_PUBLIC_APP_URL: `https://${workspace}.tuturuuu.com`,
   NEXT_PUBLIC_WEB_APP_URL: 'https://tuturuuu.com',
   NEXT_PUBLIC_SUPABASE_URL: 'https://local-release.supabase.invalid',
@@ -63,6 +63,18 @@ if (family) {
     join(process.cwd(), '.local-release-seal', family),
   ]);
 } else {
+  let buildScript = 'build:cloudflare';
+  if (
+    target.nativeControl ||
+    (target.wave1 && ['calendar', 'mail', 'apps'].includes(workspace))
+  )
+    buildScript = 'build';
+  if (target.wave1) {
+    environment.CALENDAR_DEPLOYMENT_PROFILE = 'production';
+    environment.MAIL_DEPLOYMENT_PROFILE = 'production';
+    environment[`NEXT_PUBLIC_${workspace.toUpperCase()}_APP_URL`] =
+      environment.NEXT_PUBLIC_APP_URL;
+  }
   const manifest = JSON.parse(
     readFileSync(join(appDirectory, 'package.json'), 'utf8')
   );
@@ -73,11 +85,7 @@ if (family) {
     `--filter=${manifest.name}^...`,
     '--concurrency=2',
   ]);
-  run(
-    'bun',
-    ['run', target.nativeControl ? 'build' : 'build:cloudflare'],
-    appDirectory
-  );
+  run('bun', ['run', buildScript], appDirectory);
   if (workspace === 'meet')
     run('bun', ['run', 'build'], join(process.cwd(), 'apps', 'meet-realtime'));
 }

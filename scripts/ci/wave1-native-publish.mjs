@@ -606,6 +606,7 @@ export async function uploadArtifact({
   appRoot,
   traffic = 'activate',
   withManifest = false,
+  guardedUpload,
 }) {
   if (dryRun)
     assert.equal(
@@ -659,6 +660,7 @@ export async function uploadArtifact({
       secretNames,
       traffic,
       withManifest,
+      guardedUpload,
     });
   }
   assert.fail(

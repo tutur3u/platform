@@ -1,3 +1,8 @@
+import {
+  wave1EffectFence,
+  wave1GuardedUpload,
+  wave1ReleaseRef,
+} from './wave1-independent-publication.mjs';
 import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -52,10 +57,7 @@ import { recoverPublication } from './wave1-production-recovery.mjs';
 import { stageSmokeSwitch } from './wave1-staged-publish.mjs';
 import { compareUploadedModules } from './wave1-uploaded-modules.mjs';
 
-// Upload, staged smoke and health gate stop by this budget; the upload
-// step's 25-minute timeout keeps the rest for the rollback and its re-probe.
-// Add an app and its exact GET /versions/{id} error code only after Iris approval
-// and provider readback. 100146 (deploy) and 10007 (missing Worker) are unconfirmed here.
+// Historical absence codes require provider confirmation and approval.
 const approvedHistoricalVersionNotFoundCodes = new Map();
 
 export const UPLOAD_BUDGET_MS = 17 * 60_000;
@@ -126,8 +128,6 @@ export async function main({
   assert.ok(['all', 'preflight', 'upload', 'verify', 'recover'].includes(mode));
   assert.ok(Object.hasOwn(profiles.apps, app), 'Unknown wave-1 frontend');
   assert.match(sha ?? '', /^[a-f0-9]{40}$/);
-  // Recovery protects production after an interrupted upload step, so it
-  // runs even if the app was held meanwhile.
   if (mode === 'recover')
     return recoverPublication({
       app,
@@ -137,8 +137,6 @@ export async function main({
       fetcher,
       sleep: healthSleep,
     });
-  // The upload step stops smoking and probing at this deadline, which leaves
-  // its timeout enough room to restore the rollback deployment.
   const budget = env.WAVE1_UPLOAD_BUDGET_MS;
   // A malformed budget would silently disable the deadline, so it refuses.
   assert.ok(
@@ -153,7 +151,7 @@ export async function main({
     undefined,
     'Production publication is held'
   );
-  assert.equal(env.GITHUB_REF, 'refs/heads/production');
+  assert.equal(env.GITHUB_REF, wave1ReleaseRef(env, sha));
   // A planner push calls the publisher; a manual dispatch is recovery.
   assert.ok(
     ['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME),
@@ -574,19 +572,19 @@ export async function main({
     deadline.throwIfAborted();
     let manifest;
     if (!record.reconciled) {
-      // Re-confirm the live deployment id and version split immediately before
-      // transitioning to pending or uploading so a deployment landed after
-      // preflight fails closed with zero writes.
-      await assertLiveRollbackUnchanged({
-        script,
-        token,
-        fetchJson: (url, credential) =>
-          boundedJson(url, credential, boundedFetch),
-        expected: record.rollback,
-      });
+      const verifyDeployment = () =>
+        assertLiveRollbackUnchanged({
+          script,
+          token,
+          fetchJson: (url, credential) =>
+            boundedJson(url, credential, boundedFetch),
+          expected: record.rollback,
+        });
+      await verifyDeployment();
+      const revalidate = wave1EffectFence(env, sha);
+      revalidate?.();
       record.state = 'pending';
       save();
-      // One bounded upload. Exceptions remain pending, including a lost CLI receipt.
       try {
         ({ versionId: record.versionId, manifest } = await uploadArtifact({
           env,
@@ -603,6 +601,14 @@ export async function main({
           // A version without traffic; stageSmokeSwitch moves traffic.
           traffic: 'version-only',
           withManifest: true,
+          guardedUpload: wave1GuardedUpload({
+            env,
+            provider: boundedFetch,
+            token,
+            profile: p,
+            verifyDeployment,
+            revalidate,
+          }),
         }));
       } catch (error) {
         if (error instanceof NativeUploadError) {
@@ -612,9 +618,6 @@ export async function main({
         throw error;
       }
     }
-    // Only a version this attempt wrote is staged, smoked, switched and
-    // health-gated, and only then can a failure roll back; a reconciled
-    // version was accepted earlier and is already serving.
     if (record.reconciled) {
       record.state = 'uploaded';
       save();
@@ -636,6 +639,8 @@ export async function main({
       const request = (url, credential, body) =>
         boundedJson(url, credential, fetcher, body);
       await stageSmokeSwitch({
+        beforeEffect: wave1EffectFence(env, sha),
+        beforeRecovery: wave1EffectFence(env, sha, { recovery: true }),
         app,
         sha,
         worker: p.name,
@@ -662,6 +667,7 @@ export async function main({
         healthFetcher,
         sleep: healthSleep,
         options: { deadlineAt, ...healthOptions },
+        beforeRollback: wave1EffectFence(env, sha, { recovery: true }),
       });
     }
     if (mode === 'upload') return record;

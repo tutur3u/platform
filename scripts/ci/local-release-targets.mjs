@@ -2,6 +2,7 @@ import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { VINEXT_FAMILIES } from './web-vinext-hosted-provider.mjs';
 
 const satellites = new Set(['chat', 'cms', 'forms', 'inventory', 'pay']);
+const wave1 = new Set(['calendar', 'mail', 'apps', 'finance', 'drive']);
 const nativeControls = new Set([
   'meet-realtime',
   'cron-control',
@@ -43,6 +44,16 @@ export function releaseTarget(name) {
       verifyStep: satellites.has(name)
         ? 'Publish and verify'
         : 'Publish or rehearse the sealed Worker',
+    };
+  }
+  if (wave1.has(name)) {
+    return {
+      name,
+      workspace: name,
+      workflow: 'wave1-native-production.yaml',
+      inputs: { app: name },
+      wave1: true,
+      verifyStep: 'Read-only post-upload topology verification',
     };
   }
   if (nativeControls.has(name)) {

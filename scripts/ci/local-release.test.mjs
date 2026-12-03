@@ -61,6 +61,9 @@ test('app and rollback arguments are limited to reviewed workflow inputs', () =>
     readReleaseArgs(['cron-control']).target.workflow,
     'cron-control-cloudflare.yaml'
   );
+  const calendar = readReleaseArgs(['calendar']).target;
+  assert.equal(calendar.workflow, 'wave1-native-production.yaml');
+  assert.deepEqual(calendar.inputs, { app: 'calendar' });
   for (const args of [
     ['web/../gateway'],
     ['meet', '--sha', 'main'],

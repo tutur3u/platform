@@ -82,11 +82,11 @@ export const plannerPublicationSince = '2026-11-25T00:00:00Z';
 export const publicationRunSources = [
   {
     workflow: 'wave1-native-production.yaml',
-    filter: '&event=workflow_dispatch',
+    filter: 'event=workflow_dispatch',
   },
   {
     workflow: 'vercel-production.yaml',
-    filter: `&created=${encodeURIComponent(`>=${plannerPublicationSince}`)}`,
+    filter: `branch=production&created=${encodeURIComponent(`>=${plannerPublicationSince}`)}`,
   },
 ];
 const maxPages = 10;
@@ -107,7 +107,7 @@ function runReader({ base, source, read }) {
   let buffer = [];
   const readPage = async (number) => {
     const runs = await read(
-      `${base}/workflows/${source.workflow}/runs?branch=production${source.filter}&per_page=100&page=${number}`
+      `${base}/workflows/${source.workflow}/runs?${source.filter}&per_page=100&page=${number}`
     );
     assert.ok(
       Array.isArray(runs.workflow_runs) &&
@@ -260,12 +260,14 @@ export async function assertNoEarlierUpload({
     assert.ok(walked <= maxRunsWalked, incompleteHistory);
     if (String(run.id) === env.GITHUB_RUN_ID) {
       assert.ok(
-        run.head_sha === sha && run.head_branch === 'production',
+        run.head_sha === sha &&
+          run.head_branch ===
+            (env.WAVE1_INDEPENDENT_RELEASE === 'true' ? 'main' : 'production'),
         'Current production run missing from history'
       );
       sawCurrent = true;
     }
-    if (run.head_branch !== 'production') continue;
+    if (!['main', 'production'].includes(run.head_branch)) continue;
     const jobs = await runJobs({ base, run, read });
     const publishers = jobs.filter((job) => isPublicationJob(job.name, app));
     // The walk trusts job names only after it recognizes this attempt's own

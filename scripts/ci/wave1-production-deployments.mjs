@@ -110,11 +110,13 @@ export async function guardedDeploy({
   owned,
   why,
   sleep,
+  beforeWrite,
 }) {
   const active = await activeSplit({ script, token, request });
   if (sameSplit(active, versions)) return 'already';
   if (!owned.some((split) => sameSplit(active, split)))
     throw new ConcurrentDeploymentError(active, why);
+  await beforeWrite?.();
   await deployVersions({ script, token, request, versions, sleep });
   return 'written';
 }

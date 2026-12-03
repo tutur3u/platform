@@ -8,6 +8,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { boundedJson } from './wave1-native-publish.mjs';
+import {
+  wave1EffectFence,
+  wave1ReleaseRef,
+} from './wave1-independent-publication.mjs';
 import { ConcurrentDeploymentError } from './wave1-production-deployments.mjs';
 import { restoreRollback } from './wave1-production-health.mjs';
 
@@ -29,7 +33,7 @@ export async function recoverPublication({
   fetcher = fetch,
   sleep,
 }) {
-  assert.equal(env.GITHUB_REF, 'refs/heads/production');
+  assert.equal(env.GITHUB_REF, wave1ReleaseRef(env, sha));
   assert.equal(env.PUBLICATION_ENVIRONMENT, `wave1-${app}-production`);
   assert.equal(env.GITHUB_SHA, sha);
   const token = env.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
@@ -53,6 +57,7 @@ export async function recoverPublication({
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
       mode: 0o600,
     });
+  const beforeRollback = wave1EffectFence(env, sha, { recovery: true });
   const interrupted = record.state;
   const script = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${record.worker}`;
   try {
@@ -60,8 +65,10 @@ export async function recoverPublication({
       script,
       token,
       record,
-      request: (url, credential, body) =>
-        boundedJson(url, credential, fetcher, body),
+      request: async (url, credential, body) => {
+        if (body !== undefined) await beforeRollback?.();
+        return boundedJson(url, credential, fetcher, body);
+      },
       sleep,
     });
     record.state = 'rolled-back';

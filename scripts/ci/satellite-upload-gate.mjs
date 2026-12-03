@@ -21,7 +21,9 @@ export async function gatedSatelliteUpload({
 }) {
   assert.match(account, /^[a-f0-9]{32}$/u);
   assert.ok(
-    /^tuturuuu-(chat|cms|pay|forms|inventory)$/u.test(worker) ||
+    /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive)$/u.test(
+      worker
+    ) ||
       Object.values(SERVING_WORKERS).some((config) => config.worker === worker)
   );
   assert.ok(token);
@@ -159,7 +161,13 @@ export async function gatedSatelliteUpload({
   }
 }
 
-export async function executeGatedPublisher(command, args, env, gate) {
+export async function executeGatedPublisher(
+  command,
+  args,
+  env,
+  gate,
+  { cwd, timeout = 600_000 } = {}
+) {
   return gatedSatelliteUpload({
     ...gate,
     execute: async (base, token) => {
@@ -173,7 +181,8 @@ export async function executeGatedPublisher(command, args, env, gate) {
           CLOUDFLARE_API_BASE_URL: base,
           CLOUDFLARE_API_TOKEN: token,
         },
-        timeout: 600_000,
+        cwd,
+        timeout,
         maxBuffer: 16 * 1024 * 1024,
       });
       return stdout;

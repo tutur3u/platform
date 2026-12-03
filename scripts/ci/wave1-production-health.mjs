@@ -576,6 +576,7 @@ export async function gateOrRollBack({
   healthFetcher = fetch,
   sleep = wait,
   options = {},
+  beforeRollback,
 }) {
   assert.equal(
     record.state,
@@ -600,7 +601,16 @@ export async function gateOrRollBack({
   record.state = 'rolling-back';
   save();
   try {
-    await restoreRollback({ script, token, record, request, sleep });
+    await restoreRollback({
+      script,
+      token,
+      record,
+      request: async (url, credential, body) => {
+        if (body !== undefined) await beforeRollback?.();
+        return request(url, credential, body);
+      },
+      sleep,
+    });
   } catch (error) {
     if (error instanceof ConcurrentDeploymentError) {
       record.state = 'concurrent-change';
@@ -648,10 +658,7 @@ export async function gateOrRollBack({
     inactiveCandidateId: record.versionId,
   };
   save();
-  // The restored version's commit is not known here; it must still serve
-  // build-info and answer without 5xx or persistent timeouts. Bounded to 3
-  // minutes and 6 attempts so post-budget rollback stays well within the
-  // 25-minute upload step timeout.
+  // Re-probe the restored version within the remaining upload step time.
   const rollbackConfirmations = Math.min(
     options.consecutiveConfirmations ??
       options.rounds ??

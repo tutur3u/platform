@@ -264,3 +264,35 @@ it('binds the satellite lease to the dispatch and app environment', async () => 
     )
   ).toBe('BAD_WORKFLOW');
 });
+
+it('binds a Wave 1 main dispatch lease to its protected app environment', async () => {
+  const workflow =
+    'tutur3u/platform/.github/workflows/wave1-native-production.yaml@refs/heads/main';
+  const result = await verify(
+    await signer.sign({
+      ref: 'refs/heads/main',
+      job_workflow_ref: workflow,
+      workflow_ref: workflow,
+      event_name: 'workflow_dispatch',
+      environment: 'wave1-calendar-production',
+    })
+  );
+  if (!result.ok) throw new Error(result.reason);
+  expect(
+    authorizeForEnvironment(
+      result.claims,
+      findProject('calendar')!,
+      'production'
+    )
+  ).toBeNull();
+  expect(
+    authorizeForEnvironment(result.claims, findProject('mail')!, 'production')
+  ).toBe('BAD_WORKFLOW');
+  expect(
+    authorizeForEnvironment(
+      { ...result.claims, environment: undefined },
+      findProject('calendar')!,
+      'production'
+    )
+  ).toBe('BAD_WORKFLOW');
+});

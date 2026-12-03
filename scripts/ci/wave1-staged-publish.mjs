@@ -254,6 +254,8 @@ export async function stageSmokeSwitch({
   deadlineAt = Number.POSITIVE_INFINITY,
   gateReserveMs = 0,
   now = Date.now,
+  beforeEffect,
+  beforeRecovery,
 }) {
   assert.equal(record.state, 'uploaded-version', 'Stage needs a version');
   assert.ok(record.versionId, 'Stage needs the uploaded version id');
@@ -305,6 +307,7 @@ export async function stageSmokeSwitch({
         owned: [stage, switched],
         why: failure,
         sleep,
+        beforeWrite: beforeRecovery,
       });
     } catch (error) {
       if (error instanceof ConcurrentDeploymentError)
@@ -344,6 +347,7 @@ export async function stageSmokeSwitch({
       versions: stage,
       owned: [serving],
       why: 'Serving deployment changed before staging',
+      beforeWrite: beforeEffect,
       sleep,
     });
   } catch (error) {
@@ -396,6 +400,7 @@ export async function stageSmokeSwitch({
       versions: switched,
       owned: [stage],
       why: 'Staged deployment changed before the switch',
+      beforeWrite: beforeEffect,
       sleep,
     });
   } catch (error) {

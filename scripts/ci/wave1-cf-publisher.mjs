@@ -12,6 +12,7 @@ import {
   assertMeasuredLimits,
   assertUploadNameParity,
   BUILD_OUTPUT_PREFIX,
+  cfPrebuiltArgs,
   cfBundleSecondaryModuleNames,
   measureBuildOutputUpload,
   parseCfVersionId,
@@ -136,6 +137,7 @@ export async function publishWave1Artifact({
   secretNames = [],
   traffic = 'activate',
   withManifest = false,
+  guardedUpload,
 }) {
   if (dryRun)
     assert.equal(
@@ -168,18 +170,33 @@ export async function publishWave1Artifact({
   let stdout = '';
   let stderr = '';
   try {
-    stdout = runWave1CfPrebuilt({
-      env,
-      appRoot,
-      exec,
+    const options = {
       traffic,
       dryRun: false,
       sha,
       digest,
       workerName: p.name,
-      cfToken,
-      accountId: p.accountId,
-    });
+    };
+    if (guardedUpload) {
+      assert.equal(traffic, 'version-only');
+      stdout = await guardedUpload(
+        process.execPath,
+        [
+          join(dirname(wave1CfPackagePath()), 'bin/cf'),
+          ...cfPrebuiltArgs(options).slice(3),
+        ],
+        appRoot
+      );
+    } else {
+      stdout = runWave1CfPrebuilt({
+        ...options,
+        env,
+        appRoot,
+        exec,
+        cfToken,
+        accountId: p.accountId,
+      });
+    }
   } catch (error) {
     stdout = error.stdout ?? '';
     stderr = error.stderr ?? '';

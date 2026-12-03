@@ -19,6 +19,14 @@ on:
         default: true
   workflow_dispatch:
     inputs:
+      release:
+        description: Publish this admitted app from the exact main tip
+        type: boolean
+        default: false
+      source_sha:
+        description: Full main dispatch SHA for independent publication
+        type: string
+        default: ''
       app:
         description: App admitted by its separate cutover PR
         type: choice
@@ -48,7 +56,7 @@ concurrency:
   queue: max
 jobs:
   production-policy:
-    if: ${{ github.ref == 'refs/heads/production' && inputs['release-artifact'] != true }}
+    if: ${{ ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && inputs['release-artifact'] != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -58,9 +66,24 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: ${{ inputs.release && '0' || '1' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
+      - name: Admit exact main and app closure
+        if: inputs.release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP: ${{ inputs.app }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          LEGACY_ARTIFACT_SHA: ${{ inputs['source-sha'] }}
+        run: |
+          test -z "$LEGACY_ARTIFACT_SHA"
+          node --input-type=module <<'JS'
+          import { requireAppReleaseCi, requireMainDispatchPin } from './scripts/ci/independent-release-ci.mjs';
+          requireMainDispatchPin(process.env, process.env.SOURCE_SHA);
+          requireAppReleaseCi({ appDir: `apps/${process.env.APP}`, source: process.env.SOURCE_SHA });
+          JS
       - id: policy
         env:
           APP: ${{ inputs.app }}
@@ -72,7 +95,7 @@ jobs:
             node scripts/ci/production-publication-policy.ts "$APP-cloudflare.yaml" "$GITHUB_STEP_SUMMARY"
           fi
   release-admission:
-    if: ${{ inputs['release-artifact'] == true }}
+    if: ${{ inputs['release-artifact'] == true && inputs.release != true }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
@@ -99,7 +122,7 @@ jobs:
           JS
   qualify:
     needs: [production-policy, release-admission]
-    if: ${{ !cancelled() && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (github.ref == 'refs/heads/production' && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}
+    if: ${{ !cancelled() && ((inputs['release-artifact'] == true && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release-candidate/')) && needs.release-admission.result == 'success') || (((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && inputs['release-artifact'] != true && needs.production-policy.outputs.allowed == 'true')) }}
     runs-on: ubuntu-latest
     # A release-candidate seal runs in the artifact environment, which holds no publish credential.
     environment: ${{ startsWith(github.ref, 'refs/heads/release-candidate/') && format('wave1-{0}-artifact', inputs.app) || format('wave1-{0}-production', inputs.app) }}
@@ -306,7 +329,7 @@ jobs:
       queue: max
     needs: [production-policy, qualify, restored]
     # Bypass implicit success() because production skips release-admission upstream.
-    if: ${{ !cancelled() && inputs['release-artifact'] != true && github.ref == 'refs/heads/production' && needs.production-policy.result == 'success' && needs.production-policy.outputs.allowed == 'true' && needs.qualify.result == 'success' && needs.restored.result == 'success' }}
+    if: ${{ !cancelled() && inputs['release-artifact'] != true && ((github.ref == 'refs/heads/production' && inputs.release != true) || (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release == true && vars.DEPLOY_COORDINATOR_MODE == 'enforce')) && needs.production-policy.result == 'success' && needs.production-policy.outputs.allowed == 'true' && needs.qualify.result == 'success' && needs.restored.result == 'success' }}
     runs-on: ubuntu-latest
     environment: wave1-${{ inputs.app }}-production
     # The 60-minute coordinator wait, setup, preflight, the 25-minute upload
@@ -322,6 +345,12 @@ jobs:
     env:
       APP: ${{ inputs.app }}
       # The publisher re-checks the automatic hold for a called run.
+      WAVE1_INDEPENDENT_RELEASE: ${{ inputs.release || false }}
+      WAVE1_REQUESTED_SHA: ${{ inputs.source_sha }}
+      DEPLOY_COORDINATOR_MODE: ${{ vars.DEPLOY_COORDINATOR_MODE }}
+      DEPLOY_COORDINATOR_ORIGIN: ${{ vars.DEPLOY_COORDINATOR_ORIGIN }}
+      DC_PROJECT: ${{ inputs.app }}
+      DC_ENVIRONMENT: production
       WAVE1_AUTOMATIC_PUBLICATION: ${{ inputs.automatic == true }}
       SOURCE_SHA: ${{ github.sha }}
       PUBLICATION_ENVIRONMENT: wave1-${{ inputs.app }}-production

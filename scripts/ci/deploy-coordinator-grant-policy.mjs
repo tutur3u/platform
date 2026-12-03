@@ -12,6 +12,11 @@ const protectedProduction = new Set([
   'cron-control',
   'devbox-control',
   'meet-realtime',
+  'calendar',
+  'mail',
+  'apps',
+  'finance',
+  'drive',
   ...Object.keys(SERVING_WORKERS),
 ]);
 
