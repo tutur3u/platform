@@ -246,7 +246,7 @@ describe('assessment analysis choice tallies', () => {
       true,
       t0 + 2
     );
-    expect(finished.body).toEqual({ current: false });
+    expect(finished.body).toEqual({ current: false, reason: 'stale' });
   });
 });
 

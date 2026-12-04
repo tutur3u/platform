@@ -25,6 +25,12 @@ export {
   shareableAssessmentCounts,
 } from './live-activities-analysis';
 export {
+  ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS,
+  ASSESSMENT_ANALYSIS_STALE,
+  ASSESSMENT_ANALYSIS_UNAVAILABLE,
+  type AssessmentAnalysisRefusalReason,
+} from './live-activities-analysis-fence';
+export {
   EMPTY_LIVE_PARLEY,
   LIVE_PARLEY_LIMITS,
   type LiveParleyScenario,

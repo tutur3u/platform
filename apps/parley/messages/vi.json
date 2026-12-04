@@ -5565,7 +5565,9 @@
             "common_misconceptions": "Hiểu nhầm phổ biến",
             "follow_ups": "Gợi ý tiếp theo",
             "busy": "Mira đang hoặc vừa phân tích các câu trả lời này. Hãy thử lại sau một phút.",
-            "consent_changed": "Có người đã tắt Mira trong lúc Mira đọc câu trả lời nên quá trình phân tích đã dừng. Hãy thử lại."
+            "consent_changed": "Có người đã tắt Mira trong lúc Mira đọc câu trả lời nên quá trình phân tích đã dừng. Hãy thử lại.",
+            "answers_changed": "Câu trả lời đã thay đổi trong lúc Mira đang đọc. Hãy làm mới để phân tích lại.",
+            "needs_more_answers": "Câu trả lời đã thay đổi kể từ lần phân tích trước. Mira có thể phân tích lại khi có thêm người trả lời hoặc khi bài kiểm tra đóng."
           }
         },
         "flashcards": {

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { activityReply } from './live-activities-analysis';
+import {
+  ASSESSMENT_ANALYSIS_LIMITS,
+  activityReply,
+  assessmentAnalysisRead,
+} from './live-activities-analysis';
 import { ASSESSMENT_ANALYSIS_ADMISSION } from './live-activities-analysis-fence';
 import {
   action as dispatch,
@@ -41,7 +45,10 @@ const person = () => ({ ...guest, userId: crypto.randomUUID() });
 const people = Array.from({ length: 12 }, person);
 
 /** An open assessment with one keyed choice; these tokens are admitted. */
-function opened(tokens: readonly (typeof guest)[]): RoomServiceState {
+function opened(
+  tokens: readonly (typeof guest)[],
+  withWrittenAnswer = false
+): RoomServiceState {
   const base = room();
   let state: MeetRoomSnapshot = {
     ...base,
@@ -64,6 +71,7 @@ function opened(tokens: readonly (typeof guest)[]): RoomServiceState {
         options: ['A', 'B', 'C'],
         answer: 0,
       },
+      ...(withWrittenAnswer ? [{ prompt: 'Explain', kind: 'short' }] : []),
     ],
   }).state;
   return action(state, host, { kind: 'assessment.status', status: 'open' })
@@ -244,7 +252,7 @@ describe('released assessment reports', () => {
       true,
       t0 + 1
     );
-    expect(finished.body).toEqual({ current: false });
+    expect(finished.body).toEqual({ current: false, reason: 'consent' });
     expect(finished.state.assessmentAnalysisRelease).toBeUndefined();
   });
 
@@ -263,6 +271,7 @@ describe('released assessment reports', () => {
     const withdrawn = withMira(state, first.slice(1).map(accountOf));
     const again = analyze(withdrawn, later(1));
     expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'MIRA_ROOM_CONSENT_REQUIRED' });
     expect(again.body).not.toHaveProperty('report');
     expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
     expect(analyze(again.state, later(2)).status).toBe(409);
@@ -280,6 +289,7 @@ describe('released assessment reports', () => {
     state = vote(state, author, 1);
     const again = analyze(state, later(1));
     expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ code: 'MIRA_ROOM_CONSENT_REQUIRED' });
     expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
   });
 
@@ -293,12 +303,101 @@ describe('released assessment reports', () => {
     );
   });
 
+  it('starts a new run after a contributor edits under the same choice', () => {
+    const first = people.slice(0, 6);
+    const state = released(voted(first), { summary: 'first' }, t0);
+    const again = analyze(vote(state, first[0]!, 1), later(1));
+    expect(again.status).toBeUndefined();
+    expect(again.body).toHaveProperty('requestId');
+  });
+
+  it('can reuse a report with only exact revision keys and withholds a refresh after an edit', () => {
+    const first = people.slice(0, 6);
+    const state = released(voted(first), { summary: 'first' }, t0);
+    delete state.assessmentAnalysisRelease!.responseSlots;
+
+    expect(analyze(state, later(1)).body).toEqual({
+      cached: true,
+      report: { summary: 'first' },
+    });
+    const again = analyze(vote(state, first[0]!, 1), later(1));
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS',
+    });
+  });
+
   it('invalidates the cached report if a contributing response drops out', () => {
     const state = released(voted(people.slice(0, 6)), { summary: 'first' }, t0);
     state.liveActivities!.assessment.responses.shift();
     const again = analyze(state, later(1));
     expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS',
+    });
     expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
+  });
+});
+
+describe('written answer window', () => {
+  /** An open assessment with one keyed choice and one short answer. */
+  function openedWritten(tokens: readonly (typeof guest)[]) {
+    return withMira(opened(tokens, true), tokens.map(accountOf));
+  }
+
+  function answer(state: RoomServiceState, token: typeof guest, text: string) {
+    const item = state.liveActivities!.assessment.items[1]!;
+    return action(
+      state,
+      token,
+      { kind: 'assessment.submit', itemId: item.id, answer: text },
+      1000
+    ).state as RoomServiceState;
+  }
+
+  it('refuses a fresh run when the window drops an answer and all authors are still read', () => {
+    const { answersPerItem } = ASSESSMENT_ANALYSIS_LIMITS;
+    const target = person();
+    const pusher = person();
+    const fillers = Array.from({ length: answersPerItem - 1 }, person);
+    const crowd = [target, ...fillers, pusher];
+    let state = openedWritten(crowd);
+    // Everyone votes, so each account stays read through the choice alone.
+    for (const token of crowd) state = vote(state, token, 0);
+    // The target answers first; the window then holds exactly 60 answers.
+    state = answer(state, target, 'target answer');
+    for (const token of fillers) state = answer(state, token, 'filler');
+    state = released(state, { summary: 'first' }, t0);
+    // One more answer from an account already read evicts the target's.
+    state = answer(state, pusher, 'pusher');
+    const read = assessmentAnalysisRead(state, meetingId);
+    expect(read.sources).toEqual(state.assessmentAnalysisRelease?.sources);
+    expect(read.input).toMatchObject({
+      items: [
+        expect.anything(),
+        { answers: [...fillers.map(() => 'filler'), 'pusher'] },
+      ],
+    });
+    const again = analyze(state, later(1));
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({
+      code: 'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS',
+    });
+    expect(again.body).not.toHaveProperty('requestId');
+    expect(again.state.assessmentAnalysisRelease?.report).toBeUndefined();
+  });
+
+  it('starts a new run when a read answer is edited in place', () => {
+    const { answersPerItem } = ASSESSMENT_ANALYSIS_LIMITS;
+    const crowd = Array.from({ length: answersPerItem }, person);
+    let state = openedWritten(crowd);
+    for (const token of crowd) state = vote(state, token, 0);
+    for (const token of crowd) state = answer(state, token, 'first');
+    state = released(state, { summary: 'first' }, t0);
+    state = answer(state, crowd[0]!, 'edited');
+    const again = analyze(state, later(1));
+    expect(again.status).toBeUndefined();
+    expect(again.body).toHaveProperty('requestId');
   });
 });
 

@@ -23,6 +23,9 @@ function errorKey(error: unknown) {
   if (!(error instanceof InternalApiError)) return 'error';
   if (error.code === 'ASSESSMENT_ANALYSIS_BUSY') return 'busy';
   if (error.code === 'MIRA_ROOM_CONSENT_REQUIRED') return 'consent_changed';
+  if (error.code === 'ASSESSMENT_ANALYSIS_STALE') return 'answers_changed';
+  if (error.code === 'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS')
+    return 'needs_more_answers';
   return 'error';
 }
 

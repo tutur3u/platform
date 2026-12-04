@@ -5565,7 +5565,9 @@
             "common_misconceptions": "Common misconceptions",
             "follow_ups": "Suggested follow-ups",
             "busy": "Mira is analyzing these answers or just did. Try again in a minute.",
-            "consent_changed": "Someone turned Mira off while it was reading the answers, so the analysis stopped. Try again."
+            "consent_changed": "Someone turned Mira off while it was reading the answers, so the analysis stopped. Try again.",
+            "answers_changed": "The answers changed while Mira was reading them. Refresh to analyze them again.",
+            "needs_more_answers": "Answers changed since the last analysis. Mira can analyze again once more people answer or the assessment closes."
           }
         },
         "flashcards": {

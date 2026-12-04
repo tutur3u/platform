@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import type { MeetAssistantLanguage } from './assistant-language';
 import { MEET_LIVE_ASSESSMENT_ENABLED } from './live-activities-schema';
 import { EMPTY_ACTIVITIES } from './live-activity-views';
 import {
   applyAssessmentAnalysisFence,
   assessmentAnalysisAdmitsAt,
   assessmentAnalysisFenceCommand,
+  assessmentAnalysisRefused,
+  assessmentAnalysisRefusalReason,
   assessmentAnalysisToPrepare,
   busy,
   reserveAssessmentAnalysis,
@@ -21,7 +24,6 @@ import { currentMiraRoomAcceptance } from './room-mira-acceptance';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   currentMiraRoomOnRevision,
-  consentRequired,
   type MiraRoomSources,
 } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
@@ -89,6 +91,11 @@ export type AssessmentAnalysisInput =
        * off, or gave them under another choice than their current on.
        */
       withheld: AssessmentWithheldBand;
+      /**
+       * The room's meeting language for Mira, when the room set one. Only a
+       * preparation carries it; the report is written in it.
+       */
+      language?: MeetAssistantLanguage;
     };
 
 /**
@@ -158,9 +165,11 @@ export function assessmentAnalysisRead(
   input: AssessmentAnalysisInput;
   sources: MiraRoomSources;
   responseKeys: (number | string)[];
+  responseSlots: string[];
 } {
   const sources: MiraRoomSources = {};
   const responseKeys: (number | string)[] = [];
+  const responseSlots: string[] = [];
   const { assessment } = state.liveActivities ?? EMPTY_ACTIVITIES;
   if (
     !enabled ||
@@ -168,7 +177,7 @@ export function assessmentAnalysisRead(
     !assessment.items.length ||
     !assessment.responses.length
   )
-    return { input: { empty: true }, sources, responseKeys };
+    return { input: { empty: true }, sources, responseKeys, responseSlots };
   const covered = ({ mira }: Response) =>
     !!mira &&
     currentMiraRoomOnRevision(state, meetingId, mira.accountId) ===
@@ -180,6 +189,7 @@ export function assessmentAnalysisRead(
       responseKeys.push(
         mira.order ?? JSON.stringify([itemId, participantId, revision ?? 0])
       );
+      responseSlots.push(JSON.stringify([itemId, participantId]));
     }
   };
   const { answersPerItem, answerChars } = ASSESSMENT_ANALYSIS_LIMITS;
@@ -233,6 +243,7 @@ export function assessmentAnalysisRead(
       input: { empty: true, withheld: withheldBand },
       sources,
       responseKeys,
+      responseSlots,
     };
   return {
     input: {
@@ -243,6 +254,7 @@ export function assessmentAnalysisRead(
     },
     sources,
     responseKeys,
+    responseSlots,
   };
 }
 
@@ -356,7 +368,20 @@ export function activityReply(
   const run = preparation?.success
     ? assessmentAnalysisToPrepare(state, token, preparation.data.requestId, now)
     : undefined;
-  if (preparing && !run) return consentRequired(state);
+  if (preparing && !run)
+    return assessmentAnalysisRefused(
+      state,
+      preparation?.success &&
+        state.assessmentAnalysis?.requestId === preparation.data.requestId &&
+        !state.assessmentAnalysis.prepared
+        ? assessmentAnalysisRefusalReason(
+            state,
+            token.meetingId,
+            state.assessmentAnalysis,
+            now
+          )
+        : 'stale'
+    );
   if (!preparing && action !== 'activities.assessment.analysis')
     return { state, body: { error: 'Invalid request' }, status: 400 };
 
@@ -365,15 +390,17 @@ export function activityReply(
     state,
     currentMiraRoomAcceptance(state)?.revision ?? 0
   );
-  const reuse = assessmentReportReuse(state, scope, read.sources);
+  const reuse = assessmentReportReuse(state, scope, read, token.meetingId);
   state = reuse.state;
   if (read.input.empty) return { state, body: read.input };
-  if (reuse.decision === 'withheld') return consentRequired(state);
+  if (reuse.decision === 'consent' || reuse.decision === 'needs_more_answers')
+    return assessmentAnalysisRefused(state, reuse.decision);
   if (reuse.decision === 'reuse')
     return { state, body: { cached: true, report: reuse.report } };
   // The Worker builds the prompt from this read and each transport verifies
   // its exact sources. The reservation alone never carries submitted text.
-  if (run)
+  if (run) {
+    const language = state.settings?.assistantLanguage;
     return {
       state: {
         ...state,
@@ -382,10 +409,12 @@ export function activityReply(
           prepared: true,
           sources: read.sources,
           responseKeys: read.responseKeys,
+          responseSlots: read.responseSlots,
         },
       },
-      body: read.input,
+      body: language ? { ...read.input, language } : read.input,
     };
+  }
   const admitsAt = assessmentAnalysisAdmitsAt(state, now);
   if (admitsAt) return busy(state, admitsAt, now);
   const reserved = reserveAssessmentAnalysis(state, token, now, scope);

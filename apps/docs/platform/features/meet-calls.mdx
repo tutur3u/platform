@@ -1190,6 +1190,12 @@ suggested follow-ups. A keyed choice question's difficulty is measured from its
 correct rate (80% or more easy, 50% or more medium, otherwise hard), not taken
 from the model.
 
+The report is written in the room's meeting language
+(`settings.assistantLanguage`, sent with `.prepare`), or the requester's app
+locale when the room set none. Answers in any language, including Vietnamese
+or a mix, are judged on their content only; the prompt states that the
+language of an answer is never a misconception.
+
 The room service decides what Mira reads: questions, answer keys, and only the
 votes and written answers whose authors' current room Mira choice covers them,
 written answers at most 60 per question and 400 characters each. Each submission
@@ -1225,16 +1231,34 @@ and uses currently consented authors. It runs on request under the Private
 Mira consent, 18+ notice and entitlement gates. An assessment with no
 eligible answers returns an empty state and reserves no credits.
 
-A new report is released only when the set of accounts it would read differs
-from the last released report's by at least five
-(`ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities`, counting accounts added
-and removed), or the assessment has closed since that report. Under that
-threshold the room can return the last report without reserving credits or
-calling a model, as long as every contributor still appears under the same
-consent revision. A contributor withdrawal or removal invalidates that
-report. The room keeps the contributor baseline for the release threshold
-and withholds the report until a fresh run qualifies. Cache reuse also
-requires the same attempt, questions and room acceptance.
+The room can release a new report once at least five accounts have joined
+or left the read set (`ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities`), or
+once the assessment closes. Below that threshold the room can reuse a report
+without reserving credits or calling a model if it still reads every contributor
+under the same consent revision and includes the same revisions of their
+responses. Reuse requires the same attempt, questions, and room acceptance.
+When the room drops a report, it keeps the contributor and response-slot
+baseline for the next refresh.
+
+Below the threshold, a refresh after the room drops a report can return:
+
+- A fresh run when the contributors and consent revisions match and every
+  released (question, participant) slot is still read. This permits a learner
+  to edit an answer and the host to refresh. The host already sees each answer
+  and its revision, so the two reports can reflect the edit the host can see.
+- 409 `MIRA_ROOM_CONSENT_REQUIRED` when a contributor's room Mira choice
+  changed.
+- 409 `ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS` when one to four accounts
+  joined or left the read set, or when a released slot is missing even though
+  its author still contributes. A later written answer can push a released
+  answer out of the 60-answer window while its author still has an answer
+  on another question. Comparing reports could single out the evicted answer.
+
+A report with only exact response revisions can be reused while all of those
+revisions are still selected. Refreshing it after an edit requires the normal
+release threshold or assessment closure because the room has no slot baseline.
+The [realtime release tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/live-activities-analysis-release.test.ts)
+cover edits, window eviction, and reports with only revision keys.
 
 The read is a reservation (`activities.assessment.analysis`): one analysis per
 room at a time, then a 60-second cooldown, for every payer. A second request
@@ -1256,9 +1280,22 @@ Any await or I/O between the check and the send voids that acceptance. That requ
 release reports the change, and no report is returned. An opt-out during a
 lease stays pending until it releases, as for room chat. `.finish` rechecks
 the current attempt and consent revisions, ends the run and starts the
-cooldown. A superseded attempt or a withdrawal after preparation makes the
-run refuse with 409 `MIRA_ROOM_CONSENT_REQUIRED`. Platform usage settles only
-after the output schema validates and the finish write accepts the report.
+cooldown. `.finish` and `.confirm` report why the room refuses a tracked run.
+A replaced room acceptance or a changed choice of a source author takes
+priority, including when the meeting also ended, and yields 409
+`MIRA_ROOM_CONSENT_REQUIRED`. An ended meeting, spent budget, or timed-out run
+yields 503 `ASSESSMENT_ANALYSIS_UNAVAILABLE`. A superseded attempt, changed
+questions, or answers replaced during the run yields 409
+`ASSESSMENT_ANALYSIS_STALE`. If the room refuses a provider lease, the Worker
+ends the run with `.finish` and uses its reason to decide which code to return.
+
+During a mixed-version rollout, a Worker treats a room refusal with no reason
+as a consent refusal. A Worker without the new error mappings can surface a
+generic error or a consent refusal for a room's assessment-specific reason.
+Refused requests release no report in either direction of version skew.
+
+Platform usage settles only after the output schema validates and the finish
+write accepts the report.
 A failed run releases its reservation. Workspace keys use zero platform
 credits. After settlement the Worker confirms that the room, attempt and
 consent still permit the report. A refusal at this step leaves settlement

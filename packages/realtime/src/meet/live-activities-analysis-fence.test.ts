@@ -352,14 +352,26 @@ describe('assessment analysis dispatch fence', () => {
     const { state, requestId } = reserved();
     const off = turnOff(state, guest, t0 + 1);
     const finished = fence(off, 'finish', requestId, t0 + 2);
-    expect(finished.body).toEqual({ current: false });
+    expect(finished.body).toEqual({ current: false, reason: 'consent' });
     expect(finished.state.assessmentAnalysis?.finishedAt).toBe(t0 + 2);
     expect(fence(finished.state, 'finish', requestId, t0 + 3).body).toEqual({
       current: false,
+      reason: 'stale',
     });
     expect(fence(finished.state, 'dispatch', requestId, t0 + 3).status).toBe(
       409
     );
+  });
+
+  it('names a consent change before an ended meeting', () => {
+    const { state, requestId } = reserved();
+    const off = turnOff(state, guest, t0 + 1);
+    expect(
+      fence({ ...off, ended: true }, 'finish', requestId, t0 + 2).body
+    ).toEqual({ current: false, reason: 'consent' });
+    expect(
+      fence({ ...state, ended: true }, 'finish', requestId, t0 + 2).body
+    ).toEqual({ current: false, reason: 'expired' });
   });
 
   it('refuses to finish or cache a report after an attempt is superseded', () => {
@@ -385,7 +397,7 @@ describe('assessment analysis dispatch fence', () => {
       true,
       t0 + 2
     );
-    expect(finished.body).toEqual({ current: false });
+    expect(finished.body).toEqual({ current: false, reason: 'stale' });
     expect(finished.state.assessmentAnalysisRelease).toBeUndefined();
   });
 

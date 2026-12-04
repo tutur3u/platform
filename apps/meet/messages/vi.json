@@ -5066,6 +5066,7 @@
         "assessment": {
           "add_question": "Thêm câu hỏi",
           "analysis": {
+            "answers_changed": "Câu trả lời đã thay đổi trong lúc Mira đang đọc. Hãy làm mới để phân tích lại.",
             "breakdown": "Phân tích theo từng câu hỏi",
             "busy": "Mira đang hoặc vừa phân tích các câu trả lời này. Hãy thử lại sau một phút.",
             "common_misconceptions": "Hiểu nhầm phổ biến",
@@ -5077,6 +5078,7 @@
             "error": "Mira chưa phân tích được câu trả lời. Hãy thử lại.",
             "follow_ups": "Gợi ý tiếp theo",
             "misconceptions": "Hiểu nhầm",
+            "needs_more_answers": "Câu trả lời đã thay đổi kể từ lần phân tích trước. Mira có thể phân tích lại khi có thêm người trả lời hoặc khi bài kiểm tra đóng.",
             "refresh": "Phân tích lại",
             "run": "Phân tích với Mira",
             "title": "Phân tích của Mira",

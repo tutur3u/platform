@@ -35,6 +35,51 @@ export const ASSESSMENT_ANALYSIS_ADMISSION = {
 export const ASSESSMENT_ANALYSIS_BUSY = 'ASSESSMENT_ANALYSIS_BUSY';
 
 /**
+ * Refusal codes for a run or re-run that is no longer current for a reason
+ * other than consent: the answers or questions changed while Mira read them
+ * (`STALE`), too few accounts changed since a withdrawn report to release a
+ * new one (`NEEDS_MORE_ANSWERS`), or the run ran out of time or the meeting
+ * ended (`UNAVAILABLE`). Only a changed room acceptance or author choice is
+ * refused as `MIRA_ROOM_CONSENT_REQUIRED`.
+ */
+export const ASSESSMENT_ANALYSIS_STALE = 'ASSESSMENT_ANALYSIS_STALE';
+export const ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS =
+  'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS';
+export const ASSESSMENT_ANALYSIS_UNAVAILABLE =
+  'ASSESSMENT_ANALYSIS_UNAVAILABLE';
+
+/** Why a run is not current: `consent` always wins over the others. */
+export type AssessmentAnalysisRefusalReason = 'consent' | 'stale' | 'expired';
+
+const REFUSALS = {
+  stale: {
+    status: 409,
+    code: ASSESSMENT_ANALYSIS_STALE,
+    error: 'The assessment changed while Mira was reading it.',
+  },
+  needs_more_answers: {
+    status: 409,
+    code: ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS,
+    error: 'Too few answers changed to analyze the assessment again.',
+  },
+  expired: {
+    status: 503,
+    code: ASSESSMENT_ANALYSIS_UNAVAILABLE,
+    error: 'The analysis is no longer available.',
+  },
+} as const;
+
+/** The room's refusal body for a reason a run or re-run cannot go ahead. */
+export function assessmentAnalysisRefused(
+  state: RoomServiceState,
+  reason: AssessmentAnalysisRefusalReason | 'needs_more_answers'
+): Result {
+  if (reason === 'consent') return consentRequired(state);
+  const { status, code, error } = REFUSALS[reason];
+  return { state, body: { error, code }, status };
+}
+
+/**
  * One reserved analysis. Its sources are the authors whose votes and written
  * answers it carries, each bound to the exact room Mira choice revision it
  * was read under, so any later change of theirs fails every check below. A
@@ -51,6 +96,7 @@ export type AssessmentAnalysisRun = {
   prepared?: true;
   invalidated?: true;
   responseKeys?: (number | string)[];
+  responseSlots?: string[];
   sources: MiraRoomSources;
   /** Active provider requests: lease id -> admitted at. */
   leases: Record<string, number>;
@@ -182,6 +228,39 @@ function assessmentAnalysisScopeCurrent(
   );
 }
 
+/**
+ * Why `run` is not current. A replaced room acceptance or a changed choice of
+ * any author the run reads is `consent`; an ended meeting, spent budget or
+ * timed-out run is `expired`; anything else (a changed attempt, questions,
+ * answer state, an invalidated read or another run) is `stale`. Consent is
+ * checked first so a real withdrawal is never reported as anything else.
+ */
+export function assessmentAnalysisRefusalReason(
+  state: RoomServiceState,
+  meetingId: string | undefined,
+  run: AssessmentAnalysisRun | undefined,
+  now: number
+): AssessmentAnalysisRefusalReason {
+  if (!run) return state.ended ? 'expired' : 'stale';
+  // Authorization checks include liveness. Compare the stored consent
+  // independently here so an ended room can still report the actual refusal.
+  const consentState = state.ended ? { ...state, ended: false } : state;
+  if (
+    !run.acceptance ||
+    currentMiraRoomAcceptance(consentState)?.revision !== run.acceptance ||
+    (run.prepared &&
+      !miraRoomSourcesCurrent(consentState, meetingId, run.sources))
+  )
+    return 'consent';
+  if (
+    state.ended ||
+    (state.budget?.expiresAt !== undefined && now >= state.budget.expiresAt) ||
+    now - run.startedAt >= ASSESSMENT_ANALYSIS_ADMISSION.ttlMs
+  )
+    return 'expired';
+  return 'stale';
+}
+
 export function assessmentAnalysisToPrepare(
   state: RoomServiceState,
   token: MeetRealtimeTokenPayload,
@@ -242,17 +321,26 @@ export function applyAssessmentAnalysisFence(
       : undefined;
   if (input.action === 'activities.assessment.analysis.confirm') {
     const release = state.assessmentAnalysisRelease;
+    const confirmed =
+      manager &&
+      assessmentAnalysisScopeCurrent(state, run, now, true) &&
+      run.prepared === true &&
+      release?.requestId === input.requestId &&
+      release.report !== undefined &&
+      miraRoomSourcesCurrent(state, token.meetingId, run.sources);
     return {
       state,
-      body: {
-        current:
-          manager &&
-          assessmentAnalysisScopeCurrent(state, run, now, true) &&
-          run.prepared === true &&
-          release?.requestId === input.requestId &&
-          release.report !== undefined &&
-          miraRoomSourcesCurrent(state, token.meetingId, run.sources),
-      },
+      body: confirmed
+        ? { current: true }
+        : {
+            current: false,
+            reason: assessmentAnalysisRefusalReason(
+              state,
+              token.meetingId,
+              run,
+              now
+            ),
+          },
     };
   }
   const current =
@@ -267,7 +355,7 @@ export function applyAssessmentAnalysisFence(
     );
   if (input.action === 'activities.assessment.analysis.finish') {
     if (!run || run.finishedAt !== undefined)
-      return { state, body: { current: false } };
+      return { state, body: { current: false, reason: 'stale' } };
     const finished = { ...run, leases: {}, finishedAt: now };
     const report = current ? keepableReport(input.report) : undefined;
     return {
@@ -282,6 +370,7 @@ export function applyAssessmentAnalysisFence(
                   sources: run.sources,
                   requestId: run.requestId,
                   responseKeys: run.responseKeys,
+                  responseSlots: run.responseSlots,
                   report,
                   releasedAt: now,
                 },
@@ -290,7 +379,17 @@ export function applyAssessmentAnalysisFence(
         },
         now
       ),
-      body: { current },
+      body: current
+        ? { current }
+        : {
+            current,
+            reason: assessmentAnalysisRefusalReason(
+              state,
+              token.meetingId,
+              run,
+              now
+            ),
+          },
     };
   }
   if (!run) return consentRequired(state);

@@ -5066,6 +5066,7 @@
         "assessment": {
           "add_question": "Add question",
           "analysis": {
+            "answers_changed": "The answers changed while Mira was reading them. Refresh to analyze them again.",
             "breakdown": "Breakdown by question",
             "busy": "Mira is analyzing these answers or just did. Try again in a minute.",
             "common_misconceptions": "Common misconceptions",
@@ -5077,6 +5078,7 @@
             "error": "Mira couldn't analyze the answers. Try again.",
             "follow_ups": "Suggested follow-ups",
             "misconceptions": "Misconceptions",
+            "needs_more_answers": "Answers changed since the last analysis. Mira can analyze again once more people answer or the assessment closes.",
             "refresh": "Refresh analysis",
             "run": "Analyze with Mira",
             "title": "Mira analysis",

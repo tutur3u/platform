@@ -4,11 +4,13 @@ import {
   MIRA_ROOM_NOTICE_VERSION as version,
   meetRealtimeTokenPayloadSchema,
 } from '@tuturuuu/realtime/meet';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type RoomServiceState,
   roomService,
 } from '../../../../../../../apps/meet-realtime/src/room-service';
+import { applyLiveActivities } from '../../../../../../realtime/src/meet/live-activities';
+import { meetRealtimeClientMessageSchema } from '../../../../../../realtime/src/meet/messages';
 import { endMeetRoom } from '../../../../../../realtime/src/meet/room-ending';
 import { EMPTY_ACTIVITIES } from '../../../../../../realtime/src/meet/live-activity-views';
 
@@ -43,6 +45,8 @@ import { analyzeMeetAssessment } from './mira-assessment-analysis';
 
 const alice = '00000000-0000-4000-8000-0000000000a1';
 const bob = '00000000-0000-4000-8000-0000000000b2';
+const carol = '00000000-0000-4000-8000-0000000000c3';
+const q1 = '00000000-0000-4000-8000-0000000000d4';
 const meetingId = '00000000-0000-4000-8000-000000000002';
 const model = {
   id: 'google/gemini-3.1-flash-lite',
@@ -114,6 +118,49 @@ const optOut = () =>
     version,
     acceptanceRevision: 1,
   });
+/** `id` joins the room and turns room Mira on. */
+function joinWithMiraOn(id: string) {
+  room = admitOrHold(room, token(id), new Date().toISOString()).state;
+  const staged = apply(id, {
+    action: 'mira.room.choice',
+    choice: 'on',
+    version,
+    acceptanceRevision: 1,
+  }) as { pendingId?: string };
+  apply(id, { action: 'mira.room.confirm', pendingId: staged.pendingId });
+}
+/** A learner submits or edits their written answer, as the room stores it. */
+function submit(id: string, answer: string) {
+  const result = applyLiveActivities(
+    room,
+    {
+      message: meetRealtimeClientMessageSchema.parse({
+        type: 'activity.command',
+        command: { kind: 'assessment.submit', itemId: q1, answer },
+      }),
+      token: token(id),
+      now: new Date().toISOString(),
+    },
+    { assessment: true }
+  );
+  if (!result) throw new Error('Expected an activity outcome');
+  room = result.state;
+}
+const openAssessment = () => {
+  room = {
+    ...room,
+    liveActivities: {
+      ...room.liveActivities!,
+      assessment: { ...room.liveActivities!.assessment, status: 'open' },
+    },
+  };
+};
+/** Past the room's pause between analyses. */
+const afterCooldown = () => vi.setSystemTime(Date.now() + 61_000);
+const prompts = () =>
+  f.generate.mock.calls.map(
+    ([, input]) => (input as { prompt: string }).prompt
+  );
 
 /** generateMeetJson as the shared credit path runs it, guard included. */
 async function generate(
@@ -143,7 +190,12 @@ async function generate(
   return { result: { text } };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
   vi.resetAllMocks();
   duringProvider = undefined;
   f.checkConsent.mockResolvedValue(undefined);
@@ -174,11 +226,11 @@ beforeEach(() => {
       assessment: {
         status: 'closed',
         released: false,
-        items: [{ id: 'q1', prompt: 'Explain why', kind: 'long' }],
+        items: [{ id: q1, prompt: 'Explain why', kind: 'long' }],
         responses: [
           {
             participantId: bob,
-            itemId: 'q1',
+            itemId: q1,
             answer: 'Something only Bob wrote',
             revision: 0,
             // Submitted under Bob's current on, as the room binds it.
@@ -270,9 +322,12 @@ describe('analyzeMeetAssessment', () => {
     expect(room.assessmentAnalysisRelease).toBeUndefined();
   });
 
-  it.each(['withdrawal', 'room end'])(
+  it.each([
+    ['withdrawal', 409, 'MIRA_ROOM_CONSENT_REQUIRED'],
+    ['room end', 503, 'ASSESSMENT_ANALYSIS_UNAVAILABLE'],
+  ])(
     'withholds an accepted report when %s lands during settlement',
-    async (change) => {
+    async (change, status, code) => {
       f.generate.mockImplementation(async (actor, input) => {
         const result = await generate(actor, input);
         expect(room.assessmentAnalysisRelease?.report).toBeDefined();
@@ -282,10 +337,7 @@ describe('analyzeMeetAssessment', () => {
       });
       await expect(
         analyzeMeetAssessment(access, { locale: 'en' })
-      ).rejects.toMatchObject({
-        status: 409,
-        code: 'MIRA_ROOM_CONSENT_REQUIRED',
-      });
+      ).rejects.toMatchObject({ status, code });
       expect(actions().slice(-2)).toEqual([
         'activities.assessment.analysis.finish',
         'activities.assessment.analysis.confirm',
@@ -361,5 +413,100 @@ describe('analyzeMeetAssessment', () => {
     });
     expect(f.call.mock.calls.at(-1)?.[1]).not.toHaveProperty('report');
     expect(room.assessmentAnalysisRelease).toBeUndefined();
+  });
+
+  describe('refresh after answers change', () => {
+    beforeEach(openAssessment);
+
+    it('analyzes again after a learner edits an answer', async () => {
+      await analyzeMeetAssessment(access, { locale: 'en' });
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(f.generate).toHaveBeenCalledTimes(1);
+      submit(bob, 'Bob changed his mind');
+      expect(room.assessmentAnalysisRelease?.report).toBeUndefined();
+      afterCooldown();
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).resolves.toMatchObject({ kind: 'ready' });
+      expect(f.generate).toHaveBeenCalledTimes(2);
+      expect(prompts().at(-1)).toContain('Bob changed his mind');
+      expect(room.assessmentAnalysisRelease?.report).toBeDefined();
+    });
+
+    it('refuses as a consent change only when a contributor turned Mira off', async () => {
+      joinWithMiraOn(carol);
+      submit(carol, 'Carol answered');
+      await analyzeMeetAssessment(access, { locale: 'en' });
+      optOut();
+      afterCooldown();
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'MIRA_ROOM_CONSENT_REQUIRED',
+      });
+      expect(f.generate).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for more answers when an edit and too few new learners change the read', async () => {
+      await analyzeMeetAssessment(access, { locale: 'en' });
+      joinWithMiraOn(carol);
+      submit(carol, 'Carol answered');
+      submit(bob, 'Bob changed his mind');
+      afterCooldown();
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'ASSESSMENT_ANALYSIS_NEEDS_MORE_ANSWERS',
+      });
+      expect(f.generate).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports answers that change during the run as stale, not as consent', async () => {
+      duringProvider = () => submit(bob, 'Bob changed his mind');
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'ASSESSMENT_ANALYSIS_STALE',
+      });
+      expect(room.miraRoom?.choices[bob]?.choice).toBe('on');
+      expect(room.assessmentAnalysisRelease).toBeUndefined();
+      expect(actions().at(-1)).toBe('activities.assessment.analysis.finish');
+    });
+
+    it('still refuses as consent when an author opts out and edits during the run', async () => {
+      duringProvider = () => {
+        submit(bob, 'Bob changed his mind');
+        optOut();
+      };
+      await expect(
+        analyzeMeetAssessment(access, { locale: 'en' })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: 'MIRA_ROOM_CONSENT_REQUIRED',
+      });
+      expect(room.assessmentAnalysisRelease).toBeUndefined();
+    });
+  });
+
+  it('reports a kept report it cannot read as unavailable, not as consent', async () => {
+    await analyzeMeetAssessment(access, { locale: 'en' });
+    room = {
+      ...room,
+      assessmentAnalysisRelease: {
+        ...room.assessmentAnalysisRelease!,
+        report: { unreadable: true },
+      },
+    };
+    await expect(
+      analyzeMeetAssessment(access, { locale: 'en' })
+    ).rejects.toMatchObject({
+      status: 503,
+      code: 'ASSESSMENT_ANALYSIS_UNAVAILABLE',
+    });
   });
 });

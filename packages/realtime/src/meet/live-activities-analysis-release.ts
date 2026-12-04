@@ -1,14 +1,15 @@
 import {
+  currentMiraRoomOnRevision,
   type MiraRoomSources,
   miraRoomSourcesCurrent,
 } from './room-mira-choices';
 import type { RoomServiceState } from './room-service';
 
 /**
- * Re-run limits for assessment analysis: a new report is released only when
- * the set of accounts it reads differs from the last released one by at
- * least `minChangedIdentities` accounts, or the assessment has closed since.
- * Below that threshold only a still-eligible report can be reused.
+ * A fresh report is allowed once at least `minChangedIdentities` accounts
+ * have joined or left the read set, or when the assessment closes. Below
+ * that threshold the room can reuse an eligible report, or refresh after
+ * edits when all released slots, contributors, and consent still match.
  */
 export const ASSESSMENT_ANALYSIS_RELEASE = {
   minChangedIdentities: 5,
@@ -36,6 +37,8 @@ export type AssessmentAnalysisRelease = AssessmentAnalysisScope & {
   sources: MiraRoomSources;
   requestId?: string;
   responseKeys?: (number | string)[];
+  /** Room-only (item, participant) pairs, stable across edits. */
+  responseSlots?: string[];
   report?: unknown;
   releasedAt: number;
 };
@@ -94,14 +97,25 @@ export function invalidateRevokedAssessmentReport(
   };
 }
 
-/** A withdrawn report leaves its contributor set as the differencing baseline. */
+/**
+ * Whether the last released report can be returned again, or a new run may
+ * start. A withdrawn report retains its contributors and response slots as
+ * the baseline. Below the release threshold, consent changes take priority.
+ * Changes to the contributor set or loss of a released slot require more
+ * answers. Edits can start a fresh run when those slots are all still read.
+ */
 export function assessmentReportReuse(
   state: RoomServiceState,
   scope: AssessmentAnalysisScope,
-  sources: MiraRoomSources
+  read: {
+    sources: MiraRoomSources;
+    responseKeys: readonly (number | string)[];
+    responseSlots: readonly string[];
+  },
+  meetingId: string | undefined
 ): {
   state: RoomServiceState;
-  decision: 'fresh' | 'withheld' | 'reuse';
+  decision: 'fresh' | 'consent' | 'needs_more_answers' | 'reuse';
   report?: unknown;
 } {
   const released = state.assessmentAnalysisRelease;
@@ -113,9 +127,18 @@ export function assessmentReportReuse(
     };
   }
   const before = Object.keys(released.sources);
-  const invalid =
-    !released.responseKeys?.length ||
-    before.some((id) => sources[id] !== released.sources[id]);
+  // A contributor whose current on is no longer the one the report read
+  // turned Mira off or chose again; one who only stopped answering did not.
+  const withdrawn = before.some(
+    (id) =>
+      currentMiraRoomOnRevision(state, meetingId, id) !== released.sources[id]
+  );
+  const left = before.filter((id) => !Object.hasOwn(read.sources, id)).length;
+  const keys = new Set(read.responseKeys);
+  const allRevisionsRead =
+    !!released.responseKeys?.length &&
+    released.responseKeys.every((key) => keys.has(key));
+  const invalid = withdrawn || left > 0 || !allRevisionsRead;
   if (invalid && released.report !== undefined) {
     state = {
       ...state,
@@ -123,16 +146,26 @@ export function assessmentReportReuse(
     };
   }
   const changed =
-    Object.keys(sources).filter((id) => !Object.hasOwn(released.sources, id))
-      .length + before.filter((id) => !Object.hasOwn(sources, id)).length;
+    Object.keys(read.sources).filter(
+      (id) => !Object.hasOwn(released.sources, id)
+    ).length + left;
   if (
     changed >= ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities ||
     (scope.closed && !released.closed)
   )
     return { state, decision: 'fresh' };
-  return invalid || released.report === undefined
-    ? { state, decision: 'withheld' }
-    : { state, decision: 'reuse', report: released.report };
+  if (!invalid && released.report !== undefined)
+    return { state, decision: 'reuse', report: released.report };
+  if (withdrawn) return { state, decision: 'consent' };
+  if (changed > 0) return { state, decision: 'needs_more_answers' };
+
+  // Reports with only revision keys can prove the slots are still selected
+  // as long as those exact revisions are still read.
+  const slots = new Set(read.responseSlots);
+  const allSlotsRead = released.responseSlots?.length
+    ? released.responseSlots.every((slot) => slots.has(slot))
+    : allRevisionsRead;
+  return { state, decision: allSlotsRead ? 'fresh' : 'needs_more_answers' };
 }
 
 /** A report small enough to keep, as JSON; anything else is not kept. */

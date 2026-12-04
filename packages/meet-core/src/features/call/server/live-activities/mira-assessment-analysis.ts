@@ -1,7 +1,9 @@
 import 'server-only';
 
 import {
+  ASSESSMENT_ANALYSIS_STALE,
   type AssessmentAnalysisPreparation,
+  type AssessmentAnalysisRefusalReason,
   type AssessmentAnalysisReply,
   MIRA_ROOM_CONSENT_REQUIRED,
 } from '@tuturuuu/realtime/meet';
@@ -42,9 +44,37 @@ const unavailable = () =>
     'ASSESSMENT_ANALYSIS_UNAVAILABLE'
   );
 
+const stale = () =>
+  new MeetCallAccessError(
+    409,
+    'The assessment changed while Mira was reading it.',
+    ASSESSMENT_ANALYSIS_STALE
+  );
+
+type FenceReply = {
+  current?: boolean;
+  reason?: AssessmentAnalysisRefusalReason;
+};
+
+/**
+ * The refusal for a run the room no longer holds current. Only the room's
+ * `consent` reason, or a room that names no reason, is a consent refusal.
+ */
+function notCurrent({ reason }: FenceReply) {
+  if (reason === 'stale') return stale();
+  if (reason === 'expired') return unavailable();
+  return consentChanged();
+}
+
+const isConsentRefusal = (error: unknown) =>
+  !!error &&
+  typeof error === 'object' &&
+  Reflect.get(error, 'code') === 'MIRA_ROOM_CONSENT_REQUIRED';
+
 function cachedReport(report: unknown): AssessmentAnalysisResult {
   const cached = cachedAnalysisSchema.safeParse(report);
-  if (!cached.success) throw consentChanged();
+  // A kept report this Worker cannot read is a failure, not a conflict.
+  if (!cached.success) throw unavailable();
   return { kind: 'ready', analysis: cached.data };
 }
 
@@ -56,9 +86,8 @@ function cachedReport(report: unknown): AssessmentAnalysisResult {
  * room Mira on under its notice, with per-option counts only above its
  * response thresholds and totals only as bands, so the browser never chooses
  * what Mira reads. Every Private Mira gate of activity drafting applies, and
- * the meeting's credit source is billed through `generateMeetJson`. Nothing
- * is billed when there are no answers, or when fewer than five accounts
- * changed since the last report, which the room then returns again.
+ * the meeting's credit source is billed through `generateMeetJson`. Empty
+ * reads and cached reports use no credits.
  *
  * A fresh room read immediately before prompt construction binds its authors
  * to their current Mira choice revisions. Provider transport rechecks those
@@ -86,7 +115,7 @@ export async function analyzeMeetAssessment(
       if ('empty' in reserved) return { kind: 'empty' };
       const { requestId } = reserved;
       const finish = (report?: AssessmentAnalysis) =>
-        callRoomService<{ current?: boolean }>(
+        callRoomService<FenceReply>(
           access,
           {
             action: 'activities.assessment.analysis.finish',
@@ -95,7 +124,7 @@ export async function analyzeMeetAssessment(
           },
           roomOptions
         );
-      let finished: Promise<{ current?: boolean }> | undefined;
+      let finished: Promise<FenceReply> | undefined;
       try {
         const input = await callRoomService<AssessmentAnalysisPreparation>(
           access,
@@ -123,7 +152,8 @@ export async function analyzeMeetAssessment(
               if (!parsed.success) throw unavailable();
               const accepted = settleAssessmentAnalysis(input, parsed.data);
               finished = finish(accepted);
-              if ((await finished).current !== true) throw consentChanged();
+              const settled = await finished;
+              if (settled.current !== true) throw notCurrent(settled);
               analysis = accepted;
             },
             guardProvider: (upstream, model, brokered) =>
@@ -140,13 +170,21 @@ export async function analyzeMeetAssessment(
         );
         if (!analysis) throw unavailable();
         await checkConsent();
-        const confirmed = await callRoomService<{ current?: boolean }>(
+        const confirmed = await callRoomService<FenceReply>(
           access,
           { action: 'activities.assessment.analysis.confirm', requestId },
           roomOptions
         );
-        if (confirmed.current !== true) throw consentChanged();
+        if (confirmed.current !== true) throw notCurrent(confirmed);
         return { kind: 'ready', analysis };
+      } catch (error) {
+        // A provider lease the room refused is reported as a consent change.
+        // Ending the run asks the room why, so a run refused only because
+        // its answers changed is not mistaken for one.
+        if (finished || !isConsentRefusal(error)) throw error;
+        finished = finish();
+        const settled = await finished.catch(() => undefined);
+        throw settled && settled.current !== true ? notCurrent(settled) : error;
       } finally {
         // A failed run still ends its slot and starts the cooldown.
         if (!finished) await finish().catch(() => undefined);
