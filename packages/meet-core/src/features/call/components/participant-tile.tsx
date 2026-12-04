@@ -250,10 +250,10 @@ function ParticipantTileImpl({
       data-focus-view={expanded || undefined}
       className={cn(
         '@container group relative isolate min-h-0 overflow-hidden rounded-sm bg-muted/40 ring-1 ring-border',
-        isSpeaking && 'ring-2 ring-dynamic-green',
         handRaised &&
           kind === 'camera' &&
           'shadow-dynamic-orange/15 shadow-lg ring-2 ring-dynamic-orange',
+        isSpeaking && 'ring-2 ring-dynamic-green',
         className,
         expanded && 'fixed inset-0 z-50 size-full rounded-none bg-background'
       )}

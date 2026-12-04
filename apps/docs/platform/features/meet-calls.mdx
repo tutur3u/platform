@@ -1581,6 +1581,13 @@ locally and affect the transmitted video; no image is sent to an AI provider
 for these effects. Soft portrait is subtle whole-frame smoothing and lighting,
 not face-aware cosmetic placement. Reactions are temporary and rate limited.
 
+In Meet media calls, a green ring follows microphone activity on the local and
+remote participant tiles. The browser measures the microphone tracks on the
+visible stage. Screen-share audio and presence-only rooms do not trigger the
+ring. The ring clears when a microphone is muted or after a brief pause in
+speech. A raised hand retains its badge while its holder speaks. The stage test
+`call-stage-speaking.test.tsx` covers microphone activity, silence and mute.
+
 #### Reactions
 
 Picking a reaction sends it and closes the reactions popover (or the More menu

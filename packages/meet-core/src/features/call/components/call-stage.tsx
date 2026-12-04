@@ -15,6 +15,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import { useMiraStageTile } from '../hooks/use-mira-room-voice';
+import { useSpeakingMicrophones } from '../hooks/use-speaking-microphones';
 import { useLargeRoomLabels } from '../lib/large-room-labels';
 import { orderStageTiles } from '../lib/negotiation';
 import type { MeetRoomController } from '../lib/room-controller';
@@ -45,6 +46,7 @@ type Tile = {
   participant: MeetRealtimePresence;
   kind: 'camera' | 'screen';
   stream: MediaStream | null;
+  microphone?: MediaStreamTrack;
 };
 const columns = (count: number) =>
   count < 2
@@ -185,6 +187,11 @@ export function CallStage({
           stream: self
             ? room.localStream
             : streamFor(key, [remote?.audio, remote?.video]),
+          microphone: participant.media.audioEnabled
+            ? self
+              ? room.localStream?.getAudioTracks?.()[0]
+              : remote?.audio
+            : undefined,
         });
       if (participant.media.screenEnabled || (self && room.screenStream)) {
         const screenKey = `${participant.userId}:screen`;
@@ -281,6 +288,11 @@ export function CallStage({
   if (!share && railFocus !== null) setRailFocus(null);
   const shareRail = sidebar && !!share && !activityRail;
   const railHidden = shareRail && hiddenShareKey === share?.key;
+  const speaking = useSpeakingMicrophones(
+    railHidden || room.state.settings.transport === 'presence'
+      ? []
+      : visible.flatMap(({ microphone }) => (microphone ? [microphone] : []))
+  );
   const peopleCount = Object.keys(room.state.participants).length;
   // Hidden tiles cannot offer their own audio retry, so the stage plays their
   // audio and its Resume audio button covers any playback the browser blocks.
@@ -334,6 +346,7 @@ export function CallStage({
         share && tile.kind === 'camera' && '[&_video]:object-cover'
       )}
       kind={tile.kind}
+      isSpeaking={tile.microphone ? speaking.has(tile.microphone) : false}
       participant={tile.participant}
       activityBadge={participantActivities?.[tile.participant.userId]}
       stream={tile.stream}
