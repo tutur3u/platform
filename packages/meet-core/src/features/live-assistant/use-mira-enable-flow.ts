@@ -12,6 +12,7 @@ import { useContext, useState } from 'react';
 import { CallPanelOwnerContext } from '../call/components/resizable-call-panel';
 import { roomMiraConsentKey } from '../call/components/room-mira-key';
 import { useRoomMira } from '../call/components/use-room-mira';
+import { useMeetUxV2 } from '../call/prejoin/prejoin-context';
 import { useMeetCallUx } from '../call/prejoin/use-meet-call-ux';
 import { useMiraWorkspaceTerms } from './mira-workspace-terms';
 import { miraAccountConfirmationKey } from './use-mira-account-confirmation';
@@ -26,7 +27,9 @@ export type MiraEnablePlan = {
   account: boolean;
   /**
    * The host turns their own Mira on ("Mira for me") so the action that
-   * opened the dialog, such as Start transcript, can continue.
+   * opened the dialog, such as Start transcript, can continue. Only in the
+   * account flow, whose notice the dialog shows; the tick-box flow hands the
+   * choice to the Mira control instead.
    */
   self: boolean;
   /** Only the workspace owner, an admin or staff can allow AI; this person cannot. */
@@ -77,9 +80,12 @@ async function inStep<T>(step: MiraEnableStep, work: () => Promise<T>) {
  *
  * When the dialog continues another action (`continues`), the host's own
  * Mira choice is part of the same confirm: the room acceptance alone leaves
- * "Mira for me" off and the room refuses the host's transcript Allow. That
- * choice is recorded for this person only, under the room notice the dialog
- * shows, after their account confirmation when the room asks for it.
+ * "Mira for me" off and the room refuses the host's transcript Allow. In the
+ * account flow that choice is recorded for this person only, under the room
+ * notice and About Mira lines the dialog shows, after their account
+ * confirmation when the room asks for it. The tick-box flow never records it
+ * here: the action ends with `self_handoff` so the person ticks the box in
+ * the Mira control.
  */
 export function useMiraEnableFlow({
   wsId,
@@ -98,6 +104,9 @@ export function useMiraEnableFlow({
   continues?: boolean;
 }) {
   const accountId = useContext(CallPanelOwnerContext);
+  const meetUxV2 = useMeetUxV2();
+  const accountFlow = (view: { accountConfirmation?: unknown } | undefined) =>
+    meetUxV2 && view?.accountConfirmation !== undefined;
   const callUx = useMeetCallUx();
   const locale = useLocale();
   const client = useQueryClient();
@@ -137,7 +146,11 @@ export function useMiraEnableFlow({
     workspace: terms.state === 'owner',
     room: roomOff,
     account: accountRequired,
-    self: continues && roomOff && (!room || room.choice !== 'on'),
+    // Without a room view yet the flow is decided after the acceptance.
+    self:
+      continues &&
+      roomOff &&
+      (room ? accountFlow(room) && room.choice !== 'on' : meetUxV2),
     ownerNeeded:
       terms.state === 'read-only' && (workspaceBlocked || !mira.available),
     role: terms.role,
@@ -149,7 +162,7 @@ export function useMiraEnableFlow({
   const enable = useMutation({
     mutationFn: async (
       onEnabled?: () => Promise<unknown>
-    ): Promise<'enabled' | 'account_statement_required'> => {
+    ): Promise<'enabled' | 'account_statement_required' | 'self_handoff'> => {
       if (mira.availabilityRefusal?.code === 'room_mira_disabled')
         throw new MiraEnableStepError(
           'room',
@@ -239,6 +252,9 @@ export function useMiraEnableFlow({
           return fresh;
         });
       if (continues && (current.choice !== 'on' || current.noticeStale)) {
+        // The tick-box notice is not in this dialog, so its on is never
+        // recorded here; the person chooses in the Mira control.
+        if (!accountFlow(current)) return 'self_handoff';
         if (current.accountConfirmation === 'required') {
           if (!activePlan.account) return review({ account: true, self: true });
           current = await confirmAccount('account');
@@ -268,6 +284,8 @@ export function useMiraEnableFlow({
     retry: terms.retry,
     /** The workspace step is saved, so only later steps remain. */
     workspaceDone: plan?.workspace === true && terms.state === 'accepted',
+    /** The notice the host's own choice is hashed over. */
+    noticeMode: mira.noticeMode,
     enable,
   };
 }

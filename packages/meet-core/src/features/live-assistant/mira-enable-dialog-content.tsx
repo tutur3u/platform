@@ -17,6 +17,7 @@ import { useTranslations } from 'next-intl';
 import { type RefObject, useId, useState } from 'react';
 import { MiraWorkspaceTerms } from './mira-workspace-terms';
 import { MeetAiRefusalState } from '../meet-ai-refusal/meet-ai-refusal-state';
+import { MiraAboutLink } from '../call/components/mira-about-link';
 import { RoomMiraRoomNotice } from '../call/components/room-mira-room-notice';
 import {
   type MiraEnableStep,
@@ -50,6 +51,7 @@ export function MiraEnableDialogContent({
   workspaceBlocked,
   onEnabled,
   forSelf = false,
+  onSelfNeeded,
   onDecline,
   onDone,
   busyRef,
@@ -61,6 +63,8 @@ export function MiraEnableDialogContent({
   onEnabled?: () => Promise<unknown>;
   /** The confirm also turns the host's own Mira on before `onEnabled`. */
   forSelf?: boolean;
+  /** Hands the host's own choice to the Mira control (tick-box flow). */
+  onSelfNeeded?: () => void;
   onDecline: () => void;
   onDone: () => void;
   /** Mirrors the running action so the host ignores closes meanwhile. */
@@ -71,14 +75,21 @@ export function MiraEnableDialogContent({
   const consent = useTranslations('meet.mira_consent');
   const adultsId = useId();
   const [adults, setAdults] = useState(false);
-  const { plan, workspaceDone, enable, failed, retry, availabilityRefusal } =
-    useMiraEnableFlow({
-      wsId,
-      meetingId,
-      canManage,
-      workspaceBlocked,
-      continues: forSelf && !!onEnabled,
-    });
+  const {
+    plan,
+    workspaceDone,
+    enable,
+    failed,
+    retry,
+    availabilityRefusal,
+    noticeMode,
+  } = useMiraEnableFlow({
+    wsId,
+    meetingId,
+    canManage,
+    workspaceBlocked,
+    continues: forSelf && !!onEnabled,
+  });
   if (busyRef) busyRef.current = enable.isPending;
   if (availabilityRefusal?.code === 'room_mira_disabled')
     return (
@@ -208,7 +219,17 @@ export function MiraEnableDialogContent({
           <p>
             {consent('host_adults')}. {consent('host_terms_v2')}
           </p>
-          {plan.self && <RoomMiraRoomNotice />}
+          {plan.self && (
+            <div className="space-y-1">
+              <p className="text-foreground">{ai('enable_self_note')}</p>
+              {/* The host's own on is hashed over this notice and the About
+                  Mira lines, so both are in the same control. */}
+              <div className="flex items-start justify-between gap-2">
+                <RoomMiraRoomNotice />
+                <MiraAboutLink mode={noticeMode} />
+              </div>
+            </div>
+          )}
         </div>
       )}
       {enable.isError && (
@@ -234,6 +255,7 @@ export function MiraEnableDialogContent({
                 if (outcome === 'account_statement_required') return;
                 if (plan.workspace) toast.success(t('allowed'));
                 onDone();
+                if (outcome === 'self_handoff') onSelfNeeded?.();
               },
             })
           }

@@ -123,8 +123,13 @@ export function MeetingAiPanel({
     openEnable?.({
       meetingId: ai.meetingId,
       reason: 'room',
-      // The start needs the host's own Mira on, so the confirm turns it on.
+      // The start needs the host's own Mira on, so the confirm turns it on
+      // in the account flow. The tick-box flow asks for it in the Mira
+      // control, and the start resumes once the box is ticked.
       forSelf: true,
+      onSelfNeeded: () => {
+        if (!askOwnMira()) runStart();
+      },
       // The dialog names its own failure; a refused start keeps its reason.
       onEnabled: () =>
         start().catch((error: unknown) => {

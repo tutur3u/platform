@@ -99,6 +99,7 @@ export function MiraEnableDialog({
           workspaceBlocked={blocked || request?.reason === 'workspace'}
           onEnabled={request?.onEnabled}
           forSelf={request?.forSelf === true}
+          onSelfNeeded={request?.onSelfNeeded}
           busyRef={busy}
           onDecline={() => close(true)}
           onDone={() => close(false)}

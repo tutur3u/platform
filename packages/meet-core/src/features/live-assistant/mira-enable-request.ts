@@ -18,6 +18,11 @@ export type MiraEnableRequest = {
    * same confirm turns it on for them, and only for them.
    */
   forSelf?: boolean;
+  /**
+   * Runs instead of `onEnabled` when room Mira is on but the requester's own
+   * Mira must be chosen in the Mira control (the tick-box flow).
+   */
+  onSelfNeeded?: () => void;
 };
 
 let request: MiraEnableRequest | null = null;

@@ -14,7 +14,7 @@ import type {
   RoomMiraConsent,
 } from '@tuturuuu/internal-api';
 import { WorkspaceVisibilityProvider } from '@tuturuuu/ui/hooks/use-workspace-visibility';
-import { NextIntlClientProvider } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../apps/meet/messages/en.json';
 
@@ -58,11 +58,13 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
 
 import { CallPanelOwnerContext } from '../call/components/resizable-call-panel';
 import { PrejoinProvider } from '../call/prejoin/prejoin-context';
+import { hashMiraConsentText } from './mira-consent-box';
 import { MiraEnableDialog } from './mira-enable-dialog';
 import {
   clearMiraEnableRequest,
   useMiraEnableOpener,
 } from './mira-enable-request';
+import { miraRoomChoiceText } from './mira-notice-text';
 
 const ai = messages.meet.ai;
 const consent = messages.meet.mira_consent;
@@ -82,6 +84,8 @@ let room: {
   /** Account confirmation the room asks for once Mira is on. */
   accountAfterAccept: MiraAccountConfirmation;
   choice: 'on' | 'off' | null;
+  /** False: a room without the account flow (the tick-box notice). */
+  accountFlow: boolean;
 };
 
 function view(): RoomMiraConsent {
@@ -104,7 +108,7 @@ function view(): RoomMiraConsent {
     canAccept: true,
     status: { active: !!room.revision, included: 0, admitted: 1 },
     boxTickedByDefault: false,
-    accountConfirmation: room.account,
+    ...(room.accountFlow ? { accountConfirmation: room.account } : {}),
     noticeMode: 'room',
   };
 }
@@ -124,32 +128,39 @@ function Opener() {
   return null;
 }
 
-function show() {
+function show({ uxV2 = true }: { uxV2?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  const call = (
+    <CallPanelOwnerContext.Provider value={ACCOUNT_ID}>
+      <MiraEnableDialog
+        wsId="synthetic-ws"
+        meetingId={MEETING_ID}
+        data={undefined}
+        canManage
+      />
+      <Opener />
+    </CallPanelOwnerContext.Provider>
+  );
   render(
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <WorkspaceVisibilityProvider actorId={ACCOUNT_ID}>
-          <PrejoinProvider
-            info={{
-              meetingId: MEETING_ID,
-              meetingName: 'Test call',
-              displayName: 'Host',
-              leaveHref: '/',
-            }}
-          >
-            <CallPanelOwnerContext.Provider value={ACCOUNT_ID}>
-              <MiraEnableDialog
-                wsId="synthetic-ws"
-                meetingId={MEETING_ID}
-                data={undefined}
-                canManage
-              />
-              <Opener />
-            </CallPanelOwnerContext.Provider>
-          </PrejoinProvider>
+          {uxV2 ? (
+            <PrejoinProvider
+              info={{
+                meetingId: MEETING_ID,
+                meetingName: 'Test call',
+                displayName: 'Host',
+                leaveHref: '/',
+              }}
+            >
+              {call}
+            </PrejoinProvider>
+          ) : (
+            call
+          )}
         </WorkspaceVisibilityProvider>
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -157,8 +168,14 @@ function show() {
 }
 
 /** Opens the dialog the way Start transcript does and returns its action. */
-async function startTranscript(onEnabled: () => Promise<unknown> = start) {
-  show();
+async function startTranscript(
+  onEnabled: () => Promise<unknown> = start,
+  {
+    uxV2 = true,
+    onSelfNeeded,
+  }: { uxV2?: boolean; onSelfNeeded?: () => void } = {}
+) {
+  show({ uxV2 });
   await waitFor(() => expect(opener).not.toBeNull());
   act(() =>
     opener?.({
@@ -166,6 +183,7 @@ async function startTranscript(onEnabled: () => Promise<unknown> = start) {
       reason: 'room',
       onEnabled,
       forSelf: true,
+      onSelfNeeded,
     })
   );
   return screen.findByRole('button', { name: ai.enable_confirm });
@@ -180,6 +198,7 @@ beforeEach(() => {
     account: 'confirmed',
     accountAfterAccept: 'confirmed',
     choice: null,
+    accountFlow: true,
   };
   api.readAudience.mockResolvedValue(accepted);
   api.readTranscript.mockResolvedValue({ available: false });
@@ -217,8 +236,16 @@ afterEach(() => {
 
 it('turns room Mira on, then Mira for the host, then starts the transcript in one confirm', async () => {
   const action = await startTranscript();
-  // The dialog shows the room notice the host's own choice is recorded under.
+  // The dialog shows what the host's own choice is recorded under: the room
+  // notice and, in the same control, the About Mira lines.
+  expect(screen.getByText(ai.enable_self_note)).toBeTruthy();
   expect(screen.getByText(consent.room_notice)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: consent.about }));
+  expect(await screen.findByText(consent.info_what_account)).toBeTruthy();
+  expect(screen.getByText(consent.info_readers)).toBeTruthy();
+  fireEvent.keyDown(document.activeElement ?? document.body, {
+    key: 'Escape',
+  });
   fireEvent.click(action);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(api.calls).toEqual(['accept', 'choice:on', 'transcript-consent']);
@@ -232,8 +259,17 @@ it('turns room Mira on, then Mira for the host, then starts the transcript in on
       acceptanceRevision: 1,
       expectedActorId: ACCOUNT_ID,
       version: expect.any(String),
-      textHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     })
+  );
+  // The recorded hash is over exactly the notice the dialog showed.
+  const t = createTranslator({
+    locale: 'en',
+    messages,
+    namespace: 'meet.mira_consent',
+  });
+  const shown = miraRoomChoiceText((key) => t(key as never), 'room');
+  expect(api.setChoice.mock.calls[0]?.[1].textHash).toBe(
+    await hashMiraConsentText(shown)
   );
   expect(room.choice).toBe('on');
 });
@@ -363,3 +399,26 @@ it('leaves the host choice to them for a continued action that does not ask for 
   expect(api.setChoice).not.toHaveBeenCalled();
   expect(retry).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ['the meeting uses the tick-box flow', { uxV2: false, accountFlow: true }],
+  ['the room has no account flow', { uxV2: true, accountFlow: false }],
+])(
+  'hands the host choice to the Mira control when %s',
+  async (_label, { uxV2, accountFlow }) => {
+    room.accountFlow = accountFlow;
+    const handoff = vi.fn();
+    const action = await startTranscript(start, {
+      uxV2,
+      onSelfNeeded: handoff,
+    });
+    // The dialog records no tick-box choice, so it shows no such promise.
+    expect(screen.queryByText(ai.enable_self_note)).toBeNull();
+    fireEvent.click(action);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(api.calls).toEqual(['accept']);
+    expect(api.setChoice).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
+    expect(handoff).toHaveBeenCalledOnce();
+  }
+);

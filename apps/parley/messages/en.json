@@ -4173,6 +4173,7 @@
       "enable_later": "Later",
       "enable_partial_failed": "AI is allowed for this workspace, but Mira couldn't be turned on for this meeting. Try again.",
       "enable_self_failed": "Mira is on for this meeting, but it couldn't be turned on for you. Try again.",
+      "enable_self_note": "Confirming also turns Mira on for you.",
       "enable_start_failed": "Mira is on, but the transcript didn't start. Try again.",
       "enable_title": "Turn on Mira to transcribe?",
       "failed": "Meeting AI could not complete this request. Your saved transcript is still available.",
