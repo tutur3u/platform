@@ -118,7 +118,8 @@ export function publicMeetSearch(
   beforeSearch?: () => Promise<boolean | void>,
   recordTiming?: (phase: string, elapsedMs: number) => void,
   replyLanguage?: MeetReplyLanguage,
-  preserveGroundedResult = false
+  preserveGroundedResult = false,
+  providerOptions?: Parameters<typeof generateText>[0]['providerOptions']
 ) {
   const steps: MeetGenerationStep[] = [];
   const sources: MeetCitationSource[] = [];
@@ -168,6 +169,7 @@ export function publicMeetSearch(
         maxRetries: 0,
         stopWhen: stepCountIs(1),
         abortSignal: signal,
+        ...(providerOptions ? { providerOptions } : {}),
       })
         .catch((error: unknown) => {
           if (groundingRejected(error)) {
@@ -248,7 +250,11 @@ export function publicMeetSearch(
         };
         groundedAnswer = result.text;
       } else {
-        groundedAnswer = resolveMeetCitations(result.text, sources).trim();
+        // A grounded response can carry sources without answer text, for
+        // example when output stops at the token limit. It is no answer.
+        const resolved = resolveMeetCitations(result.text, sources).trim();
+        if (!resolved) return { issue: SEARCH_GROUNDING_UNAVAILABLE };
+        groundedAnswer = resolved;
       }
       return {
         answer: groundedAnswer,

@@ -197,7 +197,12 @@ export async function answerMeetChat(
             options.replyLanguage,
             // Private chat renders Google's search entry point with the
             // answer; room chat posts the cited answer with a source footer.
-            automaticSearch && options.audience === 'private'
+            automaticSearch && options.audience === 'private',
+            // Room search keeps thinking short so the step budget leaves
+            // room for the grounded answer text.
+            options.audience !== 'private'
+              ? roomSearchProviderOptions(model.providerModelId)
+              : undefined
           );
           if (automaticSearch)
             publicTools.google_search = tool({
@@ -473,6 +478,40 @@ export async function answerMeetChat(
               Boolean(workspaceTools[call.toolName])
             );
           const grounding = search.grounding();
+          let text = grounding
+            ? search.answer()
+            : search.answer()
+              ? formatMeetSourceAnswer(search.answer(), search.sources)
+              : formatMeetSourceAnswer(result.text.trim(), sources);
+          // A search that produced no answer text must not leave the turn
+          // empty: answer once more without tools from the model's own
+          // knowledge.
+          const fallbackSteps: MeetGenerationStep[] = [];
+          if (
+            !text.trim() &&
+            !approvals.length &&
+            !toolFree &&
+            !privateStream &&
+            (search.steps.length > 0 || !!searchIssue)
+          ) {
+            const fallback = await generateText({
+              ...settings,
+              tools: {},
+              stopWhen: stepCountIs(1),
+              prepareStep: () => {
+                signal.throwIfAborted();
+                return { toolChoice: 'none' as const };
+              },
+            }).catch((error: unknown) => {
+              options.onStreamFailure?.(
+                boundedUsage([...observedSteps, ...search.steps, {}])
+              );
+              throw error;
+            });
+            signal.throwIfAborted();
+            fallbackSteps.push(...fallback.steps);
+            text = formatMeetSourceAnswer(fallback.text.trim(), []);
+          }
           return {
             approvals,
             ...(grounding ? { grounding } : {}),
@@ -483,11 +522,7 @@ export async function answerMeetChat(
             // Generation stops at the step that grounds, so any model text
             // from it was written before the search result existed. The
             // grounded answer replaces it; approvals are still returned.
-            text: grounding
-              ? search.answer()
-              : search.answer()
-                ? formatMeetSourceAnswer(search.answer(), search.sources)
-                : formatMeetSourceAnswer(result.text.trim(), sources),
+            text,
             ...boundedUsage([
               ...result.steps.map((step) => ({
                 ...step,
@@ -496,6 +531,7 @@ export async function answerMeetChat(
                 ),
               })),
               ...search.steps,
+              ...fallbackSteps,
             ]),
           };
         },
@@ -508,6 +544,12 @@ export async function answerMeetChat(
   );
   if (Either.isLeft(response)) throw response.left;
   return response.right;
+}
+
+/** Short thinking for a room's grounded search call, when the model has one. */
+function roomSearchProviderOptions(providerModelId: string) {
+  const thinkingConfig = fastGoogleThinkingConfig(providerModelId);
+  return thinkingConfig ? { google: { thinkingConfig } } : undefined;
 }
 
 /**

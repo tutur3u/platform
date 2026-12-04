@@ -377,6 +377,12 @@ Room Mira can always ground an `@mira` answer on Google Search:
   room answer is that grounded answer with its source footer. When the room
   budget, credits or the guard withhold Search, Mira answers without the web and
   shows no notice.
+- **Always an answer.** A grounding call that returns no answer text counts
+  as unavailable Search: Mira answers
+  without the web, answering once more without tools if the turn would
+  otherwise be empty. The room's grounding call uses the model's fast thinking
+  setting so its output budget leaves room for answer text. Regression
+  coverage: `packages/ai/src/meetings/chat-room-search-fallback.test.ts`.
 - **The requester's choice.** A signed-in requester may also turn on **Search
   the web** for one question. That search runs before the answer, and Mira says
   when it could not search.
