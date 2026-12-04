@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { AssistantMarkdown } from './ai-message-markdown';
 import { normalizeAssistantMarkdown } from './ai-message-math';
 
 const stylesheet = vi.hoisted(() => ({ loaded: false }));
@@ -11,7 +12,9 @@ vi.mock('katex/dist/katex.min.css', () => {
   return {};
 });
 
-const { AssistantMarkdown } = await import('./ai-message-markdown');
+const katexCssPath = createRequire(__filename).resolve(
+  'katex/dist/katex.min.css'
+);
 
 const quadraticReply = [
   'Phương trình bậc hai có dạng \\(ax^2 + bx + c = 0\\) \\((a \\neq 0)\\).',
@@ -48,10 +51,7 @@ async function renderReply(text: string) {
 describe('AssistantMarkdown math', () => {
   it('loads the KaTeX stylesheet that hides the MathML copy', () => {
     expect(stylesheet.loaded).toBe(true);
-    const css = readFileSync(
-      createRequire(import.meta.url).resolve('katex/dist/katex.min.css'),
-      'utf8'
-    );
+    const css = readFileSync(katexCssPath, 'utf8');
     expect(css).toMatch(
       /\.katex \.katex-mathml\{[^}]*clip-path:inset\(50%\)[^}]*position:absolute/
     );
@@ -102,10 +102,7 @@ describe('AssistantMarkdown math', () => {
       expect(node.getAttribute('style') ?? '').not.toMatch(/(^|;)\s*color\s*:/);
       expect(node.getAttribute('fill') ?? '').not.toMatch(/^#|rgb|black/i);
     }
-    const css = readFileSync(
-      createRequire(import.meta.url).resolve('katex/dist/katex.min.css'),
-      'utf8'
-    );
+    const css = readFileSync(katexCssPath, 'utf8');
     expect(css).toMatch(/\.katex svg\{[^}]*fill:currentColor/);
     expect(css).toMatch(/\.katex svg\{[^}]*stroke:currentColor/);
   });
@@ -113,8 +110,8 @@ describe('AssistantMarkdown math', () => {
 
 describe('normalizeAssistantMarkdown', () => {
   it('rewrites LaTeX delimiters outside code', () => {
-    expect(normalizeAssistantMarkdown('so \\(x^2\\) and \\[y\\] here')).toBe(
-      'so $x^2$ and $$y$$ here'
+    expect(normalizeAssistantMarkdown('so \\(x^2\\) and \\[y^2\\] here')).toBe(
+      'so $$x^2$$ and $$y^2$$ here'
     );
     expect(normalizeAssistantMarkdown('  $$x = 1$$  \ntext $$y$$')).toBe(
       '  $$\n  x = 1\n  $$\ntext $$y$$'
@@ -127,7 +124,54 @@ describe('normalizeAssistantMarkdown', () => {
     );
     expect(
       normalizeAssistantMarkdown('`\\(a\\)`\n```\n\\[b\\]\n```\n\\(c\\)')
-    ).toBe('`\\(a\\)`\n```\n\\[b\\]\n```\n$c$');
+    ).toBe('`\\(a\\)`\n```\n\\[b\\]\n```\n$$c$$');
+  });
+
+  it('keeps inline math from pairing with a currency dollar', async () => {
+    const source = 'Price is $5 and \\(x\\) grows';
+    expect(normalizeAssistantMarkdown(source)).toBe(
+      'Price is $5 and $$x$$ grows'
+    );
+    const container = await renderReply(source);
+    expect(container.querySelectorAll('.katex').length).toBe(1);
+    expect(visibleText(container)).toContain('Price is $5 and');
+    expect(container.querySelector('.katex-mathml')?.textContent).toContain(
+      'x'
+    );
+  });
+
+  it('leaves escaped markdown brackets as text', () => {
+    for (const source of [
+      'read arr\\[0\\] first',
+      'as shown \\[1\\].',
+      'see \\[note\\] here',
+    ]) {
+      expect(normalizeAssistantMarkdown(source)).toBe(source);
+    }
+    expect(normalizeAssistantMarkdown('so \\[a_1\\] and \\[x = 1\\]')).toBe(
+      'so $$a_1$$ and $$x = 1$$'
+    );
+    expect(normalizeAssistantMarkdown('\\[\nab\n\\]')).toBe('$$\nab\n$$');
+  });
+
+  it('keeps blockquote markers out of display math', () => {
+    expect(
+      normalizeAssistantMarkdown('> Note:\n> \\[\n> x^2\n> \\]\n> end')
+    ).toBe('> Note:\n> $$\n> x^2\n> $$\n> end');
+    expect(normalizeAssistantMarkdown('> $$x^2$$')).toBe('> $$\n> x^2\n> $$');
+  });
+
+  it('protects multi-backtick code spans', () => {
+    for (const source of [
+      '``a \\(x\\) ` b``',
+      'use ```\\[x^2\\]``` inline',
+      '`` `\\(y\\)` ``',
+    ]) {
+      expect(normalizeAssistantMarkdown(source)).toBe(source);
+    }
+    expect(normalizeAssistantMarkdown('``k`` then \\(z\\)')).toBe(
+      '``k`` then $$z$$'
+    );
   });
 
   it('leaves escaped delimiters and LaTeX row spacing alone', () => {
