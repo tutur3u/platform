@@ -1,12 +1,14 @@
 'use client';
 
-import { Plus, Save, Trash2 } from '@tuturuuu/icons';
+import { ArrowDown, ArrowUp, Plus, Save, Shuffle, Trash2 } from '@tuturuuu/icons';
 import { Input } from '@tuturuuu/ui/input';
 import { useTranslations } from 'next-intl';
 import { ToolAction, ToolIconAction } from '../../tool-ui';
 import type { Activity } from '../activity-kit';
 import { MiraActivityDraftDialog } from '../mira-activity-draft-dialog';
 import { useRoomDraft } from '../room-draft';
+import { moveItem, shuffleItems } from './deck-model';
+import { FlashcardsBulkPaste } from './flashcards-bulk-paste';
 
 export const MAX_FLASHCARDS = 60;
 
@@ -73,6 +75,24 @@ export function FlashcardsDeckEditor({
                 }
               />
             </div>
+            <div className="flex flex-col">
+              <ToolIconAction
+                icon={ArrowUp}
+                label={t('move_card_up', { number: index + 1 })}
+                disabled={index === 0}
+                onClick={() =>
+                  setDrafts((current) => moveItem(current, index, index - 1))
+                }
+              />
+              <ToolIconAction
+                icon={ArrowDown}
+                label={t('move_card_down', { number: index + 1 })}
+                disabled={index === drafts.length - 1}
+                onClick={() =>
+                  setDrafts((current) => moveItem(current, index, index + 1))
+                }
+              />
+            </div>
             <ToolIconAction
               icon={Trash2}
               label={t('remove_card', { number: index + 1 })}
@@ -94,6 +114,21 @@ export function FlashcardsDeckEditor({
             setDrafts((current) => [
               ...current,
               { key: crypto.randomUUID(), front: '', back: '' },
+            ])
+          }
+        />
+        <ToolAction
+          icon={Shuffle}
+          label={t('shuffle')}
+          disabled={drafts.length < 2}
+          onClick={() => setDrafts((current) => shuffleItems(current))}
+        />
+        <FlashcardsBulkPaste
+          remaining={Math.max(0, MAX_FLASHCARDS - drafts.length)}
+          onAdd={(cards) =>
+            setDrafts((current) => [
+              ...current,
+              ...cards.map((card) => ({ key: crypto.randomUUID(), ...card })),
             ])
           }
         />

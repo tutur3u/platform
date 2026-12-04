@@ -1150,13 +1150,29 @@ decks there or create a new empty deck; other members only read it.
   earlier deck. Participants browsing in self-study return to the host's card.
 - Edits saved in the deck editor reach the series deck on the next switch or
   new deck; there is no separate save to the series.
+- Each deck's menu renames, duplicates, moves it up or down, or archives it.
+  A duplicate copies the cards (the room's live cards for the room's deck) and
+  opens the copy. Archiving asks for confirmation, hides the deck and keeps
+  its cards (`metadata.archived`); the room's own deck cannot be archived.
+  The order is stored as `metadata.position`. These settings sit beside the
+  cards in the instance metadata, so every write merges them.
+- Leaving a deck also saves the room's known-card counts on it
+  (`metadata.progress`). The picker shows each deck's people and percent
+  known: live for the room's deck, as last saved for the others. Each person
+  still sees their own progress for the room's deck in the panel.
+- The card editor moves cards up or down, shuffles them and adds pasted cards,
+  one per line as `front | back`; lines that do not parse are named instead of
+  guessed. Mira drafts and the question-bank save work on the deck being edited,
+  which is the room's deck.
 
 The same switch-and-replace rule applies to the other live activities that
 save series instances (game rounds, assessment items, icebreaker prompt).
 
 Regression coverage: `activity-instance-switcher.test.tsx` and
 `activity-instance-live-bridge.test.ts` under
-`packages/meet-core/src/features/call/stage-layout`.
+`packages/meet-core/src/features/call/stage-layout`; `deck-model.test.ts`
+(order, archive, bulk paste, progress) under
+`packages/meet-core/src/features/call/tools/live-activities/flashcards`.
 
 Participants track their own known flashcards. A mark goes back to the
 person who made it, on every connection they have in the room, and as a small

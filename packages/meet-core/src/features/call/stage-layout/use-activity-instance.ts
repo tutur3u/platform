@@ -12,6 +12,11 @@ import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
 import { useLiveActivities } from '../tools/live-activities/activities-store';
 import {
+  archivedDecks,
+  deckReorderWrites,
+  orderedDecks,
+} from '../tools/live-activities/flashcards/deck-model';
+import {
   applyLiveActivityInstanceToRoom,
   instanceItemCount,
   liveActivityContentKey,
@@ -161,9 +166,10 @@ export function useActivityInstance({
     retry: false,
   });
 
-  const instances = query.data?.instances ?? [];
+  const listed = query.data?.instances ?? [];
+  const instances = orderedDecks(listed);
   const active: MeetActivityInstance | null =
-    instances.find((item) => item.isActive) ?? instances[0] ?? null;
+    listed.find((item) => item.isActive) ?? instances[0] ?? null;
   const restores = !!kind && restoresLiveActivityContent(kind);
 
   const markActive = (instance: MeetActivityInstance) =>
@@ -184,7 +190,8 @@ export function useActivityInstance({
       await updateMeetActivityInstances(meetingId, {
         action: 'update',
         instanceId: from.id,
-        metadata: snapshot,
+        // Keep the deck's own settings (position, archive flag) beside it.
+        metadata: { ...from.metadata, ...snapshot },
       });
     } catch (error) {
       if (restores) throw error;
@@ -240,6 +247,92 @@ export function useActivityInstance({
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
+  /** Copies a deck (the room's live cards for the active one) and opens it. */
+  const duplicateMutation = useMutation({
+    mutationFn: async (instanceId: string) => {
+      if (!kind) throw new Error('Unknown activity kind');
+      const source = listed.find((item) => item.id === instanceId);
+      if (!source) throw new Error('Unknown activity instance');
+      await persistCurrentSnapshot(active);
+      const live =
+        source.id === active?.id
+          ? readLiveActivitySnapshotMetadata(meetingId, kind)
+          : null;
+      // The copy starts with the cards only: no position, archive flag or
+      // progress from the source deck.
+      const cards = (live ?? source.metadata).cards;
+      const content = Array.isArray(cards) ? { cards } : {};
+      const result = await updateMeetActivityInstances(meetingId, {
+        action: 'create',
+        activityKind: kind,
+        title: t('copy_title', { title: source.title }).slice(0, 120),
+        metadata: content,
+      });
+      hydratedIdRef.current = result.instance.id;
+      markActive(result.instance);
+      applyToRoom(result.instance.metadata, { replace: true });
+      return result.instance;
+    },
+    onError: () => toast.error(t('action_failed')),
+    onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
+  });
+
+  /** Renames, reorders or archives decks; archived decks keep their data. */
+  const editMutation = useMutation({
+    mutationFn: async (
+      writes: {
+        id: string;
+        title?: string;
+        metadata?: Record<string, unknown>;
+      }[]
+    ) => {
+      for (const write of writes)
+        await updateMeetActivityInstances(meetingId, {
+          action: 'update',
+          instanceId: write.id,
+          ...(write.title ? { title: write.title } : {}),
+          ...(write.metadata ? { metadata: write.metadata } : {}),
+        });
+    },
+    onMutate: (writes) =>
+      client.setQueriesData<InstanceList>({ queryKey: baseKey }, (list) =>
+        list
+          ? {
+              ...list,
+              instances: list.instances.map((item) => {
+                const write = writes.find(({ id }) => id === item.id);
+                return write
+                  ? {
+                      ...item,
+                      title: write.title ?? item.title,
+                      metadata: write.metadata ?? item.metadata,
+                    }
+                  : item;
+              }),
+            }
+          : list
+      ),
+    onError: () => toast.error(t('action_failed')),
+    onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
+  });
+
+  const rename = (instanceId: string, title: string) => {
+    const clean = title.trim().slice(0, 120);
+    if (clean) editMutation.mutate([{ id: instanceId, title: clean }]);
+  };
+  const move = (instanceId: string, offset: number) => {
+    const writes = deckReorderWrites(listed, instanceId, offset);
+    if (writes.length > 0) editMutation.mutate(writes);
+  };
+  /** Archives a deck the room is not on; the room's deck cannot be archived. */
+  const archive = (instanceId: string) => {
+    const item = listed.find((entry) => entry.id === instanceId);
+    if (!item || item.id === active?.id) return;
+    editMutation.mutate([
+      { id: item.id, metadata: { ...item.metadata, archived: true } },
+    ]);
+  };
+
   const liveCount = kind ? liveActivityItemCount(room, kind) : null;
   /** Items in `item`: the room's live count for the instance it shows. */
   const itemCount = (item: MeetActivityInstance) =>
@@ -256,8 +349,19 @@ export function useActivityInstance({
     itemCount,
     canManage: (query.data?.canManage ?? false) && canManage,
     loading: query.isPending,
-    pending: switchMutation.isPending || freshMutation.isPending,
+    /** Archived instances, for an archive view to list. */
+    archived: archivedDecks(listed),
+    room,
+    pending:
+      switchMutation.isPending ||
+      freshMutation.isPending ||
+      duplicateMutation.isPending ||
+      editMutation.isPending,
     switchTo: (instanceId: string) => switchMutation.mutate(instanceId),
     startFresh: (title?: string) => freshMutation.mutate(title),
+    duplicate: (instanceId: string) => duplicateMutation.mutate(instanceId),
+    rename,
+    move,
+    archive,
   };
 }

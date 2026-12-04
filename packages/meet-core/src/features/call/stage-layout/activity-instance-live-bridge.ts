@@ -22,7 +22,21 @@ export function readLiveActivitySnapshotMetadata(
           front,
           back,
         })) ?? [];
-      return cards.length > 0 ? { cards } : null;
+      if (cards.length === 0) return null;
+      const participants = view.host?.flashcards.progress ?? [];
+      return participants.length > 0
+        ? {
+            cards,
+            progress: {
+              participants: participants.map(({ participantId, known }) => ({
+                participantId,
+                known,
+              })),
+              total: cards.length,
+              savedAt: new Date().toISOString(),
+            },
+          }
+        : { cards };
     }
     case 'live-game': {
       const rounds =

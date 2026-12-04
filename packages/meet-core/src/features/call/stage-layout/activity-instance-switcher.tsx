@@ -1,14 +1,19 @@
 'use client';
 
-import { Check, ChevronDown, Plus } from '@tuturuuu/icons';
+import { ChevronDown, Plus } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
-import { Badge } from '@tuturuuu/ui/badge';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
-import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { type FormEvent, useState } from 'react';
+import type { MeetActivityInstance } from '@tuturuuu/internal-api/meet-call';
+import { type FormEvent, type ReactNode, useState } from 'react';
+import {
+  deckProgress,
+  progressSummary,
+} from '../tools/live-activities/flashcards/deck-model';
+import { ArchiveInstanceDialog } from './archive-instance-dialog';
+import { ActivityInstanceRow } from './activity-instance-row';
 import {
   useActivityInstance,
   usesGenericInstanceSwitcher,
@@ -27,6 +32,7 @@ export function ActivityInstanceSwitcher({
   activityLabel,
   canManage,
   enabled,
+  renderArchive,
 }: {
   meetingId: string;
   accountId: string;
@@ -34,10 +40,18 @@ export function ActivityInstanceSwitcher({
   activityLabel: string;
   canManage: boolean;
   enabled: boolean;
+  /**
+   * Renders an archive view for archived instances. Archived decks keep their
+   * data; this slot lets an archive surface list and restore them.
+   */
+  renderArchive?: (archived: MeetActivityInstance[]) => ReactNode;
 }) {
   const t = useTranslations('meet.call.activity_instances');
   const [open, setOpen] = useState(false);
   const [freshTitle, setFreshTitle] = useState('');
+  const [archiving, setArchiving] = useState<MeetActivityInstance | null>(
+    null
+  );
   const eligible = enabled && usesGenericInstanceSwitcher(activityId);
   const state = useActivityInstance({
     meetingId,
@@ -53,6 +67,24 @@ export function ActivityInstanceSwitcher({
   const deck = state.kind === 'live-flashcards';
   const activeTitle = state.active?.title ?? activityLabel;
   const freshInputId = `activity-instance-new-${activityId}`;
+  /** Room progress: live for the room's deck, else as last saved on it. */
+  const progressLabel = (item: MeetActivityInstance, current: boolean) => {
+    const summary = progressSummary(
+      current && state.room.host
+        ? {
+            participants: state.room.host.flashcards.progress,
+            total: state.room.snapshot.flashcards.cards.length,
+            savedAt: '',
+          }
+        : deckProgress(item.metadata)
+    );
+    return summary
+      ? t('deck_progress', {
+          people: summary.participants,
+          percent: summary.percent,
+        })
+      : null;
+  };
 
   const submitFresh = (event: FormEvent) => {
     event.preventDefault();
@@ -82,7 +114,7 @@ export function ActivityInstanceSwitcher({
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 space-y-2.5 p-2.5">
+      <PopoverContent align="end" className="w-80 space-y-2.5 p-2.5">
         <div className="flex items-center justify-between gap-2 px-1">
           <p className="font-medium text-xs">
             {t(deck ? 'deck_list_title' : 'list_title')}
@@ -94,45 +126,41 @@ export function ActivityInstanceSwitcher({
           )}
         </div>
         {state.instances.length > 0 ? (
-          <ul className="max-h-56 space-y-0.5 overflow-y-auto">
-            {state.instances.map((item) => {
+          <ul className="max-h-72 space-y-0.5 overflow-y-auto">
+            {state.instances.map((item, index) => {
               const current = item.id === state.active?.id;
-              const count = deck ? state.itemCount(item) : null;
               return (
                 <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={current ? 'true' : undefined}
-                    disabled={state.pending || (!state.canManage && !current)}
-                    onClick={() => {
-                      if (!current && state.canManage) state.switchTo(item.id);
-                      setOpen(false);
+                  <ActivityInstanceRow
+                    item={item}
+                    current={current}
+                    deck={deck}
+                    count={deck ? state.itemCount(item) : null}
+                    progress={deck ? progressLabel(item, current) : null}
+                    canManage={state.canManage}
+                    disabled={state.pending}
+                    actions={{
+                      switchTo: () => {
+                        if (!current && state.canManage)
+                          state.switchTo(item.id);
+                        setOpen(false);
+                      },
+                      rename: (title) => state.rename(item.id, title),
+                      duplicate: () => {
+                        state.duplicate(item.id);
+                        setOpen(false);
+                      },
+                      moveUp:
+                        index > 0 ? () => state.move(item.id, -1) : undefined,
+                      moveDown:
+                        index < state.instances.length - 1
+                          ? () => state.move(item.id, 1)
+                          : undefined,
+                      archive: current
+                        ? undefined
+                        : () => setArchiving(item),
                     }}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors',
-                      current
-                        ? 'bg-accent font-medium text-foreground'
-                        : 'text-foreground hover:bg-accent/60 disabled:opacity-60'
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{item.title}</span>
-                      {count !== null && (
-                        <span className="block font-normal text-muted-foreground tabular-nums">
-                          {t('deck_card_count', { count })}
-                        </span>
-                      )}
-                    </span>
-                    {current && (
-                      <>
-                        <Badge variant="secondary">{t('room_showing')}</Badge>
-                        <Check
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 text-foreground"
-                        />
-                      </>
-                    )}
-                  </button>
+                  />
                 </li>
               );
             })}
@@ -176,6 +204,15 @@ export function ActivityInstanceSwitcher({
           </form>
         )}
       </PopoverContent>
+      <ArchiveInstanceDialog
+        title={archiving?.title ?? null}
+        onCancel={() => setArchiving(null)}
+        onConfirm={() => {
+          if (archiving) state.archive(archiving.id);
+          setArchiving(null);
+        }}
+      />
+      {renderArchive?.(state.archived)}
     </Popover>
   );
 }
