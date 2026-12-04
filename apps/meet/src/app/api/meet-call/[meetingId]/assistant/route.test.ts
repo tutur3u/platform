@@ -51,7 +51,10 @@ vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
 }));
 vi.mock(
   '../../../../../../../../packages/meet-core/src/features/live-assistant/server/meet-ai-model-choice',
-  () => ({ meetAiModelCandidates: mocks.modelCandidates })
+  () => ({
+    meetAiModelCandidates: mocks.modelCandidates,
+    readMeetAiPlanModels: async () => [],
+  })
 );
 vi.mock(
   '../../../../../../../../packages/meet-core/src/features/live-assistant/server/meet-ai-credential-context',
