@@ -23,10 +23,12 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import { toast } from '@tuturuuu/ui/sonner';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
 import { DocumentRenameDialog } from './document-rename-dialog';
+import { isDocsRoomActive } from './error-reason';
 import { docsKeys } from './queries';
 
 /**
@@ -49,6 +51,7 @@ export function DocumentActionsMenu({
   name: string;
 }) {
   const t = useTranslations('docs-list');
+  const router = useRouter();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const remove = useMutation({
@@ -61,7 +64,16 @@ export function DocumentActionsMenu({
         queryKey: documentHierarchyQueryKey(wsId),
       });
     },
-    onError: () => toast.error(t('delete_failed')),
+    onError: (error) => {
+      if (!isDocsRoomActive(error)) {
+        toast.error(t('delete_failed'));
+        return;
+      }
+      setDialog(null);
+      toast.error(t('delete_room_active'), {
+        action: { label: t('open_doc'), onClick: () => router.push(href) },
+      });
+    },
   });
 
   return (
@@ -101,6 +113,7 @@ export function DocumentActionsMenu({
       <DocumentRenameDialog
         wsId={wsId}
         documentId={documentId}
+        href={href}
         name={name}
         open={dialog === 'rename'}
         onOpenChange={(open) => setDialog(open ? 'rename' : null)}

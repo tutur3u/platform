@@ -70,6 +70,7 @@ export function renderDocsHome({
           wsId="ws-qa"
           routeWsId="personal"
           personal
+          now={NOW}
           initial={{ search: '', documents: QA_DOCS, total: QA_DOCS.length }}
           {...props}
         />

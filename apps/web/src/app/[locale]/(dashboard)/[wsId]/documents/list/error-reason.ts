@@ -36,3 +36,15 @@ export function docsErrorDetail(
   const message = error instanceof Error ? error.message.slice(0, 120) : null;
   return { reason: 'unknown', reference: message || null };
 }
+
+/**
+ * Web refuses a rename or delete while the doc has a live editing room; the
+ * person resolves it from the editor.
+ */
+export function isDocsRoomActive(error: unknown) {
+  return (
+    error instanceof InternalApiError &&
+    error.status === 409 &&
+    error.code === 'DOCS_ROOM_ACTIVE'
+  );
+}

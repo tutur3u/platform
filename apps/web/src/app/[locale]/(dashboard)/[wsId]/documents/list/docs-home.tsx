@@ -7,8 +7,8 @@ import { listWorkspaceDocuments } from '@tuturuuu/internal-api/documents';
 import { Button } from '@tuturuuu/ui/button';
 import { Dialog, DialogTrigger } from '@tuturuuu/ui/dialog';
 import { useSearchParams } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useMemo, useState } from 'react';
+import { useLocale, useTimeZone, useTranslations } from 'next-intl';
+import { useCallback, useMemo } from 'react';
 import MyDialogContent from '../dialog-content';
 import { DocsImportButton, DocsImportDropZone } from '../docs-import';
 import { DocsList } from './docs-list';
@@ -26,6 +26,7 @@ import {
 } from './queries';
 import { docsFiltersFor, useDocsListParams } from './use-docs-list-params';
 import { useDocumentMeta } from './use-document-meta';
+import { useListClock } from './use-list-clock';
 
 function NewDocumentButton({
   wsId,
@@ -54,6 +55,11 @@ export type DocsHomeProps = {
   /** The workspace segment of the current URL, such as `personal`. */
   routeWsId: string;
   personal: boolean;
+  /**
+   * The server's clock at render time. Relative times and day groups start
+   * from it so the client hydrates the same text the server sent.
+   */
+  now: number;
   /** The server's first page, or null when that read failed. */
   initial: {
     search: string;
@@ -66,14 +72,17 @@ export function DocsHome({
   wsId,
   routeWsId,
   personal,
+  now: serverNow,
   initial,
 }: DocsHomeProps) {
   const t = useTranslations('docs-list');
   const locale = useLocale();
   const search = normalizeDocsSearch(useSearchParams().get('search'));
   const { params, update } = useDocsListParams(personal);
+  // The provider's zone is the server's, so both sides read the same days.
+  const timeZone = useTimeZone();
   // One clock per render pass keeps every row's relative time consistent.
-  const [now] = useState(() => Date.now());
+  const now = useListClock(serverNow);
   const { titleOf, metaOf } = useDocumentMeta(now);
   const hrefOf = useCallback(
     (documentId: string) => `/${routeWsId}/documents/${documentId}`,
@@ -107,8 +116,8 @@ export function DocsHome({
     if (sorted.length === 0) return [];
     // Cards read as one gallery; day groups would leave mostly empty rows.
     if (params.view === 'grid') return [{ key: null, docs: sorted }];
-    return groupDocs(sorted, params.sort, new Date(now));
-  }, [documents, params, titleOf, locale, now]);
+    return groupDocs(sorted, params.sort, now, timeZone);
+  }, [documents, params, titleOf, locale, now, timeZone]);
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
@@ -150,6 +159,7 @@ export function DocsHome({
             view={params.view}
             groups={groups}
             metaOf={metaOf}
+            showOwner={!personal}
           />
         )}
         {truncated && !list.isError && (

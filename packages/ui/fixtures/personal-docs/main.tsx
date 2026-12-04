@@ -57,6 +57,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
             wsId="ws-qa"
             routeWsId="personal"
             personal={params.get('team') !== '1'}
+            now={Date.now()}
             initial={null}
           />
         </div>

@@ -13,21 +13,26 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, useId, useState } from 'react';
 import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
+import { isDocsRoomActive } from './error-reason';
 import { docsKeys } from './queries';
 
 type RenameProps = {
   wsId: string;
   documentId: string;
+  /** The doc's editor, offered when a live session blocks the rename. */
+  href: string;
   name: string;
   onDone: () => void;
 };
 
 /** Mounted with the dialog, so every opening starts from the stored name. */
-function RenameForm({ wsId, documentId, name, onDone }: RenameProps) {
+function RenameForm({ wsId, documentId, href, name, onDone }: RenameProps) {
   const t = useTranslations('docs-list');
+  const router = useRouter();
   const queryClient = useQueryClient();
   const fieldId = useId();
   const [value, setValue] = useState(name);
@@ -42,7 +47,15 @@ function RenameForm({ wsId, documentId, name, onDone }: RenameProps) {
         queryKey: documentHierarchyQueryKey(wsId),
       });
     },
-    onError: () => toast.error(t('rename_failed')),
+    onError: (error) => {
+      if (!isDocsRoomActive(error)) {
+        toast.error(t('rename_failed'));
+        return;
+      }
+      toast.error(t('rename_room_active'), {
+        action: { label: t('open_doc'), onClick: () => router.push(href) },
+      });
+    },
   });
   const trimmed = value.trim();
   const canSave = trimmed !== '' && trimmed !== name && !rename.isPending;
@@ -62,6 +75,7 @@ function RenameForm({ wsId, documentId, name, onDone }: RenameProps) {
         <Input
           id={fieldId}
           value={value}
+          placeholder={t('rename_placeholder')}
           autoComplete="off"
           disabled={rename.isPending}
           onChange={(event) => setValue(event.target.value)}

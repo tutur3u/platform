@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MESSAGES, NOW, renderDocsHome } from './docs-test-harness';
+import { InternalApiError } from '@tuturuuu/internal-api/client';
+import { MESSAGES, NOW, qaDoc, renderDocsHome } from './docs-test-harness';
 
 const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
@@ -29,8 +30,9 @@ vi.mock('@tuturuuu/internal-api', () => ({
 
 vi.mock('@tuturuuu/ui/sonner', () => ({ toast: mocks.toast }));
 
-function openActions(title: string) {
-  const trigger = screen.getByRole('button', { name: `Actions for ${title}` });
+function openActions(title: string | RegExp) {
+  const name = typeof title === 'string' ? `Actions for ${title}` : title;
+  const trigger = screen.getByRole('button', { name });
   fireEvent.keyDown(trigger, { key: 'Enter' });
   return screen.getByRole('menu');
 }
@@ -69,6 +71,7 @@ describe('document actions', () => {
     const dialog = screen.getByRole('dialog', { name: 'Rename document' });
     const field = within(dialog).getByLabelText('Name') as HTMLInputElement;
     expect(field.value).toBe('QA weekly plan');
+    expect(field.placeholder).toBe('Document name');
     const save = within(dialog).getByRole('button', { name: 'Save' });
     expect(save).toHaveProperty('disabled', true);
 
@@ -107,6 +110,78 @@ describe('document actions', () => {
     expect(
       screen.getByRole('dialog', { name: 'Rename document' })
     ).toBeTruthy();
+  });
+
+  it('starts the rename field empty when the title is a stand-in', () => {
+    renderDocsHome({
+      initial: {
+        search: '',
+        documents: [
+          qaDoc('meet', { name: 'Untitled meeting', source: 'meeting' }),
+        ],
+        total: 1,
+      },
+    });
+    fireEvent.click(
+      within(openActions(/^Actions for Meeting · /)).getByRole('menuitem', {
+        name: 'Rename',
+      })
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Rename document' });
+    expect(
+      (within(dialog).getByLabelText('Name') as HTMLInputElement).value
+    ).toBe('');
+  });
+
+  it('points a rename blocked by a live session to the editor', async () => {
+    mocks.update.mockRejectedValue(
+      new InternalApiError('Reopen', 409, 'DOCS_ROOM_ACTIVE')
+    );
+    renderDocsHome();
+    fireEvent.click(
+      within(openActions('QA weekly plan')).getByRole('menuitem', {
+        name: 'Rename',
+      })
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Rename document' });
+    fireEvent.change(within(dialog).getByLabelText('Name'), {
+      target: { value: 'QA other name' },
+    });
+    fireEvent.submit(within(dialog).getByLabelText('Name'));
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith(
+        MESSAGES.en['docs-list'].rename_room_active,
+        { action: { label: 'Open doc', onClick: expect.any(Function) } }
+      )
+    );
+    mocks.toast.error.mock.lastCall?.[1]?.action.onClick();
+    expect(mocks.push).toHaveBeenCalledWith('/personal/documents/plan');
+  });
+
+  it('points a delete blocked by a live session to the editor', async () => {
+    mocks.remove.mockRejectedValue(
+      new InternalApiError('Stop the room', 409, 'DOCS_ROOM_ACTIVE')
+    );
+    renderDocsHome();
+    fireEvent.click(
+      within(openActions('QA weekly plan')).getByRole('menuitem', {
+        name: 'Delete document',
+      })
+    );
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', {
+        name: 'Delete document',
+      })
+    );
+    await waitFor(() =>
+      expect(mocks.toast.error).toHaveBeenCalledWith(
+        MESSAGES.en['docs-list'].delete_room_active,
+        { action: { label: 'Open doc', onClick: expect.any(Function) } }
+      )
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    mocks.toast.error.mock.lastCall?.[1]?.action.onClick();
+    expect(mocks.push).toHaveBeenCalledWith('/personal/documents/plan');
   });
 
   it('deletes only after confirming in an alert dialog', async () => {

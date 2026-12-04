@@ -66,6 +66,9 @@ export default async function DocumentsPage({ params, searchParams }: Props) {
             wsId={wsId}
             routeWsId={routeWsId}
             personal={isPersonal}
+            // The list hydrates from this clock and the provider's time zone,
+            // so relative times and day groups match the server's HTML.
+            now={Date.now()}
             initial={
               page
                 ? {

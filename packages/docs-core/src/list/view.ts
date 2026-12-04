@@ -1,4 +1,5 @@
 import { documentSource } from './display';
+import { calendarDay } from './relative-time';
 
 /** The fields list views read; Web's document summaries carry them all. */
 export type DocsListItem = {
@@ -89,31 +90,33 @@ export function sortDocs<T extends DocsListItem>(
 export type DocsGroupKey = 'today' | 'yesterday' | 'week' | 'earlier';
 
 /**
- * Buckets docs by their sort time relative to `now` in local time. Name
- * order has one unlabeled group.
+ * Buckets docs by the calendar day of their sort time relative to `now` in
+ * `timeZone` (the runtime's zone when omitted). Name order has one unlabeled
+ * group.
  */
 export function groupDocs<T extends DocsListItem>(
   docs: T[],
   sort: DocsSort,
-  now: Date
+  now: Date | number,
+  timeZone?: string
 ): { key: DocsGroupKey | null; docs: T[] }[] {
   if (sort === 'name' || docs.length === 0) return [{ key: null, docs }];
-  const startOfToday = new Date(now);
-  startOfToday.setHours(0, 0, 0, 0);
-  const day = 86_400_000;
-  const bounds: [DocsGroupKey, number][] = [
-    ['today', startOfToday.getTime()],
-    ['yesterday', startOfToday.getTime() - day],
-    ['week', startOfToday.getTime() - 6 * day],
-    ['earlier', Number.NEGATIVE_INFINITY],
-  ];
+  const today = calendarDay(new Date(now).getTime(), timeZone);
+  const keyOf = (at: number): DocsGroupKey => {
+    const daysAgo = today - calendarDay(at, timeZone);
+    if (daysAgo <= 0) return 'today';
+    if (daysAgo === 1) return 'yesterday';
+    if (daysAgo <= 6) return 'week';
+    return 'earlier';
+  };
+  const order: DocsGroupKey[] = ['today', 'yesterday', 'week', 'earlier'];
   const groups = new Map<DocsGroupKey, T[]>();
   for (const doc of docs) {
     const at = Date.parse(sort === 'created' ? doc.created_at : editedAt(doc));
-    const key = bounds.find(([, start]) => at >= start)?.[0] ?? 'earlier';
+    const key = Number.isNaN(at) ? 'earlier' : keyOf(at);
     groups.set(key, [...(groups.get(key) ?? []), doc]);
   }
-  return bounds
-    .map(([key]) => ({ key, docs: groups.get(key) ?? [] }))
+  return order
+    .map((key) => ({ key, docs: groups.get(key) ?? [] }))
     .filter((group) => group.docs.length > 0);
 }

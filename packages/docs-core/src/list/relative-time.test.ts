@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { relativeTime } from './relative-time';
+import { calendarDay, meetingTime, relativeTime } from './relative-time';
 
 const now = new Date(2026, 11, 4, 2, 30).getTime();
 const at = (y: number, m: number, d: number, h: number, min = 0) =>
@@ -25,5 +25,26 @@ describe('relativeTime', () => {
     expect(relativeTime(at(2026, 10, 20, 12), now, 'en')).toBe('2 weeks ago');
     expect(relativeTime(at(2026, 8, 1, 12), now, 'en')).toBe('3 months ago');
     expect(relativeTime(at(2024, 11, 1, 12), now, 'en')).toBe('2 years ago');
+  });
+});
+
+describe('time zones', () => {
+  const instant = Date.parse('2026-12-04T17:30:00Z');
+  const lateEvening = '2026-12-04T15:30:00Z';
+
+  it('counts calendar days in the given zone', () => {
+    expect(calendarDay(instant, 'Asia/Ho_Chi_Minh')).toBe(
+      calendarDay(instant, 'UTC') + 1
+    );
+    expect(relativeTime(lateEvening, instant, 'en', 'UTC')).toBe('2 hours ago');
+    expect(relativeTime(lateEvening, instant, 'en', 'Asia/Ho_Chi_Minh')).toBe(
+      'yesterday'
+    );
+  });
+
+  it('formats meeting times in the given zone', () => {
+    const at = '2026-12-04T07:02:00Z';
+    expect(meetingTime(at, 'en', 'UTC')).toContain('7:02');
+    expect(meetingTime(at, 'en', 'Asia/Ho_Chi_Minh')).toContain('2:02');
   });
 });

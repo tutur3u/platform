@@ -116,4 +116,14 @@ describe('sortDocs and groupDocs', () => {
       { key: null, docs: sorted },
     ]);
   });
+
+  it('reads calendar days in the given time zone', () => {
+    // 00:30 on 5 December in Ho Chi Minh City, still 4 December in UTC.
+    const instant = Date.parse('2026-12-04T17:30:00Z');
+    const late = [item('late', { updated_at: '2026-12-04T16:00:00Z' })];
+    expect(groupDocs(late, 'edited', instant, 'UTC')[0]?.key).toBe('today');
+    expect(groupDocs(late, 'edited', instant, 'Asia/Ho_Chi_Minh')[0]?.key).toBe(
+      'yesterday'
+    );
+  });
 });

@@ -9,10 +9,17 @@ export type DocsItemProps = {
   href: string;
   document: DocsListItem;
   meta: DocumentMeta;
+  showOwner: boolean;
 };
 
 /** One doc as a row: type, title and preview, then owner and edit time. */
-export function DocsRow({ wsId, href, document, meta }: DocsItemProps) {
+export function DocsRow({
+  wsId,
+  href,
+  document,
+  meta,
+  showOwner,
+}: DocsItemProps) {
   return (
     <li className="group/row relative flex min-h-13 items-center gap-3 px-4 py-3 transition-colors has-focus-visible:bg-accent hover:bg-accent/60 md:px-5">
       <DocsTypeIcon source={meta.source} />
@@ -37,7 +44,7 @@ export function DocsRow({ wsId, href, document, meta }: DocsItemProps) {
           </p>
         )}
         <p className="mt-0.5 flex min-w-0 items-center gap-1 text-muted-foreground text-xs md:hidden">
-          {meta.ownerName && (
+          {showOwner && meta.ownerName && (
             <>
               <span className="truncate">{meta.ownerName}</span>
               <span aria-hidden>·</span>
@@ -52,16 +59,20 @@ export function DocsRow({ wsId, href, document, meta }: DocsItemProps) {
           </time>
         </p>
       </div>
-      <div className="hidden w-40 shrink-0 items-center gap-2 md:flex">
-        {meta.ownerName && (
-          <>
-            <DocsOwnerAvatar name={meta.ownerInitialsName ?? meta.ownerName} />
-            <span className="truncate text-muted-foreground text-sm">
-              {meta.ownerName}
-            </span>
-          </>
-        )}
-      </div>
+      {showOwner && (
+        <div className="hidden w-40 shrink-0 items-center gap-2 md:flex">
+          {meta.ownerName && (
+            <>
+              <DocsOwnerAvatar
+                name={meta.ownerInitialsName ?? meta.ownerName}
+              />
+              <span className="truncate text-muted-foreground text-sm">
+                {meta.ownerName}
+              </span>
+            </>
+          )}
+        </div>
+      )}
       <time
         className="hidden w-36 shrink-0 whitespace-nowrap text-right text-muted-foreground text-sm tabular-nums md:block"
         dateTime={meta.editedIso}

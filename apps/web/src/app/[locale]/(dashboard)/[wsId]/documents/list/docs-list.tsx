@@ -42,12 +42,15 @@ export function DocsList({
   view,
   groups,
   metaOf,
+  showOwner,
 }: {
   wsId: string;
   hrefOf: (documentId: string) => string;
   view: DocsView;
   groups: DocsGroup[];
   metaOf: (doc: DocsListItem) => DocumentMeta;
+  /** Team spaces show an owner column; personal ones have only the viewer. */
+  showOwner: boolean;
 }) {
   const t = useTranslations('docs-list');
   return (
@@ -64,6 +67,7 @@ export function DocsList({
               href={hrefOf(doc.id)}
               document={doc}
               meta={metaOf(doc)}
+              showOwner={showOwner}
             />
           );
         });

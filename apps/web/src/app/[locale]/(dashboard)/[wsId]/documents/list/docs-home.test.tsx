@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NOW, QA_DOCS, qaDoc, renderDocsHome } from './docs-test-harness';
 
@@ -50,7 +56,8 @@ describe('DocsHome', () => {
     const today = screen.getByRole('region', { name: 'Today' });
     const plan = within(today).getByRole('link', { name: 'QA weekly plan' });
     expect(plan.getAttribute('href')).toBe('/personal/documents/plan');
-    expect(within(today).getAllByText('You').length).toBeGreaterThan(0);
+    // Every doc in a personal space is the viewer's, so no owner is named.
+    expect(within(today).queryByText('You')).toBeNull();
     expect(within(today).getAllByText('Edited 1 hour ago').length).toBe(2);
     expect(
       today.querySelectorAll('[data-doc-type="meeting"]').length
@@ -81,10 +88,42 @@ describe('DocsHome', () => {
       initial: { search: '', documents: [qaDoc('plain')], total: 1 },
     });
     expect(screen.getByText('No meeting docs yet')).toBeTruthy();
+    const replaceState = vi.spyOn(window.history, 'replaceState');
     fireEvent.click(screen.getByRole('button', { name: 'Show all docs' }));
-    expect(mocks.replace).toHaveBeenCalledWith('/personal/documents', {
-      scroll: false,
-    });
+    // List options only reshape loaded docs, so no server round trip runs.
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/personal/documents');
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('names owners in a team space', () => {
+    renderDocsHome({ personal: false, routeWsId: 'qa-team' });
+    const today = screen.getByRole('region', { name: 'Today' });
+    expect(within(today).getAllByText('You').length).toBeGreaterThan(0);
+  });
+
+  it('advances relative times every minute and when the tab returns', () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      renderDocsHome();
+      const plan = screen.getByRole('link', { name: 'QA weekly plan' });
+      const row = plan.closest('li') as HTMLElement;
+      expect(within(row).getAllByText('Edited 1 hour ago').length).toBe(2);
+
+      vi.spyOn(Date, 'now').mockReturnValue(NOW + 3_600_000);
+      act(() => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(within(row).getAllByText('Edited 2 hours ago').length).toBe(2);
+
+      vi.spyOn(Date, 'now').mockReturnValue(NOW + 2 * 3_600_000);
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(within(row).getAllByText('Edited 3 hours ago').length).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps team filters and ignores ownership filters in a personal space', () => {

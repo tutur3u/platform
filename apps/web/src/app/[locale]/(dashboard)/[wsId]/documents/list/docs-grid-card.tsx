@@ -5,7 +5,13 @@ import type { DocsItemProps } from './docs-row';
 import { DocumentActionsMenu } from './document-actions-menu';
 
 /** One doc as a card: a page-like preview above its title and owner. */
-export function DocsGridCard({ wsId, href, document, meta }: DocsItemProps) {
+export function DocsGridCard({
+  wsId,
+  href,
+  document,
+  meta,
+  showOwner,
+}: DocsItemProps) {
   return (
     <li className="flex rounded-xl has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2">
       <Card className="group/card relative flex w-full flex-col overflow-hidden">
@@ -40,7 +46,7 @@ export function DocsGridCard({ wsId, href, document, meta }: DocsItemProps) {
             isPublic={document.is_public === true}
           />
           <div className="mt-auto flex min-w-0 items-center gap-2 text-muted-foreground text-xs">
-            {meta.ownerName && (
+            {showOwner && meta.ownerName && (
               <>
                 <DocsOwnerAvatar
                   name={meta.ownerInitialsName ?? meta.ownerName}

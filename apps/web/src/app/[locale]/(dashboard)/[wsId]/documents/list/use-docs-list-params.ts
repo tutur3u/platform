@@ -5,8 +5,8 @@ import {
   type DocsListParams,
   parseDocsListParams,
 } from '@tuturuuu/docs-core/list';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useMemo, useTransition } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
+import { useCallback, useMemo } from 'react';
 
 const DEFAULTS: DocsListParams = {
   filter: 'all',
@@ -19,12 +19,14 @@ export function docsFiltersFor(personal: boolean): readonly DocsFilter[] {
   return personal ? ['all', 'meetings'] : ['all', 'mine', 'shared', 'meetings'];
 }
 
-/** Filter, sort and layout live in the URL so a list view can be shared. */
+/**
+ * Filter, sort and layout live in the URL so a list view can be shared. They
+ * only change how the loaded docs are shown, so updates replace the history
+ * entry without a server round trip; Next keeps `useSearchParams` in sync.
+ */
 export function useDocsListParams(personal: boolean) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const [pending, startTransition] = useTransition();
   const params = useMemo(() => {
     const parsed = parseDocsListParams(searchParams);
     return docsFiltersFor(personal).includes(parsed.filter)
@@ -40,14 +42,14 @@ export function useDocsListParams(personal: boolean) {
         else query.set(key, value);
       }
       const suffix = query.toString();
-      startTransition(() =>
-        router.replace(suffix ? `${pathname}?${suffix}` : pathname, {
-          scroll: false,
-        })
+      window.history.replaceState(
+        null,
+        '',
+        suffix ? `${pathname}?${suffix}` : pathname
       );
     },
-    [pathname, router, searchParams]
+    [pathname, searchParams]
   );
 
-  return { params, update, pending };
+  return { params, update };
 }
