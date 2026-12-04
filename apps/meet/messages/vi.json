@@ -5516,6 +5516,7 @@
           "assistant": {
             "empty": "Chỉ bạn nhìn thấy nội dung này",
             "info": "Giới thiệu Trợ lý riêng",
+            "latest": "Tới tin nhắn mới nhất",
             "orType": "hoặc nhập bên dưới",
             "pause": "Tạm dừng",
             "placeholder": "Hỏi riêng Mira…",

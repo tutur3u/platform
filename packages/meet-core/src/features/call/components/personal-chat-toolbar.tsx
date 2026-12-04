@@ -129,7 +129,7 @@ export function PersonalChatPrivacyRow({
   permissions: MiraPermissionsProps;
 }) {
   return (
-    <div className="space-y-2 px-3 pt-2">
+    <div className="shrink-0 space-y-2 px-3 pt-2">
       <div className="flex items-start gap-2 rounded-lg border bg-muted/40 py-1 ps-3 pe-1">
         <LockKeyhole
           aria-hidden

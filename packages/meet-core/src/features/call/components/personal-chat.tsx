@@ -274,6 +274,13 @@ export function PersonalChat({
     live &&
     session.mode === 'personal' &&
     ['listening', 'paused'].includes(session.status);
+  // Spoken turns sit after the typed turn that preceded the voice session.
+  const [liveAfter, setLiveAfter] = useState<string | null>();
+  const [liveSeen, setLiveSeen] = useState(false);
+  if (live !== liveSeen) {
+    setLiveSeen(live);
+    if (live) setLiveAfter(history.at(-1)?.id ?? null);
+  }
   const canTalk = !!session && !!session.accountId;
   const talk = () => {
     if (!session || Date.now() < retryDeadline) return;
@@ -338,6 +345,7 @@ export function PersonalChat({
       )}
       <PersonalChatMessages
         history={history}
+        liveAfter={liveAfter}
         session={session}
         pending={ask.isPending}
         referenceForAnswer={referenceForAnswer}

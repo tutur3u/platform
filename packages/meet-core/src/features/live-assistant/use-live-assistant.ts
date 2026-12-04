@@ -78,8 +78,9 @@ export function useLiveAssistant(
   volumeRef.current = volume;
   const [status, setStatus] = useState('idle');
   const [mode, setMode] = useState<LiveAudience>('personal');
+  // `done` closes a turn, so the next delta from the same role starts a new one.
   const [transcript, setTranscript] = useState<
-    Array<{ role: string; text: string }>
+    Array<{ role: string; text: string; done?: boolean }>
   >([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [usage, setUsage] = useState({ costUsd: 0, incomplete: true });
@@ -126,6 +127,12 @@ export function useLiveAssistant(
     if (socket?.readyState !== WebSocket.OPEN || socket.bufferedAmount >= 64000)
       return false;
     socket.send(JSON.stringify(message));
+    // Typed input has no speech transcription, so it is shown as its own turn.
+    if (message.type === 'text')
+      setTranscript((items) => [
+        ...items.slice(-39),
+        { role: 'user', text: message.text, done: true },
+      ]);
     return true;
   }, []);
   const stop = async (remote = true) => {
@@ -205,10 +212,20 @@ export function useLiveAssistant(
             -20
           )
         );
+      if (message.type === 'transcript' && message.finished)
+        setTranscript((items) => {
+          let index = items.length - 1;
+          while (index >= 0 && items[index]?.role !== message.role) index--;
+          const turn = items[index];
+          if (!turn || turn.done) return items;
+          const next = [...items];
+          next[index] = { ...turn, done: true };
+          return next;
+        });
       if (message.type === 'transcript' && message.text)
         setTranscript((items) => {
           const last = items.at(-1);
-          if (last?.role === message.role)
+          if (last?.role === message.role && !last.done)
             return [
               ...items.slice(0, -1),
               { ...last, text: (last.text + message.text).slice(-8000) },

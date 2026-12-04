@@ -1,15 +1,15 @@
 'use client';
-import { BookOpen, LockKeyhole, Mic, Share2 } from '@tuturuuu/icons';
+import { ArrowDown, BookOpen, LockKeyhole, Mic, Share2 } from '@tuturuuu/icons';
 import type { MeetSearchGrounding } from '@tuturuuu/internal-api/meet-call';
 import { Button } from '@tuturuuu/ui/button';
-import { ScrollArea } from '@tuturuuu/ui/scroll-area';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import type { LiveSessionSnapshot } from '../../live-assistant/live-session-store';
 import { LiveReviewCard } from '../../live-assistant/live-review-card';
 import { ChatMessageBody } from './chat-message-body';
 import { MiraAvatar, MiraProfile } from './mira-profile';
 import { PrivateSearchSources } from './private-search-sources';
+import { useFollowLatest } from './use-follow-latest';
 
 export type MiraTutorReference = {
   title: string;
@@ -116,6 +116,7 @@ function EmptyState({ onTalk }: { onTalk?: () => void }) {
 
 export function PersonalChatMessages({
   history,
+  liveAfter,
   session,
   pending,
   referenceForAnswer,
@@ -123,6 +124,8 @@ export function PersonalChatMessages({
   onTalk,
 }: {
   history: readonly Turn[];
+  /** The typed turn the spoken session followed; spoken turns render after it. */
+  liveAfter?: string | null;
   session: LiveSessionSnapshot | null;
   pending: boolean;
   referenceForAnswer?: (answer: {
@@ -134,15 +137,21 @@ export function PersonalChatMessages({
 }) {
   const t = useTranslations('meet.call');
   const tm = useTranslations('meet.call.miraEverywhere.tutor');
-  const end = useRef<HTMLDivElement>(null);
+  const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
+  const region = useRef<HTMLDivElement>(null);
   const spoken = session?.mode === 'personal' ? session.transcript : [];
   const reviews = session?.reviews ?? [];
   const ready = ['listening', 'paused'].includes(session?.status ?? '');
   const count = history.length + spoken.length + reviews.length;
-  // Keep the newest message in view as the conversation grows.
-  useEffect(() => {
-    end.current?.scrollIntoView?.({ block: 'end' });
-  }, [count, pending]);
+  const spokenAt =
+    liveAfter === undefined
+      ? history.length
+      : history.findIndex((turn) => turn.id === liveAfter) + 1;
+  // A streamed reply grows its last turn, so its length marks new content too.
+  const { behind, onScroll, jump } = useFollowLatest(
+    region,
+    `${count}:${pending}:${spoken.at(-1)?.text.length ?? 0}`
+  );
   const shareButton = (body: string) => (
     <Button
       type="button"
@@ -155,68 +164,80 @@ export function PersonalChatMessages({
       {tm('shareSnippet')}
     </Button>
   );
-  return (
-    <ScrollArea className="min-h-0 flex-1 px-4">
-      {count === 0 && !pending && <EmptyState onTalk={onTalk} />}
-      <ol className="space-y-4 py-3" aria-live="polite">
-        {history.map((turn) => {
-          if (!turn.assistant) return <Bubble key={turn.id} body={turn.body} />;
-          if (turn.grounding)
-            return (
-              <Reply key={turn.id}>
-                <PrivateSearchSources grounding={turn.grounding}>
-                  <ChatMessageBody
-                    body={turn.body}
-                    assistant
-                    providerGrounded
-                  />
-                </PrivateSearchSources>
-              </Reply>
-            );
-          const reference = referenceForAnswer?.({
-            question: turn.question,
-            body: turn.body,
-          });
-          return (
-            <Reply key={turn.id} body={turn.body}>
-              {reference ? (
-                <SlideReference
-                  reference={reference}
-                  action={shareButton(turn.body)}
-                />
-              ) : (
-                shareButton(turn.body)
-              )}
-            </Reply>
-          );
-        })}
-        {spoken.map((turn, index) =>
-          turn.role === 'assistant' ? (
-            <Reply key={`live-${index}-${turn.role}`} body={turn.text} />
-          ) : (
-            <Bubble key={`live-${index}-${turn.role}`} body={turn.text} />
-          )
-        )}
-        {pending && (
-          <li
-            role="status"
-            className="flex items-center gap-2.5 text-muted-foreground text-sm"
-          >
-            <MiraMark />
-            {t('mira_thinking')}
-          </li>
-        )}
-      </ol>
-      {session &&
-        reviews.map((review) => (
-          <LiveReviewCard
-            key={review.id}
-            review={review}
-            ready={ready}
-            decide={session.controls.decide}
+  const renderTurn = (turn: Turn) => {
+    if (!turn.assistant) return <Bubble key={turn.id} body={turn.body} />;
+    if (turn.grounding)
+      return (
+        <Reply key={turn.id}>
+          <PrivateSearchSources grounding={turn.grounding}>
+            <ChatMessageBody body={turn.body} assistant providerGrounded />
+          </PrivateSearchSources>
+        </Reply>
+      );
+    const reference = referenceForAnswer?.({
+      question: turn.question,
+      body: turn.body,
+    });
+    return (
+      <Reply key={turn.id} body={turn.body}>
+        {reference ? (
+          <SlideReference
+            reference={reference}
+            action={shareButton(turn.body)}
           />
-        ))}
-      <div ref={end} />
-    </ScrollArea>
+        ) : (
+          shareButton(turn.body)
+        )}
+      </Reply>
+    );
+  };
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={region}
+        data-slot="personal-chat-transcript"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"
+        onScroll={onScroll}
+      >
+        {count === 0 && !pending && <EmptyState onTalk={onTalk} />}
+        <ol className="space-y-4 py-3" aria-live="polite">
+          {history.slice(0, spokenAt).map(renderTurn)}
+          {spoken.map((turn, index) =>
+            turn.role === 'assistant' ? (
+              <Reply key={`live-${index}-${turn.role}`} body={turn.text} />
+            ) : (
+              <Bubble key={`live-${index}-${turn.role}`} body={turn.text} />
+            )
+          )}
+          {history.slice(spokenAt).map(renderTurn)}
+          {pending && (
+            <li
+              role="status"
+              className="flex items-center gap-2.5 text-muted-foreground text-sm"
+            >
+              <MiraMark />
+              {t('mira_thinking')}
+            </li>
+          )}
+        </ol>
+        {session &&
+          reviews.map((review) => (
+            <LiveReviewCard
+              key={review.id}
+              review={review}
+              ready={ready}
+              decide={session.controls.decide}
+            />
+          ))}
+      </div>
+      {behind && (
+        <div className="absolute bottom-2 left-1/2 -translate-x-1/2">
+          <Button type="button" variant="secondary" size="sm" onClick={jump}>
+            <ArrowDown aria-hidden />
+            {ta('latest')}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

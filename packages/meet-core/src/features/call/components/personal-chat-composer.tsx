@@ -28,7 +28,7 @@ export function PersonalChatComposer({
   const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
   return (
     <form
-      className="space-y-2 px-3 pt-2 pb-3"
+      className="shrink-0 space-y-2 px-3 pt-2 pb-3"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();

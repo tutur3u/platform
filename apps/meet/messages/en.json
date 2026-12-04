@@ -5516,6 +5516,7 @@
           "assistant": {
             "empty": "Only you can see this",
             "info": "About the Private Assistant",
+            "latest": "Jump to latest",
             "orType": "or type below",
             "pause": "Pause",
             "placeholder": "Ask privately…",

@@ -182,7 +182,12 @@ export function MeetLivePanel({
       }}
     >
       <LocalizedDialogContent
-        className="flex max-h-[85dvh] flex-col gap-4 overflow-hidden sm:max-w-md"
+        className={
+          v2
+            ? // The call's top bar and control dock stay visible around the chat.
+              'flex max-h-[min(85dvh,calc(100dvh-10rem))] flex-col gap-4 overflow-hidden sm:max-w-md'
+            : 'flex max-h-[85dvh] flex-col gap-4 overflow-hidden sm:max-w-md'
+        }
         onCloseAutoFocus={(event) => {
           const target = opener.current;
           opener.current = null;
@@ -191,7 +196,7 @@ export function MeetLivePanel({
           target.focus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <MiraAvatar />
             {v2 ? t('open_private') : t('title')}
@@ -201,7 +206,10 @@ export function MeetLivePanel({
           </DialogDescription>
         </DialogHeader>
         {v2 ? (
-          <div className="flex min-h-0 flex-col">
+          <div
+            data-slot="private-mira-chat"
+            className="flex min-h-0 flex-1 flex-col"
+          >
             {open && (
               <PersonalChat
                 meetingId={meetingId}

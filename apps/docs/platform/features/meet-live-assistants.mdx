@@ -280,6 +280,17 @@ the privacy paragraph and the 18+ line. The tab drives the same personal session
 as before, so the microphone rules below are unchanged. Regression coverage:
 `personal-chat-assistant.test.tsx`, `live-workspace-identity.test.tsx`.
 
+The private chat transcript is the only scroll region, in the side panel tab and
+in the in-call dialog. The header, privacy row, live status row and composer stay
+in place, and the dialog leaves the call's top bar and control dock visible. New
+messages and streamed replies keep the transcript at the bottom only while the
+reader is near it. A reader who scrolled up keeps their place and gets **Jump to
+latest**. Each live reply is one turn: it grows while streaming and closes when
+the server marks the turn finished. Typed input sent during a voice session shows
+as its own turn. Spoken turns stay after the typed turn that came before the voice
+session. Regression coverage: `personal-chat-scroll.test.tsx`,
+`live-transcript-turns.test.tsx`.
+
 Private Mira receives only the requester's microphone and private typed input.
 It receives no room chat history, room roster or selected-workspace context.
 The microphone uses echo cancellation and noise suppression. Use headphones to
