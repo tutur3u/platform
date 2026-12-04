@@ -17,9 +17,9 @@
 -- worker waits out that deadline window, plus a two-second clock margin,
 -- before acknowledging the withdrawal, so a completion that read the room
 -- before it can no longer commit. That holds while the worker clock runs at
--- most two seconds ahead of the database clock. A deadline more than the
--- window plus that margin ahead of the database clock comes from a clock
--- outside the assumption and is refused.
+-- most two seconds ahead of the database clock; the database cannot verify
+-- that assumption. A deadline more than the window plus that margin ahead of
+-- the database clock is refused as a tripwire for gross clock skew.
 --
 -- Only the fenced completion function may complete a legacy chunk or write
 -- its text. It marks its own update with a transaction-local setting and
@@ -204,8 +204,8 @@ begin
      or session.room_consent_revision is distinct from p_consent_revision
      or session.room_withdrawal_fenced_until > checked_at
      or checked_at > p_commit_by
-     -- Further ahead than the ten-second window plus the two-second clock
-     -- margin, the deadline came from a worker clock the wait cannot cover.
+     -- A tripwire for gross clock skew: a deadline further ahead than the
+     -- window plus the clock margin comes from a badly fast worker clock.
      or p_commit_by > checked_at + interval '12 seconds' then
     raise exception 'Room chunk completion requires the current consent revision'
       using errcode = '55000';

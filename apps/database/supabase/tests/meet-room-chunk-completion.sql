@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(47);
+select plan(48);
 
 insert into public.users(id) values ('00000000-0000-4000-8000-0000004cc001');
 insert into public.workspaces(id, name, personal, creator_id) values
@@ -261,6 +261,11 @@ select ok(not has_table_privilege('anon', 'public.meet_ai_chunks', 'update')
   and not has_table_privilege('anon', 'public.meet_ai_chunks', 'insert')
   and not has_table_privilege('authenticated', 'public.meet_ai_chunks', 'insert'),
   'API roles cannot write room chunks');
+select ok(not has_table_privilege('anon', 'public.meet_ai_sessions', 'update')
+  and not has_table_privilege('authenticated', 'public.meet_ai_sessions', 'update')
+  and not has_table_privilege('anon', 'public.meet_ai_sessions', 'insert')
+  and not has_table_privilege('authenticated', 'public.meet_ai_sessions', 'insert'),
+  'API roles cannot write the session revision or fence');
 select is((select array_agg(p.oid::regprocedure::text order by p.oid::regprocedure::text)
     from pg_proc p where p.prosrc like '%fenced_room_completion%'),
   array['complete_meet_ai_legacy_chunk(uuid,uuid,text,jsonb,numeric,bigint,timestamp with time zone)',
