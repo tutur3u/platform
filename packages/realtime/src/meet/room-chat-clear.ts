@@ -22,7 +22,10 @@ const chatKey = new RegExp(
   `^Meet/(${uuid})/Chat/${uuid}\\.(${uuid})\\.[a-z0-9]+$`
 );
 
-/** The generation in this room's chat storage key, the format cleanup accepts. */
+/**
+ * The generation in this room's chat storage key, the format cleanup accepts.
+ * @internal
+ */
 export function roomChatKeyGeneration(roomId: string, path: string) {
   const [, meetingId, ...rest] = roomId.split(':');
   const match = chatKey.exec(path);
@@ -30,6 +33,28 @@ export function roomChatKeyGeneration(roomId: string, path: string) {
   return match[1]?.toLowerCase() === meetingId.toLowerCase()
     ? match[2]
     : undefined;
+}
+
+/**
+ * The meeting creator's storage workspace, as the upload route recorded it on
+ * the room's reservations; the room has no other source for it.
+ */
+function roomStorageWorkspace(state: MeetRoomSnapshot) {
+  for (const row of Object.values(state.chatFiles?.reservations ?? {}))
+    if (row.storageWsId) return row.storageWsId;
+  return undefined;
+}
+
+/** Files the cleared chat shared, including ones whose message was evicted. */
+function clearedFileIds(
+  state: MeetRoomSnapshot,
+  cleared: readonly RoomChatEntry[],
+  now: number
+) {
+  const ids = new Set(cleared.flatMap((entry) => entry.attachmentIds ?? []));
+  for (const [id, file] of Object.entries(state.attachments ?? {}))
+    if (file.sharedAt && Date.parse(file.sharedAt) <= now) ids.add(id);
+  return ids;
 }
 
 /** Erases the files the cleared messages shared, keeping no name or path. */
@@ -40,20 +65,20 @@ function eraseClearedFiles<State extends MeetRoomSnapshot>(
   now: number
 ): State {
   let next = state;
-  for (const id of new Set(
-    cleared.flatMap((entry) => entry.attachmentIds ?? [])
-  )) {
+  const workspace = roomStorageWorkspace(state);
+  for (const id of clearedFileIds(state, cleared, now)) {
     const file = next.attachments?.[id];
     if (!file || file.deleting) continue;
     if (!file.generation || !file.ownerAccountId) {
       const attachments = { ...next.attachments };
       delete attachments[id];
       next = { ...next, attachments };
-      // Only this room's chat key names its own generation, which the
-      // cleanup route accepts; any other record is dropped.
+      // Only this room's chat key in the creator's workspace is one the
+      // cleanup route accepts; any other record is dropped, not queued.
       const generation = roomChatKeyGeneration(roomId, file.path);
       if (
         generation &&
+        file.storageWsId === workspace &&
         (!file.generation ||
           file.generation.toLowerCase() === generation.toLowerCase())
       )
@@ -135,6 +160,7 @@ function eraseAssistantDrafts(requests: AssistantRequests | undefined) {
  * Clears the room chat for everyone. Only a room admin may. Message bodies,
  * the files they shared and Mira drafts written from them are erased; the
  * room keeps how many messages were cleared, who cleared them and when.
+ * @internal
  */
 export function applyRoomChatClear<State extends MeetRoomSnapshot>(
   state: State,

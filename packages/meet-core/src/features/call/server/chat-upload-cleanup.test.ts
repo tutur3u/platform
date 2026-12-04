@@ -213,8 +213,14 @@ it('accepts the delete a chat clear queues for a file without a generation', () 
     roomId,
     scopes: getMeetRealtimeScopesForRole('host'),
   });
-  const file = (path: string) => ({
+  const file = (path: string, storageWsId = wsId) => ({
     ...createMeetRoomSnapshot(),
+    // The upload route records the creator's workspace on reservations.
+    chatFiles: {
+      reservations: {
+        other: { accountId: hostId, bytes: 1, at: 0, storageWsId: wsId },
+      },
+    },
     chat: [
       {
         type: 'chat.message' as const,
@@ -233,19 +239,23 @@ it('accepts the delete a chat clear queues for a file without a generation', () 
         size: 10,
         contentType: 'application/pdf',
         path,
-        storageWsId: wsId,
+        storageWsId,
         published: true,
       },
     },
   });
-  const queued = (path: string) =>
+  const queued = (path: string, storageWsId?: string) =>
     Object.values(
-      applyRoomChatClear(file(path), host, { action: 'chat.clear' })?.state
-        .chatFiles?.pendingDeletes ?? {}
+      applyRoomChatClear(file(path, storageWsId), host, {
+        action: 'chat.clear',
+      })?.state.chatFiles?.pendingDeletes ?? {}
     );
-  const [item] = queued(`Meet/${meetingId}/Chat/${fileId}.${generation}.pdf`);
+  const key = `Meet/${meetingId}/Chat/${fileId}.${generation}.pdf`;
+  const [item] = queued(key);
   expect(item).toMatchObject({ generation, accountId: '' });
   expect(chatUploadCleanupItemAllowed(roomId, item!, wsId)).toBe(true);
   // A path cleanup would refuse is dropped, not queued forever.
   expect(queued(`Meet/${meetingId}/Chat/${fileId}.pdf`)).toEqual([]);
+  // So is a key in a workspace other than the creator's.
+  expect(queued(key, '30000000-0000-4000-8000-000000000002')).toEqual([]);
 });

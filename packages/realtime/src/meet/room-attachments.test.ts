@@ -61,7 +61,7 @@ function room(extra: Record<string, unknown> = {}): RoomServiceState {
 }
 
 it('answers a read with what signing needs and nothing about the uploader', () => {
-  const read = roomService(room({ published: true }), other, {
+  const read = roomService(room({ published: true, sharedAt: now }), other, {
     action: 'attachment',
     id: fileId,
   });

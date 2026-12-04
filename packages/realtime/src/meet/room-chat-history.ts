@@ -1,3 +1,5 @@
+import { liveQaQuestionFiles } from './live-qa-files';
+import type { LiveQaState } from './live-qa-schema';
 import type { MeetRealtimeServerMessage } from './messages';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
@@ -146,6 +148,15 @@ export function reservedBeforeChatClear(
   return cleared !== undefined && (request.startedAt ?? 0) <= cleared;
 }
 
+function isLiveQaFile(
+  state: MeetRoomSnapshot & { liveQa?: LiveQaState },
+  id: string
+) {
+  return !!state.liveQa?.questions.some((question) =>
+    liveQaQuestionFiles(question).includes(id)
+  );
+}
+
 /** Whether a room file may be read: hidden with the message that shared it. */
 export function roomAttachmentVisibleTo(
   state: MeetRoomSnapshot,
@@ -159,15 +170,23 @@ export function roomAttachmentVisibleTo(
       roomChatCutoff(state, withMeetRoomAdmin(state, viewer))
     );
   // Files shared before the share time was kept: find the sharing message.
+  const reader = withMeetRoomAdmin(state, viewer);
   const sharing = (state.chat ?? []).filter((entry) =>
     entry.attachmentIds?.includes(id)
   );
-  // Files no chat message carries (Q&A uploads) keep their own rules.
-  if (!sharing.length) return true;
+  if (!sharing.length) {
+    // Unshared uploads and Q&A files keep their own rules. A chat file whose
+    // message was evicted is unknown, so it stays hidden whenever chat is.
+    if (!state.attachments?.[id]?.published || isLiveQaFile(state, id))
+      return true;
+    return (
+      isMeetRoomAdmin(reader) ||
+      (!hidesEarlierChat(state.settings) &&
+        state.chatHistory?.clearedAt === undefined)
+    );
+  }
   const visible = new Set(
-    roomChatVisibleTo(state, withMeetRoomAdmin(state, viewer)).map(
-      (entry) => entry.id
-    )
+    roomChatVisibleTo(state, reader).map((entry) => entry.id)
   );
   return sharing.some((entry) => visible.has(entry.id));
 }

@@ -336,6 +336,48 @@ describe('clear chat erasure details', () => {
     expect(JSON.stringify(cleared)).not.toContain('secret-plan');
   });
 
+  it('keeps a legacy chat file hidden once its message is evicted', () => {
+    const legacy = {
+      ...withFile({ generation: 'gen-1', ownerAccountId: HOST }),
+      chat: [],
+    } as RoomServiceState;
+    const read = (state: RoomServiceState, token: MeetRealtimeTokenPayload) =>
+      roomService(state, server(token), { action: 'attachment', id: fileId })
+        .status;
+    expect(read(legacy, late)).toBe(404);
+    expect(read(legacy, host)).toBeUndefined();
+    const shown = {
+      ...legacy,
+      settings: { shareNotes: false, hideEarlierChat: false },
+    } as RoomServiceState;
+    expect(read(shown, late)).toBeUndefined();
+    const cleared = {
+      ...shown,
+      chatHistory: { ...shown.chatHistory, clearedAt: base },
+    } as RoomServiceState;
+    expect(read(cleared, late)).toBe(404);
+  });
+
+  it('erases a chat file on clear after its message was evicted', () => {
+    const state = {
+      ...withFile({
+        generation: 'gen-1',
+        ownerAccountId: HOST,
+        sharedAt: at(1),
+      }),
+    };
+    state.chat = state.chat?.slice(1);
+    const cleared = applyRoomChatClear(state, host, {
+      action: 'chat.clear',
+    })!.state;
+    expect(cleared.attachments?.[fileId]).toMatchObject({
+      name: '',
+      discarded: true,
+      deleting: true,
+    });
+    expect(cleared.chatFiles?.pendingDeletes?.['gen-1']).toBeDefined();
+  });
+
   it('hides a file shared before the cutoff after its message is evicted', () => {
     let state: MeetRoomSnapshot = admitOrHold(
       createMeetRoomSnapshot(),

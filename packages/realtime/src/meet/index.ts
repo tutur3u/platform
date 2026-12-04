@@ -90,6 +90,7 @@ export {
   resolveMeetAssistantLanguage,
 } from './assistant-language';
 export { retainRoomChat } from './chat-retention';
+/** @internal Room service and cleanup tests; not a client API. */
 export { applyRoomChatClear, roomChatKeyGeneration } from './room-chat-clear';
 export { hidesEarlierChat } from './room-chat-history';
 export { MeetCommandExecutor } from './command-executor';
