@@ -42,14 +42,16 @@ export function normalizeMeetActivityKind(
   return parsed.success ? parsed.data : null;
 }
 
+const METADATA_MAX_BYTES = 65536;
+
+const fitsMetadataLimit = (value: Record<string, unknown>) =>
+  Buffer.byteLength(JSON.stringify(value), 'utf8') <= METADATA_MAX_BYTES;
+
 const metadataSchema = z
   .record(z.string(), z.unknown())
-  .refine(
-    (value) => Buffer.byteLength(JSON.stringify(value), 'utf8') <= 65536,
-    {
-      message: 'Metadata too large',
-    }
-  );
+  .refine(fitsMetadataLimit, {
+    message: 'Metadata too large',
+  });
 
 export const activityInstanceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({
@@ -77,17 +79,30 @@ export const activityInstanceActionSchema = z.discriminatedUnion('action', [
     action: z.literal('switch'),
     instanceId: z.uuid(),
   }),
-  z.strictObject({
-    action: z.literal('update'),
-    instanceId: z.uuid(),
-    title: z.string().trim().min(1).max(120).optional(),
-    metadata: metadataSchema.optional(),
-    /**
-     * The instance the caller believes is active for this kind. A save made
-     * from a stale view (another manager already switched) is refused.
-     */
-    expectedActiveInstanceId: z.uuid().optional(),
-  }),
+  z
+    .strictObject({
+      action: z.literal('update'),
+      instanceId: z.uuid(),
+      /** Narrows the server's instance lookup to one kind. */
+      activityKind: meetActivityKindSchema.optional(),
+      title: z.string().trim().min(1).max(120).optional(),
+      /** Replaces the instance's metadata. */
+      metadata: metadataSchema.optional(),
+      /**
+       * Top-level keys merged into the stored metadata; a null value removes
+       * its key. Lets a caller change one setting without sending back the
+       * rest of the metadata from a possibly stale copy.
+       */
+      metadataPatch: metadataSchema.optional(),
+      /**
+       * The instance the caller believes is active for this kind. A save made
+       * from a stale view (another manager already switched) is refused.
+       */
+      expectedActiveInstanceId: z.uuid().optional(),
+    })
+    .refine((value) => !(value.metadata && value.metadataPatch), {
+      message: 'Send metadata or metadataPatch, not both',
+    }),
 ]);
 
 export type ActivityInstanceAction = z.infer<
@@ -259,13 +274,31 @@ export async function runMeetingActivityInstanceAction(
     return { instance: mapActivityInstance(row) };
   }
 
-  if (action.expectedActiveInstanceId) {
-    await requireActiveInstance(
+  let metadata = action.metadata ?? null;
+  if (action.expectedActiveInstanceId || action.metadataPatch) {
+    const rows = await listInstancesOfKind(
       actorId,
       meetingId,
-      action.instanceId,
-      action.expectedActiveInstanceId
+      action.activityKind ?? null
     );
+    const target = rows.find((item) => item.id === action.instanceId);
+    if (!target)
+      throw new MeetCallAccessError(404, 'Activity instance not found');
+    if (action.expectedActiveInstanceId) {
+      const active = rows.find(
+        (item) => item.is_active && item.activity_kind === target.activity_kind
+      );
+      if (active?.id !== action.expectedActiveInstanceId)
+        throw new MeetCallAccessError(409, 'Activity instance changed');
+    }
+    if (action.metadataPatch) {
+      metadata = mergeMetadataPatch(
+        mapActivityInstance(target).metadata,
+        action.metadataPatch
+      );
+      if (!fitsMetadataLimit(metadata))
+        throw new MeetCallAccessError(413, 'Metadata too large');
+    }
   }
 
   const row = await rpc<MeetActivityInstanceRow>(
@@ -275,38 +308,49 @@ export async function runMeetingActivityInstanceAction(
       p_meeting_id: meetingId,
       p_instance_id: action.instanceId,
       p_title: action.title ?? null,
-      p_metadata: action.metadata ?? null,
+      p_metadata: metadata,
     }
   );
   return { instance: mapActivityInstance(row) };
 }
 
 /**
- * Refuses a save unless `expectedId` is still the active instance of the
- * updated instance's kind. Checked before the write, so it narrows (does not
- * close) the window between two managers switching at the same moment.
+ * Merges top-level `patch` keys into `stored`; a null value removes its key.
+ * The read and the write are separate calls, so a concurrent writer of the
+ * same key can still win; other keys are never rewritten from a stale copy.
  */
-async function requireActiveInstance(
+export function mergeMetadataPatch(
+  stored: Record<string, unknown>,
+  patch: Record<string, unknown>
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...stored };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete merged[key];
+    else merged[key] = value;
+  }
+  return merged;
+}
+
+/**
+ * The series instances the stale-save check and metadata merges read. The
+ * active check runs before the write, so it narrows (does not close) the
+ * window between two managers switching at the same moment.
+ */
+async function listInstancesOfKind(
   actorId: string,
   meetingId: string,
-  instanceId: string,
-  expectedId: string
+  kind: MeetActivityKind | null
 ) {
-  const rows =
+  return (
     (await rpc<MeetActivityInstanceRow[] | null>(
       'list_meet_activity_instances',
       {
         p_actor_id: actorId,
         p_meeting_id: meetingId,
-        p_activity_kind: null,
+        p_activity_kind: kind,
       }
-    )) ?? [];
-  const target = rows.find((item) => item.id === instanceId);
-  const active = rows.find(
-    (item) => item.is_active && item.activity_kind === target?.activity_kind
+    )) ?? []
   );
-  if (!target || active?.id !== expectedId)
-    throw new MeetCallAccessError(409, 'Activity instance changed');
 }
 
 /**

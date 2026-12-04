@@ -44,6 +44,8 @@ const server = vi.hoisted(() => ({
   manage: true,
   updates: [] as Array<Record<string, unknown>>,
   error: vi.fn(),
+  /** Fails a switch to this instance, as a dropped request does. */
+  failSwitchTo: null as string | null,
 }));
 
 vi.mock('@tuturuuu/internal-api/meet-call', () => ({
@@ -62,6 +64,8 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
         return item;
       };
       if (action.action === 'switch') {
+        if (action.instanceId === server.failSwitchTo)
+          throw new Error('switch failed');
         for (const item of server.instances)
           item.isActive = item.id === action.instanceId;
         return { instance: { ...find(action.instanceId) } };
@@ -78,6 +82,10 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
           });
         if (action.metadata)
           item.metadata = action.metadata as Record<string, unknown>;
+        const patch = (action.metadataPatch ?? {}) as Record<string, unknown>;
+        item.metadata = { ...item.metadata, ...patch };
+        for (const [key, value] of Object.entries(patch))
+          if (value === null) delete item.metadata[key];
         if (action.title) item.title = action.title as string;
         return { instance: { ...item } };
       }
@@ -241,6 +249,7 @@ beforeEach(() => {
   refuseCommands = false;
   server.updates.length = 0;
   server.manage = true;
+  server.failSwitchTo = null;
   server.error.mockReset();
 });
 
@@ -363,9 +372,8 @@ async function openMenu(title: string, current: string) {
 const listedTitles = () =>
   screen
     .getAllByRole('listitem')
-    .map(
-      (item) => item.querySelector('[data-instance-title]')?.textContent ?? ''
-    );
+    .flatMap((item) => item.querySelector('[data-instance-title]') ?? [])
+    .map((title) => title.textContent ?? '');
 
 it('renames a deck in place', async () => {
   server.instances = [
@@ -384,6 +392,13 @@ it('renames a deck in place', async () => {
   fireEvent.submit(input.closest('form') as HTMLFormElement);
   await waitFor(() => expect(server.instances[1]?.title).toBe('Biology'));
   expect(server.instances[1]?.metadata).toEqual({ cards: BIO_DECK });
+  // Only the title is sent: no cards from the picker's cached list.
+  expect(server.updates.at(-1)).toEqual({
+    action: 'update',
+    instanceId: B,
+    activityKind: 'live-flashcards',
+    title: 'Biology',
+  });
   expect(roomFronts()).toEqual(['Heart', 'Lungs', 'Veins']);
 });
 
@@ -437,8 +452,23 @@ it('archives a deck after confirmation and keeps its cards', async () => {
       archived: true,
     })
   );
+  expect(server.updates.at(-1)).toMatchObject({
+    metadataPatch: { archived: true },
+  });
+  expect(server.updates.at(-1)).not.toHaveProperty('metadata');
   fireEvent.click(await trigger('AI'));
   await waitFor(() => expect(listedTitles()).toEqual(['AI']));
+  // The archived section lists it, and Restore returns it with its cards.
+  expect(screen.getByText(t.archived_list_title)).toBeTruthy();
+  fireEvent.click(
+    screen.getByRole('button', {
+      name: t.restore_label.replace('{title}', 'Flashcards'),
+    })
+  );
+  await waitFor(() =>
+    expect(server.instances[1]?.metadata).toEqual({ cards: BIO_DECK })
+  );
+  await waitFor(() => expect(listedTitles()).toEqual(['AI', 'Flashcards']));
 });
 
 it('reorders decks and remembers the order', async () => {
@@ -498,13 +528,14 @@ it('saves room progress on the deck it leaves and shows it per deck', async () =
   await waitFor(() => expect(rowOf('AI').textContent).toContain(live));
   fireEvent.click(within(rowOf('Flashcards')).getAllByRole('button')[0]!);
   await trigger('Flashcards');
+  // Only room totals are saved, never participant or guest ids.
   expect(server.instances[0]?.metadata.progress).toMatchObject({
-    participants: [
-      { participantId: 'p1', known: 3 },
-      { participantId: 'p2', known: 0 },
-    ],
+    participants: 2,
+    mastered: 1,
+    known: 3,
     total: 3,
   });
+  expect(JSON.stringify(server.instances)).not.toContain('p1');
   // The room's progress restarts on the new deck; AI keeps what it saved.
   fireEvent.click(await trigger('Flashcards'));
   await waitFor(() => expect(rowOf('AI').textContent).toContain(live));
@@ -560,6 +591,61 @@ it('switches the server back when the room refuses the new deck', async () => {
   expect(server.instances.find((i) => i.isActive)?.id).toBe(A);
   expect(roomFronts()).toEqual(['Heart', 'Lungs', 'Veins']);
   await trigger('AI');
+});
+
+it('archives a new deck the room refused and reports a failed switch back', async () => {
+  server.instances = [instance(A, 'AI', null, true)];
+  openRoom(true, AI_DECK);
+  renderSwitcher(true);
+  fireEvent.click(await trigger('AI'));
+  await screen.findByRole('list');
+  refuseCommands = true;
+  server.failSwitchTo = A;
+  fireEvent.change(screen.getByLabelText(t.deck_new_title), {
+    target: { value: 'Chemistry' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: t.deck_create }));
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.rollback_failed)
+  );
+  // The orphan deck is archived; the failed switch back is reported.
+  expect(server.updates.map(({ action }) => action)).toEqual([
+    'update',
+    'create',
+    'switch',
+    'update',
+  ]);
+  expect(server.instances[1]).toMatchObject({
+    title: 'Chemistry',
+    metadata: { archived: true },
+  });
+  expect(roomFronts()).toEqual(['Heart', 'Lungs', 'Veins']);
+});
+
+it('clears saved progress the room no longer holds and refuses oversized decks', async () => {
+  server.instances = [
+    instance(A, 'AI', AI_DECK, true),
+    instance(B, 'Flashcards', BIO_DECK, false),
+  ];
+  server.instances[0]!.metadata.progress = { participants: 1, known: 1 };
+  openRoom(true, AI_DECK);
+  renderSwitcher(true);
+  await switchTo('AI', 'Flashcards');
+  expect(server.instances[0]?.metadata).toEqual({ cards: AI_DECK });
+  // A room deck over the 64 KB save limit stops the switch with a message.
+  const big = 'ệ'.repeat(400);
+  act(() =>
+    broadcastDeck(
+      Array.from({ length: 60 }, (_, index) => ({
+        front: `${index}`,
+        back: big,
+      }))
+    )
+  );
+  fireEvent.click(await trigger('Flashcards'));
+  fireEvent.click(within(rowOf('AI')).getAllByRole('button')[0]!);
+  await waitFor(() => expect(server.error).toHaveBeenCalledWith(t.too_large));
+  expect(server.instances.find((i) => i.isActive)?.id).toBe(B);
 });
 
 it('refuses to switch while the room view is not loaded', async () => {

@@ -8,6 +8,7 @@ import {
   orderedDecks,
   parseBulkCards,
   progressSummary,
+  progressTotals,
   shuffleItems,
 } from './deck-model';
 
@@ -34,19 +35,18 @@ describe('deck order and archive', () => {
     expect(archivedDecks(decks).map(({ id }) => id)).toEqual(['c']);
   });
 
-  it('writes positions for every moved deck and keeps their other settings', () => {
+  it('writes only the position of every moved deck', () => {
     const decks = [
       deck('a', { cards: [{ front: 'x', back: 'y' }] }),
       deck('b'),
       deck('c'),
     ];
+    // Only positions are written: a stale cached copy of the cards is
+    // never sent back.
     expect(deckReorderWrites(decks, 'c', -1)).toEqual([
-      {
-        id: 'a',
-        metadata: { cards: [{ front: 'x', back: 'y' }], position: 0 },
-      },
-      { id: 'c', metadata: { position: 1 } },
-      { id: 'b', metadata: { position: 2 } },
+      { id: 'a', position: 0 },
+      { id: 'c', position: 1 },
+      { id: 'b', position: 2 },
     ]);
     // Already positioned decks that do not move are not written again.
     const placed = [
@@ -55,8 +55,8 @@ describe('deck order and archive', () => {
       deck('c', { position: 2 }),
     ];
     expect(deckReorderWrites(placed, 'b', 1)).toEqual([
-      { id: 'c', metadata: { position: 1 } },
-      { id: 'b', metadata: { position: 2 } },
+      { id: 'c', position: 1 },
+      { id: 'b', position: 2 },
     ]);
     // Moving past either end changes nothing.
     expect(deckReorderWrites(placed, 'a', -1)).toEqual([]);
@@ -109,27 +109,38 @@ describe('per-deck progress', () => {
       deckCards({ cards: [{ front: 'a', back: 'b' }, { front: 1 }, null] })
     ).toEqual([{ front: 'a', back: 'b' }]);
     expect(deckProgress({})).toBeNull();
+    // Identifier lists from any earlier shape are not read as totals.
     expect(
-      deckProgress({ progress: { participants: 'x', total: 1 } })
+      deckProgress({
+        progress: {
+          participants: [{ participantId: 'p1', known: 1 }],
+          total: 1,
+        },
+      })
     ).toBeNull();
   });
 
-  it('summarises who studied a deck and how much they know', () => {
-    const progress = {
-      participants: [
-        { participantId: 'p1', known: 4 },
-        { participantId: 'p2', known: 2 },
-        { participantId: 'p3', known: 0 },
-      ],
+  it('saves only room totals and summarises them', () => {
+    const progress = progressTotals(
+      [{ known: 4 }, { known: 2 }, { known: 0 }],
+      4,
+      '2026-12-04T00:00:00.000Z'
+    );
+    expect(progress).toEqual({
+      participants: 3,
+      mastered: 1,
+      known: 6,
       total: 4,
       savedAt: '2026-12-04T00:00:00.000Z',
-    };
+    });
+    expect(JSON.stringify(progress)).not.toContain('participantId');
+    expect(deckProgress({ progress })).toEqual(progress);
     expect(progressSummary(progress)).toEqual({
       participants: 3,
       mastered: 1,
       percent: 50,
     });
-    expect(progressSummary({ ...progress, participants: [] })).toBeNull();
+    expect(progressSummary(progressTotals([], 4))).toBeNull();
     expect(progressSummary(null)).toBeNull();
   });
 });

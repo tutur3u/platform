@@ -1147,30 +1147,44 @@ decks there or create a new empty deck; other members only read it.
   If that save fails, the switch stops and the room keeps its cards. An empty
   room saves an empty deck. While the room has not loaded (or reconnects), the
   switch is refused with a notice instead of saving a view that is not there.
+  Saved instance metadata is limited to 64 KB; a room deck over that limit
+  stops the switch with a notice to remove cards, checked before any write.
 - The save names the deck the host believes is active, and the server refuses
   it when another host switched first, so a stale view cannot overwrite a
   deck. The check runs just before the write; it narrows the window between
   two hosts switching at the same moment but does not close it.
-- The room shows the new deck before the picker marks it active. If the room
-  refuses the deck, the server switches back to the previous one.
+- The order of a switch: save the deck being left, mark the chosen deck
+  active on the server (creating it first for a new or duplicated deck), then
+  send it to the room, and only then mark it active in the picker. If the room
+  refuses the deck, the server is switched back to the previous deck and a
+  deck created for the switch is archived. A switch back that fails shows a
+  notice to choose the room's deck again.
 - Every reader refetches the picker when the room's deck changes, so
   participants' pickers follow the host's switch, including back to an
   earlier deck.
 - The room records which saved deck is on show. Switching decks closes
-  self-study and returns readers to the host's card; saving edits to the deck
-  on show keeps self-study open and leaves readers where they are.
+  self-study and returns readers to the host's card. Saving edits to the deck
+  on show keeps self-study open; cards whose front and back did not change
+  keep their ids, so the host's card, readers' places and known marks carry
+  over for them, while edited or removed cards lose their marks.
 - Edits saved in the deck editor reach the series deck on the next switch or
   new deck; there is no separate save to the series.
 - Each deck's menu renames, duplicates, moves it up or down, or archives it.
   A duplicate copies the cards (the room's live cards for the room's deck) and
   opens the copy. Archiving asks for confirmation, hides the deck and keeps
   its cards (`metadata.archived`); the room's own deck cannot be archived.
-  The order is stored as `metadata.position`. These settings sit beside the
-  cards in the instance metadata, so every write merges them.
-- Leaving a deck also saves the room's known-card counts on it
-  (`metadata.progress`). The picker shows each deck's people and percent
-  known: live for the room's deck, as last saved for the others. Each person
-  still sees their own progress for the room's deck in the panel.
+  Archived decks still count toward the 50 saved per series, so the picker
+  lists them under **Archived** with **Restore**. The order is stored as
+  `metadata.position`. Rename, reorder, archive and restore send only the
+  title or the changed setting (`metadataPatch`, merged on the server, null
+  removes a key), never cards from the picker's cached list.
+- Leaving a deck also saves the room's progress totals on it
+  (`metadata.progress`: people, people who know every card, known marks,
+  cards). Only totals are stored; no participant or guest ids are saved with
+  a deck. Leaving a deck nobody studied clears its saved progress. The
+  picker shows each deck's people and percent known: live for the room's
+  deck, as last saved for the others. Each person still sees their own
+  progress for the room's deck in the panel.
 - The card editor moves cards up or down, shuffles them and adds pasted cards,
   one per line as `front | back`; lines that do not parse are named instead of
   guessed. Mira drafts and the question-bank save work on the deck being edited,
@@ -1183,7 +1197,10 @@ a game picker has no room content to follow and refreshes when it reopens.
 
 Regression coverage: `activity-instance-switcher.test.tsx` and
 `activity-instance-live-bridge.test.ts` under
-`packages/meet-core/src/features/call/stage-layout`; `deck-model.test.ts`
+`packages/meet-core/src/features/call/stage-layout`; `activity-instances.test.ts`
+(stale save, metadata patch, size limit) under
+`packages/meet-core/src/features/call/server`; `live-activities.test.ts`
+(same-deck save) under `packages/realtime/src/meet`; `deck-model.test.ts`
 (order, archive, bulk paste, progress) under
 `packages/meet-core/src/features/call/tools/live-activities/flashcards`.
 

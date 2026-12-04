@@ -19,6 +19,7 @@ import {
 import {
   applyLiveActivityInstanceToRoom,
   emptyLiveActivityMetadata,
+  fitsActivityInstanceMetadata,
   instanceItemCount,
   isLiveActivityRoomReady,
   liveActivityContentKey,
@@ -34,6 +35,40 @@ class RoomNotReadyError extends Error {
   constructor() {
     super('Live activity room not ready');
   }
+}
+
+/** The room's content is over the saved-instance size limit. */
+class DeckTooLargeError extends Error {
+  constructor() {
+    super('Activity instance metadata too large');
+  }
+}
+
+/** The room refused new content and the server could not switch back. */
+class RollbackFailedError extends Error {
+  constructor() {
+    super('Activity instance rollback failed');
+  }
+}
+
+type InstanceWrite = {
+  id: string;
+  title?: string;
+  /** Settings merged into the stored metadata; null removes a key. */
+  patch?: Record<string, unknown>;
+};
+
+/** Applies a metadata patch the way the server merges it. */
+function patchMetadata(
+  metadata: Record<string, unknown>,
+  patch: Record<string, unknown>
+) {
+  const next: Record<string, unknown> = { ...metadata };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete next[key];
+    else next[key] = value;
+  }
+  return next;
 }
 
 /** Marks `instance` active in a cached list, adding it when it is new. */
@@ -206,9 +241,12 @@ export function useActivityInstance({
 
   /**
    * Saves the room's content on the instance it belongs to before the room
-   * shows another one. An empty room saves an empty instance. The server
-   * refuses the save when another manager switched first, and when the room
-   * will be replaced any failed save stops the switch.
+   * shows another one. An empty room saves an empty instance. Only the
+   * content and progress keys are sent, so the deck's own settings (position,
+   * archive flag) are merged on the server, and progress the room no longer
+   * holds is cleared. The server refuses the save when another manager
+   * switched first, and when the room will be replaced any failed save, or
+   * content over the size limit, stops the switch.
    */
   const persistCurrentSnapshot = async (from: MeetActivityInstance | null) => {
     if (!kind || !from || !canManage) return;
@@ -216,12 +254,20 @@ export function useActivityInstance({
       readLiveActivitySnapshotMetadata(meetingId, kind) ??
       (restores ? emptyLiveActivityMetadata(kind) : null);
     if (!snapshot) return;
+    const patch =
+      kind === 'live-flashcards'
+        ? { ...snapshot, progress: snapshot.progress ?? null }
+        : snapshot;
+    if (!fitsActivityInstanceMetadata(patchMetadata(from.metadata, patch))) {
+      if (restores) throw new DeckTooLargeError();
+      return;
+    }
     try {
       await updateMeetActivityInstances(meetingId, {
         action: 'update',
         instanceId: from.id,
-        // Keep the deck's own settings (position, archive flag) beside it.
-        metadata: { ...from.metadata, ...snapshot },
+        activityKind: kind,
+        metadataPatch: patch,
         expectedActiveInstanceId: from.id,
       });
     } catch (error) {
@@ -230,13 +276,16 @@ export function useActivityInstance({
   };
 
   /**
-   * Shows `instance` in the room, then marks it active. When the room refuses
-   * the content, the server switches back to `from` so both stay in step.
+   * The server already marked `instance` active; this shows it in the room,
+   * then marks it active locally. When the room refuses the content, the
+   * server is switched back to `from` and a deck created for this action is
+   * archived, so the server and the room stay on the same deck. A rollback
+   * that fails is reported instead of ignored.
    */
   const openInRoom = async (
     instance: MeetActivityInstance,
     from: MeetActivityInstance | null,
-    options: { clear?: boolean; replace?: boolean }
+    options: { clear?: boolean; replace?: boolean; created?: boolean }
   ) => {
     if (
       kind &&
@@ -245,15 +294,27 @@ export function useActivityInstance({
         meetingId,
         kind,
         options.clear ? undefined : instance.metadata,
-        { ...options, deck: instance.id }
+        { clear: options.clear, replace: options.replace, deck: instance.id }
       )
     ) {
+      let rolledBack = true;
       if (from)
         await updateMeetActivityInstances(meetingId, {
           action: 'switch',
           instanceId: from.id,
-        }).catch(() => undefined);
-      throw new RoomNotReadyError();
+        }).catch(() => {
+          rolledBack = false;
+        });
+      if (options.created)
+        await updateMeetActivityInstances(meetingId, {
+          action: 'update',
+          instanceId: instance.id,
+          activityKind: kind,
+          metadataPatch: { archived: true },
+        }).catch(() => {
+          rolledBack = false;
+        });
+      throw rolledBack ? new RoomNotReadyError() : new RollbackFailedError();
     }
     hydratedIdRef.current = instance.id;
     markActive(instance);
@@ -265,9 +326,14 @@ export function useActivityInstance({
       t(
         error instanceof RoomNotReadyError
           ? 'room_not_ready'
-          : (error as { status?: number })?.status === 409
-            ? 'instance_changed'
-            : 'action_failed'
+          : error instanceof RollbackFailedError
+            ? 'rollback_failed'
+            : error instanceof DeckTooLargeError ||
+                (error as { status?: number })?.status === 413
+              ? 'too_large'
+              : (error as { status?: number })?.status === 409
+                ? 'instance_changed'
+                : 'action_failed'
       )
     );
 
@@ -303,7 +369,7 @@ export function useActivityInstance({
         title,
         metadata: {},
       });
-      return openInRoom(result.instance, from, { clear: true });
+      return openInRoom(result.instance, from, { clear: true, created: true });
     },
     onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
@@ -332,27 +398,29 @@ export function useActivityInstance({
         title: t('copy_title', { title: source.title }).slice(0, 120),
         metadata: content,
       });
-      return openInRoom(result.instance, from, { replace: true });
+      return openInRoom(result.instance, from, {
+        replace: true,
+        created: true,
+      });
     },
     onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
-  /** Renames, reorders or archives decks; archived decks keep their data. */
+  /**
+   * Renames, reorders, archives or restores decks. Each write sends only the
+   * title or the changed settings, never cards from the cached list, so a
+   * deck saved since the list loaded keeps its cards.
+   */
   const editMutation = useMutation({
-    mutationFn: async (
-      writes: {
-        id: string;
-        title?: string;
-        metadata?: Record<string, unknown>;
-      }[]
-    ) => {
+    mutationFn: async (writes: InstanceWrite[]) => {
       for (const write of writes)
         await updateMeetActivityInstances(meetingId, {
           action: 'update',
           instanceId: write.id,
+          ...(kind ? { activityKind: kind } : {}),
           ...(write.title ? { title: write.title } : {}),
-          ...(write.metadata ? { metadata: write.metadata } : {}),
+          ...(write.patch ? { metadataPatch: write.patch } : {}),
         });
     },
     onMutate: (writes) =>
@@ -366,7 +434,9 @@ export function useActivityInstance({
                   ? {
                       ...item,
                       title: write.title ?? item.title,
-                      metadata: write.metadata ?? item.metadata,
+                      metadata: write.patch
+                        ? patchMetadata(item.metadata, write.patch)
+                        : item.metadata,
                     }
                   : item;
               }),
@@ -383,16 +453,19 @@ export function useActivityInstance({
   };
   const move = (instanceId: string, offset: number) => {
     const writes = deckReorderWrites(listed, instanceId, offset);
-    if (writes.length > 0) editMutation.mutate(writes);
+    if (writes.length > 0)
+      editMutation.mutate(
+        writes.map(({ id, position }) => ({ id, patch: { position } }))
+      );
   };
   /** Archives a deck the room is not on; the room's deck cannot be archived. */
   const archive = (instanceId: string) => {
-    const item = listed.find((entry) => entry.id === instanceId);
-    if (!item || item.id === active?.id) return;
-    editMutation.mutate([
-      { id: item.id, metadata: { ...item.metadata, archived: true } },
-    ]);
+    if (instanceId === active?.id) return;
+    editMutation.mutate([{ id: instanceId, patch: { archived: true } }]);
   };
+  /** Returns an archived deck to the list with its cards and settings. */
+  const restore = (instanceId: string) =>
+    editMutation.mutate([{ id: instanceId, patch: { archived: null } }]);
 
   const liveCount = kind ? liveActivityItemCount(room, kind) : null;
   /** Items in `item`: the room's live count for the instance it shows. */
@@ -424,5 +497,6 @@ export function useActivityInstance({
     rename,
     move,
     archive,
+    restore,
   };
 }

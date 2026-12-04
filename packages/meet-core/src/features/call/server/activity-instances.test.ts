@@ -245,6 +245,68 @@ describe('activity-instances server service', () => {
     );
   });
 
+  it('merges a metadata patch into the stored metadata instead of a stale copy', async () => {
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances'
+        ? [
+            row({
+              metadata: {
+                cards: [{ front: 'Fresh', back: 'Server copy' }],
+                position: 3,
+                progress: { participants: 1, mastered: 0, known: 1, total: 2 },
+              },
+            }),
+          ]
+        : row()
+    );
+    await mod.runMeetingActivityInstanceAction(member(), {
+      action: 'update',
+      instanceId,
+      activityKind: 'live-flashcards',
+      metadataPatch: { position: 0, progress: null },
+    });
+    expect(fx.rpc).toHaveBeenCalledWith(
+      'list_meet_activity_instances',
+      expect.objectContaining({ p_activity_kind: 'live-flashcards' })
+    );
+    expect(fx.rpc).toHaveBeenLastCalledWith(
+      'update_meet_activity_instance_state',
+      expect.objectContaining({
+        p_metadata: {
+          cards: [{ front: 'Fresh', back: 'Server copy' }],
+          position: 0,
+        },
+      })
+    );
+    expect(
+      mod.activityInstanceActionSchema.safeParse({
+        action: 'update',
+        instanceId,
+        metadata: {},
+        metadataPatch: { archived: true },
+      }).success
+    ).toBe(false);
+  });
+
+  it('refuses a patch that would grow the stored metadata past the limit', async () => {
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances'
+        ? [row({ metadata: { cards: 'x'.repeat(40_000) } })]
+        : row()
+    );
+    await expect(
+      mod.runMeetingActivityInstanceAction(member(), {
+        action: 'update',
+        instanceId,
+        metadataPatch: { notes: 'y'.repeat(30_000) },
+      })
+    ).rejects.toMatchObject({ status: 413 });
+    expect(fx.rpc).not.toHaveBeenCalledWith(
+      'update_meet_activity_instance_state',
+      expect.anything()
+    );
+  });
+
   it.each(['ensure', 'create', 'link'] as const)(
     'keeps programming links out of the generic %s action',
     async (action) => {

@@ -236,22 +236,51 @@ function applyActivity(
       return { ...state, assessment: { ...assessment, responses } };
     }
     case 'flashcards.set': {
-      // A save of the deck on show keeps self-study open; another deck, or
-      // a save that names none, starts the room over.
+      // A save of the deck on show keeps the room where it is: unchanged
+      // cards keep their ids, so the host's card, self-study and what each
+      // person marked known carry over. Another deck, or a save that names
+      // none, starts the room over.
       const sameDeck =
         command.deck !== undefined && command.deck === flashcards.deck;
+      const pool = sameDeck ? flashcards.cards.slice() : [];
+      const cards = command.cards.map((card) => {
+        const match = pool.findIndex(
+          (entry) => entry.front === card.front && entry.back === card.back
+        );
+        const id =
+          match >= 0
+            ? (pool.splice(match, 1)[0]?.id ?? crypto.randomUUID())
+            : crypto.randomUUID();
+        return { ...card, id };
+      });
+      if (!sameDeck)
+        return {
+          ...state,
+          flashcards: {
+            ...EMPTY_ACTIVITIES.flashcards,
+            ...(command.deck ? { deck: command.deck } : {}),
+            cards,
+          },
+        };
+      const kept = new Set(cards.map(({ id }) => id));
+      const shownId = flashcards.cards[flashcards.index]?.id;
+      const shown = cards.findIndex(({ id }) => id === shownId);
+      const progress: Record<string, string[]> = {};
+      for (const [participant, known] of Object.entries(flashcards.progress)) {
+        const still = known.filter((id) => kept.has(id));
+        if (still.length) progress[participant] = still;
+      }
       return {
         ...state,
         flashcards: {
-          ...EMPTY_ACTIVITIES.flashcards,
-          ...(command.deck ? { deck: command.deck } : {}),
-          ...(sameDeck && flashcards.study !== undefined
-            ? { study: flashcards.study }
-            : {}),
-          cards: command.cards.map((card) => ({
-            ...card,
-            id: crypto.randomUUID(),
-          })),
+          ...flashcards,
+          cards,
+          index:
+            shown >= 0
+              ? shown
+              : Math.min(flashcards.index, Math.max(0, cards.length - 1)),
+          flipped: shown >= 0 ? flashcards.flipped : false,
+          progress,
         },
       };
     }

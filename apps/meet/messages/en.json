@@ -4563,6 +4563,7 @@
         "archive_current_disabled": "Switch decks to archive this one",
         "archive_description": "It leaves this list. Its cards stay saved.",
         "archive_title": "Archive {title}?",
+        "archived_list_title": "Archived",
         "copy_title": "{title} (copy)",
         "deck_actions": "Actions for {title}",
         "deck_card_count": "{count, plural, =0 {No cards} one {# card} other {# cards}}",
@@ -4587,10 +4588,14 @@
         "rename": "Rename",
         "rename_label": "New name for {title}",
         "rename_save": "Save name",
+        "restore": "Restore",
+        "restore_label": "Restore {title}",
+        "rollback_failed": "The room kept its deck, but the saved deck did not switch back. Choose the room's deck again.",
         "room_not_ready": "The room is still loading. Try again in a moment.",
         "room_showing": "Live in room",
         "start_fresh": "New",
-        "switcher_label": "Switch {activity} instance"
+        "switcher_label": "Switch {activity} instance",
+        "too_large": "This content is over the 64 KB save limit. Remove some items, then try again."
       },
       "activity_placement": {
         "alongside_description": "Keep the current activities open beside this one.",

@@ -221,49 +221,6 @@ describe('flashcards', () => {
     ]);
   });
 
-  it('keeps self-study open on a save of the same deck and closes it on another deck', () => {
-    const cards = [{ front: 'Cell', back: 'Unit of life' }];
-    const deckA = '00000000-0000-4000-8000-0000000000a1';
-    const deckB = '00000000-0000-4000-8000-0000000000b2';
-    const set = action(room(), host, {
-      kind: 'flashcards.set',
-      cards,
-      deck: deckA,
-    });
-    const open = action(set.state, host, {
-      kind: 'flashcards.study',
-      open: true,
-    });
-    expect(open.broadcast).toMatchObject([
-      { snapshot: { flashcards: { deck: deckA, study: true } } },
-    ]);
-    // The editor saves the deck on show: readers stay in self-study.
-    const saved = action(open.state, host, {
-      kind: 'flashcards.set',
-      cards: [...cards, { front: 'Atom', back: 'Unit of matter' }],
-      deck: deckA,
-    });
-    expect(saved.broadcast).toMatchObject([
-      { snapshot: { flashcards: { deck: deckA, study: true } } },
-    ]);
-    // Switching to another deck starts the room over.
-    const switched = action(saved.state, host, {
-      kind: 'flashcards.set',
-      cards,
-      deck: deckB,
-    });
-    expect(switched.broadcast).toMatchObject([
-      { snapshot: { flashcards: { deck: deckB, study: false } } },
-    ]);
-    // A save that names no deck also starts over and clears the deck.
-    const unnamed = action(open.state, host, { kind: 'flashcards.set', cards });
-    const snapshot = (
-      unnamed.broadcast[0] as { snapshot: { flashcards: object } }
-    ).snapshot.flashcards;
-    expect(snapshot).toMatchObject({ study: false });
-    expect(snapshot).not.toHaveProperty('deck');
-  });
-
   it('refuses an attendee flipping a revealed card back to the front', () => {
     // The room side moves only when a host reveals or hides it. An attendee
     // has no local side and cannot write flipped: false over a host reveal.

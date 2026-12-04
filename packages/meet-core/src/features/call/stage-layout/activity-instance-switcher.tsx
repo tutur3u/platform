@@ -11,9 +11,11 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import {
   deckProgress,
   progressSummary,
+  progressTotals,
 } from '../tools/live-activities/flashcards/deck-model';
 import { ArchiveInstanceDialog } from './archive-instance-dialog';
 import { ActivityInstanceRow } from './activity-instance-row';
+import { ArchivedInstanceList } from './archived-instance-list';
 import {
   useActivityInstance,
   usesGenericInstanceSwitcher,
@@ -41,10 +43,13 @@ export function ActivityInstanceSwitcher({
   canManage: boolean;
   enabled: boolean;
   /**
-   * Renders an archive view for archived instances. Archived decks keep their
-   * data; this slot lets an archive surface list and restore them.
+   * Replaces the built-in archived list, for an archive surface that lists
+   * and restores archived instances itself. Archived decks keep their data.
    */
-  renderArchive?: (archived: MeetActivityInstance[]) => ReactNode;
+  renderArchive?: (
+    archived: MeetActivityInstance[],
+    restore: (instanceId: string) => void
+  ) => ReactNode;
 }) {
   const t = useTranslations('meet.call.activity_instances');
   const [open, setOpen] = useState(false);
@@ -69,11 +74,10 @@ export function ActivityInstanceSwitcher({
   const progressLabel = (item: MeetActivityInstance, current: boolean) => {
     const summary = progressSummary(
       current && state.room.host
-        ? {
-            participants: state.room.host.flashcards.progress,
-            total: state.room.snapshot.flashcards.cards.length,
-            savedAt: '',
-          }
+        ? progressTotals(
+            state.room.host.flashcards.progress,
+            state.room.snapshot.flashcards.cards.length
+          )
         : deckProgress(item.metadata)
     );
     return summary
@@ -166,6 +170,17 @@ export function ActivityInstanceSwitcher({
             {t(deck ? 'deck_empty' : 'empty')}
           </p>
         )}
+        {state.canManage &&
+          (renderArchive ? (
+            renderArchive(state.archived, state.restore)
+          ) : (
+            <ArchivedInstanceList
+              archived={state.archived}
+              count={(item) => (deck ? state.itemCount(item) : null)}
+              disabled={state.pending}
+              onRestore={state.restore}
+            />
+          ))}
         {state.canManage && (
           <form
             onSubmit={submitFresh}
@@ -208,7 +223,6 @@ export function ActivityInstanceSwitcher({
           setArchiving(null);
         }}
       />
-      {renderArchive?.(state.archived)}
     </Popover>
   );
 }

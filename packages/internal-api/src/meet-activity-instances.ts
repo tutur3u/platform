@@ -71,8 +71,13 @@ export type MeetActivityInstanceCommand =
   | {
       action: 'update';
       instanceId: string;
+      /** Narrows the server's instance lookup to one kind. */
+      activityKind?: MeetActivityKind;
       title?: string;
+      /** Replaces the instance's metadata. */
       metadata?: Record<string, unknown>;
+      /** Keys merged into the stored metadata; null removes a key. */
+      metadataPatch?: Record<string, unknown>;
       /** Refuse the save unless this instance is still the active one. */
       expectedActiveInstanceId?: string;
     };

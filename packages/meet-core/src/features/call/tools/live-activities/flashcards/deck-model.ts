@@ -7,9 +7,18 @@
 
 export type DeckCard = { front: string; back: string };
 
+/**
+ * Room totals saved on a deck when the room leaves it. Only aggregates are
+ * kept: no participant or guest identifiers are stored with the deck.
+ */
 export type DeckProgressSnapshot = {
-  /** Known-card counts per participant when the deck was last left. */
-  participants: { participantId: string; known: number }[];
+  /** People who marked at least one card known. */
+  participants: number;
+  /** People who marked every card known. */
+  mastered: number;
+  /** Known marks across everyone. */
+  known: number;
+  /** Cards in the deck. */
   total: number;
   savedAt: string;
 };
@@ -48,14 +57,27 @@ export function deckProgress(
   metadata: Record<string, unknown>
 ): DeckProgressSnapshot | null {
   const value = metadata.progress as DeckProgressSnapshot | undefined;
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !Array.isArray(value.participants) ||
-    typeof value.total !== 'number'
-  )
-    return null;
-  return value;
+  if (!value || typeof value !== 'object') return null;
+  const counts = [value.participants, value.mastered, value.known, value.total];
+  return counts.every((count) => typeof count === 'number' && count >= 0)
+    ? value
+    : null;
+}
+
+/** Room totals from each person's known-card count. */
+export function progressTotals(
+  entries: readonly { known: number }[],
+  total: number,
+  savedAt = ''
+): DeckProgressSnapshot {
+  return {
+    participants: entries.length,
+    mastered:
+      total > 0 ? entries.filter((entry) => entry.known >= total).length : 0,
+    known: entries.reduce((sum, entry) => sum + Math.max(0, entry.known), 0),
+    total,
+    savedAt,
+  };
 }
 
 /**
@@ -95,21 +117,20 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
 /**
  * The position writes that move deck `id` by `offset` places. Every visible
  * deck gets its index as position so later moves stay stable; decks already
- * at their index are not written again.
+ * at their index are not written again. Only positions are written, never
+ * the decks' cards.
  */
 export function deckReorderWrites<T extends DeckLike>(
   decks: readonly T[],
   id: string,
   offset: number
-): { id: string; metadata: Record<string, unknown> }[] {
+): { id: string; position: number }[] {
   const ordered = orderedDecks(decks);
   const from = ordered.findIndex((deck) => deck.id === id);
   if (from < 0) return [];
   const next = moveItem(ordered, from, from + offset);
   return next.flatMap((deck, position) =>
-    deckPosition(deck.metadata) === position
-      ? []
-      : [{ id: deck.id, metadata: { ...deck.metadata, position } }]
+    deckPosition(deck.metadata) === position ? [] : [{ id: deck.id, position }]
   );
 }
 
@@ -159,22 +180,18 @@ export function parseBulkCards(text: string): BulkParseResult {
   return { cards, invalidLines };
 }
 
-/** The room-wide figures for a deck: who studied it and how far they got. */
+/** The room-wide figures for a deck: who studied it and how much they know. */
 export function progressSummary(progress: DeckProgressSnapshot | null) {
-  if (!progress || progress.participants.length === 0) return null;
-  const participants = progress.participants.length;
-  const known = progress.participants.reduce(
-    (sum, entry) => sum + Math.max(0, entry.known),
-    0
-  );
-  const mastered =
-    progress.total > 0
-      ? progress.participants.filter((entry) => entry.known >= progress.total)
-          .length
-      : 0;
+  if (!progress || progress.participants === 0) return null;
   const percent =
     progress.total > 0
-      ? Math.round((known / (participants * progress.total)) * 100)
+      ? Math.round(
+          (progress.known / (progress.participants * progress.total)) * 100
+        )
       : 0;
-  return { participants, mastered, percent };
+  return {
+    participants: progress.participants,
+    mastered: progress.mastered,
+    percent,
+  };
 }

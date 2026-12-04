@@ -4,6 +4,20 @@ import {
   type LiveActivitiesView,
   liveActivitiesRoom,
 } from '../tools/live-activities/activities-store';
+import { progressTotals } from '../tools/live-activities/flashcards/deck-model';
+
+/** The largest instance metadata the server saves, in UTF-8 bytes. */
+export const ACTIVITY_INSTANCE_METADATA_MAX_BYTES = 65_536;
+
+/** Whether `metadata` fits the server's saved-instance size limit. */
+export function fitsActivityInstanceMetadata(
+  metadata: Record<string, unknown>
+): boolean {
+  return (
+    new TextEncoder().encode(JSON.stringify(metadata)).byteLength <=
+    ACTIVITY_INSTANCE_METADATA_MAX_BYTES
+  );
+}
 
 /**
  * Reads a serializable snapshot of the room's current live-activity content
@@ -23,18 +37,16 @@ export function readLiveActivitySnapshotMetadata(
           back,
         })) ?? [];
       if (cards.length === 0) return null;
+      // Room totals only: no participant or guest ids are saved on a deck.
       const participants = view.host?.flashcards.progress ?? [];
       return participants.length > 0
         ? {
             cards,
-            progress: {
-              participants: participants.map(({ participantId, known }) => ({
-                participantId,
-                known,
-              })),
-              total: cards.length,
-              savedAt: new Date().toISOString(),
-            },
+            progress: progressTotals(
+              participants,
+              cards.length,
+              new Date().toISOString()
+            ),
           }
         : { cards };
     }
