@@ -4488,9 +4488,13 @@ Room chat supports Markdown, avatars, and up to five 25 MiB attachments per mess
   else guest id), so a reload, a second device or a rejoin keeps the original
   cutoff. The host and room admins always receive the full history. The room
   Durable Object applies the rule to the join replay and to the room-service
-  `read` history; live messages only reach people already in the room. Room
-  Mira's own context (the recent 40 messages, Live context and room search) is
-  room-level and does not follow a participant's cutoff.
+  `read` history and to reading a file a hidden message shared (404); live
+  messages only reach people already in the room.
+- Room Mira answers with the asker's view: a mention (the recent 40 messages)
+  and Live context use only the chat the asker may see, after the last clear.
+  The answer is posted to the whole room. This is an accepted product decision:
+  a host or room admin sees the full history, so their question can surface
+  earlier chat to everyone in the room, and asking is their choice.
 - **Clear chat** (Chat settings) is offered to the host and room admins once
   the room lists the `chatHistory` settings feature. It asks for confirmation
   in an alert dialog, then sends `chat.clear` over the room socket; the room
@@ -4502,12 +4506,17 @@ Room chat supports Markdown, avatars, and up to five 25 MiB attachments per mess
   reload or rejoin shows nothing from before. It keeps `chatHistory.clears`
   (who cleared, when, how many messages) and the running
   `chatHistory.clearedMessages`; the host `costs` view reports
-  `chatMessages`, which counts cleared messages too.
+  `chatMessages`, which counts people's cleared messages too. A Mira answer
+  to a question asked before the clear is dropped and Mira review drafts are
+  erased. An attendance erasure of the person who cleared removes their name
+  and ids from the audit entry and the clear line (**Chat was cleared**), and
+  removes the first-join times kept under their account, guest and device ids.
 - A room chat message always shows its text: until the separately loaded
   Markdown renderer arrives (and before hydration) the body renders as plain
   text instead of an empty bubble under the author line.
 
 [Chat history and clear tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-chat-history.test.ts) ·
+[Clear, Mira and erasure tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-chat-clear.test.ts) ·
 [Client clear tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/lib/call-chat-state.test.ts) ·
 [Message body fallback test](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/chat-message-body.test.tsx).
 Files use the creator's personal Drive provider and storage capacity checks. Room

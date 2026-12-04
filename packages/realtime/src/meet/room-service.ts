@@ -87,10 +87,10 @@ import {
 import { finishAssistantRequest } from './room-assistant-finish';
 import {
   reservedBeforeChatClear,
+  roomAttachmentVisibleTo,
   roomChatMessageCount,
   roomChatVisibleTo,
 } from './room-chat-history';
-
 import type { MeetTranscriptState } from './room-transcript-consent';
 import { canReadRoomRecordings } from './room-controls';
 export type { RoomAttachment } from './room-attachments';
@@ -432,6 +432,7 @@ export function roomService(
       accountId,
       admin,
       admitted,
+      visible: (id) => roomAttachmentVisibleTo(snapshot, id, token),
     });
   if (
     ![

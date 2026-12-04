@@ -4716,6 +4716,7 @@
       "camera_on": "Turn camera on",
       "cancel": "Cancel",
       "chat": "Chat",
+      "chat_cleared": "Chat was cleared",
       "chat_cleared_by": "Chat was cleared by {name}",
       "chat_empty": "No messages yet. Say hello.",
       "chat_placeholder": "Message everyone",

@@ -132,8 +132,15 @@ async function callWithGuest(
   const { join, send } = room;
   const host = await join('host');
   const member = await join('member');
-  if (options.chatBeforeAdmission)
+  if (options.chatBeforeAdmission) {
+    // Rooms hide chat from before a join by default; this room shows it so
+    // the replay carries the earlier message.
+    await send(host.socket, {
+      type: 'room.settings.update',
+      settings: { hideEarlierChat: false },
+    });
     await send(host.socket, { type: 'chat.message', body: 'before you' });
+  }
   const guest = await join(outside);
   await send(host.socket, {
     type: 'admission.decide',

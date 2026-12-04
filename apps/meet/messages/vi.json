@@ -4716,6 +4716,7 @@
       "camera_on": "Bật camera",
       "cancel": "Hủy",
       "chat": "Trò chuyện",
+      "chat_cleared": "Trò chuyện đã được xóa",
       "chat_cleared_by": "{name} đã xóa toàn bộ trò chuyện",
       "chat_empty": "Chưa có tin nhắn. Hãy chào mọi người.",
       "chat_placeholder": "Nhắn cho mọi người",

@@ -20,6 +20,7 @@ type AssistantRequests = NonNullable<RoomServiceState['aiRequests']>;
 function eraseClearedFiles<State extends MeetRoomSnapshot>(
   state: State,
   cleared: readonly RoomChatEntry[],
+  accountId: string,
   now: number
 ): State {
   let next = state;
@@ -28,11 +29,24 @@ function eraseClearedFiles<State extends MeetRoomSnapshot>(
   )) {
     const file = next.attachments?.[id];
     if (!file || file.deleting) continue;
-    const attachments = { ...next.attachments };
     if (!file.generation || !file.ownerAccountId) {
-      // Nothing for the reaper to delete under a generation: drop the record.
+      // A record with no upload generation is deleted by its storage path,
+      // under a fresh key the reaper can acknowledge.
+      const attachments = { ...next.attachments };
       delete attachments[id];
-      next = { ...next, attachments };
+      next = queueUploadDelete(
+        { ...next, attachments },
+        id,
+        {
+          accountId: file.ownerAccountId ?? accountId,
+          bytes: file.size,
+          at: now,
+          generation: file.generation ?? crypto.randomUUID(),
+          path: file.path,
+          storageWsId: file.storageWsId,
+        },
+        now
+      );
       continue;
     }
     next = queueUploadDelete(
@@ -141,7 +155,7 @@ export function applyRoomChatClear<State extends MeetRoomSnapshot>(
     (state as Partial<RoomServiceState>).aiRequests
   );
   const next: State = {
-    ...eraseClearedFiles(state, cleared, now),
+    ...eraseClearedFiles(state, cleared, accountId, now),
     ...(requests ? { aiRequests: requests } : {}),
     chat: [line],
     chatHistory: {
@@ -156,7 +170,6 @@ export function applyRoomChatClear<State extends MeetRoomSnapshot>(
   };
   console.info('Meet room chat cleared', {
     roomId: token.roomId,
-    byAccountId: accountId,
     messages,
     at: clearedAt,
   });

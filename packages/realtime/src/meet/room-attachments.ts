@@ -245,7 +245,14 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
     accountId,
     admin,
     admitted,
-  }: { accountId: string; admin: boolean; admitted: boolean },
+    visible = () => true,
+  }: {
+    accountId: string;
+    admin: boolean;
+    admitted: boolean;
+    /** Whether the reader may see the chat message that shared the file. */
+    visible?: (id: string) => boolean;
+  },
   now = Date.now()
 ): Result<State> {
   const fail = (error: string, status = 403): Result<State> => ({
@@ -676,7 +683,10 @@ export function applyRoomAttachment<State extends MeetRoomSnapshot>(
     };
   }
   const file = state.attachments?.[command.id];
-  return file && !file.discarded && (!file.withheld || admin)
+  return file &&
+    !file.discarded &&
+    (!file.withheld || admin) &&
+    visible(command.id)
     ? { state, body: roomAttachmentRead(file) }
     : fail('Attachment unavailable', 404);
 }

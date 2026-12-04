@@ -312,7 +312,7 @@ describe('clear chat erasure details', () => {
     name: 'secret-plan.pdf',
     size: 10,
     contentType: 'application/pdf',
-    path: 'meet/secret-plan.pdf',
+    path: `Meet/m/Chat/${fileId}.pdf`,
     storageWsId: '0f1a64f7-780f-4d30-9d72-5530f204e95c',
     published: true,
   };
@@ -327,12 +327,34 @@ describe('clear chat erasure details', () => {
     } as RoomServiceState;
   }
 
-  it('drops a shared file record that has no storage generation', () => {
+  it('deletes a file with no storage generation by its path', () => {
     const cleared = applyRoomChatClear(withFile({}), host, {
       action: 'chat.clear',
     })!.state;
     expect(cleared.attachments?.[fileId]).toBeUndefined();
     expect(JSON.stringify(cleared)).not.toContain('secret-plan');
+    expect(Object.values(cleared.chatFiles?.pendingDeletes ?? {})).toEqual([
+      expect.objectContaining({
+        path: attachment.path,
+        storageWsId: attachment.storageWsId,
+        accountId: HOST,
+      }),
+    ]);
+  });
+
+  it('keeps a late joiner from reading a file shared in hidden chat', () => {
+    const state = withFile({ generation: 'gen-1', ownerAccountId: HOST });
+    const read = (token: MeetRealtimeTokenPayload) =>
+      roomService(state, server(token), { action: 'attachment', id: fileId });
+    expect(read(late).status).toBe(404);
+    expect(read(host).status).toBeUndefined();
+    const shown = { ...state, settings: { hideEarlierChat: false } };
+    expect(
+      roomService(shown as RoomServiceState, server(late), {
+        action: 'attachment',
+        id: fileId,
+      }).status
+    ).toBeUndefined();
   });
 
   it('keeps only the storage key the reaper needs for a stored file', () => {
@@ -347,7 +369,7 @@ describe('clear chat erasure details', () => {
       deleting: true,
     });
     expect(cleared.chatFiles?.pendingDeletes?.['gen-1']?.path).toBe(
-      'meet/secret-plan.pdf'
+      attachment.path
     );
   });
 
@@ -399,6 +421,54 @@ describe('attendance erasure covers chat history', () => {
     ]);
     expect(erasedHost.chatHistory?.clearedMessages).toBe(2);
     expect(eraseChatHistorySubject(state, { guestId: GUEST })).toBe(state);
+  });
+
+  it('blanks the clearer on the clear line once they are erased', () => {
+    const state = clearedRoom();
+    expect(JSON.stringify(state.chat)).toContain('Dan Dinh');
+    const erased = eraseChatHistorySubject(state, { userId: HOST });
+    expect(erased.chat).toEqual([
+      expect.objectContaining({
+        userId: '',
+        displayName: '',
+        body: 'Chat was cleared',
+        system: { kind: 'chat.cleared', by: '' },
+      }),
+    ]);
+    expect(erased.chat?.[0]).not.toHaveProperty('accountId');
+    const kept = JSON.stringify([erased.chat, erased.chatHistory]);
+    expect(kept).not.toContain('Dan Dinh');
+    expect(kept).not.toContain(HOST);
+  });
+
+  it('erases first-join times under guest and device ids too', () => {
+    const device = 'c3d4e5f6-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
+    const state = {
+      ...clearedRoom(),
+      attendance: [
+        {
+          sourceKey: `${device}:${at(0)}`,
+          deviceUserId: device,
+          kind: 'guest' as const,
+          guestId: GUEST,
+          displayName: 'Guest',
+          joinedAt: at(0),
+        },
+      ],
+    };
+    state.chatHistory = {
+      ...state.chatHistory,
+      firstJoinedAt: {
+        ...state.chatHistory?.firstJoinedAt,
+        [GUEST]: base,
+        [device]: base,
+      },
+    };
+    const erased = eraseChatHistorySubject(state, { guestId: GUEST });
+    const keys = Object.keys(erased.chatHistory?.firstJoinedAt ?? {});
+    expect(keys).not.toContain(GUEST);
+    expect(keys).not.toContain(device);
+    expect(keys).toEqual(expect.arrayContaining([HOST, LATE]));
   });
 
   it('applies through the attendance erase service for a subject and a meeting', () => {

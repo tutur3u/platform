@@ -1,6 +1,7 @@
 import type { MeetRealtimeServerMessage } from './messages';
+import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
-import { isMeetRoomAdmin } from './room-admins';
+import { isMeetRoomAdmin, withMeetRoomAdmin } from './room-admins';
 
 export type RoomChatEntry = Extract<
   MeetRealtimeServerMessage,
@@ -140,38 +141,101 @@ export function reservedBeforeChatClear(
   return cleared !== undefined && (request.startedAt ?? 0) <= cleared;
 }
 
+/** Whether a room file may be read: hidden with the message that shared it. */
+export function roomAttachmentVisibleTo(
+  state: MeetRoomSnapshot,
+  id: string,
+  viewer: MeetRealtimeTokenPayload
+) {
+  const sharing = (state.chat ?? []).filter((entry) =>
+    entry.attachmentIds?.includes(id)
+  );
+  // Files no chat message carries (Q&A uploads) keep their own rules.
+  if (!sharing.length) return true;
+  const visible = new Set(
+    roomChatVisibleTo(state, withMeetRoomAdmin(state, viewer)).map(
+      (entry) => entry.id
+    )
+  );
+  return sharing.some((entry) => visible.has(entry.id));
+}
+
+type ErasureTarget = { all?: boolean; userId?: string; guestId?: string };
+
+/** Every key the subject's chat history can sit under: account, guest, devices. */
+function subjectKeys(state: MeetRoomSnapshot, target: ErasureTarget) {
+  const keys = new Set<string>();
+  if (target.userId) keys.add(target.userId);
+  if (target.guestId) keys.add(target.guestId);
+  for (const interval of state.attendance ?? [])
+    if (
+      (target.userId && interval.userId === target.userId) ||
+      (target.guestId && interval.guestId === target.guestId)
+    )
+      keys.add(interval.deviceUserId);
+  return keys;
+}
+
+/** The clear line keeps no trace of who cleared once that person is erased. */
+function anonymousClearLine(entry: RoomChatEntry): RoomChatEntry {
+  const { accountId: _accountId, ...rest } = entry;
+  return {
+    ...rest,
+    userId: '',
+    displayName: '',
+    body: 'Chat was cleared',
+    system: { kind: 'chat.cleared', by: '' },
+  };
+}
+
 /**
- * An attendance erasure also removes the subject's first-join time and the
- * name and account on the chat clears they made; the counts stay.
+ * An attendance erasure also removes the subject's first-join times (under
+ * their account, guest and device ids), and the name and ids on the chat
+ * clears they made, in the audit trail and on the clear line; counts stay.
  */
 export function eraseChatHistorySubject<State extends MeetRoomSnapshot>(
   state: State,
-  target: { all?: boolean; userId?: string; guestId?: string }
+  target: ErasureTarget
 ): State {
+  const keys = subjectKeys(state, target);
+  if (!target.all && !keys.size) return state;
+  const erases = (key: string | null | undefined) =>
+    !!target.all || (!!key && keys.has(key));
   const history = state.chatHistory;
-  if (!history) return state;
-  const id = target.userId ?? target.guestId;
-  if (!target.all && !id) return state;
-  const erases = (key: string | null) => !!target.all || key === id;
+  const joined = history?.firstJoinedAt ?? {};
   const firstJoinedAt = Object.fromEntries(
-    Object.entries(history.firstJoinedAt ?? {}).filter(([key]) => !erases(key))
+    Object.entries(joined).filter(([key]) => !erases(key))
   );
-  const clears = history.clears?.map((clear) =>
+  const clears = history?.clears?.map((clear) =>
     clear.byAccountId !== null && erases(clear.byAccountId)
       ? { ...clear, byAccountId: null, byName: null }
       : clear
   );
-  const changed =
-    Object.keys(firstJoinedAt).length !==
-      Object.keys(history.firstJoinedAt ?? {}).length ||
-    clears?.some((clear, index) => clear !== history.clears?.[index]);
-  if (!changed) return state;
+  const chat = state.chat?.map((entry) =>
+    entry.system?.kind === 'chat.cleared' &&
+    (entry.userId || entry.system.by) &&
+    (erases(entry.accountId) || erases(entry.userId))
+      ? anonymousClearLine(entry)
+      : entry
+  );
+  const historyChanged =
+    Object.keys(firstJoinedAt).length !== Object.keys(joined).length ||
+    clears?.some((clear, index) => clear !== history?.clears?.[index]);
+  const chatChanged = chat?.some(
+    (entry, index) => entry !== state.chat?.[index]
+  );
+  if (!historyChanged && !chatChanged) return state;
   return {
     ...state,
-    chatHistory: {
-      ...history,
-      ...(history.firstJoinedAt ? { firstJoinedAt } : {}),
-      ...(clears ? { clears } : {}),
-    },
+    ...(chatChanged ? { chat } : {}),
+    ...(history && historyChanged
+      ? {
+          chatHistory: {
+            ...history,
+            ...(history.firstJoinedAt ? { firstJoinedAt } : {}),
+            ...(clears ? { clears } : {}),
+          },
+        }
+      : {}),
   };
 }

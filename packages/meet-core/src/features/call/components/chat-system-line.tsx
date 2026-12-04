@@ -24,7 +24,9 @@ export function ChatSystemLine({
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 text-pretty">
         {system
-          ? tc('chat_cleared_by', { name: system.by })
+          ? system.by
+            ? tc('chat_cleared_by', { name: system.by })
+            : tc('chat_cleared')
           : notice?.kind === 'mira.on'
             ? t('indicator_on', { name: notice.by ?? '' })
             : t('system_off')}
