@@ -1,3 +1,4 @@
+import { meetRealtimeServiceHeaders } from '@tuturuuu/meet-core/realtime-service-headers';
 import {
   eventRoomAccess,
   eventRoomEnabled,
@@ -303,10 +304,7 @@ async function finishToken(
     endpoint.search = '';
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${signed.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: meetRealtimeServiceHeaders(signed.token),
       body: JSON.stringify({ mode: body.joinMode }),
       signal: AbortSignal.timeout(5000),
     }).catch((error: unknown) => {

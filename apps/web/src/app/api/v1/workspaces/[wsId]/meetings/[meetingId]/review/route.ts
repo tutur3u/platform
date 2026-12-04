@@ -1,3 +1,4 @@
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '@tuturuuu/meet-core/realtime-service-headers';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { meetNotesSchema } from '@tuturuuu/ai/meetings/gemini';
 import {
@@ -94,7 +95,10 @@ export async function GET(request: Request, { params }: Params) {
     endpoint.pathname = '/room-state';
     endpoint.search = '';
     const roomResponse = await fetch(endpoint, {
-      headers: { Authorization: `Bearer ${signed.token}` },
+      headers: {
+        Authorization: `Bearer ${signed.token}`,
+        'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
+      },
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
     });

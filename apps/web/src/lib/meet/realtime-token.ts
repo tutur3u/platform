@@ -10,6 +10,7 @@ import {
   resolveMeetRealtimeUrl,
 } from '@tuturuuu/realtime/meet';
 import { signMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '@tuturuuu/meet-core/realtime-service-headers';
 
 const TOKEN_TTL_MS = 10 * 60_000;
 
@@ -44,6 +45,7 @@ export async function supportsSevenDayMeetRooms(): Promise<boolean> {
     if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
     const response = await fetch(url, {
       cache: 'no-store',
+      headers: { 'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT },
       redirect: 'error',
       signal: AbortSignal.timeout(1500),
     });

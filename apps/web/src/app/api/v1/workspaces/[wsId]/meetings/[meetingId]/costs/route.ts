@@ -1,3 +1,4 @@
+import { meetRealtimeServiceHeaders } from '@tuturuuu/meet-core/realtime-service-headers';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import {
   normalizeWorkspaceId,
@@ -84,10 +85,7 @@ export async function GET(request: Request, { params }: Params) {
     endpoint.search = '';
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${signed.token}`,
-        'Content-Type': 'application/json',
-      },
+      headers: meetRealtimeServiceHeaders(signed.token),
       body: JSON.stringify({ action: 'costs' }),
       signal: AbortSignal.timeout(10000),
       cache: 'no-store',

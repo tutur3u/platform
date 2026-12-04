@@ -6,6 +6,8 @@
     "./styles.css": "./src/styles.css",
     "./runtime": "./src/runtime.ts",
     "./runtime.ts": "./src/runtime.ts",
+    "./realtime-service-headers": "./src/features/call/lib/realtime-service-headers.ts",
+    "./realtime-service-headers.ts": "./src/features/call/lib/realtime-service-headers.ts",
     "./parley-access": "./src/parley-access.ts",
     "./parley-access.ts": "./src/parley-access.ts",
     "./constants/common": "./src/constants/common.ts",

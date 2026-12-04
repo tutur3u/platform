@@ -1,4 +1,5 @@
 import 'server-only';
+import { meetRealtimeServiceHeaders } from '@tuturuuu/meet-core/realtime-service-headers';
 import {
   MEET_EXTERNAL_CLASS_SCOPE,
   meetRealtimeTokenPayloadSchema,
@@ -44,10 +45,7 @@ async function roomCommand(
   const response = await fetch(endpoint, {
     body: JSON.stringify({ action }),
     cache: 'no-store',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: meetRealtimeServiceHeaders(token),
     method: 'POST',
     redirect: 'manual',
     signal: AbortSignal.timeout(5000),
