@@ -313,7 +313,12 @@ export function projectPollsForUser(
           responses.find((entry) => entry.userId === userId)?.response ?? null,
         results:
           canManage || pollResultsShared(poll) ? pollResults(poll) : null,
-        ...projectPollAnalyses(poll, canManage, canRead, room),
+        ...projectPollAnalyses(
+          revealed || canManage ? poll : { ...poll, status: 'active' },
+          canManage,
+          canRead,
+          room
+        ),
       },
     ];
   });
@@ -437,8 +442,12 @@ export function applyRoomPolls(
   const poll = polls.find(({ id }) => id === command.pollId);
   if (!poll || (!canManage && poll.status === 'draft'))
     return fail('Poll not found', 404);
-  // An archived poll keeps its responses and results, and changes only by
-  // unarchiving, deleting or analysing it.
+  const canShareWithheld =
+    command.action === 'poll.visibility' &&
+    command.resultsVisible &&
+    poll.status === 'closed' &&
+    poll.resultsWithheld === true;
+  // Archived polls keep their responses. Managers can share withheld results.
   if (
     isPollArchived(poll) &&
     (command.action === 'poll.vote' ||
@@ -446,7 +455,7 @@ export function applyRoomPolls(
       command.action === 'poll.launch' ||
       command.action === 'poll.reopen' ||
       command.action === 'poll.close' ||
-      command.action === 'poll.visibility')
+      (command.action === 'poll.visibility' && !canShareWithheld))
   )
     return fail('Poll is archived', 409, undefined, 'poll_archived');
   const update = (next: RoomPoll, messages?: MeetRealtimeServerMessage[]) =>
@@ -504,7 +513,13 @@ export function applyRoomPolls(
             { type: 'polls.changed', pollId: poll.id, status: 'closed' },
           ])
         : fail('Only active polls can be closed', 409);
-    case 'poll.visibility':
+    case 'poll.visibility': {
+      if (canShareWithheld) {
+        const { resultsWithheld: _withheld, ...shared } = poll;
+        return update({ ...shared, resultsVisible: true }, [
+          { type: 'polls.changed', pollId: poll.id, resultsVisible: true },
+        ]);
+      }
       if (
         poll.status === 'closed' ||
         poll.resultsVisible === command.resultsVisible
@@ -522,6 +537,7 @@ export function applyRoomPolls(
               },
             ]
       );
+    }
     case 'poll.delete':
       return save(
         polls.filter((item) => item !== poll),

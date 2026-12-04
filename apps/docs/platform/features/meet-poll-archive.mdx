@@ -27,9 +27,9 @@ and ended polls.
 - **Archive all ended** archives every ended poll that is not archived yet,
   in one step.
 - An archived poll takes no responses: a vote is refused with `409` and the
-  code `poll_archived`. It cannot be launched, reopened or have its result
-  visibility changed until it is unarchived. It can still be exported,
-  analyzed and deleted.
+  code `poll_archived`. It cannot be launched or reopened until it is
+  unarchived. Hosts can export or analyze an archived poll. **Delete** still
+  removes the poll and its responses.
 
 ## What participants see
 
@@ -37,9 +37,9 @@ and ended polls.
   the stage and the host's participant preview.
 - Participants still find an archived poll under **Archived**. Its results
   show only if the room could already see them: the poll had ended, or the
-  host had shown results while it ran. Archiving a running poll whose results
-  were hidden keeps them hidden, also after it is unarchived, until the host
-  reopens it.
+  host had shown results while it ran. Archiving a running poll keeps hidden
+  results private. A host can choose **Show to room** on the closed poll
+  without reopening it, whether it is archived or unarchived.
 
 ## Not covered
 

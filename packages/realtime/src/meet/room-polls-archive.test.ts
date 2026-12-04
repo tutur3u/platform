@@ -248,6 +248,38 @@ describe('room poll archiving', () => {
     expect(hostView?.analysis?.data.summary).toBe('Manager analysis');
   });
 
+  it.each([true, false])(
+    'shares withheld results without reopening (archived: %s)',
+    (archived) => {
+      const archivedPoll = applyRoomPolls(room([makePoll(ids.live)]), host, {
+        action: 'poll.archive',
+        pollId: ids.live,
+      });
+      const state = archived
+        ? archivedPoll.state
+        : applyRoomPolls(archivedPoll.state, host, {
+            action: 'poll.unarchive',
+            pollId: ids.live,
+          }).state;
+      const result = applyRoomPolls(state, host, {
+        action: 'poll.visibility',
+        pollId: ids.live,
+        resultsVisible: true,
+      });
+      const poll = stored(result.state, ids.live);
+      expect(poll).toMatchObject({ status: 'closed', resultsVisible: true });
+      expect(poll?.resultsWithheld).toBeUndefined();
+      expect(Boolean(poll?.archivedAt)).toBe(archived);
+      expect(
+        projectPollsForUser(result.state.polls ?? [], memberId, false)[0]
+          ?.results?.responseCount
+      ).toBe(1);
+      expect(result.messages).toEqual([
+        { type: 'polls.changed', pollId: ids.live, resultsVisible: true },
+      ]);
+    }
+  );
+
   it('keeps shared results visible to participants once archived', () => {
     const shared = room([makePoll(ids.live, { resultsVisible: true })]);
     const result = applyRoomPolls(shared, host, {

@@ -275,66 +275,94 @@ export function PollCard({
       </div>
       {canManage && archived && (
         <footer className="flex flex-wrap gap-2 border-t pt-3">
-          <ToolAction
-            icon={ArchiveRestore}
-            label={t('unarchive')}
-            disabled={busy}
-            onClick={() => onAction({ action: 'unarchive', pollId })}
-          />
+          {poll.resultsWithheld && (
+            <ToolAction
+              icon={Eye}
+              label={t('show_room')}
+              disabled={busy}
+              onClick={() =>
+                onAction({ action: 'visibility', pollId, resultsVisible: true })
+              }
+            />
+          )}
+          {archived && (
+            <ToolAction
+              icon={ArchiveRestore}
+              label={t('unarchive')}
+              disabled={busy}
+              onClick={() => onAction({ action: 'unarchive', pollId })}
+            />
+          )}
         </footer>
       )}
-      {canManage && !archived && (status !== 'closed' || regularPoll) && (
-        <footer className="flex flex-wrap gap-2 border-t pt-3">
-          {status === 'draft' && (
-            <ToolAction
-              variant="default"
-              icon={Play}
-              label={t('launch')}
-              disabled={busy}
-              onClick={() => onAction({ action: 'launch', pollId })}
-            />
-          )}
-          {status === 'draft' && regularPoll && (
-            <ToolAction
-              icon={Pencil}
-              label={t('edit_draft')}
-              disabled={busy}
-              onClick={() => setEditing(true)}
-            />
-          )}
-          {status === 'active' && (
-            <>
+      {canManage &&
+        !archived &&
+        (status !== 'closed' || regularPoll || poll.resultsWithheld) && (
+          <footer className="flex flex-wrap gap-2 border-t pt-3">
+            {poll.resultsWithheld && (
               <ToolAction
-                variant="default"
-                icon={Square}
-                label={t('close_poll')}
-                disabled={busy}
-                onClick={() => onAction({ action: 'close', pollId })}
-              />
-              <ToolAction
-                icon={poll.resultsVisible ? EyeOff : Eye}
-                label={t(poll.resultsVisible ? 'hide_room' : 'show_room')}
+                icon={Eye}
+                label={t('show_room')}
                 disabled={busy}
                 onClick={() =>
                   onAction({
                     action: 'visibility',
                     pollId,
-                    resultsVisible: !poll.resultsVisible,
+                    resultsVisible: true,
                   })
                 }
               />
-            </>
-          )}
-          {status === 'closed' && regularPoll && (
-            <ToolAction
-              icon={RotateCcw}
-              label={t('reopen')}
-              disabled={busy}
-              onClick={() => onAction({ action: 'reopen', pollId })}
-            />
-          )}
-        </footer>
-      )}
+            )}
+            {status === 'draft' && (
+              <ToolAction
+                variant="default"
+                icon={Play}
+                label={t('launch')}
+                disabled={busy}
+                onClick={() => onAction({ action: 'launch', pollId })}
+              />
+            )}
+            {status === 'draft' && regularPoll && (
+              <ToolAction
+                icon={Pencil}
+                label={t('edit_draft')}
+                disabled={busy}
+                onClick={() => setEditing(true)}
+              />
+            )}
+            {status === 'active' && (
+              <>
+                <ToolAction
+                  variant="default"
+                  icon={Square}
+                  label={t('close_poll')}
+                  disabled={busy}
+                  onClick={() => onAction({ action: 'close', pollId })}
+                />
+                <ToolAction
+                  icon={poll.resultsVisible ? EyeOff : Eye}
+                  label={t(poll.resultsVisible ? 'hide_room' : 'show_room')}
+                  disabled={busy}
+                  onClick={() =>
+                    onAction({
+                      action: 'visibility',
+                      pollId,
+                      resultsVisible: !poll.resultsVisible,
+                    })
+                  }
+                />
+              </>
+            )}
+            {status === 'closed' && regularPoll && (
+              <ToolAction
+                icon={RotateCcw}
+                label={t('reopen')}
+                disabled={busy}
+                onClick={() => onAction({ action: 'reopen', pollId })}
+              />
+            )}
+          </footer>
+        )}
     </article>
   );
 }
