@@ -19,10 +19,8 @@ export function ChatSystemLine({
   const tc = useTranslations('meet.call');
   const Icon = system ? Trash2 : Sparkles;
   return (
-    <div
-      role="status"
-      className="flex items-center gap-2 rounded-xl bg-muted/40 py-1 ps-2.5 pe-1 text-muted-foreground text-xs"
-    >
+    // The chat list is the live region; a role here would announce it twice.
+    <div className="flex items-center gap-2 rounded-xl bg-muted/40 py-1 ps-2.5 pe-1 text-muted-foreground text-xs">
       <Icon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 text-pretty">
         {system

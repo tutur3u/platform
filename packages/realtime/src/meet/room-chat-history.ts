@@ -1,11 +1,8 @@
-import { z } from 'zod';
 import type { MeetRealtimeServerMessage } from './messages';
-import type { MeetRealtimeTokenPayload } from './primitives';
 import type { MeetRoomSnapshot } from './room';
 import { isMeetRoomAdmin } from './room-admins';
-import { queueUploadDelete } from './room-attachment-deletes';
 
-type RoomChatEntry = Extract<
+export type RoomChatEntry = Extract<
   MeetRealtimeServerMessage,
   { type: 'chat.message' }
 >;
@@ -26,15 +23,16 @@ export type RoomChatHistory = {
   firstJoinedAt?: Record<string, number>;
   clearedAt?: number;
   clearedMessages?: number;
+  /** Who cleared and when; an attendance erasure sets the name and account to null. */
   clears?: {
     at: number;
-    byAccountId: string;
-    byName: string;
+    byAccountId: string | null;
+    byName: string | null;
     messages: number;
   }[];
 };
 
-type ChatViewer = {
+export type ChatViewer = {
   userId: string;
   accountId?: string;
   role: string;
@@ -44,7 +42,7 @@ type ChatViewer = {
   roomAdmin?: boolean;
 };
 
-const identityOf = (viewer: Pick<ChatViewer, 'userId' | 'accountId'>) =>
+export const identityOf = (viewer: Pick<ChatViewer, 'userId' | 'accountId'>) =>
   viewer.accountId ?? viewer.userId;
 
 /** On unless a host turned it off; a room without the setting hides. */
@@ -122,109 +120,58 @@ export function roomChatVisibleTo(
   return chat.filter((entry) => Date.parse(entry.createdAt) >= since);
 }
 
-const clearCommand = z.object({ action: z.literal('chat.clear') }).strict();
-
-/**
- * Clears the room chat for everyone. Only a room admin may. Message bodies
- * and the files they shared are erased; the room keeps how many messages were
- * cleared, who cleared them and when.
- */
-export function applyRoomChatClear<State extends MeetRoomSnapshot>(
-  state: State,
-  token: MeetRealtimeTokenPayload,
-  input: unknown,
-  now = Date.now()
-): {
-  state: State;
-  body: unknown;
-  status?: number;
-  messages?: MeetRealtimeServerMessage[];
-} | null {
-  if (!clearCommand.safeParse(input).success) return null;
-  if (!isMeetRoomAdmin(token))
-    return {
-      state,
-      status: 403,
-      body: { error: 'Only room admins can clear the chat' },
-    };
-  const accountId = identityOf(token);
-  const byName =
-    state.presence[token.userId]?.displayName ??
-    (token.displayName || (token.role === 'host' ? 'Host' : 'Room admin'));
-  const cleared = state.chat ?? [];
-  let next: State = state;
-  for (const id of new Set(
-    cleared.flatMap((entry) => entry.attachmentIds ?? [])
-  )) {
-    const file = next.attachments?.[id];
-    if (!file || file.deleting) continue;
-    if (file.generation && file.ownerAccountId)
-      next = queueUploadDelete(
-        next,
-        id,
-        {
-          accountId: file.ownerAccountId,
-          bytes: file.size,
-          at: now,
-          generation: file.generation,
-          path: file.path,
-          storageWsId: file.storageWsId,
-        },
-        now
-      );
-    next = {
-      ...next,
-      attachments: {
-        ...next.attachments,
-        [id]: {
-          ...(next.attachments?.[id] ?? file),
-          discarded: true,
-          deleting: true,
-        },
-      },
-    };
-  }
-  const clearedAt = new Date(now).toISOString();
-  const line: RoomChatEntry = {
-    type: 'chat.message',
-    retained: true,
-    id: crypto.randomUUID(),
-    userId: token.userId,
-    accountId: token.accountId,
-    displayName: byName,
-    body: `Chat was cleared by ${byName}`,
-    createdAt: clearedAt,
-    system: { kind: 'chat.cleared', by: byName },
-  };
-  const history = state.chatHistory ?? {};
-  next = {
-    ...next,
-    chat: [line],
-    chatHistory: {
-      ...history,
-      clearedAt: now,
-      clearedMessages: (history.clearedMessages ?? 0) + cleared.length,
-      clears: [
-        ...(history.clears ?? []),
-        { at: now, byAccountId: accountId, byName, messages: cleared.length },
-      ].slice(-MEET_CHAT_CLEAR_AUDIT_LIMIT),
-    },
-  };
-  console.info('Meet room chat cleared', {
-    roomId: token.roomId,
-    byAccountId: accountId,
-    messages: cleared.length,
-    at: clearedAt,
-  });
-  return {
-    state: next,
-    body: { ok: true, cleared: cleared.length },
-    messages: [{ type: 'chat.cleared', clearedAt, by: byName }, line],
-  };
+/** A person's message, not a system line, notice or Mira answer. */
+export function isRoomChatUserMessage(entry: RoomChatEntry) {
+  return !entry.system && !entry.notice && !entry.assistant;
 }
 
-/** Messages the meeting has carried, counting the ones a clear erased. */
+/** People's messages the meeting has carried, counting the ones a clear erased. */
 export function roomChatMessageCount(state: MeetRoomSnapshot) {
-  const live = (state.chat ?? []).filter((entry) => !entry.system).length;
+  const live = (state.chat ?? []).filter(isRoomChatUserMessage).length;
   return live + (state.chatHistory?.clearedMessages ?? 0);
+}
+
+/** Whether a room Mira request was reserved before the latest chat clear. */
+export function reservedBeforeChatClear(
+  state: MeetRoomSnapshot,
+  request: { startedAt?: number }
+) {
+  const cleared = state.chatHistory?.clearedAt;
+  return cleared !== undefined && (request.startedAt ?? 0) <= cleared;
+}
+
+/**
+ * An attendance erasure also removes the subject's first-join time and the
+ * name and account on the chat clears they made; the counts stay.
+ */
+export function eraseChatHistorySubject<State extends MeetRoomSnapshot>(
+  state: State,
+  target: { all?: boolean; userId?: string; guestId?: string }
+): State {
+  const history = state.chatHistory;
+  if (!history) return state;
+  const id = target.userId ?? target.guestId;
+  if (!target.all && !id) return state;
+  const erases = (key: string | null) => !!target.all || key === id;
+  const firstJoinedAt = Object.fromEntries(
+    Object.entries(history.firstJoinedAt ?? {}).filter(([key]) => !erases(key))
+  );
+  const clears = history.clears?.map((clear) =>
+    clear.byAccountId !== null && erases(clear.byAccountId)
+      ? { ...clear, byAccountId: null, byName: null }
+      : clear
+  );
+  const changed =
+    Object.keys(firstJoinedAt).length !==
+      Object.keys(history.firstJoinedAt ?? {}).length ||
+    clears?.some((clear, index) => clear !== history.clears?.[index]);
+  if (!changed) return state;
+  return {
+    ...state,
+    chatHistory: {
+      ...history,
+      ...(history.firstJoinedAt ? { firstJoinedAt } : {}),
+      ...(clears ? { clears } : {}),
+    },
+  };
 }

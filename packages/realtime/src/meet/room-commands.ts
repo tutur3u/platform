@@ -32,7 +32,7 @@ import {
   roomCapacityError,
 } from './room-budget';
 import { applyChatMessage } from './room-chat';
-import { applyRoomChatClear } from './room-chat-history';
+import { applyRoomChatClear } from './room-chat-clear';
 import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import { recordWorkspaceMember } from './room-workspace-members';

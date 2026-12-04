@@ -84,7 +84,13 @@ import {
   type RoomAttachment,
   roomAttachmentCommands,
 } from './room-attachments';
-import { roomChatMessageCount, roomChatVisibleTo } from './room-chat-history';
+import { finishAssistantRequest } from './room-assistant-finish';
+import {
+  reservedBeforeChatClear,
+  roomChatMessageCount,
+  roomChatVisibleTo,
+} from './room-chat-history';
+
 import type { MeetTranscriptState } from './room-transcript-consent';
 import { canReadRoomRecordings } from './room-controls';
 export type { RoomAttachment } from './room-attachments';
@@ -482,7 +488,8 @@ export function roomService(
     return {
       state,
       body: {
-        chat: snapshot.chat?.slice(-40) ?? [],
+        // Only what the asker may see, and nothing from before a clear.
+        chat: roomChatVisibleTo(snapshot, token).slice(-40),
         prompt: original.body,
         ...assistantRequestExtras(proactive, snapshot.settings),
       },
@@ -514,6 +521,7 @@ export function roomService(
         return { state: snapshot, body: pending.review };
       if (
         pending.status !== 'pending' ||
+        reservedBeforeChatClear(snapshot, pending) ||
         (pending.review && pending.review.status !== 'executing')
       )
         return fail('Review is not being generated', 409);
@@ -655,41 +663,5 @@ export function roomService(
   }
   if (message.action !== 'ai.finish')
     return fail('Invalid assistant action', 400);
-  if (pending.status === 'done') return { state: snapshot, body: { ok: true } };
-  if (pending.status !== 'pending')
-    return fail('Assistant request unavailable', 409);
-  const response: RoomChatMessage | undefined = message.body
-    ? {
-        type: 'chat.message',
-        retained: snapshot.settings?.saveChat !== false,
-        id: crypto.randomUUID(),
-        userId: MEET_ASSISTANT_USER_ID,
-        displayName: 'Mira',
-        assistant: true,
-        ...(pending.miraAttendeeRevision === undefined && !pending.proactive
-          ? {}
-          : { replyToMessageId: message.messageId }),
-        ...(pending.proactive ? { proactive: true as const } : {}),
-        body: message.body,
-        createdAt: new Date().toISOString(),
-      }
-    : undefined;
-  const state = {
-    ...snapshot,
-    aiRequests: {
-      ...snapshot.aiRequests,
-      [message.messageId]: {
-        ...pending,
-        status: response ? ('done' as const) : ('failed' as const),
-        costUsd:
-          pending.costUsd === null || message.costUsd === null
-            ? null
-            : (pending.costUsd ?? 0) + (message.costUsd ?? 0),
-      },
-    },
-    chat: response
-      ? retainRoomChat([...(snapshot.chat ?? []), response])
-      : snapshot.chat,
-  };
-  return { state, body: { ok: true }, messages: response ? [response] : [] };
+  return finishAssistantRequest(snapshot, message, pending);
 }

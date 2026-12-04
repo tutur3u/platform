@@ -10,11 +10,8 @@ import {
 } from './index';
 import type { MeetRoomSnapshot } from './room';
 import { MEET_CLASS_COHOST_SCOPE } from './room-admins';
-import {
-  applyRoomChatClear,
-  roomChatMessageCount,
-  roomChatVisibleTo,
-} from './room-chat-history';
+import { applyRoomChatClear } from './room-chat-clear';
+import { roomChatMessageCount, roomChatVisibleTo } from './room-chat-history';
 import { roomService } from './room-service';
 
 const base = Date.parse('2026-12-04T10:00:00.000Z');

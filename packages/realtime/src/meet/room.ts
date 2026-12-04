@@ -45,6 +45,7 @@ import {
   type MeetAccountAlias,
   meetFrameForViewer,
 } from './room-viewer-identity';
+
 export { meetTrackKey } from './room-tracks';
 
 import type {
@@ -63,7 +64,7 @@ import {
   meetRealtimeStageStateSchema,
 } from './primitives';
 
-export const MEET_PRESENCE_TTL_MS = 30_000;
+export { MEET_PRESENCE_TTL_MS, pruneMeetPresence } from './room-presence-prune';
 // Historical boundary retained for regression tests; open sockets no longer expire.
 export const MEET_CONNECTED_PRESENCE_TTL_MS = 10 * 60_000;
 
@@ -247,29 +248,6 @@ export function createMeetPresence(
     role: token.role,
     userId: token.userId,
   };
-}
-
-export function pruneMeetPresence(
-  state: MeetRoomSnapshot,
-  nowMs: number,
-  connectedUserIds?: ReadonlySet<string>
-): MeetRoomSnapshot {
-  const presence: Record<string, MeetRealtimePresence> = {};
-  let changed = false;
-
-  for (const [userId, entry] of Object.entries(state.presence)) {
-    // Open sockets are authoritative; hibernating clients need no presence writes.
-    const ttl = connectedUserIds?.has(userId)
-      ? Number.POSITIVE_INFINITY
-      : MEET_PRESENCE_TTL_MS;
-    if (Date.parse(entry.lastSeenAt) + ttl < nowMs) {
-      changed = true;
-      continue;
-    }
-    presence[userId] = entry;
-  }
-
-  return changed ? { ...state, presence } : state;
 }
 
 /** A full presence snapshot, without board keys whose claims have lapsed. */

@@ -10,6 +10,7 @@ import { applyClassTimerCommand, classTimerServerMessage } from './class-timer';
 import type { MeetRealtimeServerMessage } from './messages';
 import { accountRoomTime, expireRoomBudget } from './room-budget';
 import type { MeetRoomSnapshot } from './room';
+import { eraseChatHistorySubject } from './room-chat-history';
 import { eraseMiraShares } from './room-mira-share';
 import type { MeetServiceClaims } from './service-credential';
 
@@ -229,10 +230,18 @@ export function applyMeetClassService(
     guestId: claims.guestId,
   });
   // The same erasure removes what the subject shared with Private Mira.
-  const erased = eraseMiraShares(current, {
-    all: claims.erase === 'meeting',
-    userId: claims.userId,
-  });
+  // It also drops their first-join time and the name on chat clears they made.
+  const erased = eraseChatHistorySubject(
+    eraseMiraShares(current, {
+      all: claims.erase === 'meeting',
+      userId: claims.userId,
+    }),
+    {
+      all: claims.erase === 'meeting',
+      userId: claims.userId,
+      guestId: claims.guestId,
+    }
+  );
   const epoch = current.attendanceEpoch ?? 0;
   const nextEpoch = Math.max(epoch, generation ?? epoch);
   const nextAttendance = attendance ?? [];

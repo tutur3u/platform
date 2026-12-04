@@ -4,6 +4,7 @@ import { roomMiraVoiceView } from './room-mira-voice';
 import { z } from 'zod';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { meetPresenceMessage } from './room';
+import { roomChatVisibleTo } from './room-chat-history';
 import { appendRoomLiveTranscript } from './room-live-transcript';
 import type { RoomServiceState } from './room-service';
 
@@ -82,7 +83,8 @@ export function applyRoomLive(
         participants: Object.values(snapshot.presence).map(
           ({ displayName, role }) => ({ displayName, role })
         ),
-        chat: (snapshot.chat ?? [])
+        // Only what this person may see, and nothing from before a clear.
+        chat: roomChatVisibleTo(snapshot, token)
           .slice(-40)
           .map(({ displayName, body }) => ({ displayName, body })),
         live: snapshot.liveAssistant,

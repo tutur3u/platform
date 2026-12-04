@@ -35,7 +35,7 @@ export function ClearChatSetting({
     >
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button size="sm" variant="outline">
+          <Button size="sm" variant="destructive">
             {t('clear_chat_action')}
           </Button>
         </AlertDialogTrigger>

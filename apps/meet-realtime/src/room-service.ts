@@ -18,7 +18,7 @@ import {
   withMeetRoomAdmin,
 } from '../../../packages/realtime/src/meet/room-admins';
 import { applyRoomBoardAccess } from '../../../packages/realtime/src/meet/room-board-access';
-import { applyRoomChatClear } from '../../../packages/realtime/src/meet/room-chat-history';
+import { applyRoomChatClear } from '../../../packages/realtime/src/meet/room-chat-clear';
 import { applyRoomClassroomTools } from '../../../packages/realtime/src/meet/room-classroom-tools';
 import {
   applyMiraRoomConsent,
