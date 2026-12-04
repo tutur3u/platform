@@ -44,6 +44,8 @@ import {
 import { isOutsideMeetViewer } from './outside-viewer';
 import {
   programmingRoomRole,
+  programmingTicketAccess,
+  pushCurrentProgrammingAccess,
   readProgrammingRoom,
   requireProgrammingEdit,
   requireProgrammingRun,
@@ -128,6 +130,15 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
     generation: crypto.randomUUID(),
   });
   if (selection) {
+    const room = await readProgrammingRoom(access).catch(() => null);
+    if (room)
+      await pushCurrentProgrammingAccess(
+        {
+          ...(await meetingProgrammingScope(access, selection)),
+          role: 'owner',
+        },
+        room.access
+      );
     await syncSeriesActivityInstanceSafe({
       actorId: access.user.id,
       meetingId: access.meeting.id,
@@ -310,13 +321,20 @@ export async function joinMeetingProgramming(
       403,
       'Only the host can checkpoint programming'
     );
-  const { selection, capabilities } = await readProgrammingRoom(access);
+  const {
+    selection,
+    capabilities,
+    access: policy,
+  } = await readProgrammingRoom(access);
   if (!selection) {
     if (checkpoint)
       throw new MeetCallAccessError(409, 'No programming resource');
     return { selection: null };
   }
-  const scope = await meetingProgrammingScope(access, selection);
+  const scope = {
+    ...(await meetingProgrammingScope(access, selection)),
+    access: programmingTicketAccess(policy),
+  };
   const { ownerId, meetingId: elevatedMeetingId } = scope;
   if (selection.kind === 'playground') {
     await requirePlaygroundAdmission(access, !!elevatedMeetingId);

@@ -22,6 +22,12 @@ export const collaborationTicketSchema = z
     role: z.enum(['owner', 'editor', 'viewer']),
     displayName: z.string().max(100),
     exp: z.number().int().positive(),
+    /** Issue time in milliseconds; a revocation outranks older tickets. */
+    iat: z.number().int().positive().optional(),
+    /** Meet's "Show everyone's cursors" switch at issue time. */
+    viewerCursors: z.boolean().optional(),
+    /** The Meet permission policy revision the ticket was minted from. */
+    accessRevision: z.number().int().nonnegative().optional(),
   })
   .strict();
 export type CollaborationTicket = z.infer<typeof collaborationTicketSchema>;
@@ -69,6 +75,8 @@ export const collaborationAccessBody = z
   .object({
     downgrade: z.array(z.guid()).max(64).default([]),
     viewerCursors: z.boolean(),
+    /** Policy revision; the room ignores a push older than one it applied. */
+    revision: z.number().int().nonnegative(),
   })
   .strict();
 export const collaborationClientMessage = z.discriminatedUnion('type', [

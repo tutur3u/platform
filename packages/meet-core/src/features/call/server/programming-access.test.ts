@@ -2,6 +2,7 @@ import { access, mocks } from './programming.test.fixtures';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   changeMeetingProgrammingAccess,
+  setMeetingProgramming,
   checkMeetingProgramming,
   executeMeetingPlayground,
   joinMeetingProgramming,
@@ -162,7 +163,7 @@ describe('permission changes', () => {
     });
     expect(mocks.pushAccess).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'owner', resourceId: projectId }),
-      { downgrade: [LEARNER], viewerCursors: true }
+      { downgrade: [LEARNER], viewerCursors: true, revision: 0 }
     );
   });
 
@@ -195,6 +196,59 @@ describe('permission changes', () => {
       action: 'programming.access.request',
       raise: true,
       name: 'Learner',
+    });
+  });
+});
+
+describe('policy reaches new and reseeded code rooms', () => {
+  it('signs the cursor switch and its revision into the join ticket', async () => {
+    mocks.room.mockResolvedValue({
+      selection,
+      access: { everyoneCursors: true, revision: 4 },
+      capabilities: viewer,
+    });
+    await joinMeetingProgramming(participant);
+    expect(mocks.ticket.mock.calls[0]?.[0]).toMatchObject({
+      role: 'viewer',
+      access: { viewerCursors: true, revision: 4 },
+    });
+  });
+
+  it('pushes the current policy after the host selects a resource', async () => {
+    mocks.room.mockImplementation(
+      async (_access, command: { action: string }) =>
+        command.action === 'programming.read'
+          ? { selection, access: { everyoneCursors: true, revision: 2 } }
+          : { selection }
+    );
+    mocks.getPlayground.mockResolvedValue({ language: 'python', name: 'Demo' });
+    await setMeetingProgramming(access, {
+      kind: 'playground',
+      id: projectId,
+      language: 'python',
+    });
+    expect(mocks.pushAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'owner', resourceId: projectId }),
+      { downgrade: [], viewerCursors: true, revision: 2 }
+    );
+  });
+
+  it('pushes a downgrade when the room confirms a former co-host lost edit', async () => {
+    mocks.room.mockImplementation(
+      async (_access, command: { action: string }) =>
+        command.action === 'programming.access.set'
+          ? { access: { revision: 3 }, revoked: [LEARNER] }
+          : { selection, capabilities: { ...viewer, admin: true } }
+    );
+    await changeMeetingProgrammingAccess(access, { revokeSync: LEARNER });
+    expect(mocks.room.mock.calls[0]?.[1]).toEqual({
+      action: 'programming.access.set',
+      revokeSync: LEARNER,
+    });
+    expect(mocks.pushAccess).toHaveBeenCalledWith(expect.anything(), {
+      downgrade: [LEARNER],
+      viewerCursors: false,
+      revision: 3,
     });
   });
 });

@@ -6,10 +6,12 @@ import {
   programmingMiraRead,
   programmingMiraResolutionPending,
 } from './room-programming-mira';
+import { takeActorRateLimitWindow } from './actor-rate-limit';
 import { isMeetRoomAdmin, meetRoomAdminKey } from './room-admins';
 import {
   nextProgrammingAccess,
   programmingAccessCommandSchema,
+  programmingCapabilities,
   readProgrammingAccess,
   revokedProgrammingEditors,
   tokenProgrammingCapabilities,
@@ -206,8 +208,41 @@ function applyProgrammingAccess(
       body: { error: 'Programming access denied' },
       status: 403,
     };
+  // Hands and switches are cheap to send; each actor gets a bounded budget.
+  const limited = takeActorRateLimitWindow(
+    `programming-access:${token.roomId}:${meetRoomAdminKey(token)}:${command.action}`,
+    command.action === 'programming.access.request' ? 10 : 60,
+    60_000
+  );
+  if (!limited.ok)
+    return {
+      state: snapshot,
+      body: { error: 'Too many permission changes' },
+      status: 429,
+      retryAfterSeconds: limited.retryAfterSeconds,
+    };
   const current = readProgrammingAccess(snapshot.settings?.programmingAccess);
   const capabilities = tokenProgrammingCapabilities(current, token);
+  if (command.action === 'programming.access.set' && command.revokeSync) {
+    if (!capabilities.admin)
+      return {
+        state: snapshot,
+        body: { error: 'Room admin access required' },
+        status: 403,
+      };
+    const key = command.revokeSync;
+    const person = Object.values(snapshot.presence).find(
+      (entry) => meetRoomAdminKey(entry) === key
+    );
+    const admin =
+      (!!person && isMeetRoomAdmin(person)) ||
+      !!snapshot.roomAdmins?.includes(key);
+    const edit = programmingCapabilities(current, { key, admin }).edit;
+    return {
+      state: snapshot,
+      body: { access: current, revoked: edit ? [] : [key] },
+    };
+  }
   const next = nextProgrammingAccess(current, command, {
     key: meetRoomAdminKey(token),
     admin: capabilities.admin,

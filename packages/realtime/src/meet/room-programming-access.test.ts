@@ -291,3 +291,45 @@ describe('policy helpers', () => {
     });
   });
 });
+
+describe('former co-hosts and throttling', () => {
+  it('reports a co-host as revoked only once they lose admin and hold no grant', () => {
+    const still = apply(room(), host, {
+      action: 'programming.access.set',
+      revokeSync: ADMIN,
+    });
+    expect(still.body).toMatchObject({ revoked: [] });
+    const demoted = room();
+    demoted.roomAdmins = [];
+    demoted.presence[ADMIN] = createMeetPresence(token(ADMIN, 'speaker'), now);
+    const result = apply(demoted, host, {
+      action: 'programming.access.set',
+      revokeSync: ADMIN,
+    });
+    expect(result.body).toMatchObject({ revoked: [ADMIN] });
+    // Re-checking changes no policy and bumps no revision.
+    expect(result.state.settings?.programmingAccess).toBeUndefined();
+    expect(
+      apply(demoted, learner, {
+        action: 'programming.access.set',
+        revokeSync: ADMIN,
+      }).status
+    ).toBe(403);
+  });
+
+  it('limits raised hands per actor', () => {
+    const throttled = token('00000000-0000-4000-8000-0000000000a9', 'speaker', {
+      roomId: 'throttle-room',
+    });
+    const state = room();
+    state.presence[throttled.userId] = createMeetPresence(throttled, now);
+    const statuses = Array.from({ length: 11 }, (_, index) =>
+      apply(state, throttled, {
+        action: 'programming.access.request',
+        raise: index % 2 === 0,
+      })
+    ).map((result) => result.status ?? 200);
+    expect(statuses.slice(0, 10).every((status) => status === 200)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});

@@ -460,6 +460,7 @@ export function ProgrammingPanel({
               canRun: capabilities.run,
               fontSize: coprogramming.fontSize,
               followOwner: coprogramming.following && !capabilities.admin,
+              onFollowExit: () => coprogramming.setFollowing(false),
               shareCursor: capabilities.cursors,
               onViewOnlyInput: coprogramming.showHint,
               mira: {

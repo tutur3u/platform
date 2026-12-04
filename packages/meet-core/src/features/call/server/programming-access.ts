@@ -92,6 +92,7 @@ const accessChange = z
     everyoneRun: z.boolean().optional(),
     everyoneCursors: z.boolean().optional(),
     takeBack: z.literal(true).optional(),
+    revokeSync: z.string().min(1).max(128).optional(),
     request: z
       .object({ key: z.string().min(1).max(128), approve: z.boolean() })
       .strict()
@@ -126,15 +127,44 @@ export async function setMeetingProgrammingAccess(
             (key) => z.guid().safeParse(key).success
           ),
           viewerCursors: policy.everyoneCursors,
+          revision: policy.revision,
         });
     } catch (error) {
       // Ticket expiry (60 seconds) still bounds a revocation the push missed.
-      console.warn('Co-programming access push failed', {
-        name: error instanceof Error ? error.name : 'unknown',
-      });
+      warnPushFailed(error);
     }
   }
   return { access: policy };
+}
+
+function warnPushFailed(error: unknown) {
+  console.warn('Co-programming access push failed', {
+    name: error instanceof Error ? error.name : 'unknown',
+  });
+}
+
+/**
+ * Sends the room's current policy to a newly selected code room. A room that
+ * has not been seeded yet refuses it; its seed ticket carries the policy.
+ */
+export async function pushCurrentProgrammingAccess(
+  scope: Parameters<typeof pushProgrammingRoomAccess>[0],
+  policy: ProgrammingAccess
+) {
+  try {
+    await pushProgrammingRoomAccess(scope, {
+      downgrade: [],
+      viewerCursors: policy.everyoneCursors,
+      revision: policy.revision,
+    });
+  } catch (error) {
+    warnPushFailed(error);
+  }
+}
+
+/** The policy a join or seed ticket carries into the code room. */
+export function programmingTicketAccess(policy: ProgrammingAccess) {
+  return { viewerCursors: policy.everyoneCursors, revision: policy.revision };
 }
 
 /** A view-only participant raises or lowers their hand to edit. */

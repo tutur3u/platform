@@ -97,7 +97,8 @@ export function useProgrammingAccess({
     mutationFn: (value: boolean) => api.request(meetingId, value),
     onError: () => toast.error(t('request_failed')),
   });
-  const [following, setFollowing] = useState(!capabilities.admin);
+  // Viewers follow the host by default; an editor works where they choose.
+  const [following, setFollowing] = useState(!capabilities.edit);
   const [fontSize, setFontSizeState] = useState(storedFontSize);
   const setFontSize = (value: number) => {
     setFontSizeState(value);
@@ -126,6 +127,10 @@ export function useProgrammingAccess({
   changeRef.current = change.mutate;
   useEffect(() => {
     if (!capabilities.admin) return;
+    // A lowered or answered hand can be raised again and toasts again.
+    const open = new Set(access.requests.map((request) => request.key));
+    for (const key of announced.current)
+      if (!open.has(key)) announced.current.delete(key);
     for (const request of access.requests) {
       if (announced.current.has(request.key)) continue;
       announced.current.add(request.key);
@@ -147,12 +152,33 @@ export function useProgrammingAccess({
     }
   }, [access.requests, capabilities.admin, t]);
   // A viewer hears when a host lets them edit or takes it back.
-  const lastEdit = useRef(capabilities.edit);
+  // When a co-host loses room admin, an admin's browser asks the room to
+  // re-check them so the code room drops their edit at once.
+  const admins = useRef<Set<string> | null>(null);
+  const adminKeys = people
+    .filter((person) => person.admin && !person.host)
+    .map((person) => person.key)
+    .join(',');
   useEffect(() => {
-    if (capabilities.admin || lastEdit.current === capabilities.edit) return;
+    const now = new Set(adminKeys ? adminKeys.split(',') : []);
+    const before = admins.current;
+    admins.current = now;
+    if (!before || !capabilities.admin) return;
+    for (const key of before)
+      if (!now.has(key)) changeRef.current({ revokeSync: key });
+  }, [adminKeys, capabilities.admin]);
+  // The first value comes from room presence, so it never toasts itself.
+  const lastEdit = useRef<boolean | undefined>(undefined);
+  const known = !!self;
+  useEffect(() => {
+    if (!known || capabilities.admin) return;
+    const previous = lastEdit.current;
     lastEdit.current = capabilities.edit;
+    if (previous === undefined || previous === capabilities.edit) return;
     toast.message(t(capabilities.edit ? 'granted_toast' : 'revoked_toast'));
-  }, [capabilities.admin, capabilities.edit, t]);
+    // A new editor stops following so the host's cursor does not move them.
+    if (capabilities.edit) setFollowing(false);
+  }, [known, capabilities.admin, capabilities.edit, t]);
   // The room shares each new Run; this keeps the last few for this session.
   const [runs, setRuns] = useState<CoprogrammingRun[]>([]);
   const runId = selection?.runId;

@@ -107,6 +107,11 @@ export const programmingAccessCommandSchema = z.discriminatedUnion('action', [
       everyoneCursors: z.boolean().optional(),
       /** Clears every grant and request: only room admins keep control. */
       takeBack: z.literal(true).optional(),
+      /**
+       * Re-checks one person after their room-admin role was removed; the
+       * room reports them as revoked when they no longer hold edit.
+       */
+      revokeSync: accessKey.optional(),
       /** Answers a raised hand: approve grants edit, deny drops the request. */
       request: z
         .object({ key: accessKey, approve: z.boolean() })

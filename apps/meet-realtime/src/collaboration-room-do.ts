@@ -26,6 +26,8 @@ import {
 import {
   applyCollaborationAccess,
   type CollaborationAccess,
+  effectiveTicket,
+  ticketAccess,
   REJECTED_UPDATE,
   visiblePresence,
 } from './collaboration-access';
@@ -133,6 +135,7 @@ export class CollaborationRoomDurableObject implements DurableObject {
           resource: ticket.resource,
           roomId: ticket.roomId,
           meetingId: ticket.meetingId,
+          access: ticketAccess(undefined, ticket),
           revision: body.revision,
           checkpointHash: null,
           fileHashes: await this.fileHashes(files),
@@ -157,7 +160,12 @@ export class CollaborationRoomDurableObject implements DurableObject {
       return this.programmingMira(request, ticket);
     if (ticket.kind === 'access') {
       const sockets = this.state.getWebSockets();
-      const applied = await applyCollaborationAccess(request, ticket, sockets);
+      const applied = await applyCollaborationAccess(
+        request,
+        ticket,
+        sockets,
+        this.metadata.access
+      );
       if (applied.access) {
         this.metadata.access = applied.access;
         await this.state.storage.put('metadata', this.metadata);
@@ -189,7 +197,7 @@ export class CollaborationRoomDurableObject implements DurableObject {
     const pair = new WebSocketPair();
     const connectionId = crypto.randomUUID();
     pair[1].serializeAttachment({
-      ticket,
+      ticket: await this.admitTicket(ticket),
       connectionId,
       windowAt: Date.now(),
       messages: 0,
@@ -265,7 +273,7 @@ export class CollaborationRoomDurableObject implements DurableObject {
           socket.close(1008, 'Invalid refresh');
           return;
         }
-        attachment.ticket = next.data;
+        attachment.ticket = await this.admitTicket(next.data);
         attachment.presence.displayName = next.data.displayName;
         socket.serializeAttachment(attachment);
         await this.scheduleAlarm();
@@ -303,6 +311,18 @@ export class CollaborationRoomDurableObject implements DurableObject {
     } catch {
       socket.close(1008, 'Invalid document update');
     }
+  }
+  /**
+   * The ticket a socket acts with: it refreshes the room's cursor switch when
+   * newer, and an editor ticket older than its holder's revocation is viewer.
+   */
+  private async admitTicket(ticket: CollaborationTicket) {
+    const access = ticketAccess(this.metadata!.access, ticket);
+    if (access !== this.metadata!.access) {
+      this.metadata!.access = access;
+      await this.state.storage.put('metadata', this.metadata);
+    }
+    return effectiveTicket(ticket, access);
   }
   /** Names this room's owner: plainly, or bound on a browser join. */
   private owns(ticket: CollaborationTicket) {

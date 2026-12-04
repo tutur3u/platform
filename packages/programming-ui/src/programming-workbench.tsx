@@ -390,7 +390,13 @@ export function ProgrammingWorkbench({
     event.preventDefault();
     runFromShortcut();
   };
+  // Picking a file by hand stops following the host.
+  const pickFile = (path: string) => {
+    if (meeting?.followOwner) meeting.onFollowExit?.();
+    setSelected(path);
+  };
   const onViewOnlyKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (editable && meeting?.followOwner) meeting.onFollowExit?.();
     if (editable || !meeting?.onViewOnlyInput) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (
@@ -477,7 +483,7 @@ export function ProgrammingWorkbench({
           <WorkbenchFileTree
             files={files}
             active={active?.path}
-            onSelect={setSelected}
+            onSelect={pickFile}
             collaborators={collaborators}
             miraFile={miraFile}
             miraMark={mira?.mark}
@@ -493,7 +499,7 @@ export function ProgrammingWorkbench({
           <WorkbenchFiles
             files={files}
             active={active?.path}
-            onSelect={setSelected}
+            onSelect={pickFile}
             collaborators={meeting ? collaborators : undefined}
             miraFile={miraFile}
             miraMark={mira?.mark}

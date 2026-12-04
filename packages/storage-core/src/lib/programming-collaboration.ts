@@ -49,6 +49,11 @@ type ProgrammingRoomScope = {
    * account id. Meet sets it: a participant may be outside the workspace.
    */
   bindOwner?: boolean;
+  /**
+   * Meet's permission policy when the ticket is minted. Its tickets also
+   * carry an issue time so the room can outrank them with a revocation.
+   */
+  access?: { viewerCursors: boolean; revision: number };
 };
 
 /**
@@ -96,6 +101,13 @@ function programmingTicketPayload(
     role: scope.role,
     displayName: scope.displayName.slice(0, 100),
     exp: Math.floor(until / 1000),
+    ...(scope.access
+      ? {
+          iat: Date.now(),
+          viewerCursors: scope.access.viewerCursors,
+          accessRevision: scope.access.revision,
+        }
+      : {}),
   });
 }
 
@@ -132,7 +144,7 @@ export async function requestProgrammingMiraCode(
  */
 export async function pushProgrammingRoomAccess(
   scope: ProgrammingRoomScope,
-  body: { downgrade: string[]; viewerCursors: boolean }
+  body: { downgrade: string[]; viewerCursors: boolean; revision: number }
 ) {
   const url = endpoint();
   const secret = process.env.MEET_REALTIME_TOKEN_SECRET;
@@ -154,6 +166,7 @@ export async function pushProgrammingRoomAccess(
     body: JSON.stringify({
       downgrade: body.downgrade.slice(0, 64),
       viewerCursors: body.viewerCursors,
+      revision: body.revision,
     }),
     cache: 'no-store',
     signal: AbortSignal.timeout(5000),

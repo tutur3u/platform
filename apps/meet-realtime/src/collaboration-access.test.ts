@@ -2,7 +2,9 @@ import type { CollaborationTicket } from '@tuturuuu/realtime/collaboration/serve
 import { describe, expect, it } from 'bun:test';
 import {
   applyCollaborationAccess,
+  effectiveTicket,
   REJECTED_UPDATE,
+  ticketAccess,
   visiblePresence,
 } from './collaboration-access';
 
@@ -72,13 +74,15 @@ describe('collaboration access push', () => {
     const { request, ticket: signed } = push({
       downgrade: [EDITOR],
       viewerCursors: false,
+      revision: 2,
     });
     const result = await applyCollaborationAccess(request, signed, [
       revoked,
       kept,
     ] as unknown as WebSocket[]);
     expect(await result.response.json()).toEqual({ downgraded: 1 });
-    expect(result.access).toEqual({ viewerCursors: false });
+    expect(result.access).toMatchObject({ viewerCursors: false, revision: 2 });
+    expect(result.access?.revokedAt?.[EDITOR]).toBeNumber();
     expect(revoked.attachment.ticket.role).toBe('viewer');
     expect(revoked.sent).toEqual([
       JSON.stringify({ type: 'role', role: 'viewer' }),
@@ -87,12 +91,19 @@ describe('collaboration access push', () => {
   });
 
   it('refuses a push without an owner ticket or with a bad body', async () => {
-    const forged = push({ downgrade: [], viewerCursors: true }, 'editor');
+    const forged = push(
+      { downgrade: [], viewerCursors: true, revision: 1 },
+      'editor'
+    );
     expect(
       (await applyCollaborationAccess(forged.request, forged.ticket, []))
         .response.status
     ).toBe(403);
-    const malformed = push({ downgrade: ['not-an-id'], viewerCursors: true });
+    const malformed = push({
+      downgrade: ['not-an-id'],
+      viewerCursors: true,
+      revision: 1,
+    });
     expect(
       (await applyCollaborationAccess(malformed.request, malformed.ticket, []))
         .response.status
@@ -104,6 +115,7 @@ describe('collaboration access push', () => {
     const { request, ticket: signed } = push({
       downgrade: [EDITOR],
       viewerCursors: false,
+      revision: 2,
     });
     await applyCollaborationAccess(request, signed, [
       owner,
@@ -135,5 +147,123 @@ describe('viewer presence', () => {
 
   it('answers a dropped edit with a resync signal', () => {
     expect(JSON.parse(REJECTED_UPDATE)).toEqual({ type: 'rejected' });
+  });
+});
+
+describe('ordering and replay', () => {
+  it('ignores a push older than the stored revision', async () => {
+    const editor = socket(EDITOR, 'editor');
+    const { request, ticket: signed } = push({
+      downgrade: [EDITOR],
+      viewerCursors: true,
+      revision: 3,
+    });
+    const result = await applyCollaborationAccess(
+      request,
+      signed,
+      [editor] as unknown as WebSocket[],
+      { viewerCursors: false, revision: 5 }
+    );
+    expect(await result.response.json()).toEqual({
+      downgraded: 0,
+      stale: true,
+    });
+    expect(result.access).toBeUndefined();
+    expect(editor.attachment.ticket.role).toBe('editor');
+  });
+
+  it('turns a cached editor ticket issued before a revocation into viewer', async () => {
+    const { request, ticket: signed } = push({
+      downgrade: [EDITOR],
+      viewerCursors: false,
+      revision: 4,
+    });
+    const revokedAt = 1_000_000;
+    const { access } = await applyCollaborationAccess(
+      request,
+      signed,
+      [],
+      undefined,
+      revokedAt
+    );
+    const cached = { ...ticket(EDITOR, 'editor'), iat: revokedAt - 5_000 };
+    expect(effectiveTicket(cached, access).role).toBe('viewer');
+    // A ticket without an issue time is treated as older than the revocation.
+    expect(effectiveTicket(ticket(EDITOR, 'editor'), access).role).toBe(
+      'viewer'
+    );
+    // A grant after the revocation mints a newer ticket that keeps edit.
+    const regranted = { ...ticket(EDITOR, 'editor'), iat: revokedAt + 1 };
+    expect(effectiveTicket(regranted, access).role).toBe('editor');
+    expect(effectiveTicket(ticket(KEPT, 'editor'), access).role).toBe('editor');
+  });
+
+  it('forgets revocations after the longest ticket lifetime', async () => {
+    const first = push({
+      downgrade: [EDITOR],
+      viewerCursors: false,
+      revision: 1,
+    });
+    const { access } = await applyCollaborationAccess(
+      first.request,
+      first.ticket,
+      [],
+      undefined,
+      1_000
+    );
+    const later = push({ downgrade: [], viewerCursors: false, revision: 2 });
+    const next = await applyCollaborationAccess(
+      later.request,
+      later.ticket,
+      [],
+      access,
+      1_000 + 121_000
+    );
+    expect(next.access?.revokedAt).toEqual({});
+  });
+
+  it('refuses an oversize push before reading it', async () => {
+    const { ticket: signed } = push({});
+    const request = new Request('https://realtime.test/collaboration/access', {
+      method: 'POST',
+      headers: { 'Content-Length': '9000' },
+      body: 'x',
+    });
+    expect(
+      (await applyCollaborationAccess(request, signed, [])).response.status
+    ).toBe(413);
+  });
+});
+
+describe('policy carried by seed and join tickets', () => {
+  it('starts a new room with the ticket cursor switch', () => {
+    expect(
+      ticketAccess(undefined, {
+        ...ticket(EDITOR, 'owner', 'seed'),
+        viewerCursors: true,
+        accessRevision: 7,
+      })
+    ).toEqual({ viewerCursors: true, revision: 7 });
+    expect(
+      ticketAccess(undefined, ticket(EDITOR, 'owner', 'seed'))
+    ).toBeUndefined();
+  });
+
+  it('lets a newer join ticket update the switch but never an older one', () => {
+    const stored = { viewerCursors: false, revision: 5, revokedAt: { a: 1 } };
+    expect(
+      ticketAccess(stored, {
+        ...ticket(EDITOR, 'viewer'),
+        viewerCursors: true,
+        accessRevision: 6,
+      })
+    ).toEqual({ viewerCursors: true, revision: 6, revokedAt: { a: 1 } });
+    expect(
+      ticketAccess(stored, {
+        ...ticket(EDITOR, 'viewer'),
+        viewerCursors: true,
+        accessRevision: 4,
+      })
+    ).toBe(stored);
   });
 });

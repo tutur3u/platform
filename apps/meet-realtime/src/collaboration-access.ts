@@ -9,30 +9,92 @@ type AccessAttachment = {
   presence: CollaborationPresence;
 };
 
-/** The room-wide policy the Durable Object keeps beside its metadata. */
-export type CollaborationAccess = { viewerCursors?: boolean };
+/**
+ * The room-wide policy the Durable Object keeps beside its metadata: the
+ * viewer-cursor switch, the Meet policy revision it came from, and when each
+ * revoked editor lost edit (account id -> milliseconds).
+ */
+export type CollaborationAccess = {
+  viewerCursors?: boolean;
+  revision?: number;
+  revokedAt?: Record<string, number>;
+};
+
+/** A revoked editor's cached ticket lives at most this long. */
+const REVOCATION_TTL_MS = 120_000;
+const REVOCATION_LIMIT = 256;
+
+function pruneRevocations(revokedAt: Record<string, number>, now: number) {
+  const kept = Object.entries(revokedAt)
+    .filter(([, at]) => now - at < REVOCATION_TTL_MS)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, REVOCATION_LIMIT);
+  return Object.fromEntries(kept);
+}
+
+/**
+ * The role a ticket may act with. An editor ticket minted before its holder
+ * lost edit acts as viewer, so a cached ticket cannot be replayed to regain
+ * edit inside its 60-second lifetime.
+ */
+export function effectiveTicket(
+  ticket: CollaborationTicket,
+  access: CollaborationAccess | undefined
+): CollaborationTicket {
+  const revoked = access?.revokedAt?.[ticket.userId];
+  if (ticket.role !== 'editor' || revoked === undefined) return ticket;
+  return (ticket.iat ?? 0) <= revoked ? { ...ticket, role: 'viewer' } : ticket;
+}
+
+/**
+ * The policy a seed or join ticket carries. It replaces the stored switch
+ * only when it is at least as new, so a stale ticket cannot undo a push.
+ */
+export function ticketAccess(
+  current: CollaborationAccess | undefined,
+  ticket: CollaborationTicket
+): CollaborationAccess | undefined {
+  if (ticket.viewerCursors === undefined) return current;
+  const revision = ticket.accessRevision ?? 0;
+  if (current?.revision !== undefined && revision < current.revision)
+    return current;
+  if (
+    current?.viewerCursors === ticket.viewerCursors &&
+    current.revision === revision
+  )
+    return current;
+  return { ...current, viewerCursors: ticket.viewerCursors, revision };
+}
 
 /**
  * Applies a signed server push. Sockets of revoked editors drop to viewer at
- * once instead of at their next ticket refresh; a later refresh can only
- * restore edit when the Meet API mints an editor ticket again.
+ * once instead of at their next ticket refresh, and their earlier tickets stop
+ * granting edit. A push older than the stored revision changes nothing.
  */
 export async function applyCollaborationAccess(
   request: Request,
   ticket: CollaborationTicket,
-  sockets: WebSocket[]
+  sockets: WebSocket[],
+  current?: CollaborationAccess,
+  now = Date.now()
 ): Promise<{ response: Response; access?: CollaborationAccess }> {
   if (request.method !== 'POST' || ticket.role !== 'owner')
     return { response: new Response(null, { status: 403 }) };
+  if (Number(request.headers.get('Content-Length') ?? 0) > 8192)
+    return { response: new Response(null, { status: 413 }) };
   const raw = await request.text();
   if (raw.length > 8192)
     return { response: new Response(null, { status: 413 }) };
-  let parsed: { downgrade: string[]; viewerCursors: boolean };
+  let parsed: { downgrade: string[]; viewerCursors: boolean; revision: number };
   try {
     parsed = collaborationAccessBody.parse(JSON.parse(raw));
   } catch {
     return { response: new Response(null, { status: 400 }) };
   }
+  if (current?.revision !== undefined && parsed.revision < current.revision)
+    return { response: Response.json({ downgraded: 0, stale: true }) };
+  const revokedAt = pruneRevocations({ ...current?.revokedAt }, now);
+  for (const userId of parsed.downgrade) revokedAt[userId] = now;
   const revoked = new Set(parsed.downgrade);
   let downgraded = 0;
   for (const socket of sockets) {
@@ -53,7 +115,11 @@ export async function applyCollaborationAccess(
   }
   return {
     response: Response.json({ downgraded }),
-    access: { viewerCursors: parsed.viewerCursors },
+    access: {
+      viewerCursors: parsed.viewerCursors,
+      revision: parsed.revision,
+      revokedAt: pruneRevocations(revokedAt, now),
+    },
   };
 }
 

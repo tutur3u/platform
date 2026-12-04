@@ -10,7 +10,10 @@ audience: users
 Decision (4 December 2026). Status: implemented.
 
 Scope: the Co-programming activity in Meet calls (`apps/meet`, and Parley where
-it embeds the Meet call). Standalone playgrounds and Learn are unchanged.
+it embeds the Meet call). One rule also reaches standalone shared playgrounds,
+because their code rooms run on the same server: a view-only participant's
+cursor, selection and pointer are hidden from everyone else. Edit and run rights
+outside meetings are unchanged.
 
 Default: only the host and room admins may edit the shared code, run it, and
 broadcast their cursor, selection and pointer. Everyone else is view-only. They
@@ -65,8 +68,25 @@ settings (`settings.programmingAccess`), not the database.
   the browser rebuilds its document from the room. On a revocation the Meet API
   pushes a signed `/collaboration/access` request. That request drops the revoked
   editors' sockets to viewer at once and sets whether viewer cursors are relayed.
-  If the push fails, the 60-second join-ticket expiry bounds the revocation. The
-  push is one bounded request per host change and starts no runner work.
+  The push carries the policy revision, and the room ignores one older than the
+  last revision it applied. It also records when each editor was revoked. An
+  editor ticket issued before that time acts as viewer, so a cached ticket
+  cannot regain edit during its 60-second lifetime. Seed and join tickets carry
+  the cursor switch and its revision, so a new or reseeded code room starts with
+  the current policy. When a co-host loses room admin, a room admin's browser
+  asks the room to re-check that person. The room reports them revoked only
+  when they no longer hold edit. If a push fails, the 60-second ticket expiry
+  bounds the revocation. A push is one bounded request per change and starts no
+  runner work. Permission changes are limited to 60 per actor per minute and
+  raised hands to 10.
+
+## Deployment
+
+Deploy `apps/meet-realtime` together with the Meet app, or before it. Meet
+tickets carry new optional fields (`iat`, `viewerCursors`, `accessRevision`),
+and an older code-room Worker rejects them. An older Meet app with a newer
+Worker keeps working: its tickets omit the fields, and its rooms fall back to
+the host-only default.
 
 ## Participant tools
 

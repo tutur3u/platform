@@ -9,6 +9,7 @@ export type MeetProgrammingAccessChange = {
   everyoneRun?: boolean;
   everyoneCursors?: boolean;
   takeBack?: true;
+  revokeSync?: string;
   request?: { key: string; approve: boolean };
 };
 

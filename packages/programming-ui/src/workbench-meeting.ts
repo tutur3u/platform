@@ -30,6 +30,8 @@ export interface WorkbenchMeeting {
   followOwner?: boolean;
   /** Whether this person's pointer reaches the room; the room enforces it too. */
   shareCursor?: boolean;
+  /** This person typed or picked a file while following; following stops. */
+  onFollowExit?: () => void;
   /** A view-only participant tried to type into the shared code. */
   onViewOnlyInput?: () => void;
 }

@@ -212,6 +212,47 @@ describe('Co-programming access UI', () => {
     await waitFor(() => expect(screen.getByText(t.role_editor)).toBeTruthy());
     expect(workbench.calls.at(-1)?.permissionsKey).toBe('e-c');
     expect(toast.message).toHaveBeenCalledWith(t.granted_toast);
+    expect(toast.message).toHaveBeenCalledTimes(1);
+    // A new editor stops following so the host's cursor does not move them.
+    await waitFor(() =>
+      expect(
+        (workbench.calls.at(-1)!.meeting as { followOwner: boolean })
+          .followOwner
+      ).toBe(false)
+    );
+  });
+
+  it('does not toast on mount, and stops following on local input', async () => {
+    mount({ self: LEARNER });
+    await screen.findByTestId('workbench');
+    expect(toast.message).not.toHaveBeenCalled();
+    const meeting = workbench.calls.at(-1)?.meeting as {
+      followOwner: boolean;
+      onFollowExit: () => void;
+    };
+    expect(meeting.followOwner).toBe(true);
+    act(() => meeting.onFollowExit());
+    await waitFor(() =>
+      expect(
+        (workbench.calls.at(-1)!.meeting as { followOwner: boolean })
+          .followOwner
+      ).toBe(false)
+    );
+  });
+
+  it('toasts a re-raised hand again after it was lowered', async () => {
+    const { rerender } = mount({ self: HOST });
+    await screen.findByTestId('workbench');
+    const raised = {
+      ...DEFAULT_PROGRAMMING_ACCESS,
+      requests: [{ key: LEARNER, name: 'Learner', at: 1 }],
+      revision: 1,
+    };
+    rerender(raised);
+    await waitFor(() => expect(toast.message).toHaveBeenCalledTimes(1));
+    rerender({ ...DEFAULT_PROGRAMMING_ACCESS, revision: 2 });
+    rerender({ ...raised, revision: 3 });
+    await waitFor(() => expect(toast.message).toHaveBeenCalledTimes(2));
   });
 
   it('announces a raised hand to the host with approve and deny', async () => {
