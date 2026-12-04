@@ -104,7 +104,7 @@ test('Cloudflare release relevance shares the existing config job and gates vali
     assert.equal(
       workflow.jobs.deploy.if,
       app === 'meet'
-        ? "!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true'"
+        ? "(!cancelled() && ((inputs.realtime_only == true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main' && inputs.source_sha == github.sha && inputs.realtime_sha256 != '' && vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && vars.DEPLOY_COORDINATOR_MODE == 'enforce') || (inputs.realtime_only != true && (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))"
         : "!cancelled() && needs.validate.result == 'success' && github.ref == 'refs/heads/production'"
     );
     assert.equal(
