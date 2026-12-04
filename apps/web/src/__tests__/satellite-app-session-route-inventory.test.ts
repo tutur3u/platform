@@ -208,6 +208,9 @@ const allowedSatelliteLocalApiRoutes = new Set([
   // The room outbox delivery accepts only the realtime room's signed
   // self-outbox service credential, never a user session.
   'apps/meet/src/app/api/meet-ai/self/outbox/route.ts',
+  // Realtime room cleanup: signed cleanup service credential only, no user session or actor.
+  // It deletes only that room's Meet/Chat keys in the meeting creator's personal workspace.
+  'apps/meet/src/app/api/meet-call/chat-upload-deletes/route.ts',
   // Live provider sessions are owned by the Meet Worker; private memory is owner-scoped.
   'apps/meet/src/app/api/meet-live/[meetingId]/route.ts',
   'apps/meet/src/app/api/meet-live/[meetingId]/review/route.ts',
