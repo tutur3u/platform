@@ -59,8 +59,9 @@ every Cloudflare write.
    (`total_count`, `total_pages`, `per_page`, `count`, `page`, `has_more`,
    cursors) is used only to advance or refuse on contradiction, never to
    terminate early on a non-empty page; cursor-mode inventories, duplicate
-   version IDs (including case aliases), >10 pages, or >=100 unique versions
-   refuse. Deployment history refuses at 101 unique deployments or beyond
+   version IDs (including case aliases), >20 pages, or >=1,000 unique versions
+   refuse; hosted Workers keep every uploaded version, so a 100-version bound
+   would stop publication of a busy Worker within weeks. Deployment history refuses at 101 unique deployments or beyond
    10 pages and requires an explicit empty terminal page. As an independent cross-source check, preflight requires the
    returned inventory to contain every version ID referenced by ANY deployment
    in the full `GET /deployments` history (active deployment, gradual splits,

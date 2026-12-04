@@ -33,15 +33,18 @@ const isMoreFlag = (value) =>
  * does not claim `count > 0`, `total_count > seenIds.size`, `has_more`, or a
  * continuation cursor. Any version row missing a valid 8-4-4-4-12 UUID `id`
  * fails closed (UUIDs are canonicalized to lowercase for duplicate detection,
- * `total_count` counting, and deployment membership), and inventories with 100
- * or more unique versions fail closed.
+ * `total_count` counting, and deployment membership), and inventories with
+ * 1,000 or more unique versions, or more than 20 pages, fail closed. Hosted
+ * Workers keep every uploaded version, so a busy Worker such as tuturuuu-apps
+ * passes 100 versions within weeks; the bound stays fail-closed while leaving
+ * headroom for ordinary release cadence.
  */
 export async function readAllVersions({
   script,
   token,
   fetchJson,
-  maxPages = 10,
-  maxVersions = 100,
+  maxPages = 20,
+  maxVersions = 1000,
   resource = 'versions',
   itemKey = 'items',
 }) {
@@ -329,6 +332,7 @@ export function assertActiveVersionsPresent({
 
 export async function readAllDeployments(options) {
   return readAllVersions({
+    maxPages: 10,
     ...options,
     resource: 'deployments',
     itemKey: 'deployments',

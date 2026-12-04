@@ -407,45 +407,52 @@ test('J2: malformed UUIDs refuse (36 hyphens, wrong group lengths, non-hex); upp
   assert.deepEqual(ok, [{ id: upper }]);
 });
 
-test('J4: strict bound accepts 99 unique versions and refuses 100', async () => {
-  const ninetyNine = Array.from({ length: 99 }, (_, i) => ({
-    id: idOf(i + 1),
-  }));
+test('J4: strict bound accepts 999 unique versions and refuses 1,000', async () => {
+  const pagedInventory = (total) => async (url) => {
+    const match = /[?&]page=(\d+)/u.exec(url);
+    const page = match ? Number(match[1]) : 1;
+    const start = (page - 1) * 100;
+    const items = Array.from(
+      { length: Math.max(0, Math.min(100, total - start)) },
+      (_, i) => ({ id: idOf(start + i + 1) })
+    );
+    return {
+      success: true,
+      result: { items },
+      result_info: { page, per_page: 100, count: items.length },
+    };
+  };
   const accepted = await readAllVersions({
     script: SCRIPT,
     token: TOKEN,
-    fetchJson: async (url) => {
-      if (url.endsWith('/versions?per_page=100'))
-        return {
-          success: true,
-          result: { items: ninetyNine },
-          result_info: { page: 1, per_page: 100, count: 99 },
-        };
-      return {
-        success: true,
-        result: { items: [] },
-        result_info: { page: 2, per_page: 100, count: 0 },
-      };
-    },
+    fetchJson: pagedInventory(999),
   });
-  assert.equal(accepted.length, 99);
+  assert.equal(accepted.length, 999);
+  assert.equal(new Set(accepted.map(({ id }) => id)).size, 999);
 
-  const hundred = Array.from({ length: 100 }, (_, i) => ({ id: idOf(i + 1) }));
   await assert.rejects(
     readAllVersions({
       script: SCRIPT,
       token: TOKEN,
+      fetchJson: pagedInventory(1000),
+    }),
+    /exceeds bounded reconciliation/u
+  );
+});
+
+test('J4b: the page bound refuses a 21st page', async () => {
+  await assert.rejects(
+    readAllVersions({
+      script: SCRIPT,
+      token: TOKEN,
+      maxVersions: 10_000,
       fetchJson: async (url) => {
-        if (url.endsWith('/versions?per_page=100'))
-          return {
-            success: true,
-            result: { items: hundred },
-            result_info: { page: 1, per_page: 100, count: 100 },
-          };
+        const match = /[?&]page=(\d+)/u.exec(url);
+        const page = match ? Number(match[1]) : 1;
         return {
           success: true,
-          result: { items: [] },
-          result_info: { page: 2, per_page: 100, count: 0 },
+          result: { items: [{ id: idOf(page) }] },
+          result_info: { page, per_page: 100, count: 1 },
         };
       },
     }),
