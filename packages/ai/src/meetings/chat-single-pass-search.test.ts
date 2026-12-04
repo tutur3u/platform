@@ -81,6 +81,6 @@ it('keeps search and its grounding stop for an answer that is not single-pass', 
   expect(steps!({ steps: [{}] })).toBe(false);
   expect(steps!({ steps: [{}, {}, {}] })).toBe(true);
   expect(grounded).toBeTypeOf('function');
-  expect(input.system).toContain('Use google_search');
+  expect(input.system).toContain('call google_search');
   expect(input.system).not.toContain('You have no tools in this answer');
 });

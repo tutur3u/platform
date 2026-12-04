@@ -24,6 +24,7 @@ export interface LiveEnvironment {
   /** Server-only Meet AI controls; absent = deny. */
   MEET_AI_DISABLED?: string;
   MEET_UX_V2?: string;
+  MEET_MIRA_SEARCH_ENABLED?: string;
   MEET_AI_DISABLED_WORKSPACE_IDS?: string;
   MEET_AI_PROTECTED_WORKSPACE_IDS?: string;
   /** Shared with Meet hosting: only `true` admits paid Personal tiers to Mira. */

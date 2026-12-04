@@ -113,7 +113,7 @@ it('checks consent before resuming a reviewed turn, not for share or discard', a
   expect(fixture.aiConsent).toHaveBeenCalledTimes(1);
 });
 
-it('passes the Search choice only while the flag is on, never for proactive or attendee asks', async () => {
+it('passes the Search choice unless the kill switch is set, never for proactive or attendee asks', async () => {
   vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', 'true');
   try {
     for (const extra of [{ proactive: true }, { attendee: true }]) {
@@ -138,6 +138,13 @@ it('passes the Search choice only while the flag is on, never for proactive or a
     );
     await assistantPost(post({ messageId: 'm1' }), params);
     expect(fixture.generate.mock.lastCall?.[1]).not.toHaveProperty('search');
+    // Search is on by default: an unset flag keeps the choice.
+    vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', undefined);
+    await assistantPost(post({ messageId: 'm1', search: true }), params);
+    expect(fixture.generate).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({ search: 'requested' })
+    );
   } finally {
     vi.unstubAllEnvs();
   }

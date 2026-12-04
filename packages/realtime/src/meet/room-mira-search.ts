@@ -1,12 +1,13 @@
 /**
- * Room budget for Mira web searches. A search is an explicit requester action
- * on the requester's own mention; the room records each admitted search, so
- * the limits hold across Worker instances and restarts.
+ * Room budget for Mira web searches. Every requester mention may ground on
+ * Search, so each admitted mention counts; the room records it, so the limits
+ * hold across Worker instances and restarts. Credits still pay for each
+ * search the model runs.
  */
 export const MIRA_SEARCH_LIMITS = {
   windowMs: 60 * 60 * 1000,
-  perRoom: 20,
-  perAccount: 5,
+  perRoom: 120,
+  perAccount: 30,
 } as const;
 
 export type MiraSearchState = {

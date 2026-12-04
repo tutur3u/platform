@@ -156,8 +156,8 @@ export function fenceMiraRoomRequest<
   const includedDevices = Object.values(state.presence).filter((person) =>
     isCurrentMiraRoomOn(state, token.meetingId, accountOf(person))
   );
-  // ai.reserve already matched the mention to its author, so a search is
-  // only ever the requester's own explicit action on their own question.
+  // ai.reserve already matched the mention to its author, so a search only
+  // ever answers the requester's own question.
   const search =
     record.search === true && record.proactive !== true
       ? admitMiraSearch(result.state, requesterId, Date.now())

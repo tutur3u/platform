@@ -364,23 +364,30 @@ The [Private Mira tests](https://github.com/tutur3u/platform/blob/main/packages/
 cover the workspace policy and grounding charge. The [search tool tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/chat.test.ts)
 verify the question-only grounding request and provider-specific admission.
 
-Room Mira offers an explicit, per-question choice:
+Room Mira can always ground an `@mira` answer on Google Search:
 
-- **Feature flag.** Meet offers Room Mira Search only when
-  `MEET_MIRA_SEARCH_ENABLED` is `true`. Parley excludes public Search.
-- **The requester's choice.** A signed-in requester writing an `@mira` question
-  sees a **Search the web** switch with a disclosure of what goes to Google
-  Search. It starts off and resets after every send, so each search is one
-  choice for one question. Guests never see it.
-- **Server checks.** The request carries the choice, and the server refuses it
-  for proactive answers and attendee voice. The room admits a search only for
-  the requester's own mention, in the same step that reserves the request.
-- **Limits.** A room admits 20 searches per rolling hour, and an account 5. Over
-  a limit, Mira answers without the web and tells the requester.
-- **One grounding request.** Room search runs before the answer, in a separate provider call that
-  receives only the question and the answer language. The model that writes
-  the answer never has a search tool. The workspace reserve covers 10 provider
-  queries, and settlement never charges more than that.
+- **Default on.** Search is on for every Meet room unless the Worker var
+  `MEET_MIRA_SEARCH_ENABLED` is `false` or `0`, or the workspace turns off
+  **Google Search**. Parley excludes public Search.
+- **Automatic search.** Every `@mira` question in room chat, from members and
+  guests, offers the answering model a `google_search` tool. The model calls it
+  for current public facts such as prices, stock quotes, news, weather and
+  schedules. The tool sends only the question to a separate grounding call; the
+  room answer is that grounded answer with its source footer. When the room
+  budget, credits or the guard withhold Search, Mira answers without the web and
+  shows no notice.
+- **The requester's choice.** A signed-in requester may also turn on **Search
+  the web** for one question. That search runs before the answer, and Mira says
+  when it could not search.
+- **Server checks.** The server never searches for proactive answers or attendee
+  voice. The room admits a search only for the requester's own mention, in the
+  same step that reserves the request.
+- **Limits.** A room admits 120 searches per rolling hour, and an account 30.
+  Each admitted `@mira` question counts, whether or not the model searched.
+- **Billing.** The answer's credit reservation includes the search reserve under
+  the room billing rule, so the host workspace pays. The reserve covers 10
+  provider queries, and settlement never charges more than that. Without enough
+  credits for the search reserve, Mira answers without Search.
 
 Every Room Mira search passes one guard before the provider call, and every query Google
 actually ran passes it again afterwards. A query that fails the second check
@@ -427,15 +434,21 @@ the question carries a room detail:
 If the room's names, chat, workspace names or any of its linked projects cannot
 be read, or the meeting has more than 1,000 linked projects, Room Mira answers
 that turn without Search. A query Google returns that is longer than 2,000
-characters is withheld without being read. Live voice sessions, private and room,
-have no web search: Live chooses its own queries from everything in the
-session, including room polls, shared notes and code it can read, so no query
-could pass this guard. Voice Mira suggests asking Mira in chat for web facts.
+characters is withheld without being read.
+
+Private Mira voice (a personal Live session) has Gemini's native Google Search
+tool beside its function tools. Live chooses its own queries, so this guard does
+not check them; the instructions tell Mira to search only with public terms from
+the user's question. Queries go to Google, the provider that already receives
+the session context, and each query reported in the grounding metadata is
+metered under the session's billing source. Room voice sessions, heard by
+everyone, and Parley have no web search. `MEET_MIRA_SEARCH_ENABLED` set to
+`false` or `0` turns voice Search off too.
 
 The [privacy tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-search-privacy.test.ts)
 cover these matching rules, the [room Search tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-mira-search.test.ts)
-cover the explicit choice and limits, and the [Live tool tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/cloudflare/live/provider-tools.test.ts)
-keep native search out of Live sessions. The [Search tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-chat-search.test.ts)
+cover the room admission and limits, and the [Live tool tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/cloudflare/live/provider-tools.test.ts)
+cover native search in private voice only. The [Search tests](https://github.com/tutur3u/platform/blob/main/packages/ai/src/meetings/public-chat-search.test.ts)
 cover provider rejection and known text usage. The
 [billing tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/server/chat-billing.test.ts)
 cover credit feedback after reservation and settlement without grounding.

@@ -44,6 +44,7 @@ import {
 } from './proactive-instructions';
 import { withObservedUsage } from './chat-billing';
 import { getMeetChatModel } from './chat-model';
+import { isMeetMiraSearchEnabled } from './mira-search-flag';
 import { roomSearchPrivacy } from './room-search-privacy';
 import {
   readMeetingSearchProjects,
@@ -136,6 +137,13 @@ export async function generateMeetAssistant(
 ) {
   // Attendee and proactive turns never open a requester's workspace or tools.
   const roomOnly = !!(input.attendee || input.proactive);
+  const explicitSearch = input.search === 'requested' && !roomOnly;
+  const automaticSearch =
+    !roomOnly &&
+    !input.resume &&
+    input.search !== 'off' &&
+    !explicitSearch &&
+    isMeetMiraSearchEnabled();
   const roomStarted = performance.now();
   const billingActorId = access.guest
     ? access.meeting.creator_id
@@ -307,9 +315,11 @@ export async function generateMeetAssistant(
       },
     ];
   } else {
+    // Room chat Mira may ground on Google Search for every question; the
+    // model calls it only for current public facts. The explicit "Search the
+    // web" choice still forces a search before the answer.
     const searchAllowed =
-      input.search === 'requested' &&
-      !roomOnly &&
+      (explicitSearch || automaticSearch) &&
       (await workspaceAllowsGoogleSearch(db, access.meeting.ws_id));
     searchPolicyDenied = input.search === 'requested' && !searchAllowed;
     context = await callRoomService<RoomContext>(access, {
@@ -324,8 +334,8 @@ export async function generateMeetAssistant(
     'room_context_and_request_reservation',
     performance.now() - contextStarted
   );
-  // Search runs only for the requester's explicit choice, after the room
-  // matched the question to its author and admitted it within its budget.
+  // Search runs only after the room matched the question to its author and
+  // admitted it within its search budget.
   const searchPrivacy =
     !roomOnly &&
     !messages &&
@@ -343,12 +353,13 @@ export async function generateMeetAssistant(
           ]).catch(() => undefined),
         })
       : undefined;
+  // Automatic search falls back to an ungrounded answer without a notice.
   let searchIssue: MeetSearchIssue | undefined =
     input.search === 'off' ||
     searchPolicyDenied ||
-    (context.search === true && !searchPrivacy)
+    (explicitSearch && context.search === true && !searchPrivacy)
       ? 'search_unavailable'
-      : context.search === 'rate_limited'
+      : explicitSearch && context.search === 'rate_limited'
         ? 'search_rate_limited'
         : undefined;
   const searchNotice = (feedback: typeof deliveryNotice) => ({
@@ -425,6 +436,7 @@ export async function generateMeetAssistant(
             onReserved: input.stream?.open,
             timing: input.timing,
             onSearchCreditsUnavailable: () => {
+              if (!explicitSearch) return;
               searchIssue = 'search_credits_unavailable';
               if (input.stream && !access.guest)
                 searchCreditStep = roomSearchCreditStep({
@@ -476,7 +488,8 @@ export async function generateMeetAssistant(
                 replyLanguage: roomReplyLanguage(context, input.locale),
                 ...(input.proactive ? { singlePass: true } : {}),
                 allowSearch,
-                search: !!searchPrivacy,
+                search: explicitSearch && !!searchPrivacy,
+                automaticSearch: !explicitSearch && !!searchPrivacy,
                 searchPrivacy,
                 ...(input.attendee ? { audience: 'attendee' as const } : {}),
                 provider: {

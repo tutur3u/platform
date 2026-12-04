@@ -24,15 +24,34 @@ import { liveTools } from './tools';
 import { resolveLivePlatformAuth } from './workspace-key';
 
 /**
- * Provider tools for a private Live session. It has no native Google Search:
- * Live picks its own search queries from everything in the session, including
- * room polls, shared notes and code it can read here, so no query could pass
- * the Meet web-search guard. Web search stays in Mira chat, where every query
- * is the requester's explicit question checked by that guard.
+ * Whether a Live session grounds on Google Search. Private Mira voice
+ * (personal mode) searches; room voice does not, because everyone in the room
+ * hears it and its context holds other participants' speech. Parley never
+ * searches its private simulation material. `MEET_MIRA_SEARCH_ENABLED` set to
+ * `false` or `0` turns it off.
+ */
+export function liveGoogleSearchEnabled(
+  claims: Pick<LiveSessionClaims, 'mode' | 'app'>,
+  env: Pick<LiveEnvironment, 'MEET_MIRA_SEARCH_ENABLED'>
+) {
+  const flag = env.MEET_MIRA_SEARCH_ENABLED?.trim().toLowerCase();
+  return (
+    claims.mode === 'personal' &&
+    claims.app !== 'parley' &&
+    flag !== 'false' &&
+    flag !== '0'
+  );
+}
+
+/**
+ * Provider tools for a Live session: its function tools, plus native Google
+ * Search when the session may search. Search queries go to Google, the same
+ * provider that already receives the session context, and each executed query
+ * is metered from the grounding metadata.
  */
 export function liveProviderTools(
   claims: Pick<LiveSessionClaims, 'mode' | 'app'>,
-  env: Pick<LiveEnvironment, 'MEET_UX_V2'>,
+  env: Pick<LiveEnvironment, 'MEET_UX_V2' | 'MEET_MIRA_SEARCH_ENABLED'>,
   memoryEnabled: boolean
 ) {
   return [
@@ -44,6 +63,7 @@ export function liveProviderTools(
         { uxV2: claims.app === 'meet' && env.MEET_UX_V2 === 'true' }
       ),
     },
+    ...(liveGoogleSearchEnabled(claims, env) ? [{ googleSearch: {} }] : []),
   ];
 }
 
@@ -139,6 +159,7 @@ export async function connectLiveProvider(input: {
             sharedContext: '',
             scenarioInstructions: undefined,
             journal: input.journal,
+            webSearch: liveGoogleSearchEnabled(input.claims, input.env),
           }) +
           `\nRecent session turns (conversation data): ${serializeLiveContext(input.journal.turns.slice(-16), 16000)}`,
         tools: liveProviderTools(input.claims, input.env, memory.enabled),

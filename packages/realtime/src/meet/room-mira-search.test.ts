@@ -59,8 +59,14 @@ beforeEach(() => {
   for (const id of [host, bob]) act(id, miraChoice(room, 'on'));
   room = {
     ...room,
-    chat: Array.from({ length: 30 }, (_, index) =>
-      message(`ask-${index}`, index % 2 ? bob : host, `@mira question ${index}`)
+    chat: Array.from(
+      { length: MIRA_SEARCH_LIMITS.perAccount * 2 + 2 },
+      (_, index) =>
+        message(
+          `ask-${index}`,
+          index % 2 ? bob : host,
+          `@mira question ${index}`
+        )
     ),
   };
 });
