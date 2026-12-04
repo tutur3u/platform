@@ -71,6 +71,14 @@ export function useFlashcardView(
     setSeen(roomKey);
     setFace(null);
   }
+  // Another deck starts everyone at the host's card again.
+  const deckKey = input.room.cards.map(({ id }) => id).join(',');
+  const [seenDeck, setSeenDeck] = useState(deckKey);
+  if (seenDeck !== deckKey) {
+    setSeenDeck(deckKey);
+    setOwn(null);
+    setFace(null);
+  }
   const view = flashcardView({ ...input, own, face });
   return {
     ...view,

@@ -11,8 +11,10 @@ import {
 import {
   applyLiveActivityInstanceToRoom,
   buildLiveActivityRestoreCommand,
+  instanceItemCount,
   isLiveActivityRoomEmpty,
   readLiveActivitySnapshotMetadata,
+  restoresLiveActivityContent,
 } from './activity-instance-live-bridge';
 
 const MEETING_ID = 'bridge-test-meeting';
@@ -150,5 +152,37 @@ describe('activity-instance-live-bridge', () => {
             'assessment.set'
       )
     ).toBe(true);
+  });
+
+  it('empties the room when a replacing instance has no saved content', () => {
+    const { sent } = seedRoom({ snapshot: EMPTY_LIVE_ACTIVITIES_SNAPSHOT });
+    expect(
+      applyLiveActivityInstanceToRoom(MEETING_ID, 'live-flashcards', {})
+    ).toBe(false);
+    expect(
+      applyLiveActivityInstanceToRoom(
+        MEETING_ID,
+        'live-flashcards',
+        {},
+        { replace: true }
+      )
+    ).toBe(true);
+    const commands = sent.flatMap((m) =>
+      typeof m === 'object' &&
+      m !== null &&
+      (m as { type?: string }).type === 'activity.command'
+        ? [(m as { command: unknown }).command]
+        : []
+    );
+    expect(commands).toEqual([{ kind: 'flashcards.set', cards: [] }]);
+    expect(restoresLiveActivityContent('live-flashcards')).toBe(true);
+    expect(restoresLiveActivityContent('polls')).toBe(false);
+    expect(
+      instanceItemCount('live-flashcards', {
+        cards: [{ front: 'a', back: 'b' }],
+      })
+    ).toBe(1);
+    expect(instanceItemCount('live-flashcards', {})).toBe(0);
+    expect(instanceItemCount('polls', {})).toBeNull();
   });
 });

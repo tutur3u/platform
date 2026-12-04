@@ -1132,6 +1132,32 @@ permissions) under `packages/realtime/src/meet`; `flashcards-panel.test.tsx`
 and `flashcards-view.test.ts` under
 `packages/meet-core/src/features/call/tools/live-activities/flashcards`.
 
+#### Saved decks
+
+Workspace members see a deck picker (`Deck: <name>`) in the flashcards pane
+header. It lists the decks saved for the workspace and meeting series with each
+deck's card count, and marks the deck the room sees. Hosts and co-hosts switch
+decks there or create a new empty deck; other members only read it.
+
+- Switching saves the room's current cards on the deck being left, then
+  replaces the room's deck with the chosen one for everyone. A deck with no
+  saved cards empties the room instead of leaving the previous deck on screen
+  under the new name.
+- If the current deck cannot be saved, the switch stops and the room keeps its
+  cards, so a deck is never lost to a failed save.
+- Every reader refetches the picker when the room's deck changes, so
+  participants' pickers follow the host's switch, including back to an
+  earlier deck. Participants browsing in self-study return to the host's card.
+- Edits saved in the deck editor reach the series deck on the next switch or
+  new deck; there is no separate save to the series.
+
+The same switch-and-replace rule applies to the other live activities that
+save series instances (game rounds, assessment items, icebreaker prompt).
+
+Regression coverage: `activity-instance-switcher.test.tsx` and
+`activity-instance-live-bridge.test.ts` under
+`packages/meet-core/src/features/call/stage-layout`.
+
 Participants track their own known flashcards. A mark goes back to the
 person who made it, on every connection they have in the room, and as a small
 progress update to hosts and co-hosts; the rest of the room receives nothing

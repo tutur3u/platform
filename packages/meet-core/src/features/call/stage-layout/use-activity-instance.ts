@@ -10,10 +10,34 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
+import { useLiveActivities } from '../tools/live-activities/activities-store';
 import {
   applyLiveActivityInstanceToRoom,
+  instanceItemCount,
+  liveActivityContentKey,
+  liveActivityItemCount,
   readLiveActivitySnapshotMetadata,
+  restoresLiveActivityContent,
 } from './activity-instance-live-bridge';
+
+type InstanceList = Awaited<ReturnType<typeof listMeetActivityInstances>>;
+
+/** Marks `instance` active in a cached list, adding it when it is new. */
+export function withActiveInstance(
+  list: InstanceList | undefined,
+  instance: MeetActivityInstance
+): InstanceList | undefined {
+  if (!list) return list;
+  const known = list.instances.some((item) => item.id === instance.id);
+  const instances = (
+    known ? list.instances : [instance, ...list.instances]
+  ).map((item) =>
+    item.id === instance.id
+      ? { ...item, ...instance, isActive: true }
+      : { ...item, isActive: false }
+  );
+  return { ...list, activeInstanceId: instance.id, instances };
+}
 
 const KNOWN_KINDS = new Set<MeetActivityKind>([
   'board',
@@ -79,13 +103,19 @@ export function useActivityInstance({
   const client = useQueryClient();
   const kind = stageActivityToKind(activityId);
   const activeEnabled = enabled && !!kind;
-  const key = ['meet-activity-instances', meetingId, accountId, kind];
+  const baseKey = ['meet-activity-instances', meetingId, accountId, kind];
   const scopeKey = `${meetingId}:${accountId}:${kind ?? ''}`;
   const ensuredScopeRef = useRef<string | null>(null);
   const hydratedIdRef = useRef<string | null>(null);
+  // The room's content identity: when the host switches instances everyone
+  // receives new content, so every reader refetches which instance is active
+  // instead of keeping the name it cached before the switch.
+  const room = useLiveActivities(meetingId);
+  const contentKey = kind ? liveActivityContentKey(room, kind) : '';
 
   const query = useQuery({
-    queryKey: key,
+    queryKey: [...baseKey, contentKey],
+    placeholderData: (previous) => previous,
     enabled: activeEnabled,
     queryFn: async () => {
       if (!kind) throw new Error('Unknown activity kind');
@@ -134,47 +164,62 @@ export function useActivityInstance({
   const instances = query.data?.instances ?? [];
   const active: MeetActivityInstance | null =
     instances.find((item) => item.isActive) ?? instances[0] ?? null;
+  const restores = !!kind && restoresLiveActivityContent(kind);
 
-  const persistCurrentSnapshot = async () => {
-    if (!kind || !active || !canManage) return;
+  const markActive = (instance: MeetActivityInstance) =>
+    client.setQueriesData<InstanceList>({ queryKey: baseKey }, (list) =>
+      withActiveInstance(list, instance)
+    );
+
+  /**
+   * Saves the room's content on the instance it belongs to before the room
+   * shows another one. When the room will be replaced, a failed save stops the
+   * switch so the current content is never lost.
+   */
+  const persistCurrentSnapshot = async (from: MeetActivityInstance | null) => {
+    if (!kind || !from || !canManage) return;
     const snapshot = readLiveActivitySnapshotMetadata(meetingId, kind);
     if (!snapshot) return;
     try {
       await updateMeetActivityInstances(meetingId, {
         action: 'update',
-        instanceId: active.id,
+        instanceId: from.id,
         metadata: snapshot,
       });
-    } catch {
-      // Best-effort snapshot capture before switching or starting fresh.
+    } catch (error) {
+      if (restores) throw error;
     }
+  };
+
+  const applyToRoom = (
+    metadata: Record<string, unknown> | undefined,
+    options: { clear?: boolean; replace?: boolean }
+  ) => {
+    if (!kind || !restores) return;
+    if (!applyLiveActivityInstanceToRoom(meetingId, kind, metadata, options))
+      throw new Error('Live activity room unavailable');
   };
 
   const switchMutation = useMutation({
     mutationFn: async (instanceId: string) => {
-      await persistCurrentSnapshot();
+      await persistCurrentSnapshot(active);
       const result = await updateMeetActivityInstances(meetingId, {
         action: 'switch',
         instanceId,
       });
-      if (kind) {
-        hydratedIdRef.current = result.instance.id;
-        applyLiveActivityInstanceToRoom(
-          meetingId,
-          kind,
-          result.instance.metadata
-        );
-      }
+      hydratedIdRef.current = result.instance.id;
+      markActive(result.instance);
+      applyToRoom(result.instance.metadata, { replace: true });
       return result.instance;
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
     onError: () => toast.error(t('action_failed')),
+    onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
   const freshMutation = useMutation({
     mutationFn: async (customTitle?: string) => {
       if (!kind) throw new Error('Unknown activity kind');
-      await persistCurrentSnapshot();
+      await persistCurrentSnapshot(active);
       const fallback = t('numbered_title', {
         title: activityLabel,
         index: instances.length + 1,
@@ -187,19 +232,28 @@ export function useActivityInstance({
         metadata: {},
       });
       hydratedIdRef.current = result.instance.id;
-      applyLiveActivityInstanceToRoom(meetingId, kind, undefined, {
-        clear: true,
-      });
+      markActive(result.instance);
+      applyToRoom(undefined, { clear: true });
       return result.instance;
     },
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
     onError: () => toast.error(t('action_failed')),
+    onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
+
+  const liveCount = kind ? liveActivityItemCount(room, kind) : null;
+  /** Items in `item`: the room's live count for the instance it shows. */
+  const itemCount = (item: MeetActivityInstance) =>
+    !kind
+      ? null
+      : item.id === active?.id && restores && liveCount !== null
+        ? liveCount
+        : instanceItemCount(kind, item.metadata);
 
   return {
     kind,
     instances,
     active,
+    itemCount,
     canManage: (query.data?.canManage ?? false) && canManage,
     loading: query.isPending,
     pending: switchMutation.isPending || freshMutation.isPending,

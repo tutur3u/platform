@@ -1,6 +1,9 @@
 import type { MeetActivityKind } from '@tuturuuu/internal-api/meet-call';
 import type { LiveActivityCommand } from '@tuturuuu/realtime/meet';
-import { liveActivitiesRoom } from '../tools/live-activities/activities-store';
+import {
+  type LiveActivitiesView,
+  liveActivitiesRoom,
+} from '../tools/live-activities/activities-store';
 
 /**
  * Reads a serializable snapshot of the room's current live-activity content
@@ -148,20 +151,83 @@ export function buildLiveActivityRestoreCommand(
   }
 }
 
-/** Applies a persisted snapshot (or fresh reset) to the room's live-activity store. */
+/**
+ * Applies a persisted snapshot (or fresh reset) to the room's live-activity
+ * store. `replace` makes the room show exactly the instance: an instance with
+ * no saved content empties the room instead of leaving the previous
+ * instance's content on screen under the new instance's name.
+ */
 export function applyLiveActivityInstanceToRoom(
   meetingId: string,
   kind: MeetActivityKind,
   metadata: Record<string, unknown> | undefined,
-  options: { clear?: boolean; onlyIfEmpty?: boolean } = {}
+  options: { clear?: boolean; onlyIfEmpty?: boolean; replace?: boolean } = {}
 ): boolean {
   if (options.onlyIfEmpty && !isLiveActivityRoomEmpty(meetingId, kind))
     return false;
-  const command = buildLiveActivityRestoreCommand(
-    kind,
-    metadata,
-    Boolean(options.clear)
-  );
+  const command =
+    buildLiveActivityRestoreCommand(kind, metadata, Boolean(options.clear)) ??
+    (options.replace ? buildLiveActivityRestoreCommand(kind, {}, true) : null);
   if (!command) return false;
   return liveActivitiesRoom(meetingId).send(command);
+}
+
+/** Whether switching instances of `kind` replaces the room's live content. */
+export function restoresLiveActivityContent(kind: MeetActivityKind): boolean {
+  return buildLiveActivityRestoreCommand(kind, {}, true) !== null;
+}
+
+/** How many items (cards, rounds, questions) a saved instance holds. */
+export function instanceItemCount(
+  kind: MeetActivityKind,
+  metadata: Record<string, unknown> | undefined
+): number | null {
+  const key =
+    kind === 'live-flashcards'
+      ? 'cards'
+      : kind === 'live-game'
+        ? 'rounds'
+        : kind === 'live-assessment'
+          ? 'items'
+          : null;
+  if (!key) return null;
+  const list = metadata?.[key];
+  return Array.isArray(list) ? list.length : 0;
+}
+
+/**
+ * Identifies the content the room shows for `kind`, so readers can tell when
+ * the host replaced it (a deck switch issues new card ids for everyone).
+ */
+export function liveActivityContentKey(
+  view: LiveActivitiesView,
+  kind: MeetActivityKind
+): string {
+  switch (kind) {
+    case 'live-flashcards':
+      return view.snapshot.flashcards.cards.map(({ id }) => id).join(',');
+    case 'live-assessment':
+      return view.snapshot.assessment.items.map(({ id }) => id).join(',');
+    case 'live-icebreaker':
+      return view.snapshot.icebreaker.prompt ?? '';
+    default:
+      return '';
+  }
+}
+
+/** How many items the room currently shows for `kind`. */
+export function liveActivityItemCount(
+  view: LiveActivitiesView,
+  kind: MeetActivityKind
+): number | null {
+  switch (kind) {
+    case 'live-flashcards':
+      return view.snapshot.flashcards.cards.length;
+    case 'live-assessment':
+      return view.snapshot.assessment.items.length;
+    case 'live-game':
+      return view.host ? view.host.game.rounds.length : null;
+    default:
+      return null;
+  }
 }
