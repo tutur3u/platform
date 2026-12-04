@@ -4,7 +4,6 @@ import { Eye, Lightbulb, Quote, TriangleAlert } from '@tuturuuu/icons';
 import type { ProjectedPollAnalysis } from '@tuturuuu/realtime/meet/room-polls';
 import { Badge } from '@tuturuuu/ui/badge';
 import { Button } from '@tuturuuu/ui/button';
-import { Progress } from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 import {
@@ -12,7 +11,13 @@ import {
   analysisFraming,
   analysisSampled,
 } from './answer-analysis-buckets';
+import {
+  AnalysisGroupRows,
+  type AnalysisRow,
+  AnalysisThemeChips,
+} from './answer-analysis-groups';
 import { AnswerAnalysisIllustration } from './answer-analysis-illustration';
+import { AnalysisInsights } from './answer-analysis-insights';
 import { AnswerNamesTooltip } from './answer-names-tooltip';
 
 type Verdict = ProjectedPollAnalysis['data']['clusters'][number]['verdict'];
@@ -28,29 +33,7 @@ const VERDICT_FILL: Record<Verdict, string> = {
   incorrect: 'fill-dynamic-red',
   other: 'fill-dynamic-gray',
 };
-const VERDICT_PROGRESS_TONE = {
-  correct: 'success',
-  partial: 'caution',
-  incorrect: 'critical',
-  other: 'neutral',
-} as const satisfies Record<Verdict, string>;
 const VERDICTS: Verdict[] = ['correct', 'partial', 'incorrect', 'other'];
-
-function List({ title, items }: { title: string; items: string[] }) {
-  if (!items.length) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      <h5 className="font-medium text-foreground text-xs">{title}</h5>
-      <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
-        {items.map((item, index) => (
-          <li key={`${index}-${item}`} className="wrap-break-word">
-            {item}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 /**
  * The analysis as a teacher reads it: the overall reading, a verdict bar for
@@ -84,12 +67,6 @@ export function AnswerAnalysisReport({
     analysisSampled(analysis)
   );
   const total = Math.max(1, count);
-  const top = Math.max(
-    1,
-    unclassified,
-    notInSample,
-    ...groups.map((group) => group.count)
-  );
   const remainder = [
     {
       key: 'unclassified',
@@ -131,7 +108,7 @@ export function AnswerAnalysisReport({
   ];
   // Model labels can repeat or match a fixed label, so rows are keyed by
   // their position or their fixed role, never by label alone.
-  const rows = [
+  const rows: AnalysisRow[] = [
     ...groups.map((group, index) => ({
       ...group,
       key: `group-${index}-${group.label}`,
@@ -141,13 +118,17 @@ export function AnswerAnalysisReport({
       description: '',
       verdict: 'other' as const,
       ids: [],
+      remainder: true,
     })),
   ];
   const tally = (n: number) =>
     t('tally', { count: n, share: percent.format(n / total) });
   return (
     <div className="flex flex-col gap-4 text-sm">
-      <p className="wrap-break-word">{data.summary}</p>
+      <div className="flex flex-col gap-2">
+        <p className="wrap-break-word leading-relaxed">{data.summary}</p>
+        <AnalysisThemeChips rows={rows} framing={framing} />
+      </div>
       {framing === 'correctness' && (
         <div className="flex flex-col gap-1.5">
           <div
@@ -189,43 +170,13 @@ export function AnswerAnalysisReport({
           </ul>
         </div>
       )}
-      {rows.length > 0 && (
-        <ul
-          className="flex flex-col gap-2.5"
-          aria-label={t(
-            framing === 'themes' ? 'analysis_themes' : 'analysis_groups'
-          )}
-        >
-          {rows.map((group) => (
-            <li key={group.key} className="flex flex-col gap-1">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 wrap-break-word font-medium">
-                  {group.label}
-                </span>
-                <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-                  <AnswerNamesTooltip names={names} ids={group.ids}>
-                    {tally(group.count)}
-                  </AnswerNamesTooltip>
-                </span>
-              </div>
-              <Progress
-                aria-label={group.label}
-                value={(group.count / top) * 100}
-                indicatorTone={
-                  framing === 'themes'
-                    ? 'neutral'
-                    : VERDICT_PROGRESS_TONE[group.verdict]
-                }
-              />
-              {group.description && (
-                <p className="wrap-break-word text-muted-foreground text-xs">
-                  {group.description}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <AnalysisGroupRows
+        rows={rows}
+        framing={framing}
+        names={names}
+        total={total}
+        tally={tally}
+      />
       {data.misconceptions.length > 0 && (
         <div className="flex flex-col gap-1.5 rounded-lg bg-dynamic-red/10 p-3">
           <h5 className="flex items-center gap-1.5 font-medium text-dynamic-red text-xs">
@@ -249,13 +200,11 @@ export function AnswerAnalysisReport({
           </ul>
         </div>
       )}
-      {data.strengths.length + data.gaps.length + data.trends.length > 0 && (
-        <div className="grid gap-3 @md:grid-cols-2">
-          <List title={t('analysis_strengths')} items={data.strengths} />
-          <List title={t('analysis_gaps')} items={data.gaps} />
-          <List title={t('analysis_trends')} items={data.trends} />
-        </div>
-      )}
+      <AnalysisInsights
+        strengths={data.strengths}
+        gaps={data.gaps}
+        trends={data.trends}
+      />
       {data.highlights.length > 0 && (
         <div className="flex flex-col gap-2">
           <h5 className="font-medium text-xs">{t('analysis_highlights')}</h5>

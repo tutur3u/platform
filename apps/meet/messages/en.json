@@ -5870,6 +5870,7 @@
         "analysis_highlights": "Outstanding answers",
         "analysis_in_progress": "Mira is still analyzing. Try again in a moment.",
         "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+        "analysis_key_themes": "Key themes",
         "analysis_misconceptions": "Misconceptions",
         "analysis_names_more": "+{count} more",
         "analysis_next": "Next directions",
@@ -5972,6 +5973,7 @@
         "summary_fallback": "Mira could not summarize this poll. The recorded results are shown above.",
         "tally": "{share} · {count}",
         "title": "Polls",
+        "top_badge": "Top",
         "up_to": "Up to {count}",
         "update_vote": "Update response",
         "verdict": {

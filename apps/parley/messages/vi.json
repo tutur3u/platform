@@ -4937,6 +4937,8 @@
         "analysis_notice": "Người chủ trì có thể dùng Mira, một dịch vụ AI, để phân tích câu trả lời.",
         "analysis_title": "Phân tích của Mira",
         "analysis_refresh": "Phân tích ngay",
+        "analysis_key_themes": "Chủ đề chính",
+        "top_badge": "Nhiều nhất",
         "analysis_rerun": "Phân tích lại",
         "analysis_up_to_date": "Đã phân tích mới nhất",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",

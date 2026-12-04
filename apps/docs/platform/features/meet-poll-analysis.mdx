@@ -131,12 +131,11 @@ in the design system's status colours.
   - The report sits in its own bordered **Mira analysis** card. The question
     and everything under it scroll inside the poll card (24rem, 32rem from
     `md`), so the host actions below stay in place; the scroll region is
-    keyboard focusable. Inside the card, the report scrolls in its own
-    bounded box (16rem, 20rem once the poll card is wide enough for two
-    columns), so a long reading never stretches the card; the title, the
-    actions and the share switch stay in view, and the box is a labelled,
-    keyboard-focusable region. Regression coverage: `answer-analysis.test.tsx`
-    ("keeps the report in a bounded box that scrolls by itself").
+    keyboard focusable. The report has no scroll box of its own, so no list
+    (strengths, gaps, trends) is ever clipped: it shows in full and the poll
+    card's region scrolls a long reading. Regression coverage:
+    `answer-analysis.test.tsx` ("shows the whole report with no scroll box of
+    its own, so nothing clips").
   - **Export PDF** (hosts only) prints the card alone through the browser's
     print dialog, with no server call: the question, analysed and total
     answer counts, generation time and every non-empty section. The document
@@ -152,6 +151,32 @@ in the design system's status colours.
   `answer-analysis-feedback.test.tsx` (the silent retry) and
   `answer-analysis-print.test.ts` (escaping, Not in sample, the frame
   sandbox).
+## Colours and highlights
+
+- Decision (4 December 2026): results and analysis read at a glance. Scope:
+  Polls choice results and Short and Long answer analysis in Meet and Parley
+  calls; default: on.
+  - Choice results draw one bar per option in the design system's
+    categorical chart colours (`chart-1` to `chart-5`, cycling), with a
+    matching swatch, the count and the share; the single leading option
+    carries a **Top** badge, and a tie carries none.
+  - A question without an answer key gives each theme a categorical colour.
+    Under the summary, **Key themes** lists every theme as a chip with its
+    colour and count, largest first; each theme row shows its count and
+    share of the analysed answers with a bar of that share, and the single
+    largest theme carries **Top**. A question with an answer key keeps the
+    verdict status colours. Unclassified and Not in sample stay muted.
+  - Strengths, gaps and trends are cards tinted in the success, warning and
+    info status colours.
+  - The status line is a pill in one tone per state: info with a spinner
+    while any manager's analysis runs, success while the analysis is up to
+    date, and warning once answers or the room language changed.
+  - The categorical tones live in the shared `Progress` component
+    (`progressCategoryTone`), so every surface uses the same palette in light
+    and dark themes.
+
+  Regression coverage: `answer-analysis-visual.test.tsx`.
+
 ## Limits, sampling and sharing
 
 - Each analysis sends at most the latest 150 answers, 700 characters each and

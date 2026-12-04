@@ -5870,6 +5870,7 @@
         "analysis_highlights": "Câu trả lời nổi bật",
         "analysis_in_progress": "Mira vẫn đang phân tích. Hãy thử lại sau giây lát.",
         "analysis_in_progress_wait": "Mira vẫn đang phân tích. Hãy thử lại sau {seconds} giây.",
+        "analysis_key_themes": "Chủ đề chính",
         "analysis_misconceptions": "Hiểu lầm",
         "analysis_names_more": "+{count} người khác",
         "analysis_next": "Hướng tiếp theo",
@@ -5972,6 +5973,7 @@
         "summary_fallback": "Mira không thể tóm tắt bình chọn này. Kết quả đã ghi nhận được hiển thị ở trên.",
         "tally": "{share} · {count}",
         "title": "Bình chọn",
+        "top_badge": "Nhiều nhất",
         "up_to": "Tối đa {count}",
         "update_vote": "Cập nhật câu trả lời",
         "verdict": {

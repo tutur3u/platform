@@ -2,13 +2,19 @@
 
 import { Check } from '@tuturuuu/icons';
 import type { PollResults as Results } from '@tuturuuu/realtime/meet/room-polls';
-import { Progress } from '@tuturuuu/ui/progress';
+import { Badge } from '@tuturuuu/ui/badge';
+import {
+  Progress,
+  progressCategoryTone,
+  progressToneClass,
+} from '@tuturuuu/ui/progress';
 import { cn } from '@tuturuuu/utils/format';
 import { useLocale, useTranslations } from 'next-intl';
 
 /**
- * Live results: the response count as the headline, one bar per choice with
- * its count and share of respondents, the average for a rating, and the
+ * Live results: the response count as the headline, one bar per choice in
+ * the design system's categorical chart colours with its count and share of
+ * respondents (the single leading choice marked Top), the average for a rating, and the
  * written answers as cards that flow into columns on wide panes. A
  * multiple-choice share uses the respondent count, so shares can pass 100%.
  */
@@ -28,6 +34,8 @@ export function PollResults({
   });
   const { responseCount, tally, average, answers } = results;
   const top = Math.max(0, ...tally.map(({ count }) => count));
+  // Top marks one leading choice; a tie leads with none.
+  const leaders = tally.filter(({ count }) => count > 0 && count === top);
   return (
     <section
       aria-label={t('results')}
@@ -55,6 +63,7 @@ export function PollResults({
           {tally.map(({ label, count }, index) => {
             const share = responseCount ? count / responseCount : 0;
             const leading = count > 0 && count === top;
+            const tone = progressCategoryTone(index);
             return (
               <li key={`${index}-${label}`} className="flex flex-col gap-1.5">
                 <div className="flex min-w-0 items-baseline justify-between gap-3">
@@ -64,6 +73,13 @@ export function PollResults({
                       leading && 'font-medium text-foreground'
                     )}
                   >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'size-2.5 shrink-0 rounded-full',
+                        progressToneClass(tone)
+                      )}
+                    />
                     {mine?.has(index) && (
                       <Check
                         aria-label={t('your_choice')}
@@ -71,6 +87,11 @@ export function PollResults({
                       />
                     )}
                     {label}
+                    {leading && leaders.length === 1 && tally.length > 1 && (
+                      <Badge variant="success" size="sm">
+                        {t('top_badge')}
+                      </Badge>
+                    )}
                   </span>
                   <span
                     className={cn(
@@ -85,14 +106,8 @@ export function PollResults({
                   aria-label={label}
                   value={share * 100}
                   grow
-                  // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-                  className="h-2 bg-muted"
-                  indicatorClassName={cn(
-                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-                    'rounded-full motion-safe:duration-300',
-                    // oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor
-                    !leading && 'bg-primary/60'
-                  )}
+                  track="muted"
+                  indicatorTone={tone}
                 />
               </li>
             );

@@ -228,24 +228,22 @@ it('keys answer groups apart when the model repeats a label', () => {
   errors.mockRestore();
 });
 
-it('keeps the report in a bounded box that scrolls by itself', () => {
+it('shows the whole report with no scroll box of its own, so nothing clips', () => {
   renderIt({ poll: poll(5, { analysis: analysis as never }) });
   const card = screen.getByTestId('meet-quiz-analysis');
   const box = screen.getByRole('region', { name: m.analysis_report });
   expect(card.contains(box)).toBe(true);
-  expect(box.getAttribute('tabindex')).toBe('0');
-  expect(box.className).toMatch(/\bmax-h-64\b/);
-  expect(box.className).toMatch(/\boverflow-y-auto\b/);
-  // The report scrolls inside the box; the actions and share switch stay
-  // outside it.
+  // The poll card's own region scrolls; the report never clips a list.
+  expect(box.className).not.toMatch(/\bmax-h-/);
+  expect(box.className).not.toMatch(/\boverflow-y-auto\b/);
   expect(box.textContent).toContain('Most answers name the wall.');
+  expect(box.textContent).toContain('Direction of water movement');
   expect(
     box.contains(screen.getByRole('button', { name: m.analysis_export }))
   ).toBe(false);
   expect(
     box.contains(screen.getByRole('switch', { name: m.analysis_share }))
   ).toBe(false);
-  expect(box.getAttribute('style')).toBeNull();
 });
 
 it('offers Export PDF to hosts only, once an analysis exists', () => {

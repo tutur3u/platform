@@ -1,8 +1,10 @@
 'use client';
 
 import {
+  CircleAlert,
   CircleCheck,
   FileDown,
+  Loader2,
   RefreshCw,
   Share2,
   Sparkles,
@@ -12,6 +14,7 @@ import {
   type ProjectedPoll,
 } from '@tuturuuu/realtime/meet/room-polls';
 import { Switch } from '@tuturuuu/ui/switch';
+import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useRoomContentLocale } from '../context';
 import { useEffect, useId, useRef } from 'react';
@@ -172,23 +175,43 @@ export function AnswerAnalysis({
         )}
       </header>
       {status !== 'idle' && (
-        <p className="text-muted-foreground text-xs tabular-nums" role="status">
+        // One tone per state: running, up to date, or new answers since.
+        <p
+          role="status"
+          className={cn(
+            'flex w-fit items-center gap-1.5 rounded-full px-2 py-0.5 text-xs tabular-nums',
+            status === 'running' && 'bg-info/10 text-info',
+            status === 'progress' &&
+              (current
+                ? 'bg-success/10 text-success'
+                : 'bg-warning/10 text-warning'),
+            status === 'empty' && 'text-muted-foreground'
+          )}
+        >
+          {status === 'running' && (
+            <Loader2
+              aria-hidden
+              className="size-3.5 animate-spin motion-reduce:animate-none"
+            />
+          )}
+          {status === 'progress' &&
+            (current ? (
+              <CircleCheck aria-hidden className="size-3.5" />
+            ) : (
+              <CircleAlert aria-hidden className="size-3.5" />
+            ))}
           {status === 'progress'
             ? t('analysis_progress', { analyzed: read, count })
             : t(`analysis_${status}`)}
         </p>
       )}
       {analysis && (
-        // The report scrolls inside its own bounded box, so a long reading
-        // never stretches the poll; the title, actions and share switch
-        // stay in view.
+        // The whole report shows, so no list is clipped; the poll card's
+        // own bounded region scrolls a long reading.
         <div
           role="region"
           aria-label={t('analysis_report')}
-          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard
-          tabIndex={0}
           data-testid="meet-quiz-analysis-report"
-          className="-mx-1 max-h-64 overflow-y-auto overscroll-contain rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring @3xl/poll:max-h-80"
         >
           <AnswerAnalysisReport
             analysis={analysis}
