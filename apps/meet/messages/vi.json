@@ -5868,6 +5868,7 @@
         "analysis_notice": "Người chủ trì có thể dùng Mira, một dịch vụ AI, để phân tích câu trả lời.",
         "analysis_progress": "Đã phân tích {analyzed}/{count} câu trả lời",
         "analysis_refresh": "Phân tích ngay",
+        "analysis_report": "Báo cáo phân tích",
         "analysis_reveal": "Hiện tên",
         "analysis_running": "Đang phân tích…",
         "analysis_share": "Chia sẻ phân tích với cả phòng",

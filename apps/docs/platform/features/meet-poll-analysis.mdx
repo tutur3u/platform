@@ -97,7 +97,12 @@ in the design system's status colours.
   - The report sits in its own bordered **Mira analysis** card. The question
     and everything under it scroll inside the poll card (24rem, 32rem from
     `md`), so the host actions below stay in place; the scroll region is
-    keyboard focusable.
+    keyboard focusable. Inside the card, the report scrolls in its own
+    bounded box (16rem, 20rem once the poll card is wide enough for two
+    columns), so a long reading never stretches the card; the title, the
+    actions and the share switch stay in view, and the box is a labelled,
+    keyboard-focusable region. Regression coverage: `answer-analysis.test.tsx`
+    ("keeps the report in a bounded box that scrolls by itself").
   - **Export PDF** (hosts only) prints the card alone through the browser's
     print dialog, with no server call: the question, analysed and total
     answer counts, generation time and every non-empty section. The document

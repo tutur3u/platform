@@ -5868,6 +5868,7 @@
         "analysis_notice": "The host can analyze answers with Mira, an AI service.",
         "analysis_progress": "{analyzed} of {count} answers analyzed",
         "analysis_refresh": "Analyze now",
+        "analysis_report": "Analysis report",
         "analysis_reveal": "Reveal name",
         "analysis_running": "Analyzing…",
         "analysis_share": "Share analysis with the room",

@@ -160,14 +160,30 @@ export function AnswerAnalysis({
         </p>
       )}
       {analysis && (
-        <AnswerAnalysisReport
-          analysis={analysis}
-          count={analyzed}
-          canReveal={canManage && !poll.anonymous}
-          onReveal={(responseId) =>
-            onAction({ action: 'analysis_reveal', pollId: poll.id, responseId })
-          }
-        />
+        // The report scrolls inside its own bounded box, so a long reading
+        // never stretches the poll; the title, actions and share switch
+        // stay in view.
+        <div
+          role="region"
+          aria-label={t('analysis_report')}
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard
+          tabIndex={0}
+          data-testid="meet-quiz-analysis-report"
+          className="-mx-1 max-h-64 overflow-y-auto overscroll-contain rounded-lg px-1 focus-visible:outline-2 focus-visible:outline-ring @3xl/poll:max-h-80"
+        >
+          <AnswerAnalysisReport
+            analysis={analysis}
+            count={analyzed}
+            canReveal={canManage && !poll.anonymous}
+            onReveal={(responseId) =>
+              onAction({
+                action: 'analysis_reveal',
+                pollId: poll.id,
+                responseId,
+              })
+            }
+          />
+        </div>
       )}
       {canManage && analysis && (
         <div className="flex items-center justify-between gap-3 border-t pt-3">

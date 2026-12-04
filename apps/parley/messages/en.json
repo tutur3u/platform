@@ -4962,6 +4962,7 @@
         "analysis_in_progress_wait": "Mira is still analyzing. Try again in {seconds, plural, one {# second} other {# seconds}}.",
         "analysis_unclassified": "Unclassified",
         "analysis_not_in_sample": "Not in sample",
+        "analysis_report": "Analysis report",
         "analysis_themes": "Themes",
         "analysis_export": "Export PDF",
         "analysis_generated": "Generated"
