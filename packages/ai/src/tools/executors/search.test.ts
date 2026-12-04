@@ -74,8 +74,10 @@ it('recognizes native server search completion without repeating the search', as
   expect(mocks.resolvePlanModel).toHaveBeenCalledWith({
     capability: 'language',
     requestedModel: 'gemini-3.5-flash-lite',
+    sbAdmin: { admin: true },
     wsId: 'billing-workspace',
   });
+  expect(mocks.createAdminClient).toHaveBeenCalledWith({ noCookie: true });
   expect(mocks.reserveNestedModelBudget).toHaveBeenCalledWith(
     expect.objectContaining({
       attemptCount: 2,

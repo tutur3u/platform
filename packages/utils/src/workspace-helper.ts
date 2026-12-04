@@ -224,12 +224,12 @@ export async function getWorkspaceTierByCreator(
  * Useful for API routes to check tier requirements.
  *
  * @param wsId - The workspace ID to check
- * @param options - Optional configuration
+ * @param options - `adminClient` lets work outside the request scope skip cookies()
  * @returns The workspace tier or 'FREE' as default
  */
 export async function getWorkspaceTier(
   wsId: string,
-  options: { useAdmin?: boolean } = {}
+  options: { useAdmin?: boolean; adminClient?: TypedSupabaseClient } = {}
 ): Promise<WorkspaceProductTier> {
   const resolvedId = resolveWorkspaceId(wsId);
   if (!isWorkspaceUuidLiteral(resolvedId)) return 'FREE';
@@ -250,9 +250,8 @@ export async function getWorkspaceTier(
     if (error || !data) return 'FREE';
   }
 
-  return (
-    (await readWorkspaceTier(await createAdminClient(), workspaceId)) ?? 'FREE'
-  );
+  const admin = options.adminClient ?? (await createAdminClient());
+  return (await readWorkspaceTier(admin, workspaceId)) ?? 'FREE';
 }
 
 /**

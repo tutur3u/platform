@@ -59,6 +59,22 @@ describe('getWorkspaceTier', () => {
     });
   });
 
+  it('reads through a caller-supplied admin client without creating one', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'PRO', error: null });
+
+    await expect(
+      getWorkspaceTier(workspaceId, {
+        useAdmin: true,
+        adminClient: { rpc } as unknown as TypedSupabaseClient,
+      })
+    ).resolves.toBe('PRO');
+    expect(rpc).toHaveBeenCalledExactlyOnceWith('_resolve_workspace_tier', {
+      p_ws_id: workspaceId,
+    });
+    expect(mockCreateAdminClient).not.toHaveBeenCalled();
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
   it('returns FREE for non-UUID identifiers without querying', async () => {
     await expect(
       getWorkspaceTier('workspace-slug', { useAdmin: true })

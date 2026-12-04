@@ -179,6 +179,9 @@ describe('prepareMiraRuntime', () => {
     });
     expect(mocks.createMiraStreamTools).toHaveBeenCalledWith(
       expect.objectContaining({
+        // Tool calls run while the response streams; billing reads reuse
+        // this request-resolved client instead of calling cookies().
+        adminSupabase: toolSupabase,
         chatId: 'chat-1',
         supabase: toolSupabase,
         userId: 'user-1',

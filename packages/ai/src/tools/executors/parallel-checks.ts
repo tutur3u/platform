@@ -3,7 +3,6 @@ import {
   legacyGoogleModel,
 } from '../../routing/legacy-provider';
 import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { type LanguageModelUsage, stepCountIs, ToolLoopAgent } from 'ai';
 import { z } from 'zod';
 import {
@@ -21,6 +20,7 @@ import {
 } from '../../credits/resolve-plan-model';
 import { withAiMemory } from '../../memory';
 import type { MiraToolContext } from '../mira-tools';
+import { resolveToolAdminClient } from './helpers/tool-admin-client';
 
 const PARALLEL_CHECKS_MODEL = GEMINI_31_FLASH_LITE_MODEL;
 const PARALLEL_CHECKS_RESERVATION_PER_CHECK = 5;
@@ -188,12 +188,14 @@ export async function executeParallelChecks(
       error: 'AI provider unavailable',
     };
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
+  const sbAdmin = await resolveToolAdminClient(ctx);
 
   let modelId: string;
   try {
     const resolvedModel = await resolvePlanModel({
       capability: 'language',
       requestedModel: PARALLEL_CHECKS_MODEL,
+      sbAdmin,
       wsId: billingWsId,
     });
     modelId = resolvedModel.modelId;
@@ -210,7 +212,6 @@ export async function executeParallelChecks(
     };
   }
 
-  const sbAdmin = await createAdminClient();
   const samplePrompt = buildPrompt({
     check: checks[0] ?? 'assumptions',
     context,

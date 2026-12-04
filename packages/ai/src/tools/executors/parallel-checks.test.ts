@@ -145,8 +145,10 @@ describe('executeParallelChecks', () => {
     expect(mocks.resolvePlanModel).toHaveBeenCalledWith({
       capability: 'language',
       requestedModel: 'gemini-3.1-flash-lite',
+      sbAdmin: { admin: true },
       wsId: 'billing-workspace',
     });
+    expect(mocks.createAdminClient).toHaveBeenCalledWith({ noCookie: true });
     expect(mocks.reserveNestedModelBudget).toHaveBeenCalledWith(
       expect.objectContaining({
         attemptCount: 2,

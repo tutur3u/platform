@@ -31,7 +31,10 @@ type SupabaseRpcClient = {
 
 async function createDefaultRpcClient() {
   const { createAdminClient } = await import('@tuturuuu/supabase/next/server');
-  return (await createAdminClient()) as unknown as SupabaseRpcClient;
+  // Memory lookups run from tool calls that can outlive the request scope.
+  return (await createAdminClient({
+    noCookie: true,
+  })) as unknown as SupabaseRpcClient;
 }
 
 function normalizeSettings(

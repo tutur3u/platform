@@ -1,4 +1,5 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
+import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { WorkspaceProductTier } from '@tuturuuu/types';
 import { getWorkspaceTier } from '@tuturuuu/utils/workspace-helper';
 import { databaseErrorCode } from '../request-error-metadata';
@@ -167,6 +168,8 @@ export async function resolvePlanModel(args: {
   capability: PlanModelCapability;
   requestedModel?: string | null;
   wsId?: string | null;
+  /** Admin client resolved at request start; the fallback reads no cookies. */
+  sbAdmin?: TypedSupabaseClient;
 }): Promise<EffectivePlanModel> {
   if (!args.wsId) {
     throw new PlanModelResolutionError(
@@ -175,9 +178,12 @@ export async function resolvePlanModel(args: {
     );
   }
 
-  const sbAdmin = await createAdminClient();
+  const sbAdmin = args.sbAdmin ?? (await createAdminClient({ noCookie: true }));
   const privateDb = sbAdmin.schema('private');
-  const tier = await getWorkspaceTier(args.wsId, { useAdmin: true });
+  const tier = await getWorkspaceTier(args.wsId, {
+    useAdmin: true,
+    adminClient: sbAdmin,
+  });
 
   const { data: allocationData, error: allocationError } = await sbAdmin
     .from('ai_credit_plan_allocations')

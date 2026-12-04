@@ -1,4 +1,3 @@
-import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { generateText, stepCountIs } from 'ai';
 import { z } from 'zod';
 import { countGoogleSearchQueries } from '../../chat/google/google-search-usage';
@@ -20,6 +19,7 @@ import { allowsLegacyAiProvider } from '../../routing/legacy-provider-policy';
 import { isGoogleSearchToolName } from '../google-search-events';
 import { createGoogleSearchToolSet } from '../google-search-tool';
 import type { MiraToolContext } from '../mira-tools';
+import { resolveToolAdminClient } from './helpers/tool-admin-client';
 
 const SEARCH_WRAPPER_MODEL = 'gemini-3.5-flash-lite';
 const SEARCH_MAX_OUTPUT_TOKENS = 2048;
@@ -202,12 +202,14 @@ export async function executeGoogleSearch(
       error: 'AI provider unavailable',
     };
   const billingWsId = ctx.creditWsId ?? ctx.wsId;
+  const sbAdmin = await resolveToolAdminClient(ctx);
 
   let modelId: string;
   try {
     const resolvedModel = await resolvePlanModel({
       capability: 'language',
       requestedModel: SEARCH_WRAPPER_MODEL,
+      sbAdmin,
       wsId: billingWsId,
     });
     modelId = resolvedModel.modelId;
@@ -222,7 +224,6 @@ export async function executeGoogleSearch(
     throw error;
   }
 
-  const sbAdmin = await createAdminClient();
   const budget = await reserveNestedModelBudget({
     sbAdmin,
     wsId: billingWsId,

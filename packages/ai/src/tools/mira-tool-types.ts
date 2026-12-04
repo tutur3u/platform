@@ -14,6 +14,12 @@ export interface MiraToolContext {
   restrictToPersonalWorkspace?: boolean;
   chatId?: string;
   supabase: TypedSupabaseClient;
+  /**
+   * Admin client resolved at request start. Tool calls run while the response
+   * streams, outside the request scope, so billing reads use this client
+   * instead of creating one through `cookies()`.
+   */
+  adminSupabase?: TypedSupabaseClient;
   timezone?: string;
   requestHeaders?: Pick<Headers, 'get'>;
   executionState?: object;

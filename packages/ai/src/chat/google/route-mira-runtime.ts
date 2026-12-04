@@ -282,6 +282,7 @@ export async function prepareMiraRuntime({
       : {}),
     chatId,
     supabase: miraSupabase,
+    ...(toolSupabase ? { adminSupabase: toolSupabase } : {}),
     timezone: resolvedTimezone,
     requestHeaders: request.headers,
     clientCapabilities: resolveMiraClientCapabilities(clientCapabilities),
