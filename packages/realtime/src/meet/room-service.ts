@@ -20,6 +20,7 @@ import type {
   MeetRealtimeTokenPayload,
   MeetRoomSnapshot,
 } from './index';
+import type { RoomServiceResult } from './room-service-result';
 import {
   isPersonalChatReceiptCommand,
   type PersonalChatReceipts,
@@ -185,14 +186,7 @@ const command = z.union([
   })),
   roomCommand.transform((message) => ({ service: 'room' as const, message })),
 ]);
-export type RoomServiceResult = {
-  state: RoomServiceState;
-  body: unknown;
-  status?: number;
-  retryAfterSeconds?: number;
-  messages?: MeetRealtimeServerMessage[];
-  directMessages?: { userId: string; message: MeetRealtimeServerMessage }[];
-};
+export type { RoomServiceResult };
 
 export function roomService(
   snapshot: RoomServiceState,

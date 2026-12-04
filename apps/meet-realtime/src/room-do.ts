@@ -65,6 +65,7 @@ import {
   restoreRoomSnapshot,
 } from './restore-room-snapshot';
 import {
+  deliverRoomServiceResult,
   type RoomServiceState,
   roomService,
   roomServiceResponse,
@@ -311,9 +312,7 @@ export class MeetRoomDurableObject implements DurableObject {
       await this.scheduleEmptyRoom();
       if (!result.status) {
         await this.scheduleMediaCleanup();
-        this.broadcast(result.messages ?? []);
-        for (const { userId, message } of result.directMessages ?? [])
-          this.delivery.sendToUser(userId, [message]);
+        deliverRoomServiceResult(this.delivery, result);
         if (
           this.snapshot.liveAssistant &&
           ['live.reserve', 'live.heartbeat'].includes(action ?? '')

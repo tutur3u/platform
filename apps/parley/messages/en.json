@@ -4990,7 +4990,8 @@
         "tab_archived": "Archived",
         "tab_archived_label": "Archived, {count, plural, one {# poll} other {# polls}}",
         "tabs_label": "Poll lists",
-        "unarchive": "Unarchive"
+        "unarchive": "Unarchive",
+        "analysis_room_language": "Refresh in room language"
       },
       "preferences": "Preferences",
       "preparing_call": "Setting up your meeting",

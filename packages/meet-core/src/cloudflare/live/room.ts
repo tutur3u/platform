@@ -108,11 +108,14 @@ export async function livePollCommand(
     const { polls } = await liveRoomCommand<PollsView>(env, claims, identity, {
       action: 'poll.list',
     });
+    // Archived questions are put away: Mira never picks one.
     const candidates = polls
-      .filter((poll) =>
-        name === 'launch_poll'
-          ? poll.status === 'draft'
-          : poll.status !== 'draft'
+      .filter(
+        (poll) =>
+          !poll.archivedAt &&
+          (name === 'launch_poll'
+            ? poll.status === 'draft'
+            : poll.status !== 'draft')
       )
       .map(({ id, question, status }) => ({ id, question, status }));
     if (candidates.length !== 1) return { candidates, needsSelection: true };

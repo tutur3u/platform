@@ -222,19 +222,30 @@ const INSTRUCTIONS = [
  */
 export async function analyzePollAnswers(
   access: SignedInMeetCallAccess,
-  action: { pollId: string; locale: 'en' | 'vi' }
+  action: { pollId: string; locale: 'en' | 'vi'; explicit?: true }
 ) {
-  const raw = await callRoomService(access, {
-    action: 'poll.analysis.input',
-    pollId: action.pollId,
-  });
-  // Every failure after the room grants the lease releases it. A request
-  // that dies before it can (an abort or an evicted Worker) leaves a lease
-  // that expires on its own, and the room tells callers when.
-  const release = () =>
+  // Only a manager's own request may run while the room's analysis is in
+  // another language, after a recent failure, or for an archived question.
+  const request = { action: 'poll.analysis.input', pollId: action.pollId };
+  const raw = await (action.explicit
+    ? // A room Worker that predates `explicit` refuses it as malformed.
+      callRoomService(access, { ...request, explicit: true }).catch(
+        (error: { status?: unknown }) => {
+          if (error?.status !== 400) throw error;
+          return callRoomService(access, request);
+        }
+      )
+    : callRoomService(access, request));
+  // Every failure after the room grants the lease releases it, and the room
+  // holds automatic requests back for a while after one. A request that dies
+  // before it can (an abort or an evicted Worker) leaves a lease that
+  // expires on its own, and the room tells callers when. A save refused
+  // because the answers changed is no fault, so it starts no cooldown.
+  const release = (failed = true) =>
     callRoomService(access, {
       action: 'poll.analysis.release',
       pollId: action.pollId,
+      ...(failed ? {} : { failed: false }),
     }).catch(() => undefined);
   const parsed = inputSchema.safeParse(raw);
   if (!parsed.success) {
@@ -322,7 +333,9 @@ export async function analyzePollAnswers(
         : save
     );
   } catch (error) {
-    await release();
+    await release(
+      (error as { code?: unknown } | null)?.code !== 'POLL_ANALYSIS_STALE'
+    );
     throw error;
   }
   return {

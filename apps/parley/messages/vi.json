@@ -4990,7 +4990,8 @@
         "tab_archived": "Đã lưu trữ",
         "tab_archived_label": "Đã lưu trữ, {count} bình chọn",
         "tabs_label": "Danh sách bình chọn",
-        "unarchive": "Bỏ lưu trữ"
+        "unarchive": "Bỏ lưu trữ",
+        "analysis_room_language": "Làm mới theo ngôn ngữ phòng"
       },
       "preferences": "Tùy chọn",
       "preparing_call": "Đang thiết lập cuộc họp",

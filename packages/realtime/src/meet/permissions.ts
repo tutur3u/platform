@@ -224,13 +224,21 @@ export function meetTrackKind(track: {
   );
 }
 
-/** Activity frames for whoever runs activities: the view and its updates. */
-const MANAGER_ACTIVITY_FRAMES = new Set(['activity.host', 'activity.progress']);
+/**
+ * Frames for the room admins who run activities and polls: the activity view
+ * and its updates, and poll changes only managers see.
+ */
+const MANAGER_ACTIVITY_FRAMES = new Set([
+  'activity.host',
+  'activity.progress',
+  'polls.changed',
+]);
 
 /**
  * Whether a message for the room's managers reaches this token. Participant
- * managers get all of them. The activity view also goes to workspace co-hosts,
- * who run activities without managing participants; nothing else reaches them.
+ * managers get all of them. The activity view and manager-only poll changes
+ * also go to workspace co-hosts, who run activities and polls without managing
+ * participants; nothing else reaches them.
  * Every transport delivers manager messages through this one rule.
  */
 export function receivesMeetManagerMessage(

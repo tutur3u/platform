@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -160,7 +161,12 @@ it('updates the guest UI to Closed immediately and coalesces the jittered WS ref
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
-  expect(screen.getByText('Closed')).toBeTruthy();
+  // An ended poll leaves the Active list at once; All shows it closed.
+  expect(screen.queryByRole('article')).toBeNull();
+  act(() => {
+    fireEvent.click(screen.getByRole('radio', { name: /^All,/ }));
+  });
+  expect(within(screen.getByRole('article')).getByText('Closed')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Submit response' })).toBeNull();
   expect(mocks.json).toHaveBeenCalledTimes(1);
 

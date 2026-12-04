@@ -112,38 +112,43 @@ afterEach(() => {
 });
 
 it('filters and counts the Active, All and Archived lists', () => {
-  expect(filterPollList(polls, 'active').map(({ id }) => id)).toEqual([
-    'live',
-    'ended',
-    'ended-2',
-  ]);
+  const draft = poll('draft', { status: 'draft' });
+  // Active holds the polls still in play: not ended and not archived.
+  expect(
+    filterPollList([...polls, draft], 'active').map(({ id }) => id)
+  ).toEqual(['live', 'draft']);
   expect(filterPollList(polls, 'archived').map(({ id }) => id)).toEqual([
     'old',
   ]);
   expect(filterPollList(polls, 'all')).toHaveLength(4);
-  expect(pollListCounts(polls)).toEqual({ active: 3, all: 4, archived: 1 });
+  expect(pollListCounts(polls)).toEqual({ active: 1, all: 4, archived: 1 });
   expect(endedUnarchived(polls)).toBe(2);
 });
 
-it('opens on the Active tab and switches lists with counts', async () => {
+it('opens on the Active list and switches lists with counts', async () => {
   renderPanel({ canManage: false, polls });
-  const tabs = screen.getByRole('tablist', { name: 'Poll lists' });
-  const active = within(tabs).getByRole('tab', { name: 'Active, 3 polls' });
-  expect(active.getAttribute('aria-selected')).toBe('true');
+  const lists = screen.getByRole('radiogroup', { name: 'Poll lists' });
+  // A single-choice toggle over one list region: no tab panels to point at.
+  expect(within(lists).queryAllByRole('tab')).toHaveLength(0);
+  const active = within(lists).getByRole('radio', { name: 'Active, 1 poll' });
+  expect(active.getAttribute('aria-checked')).toBe('true');
+  expect(active.hasAttribute('aria-controls')).toBe(false);
+  // The header counts what the Active list shows.
+  expect(screen.getByText('1 active')).toBeTruthy();
   expect(screen.queryByRole('article', { name: 'Question old' })).toBeNull();
-  expect(screen.getAllByRole('article')).toHaveLength(3);
+  expect(screen.getAllByRole('article')).toHaveLength(1);
 
-  const archived = within(tabs).getByRole('tab', {
+  const archived = within(lists).getByRole('radio', {
     name: 'Archived, 1 poll',
   });
-  fireEvent.mouseDown(archived);
+  fireEvent.click(archived);
   await waitFor(() =>
     expect(
       screen.getAllByRole('article').map((item) => item.ariaLabel)
     ).toEqual(['Question old'])
   );
 
-  fireEvent.mouseDown(within(tabs).getByRole('tab', { name: 'All, 4 polls' }));
+  fireEvent.click(within(lists).getByRole('radio', { name: 'All, 4 polls' }));
   await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(4));
   // Participants get no host archive actions.
   expect(
@@ -184,7 +189,7 @@ it('asks before archiving a live poll, and unarchives in one step', async () => 
   );
 
   send.mockClear();
-  fireEvent.mouseDown(screen.getByRole('tab', { name: 'Archived, 1 poll' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Archived, 1 poll' }));
   const old = await screen.findByRole('article', { name: 'Question old' });
   fireEvent.click(within(old).getByRole('button', { name: 'Unarchive' }));
   await waitFor(() =>
@@ -195,10 +200,39 @@ it('asks before archiving a live poll, and unarchives in one step', async () => 
   );
 });
 
-it('renders the Vietnamese tab names', () => {
+it('shows an archived withheld poll to the room without unarchiving it', async () => {
+  send.mockResolvedValue({ ok: true });
+  renderPanel({
+    canManage: true,
+    polls: [poll('hidden', { archivedAt: 10, resultsWithheld: true })],
+  });
+  fireEvent.click(screen.getByRole('radio', { name: 'Archived, 1 poll' }));
+  const hidden = await screen.findByRole('article', {
+    name: 'Question hidden',
+  });
+  fireEvent.click(
+    within(hidden).getByRole('button', { name: 'Show results to room' })
+  );
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith('meeting', {
+      action: 'visibility',
+      pollId: 'hidden',
+      resultsVisible: true,
+    })
+  );
+  expect(send).not.toHaveBeenCalledWith('meeting', {
+    action: 'unarchive',
+    pollId: 'hidden',
+  });
+  expect(
+    within(hidden).getByRole('button', { name: 'Unarchive' })
+  ).toBeTruthy();
+});
+
+it('renders the Vietnamese list names', () => {
   renderPanel({ canManage: false, polls }, 'vi');
   for (const name of ['Đang hoạt động', 'Tất cả', 'Đã lưu trữ'])
     expect(
-      screen.getByRole('tab', { name: new RegExp(`^${name}`) })
+      screen.getByRole('radio', { name: new RegExp(`^${name}`) })
     ).toBeTruthy();
 });

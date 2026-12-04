@@ -199,6 +199,8 @@ export type RoomPoll = PollQuestion & {
   analysis?: StoredPollAnalysis;
   /** Expiry of the running analysis, so racing hosts make one model call. */
   analysisLeaseUntil?: number;
+  /** When its last analysis failed, so automatic requests back off. */
+  analysisFailedAt?: number;
   /** When a host archived it; an archived poll takes no responses. */
   archivedAt?: number;
   archivedBy?: string;
@@ -215,7 +217,11 @@ export type PollResults = {
 export type ProjectedPoll = PollQuestion &
   Omit<
     RoomPoll,
-    keyof PollQuestion | 'responses' | 'analysis' | 'analysisLeaseUntil'
+    | keyof PollQuestion
+    | 'responses'
+    | 'analysis'
+    | 'analysisLeaseUntil'
+    | 'analysisFailedAt'
   > & {
     myResponse: PollResponse | null;
     results: PollResults | null;
@@ -286,6 +292,7 @@ export function projectPollsForUser(
       quizMeta,
       analysis: _analysis,
       analysisLeaseUntil: _lease,
+      analysisFailedAt: _failed,
       ...stored
     } = poll;
     const revealed = pollRevealed(poll);
@@ -577,11 +584,15 @@ export function applyRoomPolls(
         );
       if (!result.poll)
         return { state: snapshot, body: 'body' in result ? result.body : null };
-      return save(
+      const events = pollAnalysisEvents(poll.id, result);
+      const saved = save(
         polls.map((item) => (item === poll ? result.poll! : item)),
         'body' in result ? result.body : { ok: true },
-        pollAnalysisEvents(poll.id, result)
+        events.messages
       );
+      return events.managerMessages && !('status' in saved && saved.status)
+        ? { ...saved, managerMessages: events.managerMessages }
+        : saved;
     }
     case 'poll.summary':
       if (poll.status === 'draft') return fail('Poll has not launched', 409);

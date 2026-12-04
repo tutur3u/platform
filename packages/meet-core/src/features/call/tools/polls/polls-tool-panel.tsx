@@ -5,7 +5,7 @@ import { ChartColumn, RotateCcw } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   notifyPollMutation,
   type PollActionResult,
@@ -23,8 +23,7 @@ import {
 } from '../participant-preview';
 import { participantPolls } from '../../lib/participant-views';
 import { ToolAction } from '../tool-ui';
-import { useAnalysisFeedback } from './analysis-feedback';
-import { withTransientRetry } from './analysis-retry';
+import { useAnalysisRequests } from './analysis-requests';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
 import {
@@ -35,6 +34,7 @@ import {
 } from './poll-list-filter';
 import { PollListTabs } from './poll-list-tabs';
 import { PollsParticipantPreview } from './polls-participant-preview';
+import { sendPollAnalysis, usePollAnalyze } from './use-poll-analysis';
 import {
   PollsClosingError,
   pollActionKey,
@@ -78,20 +78,19 @@ export function PollsToolPanel() {
   const counts = pollListCounts(polls);
   const previewPolls = participantPolls(ordered);
   const preview = useParticipantPreviewToggle();
-  const activeCount = polls.filter((poll) => poll.status === 'active').length;
   const { track, closing } = usePollsStop({
     meetingId,
     accountId,
     canManage: query.data?.canManage,
-    offered: activeCount > 0,
+    offered: polls.some((poll) => poll.status === 'active'),
   });
+  const requests = useAnalysisRequests(meetingId);
   const mutation = useMutation<PollActionResult, Error, PollAction>({
     mutationKey: pollActionKey(meetingId),
-    // An analysis gets one quiet retry after a brief provider outage.
     mutationFn: (action) =>
       track(() =>
         action.action === 'mira_analyze'
-          ? withTransientRetry(() => sendPollAction(meetingId, action))
+          ? sendPollAnalysis(meetingId, action, requests)
           : sendPollAction(meetingId, action)
       ),
     onMutate: (action) => {
@@ -120,21 +119,13 @@ export function PollsToolPanel() {
       });
     },
   });
-  const feedback = useAnalysisFeedback(meetingId);
-  const { mutate } = mutation;
   // Analysis reports through toasts, so a press of Analyze now always ends
   // with feedback in view, wherever the panel is scrolled.
-  const analyze = useCallback(
-    (
-      action: Extract<PollAction, { action: 'mira_analyze' }>,
-      manual: boolean
-    ) =>
-      mutate(action, {
-        onSuccess: (result) => feedback.done(result, manual),
-        onError: (error) =>
-          feedback.failed(error, manual, () => analyze(action, true)),
-      }),
-    [mutate, feedback]
+  const analyze = usePollAnalyze(
+    meetingId,
+    accountId,
+    requests,
+    mutation.mutate
   );
   // Poll controls rest while Polls is stopping and closing for everyone.
   const busy = mutation.isPending || closing;
@@ -153,8 +144,9 @@ export function PollsToolPanel() {
     <ActivityPanel
       title={t('title')}
       icon={ChartColumn}
+      // The header counts what the Active list shows.
       status={
-        activeCount ? t('active_count', { count: activeCount }) : undefined
+        counts.active ? t('active_count', { count: counts.active }) : undefined
       }
       closeLabel={t('close_panel')}
       onClose={close}

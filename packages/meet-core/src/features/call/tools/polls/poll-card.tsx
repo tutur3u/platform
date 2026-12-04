@@ -285,14 +285,12 @@ export function PollCard({
               }
             />
           )}
-          {archived && (
-            <ToolAction
-              icon={ArchiveRestore}
-              label={t('unarchive')}
-              disabled={busy}
-              onClick={() => onAction({ action: 'unarchive', pollId })}
-            />
-          )}
+          <ToolAction
+            icon={ArchiveRestore}
+            label={t('unarchive')}
+            disabled={busy}
+            onClick={() => onAction({ action: 'unarchive', pollId })}
+          />
         </footer>
       )}
       {canManage &&

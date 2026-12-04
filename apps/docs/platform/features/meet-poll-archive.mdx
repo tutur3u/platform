@@ -13,8 +13,12 @@ list without deleting it. Archiving keeps every response and result, and
 
 The Polls panel opens on **Active** and offers **All** and **Archived**
 (Vietnamese: **Đang hoạt động**, **Tất cả**, **Đã lưu trữ**), each with its
-count. Active holds every poll that is not archived: drafts, running polls
-and ended polls.
+count. Active holds the polls still in play, neither ended nor archived:
+drafts and running polls. All adds ended and archived polls. The panel
+header counts what Active shows. The lists are one single-choice toggle over
+one list region, not tabs with separate panels. Mira's `launch_poll` and
+`summarize_poll` never pick an archived poll, and an archived poll is never
+analyzed automatically.
 
 ## Archiving
 

@@ -42,10 +42,8 @@ in the design system's status colours.
 
 ## When analysis runs
 
-During a rolling deploy, a saved analysis without language metadata can run
-once more on its next eligible refresh when the room has a supported language.
-The refreshed analysis stores its language and can be reused until the answers
-or room language change.
+A saved analysis without language metadata, or one in another language than
+the room's, is rewritten only when a manager asks; it is reused until then.
 
 - Decision (3 December 2026): analysis has no minimum answer count. Scope:
   Polls Short and Long answer questions in Meet and Parley calls; default:
@@ -56,7 +54,7 @@ or room language change.
   answer. The room reuses the stored analysis only when the answer set is
   unchanged, so it makes no model call; it tells managers so
   (`analysisCurrent`), and the action reads **Up to date** until an answer
-  or the room language changes.
+  changes.
   The manager-only input, the AI data consent, credits, the one-run lease
   and the storage limit all still apply; the five-answer pacing is not a
   privacy safeguard. One analysis runs at a time per question (a
@@ -78,6 +76,23 @@ or room language change.
   shows the same failure toast. An automatic refresh shows only failures
   the host can act on, and analysis errors leave the panel's error line to
   other poll actions.
+- Decision (5 December 2026): automatic analysis never loops on billing.
+  Scope: Polls Short and Long answer analysis in Meet and Parley calls;
+  default: on. A manager's device never asks on its own for an archived
+  question, never because the room language changed, and never again after
+  a failure until a manager presses an analysis action. It records the
+  answer count it asked for and any failure per question in the meeting's
+  query cache, so remounts, list switches and reopening Polls never ask
+  again for the same answers. Automatic runs get no transient retry. The
+  room enforces the same rules: an automatic request (no `explicit`) is
+  refused with 409 `POLL_ANALYSIS_ARCHIVED` for an archived question and
+  409 `POLL_ANALYSIS_COOLDOWN` (with `Retry-After`) for 5 minutes after a
+  released or abandoned run. A release after a save refused for changed
+  answers (`POLL_ANALYSIS_STALE`) is no fault and starts no cooldown.
+  Explicit requests bypass both refusals and still reuse a current analysis
+  without a model call. Regression coverage:
+  `room-polls-analysis-cooldown.test.ts` and
+  `polls-analysis-guard.test.tsx`.
 ## Language and running status
 
 - Decision (4 December 2026): one language and one visible run per question.
@@ -87,9 +102,11 @@ or room language change.
     or `vi`, from the meeting language), and the server writes the analysis
     in it whatever the asking manager's UI locale. A room without an English
     or Vietnamese language sends `null`, and the asker's room content locale
-    applies. Each saved analysis records its language; an analysis in
-    another language than the room's is not current, so **Analyze again**
-    rewrites it with no new answer. A room Worker that predates the field
+    applies. Each saved analysis records its language. An analysis that
+    covers every answer in another language than the room's stays current
+    (`analysisCurrent`) and is marked `analysisLanguageStale` for managers,
+    who get **Refresh in room language**; only that explicit request
+    rewrites it, so a language change never re-runs analyses on its own. A room Worker that predates the field
     sends no language, gets none in the save, and keeps the asker's locale.
     The root cause of mixed analyses was that each manager's device chose
     the language, falling back to its own UI locale, and the room reused a
@@ -98,13 +115,14 @@ or room language change.
     carries `analysisRunningUntil` (the lease end on the room's clock) and
     shows **Analyzing…** with the action busy, whoever asked. Managers'
     views refresh every few seconds while a poll is live. A closed poll
-    signals managers to refresh when a run starts or releases its lease.
+    sends `polls.changed` to the room's managers only (never participants)
+    when a run starts or releases its lease.
     An abandoned run clears from the view at the lease end, adjusted for
     room clock skew. Automatic refresh waits while another manager is running.
   - **The action.** **Analyze now** appears only before the first analysis.
     With an analysis, the action reads **Up to date** (disabled) while the
-    analysis covers every current answer in the room language, and
-    **Analyze again** once an answer or the language changed.
+    analysis covers every current answer, and **Analyze again** once an
+    answer changed.
 
   Regression coverage: `room-polls-analysis-language.test.ts`,
   `poll-analysis.test.ts` ("writes in the room language whatever the asking
@@ -119,8 +137,8 @@ or room language change.
   - The status line reads **Analyzing…** only while a request for that
     question runs. It shows nothing while idle, **No answers yet** before any
     answer, and the analysed count once a report exists.
-  - A 502, 503 or 504 gets one automatic retry after 1.5 seconds inside the
-    same request. Only a second failure reaches the toasts; refusals and a
+  - A 502, 503 or 504 on a manager's own request gets one retry after 1.5
+    seconds inside the same request; automatic requests never retry. Only a second failure reaches the toasts; refusals and a
     held lease never retry.
   - Framing follows the question. A question with a model answer gets
     verdicts and a verdict bar. A question without one, such as an opinion

@@ -176,9 +176,14 @@ describe('free-text answer analysis', () => {
       action: 'poll.analysis.release',
       pollId,
     }).state;
+    // A released lease marks a failure, so only a manager's request runs
+    // again at once.
     expect(
-      applyRoomPolls(released, host, { action: 'poll.analysis.input', pollId })
-        .status ?? 200
+      applyRoomPolls(released, host, {
+        action: 'poll.analysis.input',
+        pollId,
+        explicit: true,
+      }).status ?? 200
     ).toBe(200);
     expect(
       applyRoomPolls(state, voters[0]!, {
@@ -645,12 +650,21 @@ describe('free-text answer analysis', () => {
       code: 'POLL_ANALYSIS_BUSY',
       retryAfterSeconds: 60,
     });
-    // An abandoned lease expires on its own.
+    // An abandoned lease expires on its own. It counts as a failure, so
+    // only a manager's request runs again before the cooldown ends.
     expect(
       applyRoomPolls(
         leased,
         host,
         { action: 'poll.analysis.input', pollId },
+        91_001
+      ).body
+    ).toMatchObject({ code: 'POLL_ANALYSIS_COOLDOWN' });
+    expect(
+      applyRoomPolls(
+        leased,
+        host,
+        { action: 'poll.analysis.input', pollId, explicit: true },
         91_001
       ).status ?? 200
     ).toBe(200);

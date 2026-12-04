@@ -5881,6 +5881,7 @@
         "analysis_report": "Analysis report",
         "analysis_rerun": "Analyze again",
         "analysis_reveal": "Reveal name",
+        "analysis_room_language": "Refresh in room language",
         "analysis_running": "Analyzing…",
         "analysis_share": "Share analysis with the room",
         "analysis_share_hint": "The room sees it while results are shown or after the question closes.",

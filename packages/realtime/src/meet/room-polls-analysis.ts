@@ -62,6 +62,18 @@ export const POLL_ANALYSIS_BUSY = 'POLL_ANALYSIS_BUSY';
 
 /** How long one analysis may hold a question before another can start. */
 export const ANALYSIS_LEASE_MS = 90_000;
+/**
+ * How long after a failed analysis the room refuses another request that a
+ * manager did not ask for explicitly, so a failing provider is never called
+ * in a loop.
+ */
+export const ANALYSIS_FAILURE_COOLDOWN_MS = 5 * 60_000;
+/** The room's refusal of an automatic request during the failure cooldown. */
+export const POLL_ANALYSIS_COOLDOWN = 'POLL_ANALYSIS_COOLDOWN';
+/** The room's refusal of an automatic request for an archived question. */
+export const POLL_ANALYSIS_ARCHIVED = 'POLL_ANALYSIS_ARCHIVED';
+/** The room's refusal of a save for an answer set that has since changed. */
+export const POLL_ANALYSIS_STALE = 'POLL_ANALYSIS_STALE';
 /** Room poll storage an analysis needs before a model call starts: room
  * for the largest stored analysis in multi-byte UTF-8. */
 export const ANALYSIS_STORAGE_HEADROOM = 96_000;
@@ -171,14 +183,17 @@ function analysisCurrent(
   // author replaced it) is always refreshed.
   const dropped =
     !!analyzed && analysisIds(analyzed).some((id) => !known.has(id));
+  const current =
+    (!answers.length && !dropped) ||
+    (!!analyzed && !dropped && analyzed.answerHash === pollAnswerHash(answers));
   return {
     dropped,
-    current:
-      (!answers.length && !dropped) ||
-      (!!analyzed &&
-        !dropped &&
-        analyzed.answerHash === pollAnswerHash(answers) &&
-        (!language || analyzed.language === language)),
+    current,
+    // Covers every answer but in another language than the room's: only an
+    // explicit request rewrites it, so a language change never re-runs the
+    // room's analyses on its own.
+    languageStale:
+      current && !!analyzed && !!language && analyzed.language !== language,
   };
 }
 
@@ -191,6 +206,11 @@ export type ManagerPollAnalysis = {
    * Analyze now can say there is nothing new instead of asking again.
    */
   analysisCurrent?: boolean;
+  /**
+   * The stored analysis covers every answer but is written in another
+   * language than the room's; a manager can refresh it in the room language.
+   */
+  analysisLanguageStale?: boolean;
   /**
    * While an analysis runs, when its lease ends on the room's clock, so
    * every manager sees it running, not only the one who asked.
@@ -212,14 +232,16 @@ export function projectPollAnalyses(
   const roomAnalysis = report(false);
   if (!isAnswerPollType(poll.type)) return { analysis, roomAnalysis };
   const runningUntil = poll.analysisLeaseUntil ?? 0;
+  const { current, languageStale } = analysisCurrent(
+    poll.analysis,
+    pollAnswerEntries(poll.responses, canRead),
+    meetRoomTextLocale(room.language)
+  );
   return {
     analysis: analysis && withAuthorNames(analysis, poll, canRead),
     roomAnalysis,
-    analysisCurrent: analysisCurrent(
-      poll.analysis,
-      pollAnswerEntries(poll.responses, canRead),
-      meetRoomTextLocale(room.language)
-    ).current,
+    analysisCurrent: current,
+    ...(languageStale ? { analysisLanguageStale: true } : {}),
     ...(runningUntil > (room.now ?? Date.now())
       ? { analysisRunningUntil: runningUntil }
       : {}),
@@ -350,10 +372,14 @@ export const pollAnalysisCommands = [
   z.strictObject({
     action: z.literal('poll.analysis.input'),
     pollId: z.uuid(),
+    /** A manager asked for this run; automatic requests omit it. */
+    explicit: z.literal(true).optional(),
   }),
   z.strictObject({
     action: z.literal('poll.analysis.release'),
     pollId: z.uuid(),
+    /** False when the run ended without a fault (its answers changed). */
+    failed: z.literal(false).optional(),
   }),
   z.strictObject({
     action: z.literal('poll.analysis.save'),
@@ -383,25 +409,46 @@ type AnalysisResult =
       error: string;
       status: number;
       retryAfterSeconds?: number;
-      code?: typeof POLL_ANALYSIS_BUSY;
+      code?:
+        | typeof POLL_ANALYSIS_BUSY
+        | typeof POLL_ANALYSIS_COOLDOWN
+        | typeof POLL_ANALYSIS_ARCHIVED
+        | typeof POLL_ANALYSIS_STALE;
     }
-  | { body: unknown; poll?: RoomPoll; quiet?: true }
+  | { body: unknown; poll?: RoomPoll; quiet?: true; managers?: true }
   | { poll: RoomPoll; withdrawn?: true };
 
 /**
- * The room event for an analysis change. Unsharing says so, so every client
- * drops the participants' report at once instead of after its next read.
+ * The room events for an analysis change. Unsharing says so, so every client
+ * drops the participants' report at once instead of after its next read. A
+ * run starting or ending without a report changes only what managers see, so
+ * only managers hear of it.
  */
 export function pollAnalysisEvents(pollId: string, result: AnalysisResult) {
-  if ('quiet' in result && result.quiet) return undefined;
+  if ('quiet' in result && result.quiet) return {};
   const withdrawn = 'withdrawn' in result && result.withdrawn;
-  return [
+  const events = [
     {
       type: 'polls.changed' as const,
       pollId,
       ...(withdrawn ? { analysisWithdrawn: true as const } : {}),
     },
   ];
+  return 'managers' in result && result.managers
+    ? { managerMessages: events }
+    : { messages: events };
+}
+
+/**
+ * When the question's last analysis failed: a released lease, or a lease
+ * that expired because its request died before releasing it.
+ */
+function lastAnalysisFailure(poll: RoomPoll, now: number) {
+  const lease = poll.analysisLeaseUntil ?? 0;
+  return Math.max(
+    poll.analysisFailedAt ?? 0,
+    lease && lease <= now ? lease : 0
+  );
 }
 
 /**
@@ -428,13 +475,25 @@ export function applyPollAnalysis(
       const answerHash = pollAnswerHash(answers);
       // An unchanged answer set reuses the stored analysis without a
       // model call. Any changed set, even one answer, gets a fresh run.
-      // A stored analysis in another language than the room's is rewritten.
-      const { dropped, current } = analysisCurrent(
+      // A stored analysis in another language than the room's is rewritten
+      // only when a manager asks.
+      const { dropped, current, languageStale } = analysisCurrent(
         poll.analysis,
         answers,
         language
       );
-      if (current) return { body: { current: true } };
+      const explicit = command.explicit === true;
+      // Only a manager's own request rewrites an analysis in the room's
+      // language, so a language change never starts runs on its own.
+      if (current && !(languageStale && explicit))
+        return { body: { current: true } };
+      // Archived questions never analyze on their own.
+      if (poll.archivedAt && !explicit)
+        return {
+          error: 'Poll is archived',
+          status: 409,
+          code: POLL_ANALYSIS_ARCHIVED,
+        };
       // Every answer it drew on was withdrawn and none remain: drop it
       // without a model call.
       if (dropped && !answers.length)
@@ -453,13 +512,35 @@ export function applyPollAnalysis(
             ((poll.analysisLeaseUntil ?? 0) - now) / 1000
           ),
         };
+      // After a failure, only a manager's explicit request runs again before
+      // the cooldown ends.
+      const failedAt = lastAnalysisFailure(poll, now);
+      if (
+        !explicit &&
+        failedAt > 0 &&
+        failedAt + ANALYSIS_FAILURE_COOLDOWN_MS > now
+      )
+        return {
+          error: 'Analysis failed recently',
+          status: 409,
+          code: POLL_ANALYSIS_COOLDOWN,
+          retryAfterSeconds: Math.ceil(
+            (failedAt + ANALYSIS_FAILURE_COOLDOWN_MS - now) / 1000
+          ),
+        };
       if (storageLeft < ANALYSIS_STORAGE_HEADROOM)
         return { error: 'Room poll storage is full', status: 409 };
-      // Live polls already refresh. Closed polls announce a plain change
-      // so managers can refresh their analysis status.
+      // Live polls already refresh. Closed polls tell their managers, so
+      // each one sees the run's status; participants see nothing new.
       return {
-        ...(poll.status === 'closed' ? {} : { quiet: true }),
-        poll: { ...poll, analysisLeaseUntil: now + ANALYSIS_LEASE_MS },
+        ...(poll.status === 'closed'
+          ? { managers: true as const }
+          : { quiet: true as const }),
+        poll: {
+          ...poll,
+          analysisLeaseUntil: now + ANALYSIS_LEASE_MS,
+          analysisFailedAt: failedAt || undefined,
+        },
         body: {
           question: poll.question,
           type: poll.type,
@@ -478,14 +559,25 @@ export function applyPollAnalysis(
     }
     case 'poll.analysis.release':
       return {
-        ...(poll.status === 'closed' ? {} : { quiet: true }),
+        ...(poll.status === 'closed'
+          ? { managers: true as const }
+          : { quiet: true as const }),
         body: { ok: true },
-        poll: { ...poll, analysisLeaseUntil: undefined },
+        poll: {
+          ...poll,
+          analysisLeaseUntil: undefined,
+          analysisFailedAt:
+            command.failed === false ? poll.analysisFailedAt : now,
+        },
       };
     case 'poll.analysis.save': {
       // A late save for an older answer set never replaces a newer one.
       if (command.answerHash !== pollAnswerHash(answers))
-        return { error: 'Answers changed', status: 409 };
+        return {
+          error: 'Answers changed',
+          status: 409,
+          code: POLL_ANALYSIS_STALE,
+        };
       const highlighted = new Set(
         command.analysis.highlights.map(({ responseId: id }) => id)
       );
@@ -493,6 +585,7 @@ export function applyPollAnalysis(
         poll: {
           ...poll,
           analysisLeaseUntil: undefined,
+          analysisFailedAt: undefined,
           analysis: {
             data: boundPollAnalysis(command.analysis, known),
             answerCount: command.answerCount,

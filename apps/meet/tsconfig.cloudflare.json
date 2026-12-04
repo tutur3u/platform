@@ -230,6 +230,7 @@
     "../../packages/realtime/src/meet/room-same-room-audio.ts",
     "../../packages/realtime/src/meet/room-same-room-telemetry.ts",
     "../../packages/realtime/src/meet/room-service.ts",
+    "../../packages/realtime/src/meet/room-service-result.ts",
     "../../packages/realtime/src/meet/room-settings-gate.ts",
     "../../packages/realtime/src/meet/room-sfu.ts",
     "../../packages/realtime/src/meet/room-title.ts",

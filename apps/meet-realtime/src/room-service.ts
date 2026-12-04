@@ -10,6 +10,7 @@ import {
 } from '../../../packages/realtime/src/meet/external-class-room';
 import type { MeetRoomFormsEnv } from '../../../packages/realtime/src/meet/room-forms';
 import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet/primitives';
+import type { MeetRealtimeServerMessage } from '../../../packages/realtime/src/meet/messages';
 import { createMeetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
 import type { MeetAccountAlias } from '../../../packages/realtime/src/meet/room-viewer-identity';
 import {
@@ -149,6 +150,24 @@ export function roomService(
     Date.now(),
     formsEnv.transcriptUsers ?? formsEnv.connectedUsers
   );
+}
+
+/**
+ * Sends a room service result's events: room-wide ones to every socket,
+ * manager-only ones to the room's managers, and direct ones to one user.
+ */
+export function deliverRoomServiceResult(
+  delivery: {
+    broadcast: (messages: MeetRealtimeServerMessage[]) => void;
+    sendToManagers: (messages: MeetRealtimeServerMessage[]) => void;
+    sendToUser: (userId: string, messages: MeetRealtimeServerMessage[]) => void;
+  },
+  result: RoomServiceResult
+) {
+  delivery.broadcast(result.messages ?? []);
+  delivery.sendToManagers(result.managerMessages ?? []);
+  for (const { userId, message } of result.directMessages ?? [])
+    delivery.sendToUser(userId, [message]);
 }
 
 export function roomServiceResponse(result: RoomServiceResult) {

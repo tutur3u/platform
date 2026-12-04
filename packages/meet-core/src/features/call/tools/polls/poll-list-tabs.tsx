@@ -1,8 +1,11 @@
 'use client';
 
 import { Archive } from '@tuturuuu/icons';
-import { Tabs, TabsList, TabsTrigger } from '@tuturuuu/ui/tabs';
 import { useTranslations } from 'next-intl';
+import {
+  SegmentedToggle,
+  SegmentedToggleItem,
+} from '../../components/segmented-toggle';
 import { ToolAction } from '../tool-ui';
 import {
   isPollListTab,
@@ -12,7 +15,8 @@ import {
 
 /**
  * Active, All and Archived poll lists with their counts, and for hosts the
- * bulk action that archives every ended poll.
+ * bulk action that archives every ended poll. The lists filter one shared
+ * region, so this is a single-choice toggle, not tabs with their own panels.
  */
 export function PollListTabs({
   tab,
@@ -34,28 +38,28 @@ export function PollListTabs({
   const t = useTranslations('meet.call.polls');
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Tabs
+      <SegmentedToggle
+        role="radiogroup"
+        aria-label={t('tabs_label')}
+        data-testid="poll-list-tabs"
         value={tab}
         onValueChange={(value) => {
           if (isPollListTab(value)) onTabChange(value);
         }}
       >
-        <TabsList aria-label={t('tabs_label')} data-testid="poll-list-tabs">
-          {POLL_LIST_TABS.map((value) => (
-            <TabsTrigger
-              key={value}
-              value={value}
-              aria-label={t(`tab_${value}_label`, { count: counts[value] })}
-              className="pointer-coarse:min-h-11"
-            >
-              {t(`tab_${value}`)}
-              <span aria-hidden className="text-muted-foreground tabular-nums">
-                {counts[value]}
-              </span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+        {POLL_LIST_TABS.map((value) => (
+          <SegmentedToggleItem
+            key={value}
+            value={value}
+            aria-label={t(`tab_${value}_label`, { count: counts[value] })}
+          >
+            {t(`tab_${value}`)}
+            <span aria-hidden className="text-muted-foreground tabular-nums">
+              {counts[value]}
+            </span>
+          </SegmentedToggleItem>
+        ))}
+      </SegmentedToggle>
       {onArchiveEnded && endedCount > 0 && (
         <ToolAction
           icon={Archive}

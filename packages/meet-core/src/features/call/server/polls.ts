@@ -61,6 +61,8 @@ export const pollActionSchema = z.union([
     action: z.literal('mira_analyze'),
     pollId: z.uuid(),
     locale,
+    /** A manager pressed an analysis action; automatic runs omit it. */
+    explicit: z.literal(true).optional(),
   }),
 ]);
 export type PollAction = z.input<typeof pollActionSchema>;

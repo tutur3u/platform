@@ -98,8 +98,17 @@ type Input = {
   language?: 'en' | 'vi' | null;
   current?: true;
 };
-const input = (state: RoomServiceState, now = NOW) =>
-  applyRoomPolls(state, host, { action: 'poll.analysis.input', pollId }, now);
+const input = (state: RoomServiceState, now = NOW, explicit?: true) =>
+  applyRoomPolls(
+    state,
+    host,
+    {
+      action: 'poll.analysis.input',
+      pollId,
+      ...(explicit ? { explicit } : {}),
+    },
+    now
+  );
 const view = (
   state: RoomServiceState,
   token = host,
@@ -147,15 +156,22 @@ describe('poll analysis language', () => {
     expect((input(answeredRoom('ja-JP')).body as Input).language).toBeNull();
   });
 
-  it('rewrites an analysis saved in another language than the room', () => {
+  it('rewrites an analysis in the room language only when a manager asks', () => {
     const english = analyzedIn('en', 'en-US');
     expect(view(english).analysis?.language).toBe('en');
     expect(view(english).analysisCurrent).toBe(true);
+    expect(view(english)).not.toHaveProperty('analysisLanguageStale');
     expect((input(english).body as Input).current).toBe(true);
 
+    // A language change marks it for a refresh but never re-runs it alone.
     const switched = withSettings(english, 'vi-VN');
-    expect(view(switched).analysisCurrent).toBe(false);
-    const rerun = input(switched).body as Input;
+    expect(view(switched).analysisCurrent).toBe(true);
+    expect(view(switched).analysisLanguageStale).toBe(true);
+    expect(view(switched, voter)).not.toHaveProperty('analysisLanguageStale');
+    const auto = input(switched);
+    expect(auto.body).toEqual({ current: true });
+    expect(auto.state).toBe(switched);
+    const rerun = input(switched, NOW, true).body as Input;
     expect(rerun.current).toBeUndefined();
     expect(rerun.language).toBe('vi');
 
@@ -179,23 +195,31 @@ describe('poll analysis language', () => {
       },
       NOW
     ).state;
-    expect(view(saved).analysisCurrent).toBe(false);
+    expect(view(saved).analysisCurrent).toBe(true);
+    expect(view(saved).analysisLanguageStale).toBe(true);
     expect(view(withSettings(saved)).analysisCurrent).toBe(true);
+    expect(view(withSettings(saved))).not.toHaveProperty(
+      'analysisLanguageStale'
+    );
   });
 });
 
 describe('poll analysis running status', () => {
-  it('announces runs on archived closed polls and keeps the room language and clock', () => {
+  it('tells managers alone of runs on closed polls, keeping the room language and clock', () => {
     const archived = applyRoomPolls(
       answeredRoom('vi-VN'),
       host,
       { action: 'poll.archive', pollId },
       NOW
     );
-    const granted = input(archived.state);
+    // Archived questions run only when a manager asks.
+    const granted = input(archived.state, NOW, true);
     expect(granted.status).toBeUndefined();
     expect(granted.body).toMatchObject({ language: 'vi', status: 'closed' });
-    expect(granted.messages).toEqual([{ type: 'polls.changed', pollId }]);
+    expect(granted.messages).toBeUndefined();
+    expect(granted.managerMessages).toEqual([
+      { type: 'polls.changed', pollId },
+    ]);
     const until = NOW + ANALYSIS_LEASE_MS;
     expect(view(granted.state, cohost, until - 1).analysisRunningUntil).toBe(
       until
@@ -210,7 +234,10 @@ describe('poll analysis running status', () => {
       { action: 'poll.analysis.release', pollId },
       NOW
     );
-    expect(released.messages).toEqual([{ type: 'polls.changed', pollId }]);
+    expect(released.messages).toBeUndefined();
+    expect(released.managerMessages).toEqual([
+      { type: 'polls.changed', pollId },
+    ]);
     expect(view(released.state, cohost).analysisRunningUntil).toBeUndefined();
   });
 

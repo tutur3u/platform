@@ -101,7 +101,10 @@ afterEach(() => {
 
 it('shows a single-choice ballot as radios without a selection limit', () => {
   renderPanel({ canManage: false, polls: [single] });
-  expect(screen.getAllByRole('radio')).toHaveLength(2);
+  // The poll list toggle holds radios too; these count the ballot's.
+  expect(
+    within(screen.getByRole('article')).getAllByRole('radio')
+  ).toHaveLength(2);
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.queryByText(/Choose up to/)).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: 'Banh mi' }));
@@ -113,7 +116,7 @@ it('shows a single-choice ballot as radios without a selection limit', () => {
 
 it('counts multiple-choice selections and locks the rest at the limit', () => {
   renderPanel({ canManage: false, polls: [multi] });
-  expect(screen.queryByRole('radio')).toBeNull();
+  expect(within(screen.getByRole('article')).queryByRole('radio')).toBeNull();
   expect(screen.getByText('Choose up to 2')).toBeTruthy();
   expect(screen.getByText('0 of 2 selected')).toBeTruthy();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Pho' }));
@@ -164,7 +167,7 @@ it('gives attendees the ballot and no host controls', () => {
 it('gives hosts live results and grouped controls instead of a ballot', async () => {
   send.mockResolvedValue({});
   renderPanel({ canManage: true, polls: [{ ...single, results }] });
-  expect(screen.queryByRole('radio')).toBeNull();
+  expect(within(screen.getByRole('article')).queryByRole('radio')).toBeNull();
   expect(
     screen.getByText(
       (_, element) =>
@@ -189,7 +192,11 @@ it('gives hosts live results and grouped controls instead of a ballot', async ()
     { key: 'Enter' }
   );
   fireEvent.click(await screen.findByRole('menuitem', { name: m.vote_too }));
-  await waitFor(() => expect(screen.getAllByRole('radio')).toHaveLength(2));
+  await waitFor(() =>
+    expect(
+      within(screen.getByRole('article')).getAllByRole('radio')
+    ).toHaveLength(2)
+  );
 });
 
 it('deletes only after the confirm dialog', async () => {

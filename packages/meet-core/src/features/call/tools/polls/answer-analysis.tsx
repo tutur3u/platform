@@ -4,6 +4,7 @@ import {
   CircleAlert,
   CircleCheck,
   FileDown,
+  Languages,
   Loader2,
   RefreshCw,
   Share2,
@@ -17,7 +18,7 @@ import { Switch } from '@tuturuuu/ui/switch';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useRoomContentLocale } from '../context';
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId } from 'react';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
 import { analysisActionState, useAnalysisRunning } from './analysis-running';
@@ -43,6 +44,10 @@ export function analysisStatus(
  * for an analysis from the first answer, refreshes it after every five new
  * answers and once more when the question closes, and Analyze now runs one
  * for any new answer; the room keeps one copy, which hosts can share.
+ * Archived questions never analyze on their own, and a room language change
+ * offers a refresh in the room language instead of re-running by itself.
+ * `onAnalyze` decides whether an automatic request may run, from the
+ * meeting's record of requests, so a remount never asks again.
  * A room manager's analysis covers every submitted answer. The status line
  * says "Analyzing…" only while a request for this question runs; results and
  * failures arrive through the analysis toasts.
@@ -76,7 +81,6 @@ export function AnswerAnalysis({
   // The status line and the export count only answers the model read; the
   // refresh schedule follows every answer the analysis covers.
   const read = analysis ? analysisSampled(analysis) : 0;
-  const requested = useRef(-1);
   // Any manager's request holds the room's lease, so every manager sees it.
   const leased = useAnalysisRunning(poll.analysisRunningUntil);
   const running = analyzing || leased;
@@ -87,6 +91,7 @@ export function AnswerAnalysis({
   const due =
     canManage &&
     poll.status !== 'draft' &&
+    !poll.archivedAt &&
     count > 0 &&
     !current &&
     (!analysis ||
@@ -95,10 +100,11 @@ export function AnswerAnalysis({
   const action = analysisActionState(!!analysis, current);
   useEffect(() => {
     // Another manager's running analysis already covers this request.
-    if (!due || busy || leased || requested.current === count) return;
-    requested.current = count;
+    if (!due || busy || leased) return;
     onAnalyze({ action: 'mira_analyze', pollId: poll.id, locale }, false);
   }, [due, busy, leased, count, onAnalyze, poll.id, locale]);
+  const run = () =>
+    onAnalyze({ action: 'mira_analyze', pollId: poll.id, locale }, true);
 
   if (!analysis && !canManage) return null;
   return (
@@ -164,13 +170,16 @@ export function AnswerAnalysis({
             )}
             busy={running}
             disabled={busy || current}
-            onClick={() => {
-              requested.current = count;
-              onAnalyze(
-                { action: 'mira_analyze', pollId: poll.id, locale },
-                true
-              );
-            }}
+            onClick={run}
+          />
+        )}
+        {canManage && current && poll.analysisLanguageStale && (
+          <ToolAction
+            icon={Languages}
+            label={t('analysis_room_language')}
+            busy={running}
+            disabled={busy}
+            onClick={run}
           />
         )}
       </header>

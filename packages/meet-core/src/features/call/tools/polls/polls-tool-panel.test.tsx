@@ -10,6 +10,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react';
 import type { PollsView } from '@tuturuuu/realtime/meet/room-polls';
 import { NextIntlClientProvider } from 'next-intl';
@@ -220,7 +221,7 @@ it('limits a multiple-choice ballot and submits selected IDs', async () => {
       },
     ],
   });
-  expect(screen.queryByRole('radio')).toBeNull();
+  expect(within(screen.getByRole('article')).queryByRole('radio')).toBeNull();
   for (const name of ['First', 'Second'])
     fireEvent.click(screen.getByRole('checkbox', { name }));
   expect(screen.getByRole('checkbox', { name: 'Third' })).toHaveProperty(
@@ -273,8 +274,10 @@ it('edits a saved draft’s format and reopens a separate closed poll', async ()
     })
   );
   await screen.findByRole('button', { name: en.meet.call.polls.edit_draft });
+  // Ended polls leave the Active list; All still shows them.
+  fireEvent.click(screen.getByRole('radio', { name: /^All,/ }));
   fireEvent.click(
-    screen.getByRole('button', { name: en.meet.call.polls.reopen })
+    await screen.findByRole('button', { name: en.meet.call.polls.reopen })
   );
   await waitFor(() =>
     expect(send).toHaveBeenLastCalledWith('meeting', {

@@ -160,10 +160,12 @@ it('confirms a fresh analysis', async () => {
   await waitFor(() =>
     expect(toast.success).toHaveBeenCalledWith(m.analysis_updated)
   );
+  // A press is explicit, so the room never holds it back.
   expect(send).toHaveBeenCalledWith('meeting', {
     action: 'mira_analyze',
     pollId,
     locale: 'en',
+    explicit: true,
   });
 });
 
