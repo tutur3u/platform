@@ -1,4 +1,5 @@
 import 'server-only';
+import { meetRealtimeServiceHeaders } from '../../call/lib/realtime-service-headers';
 import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
 import { getMeetCallSession } from '@tuturuuu/meet-core/features/call/lib/call-session';
@@ -49,10 +50,7 @@ export async function readMeetingRoomPolicy(
     cache: 'no-store',
     method: settings ? 'PATCH' : 'GET',
     body: settings ? JSON.stringify(settings) : undefined,
-    headers: {
-      Authorization: `Bearer ${session.token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: meetRealtimeServiceHeaders(session.token),
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) throw new Error('meet_room_policy_unavailable');

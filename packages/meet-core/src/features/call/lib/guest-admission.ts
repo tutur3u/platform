@@ -1,4 +1,5 @@
 import 'server-only';
+import { meetRealtimeServiceHeaders } from './realtime-service-headers';
 import { getMeetCallSession } from './call-session';
 import { MeetCallAccessError } from './call-access';
 import type { MeetGuestCallAccess } from './guest-access';
@@ -26,10 +27,7 @@ async function readGuestRemovalStatus(
   url.search = '';
   const response = await fetch(url, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${session.token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: meetRealtimeServiceHeaders(session.token),
     body: JSON.stringify({ action: 'guest.removal.status' }),
     signal: AbortSignal.timeout(10_000),
     cache: 'no-store',

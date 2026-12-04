@@ -4,7 +4,8 @@ const mocks = vi.hoisted(() => {
   class MeetCallAccessError extends Error {
     constructor(
       readonly status: number,
-      message: string
+      message: string,
+      readonly code?: string
     ) {
       super(message);
     }
@@ -211,3 +212,40 @@ it.each([
     );
   }
 );
+
+it('returns the host-plan refusal code when the classroom policy refuses the mint', async () => {
+  mocks.signedInAccess.mockResolvedValue({
+    ...guest(false),
+    admission: 'open',
+    canReadWorkspace: true,
+  });
+  mocks.session.mockRejectedValue(
+    new mocks.MeetCallAccessError(
+      403,
+      'Free meetings require a verified @tuturuuu.com host',
+      'MEET_HOST_PLAN_REQUIRED'
+    )
+  );
+  const response = await POST(request(), params);
+  expect(response.status).toBe(403);
+  expect(await response.json()).toMatchObject({
+    code: 'MEET_HOST_PLAN_REQUIRED',
+  });
+});
+
+it('codes a cross-origin token request as an origin refusal', async () => {
+  const response = await POST(
+    new Request(`https://meet.test/api/meet-call/${meetingId}/token`, {
+      method: 'POST',
+      headers: { origin: 'https://evil.test' },
+      body: '{}',
+    }),
+    params
+  );
+  expect(response.status).toBe(403);
+  expect(await response.json()).toEqual({
+    code: 'MEET_ORIGIN_REJECTED',
+    error: 'Invalid origin',
+  });
+  expect(mocks.signedInAccess).not.toHaveBeenCalled();
+});

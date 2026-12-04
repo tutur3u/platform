@@ -1,4 +1,5 @@
 import { meetRealtimeTokenPayloadSchema } from '@tuturuuu/realtime/meet';
+import { meetRealtimeServiceHeaders } from '../../features/call/lib/realtime-service-headers';
 import {
   pollDefinitionSchema,
   type PollResults,
@@ -59,10 +60,7 @@ export async function liveRoomCommand<T>(
     // workerd does not support redirect: 'error'. Never forward this token
     // to a redirect target; the non-2xx check below rejects redirects.
     redirect: 'manual',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: meetRealtimeServiceHeaders(token),
     body: JSON.stringify(command),
     signal: signal
       ? AbortSignal.any([signal, AbortSignal.timeout(8000)])

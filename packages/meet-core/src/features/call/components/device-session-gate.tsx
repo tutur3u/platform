@@ -9,7 +9,11 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 import { useTabDeviceId } from '../hooks/use-tab-device-id';
-import { retryStartup, startupErrorKey } from '../lib/startup-error';
+import {
+  retryStartup,
+  startupErrorKey,
+  startupRefreshable,
+} from '../lib/startup-error';
 import { NameSetupPrejoin } from '../prejoin/name-setup-prejoin';
 import { PrejoinConnecting } from '../prejoin/prejoin-connecting';
 import {
@@ -197,9 +201,7 @@ function DeviceSessionGate({
             {t('startup_sign_in_action')}
           </Link>
         </Button>
-      ) : errorKey &&
-        errorKey !== 'startup_missing' &&
-        errorKey !== 'startup_guest_removed' ? (
+      ) : errorKey && startupRefreshable(errorKey) ? (
         <Button
           className="w-full pointer-coarse:h-11"
           disabled={session.isFetching}

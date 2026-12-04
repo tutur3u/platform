@@ -1,4 +1,5 @@
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import { meetRealtimeServiceHeaders } from '../../../../../features/call/lib/realtime-service-headers';
 import { isQaTestAccount } from '@tuturuuu/utils/qa-test-account';
 import {
   getMeetCallAccess,
@@ -24,7 +25,10 @@ export async function POST(
 ) {
   const headers = { 'Cache-Control': 'private, no-store' };
   if (request.headers.get('origin') !== new URL(request.url).origin)
-    return Response.json({ error: 'Invalid origin' }, { status: 403, headers });
+    return Response.json(
+      { code: 'MEET_ORIGIN_REJECTED', error: 'Invalid origin' },
+      { status: 403, headers }
+    );
   try {
     const { meetingId } = await params;
     const parsed = z
@@ -130,10 +134,7 @@ export async function POST(
       endpoint.search = '';
       const result = await fetch(endpoint, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: meetRealtimeServiceHeaders(session.token),
         body: JSON.stringify({ mode: joinMode }),
         signal: AbortSignal.timeout(5000),
       }).catch((error: unknown) => {

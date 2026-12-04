@@ -211,6 +211,28 @@ auth error, missing meeting row), the room falls back to the flag-off defaults
 and logs a warning, so a transient outage does not stop every meeting.
 Only a policy refusal is returned to the caller.
 
+The refusal happens when a join token is minted, not when the room page loads,
+so the page opens and the join screen then reports the reason. The token route
+answers `403` with `code: "MEET_HOST_PLAN_REQUIRED"`, and the join screen says
+the host's plan does not include calls, for everyone in that meeting, host
+included, on any network. Other token refusals carry their own codes and
+messages: `MEET_ACCESS_EXPIRED`, `MEET_WORKSPACE_DENIED`,
+`MEET_HOST_CANNOT_HOST` (the host account cannot host yet), `MEET_PARLEY_ACCESS_REQUIRED`, `MEET_OPEN_IN_PARLEY`,
+`MFA_REQUIRED`, `access_denied` (event rooms) and `MEET_GUEST_REMOVED`. The
+generic "connection request was blocked" message is kept for uncoded 403s and
+`MEET_ORIGIN_REJECTED`. Only blocked, unavailable and MFA outcomes offer a
+refresh. Regression coverage: `startup-error.test.ts`,
+`device-session-gate.test.tsx` and the token `route.test.ts` in
+`packages/meet-core`.
+
+Meet's server calls to the meet-realtime Worker (`/room-service`,
+`/room-device`, `/room-state`, `/room-voice-adapter`) send the
+`TuturuuuMeetService` User-Agent from `realtime-service-headers.ts`. Cloudflare
+bot management treats a request with no User-Agent as an unidentified crawler
+and can answer it with an AI Labyrinth `403`. Keep bot management and AI
+Labyrinth off for `meet-realtime.tuturuuu.com`; the room authenticates every
+call with its signed service token.
+
 Decision, 23 November 2026 (owner): staff-hosted meetings have a hard cap of
 100 people for now. Regression coverage: `meet-classroom-policy.test.ts` in
 `packages/utils`.

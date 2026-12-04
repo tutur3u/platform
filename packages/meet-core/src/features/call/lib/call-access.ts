@@ -72,7 +72,11 @@ export async function getMeetCallAccessForUser(
     throw new MeetCallAccessError(404, 'Meeting not found');
   if (!user?.id) throw new MeetCallAccessError(401, 'Sign in to join');
   if (MEETING_APP === 'parley' && !(await hasParleyAccess(user.id)))
-    throw new MeetCallAccessError(403, 'Parley access required');
+    throw new MeetCallAccessError(
+      403,
+      'Parley access required',
+      'MEET_PARLEY_ACCESS_REQUIRED'
+    );
   const db = await createAdminClient({ noCookie: true });
   const { data: meeting, error } = sources.meeting
     ? await sources.meeting()
@@ -120,13 +124,21 @@ export async function getMeetCallAccessForUser(
     if (MEETING_APP === 'parley' && !parleySession)
       throw new MeetCallAccessError(404, 'Scenario session not found');
     if (parleySession && MEETING_APP !== 'parley')
-      throw new MeetCallAccessError(403, 'Open this scenario in Parley');
+      throw new MeetCallAccessError(
+        403,
+        'Open this scenario in Parley',
+        'MEET_OPEN_IN_PARLEY'
+      );
     if (!parleySession) {
       const entitlement = await checkMeetQaEntitlement(meeting.id, db);
       if (entitlement === 'unavailable')
         throw new MeetCallAccessError(503, 'Meeting entitlement unavailable');
       if (entitlement === 'denied')
-        throw new MeetCallAccessError(403, 'Meeting access has expired');
+        throw new MeetCallAccessError(
+          403,
+          'Meeting access has expired',
+          'MEET_ACCESS_EXPIRED'
+        );
     }
     const membership = await verifyWorkspaceMembershipType({
       supabase: db,
@@ -138,7 +150,11 @@ export async function getMeetCallAccessForUser(
       throw new MeetCallAccessError(500, 'Membership lookup failed');
     const creator = meeting.creator_id === user.id;
     if (creator && (!membership.ok || membership.membershipType !== 'MEMBER'))
-      throw new MeetCallAccessError(403, 'Workspace access denied');
+      throw new MeetCallAccessError(
+        403,
+        'Workspace access denied',
+        'MEET_WORKSPACE_DENIED'
+      );
     if (!membership.ok) {
       const { data: identity, error: identityError } =
         await db.auth.admin.getUserById(meeting.creator_id);
@@ -156,7 +172,11 @@ export async function getMeetCallAccessForUser(
             );
           });
       if (!canHost)
-        throw new MeetCallAccessError(403, 'Guest access is unavailable');
+        throw new MeetCallAccessError(
+          403,
+          'Guest access is unavailable',
+          'MEET_HOST_CANNOT_HOST'
+        );
     }
     isHost = creator;
     canReadWorkspace = membership.ok && membership.membershipType === 'MEMBER';

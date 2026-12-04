@@ -4,6 +4,7 @@ import {
   meetAiRefusalMessages,
 } from '../../live-assistant/server/refusals';
 import 'server-only';
+import { meetRealtimeServiceHeaders } from '../lib/realtime-service-headers';
 import {
   MeetAiRefusalCode,
   readMeetAiRefusal,
@@ -272,10 +273,7 @@ export async function callRoomService<T>(
     try {
       response = await fetch(url, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${session.token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: meetRealtimeServiceHeaders(session.token),
         body: JSON.stringify(command),
         signal: AbortSignal.timeout(10000),
         cache: 'no-store',

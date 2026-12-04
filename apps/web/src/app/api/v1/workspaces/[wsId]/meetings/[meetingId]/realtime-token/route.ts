@@ -277,7 +277,7 @@ export async function POST(request: Request, { params }: Params) {
   } catch (error) {
     if (error instanceof MeetClassroomPolicyError)
       return NextResponse.json(
-        { error: error.message },
+        { ...(error.code ? { code: error.code } : {}), error: error.message },
         { status: error.status }
       );
     console.error('Failed to create Meet realtime token', {

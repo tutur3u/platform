@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '../../../../../features/call/lib/realtime-service-headers';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
@@ -113,6 +114,7 @@ it('uses actual same-origin roomRoute and server-signed owner service session', 
   expect(init.headers).toEqual({
     Authorization: 'Bearer synthetic-test-token',
     'Content-Type': 'application/json',
+    'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
   });
   expect(init.signal).toBeInstanceOf(AbortSignal);
 });

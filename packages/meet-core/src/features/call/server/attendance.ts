@@ -1,4 +1,5 @@
 import 'server-only';
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '../lib/realtime-service-headers';
 import type { AttendanceInterval } from '@tuturuuu/realtime/meet';
 import {
   ATTENDANCE_RETENTION_MS,
@@ -198,7 +199,10 @@ async function readRoomLedger(input: {
   const response = await fetch(endpoint, {
     method: 'POST',
     cache: 'no-store',
-    headers: { Authorization: `Bearer ${credential}` },
+    headers: {
+      Authorization: `Bearer ${credential}`,
+      'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
+    },
     signal: AbortSignal.timeout(5000),
   });
   if (response.status === 429)

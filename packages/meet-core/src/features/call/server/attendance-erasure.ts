@@ -1,4 +1,5 @@
 import 'server-only';
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '../lib/realtime-service-headers';
 import {
   MEET_SERVICE_TTL_SECONDS,
   signMeetServiceCredential,
@@ -188,6 +189,7 @@ async function postJson(
         getMeetRealtimeTokenSecret()
       )}`,
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(5000),

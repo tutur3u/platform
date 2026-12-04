@@ -15,7 +15,7 @@ export async function getClassroomParticipantCap(
     return await resolve(meetingId, wsId);
   } catch (error) {
     if (error instanceof MeetClassroomPolicyError)
-      throw new MeetCallAccessError(error.status, error.message);
+      throw new MeetCallAccessError(error.status, error.message, error.code);
     throw error;
   }
 }
@@ -33,7 +33,7 @@ export async function getMeetRoomCapacityLimits(
     });
   } catch (error) {
     if (error instanceof MeetClassroomPolicyError)
-      throw new MeetCallAccessError(error.status, error.message);
+      throw new MeetCallAccessError(error.status, error.message, error.code);
     throw error;
   }
 }

@@ -81,7 +81,7 @@ it.each([
   setup('FREE', email);
   await expect(
     getClassroomParticipantCap('meeting', 'workspace')
-  ).rejects.toMatchObject({ status: 403 });
+  ).rejects.toMatchObject({ status: 403, code: 'MEET_HOST_PLAN_REQUIRED' });
 });
 it.each([
   ['active', '2099-01-01', 10],

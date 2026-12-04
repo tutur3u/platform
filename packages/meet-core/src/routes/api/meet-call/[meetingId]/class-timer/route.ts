@@ -1,4 +1,5 @@
 import { MeetCallAccessError } from '@tuturuuu/meet-core/features/call/lib/call-access';
+import { MEET_REALTIME_SERVICE_USER_AGENT } from '../../../../../features/call/lib/realtime-service-headers';
 import {
   getMeetRealtimeTokenSecret,
   getMeetRealtimeUrl,
@@ -70,6 +71,7 @@ export async function POST(
           claims,
           getMeetRealtimeTokenSecret()
         )}`,
+        'User-Agent': MEET_REALTIME_SERVICE_USER_AGENT,
       },
       signal: AbortSignal.timeout(5000),
     });

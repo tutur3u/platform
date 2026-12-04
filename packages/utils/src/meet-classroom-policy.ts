@@ -6,11 +6,15 @@ import { isActiveQaStaffHost } from './qa-test-account';
 export class MeetClassroomPolicyError extends Error {
   constructor(
     public status: number,
-    message: string
+    message: string,
+    public code?: string
   ) {
     super(message);
   }
 }
+
+/** A Free host who is not verified staff cannot open a classroom room. */
+export const MEET_HOST_PLAN_REQUIRED = 'MEET_HOST_PLAN_REQUIRED';
 
 export const MEET_CLASSROOM_LIMITS_ENV = 'MEET_CLASSROOM_LIMITS_ENABLED';
 /** Hard cap for meetings hosted by a verified @tuturuuu.com staff account. */
@@ -61,7 +65,8 @@ async function resolveHostCap(
   if (tierCap === 10)
     throw new MeetClassroomPolicyError(
       403,
-      'Free meetings require a verified @tuturuuu.com host'
+      'Free meetings require a verified @tuturuuu.com host',
+      MEET_HOST_PLAN_REQUIRED
     );
   return tierCap;
 }

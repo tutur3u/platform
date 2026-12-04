@@ -12,7 +12,8 @@ vi.mock('@tuturuuu/utils/meet-classroom-policy', () => ({
   MeetClassroomPolicyError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -22,7 +23,8 @@ vi.mock('./call-access', () => ({
   MeetCallAccessError: class extends Error {
     constructor(
       public status: number,
-      message: string
+      message: string,
+      public code?: string
     ) {
       super(message);
     }
@@ -44,4 +46,15 @@ it('Meet uses the shared authoritative policy', async () => {
   policy.read.mockResolvedValueOnce(50);
   expect(await getClassroomParticipantCap('meeting', 'workspace')).toBe(50);
   expect(policy.read).toHaveBeenCalledWith('meeting', 'workspace');
+});
+
+it('keeps the policy refusal code on the call access error', async () => {
+  const { MeetClassroomPolicyError } =
+    await import('@tuturuuu/utils/meet-classroom-policy');
+  policy.read.mockRejectedValueOnce(
+    new MeetClassroomPolicyError(403, 'refused', 'MEET_HOST_PLAN_REQUIRED')
+  );
+  await expect(
+    getClassroomParticipantCap('meeting', 'workspace')
+  ).rejects.toMatchObject({ status: 403, code: 'MEET_HOST_PLAN_REQUIRED' });
 });

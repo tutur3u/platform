@@ -216,6 +216,22 @@ it('keeps the access outcome on its own screen', async () => {
   await waitFor(() => expect(mic.stop).toHaveBeenCalled());
 });
 
+it('explains a host-plan refusal instead of calling it a blocked request', async () => {
+  mocks.token.mockRejectedValueOnce(
+    Object.assign(new InternalApiError('refused'), {
+      status: 403,
+      code: 'MEET_HOST_PLAN_REQUIRED',
+    })
+  );
+  withMicrophone();
+  show({ meetUxV2: true });
+  expect(await screen.findByText(call.startup_host_plan)).toBeTruthy();
+  expect(screen.queryByText(call.startup_blocked)).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: call.connection_refresh })
+  ).toBeNull();
+});
+
 it('brings the preview back when a retry after an access outcome succeeds', async () => {
   mocks.token
     .mockRejectedValueOnce(
