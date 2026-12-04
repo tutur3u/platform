@@ -317,6 +317,18 @@ describe('former co-hosts and throttling', () => {
     ).toBe(403);
   });
 
+  it('does not report a co-host who left the room as revoked', () => {
+    const left = room();
+    left.roomAdmins = [];
+    delete left.presence[ADMIN];
+    const result = apply(left, host, {
+      action: 'programming.access.set',
+      revokeSync: ADMIN,
+    });
+    expect(result.status).toBeUndefined();
+    expect(result.body).toMatchObject({ revoked: [] });
+  });
+
   it('limits raised hands per actor', () => {
     const throttled = token('00000000-0000-4000-8000-0000000000a9', 'speaker', {
       roomId: 'throttle-room',

@@ -144,22 +144,23 @@ function warnPushFailed(error: unknown) {
 }
 
 /**
- * Sends the room's current policy to a newly selected code room. A room that
- * has not been seeded yet refuses it; its seed ticket carries the policy.
+ * Sends the room's current policy to a newly selected code room without
+ * waiting for it. A room that has not been seeded yet refuses it, and its seed
+ * ticket carries the same policy, so a failure needs no retry or log.
  */
-export async function pushCurrentProgrammingAccess(
+export function pushCurrentProgrammingAccess(
   scope: Parameters<typeof pushProgrammingRoomAccess>[0],
   policy: ProgrammingAccess
 ) {
-  try {
-    await pushProgrammingRoomAccess(scope, {
-      downgrade: [],
-      viewerCursors: policy.everyoneCursors,
-      revision: policy.revision,
-    });
-  } catch (error) {
-    warnPushFailed(error);
-  }
+  void Promise.resolve()
+    .then(() =>
+      pushProgrammingRoomAccess(scope, {
+        downgrade: [],
+        viewerCursors: policy.everyoneCursors,
+        revision: policy.revision,
+      })
+    )
+    .catch(() => undefined);
 }
 
 /** The policy a join or seed ticket carries into the code room. */

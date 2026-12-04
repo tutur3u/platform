@@ -234,9 +234,12 @@ function applyProgrammingAccess(
     const person = Object.values(snapshot.presence).find(
       (entry) => meetRoomAdminKey(entry) === key
     );
+    // Someone who left is not demoted: their sockets are closed and their
+    // ticket expires on its own.
+    if (!person)
+      return { state: snapshot, body: { access: current, revoked: [] } };
     const admin =
-      (!!person && isMeetRoomAdmin(person)) ||
-      !!snapshot.roomAdmins?.includes(key);
+      isMeetRoomAdmin(person) || !!snapshot.roomAdmins?.includes(key);
     const edit = programmingCapabilities(current, { key, admin }).edit;
     return {
       state: snapshot,

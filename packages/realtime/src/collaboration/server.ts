@@ -75,8 +75,11 @@ export const collaborationAccessBody = z
   .object({
     downgrade: z.array(z.guid()).max(64).default([]),
     viewerCursors: z.boolean(),
-    /** Policy revision; the room ignores a push older than one it applied. */
-    revision: z.number().int().nonnegative(),
+    /**
+     * Policy revision; a push older than the one the room applied cannot
+     * change its viewer-cursor switch. Absent means 0.
+     */
+    revision: z.number().int().nonnegative().default(0),
   })
   .strict();
 export const collaborationClientMessage = z.discriminatedUnion('type', [

@@ -151,25 +151,44 @@ describe('viewer presence', () => {
 });
 
 describe('ordering and replay', () => {
-  it('ignores a push older than the stored revision', async () => {
+  it('keeps the newer cursor switch but still demotes on a stale push', async () => {
+    // A revoke at revision 3 lands after a cursor toggle at revision 4.
     const editor = socket(EDITOR, 'editor');
     const { request, ticket: signed } = push({
       downgrade: [EDITOR],
-      viewerCursors: true,
+      viewerCursors: false,
       revision: 3,
     });
     const result = await applyCollaborationAccess(
       request,
       signed,
       [editor] as unknown as WebSocket[],
-      { viewerCursors: false, revision: 5 }
+      { viewerCursors: true, revision: 4 },
+      1_000
     );
     expect(await result.response.json()).toEqual({
-      downgraded: 0,
+      downgraded: 1,
       stale: true,
     });
-    expect(result.access).toBeUndefined();
-    expect(editor.attachment.ticket.role).toBe('editor');
+    expect(editor.attachment.ticket.role).toBe('viewer');
+    expect(result.access).toEqual({
+      viewerCursors: true,
+      revision: 4,
+      revokedAt: { [EDITOR]: 1_000 },
+    });
+    expect(effectiveTicket(ticket(EDITOR, 'editor'), result.access).role).toBe(
+      'viewer'
+    );
+  });
+
+  it('reads a push without a revision as revision 0', async () => {
+    const { request, ticket: signed } = push({
+      downgrade: [EDITOR],
+      viewerCursors: true,
+    });
+    const result = await applyCollaborationAccess(request, signed, []);
+    expect(result.response.status).toBe(200);
+    expect(result.access).toMatchObject({ viewerCursors: true, revision: 0 });
   });
 
   it('turns a cached editor ticket issued before a revocation into viewer', async () => {

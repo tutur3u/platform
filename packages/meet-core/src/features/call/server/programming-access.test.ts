@@ -233,6 +233,32 @@ describe('policy reaches new and reseeded code rooms', () => {
     );
   });
 
+  it('does not wait on or log a push to a room that is not seeded yet', async () => {
+    mocks.room.mockImplementation(
+      async (_access, command: { action: string }) =>
+        command.action === 'programming.read'
+          ? { selection, access: { everyoneCursors: false, revision: 1 } }
+          : { selection }
+    );
+    mocks.getPlayground.mockResolvedValue({ language: 'python', name: 'Demo' });
+    mocks.pushAccess.mockReturnValue(new Promise(() => undefined));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    // A push that never settles does not hold the selection open.
+    await setMeetingProgramming(access, {
+      kind: 'playground',
+      id: projectId,
+      language: 'python',
+    });
+    mocks.pushAccess.mockRejectedValue(new Error('not seeded'));
+    await setMeetingProgramming(access, {
+      kind: 'playground',
+      id: projectId,
+      language: 'python',
+    });
+    await Promise.resolve();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('pushes a downgrade when the room confirms a former co-host lost edit', async () => {
     mocks.room.mockImplementation(
       async (_access, command: { action: string }) =>

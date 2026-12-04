@@ -154,19 +154,24 @@ export function useProgrammingAccess({
   // A viewer hears when a host lets them edit or takes it back.
   // When a co-host loses room admin, an admin's browser asks the room to
   // re-check them so the code room drops their edit at once.
+  // Someone who leaves is not a demotion, so only a co-host who is still
+  // present without admin is re-checked.
   const admins = useRef<Set<string> | null>(null);
   const adminKeys = people
     .filter((person) => person.admin && !person.host)
     .map((person) => person.key)
     .join(',');
+  const presentKeys = people.map((person) => person.key).join(',');
   useEffect(() => {
     const now = new Set(adminKeys ? adminKeys.split(',') : []);
+    const present = new Set(presentKeys ? presentKeys.split(',') : []);
     const before = admins.current;
     admins.current = now;
     if (!before || !capabilities.admin) return;
     for (const key of before)
-      if (!now.has(key)) changeRef.current({ revokeSync: key });
-  }, [adminKeys, capabilities.admin]);
+      if (!now.has(key) && present.has(key))
+        changeRef.current({ revokeSync: key });
+  }, [adminKeys, presentKeys, capabilities.admin]);
   // The first value comes from room presence, so it never toasts itself.
   const lastEdit = useRef<boolean | undefined>(undefined);
   const known = !!self;

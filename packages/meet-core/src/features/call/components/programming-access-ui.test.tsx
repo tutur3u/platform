@@ -114,7 +114,10 @@ function mount({
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const view = (next: ProgrammingAccess) => (
+  const view = (
+    next: ProgrammingAccess,
+    people: Record<string, MeetRealtimePresence> = participants
+  ) => (
     <QueryClientProvider client={client}>
       <NextIntlClientProvider locale="en" messages={messages}>
         <ProgrammingPanel
@@ -123,7 +126,7 @@ function mount({
           selection={selection}
           api={api()}
           accessApi={accessApi as never}
-          room={{ participants, selfUserId: self, access: next }}
+          room={{ participants: people, selfUserId: self, access: next }}
         />
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -131,7 +134,10 @@ function mount({
   const rendered = render(view(access));
   return {
     accessApi,
-    rerender: (next: ProgrammingAccess) => rendered.rerender(view(next)),
+    rerender: (
+      next: ProgrammingAccess,
+      people?: Record<string, MeetRealtimePresence>
+    ) => rendered.rerender(view(next, people)),
   };
 }
 
@@ -294,5 +300,35 @@ describe('roster rules', () => {
     expect(
       coprogrammingAccessKey({ edit: true, run: false, cursors: true })
     ).toBe('e-c');
+  });
+});
+
+describe('Co-programming co-host changes', () => {
+  const COHOST = '00000000-0000-4000-8000-0000000000d3';
+  const cohost = (roomAdmin: boolean) => ({
+    ...participants,
+    [COHOST]: {
+      ...presence(COHOST, 'speaker', 'Co-host'),
+      roomAdmin,
+    } as MeetRealtimePresence,
+  });
+
+  it('re-checks a co-host who stays after losing admin', async () => {
+    const { accessApi, rerender } = mount({ self: HOST });
+    rerender(DEFAULT_PROGRAMMING_ACCESS, cohost(true));
+    rerender(DEFAULT_PROGRAMMING_ACCESS, cohost(false));
+    await waitFor(() =>
+      expect(accessApi.set).toHaveBeenCalledWith('meeting', {
+        revokeSync: COHOST,
+      })
+    );
+  });
+
+  it('does not treat a co-host leaving as a demotion', async () => {
+    const { accessApi, rerender } = mount({ self: HOST });
+    rerender(DEFAULT_PROGRAMMING_ACCESS, cohost(true));
+    rerender(DEFAULT_PROGRAMMING_ACCESS, participants);
+    await act(async () => undefined);
+    expect(accessApi.set).not.toHaveBeenCalled();
   });
 });

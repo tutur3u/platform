@@ -132,7 +132,7 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
   if (selection) {
     const room = await readProgrammingRoom(access).catch(() => null);
     if (room)
-      await pushCurrentProgrammingAccess(
+      pushCurrentProgrammingAccess(
         {
           ...(await meetingProgrammingScope(access, selection)),
           role: 'owner',

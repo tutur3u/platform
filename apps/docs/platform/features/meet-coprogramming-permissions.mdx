@@ -86,7 +86,9 @@ Deploy `apps/meet-realtime` together with the Meet app, or before it. Meet
 tickets carry new optional fields (`iat`, `viewerCursors`, `accessRevision`),
 and an older code-room Worker rejects them. An older Meet app with a newer
 Worker keeps working: its tickets omit the fields, and its rooms fall back to
-the host-only default.
+the host-only default. A policy push without a revision is read as revision 0;
+it still demotes the editors it lists but cannot override a newer cursor
+switch.
 
 ## Participant tools
 

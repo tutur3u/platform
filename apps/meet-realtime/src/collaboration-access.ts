@@ -22,6 +22,11 @@ export type CollaborationAccess = {
 
 /** A revoked editor's cached ticket lives at most this long. */
 const REVOCATION_TTL_MS = 120_000;
+/**
+ * Bounds the stored map. Past this many revocations inside the TTL the oldest
+ * entries are evicted early; an evicted editor's cached ticket still expires
+ * within its 60-second lifetime, and their open sockets were already demoted.
+ */
 const REVOCATION_LIMIT = 256;
 
 function pruneRevocations(revokedAt: Record<string, number>, now: number) {
@@ -69,7 +74,8 @@ export function ticketAccess(
 /**
  * Applies a signed server push. Sockets of revoked editors drop to viewer at
  * once instead of at their next ticket refresh, and their earlier tickets stop
- * granting edit. A push older than the stored revision changes nothing.
+ * granting edit. A push older than the stored revision still demotes its
+ * revoked editors, but cannot roll back the viewer-cursor switch.
  */
 export async function applyCollaborationAccess(
   request: Request,
@@ -91,8 +97,8 @@ export async function applyCollaborationAccess(
   } catch {
     return { response: new Response(null, { status: 400 }) };
   }
-  if (current?.revision !== undefined && parsed.revision < current.revision)
-    return { response: Response.json({ downgraded: 0, stale: true }) };
+  const stale =
+    current?.revision !== undefined && parsed.revision < current.revision;
   const revokedAt = pruneRevocations({ ...current?.revokedAt }, now);
   for (const userId of parsed.downgrade) revokedAt[userId] = now;
   const revoked = new Set(parsed.downgrade);
@@ -114,10 +120,10 @@ export async function applyCollaborationAccess(
     downgraded += 1;
   }
   return {
-    response: Response.json({ downgraded }),
+    response: Response.json(stale ? { downgraded, stale } : { downgraded }),
     access: {
-      viewerCursors: parsed.viewerCursors,
-      revision: parsed.revision,
+      viewerCursors: stale ? current?.viewerCursors : parsed.viewerCursors,
+      revision: stale ? current?.revision : parsed.revision,
       revokedAt: pruneRevocations(revokedAt, now),
     },
   };
