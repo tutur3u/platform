@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   confirmMeetMiraAccount,
+  type RoomMiraConsent,
   readMeetMiraAccountConfirmation,
   readRoomMiraConsent,
 } from '@tuturuuu/internal-api';
@@ -23,11 +24,48 @@ export type MiraEnablePlan = {
   room: boolean;
   /** The room asks the host to confirm their account first. */
   account: boolean;
+  /**
+   * The host turns their own Mira on ("Mira for me") so the action that
+   * opened the dialog, such as Start transcript, can continue.
+   */
+  self: boolean;
   /** Only the workspace owner, an admin or staff can allow AI; this person cannot. */
   ownerNeeded: boolean;
   /** Who is accepting for the workspace: owner, admin or staff. */
   role?: 'owner' | 'admin' | 'staff' | null;
 };
+
+/** The step of the enable flow that failed. */
+export type MiraEnableStep =
+  | 'workspace'
+  | 'room'
+  | 'account'
+  | 'self'
+  | 'start';
+
+/** A failure tagged with the step it happened in, for an accurate message. */
+export class MiraEnableStepError extends Error {
+  constructor(
+    readonly step: MiraEnableStep,
+    readonly cause: unknown
+  ) {
+    super(`Mira enable failed at ${step}`);
+  }
+}
+
+/** The step a failure of the enable action belongs to. */
+export function miraEnableFailedStep(error: unknown): MiraEnableStep {
+  return error instanceof MiraEnableStepError ? error.step : 'room';
+}
+
+async function inStep<T>(step: MiraEnableStep, work: () => Promise<T>) {
+  try {
+    return await work();
+  } catch (error) {
+    if (error instanceof MiraEnableStepError) throw error;
+    throw new MiraEnableStepError(step, error);
+  }
+}
 
 /**
  * The missing steps to turn Mira on, and one action that takes them in
@@ -36,12 +74,19 @@ export type MiraEnablePlan = {
  * terms version in one row), then the host's room acceptance. A retry reads
  * fresh state and repeats only what is still missing, so a failure after the
  * workspace step never repeats it or leaves a half-written record.
+ *
+ * When the dialog continues another action (`continues`), the host's own
+ * Mira choice is part of the same confirm: the room acceptance alone leaves
+ * "Mira for me" off and the room refuses the host's transcript Allow. That
+ * choice is recorded for this person only, under the room notice the dialog
+ * shows, after their account confirmation when the room asks for it.
  */
 export function useMiraEnableFlow({
   wsId,
   meetingId,
   canManage,
   workspaceBlocked,
+  continues = false,
 }: {
   wsId: string;
   meetingId: string;
@@ -49,6 +94,8 @@ export function useMiraEnableFlow({
   canManage: boolean;
   /** The workspace gate refused for this person's request. */
   workspaceBlocked: boolean;
+  /** The dialog continues an action that needs the host's own Mira on. */
+  continues?: boolean;
 }) {
   const accountId = useContext(CallPanelOwnerContext);
   const callUx = useMeetCallUx();
@@ -90,6 +137,7 @@ export function useMiraEnableFlow({
     workspace: terms.state === 'owner',
     room: roomOff,
     account: accountRequired,
+    self: continues && roomOff && (!room || room.choice !== 'on'),
     ownerNeeded:
       terms.state === 'read-only' && (workspaceBlocked || !mira.available),
     role: terms.role,
@@ -103,51 +151,113 @@ export function useMiraEnableFlow({
       onEnabled?: () => Promise<unknown>
     ): Promise<'enabled' | 'account_statement_required'> => {
       if (mira.availabilityRefusal?.code === 'room_mira_disabled')
-        throw new Error('Room Mira is off in Meeting defaults');
-      if (terms.state === 'owner') {
-        const saved = await terms.acceptAsync();
-        if (!saved.attested) throw new Error('Mira terms were not accepted');
-      }
-      if (!activePlan.room) {
-        await onEnabled?.();
-        return 'enabled';
-      }
+        throw new MiraEnableStepError(
+          'room',
+          new Error('Room Mira is off in Meeting defaults')
+        );
+      if (terms.state === 'owner')
+        await inStep('workspace', async () => {
+          const saved = await terms.acceptAsync();
+          if (!saved.attested) throw new Error('Mira terms were not accepted');
+        });
+      const finish = async () => {
+        await inStep('start', async () => onEnabled?.());
+        return 'enabled' as const;
+      };
+      if (!activePlan.room) return finish();
       // Read the room fresh on every attempt: a repeated acceptance opens a
       // new revision and resets everyone's choice, so it must never follow
       // one that already took effect.
-      await client.cancelQueries({ queryKey: key, exact: true });
-      let current = await client.fetchQuery({
-        queryKey: key,
-        queryFn: () => readRoomMiraConsent(meetingId),
-        staleTime: 0,
+      let current = await inStep('room', async () => {
+        await client.cancelQueries({ queryKey: key, exact: true });
+        const fresh = await client.fetchQuery({
+          queryKey: key,
+          queryFn: () => readRoomMiraConsent(meetingId),
+          staleTime: 0,
+        });
+        if (!fresh.available) throw new Error('Room Mira is unavailable');
+        return fresh;
       });
-      if (!current.available) throw new Error('Room Mira is unavailable');
-      if (!current.acceptance) {
-        if (!current.canAccept) throw new Error('Host permission required');
-        if (current.accountConfirmation === 'required') {
+      // Before the room acceptance a failure leaves Mira off, so it reads as
+      // the room step; after it, Mira is on and only this person's part is
+      // missing.
+      const confirmAccount = (step: MiraEnableStep) =>
+        inStep(step, async () => {
           if (!accountId) throw new Error('Mira account is unavailable');
-          // Never record account confirmation unless the dialog already showed
-          // the account statement before the user clicked.
-          if (!activePlan.account) {
-            setPlan((prev) => ({ ...(prev ?? live), account: true }));
-            return 'account_statement_required';
-          }
-          current = await confirmMeetMiraAccount(meetingId, accountId, locale);
-          client.setQueryData(key, current);
+          const next = await confirmMeetMiraAccount(
+            meetingId,
+            accountId,
+            locale
+          );
+          client.setQueryData(key, next);
           void client.invalidateQueries({
             queryKey: miraAccountConfirmationKey(accountId),
           });
-          if (!current.available) throw new Error('Room Mira is unavailable');
-          if (current.acceptance) {
-            await onEnabled?.();
-            return 'enabled';
-          }
-          if (!current.canAccept) throw new Error('Host permission required');
+          if (!next.available) throw new Error('Room Mira is unavailable');
+          return next;
+        });
+      // Never record account confirmation or the host's own choice unless
+      // the dialog already showed what they agree to before the click.
+      const review = (missing: Partial<MiraEnablePlan>) => {
+        setPlan((prev) => ({ ...(prev ?? live), ...missing }));
+        return 'account_statement_required' as const;
+      };
+      if (!current.acceptance) {
+        if (!current.canAccept)
+          throw new MiraEnableStepError(
+            'room',
+            new Error('Host permission required')
+          );
+        if (current.accountConfirmation === 'required') {
+          if (!activePlan.account) return review({ account: true });
+          current = await confirmAccount('room');
         }
-        await mira.acceptance.mutateAsync('accept');
+        if (!current.acceptance) {
+          if (!current.canAccept)
+            throw new MiraEnableStepError(
+              'room',
+              new Error('Host permission required')
+            );
+          const accepted: RoomMiraConsent | undefined = await inStep(
+            'room',
+            () => mira.acceptance.mutateAsync('accept')
+          );
+          if (accepted?.available) current = accepted;
+        }
       }
-      await onEnabled?.();
-      return 'enabled';
+      if (continues && !current.acceptance)
+        // The acceptance reply carried no room view; the host's own choice
+        // needs the revision it is given for.
+        current = await inStep('self', async () => {
+          const fresh = await client.fetchQuery({
+            queryKey: key,
+            queryFn: () => readRoomMiraConsent(meetingId),
+            staleTime: 0,
+          });
+          if (!fresh.available || !fresh.acceptance)
+            throw new Error('Room Mira is not on');
+          return fresh;
+        });
+      if (continues && (current.choice !== 'on' || current.noticeStale)) {
+        if (current.accountConfirmation === 'required') {
+          if (!activePlan.account) return review({ account: true, self: true });
+          current = await confirmAccount('account');
+        }
+        if (current.choice !== 'on' || current.noticeStale) {
+          if (!activePlan.self) return review({ self: true });
+          await inStep('self', async () => {
+            const next = await mira.choose.mutateAsync({
+              choice: 'on',
+              source: 'confirm',
+            });
+            // The room must show this person's Mira on before the action
+            // continues; a staged on that did not take effect is a failure.
+            if (!next.available || next.choice !== 'on')
+              throw new Error('Mira did not turn on for this person');
+          });
+        }
+      }
+      return finish();
     },
   });
   return {

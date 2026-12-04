@@ -178,10 +178,6 @@ export function useRoomMira(meetingId: string, accountId?: string) {
   const legacyText = useMiraConsentText(notice.mode);
   const meetUxV2 = useMeetUxV2();
   const accountFlow = meetUxV2 && data?.accountConfirmation !== undefined;
-  // The account flow's on is given beside the room notice, with About Mira
-  // in the same control; both are hashed.
-  const accountText = miraRoomChoiceText((key) => t(key), notice.mode);
-  const text = accountFlow ? accountText : legacyText;
   const locale = useLocale();
   const save = (next: RoomMiraConsent) =>
     queryClient.setQueryData(roomMiraConsentKey(meetingId), next);
@@ -202,21 +198,39 @@ export function useRoomMira(meetingId: string, accountId?: string) {
       const ticket = (latestChoice.get(meetingId) ?? 0) + 1;
       latestChoice.set(meetingId, ticket);
       const superseded = () => latestChoice.get(meetingId) !== ticket;
+      // Read the live query cache so a choice made in the same turn as a
+      // host acceptance carries that acceptance's revision and notice.
+      const cached = queryClient.getQueryData<RoomMiraConsent>(
+        roomMiraConsentKey(meetingId)
+      );
+      const liveData = cached?.available ? cached : data;
+      const liveAccountFlow =
+        meetUxV2 && liveData?.accountConfirmation !== undefined;
+      // The legacy notice text is the one rendered, so it keeps its mode.
+      const liveNotice =
+        liveAccountFlow && liveData?.noticeMode
+          ? { mode: liveData.noticeMode, known: true }
+          : notice;
+      // The account flow's on is given beside the room notice, with About
+      // Mira in the same control; both are hashed.
+      const liveText = liveAccountFlow
+        ? miraRoomChoiceText((key) => t(key), liveNotice.mode)
+        : legacyText;
       // A Join state carries the hash of the room-capture notice it showed.
-      const mode = input.textHash ? 'room' : notice.mode;
+      const mode = input.textHash ? 'room' : liveNotice.mode;
       // Mira is turned on only under a notice known to be this meeting's.
       // Turning it off is never held back.
-      if (input.choice === 'on' && !input.textHash && !notice.known)
+      if (input.choice === 'on' && !input.textHash && !liveNotice.known)
         throw new Error('The meeting notice is not known yet');
       const payload = {
         choice: input.choice,
         version: MIRA_ROOM_NOTICE_VERSION,
-        acceptanceRevision: data?.acceptance?.revision ?? 0,
+        acceptanceRevision: liveData?.acceptance?.revision ?? 0,
         source: input.source,
         textHash:
           input.textHash ??
-          (await hashMiraConsentText(input.noticeText ?? text)),
-        ...(accountFlow && accountId ? { expectedActorId: accountId } : {}),
+          (await hashMiraConsentText(input.noticeText ?? liveText)),
+        ...(liveAccountFlow && accountId ? { expectedActorId: accountId } : {}),
         locale: input.locale ?? locale,
         ...(mode === 'self' ? { noticeMode: 'self' as const } : {}),
       };

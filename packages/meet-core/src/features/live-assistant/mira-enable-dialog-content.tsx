@@ -17,7 +17,26 @@ import { useTranslations } from 'next-intl';
 import { type RefObject, useId, useState } from 'react';
 import { MiraWorkspaceTerms } from './mira-workspace-terms';
 import { MeetAiRefusalState } from '../meet-ai-refusal/meet-ai-refusal-state';
-import { useMiraEnableFlow } from './use-mira-enable-flow';
+import { RoomMiraRoomNotice } from '../call/components/room-mira-room-notice';
+import {
+  type MiraEnableStep,
+  miraEnableFailedStep,
+  useMiraEnableFlow,
+} from './use-mira-enable-flow';
+
+/** The message for the step the enable action failed in. */
+function failureKey(step: MiraEnableStep, workspaceDone: boolean) {
+  switch (step) {
+    case 'account':
+      return 'enable_account_failed';
+    case 'self':
+      return 'enable_self_failed';
+    case 'start':
+      return 'enable_start_failed';
+    default:
+      return workspaceDone ? 'enable_partial_failed' : 'enable_failed';
+  }
+}
 
 /**
  * The steps still missing to turn Mira on, with one action for all of
@@ -30,6 +49,7 @@ export function MiraEnableDialogContent({
   canManage,
   workspaceBlocked,
   onEnabled,
+  forSelf = false,
   onDecline,
   onDone,
   busyRef,
@@ -39,6 +59,8 @@ export function MiraEnableDialogContent({
   canManage: boolean;
   workspaceBlocked: boolean;
   onEnabled?: () => Promise<unknown>;
+  /** The confirm also turns the host's own Mira on before `onEnabled`. */
+  forSelf?: boolean;
   onDecline: () => void;
   onDone: () => void;
   /** Mirrors the running action so the host ignores closes meanwhile. */
@@ -55,6 +77,7 @@ export function MiraEnableDialogContent({
       meetingId,
       canManage,
       workspaceBlocked,
+      continues: forSelf && !!onEnabled,
     });
   if (busyRef) busyRef.current = enable.isPending;
   if (availabilityRefusal?.code === 'room_mira_disabled')
@@ -185,11 +208,12 @@ export function MiraEnableDialogContent({
           <p>
             {consent('host_adults')}. {consent('host_terms_v2')}
           </p>
+          {plan.self && <RoomMiraRoomNotice />}
         </div>
       )}
       {enable.isError && (
         <p className="text-destructive text-sm" role="alert">
-          {ai(workspaceDone ? 'enable_partial_failed' : 'enable_failed')}
+          {ai(failureKey(miraEnableFailedStep(enable.error), workspaceDone))}
         </p>
       )}
       <DialogFooter className="gap-2">

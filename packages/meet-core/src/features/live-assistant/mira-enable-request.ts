@@ -13,6 +13,11 @@ export type MiraEnableRequest = {
   reason: 'workspace' | 'room';
   /** Runs once every missing step is done, such as starting the transcript. */
   onEnabled?: () => Promise<unknown>;
+  /**
+   * `onEnabled` needs the requester's own Mira on (Start transcript), so the
+   * same confirm turns it on for them, and only for them.
+   */
+  forSelf?: boolean;
 };
 
 let request: MiraEnableRequest | null = null;

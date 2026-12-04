@@ -123,6 +123,8 @@ export function MeetingAiPanel({
     openEnable?.({
       meetingId: ai.meetingId,
       reason: 'room',
+      // The start needs the host's own Mira on, so the confirm turns it on.
+      forSelf: true,
       // The dialog names its own failure; a refused start keeps its reason.
       onEnabled: () =>
         start().catch((error: unknown) => {
