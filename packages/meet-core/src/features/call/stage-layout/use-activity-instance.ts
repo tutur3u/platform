@@ -259,7 +259,10 @@ export function useActivityInstance({
         ? { ...snapshot, progress: snapshot.progress ?? null }
         : snapshot;
     if (!fitsActivityInstanceMetadata(patchMetadata(from.metadata, patch))) {
+      // Content the room replaces stops the action; other content is left
+      // unsaved, and either way the host is told why.
       if (restores) throw new DeckTooLargeError();
+      toast.error(t('too_large'));
       return;
     }
     try {
@@ -278,9 +281,9 @@ export function useActivityInstance({
   /**
    * The server already marked `instance` active; this shows it in the room,
    * then marks it active locally. When the room refuses the content, the
-   * server is switched back to `from` and a deck created for this action is
-   * archived, so the server and the room stay on the same deck. A rollback
-   * that fails is reported instead of ignored.
+   * server is switched back to `from`; once that succeeds, a deck created for
+   * this action is no longer active and is archived. A rollback that fails,
+   * or one with no deck to return to, is reported instead of ignored.
    */
   const openInRoom = async (
     instance: MeetActivityInstance,
@@ -297,23 +300,22 @@ export function useActivityInstance({
         { clear: options.clear, replace: options.replace, deck: instance.id }
       )
     ) {
-      let rolledBack = true;
-      if (from)
-        await updateMeetActivityInstances(meetingId, {
-          action: 'switch',
-          instanceId: from.id,
-        }).catch(() => {
-          rolledBack = false;
-        });
-      if (options.created)
+      const rolledBack = from
+        ? await updateMeetActivityInstances(meetingId, {
+            action: 'switch',
+            instanceId: from.id,
+          }).then(
+            () => true,
+            () => false
+          )
+        : false;
+      if (rolledBack && options.created)
         await updateMeetActivityInstances(meetingId, {
           action: 'update',
           instanceId: instance.id,
           activityKind: kind,
           metadataPatch: { archived: true },
-        }).catch(() => {
-          rolledBack = false;
-        });
+        }).catch(() => undefined);
       throw rolledBack ? new RoomNotReadyError() : new RollbackFailedError();
     }
     hydratedIdRef.current = instance.id;
@@ -458,7 +460,11 @@ export function useActivityInstance({
         writes.map(({ id, position }) => ({ id, patch: { position } }))
       );
   };
-  /** Archives a deck the room is not on; the room's deck cannot be archived. */
+  /**
+   * Archives a deck the room is not on. The server also refuses to archive
+   * the active deck, so another host's switch cannot be archived from a
+   * stale picker.
+   */
   const archive = (instanceId: string) => {
     if (instanceId === active?.id) return;
     editMutation.mutate([{ id: instanceId, patch: { archived: true } }]);

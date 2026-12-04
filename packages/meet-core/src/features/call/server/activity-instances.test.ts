@@ -288,6 +288,40 @@ describe('activity-instances server service', () => {
     ).toBe(false);
   });
 
+  it('refuses to archive the active instance', async () => {
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances' ? [row()] : row()
+    );
+    await expect(
+      mod.runMeetingActivityInstanceAction(member(), {
+        action: 'update',
+        instanceId,
+        metadataPatch: { archived: true },
+      })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(fx.rpc).not.toHaveBeenCalledWith(
+      'update_meet_activity_instance_state',
+      expect.anything()
+    );
+    // An inactive instance archives, and restoring the active one is fine.
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances'
+        ? [row({ is_active: false })]
+        : row()
+    );
+    await mod.runMeetingActivityInstanceAction(member(), {
+      action: 'update',
+      instanceId,
+      metadataPatch: { archived: true },
+    });
+    expect(fx.rpc).toHaveBeenLastCalledWith(
+      'update_meet_activity_instance_state',
+      expect.objectContaining({
+        p_metadata: expect.objectContaining({ archived: true }),
+      })
+    );
+  });
+
   it('refuses a patch that would grow the stored metadata past the limit', async () => {
     fx.rpc.mockImplementation(async (name: string) =>
       name === 'list_meet_activity_instances'

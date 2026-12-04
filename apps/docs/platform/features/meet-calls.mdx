@@ -1149,6 +1149,8 @@ decks there or create a new empty deck; other members only read it.
   switch is refused with a notice instead of saving a view that is not there.
   Saved instance metadata is limited to 64 KB; a room deck over that limit
   stops the switch with a notice to remove cards, checked before any write.
+  Activities whose content the room does not replace skip that save with the
+  same notice.
 - The save names the deck the host believes is active, and the server refuses
   it when another host switched first, so a stale view cannot overwrite a
   deck. The check runs just before the write; it narrows the window between
@@ -1156,9 +1158,10 @@ decks there or create a new empty deck; other members only read it.
 - The order of a switch: save the deck being left, mark the chosen deck
   active on the server (creating it first for a new or duplicated deck), then
   send it to the room, and only then mark it active in the picker. If the room
-  refuses the deck, the server is switched back to the previous deck and a
-  deck created for the switch is archived. A switch back that fails shows a
-  notice to choose the room's deck again.
+  refuses the deck, the server is switched back to the previous deck; once
+  that succeeds, a deck created for the switch is archived. A switch back
+  that fails (or has no previous deck) shows a notice to choose the room's
+  deck again, and the new deck stays listed.
 - Every reader refetches the picker when the room's deck changes, so
   participants' pickers follow the host's switch, including back to an
   earlier deck.
@@ -1172,7 +1175,9 @@ decks there or create a new empty deck; other members only read it.
 - Each deck's menu renames, duplicates, moves it up or down, or archives it.
   A duplicate copies the cards (the room's live cards for the room's deck) and
   opens the copy. Archiving asks for confirmation, hides the deck and keeps
-  its cards (`metadata.archived`); the room's own deck cannot be archived.
+  its cards (`metadata.archived`). The room's own deck cannot be archived:
+  the picker disables it, and the server refuses (409) to archive the active
+  instance, so a stale picker cannot hide another host's deck.
   Archived decks still count toward the 50 saved per series, so the picker
   lists them under **Archived** with **Restore**. The order is stored as
   `metadata.position`. Rename, reorder, archive and restore send only the

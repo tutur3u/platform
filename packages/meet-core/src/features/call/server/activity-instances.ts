@@ -291,6 +291,10 @@ export async function runMeetingActivityInstanceAction(
       if (active?.id !== action.expectedActiveInstanceId)
         throw new MeetCallAccessError(409, 'Activity instance changed');
     }
+    // The deck the room is on cannot be archived; a stale picker would
+    // otherwise hide the active deck from every host.
+    if (action.metadataPatch?.archived === true && target.is_active)
+      throw new MeetCallAccessError(409, 'Active activity instance');
     if (action.metadataPatch) {
       metadata = mergeMetadataPatch(
         mapActivityInstance(target).metadata,
