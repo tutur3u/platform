@@ -31,10 +31,21 @@ else's paid team subscription does not confer personal playground access.
 Owners may invite named accounts as editors or viewers. Invited accounts must
 also have playground access. Only owners manage collaborators.
 
-Meet is an intentional exception: a current, confirmed `@tuturuuu.com` room
-admin elevates programming and playground access for all admitted participants
-in that room. The server checks the host's auth identity. This does not grant a
-permanent benefit, expose workspace archives or bypass the waiting room. Closing
+Meet is an intentional exception: a staff meeting creator elevates programming
+and playground access for all admitted participants in that room. Staff means a
+confirmed `@tuturuuu.com` account signed in with any provider; a linked Microsoft
+identity must come from the configured staff tenant. An active
+`ttr qa users --staff` host counts until its run expires, so QA rehearses the
+same room. The server reads the creator's current auth identity; elevation
+follows the stored meeting creator, not co-hosts. Learners in an elevated room
+need no playground entitlement, because runs and saves are charged to the host.
+If the database does not elevate a staff host's room, learners still join on the
+host's own playground access. In every other room the host must hold playground
+access, and each learner needs their own. A refusal names whether the host or the learner lacks access, in the
+viewer's language. This does not grant a permanent benefit, expose workspace
+archives or bypass the waiting room. Regression coverage:
+`packages/meet-core/src/features/call/server/programming-admission.test.ts` and
+`apps/database/supabase/tests/meeting-programming-elevation.sql`. Closing
 the meeting prevents fresh coding tickets; outstanding tickets expire shortly.
 The host selects a Learn problem or owner-controlled playground for the room.
 Learn problem execution uses public tests; hidden test data is never shared.

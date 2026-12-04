@@ -42,6 +42,10 @@ import {
   syncSeriesActivityInstanceSafe,
 } from './activity-instances';
 import { isOutsideMeetViewer } from './outside-viewer';
+import {
+  requireHostPlaygroundAccess,
+  requirePlaygroundAdmission,
+} from './programming-admission';
 import { callRoomService, type SignedInMeetCallAccess } from './room-service';
 
 type Access = SignedInMeetCallAccess;
@@ -102,13 +106,7 @@ export async function setMeetingProgramming(access: Access, payload: unknown) {
     .parse(payload);
   let resourceTitle: string | undefined;
   if (selection?.kind === 'playground') {
-    if (
-      !(await elevated(access)) &&
-      !(await accountPrivateRpc<boolean>('account_playgrounds_allowed', {
-        p_actor_id: access.user.id,
-      }))
-    )
-      throw new MeetCallAccessError(403, 'Playground access required');
+    await requireHostPlaygroundAccess(access, await elevated(access));
     const project = await getPlayground(access.user.id, selection.id);
     if (project.language !== selection.language)
       throw new MeetCallAccessError(400, 'Invalid project language');
@@ -215,17 +213,7 @@ async function authorizePlayground(
     throw new MeetCallAccessError(409, 'Select a playground');
   const ownerId = access.meeting.creator_id!;
   const override = await elevated(access);
-  if (!override) {
-    const allowed = await Promise.all(
-      [ownerId, access.user.id].map((id) =>
-        accountPrivateRpc<boolean>('account_playgrounds_allowed', {
-          p_actor_id: id,
-        })
-      )
-    );
-    if (allowed.some((value) => !value))
-      throw new MeetCallAccessError(403, 'Playground access required');
-  }
+  await requirePlaygroundAdmission(access, override);
   const project = await getPlaygroundMetadata(ownerId, selection.id);
   if (project.language !== selection.language)
     throw new MeetCallAccessError(409, 'Playground language changed');
@@ -324,15 +312,7 @@ export async function joinMeetingProgramming(
   const scope = await meetingProgrammingScope(access, selection);
   const { ownerId, meetingId: elevatedMeetingId } = scope;
   if (selection.kind === 'playground') {
-    const entitled = await Promise.all(
-      [ownerId, access.user.id].map((id) =>
-        accountPrivateRpc<boolean>('account_playgrounds_allowed', {
-          p_actor_id: id,
-        })
-      )
-    );
-    if (!elevatedMeetingId && entitled.some((value) => !value))
-      throw new MeetCallAccessError(403, 'Playground access required');
+    await requirePlaygroundAdmission(access, !!elevatedMeetingId);
     const project = {
       ...(await getPlaygroundMetadata(ownerId, selection.id)),
       files: [],

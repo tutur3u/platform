@@ -27,6 +27,10 @@ import { meetBrowserPath } from '@tuturuuu/utils/meet-url';
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { useRef, useState } from 'react';
+import {
+  PROGRAMMING_HOST_ACCESS_REQUIRED,
+  PROGRAMMING_LEARNER_ACCESS_REQUIRED,
+} from '../lib/programming-access-codes';
 import { MiraMark } from './mira-mark';
 import { ProgrammingEmptyState } from './programming-empty-state';
 import { PROGRAMMING_LANGUAGE_LABELS } from './programming-languages';
@@ -64,6 +68,16 @@ export const meetingProgrammingApi = {
   check: checkMeetProgramming,
 };
 const ACTIVE_TEST = ['queued', 'running', 'cancel_requested'];
+
+/** Names why the room refused programming access, so the viewer can act on it. */
+function programmingAccessMessage(error: unknown, isHost: boolean) {
+  const code = error instanceof InternalApiError ? error.code : undefined;
+  if (code === PROGRAMMING_HOST_ACCESS_REQUIRED)
+    return isHost ? 'accessHostOwnRequired' : 'accessHostRequired';
+  if (code === PROGRAMMING_LEARNER_ACCESS_REQUIRED)
+    return 'accessLearnerRequired';
+  return 'accessError';
+}
 
 export function ProgrammingPanel({
   meetingId,
@@ -330,7 +344,7 @@ export function ProgrammingPanel({
       )}
       {query.isError && (
         <p role="alert" className="px-3 text-destructive text-sm">
-          {t('accessError')}
+          {t(programmingAccessMessage(query.error, canManage))}
         </p>
       )}
       {miraBlocked && (

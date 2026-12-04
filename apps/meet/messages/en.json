@@ -8416,6 +8416,9 @@
   },
   "programmingPlayground": {
     "accessError": "Programming access is unavailable. Check your account or room access.",
+    "accessHostOwnRequired": "Your account doesn't include playgrounds. Open a Learn problem instead.",
+    "accessHostRequired": "The host's account can't share playgrounds, so this room can't open one.",
+    "accessLearnerRequired": "This room's playground needs playground access on your own account.",
     "accountId": "Collaborator account ID",
     "addFile": "Add file",
     "benefitHint": "Account benefits are managed in Infrastructure.",

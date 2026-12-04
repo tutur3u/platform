@@ -1184,6 +1184,9 @@
   },
   "programmingPlayground": {
     "accessError": "Không thể truy cập lập trình. Kiểm tra quyền tài khoản hoặc phòng.",
+    "accessHostOwnRequired": "Tài khoản của bạn chưa có quyền dùng playground. Hãy mở một bài tập Learn thay thế.",
+    "accessHostRequired": "Tài khoản của chủ phòng không thể chia sẻ playground, nên phòng này không mở được playground.",
+    "accessLearnerRequired": "Playground của phòng này yêu cầu tài khoản của chính bạn có quyền dùng playground.",
     "accountId": "ID tài khoản cộng tác",
     "addFile": "Thêm tệp",
     "benefitHint": "Quyền lợi tài khoản được quản lý trong Infrastructure.",
