@@ -12,21 +12,29 @@ function hasFiles(event: DragEvent) {
 }
 
 /** Picks a Markdown file and creates a new doc from it. */
-export function DocsImportButton({ wsId }: { wsId: string }) {
+export function DocsImportButton({
+  wsId,
+  routeWsId,
+}: {
+  wsId: string;
+  routeWsId?: string;
+}) {
   const t = useTranslations('docs-markdown');
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const importDocument = useImportMarkdownDocument(wsId);
+  const importDocument = useImportMarkdownDocument(wsId, routeWsId);
 
   return (
     <>
       <Button
         variant="outline"
-        className="gap-2"
         disabled={importDocument.isPending}
         onClick={() => inputRef.current?.click()}
       >
-        <FileUp className="h-4 w-4" />
-        {importDocument.isPending ? t('importing') : t('import_markdown')}
+        <FileUp className="size-4" />
+        {/* Phones keep the header on one row; the name stays for screen readers. */}
+        <span className="max-sm:sr-only">
+          {importDocument.isPending ? t('importing') : t('import_markdown')}
+        </span>
       </Button>
       <input
         ref={inputRef}
@@ -47,13 +55,15 @@ export function DocsImportButton({ wsId }: { wsId: string }) {
 /** Accepts a dropped Markdown file anywhere over the docs list. */
 export function DocsImportDropZone({
   wsId,
+  routeWsId,
   children,
 }: {
   wsId: string;
+  routeWsId?: string;
   children: ReactNode;
 }) {
   const t = useTranslations('docs-markdown');
-  const importDocument = useImportMarkdownDocument(wsId);
+  const importDocument = useImportMarkdownDocument(wsId, routeWsId);
   const [dragging, setDragging] = useState(false);
 
   return (

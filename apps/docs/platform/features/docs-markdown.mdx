@@ -126,6 +126,28 @@ Sorbet styling comes from the shared satellite providers, as in other
 satellites; these screens use the shared toggle group, select, badge, avatar,
 empty state and elevation tokens.
 
+### Web's Documents page
+
+Web keeps its own list at `/{wsId}/documents` (`tuturuuu.com/personal/documents`
+for a personal workspace) while the satellite is not mounted. It follows the
+list above, with these differences:
+
+- **Personal workspaces** offer only All and Meetings. Every doc there is the
+  owner's, so Mine and From others are hidden, and a shared URL carrying them
+  falls back to All. Team workspaces keep all four filters.
+- **Rename** sits in each row's menu beside Open in new tab and Delete, and
+  edits the stored name in an in-app dialog.
+- **Links** open docs under the workspace segment of the current URL, so a
+  personal list stays on `/personal/documents/{documentId}`.
+- **One read.** The server page and `GET /api/v1/workspaces/{wsId}/documents`
+  both call `listWorkspaceDocumentsForViewer`, so the first render and the
+  client refetch return the same rows, owners and sources. A failed first read
+  renders the list's error state with retry. Returning to the list refetches
+  once its cached copy is 30 seconds old.
+
+Titles, previews, filters, sorting, grouping and relative times come from
+`@tuturuuu/docs-core/list`, shared by both apps.
+
 ## Markdown export
 
 The editor actions menu exports the live editor content as GitHub Flavored
@@ -179,9 +201,12 @@ and `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/not-found-pages.test.ts`;
 the meeting source in
 `apps/web/src/app/api/v1/workspaces/[wsId]/documents/route-source.test.ts`;
 titles, previews and sources in
-`apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_lib/document-display.test.ts`;
-filters, sorting and grouping in
-`apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/_lib/document-list-view.test.ts`;
+`packages/docs-core/src/list/display.test.ts`; filters, sorting and grouping
+in `packages/docs-core/src/list/view.test.ts`; relative times in
+`packages/docs-core/src/list/relative-time.test.ts`; Web's list states,
+row actions and rendered EN/VI keys in
+`apps/web/src/app/[locale]/(dashboard)/[wsId]/documents/list/*.test.tsx`;
+the shared list read in `apps/web/src/lib/documents/list.test.ts`;
 the outline and room presence in
 `apps/docs-app/src/app/[locale]/(dashboard)/[wsId]/[documentId]/_components/document-outline-model.test.ts`;
 the Cite and current-user audiences in

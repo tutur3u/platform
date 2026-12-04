@@ -5,6 +5,7 @@
   "license": "MIT",
   "exports": {
     "./hierarchy": "./src/hierarchy.ts",
+    "./list": "./src/list/index.ts",
     "./markdown": "./src/markdown/index.ts",
     "./persist-move": "./src/persist-move.ts"
   },

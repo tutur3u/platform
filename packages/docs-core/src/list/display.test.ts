@@ -4,7 +4,7 @@ import {
   documentSource,
   documentTitle,
   firstHeading,
-} from './document-display';
+} from './display';
 
 const doc = (...blocks: unknown[]) => ({ type: 'doc', content: blocks });
 const heading = (text: string, level = 1) => ({

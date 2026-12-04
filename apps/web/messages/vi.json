@@ -7823,6 +7823,87 @@
     },
     "title": "Điều khiển Devbox"
   },
+  "docs-list": {
+    "actions": "Thao tác cho {name}",
+    "badge_meeting": "Cuộc họp",
+    "badge_public": "Công khai",
+    "cancel": "Hủy",
+    "create_failed": "Không thể tạo tài liệu. Hãy thử lại.",
+    "delete": "Xóa tài liệu",
+    "delete_description": "\"{name}\" sẽ bị xóa vĩnh viễn.",
+    "delete_failed": "Không thể xóa tài liệu. Hãy thử lại.",
+    "delete_title": "Xóa tài liệu này?",
+    "deleted": "Đã xóa tài liệu",
+    "deleting": "Đang xóa…",
+    "edited": "Đã sửa {time}",
+    "empty": {
+      "filtered_search_title": "Không có tài liệu nào trong mục này khớp với “{query}”",
+      "first_description": "Viết từ đầu hoặc thả tệp Markdown vào đây.",
+      "first_title": "Tạo tài liệu đầu tiên",
+      "meetings_title": "Chưa có tài liệu cuộc họp nào",
+      "mine_title": "Bạn chưa sở hữu tài liệu nào",
+      "search_description": "Thử một từ khác trong tiêu đề.",
+      "search_title": "Không có tài liệu nào khớp với “{query}”",
+      "shared_title": "Chưa có tài liệu nào từ thành viên khác",
+      "show_all": "Hiện tất cả tài liệu"
+    },
+    "error": {
+      "forbidden_description": "Hãy nhờ quản trị viên không gian làm việc hoặc chủ sở hữu tài liệu cấp quyền.",
+      "forbidden_title": "Bạn không có quyền truy cập",
+      "not_found_description": "Nội dung có thể đã bị xóa hoặc di chuyển.",
+      "not_found_title": "Không tìm thấy",
+      "offline_description": "Kết nối Internet rồi thử lại.",
+      "offline_title": "Bạn đang ngoại tuyến",
+      "rate_limited_description": "Đợi một chút rồi thử lại.",
+      "rate_limited_title": "Quá nhiều yêu cầu",
+      "server_description": "Hãy thử lại. Nếu lỗi vẫn tiếp diễn, hãy gửi mã bên dưới.",
+      "server_title": "Máy chủ Docs gặp lỗi",
+      "sign_in_description": "Đăng nhập lại rồi thử lại.",
+      "sign_in_title": "Phiên đăng nhập đã hết hạn",
+      "unknown_description": "Hãy thử lại. Nếu lỗi vẫn tiếp diễn, hãy gửi mã bên dưới.",
+      "unknown_title": "Đã xảy ra lỗi"
+    },
+    "filter": {
+      "all": "Tất cả",
+      "meetings": "Cuộc họp",
+      "mine": "Của tôi",
+      "shared": "Của người khác"
+    },
+    "filter_label": "Hiển thị",
+    "group": {
+      "all": "Tất cả tài liệu",
+      "earlier": "Cũ hơn",
+      "today": "Hôm nay",
+      "week": "7 ngày qua",
+      "yesterday": "Hôm qua"
+    },
+    "loading": "Đang tải tài liệu",
+    "meeting_title": "Cuộc họp · {time}",
+    "open_new_tab": "Mở trong thẻ mới",
+    "owner_you": "Bạn",
+    "rename": "Đổi tên",
+    "rename_failed": "Không thể đổi tên tài liệu. Hãy thử lại.",
+    "rename_label": "Tên",
+    "rename_save": "Lưu",
+    "rename_title": "Đổi tên tài liệu",
+    "renamed": "Đã đổi tên tài liệu",
+    "renaming": "Đang lưu…",
+    "retry": "Thử lại",
+    "showing_recent": "Đang hiện {count} tài liệu gần đây nhất",
+    "sort": {
+      "created": "Ngày tạo",
+      "edited": "Sửa gần nhất",
+      "name": "Tên"
+    },
+    "sort_label": "Sắp xếp theo",
+    "title": "Tài liệu",
+    "untitled": "Tài liệu chưa đặt tên",
+    "view": {
+      "grid": "Lưới",
+      "list": "Danh sách"
+    },
+    "view_label": "Bố cục"
+  },
   "docs-markdown": {
     "actions": "Thao tác tài liệu",
     "back_to_docs": "Quay lại Docs",

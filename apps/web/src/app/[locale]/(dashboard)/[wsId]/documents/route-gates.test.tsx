@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   },
   hierarchy: vi.fn(),
   editor: vi.fn(),
+  getUser: vi.fn(),
+  listDocs: vi.fn(),
+  home: vi.fn(),
 }));
 
 class RedirectSignal extends Error {
@@ -59,6 +62,11 @@ vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({ from: mocks.from }),
+  createClient: async () => ({ auth: { getUser: mocks.getUser } }),
+}));
+
+vi.mock('@/lib/documents/list', () => ({
+  listWorkspaceDocumentsForViewer: mocks.listDocs,
 }));
 
 vi.mock('@/lib/documents/realtime-config', () => ({
@@ -74,13 +82,16 @@ vi.mock('@/components/workspace-wrapper', () => ({
     children: (context: {
       workspace: { id: string };
       wsId: string;
+      isPersonal: boolean;
       documentId?: string;
     }) => Promise<ReactNode>;
   }) => {
     const resolved = await params;
+    const wsId = resolved.wsId === 'personal' ? 'ws-personal' : resolved.wsId;
     return children({
-      workspace: { id: resolved.wsId ?? 'ws-1' },
-      wsId: resolved.wsId ?? 'ws-1',
+      workspace: { id: wsId ?? 'ws-1' },
+      wsId: wsId ?? 'ws-1',
+      isPersonal: resolved.wsId === 'personal',
       documentId: resolved.documentId,
     });
   },
@@ -105,33 +116,21 @@ vi.mock('./hierarchy/document-hierarchy', () => ({
   },
 }));
 
-vi.mock('./card', () => ({
-  DocumentCard: ({ document }: { document: { id: string; name: string } }) => (
-    <article data-doc-id={document.id}>{document.name}</article>
-  ),
-}));
-vi.mock('./dialog-content', () => ({ default: () => null }));
-vi.mock('./docs-import', () => ({
-  DocsImportButton: () => null,
-  DocsImportDropZone: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-}));
-vi.mock('./docs-search', () => ({ DocsSearch: () => null }));
-vi.mock('@tuturuuu/ui/custom/feature-summary', () => ({
-  default: ({ pluralTitle }: { pluralTitle: string }) => <h1>{pluralTitle}</h1>,
-}));
-vi.mock('@tuturuuu/ui/separator', () => ({ Separator: () => null }));
-vi.mock('@tuturuuu/ui/dialog', () => ({
-  Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogTrigger: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-}));
-vi.mock('@tuturuuu/ui/button', () => ({
-  Button: ({ children }: { children: ReactNode }) => (
-    <button>{children}</button>
-  ),
+vi.mock('./list/docs-home', () => ({
+  DocsHome: (props: {
+    wsId: string;
+    routeWsId: string;
+    personal: boolean;
+    initial: { search: string; documents: { name: string }[] } | null;
+  }) => {
+    mocks.home(props);
+    return (
+      <section data-route-ws={props.routeWsId}>
+        {props.initial?.documents.map((doc) => doc.name).join(',') ??
+          'no-initial'}
+      </section>
+    );
+  },
 }));
 vi.mock('./[documentId]/document-editor', () => ({
   DocumentEditor: (props: {
@@ -173,6 +172,11 @@ describe('Documents flag-gated and permission-gated routes', () => {
       withoutPermission: () => false,
     });
     mocks.getFeatureFlag.mockResolvedValue(false);
+    mocks.getUser.mockResolvedValue({ data: { user: { id: 'user-1' } } });
+    mocks.listDocs.mockResolvedValue({
+      data: [{ id: 'doc-1', name: 'Roadmap', created_at: '2026-11-29' }],
+      pagination: { limit: 100, offset: 0, filteredTotal: 1 },
+    });
 
     const listResult = Object.assign(
       Promise.resolve({
@@ -259,15 +263,42 @@ describe('Documents flag-gated and permission-gated routes', () => {
 
     const rendered = await resolveElement(
       await DocumentsPage({
-        params: Promise.resolve({ wsId: 'ws-1' }),
-        searchParams: Promise.resolve({ search: '100%_raw\\doc' }),
+        params: Promise.resolve({ wsId: 'personal' }),
+        searchParams: Promise.resolve({ search: [`  ${'a'.repeat(250)} `] }),
       })
     );
-    const html = renderToStaticMarkup(rendered);
-    expect(html).toContain('Roadmap');
-    expect(mocks.query.ilike).toHaveBeenCalledWith(
-      'name',
-      '%100\\%\\_raw\\\\doc%'
+    expect(renderToStaticMarkup(rendered)).toContain('Roadmap');
+    expect(mocks.listDocs).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        wsId: 'ws-personal',
+        userId: 'user-1',
+        supabase: expect.anything(),
+        appSession: false,
+      },
+      false,
+      { search: 'a'.repeat(200), limit: 100, offset: 0 }
+    );
+    expect(mocks.home).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        wsId: 'ws-personal',
+        routeWsId: 'personal',
+        personal: true,
+      })
+    );
+  });
+
+  it('hands the list a null first page when the server read fails', async () => {
+    mocks.listDocs.mockResolvedValueOnce(null);
+    const rendered = await resolveElement(
+      await DocumentsPage({
+        params: Promise.resolve({ wsId: 'ws-1' }),
+        searchParams: Promise.resolve({}),
+      })
+    );
+    expect(renderToStaticMarkup(rendered)).toContain('no-initial');
+    expect(mocks.home).toHaveBeenLastCalledWith(
+      expect.objectContaining({ initial: null, personal: false })
     );
   });
 

@@ -1,8 +1,7 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createWorkspaceDocument } from '@tuturuuu/internal-api';
-import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
 import { Button } from '@tuturuuu/ui/button';
 import {
   DialogContent,
@@ -21,25 +20,31 @@ import {
 import { useForm } from '@tuturuuu/ui/hooks/use-form';
 import { Input } from '@tuturuuu/ui/input';
 import { zodResolver } from '@tuturuuu/ui/resolvers';
+import { toast } from '@tuturuuu/ui/sonner';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
 import * as z from 'zod';
+import { documentHierarchyQueryKey } from '@/lib/documents/hierarchy';
+import { docsKeys } from './list/queries';
 
 interface MyDialogContentProps {
   wsId: string;
+  /** The workspace segment the new doc opens under, such as `personal`. */
+  routeWsId?: string;
 }
 
 const FormSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().min(1),
 });
 
-export default function MyDialogContent({ wsId }: MyDialogContentProps) {
+/** Names a new doc, creates it and opens it in the editor. */
+export default function MyDialogContent({
+  wsId,
+  routeWsId = wsId,
+}: MyDialogContentProps) {
   const t = useTranslations();
   const router = useRouter();
   const queryClient = useQueryClient();
-
-  const [loading, setLoading] = useState(false);
 
   const form = useForm({
     resolver: zodResolver(FormSchema),
@@ -48,32 +53,33 @@ export default function MyDialogContent({ wsId }: MyDialogContentProps) {
     },
   });
 
-  const onSubmit = async (data: z.infer<typeof FormSchema>) => {
-    setLoading(true);
-    try {
-      await createDocumentAction(wsId, data.name, router, () => {
-        form.reset();
-        void queryClient.invalidateQueries({
-          queryKey: documentHierarchyQueryKey(wsId),
-        });
+  const create = useMutation({
+    mutationFn: (name: string) => createWorkspaceDocument(wsId, { name }),
+    onSuccess: ({ id }) => {
+      form.reset();
+      void queryClient.invalidateQueries({ queryKey: docsKeys.all(wsId) });
+      void queryClient.invalidateQueries({
+        queryKey: documentHierarchyQueryKey(wsId),
       });
-    } catch (error) {
-      setLoading(false);
-      console.error('Failed to create document:', error);
-    }
-  };
+      router.push(`/${routeWsId}/documents/${id}`);
+    },
+    onError: () => toast.error(t('docs-list.create_failed')),
+  });
 
   return (
-    <DialogContent>
+    <DialogContent className="sm:max-w-md">
       <DialogHeader>
         <DialogTitle>{t('ws-documents.create')}</DialogTitle>
+        <DialogDescription>
+          {t('ws-documents.create_description')}
+        </DialogDescription>
       </DialogHeader>
-      <DialogDescription>
-        {t('ws-documents.create_description')}
-      </DialogDescription>
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="grid gap-3">
+        <form
+          onSubmit={form.handleSubmit((data) => create.mutate(data.name))}
+          className="grid gap-4"
+        >
           <FormField
             control={form.control}
             name="name"
@@ -86,7 +92,7 @@ export default function MyDialogContent({ wsId }: MyDialogContentProps) {
                     autoComplete="off"
                     required
                     {...field}
-                    disabled={loading}
+                    disabled={create.isPending || create.isSuccess}
                   />
                 </FormControl>
                 <FormMessage />
@@ -94,27 +100,17 @@ export default function MyDialogContent({ wsId }: MyDialogContentProps) {
             )}
           />
 
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? t('common.processing') : t('ws-documents.create')}
+          <Button
+            type="submit"
+            className="w-full"
+            disabled={create.isPending || create.isSuccess}
+          >
+            {create.isPending || create.isSuccess
+              ? t('common.processing')
+              : t('ws-documents.create')}
           </Button>
         </form>
       </Form>
     </DialogContent>
   );
-}
-
-async function createDocumentAction(
-  wsId: string,
-  documentName: string,
-  router: ReturnType<typeof useRouter>,
-  callback: () => void
-) {
-  try {
-    const { id } = await createWorkspaceDocument(wsId, { name: documentName });
-    callback();
-    router.push(`/${wsId}/documents/${id}`);
-    router.refresh();
-  } catch (error) {
-    console.error('Error creating document:', error);
-  }
 }

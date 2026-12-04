@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import {
-  filterDocs,
-  groupDocs,
-  parseDocsListParams,
-  sortDocs,
-} from './document-list-view';
-import type { DocsListItem } from './queries';
+import { filterDocs, groupDocs, parseDocsListParams, sortDocs } from './view';
+import type { DocsListItem } from './view';
 
-function item(id: string, patch: Partial<DocsListItem> = {}): DocsListItem {
+type Item = DocsListItem & {
+  name: string | null;
+  content: unknown;
+  is_public: boolean | null;
+};
+
+function item(id: string, patch: Partial<Item> = {}): Item {
   return {
     id,
     name: id,
