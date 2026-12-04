@@ -18,9 +18,11 @@ suite covers changing tabs and workspaces.
 
 A Meet call created by verified Tuturuuu staff can stay open for up to seven
 days from first admission. Meet reads the stored meeting creator and verifies
-their current Auth identity against `TUTURUUU_AZURE_TENANT_ID`. Without a
-configured tenant and a matching Azure identity, the creator’s personal-plan
-limits apply. Receiving workspace ownership does not change a meeting’s
+their current Auth identity: a confirmed, exact `@tuturuuu.com` address on a
+non-QA account. Tuturuuu manages staff identities itself, so no Azure identity
+is required. An account that has linked an Azure identity outside the tenant in
+`TUTURUUU_AZURE_TENANT_ID` does not qualify. Other creators use their
+personal-plan limits. Receiving workspace ownership does not change a meeting’s
 creator or its entitlement.
 
 The staff room uses top-tier capacity and media quality for admitted attendees,

@@ -190,6 +190,22 @@ it('moved or missing meeting falls back instead of minting policy', async () => 
   ).toBeUndefined();
   warn.mockRestore();
 });
+it('a confirmed @tuturuuu.com host without an Azure identity gets the staff cap', async () => {
+  setup();
+  vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', undefined);
+  fixtures.identity.mockResolvedValueOnce({
+    data: {
+      user: {
+        id: host,
+        email: 'teacher@tuturuuu.com',
+        email_confirmed_at: '2026-01-01',
+        identities: [{ provider: 'email' }],
+      },
+    },
+    error: null,
+  });
+  expect(await getClassroomParticipantCap('meeting', 'workspace')).toBe(100);
+});
 it('auth lookup subject mismatch is refused', async () => {
   setup();
   fixtures.identity.mockResolvedValueOnce({

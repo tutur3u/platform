@@ -49,12 +49,20 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllEnvs());
 
+it('gives a confirmed @tuturuuu.com creator seven days without an Azure identity', async () => {
+  vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', undefined);
+  fixtures.identity.mockResolvedValue({
+    data: { user: { ...staff, identities: [{ provider: 'email' }] } },
+    error: null,
+  });
+  expect(await getHostMeetingDurationSeconds(staff.id)).toBe(7 * 24 * 3600);
+});
+
 it.each([
   { tenant: undefined, identities: staff.identities },
   { tenant: 'different-directory', identities: staff.identities },
-  { tenant: 'staff-directory', identities: [{ provider: 'email' }] },
 ])(
-  'keeps ordinary limits without a tenant-bound identity (%#)',
+  'keeps ordinary limits for an Azure identity outside the staff tenant (%#)',
   async ({ tenant, identities }) => {
     vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', tenant);
     fixtures.identity.mockResolvedValue({
