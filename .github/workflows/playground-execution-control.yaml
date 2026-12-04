@@ -1,0 +1,56 @@
+name: Playground execution production control
+
+# Manual operator control for the Playground execution durable admission gate.
+# Runs behind the reviewer-gated `playground-production` environment using
+# PLAYGROUND_PRODUCTION_OPERATOR_SECRET to enable or pause admission and read
+# back the resulting Coordinator state.
+on:
+  workflow_dispatch:
+    inputs:
+      enabled:
+        description: Enable (true) or pause (false) Playground execution admission
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playground-execution-production
+  cancel-in-progress: false
+
+jobs:
+  control:
+    if: github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    environment: playground-production
+    env:
+      PLAYGROUND_INGRESS_HOST: playground-execution.tuturuuu.com
+    steps:
+      - name: Set Playground execution admission state
+        env:
+          PLAYGROUND_OPERATOR_SECRET: ${{ secrets.PLAYGROUND_PRODUCTION_OPERATOR_SECRET }}
+          ENABLED: ${{ inputs.enabled }}
+        run: |
+          set -euo pipefail
+          [[ "$ENABLED" == "true" || "$ENABLED" == "false" ]]
+          test "${#PLAYGROUND_OPERATOR_SECRET}" -ge 32
+          origin="https://$PLAYGROUND_INGRESS_HOST"
+          control="$(curl --proto '=https' --max-redirs 0 --fail --silent --show-error \
+            --connect-timeout 10 --max-time 30 -X POST \
+            -H "Authorization: Bearer $PLAYGROUND_OPERATOR_SECRET" \
+            -H 'Content-Type: application/json' \
+            --data "{\"enabled\":$ENABLED}" "$origin/control")"
+          echo "$control"
+          test "$(jq -r .enabled <<<"$control")" = "$ENABLED"
+          {
+            echo '### Playground execution production control'
+            echo "Requested \`enabled=$ENABLED\`."
+            echo '```json'
+            echo "$control"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

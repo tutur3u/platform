@@ -104,6 +104,7 @@
   "periodic-report-delivery-contract.yaml": ["path-filters"],
   "planner-held-app-alert.yaml": ["always"],
   "playground-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
+  "playground-execution-control.yaml": ["always"],
   "playground-execution-deploy.yaml": ["always"],
   "playground-execution-image.yaml": ["always"],
   "playground-execution-production.yaml": ["always"],
