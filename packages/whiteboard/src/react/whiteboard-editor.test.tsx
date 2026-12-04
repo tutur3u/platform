@@ -43,9 +43,18 @@ describe('WhiteboardEditor', () => {
     expect(await screen.findByTestId('canvas')).toBeTruthy();
     expect(canvas.props).toMatchObject({
       theme: 'dark',
+      langCode: 'en',
       viewModeEnabled: true,
       isCollaborating: false,
     });
+  });
+
+  it('switches the canvas language with the host locale', async () => {
+    const { rerender } = render(<WhiteboardEditor theme="light" locale="vi" />);
+    await screen.findByTestId('canvas');
+    expect(canvas.props?.langCode).toBe('vi-VN');
+    rerender(<WhiteboardEditor theme="light" locale="en" />);
+    expect(canvas.props?.langCode).toBe('en');
   });
 
   it('offers image uploads only when assets are injected', async () => {

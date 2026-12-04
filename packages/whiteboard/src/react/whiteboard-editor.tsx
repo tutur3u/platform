@@ -56,6 +56,7 @@ export interface WhiteboardCollaborationConfig {
 export interface WhiteboardEditorProps {
   initialData?: WhiteboardSnapshot;
   theme: 'light' | 'dark';
+  locale?: string;
   /** Renders the board without editing tools. */
   readOnly?: boolean;
   onChange?: (
@@ -96,6 +97,7 @@ export const WhiteboardEditor = forwardRef<
   {
     initialData,
     theme,
+    locale = 'en',
     readOnly = false,
     onChange,
     persistence,
@@ -303,6 +305,7 @@ export const WhiteboardEditor = forwardRef<
   return (
     <Suspense fallback={fallback}>
       <ExcalidrawCanvas
+        langCode={locale.split('-')[0]?.toLowerCase() === 'vi' ? 'vi-VN' : 'en'}
         excalidrawAPI={handleApi}
         initialData={effectiveInitialData}
         onChange={handleChange}

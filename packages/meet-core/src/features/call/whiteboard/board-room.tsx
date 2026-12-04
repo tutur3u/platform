@@ -13,7 +13,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { type WhiteboardPresenceMember } from '@tuturuuu/whiteboard';
 import { WhiteboardEditor } from '@tuturuuu/whiteboard/react';
 import { useTheme } from 'next-themes';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { useActivityPane } from '../stage-layout/activity-pane-context';
 import {
@@ -116,6 +116,7 @@ function LiveBoard({
   follow?: BoardFollow;
 }) {
   const t = useTranslations('meet.collaboration');
+  const locale = useLocale();
   // The board's name is the pane's title, so the canvas needs no second bar.
   const pane = useActivityPane();
   usePaneHeaderTitle(title);
@@ -210,6 +211,7 @@ function LiveBoard({
       )}
       <div className="min-h-0 flex-1">
         <WhiteboardEditor
+          locale={locale}
           theme={dark ? 'dark' : 'light'}
           readOnly={role === 'view'}
           collaboration={{ transport, user, presence: members }}

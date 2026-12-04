@@ -127,7 +127,7 @@ The patch changes the element canvas cache in both shipped builds
   strokes' actual canvases. A Meet board holds at most 2,000 elements, which
   also limits how many tiny elements a frame can carry.
 
-The patch is produced by a script that applies each edit to the pristine
+The canvas cap is produced by a script that applies each edit to the pristine
 chunks and refuses unless every edit matches exactly once. Replace the whole
 patch rather than editing the `.patch` file: restore the pristine package,
 run the script inside `bun patch @excalidraw/excalidraw`, then
@@ -146,6 +146,16 @@ measures canvases at three. It fails against the unpatched package. Any
 `@excalidraw/excalidraw` upgrade must re-apply the patch to the new build's
 chunks, update the test's chunk names and helper names, and pass that test
 before it lands.
+
+### Excalidraw room language
+
+The same Bun patch registers the shipped Vietnamese locale in the development
+and production builds, fills the “More tools” entry, and keeps the host in
+control of the document language. Excalidraw 0.18.1 otherwise filters out
+dictionaries below 85% completion and writes its region-specific code to the
+document root. On upgrades, check the toolbar in
+`packages/whiteboard/src/react/whiteboard-locale.test.tsx` and keep the
+Vietnamese locale import relative to the bundled canvas.
 
 Step 1. Install [bun](https://bun.sh/docs/installation) on your machine (if you don't already have it yet), by running the following command:
 

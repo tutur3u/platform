@@ -29,7 +29,7 @@ vi.mock('../../../../../whiteboard/src/react/excalidraw-canvas', () => ({
       updateScene: () => {},
       addFiles: () => {},
     });
-    return <div data-testid="canvas" />;
+    return <div data-testid="canvas" lang={props.langCode} />;
   },
 }));
 vi.mock('next-themes', () => ({
@@ -70,10 +70,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function renderRoom(pane?: ActivityPaneValue) {
+function renderRoom(pane?: ActivityPaneValue, locale = 'en') {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <NextIntlClientProvider locale="en" messages={messages}>
+      <NextIntlClientProvider locale={locale} messages={messages}>
         <ActivityPaneContext.Provider value={pane ?? null}>
           <BoardRoom
             meetingId="m"
@@ -121,6 +121,11 @@ it('keeps its name and actions in its own header outside a pane', async () => {
   await screen.findByTestId('canvas');
   expect(screen.getByRole('heading', { name: 'Plan' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'All boards' })).toBeTruthy();
+});
+
+it('passes the Vietnamese room locale to the canvas', async () => {
+  renderRoom(undefined, 'vi');
+  expect((await screen.findByTestId('canvas')).lang).toBe('vi-VN');
 });
 
 it('says nothing once connected', async () => {
