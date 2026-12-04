@@ -82,6 +82,11 @@ export const activityInstanceActionSchema = z.discriminatedUnion('action', [
     instanceId: z.uuid(),
     title: z.string().trim().min(1).max(120).optional(),
     metadata: metadataSchema.optional(),
+    /**
+     * The instance the caller believes is active for this kind. A save made
+     * from a stale view (another manager already switched) is refused.
+     */
+    expectedActiveInstanceId: z.uuid().optional(),
   }),
 ]);
 
@@ -254,6 +259,15 @@ export async function runMeetingActivityInstanceAction(
     return { instance: mapActivityInstance(row) };
   }
 
+  if (action.expectedActiveInstanceId) {
+    await requireActiveInstance(
+      actorId,
+      meetingId,
+      action.instanceId,
+      action.expectedActiveInstanceId
+    );
+  }
+
   const row = await rpc<MeetActivityInstanceRow>(
     'update_meet_activity_instance_state',
     {
@@ -265,6 +279,34 @@ export async function runMeetingActivityInstanceAction(
     }
   );
   return { instance: mapActivityInstance(row) };
+}
+
+/**
+ * Refuses a save unless `expectedId` is still the active instance of the
+ * updated instance's kind. Checked before the write, so it narrows (does not
+ * close) the window between two managers switching at the same moment.
+ */
+async function requireActiveInstance(
+  actorId: string,
+  meetingId: string,
+  instanceId: string,
+  expectedId: string
+) {
+  const rows =
+    (await rpc<MeetActivityInstanceRow[] | null>(
+      'list_meet_activity_instances',
+      {
+        p_actor_id: actorId,
+        p_meeting_id: meetingId,
+        p_activity_kind: null,
+      }
+    )) ?? [];
+  const target = rows.find((item) => item.id === instanceId);
+  const active = rows.find(
+    (item) => item.is_active && item.activity_kind === target?.activity_kind
+  );
+  if (!target || active?.id !== expectedId)
+    throw new MeetCallAccessError(409, 'Activity instance changed');
 }
 
 /**

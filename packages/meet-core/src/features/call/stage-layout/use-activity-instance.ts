@@ -18,7 +18,9 @@ import {
 } from '../tools/live-activities/flashcards/deck-model';
 import {
   applyLiveActivityInstanceToRoom,
+  emptyLiveActivityMetadata,
   instanceItemCount,
+  isLiveActivityRoomReady,
   liveActivityContentKey,
   liveActivityItemCount,
   readLiveActivitySnapshotMetadata,
@@ -26,6 +28,13 @@ import {
 } from './activity-instance-live-bridge';
 
 type InstanceList = Awaited<ReturnType<typeof listMeetActivityInstances>>;
+
+/** The room has not confirmed its state, so nothing is saved or replaced. */
+class RoomNotReadyError extends Error {
+  constructor() {
+    super('Live activity room not ready');
+  }
+}
 
 /** Marks `instance` active in a cached list, adding it when it is new. */
 export function withActiveInstance(
@@ -117,6 +126,10 @@ export function useActivityInstance({
   // instead of keeping the name it cached before the switch.
   const room = useLiveActivities(meetingId);
   const contentKey = kind ? liveActivityContentKey(room, kind) : '';
+  // A hydrate sent on load that the room has not echoed yet: an empty room
+  // then means "not loaded", not "empty deck".
+  const pendingHydrateRef = useRef<string | null>(null);
+  if (contentKey !== '') pendingHydrateRef.current = null;
 
   const query = useQuery({
     queryKey: [...baseKey, contentKey],
@@ -156,9 +169,13 @@ export function useActivityInstance({
         hydratedIdRef.current !== active.id
       ) {
         hydratedIdRef.current = active.id;
-        applyLiveActivityInstanceToRoom(meetingId, kind, active.metadata, {
-          onlyIfEmpty: true,
-        });
+        if (
+          applyLiveActivityInstanceToRoom(meetingId, kind, active.metadata, {
+            onlyIfEmpty: true,
+            deck: active.id,
+          })
+        )
+          pendingHydrateRef.current = active.id;
       }
       return current;
     },
@@ -177,14 +194,27 @@ export function useActivityInstance({
       withActiveInstance(list, instance)
     );
 
+  /** The room holds a confirmed view the save and restore can rely on. */
+  const assertRoomReady = () => {
+    if (!kind || !restores) return;
+    if (
+      !isLiveActivityRoomReady(meetingId) ||
+      (pendingHydrateRef.current !== null && contentKey === '')
+    )
+      throw new RoomNotReadyError();
+  };
+
   /**
    * Saves the room's content on the instance it belongs to before the room
-   * shows another one. When the room will be replaced, a failed save stops the
-   * switch so the current content is never lost.
+   * shows another one. An empty room saves an empty instance. The server
+   * refuses the save when another manager switched first, and when the room
+   * will be replaced any failed save stops the switch.
    */
   const persistCurrentSnapshot = async (from: MeetActivityInstance | null) => {
     if (!kind || !from || !canManage) return;
-    const snapshot = readLiveActivitySnapshotMetadata(meetingId, kind);
+    const snapshot =
+      readLiveActivitySnapshotMetadata(meetingId, kind) ??
+      (restores ? emptyLiveActivityMetadata(kind) : null);
     if (!snapshot) return;
     try {
       await updateMeetActivityInstances(meetingId, {
@@ -192,41 +222,76 @@ export function useActivityInstance({
         instanceId: from.id,
         // Keep the deck's own settings (position, archive flag) beside it.
         metadata: { ...from.metadata, ...snapshot },
+        expectedActiveInstanceId: from.id,
       });
     } catch (error) {
       if (restores) throw error;
     }
   };
 
-  const applyToRoom = (
-    metadata: Record<string, unknown> | undefined,
+  /**
+   * Shows `instance` in the room, then marks it active. When the room refuses
+   * the content, the server switches back to `from` so both stay in step.
+   */
+  const openInRoom = async (
+    instance: MeetActivityInstance,
+    from: MeetActivityInstance | null,
     options: { clear?: boolean; replace?: boolean }
   ) => {
-    if (!kind || !restores) return;
-    if (!applyLiveActivityInstanceToRoom(meetingId, kind, metadata, options))
-      throw new Error('Live activity room unavailable');
+    if (
+      kind &&
+      restores &&
+      !applyLiveActivityInstanceToRoom(
+        meetingId,
+        kind,
+        options.clear ? undefined : instance.metadata,
+        { ...options, deck: instance.id }
+      )
+    ) {
+      if (from)
+        await updateMeetActivityInstances(meetingId, {
+          action: 'switch',
+          instanceId: from.id,
+        }).catch(() => undefined);
+      throw new RoomNotReadyError();
+    }
+    hydratedIdRef.current = instance.id;
+    markActive(instance);
+    return instance;
   };
+
+  const onActionError = (error: unknown) =>
+    toast.error(
+      t(
+        error instanceof RoomNotReadyError
+          ? 'room_not_ready'
+          : (error as { status?: number })?.status === 409
+            ? 'instance_changed'
+            : 'action_failed'
+      )
+    );
 
   const switchMutation = useMutation({
     mutationFn: async (instanceId: string) => {
-      await persistCurrentSnapshot(active);
+      assertRoomReady();
+      const from = active;
+      await persistCurrentSnapshot(from);
       const result = await updateMeetActivityInstances(meetingId, {
         action: 'switch',
         instanceId,
       });
-      hydratedIdRef.current = result.instance.id;
-      markActive(result.instance);
-      applyToRoom(result.instance.metadata, { replace: true });
-      return result.instance;
+      return openInRoom(result.instance, from, { replace: true });
     },
-    onError: () => toast.error(t('action_failed')),
+    onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
   const freshMutation = useMutation({
     mutationFn: async (customTitle?: string) => {
       if (!kind) throw new Error('Unknown activity kind');
-      await persistCurrentSnapshot(active);
+      assertRoomReady();
+      const from = active;
+      await persistCurrentSnapshot(from);
       const fallback = t('numbered_title', {
         title: activityLabel,
         index: instances.length + 1,
@@ -238,12 +303,9 @@ export function useActivityInstance({
         title,
         metadata: {},
       });
-      hydratedIdRef.current = result.instance.id;
-      markActive(result.instance);
-      applyToRoom(undefined, { clear: true });
-      return result.instance;
+      return openInRoom(result.instance, from, { clear: true });
     },
-    onError: () => toast.error(t('action_failed')),
+    onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
@@ -253,9 +315,11 @@ export function useActivityInstance({
       if (!kind) throw new Error('Unknown activity kind');
       const source = listed.find((item) => item.id === instanceId);
       if (!source) throw new Error('Unknown activity instance');
-      await persistCurrentSnapshot(active);
+      assertRoomReady();
+      const from = active;
+      await persistCurrentSnapshot(from);
       const live =
-        source.id === active?.id
+        source.id === from?.id
           ? readLiveActivitySnapshotMetadata(meetingId, kind)
           : null;
       // The copy starts with the cards only: no position, archive flag or
@@ -268,12 +332,9 @@ export function useActivityInstance({
         title: t('copy_title', { title: source.title }).slice(0, 120),
         metadata: content,
       });
-      hydratedIdRef.current = result.instance.id;
-      markActive(result.instance);
-      applyToRoom(result.instance.metadata, { replace: true });
-      return result.instance;
+      return openInRoom(result.instance, from, { replace: true });
     },
-    onError: () => toast.error(t('action_failed')),
+    onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 
@@ -312,7 +373,7 @@ export function useActivityInstance({
             }
           : list
       ),
-    onError: () => toast.error(t('action_failed')),
+    onError: onActionError,
     onSettled: () => client.invalidateQueries({ queryKey: baseKey }),
   });
 

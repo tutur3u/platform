@@ -206,6 +206,45 @@ describe('activity-instances server service', () => {
     );
   });
 
+  it('refuses a save whose expected active instance is no longer active', async () => {
+    const other = '55555555-6666-4777-8888-999999999999';
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances'
+        ? [
+            row({ is_active: false }),
+            row({ id: other, is_active: true, title: 'Other deck' }),
+          ]
+        : row()
+    );
+    await expect(
+      mod.runMeetingActivityInstanceAction(member(), {
+        action: 'update',
+        instanceId,
+        metadata: { cards: [] },
+        expectedActiveInstanceId: instanceId,
+      })
+    ).rejects.toMatchObject({ status: 409 });
+    expect(fx.rpc).not.toHaveBeenCalledWith(
+      'update_meet_activity_instance_state',
+      expect.anything()
+    );
+
+    // Still active: the save goes through.
+    fx.rpc.mockImplementation(async (name: string) =>
+      name === 'list_meet_activity_instances' ? [row()] : row()
+    );
+    await mod.runMeetingActivityInstanceAction(member(), {
+      action: 'update',
+      instanceId,
+      metadata: { cards: [] },
+      expectedActiveInstanceId: instanceId,
+    });
+    expect(fx.rpc).toHaveBeenLastCalledWith(
+      'update_meet_activity_instance_state',
+      expect.objectContaining({ p_instance_id: instanceId })
+    );
+  });
+
   it.each(['ensure', 'create', 'link'] as const)(
     'keeps programming links out of the generic %s action',
     async (action) => {

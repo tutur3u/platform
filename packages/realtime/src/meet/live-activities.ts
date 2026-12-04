@@ -235,17 +235,26 @@ function applyActivity(
       };
       return { ...state, assessment: { ...assessment, responses } };
     }
-    case 'flashcards.set':
+    case 'flashcards.set': {
+      // A save of the deck on show keeps self-study open; another deck, or
+      // a save that names none, starts the room over.
+      const sameDeck =
+        command.deck !== undefined && command.deck === flashcards.deck;
       return {
         ...state,
         flashcards: {
           ...EMPTY_ACTIVITIES.flashcards,
+          ...(command.deck ? { deck: command.deck } : {}),
+          ...(sameDeck && flashcards.study !== undefined
+            ? { study: flashcards.study }
+            : {}),
           cards: command.cards.map((card) => ({
             ...card,
             id: crypto.randomUUID(),
           })),
         },
       };
+    }
     case 'flashcards.show':
       if (!flashcards.cards[command.index]) return 'activity_item_not_found';
       // A reveal names its card, so it never flips one from a newer deck.

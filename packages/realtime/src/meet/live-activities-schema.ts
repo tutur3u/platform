@@ -102,6 +102,11 @@ export const liveActivityCommandSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('flashcards.set'),
     cards: z.array(flashcardSchema).max(LIVE_ACTIVITY_LIMITS.flashcards),
+    /**
+     * The saved deck these cards belong to. A save that names the room's
+     * current deck keeps self-study open; another deck starts over.
+     */
+    deck: id.optional(),
   }),
   z.object({
     kind: z.literal('flashcards.show'),
@@ -205,6 +210,8 @@ export const liveActivitiesSnapshotSchema = z.object({
       .max(LIVE_ACTIVITY_LIMITS.flashcards),
     index: z.number().int().nonnegative(),
     flipped: z.boolean(),
+    /** The saved deck on show, when the host chose one. */
+    deck: id.optional(),
     /**
      * Self-study: everyone may flip any card and browse the deck at their
      * own pace, so every back is present. Absent from an older room, which

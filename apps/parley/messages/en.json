@@ -6032,6 +6032,7 @@
         "duplicate": "Duplicate",
         "edited": "Edited {time}",
         "empty": "No saved instances yet.",
+        "instance_changed": "Another host switched decks first. The list is up to date now.",
         "list_title": "Saved in this series",
         "move_down": "Move down",
         "move_up": "Move up",
@@ -6041,7 +6042,8 @@
         "rename": "Rename",
         "rename_label": "New name for {title}",
         "rename_save": "Save name",
-        "room_showing": "Room sees this",
+        "room_not_ready": "The room is still loading. Try again in a moment.",
+        "room_showing": "Live in room",
         "start_fresh": "New",
         "switcher_label": "Switch {activity} instance"
       },

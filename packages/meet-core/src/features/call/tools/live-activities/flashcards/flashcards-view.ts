@@ -71,8 +71,10 @@ export function useFlashcardView(
     setSeen(roomKey);
     setFace(null);
   }
-  // Another deck starts everyone at the host's card again.
-  const deckKey = input.room.cards.map(({ id }) => id).join(',');
+  // Another deck starts everyone at the host's card again; a save of the
+  // same named deck keeps each reader where they are.
+  const deckKey =
+    input.room.deck ?? input.room.cards.map(({ id }) => id).join(',');
   const [seenDeck, setSeenDeck] = useState(deckKey);
   if (seenDeck !== deckKey) {
     setSeenDeck(deckKey);

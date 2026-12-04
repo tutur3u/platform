@@ -1,6 +1,13 @@
 'use client';
 
-import { ArrowDown, ArrowUp, Plus, Save, Shuffle, Trash2 } from '@tuturuuu/icons';
+import {
+  ArrowDown,
+  ArrowUp,
+  Plus,
+  Save,
+  Shuffle,
+  Trash2,
+} from '@tuturuuu/icons';
 import { Input } from '@tuturuuu/ui/input';
 import { useTranslations } from 'next-intl';
 import { ToolAction, ToolIconAction } from '../../tool-ui';
@@ -28,12 +35,15 @@ export function FlashcardsDeckEditor({
   send,
   meetingId,
   canDraftWithMira = false,
+  deck,
 }: {
   /** The full deck, which only managers hold. */
   cards: NonNullable<Activity['host']>['flashcards']['cards'];
   send: Activity['send'];
   meetingId?: string;
   canDraftWithMira?: boolean;
+  /** The saved deck on show; a save keeps it so readers stay in place. */
+  deck?: string;
 }) {
   const t = useTranslations('meet.call.live_activities.flashcards');
   const saved = cards.map(({ id, front, back }) => ({ key: id, front, back }));
@@ -157,7 +167,13 @@ export function FlashcardsDeckEditor({
           label={t('save_deck')}
           variant="default"
           disabled={!dirty || !complete}
-          onClick={() => send({ kind: 'flashcards.set', cards: next })}
+          onClick={() =>
+            send({
+              kind: 'flashcards.set',
+              cards: next,
+              ...(deck ? { deck } : {}),
+            })
+          }
         />
       </div>
       {dirty && (

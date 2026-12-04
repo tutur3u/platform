@@ -112,11 +112,13 @@ export function isLiveActivityRoomEmpty(
 export function buildLiveActivityRestoreCommand(
   kind: MeetActivityKind,
   metadata: Record<string, unknown> | undefined,
-  clear = false
+  clear = false,
+  deck?: string
 ): LiveActivityCommand | null {
   switch (kind) {
     case 'live-flashcards': {
-      if (clear) return { kind: 'flashcards.set', cards: [] };
+      const named = deck ? { deck } : {};
+      if (clear) return { kind: 'flashcards.set', cards: [], ...named };
       const cards = Array.isArray(metadata?.cards) ? metadata.cards : null;
       return cards
         ? ({
@@ -125,6 +127,7 @@ export function buildLiveActivityRestoreCommand(
               LiveActivityCommand,
               { kind: 'flashcards.set' }
             >['cards'],
+            ...named,
           } satisfies LiveActivityCommand)
         : null;
     }
@@ -175,15 +178,55 @@ export function applyLiveActivityInstanceToRoom(
   meetingId: string,
   kind: MeetActivityKind,
   metadata: Record<string, unknown> | undefined,
-  options: { clear?: boolean; onlyIfEmpty?: boolean; replace?: boolean } = {}
+  options: {
+    clear?: boolean;
+    onlyIfEmpty?: boolean;
+    replace?: boolean;
+    /** The saved instance the content belongs to, for rooms that track it. */
+    deck?: string;
+  } = {}
 ): boolean {
   if (options.onlyIfEmpty && !isLiveActivityRoomEmpty(meetingId, kind))
     return false;
   const command =
-    buildLiveActivityRestoreCommand(kind, metadata, Boolean(options.clear)) ??
-    (options.replace ? buildLiveActivityRestoreCommand(kind, {}, true) : null);
+    buildLiveActivityRestoreCommand(
+      kind,
+      metadata,
+      Boolean(options.clear),
+      options.deck
+    ) ??
+    (options.replace
+      ? buildLiveActivityRestoreCommand(kind, {}, true, options.deck)
+      : null);
   if (!command) return false;
   return liveActivitiesRoom(meetingId).send(command);
+}
+
+/**
+ * Whether the room confirmed its state and sent this manager the full view,
+ * so a save reads real content rather than a view that has not loaded.
+ */
+export function isLiveActivityRoomReady(meetingId: string): boolean {
+  const view = liveActivitiesRoom(meetingId).read();
+  return view.host !== null && !view.stale;
+}
+
+/** The saved form of an empty room for `kind`. */
+export function emptyLiveActivityMetadata(
+  kind: MeetActivityKind
+): Record<string, unknown> | null {
+  switch (kind) {
+    case 'live-flashcards':
+      return { cards: [] };
+    case 'live-game':
+      return { rounds: [] };
+    case 'live-assessment':
+      return { items: [] };
+    case 'live-icebreaker':
+      return { prompt: null };
+    default:
+      return null;
+  }
 }
 
 /** Whether switching instances of `kind` replaces the room's live content. */

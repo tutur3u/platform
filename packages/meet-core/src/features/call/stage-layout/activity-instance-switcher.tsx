@@ -49,9 +49,7 @@ export function ActivityInstanceSwitcher({
   const t = useTranslations('meet.call.activity_instances');
   const [open, setOpen] = useState(false);
   const [freshTitle, setFreshTitle] = useState('');
-  const [archiving, setArchiving] = useState<MeetActivityInstance | null>(
-    null
-  );
+  const [archiving, setArchiving] = useState<MeetActivityInstance | null>(null);
   const eligible = enabled && usesGenericInstanceSwitcher(activityId);
   const state = useActivityInstance({
     meetingId,
@@ -156,9 +154,7 @@ export function ActivityInstanceSwitcher({
                         index < state.instances.length - 1
                           ? () => state.move(item.id, 1)
                           : undefined,
-                      archive: current
-                        ? undefined
-                        : () => setArchiving(item),
+                      archive: current ? undefined : () => setArchiving(item),
                     }}
                   />
                 </li>

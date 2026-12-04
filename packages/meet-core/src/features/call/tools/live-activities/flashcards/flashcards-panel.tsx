@@ -192,6 +192,7 @@ export function FlashcardsPanel({ onClose }: MeetToolPanelProps) {
               send={activity.send}
               meetingId={activity.meetingId}
               canDraftWithMira={activity.canDraftWithMira}
+              deck={room.deck}
             />
           )}
         </ActivitySection>

@@ -1143,11 +1143,22 @@ decks there or create a new empty deck; other members only read it.
   replaces the room's deck with the chosen one for everyone. A deck with no
   saved cards empties the room instead of leaving the previous deck on screen
   under the new name.
-- If the current deck cannot be saved, the switch stops and the room keeps its
-  cards, so a deck is never lost to a failed save.
+- The room's cards are saved on the deck being left before anything changes.
+  If that save fails, the switch stops and the room keeps its cards. An empty
+  room saves an empty deck. While the room has not loaded (or reconnects), the
+  switch is refused with a notice instead of saving a view that is not there.
+- The save names the deck the host believes is active, and the server refuses
+  it when another host switched first, so a stale view cannot overwrite a
+  deck. The check runs just before the write; it narrows the window between
+  two hosts switching at the same moment but does not close it.
+- The room shows the new deck before the picker marks it active. If the room
+  refuses the deck, the server switches back to the previous one.
 - Every reader refetches the picker when the room's deck changes, so
   participants' pickers follow the host's switch, including back to an
-  earlier deck. Participants browsing in self-study return to the host's card.
+  earlier deck.
+- The room records which saved deck is on show. Switching decks closes
+  self-study and returns readers to the host's card; saving edits to the deck
+  on show keeps self-study open and leaves readers where they are.
 - Edits saved in the deck editor reach the series deck on the next switch or
   new deck; there is no separate save to the series.
 - Each deck's menu renames, duplicates, moves it up or down, or archives it.
@@ -1165,8 +1176,10 @@ decks there or create a new empty deck; other members only read it.
   guessed. Mira drafts and the question-bank save work on the deck being edited,
   which is the room's deck.
 
-The same switch-and-replace rule applies to the other live activities that
-save series instances (game rounds, assessment items, icebreaker prompt).
+The save and replace rules also apply to the other live activities that save
+series instances (game rounds, assessment items, icebreaker prompt).
+Participants' pickers follow the host for assessment and icebreaker as well;
+a game picker has no room content to follow and refreshes when it reopens.
 
 Regression coverage: `activity-instance-switcher.test.tsx` and
 `activity-instance-live-bridge.test.ts` under

@@ -52,6 +52,8 @@ export type Activities = {
     flipped: boolean;
     /** Self-study: everyone may flip and browse. Absent in older state. */
     study?: boolean;
+    /** The saved deck on show. Absent when no deck was named. */
+    deck?: string;
     progress: Record<string, string[]>;
   };
   game: LiveActivityGame;
@@ -154,6 +156,7 @@ export function publicView({
       })),
       index: flashcards.index,
       flipped: flashcards.flipped,
+      ...(flashcards.deck ? { deck: flashcards.deck } : {}),
       study: flashcards.study ?? false,
     },
     game: liveGameSnapshot(game),

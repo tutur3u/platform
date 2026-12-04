@@ -68,6 +68,14 @@ vi.mock('@tuturuuu/internal-api/meet-call', () => ({
       }
       if (action.action === 'update') {
         const item = find(action.instanceId);
+        if (
+          action.expectedActiveInstanceId &&
+          server.instances.find((i) => i.isActive)?.id !==
+            action.expectedActiveInstanceId
+        )
+          throw Object.assign(new Error('Activity instance changed'), {
+            status: 409,
+          });
         if (action.metadata)
           item.metadata = action.metadata as Record<string, unknown>;
         if (action.title) item.title = action.title as string;
@@ -130,6 +138,8 @@ const instance = (
 });
 
 const commands: LiveActivityCommand[] = [];
+/** When set, the room socket refuses commands, as a dropped socket does. */
+let refuseCommands = false;
 let idCounter = 0;
 
 /** The room as the realtime service keeps it: a set issues new card ids. */
@@ -166,6 +176,7 @@ function openRoom(manager: boolean, cards: Card[]) {
   room.open((message: MeetRealtimeClientMessage) => {
     if (message.type === 'activity.read') readId = message.requestId;
     if (message.type === 'activity.command') {
+      if (refuseCommands) return false;
       commands.push(message.command);
       if (message.command.kind === 'flashcards.set') {
         const next = message.command.cards;
@@ -227,6 +238,7 @@ async function switchTo(from: string, to: string) {
 
 beforeEach(() => {
   commands.length = 0;
+  refuseCommands = false;
   server.updates.length = 0;
   server.manage = true;
   server.error.mockReset();
@@ -253,7 +265,11 @@ it('replaces the room deck on every switch, including back to a saved deck and t
   await switchTo('AI', 'Flashcards');
   await waitFor(() => expect(roomFronts()).toEqual([]));
   expect(server.instances[0]?.metadata).toEqual({ cards: AI_DECK });
-  expect(commands.at(-1)).toEqual({ kind: 'flashcards.set', cards: [] });
+  expect(commands.at(-1)).toEqual({
+    kind: 'flashcards.set',
+    cards: [],
+    deck: B,
+  });
 
   // The host builds a deck on B.
   liveActivitiesRoom(MEETING_ID).send({
@@ -445,7 +461,10 @@ it('reorders decks and remembers the order', async () => {
     ])
   );
   expect(server.instances[0]?.metadata.cards).toEqual(AI_DECK);
-  // The open picker lists the new order.
+  // A fresh picker reads the saved order.
+  cleanup();
+  renderSwitcher(true);
+  fireEvent.click(await trigger('AI'));
   await waitFor(() => expect(listedTitles()).toEqual(['Flashcards', 'AI']));
 });
 
@@ -489,4 +508,86 @@ it('saves room progress on the deck it leaves and shows it per deck', async () =
   // The room's progress restarts on the new deck; AI keeps what it saved.
   fireEvent.click(await trigger('Flashcards'));
   await waitFor(() => expect(rowOf('AI').textContent).toContain(live));
+});
+
+const C = '00000000-0000-4000-8000-0000000000c3';
+
+it('refuses a save from a stale view after another host switched first', async () => {
+  server.instances = [
+    instance(A, 'AI', null, true),
+    instance(B, 'Flashcards', BIO_DECK, false),
+    instance(C, 'Chemistry', null, false),
+  ];
+  openRoom(true, AI_DECK);
+  renderSwitcher(true);
+  fireEvent.click(await trigger('AI'));
+  await screen.findByRole('list');
+  // Another host switched the room to B; this view still shows A active.
+  for (const item of server.instances) item.isActive = item.id === B;
+  fireEvent.click(within(rowOf('Chemistry')).getAllByRole('button')[0]!);
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.instance_changed)
+  );
+  // Nothing was overwritten or switched, and the room kept its cards.
+  expect(server.instances[0]?.metadata).toEqual({});
+  expect(server.instances[1]?.metadata).toEqual({ cards: BIO_DECK });
+  expect(server.updates.map(({ action }) => action)).toEqual(['update']);
+  expect(server.instances.find((i) => i.isActive)?.id).toBe(B);
+  expect(commands).toEqual([]);
+});
+
+it('switches the server back when the room refuses the new deck', async () => {
+  server.instances = [
+    instance(A, 'AI', null, true),
+    instance(B, 'Flashcards', BIO_DECK, false),
+  ];
+  openRoom(true, AI_DECK);
+  renderSwitcher(true);
+  fireEvent.click(await trigger('AI'));
+  await screen.findByRole('list');
+  refuseCommands = true;
+  fireEvent.click(within(rowOf('Flashcards')).getAllByRole('button')[0]!);
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.room_not_ready)
+  );
+  expect(
+    server.updates.map(({ action, instanceId }) => [action, instanceId])
+  ).toEqual([
+    ['update', A],
+    ['switch', B],
+    ['switch', A],
+  ]);
+  expect(server.instances.find((i) => i.isActive)?.id).toBe(A);
+  expect(roomFronts()).toEqual(['Heart', 'Lungs', 'Veins']);
+  await trigger('AI');
+});
+
+it('refuses to switch while the room view is not loaded', async () => {
+  server.instances = [
+    instance(A, 'AI', AI_DECK, true),
+    instance(B, 'Flashcards', BIO_DECK, false),
+  ];
+  openRoom(true, AI_DECK);
+  renderSwitcher(true);
+  fireEvent.click(await trigger('AI'));
+  await screen.findByRole('list');
+  // A reconnect leaves the last view on screen, marked stale.
+  act(() => liveActivitiesRoom(MEETING_ID).suspend());
+  fireEvent.click(within(rowOf('Flashcards')).getAllByRole('button')[0]!);
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.room_not_ready)
+  );
+  expect(server.updates).toEqual([]);
+});
+
+it('saves an empty deck when the room is really empty', async () => {
+  server.instances = [
+    instance(A, 'AI', null, true),
+    instance(B, 'Flashcards', BIO_DECK, false),
+  ];
+  openRoom(true, []);
+  renderSwitcher(true);
+  await switchTo('AI', 'Flashcards');
+  expect(server.instances[0]?.metadata).toEqual({ cards: [] });
+  await waitFor(() => expect(roomFronts()).toEqual(['Cell']));
 });

@@ -6032,6 +6032,7 @@
         "duplicate": "Nhân bản",
         "edited": "Sửa {time}",
         "empty": "Chưa có phiên bản nào được lưu.",
+        "instance_changed": "Một người chủ trì khác đã đổi bộ thẻ trước. Danh sách đã được cập nhật.",
         "list_title": "Đã lưu trong chuỗi họp",
         "move_down": "Chuyển xuống",
         "move_up": "Chuyển lên",
@@ -6041,6 +6042,7 @@
         "rename": "Đổi tên",
         "rename_label": "Tên mới cho {title}",
         "rename_save": "Lưu tên",
+        "room_not_ready": "Phòng vẫn đang tải. Hãy thử lại sau giây lát.",
         "room_showing": "Cả phòng đang xem",
         "start_fresh": "Tạo mới",
         "switcher_label": "Chuyển phiên bản {activity}"

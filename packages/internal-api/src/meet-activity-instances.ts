@@ -73,6 +73,8 @@ export type MeetActivityInstanceCommand =
       instanceId: string;
       title?: string;
       metadata?: Record<string, unknown>;
+      /** Refuse the save unless this instance is still the active one. */
+      expectedActiveInstanceId?: string;
     };
 
 function activityInstancesPath(meetingId: string) {
