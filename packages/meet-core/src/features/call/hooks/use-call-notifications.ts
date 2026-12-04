@@ -6,6 +6,7 @@ import { type CallNotice, collectCallNotices } from '../lib/call-notifications';
 import type { CallState } from '../lib/call-state';
 import { useCallSoundPrefs } from './use-call-sound-prefs';
 import { useCallSounds } from './use-call-sounds';
+import { useClassTimerSounds } from './use-class-timer-sounds';
 
 export function useCallNotifications(
   state: CallState,
@@ -13,7 +14,8 @@ export function useCallNotifications(
   connected: boolean,
   openPanel: (panel: 'chat' | 'participants') => void,
   activePanel: 'chat' | 'participants' | null,
-  audioSuppressed = false
+  audioSuppressed = false,
+  outputDeviceId?: string
 ) {
   const t = useTranslations('meet.call');
   const { prefs } = useCallSoundPrefs();
@@ -24,6 +26,13 @@ export function useCallNotifications(
     connected,
     chatOpen: activePanel === 'chat',
     audioSuppressed,
+  });
+  useClassTimerSounds({
+    timer: state.classTimerEnabled ? state.classTimer : null,
+    clockSkew: state.classTimerClockSkew,
+    enabled: enabled && connected,
+    audioSuppressed,
+    outputDeviceId,
   });
   const pending = useRef(new Map<string, CallNotice>());
   const [visibilityRevision, setVisibilityRevision] = useState(0);

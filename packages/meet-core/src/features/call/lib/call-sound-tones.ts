@@ -78,8 +78,17 @@ export function playCueTone(
   cue: CallSoundCue,
   volume: number
 ) {
+  playCueNotes(context, CUE_TONES[cue], volume);
+}
+
+/** Schedules notes with the cue envelope on an unlocked context. */
+export function playCueNotes(
+  context: BaseAudioContext,
+  notes: readonly CueNote[],
+  volume: number
+) {
   const start = context.currentTime;
-  for (const note of CUE_TONES[cue]) {
+  for (const note of notes) {
     const peak = CUE_PEAK_GAIN * note.level * volume;
     if (peak <= FLOOR_GAIN) continue;
     const oscillator = context.createOscillator();

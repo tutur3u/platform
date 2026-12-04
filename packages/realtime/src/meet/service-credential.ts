@@ -18,8 +18,12 @@ export type MeetServiceClaims = {
   purpose: MeetServicePurpose;
   roomId: string;
   exp: number;
-  action?: 'start' | 'pause' | 'resume' | 'stop';
+  action?: 'start' | 'pause' | 'resume' | 'stop' | 'sounds' | 'adjust';
   durationMs?: number;
+  /** Class timer `adjust`: the signed change in ms. */
+  deltaMs?: number;
+  /** Class timer `start` and `sounds`: whether the timer's cues play. */
+  sounds?: boolean;
   actorUserId?: string;
   actorRole?: 'host' | 'cohost';
   erase?: 'meeting' | 'subject';
@@ -67,8 +71,17 @@ export function verifyMeetServiceCredential(
       parsed.action !== 'start' &&
       parsed.action !== 'pause' &&
       parsed.action !== 'resume' &&
-      parsed.action !== 'stop'
+      parsed.action !== 'stop' &&
+      parsed.action !== 'sounds' &&
+      parsed.action !== 'adjust'
     )
+      return null;
+    if (
+      parsed.deltaMs !== undefined &&
+      (typeof parsed.deltaMs !== 'number' || !Number.isInteger(parsed.deltaMs))
+    )
+      return null;
+    if (parsed.sounds !== undefined && typeof parsed.sounds !== 'boolean')
       return null;
     if (parsed.actorRole !== 'host' && parsed.actorRole !== 'cohost')
       return null;

@@ -1,11 +1,6 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { usePlaybackVolume } from '../components/playback-volume';
-import {
-  carriesActivation,
-  createBrowserAudioContext,
-  createCueOutput,
-} from '../lib/call-cue-output';
 import { playCueTone } from '../lib/call-sound-tones';
 import {
   type CallSoundPrefs,
@@ -15,6 +10,7 @@ import {
   pickSoundCue,
 } from '../lib/call-sounds';
 import type { CallState } from '../lib/call-state';
+import { useCueOutput } from './use-cue-output';
 
 /**
  * Plays one short cue per room update. The context is created and resumed only
@@ -40,22 +36,10 @@ export function useCallSounds({
   audioSuppressed?: boolean;
 }) {
   const volume = usePlaybackVolume();
-  const [output] = useState(() => createCueOutput(createBrowserAudioContext));
+  const output = useCueOutput();
   const previous = useRef(state);
   const wasConnected = useRef(false);
   const throttle = useRef(INITIAL_CUE_THROTTLE);
-
-  useEffect(() => {
-    const events = ['pointerdown', 'pointerup', 'keydown'];
-    const unlock = (event: Event) => {
-      if (carriesActivation(event)) output.unlock();
-    };
-    for (const type of events) document.addEventListener(type, unlock);
-    return () => {
-      for (const type of events) document.removeEventListener(type, unlock);
-      output.dispose();
-    };
-  }, [output]);
 
   useEffect(() => {
     const before = previous.current;

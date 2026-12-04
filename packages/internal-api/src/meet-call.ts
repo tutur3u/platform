@@ -485,8 +485,10 @@ export interface MeetAttendanceRow {
 export function commandMeetClassTimer(
   meetingId: string,
   command: {
-    action: 'start' | 'pause' | 'resume' | 'stop';
+    action: 'start' | 'pause' | 'resume' | 'stop' | 'sounds' | 'adjust';
     durationMs?: number;
+    deltaMs?: number;
+    sounds?: boolean;
   },
   options?: InternalApiClientOptions
 ) {

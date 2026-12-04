@@ -415,6 +415,33 @@ header's polite status still announces "Time's up" once; the notice is not a
 live region. This replaced a top-center pill and a pulsing bar chip that both
 stayed up with no way to close them (COO feedback, 1 Dec 2026).
 
+**Room timer controls.** The Everyone page shows the time left large with a
+bar that turns from calm to warning in the last minute (or last fifth) and to
+critical in the last ten seconds. Presets are 1, 3, 5 and 10 minutes, plus a
+custom length from 1 to 180 minutes. While a timer runs or is paused, the host
+gets **Remove 1 minute** / **Add 1 minute** (one-minute steps; taking the last minute ends the
+timer, and the minus button is off with a minute or less left), **Pause** /
+**Resume**, **Reset** (a fresh run of the same length) and **Stop**. Every
+change goes through the room, which sets the one end time all clients count
+down from, so participants never drift apart. The host can also pause and
+resume from the floating timer or with **Space** while focus is not on a
+control or text field.
+
+**Floating timer.** Everyone sees the room timer floating at the top center
+over the call and any open activity. Each viewer can shrink it to a compact
+pill and mute its sounds; both choices stay on that device.
+
+**Timer sounds.** Each client plays short synthesized cues from the shared
+timer, never over the call's audio: a start cue, a soft tick at 10 seconds and
+each of the last 5, a bell when time is up, and a soft glide for pause and
+resume. Each cue is keyed by run and phase and plays at most once, and only
+within 2.5 seconds of its moment, so late joiners, reconnects and background
+tabs never hear past cues. Cues play after the first gesture on the page, at
+the call's playback volume, on the chosen speaker where the browser supports
+it, and stay silent while same-room audio is shared. The host's **Timer
+sounds** switch (on by default) applies to the room's
+timer; co-hosts choose it only when they start one.
+
 **Where it opens.** For people who browse the tools it is the Class timer pane
 (`tool:timers`). A host or co-host who does not browse the tools (for example in
 a host-only room) still gets the Class timer as a page in the Activities dialog
@@ -461,6 +488,15 @@ Under `packages/meet-core/src/features/call`:
   the 6-second auto-hide restarts after hover and focus, attendees get
   only close, co-hosts add a minute, only the host ends it, and a new run shows
   it again. `components/call-clock.test.tsx`: the bar chip steps aside.
+- `lib/class-timer-sounds.test.ts` and `hooks/use-class-timer-sounds.test.tsx`:
+  each cue once per run and phase, no past cues for late joiners, pause and
+  resume once each, the host switch and viewer mute, and a mocked AudioContext.
+- `components/class-timer-controls.test.tsx` and
+  `stage-overlay/stage-timer-pill.test.tsx`: presets, plus and minus a minute,
+  pause, resume and reset, the sounds switch, the compact pill and Space.
+  `packages/realtime/src/meet/class-timer-adjust.test.ts` and
+  `class-timer-sounds.test.ts`: the room's minute steps, sounds flag and one
+  shared end time through pause and resume.
 - `components/class-timer.test.tsx`: setting a preset or typing in Minutes
   leaves a room idle until Start, and authorized room state replays on late mount.
 - `components/room-countdown.test.tsx`: the separate deadline clock shows the

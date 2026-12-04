@@ -86,6 +86,7 @@ it('sets the room timer for everyone from the host default', async () => {
     expect(command).toHaveBeenCalledWith(meetingId, {
       action: 'start',
       durationMs: 300_000,
+      sounds: true,
     })
   );
 });

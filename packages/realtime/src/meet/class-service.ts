@@ -168,7 +168,12 @@ export function applyMeetClassService(
     if ('status' in gate) return gate;
     const applied = applyClassTimerCommand(
       gate.snapshot.classTimer,
-      { action: claims.action ?? 'stop', durationMs: claims.durationMs },
+      {
+        action: claims.action ?? 'stop',
+        durationMs: claims.durationMs,
+        deltaMs: claims.deltaMs,
+        sounds: claims.sounds,
+      },
       {
         userId: claims.actorUserId ?? '',
         role: claims.actorRole === 'host' ? 'host' : 'speaker',

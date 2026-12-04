@@ -1,10 +1,20 @@
 'use client';
 
-import { useMutation } from '@tanstack/react-query';
-import { Timer as TimerIcon } from '@tuturuuu/icons';
-import { commandMeetClassTimer } from '@tuturuuu/internal-api/meet-call';
 import {
+  Minus,
+  Pause,
+  Play,
+  Plus,
+  RotateCcw,
+  Square,
+  Timer as TimerIcon,
+} from '@tuturuuu/icons';
+import {
+  CLASS_TIMER_ADJUST_MS,
+  CLASS_TIMER_MAX_MS,
   CLASS_TIMER_PRESETS_MS,
+  type ClassTimerAction,
+  classTimerSoundsOn,
   formatClassTimer,
 } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
@@ -12,12 +22,14 @@ import { Input } from '@tuturuuu/ui/input';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { useClassTimerCommand } from '../hooks/use-class-timer-command';
 import type { CallState } from '../lib/call-state';
 import { isExternalRoomAdmin } from '../lib/participant-identity';
 import { useClassTimerRemaining } from './class-timer-clock';
 import { ClassTimerDisplay } from './class-timer-display';
+import { ClassTimerSoundSetting } from './class-timer-sound-controls';
 
-type TimerAction = 'start' | 'pause' | 'resume' | 'stop';
+type TimerAction = ClassTimerAction;
 type Timer = CallState['classTimer'];
 const useRemaining = useClassTimerRemaining;
 
@@ -104,8 +116,10 @@ export function ClassTimerChip({
 }
 
 /**
- * Timer controls for hosts and co-hosts: presets, a custom length, and for
- * the host pause, resume and stop. Rendered on the Activities Timer page.
+ * Timer controls for hosts and co-hosts: presets, a custom length and the
+ * Timer sounds switch, and for the host minus and plus a minute, pause,
+ * resume, reset and stop. Rendered on the Activities Timer page. Every
+ * change goes through the room, so all clients follow one shared timer.
  */
 export function ClassTimerControls({
   meetingId,
@@ -117,20 +131,27 @@ export function ClassTimerControls({
   const t = useTranslations('meet.call');
   const minutesId = useId();
   const [custom, setCustom] = useState('15');
+  const [startSounds, setStartSounds] = useState(true);
   const timer = state.classTimer;
   const canStart = canStartClassTimer(state);
   const canControl = state.classTimerEnabled && state.classRole === 'host';
-  const command = useMutation({
-    mutationFn: (input: { action: TimerAction; durationMs?: number }) =>
-      commandMeetClassTimer(meetingId, input),
-  });
+  const command = useClassTimerCommand(meetingId);
+  const { remaining, ended } = useRemaining(timer, state.classTimerClockSkew);
+  const live = timer && !ended ? timer : null;
   const send = (action: TimerAction, durationMs?: number) =>
-    command.mutate({ action, durationMs });
+    command.mutate({
+      action,
+      durationMs,
+      ...(action === 'start' ? { sounds: startSounds } : {}),
+    });
+  const adjust = (deltaMs: number) =>
+    command.mutate({ action: 'adjust', deltaMs });
   const customMinutes = Number(custom);
   const customValid =
     Number.isInteger(customMinutes) &&
     customMinutes >= 1 &&
     customMinutes <= 180;
+  const left = remaining ?? 0;
   return (
     <div className="grid gap-4">
       {timer && (
@@ -139,10 +160,94 @@ export function ClassTimerControls({
           clockSkew={state.classTimerClockSkew}
         />
       )}
+      {canControl && live && (
+        <div
+          className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:justify-center"
+          data-slot="class-timer-host-actions"
+        >
+          <Button
+            aria-label={t('class_timer_remove_minute')}
+            disabled={command.isPending || left <= CLASS_TIMER_ADJUST_MS}
+            onClick={() => adjust(-CLASS_TIMER_ADJUST_MS)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <Minus aria-hidden="true" className="size-4" />
+            {t('class_timer_minute_step')}
+          </Button>
+          {live.status === 'running' ? (
+            <Button
+              aria-keyshortcuts="Space"
+              disabled={command.isPending}
+              onClick={() => send('pause')}
+              size="sm"
+              type="button"
+            >
+              <Pause aria-hidden="true" className="size-4" />
+              {t('class_timer_pause')}
+            </Button>
+          ) : (
+            <Button
+              aria-keyshortcuts="Space"
+              disabled={command.isPending}
+              onClick={() => send('resume')}
+              size="sm"
+              type="button"
+            >
+              <Play aria-hidden="true" className="size-4" />
+              {t('class_timer_resume')}
+            </Button>
+          )}
+          <Button
+            aria-label={t('class_timer_add_minute')}
+            disabled={
+              command.isPending ||
+              left + CLASS_TIMER_ADJUST_MS > CLASS_TIMER_MAX_MS
+            }
+            onClick={() => adjust(CLASS_TIMER_ADJUST_MS)}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            <Plus aria-hidden="true" className="size-4" />
+            {t('class_timer_minute_step')}
+          </Button>
+          <Button
+            disabled={command.isPending}
+            onClick={() =>
+              command.mutate({
+                action: 'start',
+                durationMs: live.durationMs,
+                sounds: classTimerSoundsOn(live),
+              })
+            }
+            size="sm"
+            type="button"
+            variant="outline"
+            className="col-span-1 sm:col-auto"
+          >
+            <RotateCcw aria-hidden="true" className="size-4" />
+            {t('class_timer_reset')}
+          </Button>
+          <Button
+            disabled={command.isPending}
+            onClick={() => send('stop')}
+            size="sm"
+            type="button"
+            variant="outline"
+            className="col-span-2 sm:col-auto"
+          >
+            <Square aria-hidden="true" className="size-4" />
+            {t('class_timer_stop')}
+          </Button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {CLASS_TIMER_PRESETS_MS.map((durationMs) => (
           <Button
             key={durationMs}
+            aria-pressed={customMinutes * 60_000 === durationMs}
             disabled={!canStart}
             onClick={() => setCustom(String(durationMs / 60_000))}
             size="sm"
@@ -170,46 +275,24 @@ export function ClassTimerControls({
           />
         </div>
         <Button
+          className="max-sm:w-full"
           disabled={!canStart || !customValid || command.isPending}
           onClick={() => send('start', customMinutes * 60_000)}
           size="sm"
           type="button"
         >
+          <Play aria-hidden="true" className="size-4" />
           {t('class_timer_start')}
         </Button>
       </div>
-      {canControl && timer && (
-        <div className="flex flex-wrap gap-2">
-          {timer.status === 'running' && (
-            <Button
-              onClick={() => send('pause')}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {t('class_timer_pause')}
-            </Button>
-          )}
-          {timer.status === 'paused' && (
-            <Button
-              onClick={() => send('resume')}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {t('class_timer_resume')}
-            </Button>
-          )}
-          <Button
-            onClick={() => send('stop')}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {t('class_timer_stop')}
-          </Button>
-        </div>
-      )}
+      <ClassTimerSoundSetting
+        checked={live ? classTimerSoundsOn(live) : startSounds}
+        disabled={live ? !canControl : !canStart}
+        onCheckedChange={(sounds) => {
+          setStartSounds(sounds);
+          if (live) command.mutate({ action: 'sounds', sounds });
+        }}
+      />
     </div>
   );
 }

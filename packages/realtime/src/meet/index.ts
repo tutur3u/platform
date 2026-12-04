@@ -227,8 +227,13 @@ export {
   meetSameRoomAudioEnabled,
   meetSameRoomAudioStaffOnly,
 } from './class-features';
-export type { ClassTimer, ClassTimerStatus } from './class-timer';
+export type {
+  ClassTimer,
+  ClassTimerAction,
+  ClassTimerStatus,
+} from './class-timer';
 export {
+  CLASS_TIMER_ADJUST_MS,
   CLASS_TIMER_MAX_MS,
   CLASS_TIMER_MIN_MS,
   CLASS_TIMER_PRESETS_MS,
@@ -237,6 +242,7 @@ export {
   canControlClassTimer,
   canStartClassTimer,
   canViewClassAttendance,
+  classTimerSoundsOn,
   formatClassTimer,
   meetClassRole,
   presentClassTimer,

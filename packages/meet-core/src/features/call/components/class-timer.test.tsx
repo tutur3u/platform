@@ -100,7 +100,7 @@ it('sets a preset locally and starts that duration only from the Start button', 
   await act(async () => {
     await Promise.resolve();
   });
-  const start = { action: 'start', durationMs: 300_000 };
+  const start = { action: 'start', durationMs: 300_000, sounds: true };
   expect(command.mock.calls).toEqual([[meetingId, start]]);
 });
 
@@ -132,6 +132,7 @@ it('lets the host start, pause and stop the room timer', async () => {
   expect(command).toHaveBeenCalledWith(meetingId, {
     action: 'start',
     durationMs: 1_200_000,
+    sounds: true,
   });
 });
 

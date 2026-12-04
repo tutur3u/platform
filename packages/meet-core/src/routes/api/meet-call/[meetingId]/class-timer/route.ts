@@ -20,8 +20,10 @@ import { z } from 'zod';
 
 const commandSchema = z
   .object({
-    action: z.enum(['start', 'pause', 'resume', 'stop']),
+    action: z.enum(['start', 'pause', 'resume', 'stop', 'sounds', 'adjust']),
     durationMs: z.number().int().optional(),
+    deltaMs: z.number().int().optional(),
+    sounds: z.boolean().optional(),
   })
   .strict();
 
@@ -56,6 +58,8 @@ export async function POST(
       ...(command.durationMs === undefined
         ? {}
         : { durationMs: command.durationMs }),
+      ...(command.deltaMs === undefined ? {} : { deltaMs: command.deltaMs }),
+      ...(command.sounds === undefined ? {} : { sounds: command.sounds }),
       actorUserId: access.user.id,
       actorRole,
     };

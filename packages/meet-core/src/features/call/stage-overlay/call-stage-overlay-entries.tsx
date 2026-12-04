@@ -59,7 +59,11 @@ export function useCallStageOverlayEntries({
       placement: 'top-center',
       label: t('class_timer'),
       node: (
-        <StageTimerPill timer={timer} clockSkew={state.classTimerClockSkew} />
+        <StageTimerPill
+          timer={timer}
+          clockSkew={state.classTimerClockSkew}
+          hostMeetingId={state.classRole === 'host' ? meetingId : undefined}
+        />
       ),
     });
   if (qr.pinned && qr.origin)

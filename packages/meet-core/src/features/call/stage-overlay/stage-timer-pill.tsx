@@ -1,10 +1,12 @@
 'use client';
 
-import { Clock3, Pause } from '@tuturuuu/icons';
+import { Clock3, Maximize2, Minimize2, Pause, Play } from '@tuturuuu/icons';
 import { formatClassTimer } from '@tuturuuu/realtime/meet';
+import { Button } from '@tuturuuu/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import {
   type ClassTimer,
   type ClassTimerUrgency,
@@ -13,6 +15,12 @@ import {
   useClassTimerRemaining,
 } from '../components/class-timer-clock';
 import { CLASS_TIMER_TONE } from '../components/class-timer-display';
+import { ClassTimerSoundMuteButton } from '../components/class-timer-sound-controls';
+import { useClassTimerCompact } from '../hooks/use-class-timer-sound-mute';
+import {
+  useClassTimerCommand,
+  useClassTimerSpaceShortcut,
+} from '../hooks/use-class-timer-command';
 
 const FRAME: Record<ClassTimerUrgency, string> = {
   calm: 'border-border',
@@ -22,21 +30,90 @@ const FRAME: Record<ClassTimerUrgency, string> = {
   ended: 'border-dynamic-red ring-4 ring-dynamic-red/25',
 };
 
+function PillButton({
+  label,
+  onClick,
+  pressed,
+  disabled,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  pressed?: boolean;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={label}
+          aria-pressed={pressed}
+          disabled={disabled}
+          className="size-8 shrink-0 pointer-coarse:size-11"
+          onClick={onClick}
+        >
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The host's pause or resume on the floating timer; Space does the same. */
+function HostToggle({
+  meetingId,
+  timer,
+}: {
+  meetingId: string;
+  timer: ClassTimer;
+}) {
+  const t = useTranslations('meet.call');
+  const command = useClassTimerCommand(meetingId);
+  const send = (action: 'pause' | 'resume') => command.mutate({ action });
+  useClassTimerSpaceShortcut(timer, send, !command.isPending);
+  const paused = timer.status === 'paused';
+  const label = `${t(paused ? 'class_timer_resume' : 'class_timer_pause')} (${t('class_timer_space_key')})`;
+  return (
+    <PillButton
+      label={label}
+      disabled={command.isPending}
+      onClick={() => send(paused ? 'resume' : 'pause')}
+    >
+      {paused ? (
+        <Play aria-hidden="true" className="size-4" />
+      ) : (
+        <Pause aria-hidden="true" className="size-4" />
+      )}
+    </PillButton>
+  );
+}
+
 /**
- * The room timer, large over the stage for everyone: over the call and any
- * open activity. It turns to a warning in the last minute, to critical in the
- * last ten seconds, and rings briefly when time is up. Each client counts
- * down from the room's end time, so it never needs a tick from the room. It
- * is not a live region; the header's status announces changes once.
+ * The room timer, floating over the stage for everyone: over the call and
+ * any open activity. It turns to a warning in the last minute, to critical
+ * in the last ten seconds, and rings briefly when time is up. Each client
+ * counts down from the room's end time, so it never needs a tick from the
+ * room. Viewers can shrink it and mute its sounds; the host can pause and
+ * resume it here. It is not a live region; the header's status announces
+ * changes once.
  */
 export function StageTimerPill({
   timer,
   clockSkew = 0,
+  hostMeetingId,
 }: {
   timer: ClassTimer;
   clockSkew?: number;
+  /** Present for the host, who may pause and resume from the pill. */
+  hostMeetingId?: string;
 }) {
   const t = useTranslations('meet.call');
+  const { compact, setCompact } = useClassTimerCompact();
   const { remaining, ended } = useClassTimerRemaining(timer, clockSkew);
   const left = remaining ?? 0;
   const urgency = classTimerUrgency({
@@ -47,15 +124,20 @@ export function StageTimerPill({
   });
   const tone = CLASS_TIMER_TONE[urgency];
   const Icon = urgency === 'paused' ? Pause : Clock3;
+  const sizeLabel = t(compact ? 'class_timer_expand' : 'class_timer_compact');
   return (
     <div
       className={cn(
-        'relative inline-flex h-12 items-center gap-2 overflow-hidden rounded-full border bg-background/90 pr-5 pl-4 shadow-lg backdrop-blur sm:h-14 sm:pr-6',
+        'relative inline-flex max-w-[calc(100vw-2rem)] items-center overflow-hidden rounded-full border bg-background/90 shadow-lg backdrop-blur',
+        compact
+          ? 'h-10 gap-1 pr-1 pl-3'
+          : 'h-12 gap-2 pr-1.5 pl-4 sm:h-14 sm:pr-2',
         FRAME[urgency],
         tone.text,
         urgency === 'critical' && 'motion-safe:animate-pulse'
       )}
       data-slot="stage-timer"
+      data-compact={compact || undefined}
       data-urgency={urgency}
       title={`${t('class_timer')} · ${
         ended
@@ -70,13 +152,43 @@ export function StageTimerPill({
           className="absolute inset-0 rounded-full border-2 border-dynamic-red motion-safe:animate-(--animate-ping-thrice)"
         />
       )}
-      <Icon aria-hidden="true" className="size-5 shrink-0 sm:size-6" />
+      <Icon
+        aria-hidden="true"
+        className={cn('shrink-0', compact ? 'size-4' : 'size-5 sm:size-6')}
+      />
       <span className="sr-only">{t('class_timer')}: </span>
-      <span className="font-mono font-semibold text-2xl tabular-nums leading-none sm:text-3xl">
+      <span
+        className={cn(
+          'font-mono font-semibold tabular-nums leading-none',
+          compact ? 'text-lg' : 'text-2xl sm:text-3xl'
+        )}
+      >
         {ended ? t('class_timer_ended') : formatClassTimer(left)}
       </span>
-      {urgency === 'paused' && (
+      {urgency === 'paused' && !compact && (
         <span className="font-medium text-sm">{t('class_timer_paused')}</span>
+      )}
+      {!ended && (
+        <span
+          className="ml-1 flex items-center"
+          data-slot="stage-timer-actions"
+        >
+          {hostMeetingId && (
+            <HostToggle meetingId={hostMeetingId} timer={timer} />
+          )}
+          <ClassTimerSoundMuteButton timer={timer} />
+          <PillButton
+            label={sizeLabel}
+            pressed={compact}
+            onClick={() => setCompact(!compact)}
+          >
+            {compact ? (
+              <Maximize2 aria-hidden="true" className="size-4" />
+            ) : (
+              <Minimize2 aria-hidden="true" className="size-4" />
+            )}
+          </PillButton>
+        </span>
       )}
       {!ended && (
         <span
