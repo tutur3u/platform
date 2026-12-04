@@ -12,6 +12,7 @@ import { readMeetRecording } from '@tuturuuu/internal-api';
 import { readMeetDocumentLink } from '@tuturuuu/internal-api/meet-call';
 import { listMeetRecapWhiteboards } from '@tuturuuu/internal-api/meet-whiteboard';
 import { Empty } from '@tuturuuu/ui/empty';
+import { LoadingRegion, SkeletonList } from '@tuturuuu/ui/skeleton';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useId, useState } from 'react';
@@ -107,9 +108,11 @@ export function EndedActivities({
           ))}
         </ul>
       ) : loading ? (
-        <p role="status" className="px-4 pb-4 text-muted-foreground text-sm">
-          {t('ended_activities_loading')}
-        </p>
+        <div className="border-t px-4 py-3">
+          <LoadingRegion srLabel={t('ended_activities_loading')}>
+            <SkeletonList rows={2} />
+          </LoadingRegion>
+        </div>
       ) : (
         <Empty
           compact
