@@ -1,5 +1,5 @@
+import { resolveTutoringSessionCampus } from '@tuturuuu/internal-api/tutoring-learner-preferences';
 import {
-  getTutoringCampus,
   PARENT_MESSAGE_TEMPLATE_V2,
   readTutoringPolicyConfigRows,
   renderTutoringParentMessage,
@@ -18,6 +18,7 @@ import {
   type TutoringClassTimeSession,
 } from '@tuturuuu/utils/tutoring-message-values';
 import { NextResponse } from 'next/server';
+import { readLearnerCampusMap } from '@/lib/tutoring/learner-preferences';
 import { resolveTutoringReadScope } from '@/lib/tutoring/read-scope';
 import { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
 
@@ -112,6 +113,7 @@ export async function POST(request: Request, { params }: Params) {
     flagResult,
     centreResult,
     workspaceResult,
+    learnerCampus,
   ] = await Promise.all([
     sbAdmin
       .from('workspace_user_groups')
@@ -152,6 +154,7 @@ export async function POST(request: Request, { params }: Params) {
       .select('name')
       .eq('id', normalizedWsId)
       .maybeSingle(),
+    readLearnerCampusMap(sbAdmin, normalizedWsId, [data.student_user_id]),
   ]);
 
   if (
@@ -238,7 +241,12 @@ export async function POST(request: Request, { params }: Params) {
       : template;
   const rendered = renderTutoringParentMessage(messageTemplate, {
     campus:
-      getTutoringCampus(policy, data.group_id, group?.name) ?? 'Chưa xác định',
+      resolveTutoringSessionCampus(
+        policy,
+        data.group_id,
+        group?.name,
+        learnerCampus.get(data.student_user_id)
+      ) ?? 'Chưa xác định',
     class_time: classTime,
     date: formatTutoringDate(data.session_date),
     duration: String(data.duration_minutes),

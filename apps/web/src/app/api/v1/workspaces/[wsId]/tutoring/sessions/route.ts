@@ -33,6 +33,7 @@ import {
   createTutoringRequestClient,
   resolveTutoringRouteAccess,
 } from '@/lib/tutoring/route-access';
+import { readLearnerCampusMap } from '@/lib/tutoring/learner-preferences';
 import { listWorkspaceTeacherIds } from '@/lib/tutoring/teachers';
 import {
   denyWeakContentEdit,
@@ -198,10 +199,17 @@ async function getTutoringData(request: Request, { params }: Params) {
   const userMap = new Map(
     (usersResult.data ?? []).map((user) => [user.id, user])
   );
+  // The schedule's campus column prefers the learner's own tutoring campus.
+  const learnerCampus = await readLearnerCampusMap(
+    sbAdmin,
+    normalizedWsId,
+    sessions.map((session) => session.student_user_id)
+  );
 
   return NextResponse.json({
     data: sessions.map((session) => ({
       ...session,
+      learner_campus: learnerCampus.get(session.student_user_id) ?? null,
       content: linkedContent.get(session.id) ?? session.content,
       content_linked: isLinkedContentSession(session),
       group: session.group_id ? (groupMap.get(session.group_id) ?? null) : null,

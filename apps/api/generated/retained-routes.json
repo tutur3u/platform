@@ -6550,6 +6550,16 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/tutoring/learners/{userId}/preferences",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/learners/[userId]/preferences/route.ts",
+    "sourceSha256": "8a990a1d62363d27762b79a30befc6ed82c260f9524b2fb4501ffc9e3c38eeab",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/tutoring/payroll",
     "sideEffects": "unknown",
     "shadow": "never",
@@ -6574,7 +6584,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/queue/route.ts",
-    "sourceSha256": "12fa18133f2b1753633a82cbfa5e23c16af71f5bcbc7449d0d17c5382daa03b5",
+    "sourceSha256": "ff00d5268d778d88518ad101c98827ca9eef4739b165ea6ba9b38b8bd98965b8",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -6594,7 +6604,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/[id]/message-preview/route.ts",
-    "sourceSha256": "8d4221ff8d2f1aa773f2f8eb25203c57384e7df96ca171aada64d3e189a1a1a2",
+    "sourceSha256": "3a3f5950653a3d38dbeeebbd806dc6cca195cb518891b5badd53e47caa6d1edd",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
@@ -6614,7 +6624,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/workspaces/[wsId]/tutoring/sessions/route.ts",
-    "sourceSha256": "1fe4eb6ffd46aa859dc0000c8c00fddc440d4a141c856d0bde214bfc9ba3be9f",
+    "sourceSha256": "cac84fc9799b232eb9d41cbdf95949cab910e56efd9313cc0ca880e5efc09a40",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

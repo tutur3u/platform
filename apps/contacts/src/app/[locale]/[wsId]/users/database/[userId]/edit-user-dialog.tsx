@@ -17,6 +17,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import UserForm from '../form';
+import { TutoringPreferencesSection } from './tutoring-preferences-section';
 
 interface EditUserDialogProps {
   wsId: string;
@@ -72,6 +73,7 @@ export default function EditUserDialog({ wsId, data }: EditUserDialogProps) {
             onError={handleError}
             showUserID={true}
           />
+          <TutoringPreferencesSection userId={data.id} wsId={wsId} />
         </DialogContent>
       </Dialog>
     </>

@@ -413,6 +413,51 @@ names are built in or seeded; each center enters its own. Coverage:
 `tutoring-campus-options.test.ts`, the policy `route.test.ts`, and
 `tutoring-policy-save.test.tsx`. Payroll exports count completed teaching time.
 
+Members without `manage_workspace_settings` see the tutoring rules, including
+campuses and exclusions, as a read-only summary with a one-line note that only
+admins can change them. Coverage: `tutoring-policy-card.test.tsx`.
+
+### Learner tutoring settings
+
+Some learners study at one campus and are tutored at another, can attend
+tutoring only on certain days, or need no make-up after an absence. Staff set
+this per learner in the **Tutoring** section at the bottom of the student edit
+dialog (Contacts → Users → Database → a learner → Edit). The section applies
+to every workspace with tutoring enabled and has no workspace setting.
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| Tutoring campus | Same as class campus | Chosen from the workspace campus list (plus any label already mapped to a class). The session campus is the learner's campus, then the class campus mapping, then a clear `CS1`/`CS2` marker in the class name. |
+| Tutoring days | Every day | Suggested times, draft choices and queue scheduling only use these weekdays. Staff can still type any date by hand. |
+| No make-up after absences | Off | The learner's absences no longer put them on **Needs support** as make-up. Weak support and booked sessions are unaffected. |
+| Tutoring note | Empty | Up to 500 characters for tutors; shown only in this section. |
+
+The resolved campus is used by the schedule's campus column, the parent
+message `{{campus}}` field and the **Campus** column of the detailed CSV and
+XLSX exports. A campus label must be in the workspace campus list when saved;
+a stored label that later leaves the list stays readable and selectable for
+that learner. If the workspace has no campus list, the section points staff to
+**Tutoring → Settings → Campuses**, which an admin fills in.
+
+Reading the section needs `view_user_groups`; saving needs
+`update_user_groups_scores`. Members without tutoring access, and workspaces
+with tutoring off, do not see the section. Settings live in
+`private.workspace_tutoring_learner_preferences` (one row per learner, removed
+when every field is back to its default), served only through
+`/api/v1/workspaces/{wsId}/tutoring/learners/{userId}/preferences`. The table
+also carries authenticated RLS policies with the same permission matrix.
+
+The web app can ship before the migration applies. Until the table exists the
+section is hidden, saves answer `503` with
+`TUTORING_LEARNER_PREFERENCES_UNAVAILABLE`, and the schedule, queue, exports
+and parent message keep class-level behaviour.
+
+Regression coverage: `tutoring-learner-preferences.test.ts` (internal-api),
+the learner preferences `route.test.ts`, the queue
+`route.learner-preferences.test.ts`, the export `route.cong.test.ts`,
+`tutoring-suggestion-apply.test.ts`, `tutoring-preferences-section.test.tsx`,
+and the pgTAP `tutoring-learner-preferences.sql`.
+
 When scheduling from **Needs support**, the draft's content follows the
 [content-to-teach rule](#content-to-teach-follows-the-reason). Staff can review
 and edit any draft before saving; content is never invented from a class title

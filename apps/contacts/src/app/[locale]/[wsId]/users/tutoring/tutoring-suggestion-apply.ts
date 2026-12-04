@@ -98,6 +98,7 @@ export function applyTutoringSuggestions({
   fromDate,
   groupName,
   groupTags,
+  availableWeekdays,
   policy,
   schedule,
 }: {
@@ -105,6 +106,8 @@ export function applyTutoringSuggestions({
   fromDate: string;
   groupName?: string | null;
   groupTags?: readonly string[];
+  /** The learner's tutoring weekdays; empty or absent allows every day. */
+  availableWeekdays?: readonly number[];
   policy: TutoringPolicy;
   schedule: WorkspaceUserGroupSession[];
 }): { form: TutoringFormValues | null; message: TutoringSuggestionMessage } {
@@ -118,7 +121,12 @@ export function applyTutoringSuggestions({
     policy,
     form.reasonType === 'WEAK_SUPPORT' ? 'consecutive' : 'separate',
     new Date(),
-    { groupName, groupTags, reason: tutoringExclusionReason(form.reasonType) }
+    {
+      availableWeekdays,
+      groupName,
+      groupTags,
+      reason: tutoringExclusionReason(form.reasonType),
+    }
   );
   if (!suggestions.length) {
     const upcoming = schedule.filter(

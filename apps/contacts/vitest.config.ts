@@ -80,6 +80,13 @@ export default defineConfig({
         ),
       },
       {
+        find: '@tuturuuu/internal-api/tutoring-learner-preferences',
+        replacement: resolve(
+          __dirname,
+          '../../packages/internal-api/src/tutoring-learner-preferences.ts'
+        ),
+      },
+      {
         find: '@tuturuuu/internal-api/tutoring-suggestion',
         replacement: resolve(
           __dirname,

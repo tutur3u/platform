@@ -36,6 +36,7 @@ import {
   type TutoringFormValues,
 } from './tutoring-types';
 import { useTutoringHandoff } from './use-tutoring-handoff';
+import { useTutoringLearnerPreferences } from './use-tutoring-learner-preferences';
 
 const REASON_TYPES: TutoringReasonType[] = [
   'ABSENT_RECOVERY',
@@ -107,6 +108,13 @@ export function TutoringCreateCard({
   const selectedGroupName =
     groups.find((group) => group.id === form.groupId)?.name ?? null;
   const selectedGroupTags = groupTags?.get(form.groupId);
+  // Suggestions skip weekdays the learner cannot attend; none loaded means any day.
+  const learnerPreferences = useTutoringLearnerPreferences(
+    wsId,
+    form.studentUserId
+  );
+  const availableWeekdays =
+    learnerPreferences.data?.preferences?.availableWeekdays;
   const groupExcluded = isTutoringFormGroupExcluded({
     form,
     groupName: selectedGroupName,
@@ -384,6 +392,7 @@ export function TutoringCreateCard({
                       : addDaysToIsoDate(today, -1),
                   groupName: selectedGroupName,
                   groupTags: selectedGroupTags,
+                  availableWeekdays,
                   policy,
                   schedule,
                 });
@@ -421,6 +430,7 @@ export function TutoringCreateCard({
           form={form}
           groupName={selectedGroupName}
           groupTags={selectedGroupTags}
+          availableWeekdays={availableWeekdays}
           policy={policy}
           today={today}
           schedule={schedule}

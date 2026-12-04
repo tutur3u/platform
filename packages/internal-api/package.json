@@ -451,6 +451,11 @@
       "import": "./dist/tutoring-policy.js",
       "require": "./dist/tutoring-policy.js"
     },
+    "./tutoring-learner-preferences": {
+      "types": "./dist/tutoring-learner-preferences.d.ts",
+      "import": "./dist/tutoring-learner-preferences.js",
+      "require": "./dist/tutoring-learner-preferences.js"
+    },
     "./tutoring-queue-rules": {
       "types": "./dist/tutoring-queue-rules.d.ts",
       "import": "./dist/tutoring-queue-rules.js",

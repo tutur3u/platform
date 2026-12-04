@@ -1,9 +1,15 @@
 import { calculateTutoringPayroll } from '@tuturuuu/internal-api/tutoring';
+import { resolveTutoringSessionCampus } from '@tuturuuu/internal-api/tutoring-learner-preferences';
+import {
+  readTutoringPolicyConfigRows,
+  TUTORING_POLICY_CONFIG_ID,
+} from '@tuturuuu/internal-api/tutoring-policy';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { resolveUserFullName } from '@tuturuuu/utils/name-helper';
 import type { Tables } from '@tuturuuu/types/supabase';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { readLearnerCampusMap } from '@/lib/tutoring/learner-preferences';
 import { resolveTutoringReadScope } from '@/lib/tutoring/read-scope';
 import type { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
 import { readAllRows, readByIds } from '../queue/all-rows';
@@ -235,6 +241,27 @@ export async function getTutoringData(
     });
   }
 
+  // Campus labels need the policy and learner settings only when rows exist.
+  const [policyResult, learnerCampus] = data.length
+    ? await Promise.all([
+        sbAdmin
+          .from('workspace_configs')
+          .select('id,value')
+          .eq('ws_id', normalizedWsId)
+          .like('id', `${TUTORING_POLICY_CONFIG_ID}%`),
+        readLearnerCampusMap(
+          sbAdmin,
+          normalizedWsId,
+          data.map((row) => row.student_user_id)
+        ),
+      ])
+    : [{ data: [], error: null }, new Map<string, string>()];
+  if (policyResult.error) {
+    console.error('Failed to load tutoring export policy', policyResult.error);
+    return NextResponse.json({ message: 'Export failed' }, { status: 500 });
+  }
+  const policy = readTutoringPolicyConfigRows(policyResult.data ?? []);
+
   return NextResponse.json({
     mode: 'detailed',
     data: dataWithRelations.map((row) => ({
@@ -249,6 +276,12 @@ export async function getTutoringData(
       student_name: nameOf(row.student),
       teacher_name: nameOf(row.teacher),
       teacher_user_id: row.teacher_user_id,
+      campus: resolveTutoringSessionCampus(
+        policy,
+        row.group_id,
+        (row.group as { name: string | null } | null)?.name,
+        learnerCampus.get(row.student_user_id)
+      ),
     })),
   });
 }

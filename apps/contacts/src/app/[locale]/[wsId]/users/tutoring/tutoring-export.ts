@@ -24,6 +24,7 @@ const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 
 const DETAILED_HEADERS = [
   'AttendanceStatus',
+  'Campus',
   'Content',
   'Date',
   'DurationMinutes',
@@ -54,6 +55,7 @@ function detailedDisplayRow(
 ): DetailedDisplayRow {
   return {
     AttendanceStatus: row.attendance_status,
+    Campus: row.campus ?? '',
     Content: row.content,
     Date: row.date,
     DurationMinutes: row.duration_minutes,

@@ -28,6 +28,8 @@ export interface TutoringSessionRecord {
   content_linked?: boolean;
   attendance_status: TutoringAttendanceStatus;
   parent_message_preview: string;
+  /** The learner's own tutoring campus, when staff set one. */
+  learner_campus?: string | null;
   source_feedback_id: string | null;
   resolved_at: string | null;
   created_at: string;
@@ -78,6 +80,8 @@ export interface TutoringQueueItem {
    * them off the queue; staff remove them from the group instead.
    */
   support_group?: boolean;
+  /** The learner's tutoring weekdays (Sunday is 0); omitted means every day. */
+  available_weekdays?: number[];
 }
 
 export interface TutoringQueueSummary {
@@ -98,6 +102,8 @@ export interface TutoringDetailedExportRow {
   student_name: string;
   teacher_name: string;
   teacher_user_id?: string | null;
+  /** Resolved tutoring campus: learner, then class mapping, then class name. */
+  campus?: string | null;
 }
 
 export interface TutoringPayrollExportRow {

@@ -94,6 +94,8 @@ export interface TutoringSuggestionExclusion {
   reason?: TutoringExclusionReason | null;
   groupName?: string | null;
   groupTags?: readonly string[];
+  /** The learner's tutoring weekdays (Sunday is 0); empty or absent allows every day. */
+  availableWeekdays?: readonly number[];
 }
 
 /** Build editable suggestions, never persisted sessions. */
@@ -133,6 +135,11 @@ export function suggestTutoringSlots(
     try {
       const local = localParts(classStart, session.startTimezone);
       if (local.date <= missedDate) continue;
+      if (
+        exclusion.availableWeekdays?.length &&
+        !exclusion.availableWeekdays.includes(weekdayOf(local.date))
+      )
+        continue;
 
       // A group assigned to a shift follows that shift on its tutoring days,
       // even when its calendar holds placeholder clock times.

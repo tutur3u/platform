@@ -25,6 +25,7 @@ export function TutoringDraftChoices({
   form,
   groupName,
   groupTags,
+  availableWeekdays,
   policy,
   today,
   schedule,
@@ -39,6 +40,8 @@ export function TutoringDraftChoices({
   /** The chosen class's name, read by the workspace exclusion rules. */
   groupName?: string | null;
   groupTags?: readonly string[];
+  /** The learner's tutoring weekdays; empty or absent allows every day. */
+  availableWeekdays?: readonly number[];
   policy: TutoringPolicy;
   today: string;
   schedule: WorkspaceUserGroupSession[];
@@ -87,6 +90,7 @@ export function TutoringDraftChoices({
   });
   if (!form.groupId || !form.studentUserId) return null;
   const exclusion = {
+    availableWeekdays,
     groupName,
     groupTags,
     reason: tutoringExclusionReason(form.reasonType),

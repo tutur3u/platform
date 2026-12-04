@@ -68,7 +68,8 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   }),
 }));
 
-const params = Promise.resolve({ id: sessionId, wsId });
+const learnerId = '6e34398f-a1a5-4825-b9f1-eddf98857511';
+const params = Promise.resolve({ id: sessionId, userId: learnerId, wsId });
 
 function call(
   method: string,
@@ -106,6 +107,18 @@ const routes = {
     (
       await import('../../app/api/v1/workspaces/[wsId]/tutoring/policy/route')
     ).PUT(call('PUT', 'tutoring/policy', {}), { params }),
+  'GET /tutoring/learners/{userId}/preferences': async () =>
+    (
+      await import('../../app/api/v1/workspaces/[wsId]/tutoring/learners/[userId]/preferences/route')
+    ).GET(call('GET', `tutoring/learners/${learnerId}/preferences`), {
+      params,
+    }),
+  'PUT /tutoring/learners/{userId}/preferences': async () =>
+    (
+      await import('../../app/api/v1/workspaces/[wsId]/tutoring/learners/[userId]/preferences/route')
+    ).PUT(call('PUT', `tutoring/learners/${learnerId}/preferences`, {}), {
+      params,
+    }),
 };
 
 beforeEach(() => {

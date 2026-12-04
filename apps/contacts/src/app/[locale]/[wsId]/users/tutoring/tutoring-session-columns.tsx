@@ -13,8 +13,8 @@ import type {
   TutoringAttendanceStatus,
   TutoringSessionRecord,
 } from '@tuturuuu/internal-api';
+import { resolveTutoringSessionCampus } from '@tuturuuu/internal-api/tutoring-learner-preferences';
 import {
-  getTutoringCampus,
   getTutoringShiftLabel,
   type TutoringPolicy,
 } from '@tuturuuu/internal-api/tutoring-policy';
@@ -235,10 +235,11 @@ export function buildTutoringSessionColumns(
       ),
       cell: ({ row }) => (
         <span className="text-sm">
-          {getTutoringCampus(
+          {resolveTutoringSessionCampus(
             policy,
             row.original.group_id,
-            row.original.group?.name
+            row.original.group?.name,
+            row.original.learner_campus
           ) ?? '—'}
         </span>
       ),

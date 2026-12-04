@@ -142,6 +142,11 @@ export function TutoringPolicyCard({
           <p className="max-w-2xl text-muted-foreground text-sm">
             {t('policy_description')}
           </p>
+          {canConfigure ? null : (
+            <p className="max-w-2xl text-muted-foreground text-sm">
+              {t('policy_admin_only')}
+            </p>
+          )}
         </div>
       </div>
 

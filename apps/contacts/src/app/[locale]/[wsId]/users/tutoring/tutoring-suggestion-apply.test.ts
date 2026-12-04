@@ -57,6 +57,24 @@ describe('applying make-up suggestions', () => {
     ]);
   });
 
+  it('suggests only the weekdays the learner can attend', () => {
+    // Wednesday 28 and Friday 30 October classes; the learner takes Fridays.
+    const result = applyTutoringSuggestions({
+      availableWeekdays: [5],
+      form,
+      fromDate: '2026-10-05',
+      policy: EASY_CENTER_TUTORING_POLICY,
+      schedule: [
+        classAt('2026-10-28T11:00:00Z'),
+        classAt('2026-10-30T11:00:00Z'),
+      ],
+    });
+    expect(result.form?.sessionSlots[0]).toMatchObject({
+      sessionDate: '2026-10-30',
+    });
+    expect(result.form?.sessionSlots[1]).toMatchObject({ sessionDate: '' });
+  });
+
   it('explains classes whose times match no shift rule', () => {
     const result = applyTutoringSuggestions({
       form,

@@ -72,6 +72,7 @@ describe('tutoring export mappers', () => {
   it('renames detailed API fields to display headers', () => {
     expect(toDetailedExportRows([detailedRow])[0]).toEqual({
       AttendanceStatus: 'DONE',
+      Campus: '',
       Content: '=cmd|/c calc',
       Date: '2026-08-29',
       DurationMinutes: 45,
@@ -81,6 +82,12 @@ describe('tutoring export mappers', () => {
       Teacher: 'Binh',
       Time: '18:00',
     });
+  });
+
+  it('exports the resolved tutoring campus', () => {
+    expect(
+      toDetailedExportRows([{ ...detailedRow, campus: 'CS2' }])[0]?.Campus
+    ).toBe('CS2');
   });
 
   it('gives payroll rows the same display-header treatment', () => {
@@ -158,10 +165,10 @@ describe('runTutoringExport', () => {
     ]);
 
     expect(header).toBe(
-      'AttendanceStatus,Content,Date,DurationMinutes,Group,ReasonType,Student,Teacher,Time'
+      'AttendanceStatus,Campus,Content,Date,DurationMinutes,Group,ReasonType,Student,Teacher,Time'
     );
     expect(row).toBe(
-      `DONE,"'=cmd|/c calc",2026-08-29,45,Class A,CUSTOM,"'=HYPERLINK(""https://x.test"",""y"")",Binh,18:00`
+      `DONE,,"'=cmd|/c calc",2026-08-29,45,Class A,CUSTOM,"'=HYPERLINK(""https://x.test"",""y"")",Binh,18:00`
     );
   });
 
@@ -179,7 +186,7 @@ describe('runTutoringExport', () => {
     ]);
 
     expect(row).toBe(
-      'DONE,Ôn tập - chương 2,2026-08-29,-15,Class A,CUSTOM,Mai,Binh,18:00'
+      'DONE,,Ôn tập - chương 2,2026-08-29,-15,Class A,CUSTOM,Mai,Binh,18:00'
     );
   });
 
@@ -254,6 +261,7 @@ describe('runTutoringExport', () => {
     const headerRow = sheet.getRow(1);
     expect((headerRow.values as unknown[]).slice(1)).toEqual([
       'AttendanceStatus',
+      'Campus',
       'Content',
       'Date',
       'DurationMinutes',

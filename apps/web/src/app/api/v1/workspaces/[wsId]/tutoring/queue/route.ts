@@ -18,6 +18,7 @@ import {
   createLegacyHeadHandler,
 } from '@/legacy-api-routes/head';
 import { TutoringQueueQuerySchema } from '@/legacy-api-routes/v1/workspaces/[wsId]/tutoring/shared';
+import { readWorkspaceLearnerPreferences } from '@/lib/tutoring/learner-preferences';
 import { resolveTutoringRouteAccess } from '@/lib/tutoring/route-access';
 
 import { unmatchedAbsenceDates } from './absence-credits';
@@ -57,6 +58,8 @@ type QueueItem = {
   content_unchanged_since: string | null;
   review_only: boolean;
   support_group?: boolean;
+  /** The learner's tutoring weekdays; omitted when every day is allowed. */
+  available_weekdays?: number[];
 };
 
 type QueueSummary = {
@@ -210,13 +213,25 @@ async function getTutoringData(request: Request, { params }: Params) {
 
   // These reads are independent; the queue should wait for one database round
   // trip rather than stacking four round trips in series.
-  const [attendanceResult, reservedResult, feedbackResult, policyResult] =
-    await Promise.all([
-      readAllRows(attendancePage),
-      readAllRows(reservedPage),
-      readAllRows(feedbackPage),
-      policyQuery,
-    ]);
+  const [
+    attendanceResult,
+    reservedResult,
+    feedbackResult,
+    policyResult,
+    learnerPreferences,
+  ] = await Promise.all([
+    readAllRows(attendancePage),
+    readAllRows(reservedPage),
+    readAllRows(feedbackPage),
+    policyQuery,
+    readWorkspaceLearnerPreferences(sbAdmin, normalizedWsId),
+  ]);
+  // Learner settings only refine the queue; a failed read keeps the queue.
+  if (learnerPreferences.error)
+    console.error(
+      'Failed to load tutoring learner preferences',
+      learnerPreferences.error
+    );
   for (const [source, error] of [
     ['attendance', attendanceResult.error],
     ['sessions', reservedResult.error],
@@ -414,8 +429,11 @@ async function getTutoringData(request: Request, { params }: Params) {
     const feedback = latestFeedbackMap.get(key);
     const groupName = groupNameMap.get(groupId) ?? 'Unknown group';
     const tags = groupTags.get(groupId) ?? [];
+    const preferences = learnerPreferences.data.get(studentId);
+    // Staff can mark a learner whose absences need no make-up sessions.
     const hasAbsent =
       deficit > 0 &&
+      !preferences?.skipAbsenceMakeUp &&
       !isTutoringGroupExcluded(policy, groupName, 'make_up', groupId, tags);
     const completedDay = feedback
       ? completedFeedbackDays.get(feedback.id)
@@ -487,6 +505,9 @@ async function getTutoringData(request: Request, { params }: Params) {
       content_unchanged_since: contentUnchangedSince,
       review_only: reviewOnly,
       ...(supportKeys.has(key) ? { support_group: true } : {}),
+      ...(preferences?.availableWeekdays.length
+        ? { available_weekdays: preferences.availableWeekdays }
+        : {}),
     };
   };
 

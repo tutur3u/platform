@@ -381,6 +381,7 @@ export function TutoringClient({ wsId, canManage, canConfigure }: Props) {
         item.reason_type === 'WEAK_SUPPORT' ? 'consecutive' : 'separate',
         new Date(),
         {
+          availableWeekdays: item.available_weekdays,
           groupName: item.group_name,
           reason: tutoringExclusionReason(
             item.reason_type === 'WEAK_SUPPORT'

@@ -6,6 +6,7 @@ const wsId = '5d23287f-9094-4714-b8e0-dcce877464a0';
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   resolveAccess: vi.fn(),
+  learnerCampus: vi.fn(async () => new Map<string, string>()),
 }));
 
 type Row = Record<string, unknown>;
@@ -20,6 +21,7 @@ function query(result: () => Result) {
   const builder = {
     select: () => builder,
     eq: () => builder,
+    like: () => builder,
     gte: () => builder,
     lte: () => builder,
     in: () => builder,
@@ -42,6 +44,9 @@ vi.mock('@/legacy-api-routes/head', () => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
+}));
+vi.mock('@/lib/tutoring/learner-preferences', () => ({
+  readLearnerCampusMap: mocks.learnerCampus,
 }));
 vi.mock('@/lib/tutoring/route-access', () => ({
   resolveTutoringRouteAccess: mocks.resolveAccess,
@@ -303,5 +308,20 @@ describe('tutoring export access and failures', () => {
         teacher_user_id: null,
       }),
     ]);
+  });
+
+  it('exports the learner tutoring campus before the class campus', async () => {
+    sessionRows = [
+      session('1', 'learner-1', { group_id: 'group-1' }),
+      session('2', 'learner-2', { group_id: 'group-1' }),
+    ];
+    groupsResult = { data: [{ id: 'group-1', name: 'Lớp CS1' }], error: null };
+    mocks.learnerCampus.mockResolvedValueOnce(new Map([['learner-1', 'CS2']]));
+
+    const body = await (await exportAs('')).json();
+
+    expect(
+      body.data.map((row: { campus: string | null }) => row.campus)
+    ).toEqual(['CS2', 'CS1']);
   });
 });

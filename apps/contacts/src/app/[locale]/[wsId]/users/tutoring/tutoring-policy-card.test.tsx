@@ -50,6 +50,7 @@ describe('tutoring section settings', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'policy_save' }));
     expect(state.mutate).toHaveBeenCalledOnce();
+    expect(screen.queryByText('policy_admin_only')).not.toBeInTheDocument();
   });
   it('keeps non-configuring members in a readable summary without forms', () => {
     render(
@@ -71,6 +72,7 @@ describe('tutoring section settings', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('09:30 – 10:30')).toBeInTheDocument();
     expect(screen.getByText('policy_no_group_shifts')).toBeInTheDocument();
+    expect(screen.getByText('policy_admin_only')).toBeInTheDocument();
   });
   it('carries group assignments when a shift is renamed', () => {
     render(

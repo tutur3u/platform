@@ -29174,6 +29174,55 @@ export type Database = {
           },
         ];
       };
+      workspace_tutoring_learner_preferences: {
+        Row: {
+          available_weekdays: number[];
+          campus_label: string | null;
+          note: string | null;
+          skip_absence_make_up: boolean;
+          updated_at: string;
+          updated_by: string | null;
+          user_id: string;
+          ws_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          available_weekdays?: number[];
+          campus_label?: string | null;
+          note?: string | null;
+          skip_absence_make_up?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id: string;
+          ws_id: string;
+        };
+        Update: {
+          available_weekdays?: number[];
+          campus_label?: string | null;
+          note?: string | null;
+          skip_absence_make_up?: boolean;
+          updated_at?: string;
+          updated_by?: string | null;
+          user_id?: string;
+          ws_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'workspace_tutoring_learner_preferences_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_challenge_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+          {
+            foreignKeyName: 'workspace_tutoring_learner_preferences_updated_by_fkey';
+            columns: ['updated_by'];
+            isOneToOne: false;
+            referencedRelation: 'nova_user_leaderboard';
+            referencedColumns: ['user_id'];
+          },
+        ];
+      };
       workspace_tutoring_sessions: {
         Row: {
           attendance_status: string;
@@ -38444,6 +38493,10 @@ export type Database = {
       tutoring_absence_projection: {
         Args: { p_kind: string; p_row: Json };
         Returns: Json;
+      };
+      tutoring_learner_weekdays_valid: {
+        Args: { p_days: number[] };
+        Returns: boolean;
       };
       unlink_contact_account_link: {
         Args: {

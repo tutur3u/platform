@@ -9,6 +9,7 @@ const MAX_ROWS = 1000;
 const mocks = vi.hoisted(() => ({
   createAdminClient: vi.fn(),
   resolveAccess: vi.fn(),
+  learnerCampus: vi.fn(async () => new Map<string, string>()),
 }));
 
 type Row = Record<string, unknown> & { id: string };
@@ -23,6 +24,7 @@ function query(table: string, rows: () => Row[]) {
   const builder = {
     select: () => builder,
     eq: () => builder,
+    like: () => builder,
     gte: () => builder,
     lte: () => builder,
     in(_column: string, values: string[]) {
@@ -58,6 +60,9 @@ vi.mock('@/legacy-api-routes/head', () => ({
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: mocks.createAdminClient,
+}));
+vi.mock('@/lib/tutoring/learner-preferences', () => ({
+  readLearnerCampusMap: mocks.learnerCampus,
 }));
 vi.mock('@/lib/tutoring/route-access', () => ({
   resolveTutoringRouteAccess: mocks.resolveAccess,
