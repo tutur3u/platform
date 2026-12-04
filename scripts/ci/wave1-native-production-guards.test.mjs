@@ -440,24 +440,37 @@ test('J4: strict bound accepts 999 unique versions and refuses 1,000', async () 
   );
 });
 
-test('J4b: the page bound refuses a 21st page', async () => {
-  await assert.rejects(
+test('J4b: the page bound reads at most 20 pages', async () => {
+  // Completeness needs an explicit empty page, so 19 non-empty pages plus the
+  // empty 20th read fit the bound; a 20th non-empty page needs a 21st read.
+  const pagesOf = (nonEmpty) => {
+    const state = { reads: 0 };
+    state.fetchJson = async (url) => {
+      state.reads += 1;
+      const match = /[?&]page=(\d+)/u.exec(url);
+      const page = match ? Number(match[1]) : 1;
+      const items = page <= nonEmpty ? [{ id: idOf(page) }] : [];
+      return {
+        success: true,
+        result: { items },
+        result_info: { page, per_page: 100, count: items.length },
+      };
+    };
+    return state;
+  };
+  const read = (state) =>
     readAllVersions({
       script: SCRIPT,
       token: TOKEN,
       maxVersions: 10_000,
-      fetchJson: async (url) => {
-        const match = /[?&]page=(\d+)/u.exec(url);
-        const page = match ? Number(match[1]) : 1;
-        return {
-          success: true,
-          result: { items: [{ id: idOf(page) }] },
-          result_info: { page, per_page: 100, count: 1 },
-        };
-      },
-    }),
-    /exceeds bounded reconciliation/u
-  );
+      fetchJson: state.fetchJson,
+    });
+  const fits = pagesOf(19);
+  assert.equal((await read(fits)).length, 19);
+  assert.equal(fits.reads, 20);
+  const exceeds = pagesOf(20);
+  await assert.rejects(read(exceeds), /exceeds bounded reconciliation/u);
+  assert.equal(exceeds.reads, 20);
 });
 
 for (const [label, response, pattern] of [

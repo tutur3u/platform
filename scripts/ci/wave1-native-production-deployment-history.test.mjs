@@ -32,6 +32,37 @@ test('R8: deployment history requires an explicit empty terminal page', async ()
   );
 });
 
+test('R8: deployment history reads at most 10 pages', async () => {
+  const pagesOf = (nonEmpty) => {
+    const state = { reads: 0 };
+    state.options = {
+      script: 'fixture',
+      fetchJson: async () => {
+        state.reads += 1;
+        const deployments =
+          state.reads <= nonEmpty
+            ? [
+                {
+                  id: `a0000000-0000-0000-0000-${String(state.reads).padStart(12, '0')}`,
+                },
+              ]
+            : [];
+        return { success: true, result: { deployments }, result_info: {} };
+      },
+    };
+    return state;
+  };
+  const fits = pagesOf(9);
+  assert.equal((await readAllDeployments(fits.options)).length, 9);
+  assert.equal(fits.reads, 10);
+  const exceeds = pagesOf(10);
+  await assert.rejects(
+    readAllDeployments(exceeds.options),
+    /exceeds bounded reconciliation/u
+  );
+  assert.equal(exceeds.reads, 10);
+});
+
 test('R8: confirmed historical absence cannot excuse a missing rollback or active version', async () => {
   const active = 'a0000000-0000-0000-0000-000000000001';
   const historical = 'a0000000-0000-0000-0000-000000000002';
