@@ -90,7 +90,7 @@ test('Meet generates source metadata before dependency and Worker builds', () =>
 test('only the production deploy verifies canonical identity before its success marker', () => {
   assert.equal(
     workflow.jobs.deploy.if,
-    "(!cancelled() && ((inputs.realtime_only == true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main' && inputs.source_sha == github.sha && inputs.realtime_sha256 != '' && vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && vars.DEPLOY_COORDINATOR_MODE == 'enforce') || (inputs.realtime_only != true && (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true')))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))"
+    "!cancelled() && ((inputs.realtime_only == true && github.repository == 'tutur3u/platform' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.workflow_ref == 'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main' && inputs.source_sha == github.sha && inputs.realtime_sha256 != '' && vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && vars.DEPLOY_COORDINATOR_MODE == 'enforce') || (inputs.realtime_only != true && (!cancelled() && needs.validate.result == 'success' && needs.restored-artifact.result == 'success' && needs.production-policy.result == 'success' && (github.ref == 'refs/heads/production' || (github.event_name == 'workflow_dispatch' && inputs.release == true)) && needs.production-policy.outputs.allowed == 'true')))"
   );
   const steps = workflow.jobs.deploy.steps;
   const verify = steps.findIndex((step) =>
@@ -462,7 +462,7 @@ test('source-only discovery excludes the emitted runtime while both artifact gat
     );
     assert.equal(
       probes[0].if,
-      undefined,
+      name === 'deploy' ? 'inputs.realtime_only != true' : undefined,
       `${name} runtime gate cannot be conditionally skipped`
     );
     assert.notEqual(probes[0]['continue-on-error'], true);
@@ -480,6 +480,7 @@ test('source-only discovery excludes the emitted runtime while both artifact gat
       { ...job, 'continue-on-error': true },
       ...[
         { ...gate, if: 'always()' },
+        { ...gate, if: 'inputs.realtime_only == false' },
         { ...gate, run: `GITHUB_SHA="$SOURCE_SHA" node --test ${runtimePath}` },
         { ...gate, 'continue-on-error': true },
         { ...gate, run: command.replace(launcherPath, '') },

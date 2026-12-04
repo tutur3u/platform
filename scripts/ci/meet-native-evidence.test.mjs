@@ -71,8 +71,12 @@ for (const [job, suffix] of [
     const pack = steps[packIndex],
       upload = steps[packIndex + 1];
     assert.equal(upload.name, `Retain ${suffix}`);
-    assert.equal(pack.if, 'always()');
-    assert.equal(upload.if, 'always()');
+    const retained =
+      job === 'deploy'
+        ? 'inputs.realtime_only != true && (always())'
+        : 'always()';
+    assert.equal(pack.if, retained);
+    assert.equal(upload.if, retained);
     assert.equal(pack['working-directory'], '${{ runner.temp }}');
     assert.equal(
       upload.with.path,

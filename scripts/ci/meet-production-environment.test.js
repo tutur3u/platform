@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
+const { evaluateExpression } = require('./github-expression-test-helper');
 const { readWorkflow } = require('./workflow-yaml-test-helper');
 
 // Meet's release bot may only be granted review access on an environment that
@@ -38,7 +39,43 @@ test('the dedicated environment uses only its own Cloudflare credential', () => 
   assert.ok(tokenSteps.length >= 5, 'expected every Cloudflare step');
   assert.equal(meetDeploy.env?.CLOUDFLARE_API_TOKEN, undefined);
 
-  for (const step of tokenSteps) {
+  // Realtime-only steps run only when the job condition already required the
+  // dedicated environment, so they name the dedicated token alone.
+  const realtimeOnly = (step) =>
+    String(step.if ?? '').startsWith('inputs.realtime_only == true');
+  const realtimeSteps = tokenSteps.filter(realtimeOnly);
+  assert.ok(realtimeSteps.length > 0, 'expected Realtime-only steps');
+  for (const step of realtimeSteps)
+    assert.equal(
+      compact(step.env.CLOUDFLARE_API_TOKEN),
+      `\${{ ${DEDICATED_TOKEN} }}`,
+      step.name
+    );
+  const realtimeDispatch = (ready) =>
+    evaluateExpression(meetDeploy.if, {
+      github: {
+        event_name: 'workflow_dispatch',
+        ref: 'refs/heads/main',
+        repository: 'tutur3u/platform',
+        sha: 'a'.repeat(40),
+        workflow_ref:
+          'tutur3u/platform/.github/workflows/meet-realtime-cloudflare.yaml@refs/heads/main',
+      },
+      inputs: {
+        realtime_only: true,
+        realtime_sha256: 'b'.repeat(64),
+        source_sha: 'a'.repeat(40),
+      },
+      needs: {},
+      vars: {
+        DEPLOY_COORDINATOR_MODE: 'enforce',
+        MEET_DEDICATED_PRODUCTION_ENV_READY: ready,
+      },
+    });
+  assert.equal(realtimeDispatch('true'), true);
+  assert.equal(realtimeDispatch('false'), false);
+
+  for (const step of tokenSteps.filter((step) => !realtimeOnly(step))) {
     const expression = compact(step.env.CLOUDFLARE_API_TOKEN);
     const [dedicated, shared, fallback] = expression
       .replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
