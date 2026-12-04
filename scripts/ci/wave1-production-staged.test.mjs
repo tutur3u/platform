@@ -223,7 +223,12 @@ test('a failed module read stops before any deployment write', async (t) => {
   const p = setup(t);
   p.state.moduleResponse = () =>
     new Response('{"success":false}', { status: 502 });
-  await assert.rejects(p.run(), /Uploaded module compare failed/);
+  await assert.rejects(
+    p.run(),
+    /Uploaded module compare failed .*\(502\) after 5 attempts/
+  );
+  // A 5xx is retried with bounded backoff; the reads never write.
+  assert.equal(p.state.moduleReads, 5);
   assert.deepEqual(p.state.deploymentWrites, []);
   assert.equal(receipt(p).state, 'module-compare-failed');
 });

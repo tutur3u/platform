@@ -639,6 +639,7 @@ test('runs listed out of order fail closed', async () => {
 for (const state of [
   'module-compare-failed',
   'module-mismatch',
+  'uploaded_never_staged',
   'rolled-back',
   'smoke-failed',
   'stage-failed',

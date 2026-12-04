@@ -14,6 +14,14 @@ import {
 } from './wave1-native-upload-error.mjs';
 
 export const MODULE_READ_TIMEOUT_MS = 15_000;
+// A version listing can 404 for a few seconds right after its upload
+// (provider read-after-write lag), and a 5xx is a provider fault. Both are
+// read-only GETs, so the read retries them: 5 attempts with 2, 4, 8 and 16 s
+// between them, about 30 s in all. Any other status fails at once, and the
+// last failure still fails closed before staging.
+export const MODULE_READ_RETRY_DELAYS_MS = [2_000, 4_000, 8_000, 16_000];
+const retryableStatus = (status) => status === 404 || status >= 500;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const MAX_KEPT_STRING = 4096;
 // The versions response nests a few levels; deeper input is not a listing.
 const MAX_DEPTH = 32;
@@ -265,15 +273,27 @@ export async function readUploadedModuleNames({
   fetcher = fetch,
   maxBytes,
   timeoutMs = MODULE_READ_TIMEOUT_MS,
+  retryDelaysMs = MODULE_READ_RETRY_DELAYS_MS,
+  sleep = wait,
 }) {
   assert.ok(Number.isSafeInteger(maxBytes) && maxBytes > 0);
-  const response = await fetcher(url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  assert.ok(response.ok, `Uploaded module listing failed (${response.status})`);
+  let response;
+  for (let attempt = 1; ; attempt += 1) {
+    response = await fetcher(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (response.ok) break;
+    const retryable = retryableStatus(response.status);
+    await response.body?.cancel().catch(() => {});
+    assert.ok(
+      retryable && attempt <= retryDelaysMs.length,
+      `Uploaded module listing failed (${response.status}) after ${attempt} ${attempt === 1 ? 'attempt' : 'attempts'}`
+    );
+    await sleep(retryDelaysMs[attempt - 1]);
+  }
   const declared = Number(response.headers.get('content-length'));
   assert.ok(
     !Number.isFinite(declared) || declared <= maxBytes,
@@ -346,6 +366,7 @@ export async function compareUploadedModules({
   token,
   fetcher = fetch,
   timeoutMs,
+  sleep,
 }) {
   assert.equal(record.state, 'uploaded-version', 'Compare needs a version');
   let listing;
@@ -360,6 +381,7 @@ export async function compareUploadedModules({
       fetcher,
       maxBytes: moduleReadLimit(record.measurements),
       timeoutMs,
+      sleep,
     });
   } catch (error) {
     record.state = 'module-compare-failed';

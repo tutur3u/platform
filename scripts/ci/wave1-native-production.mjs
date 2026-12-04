@@ -330,8 +330,7 @@ export async function main({
     const versionItems = await readAllVersions({
       script,
       token: topologyToken,
-      fetchJson: (url, credential) =>
-        boundedJson(url, credential, boundedFetch),
+      fetchJson,
     });
     assertActiveVersionsPresent({
       deployments: deployments.slice(0, 1),
@@ -635,6 +634,7 @@ export async function main({
         token,
         fetcher,
         timeoutMs: moduleReadTimeoutMs,
+        sleep: healthSleep,
       });
       const request = (url, credential, body) =>
         boundedJson(url, credential, fetcher, body);

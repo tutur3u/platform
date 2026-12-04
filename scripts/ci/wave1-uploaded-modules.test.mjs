@@ -62,7 +62,7 @@ function streamed(body, { chunk = 7, cutAt, status = 200, length } = {}) {
 
 const measurements = { script: { bytes: 64 * 1024, moduleCount: 3 } };
 
-function compare(fetcher) {
+function compare(fetcher, { sleep = async () => {} } = {}) {
   const record = {
     state: 'uploaded-version',
     versionId: '22222222-2222-2222-2222-222222222222',
@@ -81,6 +81,7 @@ function compare(fetcher) {
         worker: 'tuturuuu-finance',
         token: 'deploy',
         fetcher,
+        sleep,
       }),
   };
 }
@@ -160,9 +161,19 @@ for (const [name, fetcher, message] of [
     /API error: version not found/,
   ],
   [
-    'an HTTP error',
+    'a persistent HTTP 500',
     streamed('{"success":false}', { status: 500 }),
-    /listing failed \(500\)/,
+    /listing failed \(500\) after 5 attempts/,
+  ],
+  [
+    'a persistent HTTP 404',
+    streamed('{"success":false}', { status: 404 }),
+    /listing failed \(404\) after 5 attempts/,
+  ],
+  [
+    'an HTTP 403',
+    streamed('{"success":false}', { status: 403 }),
+    /listing failed \(403\) after 1 attempt\b/,
   ],
   ['malformed JSON', streamed('{"success":tru}'), /Malformed/],
 ]) {
@@ -311,4 +322,69 @@ test('a missing emitted worker config fails outside the test fixture', () => {
     emittedManifest(root, { WAVE1_PUBLICATION_TEST: '1' }).modules,
     { 'index.js': { type: 'esm' } }
   );
+});
+
+// Replies with each status in turn, then the listing.
+function sequence(statuses, body = listing(all)) {
+  const calls = [];
+  return {
+    calls,
+    fetcher: async (url) => {
+      calls.push(url);
+      const status = statuses[calls.length - 1];
+      return status === undefined
+        ? streamed(body)()
+        : streamed('{"success":false}', { status })();
+    },
+  };
+}
+
+test('a 404 right after upload is retried with bounded backoff', async () => {
+  const s = sequence([404, 404, 503]);
+  const waits = [];
+  const c = compare(s.fetcher, { sleep: async (ms) => waits.push(ms) });
+  await c.run();
+  assert.equal(c.record.moduleCompare.state, 'match');
+  assert.equal(s.calls.length, 4);
+  assert.deepEqual(waits, [2_000, 4_000, 8_000]);
+  // Every retry reads the same version; nothing is uploaded again.
+  assert.equal(new Set(s.calls).size, 1);
+});
+
+test('the retry budget is five reads over about 30 s, then fails closed', async () => {
+  const s = sequence([404, 404, 404, 404, 404]);
+  const waits = [];
+  const c = compare(s.fetcher, { sleep: async (ms) => waits.push(ms) });
+  await assert.rejects(
+    c.run(),
+    /Uploaded module compare failed \(Uploaded module listing failed \(404\) after 5 attempts\); no traffic moved/
+  );
+  assert.equal(s.calls.length, 5);
+  assert.deepEqual(waits, [2_000, 4_000, 8_000, 16_000]);
+  assert.equal(
+    waits.reduce((sum, ms) => sum + ms, 0),
+    30_000
+  );
+  assert.equal(c.record.state, 'module-compare-failed');
+  assert.equal(c.record.moduleCompare.state, 'failed');
+  assert.equal(c.record.uploadFailure.rollbackState, 'none');
+});
+
+test('a client error other than 404 is not retried', async () => {
+  for (const status of [400, 401, 403, 429]) {
+    const s = sequence([status]);
+    const c = compare(s.fetcher, {
+      sleep: async () => assert.fail('must not wait'),
+    });
+    await assert.rejects(c.run(), new RegExp(`failed \\(${status}\\)`));
+    assert.equal(s.calls.length, 1);
+  }
+});
+
+test('a malformed body after a retried 404 still fails closed', async () => {
+  const s = sequence([404], '{"success":tru}');
+  const c = compare(s.fetcher);
+  await assert.rejects(c.run(), /Malformed/);
+  assert.equal(s.calls.length, 2);
+  assert.equal(c.record.state, 'module-compare-failed');
 });

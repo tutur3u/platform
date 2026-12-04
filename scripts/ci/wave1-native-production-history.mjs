@@ -218,10 +218,12 @@ export function uploadNeverStarted(job) {
 
 // Terminal states in which the serving deployment is the recorded baseline:
 // restored and confirmed, or never changed (a failed module compare stops
-// before staging).
+// before staging; recovery reconciles a failed module read as
+// `uploaded_never_staged` once the deployment listing proves it).
 const restoredStates = new Set([
   'module-compare-failed',
   'module-mismatch',
+  'uploaded_never_staged',
   'stage-failed',
   'smoke-failed',
   'switch-failed',

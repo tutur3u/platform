@@ -14,6 +14,10 @@ import {
   sameSplit,
   UUID_PATTERN,
 } from './wave1-production-deployments.mjs';
+import {
+  assertNeverStaged,
+  isNeverStagedReceipt,
+} from './wave1-never-staged.mjs';
 
 export const MESSAGE = 'workers/message';
 export const TAG = 'workers/tag';
@@ -23,7 +27,9 @@ const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
 
 // Restored receipt states where uploaded modules were already verified before
-// staging or traffic switch. Module-compare failures never qualify.
+// staging or traffic switch. Module mismatches never qualify; a module read
+// failure qualifies only as never staged (see wave1-never-staged.mjs), proven
+// again here from the current deployment listing.
 const VERIFIED_RESTORED_STATES = new Set([
   'rolled-back',
   'smoke-failed',
@@ -390,13 +396,15 @@ export function assertRolledBackCandidateReceipt({
   app,
   worker,
   rollback,
+  deployments,
 }) {
   assert.ok(
     isPlainObject(receipt),
     'Missing rolled-back receipt for inactive candidate'
   );
+  const neverStaged = isNeverStagedReceipt(receipt);
   assert.ok(
-    VERIFIED_RESTORED_STATES.has(receipt.state),
+    neverStaged || VERIFIED_RESTORED_STATES.has(receipt.state),
     'Inactive candidate receipt is not a verified rolled-back publish'
   );
   assert.equal(receipt.app, app, 'Rolled-back receipt app differs');
@@ -445,16 +453,25 @@ export function assertRolledBackCandidateReceipt({
     sameSplit(receipt.rollback?.versions, rollback.versions),
     'Active deployment drifted from rolled-back candidate baseline'
   );
-  assert.ok(
-    receipt.moduleCompare?.state === 'match' &&
-      Array.isArray(receipt.moduleCompare.onlySealed) &&
-      receipt.moduleCompare.onlySealed.length === 0 &&
-      Array.isArray(receipt.moduleCompare.onlyUploaded) &&
-      receipt.moduleCompare.onlyUploaded.length === 0 &&
-      Array.isArray(receipt.moduleCompare.duplicates) &&
-      receipt.moduleCompare.duplicates.length === 0,
-    'Inactive candidate failed module parity'
-  );
+  // A never-staged candidate had no module parity to prove; it qualifies
+  // only while no deployment, active or historical, has ever named it.
+  if (neverStaged)
+    assertNeverStaged({
+      deployments,
+      versionId: receipt.versionId,
+      rollback: receipt.rollback,
+    });
+  else
+    assert.ok(
+      receipt.moduleCompare?.state === 'match' &&
+        Array.isArray(receipt.moduleCompare.onlySealed) &&
+        receipt.moduleCompare.onlySealed.length === 0 &&
+        Array.isArray(receipt.moduleCompare.onlyUploaded) &&
+        receipt.moduleCompare.onlyUploaded.length === 0 &&
+        Array.isArray(receipt.moduleCompare.duplicates) &&
+        receipt.moduleCompare.duplicates.length === 0,
+      'Inactive candidate failed module parity'
+    );
   const allowedIds = new Set([canonicalDeploymentId(receipt.versionId)]);
   if (receipt.inactiveCandidateIds !== undefined) {
     assert.ok(
@@ -589,6 +606,7 @@ export function assertInactiveCandidatesSafe({
     app,
     worker,
     rollback,
+    deployments,
   });
 
   const receiptCandidateId = canonicalDeploymentId(receipt.versionId);

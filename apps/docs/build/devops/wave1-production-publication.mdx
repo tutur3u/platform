@@ -128,7 +128,10 @@ every Cloudflare write.
    bytes bounded by the measured upload) and compares them with the emitted
    manifest. A different main module or a missing, extra or repeated module,
    or a failed read, records `module-mismatch` or `module-compare-failed`
-   with names only and stops before staging, so traffic never moves. The
+   with names only and stops before staging, so traffic never moves. A
+   listing that answers 404 (read-after-write lag right after the upload) or
+   5xx is read again up to 5 times, 2, 4, 8 and 16 s apart (about 30 s);
+   any other status, or the fifth failure, fails closed. The
    uploaded version stays in the Worker's history unused and counts toward
    the fewer-than-100 versions the preflight's bounded history read accepts;
    delete unused versions before that bound is reached. See
@@ -228,11 +231,35 @@ owners should not deploy by hand while a publish job's upload step runs.
 ## Recovery
 
 The history skips an attempt that left the serving deployment unchanged
-(`module-compare-failed`, `module-mismatch`) or restored and confirmed it
-(`stage-failed`, `smoke-failed`, `switch-failed`, `rolled-back`)
-and carries forward the serving SHA its preflight proved, so the next release
-can still prove what serves. `uncertain` and `concurrent-change` block until a
-release owner reconciles them.
+(`module-compare-failed`, `module-mismatch`, `uploaded_never_staged`) or
+restored and confirmed it (`stage-failed`, `smoke-failed`, `switch-failed`,
+`rolled-back`) and carries forward the serving SHA its preflight proved, so
+the next release can still prove what serves. `uncertain` and
+`concurrent-change` block until a release owner reconciles them.
+
+### Uploaded but never staged
+
+A failed module read leaves an uploaded version that no deployment names. It
+is newer than the serving version, so the next preflight must account for it
+like a rolled-back candidate. The recovery step handles a
+`module-compare-failed` receipt whose `moduleCompare.state` is `failed` (a
+read failure, never a mismatch) without writing anything. It reads every
+deployment with the deploy credential. When no deployment, active or
+historical, names the candidate and the active deployment is still exactly
+the receipt's rollback split, it records `uploaded_never_staged` with
+`neverStaged` evidence: the candidate id, the active deployment id and
+version ids, and the number of deployments checked. Otherwise it leaves the
+state unchanged, records `neverStaged.state: refused` and fails.
+
+The next attempt's preflight treats `uploaded_never_staged`, and a
+`module-compare-failed` read-failure receipt that recovery could not
+reconcile, as equivalent to a confirmed restore for the inactive-candidate
+check. Instead of module parity it proves the same evidence again from its
+own deployment listing. It refuses the candidate if any deployment names it.
+Provenance, binding, runtime and script parity with the serving version
+still apply. The retry uploads a fresh version; the never-staged one stays
+unused in the history. `module-mismatch` never qualifies. Its uploaded
+modules were proven wrong, so a release owner reconciles it.
 
 The planner only republishes an app when a production push selects it. After
 a failed staged attempt, a later push that does not touch the app does not

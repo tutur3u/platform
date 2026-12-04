@@ -4,6 +4,11 @@
 // the upload step's own deploy credential when the upload step failed or was
 // cancelled. It restores the recorded rollback deployment only over a split
 // this attempt wrote; another writer's deployment is recorded and left alone.
+// A `module-compare-failed` receipt (the module listing could not be read
+// after a version-only upload) wrote no deployment: recovery writes nothing
+// and, when the provider's deployment listing proves the candidate was never
+// staged, reconciles it as `uploaded_never_staged` so the next attempt can
+// qualify it.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -12,6 +17,11 @@ import {
   wave1EffectFence,
   wave1ReleaseRef,
 } from './wave1-independent-publication.mjs';
+import { readAllDeployments } from './wave1-native-production-guards.mjs';
+import {
+  isNeverStagedCandidate,
+  reconcileNeverStaged,
+} from './wave1-never-staged.mjs';
 import { ConcurrentDeploymentError } from './wave1-production-deployments.mjs';
 import { restoreRollback } from './wave1-production-health.mjs';
 
@@ -52,11 +62,35 @@ export async function recoverPublication({
   assert.equal(record.sha, sha);
   assert.equal(record.runId, env.GITHUB_RUN_ID);
   assert.equal(record.runAttempt, env.GITHUB_RUN_ATTEMPT);
-  if (!RECOVERABLE_STATES.has(record.state)) return record;
   const save = () =>
     writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
       mode: 0o600,
     });
+  if (isNeverStagedCandidate(record)) {
+    const script = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${record.worker}`;
+    // Read-only: the listing proves the candidate never reached a deployment.
+    try {
+      const deployments = await readAllDeployments({
+        script,
+        token,
+        fetchJson: (url, credential) => boundedJson(url, credential, fetcher),
+      });
+      reconcileNeverStaged({ record, deployments });
+    } catch (error) {
+      record.neverStaged ??= {
+        state: 'refused',
+        interrupted: record.state,
+        error: error instanceof Error ? error.message : 'unknown read error',
+      };
+      save();
+      throw new Error(
+        `Recovery could not prove the module-compare-failed candidate was never staged (${record.neverStaged.error}); receipt left unchanged, nothing was written`
+      );
+    }
+    save();
+    return record;
+  }
+  if (!RECOVERABLE_STATES.has(record.state)) return record;
   const beforeRollback = wave1EffectFence(env, sha, { recovery: true });
   const interrupted = record.state;
   const script = `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/scripts/${record.worker}`;
