@@ -313,3 +313,114 @@ describe('cloud Playground checks', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('cloud Playground redirects', () => {
+  const runResult = {
+    runId: '00000000-0000-8000-8000-000000000006',
+    startedAt: 1,
+  };
+
+  /** Models workerd: 'error' throws, 'manual' returns the 3xx, else follows. */
+  function workerdFetch(routes: Record<string, () => Response>) {
+    return async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.redirect === 'error')
+        throw new TypeError(
+          "Invalid redirect value, must be one of 'follow' or 'manual'"
+        );
+      let target = String(input);
+      for (let hop = 0; hop < 5; hop++) {
+        const response =
+          routes[target]?.() ?? new Response(null, { status: 404 });
+        const location = response.headers.get('Location');
+        if (init?.redirect === 'manual' || !location || response.status < 300)
+          return response;
+        target = new URL(location, target).toString();
+        await fetchMock(target, init);
+      }
+      throw new TypeError('too many redirects');
+    };
+  }
+
+  it('dispatches on a runtime that rejects redirect: error', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockImplementationOnce(
+      workerdFetch({
+        'https://execution.example/run': () => Response.json(runResult),
+      })
+    );
+    await expect(startCloudPlayground(scope, request)).resolves.toEqual(
+      runResult
+    );
+    expect(fetchMock.mock.calls[0]?.[1]?.redirect).toBe('manual');
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it.each([301, 302, 303, 307, 308])(
+    'refuses a %i without following it or forwarding the secret',
+    async (status) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      fetchMock.mockImplementationOnce(
+        workerdFetch({
+          'https://execution.example/run': () =>
+            new Response(null, {
+              status,
+              headers: { Location: 'https://attacker.example/steal?x=1' },
+            }),
+          'https://attacker.example/steal?x=1': () => Response.json(runResult),
+        })
+      );
+      const caught = await startCloudPlayground(scope, request).catch(
+        (value: unknown) => value
+      );
+      expect(caught).toMatchObject({ code: 'PLAYGROUND_UNAVAILABLE' });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+        'https://execution.example/run'
+      );
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            !String(url).startsWith('https://execution.example/') &&
+            new Headers(init?.headers).has('Authorization')
+        )
+      ).toBe(false);
+      expect(error).toHaveBeenCalledWith('Playground runner request failed', {
+        stage: 'redirect',
+        path: '/run',
+        status,
+      });
+      error.mockRestore();
+    }
+  );
+
+  it('refuses an opaque redirect from a browser-style runtime', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce({
+      type: 'opaqueredirect',
+      status: 0,
+      ok: false,
+      body: null,
+      headers: new Headers(),
+    } as Response);
+    expect(
+      await startCloudPlayground(scope, request).catch((value) => value)
+    ).toMatchObject({ code: 'PLAYGROUND_UNAVAILABLE' });
+    error.mockRestore();
+  });
+
+  it('logs only the error name and stage when the request throws', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockRejectedValueOnce(
+      new TypeError(`leaked ${'i'.repeat(40)} https://execution.example/run`)
+    );
+    await startCloudPlayground(scope, request).catch(() => undefined);
+    expect(error).toHaveBeenCalledWith('Playground runner request failed', {
+      stage: 'fetch',
+      path: '/run',
+      name: 'TypeError',
+    });
+    expect(JSON.stringify(error.mock.calls)).not.toContain('i'.repeat(40));
+    error.mockRestore();
+  });
+});

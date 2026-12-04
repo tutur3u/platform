@@ -199,10 +199,31 @@ async function callCloudPlayground(
       },
       body: JSON.stringify(payload),
       cache: 'no-store',
-      redirect: 'error',
+      // workerd throws "Invalid redirect value" for redirect: 'error'. Manual
+      // mode plus the status check below never follows a redirect, so the
+      // ingress secret only reaches the configured origin.
+      redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
+  } catch (error) {
+    console.error('Playground runner request failed', {
+      stage: 'fetch',
+      path,
+      name: error instanceof Error ? error.name : typeof error,
+    });
+    throw new CloudPlaygroundRefusal('unavailable');
+  }
+  if (
+    response.type === 'opaqueredirect' ||
+    response.status === 0 ||
+    (response.status >= 300 && response.status < 400)
+  ) {
+    await response.body?.cancel().catch(() => undefined);
+    console.error('Playground runner request failed', {
+      stage: 'redirect',
+      path,
+      status: response.status,
+    });
     throw new CloudPlaygroundRefusal('unavailable');
   }
   if (response.ok)
