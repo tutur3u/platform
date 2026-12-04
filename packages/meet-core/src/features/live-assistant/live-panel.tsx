@@ -185,7 +185,9 @@ export function MeetLivePanel({
         className={
           v2
             ? // The call's top bar and control dock stay visible around the chat.
-              'flex max-h-[min(85dvh,calc(100dvh-10rem))] flex-col gap-4 overflow-hidden sm:max-w-md'
+              // A short screen gives the chat nearly the full height, and the
+              // dialog scrolls rather than cut off the composer.
+              'flex max-h-[min(85dvh,calc(100dvh-10rem))] flex-col gap-4 overflow-y-auto sm:max-w-md [@media(max-height:30rem)]:max-h-[calc(100dvh-1rem)]'
             : 'flex max-h-[85dvh] flex-col gap-4 overflow-hidden sm:max-w-md'
         }
         onCloseAutoFocus={(event) => {
@@ -206,10 +208,7 @@ export function MeetLivePanel({
           </DialogDescription>
         </DialogHeader>
         {v2 ? (
-          <div
-            data-slot="private-mira-chat"
-            className="flex min-h-0 flex-1 flex-col"
-          >
+          <div data-slot="private-mira-chat" className="flex flex-1 flex-col">
             {open && (
               <PersonalChat
                 meetingId={meetingId}

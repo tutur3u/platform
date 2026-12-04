@@ -78,9 +78,10 @@ export function useLiveAssistant(
   volumeRef.current = volume;
   const [status, setStatus] = useState('idle');
   const [mode, setMode] = useState<LiveAudience>('personal');
-  // `done` closes a turn, so the next delta from the same role starts a new one.
+  // `done` closes a turn, so the next delta from the same role starts a new
+  // one. `at` orders spoken turns among typed ones.
   const [transcript, setTranscript] = useState<
-    Array<{ role: string; text: string; done?: boolean }>
+    Array<{ role: string; text: string; at: number; done?: boolean }>
   >([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [usage, setUsage] = useState({ costUsd: 0, incomplete: true });
@@ -131,7 +132,7 @@ export function useLiveAssistant(
     if (message.type === 'text')
       setTranscript((items) => [
         ...items.slice(-39),
-        { role: 'user', text: message.text, done: true },
+        { role: 'user', text: message.text, at: Date.now(), done: true },
       ]);
     return true;
   }, []);
@@ -202,7 +203,16 @@ export function useLiveAssistant(
         !(current.mode === 'personal' && roomAudioRef.current.microphoneEnabled)
       )
         current.player.play(message.data, message.sampleRate);
-      if (message.type === 'history') setTranscript(message.turns.slice(-40));
+      // Replayed turns are closed, so a reconnect never extends an archived one.
+      if (message.type === 'history')
+        setTranscript(
+          message.turns.slice(-40).map((turn) => ({
+            role: turn.role,
+            text: turn.text,
+            at: Date.parse(turn.at) || Date.now(),
+            done: true,
+          }))
+        );
       if (message.type === 'interrupt') current.player.interrupt();
       if (message.type === 'usage') setUsage(message);
       if (message.type === 'context') setOrganized(message.compressed);
@@ -232,7 +242,7 @@ export function useLiveAssistant(
             ];
           return [
             ...items.slice(-39),
-            { role: message.role, text: message.text },
+            { role: message.role, text: message.text, at: Date.now() },
           ];
         });
     };

@@ -16,7 +16,7 @@ export type MiraTutorReference = {
   onOpenSlide: () => void;
 };
 
-export type Turn = { id: string; body: string } & (
+export type Turn = { id: string; body: string; at: number } & (
   | { assistant: true; question: string; grounding?: MeetSearchGrounding }
   | { assistant: false }
 );
@@ -116,7 +116,7 @@ function EmptyState({ onTalk }: { onTalk?: () => void }) {
 
 export function PersonalChatMessages({
   history,
-  liveAfter,
+  sent = 0,
   session,
   pending,
   referenceForAnswer,
@@ -124,8 +124,8 @@ export function PersonalChatMessages({
   onTalk,
 }: {
   history: readonly Turn[];
-  /** The typed turn the spoken session followed; spoken turns render after it. */
-  liveAfter?: string | null;
+  /** Changes on each send, which brings the transcript back to the newest message. */
+  sent?: number;
   session: LiveSessionSnapshot | null;
   pending: boolean;
   referenceForAnswer?: (answer: {
@@ -139,18 +139,17 @@ export function PersonalChatMessages({
   const tm = useTranslations('meet.call.miraEverywhere.tutor');
   const ta = useTranslations('meet.call.miraEverywhere.tutor.assistant');
   const region = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const spoken = session?.mode === 'personal' ? session.transcript : [];
   const reviews = session?.reviews ?? [];
   const ready = ['listening', 'paused'].includes(session?.status ?? '');
   const count = history.length + spoken.length + reviews.length;
-  const spokenAt =
-    liveAfter === undefined
-      ? history.length
-      : history.findIndex((turn) => turn.id === liveAfter) + 1;
   // A streamed reply grows its last turn, so its length marks new content too.
   const { behind, onScroll, jump } = useFollowLatest(
     region,
-    `${count}:${pending}:${spoken.at(-1)?.text.length ?? 0}`
+    content,
+    `${count}:${pending}:${spoken.at(-1)?.text.length ?? 0}`,
+    sent
   );
   const shareButton = (body: string) => (
     <Button
@@ -191,44 +190,56 @@ export function PersonalChatMessages({
       </Reply>
     );
   };
+  // Typed and spoken turns share one timeline; equal times keep arrival order.
+  const ordered = [
+    ...history.map((turn, order) => ({
+      at: turn.at,
+      order,
+      node: renderTurn(turn),
+    })),
+    ...spoken.map((turn, index) => ({
+      at: turn.at ?? Number.POSITIVE_INFINITY,
+      order: history.length + index,
+      node:
+        turn.role === 'assistant' ? (
+          <Reply key={`live-${index}-${turn.role}`} body={turn.text} />
+        ) : (
+          <Bubble key={`live-${index}-${turn.role}`} body={turn.text} />
+        ),
+    })),
+  ].sort((a, b) => a.at - b.at || a.order - b.order);
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-24 flex-1 flex-col">
       <div
         ref={region}
         data-slot="personal-chat-transcript"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4"
+        className="min-h-24 flex-1 overflow-y-auto overscroll-contain px-4"
         onScroll={onScroll}
       >
-        {count === 0 && !pending && <EmptyState onTalk={onTalk} />}
-        <ol className="space-y-4 py-3" aria-live="polite">
-          {history.slice(0, spokenAt).map(renderTurn)}
-          {spoken.map((turn, index) =>
-            turn.role === 'assistant' ? (
-              <Reply key={`live-${index}-${turn.role}`} body={turn.text} />
-            ) : (
-              <Bubble key={`live-${index}-${turn.role}`} body={turn.text} />
-            )
-          )}
-          {history.slice(spokenAt).map(renderTurn)}
-          {pending && (
-            <li
-              role="status"
-              className="flex items-center gap-2.5 text-muted-foreground text-sm"
-            >
-              <MiraMark />
-              {t('mira_thinking')}
-            </li>
-          )}
-        </ol>
-        {session &&
-          reviews.map((review) => (
-            <LiveReviewCard
-              key={review.id}
-              review={review}
-              ready={ready}
-              decide={session.controls.decide}
-            />
-          ))}
+        <div ref={content}>
+          {count === 0 && !pending && <EmptyState onTalk={onTalk} />}
+          <ol className="space-y-4 py-3" aria-live="polite">
+            {ordered.map(({ node }) => node)}
+            {pending && (
+              <li
+                role="status"
+                className="flex items-center gap-2.5 text-muted-foreground text-sm"
+              >
+                <MiraMark />
+                {t('mira_thinking')}
+              </li>
+            )}
+          </ol>
+          {session &&
+            reviews.map((review) => (
+              <LiveReviewCard
+                key={review.id}
+                review={review}
+                ready={ready}
+                decide={session.controls.decide}
+              />
+            ))}
+        </div>
       </div>
       {behind && (
         <div className="absolute bottom-2 left-1/2 -translate-x-1/2">

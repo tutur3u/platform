@@ -133,6 +133,7 @@ export function PersonalChat({
           requestId: crypto.randomUUID(),
           startedAt: Date.now(),
         };
+      const askedAt = retry.current.startedAt;
       const result = await askPersonalMeetAssistant(meetingId, {
         ...retry.current,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -148,13 +149,19 @@ export function PersonalChat({
       setHistory((current) => {
         const turns: Turn[] = [
           ...current,
-          { id: crypto.randomUUID(), body: question, assistant: false },
+          {
+            id: crypto.randomUUID(),
+            body: question,
+            assistant: false,
+            at: askedAt,
+          },
           {
             id: crypto.randomUUID(),
             body: result.notices?.includes('search_result_expired')
               ? callT('assistant_search_result_expired')
               : result.text,
             assistant: true,
+            at: Date.now(),
             ...(result.grounding ? { grounding: result.grounding } : {}),
             question,
           },
@@ -274,13 +281,8 @@ export function PersonalChat({
     live &&
     session.mode === 'personal' &&
     ['listening', 'paused'].includes(session.status);
-  // Spoken turns sit after the typed turn that preceded the voice session.
-  const [liveAfter, setLiveAfter] = useState<string | null>();
-  const [liveSeen, setLiveSeen] = useState(false);
-  if (live !== liveSeen) {
-    setLiveSeen(live);
-    if (live) setLiveAfter(history.at(-1)?.id ?? null);
-  }
+  // Each send brings the transcript back to the newest message.
+  const [sent, setSent] = useState(0);
   const canTalk = !!session && !!session.accountId;
   const talk = () => {
     if (!session || Date.now() < retryDeadline) return;
@@ -294,6 +296,7 @@ export function PersonalChat({
     if (session && liveReady) {
       session.controls.send({ type: 'text', text });
       setDraft('');
+      setSent((count) => count + 1);
       return;
     }
     if (
@@ -303,6 +306,7 @@ export function PersonalChat({
       Date.now() < retryDeadline
     )
       return;
+    setSent((count) => count + 1);
     if (v2) prepare.mutate({ action: 'send', confirm: false });
     else ask.mutate(text);
   };
@@ -345,7 +349,7 @@ export function PersonalChat({
       )}
       <PersonalChatMessages
         history={history}
-        liveAfter={liveAfter}
+        sent={sent}
         session={session}
         pending={ask.isPending}
         referenceForAnswer={referenceForAnswer}

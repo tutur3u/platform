@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   act,
@@ -98,9 +96,36 @@ afterAll(() => {
 afterEach(() => {
   cleanup();
   clearLiveSession(controls);
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   geometry.scrollHeight = 1000;
+  geometry.clientHeight = 200;
+  observers.length = 0;
 });
+
+// jsdom has no ResizeObserver; the test drives the callbacks directly.
+const observers: Array<{ callback: () => void; targets: Element[] }> = [];
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    entry: { callback: () => void; targets: Element[] };
+    constructor(callback: () => void) {
+      this.entry = { callback, targets: [] };
+      observers.push(this.entry);
+    }
+    observe(target: Element) {
+      this.entry.targets.push(target);
+    }
+    disconnect() {
+      this.entry.targets.length = 0;
+    }
+  }
+);
+const resize = () =>
+  act(() => {
+    for (const { callback, targets } of observers)
+      if (targets.length) callback();
+  });
 
 const controls: LiveSessionControls = {
   start: vi.fn(async () => {}),
@@ -135,8 +160,14 @@ const turns = (count: number): Turn[] =>
           body: `Reply ${index}`,
           assistant: true,
           question: `Question ${index - 1}`,
+          at: index,
         }
-      : { id: `t${index}`, body: `Question ${index}`, assistant: false }
+      : {
+          id: `t${index}`,
+          body: `Question ${index}`,
+          assistant: false,
+          at: index,
+        }
   );
 const region = () =>
   document.querySelector<HTMLElement>(
@@ -164,7 +195,7 @@ it('keeps a long transcript inside one scroll region with the composer after it'
   );
   renderChat();
   const list = region();
-  expect(list.className).toMatch(/\bmin-h-0\b/);
+  expect(list.className).toMatch(/\bmin-h-24\b/);
   expect(list.className).toMatch(/\bflex-1\b/);
   expect(list.className).toMatch(/\boverflow-y-auto\b/);
   const items = screen.getAllByRole('listitem');
@@ -181,17 +212,6 @@ it('keeps a long transcript inside one scroll region with the composer after it'
   expect(screen.getByRole('status').closest('form')).toBe(composer);
   // The newest turn is in view when the transcript opens.
   expect(list.scrollTop).toBe(geometry.scrollHeight);
-});
-
-it('gives the private chat a bounded flex chain inside the call dialog', () => {
-  const source = readFileSync(
-    resolve(__dirname, '../../live-assistant/live-panel.tsx'),
-    'utf8'
-  );
-  expect(source).toMatch(
-    /data-slot="private-mira-chat"\s+className="flex min-h-0 flex-1 flex-col"/
-  );
-  expect(source).toMatch(/max-h-\[min\(85dvh,calc\(100dvh-10rem\)\)\]/);
 });
 
 it('renders a streamed reply once, in the transcript, while it grows and after it finishes', () => {
@@ -225,21 +245,16 @@ it('keeps typed answers after an ended voice session in the order they happened'
   ask
     .mockResolvedValueOnce({ text: 'First typed answer' })
     .mockResolvedValueOnce({ text: 'Second typed answer' });
+  let clock = 1000;
+  vi.spyOn(Date, 'now').mockImplementation(() => (clock += 10));
   renderChat();
   const input = screen.getByRole('textbox', { name: 'personal_chat' });
   fireEvent.change(input, { target: { value: 'First' } });
   fireEvent.click(screen.getByRole('button', { name: 'send' }));
   await screen.findByText('First typed answer');
-  act(() =>
-    publishLiveSession(
-      session([{ role: 'assistant', text: 'Spoken answer' }], 'listening')
-    )
-  );
-  act(() =>
-    publishLiveSession(
-      session([{ role: 'assistant', text: 'Spoken answer' }], 'ended')
-    )
-  );
+  const spoken = [{ role: 'assistant', text: 'Spoken answer', at: Date.now() }];
+  act(() => publishLiveSession(session(spoken, 'listening')));
+  act(() => publishLiveSession(session(spoken, 'ended')));
   fireEvent.change(input, { target: { value: 'Second' } });
   fireEvent.click(screen.getByRole('button', { name: 'send' }));
   await screen.findByText('Second typed answer');
@@ -259,11 +274,6 @@ it('keeps typed answers after an ended voice session in the order they happened'
 });
 
 it('follows new messages only while the reader is near the bottom', async () => {
-  const props = {
-    session: null,
-    pending: false,
-    onShare: vi.fn(),
-  };
   const { rerender } = render(
     <PersonalChatMessages {...props} history={turns(10)} />
   );
@@ -291,5 +301,90 @@ it('follows new messages only while the reader is near the bottom', async () => 
   geometry.scrollHeight = 1800;
   rerender(<PersonalChatMessages {...props} history={turns(14)} />);
   expect(list.scrollTop).toBe(1800);
+  expect(screen.queryByRole('button', { name: 'latest' })).toBeNull();
+});
+
+const props = { session: null, pending: false, onShare: vi.fn() };
+const texts = () =>
+  screen.getAllByRole('listitem').map((item) => item.textContent);
+
+it('interleaves replayed spoken turns with typed turns by time', () => {
+  const typed: Turn[] = [
+    { id: 'q1', body: 'Typed at 200', assistant: false, at: 200 },
+    {
+      id: 'a1',
+      body: 'Answer at 210',
+      assistant: true,
+      question: 'Typed at 200',
+      at: 210,
+    },
+    { id: 'q2', body: 'Typed at 400', assistant: false, at: 400 },
+  ];
+  render(
+    <PersonalChatMessages
+      {...props}
+      history={typed}
+      session={session([
+        { role: 'user', text: 'Spoken at 100', at: 100 },
+        { role: 'assistant', text: 'Spoken at 300', at: 300 },
+        { role: 'assistant', text: 'Spoken at 500', at: 500 },
+      ])}
+    />
+  );
+  expect(texts()).toEqual([
+    'Spoken at 100',
+    expect.stringContaining('Typed at 200'),
+    expect.stringContaining('Answer at 210'),
+    expect.stringContaining('Spoken at 300'),
+    'Typed at 400',
+    expect.stringContaining('Spoken at 500'),
+  ]);
+});
+
+it('returns to the newest message when the reader sends, even when scrolled up', () => {
+  const { rerender } = render(
+    <PersonalChatMessages {...props} history={turns(10)} sent={0} />
+  );
+  const list = region();
+  list.scrollTop = 100;
+  fireEvent.scroll(list);
+  geometry.scrollHeight = 1400;
+  rerender(<PersonalChatMessages {...props} history={turns(10)} sent={1} />);
+  expect(list.scrollTop).toBe(1400);
+  expect(screen.queryByRole('button', { name: 'latest' })).toBeNull();
+});
+
+it('stays at the bottom when content grows after rendering, only while following', () => {
+  render(<PersonalChatMessages {...props} history={turns(10)} />);
+  const list = region();
+  expect(observers.some(({ targets }) => targets.includes(list))).toBe(true);
+  expect(
+    observers.some(({ targets }) =>
+      targets.some((target) => target !== list && list.contains(target))
+    )
+  ).toBe(true);
+  geometry.scrollHeight = 1300;
+  resize();
+  expect(list.scrollTop).toBe(1300);
+
+  list.scrollTop = 100;
+  fireEvent.scroll(list);
+  geometry.scrollHeight = 1600;
+  resize();
+  expect(list.scrollTop).toBe(100);
+});
+
+it('opens on the newest message when a hidden transcript is shown again', () => {
+  render(<PersonalChatMessages {...props} history={turns(10)} />);
+  const list = region();
+  list.scrollTop = 100;
+  fireEvent.scroll(list);
+  // The tab is hidden: the region has no height.
+  geometry.clientHeight = 0;
+  resize();
+  geometry.scrollHeight = 1500;
+  geometry.clientHeight = 200;
+  resize();
+  expect(list.scrollTop).toBe(1500);
   expect(screen.queryByRole('button', { name: 'latest' })).toBeNull();
 });

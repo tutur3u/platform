@@ -125,3 +125,32 @@ it('shows typed live input as its own turn before the reply it prompts', async (
     'assistant:Yes?',
   ]);
 });
+
+it('closes replayed turns so a reconnect never extends an archived one', async () => {
+  const { result } = await startSession();
+  act(() =>
+    Socket.current.receive({
+      type: 'history',
+      turns: [
+        { role: 'user', text: 'Earlier question', at: '2026-12-04T10:00:00Z' },
+        {
+          role: 'assistant',
+          text: 'Earlier answer.',
+          at: '2026-12-04T10:00:05Z',
+        },
+      ],
+    })
+  );
+  act(() => Socket.current.receive(delta('assistant', 'New answer.')));
+  expect(texts(result.current.transcript)).toEqual([
+    'user:Earlier question',
+    'assistant:Earlier answer.',
+    'assistant:New answer.',
+  ]);
+  expect(result.current.transcript[1]?.at).toBe(
+    Date.parse('2026-12-04T10:00:05Z')
+  );
+  expect(result.current.transcript[2]?.at).toBeGreaterThan(
+    result.current.transcript[1]!.at
+  );
+});

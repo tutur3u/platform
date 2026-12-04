@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
 import type { LiveAssistantEvent, LiveClientCommand } from './contracts';
 
 type Review = Extract<LiveAssistantEvent, { type: 'review' }>;
-type Turn = { role: string; text: string };
+type Turn = { role: string; text: string; at?: number };
 
 /** Everything the Private Assistant tab needs to drive the personal Live session. */
 export type LiveSessionSnapshot = {
