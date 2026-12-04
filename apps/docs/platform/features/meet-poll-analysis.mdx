@@ -132,7 +132,9 @@ in the design system's status colours.
   analysis input says it stores the field (`acceptsSampledCount`), and the
   server sends `sampledCount` only to a room that says so. A room Worker
   that predates the field, whose strict save schema would refuse it, gets
-  the total alone, so either release order is safe. The save is never
+  the total alone, so either release order is safe. While the server and
+  room Worker run different versions, a sampled analysis is saved without
+  its sampled count and reads as fully analysed. The save is never
   retried: every room refusal reaches the caller unchanged. Regression
   coverage: `answer-analysis.test.tsx`
   ("counts only the sampled answers as analysed, the rest as not in sample"),

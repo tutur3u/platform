@@ -37,8 +37,9 @@ const list = (title: string, items: readonly string[]) =>
  * A standalone document of one poll's Mira analysis for printing to PDF:
  * the question, how many answers were analysed, the generation time and
  * every non-empty section. Answers outside the sample the model read are
- * counted as not in sample, never as unclassified. Outstanding answers carry a name only when a host revealed it,
- * exactly as the card shows them.
+ * counted as not in sample, never as unclassified. Outstanding answers
+ * carry a name only when a host revealed it, exactly as the card shows
+ * them.
  */
 export function analysisPrintDocument(input: {
   question: string;

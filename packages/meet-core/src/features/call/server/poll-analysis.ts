@@ -284,18 +284,22 @@ export async function analyzePollAnswers(
       'POLL_ANALYSIS_UNAVAILABLE'
     );
   }
-  const save = {
-    action: 'poll.analysis.save',
-    pollId: action.pollId,
-    answerHash: input.answerHash,
-    answerCount: count,
-    analysis: conservePollAnalysis(
-      generated.data,
-      answers.map(({ id }) => id),
-      !!input.modelAnswer
-    ),
-  };
+  // Every failure from here releases the lease, including one while the
+  // analysis is held to the answers sent. A successful save clears the
+  // lease in the room, so it is never released after one: a release then
+  // could free another host's newer lease.
   try {
+    const save = {
+      action: 'poll.analysis.save',
+      pollId: action.pollId,
+      answerHash: input.answerHash,
+      answerCount: count,
+      analysis: conservePollAnalysis(
+        generated.data,
+        answers.map(({ id }) => id),
+        !!input.modelAnswer
+      ),
+    };
     // The stored analysis records how many answers the model read, so the
     // room never reports answers it skipped as analysed. Only a room that
     // says it accepts the sampled count gets it: an older room Worker's

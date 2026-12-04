@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   consent: vi.fn(),
   authority: vi.fn(),
   context: vi.fn(),
+  conserve: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
@@ -56,6 +57,18 @@ vi.mock('./chat-billing', () => ({
     generate(),
 }));
 vi.mock('./chat-model', () => ({ getMeetChatModel: mocks.model }));
+vi.mock('./poll-analysis-conserve', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./poll-analysis-conserve')>();
+  return {
+    conservePollAnalysis: (
+      ...args: Parameters<typeof actual.conservePollAnalysis>
+    ) =>
+      mocks.conserve.getMockImplementation()
+        ? mocks.conserve(...args)
+        : actual.conservePollAnalysis(...args),
+  };
+});
 vi.mock('./room-service', () => ({
   callRoomService: mocks.room,
   personalWorkspace: vi.fn(),
@@ -411,4 +424,20 @@ it('hands any room refusal of a sampled save back unchanged', async () => {
     'poll.analysis.release',
   ]);
   expect(calls[1]).toHaveProperty('sampledCount', 68);
+});
+
+it('releases the lease when holding the analysis to its answers fails', async () => {
+  const failure = new Error('conserve failed');
+  mocks.conserve.mockImplementation(() => {
+    throw failure;
+  });
+  mocks.room
+    .mockResolvedValueOnce(shortAnswerInput)
+    .mockResolvedValue({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await expect(runPollAction(access, analyzeAction)).rejects.toBe(failure);
+  expect(mocks.room.mock.calls.map(([, cmd]) => cmd.action)).toEqual([
+    'poll.analysis.input',
+    'poll.analysis.release',
+  ]);
 });
