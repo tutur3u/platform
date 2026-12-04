@@ -61,18 +61,27 @@ export function canSetAssistantLanguage(
 /**
  * The meeting language a host's or co-host's device stores for a connected
  * room that has none: the language of that person's locale. Undefined when
- * the room already has one, cannot store it, or this person cannot set it.
+ * the room already has one, cannot store it, or this person cannot set it
+ * yet: the room accepts the setting only from an admin who is present.
  */
 export function roomLanguageToStore(
   state: Pick<
     MeetRoomController['state'],
-    'role' | 'classRole' | 'ended' | 'settings' | 'settingsFeatures'
+    | 'role'
+    | 'classRole'
+    | 'ended'
+    | 'settings'
+    | 'settingsFeatures'
+    | 'selfUserId'
+    | 'participants'
   >,
   connected: boolean,
   locale: string
 ) {
   if (
     !connected ||
+    !state.selfUserId ||
+    !state.participants[state.selfUserId] ||
     !canSetAssistantLanguage(state) ||
     !roomSupportsAssistantLanguage(state) ||
     state.settings?.assistantLanguage !== undefined

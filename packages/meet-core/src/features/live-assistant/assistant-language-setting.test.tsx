@@ -73,6 +73,8 @@ const hostState = (assistantLanguage?: string) => ({
   classRole: undefined,
   ended: false,
   settingsFeatures: ['assistantLanguage'],
+  selfUserId: 'host',
+  participants: { host: {} } as unknown as Room['state']['participants'],
   settings: {
     shareNotes: false,
     assistantLanguage,
@@ -92,6 +94,13 @@ it('stores the host locale as the room language only while the room has none', (
   ).toBeUndefined();
   expect(
     roomLanguageToStore({ ...hostState(), settingsFeatures: [] }, true, 'vi')
+  ).toBeUndefined();
+  // The room takes the setting only from an admin who is present.
+  expect(
+    roomLanguageToStore({ ...hostState(), participants: {} }, true, 'vi')
+  ).toBeUndefined();
+  expect(
+    roomLanguageToStore({ ...hostState(), selfUserId: null }, true, 'vi')
   ).toBeUndefined();
 });
 
