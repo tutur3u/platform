@@ -4,6 +4,7 @@ import { History } from '@tuturuuu/icons';
 import type { PlaygroundExecutionResult } from '@tuturuuu/types/primitives/playgrounds';
 import { Button } from '@tuturuuu/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@tuturuuu/ui/popover';
+import { LoadingRegion, Skeleton, SkeletonLine } from '@tuturuuu/ui/skeleton';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 
@@ -56,9 +57,12 @@ export function ProgrammingRunHistory({
               {t('run_history_back')}
             </Button>
             {result.isPending ? (
-              <p role="status" className="text-muted-foreground text-sm">
-                {t('loading')}
-              </p>
+              <LoadingRegion srLabel={t('loading')}>
+                <div className="space-y-2">
+                  <SkeletonLine size="xs" barClassName="w-20" />
+                  <Skeleton className="h-24" />
+                </div>
+              </LoadingRegion>
             ) : result.isError ? (
               <p role="alert" className="text-destructive text-sm">
                 {t('run_history_failed')}
