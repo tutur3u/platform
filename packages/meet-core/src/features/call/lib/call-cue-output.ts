@@ -25,17 +25,50 @@ export function carriesActivation(event: Event) {
   );
 }
 
+type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
+
 /**
- * Owns the one audio context cues play on, on the system default output. Only
- * user gestures create or resume it, with one resume in flight at a time. A
- * context that is closed, or whose resume failed or stalled, is replaced on the
- * next gesture.
+ * Owns the one audio context cues play on. Only user gestures create or
+ * resume it, with one resume in flight at a time. A context that is closed,
+ * or whose resume failed or stalled, is replaced on the next gesture. It
+ * plays on the chosen speaker where the browser lets audio pick its output
+ * (`setSinkId`), and on the system default otherwise.
  */
 export function createCueOutput(createContext: () => AudioContext | null) {
   let context: AudioContext | null = null;
   /** When the resume in flight on `context` started, or null. */
   let resumingSince: number | null = null;
   let failed = false;
+  /** The chosen speaker; empty is the system default. */
+  let sinkId = '';
+  /** The speaker the context confirmed; a new context starts on default. */
+  let applied: { context: AudioContext; id: string } | null = null;
+  let requested: { context: AudioContext; id: string } | null = null;
+
+  const applySink = () => {
+    const target = context as SinkContext | null;
+    if (!target || target.state === 'closed') return;
+    const current = applied?.context === target ? applied.id : '';
+    if (current === sinkId) return;
+    if (requested?.context === target && requested.id === sinkId) return;
+    if (typeof target.setSinkId !== 'function') return;
+    const id = sinkId;
+    requested = { context: target, id };
+    const settle = (ok: boolean) => {
+      if (requested?.context === target && requested.id === id)
+        requested = null;
+      // Recorded only once the browser confirms, so a refusal retries later.
+      if (ok && context === target) applied = { context: target, id };
+    };
+    try {
+      void target.setSinkId(id).then(
+        () => settle(true),
+        () => settle(false)
+      );
+    } catch {
+      settle(false);
+    }
+  };
 
   const resume = (target: AudioContext) => {
     const settle = () => {
@@ -86,10 +119,18 @@ export function createCueOutput(createContext: () => AudioContext | null) {
         return;
       }
       if (context && context.state !== 'running') resume(context);
+      applySink();
+    },
+    /** Chooses the speaker; empty for the system default. */
+    setSink(id: string) {
+      sinkId = id;
+      applySink();
     },
     /** The context a cue can play on now, or null to drop the cue. */
     playable() {
-      return context?.state === 'running' ? context : null;
+      if (context?.state !== 'running') return null;
+      applySink();
+      return context;
     },
     dispose: discard,
   };

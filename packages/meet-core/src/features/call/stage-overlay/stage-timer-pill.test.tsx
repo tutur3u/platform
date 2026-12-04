@@ -115,7 +115,9 @@ it('lets only the host pause from the pill or with Space', async () => {
   fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
   await settle();
   expect(command).toHaveBeenLastCalledWith(meetingId, { action: 'pause' });
-  fireEvent.click(screen.getByRole('button', { name: 'Pause (Space)' }));
+  const pause = screen.getByRole('button', { name: 'Pause' });
+  expect(pause.getAttribute('aria-keyshortcuts')).toBe('Space');
+  fireEvent.click(pause);
   await settle();
   expect(command).toHaveBeenCalledTimes(2);
 });
@@ -125,11 +127,53 @@ it('resumes a paused timer with Space but leaves Space to focused controls', asy
     timer({ status: 'paused', endsAt: undefined, remainingMs: 60_000 }),
     true
   );
-  const button = screen.getByRole('button', { name: 'Resume (Space)' });
+  const button = screen.getByRole('button', { name: 'Resume' });
   fireEvent.keyDown(button, { code: 'Space', key: ' ' });
   await settle();
   expect(command).not.toHaveBeenCalled();
   fireEvent.keyDown(document.body, { code: 'Space', key: ' ' });
   await settle();
   expect(command).toHaveBeenCalledWith(meetingId, { action: 'resume' });
+});
+
+function spaceOn(target: Element) {
+  fireEvent.keyDown(target, { code: 'Space', key: ' ' });
+}
+
+it('leaves Space to the whiteboard pan and to open activities', async () => {
+  show(timer(), true);
+  const board = document.createElement('div');
+  board.setAttribute('data-owns-space', '');
+  const canvas = document.createElement('canvas');
+  board.append(canvas);
+  document.body.append(board);
+  spaceOn(canvas);
+  await settle();
+  expect(command).not.toHaveBeenCalled();
+  board.remove();
+
+  const activity = document.createElement('div');
+  activity.setAttribute('data-activity-id', 'tool:timers');
+  document.body.append(activity);
+  spaceOn(document.body);
+  await settle();
+  expect(command).not.toHaveBeenCalled();
+  // A hidden activity layer does not hold Space.
+  activity.setAttribute('inert', '');
+  spaceOn(document.body);
+  await settle();
+  expect(command).toHaveBeenCalledWith(meetingId, { action: 'pause' });
+  activity.remove();
+});
+
+it('leaves Space to a focused Add 1 minute button', async () => {
+  show(timer(), true);
+  const add = document.createElement('button');
+  add.textContent = 'Add 1 minute';
+  document.body.append(add);
+  add.focus();
+  spaceOn(add);
+  await settle();
+  expect(command).not.toHaveBeenCalled();
+  add.remove();
 });

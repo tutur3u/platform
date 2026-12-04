@@ -452,6 +452,7 @@ export function BuzzButton({
       if (
         event.code !== 'Space' ||
         event.repeat ||
+        event.defaultPrevented ||
         target?.closest(
           'input, textarea, select, button, [contenteditable="true"]'
         )

@@ -14,12 +14,11 @@ import { leaveCall, meetingListHref, type SelfDrain } from './leave-call';
 import { createRoomMiraAskQueue } from './use-room-mira-ask';
 import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
 import { useStoredRoomLanguage } from '../../live-assistant/assistant-language-setting';
-import { useCallNotifications } from '../hooks/use-call-notifications';
+import { useCallShellAudio } from '../hooks/use-call-shell-audio';
 import { useCallMediaActions } from '../hooks/call-media-actions';
 import { useMeetRoom } from '../hooks/use-meet-room';
 import { useRoomRecording } from '../hooks/use-room-recording';
 import { useRoomUsage } from '../hooks/use-room-usage';
-import { useSharedRoomAudio } from '../hooks/use-shared-room-audio';
 import {
   countUnreadChatMessages,
   isHandRaised,
@@ -27,7 +26,6 @@ import {
   selectOthers,
   selectSelf,
 } from '../lib/call-state';
-import { usePlaybackTrial } from '../same-room-audio/use-playback-trial';
 import { useCallActivities } from './call-activities';
 import { CallShellEnded } from './call-shell-ended';
 import { useRoomTools } from './call-room-tools';
@@ -149,20 +147,15 @@ function CallShellContent({
   };
   const inCall = joined && !left;
   const presenceOnly = state.settings.transport === 'presence';
-  const sharedAudio = useSharedRoomAudio(room, inCall, {
-    sameRoomGroupsEnabled: sameRoomAudioEnabled && !presenceOnly,
-    callId: meetingId,
-  });
-  const playbackTrial = usePlaybackTrial(room, meetingId, inCall);
-  useCallNotifications(
-    state,
+  const { sharedAudio, playbackTrial } = useCallShellAudio({
+    room,
+    meetingId,
     inCall,
-    room.connectionStatus === 'open',
-    setDrawer,
-    panel,
-    sharedAudio.shared,
-    outputDeviceId
-  );
+    sameRoomGroupsEnabled: sameRoomAudioEnabled && !presenceOnly,
+    outputDeviceId,
+    openPanel: setDrawer,
+    activePanel: panel,
+  });
   const canManage = state.role === 'host';
   const toolMode = state.settings.advancedTools;
   const roomTools = useRoomTools(

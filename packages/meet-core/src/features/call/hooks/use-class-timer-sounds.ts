@@ -1,6 +1,6 @@
 'use client';
 import { classTimerSoundsOn } from '@tuturuuu/realtime/meet';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePlaybackVolume } from '../components/playback-volume';
 import type { CallState } from '../lib/call-state';
 import { playClassTimerTone } from '../lib/class-timer-sound-tones';
@@ -9,12 +9,10 @@ import {
   createClassTimerSoundScheduler,
 } from '../lib/class-timer-sounds';
 import { useClassTimerSoundMute } from './use-class-timer-sound-mute';
-import { useCueOutput } from './use-cue-output';
+import { type CueOutput, useCueOutput } from './use-cue-output';
 
 /** How often a running timer is checked, so each second ticks on time. */
 export const CLASS_TIMER_SOUND_POLL_MS = 250;
-
-type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
 
 /**
  * Plays the room timer's cues on this client: start, a tick at ten seconds
@@ -22,29 +20,29 @@ type SinkContext = AudioContext & { setSinkId?: (id: string) => Promise<void> };
  * the shared timer, never over the call's media, and each run id plus phase
  * plays at most once (see `createClassTimerSoundScheduler`). The host's
  * Timer sounds switch, this viewer's mute, playback volume and shared
- * same-room audio all keep them silent; the chosen speaker is used where the
- * browser lets audio pick its output.
+ * same-room audio all keep them silent. They share the call's cue output,
+ * which follows the chosen speaker.
  */
 export function useClassTimerSounds({
   timer,
   clockSkew = 0,
   enabled,
   audioSuppressed = false,
-  outputDeviceId,
+  output: shared,
 }: {
   timer: CallState['classTimer'];
   clockSkew?: number;
   /** In the call and connected. */
   enabled: boolean;
   audioSuppressed?: boolean;
-  /** The chosen speaker; empty for the system default. */
-  outputDeviceId?: string;
+  /** The call's one cue output, on the chosen speaker. */
+  output?: CueOutput;
 }) {
   const volume = usePlaybackVolume();
   const { muted } = useClassTimerSoundMute();
-  const output = useCueOutput();
+  const own = useCueOutput(!shared);
+  const output = shared ?? own;
   const [scheduler] = useState(createClassTimerSoundScheduler);
-  const sink = useRef<{ context: AudioContext; id: string } | null>(null);
   const audible =
     enabled &&
     !muted &&
@@ -59,18 +57,6 @@ export function useClassTimerSounds({
       if (!events.length || !audible) return;
       const context = output.playable();
       if (!context) return;
-      // A new context starts on the system default, the empty id.
-      const current = sink.current?.context === context ? sink.current.id : '';
-      if (outputDeviceId !== undefined && current !== outputDeviceId) {
-        sink.current = { context, id: outputDeviceId };
-        try {
-          void (context as SinkContext)
-            .setSinkId?.(outputDeviceId)
-            ?.catch(() => undefined);
-        } catch {
-          /* The default output still plays the cue. */
-        }
-      }
       for (const event of events)
         playClassTimerTone(context, event.cue, volume);
     };
@@ -84,5 +70,5 @@ export function useClassTimerSounds({
         clearInterval(id);
     }, CLASS_TIMER_SOUND_POLL_MS);
     return () => clearInterval(id);
-  }, [timer, clockSkew, audible, volume, output, scheduler, outputDeviceId]);
+  }, [timer, clockSkew, audible, volume, output, scheduler]);
 }

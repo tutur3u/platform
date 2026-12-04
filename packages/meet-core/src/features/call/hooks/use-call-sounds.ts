@@ -10,14 +10,13 @@ import {
   pickSoundCue,
 } from '../lib/call-sounds';
 import type { CallState } from '../lib/call-state';
-import { useCueOutput } from './use-cue-output';
+import { type CueOutput, useCueOutput } from './use-cue-output';
 
 /**
  * Plays one short cue per room update. The context is created and resumed only
  * from a user gesture, so nothing sounds before the page has been interacted
  * with; muted playback and shared same-room audio keep every cue silent.
- * Cues are momentary and play on the default output: one that arrives while
- * audio is stopped is dropped.
+ * Cues are momentary: one that arrives while audio is stopped is dropped.
  */
 export function useCallSounds({
   state,
@@ -26,6 +25,7 @@ export function useCallSounds({
   connected,
   chatOpen,
   audioSuppressed = false,
+  output: shared,
 }: {
   state: CallState;
   prefs: CallSoundPrefs;
@@ -34,9 +34,12 @@ export function useCallSounds({
   connected: boolean;
   chatOpen: boolean;
   audioSuppressed?: boolean;
+  /** The call's one cue output; without it the hook keeps its own. */
+  output?: CueOutput;
 }) {
   const volume = usePlaybackVolume();
-  const output = useCueOutput();
+  const own = useCueOutput(!shared);
+  const output = shared ?? own;
   const previous = useRef(state);
   const wasConnected = useRef(false);
   const throttle = useRef(INITIAL_CUE_THROTTLE);

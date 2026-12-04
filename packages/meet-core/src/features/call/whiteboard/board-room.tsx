@@ -198,7 +198,8 @@ function LiveBoard({
     </>
   );
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // Excalidraw pans with Space-drag.
+    <div className="flex h-full min-h-0 flex-col" data-owns-space>
       {pane ? (
         <PaneHeaderExtras actions={actions} />
       ) : (

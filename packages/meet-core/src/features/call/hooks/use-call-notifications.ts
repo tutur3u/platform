@@ -7,16 +7,29 @@ import type { CallState } from '../lib/call-state';
 import { useCallSoundPrefs } from './use-call-sound-prefs';
 import { useCallSounds } from './use-call-sounds';
 import { useClassTimerSounds } from './use-class-timer-sounds';
+import type { CueOutput } from './use-cue-output';
 
-export function useCallNotifications(
-  state: CallState,
-  enabled: boolean,
-  connected: boolean,
-  openPanel: (panel: 'chat' | 'participants') => void,
-  activePanel: 'chat' | 'participants' | null,
+export interface CallNotificationsOptions {
+  state: CallState;
+  /** In the call. */
+  enabled: boolean;
+  connected: boolean;
+  openPanel: (panel: 'chat' | 'participants') => void;
+  activePanel: 'chat' | 'participants' | null;
+  audioSuppressed?: boolean;
+  /** The call's one cue output; without it each sound hook keeps its own. */
+  output?: CueOutput;
+}
+
+export function useCallNotifications({
+  state,
+  enabled,
+  connected,
+  openPanel,
+  activePanel,
   audioSuppressed = false,
-  outputDeviceId?: string
-) {
+  output,
+}: CallNotificationsOptions) {
   const t = useTranslations('meet.call');
   const { prefs } = useCallSoundPrefs();
   useCallSounds({
@@ -26,13 +39,14 @@ export function useCallNotifications(
     connected,
     chatOpen: activePanel === 'chat',
     audioSuppressed,
+    output,
   });
   useClassTimerSounds({
     timer: state.classTimerEnabled ? state.classTimer : null,
     clockSkew: state.classTimerClockSkew,
     enabled: enabled && connected,
     audioSuppressed,
-    outputDeviceId,
+    output,
   });
   const pending = useRef(new Map<string, CallNotice>());
   const [visibilityRevision, setVisibilityRevision] = useState(0);

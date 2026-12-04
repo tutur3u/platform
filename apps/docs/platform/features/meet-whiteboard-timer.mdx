@@ -421,11 +421,20 @@ critical in the last ten seconds. Presets are 1, 3, 5 and 10 minutes, plus a
 custom length from 1 to 180 minutes. While a timer runs or is paused, the host
 gets **Remove 1 minute** / **Add 1 minute** (one-minute steps; taking the last minute ends the
 timer, and the minus button is off with a minute or less left), **Pause** /
-**Resume**, **Reset** (a fresh run of the same length) and **Stop**. Every
-change goes through the room, which sets the one end time all clients count
-down from, so participants never drift apart. The host can also pause and
-resume from the floating timer or with **Space** while focus is not on a
-control or text field.
+**Resume**, **Reset** (a fresh run of the same length) and **Stop**; Reset and
+Stop ask for confirmation first. Every change goes through the room, which
+sets the one end time all clients count down from, so participants never
+drift apart. The host can also pause and resume from the floating timer or
+with **Space**.
+
+**Space ownership.** The Space shortcut is off while any activity is open on
+the stage, and Space always stays with the focused element when that is a
+text field, a control (buttons, links, checkboxes, radios, switches, sliders,
+tabs, options, comboboxes, menu items) or a surface marked `data-owns-space`:
+the whiteboard (Space-drag pan), the quiz arena (buzzer) and the code editor.
+A new surface that uses Space marks its root with `data-owns-space`; other
+Space shortcuts skip events whose default is already prevented. The check is
+`isSpaceOwned` in `features/call/lib/space-ownership.ts`.
 
 **Floating timer.** Everyone sees the room timer floating at the top center
 over the call and any open activity. Each viewer can shrink it to a compact
@@ -439,8 +448,15 @@ within 2.5 seconds of its moment, so late joiners, reconnects and background
 tabs never hear past cues. Cues play after the first gesture on the page, at
 the call's playback volume, on the chosen speaker where the browser supports
 it, and stay silent while same-room audio is shared. The host's **Timer
-sounds** switch (on by default) applies to the room's
-timer; co-hosts choose it only when they start one.
+sounds** switch (on by default) applies to the room's timer; co-hosts choose
+it only when they start one. Call cues and timer cues share one audio context
+per call, owned by the call shell.
+
+**Rollout.** The `sounds` flag and the `sounds` and `adjust` commands live in
+the realtime Worker's class service. Until that Worker is deployed, it
+ignores `sounds: false` on start (the timer plays sounds) and rejects the
+`sounds` and `adjust` commands, which show the timer error toast. Deploy the
+realtime Worker before or with the Meet app.
 
 **Where it opens.** For people who browse the tools it is the Class timer pane
 (`tool:timers`). A host or co-host who does not browse the tools (for example in
@@ -493,7 +509,10 @@ Under `packages/meet-core/src/features/call`:
   resume once each, the host switch and viewer mute, and a mocked AudioContext.
 - `components/class-timer-controls.test.tsx` and
   `stage-overlay/stage-timer-pill.test.tsx`: presets, plus and minus a minute,
-  pause, resume and reset, the sounds switch, the compact pill and Space.
+  pause, resume, reset and stop confirmations, the sounds switch, the compact
+  pill and Space. `lib/space-ownership.test.ts` and
+  `components/quiz-arena-buzz-space.test.tsx`: Space owners, open activities,
+  and the buzzer leaving a handled Space.
   `packages/realtime/src/meet/class-timer-adjust.test.ts` and
   `class-timer-sounds.test.ts`: the room's minute steps, sounds flag and one
   shared end time through pause and resume.

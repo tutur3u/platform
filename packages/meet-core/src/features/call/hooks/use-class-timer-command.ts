@@ -6,6 +6,7 @@ import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useEffect, useEffectEvent } from 'react';
 import type { CallState } from '../lib/call-state';
+import { isActivityOpen, isSpaceOwned } from '../lib/space-ownership';
 
 export type ClassTimerCommandInput = {
   action: ClassTimerAction;
@@ -30,13 +31,10 @@ export function useClassTimerCommand(meetingId: string) {
   });
 }
 
-/** Text fields and controls keep Space for themselves. */
-const OWNS_SPACE =
-  'input, textarea, select, button, a[href], [role="button"], [role="switch"], [role="slider"], [role="menuitem"], [contenteditable=""], [contenteditable="true"]';
-
 /**
- * Space pauses or resumes the room timer for the host, unless focus is on a
- * control or text field that uses Space itself.
+ * Space pauses or resumes the room timer for the host while no activity is
+ * open, unless focus is on a control, text field or surface that uses Space
+ * itself (see `isSpaceOwned`).
  */
 export function useClassTimerSpaceShortcut(
   timer: CallState['classTimer'],
@@ -62,8 +60,7 @@ export function useClassTimerSpaceShortcut(
         event.shiftKey
       )
         return;
-      const target = event.target as Element | null;
-      if (target?.closest?.(OWNS_SPACE)) return;
+      if (isSpaceOwned(event.target) || isActivityOpen()) return;
       event.preventDefault();
       toggle();
     };

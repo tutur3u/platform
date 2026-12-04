@@ -338,7 +338,10 @@ export function ProgrammingPanel({
   const pending =
     select.isPending || create.isPending || switchRuntime.isPending;
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col gap-2 wrap-anywhere">
+    <div
+      className="flex h-full min-h-0 min-w-0 flex-col gap-2 wrap-anywhere"
+      data-owns-space
+    >
       {canManage && (
         <ProgrammingSetup
           open={setupOpen && paneVisible}

@@ -89,6 +89,8 @@ export function createClassTimerSoundScheduler() {
             ? 'paused'
             : 'running';
       const known = lastId === timer.id;
+      // Run ids never come back, so an earlier run's keys can go.
+      if (!known && lastId !== null) played.clear();
       const previous = known ? lastPhase : null;
       const updatedAt = Date.parse(timer.updatedAt);
       const changedAt = Number.isFinite(updatedAt) ? updatedAt : null;

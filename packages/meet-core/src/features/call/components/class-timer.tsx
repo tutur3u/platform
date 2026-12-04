@@ -26,6 +26,7 @@ import { useClassTimerCommand } from '../hooks/use-class-timer-command';
 import type { CallState } from '../lib/call-state';
 import { isExternalRoomAdmin } from '../lib/participant-identity';
 import { useClassTimerRemaining } from './class-timer-clock';
+import { ClassTimerConfirm } from './class-timer-confirm';
 import { ClassTimerDisplay } from './class-timer-display';
 import { ClassTimerSoundSetting } from './class-timer-sound-controls';
 
@@ -213,34 +214,48 @@ export function ClassTimerControls({
             <Plus aria-hidden="true" className="size-4" />
             {t('class_timer_minute_step')}
           </Button>
-          <Button
-            disabled={command.isPending}
-            onClick={() =>
+          <ClassTimerConfirm
+            title={t('class_timer_reset_confirm_title')}
+            description={t('class_timer_reset_confirm_body', {
+              minutes: Math.max(1, Math.round(live.durationMs / 60_000)),
+            })}
+            action={t('class_timer_reset')}
+            onConfirm={() =>
               command.mutate({
                 action: 'start',
                 durationMs: live.durationMs,
                 sounds: classTimerSoundsOn(live),
               })
             }
-            size="sm"
-            type="button"
-            variant="outline"
-            className="col-span-1 sm:col-auto"
           >
-            <RotateCcw aria-hidden="true" className="size-4" />
-            {t('class_timer_reset')}
-          </Button>
-          <Button
-            disabled={command.isPending}
-            onClick={() => send('stop')}
-            size="sm"
-            type="button"
-            variant="outline"
-            className="col-span-2 sm:col-auto"
+            <Button
+              disabled={command.isPending}
+              size="sm"
+              type="button"
+              variant="outline"
+              className="col-span-1 sm:col-auto"
+            >
+              <RotateCcw aria-hidden="true" className="size-4" />
+              {t('class_timer_reset')}
+            </Button>
+          </ClassTimerConfirm>
+          <ClassTimerConfirm
+            title={t('class_timer_stop_confirm_title')}
+            description={t('class_timer_stop_confirm_body')}
+            action={t('class_timer_stop')}
+            onConfirm={() => send('stop')}
           >
-            <Square aria-hidden="true" className="size-4" />
-            {t('class_timer_stop')}
-          </Button>
+            <Button
+              disabled={command.isPending}
+              size="sm"
+              type="button"
+              variant="outline"
+              className="col-span-2 sm:col-auto"
+            >
+              <Square aria-hidden="true" className="size-4" />
+              {t('class_timer_stop')}
+            </Button>
+          </ClassTimerConfirm>
         </div>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

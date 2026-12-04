@@ -35,12 +35,14 @@ function PillButton({
   onClick,
   pressed,
   disabled,
+  keyShortcuts,
   children,
 }: {
   label: string;
   onClick: () => void;
   pressed?: boolean;
   disabled?: boolean;
+  keyShortcuts?: string;
   children: ReactNode;
 }) {
   return (
@@ -52,6 +54,7 @@ function PillButton({
           variant="ghost"
           aria-label={label}
           aria-pressed={pressed}
+          aria-keyshortcuts={keyShortcuts}
           disabled={disabled}
           className="size-8 shrink-0 pointer-coarse:size-11"
           onClick={onClick}
@@ -77,10 +80,10 @@ function HostToggle({
   const send = (action: 'pause' | 'resume') => command.mutate({ action });
   useClassTimerSpaceShortcut(timer, send, !command.isPending);
   const paused = timer.status === 'paused';
-  const label = `${t(paused ? 'class_timer_resume' : 'class_timer_pause')} (${t('class_timer_space_key')})`;
   return (
     <PillButton
-      label={label}
+      label={t(paused ? 'class_timer_resume' : 'class_timer_pause')}
+      keyShortcuts="Space"
       disabled={command.isPending}
       onClick={() => send(paused ? 'resume' : 'pause')}
     >

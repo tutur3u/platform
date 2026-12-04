@@ -25,7 +25,14 @@ it('toasts arrivals and raised hands without our own actions', () => {
   };
   const open = vi.fn();
   const { rerender } = renderHook(
-    ({ state }) => useCallNotifications(state, true, true, open, null),
+    ({ state }) =>
+      useCallNotifications({
+        state,
+        enabled: true,
+        connected: true,
+        openPanel: open,
+        activePanel: null,
+      }),
     { initialProps: { state: initial } }
   );
   const peer = {
@@ -72,7 +79,13 @@ it('suppresses chat toasts in the open panel without replaying them on close', (
   const open = vi.fn();
   const { rerender } = renderHook(
     ({ state, panel }: { state: CallState; panel: 'chat' | null }) =>
-      useCallNotifications(state, true, true, open, panel),
+      useCallNotifications({
+        state,
+        enabled: true,
+        connected: true,
+        openPanel: open,
+        activePanel: panel,
+      }),
     { initialProps: { state: initial, panel: 'chat' as 'chat' | null } }
   );
   const message = {
@@ -109,7 +122,14 @@ it('replays hidden notices once when visibility returns without a room update', 
   };
   const open = vi.fn();
   const { rerender } = renderHook(
-    ({ state }) => useCallNotifications(state, true, true, open, null),
+    ({ state }) =>
+      useCallNotifications({
+        state,
+        enabled: true,
+        connected: true,
+        openPanel: open,
+        activePanel: null,
+      }),
     { initialProps: { state: initial } }
   );
   rerender({
@@ -149,7 +169,13 @@ it('bounds hidden notices and discards them when the room disconnects', () => {
   const open = vi.fn();
   const { rerender } = renderHook(
     ({ state, connected }) =>
-      useCallNotifications(state, true, connected, open, null),
+      useCallNotifications({
+        state,
+        enabled: true,
+        connected,
+        openPanel: open,
+        activePanel: null,
+      }),
     { initialProps: { state: initial, connected: true } }
   );
   const crowded = {
@@ -195,7 +221,14 @@ it('drops queued host requests if host authority is lost while hidden', () => {
   };
   const open = vi.fn();
   const { rerender } = renderHook(
-    ({ state }) => useCallNotifications(state, true, true, open, null),
+    ({ state }) =>
+      useCallNotifications({
+        state,
+        enabled: true,
+        connected: true,
+        openPanel: open,
+        activePanel: null,
+      }),
     { initialProps: { state: initial } }
   );
   const waiting = [{ userId: 'request', displayName: 'Request' }];

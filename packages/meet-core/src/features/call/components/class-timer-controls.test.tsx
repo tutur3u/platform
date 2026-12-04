@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -118,6 +119,10 @@ it('pauses, resumes and resets with labelled controls', async () => {
   await settle();
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
   await settle();
+  const confirm = screen.getByRole('alertdialog', { name: 'Reset the timer?' });
+  expect(within(confirm).getByText(/5 min for everyone/)).toBeTruthy();
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Reset' }));
+  await settle();
   cleanup();
   renderControls(
     state('host', { status: 'paused', endsAt: undefined, remainingMs: 120_000 })
@@ -168,4 +173,23 @@ it('shows a co-host the running timer sounds without changing them', () => {
   });
   expect(sounds.getAttribute('aria-checked')).toBe('false');
   expect(sounds.disabled).toBe(true);
+});
+
+it('asks before stopping and does nothing when cancelled', async () => {
+  renderControls(state('host'));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+  await settle();
+  let confirm = screen.getByRole('alertdialog', { name: 'Stop the timer?' });
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+  await settle();
+  expect(command).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+  await settle();
+  confirm = screen.getByRole('alertdialog', { name: 'Stop the timer?' });
+  fireEvent.click(within(confirm).getByRole('button', { name: 'Stop' }));
+  await settle();
+  expect(command).toHaveBeenCalledWith(meetingId, {
+    action: 'stop',
+    durationMs: undefined,
+  });
 });

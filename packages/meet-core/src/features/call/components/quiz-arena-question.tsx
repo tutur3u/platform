@@ -80,7 +80,11 @@ export function QuizArenaQuestion({
     [onAction, tile.id]
   );
   return (
-    <article className="space-y-3 rounded-2xl border border-border bg-card p-3">
+    // Space buzzes in the arena.
+    <article
+      className="space-y-3 rounded-2xl border border-border bg-card p-3"
+      data-owns-space
+    >
       <header className="flex flex-wrap items-center gap-1.5">
         <Pill className="bg-primary text-primary-foreground">
           {tile.isFinal && <Flag aria-hidden />}

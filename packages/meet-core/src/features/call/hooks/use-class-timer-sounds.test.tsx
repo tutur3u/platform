@@ -2,14 +2,19 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import type { ClassTimer } from '@tuturuuu/realtime/meet';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { DEFAULT_CALL_SOUND_PREFS } from '../lib/call-sounds';
+import { INITIAL_CALL_STATE } from '../lib/call-state';
 import { CLASS_TIMER_TONES } from '../lib/class-timer-sound-tones';
 import {
   CLASS_TIMER_SOUND_MUTE_KEY,
   useClassTimerSoundMute,
 } from './use-class-timer-sound-mute';
+import { useCallSounds } from './use-call-sounds';
 import { useClassTimerSounds } from './use-class-timer-sounds';
+import { useCueOutput, useCueOutputSink } from './use-cue-output';
 
 const frequencies: number[] = [];
+let contexts = 0;
 const setSinkId = vi.fn((_id: string) => Promise.resolve());
 const playback = vi.hoisted(() => ({ volume: 1 }));
 vi.mock('../components/playback-volume', () => ({
@@ -17,6 +22,9 @@ vi.mock('../components/playback-volume', () => ({
 }));
 
 class FakeAudio {
+  constructor() {
+    contexts += 1;
+  }
   state = 'suspended';
   setSinkId = setSinkId;
   currentTime = 0;
@@ -63,7 +71,9 @@ const timerAt = (sounds?: boolean): ClassTimer => ({
 beforeEach(() => {
   vi.useFakeTimers({ now: START - 1000 });
   frequencies.length = 0;
-  setSinkId.mockClear();
+  contexts = 0;
+  setSinkId.mockReset();
+  setSinkId.mockImplementation(() => Promise.resolve());
   playback.volume = 1;
   vi.stubGlobal('AudioContext', FakeAudio);
 });
@@ -81,8 +91,11 @@ type Props = {
 };
 function mount(props: Props = { timer: null }) {
   return renderHook(
-    ({ timer, enabled = true, outputDeviceId }: Props) =>
-      useClassTimerSounds({ timer, enabled, outputDeviceId }),
+    ({ timer, enabled = true, outputDeviceId = '' }: Props) => {
+      const output = useCueOutput();
+      useCueOutputSink(output, outputDeviceId);
+      useClassTimerSounds({ timer, enabled, output });
+    },
     { initialProps: props }
   );
 }
@@ -175,4 +188,35 @@ it('plays on the chosen speaker where the browser allows it', async () => {
   view.rerender({ timer: timerAt(), outputDeviceId: 'speaker-2' });
   expect(setSinkId).toHaveBeenCalledWith('speaker-2');
   expect(frequencies[0]).toBe(first('start'));
+});
+
+it('records the speaker only once the browser accepts it', async () => {
+  setSinkId.mockImplementationOnce(() => Promise.reject(new Error('busy')));
+  const view = mount({ timer: null, outputDeviceId: 'speaker-2' });
+  await unlock();
+  expect(setSinkId).toHaveBeenCalledTimes(1);
+  vi.setSystemTime(START);
+  // The refused switch is retried before the next cue plays.
+  view.rerender({ timer: timerAt(), outputDeviceId: 'speaker-2' });
+  expect(setSinkId).toHaveBeenCalledTimes(2);
+  await act(async () => {});
+  view.rerender({ timer: { ...timerAt() }, outputDeviceId: 'speaker-2' });
+  expect(setSinkId).toHaveBeenCalledTimes(2);
+});
+
+it('shares one audio context between call and timer cues', async () => {
+  renderHook(() => {
+    const output = useCueOutput();
+    useCallSounds({
+      state: { ...INITIAL_CALL_STATE, admission: 'admitted' },
+      prefs: DEFAULT_CALL_SOUND_PREFS,
+      enabled: true,
+      connected: true,
+      chatOpen: false,
+      output,
+    });
+    useClassTimerSounds({ timer: timerAt(), enabled: true, output });
+  });
+  await unlock();
+  expect(contexts).toBe(1);
 });
