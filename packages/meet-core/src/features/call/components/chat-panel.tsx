@@ -324,10 +324,11 @@ export function ChatPanel({
       <ScrollArea className="[&_[data-radix-scroll-area-viewport]>div]:!block [&_[data-radix-scroll-area-viewport]>div]:!min-w-0 min-h-0 min-w-0 flex-1 px-4 py-3 [&_[data-radix-scroll-area-viewport]>div]:w-full [&_[data-radix-scroll-area-viewport]>div]:max-w-full">
         <ol aria-live="polite" aria-relevant="additions" className="space-y-5">
           {visibleChatMessages(chat, dismissedLines).map((message) =>
-            message.notice ? (
+            message.notice || message.system ? (
               <li key={message.id}>
                 <ChatSystemLine
                   notice={message.notice}
+                  system={message.system}
                   onDismiss={() => dismissLine(miraLineKey(message))}
                 />
               </li>

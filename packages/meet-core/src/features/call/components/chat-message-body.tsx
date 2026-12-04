@@ -2,6 +2,7 @@
 import { ArrowUpRight, Globe, Quote } from '@tuturuuu/icons';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
+import { createContext, useContext } from 'react';
 import {
   getMeetMentionMarker,
   MEET_ASSISTANT_PROFILE,
@@ -15,12 +16,19 @@ import {
 import { RenderBoundary } from './call-panel-boundary';
 import { MiraProfile } from './mira-profile';
 
+// The markdown renderer is a large, separately loaded chunk. Until it loads
+// (and before hydration) the message shows as plain text, never as an empty
+// bubble under its author line.
+const PlainText = createContext('');
+function PlainTextBody() {
+  return <p className="whitespace-pre-wrap">{useContext(PlainText)}</p>;
+}
 const Markdown = dynamic(
   () =>
     import('@tuturuuu/ui/chat/ai-message-markdown').then(
       (m) => m.AssistantMarkdown
     ),
-  { ssr: false }
+  { ssr: false, loading: PlainTextBody }
 );
 const userPlugins = [remarkMeetMentions];
 const assistantPlugins = [remarkMeetMentions, remarkUnresolvedCitations];
@@ -47,63 +55,65 @@ export function ChatMessageBody({
       )}
       {/* The renderer is a separately loaded chunk. When it cannot load,
           such as in a tab opened before a deploy, the text stays readable. */}
-      <RenderBoundary
-        sharedError
-        fallback={() => <p className="whitespace-pre-wrap">{text}</p>}
-      >
-        <Markdown
-          text={text}
-          remarkPlugins={
-            assistant && !providerGrounded ? assistantPlugins : userPlugins
-          }
-          components={{
-            blockquote: ({ children }) => (
-              <blockquote className="my-3 rounded-r-lg border-primary/40 border-l-2 bg-muted/40 px-3 py-2 text-muted-foreground">
-                <Quote aria-hidden className="mb-1 size-3.5 text-primary" />
-                {children}
-              </blockquote>
-            ),
-            a: ({ href, title, children, node, ...props }) => {
-              if (
-                href === MEET_ASSISTANT_PROFILE &&
-                node?.properties.title === getMeetMentionMarker()
-              )
-                return <MiraProfile mention>{children}</MiraProfile>;
-              if (assistant && href === UNRESOLVED_CITATION)
-                return (
-                  <span
-                    role="note"
-                    title={t('citation_unavailable')}
-                    aria-label={t('citation_unavailable')}
-                    className="mx-0.5 inline-flex size-4 items-center justify-center rounded bg-muted align-super font-medium text-[10px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    ?
-                  </span>
-                );
-              const citation =
-                assistant &&
-                /^\d+$/.test(String(children)) &&
-                sources.some((source) => source.url === href);
-              return (
-                <a
-                  {...props}
-                  href={href}
-                  title={title}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={
-                    citation
-                      ? 'mx-0.5 inline-flex min-w-5 items-center justify-center rounded-md bg-primary/10 px-1 align-super font-semibold text-[11px] text-primary no-underline hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring'
-                      : 'text-primary underline decoration-primary/30 underline-offset-3 hover:decoration-primary'
-                  }
-                >
+      <PlainText value={text}>
+        <RenderBoundary
+          sharedError
+          fallback={() => <p className="whitespace-pre-wrap">{text}</p>}
+        >
+          <Markdown
+            text={text}
+            remarkPlugins={
+              assistant && !providerGrounded ? assistantPlugins : userPlugins
+            }
+            components={{
+              blockquote: ({ children }) => (
+                <blockquote className="my-3 rounded-r-lg border-primary/40 border-l-2 bg-muted/40 px-3 py-2 text-muted-foreground">
+                  <Quote aria-hidden className="mb-1 size-3.5 text-primary" />
                   {children}
-                </a>
-              );
-            },
-          }}
-        />
-      </RenderBoundary>
+                </blockquote>
+              ),
+              a: ({ href, title, children, node, ...props }) => {
+                if (
+                  href === MEET_ASSISTANT_PROFILE &&
+                  node?.properties.title === getMeetMentionMarker()
+                )
+                  return <MiraProfile mention>{children}</MiraProfile>;
+                if (assistant && href === UNRESOLVED_CITATION)
+                  return (
+                    <span
+                      role="note"
+                      title={t('citation_unavailable')}
+                      aria-label={t('citation_unavailable')}
+                      className="mx-0.5 inline-flex size-4 items-center justify-center rounded bg-muted align-super font-medium text-[10px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      ?
+                    </span>
+                  );
+                const citation =
+                  assistant &&
+                  /^\d+$/.test(String(children)) &&
+                  sources.some((source) => source.url === href);
+                return (
+                  <a
+                    {...props}
+                    href={href}
+                    title={title}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={
+                      citation
+                        ? 'mx-0.5 inline-flex min-w-5 items-center justify-center rounded-md bg-primary/10 px-1 align-super font-semibold text-[11px] text-primary no-underline hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring'
+                        : 'text-primary underline decoration-primary/30 underline-offset-3 hover:decoration-primary'
+                    }
+                  >
+                    {children}
+                  </a>
+                );
+              },
+            }}
+          />
+        </RenderBoundary>
+      </PlainText>
       {!!sources.length && (
         <details
           open

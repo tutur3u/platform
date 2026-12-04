@@ -84,7 +84,7 @@ import {
   type RoomAttachment,
   roomAttachmentCommands,
 } from './room-attachments';
-
+import { roomChatMessageCount, roomChatVisibleTo } from './room-chat-history';
 import type { MeetTranscriptState } from './room-transcript-consent';
 import { canReadRoomRecordings } from './room-controls';
 export type { RoomAttachment } from './room-attachments';
@@ -371,6 +371,7 @@ export function roomService(
         budget: roomBudgetSummary(snapshot),
         cloudflare: summarizeRoomUsage(snapshot.usage),
         live: summarizeLiveUsage(snapshot.liveUsage),
+        chatMessages: roomChatMessageCount(snapshot),
         miraRequests: Object.values(snapshot.aiRequests ?? {}).length,
         miraCostUsd: Object.values(snapshot.aiRequests ?? {}).reduce(
           (sum, r) => sum + (r.costUsd ?? 0),
@@ -392,7 +393,7 @@ export function roomService(
       state: snapshot,
       body: {
         ...transcriptionClientSnapshot(snapshot, token.userId),
-        chat: snapshot.chat ?? [],
+        chat: roomChatVisibleTo(snapshot, token),
         settings: snapshot.settings ?? { shareNotes: false },
         recording: snapshot.recording,
         recordings:

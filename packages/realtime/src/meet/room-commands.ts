@@ -32,6 +32,7 @@ import {
   roomCapacityError,
 } from './room-budget';
 import { applyChatMessage } from './room-chat';
+import { applyRoomChatClear } from './room-chat-history';
 import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import { recordWorkspaceMember } from './room-workspace-members';
@@ -374,6 +375,32 @@ function dispatchMeetRoomCommand(
 
     case 'chat.message':
       return applyChatMessage(state, message, token, now);
+
+    case 'chat.clear': {
+      const cleared = state.presence[userId]
+        ? applyRoomChatClear(
+            state,
+            token,
+            { action: 'chat.clear' },
+            Date.parse(now)
+          )
+        : null;
+      if (!cleared || cleared.status === 403)
+        return denied(state, 'permission_denied', message.requestId);
+      const frames = cleared.messages ?? [];
+      return outcome(cleared.state, {
+        direct: Object.keys(state.presence)
+          .filter((id) => id !== userId)
+          .flatMap((id) =>
+            frames.map((frame) => ({ userId: id, message: frame }))
+          ),
+        reply: frames.map((frame) =>
+          frame.type === 'chat.cleared'
+            ? { ...frame, requestId: message.requestId }
+            : frame
+        ),
+      });
+    }
 
     case 'stage.update': {
       if (!canMeetRealtimeUpdateStage(token)) {

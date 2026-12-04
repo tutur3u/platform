@@ -18,6 +18,7 @@ import {
   withMeetRoomAdmin,
 } from '../../../packages/realtime/src/meet/room-admins';
 import { applyRoomBoardAccess } from '../../../packages/realtime/src/meet/room-board-access';
+import { applyRoomChatClear } from '../../../packages/realtime/src/meet/room-chat-history';
 import { applyRoomClassroomTools } from '../../../packages/realtime/src/meet/room-classroom-tools';
 import {
   applyMiraRoomConsent,
@@ -107,6 +108,9 @@ export function roomService(
   if (token.scopes.includes(MEET_EXTERNAL_CLASS_SCOPE)) {
     return { state, status: 403, body: { error: 'Forbidden' } };
   }
+  // Room admins only; the room keeps the counts and who cleared it.
+  const chatClear = applyRoomChatClear(state, token, input);
+  if (chatClear) return chatClear;
   // The board check needs the live sockets, which only the room knows.
   const board = applyRoomBoardAccess(
     state,

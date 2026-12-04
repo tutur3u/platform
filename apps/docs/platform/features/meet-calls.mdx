@@ -4423,6 +4423,38 @@ space permits and uses the original Q&A placeholder.
 [Placeholder tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/chat-placeholder.test.tsx).
 
 Room chat supports Markdown, avatars, and up to five 25 MiB attachments per message. Chat saving defaults on; admins can stop retaining new messages in Settings without deleting earlier messages. The recent 500-message snapshot survives Worker eviction; chat retries reuse a stable message ID to avoid duplicates after lost acknowledgements.
+
+### Earlier chat and clearing the chat
+
+- **Hide earlier chat from people who join later** (`hideEarlierChat`, Chat
+  settings, host only) is on for every room, including rooms that never stored
+  the setting. A participant receives only room chat sent at or after their
+  first join in the room. The first join is kept per stable identity (account,
+  else guest id), so a reload, a second device or a rejoin keeps the original
+  cutoff. The host and room admins always receive the full history. The room
+  Durable Object applies the rule to the join replay and to the room-service
+  `read` history; live messages only reach people already in the room. Room
+  Mira's own context (the recent 40 messages, Live context and room search) is
+  room-level and does not follow a participant's cutoff.
+- **Clear chat** (Chat settings) is offered to the host and room admins once
+  the room lists the `chatHistory` settings feature. It asks for confirmation
+  in an alert dialog, then sends `chat.clear` over the room socket; the room
+  refuses anyone who is not a room admin (`permission_denied` on the socket,
+  403 from the `chat.clear` room-service action). Everyone in the call receives
+  `chat.cleared` and a system line, **Chat was cleared by {name}**. The room
+  drops the messages from its stored snapshot, queues the files they shared
+  for deletion, and fences every later replay and read at the clear time, so a
+  reload or rejoin shows nothing from before. It keeps `chatHistory.clears`
+  (who cleared, when, how many messages) and the running
+  `chatHistory.clearedMessages`; the host `costs` view reports
+  `chatMessages`, which counts cleared messages too.
+- A room chat message always shows its text: until the separately loaded
+  Markdown renderer arrives (and before hydration) the body renders as plain
+  text instead of an empty bubble under the author line.
+
+[Chat history and clear tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-chat-history.test.ts) ·
+[Client clear tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/lib/call-chat-state.test.ts) ·
+[Message body fallback test](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/chat-message-body.test.tsx).
 Files use the creator's personal Drive provider and storage capacity checks. Room
 admission controls attachment access; a signed URL is short-lived. Mention
 `@Tuturuuu` or `@ttr` (case-insensitive) to ask Mira using the recent 40 room

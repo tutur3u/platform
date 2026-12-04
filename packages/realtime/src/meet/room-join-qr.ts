@@ -34,6 +34,8 @@ export type MeetJoinQrPlacement = (typeof MEET_JOIN_QR_PLACEMENTS)[number];
  * `miraProactiveOptions` stores the proactive Mira timing, confidence,
  * audience, style, limit and suggestion-card keys; until a room lists it,
  * clients offer only the on/off switch because older Workers drop the rest.
+ * `chatHistory` stores `hideEarlierChat` and accepts the `chat.clear` room
+ * service command; until a room lists it, clients hide both controls.
  */
 export const MEET_ROOM_SETTINGS_FEATURES = [
   'joinQr',
@@ -41,6 +43,7 @@ export const MEET_ROOM_SETTINGS_FEATURES = [
   'assistantLanguage',
   'reactionEmoji',
   'miraProactiveOptions',
+  'chatHistory',
 ] as const;
 export type MeetRoomSettingsFeature =
   (typeof MEET_ROOM_SETTINGS_FEATURES)[number];

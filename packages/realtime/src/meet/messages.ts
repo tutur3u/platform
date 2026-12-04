@@ -209,6 +209,8 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
     clientMessageId: z.uuid().optional(),
     attachmentIds: z.array(z.uuid()).max(5).optional(),
   }),
+  // Room admins only; the room refuses anyone else.
+  z.object({ requestId, type: z.literal('chat.clear') }),
   z.object({
     requestId,
     stage: meetRealtimeStageStateSchema,
@@ -542,6 +544,8 @@ export type MeetRealtimeServerMessage =
         by?: string;
         revision?: number;
       };
+      /** A room system line, such as a room admin clearing the chat. */
+      system?: { kind: 'chat.cleared'; by: string };
       requestId?: string;
       type: 'chat.message';
       replayed?: boolean;
@@ -551,6 +555,13 @@ export type MeetRealtimeServerMessage =
       clientMessageId?: string;
       retained?: boolean;
       userId: string;
+    }
+  | {
+      /** A room admin cleared the room chat for everyone at `clearedAt`. */
+      type: 'chat.cleared';
+      clearedAt: string;
+      by: string;
+      requestId?: string;
     }
   | {
       requestId?: string;

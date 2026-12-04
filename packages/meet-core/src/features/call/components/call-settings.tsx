@@ -371,7 +371,11 @@ export function CallSettings({
         )}
         {activeTab === 'chat' && (
           <MeetSettingsStack>
-            <ChatSettings room={room} canManage={canManage} />
+            <ChatSettings
+              room={room}
+              canManage={canManage}
+              isRoomAdmin={isRoomAdmin}
+            />
             <RecordingSettings
               room={room}
               meetingId={meetingId}

@@ -291,7 +291,8 @@ export class MeetSignaling {
         message.type === 'room.title.changed' ||
         message.type === 'recording.state' ||
         message.type === 'navigation' ||
-        message.type === 'participant.roomAdmin') &&
+        message.type === 'participant.roomAdmin' ||
+        message.type === 'chat.cleared') &&
       message.requestId
     ) {
       this.pending.get(message.requestId)?.resolve(undefined);

@@ -6175,7 +6175,16 @@
         "questions": "{count, plural, one {# question} other {# questions}}",
         "suggestion_minutes": "Counted over",
         "minutes": "{count, plural, one {# minute} other {# minutes}}"
-      }
+      },
+      "hide_earlier_chat": "Hide earlier chat from people who join later",
+      "hide_earlier_chat_hint": "On by default. People see room chat from when they first joined; rejoining keeps that point. Hosts and room admins see everything.",
+      "clear_chat": "Clear chat",
+      "clear_chat_hint": "Removes every room chat message and shared file for everyone. Message counts are kept.",
+      "clear_chat_action": "Clear chat",
+      "clear_chat_confirm_title": "Clear the room chat for everyone?",
+      "clear_chat_confirm_description": "Every message and shared file disappears for everyone in the meeting, now and after they reload or rejoin. This cannot be undone.",
+      "clear_chat_failed": "The chat could not be cleared. Try again.",
+      "chat_cleared_by": "Chat was cleared by {name}"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

@@ -125,6 +125,7 @@ describe('stage join QR settings', () => {
         'assistantLanguage',
         'reactionEmoji',
         'miraProactiveOptions',
+        'chatHistory',
       ],
       serverNow: later,
     };

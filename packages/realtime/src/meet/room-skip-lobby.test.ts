@@ -158,6 +158,7 @@ describe('automatic admission of signed-in people', () => {
           'assistantLanguage',
           'reactionEmoji',
           'miraProactiveOptions',
+          'chatHistory',
         ],
         serverNow: expect.any(String),
         requestId: 'req-1',

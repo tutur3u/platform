@@ -125,13 +125,17 @@ it('shows chat messages as plain text and logs a shared renderer rejection once'
     'hello **team**\nsecond line'
   );
   expect(await screen.findByText('An answer from Mira')).toBeTruthy();
-  expect(
-    vi
-      .mocked(console.error)
-      .mock.calls.filter(
-        ([message]) => message === 'Meet call panel failed to render'
-      )
-  ).toHaveLength(1);
+  // The text shows while the renderer loads; its rejection is logged once.
+  await waitFor(() =>
+    expect(
+      vi
+        .mocked(console.error)
+        .mock.calls.filter(
+          ([message]) => message === 'Meet call panel failed to render'
+        )
+    ).toHaveLength(1)
+  );
+  expect(screen.getByText('An answer from Mira')).toBeTruthy();
 });
 
 /** Sibling effects all run, so one boundary catches each of them. */

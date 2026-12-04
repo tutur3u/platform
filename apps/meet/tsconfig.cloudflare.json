@@ -153,6 +153,7 @@
     "../../packages/realtime/src/meet/room-budget.ts",
     "../../packages/realtime/src/meet/room-breakouts.ts",
     "../../packages/realtime/src/meet/room-chat.ts",
+    "../../packages/realtime/src/meet/room-chat-history.ts",
     "../../packages/realtime/src/meet/room-cleanup.ts",
     "../../packages/realtime/src/meet/room-commands.ts",
     "../../packages/realtime/src/meet/room-controls.ts",

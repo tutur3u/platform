@@ -6175,7 +6175,16 @@
         "questions": "{count, plural, other {# câu hỏi}}",
         "suggestion_minutes": "Tính trong",
         "minutes": "{count, plural, other {# phút}}"
-      }
+      },
+      "hide_earlier_chat": "Ẩn tin nhắn cũ với người vào sau",
+      "hide_earlier_chat_hint": "Bật theo mặc định. Mỗi người chỉ thấy tin nhắn trong phòng từ lúc họ vào lần đầu; vào lại vẫn giữ mốc đó. Chủ phòng và quản trị viên phòng thấy toàn bộ.",
+      "clear_chat": "Xóa toàn bộ trò chuyện",
+      "clear_chat_hint": "Xóa mọi tin nhắn và tệp đã chia sẻ trong phòng với tất cả mọi người. Số lượng tin nhắn vẫn được giữ lại.",
+      "clear_chat_action": "Xóa trò chuyện",
+      "clear_chat_confirm_title": "Xóa toàn bộ trò chuyện của phòng với mọi người?",
+      "clear_chat_confirm_description": "Mọi tin nhắn và tệp đã chia sẻ sẽ biến mất với tất cả mọi người trong cuộc họp, kể cả khi tải lại hoặc vào lại. Không thể hoàn tác.",
+      "clear_chat_failed": "Không thể xóa trò chuyện. Hãy thử lại.",
+      "chat_cleared_by": "{name} đã xóa toàn bộ trò chuyện"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

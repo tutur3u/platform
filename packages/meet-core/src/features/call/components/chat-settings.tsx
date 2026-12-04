@@ -1,9 +1,13 @@
 'use client';
-import { MessageSquareText, Sparkles } from '@tuturuuu/icons';
-import { effectiveProactiveSettings } from '@tuturuuu/realtime/meet';
+import { EyeOff, MessageSquareText, Sparkles } from '@tuturuuu/icons';
+import {
+  effectiveProactiveSettings,
+  hidesEarlierChat,
+} from '@tuturuuu/realtime/meet';
 import { SettingsSection } from '@tuturuuu/ui/custom/settings-section';
 import { useTranslations } from 'next-intl';
 import type { MeetRoomController } from '../lib/room-controller';
+import { ClearChatSetting } from './clear-chat-setting';
 import { MeetSettingsCard, MeetSettingsToggle } from './meet-settings-card';
 import { ProactiveMiraFields } from './proactive-mira-fields';
 
@@ -17,12 +21,17 @@ export function roomSupportsProactiveOptions(
 export function ChatSettings({
   room,
   canManage,
+  isRoomAdmin = canManage,
 }: {
   room: MeetRoomController;
   canManage: boolean;
+  /** The host or a co-host; only they may clear the chat. */
+  isRoomAdmin?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const options = roomSupportsProactiveOptions(room.state);
+  const chatHistory =
+    room.state.settingsFeatures?.includes('chatHistory') ?? false;
   return (
     <>
       <MeetSettingsCard>
@@ -35,6 +44,19 @@ export function ChatSettings({
           disabled={!canManage}
           onCheckedChange={(saveChat) => room.updateSettings({ saveChat })}
         />
+        {chatHistory && (
+          <MeetSettingsToggle
+            id="meet-hide-earlier-chat"
+            icon={<EyeOff className="size-4" />}
+            label={t('hide_earlier_chat')}
+            hint={t('hide_earlier_chat_hint')}
+            checked={hidesEarlierChat(room.state.settings)}
+            disabled={!canManage}
+            onCheckedChange={(hideEarlierChat) =>
+              room.updateSettings({ hideEarlierChat })
+            }
+          />
+        )}
         {!options && (
           <MeetSettingsToggle
             id="meet-mira-proactive"
@@ -49,6 +71,7 @@ export function ChatSettings({
           />
         )}
       </MeetSettingsCard>
+      {chatHistory && isRoomAdmin && <ClearChatSetting room={room} />}
       {options && (
         <SettingsSection title={t('miraProactiveSettings.title')}>
           <ProactiveMiraFields

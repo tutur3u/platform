@@ -20,6 +20,7 @@ import {
   meetNonClassMedia,
 } from './permissions';
 import { meetRoomAdminFlag } from './room-admins';
+import { roomChatVisibleTo, stampChatFirstJoin } from './room-chat-history';
 import type {
   MeetRealtimePresence,
   MeetRealtimeTokenPayload,
@@ -275,6 +276,7 @@ export function admitOrHold(
     ...state,
     ...(attendance ? attendancePatch(state, attendance) : {}),
     waiting,
+    chatHistory: stampChatFirstJoin(state, token, Date.parse(now)),
     approved: rememberAdmission(state, person, undefined, {
       eventProof: token.guestEventProof,
       admissionEventExpiresAt: token.guest ? event : undefined,
@@ -314,7 +316,10 @@ export function admitOrHold(
         : []),
       recordingMessage(next),
       ...transcriptionAnnouncements(next, token.userId),
-      ...(next.chat ?? []).map((entry) => ({ ...entry, replayed: true })),
+      ...roomChatVisibleTo(next, token).map((entry) => ({
+        ...entry,
+        replayed: true,
+      })),
       ...(token.role === 'host' ? [approvedParticipantsMessage(next)] : []),
       ...(canMeetRealtimeManageParticipants(token)
         ? [meetAdmissionPendingMessage(next)]
@@ -451,6 +456,7 @@ function decideParticipant(
                 : 0),
           }
         : state.usage,
+    chatHistory: stampChatFirstJoin(state, person, nowMs),
     approved: rememberAdmission(state, person, undefined, {
       eventProof: pending.eventProof,
       admissionEventExpiresAt: pending.guest
@@ -505,7 +511,7 @@ function decideParticipant(
         userId: pending.userId,
         message,
       })),
-      ...(next.chat ?? []).map((entry) => ({
+      ...roomChatVisibleTo(next, person).map((entry) => ({
         userId: targetId,
         message: { ...entry, replayed: true },
       })),

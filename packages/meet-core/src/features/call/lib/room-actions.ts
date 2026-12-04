@@ -254,6 +254,11 @@ export function createRoomActions(
         recordingSessionId: sessionId,
       });
     },
+    /** Room admins only; the room refuses anyone else. */
+    clearChat: async () => {
+      if (!signaling.current?.isOpen) throw new Error('signaling_closed');
+      await signaling.current.request({ type: 'chat.clear' });
+    },
     renameMeeting: (title: string) => signaling.current?.announceTitle(title),
     sendChat: async (body: string, attachmentIds?: string[]) => {
       const text = body.trim();

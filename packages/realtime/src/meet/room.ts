@@ -45,7 +45,6 @@ import {
   type MeetAccountAlias,
   meetFrameForViewer,
 } from './room-viewer-identity';
-
 export { meetTrackKey } from './room-tracks';
 
 import type {
@@ -139,6 +138,7 @@ export interface MeetRoomSnapshot
   removedGuests?: Record<string, number>;
   recordings?: RoomRecording[];
   chat?: Extract<MeetRealtimeServerMessage, { type: 'chat.message' }>[];
+  chatHistory?: import('./room-chat-history').RoomChatHistory;
   recording: {
     ownerDeviceId?: string;
     sessionId: string | null;

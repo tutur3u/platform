@@ -23,8 +23,8 @@ import {
   isMeetMediaLocked,
   isMeetRoomAdmin,
   meetClassRole,
-  retainRoomChat,
 } from '@tuturuuu/realtime/meet';
+import { reduceRoomChat } from './call-chat-state';
 
 export type CallAdmission = 'connecting' | 'waiting' | 'admitted' | 'denied';
 
@@ -57,6 +57,8 @@ export interface CallChatMessage {
   id: string;
   /** A room Mira system line, shown in the viewer's locale. */
   notice?: { kind: 'mira.on' | 'mira.off'; by?: string; revision?: number };
+  /** A room system line, such as a room admin clearing the chat. */
+  system?: { kind: 'chat.cleared'; by: string };
   /** The chat line this Mira answer replies to. */
   replyToMessageId?: string;
   /** Mira answered an unmentioned question on her own. */
@@ -437,39 +439,8 @@ export function reduceCallState(
       return { ...state, stage: message.stage };
 
     case 'chat.message':
-      if (state.chat.some((entry) => entry.id === message.id)) return state;
-      return {
-        ...state,
-        chat: retainRoomChat(
-          [
-            ...state.chat,
-            {
-              replayed: message.replayed,
-              clientMessageId: message.clientMessageId,
-              accountId: message.accountId,
-              avatarUrl: message.avatarUrl,
-              assistant: message.assistant,
-              attachmentIds: message.attachmentIds,
-              body: message.body,
-              createdAt: message.createdAt,
-              displayName: message.displayName,
-              ...(message.guest ? { guest: true as const } : {}),
-              ...(message.external ? { external: true as const } : {}),
-              id: message.id,
-              notice: message.notice,
-              ...(message.replyToMessageId
-                ? { replyToMessageId: message.replyToMessageId }
-                : {}),
-              ...(message.proactive ? { proactive: true as const } : {}),
-              userId: message.userId,
-              retained: message.retained,
-            },
-          ].sort(
-            (a, b) =>
-              a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)
-          )
-        ),
-      };
+    case 'chat.cleared':
+      return reduceRoomChat(state, message);
 
     case 'admission.pending':
       return { ...state, waiting: message.participants };

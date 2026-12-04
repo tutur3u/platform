@@ -66,6 +66,8 @@ export const meetRoomSettingsPatchSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
+  /** People who join later miss earlier room chat. Unset means on. */
+  hideEarlierChat: z.boolean().optional(),
   /** Proactive Mira: unmentioned chat questions, timing, limits and cards. */
   ...meetProactiveSettingsShape,
   shareNotes: z.boolean().optional(),
@@ -93,6 +95,8 @@ export const meetRoomSettingsSchema = z.object({
   admissionClosed: z.boolean().optional(),
   publicLinkPreview: z.boolean().optional(),
   saveChat: z.boolean().optional(),
+  /** People who join later miss earlier room chat. Unset means on. */
+  hideEarlierChat: z.boolean().optional(),
   ...meetProactiveSettingsShape,
   shareNotes: z.boolean().default(false),
   shareRecordings: z.boolean().optional(),
