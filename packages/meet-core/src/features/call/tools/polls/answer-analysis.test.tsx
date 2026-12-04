@@ -268,7 +268,7 @@ it('lets a host analyze one new answer on demand', () => {
   });
   // Automatic refreshes wait for five new answers; the host need not.
   expect(onAction).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: m.analysis_refresh }));
+  fireEvent.click(screen.getByRole('button', { name: m.analysis_rerun }));
   expect(onAction).toHaveBeenCalledWith({
     action: 'mira_analyze',
     pollId: poll(6).id,

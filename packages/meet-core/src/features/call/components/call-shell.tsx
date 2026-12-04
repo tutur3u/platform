@@ -13,6 +13,7 @@ import { canTranscribeMeet } from '../../meeting-ai/eligibility';
 import { leaveCall, meetingListHref, type SelfDrain } from './leave-call';
 import { createRoomMiraAskQueue } from './use-room-mira-ask';
 import { useMeetingAiSettings } from '../../meeting-ai/use-meeting-ai-settings';
+import { useStoredRoomLanguage } from '../../live-assistant/assistant-language-setting';
 import { useCallNotifications } from '../hooks/use-call-notifications';
 import { useCallMediaActions } from '../hooks/call-media-actions';
 import { useMeetRoom } from '../hooks/use-meet-room';
@@ -141,6 +142,7 @@ function CallShellContent({
     [watchSettingsFailures, t]
   );
   const { state } = room;
+  useStoredRoomLanguage(room);
   const retryConnection = () => {
     room.leave();
     window.location.reload();

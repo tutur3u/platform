@@ -24,6 +24,11 @@ const inputSchema = z.union([
     answerHash: z.string(),
     /** Set by a room that stores the sampled count beside the total. */
     acceptsSampledCount: z.literal(true).optional(),
+    /**
+     * The room's language for analysis text, or null when it has none. Its
+     * presence says the room's save takes `language`.
+     */
+    language: z.enum(['en', 'vi']).nullable().optional(),
   }),
 ]);
 
@@ -244,6 +249,9 @@ export async function analyzePollAnswers(
   const input = parsed.data;
   if ('current' in input) return { analyzed: false };
   const count = input.answers.length;
+  // The room's language wins over the asking manager's, so every manager's
+  // request writes the room's analysis in one language.
+  const language = input.language ?? action.locale;
   // The latest answers that fit the character budget, in submission order.
   let budget = MAX_PROMPT_CHARS;
   const answers = input.answers
@@ -256,7 +264,7 @@ export async function analyzePollAnswers(
     access,
     [
       INSTRUCTIONS,
-      `Write every string in ${action.locale === 'vi' ? 'Vietnamese' : 'English'}.`,
+      `Write every string in ${language === 'vi' ? 'Vietnamese' : 'English'}, whatever language the question and answers use.`,
       input.modelAnswer
         ? 'Judge correctness against the model answer; say less when unsure.'
         : 'This question has no answer key and may ask for opinions: group answers by theme or stance, set every verdict to other, never call an answer correct or incorrect, list misconceptions only for factual errors, and let strengths and gaps describe the reasoning and what answers leave out.',
@@ -294,6 +302,8 @@ export async function analyzePollAnswers(
       pollId: action.pollId,
       answerHash: input.answerHash,
       answerCount: count,
+      // Only a room that names its language in the input stores it.
+      ...(input.language === undefined ? {} : { language }),
       analysis: conservePollAnalysis(
         generated.data,
         answers.map(({ id }) => id),

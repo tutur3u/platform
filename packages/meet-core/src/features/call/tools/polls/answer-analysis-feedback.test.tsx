@@ -121,8 +121,9 @@ function renderPanel(polls: ProjectedPoll[], canManage = true) {
   );
 }
 
+// Every poll here holds an analysis with new answers since.
 const analyzeNow = () =>
-  fireEvent.click(screen.getByRole('button', { name: m.analysis_refresh }));
+  fireEvent.click(screen.getByRole('button', { name: m.analysis_rerun }));
 
 afterEach(() => {
   cleanup();
@@ -141,9 +142,12 @@ afterEach(() => {
 
 it('rests Analyze now once the analysis covers every answer', () => {
   renderPanel([poll({ analysisCurrent: true })]);
+  // An up-to-date analysis never offers "Analyze now".
+  expect(screen.queryByRole('button', { name: m.analysis_refresh })).toBeNull();
+  expect(screen.queryByRole('button', { name: m.analysis_rerun })).toBeNull();
   expect(
     screen
-      .getByRole('button', { name: m.analysis_refresh })
+      .getByRole('button', { name: m.analysis_up_to_date })
       .hasAttribute('disabled')
   ).toBe(true);
   expect(send).not.toHaveBeenCalled();

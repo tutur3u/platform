@@ -5,6 +5,7 @@ import { isMeetRoomAdmin } from './room-admins';
 import { isCurrentMiraRoomOn } from './room-mira-choices';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { spreadsheetCsvCell } from './csv-cell';
+import { normalizedPhrase, wordKey } from './room-polls-text';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import {
@@ -14,6 +15,7 @@ import {
   LONG_ANSWER_MAX,
   type ManagerPollAnalysis,
   pollAnalysisCommands,
+  type PollAnalysisRoom,
   projectPollAnalyses,
   type ProjectedPollAnalysis,
   projectPollAnalysis,
@@ -61,12 +63,6 @@ export const pollDefinitionSchema = z
     (poll) =>
       poll.type !== 'multiple_choice' || poll.maxChoices <= poll.options.length
   );
-
-const normalizedPhrase = (text: string) =>
-  text.normalize('NFC').trim().replace(/\s+/gu, ' ');
-function wordKey(text: string) {
-  return normalizedPhrase(text).normalize('NFKC').toLowerCase();
-}
 
 const responseSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('single_choice'), optionId: z.uuid() }),
@@ -328,7 +324,8 @@ export function projectPollsForUser(
   userId: string,
   canManage: boolean,
   /** Whose answers Mira may read; quotes and names come only from these. */
-  canRead: (userId: string) => boolean = () => false
+  canRead: (userId: string) => boolean = () => false,
+  room: PollAnalysisRoom = {}
 ): ProjectedPoll[] {
   return polls.flatMap((poll) => {
     if (poll.status === 'draft' && !canManage) return [];
@@ -361,7 +358,7 @@ export function projectPollsForUser(
           canManage || poll.status === 'closed' || poll.resultsVisible
             ? pollResults(poll)
             : null,
-        ...projectPollAnalyses(poll, canManage, canRead),
+        ...projectPollAnalyses(poll, canManage, canRead, room),
       },
     ];
   });
@@ -439,6 +436,7 @@ export function applyRoomPolls(
   // A room manager's poll analysis covers every submitted answer, whatever
   // each author's room Mira choice; the answer field says so.
   const everyAnswer = () => true;
+  const room = { language: snapshot.settings?.assistantLanguage, now };
   const present = Object.values(snapshot.presence).find(
     (person) => (person.accountId ?? person.userId) === accountId
   );
@@ -478,7 +476,7 @@ export function applyRoomPolls(
   const polls = snapshot.polls ?? [];
   const view = (): PollsView => ({
     canManage,
-    polls: projectPollsForUser(polls, accountId, canManage, everyAnswer),
+    polls: projectPollsForUser(polls, accountId, canManage, everyAnswer, room),
   });
   const save = (
     next: RoomPoll[],
@@ -621,7 +619,8 @@ export function applyRoomPolls(
         command,
         now,
         MAX_POLL_BYTES - used,
-        everyAnswer
+        everyAnswer,
+        room
       );
       if ('error' in result)
         return fail(

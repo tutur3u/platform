@@ -50,7 +50,8 @@ in the design system's status colours.
   question closes, and **Analyze now** runs a fresh analysis for any new
   answer. The room reuses the stored analysis only when the answer set is
   unchanged, so it makes no model call; it tells managers so
-  (`analysisCurrent`), and **Analyze now** rests until an answer changes.
+  (`analysisCurrent`), and the action reads **Up to date** until an answer
+  or the room language changes.
   The manager-only input, the AI data consent, credits, the one-run lease
   and the storage limit all still apply; the five-answer pacing is not a
   privacy safeguard. One analysis runs at a time per question (a
@@ -72,6 +73,39 @@ in the design system's status colours.
   shows the same failure toast. An automatic refresh shows only failures
   the host can act on, and analysis errors leave the panel's error line to
   other poll actions.
+## Language and running status
+
+- Decision (4 December 2026): one language and one visible run per question.
+  Scope: Polls Short and Long answer analysis in Meet and Parley calls;
+  default: on.
+  - **Language.** The room's analysis input names the room language (`en`
+    or `vi`, from the meeting language), and the server writes the analysis
+    in it whatever the asking manager's UI locale. A room without an English
+    or Vietnamese language sends `null`, and the asker's room content locale
+    applies. Each saved analysis records its language; an analysis in
+    another language than the room's is not current, so **Analyze again**
+    rewrites it with no new answer. A room Worker that predates the field
+    sends no language, gets none in the save, and keeps the asker's locale.
+    The root cause of mixed analyses was that each manager's device chose
+    the language, falling back to its own UI locale, and the room reused a
+    stored analysis whatever language it was in.
+  - **Running status.** While the one-run lease is held, every manager's view
+    carries `analysisRunningUntil` (the lease end on the room's clock) and
+    shows **Analyzing…** with the action busy, whoever asked. Managers'
+    views refresh every few seconds while a poll is live, so the lease itself
+    sends no room event. A lease left by a request that died stops showing at
+    its end, read through the room clock skew, and an automatic refresh
+    waits while another manager's run holds it.
+  - **The action.** **Analyze now** appears only before the first analysis.
+    With an analysis, the action reads **Up to date** (disabled) while the
+    analysis covers every current answer in the room language, and
+    **Analyze again** once an answer or the language changed.
+
+  Regression coverage: `room-polls-analysis-language.test.ts`,
+  `poll-analysis.test.ts` ("writes in the room language whatever the asking
+  manager uses"), `answer-analysis-status.test.tsx` and
+  `answer-analysis-feedback.test.tsx`.
+
 ## Status, counts and export
 
 - Decision (4 December 2026): the analysis stays truthful about its state,

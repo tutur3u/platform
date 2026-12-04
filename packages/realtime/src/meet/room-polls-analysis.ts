@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetRoomTextLocale } from './assistant-language';
 import type { RoomPoll } from './room-polls';
 
 /** Longest short answer, in characters. */
@@ -82,7 +83,19 @@ export type StoredPollAnalysis = {
    * on answers it never cites, so withdrawal is checked against this set.
    */
   answerIds?: string[];
+  /**
+   * The room language the analysis was written in. A stored analysis in
+   * another language than the room's is not current, so it is rewritten.
+   */
+  language?: 'en' | 'vi';
 };
+
+/**
+ * What the room tells the analysis about itself: its language setting (any
+ * meeting language; only English and Vietnamese set analysis text) and its
+ * clock, for the running-analysis status.
+ */
+export type PollAnalysisRoom = { language?: unknown; now?: number };
 
 export type ProjectedPollAnalysis = Omit<
   StoredPollAnalysis,
@@ -149,7 +162,8 @@ export function pollAnswerHash(
  */
 function analysisCurrent(
   analyzed: StoredPollAnalysis | undefined,
-  answers: readonly { id: string; text: string }[]
+  answers: readonly { id: string; text: string }[],
+  language: 'en' | 'vi' | undefined
 ) {
   const known = new Set(answers.map(({ id }) => id));
   // An analysis that draws on an answer no longer in the usable set (its
@@ -162,7 +176,8 @@ function analysisCurrent(
       (!answers.length && !dropped) ||
       (!!analyzed &&
         !dropped &&
-        analyzed.answerHash === pollAnswerHash(answers)),
+        analyzed.answerHash === pollAnswerHash(answers) &&
+        (!language || analyzed.language === language)),
   };
 }
 
@@ -175,13 +190,19 @@ export type ManagerPollAnalysis = {
    * Analyze now can say there is nothing new instead of asking again.
    */
   analysisCurrent?: boolean;
+  /**
+   * While an analysis runs, when its lease ends on the room's clock, so
+   * every manager sees it running, not only the one who asked.
+   */
+  analysisRunningUntil?: number;
 };
 
 /** A viewer's analysis fields: the report, plus manager-only fields. */
 export function projectPollAnalyses(
   poll: RoomPoll,
   canManage: boolean,
-  canRead: (userId: string) => boolean
+  canRead: (userId: string) => boolean,
+  room: PollAnalysisRoom = {}
 ): ManagerPollAnalysis & { analysis?: ProjectedPollAnalysis } {
   const report = (manage: boolean) =>
     projectPollAnalysis(poll.analysis, poll.responses, manage, poll, canRead);
@@ -189,13 +210,18 @@ export function projectPollAnalyses(
   if (!canManage) return { analysis };
   const roomAnalysis = report(false);
   if (!isAnswerPollType(poll.type)) return { analysis, roomAnalysis };
+  const runningUntil = poll.analysisLeaseUntil ?? 0;
   return {
     analysis: analysis && withAuthorNames(analysis, poll, canRead),
     roomAnalysis,
     analysisCurrent: analysisCurrent(
       poll.analysis,
-      pollAnswerEntries(poll.responses, canRead)
+      pollAnswerEntries(poll.responses, canRead),
+      meetRoomTextLocale(room.language)
     ).current,
+    ...(runningUntil > (room.now ?? Date.now())
+      ? { analysisRunningUntil: runningUntil }
+      : {}),
   };
 }
 
@@ -332,6 +358,8 @@ export const pollAnalysisCommands = [
     answerHash: z.string().max(40),
     answerCount: z.number().int().nonnegative().max(500),
     sampledCount: z.number().int().nonnegative().max(500).optional(),
+    /** Sent only to a room whose analysis input carries `language`. */
+    language: z.enum(['en', 'vi']).optional(),
     analysis: pollAnalysisSchema,
   }),
   z.strictObject({
@@ -382,12 +410,14 @@ export function applyPollAnalysis(
   command: AnalysisCommand,
   now: number,
   storageLeft: number,
-  canRead: (userId: string) => boolean
+  canRead: (userId: string) => boolean,
+  room: PollAnalysisRoom = {}
 ): AnalysisResult {
   if (!isAnswerPollType(poll.type))
     return { error: 'Poll has no answers to analyze', status: 409 };
   const answers = pollAnswerEntries(poll.responses, canRead);
   const known = new Set(answers.map(({ id }) => id));
+  const language = meetRoomTextLocale(room.language);
   switch (command.action) {
     case 'poll.analysis.input': {
       if (poll.status === 'draft')
@@ -395,7 +425,12 @@ export function applyPollAnalysis(
       const answerHash = pollAnswerHash(answers);
       // An unchanged answer set reuses the stored analysis without a
       // model call. Any changed set, even one answer, gets a fresh run.
-      const { dropped, current } = analysisCurrent(poll.analysis, answers);
+      // A stored analysis in another language than the room's is rewritten.
+      const { dropped, current } = analysisCurrent(
+        poll.analysis,
+        answers,
+        language
+      );
       if (current) return { body: { current: true } };
       // Every answer it drew on was withdrawn and none remain: drop it
       // without a model call.
@@ -417,6 +452,8 @@ export function applyPollAnalysis(
         };
       if (storageLeft < ANALYSIS_STORAGE_HEADROOM)
         return { error: 'Room poll storage is full', status: 409 };
+      // The lease is quiet: managers' views refresh every few seconds while
+      // a poll is live and show it running (`analysisRunningUntil`).
       return {
         quiet: true,
         poll: { ...poll, analysisLeaseUntil: now + ANALYSIS_LEASE_MS },
@@ -429,6 +466,10 @@ export function applyPollAnalysis(
           answerHash,
           // The analysis save takes `sampledCount`; an older room refuses it.
           acceptsSampledCount: true,
+          // The room's language decides the analysis language, whoever asks;
+          // null when the room has none. Its presence says the save takes
+          // `language`.
+          language: language ?? null,
         },
       };
     }
@@ -458,6 +499,7 @@ export function applyPollAnalysis(
               : {}),
             answerHash: command.answerHash,
             answerIds: [...known],
+            ...(command.language ? { language: command.language } : {}),
             generatedAt: now,
             shared: poll.analysis?.shared ?? false,
             // A reveal holds only while the answer stays highlighted.

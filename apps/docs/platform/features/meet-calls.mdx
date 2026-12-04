@@ -4521,10 +4521,22 @@ choose the language new meetings start with.
   - poll and assessment answer analysis;
   - Mira activity drafts;
   - Mira's coding explanations in the shared code editor.
+- **Stored on first open (decision, 4 December 2026).** A room never shows
+  a language it has not stored. The first host or co-host whose device
+  connects to a room without one stores the language of that person's UI
+  locale (`vi` becomes `vi-VN`, anything else unsupported `en-US`), once per
+  visit, so every Mira text output follows one stored language. A workspace
+  default applies before this, and a later host choice replaces it. A room on
+  a realtime Worker that does not announce the setting stores nothing.
+  Coverage: `assistant-language-setting.test.tsx` ("stores the room language
+  once when a host opens a room without one").
 - **Default.** Unset, each output keeps its own rule: room chat Mira follows the
   conversation language, analysis and drafts follow the viewer's UI locale,
   transcription detects the language and notes follow the transcript. Other
   catalog languages set Mira's voice only, and text keeps these rules.
+- **Poll answer analysis.** The room hands its own language to the analysis,
+  so whichever manager asks, it is written in the room language; see
+  [Meet poll answer analysis](/platform/features/meet-poll-analysis#language-and-running-status).
 - **Precedence.** A proactive answer's own language setting comes first, then
   the room language.
 - **Per-person UI.** Each person's interface, including the whiteboard, keeps

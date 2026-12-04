@@ -441,3 +441,41 @@ it('releases the lease when holding the analysis to its answers fails', async ()
     'poll.analysis.release',
   ]);
 });
+
+it('writes in the room language whatever the asking manager uses', async () => {
+  mocks.room
+    .mockResolvedValueOnce({ ...shortAnswerInput, language: 'vi' })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await expect(runPollAction(access, analyzeAction)).resolves.toEqual({
+    analyzed: true,
+  });
+  const prompt = String(mocks.answer.mock.calls[0]?.[2] ?? '');
+  expect(prompt).toContain('Write every string in Vietnamese');
+  expect(prompt).not.toContain('Write every string in English');
+  expect(mocks.room.mock.calls[1]?.[1]).toMatchObject({
+    action: 'poll.analysis.save',
+    language: 'vi',
+  });
+});
+
+it('stores the asking manager language for a room without one', async () => {
+  mocks.room
+    .mockResolvedValueOnce({ ...shortAnswerInput, language: null })
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await runPollAction(access, analyzeAction);
+  expect(String(mocks.answer.mock.calls[0]?.[2] ?? '')).toContain(
+    'Write every string in English'
+  );
+  expect(mocks.room.mock.calls[1]?.[1]).toHaveProperty('language', 'en');
+});
+
+it('never sends a language to a room that predates it', async () => {
+  mocks.room
+    .mockResolvedValueOnce(shortAnswerInput)
+    .mockResolvedValueOnce({ ok: true });
+  mocks.answer.mockResolvedValue(sampleReply());
+  await runPollAction(access, analyzeAction);
+  expect(mocks.room.mock.calls[1]?.[1]).not.toHaveProperty('language');
+});

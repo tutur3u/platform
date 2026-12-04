@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../apps/meet/messages/en.json';
@@ -7,7 +7,9 @@ import viMessages from '../../../../../apps/meet/messages/vi.json';
 import {
   AssistantLanguageSetting,
   assistantLanguageLabel,
+  roomLanguageToStore,
   roomSupportsAssistantLanguage,
+  useStoredRoomLanguage,
 } from './assistant-language-setting';
 
 type Room = Parameters<typeof AssistantLanguageSetting>[0]['room'];
@@ -64,4 +66,61 @@ it('hides the picker until the room announces the setting', () => {
 it('names catalog languages in the viewer locale', () => {
   expect(assistantLanguageLabel('vi-VN', 'en')).toMatch(/Vietnamese/);
   expect(assistantLanguageLabel('cmn-CN', 'en')).toMatch(/Chinese/);
+});
+
+const hostState = (assistantLanguage?: string) => ({
+  role: 'host' as const,
+  classRole: undefined,
+  ended: false,
+  settingsFeatures: ['assistantLanguage'],
+  settings: {
+    shareNotes: false,
+    assistantLanguage,
+  } as Room['state']['settings'],
+});
+
+it('stores the host locale as the room language only while the room has none', () => {
+  expect(roomLanguageToStore(hostState(), true, 'vi')).toBe('vi-VN');
+  expect(roomLanguageToStore(hostState(), true, 'en-GB')).toBe('en-US');
+  expect(roomLanguageToStore(hostState('en-US'), true, 'vi')).toBeUndefined();
+  expect(roomLanguageToStore(hostState(), false, 'vi')).toBeUndefined();
+  expect(
+    roomLanguageToStore({ ...hostState(), role: 'speaker' }, true, 'vi')
+  ).toBeUndefined();
+  expect(
+    roomLanguageToStore({ ...hostState(), ended: true }, true, 'vi')
+  ).toBeUndefined();
+  expect(
+    roomLanguageToStore({ ...hostState(), settingsFeatures: [] }, true, 'vi')
+  ).toBeUndefined();
+});
+
+it('stores the room language once when a host opens a room without one', () => {
+  const updateSettings = vi.fn();
+  const controller = (assistantLanguage?: string) =>
+    ({
+      state: hostState(assistantLanguage),
+      connectionStatus: 'open',
+      updateSettings,
+    }) as unknown as Room;
+  const { rerender } = renderHook(
+    ({ room }: { room: Room }) => useStoredRoomLanguage(room),
+    {
+      initialProps: { room: controller() },
+      wrapper: ({ children }) => (
+        <NextIntlClientProvider
+          locale="vi"
+          timeZone="UTC"
+          messages={viMessages}
+        >
+          {children}
+        </NextIntlClientProvider>
+      ),
+    }
+  );
+  rerender({ room: controller() });
+  expect(updateSettings).toHaveBeenCalledTimes(1);
+  expect(updateSettings).toHaveBeenCalledWith({ assistantLanguage: 'vi-VN' });
+  rerender({ room: controller('vi-VN') });
+  expect(updateSettings).toHaveBeenCalledTimes(1);
 });

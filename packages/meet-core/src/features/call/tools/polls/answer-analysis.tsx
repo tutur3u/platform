@@ -1,6 +1,12 @@
 'use client';
 
-import { FileDown, RefreshCw, Share2, Sparkles } from '@tuturuuu/icons';
+import {
+  CircleCheck,
+  FileDown,
+  RefreshCw,
+  Share2,
+  Sparkles,
+} from '@tuturuuu/icons';
 import {
   ANALYSIS_REFRESH_EVERY,
   type ProjectedPoll,
@@ -11,6 +17,7 @@ import { useRoomContentLocale } from '../context';
 import { useEffect, useId, useRef } from 'react';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
+import { analysisActionState, useAnalysisRunning } from './analysis-running';
 import { analysisPrintDocument, printDocument } from './answer-analysis-print';
 import { analysisSampled } from './answer-analysis-buckets';
 import { AnswerAnalysisReport } from './answer-analysis-report';
@@ -67,7 +74,10 @@ export function AnswerAnalysis({
   // refresh schedule follows every answer the analysis covers.
   const read = analysis ? analysisSampled(analysis) : 0;
   const requested = useRef(-1);
-  const status = analysisStatus(count, !!analysis, analyzing);
+  // Any manager's request holds the room's lease, so every manager sees it.
+  const leased = useAnalysisRunning(poll.analysisRunningUntil);
+  const running = analyzing || leased;
+  const status = analysisStatus(count, !!analysis, running);
   // The room says whether its copy covers the current answers; an answer
   // replaced with the same count still needs a run.
   const current = poll.analysisCurrent ?? count === analyzed;
@@ -79,11 +89,13 @@ export function AnswerAnalysis({
     (!analysis ||
       poll.status === 'closed' ||
       count - analyzed >= ANALYSIS_REFRESH_EVERY);
+  const action = analysisActionState(!!analysis, current);
   useEffect(() => {
-    if (!due || busy || requested.current === count) return;
+    // Another manager's running analysis already covers this request.
+    if (!due || busy || leased || requested.current === count) return;
     requested.current = count;
     onAnalyze({ action: 'mira_analyze', pollId: poll.id, locale }, false);
-  }, [due, busy, count, onAnalyze, poll.id, locale]);
+  }, [due, busy, leased, count, onAnalyze, poll.id, locale]);
 
   if (!analysis && !canManage) return null;
   return (
@@ -139,9 +151,15 @@ export function AnswerAnalysis({
         )}
         {canManage && count > 0 && (
           <ToolAction
-            icon={RefreshCw}
-            label={t('analysis_refresh')}
-            busy={analyzing}
+            icon={action === 'current' ? CircleCheck : RefreshCw}
+            label={t(
+              action === 'current'
+                ? 'analysis_up_to_date'
+                : action === 'stale'
+                  ? 'analysis_rerun'
+                  : 'analysis_refresh'
+            )}
+            busy={running}
             disabled={busy || current}
             onClick={() => {
               requested.current = count;

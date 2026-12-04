@@ -4,11 +4,12 @@ import {
   isMeetRoomAdmin,
   MEET_ASSISTANT_LANGUAGES,
   type MeetAssistantLanguage,
+  meetAssistantLanguageFromLocale,
   meetAssistantLanguageSchema,
   resolveMeetAssistantLanguage,
 } from '@tuturuuu/realtime/meet';
 import { useLocale, useTranslations } from 'next-intl';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   MeetSettingsCard,
   MeetSettingsHeading,
@@ -55,6 +56,55 @@ export function canSetAssistantLanguage(
       roomAdmin: state.classRole === 'cohost',
     })
   );
+}
+
+/**
+ * The meeting language a host's or co-host's device stores for a connected
+ * room that has none: the language of that person's locale. Undefined when
+ * the room already has one, cannot store it, or this person cannot set it.
+ */
+export function roomLanguageToStore(
+  state: Pick<
+    MeetRoomController['state'],
+    'role' | 'classRole' | 'ended' | 'settings' | 'settingsFeatures'
+  >,
+  connected: boolean,
+  locale: string
+) {
+  if (
+    !connected ||
+    !canSetAssistantLanguage(state) ||
+    !roomSupportsAssistantLanguage(state) ||
+    state.settings?.assistantLanguage !== undefined
+  )
+    return undefined;
+  return meetAssistantLanguageFromLocale(locale);
+}
+
+/**
+ * Stores one room language the first time a host or co-host opens a room
+ * without one, so every Mira text output (notes, activities, poll analysis)
+ * follows the stored language instead of each viewer's own locale.
+ */
+export function useStoredRoomLanguage(
+  room: Pick<
+    MeetRoomController,
+    'state' | 'connectionStatus' | 'updateSettings'
+  >
+) {
+  const locale = useLocale();
+  const language = roomLanguageToStore(
+    room.state,
+    room.connectionStatus === 'open',
+    locale
+  );
+  const { updateSettings } = room;
+  const stored = useRef(false);
+  useEffect(() => {
+    if (!language || stored.current) return;
+    stored.current = true;
+    void updateSettings({ assistantLanguage: language });
+  }, [language, updateSettings]);
 }
 
 /**
