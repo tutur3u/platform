@@ -110,7 +110,8 @@ function DeviceSessionGate({
   const errorKey = session.error ? startupErrorKey(session.error) : null;
   // A Join pressed while the device session loaded does not survive a failed
   // startup or a device choice; joining after either takes a fresh press.
-  const cancelJoin = usePrejoinJoinIntent()?.cancel;
+  const joinIntent = usePrejoinJoinIntent();
+  const cancelJoin = joinIntent?.cancel;
   useEffect(() => {
     if (choice || errorKey) cancelJoin?.();
   }, [cancelJoin, choice, errorKey]);
@@ -133,7 +134,19 @@ function DeviceSessionGate({
   }, [finishCapture, resumeCapture, terminal]);
   const leaveHref = usePrejoinInfo()?.leaveHref ?? props.leaveHref;
   if (nameSetup) return <NameSetupPrejoin {...nameSetup} />;
-  if (session.data?.token && !session.data.requiresDeviceChoice) {
+  // The call shell opens the realtime session. That session is what the room
+  // puts on the roster and announces as a join, so a member stays on the
+  // local stage until they confirm. An early Join, including one carried from
+  // the Meetings page, still opens the session so the room can finish it.
+  // Guests already confirmed on their own screen, and their admission flow
+  // needs the session. Once this shell is open, a dropped socket reconnects
+  // inside it. Media stays on the local preview until that confirmed join
+  // hands the devices to the room.
+  if (
+    session.data?.token &&
+    !session.data.requiresDeviceChoice &&
+    (!prejoin || !!props.requiresAccount || !!joinIntent?.requested)
+  ) {
     const Shell = prejoin ? PrejoinCallShell : ConnectedCallShell;
     return (
       <Shell
