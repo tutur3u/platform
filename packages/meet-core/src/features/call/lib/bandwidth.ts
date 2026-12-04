@@ -6,6 +6,7 @@ import {
 } from '@tuturuuu/realtime/meet';
 import { useCallback, useEffect, useRef } from 'react';
 import type { CallState } from './call-state';
+import { meetTransportAudience } from './negotiation';
 import type { StageVideoWindow } from './room-actions';
 import {
   contentHintFor,
@@ -247,7 +248,7 @@ export function watchSenderBandwidth({
   readPeer: () => RTCPeerConnection | null;
   readSenders: () => Map<string, RTCRtpSender>;
   mode: () => BandwidthMode;
-  hasAudience: () => boolean;
+  hasAudience: (kind: MeetRealtimeTrackKind) => boolean;
   audience?: () => Audience;
   recorder?: Pick<MediaQualityRecorder, 'recordSender'>;
   /** Signed stream ceilings; absent means the free tier. */
@@ -443,7 +444,7 @@ export function watchSenderBandwidth({
             currentMode,
             network,
             room,
-            hasAudience(),
+            hasAudience(kind),
             parameters.encodings,
             videos,
             ladder.step,
@@ -519,7 +520,7 @@ export function useAdaptiveSenderBandwidth({
       readPeer: () => peer.current,
       readSenders: () => senders.current,
       mode: () => mode.current,
-      hasAudience: () => Object.keys(state.current.participants).length > 1,
+      hasAudience: (kind) => meetTransportAudience(state.current, kind) > 0,
       recorder: policy?.quality,
       streamLimits: () => state.current.streamLimits,
       audience: () => ({

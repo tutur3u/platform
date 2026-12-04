@@ -75,6 +75,12 @@ lines. While Mira is in the call, the stage reserves room for the strip so
 it never covers a tile's controls. Participant tiles show a single Mira icon,
 with a tooltip, only while Mira can hear that person.
 
+When Mira is the only other participant, the browser keeps the host's
+microphone RTP encoding active. Camera, screen and shared audio still need
+another human participant. The room checks microphone consent before opening
+the SFU adapter. The sender transition is covered by
+`packages/meet-core/src/features/call/lib/bandwidth-room-voice.test.tsx`.
+
 Cloudflare's SFU uses separate WebSocket adapters for microphone egress and
 Mira's audio publication. A Durable Object runs the provider connection, so
 the room can continue when the inviting device disconnects. It admits one

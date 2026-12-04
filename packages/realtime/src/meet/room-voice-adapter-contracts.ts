@@ -26,7 +26,9 @@ export const roomVoiceAdapterCommand = z.discriminatedUnion('action', [
 ]);
 
 export const roomVoiceAdapterSync = z.object({
-  sources: z.array(roomVoiceSourceTrack),
+  sources: z.array(
+    roomVoiceSourceTrack.extend({ spokenFence: z.string().max(256).optional() })
+  ),
   voice: z.object({ muted: z.boolean() }),
 });
 

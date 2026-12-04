@@ -115,3 +115,43 @@ test('names the provider refusal behind a 502 without the request details', asyn
     errorCode: 'track_not_found',
   });
 });
+
+test('opens only the authorized microphone when a room source has a spoken-answer fence', async () => {
+  const source = { sessionId: 'publisher', trackName: 'host-audio' };
+  const room = {
+    fetch: async () =>
+      Response.json({
+        sources: [{ ...source, spokenFence: 'transcript:1:2:3' }],
+        voice: { muted: false },
+      }),
+  } as unknown as DurableObjectStub;
+  const upstream = spyOn(globalThis, 'fetch').mockResolvedValue(
+    Response.json({ tracks: [{ adapterId: 'mic-adapter' }] })
+  );
+  const open = (trackName: string) =>
+    roomVoiceAdapter(
+      new Request('https://realtime.test/room-voice-adapter', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'egress',
+          voiceId,
+          nonce,
+          source: { ...source, trackName },
+        }),
+      }),
+      env,
+      token,
+      room,
+      new Headers()
+    );
+  expect((await open('other-audio')).status).toBe(409);
+  expect(upstream).not.toHaveBeenCalled();
+  expect((await open(source.trackName)).status).toBe(200);
+  const track = JSON.parse(String(upstream.mock.calls[0][1]?.body)).tracks[0];
+  expect(track).toMatchObject({
+    ...source,
+    location: 'remote',
+    outputCodec: 'pcm',
+  });
+  expect(track).not.toHaveProperty('spokenFence');
+});

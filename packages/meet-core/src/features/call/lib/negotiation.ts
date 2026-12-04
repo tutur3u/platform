@@ -52,12 +52,15 @@ export interface LocalTrackPlan {
   trackName: string;
 }
 
-export function meetTransportAudience(state: {
-  participants: Readonly<Record<string, unknown>>;
-  miraVoice?: { id: string } | null;
-}) {
+export function meetTransportAudience(
+  state: {
+    participants: Readonly<Record<string, unknown>>;
+    miraVoice?: { id: string } | null;
+  },
+  kind: MeetRealtimeTrackKind = 'audio'
+) {
   const peers = Math.max(0, Object.keys(state.participants).length - 1);
-  return peers + Number(Boolean(state.miraVoice));
+  return peers + Number(kind === 'audio' && Boolean(state.miraVoice));
 }
 
 /**
