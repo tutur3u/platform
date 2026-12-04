@@ -1,6 +1,11 @@
 import type { MeetRoomSnapshot } from './room';
 
-type Members = NonNullable<MeetRoomSnapshot['workspaceMembers']>;
+/**
+ * Full workspace members by device id, recorded at join. Server-only: it
+ * never goes into presence or any other broadcast.
+ */
+export type RoomWorkspaceMembers = Record<string, true>;
+type Members = RoomWorkspaceMembers;
 type Room = Pick<MeetRoomSnapshot, 'presence' | 'workspaceMembers'>;
 
 /** Entries for devices still present, without `except`. */
