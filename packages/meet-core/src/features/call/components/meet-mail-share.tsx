@@ -1,12 +1,8 @@
 'use client';
 import { X } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import { Dialog, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { WorkspacePeoplePicker } from '@tuturuuu/ui/custom/workspace-people-picker';
@@ -57,7 +53,7 @@ export function MeetMailShare({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
         </DialogHeader>
@@ -175,7 +171,7 @@ export function MeetMailShare({
         >
           {t('open')}
         </Button>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

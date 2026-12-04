@@ -2,9 +2,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { createMeetFollowup, InternalApiError } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -181,7 +181,7 @@ export function FollowupReviewForm({
         if (!open && !mutation.isPending) onClose();
       }}
     >
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+      <LocalizedDialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {t(task ? 'followup_review_task' : 'followup_review_event')}
@@ -419,7 +419,7 @@ export function FollowupReviewForm({
             {t(task ? 'followup_open_tasks' : 'followup_open_calendar')}
           </a>
         </Button>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

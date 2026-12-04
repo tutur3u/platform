@@ -3,10 +3,10 @@
 import { Loader2 } from '@tuturuuu/icons';
 import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -116,7 +116,7 @@ export function ScheduleMeetingDialog({
         setError(null);
       }}
     >
-      <DialogContent
+      <LocalizedDialogContent
         className="sm:max-w-md"
         onCloseAutoFocus={(event) => {
           const target = returnFocusTo?.();
@@ -185,7 +185,7 @@ export function ScheduleMeetingDialog({
             </Button>
           </DialogFooter>
         </form>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

@@ -59,10 +59,12 @@ function DialogContent({
   className,
   children,
   role = 'dialog',
+  closeLabel = 'Close',
   showCloseButton = true,
   presentation = 'default',
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
+  closeLabel?: string;
   showCloseButton?: boolean;
   /** `panel` docks to the right edge; pair it with a non-modal Dialog. */
   presentation?: 'default' | 'fullscreen' | 'panel';
@@ -97,7 +99,7 @@ function DialogContent({
             )}
           >
             <XIcon />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{closeLabel}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

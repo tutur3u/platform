@@ -1,7 +1,7 @@
 'use client';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -38,7 +38,7 @@ export function FollowupReview({
           if (!open) onClose();
         }}
       >
-        <DialogContent>
+        <LocalizedDialogContent>
           <DialogHeader>
             <DialogTitle>{t('followup_heading')}</DialogTitle>
             <DialogDescription>{t('followup_review_hint')}</DialogDescription>
@@ -50,7 +50,7 @@ export function FollowupReview({
                 : 'loading'
             )}
           </p>
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
     );
   }

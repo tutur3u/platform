@@ -3,9 +3,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import type { ArenaQuestionInput } from '@tuturuuu/realtime/meet/room-quiz-arena';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -74,7 +74,7 @@ export function BankEditor({
         if (!open && !save.isPending) onClose();
       }}
     >
-      <DialogContent
+      <LocalizedDialogContent
         className="max-h-[85dvh] overflow-y-auto"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
@@ -106,7 +106,7 @@ export function BankEditor({
             onSave={save.mutate}
           />
         )}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

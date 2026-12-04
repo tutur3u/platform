@@ -3,8 +3,8 @@
 import { Loader2, Sparkles } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -59,7 +59,10 @@ export function MiraEnableDialogContent({
   if (busyRef) busyRef.current = enable.isPending;
   if (availabilityRefusal?.code === 'room_mira_disabled')
     return (
-      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+      <LocalizedDialogContent
+        className="sm:max-w-md"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>{ai('enable_title')}</DialogTitle>
         </DialogHeader>
@@ -69,11 +72,11 @@ export function MiraEnableDialogContent({
             {t('got_it')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     );
   if (!plan && failed)
     return (
-      <DialogContent className="sm:max-w-md">
+      <LocalizedDialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{ai('enable_title')}</DialogTitle>
           <DialogDescription>{t('load_failed')}</DialogDescription>
@@ -86,11 +89,14 @@ export function MiraEnableDialogContent({
             {t('retry')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     );
   if (!plan)
     return (
-      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+      <LocalizedDialogContent
+        className="sm:max-w-md"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>{ai('enable_title')}</DialogTitle>
         </DialogHeader>
@@ -98,11 +104,11 @@ export function MiraEnableDialogContent({
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
         </div>
-      </DialogContent>
+      </LocalizedDialogContent>
     );
   if (plan.ownerNeeded || (!plan.workspace && !plan.room))
     return (
-      <DialogContent className="sm:max-w-md">
+      <LocalizedDialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('owner_needed_title')}</DialogTitle>
           <DialogDescription>
@@ -114,7 +120,7 @@ export function MiraEnableDialogContent({
             {t('got_it')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     );
   const attest = plan.workspace && !workspaceDone;
   const primary = onEnabled
@@ -129,7 +135,7 @@ export function MiraEnableDialogContent({
     if (busy) event.preventDefault();
   };
   return (
-    <DialogContent
+    <LocalizedDialogContent
       className="sm:max-w-md"
       showCloseButton={!busy}
       onEscapeKeyDown={hold}
@@ -214,6 +220,6 @@ export function MiraEnableDialogContent({
           {primary}
         </Button>
       </DialogFooter>
-    </DialogContent>
+    </LocalizedDialogContent>
   );
 }

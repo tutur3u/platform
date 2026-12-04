@@ -1,9 +1,9 @@
 'use client';
 
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -65,7 +65,7 @@ export function MiraConfirmDialog({
         if (!next && !pending) onDismiss();
       }}
     >
-      <DialogContent
+      <LocalizedDialogContent
         onCloseAutoFocus={(event) => {
           if (!returnFocus) return;
           event.preventDefault();
@@ -104,7 +104,7 @@ export function MiraConfirmDialog({
             {t('confirm')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

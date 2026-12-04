@@ -3,9 +3,9 @@
 import { Columns2, Square } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Checkbox } from '@tuturuuu/ui/checkbox';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -69,7 +69,7 @@ export function ActivityOpenPlacementDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {/* oxlint-disable-next-line shadcn/no-restyle -- pin-2c follow-up: design-preserving refactor */}
-      <DialogContent className="gap-4 rounded-2xl sm:max-w-md">
+      <LocalizedDialogContent className="gap-4 rounded-2xl sm:max-w-md">
         {/* Phones center the title; the inset keeps it clear of the close button. */}
         <DialogHeader className="max-sm:px-6">
           <DialogTitle>
@@ -150,7 +150,7 @@ export function ActivityOpenPlacementDialog({
             {t('cancel')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

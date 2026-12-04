@@ -29,6 +29,15 @@ describe('DialogContent presentation', () => {
     expect(dialog).toHaveClass('max-h-[calc(100dvh-2rem)]', 'overflow-y-auto');
   });
 
+  it('names the close button with the supplied label', () => {
+    renderOpenDialog(
+      <DialogContent closeLabel="Đóng">
+        <DialogTitle>Chi tiết</DialogTitle>
+      </DialogContent>
+    );
+    expect(screen.getByRole('button', { name: 'Đóng' })).toBeInTheDocument();
+  });
+
   it('renders fullscreen content as an opaque non-animated viewport surface', () => {
     renderOpenDialog(
       <DialogContent presentation="fullscreen">

@@ -1,9 +1,9 @@
 'use client';
 import { useQuery } from '@tanstack/react-query';
 import { readPrivateMiraPolicy } from '@tuturuuu/internal-api';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -181,7 +181,7 @@ export function MeetLivePanel({
         setOpen(next);
       }}
     >
-      <DialogContent
+      <LocalizedDialogContent
         className="flex max-h-[85dvh] flex-col gap-4 overflow-hidden sm:max-w-md"
         onCloseAutoFocus={(event) => {
           const target = opener.current;
@@ -227,7 +227,7 @@ export function MeetLivePanel({
             />
           </div>
         )}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

@@ -1,9 +1,9 @@
 'use client';
 import { Ban, Contrast, Snowflake, Sun } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -80,7 +80,7 @@ export function CameraEffectsDialog({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <LocalizedDialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('camera_effects')}</DialogTitle>
         </DialogHeader>
@@ -131,7 +131,7 @@ export function CameraEffectsDialog({
             {t('effects_done')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

@@ -20,10 +20,10 @@ import {
   AlertDialogTitle,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
   DialogClose,
-  DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -146,7 +146,7 @@ export function MeetingManageDialogs({
         onOpenChange={(open) => !open && close()}
         open={target.kind === 'edit'}
       >
-        <DialogContent className="sm:max-w-md">
+        <LocalizedDialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t('edit_title')}</DialogTitle>
           </DialogHeader>
@@ -193,7 +193,7 @@ export function MeetingManageDialogs({
               </DialogFooter>
             </form>
           )}
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
 
       <AlertDialog

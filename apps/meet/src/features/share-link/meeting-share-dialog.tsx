@@ -4,12 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, QrCode } from '@tuturuuu/icons';
 import { createWorkspaceMeetingShortLink } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import { Dialog, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
@@ -74,7 +70,7 @@ export function MeetingShareDialog({
     <>
       {/* One modal at a time: the QR view replaces the share dialog. */}
       <Dialog open={open && !qrOpen} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg">
+        <LocalizedDialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t('title')}</DialogTitle>
           </DialogHeader>
@@ -124,7 +120,7 @@ export function MeetingShareDialog({
           {state?.staff && state.eligible ? (
             <VanityLinks wsId={wsId} meetingId={meetingId} state={state} />
           ) : null}
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
       <MeetingQrDialog url={url} open={qrOpen} onOpenChange={setQrOpen} />
     </>

@@ -2,12 +2,8 @@
 import { Navigation } from '@tuturuuu/icons';
 import type { MeetRoomView } from '@tuturuuu/realtime/meet';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import { Dialog, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useRef, useState } from 'react';
 import type { RoomNavigation } from '../hooks/use-room-navigation';
@@ -65,7 +61,7 @@ export function useRoomNavigationControls(nav: FollowSummonNavigation): {
           if (!next) setDialog(null);
         }}
       >
-        <DialogContent
+        <LocalizedDialogContent
           className="sm:max-w-md"
           onCloseAutoFocus={(event) => {
             const origin = returnFocus.current;
@@ -85,7 +81,7 @@ export function useRoomNavigationControls(nav: FollowSummonNavigation): {
               onDone={() => setDialog(null)}
             />
           )}
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
     ),
   };

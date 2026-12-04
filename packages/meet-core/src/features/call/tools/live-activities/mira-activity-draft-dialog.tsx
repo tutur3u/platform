@@ -10,9 +10,9 @@ import {
   type MeetLiveActivityDraftResult,
 } from '@tuturuuu/internal-api/meet-live-activities';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -331,7 +331,7 @@ export function MiraActivityDraftDialog<K extends MeetLiveActivityDraftKind>({
         onClick={() => setOpen(true)}
       />
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <LocalizedDialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{titleForKind(t, kind)}</DialogTitle>
             <DialogDescription>{t('description')}</DialogDescription>
@@ -344,7 +344,7 @@ export function MiraActivityDraftDialog<K extends MeetLiveActivityDraftKind>({
               onClose={() => setOpen(false)}
             />
           )}
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
     </>
   );

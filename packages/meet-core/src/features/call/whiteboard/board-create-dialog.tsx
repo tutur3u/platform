@@ -2,9 +2,9 @@
 
 import type { MeetWhiteboardGuestAccess } from '@tuturuuu/internal-api/meet-whiteboard';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -50,7 +50,10 @@ export function BoardCreateDialog({
         if (next || !pending) onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md" {...returnFocusTo(returnFocus)}>
+      <LocalizedDialogContent
+        className="sm:max-w-md"
+        {...returnFocusTo(returnFocus)}
+      >
         <DialogHeader>
           <DialogTitle>{t('board_start_fresh')}</DialogTitle>
           <DialogDescription>{t('board_create_description')}</DialogDescription>
@@ -63,7 +66,7 @@ export function BoardCreateDialog({
           onCancel={() => onOpenChange(false)}
           onCreate={onCreate}
         />
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

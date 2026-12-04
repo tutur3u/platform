@@ -2,12 +2,8 @@
 
 import { Maximize2, Minimize2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@tuturuuu/ui/dialog';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import { Dialog, DialogHeader, DialogTitle } from '@tuturuuu/ui/dialog';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
 import { useRef, useState } from 'react';
@@ -79,7 +75,7 @@ export function MeetingQrDialog({
   return (
     <>
       <Dialog open={open && !presenting} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg">
+        <LocalizedDialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{t('qr_title')}</DialogTitle>
           </DialogHeader>
@@ -90,7 +86,7 @@ export function MeetingQrDialog({
             <Maximize2 className="h-5 w-5" />
             {t('present')}
           </Button>
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
       {presenting
         ? createPortal(

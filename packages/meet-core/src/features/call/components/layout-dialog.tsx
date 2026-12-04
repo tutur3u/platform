@@ -5,9 +5,9 @@ import {
   LayoutGrid,
   PanelRight,
 } from '@tuturuuu/icons';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -56,7 +56,7 @@ export function LayoutDialog({
   const sizeId = useId();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 sm:max-w-sm">
+      <LocalizedDialogContent className="gap-4 sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t('layout')}</DialogTitle>
           <DialogDescription>{t('layout_dialog_hint')}</DialogDescription>
@@ -113,7 +113,7 @@ export function LayoutDialog({
             </section>
           </>
         )}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

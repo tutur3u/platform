@@ -9,9 +9,9 @@ import {
   VolumeX,
 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -356,7 +356,7 @@ export function AudioPlayer({
         }
       }}
     >
-      <DialogContent className="max-w-2xl">
+      <LocalizedDialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Recording Playback</DialogTitle>
           <DialogDescription>
@@ -507,7 +507,7 @@ export function AudioPlayer({
             </div>
           )}
         </div>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

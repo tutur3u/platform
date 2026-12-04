@@ -1,8 +1,8 @@
 'use client';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -29,7 +29,7 @@ export function LeaveDialog({
         if (!busy) onOpenChange(value);
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <LocalizedDialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('leave_choice_title')}</DialogTitle>
           <DialogDescription>{t('leave_choice_hint')}</DialogDescription>
@@ -49,7 +49,7 @@ export function LeaveDialog({
             {t('stay_in_call')}
           </Button>
         </div>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

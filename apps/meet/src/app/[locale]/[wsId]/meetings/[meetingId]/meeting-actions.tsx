@@ -10,9 +10,9 @@ import {
 } from '@tuturuuu/internal-api';
 import type { RecordingStatus } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -127,7 +127,7 @@ export function MeetingActions({ wsId, meetingId }: MeetingActionsProps) {
         open={stopRecordingDialogOpen}
         onOpenChange={setStopRecordingDialogOpen}
       >
-        <DialogContent>
+        <LocalizedDialogContent>
           <DialogHeader>
             <DialogTitle>Stop Recording</DialogTitle>
             <DialogDescription>
@@ -156,7 +156,7 @@ export function MeetingActions({ wsId, meetingId }: MeetingActionsProps) {
               {isStoppingSession ? 'Stopping...' : 'Stop Recording'}
             </Button>
           </DialogFooter>
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
     </div>
   );

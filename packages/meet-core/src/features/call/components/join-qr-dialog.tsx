@@ -1,9 +1,9 @@
 'use client';
 
 import type { MeetRoomSettings } from '@tuturuuu/realtime/meet';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -67,7 +67,7 @@ export function JoinQrDialog({
   const t = useTranslations('meet.call.join_qr');
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+      <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
@@ -83,7 +83,7 @@ export function JoinQrDialog({
             />
           </section>
         )}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

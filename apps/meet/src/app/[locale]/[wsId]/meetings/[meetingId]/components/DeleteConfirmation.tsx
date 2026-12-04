@@ -2,9 +2,9 @@
 
 import { deleteWorkspaceMeetingRecording } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -51,7 +51,7 @@ export function DeleteConfirmation({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm">
+      <LocalizedDialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>Delete Recording Session?</DialogTitle>
           <DialogDescription>
@@ -77,7 +77,7 @@ export function DeleteConfirmation({
             {isDeleting ? 'Deleting...' : 'Delete'}
           </Button>
         </div>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

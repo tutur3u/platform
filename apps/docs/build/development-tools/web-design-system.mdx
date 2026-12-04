@@ -32,6 +32,7 @@ row default. They are not exports guaranteed by an earlier stack layer.
 | Need | Shared component or source | Composition rule |
 | --- | --- | --- |
 | Settings navigation and content frame | `SatelliteSettingsDialogShell`, `@tuturuuu/ui/custom/satellite-settings-dialog-shell` | Shell owns the page title, description, scrolling, and mobile navigation. Preserve search, keyboard navigation, and URL behavior. |
+| Dialog close button | `LocalizedDialogContent`, `@tuturuuu/ui/custom/localized-dialog-content` | Meet dialogs use the active `common.close` message for the screen-reader name. Callers supplying their own translation can pass `closeLabel` to `DialogContent`, which defaults to “Close”. |
 | Related settings | `SettingsSection`, `@tuturuuu/ui/custom/settings-section` | One titled section with one divided card. Do not nest cards. |
 | Compact control or value | `SettingItemTab`, `@tuturuuu/ui/custom/settings-item-tab` | Inline by default in the completed stack. Narrow rows stack automatically. |
 | Table, tile picker, list, or textarea | `SettingItemTab layout="stacked"` | Give the content the row width. |

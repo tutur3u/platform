@@ -3,10 +3,10 @@
 import { LogIn } from '@tuturuuu/icons';
 import { createWorkspaceMeeting } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
   DialogClose,
-  DialogContent,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -161,7 +161,10 @@ export function MeetingEntry({
             {t('join')}
           </Button>
         </DialogTrigger>
-        <DialogContent aria-describedby={undefined} className="sm:max-w-md">
+        <LocalizedDialogContent
+          aria-describedby={undefined}
+          className="sm:max-w-md"
+        >
           <DialogHeader>
             <DialogTitle>{t('join_title')}</DialogTitle>
           </DialogHeader>
@@ -192,7 +195,7 @@ export function MeetingEntry({
               </Button>
             </DialogFooter>
           </form>
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
     </div>
   );

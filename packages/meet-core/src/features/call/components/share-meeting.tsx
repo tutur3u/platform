@@ -3,9 +3,9 @@
 import { ClipboardCopy, Copy, Mail, Share2 } from '@tuturuuu/icons';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -233,7 +233,7 @@ export function ShareMeetingButton({
             </Button>
           </DialogTrigger>
         </MeetingActionHint>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+        <LocalizedDialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{t('share.title')}</DialogTitle>
             <DialogDescription>{meetingName}</DialogDescription>
@@ -252,7 +252,7 @@ export function ShareMeetingButton({
               }
             />
           )}
-        </DialogContent>
+        </LocalizedDialogContent>
       </Dialog>
       {mailAllowed && mailOpen && (
         <MeetMailShare

@@ -4,9 +4,9 @@ import { Settings2 } from '@tuturuuu/icons';
 import { getMeetAiState } from '@tuturuuu/internal-api';
 import { NotesSharingControl } from '@tuturuuu/meet-core/features/meeting-ai/notes-sharing-control';
 import { Button, type ButtonProps } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -71,7 +71,7 @@ export function EndedMeetingSettings({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+      <LocalizedDialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('settings_title')}</DialogTitle>
         </DialogHeader>
@@ -89,7 +89,7 @@ export function EndedMeetingSettings({
         {canManage && <MeetingPublicSettings meetingId={meetingId} />}
         {canManage && <CloudflareCosts meetingId={meetingId} />}
         {canManage && ai.data && <AiCosts data={ai.data} />}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

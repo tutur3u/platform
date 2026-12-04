@@ -2,10 +2,10 @@
 import { CodeXml, ListChecks, Loader2 } from '@tuturuuu/icons';
 import { PLAYGROUND_LANGUAGES } from '@tuturuuu/types/primitives/playgrounds';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
   DialogClose,
-  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -110,7 +110,7 @@ export function ProgrammingSetup({
   const canOpen = !pending && (kind === 'playground' || !!id);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-5 rounded-[var(--radius-2xl)] sm:max-w-xl">
+      <LocalizedDialogContent className="gap-5 rounded-[var(--radius-2xl)] sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('openTitle')}</DialogTitle>
           <DialogDescription>{t('openDescription')}</DialogDescription>
@@ -222,7 +222,7 @@ export function ProgrammingSetup({
             {t('open')}
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

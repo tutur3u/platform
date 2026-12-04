@@ -1,9 +1,9 @@
 'use client';
 import { Share2 } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -37,7 +37,7 @@ export function EnableMiraDialog({
         if (!pending) onOpenChange(next);
       }}
     >
-      <DialogContent>
+      <LocalizedDialogContent>
         <DialogHeader>
           <DialogTitle>{t('personal_enable')}</DialogTitle>
           <DialogDescription>{liveT('phase_notice')}</DialogDescription>
@@ -56,7 +56,7 @@ export function EnableMiraDialog({
         >
           {liveT('phase_continue')}
         </Button>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }
@@ -86,7 +86,7 @@ export function ShareSnippetDialog({
         if (!open && !pending) onClose();
       }}
     >
-      <DialogContent>
+      <LocalizedDialogContent>
         <DialogHeader>
           <DialogTitle>{t('personal_share')}</DialogTitle>
           <DialogDescription>{t('personal_share_hint')}</DialogDescription>
@@ -112,7 +112,7 @@ export function ShareSnippetDialog({
           <Share2 className="size-4" />
           {t('personal_share_confirm')}
         </Button>
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

@@ -2,9 +2,9 @@
 
 import { ArrowDown, ArrowUp, Copy, PlugZap, RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -151,13 +151,13 @@ export function ConnectionPanel({
           </span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-xl">
+      <LocalizedDialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('connection_title')}</DialogTitle>
           <DialogDescription>{t('connection_hint')}</DialogDescription>
         </DialogHeader>
         {content}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }

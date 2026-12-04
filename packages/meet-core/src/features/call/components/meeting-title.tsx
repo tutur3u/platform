@@ -3,9 +3,9 @@ import { useMutation } from '@tanstack/react-query';
 import { Check, Circle, Leaf, Loader2, Pencil, X } from '@tuturuuu/icons';
 import { updateMeetCallTitle } from '@tuturuuu/internal-api';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -90,7 +90,7 @@ export function MeetingTitle({
               </DialogTrigger>
             </MeetingActionHint>
           )}
-          <DialogContent aria-describedby={undefined}>
+          <LocalizedDialogContent aria-describedby={undefined}>
             <DialogHeader>
               <DialogTitle>{t('edit_title')}</DialogTitle>
             </DialogHeader>
@@ -139,7 +139,7 @@ export function MeetingTitle({
                 </Button>
               </div>
             </form>
-          </DialogContent>
+          </LocalizedDialogContent>
         </Dialog>
       ) : (
         <h1 className="truncate font-medium text-sm">{title}</h1>

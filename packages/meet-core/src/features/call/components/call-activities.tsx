@@ -1,7 +1,8 @@
 'use client';
 
 import { ClipboardList, LayoutGrid, PenTool } from '@tuturuuu/icons';
-import { Dialog, DialogContent, DialogTitle } from '@tuturuuu/ui/dialog';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
+import { Dialog, DialogTitle } from '@tuturuuu/ui/dialog';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { type ComponentType, useState } from 'react';
@@ -202,12 +203,12 @@ export function useCallActivities({
           key={JSON.stringify([meetingId, accountId, formsAttempt])}
           fallback={() => (
             <Dialog open={formsOpen} onOpenChange={setFormsOpen}>
-              <DialogContent aria-describedby={undefined}>
+              <LocalizedDialogContent aria-describedby={undefined}>
                 <DialogTitle>{formsT('forms.title')}</DialogTitle>
                 <CallPanelError
                   onRetry={() => setFormsAttempt((attempt) => attempt + 1)}
                 />
-              </DialogContent>
+              </LocalizedDialogContent>
             </Dialog>
           )}
         >

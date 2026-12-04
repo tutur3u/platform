@@ -3,9 +3,9 @@
 import { Clock, FileText, Search, X } from '@tuturuuu/icons';
 import type { RecordingTranscript } from '@tuturuuu/types';
 import { Button } from '@tuturuuu/ui/button';
+import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -135,7 +135,7 @@ export function TranscriptViewer({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[80vh] max-w-4xl flex-col overflow-hidden">
+      <LocalizedDialogContent className="flex max-h-[80vh] max-w-4xl flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5" />
@@ -332,7 +332,7 @@ export function TranscriptViewer({
             </div>
           </div>
         )}
-      </DialogContent>
+      </LocalizedDialogContent>
     </Dialog>
   );
 }
