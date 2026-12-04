@@ -25,19 +25,21 @@ import { resolveLivePlatformAuth } from './workspace-key';
 
 /**
  * Whether a Live session grounds on Google Search. Private Mira voice
- * (personal mode) searches; room voice does not, because everyone in the room
- * hears it and its context holds other participants' speech. Parley never
- * searches its private simulation material. `MEET_MIRA_SEARCH_ENABLED` set to
- * `false` or `0` turns it off.
+ * (personal mode) searches when its signed claims carry the workspace policy
+ * decided at session start; room voice does not, because everyone in the
+ * room hears it and its context holds other participants' speech. Parley
+ * never searches its private simulation material. `MEET_MIRA_SEARCH_ENABLED`
+ * set to `false` or `0` on this Worker turns it off.
  */
 export function liveGoogleSearchEnabled(
-  claims: Pick<LiveSessionClaims, 'mode' | 'app'>,
+  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'webSearch'>,
   env: Pick<LiveEnvironment, 'MEET_MIRA_SEARCH_ENABLED'>
 ) {
   const flag = env.MEET_MIRA_SEARCH_ENABLED?.trim().toLowerCase();
   return (
     claims.mode === 'personal' &&
     claims.app !== 'parley' &&
+    claims.webSearch === true &&
     flag !== 'false' &&
     flag !== '0'
   );
@@ -50,7 +52,7 @@ export function liveGoogleSearchEnabled(
  * is metered from the grounding metadata.
  */
 export function liveProviderTools(
-  claims: Pick<LiveSessionClaims, 'mode' | 'app'>,
+  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'webSearch'>,
   env: Pick<LiveEnvironment, 'MEET_UX_V2' | 'MEET_MIRA_SEARCH_ENABLED'>,
   memoryEnabled: boolean
 ) {

@@ -28,6 +28,12 @@ export const liveSessionClaimsSchema = z.object({
   ownerId: z.uuid(),
   billingWorkspaceId: z.uuid(),
   mode: liveAudienceSchema,
+  /**
+   * Decided when the session starts: the meeting and paying workspaces allow
+   * Google Search and the session is not paid with a workspace key. Absent
+   * on older sessions, which never search.
+   */
+  webSearch: z.boolean().optional(),
   expiresAt: z.number().int().positive(),
 });
 export type LiveSessionClaims = z.infer<typeof liveSessionClaimsSchema>;

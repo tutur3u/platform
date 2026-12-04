@@ -13,7 +13,11 @@ describe('liveProviderTools', () => {
   ] as const)(
     'gives a private %s Live session native Google Search beside its function tools',
     (app, env) => {
-      const tools = liveProviderTools({ mode: 'personal', app }, env, true);
+      const tools = liveProviderTools(
+        { mode: 'personal', app, webSearch: true },
+        env,
+        true
+      );
       expect(tools).toHaveLength(2);
       expect(tools[0]).toHaveProperty('functionDeclarations');
       expect(
@@ -25,16 +29,26 @@ describe('liveProviderTools', () => {
   );
 
   it.each([
-    ['room mode', { mode: 'room', app: 'meet' }, {}],
-    ['Parley', { mode: 'personal', app: 'parley' }, {}],
+    ['room mode', { mode: 'room', app: 'meet', webSearch: true }, {}],
+    ['Parley', { mode: 'personal', app: 'parley', webSearch: true }, {}],
+    [
+      'a session whose workspaces turned Search off or that pays with a workspace key',
+      { mode: 'personal', app: 'meet', webSearch: false },
+      {},
+    ],
+    [
+      'a session started before the policy claim existed',
+      { mode: 'personal', app: 'meet' },
+      {},
+    ],
     [
       'the kill switch',
-      { mode: 'personal', app: 'meet' },
+      { mode: 'personal', app: 'meet', webSearch: true },
       { MEET_MIRA_SEARCH_ENABLED: 'false' },
     ],
     [
       'the zero kill switch',
-      { mode: 'personal', app: 'meet' },
+      { mode: 'personal', app: 'meet', webSearch: true },
       { MEET_MIRA_SEARCH_ENABLED: '0' },
     ],
   ] as const)('gives no native Google Search for %s', (_, claims, env) => {
@@ -46,7 +60,7 @@ describe('liveProviderTools', () => {
 
   it('never declares google_search as a function tool', () => {
     const [functions] = liveProviderTools(
-      { mode: 'personal', app: 'meet' },
+      { mode: 'personal', app: 'meet', webSearch: true },
       {},
       true
     );

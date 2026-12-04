@@ -7,6 +7,7 @@ const f = vi.hoisted(() => ({
   room: vi.fn(),
   answer: vi.fn(),
   searchFlag: vi.fn(),
+  billing: 'credits' as 'credits' | 'byok',
   workspaceSearch: vi.fn(),
   privacy: vi.fn(),
   runAllowSearch: true,
@@ -48,17 +49,18 @@ vi.mock('../../live-assistant/server/meet-ai-routing', () => ({
   ) => ({
     result: await attempt({
       model: candidates[0],
-      credential: { providerOptions: {} },
+      credential: { providerOptions: {}, billing: f.billing },
       requestId: 'request',
     }),
   }),
 }));
 vi.mock('./meet-chat-attempt', () => ({
   admitMeetChatCredits: vi.fn(),
+  // Billing admits Search only when the caller asked for it and credits cover it.
   runMeetChatAttempt: (
-    _options: unknown,
+    options: { allowSearch: boolean },
     run: (cap: number, allowSearch: boolean, billing: unknown) => unknown
-  ) => run(1000, f.runAllowSearch, undefined),
+  ) => run(1000, options.allowSearch && f.runAllowSearch, undefined),
 }));
 vi.mock('../../live-assistant/server/room-mira-provider-fetch', () => ({
   roomMiraProviderFetch: () => ({
@@ -87,11 +89,17 @@ vi.mock('@tuturuuu/ai/meetings/workspace-tools', () => ({
   createMeetWorkspaceTools: vi.fn(),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createAdminClient: async () => ({}),
+  createAdminClient: async () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({ single: async () => ({ data: { name: 'Acme' } }) }),
+      }),
+    }),
+  }),
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  getPermissions: vi.fn(),
-  verifyWorkspaceMembershipType: vi.fn(),
+  getPermissions: async () => ({ withoutPermission: () => true }),
+  verifyWorkspaceMembershipType: async () => ({ ok: true }),
 }));
 vi.mock('./chat-billing', () => ({
   withObservedUsage: (error: unknown) => error,
@@ -123,17 +131,18 @@ vi.mock('./room-chat-billing-receipt', () => ({
 import { generateMeetAssistant } from './assistant-generation';
 
 const WS = '00000000-0000-4000-8000-0000000000b1';
+const PAYER = '00000000-0000-4000-8000-0000000000c1';
 const access = {
-  user: { id: 'guest-asker' },
-  guest: true,
+  user: { id: 'asker' },
+  guest: false,
   isHost: false,
   meeting: { id: 'meeting', ws_id: WS, name: 'Biology', creator_id: 'host' },
 } as unknown as Parameters<typeof generateMeetAssistant>[0];
-const privacy = { names: ['Guest Asker'], quoted: [] };
+const privacy = { names: ['Asker'], quoted: [] };
 const STOP = new Error('answer captured');
 
 const reserved = (search?: true | 'rate_limited') => ({
-  chat: [{ body: '@mira GOOGL price?', displayName: 'Guest Asker' }],
+  chat: [{ body: '@mira GOOGL price?', displayName: 'Asker' }],
   prompt: '@mira GOOGL price?',
   meetingContext: {
     observedAt: '2026-12-04T00:00:00.000Z',
@@ -141,7 +150,7 @@ const reserved = (search?: true | 'rate_limited') => ({
     deviceCount: 2,
     participants: [],
   },
-  searchNames: ['Guest Asker'],
+  searchNames: ['Asker'],
   ...(search ? { search } : {}),
   ...(search === true ? { searchChat: [] } : {}),
 });
@@ -166,6 +175,7 @@ let roomSearch: true | 'rate_limited' | undefined;
 beforeEach(() => {
   vi.clearAllMocks();
   f.runAllowSearch = true;
+  f.billing = 'credits';
   roomSearch = true;
   f.searchFlag.mockReturnValue(true);
   f.workspaceSearch.mockResolvedValue(true);
@@ -173,7 +183,7 @@ beforeEach(() => {
   f.authority.mockResolvedValue({ apiKey: 'key', billingWorkspaceId: WS });
   f.fence.mockResolvedValue(undefined);
   f.payer.mockResolvedValue({
-    workspaceId: WS,
+    workspaceId: PAYER,
     models: {},
     revalidate: undefined,
     sourceKind: undefined,
@@ -256,4 +266,35 @@ it('never searches for a proactive answer', async () => {
   await ask({ proactive: true });
   expect(reserve()).not.toHaveProperty('search');
   expect(answerOptions()).toMatchObject({ automaticSearch: false });
+});
+
+it('checks the meeting and the paying workspace, and withholds Search when the payer turned it off', async () => {
+  f.workspaceSearch.mockImplementation(
+    async (_db: unknown, id: string) => id !== PAYER
+  );
+  await ask();
+  expect(f.workspaceSearch.mock.calls.map(([, id]) => id).sort()).toEqual(
+    [PAYER, WS].sort()
+  );
+  expect(reserve()).not.toHaveProperty('search');
+  expect(answerOptions()).toMatchObject({ automaticSearch: false });
+});
+
+it('never searches for a workspace-key payer', async () => {
+  f.payer.mockResolvedValue({
+    workspaceId: PAYER,
+    models: {},
+    revalidate: undefined,
+    sourceKind: 'workspace_key',
+  });
+  await ask();
+  expect(f.workspaceSearch).not.toHaveBeenCalled();
+  expect(reserve()).not.toHaveProperty('search');
+  expect(answerOptions()).toMatchObject({ automaticSearch: false });
+});
+
+it('reserves no search credits for a BYOK credential', async () => {
+  f.billing = 'byok';
+  await ask();
+  expect(answerOptions()).toMatchObject({ allowSearch: false });
 });

@@ -317,10 +317,19 @@ export async function generateMeetAssistant(
   } else {
     // Room chat Mira may ground on Google Search for every question; the
     // model calls it only for current public facts. The explicit "Search the
-    // web" choice still forces a search before the answer.
+    // web" choice still forces a search before the answer. Both the meeting
+    // and paying workspaces must allow Search, and a workspace-key payer
+    // never searches, as in private Mira.
     const searchAllowed =
       (explicitSearch || automaticSearch) &&
-      (await workspaceAllowsGoogleSearch(db, access.meeting.ws_id));
+      payer.sourceKind !== 'workspace_key' &&
+      (
+        await Promise.all(
+          [...new Set([access.meeting.ws_id, wsId])].map((id) =>
+            workspaceAllowsGoogleSearch(db, id)
+          )
+        )
+      ).every(Boolean);
     searchPolicyDenied = input.search === 'requested' && !searchAllowed;
     context = await callRoomService<RoomContext>(access, {
       action: 'ai.reserve',
@@ -432,7 +441,7 @@ export async function generateMeetAssistant(
                 }
               : {}),
             meetingId: access.meeting.id,
-            allowSearch: !!searchPrivacy,
+            allowSearch: !!searchPrivacy && credential.billing === 'credits',
             onReserved: input.stream?.open,
             timing: input.timing,
             onSearchCreditsUnavailable: () => {

@@ -19,6 +19,8 @@ import {
 } from '@tuturuuu/meet-core/features/live-assistant/contracts';
 import { readLiveRequestBody } from '@tuturuuu/meet-core/features/live-assistant/request-body';
 import { signLiveSession } from '@tuturuuu/meet-core/features/live-assistant/token';
+import { isMeetMiraSearchEnabled } from '../../../../features/call/server/mira-search-flag';
+import { privateLiveWebSearch } from '../../../../features/live-assistant/server/mira-search-policy';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
 import { z } from 'zod';
@@ -380,6 +382,15 @@ export async function POST(
         'Live AI credits unavailable in the hosting workspace',
         allowance.errorCode ?? 'MIRA_CREDITS_UNAVAILABLE'
       );
+    // Same policy as private Mira chat: both workspaces allow Search, and a
+    // workspace-key session never searches.
+    const webSearch = await privateLiveWebSearch({
+      mode: command.mode,
+      workspaceKey: !!workspaceKey,
+      searchEnabled: isMeetMiraSearchEnabled(),
+      meetingWorkspaceId: access.meeting.ws_id,
+      billingWorkspaceId,
+    });
     const claims: LiveSessionClaims = {
       audioPolicy: command.audioPolicy,
       inputSource: 'private-microphone',
@@ -396,6 +407,7 @@ export async function POST(
       ownerId: access.user.id,
       billingWorkspaceId,
       mode: command.mode,
+      ...(webSearch ? { webSearch: true } : {}),
       expiresAt: Date.now() + 120000,
     };
     const object = env.MEET_LIVE.get(

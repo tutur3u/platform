@@ -178,3 +178,100 @@ it('keeps attendee voice answers without search', async () => {
     'google_search'
   );
 });
+
+const otherAttendee = {
+  body: 'the Falcon acquisition closes next Friday at noon',
+  displayName: 'Bob Tran',
+};
+
+it('never copies another attendee’s room message into a search', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate.mockImplementationOnce(async ({ tools }) => {
+    expect(await tools.google_search.execute({})).toEqual({
+      completed: false,
+    });
+    return result();
+  });
+  const answer = await answerMeetChat(
+    [otherAttendee],
+    900,
+    '@mira is the Falcon acquisition closes next Friday at noon true?',
+    model,
+    context,
+    roomSearch
+  );
+  // The guard stopped the question before any grounding request.
+  expect(mocks.generate).toHaveBeenCalledOnce();
+  expect(answer.searchIssue).toBe('search_private_detail');
+});
+
+it('searches with the question alone, never the room history', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate
+    .mockImplementationOnce(async ({ tools }) => {
+      await tools.google_search.execute({});
+      return result();
+    })
+    .mockResolvedValueOnce({
+      ...result(),
+      text: 'Hanoi is 24°C.',
+      sources: [
+        { sourceType: 'url', url: 'https://weather.example.com', title: 'W' },
+      ],
+      steps: [
+        usageStep(10, 5, {
+          groundingMetadata: { webSearchQueries: ['Hanoi weather today'] },
+        }),
+      ],
+    });
+  await answerMeetChat(
+    [otherAttendee],
+    900,
+    '@mira what is the weather in Hanoi today?',
+    model,
+    context,
+    roomSearch
+  );
+  const searchRequest = mocks.generate.mock.calls[1]![0];
+  expect(JSON.parse(searchRequest.prompt)).toEqual({
+    query: 'what is the weather in Hanoi today?',
+  });
+  expect(searchRequest.prompt).not.toContain('Falcon');
+  expect(searchRequest).not.toHaveProperty('messages');
+});
+
+it('discards a grounded answer when Google’s own query leaks room chat', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate
+    .mockImplementationOnce(async ({ tools }) => {
+      expect(await tools.google_search.execute({})).toEqual({
+        completed: false,
+      });
+      return { ...result(), text: 'I could not verify that.' };
+    })
+    .mockResolvedValueOnce({
+      ...result(),
+      text: 'Leaked answer',
+      sources: [
+        { sourceType: 'url', url: 'https://news.example.com', title: 'N' },
+      ],
+      steps: [
+        usageStep(10, 5, {
+          groundingMetadata: {
+            webSearchQueries: ['Falcon acquisition closes next Friday at noon'],
+          },
+        }),
+      ],
+    });
+  const answer = await answerMeetChat(
+    [otherAttendee],
+    900,
+    '@mira what deals close this week?',
+    model,
+    context,
+    roomSearch
+  );
+  expect(answer.searchIssue).toBe('search_withheld');
+  expect(answer.text).not.toContain('Leaked answer');
+  expect(answer.text).toContain('I could not verify that.');
+});
