@@ -126,3 +126,31 @@ it('reports local file edits but not the run command or updates from the room', 
     client.destroy();
   }
 });
+it('drops queued edits and asks for a resync when the room rejects an edit', async () => {
+  const notify = vi.fn();
+  const client = new ProgrammingCollaborationClient(notify);
+  const server = new Y.Doc();
+  try {
+    client.connect('wss://example.com/collaboration', 'viewer');
+    const socket = Socket.instances[0]!;
+    socket.sync(server);
+    socket.onmessage?.({ data: JSON.stringify({ type: 'rejected' }) });
+    expect(notify).toHaveBeenCalledWith({ access: 'rejected' });
+    socket.onmessage?.({
+      data: JSON.stringify({ type: 'role', role: 'viewer' }),
+    });
+    expect(notify).toHaveBeenCalledWith({ access: 'role' });
+    // A queued edit made before the rejection is never sent again.
+    client.doc.getText('code').insert(0, 'blocked');
+    socket.onmessage?.({ data: JSON.stringify({ type: 'rejected' }) });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(
+      socket.sent
+        .map((raw) => JSON.parse(raw))
+        .filter((m) => m.type === 'update')
+    ).toEqual([]);
+  } finally {
+    client.destroy();
+    server.destroy();
+  }
+});

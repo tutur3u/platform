@@ -33,6 +33,8 @@ export class ProgrammingCollaborationClient {
       presence?: CollaborationPresence[];
       savedRevision?: number;
       saveError?: boolean;
+      /** The room dropped an edit or changed this person's role. */
+      access?: 'rejected' | 'role';
     }) => void
   ) {
     this.doc.on('update', (update: Uint8Array, origin: unknown) => {
@@ -106,6 +108,11 @@ export class ProgrammingCollaborationClient {
           this.notify({ savedRevision: message.revision, saveError: false });
         else if (message.type === 'save-error')
           this.notify({ saveError: true });
+        else if (message.type === 'rejected') {
+          // The room refused an edit; nothing local is sent again.
+          this.pending = [];
+          this.notify({ access: 'rejected' });
+        } else if (message.type === 'role') this.notify({ access: 'role' });
       } catch {
         socket.close(1008, 'Invalid collaboration message');
       }

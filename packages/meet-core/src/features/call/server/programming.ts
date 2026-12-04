@@ -43,6 +43,13 @@ import {
 } from './activity-instances';
 import { isOutsideMeetViewer } from './outside-viewer';
 import {
+  programmingRoomRole,
+  readProgrammingRoom,
+  requireProgrammingEdit,
+  requireProgrammingRun,
+  setMeetingProgrammingAccess,
+} from './programming-access';
+import {
   requireHostPlaygroundAccess,
   requirePlaygroundAdmission,
 } from './programming-admission';
@@ -303,7 +310,7 @@ export async function joinMeetingProgramming(
       403,
       'Only the host can checkpoint programming'
     );
-  const selection = await selected(access);
+  const { selection, capabilities } = await readProgrammingRoom(access);
   if (!selection) {
     if (checkpoint)
       throw new MeetCallAccessError(409, 'No programming resource');
@@ -318,11 +325,11 @@ export async function joinMeetingProgramming(
       files: [],
     };
     const ticket = await programmingRoomTicket(
-      { ...scope, role: access.isHost ? 'owner' : 'editor' },
+      { ...scope, role: programmingRoomRole(access, capabilities) },
       () => getPlayground(ownerId, selection.id),
       checkpoint
     );
-    return { ...ticket, project, selection };
+    return { ...ticket, project, selection, capabilities };
   }
   const { subject, problem } = await problemAccess(access, selection.id);
   const template = playgroundTemplates[selection.language];
@@ -345,7 +352,9 @@ export async function joinMeetingProgramming(
     command: template.command,
     activeRun: null,
   };
-  const role = subject.readOnly ? 'viewer' : access.isHost ? 'owner' : 'editor';
+  const role = subject.readOnly
+    ? 'viewer'
+    : programmingRoomRole(access, capabilities);
   if (checkpoint && role !== 'owner')
     throw new MeetCallAccessError(
       403,
@@ -356,10 +365,19 @@ export async function joinMeetingProgramming(
     project,
     checkpoint
   );
-  return { ...ticket, project, selection, problem };
+  return {
+    ...ticket,
+    project,
+    selection,
+    problem,
+    capabilities: subject.readOnly
+      ? { ...capabilities, edit: false, run: false }
+      : capabilities,
+  };
 }
 export async function testMeetingProgramming(access: Access, payload: unknown) {
-  const selection = await selected(access);
+  const { selection, capabilities } = await readProgrammingRoom(access);
+  requireProgrammingRun(capabilities);
   if (selection?.kind !== 'problem')
     throw new MeetCallAccessError(409, 'Select a programming problem');
   const { context } = await problemAccess(access, selection.id);
@@ -451,9 +469,10 @@ export async function executeMeetingPlayground(
   access: Access,
   payload: unknown
 ) {
-  const selection = await selected(access);
+  const { selection, capabilities } = await readProgrammingRoom(access);
   if (selection?.kind !== 'playground')
     throw new MeetCallAccessError(409, 'Select a playground');
+  requireProgrammingRun(capabilities);
   const project = await authorizePlayground(access, selection);
   const parsed = z
     .object({
@@ -567,8 +586,9 @@ export async function checkMeetingProgramming(
   access: Access,
   payload: unknown
 ) {
-  const selection = await selected(access);
+  const { selection, capabilities } = await readProgrammingRoom(access);
   if (!selection) throw new MeetCallAccessError(409, 'Select a playground');
+  requireProgrammingEdit(capabilities);
   if (selection.kind === 'playground')
     await authorizePlayground(access, selection);
   else await problemAccess(access, selection.id);
@@ -610,3 +630,16 @@ export async function readMeetingPlaygroundRun(access: Access, runId: string) {
   );
   return result;
 }
+
+/** A room admin's permission change, pushed to the live code room too. */
+export function changeMeetingProgrammingAccess(
+  access: Access,
+  payload: unknown
+) {
+  return setMeetingProgrammingAccess(access, payload, async (selection) => ({
+    ...(await meetingProgrammingScope(access, selection)),
+    role: 'owner' as const,
+  }));
+}
+
+export { requestMeetingProgrammingEdit } from './programming-access';

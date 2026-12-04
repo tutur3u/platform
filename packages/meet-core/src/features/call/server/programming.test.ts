@@ -102,7 +102,8 @@ it.each([
     expect(mocks.ticket).toHaveBeenCalledWith(
       expect.objectContaining({
         bindOwner,
-        role: isHost ? 'owner' : 'editor',
+        // Without a host grant a participant joins view-only.
+        role: isHost ? 'owner' : 'viewer',
       }),
       expect.any(Function),
       false

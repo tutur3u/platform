@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   startCloud: vi.fn(),
   executeLegacy: vi.fn(),
   checkCloud: vi.fn(),
+  pushAccess: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/education-core/education/programming-access', () => ({
@@ -43,6 +44,7 @@ vi.mock('@tuturuuu/storage-core/playground-service', () => ({
 }));
 vi.mock('@tuturuuu/storage-core/programming-collaboration', () => ({
   programmingRoomTicket: mocks.ticket,
+  pushProgrammingRoomAccess: mocks.pushAccess,
   requestProgrammingMiraCode: mocks.miraCode,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({

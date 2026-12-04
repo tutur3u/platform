@@ -32,6 +32,14 @@ import {
   PROGRAMMING_LEARNER_ACCESS_REQUIRED,
 } from '../lib/programming-access-codes';
 import { MiraMark } from './mira-mark';
+import { ProgrammingAccessBar } from './programming-access-bar';
+import { ProgrammingResetConfirm } from './programming-reset-confirm';
+import { ProgrammingRunHistory } from './programming-run-history';
+import {
+  type CoprogrammingRoom,
+  meetProgrammingAccessApi,
+  useProgrammingAccess,
+} from './use-programming-access';
 import { ProgrammingEmptyState } from './programming-empty-state';
 import { PROGRAMMING_LANGUAGE_LABELS } from './programming-languages';
 import {
@@ -88,6 +96,8 @@ export function ProgrammingPanel({
   selection,
   api = meetingProgrammingApi,
   previewUrl,
+  room,
+  accessApi,
 }: {
   meetingId: string;
   wsId?: string;
@@ -106,6 +116,9 @@ export function ProgrammingPanel({
       >
     >;
   previewUrl?: (port: number) => string;
+  /** The call's live presence and permissions; absent on native surfaces. */
+  room?: CoprogrammingRoom;
+  accessApi?: typeof meetProgrammingAccessApi;
 }) {
   const t = useTranslations('programmingPlayground');
   const collabT = useTranslations('meet.collaboration');
@@ -230,6 +243,17 @@ export function ProgrammingPanel({
     },
   });
   const active = query.data?.selection ? query.data : null;
+  const coprogramming = useProgrammingAccess({
+    meetingId,
+    canManage,
+    room,
+    joined:
+      active && 'capabilities' in active ? active.capabilities : undefined,
+    selection,
+    api: accessApi,
+  });
+  const [resetOpen, setResetOpen] = useState(false);
+  const { capabilities } = coprogramming;
   const readMira = api.readMira;
   const runCheck = api.check;
   const changeMira = api.changeMira;
@@ -361,9 +385,46 @@ export function ProgrammingPanel({
           {t('switchFailed')}
         </p>
       )}
+      {active && (
+        <ProgrammingAccessBar
+          role={coprogramming.role}
+          people={coprogramming.people}
+          access={coprogramming.access}
+          requested={capabilities.requested}
+          following={coprogramming.following}
+          fontSize={coprogramming.fontSize}
+          pending={coprogramming.pending}
+          hint={coprogramming.hint}
+          history={
+            active.selection.kind === 'playground' ? (
+              <ProgrammingRunHistory
+                runs={coprogramming.runs}
+                read={(runId) => api.readRun(meetingId, runId)}
+              />
+            ) : undefined
+          }
+          onFollow={coprogramming.setFollowing}
+          onFontSize={coprogramming.setFontSize}
+          onRaise={(raise) => coprogramming.raise(raise)}
+          onChange={(change) => coprogramming.change(change)}
+        />
+      )}
+      {canManage && active && (
+        <ProgrammingResetConfirm
+          open={resetOpen && paneVisible}
+          onOpenChange={setResetOpen}
+          pending={pending}
+          onConfirm={() => {
+            setResetOpen(false);
+            setLanguage(active.selection.language);
+            create.mutate(active.selection.language);
+          }}
+        />
+      )}
       {active ? (
         <div className="min-h-0 min-w-0 flex-1">
           <Workbench
+            permissionsKey={coprogramming.permissionsKey}
             key={`${accountId ?? 'native'}:${meetingId}:${active.selection.id}:${active.selection.language}`}
             projectId={active.project.id}
             suspended={!paneVisible}
@@ -396,6 +457,11 @@ export function ProgrammingPanel({
             }
             meeting={{
               collapsibleOutput: meetUxV2,
+              canRun: capabilities.run,
+              fontSize: coprogramming.fontSize,
+              followOwner: coprogramming.following && !capabilities.admin,
+              shareCursor: capabilities.cursors,
+              onViewOnlyInput: coprogramming.showHint,
               mira: {
                 presence:
                   miraMatches && !mira.isError
@@ -429,9 +495,10 @@ export function ProgrammingPanel({
                   [active.selection.language]: availability,
                 }));
               },
-              check: runCheck
-                ? (payload, signal) => runCheck(meetingId, payload, signal)
-                : undefined,
+              check:
+                runCheck && capabilities.edit
+                  ? (payload, signal) => runCheck(meetingId, payload, signal)
+                  : undefined,
             }}
             actions={
               canManage
@@ -440,10 +507,7 @@ export function ProgrammingPanel({
                       id: 'new-playground',
                       label: collabT('programming_start_fresh'),
                       disabled: pending,
-                      onSelect: () => {
-                        setLanguage(active.selection.language);
-                        create.mutate(active.selection.language);
-                      },
+                      onSelect: () => setResetOpen(true),
                     },
                     {
                       id: 'change-resource',

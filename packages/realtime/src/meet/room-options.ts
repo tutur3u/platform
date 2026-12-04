@@ -3,6 +3,7 @@ import { meetAssistantLanguageSchema } from './assistant-language';
 import { meetProactiveSettingsShape } from './meet-proactive-settings';
 import { meetJoinQrPatchSettings, meetJoinQrSettings } from './room-join-qr';
 import { meetingProgrammingSchema } from './room-programming';
+import { programmingAccessSchema } from './room-programming-access';
 
 export const meetReactionSchema = z.enum([
   'like',
@@ -75,6 +76,8 @@ export const meetRoomSettingsPatchSchema = z.object({
 export const meetRoomSettingsSchema = z.object({
   assistantLanguage: meetAssistantLanguageSchema.optional(),
   programming: meetingProgrammingSchema.nullable().optional(),
+  /** Who may edit, run and show cursors in Co-programming. */
+  programmingAccess: programmingAccessSchema.optional(),
   maxParticipants: z.number().int().min(1).max(100).optional(),
   viewersByDefault: z.boolean().optional(),
   ...mediaSettings,

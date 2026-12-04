@@ -81,7 +81,7 @@ function browserTicket(
 
 function programmingTicketPayload(
   scope: ProgrammingRoomScope,
-  kind: 'join' | 'mira-code',
+  kind: 'join' | 'mira-code' | 'access',
   until = Date.now() + 60_000
 ) {
   return collaborationTicketSchema.parse({
@@ -123,6 +123,42 @@ export async function requestProgrammingMiraCode(
   });
   if (!response.ok) throw new AccountServiceError(response.status);
   return response;
+}
+
+/**
+ * Pushes a Co-programming permission change to the live room so revoked
+ * editors drop to view-only at once. One bounded request per host change;
+ * a failure leaves the 60-second ticket expiry as the fallback fence.
+ */
+export async function pushProgrammingRoomAccess(
+  scope: ProgrammingRoomScope,
+  body: { downgrade: string[]; viewerCursors: boolean }
+) {
+  const url = endpoint();
+  const secret = process.env.MEET_REALTIME_TOKEN_SECRET;
+  if (!secret) throw new AccountServiceError(503);
+  url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+  url.pathname = '/collaboration/access';
+  const ticket = programmingTicketPayload(
+    { ...scope, role: 'owner' },
+    'access',
+    Date.now() + 30_000
+  );
+  const response = await fetch(url, {
+    method: 'POST',
+    redirect: 'manual',
+    headers: {
+      Authorization: `Bearer ${signRealtimePayload(ticket, secret)}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      downgrade: body.downgrade.slice(0, 64),
+      viewerCursors: body.viewerCursors,
+    }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) throw new AccountServiceError(response.status);
 }
 
 export async function programmingRoomTicket(

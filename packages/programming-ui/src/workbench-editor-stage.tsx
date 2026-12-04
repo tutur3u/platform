@@ -28,6 +28,8 @@ export function WorkbenchEditorStage({
   onFormatShortcut,
   onEditor,
   scriptDiagnostics,
+  fontSize,
+  shareCursor = true,
 }: {
   roomKey: string;
   file: { path: string; content: string } | undefined;
@@ -45,6 +47,9 @@ export function WorkbenchEditorStage({
   onFormatShortcut?: () => void;
   onEditor?: (handle: EditorSelectionHandle | null) => void;
   scriptDiagnostics?: boolean;
+  fontSize?: number;
+  /** View-only participants keep their pointer to themselves. */
+  shareCursor?: boolean;
 }) {
   const others = presence.filter((person) => person.userId !== actorId);
   const ratio = (value: number, min: number, size: number) =>
@@ -53,6 +58,7 @@ export function WorkbenchEditorStage({
     <div
       className="relative min-h-40 min-w-0 flex-1"
       onPointerMove={(event) => {
+        if (!shareCursor) return;
         const box = event.currentTarget.getBoundingClientRect();
         client.presence({
           file: file?.path ?? null,
@@ -77,6 +83,7 @@ export function WorkbenchEditorStage({
           onFormatShortcut={onFormatShortcut}
           onEditor={onEditor}
           scriptDiagnostics={scriptDiagnostics}
+          fontSize={fontSize}
           mira={mira}
           jump={jump}
           onChange={(value) => {
@@ -89,10 +96,16 @@ export function WorkbenchEditorStage({
           }))}
           onSelection={(selection) => {
             onSelection?.(selection);
-            client.presence({ file: file.path, selection });
+            client.presence(
+              shareCursor ? { file: file.path, selection } : { file: file.path }
+            );
           }}
           onCursor={(line, column) =>
-            client.presence({ file: file.path, cursor: { line, column } })
+            client.presence(
+              shareCursor
+                ? { file: file.path, cursor: { line, column } }
+                : { file: file.path }
+            )
           }
         />
       )}

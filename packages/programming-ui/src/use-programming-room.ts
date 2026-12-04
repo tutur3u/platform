@@ -6,14 +6,26 @@ import {
   ProgrammingCollaborationClient,
   programmingDocumentSnapshot,
 } from '@tuturuuu/realtime';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+/**
+ * Joins a code room. `permissionsKey` names the caller's current permissions: when
+ * a host changes them the ticket is minted again at once, so a new role holds
+ * without waiting for the refresh interval.
+ */
 export function useProgrammingRoom(
   key: string,
-  join: () => Promise<ProgrammingCollaborationJoin>
+  join: () => Promise<ProgrammingCollaborationJoin>,
+  permissionsKey?: string
 ) {
+  // Bumped when the room drops an edit: a fresh document resyncs from the room.
+  const [generation, setGeneration] = useState(0);
   const ticket = useQuery({
-    queryKey: ['programming-room-ticket', key],
+    queryKey: ['programming-room-ticket', key, permissionsKey ?? ''],
     queryFn: join,
+    // A permission change mints a new ticket without blanking the room; a
+    // different room never borrows another room's ticket.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === key ? previous : undefined,
     refetchInterval: 45_000,
     refetchOnWindowFocus: true,
     retry: false,
@@ -45,6 +57,8 @@ export function useProgrammingRoom(
       if (event.saveError !== undefined) setSaveError(event.saveError);
       if (event.savedRevision !== undefined)
         setSavedRevision(event.savedRevision);
+      if (event.access === 'rejected') setGeneration((value) => value + 1);
+      if (event.access) void refetchTicket.current();
     });
     setClient(instance);
     const changed = () => {
@@ -56,7 +70,9 @@ export function useProgrammingRoom(
       instance.doc.off('update', changed);
       instance.destroy();
     };
-  }, [key]);
+  }, [key, generation]);
+  const refetchTicket = useRef(ticket.refetch);
+  refetchTicket.current = ticket.refetch;
   useEffect(() => {
     if (ticket.data && client)
       client.connect(ticket.data.endpoint, ticket.data.token);

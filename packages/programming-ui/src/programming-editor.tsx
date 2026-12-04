@@ -58,6 +58,7 @@ export function ProgrammingEditor({
   onFormatShortcut,
   onEditor,
   scriptDiagnostics = false,
+  fontSize,
 }: {
   path: string;
   language: string;
@@ -77,6 +78,7 @@ export function ProgrammingEditor({
   onFormatShortcut?: () => void;
   /** The editor's selection controls, for actions that rewrite the whole file. */
   onEditor?: (handle: EditorSelectionHandle | null) => void;
+  fontSize?: number;
   /** Meetings only: TypeScript and JavaScript problems tuned for a Node playground. */
   scriptDiagnostics?: boolean;
 }) {
@@ -247,7 +249,7 @@ export function ProgrammingEditor({
           readOnly,
           automaticLayout: true,
           minimap: { enabled: false },
-          fontSize: 13,
+          fontSize: fontSize ?? 13,
           fontFamily: 'JetBrains Mono, ui-monospace, monospace',
           lineNumbersMinChars: 3,
           scrollBeyondLastLine: false,

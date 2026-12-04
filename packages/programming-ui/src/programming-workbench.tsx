@@ -69,6 +69,7 @@ export function ProgrammingWorkbench({
   meeting,
   actions = [],
   suspended = false,
+  permissionsKey,
 }: {
   projectId: string;
   roomKey?: string;
@@ -85,11 +86,14 @@ export function ProgrammingWorkbench({
   actions?: WorkbenchAction[];
   /** Pause portaled controls while the workbench is hidden. */
   suspended?: boolean;
+  /** Changes when a host changes this person's permissions; rejoins at once. */
+  permissionsKey?: string;
 }) {
   const t = useTranslations('programmingPlayground');
   const room = useProgrammingRoom(
     roomKey,
-    join ?? (() => joinHostedPlayground(projectId))
+    join ?? (() => joinHostedPlayground(projectId)),
+    permissionsKey
   );
   const [selected, setSelected] = useState('');
   const [stdin, setStdin] = useState('');
@@ -116,8 +120,10 @@ export function ProgrammingWorkbench({
   const { owner, canExecute, editable } = workbenchPermissions(
     room.ticket.data?.role,
     room.status,
-    !!execution
+    !!execution,
+    meeting?.canRun
   );
+  const runnable = canExecute && room.status === 'open';
   const active =
     room.snapshot.files.find((file) => file.path === selected) ??
     room.snapshot.files[0];
@@ -141,6 +147,25 @@ export function ProgrammingWorkbench({
       });
     }
   }, [activePath, collaborationClient, collaborationOpen]);
+  // Following keeps the host's file open and their cursor line in view.
+  const followed = meeting?.followOwner
+    ? room.presence.find(
+        (person) =>
+          person.role === 'owner' && person.userId !== room.ticket.data?.actorId
+      )
+    : undefined;
+  const followedFile = followed?.file ?? undefined;
+  const followedLine = followed?.cursor?.line;
+  useEffect(() => {
+    if (!followedFile) return;
+    setSelected(followedFile);
+    if (followedLine)
+      setJump((last) => ({
+        path: followedFile,
+        line: followedLine,
+        request: (last?.request ?? 0) + 1,
+      }));
+  }, [followedFile, followedLine]);
   // Only this browser's own edits start a compiler check.
   const localEdits = useMemo(
     () => (onEdit: () => void) =>
@@ -321,7 +346,7 @@ export function ProgrammingWorkbench({
     ...actions,
   ];
   const runFromShortcut = () => {
-    if (!editable) return;
+    if (problem ? !editable || meeting?.canRun === false : !runnable) return;
     if (problem) {
       if ((onTest || meeting?.runTests) && !test.isPending) test.mutate();
     } else if (
@@ -365,9 +390,21 @@ export function ProgrammingWorkbench({
     event.preventDefault();
     runFromShortcut();
   };
+  const onViewOnlyKey = (event: KeyboardEvent<HTMLElement>) => {
+    if (editable || !meeting?.onViewOnlyInput) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (
+      event.key.length === 1 ||
+      event.key === 'Backspace' ||
+      event.key === 'Delete' ||
+      event.key === 'Enter'
+    )
+      meeting.onViewOnlyInput();
+  };
   return (
     <section
       onKeyDown={onShortcut}
+      onKeyDownCapture={onViewOnlyKey}
       className={cn(
         '@container flex h-full min-h-0 min-w-0 flex-col overflow-hidden border bg-background',
         meeting ? 'rounded-[var(--radius-2xl)]' : 'rounded-xl'
@@ -391,7 +428,7 @@ export function ProgrammingWorkbench({
         }
         controls={
           problem
-            ? onTest || meeting?.runTests
+            ? (onTest || meeting?.runTests) && meeting?.canRun !== false
               ? {
                   kind: 'problem',
                   editable,
@@ -402,7 +439,7 @@ export function ProgrammingWorkbench({
             : canExecute
               ? {
                   kind: 'playground',
-                  editable,
+                  editable: runnable,
                   busy,
                   pending: run.isPending || save.isPending,
                   cancellable: waiting,
@@ -500,6 +537,8 @@ export function ProgrammingWorkbench({
               editorHandle.current = handle;
             }}
             scriptDiagnostics={!!meeting}
+            fontSize={meeting?.fontSize}
+            shareCursor={meeting?.shareCursor ?? true}
             onSelection={
               meeting && active
                 ? (selection) => setCursor({ path: active.path, selection })

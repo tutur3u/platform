@@ -505,3 +505,12 @@ export {
   type MiraAttendeeLimitsSettings,
 } from './room-mira-attendee-limits';
 export * from './room-mira-search';
+export {
+  DEFAULT_PROGRAMMING_ACCESS,
+  type ProgrammingAccess,
+  type ProgrammingAccessCommand,
+  type ProgrammingCapabilities,
+  programmingAccessSchema,
+  programmingCapabilities,
+  readProgrammingAccess,
+} from './room-programming-access';

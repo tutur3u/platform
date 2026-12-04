@@ -1,4 +1,5 @@
 import {
+  changeMeetingProgrammingAccess,
   checkMeetingProgramming,
   createMeetingPlayground,
   ensureMeetingProgramming,
@@ -6,6 +7,7 @@ import {
   joinMeetingProgramming,
   readMeetingPlaygroundRun,
   readMeetingProgrammingTest,
+  requestMeetingProgrammingEdit,
   setMeetingProgramming,
   testMeetingProgramming,
 } from '@tuturuuu/meet-core/features/call/server/programming';
@@ -57,6 +59,10 @@ export async function POST(request: Request, { params }: Context) {
         return changeMeetingProgrammingMira(access, input);
       }
       const body = await request.json().catch(() => ({}));
+      if (query.has('access'))
+        return changeMeetingProgrammingAccess(access, body);
+      if (query.has('request'))
+        return requestMeetingProgrammingEdit(access, body);
       return query.has('ensure')
         ? ensureMeetingProgramming(access, body)
         : query.has('create')

@@ -101,6 +101,11 @@ export function CallCollaborationPane({
       accountId,
       canManage,
       selection: programmingSelection,
+      room: {
+        participants: state.participants,
+        selfUserId: state.selfUserId,
+        access: state.settings.programmingAccess,
+      },
     },
     {
       meetingId,

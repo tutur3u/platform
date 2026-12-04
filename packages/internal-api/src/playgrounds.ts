@@ -87,6 +87,14 @@ export interface ProgrammingCollaborationJoin {
   actorId: string;
   revision?: number;
   project: PlaygroundProject;
+  /** What a meeting lets this person do; absent outside meetings. */
+  capabilities?: {
+    admin: boolean;
+    edit: boolean;
+    run: boolean;
+    cursors: boolean;
+    requested: boolean;
+  };
 }
 export function joinHostedPlayground(
   id: string,

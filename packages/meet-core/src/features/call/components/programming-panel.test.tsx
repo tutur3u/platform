@@ -187,6 +187,17 @@ it('keeps the dialog closed once a resource is open and moves host actions into 
   ]);
   expect(actions[2]?.destructive).toBe(true);
   act(() => actions[0]!.onSelect());
+  // Resetting to starter code asks first; nothing is created until confirmed.
+  const confirm = await screen.findByRole('alertdialog', {
+    name: messages.meet.coprogramming.reset_title,
+  });
+  expect(client.create).not.toHaveBeenCalled();
+  act(() =>
+    screen
+      .getByRole('button', { name: messages.meet.coprogramming.reset_confirm })
+      .click()
+  );
+  expect(confirm).toBeTruthy();
   await waitFor(() =>
     expect(client.create).toHaveBeenCalledWith('meeting', {
       name: 'Python playground',

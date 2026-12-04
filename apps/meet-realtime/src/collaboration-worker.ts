@@ -26,7 +26,9 @@ export async function collaborationRequest(
         ? 'runner-files'
         : url.pathname.endsWith('/mira-code')
           ? 'mira-code'
-          : 'checkpoint';
+          : url.pathname.endsWith('/access')
+            ? 'access'
+            : 'checkpoint';
   if (parsed.data.kind !== expected) return new Response(null, { status: 403 });
   const headers = new Headers(request.headers);
   headers.set('x-collaboration-ticket', serializeJsonHeader(parsed.data));

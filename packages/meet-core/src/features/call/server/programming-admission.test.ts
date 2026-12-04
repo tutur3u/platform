@@ -122,7 +122,17 @@ function entitlements({
 
 beforeEach(() => {
   vi.stubEnv('TUTURUUU_AZURE_TENANT_ID', TENANT);
-  mocks.room.mockResolvedValue({ selection });
+  // These learners hold the host's edit and run grant; admission is the subject.
+  mocks.room.mockResolvedValue({
+    selection,
+    capabilities: {
+      admin: false,
+      edit: true,
+      run: true,
+      cursors: true,
+      requested: false,
+    },
+  });
   mocks.metadata.mockResolvedValue({
     id: PROJECT,
     language: 'javascript',

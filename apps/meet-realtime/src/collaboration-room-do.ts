@@ -17,16 +17,22 @@ import {
   collaborationPresenceId,
   collaborationTicketOwnerMatches as ownerMatches,
 } from '../../../packages/realtime/src/core/opaque-ids';
-import { serviceRequestHeaders } from '../../../packages/realtime/src/core/service-request';
-import {
-  signRealtimePayload,
-  verifyRealtimePayload,
-} from '../../../packages/realtime/src/core/token';
+import { verifyRealtimePayload } from '../../../packages/realtime/src/core/token';
 import {
   PlaygroundFiles,
   PlaygroundRunnerExport,
 } from '../../../packages/utils/src/playground-schema';
 
+import {
+  applyCollaborationAccess,
+  type CollaborationAccess,
+  REJECTED_UPDATE,
+  visiblePresence,
+} from './collaboration-access';
+import {
+  collaborationFileHashes,
+  sendCollaborationCheckpoint,
+} from './collaboration-checkpoint';
 import { handleProgrammingMiraFix } from './programming-mira-fix';
 
 export interface CollaborationRoomEnv {
@@ -55,6 +61,7 @@ type Metadata = {
   runnerHashes?: Record<string, string>;
   runnerNeedsAck?: boolean;
   checkpointRetry?: RetryBudget;
+  access?: CollaborationAccess;
 };
 const KEY = 'programming-document';
 const OFFLINE_RETRY_POLICY = {
@@ -148,6 +155,16 @@ export class CollaborationRoomDurableObject implements DurableObject {
       return new Response(null, { status: 403 });
     if (ticket.kind === 'mira-code')
       return this.programmingMira(request, ticket);
+    if (ticket.kind === 'access') {
+      const sockets = this.state.getWebSockets();
+      const applied = await applyCollaborationAccess(request, ticket, sockets);
+      if (applied.access) {
+        this.metadata.access = applied.access;
+        await this.state.storage.put('metadata', this.metadata);
+        this.broadcastPresence();
+      }
+      return applied.response;
+    }
     if (ticket.kind === 'runner-files') {
       const ingestion = this.runnerIngestion.then(() =>
         this.ingestRunnerFiles(request, ticket)
@@ -260,10 +277,9 @@ export class CollaborationRoomDurableObject implements DurableObject {
         this.broadcastPresence();
         return;
       }
-      if (attachment.ticket.role === 'viewer') {
-        socket.close(1008, 'Read-only room');
-        return;
-      }
+      // A dropped edit is never applied or relayed; the client resyncs.
+      if (attachment.ticket.role === 'viewer')
+        return void socket.send(REJECTED_UPDATE);
       const update = decoded(message.update);
       const candidate = new Y.Doc();
       try {
@@ -485,8 +501,11 @@ export class CollaborationRoomDurableObject implements DurableObject {
       type: 'presence',
       participants: this.state
         .getWebSockets()
-        .map(
-          (socket) => (socket.deserializeAttachment() as Attachment).presence
+        .map((socket) =>
+          visiblePresence(
+            socket.deserializeAttachment() as Attachment,
+            this.metadata?.access
+          )
         ),
     });
   }
@@ -572,20 +591,8 @@ export class CollaborationRoomDurableObject implements DurableObject {
     });
     return this.checkpointing;
   }
-  private async fileHashes(files: { path: string; content: string }[]) {
-    return Object.fromEntries(
-      await Promise.all(
-        files.map(async (file) => [
-          file.path,
-          Buffer.from(
-            await crypto.subtle.digest(
-              'SHA-256',
-              new TextEncoder().encode(file.content)
-            )
-          ).toString('hex'),
-        ])
-      )
-    );
+  private fileHashes(files: { path: string; content: string }[]) {
+    return collaborationFileHashes(files);
   }
   private async doCheckpoint() {
     if (!this.metadata) return;
@@ -632,67 +639,22 @@ export class CollaborationRoomDurableObject implements DurableObject {
     await this.state.storage.put('metadata', this.metadata);
     this.broadcast({ type: 'saved', revision: saved.revision });
   }
-  private async sendCheckpoint(
+  private sendCheckpoint(
     snapshot: ReturnType<typeof programmingDocumentSnapshot>,
     kind: 'checkpoint' | 'runner-files',
     runId?: string,
     runnerId?: string,
     executionMeetingId?: string
   ) {
-    const hashes = await this.fileHashes(snapshot.files);
-    const token = signRealtimePayload(
-      {
-        aud: 'tuturuuu.collaboration',
-        kind,
-        runId,
-        runnerId,
-        executionMeetingId,
-        roomId: this.metadata!.roomId,
-        resourceId: this.metadata!.resourceId,
-        resource: 'playground',
-        meetingId: this.metadata!.meetingId,
-        ownerId: this.metadata!.ownerId,
-        userId: this.metadata!.ownerId,
-        role: 'owner',
-        displayName: 'Checkpoint',
-        exp: Math.floor(Date.now() / 1000) + 30,
-      },
-      this.env.MEET_REALTIME_TOKEN_SECRET
-    );
-    const base = new URL(this.platformApiBaseUrl());
-    if (
-      base.protocol !== 'https:' &&
-      !['localhost', '127.0.0.1'].includes(base.hostname)
-    )
-      throw new Error('Invalid checkpoint origin');
-    const response = await fetch(
-      new URL('/api/v1/realtime/programming/checkpoint', base),
-      {
-        method: 'POST',
-        headers: serviceRequestHeaders(token),
-        body: JSON.stringify({
-          files: snapshot.files.filter(
-            (file) =>
-              this.metadata!.fileHashes?.[file.path] !== hashes[file.path]
-          ),
-          paths: snapshot.files.map((file) => file.path),
-          command: snapshot.command,
-          revision: this.metadata!.revision,
-        }),
-        signal: AbortSignal.timeout(30000),
-        redirect: 'manual',
-      }
-    );
-    if (!response.ok) throw new Error('Drive checkpoint rejected');
-    const saved = (await response.json()) as {
-      revision: number;
-      runComplete?: boolean;
-    };
-    if (
-      !Number.isSafeInteger(saved.revision) ||
-      saved.revision < this.metadata!.revision
-    )
-      throw new Error('Invalid checkpoint revision');
-    return saved;
+    return sendCollaborationCheckpoint({
+      metadata: this.metadata!,
+      secret: this.env.MEET_REALTIME_TOKEN_SECRET,
+      baseUrl: this.platformApiBaseUrl(),
+      snapshot,
+      kind,
+      runId,
+      runnerId,
+      executionMeetingId,
+    });
   }
 }

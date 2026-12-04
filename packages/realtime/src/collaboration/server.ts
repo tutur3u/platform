@@ -2,7 +2,14 @@ import { z } from 'zod';
 export const collaborationTicketSchema = z
   .object({
     aud: z.literal('tuturuuu.collaboration'),
-    kind: z.enum(['join', 'seed', 'checkpoint', 'runner-files', 'mira-code']),
+    kind: z.enum([
+      'join',
+      'seed',
+      'checkpoint',
+      'runner-files',
+      'mira-code',
+      'access',
+    ]),
     roomId: z.string().min(1).max(180),
     resourceId: z.guid(),
     ownerId: z.guid(),
@@ -25,6 +32,8 @@ export interface CollaborationPresence {
   file: string | null;
   cursor: { line: number; column: number } | null;
   pointer: { x: number; y: number } | null;
+  /** The room role behind this presence; the host is `owner`. */
+  role?: 'owner' | 'editor' | 'viewer';
   selection?: {
     startLine: number;
     startColumn: number;
@@ -53,6 +62,13 @@ export const collaborationPresenceSchema = z
     pointer: z
       .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
       .nullable(),
+  })
+  .strict();
+/** A signed Meet API push: revoked editors and the viewer-cursor switch. */
+export const collaborationAccessBody = z
+  .object({
+    downgrade: z.array(z.guid()).max(64).default([]),
+    viewerCursors: z.boolean(),
   })
   .strict();
 export const collaborationClientMessage = z.discriminatedUnion('type', [

@@ -22,4 +22,14 @@ export interface WorkbenchMeeting {
   onRunnerAvailability?: (availability: RunnerAvailability) => void;
   /** Compiler problems for C, C++ and Java; absent where the host has no checker. */
   check?: WorkbenchCheck;
+  /** Whether this person may Run; a room grants it apart from edit. */
+  canRun?: boolean;
+  /** Editor text size in pixels; the editor default when absent. */
+  fontSize?: number;
+  /** Keep the host's open file and cursor line in view. */
+  followOwner?: boolean;
+  /** Whether this person's pointer reaches the room; the room enforces it too. */
+  shareCursor?: boolean;
+  /** A view-only participant tried to type into the shared code. */
+  onViewOnlyInput?: () => void;
 }

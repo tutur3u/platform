@@ -6,6 +6,14 @@ import {
   programmingMiraRead,
   programmingMiraResolutionPending,
 } from './room-programming-mira';
+import { isMeetRoomAdmin, meetRoomAdminKey } from './room-admins';
+import {
+  nextProgrammingAccess,
+  programmingAccessCommandSchema,
+  readProgrammingAccess,
+  revokedProgrammingEditors,
+  tokenProgrammingCapabilities,
+} from './room-programming-access';
 import type { RoomServiceState } from './room-service';
 
 export const meetingProgrammingSchema = z
@@ -55,13 +63,17 @@ export function applyRoomProgramming(
       }),
     ])
     .safeParse(input);
-  if (!parsed.success)
+  if (!parsed.success) {
+    const command = programmingAccessCommandSchema.safeParse(input);
+    if (command.success)
+      return applyProgrammingAccess(snapshot, token, command.data);
     return applyRoomProgrammingMira(
       snapshot,
       token,
       snapshot.settings?.programming ?? null,
       input
     );
+  }
   const account = token.accountId ?? token.userId;
   const present = Object.values(snapshot.presence).some(
     (person) => (person.accountId ?? person.userId) === account
@@ -85,15 +97,24 @@ export function applyRoomProgramming(
       body: { error: 'Programming access denied' },
       status: 403,
     };
+  const policy = readProgrammingAccess(snapshot.settings?.programmingAccess);
   if (parsed.data.action === 'programming.read')
     return {
       state: snapshot,
       body: {
         selection: snapshot.settings?.programming ?? null,
+        access: policy,
+        capabilities: tokenProgrammingCapabilities(policy, token),
         ...(parsed.data.mira ? programmingMiraRead(snapshot, token) : {}),
       },
     };
   if (parsed.data.action === 'programming.run') {
+    if (!tokenProgrammingCapabilities(policy, token).run)
+      return {
+        state: snapshot,
+        body: { error: 'Run permission required' },
+        status: 403,
+      };
     const selection = snapshot.settings?.programming;
     if (
       selection?.kind !== 'playground' ||
@@ -150,6 +171,76 @@ export function applyRoomProgramming(
   return {
     state,
     body: { selection: parsed.data.selection },
+    messages: [roomSettingsMessage(state)],
+  };
+}
+
+function admittedActor(
+  snapshot: RoomServiceState,
+  token: MeetRealtimeTokenPayload
+) {
+  const account = token.accountId ?? token.userId;
+  return Object.values(snapshot.presence).some(
+    (person) => (person.accountId ?? person.userId) === account
+  );
+}
+
+/**
+ * Host permission changes and raised hands. Only signed server callers reach
+ * this, after the Meet API resolved the caller; the room re-checks the
+ * room-admin rule on its own token so a stale client cannot grant itself.
+ */
+function applyProgrammingAccess(
+  snapshot: RoomServiceState,
+  token: MeetRealtimeTokenPayload,
+  command: Parameters<typeof nextProgrammingAccess>[1]
+) {
+  const present = admittedActor(snapshot, token);
+  if (
+    !token.scopes.includes('meet:server') ||
+    snapshot.ended ||
+    (!present && token.role !== 'host')
+  )
+    return {
+      state: snapshot,
+      body: { error: 'Programming access denied' },
+      status: 403,
+    };
+  const current = readProgrammingAccess(snapshot.settings?.programmingAccess);
+  const capabilities = tokenProgrammingCapabilities(current, token);
+  const next = nextProgrammingAccess(current, command, {
+    key: meetRoomAdminKey(token),
+    admin: capabilities.admin,
+    name: token.displayName ?? '',
+    now: Date.now(),
+  });
+  if ('error' in next)
+    return {
+      state: snapshot,
+      body: { error: next.error },
+      status: next.status,
+    };
+  const state = {
+    ...snapshot,
+    settings: {
+      ...snapshot.settings,
+      shareNotes: snapshot.settings?.shareNotes ?? false,
+      programmingAccess: next,
+    },
+  };
+  const presentKeys = [
+    ...new Set(
+      Object.values(snapshot.presence)
+        .filter((person) => !isMeetRoomAdmin(person))
+        .map((person) => meetRoomAdminKey(person))
+    ),
+  ];
+  return {
+    state,
+    body: {
+      access: next,
+      revoked: revokedProgrammingEditors(current, next, presentKeys),
+    },
     messages: [roomSettingsMessage(state)],
   };
 }

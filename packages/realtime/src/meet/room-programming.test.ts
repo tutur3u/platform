@@ -25,7 +25,10 @@ it('allows admitted reading but restricts selection to the host', () => {
   };
   expect(
     roomService(admitted, token, { action: 'programming.read' })?.body
-  ).toEqual({ selection: null });
+  ).toMatchObject({
+    selection: null,
+    capabilities: { admin: false, edit: false, run: false, cursors: false },
+  });
   expect(
     roomService(admitted, token, {
       action: 'programming.set',
@@ -200,6 +203,16 @@ it('shares a scoped Playground run with the room and ignores stale receipts', ()
         id: project,
         language: 'python',
       } as const,
+      // The participant holds a run grant; without one the receipt is refused.
+      programmingAccess: {
+        editors: [],
+        runners: ['guest'],
+        everyoneEdit: false,
+        everyoneRun: false,
+        everyoneCursors: false,
+        requests: [],
+        revision: 1,
+      },
     },
   };
   const input = {

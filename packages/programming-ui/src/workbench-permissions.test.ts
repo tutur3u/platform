@@ -33,4 +33,17 @@ describe('authorized workbench controls', () => {
       false
     );
   });
+  it('takes Run from the meeting grant, apart from edit', () => {
+    expect(workbenchPermissions('viewer', 'open', true, true)).toEqual({
+      owner: false,
+      canExecute: true,
+      editable: false,
+    });
+    expect(workbenchPermissions('editor', 'open', true, false).canExecute).toBe(
+      false
+    );
+    expect(workbenchPermissions('owner', 'open', false, true).canExecute).toBe(
+      false
+    );
+  });
 });

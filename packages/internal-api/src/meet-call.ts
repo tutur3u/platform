@@ -1,4 +1,5 @@
 import type { MeetPersonalAssistantReply } from './meet-search-grounding';
+export * from './meet-programming-access';
 export type {
   MeetPersonalAssistantReply,
   MeetSearchGrounding,
