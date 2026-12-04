@@ -291,9 +291,11 @@ transcript keeps a minimum height and the dialog scrolls, so the composer is
 never cut off. Each live reply is one turn: it grows while streaming and closes
 when the server marks the turn finished, and turns replayed after a reconnect
 are closed. Typed input sent during a voice session shows as its own turn.
-Typed and spoken turns share one timeline ordered by time. Regression coverage:
+A typed question shows as soon as it is sent. Typed and spoken turns share one
+timeline ordered by time; replayed server times are shifted so none is later than
+this device's clock, and each new turn is stamped after the latest one shown. Regression coverage:
 `personal-chat-scroll.test.tsx`, `live-transcript-turns.test.tsx`,
-`live-panel-layout.test.tsx`.
+`live-panel-layout.test.tsx`, `turn-time.test.ts`.
 
 Private Mira receives only the requester's microphone and private typed input.
 It receives no room chat history, room roster or selected-workspace context.

@@ -154,3 +154,35 @@ it('closes replayed turns so a reconnect never extends an archived one', async (
     result.current.transcript[1]!.at
   );
 });
+
+it('keeps new turns after replayed ones when the server clock runs ahead', async () => {
+  const { result } = await startSession();
+  const now = Date.now();
+  const ahead = (ms: number) => new Date(now + 3_600_000 + ms).toISOString();
+  act(() =>
+    Socket.current.receive({
+      type: 'history',
+      turns: [
+        { role: 'user', text: 'Replayed question', at: ahead(0) },
+        { role: 'assistant', text: 'Replayed answer.', at: ahead(5000) },
+      ],
+    })
+  );
+  const [question, answer] = result.current.transcript;
+  // Shifted together: the gap is kept and the newest is not in the future.
+  expect(answer!.at - question!.at).toBe(5000);
+  expect(answer!.at).toBeLessThanOrEqual(Date.now());
+  act(() => {
+    result.current.send({ type: 'text', text: 'Typed now' });
+    Socket.current.receive(delta('assistant', 'Fresh answer.'));
+  });
+  expect(texts(result.current.transcript)).toEqual([
+    'user:Replayed question',
+    'assistant:Replayed answer.',
+    'user:Typed now',
+    'assistant:Fresh answer.',
+  ]);
+  const times = result.current.transcript.map((turn) => turn.at);
+  expect([...times].sort((a, b) => a - b)).toEqual(times);
+  expect(new Set(times.slice(1)).size).toBe(times.length - 1);
+});

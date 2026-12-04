@@ -79,7 +79,7 @@ it('opens the private chat as the dialog body that takes its remaining height', 
   // The chat sits under the header and takes the remaining space.
   expect(body.parentElement).toBe(dialog);
   expect(body.className.split(' ')).toEqual(
-    expect.arrayContaining(['flex', 'flex-1', 'flex-col'])
+    expect.arrayContaining(['flex', 'min-h-0', 'flex-1', 'flex-col'])
   );
   const header = screen.getByRole('heading', {
     name: 'open_private',

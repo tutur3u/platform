@@ -13,6 +13,7 @@ import { MEETING_APP } from '../../../runtime';
 import { liveErrorMessageKey } from '../../live-assistant/live-errors';
 import { useLiveSession } from '../../live-assistant/live-session-store';
 import { confirmPrivateChoice } from '../../live-assistant/private-choice';
+import { nextTurnAt } from '../../live-assistant/turn-time';
 import { MeetAiRefusalState } from '../../meet-ai-refusal/meet-ai-refusal-state';
 import { showModelFallbackNotice } from '../../meeting-ai-settings/model-fallback';
 import {
@@ -109,6 +110,21 @@ export function PersonalChat({
   const [share, setShare] = useState<string | null>(null);
   const activeScope = useRef({ accountId, meetingId });
   activeScope.current = { accountId, meetingId };
+  // The question shows as soon as it is sent and joins the history with its answer.
+  const [asking, setAsking] = useState<Turn | null>(null);
+  const askingRef = useRef<Turn | null>(null);
+  const showAsking = (turn: Turn | null) => {
+    askingRef.current = turn;
+    setAsking(turn);
+  };
+  // New turns never sort before one already shown, whichever clock stamped it.
+  const latestAt = useRef(0);
+  latestAt.current = Math.max(
+    0,
+    ...history.map((turn) => turn.at),
+    asking?.at ?? 0,
+    ...(session?.transcript ?? []).map((turn) => turn.at ?? 0)
+  );
   const retry = useRef<{
     question: string;
     requestId: string;
@@ -133,7 +149,16 @@ export function PersonalChat({
           requestId: crypto.randomUUID(),
           startedAt: Date.now(),
         };
-      const askedAt = retry.current.startedAt;
+      const asked =
+        askingRef.current?.body === question
+          ? askingRef.current
+          : {
+              id: crypto.randomUUID(),
+              body: question,
+              assistant: false as const,
+              at: nextTurnAt(latestAt.current),
+            };
+      showAsking(asked);
       const result = await askPersonalMeetAssistant(meetingId, {
         ...retry.current,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -149,25 +174,21 @@ export function PersonalChat({
       setHistory((current) => {
         const turns: Turn[] = [
           ...current,
-          {
-            id: crypto.randomUUID(),
-            body: question,
-            assistant: false,
-            at: askedAt,
-          },
+          asked,
           {
             id: crypto.randomUUID(),
             body: result.notices?.includes('search_result_expired')
               ? callT('assistant_search_result_expired')
               : result.text,
             assistant: true,
-            at: Date.now(),
+            at: nextTurnAt(Math.max(latestAt.current, asked.at)),
             ...(result.grounding ? { grounding: result.grounding } : {}),
             question,
           },
         ];
         return turns.slice(-40);
       });
+      showAsking(null);
       retry.current = null;
       setDraft('');
     },
@@ -348,7 +369,7 @@ export function PersonalChat({
         />
       )}
       <PersonalChatMessages
-        history={history}
+        history={asking ? [...history, asking] : history}
         sent={sent}
         session={session}
         pending={ask.isPending}

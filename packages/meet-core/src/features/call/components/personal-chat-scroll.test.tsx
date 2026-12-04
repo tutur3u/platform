@@ -388,3 +388,53 @@ it('opens on the newest message when a hidden transcript is shown again', () => 
   expect(list.scrollTop).toBe(1500);
   expect(screen.queryByRole('button', { name: 'latest' })).toBeNull();
 });
+
+it('shows the typed question at once and keeps it once the answer arrives', async () => {
+  let answer: (value: { text: string }) => void = () => {};
+  ask.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve;
+    })
+  );
+  renderChat();
+  fireEvent.change(screen.getByRole('textbox', { name: 'personal_chat' }), {
+    target: { value: 'Is this private?' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'send' }));
+  expect(await screen.findByText('Is this private?')).toBeTruthy();
+  expect(texts()).toEqual(['Is this private?']);
+  expect(screen.getByText('mira_thinking')).toBeTruthy();
+  await act(async () => answer({ text: 'Yes, only you see it.' }));
+  await screen.findByText('Yes, only you see it.');
+  expect(screen.getAllByText('Is this private?')).toHaveLength(1);
+  expect(texts()).toEqual([
+    'Is this private?',
+    expect.stringContaining('Yes, only you see it.'),
+  ]);
+});
+
+it('places a typed turn after spoken turns stamped by a clock that runs ahead', async () => {
+  ask.mockResolvedValueOnce({ text: 'Typed answer' });
+  const ahead = Date.now() + 3_600_000;
+  publishLiveSession(
+    session(
+      [
+        { role: 'user', text: 'Spoken question', at: ahead },
+        { role: 'assistant', text: 'Spoken answer', at: ahead + 1 },
+      ],
+      'ended'
+    )
+  );
+  renderChat();
+  fireEvent.change(screen.getByRole('textbox', { name: 'personal_chat' }), {
+    target: { value: 'Typed question' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'send' }));
+  await screen.findByText('Typed answer');
+  expect(texts()).toEqual([
+    'Spoken question',
+    expect.stringContaining('Spoken answer'),
+    'Typed question',
+    expect.stringContaining('Typed answer'),
+  ]);
+});

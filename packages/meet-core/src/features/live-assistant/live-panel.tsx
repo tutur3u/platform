@@ -208,7 +208,10 @@ export function MeetLivePanel({
           </DialogDescription>
         </DialogHeader>
         {v2 ? (
-          <div data-slot="private-mira-chat" className="flex flex-1 flex-col">
+          <div
+            data-slot="private-mira-chat"
+            className="flex min-h-0 flex-1 flex-col"
+          >
             {open && (
               <PersonalChat
                 meetingId={meetingId}

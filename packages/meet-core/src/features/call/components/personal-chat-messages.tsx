@@ -197,16 +197,20 @@ export function PersonalChatMessages({
       order,
       node: renderTurn(turn),
     })),
-    ...spoken.map((turn, index) => ({
-      at: turn.at ?? Number.POSITIVE_INFINITY,
-      order: history.length + index,
-      node:
-        turn.role === 'assistant' ? (
-          <Reply key={`live-${index}-${turn.role}`} body={turn.text} />
-        ) : (
-          <Bubble key={`live-${index}-${turn.role}`} body={turn.text} />
-        ),
-    })),
+    ...spoken.map((turn, index) => {
+      // A turn's time is unique and fixed, so it keeps the turn's key stable.
+      const key = `live-${turn.role}-${turn.at ?? `i${index}`}`;
+      return {
+        at: turn.at ?? Number.POSITIVE_INFINITY,
+        order: history.length + index,
+        node:
+          turn.role === 'assistant' ? (
+            <Reply key={key} body={turn.text} />
+          ) : (
+            <Bubble key={key} body={turn.text} />
+          ),
+      };
+    }),
   ].sort((a, b) => a.at - b.at || a.order - b.order);
   return (
     <div className="relative flex min-h-24 flex-1 flex-col">

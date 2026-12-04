@@ -23,6 +23,7 @@ import {
   microphoneErrorCode,
   withDeadline,
 } from './live-errors';
+import { nextTurnAt, replayedTurnTimes } from './turn-time';
 
 type ActiveSession = {
   sessionId: string;
@@ -132,7 +133,12 @@ export function useLiveAssistant(
     if (message.type === 'text')
       setTranscript((items) => [
         ...items.slice(-39),
-        { role: 'user', text: message.text, at: Date.now(), done: true },
+        {
+          role: 'user',
+          text: message.text,
+          at: nextTurnAt(items.at(-1)?.at),
+          done: true,
+        },
       ]);
     return true;
   }, []);
@@ -204,15 +210,18 @@ export function useLiveAssistant(
       )
         current.player.play(message.data, message.sampleRate);
       // Replayed turns are closed, so a reconnect never extends an archived one.
-      if (message.type === 'history')
+      if (message.type === 'history') {
+        const turns = message.turns.slice(-40);
+        const times = replayedTurnTimes(turns.map((turn) => turn.at));
         setTranscript(
-          message.turns.slice(-40).map((turn) => ({
+          turns.map((turn, index) => ({
             role: turn.role,
             text: turn.text,
-            at: Date.parse(turn.at) || Date.now(),
+            at: times[index] ?? Date.now(),
             done: true,
           }))
         );
+      }
       if (message.type === 'interrupt') current.player.interrupt();
       if (message.type === 'usage') setUsage(message);
       if (message.type === 'context') setOrganized(message.compressed);
@@ -242,7 +251,11 @@ export function useLiveAssistant(
             ];
           return [
             ...items.slice(-39),
-            { role: message.role, text: message.text, at: Date.now() },
+            {
+              role: message.role,
+              text: message.text,
+              at: nextTurnAt(last?.at),
+            },
           ];
         });
     };
