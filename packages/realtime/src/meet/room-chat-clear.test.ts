@@ -327,19 +327,46 @@ describe('clear chat erasure details', () => {
     } as RoomServiceState;
   }
 
-  it('deletes a file with no storage generation by its path', () => {
+  it('drops a file with no generation when its path is not a room chat key', () => {
     const cleared = applyRoomChatClear(withFile({}), host, {
       action: 'chat.clear',
     })!.state;
     expect(cleared.attachments?.[fileId]).toBeUndefined();
+    expect(cleared.chatFiles?.pendingDeletes ?? {}).toEqual({});
     expect(JSON.stringify(cleared)).not.toContain('secret-plan');
-    expect(Object.values(cleared.chatFiles?.pendingDeletes ?? {})).toEqual([
-      expect.objectContaining({
-        path: attachment.path,
-        storageWsId: attachment.storageWsId,
-        accountId: HOST,
-      }),
-    ]);
+  });
+
+  it('hides a file shared before the cutoff after its message is evicted', () => {
+    let state: MeetRoomSnapshot = admitOrHold(
+      createMeetRoomSnapshot(),
+      host,
+      at(0)
+    ).state;
+    state = {
+      ...state,
+      attachments: {
+        [fileId]: { ...attachment, published: false, ownerAccountId: HOST },
+      },
+    };
+    state = applyMeetRoomCommand(state, {
+      token: host,
+      now: at(1),
+      message: {
+        type: 'chat.message',
+        body: 'the plan',
+        requestId: 'r-file',
+        attachmentIds: [fileId],
+      },
+    }).state;
+    expect(state.attachments?.[fileId]?.sharedAt).toBe(at(1));
+    state = admitOrHold(state, late, at(2)).state;
+    // The sharing message has left the retained chat window.
+    const evicted = { ...state, chat: [] } as RoomServiceState;
+    const read = (token: MeetRealtimeTokenPayload) =>
+      roomService(evicted, server(token), { action: 'attachment', id: fileId })
+        .status;
+    expect(read(late)).toBe(404);
+    expect(read(host)).toBeUndefined();
   });
 
   it('keeps a late joiner from reading a file shared in hidden chat', () => {

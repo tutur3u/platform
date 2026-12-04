@@ -25,7 +25,16 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   }),
 }));
 
-import { deleteClaimedChatUploads } from './chat-upload-cleanup';
+import {
+  applyRoomChatClear,
+  createMeetRoomSnapshot,
+  getMeetRealtimeScopesForRole,
+  meetRealtimeTokenPayloadSchema,
+} from '@tuturuuu/realtime/meet';
+import {
+  chatUploadCleanupItemAllowed,
+  deleteClaimedChatUploads,
+} from './chat-upload-cleanup';
 
 const secret = 'cleanup-test-secret';
 const wsId = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
@@ -184,4 +193,59 @@ it('refuses another service purpose', async () => {
       request({ roomId: 'room', items: [] }, 'self-outbox')
     )
   ).rejects.toMatchObject({ status: 401 });
+});
+
+it('accepts the delete a chat clear queues for a file without a generation', () => {
+  const wsId = '30000000-0000-4000-8000-000000000001';
+  const meetingId = '20000000-0000-4000-8000-000000000001';
+  const roomId = `${wsId}:${meetingId}`;
+  const fileId = '40000000-0000-4000-8000-000000000001';
+  const generation = '50000000-0000-4000-8000-000000000001';
+  const hostId = '60000000-0000-4000-8000-000000000001';
+  const host = meetRealtimeTokenPayloadSchema.parse({
+    accountId: hostId,
+    userId: hostId,
+    role: 'host',
+    mode: 'call',
+    exp: Math.floor(Date.now() / 1000) + 600,
+    meetingId,
+    wsId,
+    roomId,
+    scopes: getMeetRealtimeScopesForRole('host'),
+  });
+  const file = (path: string) => ({
+    ...createMeetRoomSnapshot(),
+    chat: [
+      {
+        type: 'chat.message' as const,
+        id: 'm1',
+        userId: hostId,
+        displayName: 'Host',
+        body: 'file',
+        createdAt: new Date().toISOString(),
+        attachmentIds: [fileId],
+      },
+    ],
+    attachments: {
+      [fileId]: {
+        id: fileId,
+        name: 'notes.pdf',
+        size: 10,
+        contentType: 'application/pdf',
+        path,
+        storageWsId: wsId,
+        published: true,
+      },
+    },
+  });
+  const queued = (path: string) =>
+    Object.values(
+      applyRoomChatClear(file(path), host, { action: 'chat.clear' })?.state
+        .chatFiles?.pendingDeletes ?? {}
+    );
+  const [item] = queued(`Meet/${meetingId}/Chat/${fileId}.${generation}.pdf`);
+  expect(item).toMatchObject({ generation, accountId: '' });
+  expect(chatUploadCleanupItemAllowed(roomId, item!, wsId)).toBe(true);
+  // A path cleanup would refuse is dropped, not queued forever.
+  expect(queued(`Meet/${meetingId}/Chat/${fileId}.pdf`)).toEqual([]);
 });

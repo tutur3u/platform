@@ -16,11 +16,27 @@ const clearCommand = z.object({ action: z.literal('chat.clear') }).strict();
 
 type AssistantRequests = NonNullable<RoomServiceState['aiRequests']>;
 
+const uuid =
+  '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
+const chatKey = new RegExp(
+  `^Meet/(${uuid})/Chat/${uuid}\\.(${uuid})\\.[a-z0-9]+$`
+);
+
+/** The generation in this room's chat storage key, the format cleanup accepts. */
+export function roomChatKeyGeneration(roomId: string, path: string) {
+  const [, meetingId, ...rest] = roomId.split(':');
+  const match = chatKey.exec(path);
+  if (rest.length || !meetingId || !match) return undefined;
+  return match[1]?.toLowerCase() === meetingId.toLowerCase()
+    ? match[2]
+    : undefined;
+}
+
 /** Erases the files the cleared messages shared, keeping no name or path. */
 function eraseClearedFiles<State extends MeetRoomSnapshot>(
   state: State,
   cleared: readonly RoomChatEntry[],
-  accountId: string,
+  roomId: string,
   now: number
 ): State {
   let next = state;
@@ -30,23 +46,31 @@ function eraseClearedFiles<State extends MeetRoomSnapshot>(
     const file = next.attachments?.[id];
     if (!file || file.deleting) continue;
     if (!file.generation || !file.ownerAccountId) {
-      // A record with no upload generation is deleted by its storage path,
-      // under a fresh key the reaper can acknowledge.
       const attachments = { ...next.attachments };
       delete attachments[id];
-      next = queueUploadDelete(
-        { ...next, attachments },
-        id,
-        {
-          accountId: file.ownerAccountId ?? accountId,
-          bytes: file.size,
-          at: now,
-          generation: file.generation ?? crypto.randomUUID(),
-          path: file.path,
-          storageWsId: file.storageWsId,
-        },
-        now
-      );
+      next = { ...next, attachments };
+      // Only this room's chat key names its own generation, which the
+      // cleanup route accepts; any other record is dropped.
+      const generation = roomChatKeyGeneration(roomId, file.path);
+      if (
+        generation &&
+        (!file.generation ||
+          file.generation.toLowerCase() === generation.toLowerCase())
+      )
+        next = queueUploadDelete(
+          next,
+          id,
+          {
+            // No owner: charge no one's upload budget.
+            accountId: file.ownerAccountId ?? '',
+            bytes: file.size,
+            at: now,
+            generation,
+            path: file.path,
+            storageWsId: file.storageWsId,
+          },
+          now
+        );
       continue;
     }
     next = queueUploadDelete(
@@ -155,7 +179,7 @@ export function applyRoomChatClear<State extends MeetRoomSnapshot>(
     (state as Partial<RoomServiceState>).aiRequests
   );
   const next: State = {
-    ...eraseClearedFiles(state, cleared, accountId, now),
+    ...eraseClearedFiles(state, cleared, token.roomId, now),
     ...(requests ? { aiRequests: requests } : {}),
     chat: [line],
     chatHistory: {

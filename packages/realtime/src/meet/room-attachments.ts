@@ -35,6 +35,8 @@ export type RoomAttachment = z.infer<typeof roomAttachmentSchema> & {
   generation?: string;
   /** Set before a key is returned for deletion, so it cannot be published. */
   deleting?: boolean;
+  /** When a chat message shared it; chat visibility gates reading it. */
+  sharedAt?: string;
 };
 
 export const MEET_CHAT_ROOM_BYTE_BUDGET = 200 * 1024 * 1024;

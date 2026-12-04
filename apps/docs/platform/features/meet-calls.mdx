@@ -4488,8 +4488,9 @@ Room chat supports Markdown, avatars, and up to five 25 MiB attachments per mess
   else guest id), so a reload, a second device or a rejoin keeps the original
   cutoff. The host and room admins always receive the full history. The room
   Durable Object applies the rule to the join replay and to the room-service
-  `read` history and to reading a file a hidden message shared (404); live
-  messages only reach people already in the room.
+  `read` history and to reading a file a hidden message shared (404, compared
+  by the file's `sharedAt`, so it holds after the message leaves the retained
+  chat); live messages only reach people already in the room.
 - Room Mira answers with the asker's view: a mention (the recent 40 messages)
   and Live context use only the chat the asker may see, after the last clear.
   The answer is posted to the whole room. This is an accepted product decision:
@@ -4502,7 +4503,9 @@ Room chat supports Markdown, avatars, and up to five 25 MiB attachments per mess
   403 from the `chat.clear` room-service action). Everyone in the call receives
   `chat.cleared` and a system line, **Chat was cleared by {name}**. The room
   drops the messages from its stored snapshot, queues the files they shared
-  for deletion, and fences every later replay and read at the clear time, so a
+  for deletion (a record with no upload generation is queued only when its
+  path is this room's chat storage key, charged to no one's upload budget
+  when it has no owner, and otherwise dropped), and fences every later replay and read at the clear time, so a
   reload or rejoin shows nothing from before. It keeps `chatHistory.clears`
   (who cleared, when, how many messages) and the running
   `chatHistory.clearedMessages`; the host `costs` view reports

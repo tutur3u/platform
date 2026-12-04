@@ -112,13 +112,18 @@ export function roomChatVisibleTo(
   state: MeetRoomSnapshot,
   viewer: ChatViewer
 ): RoomChatEntry[] {
-  const cleared = state.chatHistory?.clearedAt;
-  const chat = (state.chat ?? []).filter(
-    (entry) => cleared === undefined || Date.parse(entry.createdAt) >= cleared
+  const since = roomChatCutoff(state, viewer);
+  return (state.chat ?? []).filter(
+    (entry) => Date.parse(entry.createdAt) >= since
   );
-  if (!hidesEarlierChat(state.settings) || isMeetRoomAdmin(viewer)) return chat;
-  const since = joinedSince(state, viewer);
-  return chat.filter((entry) => Date.parse(entry.createdAt) >= since);
+}
+
+/** The earliest chat time this viewer may receive. */
+function roomChatCutoff(state: MeetRoomSnapshot, viewer: ChatViewer) {
+  const cleared = state.chatHistory?.clearedAt ?? Number.NEGATIVE_INFINITY;
+  if (!hidesEarlierChat(state.settings) || isMeetRoomAdmin(viewer))
+    return cleared;
+  return Math.max(cleared, joinedSince(state, viewer));
 }
 
 /** A person's message, not a system line, notice or Mira answer. */
@@ -147,6 +152,13 @@ export function roomAttachmentVisibleTo(
   id: string,
   viewer: MeetRealtimeTokenPayload
 ) {
+  const sharedAt = state.attachments?.[id]?.sharedAt;
+  if (sharedAt)
+    return (
+      Date.parse(sharedAt) >=
+      roomChatCutoff(state, withMeetRoomAdmin(state, viewer))
+    );
+  // Files shared before the share time was kept: find the sharing message.
   const sharing = (state.chat ?? []).filter((entry) =>
     entry.attachmentIds?.includes(id)
   );

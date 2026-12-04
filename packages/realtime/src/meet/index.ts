@@ -90,6 +90,7 @@ export {
   resolveMeetAssistantLanguage,
 } from './assistant-language';
 export { retainRoomChat } from './chat-retention';
+export { applyRoomChatClear, roomChatKeyGeneration } from './room-chat-clear';
 export { hidesEarlierChat } from './room-chat-history';
 export { MeetCommandExecutor } from './command-executor';
 export { MEET_REALTIME_URL, resolveMeetRealtimeUrl } from './endpoint';

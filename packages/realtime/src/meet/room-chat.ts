@@ -43,7 +43,7 @@ export function applyChatMessage(
       file.ownerAccountId !== (token.accountId ?? userId)
     )
       return denied(state, 'attachment_unavailable', message.requestId);
-    attachments[id] = { ...file, published: true };
+    attachments[id] = { ...file, published: true, sharedAt: now };
   }
   const entry: Extract<MeetRealtimeServerMessage, { type: 'chat.message' }> = {
     type: 'chat.message',
