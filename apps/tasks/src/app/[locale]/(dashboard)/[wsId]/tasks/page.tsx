@@ -9,6 +9,7 @@ import { resolveTaskBoardEntrypoint } from '@/lib/tasks/task-board-entrypoint';
 
 interface Props {
   params: Promise<{
+    locale: string;
     wsId: string;
   }>;
 }
@@ -16,7 +17,7 @@ interface Props {
 export default async function Page({ params }: Props) {
   await connection();
 
-  const { wsId: id } = await params;
+  const { locale, wsId: id } = await params;
   const user = await getSatelliteAppSessionUser('tasks');
 
   if (!user?.id) redirect('/login');
@@ -29,7 +30,8 @@ export default async function Page({ params }: Props) {
   const requestHeaders = await headers();
   const boardId = await resolveTaskBoardEntrypoint(
     workspace.id,
-    withForwardedInternalApiAuth(requestHeaders)
+    withForwardedInternalApiAuth(requestHeaders),
+    { locale }
   );
 
   if (!boardId) {

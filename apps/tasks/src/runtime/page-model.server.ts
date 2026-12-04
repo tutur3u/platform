@@ -50,7 +50,8 @@ async function inWorkspace<Page>(
 function loadEntrypoint(ctx: PageContext) {
   return inWorkspace(ctx, (scope) =>
     entrypointRedirect(scope, {
-      locale: ctx.localePrefixed ? ctx.locale : null,
+      locale: ctx.locale,
+      localePrefixed: ctx.localePrefixed,
       search: ctx.rawSearch,
     })
   );

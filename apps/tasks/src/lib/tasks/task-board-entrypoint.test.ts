@@ -20,8 +20,13 @@ vi.mock('@tuturuuu/internal-api', async (importOriginal) => ({
   updateWorkspaceTaskList: mocks.updateWorkspaceTaskList,
 }));
 
+// Outside a Next request there is no ambient locale, so a lookup without an
+// explicit locale rejects.
 vi.mock('next-intl/server', () => ({
-  getTranslations: async () => (key: string) => key,
+  getTranslations: async (options?: { locale?: string }) => {
+    if (!options?.locale) throw new Error('No request locale available');
+    return (key: string) => key;
+  },
 }));
 
 const { resolveTaskBoardEntrypoint } = await import('./task-board-entrypoint');
@@ -76,6 +81,34 @@ describe('resolveTaskBoardEntrypoint', () => {
     );
     await expect(resolveTaskBoardEntrypoint('ws-1', auth)).resolves.toBe(
       'board-1'
+    );
+  });
+
+  it('bootstraps a first board for a workspace with none when given a locale', async () => {
+    mocks.listWorkspaceTaskBoards.mockResolvedValue({ boards: [], count: 0 });
+    mocks.getUserWorkspaceConfig.mockResolvedValue(null);
+    mocks.createWorkspaceTaskBoard.mockResolvedValue({
+      board: { id: 'board-new' },
+    });
+    mocks.listWorkspaceTaskLists.mockResolvedValue({
+      lists: [{ id: 'list-1', name: 'To Do' }],
+    });
+
+    await expect(
+      resolveTaskBoardEntrypoint('ws-1', auth, { locale: 'en' })
+    ).resolves.toBe('board-new');
+    expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledTimes(1);
+    expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledWith(
+      'ws-1',
+      { name: 'ws-tasks.default_board_name' },
+      auth
+    );
+    expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
+      'ws-1',
+      'board-new',
+      'list-1',
+      { name: 'ws-tasks.default_list_todo' },
+      auth
     );
   });
 });

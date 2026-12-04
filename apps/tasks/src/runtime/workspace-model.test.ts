@@ -136,11 +136,11 @@ describe('workspaceModel', () => {
   });
 
   it.each([
-    [null, '/personal/boards/board-1'],
-    ['vi', '/vi/personal/boards/board-1'],
+    [false, '/personal/boards/board-1'],
+    [true, '/vi/personal/boards/board-1'],
   ] as const)(
-    'keeps the requested locale %s and raw query on an entry board',
-    async (locale, destination) => {
+    'keeps the requested locale (prefixed: %s) and raw query on an entry board',
+    async (localePrefixed, destination) => {
       const scope = await workspaceModel('personal');
       if (scope.kind !== 'workspace')
         throw new Error('Expected workspace access');
@@ -151,8 +151,13 @@ describe('workspaceModel', () => {
 
       const search = '?ref=a%2fb&ref=a+b';
       await expect(
-        entrypointRedirect(scope, { locale, search })
+        entrypointRedirect(scope, { locale: 'vi', localePrefixed, search })
       ).rejects.toThrow('REDIRECT');
+      expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
+        'ws-1',
+        expect.anything(),
+        { locale: 'vi' }
+      );
       expect(mocks.redirect).toHaveBeenCalledWith(`${destination}${search}`);
     }
   );

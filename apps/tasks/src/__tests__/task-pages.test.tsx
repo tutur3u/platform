@@ -177,7 +177,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-default',
     });
@@ -196,7 +196,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-first',
     });
@@ -209,7 +209,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-created',
     });
@@ -258,7 +258,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-created',
     });
@@ -295,7 +295,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-race-winner',
     });
@@ -322,7 +322,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-payload-race-winner',
     });
@@ -475,7 +475,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'personal' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'personal' }) })
     ).rejects.toMatchObject({ href: '/personal/boards/personal-default' });
     expect(mocks.listWorkspaceTaskBoards).toHaveBeenCalledWith(
       'personal-workspace',
@@ -524,7 +524,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/boards/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/workspace-1/boards/board-default',
     });
@@ -659,7 +659,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       href: '/login',
     });
@@ -672,7 +672,7 @@ describe('tasks app task pages', () => {
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
 
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({
       digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
     });
@@ -689,7 +689,7 @@ describe('tasks app task pages', () => {
     const { default: Page } =
       await import('@/app/[locale]/(dashboard)/[wsId]/tasks/page');
     await expect(
-      Page({ params: Promise.resolve({ wsId: 'workspace-1' }) })
+      Page({ params: Promise.resolve({ locale: 'en', wsId: 'workspace-1' }) })
     ).rejects.toMatchObject({ href: '/' });
     expect(mocks.notFound).not.toHaveBeenCalled();
     expect(mocks.redirect).toHaveBeenCalledExactlyOnceWith('/');
