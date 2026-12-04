@@ -27,6 +27,13 @@ import { useAnalysisFeedback } from './analysis-feedback';
 import { withTransientRetry } from './analysis-retry';
 import { PollCard } from './poll-card';
 import { PollComposer } from './poll-composer';
+import {
+  endedUnarchived,
+  filterPollList,
+  type PollListTab,
+  pollListCounts,
+} from './poll-list-filter';
+import { PollListTabs } from './poll-list-tabs';
 import { PollsParticipantPreview } from './polls-participant-preview';
 import {
   PollsClosingError,
@@ -66,6 +73,9 @@ export function PollsToolPanel() {
   const polls = query.data?.polls ?? [];
   const canManage = query.data?.canManage ?? false;
   const ordered = orderPolls(polls);
+  const [tab, setTab] = useState<PollListTab>('active');
+  const listed = filterPollList(ordered, tab);
+  const counts = pollListCounts(polls);
   const previewPolls = participantPolls(ordered);
   const preview = useParticipantPreviewToggle();
   const activeCount = polls.filter((poll) => poll.status === 'active').length;
@@ -209,13 +219,35 @@ export function PollsToolPanel() {
           <Empty compact dashed icon={ChartColumn} title={t('empty')} />
         )}
         {polls.length > 0 && (
+          <PollListTabs
+            tab={tab}
+            onTabChange={setTab}
+            counts={counts}
+            endedCount={endedUnarchived(polls)}
+            busy={busy}
+            onArchiveEnded={
+              canManage
+                ? () => mutation.mutate({ action: 'archive_ended' })
+                : undefined
+            }
+          />
+        )}
+        {polls.length > 0 && listed.length === 0 && (
+          <Empty
+            compact
+            dashed
+            icon={ChartColumn}
+            title={t(tab === 'archived' ? 'empty_archived' : 'empty_active')}
+          />
+        )}
+        {listed.length > 0 && (
           <div
             className={cn(
               'grid items-start gap-3',
-              ordered.length > 1 && '@5xl:grid-cols-2'
+              listed.length > 1 && '@5xl:grid-cols-2'
             )}
           >
-            {ordered.map((poll) => (
+            {listed.map((poll) => (
               <PollCard
                 key={poll.id}
                 poll={poll}

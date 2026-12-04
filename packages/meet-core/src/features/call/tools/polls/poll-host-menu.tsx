@@ -1,6 +1,14 @@
 'use client';
 
-import { Download, Ellipsis, Sparkles, Trash2, Vote } from '@tuturuuu/icons';
+import {
+  Archive,
+  ArchiveRestore,
+  Download,
+  Ellipsis,
+  Sparkles,
+  Trash2,
+  Vote,
+} from '@tuturuuu/icons';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,8 +35,9 @@ import { pollExportUrl } from '../../lib/polls-client';
 import { useActivityModalOpen } from '../../stage-layout/activity-pane-context';
 
 /**
- * A host's secondary poll actions: Mira summary, exports and delete. Delete
- * asks in a dialog first, since it removes every response.
+ * A host's secondary poll actions: Mira summary, exports, archive and
+ * delete. Delete asks in a dialog first, since it removes every response;
+ * so does archiving a running poll, since it closes the poll.
  */
 export function PollHostMenu({
   meetingId,
@@ -36,8 +45,12 @@ export function PollHostMenu({
   question,
   launched,
   busy,
+  live = false,
+  archived = false,
   onVote,
   onSummarize,
+  onArchive,
+  onUnarchive,
   onDelete,
 }: {
   meetingId: string;
@@ -45,19 +58,26 @@ export function PollHostMenu({
   question: string;
   launched: boolean;
   busy: boolean;
+  /** The poll is taking responses, so archiving closes it first. */
+  live?: boolean;
+  archived?: boolean;
   /** Opens the host's own ballot while the poll runs. */
   onVote?: () => void;
   onSummarize: () => void;
+  onArchive?: () => void;
+  onUnarchive?: () => void;
   onDelete: () => void;
 }) {
   const t = useTranslations('meet.call.polls');
   const noticeId = useId();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<'delete' | 'archive' | null>(
+    null
+  );
   // A hidden pane must not keep a portal open over another activity.
   const menuVisible = useActivityModalOpen(menuOpen);
   if (menuOpen && !menuVisible) setMenuOpen(false);
-  const dialogOpen = useActivityModalOpen(confirming);
+  const dialogOpen = useActivityModalOpen(confirming !== null);
   // Shared menu items keep the menu open, so each action closes it.
   const choose = (run: () => void) => () => {
     setMenuOpen(false);
@@ -125,31 +145,73 @@ export function PollHostMenu({
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
+          {archived && onUnarchive && (
+            <DropdownMenuItem disabled={busy} onSelect={choose(onUnarchive)}>
+              <ArchiveRestore className="size-4" />
+              {t('unarchive')}
+            </DropdownMenuItem>
+          )}
+          {!archived && onArchive && (
+            <DropdownMenuItem
+              disabled={busy}
+              onSelect={choose(() =>
+                live ? setConfirming('archive') : onArchive()
+              )}
+            >
+              <Archive className="size-4" />
+              {t('archive')}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             disabled={busy}
-            onSelect={choose(() => setConfirming(true))}
+            onSelect={choose(() => setConfirming('delete'))}
           >
             <Trash2 className="size-4" />
             {t('delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AlertDialog open={dialogOpen} onOpenChange={setConfirming}>
+      <AlertDialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!open) setConfirming(null);
+        }}
+      >
         <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('delete_title')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t('delete_description')}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onDelete}>
-              <Trash2 className="size-4" />
-              {t('delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
+          {confirming === 'archive' ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('archive_live_title')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t('archive_live_description')}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                <AlertDialogAction onClick={onArchive}>
+                  <Archive className="size-4" />
+                  {t('archive_live_confirm')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('delete_title')}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t('delete_description')}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={onDelete}>
+                  <Trash2 className="size-4" />
+                  {t('delete')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
         </AlertDialogContent>
       </AlertDialog>
     </>

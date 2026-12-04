@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { meetRoomTextLocale } from './assistant-language';
 import type { RoomPoll } from './room-polls';
+import { pollResultsShared } from './room-polls-archive';
 
 /** Longest short answer, in characters. */
 export const SHORT_ANSWER_MAX = 280;
@@ -277,13 +278,15 @@ export function projectPollAnalysis(
   analysis: StoredPollAnalysis | undefined,
   responses: readonly AnswerResponse[],
   canManage: boolean,
-  poll: { anonymous: boolean; resultsVisible: boolean; status: string },
+  poll: Pick<
+    RoomPoll,
+    'anonymous' | 'resultsVisible' | 'resultsWithheld' | 'status'
+  >,
   canRead: (userId: string) => boolean
 ): ProjectedPollAnalysis | undefined {
   if (
     !analysis?.generatedAt ||
-    (!canManage &&
-      !(analysis.shared && (poll.resultsVisible || poll.status === 'closed')))
+    (!canManage && !(analysis.shared && pollResultsShared(poll)))
   )
     return undefined;
   // Only answers the analysis may still use are quoted, named or listed. An

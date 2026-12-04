@@ -121,6 +121,13 @@ export function applyPollPatch(
     let next: ProjectedPoll = poll;
     if (status !== poll.status || resultsVisible !== poll.resultsVisible)
       next = { ...next, status, resultsVisible };
+    // The archive time itself comes from the next read.
+    if (event.archived === true && next.archivedAt === undefined)
+      next = { ...next, archivedAt: Date.now() };
+    if (event.archived === false && next.archivedAt !== undefined) {
+      const { archivedAt: _archivedAt, ...restored } = next;
+      next = restored as ProjectedPoll;
+    }
     if (participant && hidden && next.results !== null)
       next = { ...next, results: null };
     // The report participants get, withdrawn until the next read says

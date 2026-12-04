@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import type { PollsView } from '@tuturuuu/realtime/meet/room-polls';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -134,7 +141,8 @@ it('updates the guest UI to Closed immediately and coalesces the jittered WS ref
   await screen.findByRole('heading', {
     name: 'Which AI rule fits your class best?',
   });
-  expect(screen.getByText('Active')).toBeTruthy();
+  // The status badge on the card, not the Active list tab.
+  expect(within(screen.getByRole('article')).getByText('Active')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Submit response' })).toBeTruthy();
   expect(mocks.json).toHaveBeenCalledTimes(1);
 

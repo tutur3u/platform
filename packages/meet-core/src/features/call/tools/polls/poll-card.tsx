@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  Archive,
+  ArchiveRestore,
   Eye,
   EyeOff,
   Pencil,
@@ -9,7 +11,10 @@ import {
   Sparkles,
   Square,
 } from '@tuturuuu/icons';
-import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
+import {
+  isPollArchived,
+  type ProjectedPoll,
+} from '@tuturuuu/realtime/meet/room-polls';
 import { Badge } from '@tuturuuu/ui/badge';
 import { cn } from '@tuturuuu/utils/format';
 import { useTranslations } from 'next-intl';
@@ -85,6 +90,7 @@ export function PollCard({
   const [voting, setVoting] = useState(false);
   const questionId = useId();
   const { id: pollId, status } = poll;
+  const archived = isPollArchived(poll);
   const regularPoll = !poll.kind || poll.kind === 'poll';
   if (editing && canManage && regularPoll && status === 'draft')
     return (
@@ -103,7 +109,7 @@ export function PollCard({
     poll.anonymous && t('anonymous'),
   ].filter(Boolean);
   // Hosts watch the results and vote only on request; attendees vote first.
-  const showBallot = status === 'active' && (!canManage || voting);
+  const showBallot = status === 'active' && !archived && (!canManage || voting);
   const ballot = showBallot && (
     <PollBallot
       key={JSON.stringify(poll.myResponse)}
@@ -190,6 +196,12 @@ export function PollCard({
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
                 <StatusBadge status={status} />
+                {archived && (
+                  <Badge variant="outline">
+                    <Archive aria-hidden className="size-3" />
+                    {t('archived')}
+                  </Badge>
+                )}
                 <span>{meta.join(' · ')}</span>
               </div>
               <h3
@@ -206,14 +218,18 @@ export function PollCard({
                 question={poll.question}
                 launched={status !== 'draft'}
                 busy={busy}
+                live={status === 'active'}
+                archived={archived}
                 onVote={
-                  status === 'active' && !voting
+                  status === 'active' && !voting && !archived
                     ? () => setVoting(true)
                     : undefined
                 }
                 onSummarize={() =>
                   onAction({ action: 'mira_summarize', pollId, locale })
                 }
+                onArchive={() => onAction({ action: 'archive', pollId })}
+                onUnarchive={() => onAction({ action: 'unarchive', pollId })}
                 onDelete={() => onAction({ action: 'delete', pollId })}
               />
             )}
@@ -257,7 +273,17 @@ export function PollCard({
           </div>
         )}
       </div>
-      {canManage && (status !== 'closed' || regularPoll) && (
+      {canManage && archived && (
+        <footer className="flex flex-wrap gap-2 border-t pt-3">
+          <ToolAction
+            icon={ArchiveRestore}
+            label={t('unarchive')}
+            disabled={busy}
+            onClick={() => onAction({ action: 'unarchive', pollId })}
+          />
+        </footer>
+      )}
+      {canManage && !archived && (status !== 'closed' || regularPoll) && (
         <footer className="flex flex-wrap gap-2 border-t pt-3">
           {status === 'draft' && (
             <ToolAction

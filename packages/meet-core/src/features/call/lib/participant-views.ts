@@ -1,4 +1,9 @@
-import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
+import {
+  isPollArchived,
+  type ProjectedPoll,
+  pollResultsShared,
+  pollRevealed,
+} from '@tuturuuu/realtime/meet/room-polls';
 import type {
   ProjectedArenaTile,
   QuizArenaFullView,
@@ -11,9 +16,10 @@ import type {
  */
 export function participantPolls(polls: readonly ProjectedPoll[]) {
   return polls.flatMap((poll): ProjectedPoll[] => {
-    if (poll.status === 'draft') return [];
-    const closed = poll.status === 'closed';
-    const visible = closed || poll.resultsVisible;
+    // Archived polls leave the room's active list.
+    if (poll.status === 'draft' || isPollArchived(poll)) return [];
+    const closed = pollRevealed(poll);
+    const visible = pollResultsShared(poll);
     return [
       {
         ...poll,

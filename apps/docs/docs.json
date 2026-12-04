@@ -164,6 +164,7 @@
               "platform/features/chat-realtime",
               "platform/features/meet-calls",
               "platform/features/meet-poll-analysis",
+              "platform/features/meet-poll-archive",
               "platform/features/meet-event-rooms",
               "platform/features/worlds",
               "platform/features/worlds-hosting",

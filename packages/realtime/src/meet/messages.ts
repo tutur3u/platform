@@ -462,6 +462,8 @@ export type MeetRealtimeServerMessage =
       status?: 'active' | 'closed';
       resultsVisible?: boolean;
       deleted?: true;
+      /** A host archived it (true) or restored it (false). */
+      archived?: boolean;
       /** The participants' copy of the poll's analysis was withdrawn. */
       analysisWithdrawn?: true;
     }

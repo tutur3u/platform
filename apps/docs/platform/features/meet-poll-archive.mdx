@@ -1,0 +1,59 @@
+---
+title: Meet poll archive
+updatedAt: '2026-12-04'
+description: How hosts archive and restore polls in a Meet call, what the Active, All and Archived lists show, and what participants see of an archived poll.
+audience: users
+---
+
+Hosts and room admins can archive a poll to take it off the room's active
+list without deleting it. Archiving keeps every response and result, and
+**Unarchive** restores the poll.
+
+## Lists
+
+The Polls panel opens on **Active** and offers **All** and **Archived**
+(Vietnamese: **Đang hoạt động**, **Tất cả**, **Đã lưu trữ**), each with its
+count. Active holds every poll that is not archived: drafts, running polls
+and ended polls.
+
+## Archiving
+
+- Decision (4 December 2026): archiving is reversible and is not a delete.
+  Scope: the in-call poll list in Meet and Parley calls, which holds polls
+  and poll-backed quiz and assignment questions; default: available to
+  hosts and room admins. The room refuses archive, unarchive and bulk
+  archive from anyone else with `403`.
+- Archiving a running poll closes it first, after a confirmation dialog.
+- **Archive all ended** archives every ended poll that is not archived yet,
+  in one step.
+- An archived poll takes no responses: a vote is refused with `409` and the
+  code `poll_archived`. It cannot be launched, reopened or have its result
+  visibility changed until it is unarchived. It can still be exported,
+  analyzed and deleted.
+
+## What participants see
+
+- Archived polls leave the room's live surfaces: the live poll control,
+  the stage and the host's participant preview.
+- Participants still find an archived poll under **Archived**. Its results
+  show only if the room could already see them: the poll had ended, or the
+  host had shown results while it ran. Archiving a running poll whose results
+  were hidden keeps them hidden, also after it is unarchived, until the host
+  reopens it.
+
+## Not covered
+
+The archive applies to list activities. These activities hold one item per
+room rather than a list, so they have no archive: the assessment, the quiz
+arena board, flashcards, the game, the icebreaker and Q&A.
+
+## Regression coverage
+
+- `packages/realtime/src/meet/room-polls-archive.test.ts`: host and room
+  admin archive and unarchive, `403` for others, refused votes, bulk archive
+  and polls stored before archiving existed.
+- `packages/meet-core/src/features/call/tools/polls/polls-archive.test.tsx`:
+  list tabs and counts, bulk archive, the live-poll confirmation and the
+  Vietnamese tab names.
+- `packages/meet-core/src/features/call/server/polls.test.ts`: archive
+  actions reach the room, and guests are refused first.

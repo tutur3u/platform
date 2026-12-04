@@ -4,8 +4,6 @@ import type { MeetRealtimeServerMessage } from './messages';
 import { isMeetRoomAdmin } from './room-admins';
 import { isCurrentMiraRoomOn } from './room-mira-choices';
 import type { MeetRealtimeTokenPayload } from './primitives';
-import { spreadsheetCsvCell } from './csv-cell';
-import { normalizedPhrase, wordKey } from './room-polls-text';
 import { isGuestRemovalBlocked } from './room-removed-guests';
 import type { RoomServiceResult, RoomServiceState } from './room-service';
 import {
@@ -18,12 +16,29 @@ import {
   type PollAnalysisRoom,
   projectPollAnalyses,
   type ProjectedPollAnalysis,
-  projectPollAnalysis,
   SHORT_ANSWER_MAX,
   type StoredPollAnalysis,
 } from './room-polls-analysis';
 
+import { exportPollCsv, exportPollJson } from './room-polls-export';
+import { pollResults } from './room-polls-results';
+import { normalizedPhrase, wordKey } from './room-polls-text';
+import {
+  archiveEndedPolls,
+  archivePoll,
+  isPollArchived,
+  pollResultsShared,
+  pollRevealed,
+  unarchivePoll,
+} from './room-polls-archive';
+
 export * from './room-polls-analysis';
+export { exportPollCsv, exportPollJson } from './room-polls-export';
+export {
+  isPollArchived,
+  pollResultsShared,
+  pollRevealed,
+} from './room-polls-archive';
 
 const MAX_POLLS = 50;
 const MAX_RESPONSES = 500;
@@ -110,6 +125,9 @@ export const pollMutationSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('close'), pollId }),
   z.strictObject({ action: z.literal('visibility'), ...visibility }),
   z.strictObject({ action: z.literal('delete'), pollId }),
+  z.strictObject({ action: z.literal('archive'), pollId }),
+  z.strictObject({ action: z.literal('unarchive'), pollId }),
+  z.strictObject({ action: z.literal('archive_ended') }),
   z.strictObject({
     action: z.literal('analysis_share'),
     pollId,
@@ -132,6 +150,9 @@ export const pollRoomCommandSchema = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('poll.close'), pollId }),
   z.strictObject({ action: z.literal('poll.visibility'), ...visibility }),
   z.strictObject({ action: z.literal('poll.delete'), pollId }),
+  z.strictObject({ action: z.literal('poll.archive'), pollId }),
+  z.strictObject({ action: z.literal('poll.unarchive'), pollId }),
+  z.strictObject({ action: z.literal('poll.archive_ended') }),
   z.strictObject({
     action: z.literal('poll.export'),
     pollId,
@@ -178,8 +199,13 @@ export type RoomPoll = PollQuestion & {
   analysis?: StoredPollAnalysis;
   /** Expiry of the running analysis, so racing hosts make one model call. */
   analysisLeaseUntil?: number;
+  /** When a host archived it; an archived poll takes no responses. */
+  archivedAt?: number;
+  archivedBy?: string;
+  /** Archiving closed it while its results were hidden from the room. */
+  resultsWithheld?: true;
 };
-type PollTally = { label: string; count: number };
+export type PollTally = { label: string; count: number };
 export type PollResults = {
   responseCount: number;
   tally: PollTally[];
@@ -245,80 +271,6 @@ function storedQuestion(
   };
 }
 
-function pollResults(poll: RoomPoll): PollResults {
-  const responseCount = poll.responses.length;
-  switch (poll.type) {
-    case 'single_choice':
-    case 'multiple_choice': {
-      const counts = new Map(poll.options.map(({ id }) => [id, 0]));
-      for (const { response } of poll.responses) {
-        const selected =
-          response.type === 'single_choice'
-            ? [response.optionId]
-            : response.type === 'multiple_choice'
-              ? response.optionIds
-              : [];
-        for (const id of selected) counts.set(id, (counts.get(id) ?? 0) + 1);
-      }
-      return {
-        responseCount,
-        tally: poll.options.map(({ id, label }) => ({
-          label,
-          count: counts.get(id) ?? 0,
-        })),
-      };
-    }
-    case 'rating': {
-      const counts = Array.from({ length: poll.max - poll.min + 1 }, () => 0);
-      let total = 0;
-      for (const { response } of poll.responses) {
-        if (response.type !== 'rating') continue;
-        const index = response.rating - poll.min;
-        counts[index] = (counts[index] ?? 0) + 1;
-        total += response.rating;
-      }
-      return {
-        responseCount,
-        tally: counts.map((count, index) => ({
-          label: String(index + poll.min),
-          count,
-        })),
-        average: responseCount ? total / responseCount : undefined,
-      };
-    }
-    case 'word_cloud': {
-      const words = new Map<string, PollTally>();
-      for (const { response } of poll.responses) {
-        if (response.type !== 'word_cloud') continue;
-        const key = wordKey(response.text);
-        const existing = words.get(key);
-        if (existing) existing.count++;
-        else words.set(key, { label: response.text, count: 1 });
-      }
-      return {
-        responseCount,
-        tally: [...words.values()].sort(
-          (a, b) => b.count - a.count || a.label.localeCompare(b.label)
-        ),
-      };
-    }
-    case 'open_text':
-    case 'short_answer':
-    case 'long_answer':
-      return {
-        responseCount,
-        tally: [],
-        answers: poll.responses
-          .flatMap(({ response }) =>
-            'text' in response && response.type === poll.type
-              ? [response.text]
-              : []
-          )
-          .sort(),
-      };
-  }
-}
-
 export function projectPollsForUser(
   polls: readonly RoomPoll[],
   userId: string,
@@ -334,14 +286,19 @@ export function projectPollsForUser(
       quizMeta,
       analysis: _analysis,
       analysisLeaseUntil: _lease,
-      ...rest
+      ...stored
     } = poll;
+    const revealed = pollRevealed(poll);
+    // Views carry no account ids; why results stay hidden is for hosts.
+    const { archivedBy: _by, ...hostFields } = stored;
+    const { resultsWithheld: _withheld, ...shared } = hostFields;
+    const rest = canManage ? hostFields : shared;
     const fields =
-      'modelAnswer' in rest && !canManage && poll.status !== 'closed'
+      'modelAnswer' in rest && !canManage && !revealed
         ? { ...rest, modelAnswer: undefined }
         : rest;
     const visibleQuizMeta =
-      canManage || poll.status === 'closed'
+      canManage || revealed
         ? quizMeta
         : quizMeta && {
             timeLimitSec: quizMeta.timeLimitSec,
@@ -355,71 +312,11 @@ export function projectPollsForUser(
         myResponse:
           responses.find((entry) => entry.userId === userId)?.response ?? null,
         results:
-          canManage || poll.status === 'closed' || poll.resultsVisible
-            ? pollResults(poll)
-            : null,
+          canManage || pollResultsShared(poll) ? pollResults(poll) : null,
         ...projectPollAnalyses(poll, canManage, canRead, room),
       },
     ];
   });
-}
-
-export function exportPollJson(
-  poll: RoomPoll,
-  /** Whose answers the exported analysis may cite; none by default. */
-  canRead: (userId: string) => boolean = () => false
-) {
-  const { responses, analysis, analysisLeaseUntil: _lease, ...fields } = poll;
-  return {
-    ...fields,
-    // The host's view: only answers Mira may still read are cited.
-    analysis: projectPollAnalysis(analysis, responses, true, poll, canRead),
-    kind: fields.kind ?? 'poll',
-    results: pollResults(poll),
-    ...(poll.anonymous ? {} : { responses }),
-  };
-}
-
-export function exportPollCsv(poll: RoomPoll) {
-  const { responseCount, tally, average, answers } = pollResults(poll);
-  const rows: Array<Array<string | number>> = [
-    ['question', poll.question],
-    ['type', poll.type],
-    ['responses', responseCount],
-  ];
-  if (poll.type === 'multiple_choice')
-    rows.push(['max_choices', poll.maxChoices]);
-  if (average !== undefined) rows.push(['average', average]);
-  if (tally.length)
-    rows.push(
-      ['answer', 'count'],
-      ...tally.map(({ label, count }) => [label, count])
-    );
-  if (poll.anonymous) {
-    if (answers?.length)
-      rows.push(['answer'], ...answers.map((answer) => [answer]));
-  } else {
-    rows.push(['user_id', 'display_name', 'response']);
-    for (const { userId, displayName, response } of poll.responses) {
-      const label = (id: string) =>
-        'options' in poll
-          ? (poll.options.find((item) => item.id === id)?.label ?? '')
-          : '';
-      const value =
-        response.type === 'single_choice'
-          ? label(response.optionId)
-          : response.type === 'multiple_choice'
-            ? JSON.stringify(response.optionIds.map(label))
-            : response.type === 'rating'
-              ? response.rating
-              : response.text;
-      rows.push([userId, displayName, value]);
-    }
-  }
-  return (
-    rows.map((row) => row.map(spreadsheetCsvCell).join(',')).join('\r\n') +
-    '\r\n'
-  );
 }
 
 export function applyRoomPolls(
@@ -502,7 +399,10 @@ export function applyRoomPolls(
       command.action === 'poll.launch' ||
       command.action === 'poll.reopen' ||
       command.action === 'poll.summary' ||
-      command.action === 'poll.vote')
+      command.action === 'poll.vote' ||
+      command.action === 'poll.archive' ||
+      command.action === 'poll.unarchive' ||
+      command.action === 'poll.archive_ended')
   )
     return fail('Meeting has ended', 409);
   if (command.action === 'poll.list') return { state: snapshot, body: view() };
@@ -528,9 +428,27 @@ export function applyRoomPolls(
     );
   }
 
+  if (command.action === 'poll.archive_ended') {
+    const ended = archiveEndedPolls(polls, accountId, now);
+    if (!ended.archived) return { state: snapshot, body: { archived: 0 } };
+    return save(ended.polls, { archived: ended.archived }, ended.messages);
+  }
+
   const poll = polls.find(({ id }) => id === command.pollId);
   if (!poll || (!canManage && poll.status === 'draft'))
     return fail('Poll not found', 404);
+  // An archived poll keeps its responses and results, and changes only by
+  // unarchiving, deleting or analysing it.
+  if (
+    isPollArchived(poll) &&
+    (command.action === 'poll.vote' ||
+      command.action === 'poll.edit' ||
+      command.action === 'poll.launch' ||
+      command.action === 'poll.reopen' ||
+      command.action === 'poll.close' ||
+      command.action === 'poll.visibility')
+  )
+    return fail('Poll is archived', 409, undefined, 'poll_archived');
   const update = (next: RoomPoll, messages?: MeetRealtimeServerMessage[]) =>
     save(
       polls.map((item) => (item === poll ? next : item)),
@@ -550,14 +468,26 @@ export function applyRoomPolls(
         resultsVisible: poll.resultsVisible,
         responses: [],
       });
-    case 'poll.reopen':
+    case 'poll.archive': {
+      const result = archivePoll(poll, accountId, now);
+      if (result.poll === poll) return { state: snapshot, body: { ok: true } };
+      return update(result.poll, result.message && [result.message]);
+    }
+    case 'poll.unarchive': {
+      const result = unarchivePoll(poll);
+      if (result.poll === poll) return { state: snapshot, body: { ok: true } };
+      return update(result.poll, result.message && [result.message]);
+    }
+    case 'poll.reopen': {
       if (poll.status === 'draft' || (poll.kind && poll.kind !== 'poll'))
         return fail('Only closed polls can be reopened', 409);
       if (poll.status === 'active')
         return { state: snapshot, body: { ok: true } };
-      return update({ ...poll, status: 'active' }, [
+      const { resultsWithheld: _withheld, ...reopened } = poll;
+      return update({ ...reopened, status: 'active' }, [
         { type: 'polls.changed', pollId: poll.id, status: 'active' },
       ]);
+    }
     case 'poll.launch':
       if (poll.status === 'active')
         return { state: snapshot, body: { ok: true } };

@@ -295,3 +295,31 @@ it('publishes a credit refusal without drafting or calling the provider', async 
   expect(mocks.answer).not.toHaveBeenCalled();
   expect(mocks.room).toHaveBeenCalledOnce();
 });
+
+it('forwards archive actions to the room, which enforces host and room admin access', async () => {
+  mocks.room.mockResolvedValue({ ok: true });
+  for (const [action, command] of [
+    [
+      { action: 'archive', pollId: id },
+      { action: 'poll.archive', pollId: id },
+    ],
+    [
+      { action: 'unarchive', pollId: id },
+      { action: 'poll.unarchive', pollId: id },
+    ],
+    [{ action: 'archive_ended' }, { action: 'poll.archive_ended' }],
+  ] as const) {
+    mocks.room.mockClear();
+    await runPollAction(access, pollActionSchema.parse(action));
+    expect(mocks.room.mock.calls[0]?.[1]).toEqual(command);
+  }
+  // A guest is refused before the room is asked.
+  const guest = { ...access, guest: true } as Parameters<
+    typeof runPollAction
+  >[0];
+  mocks.room.mockClear();
+  await expect(
+    runPollAction(guest, pollActionSchema.parse({ action: 'archive_ended' }))
+  ).rejects.toMatchObject({ status: 403 });
+  expect(mocks.room).not.toHaveBeenCalled();
+});
