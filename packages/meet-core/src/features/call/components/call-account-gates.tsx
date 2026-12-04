@@ -3,18 +3,25 @@
 import { Captions } from '@tuturuuu/icons';
 import { NotesSharingControl } from '@tuturuuu/meet-core/features/meeting-ai/notes-sharing-control';
 import { MeetingAiPanel } from '@tuturuuu/meet-core/features/meeting-ai/meeting-ai-panel';
+import { retryClientChunkLoad } from '@tuturuuu/utils/client-chunk-load';
 import { useTranslations } from 'next-intl';
-import type { ComponentProps } from 'react';
+import { type ComponentProps, lazy, Suspense } from 'react';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
 import { AccountRequiredState } from './account-required-state';
 import type { MeetRoomController } from '../lib/room-controller';
 import { leadBoardKey } from '../whiteboard/board-follow';
 import { BoardPanel } from '../whiteboard/board-panel';
-import { DocumentPanel } from './document-panel';
+import { DocumentConnecting } from './document-load-state';
 import { PersonalToolsPanel } from './personal-tools-panel';
 import { ProgrammingPanel } from './programming-panel';
 import { ResizableCallPanel } from './resizable-call-panel';
 import { CallPanelHeader } from '../tools/tool-ui';
+
+const DocumentPanel = lazy(() =>
+  retryClientChunkLoad(() => import('./document-panel')).then(
+    ({ DocumentPanel }) => ({ default: DocumentPanel })
+  )
+);
 
 type ProgrammingProps = ComponentProps<typeof ProgrammingPanel>;
 
@@ -47,7 +54,9 @@ export function accountGatedCollaboration(
     return requiresAccount ? (
       <AccountRequiredState />
     ) : document ? (
-      <DocumentPanel {...document} />
+      <Suspense fallback={<DocumentConnecting />}>
+        <DocumentPanel {...document} />
+      </Suspense>
     ) : null;
   return null;
 }

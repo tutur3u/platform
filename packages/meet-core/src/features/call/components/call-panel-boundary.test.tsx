@@ -6,8 +6,9 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { retryClientChunkLoad } from '@tuturuuu/utils/client-chunk-load';
 import { NextIntlClientProvider } from 'next-intl';
-import { Component, type ReactNode, useEffect } from 'react';
+import { Component, lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import { ActivityLayer } from '../stage-layout/activity-layer';
@@ -194,12 +195,17 @@ it('keeps the side panel header and call stage when the chat panel fails', () =>
   );
 });
 
-it('keeps the call stage when an activity fails', () => {
-  panelState.failing = true;
-  render(
+function Activity({
+  activityId,
+  children,
+}: {
+  activityId: string;
+  children: ReactNode;
+}) {
+  return (
     <Room>
       <ActivityLayer
-        activityId="activity"
+        activityId={activityId}
         title="Activity"
         style={{}}
         visible
@@ -210,14 +216,86 @@ it('keeps the call stage when an activity fails', () => {
         onClose={noop}
         onHeaderTitle={noop}
       >
-        <FlakyPanel />
+        {children}
       </ActivityLayer>
     </Room>
+  );
+}
+
+it('keeps the call stage and inline retry when an activity render fails', () => {
+  panelState.failing = true;
+  render(
+    <Activity activityId="board">
+      <FlakyPanel />
+    </Activity>
   );
   expect(screen.getByText('Call stage')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toContain(
     messages.meet.call.panel_error_title
   );
+});
+
+it.each([
+  [
+    'board',
+    Object.assign(new Error('Unavailable'), { name: 'ChunkLoadError' }),
+  ],
+  ['document', new TypeError('Failed to fetch dynamically imported module')],
+])(
+  'offers reload when the %s import still fails after one retry',
+  async (activityId, error) => {
+    const load = vi
+      .fn<() => Promise<{ default: () => ReactNode }>>()
+      .mockRejectedValue(error);
+    const Panel = lazy(() => retryClientChunkLoad(load));
+    render(
+      <Activity activityId={activityId}>
+        <Suspense fallback={null}>
+          <Panel />
+        </Suspense>
+      </Activity>
+    );
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      messages.meet.call.panel_reload_title
+    );
+    expect(
+      screen.getByRole('button', {
+        name: messages.meet.call.panel_reload_action,
+      })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', {
+        name: messages.meet.call.panel_error_retry,
+      })
+    ).toBeNull();
+    expect(screen.getByText('Call stage')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  }
+);
+
+it('recovers a transient collaboration import without reloading the call', async () => {
+  const load = vi
+    .fn<() => Promise<{ default: () => ReactNode }>>()
+    .mockRejectedValueOnce(new TypeError('Importing a module script failed.'))
+    .mockResolvedValueOnce({ default: () => <p>Collaboration content</p> });
+  const Panel = lazy(() => retryClientChunkLoad(load));
+  render(
+    <Activity activityId="document">
+      <Suspense fallback={null}>
+        <Panel />
+      </Suspense>
+    </Activity>
+  );
+  expect(await screen.findByText('Collaboration content')).toBeTruthy();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it('does not retry a module evaluation bug', async () => {
+  const error = new ReferenceError('module initialization failed');
+  const load = vi.fn().mockRejectedValue(error);
+  await expect(retryClientChunkLoad(load)).rejects.toBe(error);
+  expect(load).toHaveBeenCalledOnce();
 });
 
 it('escapes markup in a message when the renderer chunk cannot load', async () => {

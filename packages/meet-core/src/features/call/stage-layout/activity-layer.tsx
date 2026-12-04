@@ -118,7 +118,13 @@ export function ActivityLayer({
         className={cn('size-full', tooSmall && 'invisible')}
       >
         <ActivityPaneContext.Provider value={value}>
-          <CallPanelBoundary>{children}</CallPanelBoundary>
+          <CallPanelBoundary
+            reloadOnChunkFailure={
+              activityId === 'board' || activityId === 'document'
+            }
+          >
+            {children}
+          </CallPanelBoundary>
         </ActivityPaneContext.Provider>
       </div>
       {visible && tooSmall && (

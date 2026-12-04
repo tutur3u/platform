@@ -5809,6 +5809,18 @@ establish a customer-visible latency improvement.
 
 ## Collaboration layout and document presence
 
+Meet and Parley retry a failed shared-document import once. If the import
+still fails, the pane offers **Reload** so the room can load the current page
+version. The call stays connected until the participant chooses to reload.
+A network failure before the document join endpoint returns a response, or a
+failure to open the initial document socket, gets one automatic retry before
+the pane offers **Reload**. The editor waits for the initial connection.
+Established document sessions keep reconnecting and retain pending edits.
+An HTTP 500 or 503 from the join endpoint uses the document's in-place retry.
+The room-service log records the action, status when available and a safe
+error code. See `call-panel-boundary.test.tsx`, `document-load.test.tsx`,
+`channel.test.ts` and `room-service.test.ts`.
+
 Opening Meet's shared document or Programming keeps participant cameras and
 shared screens visible alongside the active content: a compact row above the
 panes on a desktop, or a pill on a tablet or phone (see

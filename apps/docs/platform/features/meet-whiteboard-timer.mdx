@@ -24,6 +24,13 @@ For Vietnamese rooms the editor loads Excalidraw's `vi-VN` dictionary as a
 same-origin JavaScript chunk. Opening or closing the board preserves the room's
 HTML language (`vi` or `en`) for screen readers.
 
+If the browser cannot load the canvas bundle, Meet retries the import once. If
+the import still fails, **Reload** in the whiteboard pane fetches the current
+page version. The panel leaves the call connected until you choose to reload.
+The activity list, board permission and sync errors keep their own recovery
+controls. The collaboration cases in `call-panel-boundary.test.tsx` cover this
+behavior.
+
 **Who gets which board.** The entry opens the first of these the person may use:
 
 | Order | Older entry | Stage id | Who has it |

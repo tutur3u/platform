@@ -5705,6 +5705,8 @@
       "output_unsupported": "Chọn loa trong cài đặt hệ thống với trình duyệt này.",
       "panel_error_retry": "Thử lại",
       "panel_error_title": "Không thể tải bảng này",
+      "panel_reload_action": "Tải lại",
+      "panel_reload_title": "Đã có phiên bản mới. Tải lại để tiếp tục.",
       "participant_identity": {
         "external": "Ngoài không gian làm việc này",
         "guest": "Khách, chưa đăng nhập"

@@ -22,9 +22,11 @@ export class CloudflareDocumentProvider {
     readonly doc: Y.Doc,
     private channel: RealtimeChannel,
     private onStatus?: (connected: boolean) => void,
-    private onCheckpoint?: (status: DocumentCheckpointStatus) => void
+    private onCheckpoint?: (status: DocumentCheckpointStatus) => void,
+    onInitialConnectionFailed?: () => void
   ) {
     this.awareness = new Awareness(doc);
+    let hasConnected = false;
     doc.on('update', this.documentUpdate);
     this.awareness.on('update', this.awarenessUpdate);
     channel
@@ -53,7 +55,10 @@ export class CloudflareDocumentProvider {
         if (this.closed) return;
         this.connected = status === 'SUBSCRIBED';
         this.onStatus?.(this.connected);
+        if (status === 'TIMED_OUT' && !hasConnected)
+          onInitialConnectionFailed?.();
         if (this.connected) {
+          hasConnected = true;
           // Reconcile retained offline edits with the durable server state.
           this.pendingUpdates = [Y.encodeStateAsUpdate(doc)];
           this.pendingClients.add(doc.clientID);

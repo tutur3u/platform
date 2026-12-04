@@ -3,6 +3,7 @@
 import { CircleAlert, RefreshCw } from '@tuturuuu/icons';
 import { Button } from '@tuturuuu/ui/button';
 import { Empty } from '@tuturuuu/ui/empty';
+import { isClientChunkLoadError } from '@tuturuuu/utils/client-chunk-load';
 import { useTranslations } from 'next-intl';
 import { Component, type ErrorInfo, type ReactNode, useState } from 'react';
 
@@ -47,7 +48,13 @@ export class RenderBoundary extends Component<
   }
 }
 
-export function CallPanelError({ onRetry }: { onRetry: () => void }) {
+export function CallPanelError({
+  onRetry,
+  reload = false,
+}: {
+  onRetry: () => void;
+  reload?: boolean;
+}) {
   const t = useTranslations('meet.call');
   return (
     <div
@@ -57,11 +64,11 @@ export function CallPanelError({ onRetry }: { onRetry: () => void }) {
       <Empty
         compact
         icon={CircleAlert}
-        title={t('panel_error_title')}
+        title={reload ? t('panel_reload_title') : t('panel_error_title')}
         action={
           <Button variant="outline" size="sm" onClick={onRetry}>
             <RefreshCw aria-hidden className="size-4" />
-            {t('panel_error_retry')}
+            {reload ? t('panel_reload_action') : t('panel_error_retry')}
           </Button>
         }
       />
@@ -73,14 +80,24 @@ export function CallPanelError({ onRetry }: { onRetry: () => void }) {
  * Keeps a panel failure (chat, people, notes or an activity) inside that
  * panel with an inline retry, so the call and its media stay connected.
  */
-export function CallPanelBoundary({ children }: { children: ReactNode }) {
+export function CallPanelBoundary({
+  children,
+  reloadOnChunkFailure = false,
+}: {
+  children: ReactNode;
+  reloadOnChunkFailure?: boolean;
+}) {
   const [attempt, setAttempt] = useState(0);
   return (
     <RenderBoundary
       key={attempt}
-      fallback={() => (
-        <CallPanelError onRetry={() => setAttempt((value) => value + 1)} />
-      )}
+      fallback={(error) =>
+        reloadOnChunkFailure && isClientChunkLoadError(error) ? (
+          <CallPanelError reload onRetry={() => window.location.reload()} />
+        ) : (
+          <CallPanelError onRetry={() => setAttempt((value) => value + 1)} />
+        )
+      }
     >
       {children}
     </RenderBoundary>

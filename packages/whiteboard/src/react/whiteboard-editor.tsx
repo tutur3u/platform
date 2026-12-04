@@ -4,6 +4,7 @@ import type {
   AppState,
   ExcalidrawImperativeAPI,
 } from '@excalidraw/excalidraw/types';
+import { retryClientChunkLoad } from '@tuturuuu/utils/client-chunk-load';
 import {
   forwardRef,
   lazy,
@@ -42,7 +43,9 @@ import {
   type ViewportStorage,
 } from './use-viewport-persistence';
 
-const ExcalidrawCanvas = lazy(() => import('./excalidraw-canvas'));
+const ExcalidrawCanvas = lazy(() =>
+  retryClientChunkLoad(() => import('./excalidraw-canvas'))
+);
 
 export interface WhiteboardCollaborationConfig {
   transport: WhiteboardTransport;

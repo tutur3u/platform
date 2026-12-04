@@ -64,6 +64,7 @@ export async function resolveMeetCallRouteAccess(
 }
 
 const ROOM_READ_RETRY_MS = 250;
+const ROOM_UNAVAILABLE = 'room_unavailable';
 
 /** Room refusal codes a Meet Worker caller may see; anything else is dropped. */
 export const ROOM_REFUSAL_CODES: ReadonlySet<string> = new Set([
@@ -260,6 +261,8 @@ export async function callRoomService<T>(
     ...(options?.coHost ? { coHost: true } : {}),
     ...(options?.sameRoomAudioStaff ? { sameRoomAudioStaff: true } : {}),
     workspaceMember: access.canReadWorkspace,
+  }).catch((error: unknown) => {
+    throw tagRoomServiceAction(error, action);
   });
   const url = new URL(session.realtimeUrl);
   url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
@@ -285,6 +288,9 @@ export async function callRoomService<T>(
       if (!options?.retryRead || last)
         console.error('Meet room service unreachable', {
           action,
+          code: options?.retryRead
+            ? ROOM_UNAVAILABLE
+            : 'room_service_unreachable',
           name: error instanceof Error ? error.name : 'unknown',
         });
       // Only reads are reported as retryable; other callers keep their error,
@@ -314,7 +320,11 @@ export async function callRoomService<T>(
         : undefined;
     const status = response?.status ?? 503;
     if (status >= 500)
-      console.error('Meet room service failed', { action, status });
+      console.error('Meet room service failed', {
+        action,
+        status,
+        code: status === 503 ? ROOM_UNAVAILABLE : 'room_service_failed',
+      });
     // The room's own retry hint passes through when it is busy or down.
     // A held analysis lease answers 409 with a hint bounded by the lease.
     const busy = code === POLL_ANALYSIS_BUSY;
@@ -389,12 +399,6 @@ export async function meetCallRoomRoute(
         : error instanceof z.ZodError || error instanceof SyntaxError
           ? 400
           : 500;
-    if (status >= 500 && !wasFailureLogged(error))
-      console.error('Meet room action failed', {
-        name: error instanceof Error ? error.name : 'unknown',
-        // The room action (never its body) when the room itself failed.
-        action: roomServiceFailureAction(error),
-      });
     const accessError =
       error instanceof MeetCallAccessError ? error : undefined;
     const retryAfterSeconds = accessError?.retryAfterSeconds;
@@ -403,7 +407,7 @@ export async function meetCallRoomRoute(
         ? { code: 'invalid_request', message: 'Invalid room request' }
         : status === 503
           ? {
-              code: 'room_unavailable',
+              code: ROOM_UNAVAILABLE,
               message: 'Room action is unavailable',
             }
           : undefined;
@@ -415,6 +419,13 @@ export async function meetCallRoomRoute(
       accessError?.code === MeetAiRefusalCode.MiraAttendeeLimitReached
         ? attendeeLimit?.code
         : accessError?.code;
+    if (status >= 500 && !wasFailureLogged(error))
+      console.error('Meet room action failed', {
+        name: error instanceof Error ? error.name : 'unknown',
+        action: roomServiceFailureAction(error),
+        status,
+        code: publicErrorCode ?? refusal?.code ?? 'room_action_failed',
+      });
     const aiRefusal =
       attendeeLimit ??
       (options?.aiRefusals &&

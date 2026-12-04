@@ -1,5 +1,5 @@
 import { AccountServiceError } from '@tuturuuu/utils/account-benefits-server';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 const mocks = vi.hoisted(() => {
@@ -38,13 +38,19 @@ vi.mock('../lib/call-access', () => ({
 vi.mock('../lib/call-session', () => ({ getMeetCallSession: vi.fn() }));
 
 import { getMeetCallAccess, MeetCallAccessError } from '../lib/call-access';
+import { getMeetCallSession } from '../lib/call-session';
 import {
+  callRoomService,
   markFailureLogged,
   personalWorkspace,
   roomRoute,
 } from './room-service';
 
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it.each([false, null])(
   'resolves an active personal Drive with deleted=%s',
@@ -223,4 +229,62 @@ it('skips logging a failure its route already logged', async () => {
   expect(fresh.status).toBe(503);
   expect(errors).toHaveBeenCalledTimes(1);
   errors.mockRestore();
+});
+
+function runDocumentRoomRead() {
+  vi.mocked(getMeetCallAccess).mockResolvedValue({
+    meeting: { id: 'meeting', ws_id: 'workspace' },
+    user: { id: 'participant' },
+  } as Awaited<ReturnType<typeof getMeetCallAccess>>);
+  return roomRoute(
+    new Request('https://meet.example.invalid/api/meet-call/meeting/document'),
+    'meeting',
+    (access) => callRoomService(access, { action: 'programming.read' })
+  );
+}
+
+it.each([
+  [500, 'room_service_failed'],
+  [503, 'room_unavailable'],
+])(
+  'logs the document room read action and safe code on HTTP %i',
+  async (status, code) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(getMeetCallSession).mockResolvedValue({
+      token: 'fixture-ticket',
+      realtimeUrl: 'wss://realtime.example.invalid/realtime',
+    } as Awaited<ReturnType<typeof getMeetCallSession>>);
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          Response.json({ code: 'private_upstream_details' }, { status })
+        )
+    );
+
+    const response = await runDocumentRoomRead();
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({
+      ...(status === 503 ? { code } : {}),
+      error: 'Room action is unavailable',
+    });
+    expect(errors).toHaveBeenCalledExactlyOnceWith('Meet room service failed', {
+      action: 'programming.read',
+      status,
+      code,
+    });
+  }
+);
+
+it('logs the document room read action when session preparation fails', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.mocked(getMeetCallSession).mockRejectedValue(new Error('fixture'));
+  expect((await runDocumentRoomRead()).status).toBe(500);
+  expect(errors).toHaveBeenCalledExactlyOnceWith('Meet room action failed', {
+    action: 'programming.read',
+    code: 'room_action_failed',
+    name: 'Error',
+    status: 500,
+  });
 });

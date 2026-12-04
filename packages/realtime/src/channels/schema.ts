@@ -52,6 +52,8 @@ export type ChannelStatus =
   | 'CLOSED';
 export type ChannelOptions = {
   maxReconnectAttempts?: number;
+  /** Limit retries until the first successful subscription. */
+  maxInitialReconnectAttempts?: number;
   terminalCloseCodes?: readonly number[];
   config?: {
     private?: boolean;

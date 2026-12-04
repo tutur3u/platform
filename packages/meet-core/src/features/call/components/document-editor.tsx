@@ -24,7 +24,12 @@ import {
   useRef,
   useState,
 } from 'react';
-import { DocumentLoadState, retryDocumentLoad } from './document-load-state';
+import {
+  DocumentConnecting,
+  DocumentConnectionFailure,
+  DocumentLoadState,
+  retryDocumentLoad,
+} from './document-load-state';
 import { MIRA_CARET_SURFACE_CLASS_NAME } from './document-mira-presence';
 import { DocumentPresence } from './document-presence';
 import { DocumentStatus } from './document-status';
@@ -112,6 +117,9 @@ export function DocumentEditor({
     null
   );
   const [connected, setConnected] = useState(false);
+  const [initialConnection, setInitialConnection] = useState<
+    'connecting' | 'connected' | 'failed'
+  >('connecting');
   const [checkpoint, setCheckpoint] = useState<DocumentCheckpointStatus | null>(
     null
   );
@@ -126,7 +134,7 @@ export function DocumentEditor({
       let first = true;
       const channel = new RealtimeChannel(
         meetingDocumentTopic(meetingId, tabId),
-        { config: { private: true } },
+        { config: { private: true }, maxInitialReconnectAttempts: 1 },
         async () => {
           if (first) {
             first = false;
@@ -138,8 +146,12 @@ export function DocumentEditor({
       const next = new CloudflareDocumentProvider(
         doc,
         channel,
-        setConnected,
-        setCheckpoint
+        (isConnected) => {
+          setConnected(isConnected);
+          if (isConnected) setInitialConnection('connected');
+        },
+        setCheckpoint,
+        () => setInitialConnection('failed')
       );
       next.awareness.setLocalStateField('user', {
         id: initial.user.id,
@@ -160,6 +172,7 @@ export function DocumentEditor({
       }, 100);
     };
   }, [doc, initial, join, meetingId, tabId]);
+  if (initialConnection === 'failed') return <DocumentConnectionFailure />;
   return (
     <section className="flex h-full min-h-0 flex-col overflow-hidden bg-background">
       <div
@@ -168,7 +181,7 @@ export function DocumentEditor({
           scheduleCollaborationCaretPlacement(event.currentTarget)
         }
       >
-        {provider ? (
+        {provider && initialConnection === 'connected' ? (
           <RichTextEditor
             // The surface itself is the panel: no inner frame, padding instead of
             // a border, and no focus ring (the caret and toolbar show focus).
@@ -206,9 +219,7 @@ export function DocumentEditor({
             writePlaceholder={t('placeholder')}
           />
         ) : (
-          <p className="px-6 py-4 text-muted-foreground text-sm">
-            {t('connecting')}
-          </p>
+          <DocumentConnecting />
         )}
       </div>
     </section>

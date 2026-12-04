@@ -714,6 +714,13 @@ Rules:
   server query alongside client pagination. Verify emitted dependencies as well
   as lazy declarations: a workspace module can eagerly import another view and
   make unrelated routes wait for it. Preserve actor and workspace checks.
+- For shared document and whiteboard load failures, capture the document join
+  status and the browser's failed import or panel error separately. The panel's
+  Reload action follows one retry of a failed client import, a document fetch
+  that receives no response, or the initial document socket. Document HTTP
+  failures use their own in-place retry. Capture paths without
+  ticket query strings. See the
+  [collaboration behavior](../../../../../apps/docs/platform/features/meet-calls.mdx#collaboration-layout-and-document-presence).
 - A satellite that renders broad shared UI must be in the **checked** `APPS` list
   in `scripts/i18n-namespace-check.js`, not `UNCHECKED_APPS`. Scanning only the
   app's own source cannot see namespaces used *inside* `@tuturuuu/ui` /

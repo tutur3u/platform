@@ -5705,6 +5705,8 @@
       "output_unsupported": "Choose your speakers in system settings on this browser.",
       "panel_error_retry": "Try again",
       "panel_error_title": "This panel couldn't load",
+      "panel_reload_action": "Reload",
+      "panel_reload_title": "A new version is available. Reload to continue.",
       "participant_identity": {
         "external": "From outside this workspace",
         "guest": "Guest, not signed in"

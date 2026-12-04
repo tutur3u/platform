@@ -4663,6 +4663,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@excalidraw/excalidraw": "^0.18.1",
+        "@tuturuuu/utils": "workspace:*",
         "react": "^19.2.9",
         "react-dom": "^19.2.9",
       },

@@ -27,6 +27,8 @@ export class RealtimeChannel {
   private refresh: ReturnType<typeof setTimeout> | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  private hasSubscribed = false;
+  private reconnectExhausted = false;
   private generation = 0;
   private ready: Promise<void> | null = null;
   private endpoint: string | null = null;
@@ -176,6 +178,7 @@ export class RealtimeChannel {
       if (socket.readyState !== WebSocket.OPEN) return;
       old?.close();
       this.state = 'joined';
+      this.hasSubscribed = true;
       if (this.options.maxReconnectAttempts === undefined) this.attempts = 0;
       if (this.tracked)
         socket.send(JSON.stringify({ type: 'track', payload: this.tracked }));
@@ -225,8 +228,13 @@ export class RealtimeChannel {
     }
   }
   private scheduleReconnect() {
-    if (this.stopped || this.retry) return;
-    if (this.attempts >= (this.options.maxReconnectAttempts ?? Infinity)) {
+    if (this.stopped || this.retry || this.reconnectExhausted) return;
+    const limit = this.hasSubscribed
+      ? this.options.maxReconnectAttempts
+      : (this.options.maxInitialReconnectAttempts ??
+        this.options.maxReconnectAttempts);
+    if (this.attempts >= (limit ?? Infinity)) {
+      this.reconnectExhausted = true;
       this.subscribed?.('TIMED_OUT');
       return;
     }
@@ -270,6 +278,11 @@ export class RealtimeChannel {
   }
   async unsubscribe() {
     this.stopped = true;
+    if (this.options.maxInitialReconnectAttempts !== undefined) {
+      this.attempts = 0;
+      this.hasSubscribed = false;
+    }
+    this.reconnectExhausted = false;
     this.generation++;
     if (this.refresh) clearTimeout(this.refresh);
     if (this.retry) clearTimeout(this.retry);

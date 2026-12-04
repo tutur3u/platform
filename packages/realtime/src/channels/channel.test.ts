@@ -101,6 +101,44 @@ describe('Cloudflare channel lifecycle', () => {
     await vi.advanceTimersByTimeAsync(30000);
     expect(join).toHaveBeenCalledTimes(delays.length + 1);
   });
+  it('stops after the initial reconnect budget is exhausted', async () => {
+    const join = vi.fn().mockRejectedValue(new Error('Unavailable'));
+    const channel = new RealtimeChannel(
+      'board',
+      { maxInitialReconnectAttempts: 1 },
+      join
+    );
+    const status = vi.fn();
+    channel.subscribe(status);
+
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(join).toHaveBeenCalledTimes(2);
+    expect(
+      status.mock.calls.filter(([event]) => event === 'TIMED_OUT')
+    ).toHaveLength(1);
+    await channel.unsubscribe();
+  });
+
+  it('keeps reconnecting beyond the initial budget after a successful subscription', async () => {
+    const { channel, join, socket, status } = await connected({
+      maxInitialReconnectAttempts: 1,
+    });
+    join
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    socket.close();
+
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(join).toHaveBeenCalledTimes(4);
+    Socket.instances.at(-1)?.open();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(
+      status.mock.calls.filter(([event]) => event === 'SUBSCRIBED')
+    ).toHaveLength(2);
+    expect(status).not.toHaveBeenCalledWith('TIMED_OUT');
+    await channel.unsubscribe();
+  });
+
   it('refreshes tickets without replacing the socket or replaying document snapshots', async () => {
     const { channel, socket, join } = await connected();
     await vi.advanceTimersByTimeAsync(45000);
