@@ -2057,7 +2057,9 @@ next token.
   setting is off gets no ban, so turning it on later does not stop that person
   from verifying again under a new id; the host can still deny them.
 - **Ask the host to let you in** sends the join request without a Turnstile
-  token. The server accepts it after the ordinary join limit and every
+  token. While the request is in flight, the guest sees **Asking the host to let you in…**.
+  The guest join component tests cover this state and a verified submission in
+  both pre-join layouts. The server accepts the request after the ordinary join limit and every
   guest-join gate pass and a separate unverified budget passes: three per
   network (an IPv4 address or an IPv6 /64) per meeting every ten minutes (scaled down, never up, by the abuse
   trust multiplier) and twenty per meeting across networks. Every unverified

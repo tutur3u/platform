@@ -87,9 +87,10 @@ vi.mock('@marsidev/react-turnstile', async () => {
   };
 });
 
-function setup() {
+function setup(meetUxV2 = false) {
   render(
     <MeetGuestJoin
+      meetUxV2={meetUxV2}
       meetingId="7f2a528e-3bff-40ee-bfda-5b944ad03ed8"
       returnTo="/r/abc"
       siteKey="site-key"
@@ -141,6 +142,34 @@ it('joins with the Turnstile token once the check passes', async () => {
     })
   );
 });
+
+it.each([
+  { meetUxV2: false, verified: false },
+  { meetUxV2: false, verified: true },
+  { meetUxV2: true, verified: false },
+  { meetUxV2: true, verified: true },
+])(
+  'shows the correct status while joining (V2: $meetUxV2, human check passed: $verified)',
+  async ({ meetUxV2, verified }) => {
+    const join = Promise.withResolvers<{ ok: true }>();
+    mocks.join.mockReturnValueOnce(join.promise);
+    setup(meetUxV2);
+    if (verified) act(() => widget().onSuccess('one-use'));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: verified ? 'ask_to_join' : 'ask_host_without_verification',
+      })
+    );
+    expect(mocks.join).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText(verified ? 'verified' : 'requesting_admission')
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(verified ? 'requesting_admission' : 'verified')
+    ).toBeNull();
+    await act(async () => join.resolve({ ok: true }));
+  }
+);
 
 it('renders a stored default meeting name in the viewer locale', () => {
   const { rerender } = render(

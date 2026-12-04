@@ -4968,6 +4968,7 @@
         "puzzle_title": "Kéo mảnh ghép vào đúng chỗ trống",
         "puzzle_try_again": "Chưa đúng. Hãy thử lại.",
         "puzzle_verifying": "Đang kiểm tra...",
+        "requesting_admission": "Đang gửi yêu cầu tham gia…",
         "setting_hint": "Người chưa có tài khoản tham gia bằng tên hiển thị sau khi qua bước kiểm tra Cloudflare Turnstile. Cần gói Plus, Pro hoặc Enterprise của người chủ trì.",
         "setting_title": "Cho phép khách không cần tài khoản",
         "sign_in": "Đăng nhập bằng Tuturuuu",

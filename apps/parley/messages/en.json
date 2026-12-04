@@ -4652,6 +4652,7 @@
         "puzzle_title": "Drag the piece into its matching slot",
         "puzzle_try_again": "Not quite. Try again.",
         "puzzle_verifying": "Checking...",
+        "requesting_admission": "Asking the host to let you in…",
         "setting_hint": "People without an account join with a display name after a Cloudflare Turnstile check. Requires the host's Plus, Pro or Enterprise plan.",
         "setting_title": "Allow guests without an account",
         "sign_in": "Sign in with Tuturuuu",

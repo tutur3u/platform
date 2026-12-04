@@ -134,12 +134,13 @@ export function GuestPrejoin({
                       : 'flex items-center gap-1.5 text-muted-foreground text-sm'
                   }
                 >
-                  {state.kind === 'verified' || state.kind === 'submitting' ? (
+                  {state.kind === 'verified' ||
+                  (state.kind === 'submitting' && !state.askingHost) ? (
                     <ShieldCheck
                       aria-hidden="true"
                       className="size-4 text-primary"
                     />
-                  ) : state.kind === 'verifying' ? (
+                  ) : state.kind !== 'failed' ? (
                     <Loader2
                       aria-hidden="true"
                       className="size-4 motion-safe:animate-spin"

@@ -239,8 +239,10 @@ export function MeetGuestJoin({
       case 'solving':
         return t('event_work_running');
       case 'verified':
-      case 'submitting':
         return t('verified');
+      case 'submitting':
+        if (state.token !== null) return t('verified');
+        return t(eventMode ? 'event_work_running' : 'requesting_admission');
       case 'failed':
         return t(`error_${state.reason}`);
       default: {
@@ -376,12 +378,13 @@ export function MeetGuestJoin({
                   : 'flex items-center gap-1.5 text-muted-foreground text-sm'
               }
             >
-              {state.kind === 'verified' || state.kind === 'submitting' ? (
+              {state.kind === 'verified' ||
+              (state.kind === 'submitting' && state.token !== null) ? (
                 <ShieldCheck
                   aria-hidden="true"
                   className="size-4 text-primary"
                 />
-              ) : state.kind === 'verifying' ? (
+              ) : state.kind !== 'failed' ? (
                 <Loader2
                   aria-hidden="true"
                   className="size-4 motion-safe:animate-spin"
