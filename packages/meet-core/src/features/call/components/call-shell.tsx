@@ -206,7 +206,8 @@ function CallShellContent({
       title: state.title ?? meetingName,
       ...useMeetingAiSettings(
         meetingId,
-        joined && !left && room.connectionStatus === 'open'
+        joined && !left && room.connectionStatus === 'open',
+        state.settings?.assistantLanguage
       ),
     }
   );

@@ -52,6 +52,8 @@ export async function draftMeetAiNotes(input: {
   sessionId: string;
   meetingStartedAt: string;
   timezone?: string;
+  /** The room language the host set, for the notes. */
+  language?: 'en' | 'vi';
   /** Rechecked before each provider dispatch of the draft run. */
   requireAiConsent: () => Promise<void>;
 }): Promise<MeetAiDraft> {
@@ -127,6 +129,7 @@ export async function draftMeetAiNotes(input: {
         transcript,
         meetingStartedAt: input.meetingStartedAt,
         timezone: input.timezone,
+        language: input.language,
       },
       {
         userId: input.userId,

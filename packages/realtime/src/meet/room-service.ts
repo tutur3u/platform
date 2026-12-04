@@ -1,6 +1,10 @@
 import * as activities from './live-activities-analysis';
 import { retainMiraAnswerAdmissions } from './room-mira-attendee';
-import { admitProactiveMira, type MeetProactiveState } from './meet-proactive';
+import {
+  admitProactiveMira,
+  assistantRequestExtras,
+  type MeetProactiveState,
+} from './meet-proactive';
 import { z } from 'zod';
 import { meetClassFeatures } from './class-features';
 import {
@@ -485,7 +489,7 @@ export function roomService(
       body: {
         chat: snapshot.chat?.slice(-40) ?? [],
         prompt: original.body,
-        ...(proactive ? { proactive: proactive.options } : {}),
+        ...assistantRequestExtras(proactive, snapshot.settings),
       },
     };
   }

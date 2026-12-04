@@ -60,6 +60,20 @@ export function resolveMeetAssistantLanguage(
     : meetAssistantLanguageFromLocale(fallbackLocale);
 }
 
+/**
+ * The room language as an app text locale, for text features (chat replies,
+ * notes, transcription hints, activity analysis) that support English and
+ * Vietnamese. Undefined when the room has no language or another one, so the
+ * feature keeps its own default.
+ */
+export function meetRoomTextLocale(setting: unknown): 'en' | 'vi' | undefined {
+  const parsed = meetAssistantLanguageSchema.safeParse(setting);
+  if (!parsed.success) return undefined;
+  if (parsed.data === 'vi-VN') return 'vi';
+  if (parsed.data === 'en-US') return 'en';
+  return undefined;
+}
+
 export function meetAssistantLanguageName(code: MeetAssistantLanguage) {
   return (
     MEET_ASSISTANT_LANGUAGES.find((language) => language.code === code)?.name ??

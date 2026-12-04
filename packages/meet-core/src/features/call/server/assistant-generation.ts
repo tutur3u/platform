@@ -26,7 +26,7 @@ import {
   answerMeetChat,
   type MeetAssistantMessage,
 } from '@tuturuuu/ai/meetings/chat';
-import { meetReplyLanguage } from '@tuturuuu/ai/meetings/chat-language';
+import { roomReplyLanguage } from './room-reply-language';
 import type { MeetSearchIssue } from '@tuturuuu/ai/meetings/public-chat-search';
 import { createMeetWorkspaceTools } from '@tuturuuu/ai/meetings/workspace-tools';
 import { workspaceAllowsGoogleSearch } from '@tuturuuu/ai/tools/workspace-search-policy';
@@ -97,6 +97,8 @@ const roomContextSchema = z.object({
   search: z.union([z.literal(true), z.literal('rate_limited')]).optional(),
   /** The room's proactive answer settings; absent on rooms that predate them. */
   proactive: meetProactiveAnswerOptionsSchema.optional(),
+  /** The room language the host set; absent on rooms that predate it. */
+  roomLanguage: z.string().optional(),
 });
 
 /**
@@ -471,16 +473,7 @@ export async function generateMeetAssistant(
                     }
                   : undefined,
                 signal: input.stream?.signal ?? input.signal,
-                replyLanguage:
-                  context.proactive?.language === 'vi'
-                    ? 'Vietnamese'
-                    : context.proactive?.language === 'en'
-                      ? 'English'
-                      : meetReplyLanguage(
-                          context.chat,
-                          context.prompt,
-                          input.locale
-                        ),
+                replyLanguage: roomReplyLanguage(context, input.locale),
                 ...(input.proactive ? { singlePass: true } : {}),
                 allowSearch,
                 search: !!searchPrivacy,

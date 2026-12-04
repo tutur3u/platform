@@ -22,6 +22,7 @@ export function MeetingAiTabs({
   live,
   perSpeaker,
   canManage,
+  notesLanguage,
 }: {
   data: MeetAiState;
   wsId: string;
@@ -30,6 +31,7 @@ export function MeetingAiTabs({
   live: boolean;
   perSpeaker: boolean;
   canManage: boolean;
+  notesLanguage?: 'en' | 'vi';
 }) {
   const t = useTranslations('meet.ai');
   const active = data.sessions.find(
@@ -73,6 +75,7 @@ export function MeetingAiTabs({
             sessionId={active.id}
             chunks={data.chunks}
             canManage={canManage}
+            notesLanguage={notesLanguage}
           />
         ) : null}
         {summarized ? (

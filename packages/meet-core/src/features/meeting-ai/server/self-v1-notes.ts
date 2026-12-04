@@ -40,6 +40,8 @@ export async function generateSelfNotes(input: {
   actorId: string;
   meetingStartedAt: string;
   timezone?: string;
+  /** The room language the host set, for the notes. */
+  language?: 'en' | 'vi';
   captureIncomplete?: boolean;
   /** Rechecked before each provider dispatch of the notes run. */
   requireAiConsent: () => Promise<void>;
@@ -116,6 +118,7 @@ export async function generateSelfNotes(input: {
           transcript,
           meetingStartedAt: input.meetingStartedAt,
           timezone: input.timezone,
+          language: input.language,
         },
         {
           userId: hostId,

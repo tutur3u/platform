@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetAssistantLanguageSchema } from './assistant-language';
 import { meetProactiveSettingsShape } from './meet-proactive-settings';
 
 /**
@@ -28,6 +29,7 @@ export const meetWorkspaceRoomDefaultsSchema = z
     shareNotesAfterMeeting: z.boolean().optional(),
     shareRecordings: z.boolean().optional(),
     allowParticipantRecording: z.boolean().optional(),
+    assistantLanguage: meetAssistantLanguageSchema.optional(),
     ...meetProactiveSettingsShape,
   })
   .strict();
@@ -46,6 +48,12 @@ export const meetRoomDefaultsTokenSchema = z.object({
   /** Expiry in seconds for applying note-sharing presets. */
   notesSharingUntil: z.number().int().positive().optional(),
   revision: z.string().max(64).regex(/^\d+$/),
+  /**
+   * The default room language travels beside `settings`: the settings object
+   * is strict, and a Worker that predates the key strips this field instead
+   * of rejecting the token.
+   */
+  assistantLanguage: meetAssistantLanguageSchema.optional(),
   settings: meetWorkspaceRoomDefaultsSchema,
 });
 

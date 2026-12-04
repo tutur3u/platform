@@ -626,6 +626,7 @@ export function useMeetingAi(
           epoch,
           payload: {
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            ...notesLanguage(hints.current.language),
             action: 'finish',
             sessionId: target,
             expectedChunks:
@@ -664,6 +665,8 @@ export function useMeetingAi(
   const retry = useTranscriptRetry(admitted, query.refetch);
   return {
     suggestedLanguage,
+    /** The room language the host set, which the notes are written in. */
+    notesLanguage: notesLanguage(settings.language).notesLanguage,
     meetingId,
     wsId,
     ...query,
@@ -681,4 +684,11 @@ export function useMeetingAi(
     drainForLeave,
     ownsSession,
   };
+}
+
+/** The notes language for a transcription hint set from the room language. */
+function notesLanguage(language: TranscriptionHints['language'] | undefined) {
+  return language === 'vi' || language === 'en'
+    ? { notesLanguage: language }
+    : {};
 }

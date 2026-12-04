@@ -288,6 +288,7 @@ export function MeetingAiPanel({
           live={live}
           perSpeaker={perSpeaker}
           canManage={canManage}
+          notesLanguage={ai.notesLanguage}
         />
       ) : null}
     </>

@@ -8,7 +8,8 @@ import {
   type MeetAssessmentAnalysis,
 } from '@tuturuuu/internal-api/meet-live-activities';
 import { Empty } from '@tuturuuu/ui/empty';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useRoomContentLocale } from '../../context';
 import { useId } from 'react';
 import { MiraAdultNotice } from '../../../../live-assistant/mira-adult-notice';
 import { MiraBlockedNotice } from '../../../../meet-ai-refusal/mira-blocked-notice';
@@ -40,7 +41,7 @@ export function AssessmentAnalysis({
   responseCount: number;
 }) {
   const t = useTranslations('meet.call.live_activities.assessment.analysis');
-  const locale = useLocale() === 'vi' ? 'vi' : 'en';
+  const locale = useRoomContentLocale();
   const noticeId = useId();
   const mutation = useMutation({
     mutationFn: () => analyzeMeetAssessment(meetingId, { locale }),

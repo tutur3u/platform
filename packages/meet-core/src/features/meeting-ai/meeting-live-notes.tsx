@@ -34,12 +34,15 @@ export function MeetingLiveNotes({
   sessionId,
   chunks,
   canManage,
+  notesLanguage,
 }: {
   wsId: string;
   meetingId: string;
   sessionId: string;
   chunks: MeetAiChunk[];
   canManage: boolean;
+  /** The room language the host set, which the draft is written in. */
+  notesLanguage?: 'en' | 'vi';
 }) {
   const t = useTranslations('meet.ai');
   const queryClient = useQueryClient();
@@ -50,7 +53,11 @@ export function MeetingLiveNotes({
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const draft = (signal?: AbortSignal) => {
     signal?.throwIfAborted();
-    return draftMeetAiNotes(wsId, meetingId, { sessionId, timezone });
+    return draftMeetAiNotes(wsId, meetingId, {
+      sessionId,
+      timezone,
+      ...(notesLanguage ? { notesLanguage } : {}),
+    });
   };
   const automatic = useQuery({
     queryKey: draftKey(sessionId, bucket),

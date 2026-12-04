@@ -7558,6 +7558,8 @@
         "allowAnonymousGuests": "Allow guests without an account",
         "allowAnonymousGuests_hint": "They join after a human check. Hosts need a paid plan.",
         "allowParticipantRecording": "Participants can record",
+        "assistantLanguage": "Default room language",
+        "assistantLanguage_personal": "Each person's language",
         "camerasLocked": "Lock cameras",
         "maxParticipants": "Room size",
         "micsLocked": "Lock microphones",

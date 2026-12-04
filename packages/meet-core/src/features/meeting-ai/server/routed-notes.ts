@@ -16,7 +16,12 @@ export type RoutedMeetNotes = Awaited<
 };
 
 export async function generateRoutedMeetNotes(
-  input: { transcript: string; meetingStartedAt?: string; timezone?: string },
+  input: {
+    transcript: string;
+    meetingStartedAt?: string;
+    timezone?: string;
+    language?: 'en' | 'vi';
+  },
   actor: {
     userId: string;
     meetingId: string;

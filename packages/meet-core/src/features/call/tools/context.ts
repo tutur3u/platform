@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocale } from 'next-intl';
 import { createContext, useContext } from 'react';
 
 export type MeetToolContextValue = {
@@ -24,6 +25,8 @@ export type MeetToolContextValue = {
   people?: Readonly<Record<string, { displayName?: string } | undefined>>;
   /** Milliseconds the room's clock runs ahead of this device, once measured. */
   clockSkew?: number;
+  /** The room language the host set, when it is English or Vietnamese. */
+  language?: 'en' | 'vi';
   close: () => void;
 };
 
@@ -44,4 +47,15 @@ export function useMeetTool(): MeetToolContextValue {
   const value = useContext(MeetToolContext);
   if (!value) throw new Error('useMeetTool must be used inside the tools hub');
   return value;
+}
+
+/**
+ * The language for room-shared AI output (poll and assessment analysis,
+ * activity drafts): the room language the host set, else this person's UI
+ * locale. Each person's own UI keeps its locale.
+ */
+export function useRoomContentLocale(): 'en' | 'vi' {
+  const room = useContext(MeetToolContext)?.language;
+  const locale = useLocale();
+  return room ?? (locale === 'vi' ? 'vi' : 'en');
 }

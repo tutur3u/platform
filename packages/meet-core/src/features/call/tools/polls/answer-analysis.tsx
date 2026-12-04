@@ -6,7 +6,8 @@ import {
   type ProjectedPoll,
 } from '@tuturuuu/realtime/meet/room-polls';
 import { Switch } from '@tuturuuu/ui/switch';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useRoomContentLocale } from '../context';
 import { useEffect, useId, useRef } from 'react';
 import type { PollAction } from '../../server/polls';
 import { ToolAction } from '../tool-ui';
@@ -57,7 +58,7 @@ export function AnswerAnalysis({
   analyzing?: boolean;
 }) {
   const t = useTranslations('meet.call.polls');
-  const locale = useLocale() === 'vi' ? 'vi' : 'en';
+  const locale = useRoomContentLocale();
   const id = useId();
   const count = poll.results?.responseCount ?? 0;
   const analysis = poll.analysis;

@@ -42,6 +42,7 @@ import {
   MEET_SETTINGS_SECTIONS,
   type MeetSettingsValues,
   PresetSwitch,
+  RoomLanguageSelect,
   RoomSizeSelect,
 } from './workspace-meet-settings-fields';
 
@@ -171,6 +172,12 @@ export function WorkspaceMeetSettingsPanel({
               <Skeleton className="h-9 w-full" />
             </SettingItemTab>
             <SettingsSwitchPlaceholder />
+            <SettingItemTab
+              title={<SkeletonLine barClassName="w-32" />}
+              controlWidth="md"
+            >
+              <Skeleton className="h-9 w-full" />
+            </SettingItemTab>
             <SettingsSwitchPlaceholder hint />
             <SettingsSwitchPlaceholder hint />
           </SettingsSection>
@@ -273,6 +280,11 @@ export function WorkspaceMeetSettingsPanel({
           checked={values.roomDefaults.navigationAutoAccept}
           disabled={pending}
           onChange={(navigationAutoAccept) => set({ navigationAutoAccept })}
+        />
+        <RoomLanguageSelect
+          value={values.roomDefaults.assistantLanguage}
+          disabled={pending}
+          onChange={(assistantLanguage) => set({ assistantLanguage })}
         />
         <PresetSwitch
           name="roomMiraEnabled"

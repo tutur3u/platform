@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  MEET_ASSISTANT_LANGUAGES,
+  type MeetAssistantLanguage,
+  meetAssistantLanguageSchema,
+} from '@tuturuuu/realtime/meet';
 import { SettingItemTab } from '@tuturuuu/ui/custom/settings-item-tab';
 import { Label } from '@tuturuuu/ui/label';
 import {
@@ -10,8 +15,9 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { Switch } from '@tuturuuu/ui/switch';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useId } from 'react';
+import { assistantLanguageLabel } from '../live-assistant/assistant-language-setting';
 import type { EffectiveRoomDefaults } from './settings';
 
 export type MeetSettingsValues = {
@@ -158,6 +164,55 @@ export function ActivityVisibilitySelect({
           {TOOL_MODES.map((mode) => (
             <SelectItem key={mode} value={mode}>
               {tools(mode)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </SettingItemTab>
+  );
+}
+
+const PERSONAL_LANGUAGE = 'personal';
+
+/**
+ * The language new meetings start with. Unset, each person's Mira follows
+ * their own locale until a host picks a room language.
+ */
+export function RoomLanguageSelect({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: MeetAssistantLanguage | undefined;
+  disabled: boolean;
+  onChange: (value: MeetAssistantLanguage | undefined) => void;
+}) {
+  const t = useTranslations('meet.workspace_settings');
+  const locale = useLocale();
+  const id = useId();
+  return (
+    <SettingItemTab
+      title={<Label htmlFor={id}>{t('fields.assistantLanguage')}</Label>}
+      controlWidth="md"
+    >
+      <Select
+        value={value ?? PERSONAL_LANGUAGE}
+        disabled={disabled}
+        onValueChange={(next) => {
+          const parsed = meetAssistantLanguageSchema.safeParse(next);
+          onChange(parsed.success ? parsed.data : undefined);
+        }}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue placeholder={t('choose')} />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={PERSONAL_LANGUAGE}>
+            {t('fields.assistantLanguage_personal')}
+          </SelectItem>
+          {MEET_ASSISTANT_LANGUAGES.map(({ code }) => (
+            <SelectItem key={code} value={code}>
+              {assistantLanguageLabel(code, locale)}
             </SelectItem>
           ))}
         </SelectContent>

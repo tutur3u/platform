@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { meetRoomTextLocale } from './assistant-language';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import { MIRA_PRIVATE_NOTICE_VERSION } from './room-mira-private';
 import type { MeetingProgramming } from './room-programming';
@@ -327,7 +328,7 @@ export function applyRoomProgrammingMira(
     )
       return fail(403);
     const { filePath, startLine, endLine } = data.context;
-    return update({
+    const started = update({
       generation: existing?.generation ?? null,
       presence: {
         active: true,
@@ -347,6 +348,10 @@ export function applyRoomProgrammingMira(
         expires: now + 3 * 60_000,
       },
     });
+    const roomLanguage = meetRoomTextLocale(state.settings?.assistantLanguage);
+    return roomLanguage
+      ? { ...started, body: { ...started.body, roomLanguage } }
+      : started;
   }
   if (
     !existing ||

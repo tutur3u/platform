@@ -222,7 +222,7 @@ export async function changeMeetingProgrammingMira(
   });
   const excerpt = excerptSchema.parse(await response.json());
   const attempt = { id: crypto.randomUUID(), generation };
-  await callRoomService(access, {
+  const started = await callRoomService<{ roomLanguage?: unknown }>(access, {
     action: 'programming.miraPresence',
     phase: 'start',
     attempt,
@@ -260,13 +260,16 @@ export async function changeMeetingProgrammingMira(
             ? 'When justified, set replacement to the full replacement text for these lines, with indentation and no code fences.'
             : 'Explain the selection. Keep replacement null.',
           'Your answer will be shared with admitted collaborators. Include only information from this request.',
+          explanationLanguageLine(started?.roomLanguage),
           JSON.stringify({
             language: selection.language,
             ...data.range,
             code: excerpt.original,
             failure: failureDetail,
           }),
-        ].join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n'),
       },
       { apiKey: apiKey!, checkConsent }
     );
@@ -302,4 +305,10 @@ export async function changeMeetingProgrammingMira(
     throw error;
   }
   return { ok: true };
+}
+
+function explanationLanguageLine(language: unknown) {
+  if (language === 'vi') return 'Write the explanation in Vietnamese.';
+  if (language === 'en') return 'Write the explanation in English.';
+  return '';
 }

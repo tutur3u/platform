@@ -4387,7 +4387,9 @@ language is the one people's recent chat messages use (English or Vietnamese, a 
 share of the messages whose language is clear). Mira's own entries, including Mira
 Live transcript lines, and messages that mention Mira don't count, because quick
 actions are worded in the requester's UI language; spoken audio doesn't count
-either. With no clear conversation language, Mira follows the question's language,
+either. A room language set to English or Vietnamese takes precedence over this rule
+(see [Room language for text, notes and activities](#room-language-for-text-notes-and-activities)).
+With no clear conversation language, Mira follows the question's language,
 then the requester's UI locale from the locale cookie, and otherwise leaves the
 choice to the model. The rule applies only to room Mira: personal Mira, Quiz Arena,
 form and poll drafts keep their own language instructions. Regression coverage:
@@ -4439,8 +4441,8 @@ setting in the room Durable Object and broadcast with the other room settings.
 - **Older Workers.** A room on an older realtime Worker does not announce the
   `assistantLanguage` settings feature, and the client hides the picker until
   it does.
-- **Intentional exception.** Room chat Mira keeps the conversation-language rule
-  described above.
+- **Text output.** English and Vietnamese also set room chat Mira, notes and
+  live-activity AI; see the next section.
 
 Adding, pausing (muting), resuming and removing the room voice participant stay
 host and co-host controls, as described in
@@ -4457,6 +4459,44 @@ Regression coverage:
   `assistant-language-setting.test.tsx` and
   `server/room-voice-route.test.ts`
 - `packages/meet-core/src/features/call/components/call-settings-language.test.tsx`
+
+### Room language for text, notes and activities
+
+**Decision (4 December 2026).** The room's meeting language also sets the
+language of room-shared text that Mira and Meet AI write, and a workspace can
+choose the language new meetings start with.
+
+- **Scope.** Meet and Parley rooms. When the room language is English or
+  Vietnamese, it sets:
+  - room chat Mira replies;
+  - the transcription language hint and the meeting notes;
+  - poll and assessment answer analysis;
+  - Mira activity drafts;
+  - Mira's coding explanations in the shared code editor.
+- **Default.** Unset, each output keeps its own rule: room chat Mira follows the
+  conversation language, analysis and drafts follow the viewer's UI locale,
+  transcription detects the language and notes follow the transcript. Other
+  catalog languages set Mira's voice only, and text keeps these rules.
+- **Precedence.** A proactive answer's own language setting comes first, then
+  the room language.
+- **Per-person UI.** Each person's interface, including the whiteboard, keeps
+  their own locale; the room language changes only AI output.
+- **Workspace default.** **Meeting defaults → Activities → Default room
+  language** sets the language for every meeting in the workspace, and *Each
+  person's language* leaves it unset. A host's in-call choice wins for that
+  meeting, as with the other presets. The value is stored in
+  `room_defaults` and needs no migration. The realtime token carries it beside
+  the strict `settings` object, so an older realtime Worker drops it instead
+  of rejecting the token.
+
+Regression coverage:
+
+- `packages/realtime/src/meet/room-language.test.ts`
+- `packages/meet-core/src/features/call/server/room-reply-language.test.ts`
+- `packages/meet-core/src/features/call/tools/room-content-locale.test.tsx`
+- `packages/meet-core/src/features/workspace-settings/settings.test.ts` and
+  `workspace-meet-settings-page.test.tsx`
+- `packages/ai/src/meetings/gemini.test.ts`
 
 ### Mira attendee answer expiry
 

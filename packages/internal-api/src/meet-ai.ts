@@ -106,6 +106,7 @@ export function updateMeetAiSession(
     expectedChunks?: number;
     captureIncomplete?: boolean;
     timezone?: string;
+    notesLanguage?: 'en' | 'vi';
   },
   options?: InternalApiClientOptions
 ) {
@@ -130,7 +131,11 @@ export type MeetAiDraft = {
 export function draftMeetAiNotes(
   wsId: string,
   meetingId: string,
-  payload: { sessionId: string; timezone?: string },
+  payload: {
+    sessionId: string;
+    timezone?: string;
+    notesLanguage?: 'en' | 'vi';
+  },
   options?: InternalApiClientOptions
 ) {
   return getInternalApiClient(options).json<MeetAiDraft>(

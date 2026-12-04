@@ -27,7 +27,8 @@ import {
   SelectValue,
 } from '@tuturuuu/ui/select';
 import { Textarea } from '@tuturuuu/ui/textarea';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useRoomContentLocale } from '../context';
 import { useId, useState } from 'react';
 import { ToolAction } from '../tool-ui';
 import { MiraActivityDraftPreview } from './mira-activity-draft-preview';
@@ -131,13 +132,11 @@ function MiraActivityDraftForm<K extends MeetLiveActivityDraftKind>({
   onClose: () => void;
 }) {
   const t = useTranslations('meet.call.live_activities.mira_draft');
-  const currentLocale = useLocale();
+  const roomLocale = useRoomContentLocale();
   const fieldId = useId();
   const [prompt, setPrompt] = useState('');
   const [count, setCount] = useState<string>('5');
-  const [language, setLanguage] = useState<'en' | 'vi'>(
-    currentLocale === 'vi' ? 'vi' : 'en'
-  );
+  const [language, setLanguage] = useState<'en' | 'vi'>(roomLocale);
   const [difficulty, setDifficulty] = useState<
     MeetLiveActivityDraftDifficulty | ''
   >('');

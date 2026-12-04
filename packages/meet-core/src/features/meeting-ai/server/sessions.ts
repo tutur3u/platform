@@ -52,6 +52,8 @@ const actionSchema = z.object({
   expectedChunks: z.number().int().min(0).max(1080).optional(),
   captureIncomplete: z.boolean().optional(),
   protocol: z.enum(['legacy', 'self_v1']).optional(),
+  /** The room language the host set, for the notes. */
+  notesLanguage: z.enum(['en', 'vi']).optional(),
 });
 /**
  * [requireAiConsent] is the route's Mira AI data consent check for the
@@ -103,6 +105,7 @@ export async function changeMeetAi(
       sessionId,
       meetingStartedAt,
       timezone: parsed.data.timezone,
+      language: parsed.data.notesLanguage,
       requireAiConsent: recheckAiConsent,
     });
   }
@@ -164,6 +167,7 @@ export async function changeMeetAi(
       checkAvailability,
       captureIncomplete: parsed.data.captureIncomplete,
       timezone: parsed.data.timezone,
+      language: parsed.data.notesLanguage,
       requireAiConsent: recheckAiConsent,
     });
   if (session.notes_status === 'completed') return { sessionId };
@@ -303,6 +307,7 @@ export async function changeMeetAi(
             transcript,
             meetingStartedAt,
             timezone: parsed.data.timezone,
+            language: parsed.data.notesLanguage,
           },
           {
             userId: user.id,

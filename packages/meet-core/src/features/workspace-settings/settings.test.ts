@@ -46,10 +46,10 @@ describe('workspace Meet settings', () => {
     expect(parseWorkspaceMeetSettings(row('broken')).roomDefaults).toEqual({});
   });
 
-  it('names a platform default for every preset except room size', () => {
+  it('names a platform default for every preset except room size and language', () => {
     expect(Object.keys(PLATFORM_ROOM_DEFAULTS).sort()).toEqual(
       MEET_WORKSPACE_ROOM_DEFAULT_KEYS.filter(
-        (key) => key !== 'maxParticipants'
+        (key) => key !== 'maxParticipants' && key !== 'assistantLanguage'
       ).sort()
     );
   });
@@ -66,6 +66,30 @@ describe('workspace Meet settings', () => {
       })
     ).toEqual({ skipLobby: true, micsLocked: true, maxParticipants: 25 });
     expect(storedRoomDefaults(effectiveRoomDefaults({}))).toEqual({});
+  });
+
+  it('keeps a default room language and sends it beside the token settings', () => {
+    const settings = parseWorkspaceMeetSettings(
+      row({ skipLobby: true, assistantLanguage: 'vi-VN' })
+    );
+    expect(settings.roomDefaults.assistantLanguage).toBe('vi-VN');
+    expect(roomDefaultsToken(settings)).toEqual({
+      revision: '3',
+      assistantLanguage: 'vi-VN',
+      settings: { skipLobby: true },
+    });
+    expect(
+      parseWorkspaceMeetSettings(row({ assistantLanguage: 'xx' })).roomDefaults
+    ).toEqual({});
+    expect(
+      storedRoomDefaults(effectiveRoomDefaults({ assistantLanguage: 'en-US' }))
+    ).toEqual({ assistantLanguage: 'en-US' });
+    expect(
+      storedRoomDefaults({
+        ...effectiveRoomDefaults({ assistantLanguage: 'en-US' }),
+        assistantLanguage: undefined,
+      })
+    ).toEqual({});
   });
 
   it('accepts only known presets in an update', () => {

@@ -7558,6 +7558,8 @@
         "allowAnonymousGuests": "Cho phép khách không có tài khoản",
         "allowAnonymousGuests_hint": "Khách tham gia sau bước xác minh người dùng. Người tổ chức cần gói trả phí.",
         "allowParticipantRecording": "Người tham gia có thể ghi",
+        "assistantLanguage": "Ngôn ngữ phòng mặc định",
+        "assistantLanguage_personal": "Ngôn ngữ của từng người",
         "camerasLocked": "Khóa camera",
         "maxParticipants": "Số người tối đa",
         "micsLocked": "Khóa micrô",

@@ -144,7 +144,12 @@ export function resolveWorkspaceRoomDefaults(
   const admitted = admittedDefaults(
     state,
     token,
-    defaults.settings,
+    {
+      ...defaults.settings,
+      ...(defaults.assistantLanguage
+        ? { assistantLanguage: defaults.assistantLanguage }
+        : {}),
+    },
     notesEligible
   );
   let added = false;

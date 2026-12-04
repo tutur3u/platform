@@ -30,6 +30,7 @@ vi.mock('@tuturuuu/ui/sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
   useTranslations: (namespace: string) => (key: string) =>
     `${namespace}.${key}`,
 }));
@@ -151,4 +152,36 @@ it('renders the dialog panel without duplicating the shell page heading', async 
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   expect(screen.queryByText('meet.workspace_settings.title')).toBeNull();
   expect(toggle('skipLobby').getAttribute('aria-checked')).toBe('true');
+});
+
+it('keeps the default room language with other presets and resets it', async () => {
+  mocks.read.mockResolvedValue({
+    ...saved,
+    roomDefaults: { skipLobby: true, assistantLanguage: 'vi-VN' },
+  });
+  show();
+  await screen.findByText('meet.workspace_settings.sections.joining');
+  expect(toggle('assistantLanguage').getAttribute('role')).toBe('combobox');
+  expect(toggle('assistantLanguage').textContent).toContain('Vietnamese');
+  fireEvent.click(toggle('micsLocked'));
+  fireEvent.click(save());
+  await waitFor(() =>
+    expect(mocks.update).toHaveBeenCalledWith(WS, {
+      roomDefaults: {
+        skipLobby: true,
+        assistantLanguage: 'vi-VN',
+        micsLocked: true,
+      },
+      roomMiraEnabled: true,
+    })
+  );
+  await waitFor(() =>
+    expect((save() as HTMLButtonElement).disabled).toBe(true)
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'meet.workspace_settings.reset' })
+  );
+  expect(toggle('assistantLanguage').textContent).toContain(
+    'meet.workspace_settings.fields.assistantLanguage_personal'
+  );
 });

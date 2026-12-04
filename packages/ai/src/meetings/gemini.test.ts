@@ -96,6 +96,29 @@ it('reads old meeting notes and includes a grounded time reference for new sugge
     timezone: 'Asia/Ho_Chi_Minh',
   });
   expect(request.system).toContain('Never invent a duration');
+  expect(request.system).not.toContain('Write the notes in');
+});
+
+it('writes the notes in the room language the host set', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic-test-key');
+  mocks.generateText.mockResolvedValue({
+    text: '',
+    output: {
+      incomplete: false,
+      summary: 'Ôn tập',
+      decisions: [],
+      actionItems: [],
+      openQuestions: [],
+    },
+    providerMetadata: {},
+  });
+  await generateMeetArtifact({ transcript: 'Review', language: 'vi' });
+  await generateMeetArtifact({ transcript: 'Ôn tập', language: 'en' });
+  const [inVietnamese, inEnglish] = mocks.generateText.mock.calls.map(
+    ([call]) => call.system
+  );
+  expect(inVietnamese).toMatch(/^Write the notes in Vietnamese\. /);
+  expect(inEnglish).toMatch(/^Write the notes in English\. /);
 });
 
 it('transcribes a batch in one provider call and preserves file indices', async () => {

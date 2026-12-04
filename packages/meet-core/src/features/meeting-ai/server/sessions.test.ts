@@ -440,9 +440,13 @@ it('retries failed ended-session notes from saved chunks without changing transc
     costUsd: 0,
     usage: { available: true },
   });
-  expect(await changeMeetAi(request(), params)).toEqual({ sessionId: id });
+  expect(mocks.generate.mock.calls[0]?.[0].language).toBeUndefined();
+  expect(await changeMeetAi(request({ notesLanguage: 'vi' }), params)).toEqual({
+    sessionId: id,
+  });
   expect(mocks.generate.mock.calls.at(-1)?.[0]).toMatchObject({
     transcript: expect.stringContaining('Synthetic saved discussion.'),
+    language: 'vi',
   });
   expect(retryWrites.at(-1)).toMatchObject({
     notes_status: 'completed',

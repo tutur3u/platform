@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChartColumn, RotateCcw } from '@tuturuuu/icons';
 import { Empty } from '@tuturuuu/ui/empty';
 import { cn } from '@tuturuuu/utils/format';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 import { useCallback, useState } from 'react';
 import {
   notifyPollMutation,
@@ -15,7 +15,7 @@ import {
 } from '../../lib/polls-client';
 import type { ProjectedPoll } from '@tuturuuu/realtime/meet/room-polls';
 import type { PollAction } from '../../server/polls';
-import { useMeetTool } from '../context';
+import { useMeetTool, useRoomContentLocale } from '../context';
 import { ActivityPanel, type ActivityState } from '../activity-panel';
 import {
   ParticipantPreviewToggle,
@@ -59,7 +59,7 @@ export function PollsToolPanel() {
     requiresAccount
   );
   const t = useTranslations('meet.call.polls');
-  const locale = useLocale() === 'vi' ? 'vi' : 'en';
+  const locale = useRoomContentLocale();
   const queryClient = useQueryClient();
   const [draftFallback, setDraftFallback] = useState(false);
   const [summary, setSummary] = useState<{ pollId: string; text: string }>();

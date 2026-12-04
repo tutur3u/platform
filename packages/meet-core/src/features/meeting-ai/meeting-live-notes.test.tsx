@@ -29,7 +29,7 @@ const notes = {
   actionItems: [{ task: 'Email QA', owner: 'An', dueDate: null }],
   openQuestions: [],
 };
-function show(count: number, canManage = true) {
+function show(count: number, canManage = true, notesLanguage?: 'en' | 'vi') {
   render(
     <QueryClientProvider
       client={
@@ -43,6 +43,7 @@ function show(count: number, canManage = true) {
           sessionId="s1"
           chunks={chunks(count)}
           canManage={canManage}
+          notesLanguage={notesLanguage}
         />
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -66,6 +67,17 @@ it('drafts once per transcript bucket and shows the draft', async () => {
   expect(f.draft).toHaveBeenCalledWith('ws', 'room', {
     sessionId: 's1',
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+});
+
+it('drafts in the room language the host set', async () => {
+  f.draft.mockResolvedValue({ sessionId: 's1', basedOnChunks: 90, notes });
+  show(LIVE_NOTES_CHUNKS, true, 'vi');
+  expect(await screen.findByText(notes.summary)).toBeTruthy();
+  expect(f.draft).toHaveBeenCalledWith('ws', 'room', {
+    sessionId: 's1',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    notesLanguage: 'vi',
   });
 });
 

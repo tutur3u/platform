@@ -1,5 +1,6 @@
 'use client';
 
+import { meetRoomTextLocale } from '@tuturuuu/realtime/meet';
 import type { CallState } from '../lib/call-state';
 import { toolActivityId, toolIdOf } from '../stage-layout/activity-ids';
 import type { ActivityStage } from '../stage-layout/activity-ids';
@@ -28,12 +29,16 @@ export function browsableTools({
 
 /** What room-shared tools read from the call: who is here and the room clock. */
 export function meetToolRoom(
-  state: Pick<CallState, 'selfUserId' | 'participants' | 'settingsClockSkew'>
+  state: Pick<
+    CallState,
+    'selfUserId' | 'participants' | 'settingsClockSkew' | 'settings'
+  >
 ) {
   return {
     selfUserId: state.selfUserId,
     people: state.participants,
     clockSkew: state.settingsClockSkew,
+    language: meetRoomTextLocale(state.settings?.assistantLanguage),
   };
 }
 
@@ -55,6 +60,7 @@ export function useMeetTools({
   selfUserId,
   people,
   clockSkew,
+  language,
   tools = meetTools,
 }: {
   stage: ActivityStage;
@@ -72,6 +78,8 @@ export function useMeetTools({
   people?: Readonly<Record<string, { displayName?: string } | undefined>>;
   /** Milliseconds the room's clock runs ahead of this device. */
   clockSkew?: number;
+  /** The room language for room-shared AI output, when English or Vietnamese. */
+  language?: 'en' | 'vi';
   /** Whether this person may browse the hub (live shortcuts still open tools). */
   available: boolean;
   /**
@@ -105,6 +113,7 @@ export function useMeetTools({
       selfUserId,
       people,
       clockSkew,
+      language,
       close,
     };
     const same =

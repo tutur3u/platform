@@ -185,6 +185,8 @@ export async function finishSelfSession(
     session: MeetAiSessionRow;
     meetingStartedAt: string;
     timezone?: string;
+    /** The room language the host set, for the notes. */
+    language?: 'en' | 'vi';
     checkAvailability?: () => Promise<void>;
     captureIncomplete?: boolean;
     /** Runs after capture stops, before the transcript goes to Gemini. */
@@ -235,6 +237,7 @@ export async function finishSelfSession(
     actorId: hostId,
     meetingStartedAt: input.meetingStartedAt,
     timezone: input.timezone,
+    language: input.language,
     captureIncomplete: input.captureIncomplete,
     requireAiConsent,
   });

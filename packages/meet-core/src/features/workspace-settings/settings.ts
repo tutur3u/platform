@@ -78,16 +78,21 @@ export function roomDefaultsToken(
   settings: WorkspaceMeetSettings
 ): MeetRoomDefaultsToken | undefined {
   if (!settings.revision) return undefined;
+  const { assistantLanguage, ...roomDefaults } = settings.roomDefaults;
   return {
     revision: String(settings.revision),
-    settings: settings.roomDefaults,
+    ...(assistantLanguage ? { assistantLanguage } : {}),
+    settings: roomDefaults,
   };
 }
 
 /**
- * What a meeting does when neither its host nor its workspace chose a preset.
- * `maxParticipants` has none: the room is limited by the host's plan.
+ * Presets without a platform value: the room is limited by the host's plan,
+ * and without a room language each person's Mira follows their own locale.
  */
+type OptionalRoomDefault = 'maxParticipants' | 'assistantLanguage';
+
+/** What a meeting does when neither its host nor its workspace chose a preset. */
 export const PLATFORM_ROOM_DEFAULTS = {
   skipLobby: false,
   allowAnonymousGuests: false,
@@ -105,13 +110,13 @@ export const PLATFORM_ROOM_DEFAULTS = {
   allowParticipantRecording: false,
   ...PLATFORM_PROACTIVE_SETTINGS,
 } as const satisfies Required<
-  Omit<MeetWorkspaceRoomDefaults, 'maxParticipants'>
+  Omit<MeetWorkspaceRoomDefaults, OptionalRoomDefault>
 >;
 
 export type EffectiveRoomDefaults = Required<
-  Omit<MeetWorkspaceRoomDefaults, 'maxParticipants'>
+  Omit<MeetWorkspaceRoomDefaults, OptionalRoomDefault>
 > &
-  Pick<MeetWorkspaceRoomDefaults, 'maxParticipants'>;
+  Pick<MeetWorkspaceRoomDefaults, OptionalRoomDefault>;
 
 /** The presets every meeting in the workspace starts from. */
 export function effectiveRoomDefaults(
@@ -133,6 +138,7 @@ export function storedRoomDefaults(
     if (value === undefined) continue;
     if (
       key !== 'maxParticipants' &&
+      key !== 'assistantLanguage' &&
       value ===
         PLATFORM_ROOM_DEFAULTS[key as keyof typeof PLATFORM_ROOM_DEFAULTS]
     )

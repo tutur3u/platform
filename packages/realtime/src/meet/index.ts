@@ -80,6 +80,7 @@ export {
   meetAssistantLanguageFromLocale,
   meetAssistantLanguageName,
   meetAssistantLanguageSchema,
+  meetRoomTextLocale,
   resolveMeetAssistantLanguage,
 } from './assistant-language';
 export { retainRoomChat } from './chat-retention';

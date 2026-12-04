@@ -1,3 +1,4 @@
+import { meetAssistantLanguageSchema } from './assistant-language';
 import { hasMeetAssistantMention } from './assistant-mentions';
 import {
   effectiveProactiveSettings,
@@ -236,4 +237,22 @@ export function isProactiveSkip(text: string) {
     trimmed.replace(/[^A-Z_]/g, '') === MEET_PROACTIVE_SKIP ||
     trimmed.startsWith(MEET_PROACTIVE_SKIP)
   );
+}
+
+/**
+ * What a room Mira request carries besides the chat: the proactive answer
+ * options when the room admitted a proactive turn, and the room language the
+ * host set, which Mira replies in.
+ */
+export function assistantRequestExtras(
+  proactive: { options: MeetProactiveAnswerOptions } | false | undefined,
+  settings: { assistantLanguage?: unknown } | undefined
+) {
+  const language = meetAssistantLanguageSchema.safeParse(
+    settings?.assistantLanguage
+  );
+  return {
+    ...(proactive ? { proactive: proactive.options } : {}),
+    ...(language.success ? { roomLanguage: language.data } : {}),
+  };
 }
