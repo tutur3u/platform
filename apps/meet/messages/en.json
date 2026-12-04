@@ -7613,7 +7613,7 @@
         "allowAnonymousGuests_hint": "They join after a human check. Hosts need a paid plan.",
         "allowParticipantRecording": "Participants can record",
         "assistantLanguage": "Default room language",
-        "assistantLanguage_personal": "Each person's language",
+        "assistantLanguage_personal": "The host's language",
         "camerasLocked": "Lock cameras",
         "maxParticipants": "Room size",
         "micsLocked": "Lock microphones",

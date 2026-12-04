@@ -4542,8 +4542,9 @@ choose the language new meetings start with.
 - **Per-person UI.** Each person's interface, including the whiteboard, keeps
   their own locale; the room language changes only AI output.
 - **Workspace default.** **Meeting defaults → Activities → Default room
-  language** sets the language for every meeting in the workspace, and *Each
-  person's language* leaves it unset. A host's in-call choice wins for that
+  language** sets the language for every meeting in the workspace, and *The
+  host's language* leaves it unset, so the first host or co-host to open each
+  meeting stores the language of their own locale. A host's in-call choice wins for that
   meeting, as with the other presets. The value is stored in
   `room_defaults` and needs no migration. The realtime token carries it beside
   the strict `settings` object, so an older realtime Worker drops it instead
