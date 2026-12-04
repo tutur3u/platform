@@ -149,8 +149,10 @@ export async function fenceMeetRoomWithdrawal(
   const fenced = await call;
   if (missingRpc(fenced.error)) return 'missing' as const;
   if (fenced.error) throw unavailable(fenced.error.code);
-  return Array.isArray(fenced.data)
-    ? fenced.data.filter((id): id is string => typeof id === 'string')
+  // Untyped: anything other than a list of ids covers no session.
+  const ids: unknown = fenced.data;
+  return Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === 'string')
     : [];
 }
 
