@@ -57,6 +57,20 @@ export async function GET(
   });
 }
 
+/** The room capture revision in a choice response, or undefined. */
+async function responseCaptureRevision(response: Response) {
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  return body &&
+    typeof body === 'object' &&
+    'captureRevision' in body &&
+    typeof body.captureRevision === 'number'
+    ? body.captureRevision
+    : undefined;
+}
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> }
@@ -65,12 +79,26 @@ export async function POST(
   return guestPollRoomRoute(request, meetingId, async (access) => {
     const input = choice.safeParse(await request.json().catch(() => null));
     if (!input.success) throw new MeetCallAccessError(400, 'Invalid choice');
+    // A Decline closes legacy chunk completion before the room changes and
+    // records the revision after it, so transcript text cannot be stored once
+    // the withdrawal is acknowledged. Neither step blocks the Decline. A
+    // per-speaker Decline is fenced too: a legacy session may still be open.
+    const declining = input.data.choice === 'decline';
+    const fence = declining ? await beginMeetRoomWithdrawal(meetingId) : null;
     const self = await selfModeConsentChoice(
       request,
       access,
       input.data.choice
     );
-    if (self) return self;
+    if (self) {
+      if (declining)
+        await settleMeetRoomWithdrawal({
+          meetingId,
+          fence,
+          revision: await responseCaptureRevision(self),
+        });
+      return self;
+    }
     // Decline always records, so anyone can pause the transcript at any time.
     if (input.data.choice === 'allow') {
       const availability = await readMeetTranscriptionAvailability(
@@ -79,11 +107,6 @@ export async function POST(
       if (!availability.available)
         throw new MeetCallAccessError(403, 'Live transcript is unavailable');
     }
-    // A Decline closes legacy chunk completion before the room changes and
-    // records the revision after it, so transcript text cannot be stored once
-    // the withdrawal is acknowledged. Neither step blocks the Decline.
-    const declining = input.data.choice === 'decline';
-    const fence = declining ? await beginMeetRoomWithdrawal(meetingId) : null;
     const consent = withoutPending(
       await callRoomService<MeetTranscriptConsentView>(access, {
         action: 'transcript.consent.choice',

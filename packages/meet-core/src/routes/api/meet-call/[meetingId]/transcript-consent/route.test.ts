@@ -289,3 +289,34 @@ it('still reaches the room when every database call hangs', async () => {
     warn.mockRestore();
   }
 });
+
+it('fences a per-speaker Decline, since a legacy session may still be open', async () => {
+  f.begin.mockResolvedValue(null);
+  f.selfChoice.mockImplementation(async () =>
+    Response.json({ available: true, choice: 'decline', captureRevision: 9 })
+  );
+  const response = await post({ choice: 'decline', version });
+  expect(await response.json()).toMatchObject({ captureRevision: 9 });
+  expect(f.begin).toHaveBeenCalledExactlyOnceWith('room');
+  expect(f.begin.mock.invocationCallOrder[0]).toBeLessThan(
+    f.selfChoice.mock.invocationCallOrder[0]!
+  );
+  expect(f.settle).toHaveBeenCalledExactlyOnceWith({
+    meetingId: 'room',
+    fence: null,
+    revision: 9,
+  });
+  expect(f.settle.mock.invocationCallOrder[0]).toBeGreaterThan(
+    f.selfChoice.mock.invocationCallOrder[0]!
+  );
+  expect(f.room).not.toHaveBeenCalled();
+});
+
+it('does not fence a per-speaker Allow', async () => {
+  f.selfChoice.mockImplementation(async () =>
+    Response.json({ error: 'evidence required' }, { status: 409 })
+  );
+  await post({ choice: 'allow', version });
+  expect(f.begin).not.toHaveBeenCalled();
+  expect(f.settle).not.toHaveBeenCalled();
+});

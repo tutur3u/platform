@@ -482,7 +482,8 @@ the room fence until the SFU confirms retirement. If cleanup exhausts its retry 
 session and revision grant with a deadline measured from request start. The
 worklet drops buffered samples on expiry or a hard stop signal. The upload
 path verifies consent immediately before provider dispatch and again
-before saving. A withdrawal discards provider output that finishes afterwards.
+before saving. A withdrawal discards provider output that finishes after the
+withdrawal is acknowledged.
 The worker records the room capture revision, and the fenced completion
 compares that revision under the session and chunk locks, using the clock
 after those locks. Postgres cannot see Durable Object consent. Only the
@@ -508,8 +509,9 @@ passed. When the revision is not recorded and the fence does not cover the
 open session (it failed, or the session opened after it), the withdrawal waits
 out that window plus a two-second clock margin before it is acknowledged.
 This assumes the worker clock runs at most two seconds ahead of the database
-clock; the database refuses a deadline more than twelve seconds ahead of its
-own clock. A repeated Decline or Off fences the meeting again for two
+clock, which relies on synchronized host clocks and is not verified. As a
+tripwire for gross skew, the database refuses a deadline more than twelve
+seconds ahead of its own clock. A repeated Decline or Off fences the meeting again for two
 minutes rather than wait on a room read first. It costs only legacy transcript
 availability, and while the participant who declined stays connected, room
 capture is already paused. Only the fenced completion

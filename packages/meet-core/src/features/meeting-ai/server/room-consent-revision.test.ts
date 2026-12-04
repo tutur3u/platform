@@ -58,10 +58,16 @@ async function settled<T>(promise: Promise<T>, ms: number) {
   return done;
 }
 
+/** Settles with room revision 9 unless a revision, or undefined, is given. */
 const settle = (
   fence: Parameters<typeof settleMeetRoomWithdrawal>[0]['fence'],
-  revision: number | undefined = 9
-) => settleMeetRoomWithdrawal({ meetingId, fence, revision });
+  ...revision: [] | [number | undefined]
+) =>
+  settleMeetRoomWithdrawal({
+    meetingId,
+    fence,
+    revision: revision.length ? revision[0] : 9,
+  });
 const noted = () => calls('note_meet_ai_room_consent_revision');
 
 it('retries the withdrawal fence a bounded number of times', async () => {
@@ -99,12 +105,41 @@ it('abandons a hanging fence within its time budget', async () => {
   );
 });
 
-it('treats a database without the fence as already closed', async () => {
+it('reports a database without the fence', async () => {
   db.rpc.mockReturnValue({ data: null, error: { code: 'PGRST202' } });
   await expect(beginMeetRoomWithdrawal(meetingId)).resolves.toBe('all');
-  db.rpc.mockClear();
+});
+
+it('still records the revision when the fence was reported missing', async () => {
+  // A stale API schema cache can report the fence missing while completions
+  // still reach the database, so the note is never skipped.
+  db.rpc.mockReturnValue(ok);
   expect(await settled(settle('all'), 0)).toBe(true);
-  expect(db.rpc).not.toHaveBeenCalled();
+  expect(noted()).toEqual([
+    [
+      'note_meet_ai_room_consent_revision',
+      { p_session_id: sessionId, p_revision: 9 },
+    ],
+  ]);
+});
+
+it('waits after a missing fence when the revision write fails', async () => {
+  db.rpc.mockReturnValue(failure);
+  const done = settle('all');
+  expect(await settled(done, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
+  expect(await settled(done, 3_000)).toBe(true);
+});
+
+it('waits after a missing fence when the room revision is unknown', async () => {
+  const done = settle('all', undefined);
+  expect(await settled(done, MEET_ROOM_COMMIT_WINDOW_MS)).toBe(false);
+  expect(await settled(done, 3_000)).toBe(true);
+});
+
+it('does not wait when neither the fence nor the note exists', async () => {
+  db.rpc.mockReturnValue({ data: null, error: { code: 'PGRST202' } });
+  expect(await settled(settle('all'), 0)).toBe(true);
+  expect(noted()).toHaveLength(1);
 });
 
 it('records the post-withdrawal revision when the fence failed', async () => {

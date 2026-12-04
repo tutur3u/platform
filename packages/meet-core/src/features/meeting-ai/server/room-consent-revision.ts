@@ -73,8 +73,9 @@ async function openSession(meetingId: string, signal?: AbortSignal) {
 export const MEET_ROOM_COMMIT_WINDOW_MS = 10_000;
 /**
  * Allowance for the worker clock running ahead of the database clock. The
- * withdrawal wait is safe while the skew stays below it; the database
- * refuses a deadline further ahead than the window plus this margin.
+ * withdrawal wait is safe while the skew stays below it, which relies on
+ * synchronized host clocks. The database refuses a deadline further ahead
+ * than the window plus this margin only as a tripwire for gross skew.
  */
 const COMMIT_CLOCK_MARGIN_MS = 2_000;
 const WITHDRAWAL_WRITE_ATTEMPTS = 3;
@@ -192,14 +193,15 @@ export async function beginMeetRoomWithdrawal(
  * not recorded and the fence does not cover the open session, including a
  * session opened after the fence, the withdrawal waits out the commit window
  * before it is acknowledged, so a completion that read the room earlier has
- * passed its deadline and is refused.
+ * passed its deadline and is refused. A missing fence alone does not skip
+ * the note: a stale API schema cache can report the fence missing while
+ * completions still reach the database.
  */
 export async function settleMeetRoomWithdrawal(input: {
   meetingId: string;
   fence: MeetRoomWithdrawalFence;
   revision: number | undefined;
 }) {
-  if (input.fence === 'all') return;
   let sessionId: string | null | undefined;
   try {
     sessionId = await withRetry((signal) =>
@@ -223,12 +225,20 @@ export async function settleMeetRoomWithdrawal(input: {
         })
       );
       if (noted === 'noted') return;
+      // Neither the fence nor the note exists: this database has no fenced
+      // completion, so nothing can be stored.
+      if (
+        noted === 'missing' &&
+        input.fence === 'all' &&
+        Number.isInteger(input.revision)
+      )
+        return;
     } catch (error) {
       console.warn('[meet-ai] room withdrawal revision was not recorded', {
         code: failureCode(error),
       });
     }
-    if (input.fence?.includes(id)) return;
+    if (Array.isArray(input.fence) && input.fence.includes(id)) return;
   }
   console.warn(
     '[meet-ai] room withdrawal was not recorded; waiting out the commit window'
