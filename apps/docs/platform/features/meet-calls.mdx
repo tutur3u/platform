@@ -1232,9 +1232,12 @@ Mira consent, 18+ notice and entitlement gates. An assessment with no
 eligible answers returns an empty state and reserves no credits.
 
 The room can release a new report once at least five accounts have joined
-or left the read set (`ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities`), or
-once the assessment closes. Below that threshold the room can reuse a report
-without reserving credits or calling a model if it still reads every contributor
+or left the read set (`ASSESSMENT_ANALYSIS_RELEASE.minChangedIdentities`).
+The first report while the assessment is closed can bypass that threshold.
+This exemption applies once per attempt. Reopening and refreshing keeps the
+closure recorded in the room, so closing again follows the normal refresh
+rules. Below the threshold the room can reuse a report without reserving
+credits or calling a model if it still reads every contributor
 under the same consent revision and includes the same revisions of their
 responses. Reuse requires the same attempt, questions, and room acceptance.
 When the room drops a report, it keeps the contributor and response-slot
@@ -1255,10 +1258,10 @@ Below the threshold, a refresh after the room drops a report can return:
   on another question. Comparing reports could single out the evicted answer.
 
 A report with only exact response revisions can be reused while all of those
-revisions are still selected. Refreshing it after an edit requires the normal
-release threshold or assessment closure because the room has no slot baseline.
+revisions are still selected. With no slot baseline, refreshing it after an
+edit requires the normal release threshold or the one-time closure exemption.
 The [realtime release tests](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/live-activities-analysis-release.test.ts)
-cover edits, window eviction, and reports with only revision keys.
+cover edits, repeated closure, window eviction, and reports with only revision keys.
 
 The read is a reservation (`activities.assessment.analysis`): one analysis per
 room at a time, then a 60-second cooldown, for every payer. A second request
@@ -1280,11 +1283,12 @@ Any await or I/O between the check and the send voids that acceptance. That requ
 release reports the change, and no report is returned. An opt-out during a
 lease stays pending until it releases, as for room chat. `.finish` rechecks
 the current attempt and consent revisions, ends the run and starts the
-cooldown. `.finish` and `.confirm` report why the room refuses a tracked run.
-A replaced room acceptance or a changed choice of a source author takes
-priority, including when the meeting also ended, and yields 409
+cooldown. `.finish` and `.confirm` report why the room refuses the run.
+While the room can still compare its stored consent, a replaced acceptance
+or a changed choice of a source author takes priority and yields 409
 `MIRA_ROOM_CONSENT_REQUIRED`. An ended meeting, spent budget, or timed-out run
-yields 503 `ASSESSMENT_ANALYSIS_UNAVAILABLE`. A superseded attempt, changed
+yields 503 `ASSESSMENT_ANALYSIS_UNAVAILABLE`, including when ending the meeting
+clears the run before `.finish` arrives. A superseded attempt, changed
 questions, or answers replaced during the run yields 409
 `ASSESSMENT_ANALYSIS_STALE`. If the room refuses a provider lease, the Worker
 ends the run with `.finish` and uses its reason to decide which code to return.

@@ -16,6 +16,7 @@ import {
   room,
   time,
 } from './live-activities.fixtures';
+import { endMeetRoom } from './room-ending';
 import { MIRA_ROOM_NOTICE_VERSION } from './room-mira-acceptance';
 import { applyMiraRoomConsent, isCurrentMiraRoomOn } from './room-mira-consent';
 import { type RoomServiceState, roomService } from './room-service';
@@ -372,6 +373,17 @@ describe('assessment analysis dispatch fence', () => {
     expect(
       fence({ ...state, ended: true }, 'finish', requestId, t0 + 2).body
     ).toEqual({ current: false, reason: 'expired' });
+  });
+
+  it('reports expiry when ending the meeting clears the run', () => {
+    const { state, requestId } = reserved();
+    const ended = endMeetRoom(state, new Date(t0 + 1).toISOString());
+    expect(ended.assessmentAnalysis).toBeUndefined();
+    expect(ended).not.toHaveProperty('miraRoom');
+    expect(fence(ended, 'finish', requestId, t0 + 2).body).toEqual({
+      current: false,
+      reason: 'expired',
+    });
   });
 
   it('refuses to finish or cache a report after an attempt is superseded', () => {

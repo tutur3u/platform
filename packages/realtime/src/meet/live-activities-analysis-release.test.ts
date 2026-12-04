@@ -234,6 +234,50 @@ describe('released assessment reports', () => {
     expect(again.body).not.toHaveProperty('cached');
   });
 
+  it('uses the closure exemption only once when an assessment reopens', () => {
+    const first = people.slice(0, 6);
+    const late = people[6]!;
+    let state = released(voted(first), { summary: 'open report' }, t0);
+    state = action(state, host, {
+      kind: 'assessment.status',
+      status: 'closed',
+    }).state;
+    state = released(state, { summary: 'closed report' }, later(1));
+
+    state = action(state, host, {
+      kind: 'assessment.status',
+      status: 'open',
+    }).state;
+    state = vote(state, first[0]!, 1);
+    const refreshed = { summary: 'refreshed open report' };
+    state = released(state, refreshed, later(2));
+
+    state = withMira(
+      {
+        ...state,
+        presence: {
+          ...state.presence,
+          [late.userId]: createMeetPresence(late, new Date(time).toISOString()),
+        },
+      },
+      [...first, late].map(accountOf)
+    );
+    state = vote(state, late, 2);
+    expect(analyze(state, later(3)).body).toEqual({
+      cached: true,
+      report: refreshed,
+    });
+
+    state = action(state, host, {
+      kind: 'assessment.status',
+      status: 'closed',
+    }).state;
+    expect(analyze(state, later(3)).body).toEqual({
+      cached: true,
+      report: refreshed,
+    });
+  });
+
   it('keeps no report from a run that is no longer current', () => {
     const first = people.slice(0, 6);
     const state = voted(first, people);

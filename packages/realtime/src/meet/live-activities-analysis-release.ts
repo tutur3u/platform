@@ -7,8 +7,8 @@ import type { RoomServiceState } from './room-service';
 
 /**
  * A fresh report is allowed once at least `minChangedIdentities` accounts
- * have joined or left the read set, or when the assessment closes. Below
- * that threshold the room can reuse an eligible report, or refresh after
+ * have joined or left the read set, or on the first report while closed.
+ * Below that threshold the room can reuse an eligible report, or refresh after
  * edits when all released slots, contributors, and consent still match.
  */
 export const ASSESSMENT_ANALYSIS_RELEASE = {
@@ -32,6 +32,8 @@ export type AssessmentAnalysisScope = {
  * The last released report, held in room state only. It is dropped with the
  * room's activities when the meeting ends (`ENDED_ROOM_TOOLS`) and when a
  * restore resets the room, and it is replaced by the next released report.
+ * Its `closed` flag records whether any report in its scope was released
+ * while the assessment was closed.
  */
 export type AssessmentAnalysisRelease = AssessmentAnalysisScope & {
   sources: MiraRoomSources;

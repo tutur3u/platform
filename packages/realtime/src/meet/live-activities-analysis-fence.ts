@@ -354,10 +354,13 @@ export function applyAssessmentAnalysisFence(
       now
     );
   if (input.action === 'activities.assessment.analysis.finish') {
-    if (!run || run.finishedAt !== undefined)
-      return { state, body: { current: false, reason: 'stale' } };
+    if (!run || run.finishedAt !== undefined) {
+      const reason = !run && state.ended ? 'expired' : 'stale';
+      return { state, body: { current: false, reason } };
+    }
     const finished = { ...run, leases: {}, finishedAt: now };
     const report = current ? keepableReport(input.report) : undefined;
+    const previous = state.assessmentAnalysisRelease;
     return {
       state: settleMiraRoomWithdrawals(
         {
@@ -367,6 +370,10 @@ export function applyAssessmentAnalysisFence(
             ? {
                 assessmentAnalysisRelease: {
                   ...run.scope,
+                  closed:
+                    run.scope.closed ||
+                    (previous?.closed === true &&
+                      sameAssessmentAnalysisAttempt(previous, run.scope)),
                   sources: run.sources,
                   requestId: run.requestId,
                   responseKeys: run.responseKeys,
