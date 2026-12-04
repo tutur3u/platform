@@ -336,7 +336,9 @@ export async function readAllDeployments(options) {
     ...options,
     resource: 'deployments',
     itemKey: 'deployments',
-    maxVersions: 101,
+    // Cloudflare keeps every deployment and offers no delete, so a long-lived
+    // Worker passes 101 entries; share the 1,000-entry version-history bound.
+    maxVersions: 1000,
   });
 }
 

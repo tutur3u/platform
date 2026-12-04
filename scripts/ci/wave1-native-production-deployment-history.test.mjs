@@ -63,6 +63,25 @@ test('R8: deployment history reads at most 10 pages', async () => {
   assert.equal(exceeds.reads, 10);
 });
 
+test('R8: deployment history accepts more than 101 deployments', async () => {
+  const total = 250;
+  const all = Array.from({ length: total }, (_, index) => ({
+    id: `a0000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+  }));
+  const pages = [all.slice(0, 100), all.slice(100, 200), all.slice(200), []];
+  let reads = 0;
+  const options = {
+    script: 'fixture',
+    fetchJson: async () => ({
+      success: true,
+      result: { deployments: pages[reads++] },
+      result_info: {},
+    }),
+  };
+  assert.equal((await readAllDeployments(options)).length, total);
+  assert.equal(reads, 4);
+});
+
 test('R8: confirmed historical absence cannot excuse a missing rollback or active version', async () => {
   const active = 'a0000000-0000-0000-0000-000000000001';
   const historical = 'a0000000-0000-0000-0000-000000000002';
