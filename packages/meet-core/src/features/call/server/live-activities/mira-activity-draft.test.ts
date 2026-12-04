@@ -88,6 +88,7 @@ vi.mock('../../lib/call-access', () => ({
 import { draftMeetLiveActivity } from './mira-activity-draft';
 import {
   buildMiraActivityPrompt,
+  MIRA_ACTIVITY_KINDS,
   parseMiraActivityDraftOutput,
 } from './mira-activity-draft-schema';
 
@@ -356,6 +357,28 @@ describe('draftMeetLiveActivity security boundaries', () => {
     }
     expect(mocks.answer).not.toHaveBeenCalled();
   });
+
+  it.each(MIRA_ACTIVITY_KINDS)(
+    'composes %s using the selected classroom language',
+    (kind) => {
+      const input = { kind, prompt: 'The water cycle', count: 3 } as const;
+      const vi = buildMiraActivityPrompt({ ...input, locale: 'vi' });
+      const en = buildMiraActivityPrompt({ ...input, locale: 'en' });
+      expect(vi).toContain('Compose directly in Vietnamese');
+      expect(vi).toContain('sách giáo khoa (SGK)');
+      expect(vi).toContain('giáng thủy');
+      expect(en).toContain('Compose directly in English');
+      expect(en).not.toContain('SGK');
+      for (const prompt of [vi, en]) {
+        expect(prompt).toContain('subject and grade or difficulty');
+        expect(prompt).toContain('literal translations and false friends');
+        expect(prompt).toContain(
+          'silently check that each term matches the concept'
+        );
+        if (kind === 'flashcards') expect(prompt).toContain('front and back');
+      }
+    }
+  );
 
   it('escapes angle brackets in topic delimiter to prevent tag breakout', () => {
     const prompt = buildMiraActivityPrompt({

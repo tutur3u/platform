@@ -246,6 +246,24 @@ requests. Each tool still checks room admission, its own role requirements,
 workspace eligibility, consent and credits before sending data to the provider.
 The live-activity draft capability is available to workspace hosts and co-hosts.
 
+Flashcards, game rounds, icebreakers, assessments, Quiz Arena boards, forms
+and polls draft directly in the selected language. The live-activity dialog
+defaults to the interface language and lets the host change it. For Vietnamese,
+Mira uses school textbook terminology appropriate to the topic and level. For
+example, rain and snow are *giáng thủy*, while a solid forming in a solution
+is *kết tủa*. Before returning a draft, Mira checks the terminology against
+the descriptions in the same generation call.
+
+The prompt tests exercise both language choices in
+`mira-activity-draft.test.ts`. To check generated flashcards, use an admitted
+QA host in a disposable room with Private Mira enabled. Set
+`MEET_LIVE_BASE_URL`, `MEET_LIVE_MEETING_ID` and `MEET_LIVE_HOST_STATE` (the
+host's Playwright storage-state path) and run
+`bun apps/web/e2e/meet-mira-draft-vi.eval.ts`. The script checks four decks
+and prints their cards and any failed terminology checks. Before deployment,
+`--local-prompt` exercises the checkout's prompt through the room's Private
+Mira chat. The default exercises the deployed flashcard drafting endpoint.
+
 | Activity | Mira capability | Previous blocker | Current behavior |
 | --- | --- | --- | --- |
 | Quiz Arena | Generate a board | A first request required a separate Private Mira visit. A full board shared a chat step’s smaller output budget. | The explicit request establishes first-use consent where eligible. The validated board uses one metered JSON response. |

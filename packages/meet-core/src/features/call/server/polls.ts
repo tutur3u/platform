@@ -1,3 +1,4 @@
+import { miraDraftLanguage } from './mira-draft-language';
 import { generateMeetJson } from './meet-json-generation';
 import 'server-only';
 
@@ -204,6 +205,7 @@ export async function runPollAction(
       signedInAccess(access),
       [
         `Draft one poll in ${action.locale === 'vi' ? 'Vietnamese' : 'English'}.`,
+        miraDraftLanguage(action.locale),
         'Return only a JSON object with question (1–240 characters) and type.',
         'Allowed types are single_choice or multiple_choice (options: 2–10 unique strings, with maxChoices for multiple_choice), rating (min: 1, max: 5 or 10), word_cloud, open_text, short_answer and long_answer (both may add modelAnswer, a reference answer of at most 1,000 characters).',
         action.format

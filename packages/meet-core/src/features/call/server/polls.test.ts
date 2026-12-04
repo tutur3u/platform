@@ -132,7 +132,9 @@ it('drafts through the hosting workspace’s credits and validates the model’s
     'chat',
     expect.objectContaining({ userId: 'manager' })
   );
-  expect(mocks.answer.mock.calls[0]?.[2]).toContain('Vietnamese');
+  expect(mocks.answer.mock.calls[0]?.[2]).toContain(
+    'Compose directly in Vietnamese'
+  );
   expect(mocks.room.mock.calls[1]?.[1]).toEqual({
     action: 'poll.create',
     definition,

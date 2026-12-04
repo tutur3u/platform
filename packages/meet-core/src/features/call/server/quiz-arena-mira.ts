@@ -1,3 +1,4 @@
+import { miraDraftLanguage } from './mira-draft-language';
 import { generateMeetJson } from './meet-json-generation';
 import 'server-only';
 
@@ -86,6 +87,7 @@ export function miraBoardPrompt(request: MiraBoardRequest) {
         : `grade ${request.grade}`;
   return [
     `Write an original classroom quiz board in ${language} for ${grade} ${request.subject.replace('_', ' ')}.`,
+    miraDraftLanguage(request.locale),
     `Use exactly ${request.categoriesCount} categories with ${request.tiersCount} questions each, ordered from easiest to hardest.`,
     'Return only JSON: {"title": string, "categories": [{"name": string, "questions": [question]}], "final": {"category": string, "question": question}}.',
     'A question is either {"type":"single_choice","question":string,"options":[2-4 unique strings],"correctIndex":number,"explanation":string} or {"type":"open_text","question":string,"acceptedAnswers":[short strings],"explanation":string}.',
