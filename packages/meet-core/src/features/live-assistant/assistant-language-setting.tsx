@@ -87,6 +87,10 @@ export function roomLanguageToStore(
     state.settings?.assistantLanguage !== undefined
   )
     return undefined;
+  const hostPresent = Object.values(state.participants).some(
+    (participant) => participant.role === 'host'
+  );
+  if (state.role !== 'host' && hostPresent) return undefined;
   return meetAssistantLanguageFromLocale(locale);
 }
 
@@ -108,11 +112,17 @@ export function useStoredRoomLanguage(
     locale
   );
   const { updateSettings } = room;
-  const stored = useRef(false);
+  const pending = useRef(false);
   useEffect(() => {
-    if (!language || stored.current) return;
-    stored.current = true;
-    void updateSettings({ assistantLanguage: language });
+    if (!language || pending.current) return;
+    pending.current = true;
+    const clearPending = () => {
+      pending.current = false;
+    };
+    void Promise.resolve(updateSettings({ assistantLanguage: language })).then(
+      clearPending,
+      clearPending
+    );
   }, [language, updateSettings]);
 }
 

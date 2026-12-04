@@ -185,6 +185,35 @@ describe('poll analysis language', () => {
 });
 
 describe('poll analysis running status', () => {
+  it('announces runs on archived closed polls and keeps the room language and clock', () => {
+    const archived = applyRoomPolls(
+      answeredRoom('vi-VN'),
+      host,
+      { action: 'poll.archive', pollId },
+      NOW
+    );
+    const granted = input(archived.state);
+    expect(granted.status).toBeUndefined();
+    expect(granted.body).toMatchObject({ language: 'vi', status: 'closed' });
+    expect(granted.messages).toEqual([{ type: 'polls.changed', pollId }]);
+    const until = NOW + ANALYSIS_LEASE_MS;
+    expect(view(granted.state, cohost, until - 1).analysisRunningUntil).toBe(
+      until
+    );
+    expect(
+      view(granted.state, cohost, until).analysisRunningUntil
+    ).toBeUndefined();
+
+    const released = applyRoomPolls(
+      granted.state,
+      host,
+      { action: 'poll.analysis.release', pollId },
+      NOW
+    );
+    expect(released.messages).toEqual([{ type: 'polls.changed', pollId }]);
+    expect(view(released.state, cohost).analysisRunningUntil).toBeUndefined();
+  });
+
   it('shows every manager the running analysis until its lease ends', () => {
     const state = answeredRoom('vi-VN');
     expect(view(state).analysisRunningUntil).toBeUndefined();

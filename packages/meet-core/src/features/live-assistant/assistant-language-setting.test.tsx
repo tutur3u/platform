@@ -104,6 +104,32 @@ it('stores the host locale as the room language only while the room has none', (
   ).toBeUndefined();
 });
 
+it('defers to a present host and lets a co-host store the fallback', () => {
+  const state = {
+    ...hostState(),
+    classRole: 'cohost' as const,
+    role: 'speaker' as const,
+    selfUserId: 'cohost',
+  };
+  const participants = {
+    cohost: { role: 'speaker' },
+    host: { role: 'host' },
+  } as unknown as Room['state']['participants'];
+  expect(
+    roomLanguageToStore({ ...state, participants }, true, 'vi')
+  ).toBeUndefined();
+  expect(
+    roomLanguageToStore(
+      {
+        ...state,
+        participants: { cohost: participants.cohost! },
+      },
+      true,
+      'vi'
+    )
+  ).toBe('vi-VN');
+});
+
 it('stores the room language once when a host opens a room without one', () => {
   const updateSettings = vi.fn();
   const controller = (assistantLanguage?: string) =>

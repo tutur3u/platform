@@ -455,10 +455,10 @@ export function applyPollAnalysis(
         };
       if (storageLeft < ANALYSIS_STORAGE_HEADROOM)
         return { error: 'Room poll storage is full', status: 409 };
-      // The lease is quiet: managers' views refresh every few seconds while
-      // a poll is live and show it running (`analysisRunningUntil`).
+      // Live polls already refresh. Closed polls announce a plain change
+      // so managers can refresh their analysis status.
       return {
-        quiet: true,
+        ...(poll.status === 'closed' ? {} : { quiet: true }),
         poll: { ...poll, analysisLeaseUntil: now + ANALYSIS_LEASE_MS },
         body: {
           question: poll.question,
@@ -478,7 +478,7 @@ export function applyPollAnalysis(
     }
     case 'poll.analysis.release':
       return {
-        quiet: true,
+        ...(poll.status === 'closed' ? {} : { quiet: true }),
         body: { ok: true },
         poll: { ...poll, analysisLeaseUntil: undefined },
       };

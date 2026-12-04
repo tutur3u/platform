@@ -42,6 +42,11 @@ in the design system's status colours.
 
 ## When analysis runs
 
+During a rolling deploy, a saved analysis without language metadata can run
+once more on its next eligible refresh when the room has a supported language.
+The refreshed analysis stores its language and can be reused until the answers
+or room language change.
+
 - Decision (3 December 2026): analysis has no minimum answer count. Scope:
   Polls Short and Long answer questions in Meet and Parley calls; default:
   on for every host. A host's device asks for the first analysis as soon as
@@ -92,10 +97,10 @@ in the design system's status colours.
   - **Running status.** While the one-run lease is held, every manager's view
     carries `analysisRunningUntil` (the lease end on the room's clock) and
     shows **Analyzing…** with the action busy, whoever asked. Managers'
-    views refresh every few seconds while a poll is live, so the lease itself
-    sends no room event. A lease left by a request that died stops showing at
-    its end, read through the room clock skew, and an automatic refresh
-    waits while another manager's run holds it.
+    views refresh every few seconds while a poll is live. A closed poll
+    signals managers to refresh when a run starts or releases its lease.
+    An abandoned run clears from the view at the lease end, adjusted for
+    room clock skew. Automatic refresh waits while another manager is running.
   - **The action.** **Analyze now** appears only before the first analysis.
     With an analysis, the action reads **Up to date** (disabled) while the
     analysis covers every current answer in the room language, and
