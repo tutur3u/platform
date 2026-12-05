@@ -119,6 +119,12 @@ every Cloudflare write.
    than 15 attempts, or 100 runs without a proven upload stops the publish:
    an unread history never proves that nothing was uploaded.
 
+   Run listings are read in pages of 25 runs. Every control-plane response
+   must fit 1 MiB, and one GitHub run object is 12-18 KB (its head commit
+   and two full repository objects), so a 100-run page exceeds the budget
+   once a source holds about 60 runs. A page larger than requested, or one
+   that outgrows the budget, stops the publish instead of being truncated.
+
    The preflight error keeps only the HTTP status. To find the failing request,
    repeat the history reads with the same URLs and a read token: GitHub and
    Cloudflare both answer through this step.
@@ -329,6 +335,8 @@ replaces another.
 - `scripts/ci/wave1-production-concurrent.test.mjs`: concurrent deployments,
   interrupted-upload recovery and the time budget.
 - `scripts/ci/wave1-native-production-history.test.mjs`: upload history.
+- `scripts/ci/wave1-native-production-history-budget.test.mjs`: run-listing
+  page size against the response budget with full-size runs.
 - `scripts/ci/wave1-production-admission.test.js` and
   `scripts/ci/wave1-production-concurrency.test.js`: workflow conditions and
   groups.

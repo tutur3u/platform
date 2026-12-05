@@ -7,6 +7,7 @@ import {
   plannerPublicationSince,
   publicationReceipt,
   publicationRunSources,
+  runPageSize,
   uploadNeverStarted,
   uploadStepName,
 } from './wave1-native-production-history.mjs';
@@ -341,10 +342,10 @@ test('history that never reaches an accepted upload within its page bound fails 
       return Response.json({ total_count: jobs.length, jobs });
     }
     const page = Number(/[?&]page=(\d+)/.exec(url)[1]);
-    const first = 100_000 - page * 100;
+    const first = 100_000 - page * runPageSize;
     return Response.json({
       total_count: 5000,
-      workflow_runs: Array.from({ length: 100 }, (_, index) => ({
+      workflow_runs: Array.from({ length: runPageSize }, (_, index) => ({
         id: page === 1 && index === 0 ? current : first - index,
         head_sha: page === 1 && index === 0 ? sha : earlierSha,
         head_branch: 'production',

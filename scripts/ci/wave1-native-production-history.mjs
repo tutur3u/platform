@@ -77,7 +77,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
 // workflow in a repository, so a merged newest-first walk meets the latest
 // started upload before any older one. Planner runs created before the
 // planner first called the publisher hold no upload job, so the walk skips
-// them. A walk that needs more than maxPages of either source fails closed.
+// them. A walk that needs more than maxRunPages of either source fails closed.
 export const plannerPublicationSince = '2026-11-25T00:00:00Z';
 export const publicationRunSources = [
   {
@@ -89,7 +89,14 @@ export const publicationRunSources = [
     filter: `branch=production&created=${encodeURIComponent(`>=${plannerPublicationSince}`)}`,
   },
 ];
-const maxPages = 10;
+// Every listing must fit the 1 MiB control-plane response budget. A GitHub
+// run object carries its head commit and two full repository objects, so one
+// run is 12-18 KB and 66 planner runs already exceed 1 MiB. Pages of 25 runs
+// stay near 450 KB and still fit runs twice the largest size observed; a page
+// that outgrows the budget refuses instead of truncating.
+export const runPageSize = 25;
+// 40 pages of 25 runs bound each source at 1,000 runs.
+export const maxRunPages = 40;
 // The walk ends at the newest proven upload. Reaching this many runs without
 // one means the history cannot be proven, so it fails closed.
 export const maxRunsWalked = 100;
@@ -107,12 +114,12 @@ function runReader({ base, source, read }) {
   let buffer = [];
   const readPage = async (number) => {
     const runs = await read(
-      `${base}/workflows/${source.workflow}/runs?${source.filter}&per_page=100&page=${number}`
+      `${base}/workflows/${source.workflow}/runs?${source.filter}&per_page=${runPageSize}&page=${number}`
     );
     assert.ok(
       Array.isArray(runs.workflow_runs) &&
         Number.isSafeInteger(runs.total_count) &&
-        runs.workflow_runs.length <= 100,
+        runs.workflow_runs.length <= runPageSize,
       incompleteHistory
     );
     return runs;
@@ -138,7 +145,7 @@ function runReader({ base, source, read }) {
     if (!buffer.length) {
       if (total !== undefined && seen >= total) return undefined;
       page += 1;
-      assert.ok(page <= maxPages, incompleteHistory);
+      assert.ok(page <= maxRunPages, incompleteHistory);
       const runs = await readPage(page);
       await assertNothingLeft(runs);
       assert.ok(

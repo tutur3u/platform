@@ -10,6 +10,7 @@ import {
 import {
   assertNoEarlierUpload,
   maxRunsWalked,
+  runPageSize,
   uploadStepName,
 } from './wave1-native-production-history.mjs';
 
@@ -361,7 +362,7 @@ test('an unknown or unbounded attempt count fails closed without reading jobs', 
   }
 });
 
-// Planner pages of 100 runs that hold no upload for the app.
+// Full planner pages that hold no upload for the app.
 const emptyRunListing = (pageOf, total) => (url) => {
   if (url.includes('/jobs?') && !url.includes(`/runs/${currentRun}/`))
     return Response.json({ total_count: 0, jobs: [] });
@@ -369,8 +370,8 @@ const emptyRunListing = (pageOf, total) => (url) => {
   const page = Number(/[?&]page=(\d+)/u.exec(url)[1]);
   return Response.json({
     total_count: total,
-    workflow_runs: Array.from({ length: 100 }, (_, index) => {
-      const offset = (pageOf(page) - 1) * 100 + index;
+    workflow_runs: Array.from({ length: runPageSize }, (_, index) => {
+      const offset = (pageOf(page) - 1) * runPageSize + index;
       return {
         id: currentRun - offset,
         run_attempt: 1,
@@ -417,7 +418,7 @@ function liveListing(change) {
     const page = Number(/[?&]page=(\d+)/u.exec(url)[1]);
     const body = {
       total_count: runs.length,
-      workflow_runs: runs.slice((page - 1) * 100, page * 100),
+      workflow_runs: runs.slice((page - 1) * runPageSize, page * runPageSize),
     };
     if (!changed && page === 1) {
       changed = true;
@@ -435,9 +436,9 @@ const created = {
 const lostARun = /Publication history lost a run during the walk/u;
 
 test('a run deleted between pages stops the publish', async () => {
-  // The unread run moves onto page 1 and page 2 comes back empty.
+  // A run already read on page 1 leaves the listing and the total shrinks.
   const history = github({
-    intercept: liveListing((runs) => runs.splice(40, 1)),
+    intercept: liveListing((runs) => runs.splice(10, 1)),
   });
   await assert.rejects(history.run(), lostARun);
   assert.equal(history.receiptReads(), 0);
@@ -446,7 +447,7 @@ test('a run deleted between pages stops the publish', async () => {
 test('a known run gone while the total holds stops the publish', async () => {
   const history = github({
     intercept: liveListing((runs) => {
-      runs.splice(40, 1);
+      runs.splice(10, 1);
       runs.unshift(created);
     }),
   });
