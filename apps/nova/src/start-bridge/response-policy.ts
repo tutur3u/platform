@@ -1,29 +1,31 @@
 import { framablePathRegexes } from '@tuturuuu/utils/framable-paths';
-import { APP_SEO_POLICY, PRIVATE_ROBOTS_HEADER } from '@tuturuuu/utils/seo';
+import { APP_SEO_POLICY } from '@tuturuuu/utils/seo';
+import {
+  robotsForUrl,
+  seoPolicyForLegacyOrigin,
+} from '@tuturuuu/utils/seo-robots';
 import { publicAssets } from './public-assets.bridge.gen';
 
 const policy = APP_SEO_POLICY.nova;
-const publicPaths = new Set<string>(policy.publicPaths);
-const publicPatterns = policy.publicPatterns.map(
-  (pattern) => new RegExp(`^(?:${pattern})$`)
-);
-const canonicalHost = new URL(policy.origin).host;
+const publicLegacyOrigins = ['https://nova.ai.vn', 'https://nova.tuturuuu.com'];
 const framablePaths = framablePathRegexes();
 
-export function applyResponsePolicy(request: Request, response: Response) {
+export function applyResponsePolicy(
+  request: Request,
+  response: Response,
+  noindex = false
+) {
   const url = new URL(request.url);
-  const path = url.pathname
-    .replace(/^\/(?:en|vi)(?=\/|$)/u, '')
-    .replace(/^\//u, '')
-    .replace(/\/$/u, '');
-  const isPublic =
-    url.host === canonicalHost &&
-    (publicPaths.has(path) ||
-      publicPatterns.some((pattern) => pattern.test(path)));
   const result = new Response(response.body, response);
   result.headers.set(
     'X-Robots-Tag',
-    isPublic ? 'index, follow' : PRIVATE_ROBOTS_HEADER
+    robotsForUrl(
+      seoPolicyForLegacyOrigin(policy, url, publicLegacyOrigins),
+      url,
+      {
+        noindex,
+      }
+    ) ?? 'index, follow'
   );
   if (framablePaths.some((pattern) => pattern.test(url.pathname))) {
     result.headers.delete('X-Frame-Options');

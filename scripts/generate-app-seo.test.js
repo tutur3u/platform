@@ -74,8 +74,7 @@ test('stable single-URL apps do not invent language alternatives', () => {
   assert.doesNotMatch(sitemap(policy.tools), /<xhtml:link/);
   const xml = sitemap(policy.nova);
   assert.match(xml, /hreflang="x-default"/);
-  // Nova owns nova.ai.vn after its canonical-domain migration.
-  assert.match(xml, /<loc>https:\/\/nova\.ai\.vn\/vi\/learn<\/loc>/);
+  assert.match(xml, /<loc>https:\/\/tuturuuu\.com\/nova\/vi\/learn<\/loc>/);
 });
 
 test('robots permits crawling noindex and canonical redirects', () => {

@@ -40,9 +40,12 @@ const authProxy = createCentralizedAuthProxy({
 });
 const LOCAL_AUTH_API_PREFIX = '/api/auth/';
 
-async function handleProxy(req: NextRequest): Promise<NextResponse> {
+async function handleProxy(
+  req: NextRequest,
+  publicIngress: boolean
+): Promise<NextResponse> {
   const mounted = isMountedNova(req);
-  const legacy = novaLegacyRedirect(req);
+  const legacy = publicIngress ? novaLegacyRedirect(req) : null;
   if (legacy) {
     return new NextResponse(null, {
       status: legacy.status,
@@ -128,7 +131,12 @@ const LOCALE_COOKIE_ORIGINS = {
 };
 
 export const proxy = withCanonicalLocaleCookie(
-  handleProxy,
+  (req) => handleProxy(req, true),
+  LOCALE_COOKIE_ORIGINS
+);
+
+export const legacyPassthroughProxy = withCanonicalLocaleCookie(
+  (req) => handleProxy(req, false),
   LOCALE_COOKIE_ORIGINS
 );
 

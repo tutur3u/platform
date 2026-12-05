@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://nova.ai.vn/sitemap.xml
+Sitemap: https://tuturuuu.com/nova/sitemap.xml

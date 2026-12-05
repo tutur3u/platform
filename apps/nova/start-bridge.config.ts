@@ -5,8 +5,12 @@ import {
 
 import { deploymentMountHosts } from './cloudflare/deployment-profile.ts';
 
+interface NovaResponsePolicyEnv {
+  TUTURUUU_NOINDEX?: string;
+}
+
 export default defineBridgeAppConfig(
-  withDocumentSecurity('nova', {
+  withDocumentSecurity<NovaResponsePolicyEnv>('nova', {
     mounts: {
       rootHosts: ['nova.tuturuuu.com', 'nova.ai.vn', 'nova.tutur3u.com'],
       mountHosts: deploymentMountHosts(
@@ -16,13 +20,17 @@ export default defineBridgeAppConfig(
       basePath: '/nova',
       unknownHost: 'reject',
     },
-    async wrapResponse(response, { request }) {
+    async wrapResponse(response, { request, env }) {
       const { stampNovaWorkerBuildInfo } =
         await import('./cloudflare/worker-build-info');
       const stamped = await stampNovaWorkerBuildInfo(request, response);
       const { applyResponsePolicy } =
         await import('./src/start-bridge/response-policy');
-      return applyResponsePolicy(request, stamped);
+      return applyResponsePolicy(
+        request,
+        stamped,
+        env?.TUTURUUU_NOINDEX === '1'
+      );
     },
   })
 );

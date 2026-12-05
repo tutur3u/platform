@@ -26,6 +26,14 @@ handoff, the same satellite pattern used by
 [hive](/platform/applications/hive), and [tasks](/platform/applications/tasks).
 </Note>
 
+Public Nova pages are canonical under `tuturuuu.com/nova`. After the approved
+legacy attachment and signed-in acceptance, navigations from `nova.tuturuuu.com`
+use HTTP 301 to the apex. A named Worker service binding keeps other requests,
+including APIs, assets and the `/verify-token` handoff, with Nova at the legacy
+origin. The `nova.ai.vn` attachment has its own operator procedure. See
+`strict-legacy-redirect.test.ts` and the
+[Nova cutover runbook](/build/devops/nova-start-void).
+
 ## Session integrity
 
 Creating a Nova participant submission requires the caller's own `IN_PROGRESS`
