@@ -33,11 +33,11 @@ async function report({
   const writes = [];
   const resolve = (key) => {
     if (key === 'github.run_attempt') return String(attempt);
-    if (key.endsWith('.result')) return result;
+    if (key.endsWith('_result')) return result;
     if (output !== undefined) return output;
-    return key.endsWith('.is_sorted')
+    return key.endsWith('_is_sorted')
       ? 'true'
-      : key.endsWith('.has_issues')
+      : key.endsWith('_has_issues')
         ? 'false'
         : '0';
   };

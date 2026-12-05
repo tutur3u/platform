@@ -141,6 +141,7 @@ const REUSABLE_GATED_WORKFLOWS = [
   'oxc-check.yaml',
   'docs-seo-check.yaml',
   'i18n-check.yaml',
+  'i18n-validation.yaml',
 ];
 
 // Paused runtimes keep their retained policy and are neither gated nor run.

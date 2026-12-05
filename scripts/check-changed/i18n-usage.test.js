@@ -145,7 +145,7 @@ test('the steps are the commands of the CI namespace job, in its order', () => {
     ['i18n-rendered-keys', 'i18n-rendered-settings', 'i18n-namespace']
   );
   const workflow = fs.readFileSync(
-    path.join(ROOT, '.github/workflows/i18n-check.yaml'),
+    path.join(ROOT, '.github/workflows/i18n-validation.yaml'),
     'utf8'
   );
   const job = /namespace_output=\$\(\{ ([^;]+); \}/u.exec(workflow)?.[1];

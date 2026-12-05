@@ -26,6 +26,19 @@ const UNIT_WORKFLOW =
 // registries or subprocesses, outside the colocated test discovery path.
 const CONTRACT_TESTS = [
   {
+    file: 'scripts/ci/runner-efficiency.test.js',
+    inputs: [
+      /^\.github\/workflows\/(?:i18n-check|i18n-validation|main-fast-checks)\.yaml$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/mobile-test-selection.test.js',
+    inputs: [
+      /^\.github\/workflows\/mobile\.yaml$/,
+      /^scripts\/ci\/mobile-build-selection\.ts$/,
+    ],
+  },
+  {
     file: 'scripts/ci/test-shards.test.js',
     inputs: [
       UNIT_SHARD_INPUT,

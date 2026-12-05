@@ -151,12 +151,7 @@ test('drafts retain light PR checks and every security job', () => {
   for (const [file, ids] of Object.entries({
     'mobile.yaml': ['quality', 'semantic-pull-request'],
     'discord-python-ci.yml': ['lint', 'type-check', 'security'],
-    'i18n-check.yaml': [
-      'i18n-sort-check',
-      'i18n-translation-check',
-      'i18n-key-parity-check',
-      'i18n-namespace-check',
-    ],
+    'i18n-validation.yaml': ['validate'],
     'docs-seo-check.yaml': ['validate'],
     'security-checks.yaml': ['scope', 'secrets'],
     'codeql.yml': ['scope', 'analyze'],

@@ -12,7 +12,15 @@ on:
       - "apps/mobile/**"
       - "apps/meet-realtime/**"
       - "packages/realtime/**"
+      - "packages/types/src/mastermind/fixtures/ask-v2.fixture.json"
+      - "packages/ui/src/sorbet.css"
       - "bun.lock"
+      - ".github/actions/setup-bun-with-retry/**"
+      - "scripts/ci/mobile-build-selection.ts"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - ".npmrc"
+      - "bunfig.toml"
+      - "package.json"
       - ".github/workflows/mobile.yaml"
       - "scripts/mobile-lucide/**"
       - "scripts/check-mobile-lucide-sync.js"
@@ -27,7 +35,15 @@ on:
       - "apps/mobile/**"
       - "apps/meet-realtime/**"
       - "packages/realtime/**"
+      - "packages/types/src/mastermind/fixtures/ask-v2.fixture.json"
+      - "packages/ui/src/sorbet.css"
       - "bun.lock"
+      - ".github/actions/setup-bun-with-retry/**"
+      - "scripts/ci/mobile-build-selection.ts"
+      - "scripts/ci/setup-bun-with-backoff.sh"
+      - ".npmrc"
+      - "bunfig.toml"
+      - "package.json"
       - ".github/workflows/mobile.yaml"
       - "scripts/mobile-lucide/**"
       - "scripts/check-mobile-lucide-sync.js"
@@ -463,8 +479,6 @@ jobs:
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
           node-version: 24
       - uses: ./.github/actions/setup-flutter-with-cache
         with:

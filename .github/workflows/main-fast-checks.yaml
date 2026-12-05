@@ -79,12 +79,11 @@ jobs:
   i18n:
     needs: scope
     if: always() && !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.i18n == 'true')
-    uses: ./.github/workflows/i18n-check.yaml
+    uses: ./.github/workflows/i18n-validation.yaml
     permissions:
       actions: read
       contents: read
       deployments: read
-      pull-requests: write
 
   docs:
     needs: scope

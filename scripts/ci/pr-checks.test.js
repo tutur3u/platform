@@ -50,12 +50,7 @@ test('existing check display names remain stable in the consolidated run', () =>
       format: 'Oxfmt Format Check',
       lint: 'Oxlint Lint Check',
     },
-    'i18n-check.yaml': {
-      'i18n-sort-check': 'Translation Sort Check',
-      'i18n-translation-check': 'Translation Keys Check',
-      'i18n-key-parity-check': 'Key Parity Check (en ↔ vi)',
-      'i18n-namespace-check': 'Namespace Check (shared → apps)',
-    },
+    'i18n-validation.yaml': { validate: 'Translation Checks' },
     'ci-admitted.yaml': { admitted: 'CI admitted (ready-for-ci)' },
     'codex-plugin.yaml': { validate: 'Validate Tuturuuu Codex Plugin' },
   };

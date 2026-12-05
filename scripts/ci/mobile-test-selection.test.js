@@ -9,9 +9,12 @@ const { readWorkflow } = require('./workflow-yaml-test-helper');
 const { evaluateExpression } = require('./github-expression-test-helper');
 
 const root = path.resolve(__dirname, '../..');
-const manifests = ['apps/web', 'apps/mastermind', 'packages/ui'].map(
-  (entry) => ({ name: entry, path: entry, dependencies: [] })
-);
+const manifests = [
+  'apps/web',
+  'apps/mastermind',
+  'packages/ui',
+  'packages/types',
+].map((entry) => ({ name: entry, path: entry, dependencies: [] }));
 const selected = (
   files,
   eventName = 'pull_request',
@@ -20,14 +23,16 @@ const selected = (
   getMobileTestsAffected({ changedFiles: files, eventName, workspaceManifests })
     .tests;
 
-test('unrelated Node/Bun PR inputs omit only Flutter shards', () => {
+test('unrelated Node and Bun inputs omit only Flutter shards on PRs and pushes', () => {
   for (const files of [
     ['bun.lock'],
-    ['bun.lock', 'package.json', 'apps/mastermind/src/native/auth.ts'],
-    ['bun.lock', 'packages/ui/package.json', 'README.md'],
+    ['bun.lock', 'package.json', 'apps/mastermind/package.json'],
+    ['bun.lock', 'packages/ui/package.json'],
     ['.\\bun.lock', 'apps\\web\\package.json'],
-  ])
-    assert.equal(selected(files), false);
+  ]) {
+    assert.equal(selected(files, 'pull_request'), false);
+    assert.equal(selected(files, 'push'), false);
+  }
 });
 
 test('mobile security, dependency, realtime and unknown inputs retain tests', () => {
@@ -41,6 +46,8 @@ test('mobile security, dependency, realtime and unknown inputs retain tests', ()
     'packages/ui/embedded/pubspec.yaml',
     'apps/web/embedded/library.dart',
     'apps/unknown/package.json',
+    'apps/mastermind/src/native/auth.ts',
+    'README.md',
     '.github/workflows/mobile.yaml',
     '.github/actions/setup-flutter-with-cache/action.yml',
     'scripts/check-mobile-lucide-sync.js',
@@ -48,8 +55,10 @@ test('mobile security, dependency, realtime and unknown inputs retain tests', ()
     'turbo.json',
     'apps/web/../mobile/pubspec.yaml',
     '',
-  ])
+  ]) {
     assert.equal(selected(['bun.lock', file]), true, file);
+    assert.equal(selected(['bun.lock', file], 'push'), true, file);
+  }
   for (const files of [null, [], ['apps/web/package.json']])
     assert.equal(selected(files), true);
   assert.equal(
@@ -58,9 +67,24 @@ test('mobile security, dependency, realtime and unknown inputs retain tests', ()
   );
 });
 
-test('main, scheduled, manual and unknown events retain all four shards', () => {
+for (const file of [
+  'packages/ui/src/sorbet.css',
+  'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
+]) {
+  test(`shared Flutter fixture ${file} runs shards with or without a lockfile`, () => {
+    for (const changed of [[file], ['bun.lock', file]]) {
+      assert.equal(selected(changed, 'push'), true);
+      assert.equal(selected(changed, 'pull_request'), true);
+    }
+    const workflow = readWorkflow('mobile.yaml');
+    for (const event of ['push', 'pull_request']) {
+      assert.ok(workflow.on[event].paths.includes(file));
+    }
+  });
+}
+
+test('scheduled, manual and unknown events retain all Flutter shards', () => {
   for (const event of [
-    'push',
     'schedule',
     'workflow_dispatch',
     'workflow_call',
@@ -111,7 +135,7 @@ test('real switchboard emits the mobile job decision without disabling the workf
       '--workflow',
       'mobile.yaml',
       '--event-name',
-      'pull_request',
+      'push',
       '--root-dir',
       root,
       '--changed-files',
@@ -147,27 +171,29 @@ test('workflow omission requires literal false and reruns always execute', () =>
   );
   for (const decision of [undefined, true, null, 'false', false]) {
     for (const attempt of [1, 2]) {
-      const context = {
-        github: {
-          event_name: 'pull_request',
-          run_attempt: attempt,
-          event: { pull_request: { draft: false } },
-        },
-        needs: {
-          'check-ci': {
-            outputs: {
-              should_run: 'true',
-              affected_jobs: JSON.stringify(
-                decision === undefined ? {} : { tests: decision }
-              ),
+      for (const eventName of ['pull_request', 'push']) {
+        const context = {
+          github: {
+            event_name: eventName,
+            run_attempt: attempt,
+            event: { pull_request: { draft: false } },
+          },
+          needs: {
+            'check-ci': {
+              outputs: {
+                should_run: 'true',
+                affected_jobs: JSON.stringify(
+                  decision === undefined ? {} : { tests: decision }
+                ),
+              },
             },
           },
-        },
-      };
-      assert.equal(
-        evaluateExpression(workflow.jobs.tests.if, context),
-        decision !== false || attempt > 1
-      );
+        };
+        assert.equal(
+          evaluateExpression(workflow.jobs.tests.if, context),
+          decision !== false || attempt > 1
+        );
+      }
     }
   }
   for (const id of ['quality', 'realtime-parity'])

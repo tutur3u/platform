@@ -1,0 +1,200 @@
+name: Translation validation
+
+on:
+  workflow_call:
+    outputs:
+      sort_result:
+        description: Translation Sort Check result
+        value: ${{ jobs.validate.outputs.sort_result }}
+      sort_is_sorted:
+        description: Translation Sort Check is sorted
+        value: ${{ jobs.validate.outputs.sort_is_sorted }}
+      translation_result:
+        description: Translation Keys Check result
+        value: ${{ jobs.validate.outputs.translation_result }}
+      translation_has_issues:
+        description: Translation Keys Check has issues
+        value: ${{ jobs.validate.outputs.translation_has_issues }}
+      translation_issue_count:
+        description: Translation Keys Check issue count
+        value: ${{ jobs.validate.outputs.translation_issue_count }}
+      parity_result:
+        description: Key Parity Check (en ↔ vi) result
+        value: ${{ jobs.validate.outputs.parity_result }}
+      parity_has_issues:
+        description: Key Parity Check (en ↔ vi) has issues
+        value: ${{ jobs.validate.outputs.parity_has_issues }}
+      parity_missing_in_en:
+        description: Key Parity Check (en ↔ vi) missing in en
+        value: ${{ jobs.validate.outputs.parity_missing_in_en }}
+      parity_missing_in_vi:
+        description: Key Parity Check (en ↔ vi) missing in vi
+        value: ${{ jobs.validate.outputs.parity_missing_in_vi }}
+      namespace_result:
+        description: Namespace Check (shared → apps) result
+        value: ${{ jobs.validate.outputs.namespace_result }}
+      namespace_has_issues:
+        description: Namespace Check (shared → apps) has issues
+        value: ${{ jobs.validate.outputs.namespace_has_issues }}
+
+concurrency:
+  # PR merge refs are unique across forks and differ from manual branch runs.
+  group: i18n-validation-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && github.ref != 'refs/heads/main' && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
+
+permissions:
+  contents: read
+
+jobs:
+  check-ci:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+    uses: ./.github/workflows/ci-check.yml
+    with:
+      workflow_name: i18n-check.yaml
+
+  validate:
+    name: Translation Checks
+    needs: [check-ci]
+    if: (needs.check-ci.outputs.should_run == 'true') && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci'))
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sort_result: ${{ steps.sort-check.outcome }}
+      sort_is_sorted: ${{ steps.sort-check.outputs.is_sorted }}
+      translation_result: ${{ steps.i18n-check.outcome }}
+      translation_has_issues: ${{ steps.i18n-check.outputs.has_issues }}
+      translation_issue_count: ${{ steps.i18n-check.outputs.issue_count }}
+      parity_result: ${{ steps.parity-check.outcome }}
+      parity_has_issues: ${{ steps.parity-check.outputs.has_issues }}
+      parity_missing_in_en: ${{ steps.parity-check.outputs.missing_in_en }}
+      parity_missing_in_vi: ${{ steps.parity-check.outputs.missing_in_vi }}
+      namespace_result: ${{ steps.namespace-check.outcome }}
+      namespace_has_issues: ${{ steps.namespace-check.outputs.has_issues }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: true
+          persist-credentials: ${{ runner.environment != 'self-hosted' }}
+      - name: Isolate persistent runner state
+        if: runner.environment == 'self-hosted'
+        uses: ./.github/actions/pr-runner-hygiene
+
+      - name: Set up Node.js and Bun
+        id: setup
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+          cache-enabled: ${{ runner.environment != 'self-hosted' }}
+          node-version: "22"
+          node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+
+      - name: Install dependencies
+        id: install
+        env:
+          BUN_INSTALL_FLAGS: ${{ runner.environment == 'self-hosted' && '--ignore-scripts' || '' }}
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile $BUN_INSTALL_FLAGS
+
+      - name: Translation Sort Check
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        id: sort-check
+        run: |
+          set +e
+          sort_output=$(node scripts/i18n-sort.js --check 2>&1)
+          sort_exit_code=$?
+          set -e
+
+          # Print the output for visibility
+          echo "$sort_output"
+
+          if [ "$sort_exit_code" -ne 0 ]; then
+            echo "is_sorted=false" >> $GITHUB_OUTPUT
+          else
+            echo "is_sorted=true" >> $GITHUB_OUTPUT
+          fi
+
+          exit $sort_exit_code
+
+      - name: Translation Keys Check
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && steps.install.outcome == 'success' }}
+        id: i18n-check
+        run: |
+          set +e
+          i18n_output=$(bun i18n:check 2>&1)
+          i18n_exit_code=$?
+          set -e
+
+          echo "exit_code=$i18n_exit_code" >> $GITHUB_OUTPUT
+
+          # Save output to file for debugging
+          echo "$i18n_output" > i18n_output.txt
+
+          # Count issues from output
+          if [ "$i18n_exit_code" -ne 0 ]; then
+            # Extract issue count from the table output
+            issue_count=$(grep -c "│.*│.*│" <<< "$i18n_output" || true)
+            # Subtract header rows
+            issue_count=$((issue_count > 2 ? issue_count - 2 : 0))
+            echo "issue_count=$issue_count" >> $GITHUB_OUTPUT
+            echo "has_issues=true" >> $GITHUB_OUTPUT
+          else
+            echo "issue_count=0" >> $GITHUB_OUTPUT
+            echo "has_issues=false" >> $GITHUB_OUTPUT
+          fi
+
+          # Print the output for visibility
+          echo "$i18n_output"
+
+          # Fail the step if there are issues
+          exit $i18n_exit_code
+
+      - name: Key Parity Check (en ↔ vi)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        id: parity-check
+        run: |
+          set +e
+          parity_output=$(node scripts/i18n-key-parity.js 2>&1)
+          parity_exit_code=$?
+          set -e
+
+          echo "$parity_output"
+
+          if [ "$parity_exit_code" -ne 0 ]; then
+            echo "has_issues=true" >> $GITHUB_OUTPUT
+            # Extract counts from output
+            missing_vi=$(echo "$parity_output" | grep -o '[0-9]* key(s) missing in vi.json' | grep -o '[0-9]*' | head -1 || echo "0")
+            missing_en=$(echo "$parity_output" | grep -o '[0-9]* key(s) missing in en.json' | grep -o '[0-9]*' | head -1 || echo "0")
+            echo "missing_in_vi=${missing_vi:-0}" >> $GITHUB_OUTPUT
+            echo "missing_in_en=${missing_en:-0}" >> $GITHUB_OUTPUT
+          else
+            echo "has_issues=false" >> $GITHUB_OUTPUT
+            echo "missing_in_vi=0" >> $GITHUB_OUTPUT
+            echo "missing_in_en=0" >> $GITHUB_OUTPUT
+          fi
+
+          exit $parity_exit_code
+
+      - name: Namespace Check (shared → apps)
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        id: namespace-check
+        run: |
+          set +e
+          namespace_output=$({ bun scripts/i18n-rendered-keys.js && bun scripts/i18n-rendered-settings.js && node scripts/i18n-namespace-check.js; } 2>&1)
+          namespace_exit_code=$?
+          set -e
+
+          echo "$namespace_output"
+
+          if [ "$namespace_exit_code" -ne 0 ]; then
+            echo "has_issues=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_issues=false" >> $GITHUB_OUTPUT
+          fi
+
+          exit $namespace_exit_code

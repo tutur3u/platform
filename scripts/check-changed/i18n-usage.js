@@ -4,7 +4,7 @@
 // app's bundles. A source change can therefore break them without touching a
 // bundle: a new `useTranslations` call, a new import of a translated shared
 // component, or a new app. They are the three commands of the "Namespace
-// Check" job in .github/workflows/i18n-check.yaml and need no install or
+// Check" step in .github/workflows/i18n-validation.yaml and need no install or
 // build; the two rendered-key guards use Bun's transpiler to scan imports.
 
 const { selectLocalChecks } = require('../ci/check-map.js');

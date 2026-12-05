@@ -74,6 +74,7 @@ const PROTECTED_TRIGGERS = {
   'forms-cloudflare.yaml': '0e554fe52a0af9c8',
   'gateway-cloudflare.yaml': '115ed9d5a84c7391',
   'i18n-check.yaml': '3a4d66edbee91618',
+  'i18n-validation.yaml': '0e213b7461f16751',
   'inventory-cloudflare.yaml': 'bfed38cfa78d596b',
   'inventory-offline-contract.yaml': '0a3cc2c97958f5cd',
   'lettin-cloudflare.yaml': 'd043498fabfde801',
@@ -88,8 +89,8 @@ const PROTECTED_TRIGGERS = {
   'mobile-build-macos.yaml': 'cca5083fd78920dc',
   'mobile-build-windows.yaml': 'ff0b86edd5297973',
   'mobile-e2e-framework-report-only.yaml': '9676e5a4b971d251',
-  // Add checksum-pinned native input action and mobile test shard runner to push/PR paths.
-  'mobile.yaml': 'eb880bd24028d418',
+  // Mobile push and PR paths include the Bun inputs for realtime parity.
+  'mobile.yaml': 'dfb0b568ae9f5a22',
   'nova-cloudflare.yaml': '5e9ce3c6b686961b',
   'ops-hub-cloudflare.yaml': '0a3cc2c97958f5cd',
   'parley-cloudflare.yaml': 'f1777123fb48e37c',
@@ -159,6 +160,10 @@ const EXTRA_PROTECTED_INPUTS = {
     'scripts/ci/void-cf-*',
     'scripts/ci/wave1-cf-output.mjs',
     'scripts/ci/cf-build-output-publisher.mjs',
+  ],
+  'mobile.yaml': [
+    'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
+    'packages/ui/src/sorbet.css',
   ],
 };
 

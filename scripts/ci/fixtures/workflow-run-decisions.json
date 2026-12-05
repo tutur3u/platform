@@ -64,6 +64,7 @@
   "git-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "hive-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "i18n-check.yaml": ["always"],
+  "i18n-validation.yaml": ["always"],
   "infrastructure-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "inventory-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "inventory-offline-contract.yaml": ["path-filters"],

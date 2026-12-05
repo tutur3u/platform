@@ -7,12 +7,7 @@ test('previously conditional PR jobs retain their hosted Ubuntu route', () => {
   const jobs = {
     'ci-check.yml': ['check'],
     'docs-seo-check.yaml': ['validate'],
-    'i18n-check.yaml': [
-      'i18n-sort-check',
-      'i18n-translation-check',
-      'i18n-key-parity-check',
-      'i18n-namespace-check',
-    ],
+    'i18n-validation.yaml': ['validate'],
     'mobile-api-mappings.yaml': ['verify'],
     'oxc-check.yaml': ['duplicate-validation', 'format', 'lint'],
     'turbo-unit-tests.yaml': ['test-shards-pr'],

@@ -12,7 +12,10 @@ test('translation checks run once per PR update and still cover both protected b
   assert.equal(Object.hasOwn(workflow.on, 'push'), false);
   const mainFast = readWorkflow('main-fast-checks.yaml');
   assert.deepEqual(mainFast.on.push.branches, ['main', 'production']);
-  assert.equal(mainFast.jobs.i18n.uses, './.github/workflows/i18n-check.yaml');
+  assert.equal(
+    mainFast.jobs.i18n.uses,
+    './.github/workflows/i18n-validation.yaml'
+  );
   assert.ok(mainFast.jobs.gate.needs.includes('i18n'));
   // PR updates reach this workflow only through the consolidated Cheap PR
   // Checks caller, so a PR update never starts a second translation run.
@@ -31,13 +34,32 @@ test('translation checks run once per PR update and still cover both protected b
       "${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}" +
       UNADMITTED_GROUP_SUFFIX
   );
-  for (const id of [
-    'i18n-sort-check',
-    'i18n-translation-check',
-    'i18n-namespace-check',
-    'i18n-key-parity-check',
-  ]) {
-    assert.ok(workflow.jobs[id], `Missing existing validation ${id}`);
+  assert.equal(
+    workflow.jobs.validation.uses,
+    './.github/workflows/i18n-validation.yaml'
+  );
+  const validation = readWorkflow('i18n-validation.yaml');
+  assert.equal(validation.jobs.comment, undefined);
+  assert.equal(
+    validation.jobs['check-ci'].with.workflow_name,
+    'i18n-check.yaml'
+  );
+  assert.deepEqual(validation.jobs.validate.permissions, { contents: 'read' });
+  const checks = {
+    'sort-check': 'i18n-sort.js',
+    'i18n-check': 'bun i18n:check',
+    'parity-check': 'i18n-key-parity.js',
+    'namespace-check': 'i18n-namespace-check.js',
+  };
+  for (const [id, command] of Object.entries(checks)) {
+    const step = validation.jobs.validate.steps.find((step) => step.id === id);
+    assert.ok(step.run.includes(command), id);
+    assert.match(step.if, /!cancelled\(\)/u, id);
+    assert.equal(step['continue-on-error'], undefined, id);
+  }
+  for (const value of Object.values(workflow.jobs.comment.steps[0].env)) {
+    const [, output] = /needs\.validation\.outputs\.([a-z_]+)/u.exec(value);
+    assert.ok(validation.on.workflow_call.outputs[output], output);
   }
 });
 

@@ -8,6 +8,13 @@ Fix reproducible defects at the source. For a confirmed nondeterministic test, c
 
 For a shard change, compare the old and new exact test inventories, command exits and coverage outputs. Retain stable required checks and the complete Root script policy gate. Report cold and warm setup time, critical-path wall time, runner-minutes, cancellations and runner pool capacity. A failed install or absent artifact carries its own cause and contributes no test result.
 
+Refresh the Test workspace timing snapshot from successful, cold hosted
+`--coverage` runs. Use the Meet Core Vitest suite's per-file timings for its
+partition snapshot. Compare the sorted union of all four
+`vitest list --filesOnly --shard=N/4` outputs with the unsharded discovery.
+Check the distinct coverage output folders and the signed cache and local
+fallback paths before attributing a runtime improvement to either cache.
+
 Keep the daily entry short. Record the UTC sampling window, measurement scope and missing data, previous and current queue and execution percentiles, recovered and unconfirmed failures, accepted change and rollback conditions. Link the evidence and exact source. Use the existing CI optimization cadence and record results only when the workflow or measurement changed.
 
 ## Daily routine

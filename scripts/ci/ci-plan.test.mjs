@@ -235,15 +235,24 @@ test('mobile seeds follow the mobile workflow path list', () => {
     ...(mobile.on.push.paths ?? []),
     ...(mobile.on.pull_request.paths ?? []),
   ];
+  assert.deepEqual(mobile.on.push.paths, mobile.on.pull_request.paths);
   const owned = new Set(MOBILE_DIRS.map((dir) => `${dir}/**`));
   const shared = new Set([
+    'packages/types/src/mastermind/fixtures/ask-v2.fixture.json',
+    'packages/ui/src/sorbet.css',
     'bun.lock',
+    'package.json',
+    'bunfig.toml',
+    '.npmrc',
     '.github/workflows/mobile.yaml',
     'scripts/mobile-lucide/**',
     'scripts/check-mobile-lucide-sync.js',
     'scripts/check-mobile-shadcn-imports.js',
     'scripts/dart-directive-uris.js',
     'scripts/ci/run-mobile-test-shard.mjs',
+    'scripts/ci/mobile-build-selection.ts',
+    'scripts/ci/setup-bun-with-backoff.sh',
+    '.github/actions/setup-bun-with-retry/**',
     '.github/actions/setup-flutter-with-cache/**',
     '.github/actions/cache-litertlm-native/**',
   ]);
