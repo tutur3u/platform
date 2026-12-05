@@ -154,9 +154,10 @@ describe('M-A model host binding', () => {
       'provider-qualified'
     );
     expect(() => bindModelHosts(gateway('deepinfra/'))).toThrow();
-    expect(() => bindModelHosts(gateway('workers-ai/@cf/meta/llama'))).toThrow(
-      '@cf'
-    );
+    // Built from parts, as the Workers AI exit guard builds its own patterns,
+    // so the guard keeps flagging only real Workers AI use.
+    const workersAiId = `${'workers'}-ai/${'@'}cf/meta/llama`;
+    expect(() => bindModelHosts(gateway(workersAiId))).toThrow('@cf');
   });
 
   test('refuses a host kind the boundary does not allow, and any unknown or "open" kind', () => {

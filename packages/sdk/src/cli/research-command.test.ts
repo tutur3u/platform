@@ -96,7 +96,9 @@ const bunAvailable = !spawnSync('bun', ['--version']).error;
 
 test('ttr research is a delegated command listed in global help', () => {
   expect(isDelegatedCommand('research')).toBe(true);
-  expect(getGlobalHelp()).toMatch(/research <generate\|ingest\|bench\|up\|node>/);
+  expect(getGlobalHelp()).toMatch(
+    /research <generate\|ingest\|bench\|up\|node>/
+  );
 });
 
 test.skipIf(!bunAvailable)(
