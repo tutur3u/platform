@@ -39,6 +39,7 @@ COPY apps/nova/package.json ./apps/nova/package.json
 COPY apps/playground/package.json ./apps/playground/package.json
 COPY apps/playground-execution/package.json ./apps/playground-execution/package.json
 COPY apps/redis/package.json ./apps/redis/package.json
+COPY apps/research/package.json ./apps/research/package.json
 COPY apps/research-pipeline/package.json ./apps/research-pipeline/package.json
 COPY apps/rewise/package.json ./apps/rewise/package.json
 COPY apps/sheets/package.json ./apps/sheets/package.json
