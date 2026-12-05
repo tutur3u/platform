@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { QaUsersAdminClient } from '../platform-qa-users';
 import { getClient, runAccountGroup } from './account-group';
-import { fetchQaSession } from './qa-session-fetch';
+import { createOneShotQaFetch, fetchQaSession } from './qa-session-fetch';
 
 const USER_ID = 'ba785429-df37-413d-bbcb-cfc892c1d0f8';
 const SESSION_PATH = `/api/v1/admin/qa/test-users/${USER_ID}/session`;
@@ -32,31 +32,88 @@ async function withServer(
 }
 
 describe('QA session transport', () => {
-  it('sends the session origin in JSON and omits browser headers on the wire', async () => {
+  it('sends no browser headers from the one-shot CLI session transport in Node', async () => {
+    expect(process.versions.bun).toBeUndefined();
     const origin = 'https://meet.tuturuuu.com';
+    const received: {
+      path: string | undefined;
+      bearer: string | undefined;
+      browserHeaders: string[];
+      body: unknown;
+    }[] = [];
     await withServer(
       async (req, res) => {
         const chunks = [];
         for await (const chunk of req) chunks.push(chunk);
-        const browserHeaders = [
-          'origin',
-          'sec-fetch-mode',
-          'sec-fetch-site',
-          'sec-fetch-dest',
-        ].filter((header) => header in req.headers);
+        const browserHeaders = Object.keys(req.headers).filter(
+          (header) => header === 'origin' || header.startsWith('sec-fetch-')
+        );
+        received.push({
+          path: req.url,
+          bearer: req.headers.authorization,
+          browserHeaders,
+          body: JSON.parse(Buffer.concat(chunks).toString()),
+        });
         res.writeHead(browserHeaders.length ? 403 : 201, {
           'Content-Type': 'application/json',
         });
-        res.end(
-          JSON.stringify({
-            userId: USER_ID,
-            browserHeaders,
-            path: req.url,
-            body: JSON.parse(Buffer.concat(chunks).toString()),
-          })
-        );
+        res.end(JSON.stringify({ userId: USER_ID }));
       },
       async (baseUrl) => {
+        const config = {
+          baseUrl,
+          session: {
+            accessToken: 'loopback-test-session',
+            refreshToken: 'loopback-test-refresh',
+          },
+        };
+        // The pre-native CLI used the SDK client's default Node fetch.
+        await expect(
+          getClient(config).qa.users.session(USER_ID, { origin })
+        ).rejects.toMatchObject({ status: 403 });
+
+        const client = getClient(
+          config,
+          createOneShotQaFetch(baseUrl, SESSION_PATH, vi.fn())
+        );
+        await expect(
+          client.qa.users.session(USER_ID, { origin })
+        ).resolves.toMatchObject({ userId: USER_ID });
+        await expect(
+          client.qa.users.session(USER_ID, { origin })
+        ).rejects.toThrow('QA_GUARD_repeat_blocked');
+      }
+    );
+    expect(received).toEqual([
+      {
+        path: SESSION_PATH,
+        bearer: 'Bearer loopback-test-session',
+        browserHeaders: ['sec-fetch-mode'],
+        body: { origin },
+      },
+      {
+        path: SESSION_PATH,
+        bearer: 'Bearer loopback-test-session',
+        browserHeaders: [],
+        body: { origin },
+      },
+    ]);
+  });
+
+  it.each([401, 429])('stops a one-shot session on HTTP %d', async (status) => {
+    const paths: (string | undefined)[] = [];
+    await withServer(
+      (req, res) => {
+        req.resume();
+        paths.push(req.url);
+        res.writeHead(status, {
+          'Content-Type': 'application/json',
+          'Retry-After': '1',
+        });
+        res.end(JSON.stringify({ code: 'QA_AUTH_RATE_LIMITED' }));
+      },
+      async (baseUrl) => {
+        const report = vi.fn();
         const client = getClient(
           {
             baseUrl,
@@ -65,18 +122,27 @@ describe('QA session transport', () => {
               refreshToken: 'loopback-test-refresh',
             },
           },
-          fetchQaSession
+          createOneShotQaFetch(baseUrl, SESSION_PATH, report)
         );
-        await expect(
-          client.qa.users.session(USER_ID, { origin })
-        ).resolves.toMatchObject({
-          userId: USER_ID,
-          browserHeaders: [],
-          path: `/api/v1/admin/qa/test-users/${USER_ID}/session`,
-          body: { origin },
-        });
+        await expect(client.qa.users.session(USER_ID)).rejects.toThrow(
+          `QA_GUARD_http_${status}`
+        );
+        expect(report).not.toHaveBeenCalled();
       }
     );
+    expect(paths).toEqual([SESSION_PATH]);
+  });
+
+  it('refuses an alternate API origin in the CLI one-shot mode', async () => {
+    await expect(
+      runAccountGroup('qa', {
+        action: 'users',
+        config: { baseUrl: 'https://other.invalid' },
+        flags: { once: true },
+        json: true,
+        positionals: ['qa', 'users', 'session', USER_ID],
+      })
+    ).rejects.toThrow('QA_GUARD_wrong_origin');
   });
 
   it('uses the QA transport when the account group mints a session', async () => {
@@ -233,6 +299,26 @@ describe('QA session transport', () => {
     );
     expect(paths).toEqual([`/api/v1/admin/qa/test-users/${USER_ID}/session`]);
   });
+  it('returns a redirect to a manual caller without making a second request', async () => {
+    const paths: (string | undefined)[] = [];
+    await withServer(
+      (req, res) => {
+        paths.push(req.url);
+        res.writeHead(req.url === '/other' ? 204 : 307, { Location: '/other' });
+        res.end();
+      },
+      async (baseUrl) => {
+        const response = await fetchQaSession(baseUrl + SESSION_PATH, {
+          ...POST_JSON,
+          redirect: 'manual',
+        });
+        expect(response.status).toBe(307);
+        expect(response.headers.get('location')).toBe('/other');
+      }
+    );
+    expect(paths).toEqual([SESSION_PATH]);
+  });
+
   it('aborts a server that never sends a response', async () => {
     const timeout = AbortSignal.timeout.bind(AbortSignal);
     const shortDeadline = vi

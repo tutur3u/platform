@@ -1,7 +1,7 @@
 export function qaHelp(action?: string) {
   const usage: Record<string, string> = {
     create:
-      'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--display-name <name>] [--password-store keychain|file] [--json]',
+      'ttr qa users create --count N [--tier free|plus|pro] [--staff] [--workspace]\n    (--purpose <slug> --ttl <15m..72h> | --run <id>) [--display-name <name>] [--password-store keychain|file] [--once] [--json]',
     'grant-upskii-class':
       'ttr qa users grant-upskii-class <host-id> --upskii-user-id <teacher-id> --class-id <class-id> --link-id <link-id> --operation-id <uuid> [--json]',
     'grant-workspace-admin':
@@ -12,7 +12,7 @@ export function qaHelp(action?: string) {
       'ttr qa users list-workspace-admin <user-id> [--include-revoked] [--json]',
     list: 'ttr qa users list [--run <id>] [--include-deleted] [--json]',
     session:
-      'ttr qa users session <user-id> [--origin <https-url>] [--format storage-state|tokens] [--out <path>] [--json]',
+      'ttr qa users session <user-id> [--origin <https-url>] [--format storage-state|tokens] [--out <path>] [--once] [--json]',
     delete: 'ttr qa users delete <user-id> [--json]',
     cleanup: 'ttr qa users cleanup (--run <id> | --expired) [--json]',
   };

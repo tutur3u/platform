@@ -44,6 +44,14 @@ the Node HTTP client for QA session minting, since Node's Fetch API adds
 request headers before issuing session credentials. If a host reports
 `MOBILE_SESSION_BROWSER_REFUSED`, check the installed CLI version, runtime,
 and any request proxy for synthesized Fetch Metadata or `Origin` headers.
+The Upskii production E2E runner uses the same transport for session mints,
+with its existing GitHub OIDC authorization and request timeout.
+
+Automation can pass `--once` to `ttr qa users create` and
+`ttr qa users session` for a single write per command to the canonical
+Tuturuuu QA API. These writes refuse redirects and stop on 401 or 429.
+After an ambiguous response, reconcile the exact run before invoking another
+write. Use normal exact-run cleanup and readback.
 
 ## Staff-only guest verification overrides
 

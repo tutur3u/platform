@@ -1,3 +1,4 @@
+import { fetchQaSession } from '../../../packages/sdk/src/cli/qa-session-fetch';
 import { call, type FetchLike, jsonInit } from './http';
 import { isTuturuuuQaEmail, LIMITS, on, QA_PURPOSE } from './policy';
 
@@ -91,14 +92,15 @@ export function cleanupIncomplete(result: CleanupRunResult): string | null {
 
 export function tuturuuuQaClient(
   auth: () => Promise<Record<string, string>>,
-  fetchImpl: FetchLike = fetch
+  fetchImpl?: FetchLike
 ) {
   const req = async (
     label: string,
     path: string,
-    init: RequestInit & { expect?: number[] } = {}
+    init: RequestInit & { expect?: number[] } = {},
+    transport = fetchImpl ?? fetch
   ) =>
-    call(fetchImpl, label, on('tuturuuu', path), {
+    call(transport, label, on('tuturuuu', path), {
       ...init,
       headers: { ...(init.headers as object), ...(await auth()) },
     });
@@ -141,7 +143,8 @@ export function tuturuuuQaClient(
       const { json } = await req(
         'qa session',
         `${BASE}/${encodeURIComponent(userId)}/session`,
-        { ...jsonInit('POST', { origin }), expect: [201] }
+        { ...jsonInit('POST', { origin }), expect: [201] },
+        fetchImpl ?? fetchQaSession
       );
       const result = json as { email: string; cookies: SessionCookie[] };
       if (!isTuturuuuQaEmail(result.email))

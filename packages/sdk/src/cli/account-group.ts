@@ -4,6 +4,7 @@ import { type FlagValue } from './args';
 import { refreshCliSession } from './auth';
 import {
   type CliConfig,
+  DEFAULT_BASE_URL,
   resolveCliTasksBaseUrl,
   writeCliConfig,
 } from './config';
@@ -12,7 +13,7 @@ import { WorkspaceRolesAdminClient } from '../platform-workspace-roles';
 import { runAccountsCommand } from './accounts';
 import { defaultEmployeesDeps, runEmployeesCommand } from './employees';
 import { createEmployeeSecretStore } from './employees-secrets';
-import { fetchQaSession } from './qa-session-fetch';
+import { createOneShotQaFetch, fetchQaSession } from './qa-session-fetch';
 import { runUpskiiQaCommand } from './qa-upskii';
 import { runQaCommand } from './qa-users';
 import { runWorkspaceConfigCommand } from './workspace-config';
@@ -117,12 +118,37 @@ export async function runAccountGroup(
     return true;
   }
   if (group === 'qa') {
+    let fetch = fetchQaSession;
+    if (flags.once !== undefined) {
+      const [, resource, operation, userId] = positionals;
+      if (
+        flags.once !== true ||
+        resource !== 'users' ||
+        (operation !== 'create' && (operation !== 'session' || !userId)) ||
+        flags.product === 'upskii'
+      ) {
+        throw new Error(
+          'Use --once without a value on qa users create or session.'
+        );
+      }
+      if (new URL(config.baseUrl).origin !== DEFAULT_BASE_URL) {
+        throw new Error('QA_GUARD_wrong_origin');
+      }
+      const base = '/api/v1/admin/qa/test-users';
+      const path =
+        userId && operation === 'session'
+          ? `${base}/${encodeURIComponent(userId)}/session`
+          : base;
+      fetch = createOneShotQaFetch(DEFAULT_BASE_URL, path, (category) => {
+        process.stderr.write(`QA_GUARD_${category}\n`);
+      });
+    }
     if (action === 'upskii' || flags.product === 'upskii') {
       await runUpskiiQaCommand({ flags, positionals: positionals.slice(1) });
       return true;
     }
     await runQaCommand({
-      client: getClient(config, fetchQaSession),
+      client: getClient(config, fetch),
       flags,
       json,
       positionals: positionals.slice(1),

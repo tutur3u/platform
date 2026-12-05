@@ -64,7 +64,10 @@ export const fetchQaSession: typeof fetch = async (input, init) => {
       },
       (response) => {
         const status = response.statusCode ?? 502;
-        if ([301, 302, 303, 307, 308].includes(status)) {
+        if (
+          [301, 302, 303, 307, 308].includes(status) &&
+          (init?.redirect ?? source?.redirect) !== 'manual'
+        ) {
           request.destroy();
           reject(new Error('QA session requests cannot follow redirects.'));
           return;
@@ -98,3 +101,45 @@ export const fetchQaSession: typeof fetch = async (input, init) => {
     request.end(body);
   });
 };
+
+const REPORTED_STATUSES = new Set([
+  400, 401, 403, 404, 409, 410, 422, 429, 500, 502, 503, 504,
+]);
+
+/** Bound an automation invocation to one write at its exact QA API endpoint. */
+export function createOneShotQaFetch(
+  origin: string,
+  path: string,
+  report: (category: string) => void
+): typeof fetch {
+  let sent = false;
+  return async (input, init) => {
+    const source = input instanceof Request ? input : undefined;
+    const url = new URL(source?.url ?? String(input));
+    if ((init?.method ?? source?.method) !== 'POST' || url.pathname !== path) {
+      return fetchQaSession(input, init);
+    }
+    if (url.origin !== origin) throw new Error('QA_GUARD_wrong_origin');
+    if (sent) throw new Error('QA_GUARD_repeat_blocked');
+    sent = true;
+    let response: Response;
+    try {
+      response = await fetchQaSession(input, { ...init, redirect: 'error' });
+    } catch {
+      throw new Error('QA_GUARD_fetch_failed');
+    }
+    // Keep these responses from triggering an auth refresh or rate-limit retry.
+    if (response.status === 401 || response.status === 429) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(`QA_GUARD_http_${response.status}`);
+    }
+    if (!response.ok) {
+      report(
+        REPORTED_STATUSES.has(response.status)
+          ? `http_${response.status}`
+          : 'http_other'
+      );
+    }
+    return response;
+  };
+}
