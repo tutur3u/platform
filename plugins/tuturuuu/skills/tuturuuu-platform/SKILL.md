@@ -41,3 +41,9 @@ tests, type-check, lint, and Next app builds. Do not run local builds or `bun va
 
 For shared rooms, cursors, collaborative editing or realtime checkpoint services,
 use `$tuturuuu-realtime` and its focused implementation reference.
+
+## Shell Back navigation
+
+Web and satellite shells use browser or system Back for history. The floating
+bottom dock shows destinations. Keep the destination title and actions in the
+top navbar, and preserve system Back and deep-link fallbacks.

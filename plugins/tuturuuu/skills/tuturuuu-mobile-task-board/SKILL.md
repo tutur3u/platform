@@ -33,7 +33,12 @@ Preserve these user-visible defaults unless the user explicitly changes the prod
 - Selected end dates default to `11:59 PM` at the end of the day.
 - A task should become overdue only after today's midnight has passed, meaning the next day.
 - Task descriptions open in view mode. Enter edit mode only when the edit FAB is clicked.
-- Keep the shell navbar on task details; register the task title and actions there and omit competing body AppBars/topbars.
+- Register each screen's title and actions in the top shell navbar. Shell bodies
+  inherit its background and header clearance. Use the floating bottom navbar
+  for in-app Back. Keep its position consistent and preserve system Back and
+  deep-link fallbacks.
+- Consume shell bottom padding in scrollable bodies so the dock clears the last
+  controls. Open full-screen forms and system-owned flows above the shell.
 - After task mutations, refresh the affected task list instead of relying only on a full board reload.
 
 ## Code Patterns

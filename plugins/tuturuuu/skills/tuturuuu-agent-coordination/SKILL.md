@@ -31,6 +31,8 @@ resuming limited seats, handing off limited or stuck threads, fleet worktree
 removal and orphan triage, T3 settings location, migration version reservation),
 read `references/fleet-orchestration.md`.
 Follow [clause-level intake](references/request-backlog.md#clause-level-request-intake) for every user message and [seat-health preflight](references/program-orchestration.md#seat-health-preflight-and-redispatch) before delegation.
+Route seats using the [shared provider policy](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#account-balancing-and-safe-continuation) and [quota and storage coordination](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#cross-orchestrator-quota-and-storage-coordination).
+Use the [operating model](references/program-orchestration.md#operating-model-and-budget) to scale lanes to admitted work within resource, provider and parent limits.
 
 On fleet machines, `ttr git guard` refuses new remote branches and pull requests
 on the platform repos; read `references/git-guard.md` before working around a refusal.

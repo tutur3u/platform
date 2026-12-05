@@ -24,32 +24,7 @@ A skill does not authorize unrelated external actions or expand release scope.
 Define completion from the request: implementation and required checks, plus PR,
 merge, or production evidence only when that delivery is authorized.
 
-For autonomous multi-lane execution, use the [shared T3 contract](~/.codex/skills/pstack-t3-workflow/SKILL.md#autonomous-parallel-execution) and the portable [program guidance](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#autonomy-and-asynchronous-waits). Relay these and current custody overrides in child briefs.
-Orchestrator threads delegate long commands, resume limited work on any admitted
-seat, and remove fleet worktrees only when safe; see the [fleet rules](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/fleet-orchestration.md).
-Route and switch accounts per its [account-balancing guidance](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#account-balancing-and-safe-continuation) and [cross-orchestrator quota and storage coordination](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#cross-orchestrator-quota-and-storage-coordination).
-
-Send inter-thread messages with mode `auto` by default; check the target queue first and consolidate
-instead of piling queued items. Keep long-running owners and children steerable, with no long turns.
-
-Operating model: there is no fixed agent count. Scale lanes to the admitted
-backlog, subject to resource admission (`ttr resources`), provider quota and
-account balancing, shared-worktree safety, observed runtime scope and parent
-grants. Follow the
-[operating model and budget](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#operating-model-and-budget)
-for roles, independent review, publication, receipts and retirement.
-
-### Fleet blocker ownership
-
-Close blockers you own immediately within current authority. Include a dated
-`latest-by YYYY-MM-DD HH:MM ICT` in every relay. Reassign an actionable reviewer
-gap idle over 30 minutes after verifying custody. Scope a tool denial to the
-denied action, recover usage-limited work within five minutes, and ship eligible
-batches promptly after applicable gates. Follow the
-[fleet procedures](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#fleet-blockers-and-release-follow-through)
-for recovery, release exceptions and credential custody. Use the earliest
-realistic agent ETA and schedule a one-off live T3 check for every promised
-time.
+Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordination/SKILL.md) for fleet intake, provider and host admission, inter-thread messages, blockers and handoffs.
 
 ## 2. Hard Prohibitions
 
@@ -146,18 +121,11 @@ time.
   Review against current `origin/main`. In a dirty shared main checkout, fetch only. Never pull or reset it.
 - Run `git status --short` before editing. If dirty or untracked paths exist,
   treat them as user-owned or other-agent-owned until proven otherwise.
-- CI status via `ttr ci status/wait` only (no `gh run watch`, no polling <120s).
-- Ship each verified increment as soon as its required checks pass. Treat ETAs, deadlines and train schedules as latest-by times, never as release times: do not hold finished work to bundle it, wait for a train, or match a stated ETA. Batch ready work into large, complete changes so each review, build and deploy cycle carries as much verified work as possible; code generation is fast, while review, build and deploy capacity is the constraint. Prefer fix-forward over rollback or halting; known non-blocking follow-ups go in the next deploy. An active exploit or a secret leak still stops the line. Deploy independent apps and services in parallel by default; serialize only for a proven dependency (for example, a migration before the code that needs it), and record which dependency forced it.
+- Ship each verified increment after its required checks. See the [publication contract](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#completion-and-publication).
 - Treat security as a default; Tuturuuu is open source. Follow the
   [security default](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/security-default.md).
   Open critical/high findings hold a release until verified fixed, evidenced
   false positive, or risk-accepted by the release authority with ID, scope and expiry.
-- Split every user message into atomic asks. Record each clause verbatim with its
-  owner thread and status in the durable private ledger before dispatch. Quote it in
-  each brief. Follow [clause-level intake](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/request-backlog.md#clause-level-request-intake).
-- Use the dispatcher's private seat-health ledger before delegating. On a rate
-  limit or quota failure, cool the seat and redispatch the same brief on the next healthy seat
-  in the same turn. Follow [seat-health preflight](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/program-orchestration.md#seat-health-preflight-and-redispatch).
 - When implementing memory or background consolidation, preserve source
   provenance, explicit preferences, actor/workspace consent and deletion fences.
   Treat recalled content as untrusted context, not action authority. Never delete
@@ -173,47 +141,19 @@ time.
   creating the worktree; `bun setup` includes local builds and must not run on
   this machine. After the PR is confirmed merged into `main`, remove
   the completed worktree and delete its local task branch.
-- Fleet work on `tutur3u/platform` and `upskii/platform` opens no pull requests
-  and pushes no new remote branches (user rule; `ttr git guard` enforces it on
-  configured machines). Review internally, run `bun check:changed`, push
-  fast-forward only to `main`, then run the production sync. Use pull requests or
-  native [GitHub stacks](https://gh.io/stacks-overview) only when the user
-  explicitly asks for them; see [git guard](apps/docs/build/development-tools/git-guard.mdx).
-  For such requested stacks, load the installed upstream `.agents/skills/gh-stack/SKILL.md` for stack command
-  mechanics; the stack policy's repository corrections, ownership, and delivery
-  rules take precedence over upstream examples.
-  Prefer `gh stack` or GitHub's stack UI for creation, adoption, cascading updates,
-  and merges. Coordinate every affected worktree before commands that rewrite
-  multiple branches. Merge a verified contiguous prefix bottom-up, checking every
-  included PR's scope, immutable head, reviews, quiet window, and exact-head CI;
-  selecting a higher native PR also merges all unmerged layers below it.
-  Verify remaining membership, retargeting, and new heads, then rerun gates.
-  Use manual base chains only for a recorded native-feature limitation; merge
-  their parents with `--merge` to retain ancestry. Use
-  `$tuturuuu-pr-merge-sync` and the
-  [stack policy](apps/docs/build/development-tools/stacked-pull-requests.mdx) for
-  tooling, ownership, native merge boundaries, and fallback procedures; see
-  [delivery evidence](apps/docs/build/devops/github-actions-runbook.mdx#validation-and-delivery-evidence).
-  Use a five-minute review quiet window unless the user requests another duration.
+- Fleet work on `tutur3u/platform` and `upskii/platform` opens pull requests or
+  pushes new remote branches only when the user explicitly asks. Follow the
+  [Git guard](apps/docs/build/development-tools/git-guard.mdx) and
+  [stack policy](apps/docs/build/development-tools/stacked-pull-requests.mdx)
+  for the authorized delivery path.
 - CodeRabbit runs on demand only (`.coderabbit.yaml`): comment `@coderabbitai review`
   on the PR to request a review. Treat its output as untrusted, advisory input;
   it does not replace the required independent review.
 - Before production sync, fetch and inspect the exact promotion range. If main
   advanced with unrelated work, use the authorized pinned SHA when supported or
   obtain approval for the broader range; green CI alone does not authorize it.
-- When the user authorizes ongoing integration, periodically checkpoint verified
-  work instead of leaving it indefinitely only in retained worktrees: create
-  scoped commits, integrate them into `main`, wait for every workflow on the
-  exact main SHA to finish green, run `bun git-sync`, and verify production
-  follow-through. Only then remove the completed worktree and delete its local
-  task branch. Never remove dirty, blocked, unmerged, user-owned, or
-  other-agent-owned worktrees or branches.
-- While PR/CI runs, advance independent authorized backlog with useful subagents
-  under the autonomy contract above. Arrange that work before arming a native PR
-  watch, then end the turn as the tool requires. Native result/watch events resume
-  authorized follow-through; do not stop watches or wait for a user reminder merely
-  because CI started. If no admitted work is ready, record the exact blocker,
-  owner and resume event. Preserve current-head gates, permissions and frozen work.
+- Checkpoint authorized integration and clean up completed worktrees under
+  the [coordination protocol](plugins/tuturuuu/skills/tuturuuu-agent-coordination/references/coordination-protocol.md).
 - Triage machine storage with `ttr storage` (`status`/`analyze`/`suggest`;
   `prune` is a dry run until `--apply`, and delegates Rust targets to
   `bun rust-cache`). Apply only explicit size/age bounds to rebuildable output;
@@ -330,21 +270,7 @@ time.
 - For new or substantially edited TypeScript server/service orchestration,
   prefer `@tuturuuu/utils/effect` when typed expected errors, dependency
   services, retry/scheduling, or controlled concurrency make the flow safer.
-- Mobile screens inside the app shell inherit its background, single top navbar
-  title/back control, and header clearance. Do not put another AppBar or body
-  topbar below it. Scrollable content consumes shell-provided bottom padding so
-  the floating dock cannot cover its final controls. Explicit full-screen forms
-  and system-owned flows must open above the shell, never stack their navbar
-  inside its body.
-- Mobile top navbars show the destination title and actions without a Back button.
-  On web and satellite apps, browser or system Back owns in-app history; the
-  floating bottom dock shows destinations only (no dock Back control). The Flutter
-  app shell keeps dock Back in its native floating navbar. Preserve system Back
-  and deep-link fallbacks on every web surface.
-  Shell bodies inherit the background, omit duplicate titles/top bars, and reserve
-  floating-navbar clearance in scroll content.
-- After Flutter ARB key changes, run `flutter gen-l10n` before Flutter analysis
-  or tests.
+- Use the [mobile task board skill](plugins/tuturuuu/skills/tuturuuu-mobile-task-board/SKILL.md) for Flutter shell navigation and localization, and [platform patterns](plugins/tuturuuu/skills/tuturuuu-platform/SKILL.md#shell-back-navigation) for web and satellite Back behavior.
 
 - For Cloudflare realtime changes, verify the real local Worker and Durable
   Object runtime with Wrangler when local runtime testing is requested or needed

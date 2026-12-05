@@ -169,12 +169,13 @@ concrete next assignment. A queued validation is not a pass; never duplicate it
 or edit its frozen source. One bounded remote snapshot per wake replaces polling.
 Native PR watches and the authorized schedule provide the next wake.
 
-Send scope, priority, collision and safety corrections to an active child with
-`t3_thread_send(mode="steer")`, and confirm `delivery: "steered"`; `auto` can queue
-behind the running turn. On each wake, list child queues: keep queued text in the
-ledger, cancel only proven-redundant items, and steer still-relevant corrections
-once. Hold one coalesced correction for a child that is not yet steerable. Follow
-the [steering contract](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#steering-active-children).
+Follow the [pstack steering procedure](~/.codex/skills/pstack-t3-workflow/references/t3-orchestration.md#steering-active-children).
+Use `steer` for an active turn and confirm `delivery: "steered"`. Use `auto`
+for a known-idle thread. If `thread_not_sendable` confirms the turn ended,
+retry with `auto` using the same request identity. Never use `queue` for
+inter-thread sends. Keep one coalesced correction while the target cannot be
+steered or its state is uncertain. Preserve queued text in the ledger and
+cancel only proven-redundant items.
 
 Completion notifications can be lost. On every substantive wake, audit child
 results and persist processed receipts per the shared
@@ -275,6 +276,9 @@ ETA or train slot is a latest-by time, not a reason to hold finished work, and a
 regression is fixed forward unless an active exploit or secret leak stops the line.
 Deploy independent apps in parallel; serialize only for a recorded proven dependency. Children hand accepted changes to the sole integration writer in a
 shared checkout; that owner completes publication before closing the task.
+Use `ttr ci status` or `ttr ci wait` for CI evidence. Keep manual snapshots at
+least 120 seconds apart. Batch compatible ready work through shared gates while
+keeping independently verified increments eligible to ship.
 Hosted PR CI runs only with the `ready-for-ci` label: add it only when the PR is
 ready to merge (reviewed, exact-head local gates green), batch pushes, and treat
 a local exact-head pass as green; see the
