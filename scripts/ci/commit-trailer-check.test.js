@@ -1,6 +1,14 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { readFileSync } = require('node:fs');
+const {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const { checkMessages, hasCoauthoredBy } = require('./commit-trailer-check');
@@ -172,4 +180,143 @@ test('the documented commit types match the subject allowlist', () => {
 
   for (const type of COMMIT_TYPES)
     assert.equal(checkMessages([`${type}: keep this type`]).status, 0, type);
+});
+
+function createCommitFixture(t) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'commit-msg-verbose-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const env = { ...process.env };
+  const localKeys = spawnSync('git', ['rev-parse', '--local-env-vars'], {
+    encoding: 'utf8',
+  });
+  assert.ifError(localKeys.error);
+  assert.equal(localKeys.status, 0, localKeys.stderr);
+  for (const key of localKeys.stdout.trim().split('\n')) delete env[key];
+
+  const git = (...args) =>
+    spawnSync('git', ['-C', directory, ...args], {
+      encoding: 'utf8',
+      env: {
+        ...env,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_EDITOR: 'true',
+      },
+    });
+  const checkedGit = (...args) => {
+    const result = git(...args);
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  checkedGit('init', '-q');
+  checkedGit('config', 'user.name', 'Fixture');
+  checkedGit('config', 'user.email', 'fixture@example.invalid');
+  checkedGit('config', 'core.commentChar', '#');
+  checkedGit('config', 'core.hooksPath', '.githooks');
+
+  const checkout = path.resolve(__dirname, '../..');
+  for (const file of [
+    '.githooks/commit-msg',
+    'scripts/ci/commit-trailer-check.js',
+    'scripts/ci/commit-types.js',
+  ]) {
+    const target = path.join(directory, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    copyFileSync(path.join(checkout, file), target);
+  }
+
+  const tracked = path.join(directory, 'tracked.txt');
+  writeFileSync(tracked, 'Co-authored-by: Fixture <fixture@example.invalid>\n');
+  checkedGit('add', '--', 'tracked.txt');
+  checkedGit('commit', '--verbose', '--edit', '-m', 'test: record fixture');
+
+  writeFileSync(tracked, 'updated fixture\n');
+  checkedGit('add', '--', 'tracked.txt');
+  return { directory, git, checkedGit };
+}
+
+const SCISSORS = '# ------------------------ >8 ------------------------';
+const CONTRIBUTOR_TRAILER =
+  'Co-authored-by: Contributor <contributor@example.invalid>';
+
+function assertRejectedTrailer({ git, checkedGit }, ...args) {
+  const before = checkedGit('rev-parse', 'HEAD');
+  const rejected = git('commit', ...args);
+  assert.ifError(rejected.error);
+  assert.equal(rejected.status, 1, rejected.stderr);
+  assert.match(
+    rejected.stderr,
+    /Co-authored-by trailer is not allowed on Commit message/i
+  );
+  assert.equal(checkedGit('rev-parse', 'HEAD'), before);
+}
+
+for (const [name, config] of [
+  ['default comment character', null],
+  ['custom comment character', ['core.commentChar', ';']],
+  ['custom comment string', ['core.commentString', '//']],
+]) {
+  test('a verbose commit rejects a trailer with the ' + name, (t) => {
+    const fixture = createCommitFixture(t);
+    if (config) fixture.checkedGit('config', ...config);
+    assertRejectedTrailer(
+      fixture,
+      '--verbose',
+      '--edit',
+      '-m',
+      'test: reject a verbose trailer',
+      '-m',
+      CONTRIBUTOR_TRAILER
+    );
+  });
+}
+
+test('a -m commit rejects a trailer after a literal scissors line', (t) => {
+  const fixture = createCommitFixture(t);
+  assertRejectedTrailer(
+    fixture,
+    '-m',
+    'test: reject a trailer below a literal marker',
+    '-m',
+    SCISSORS,
+    '-m',
+    CONTRIBUTOR_TRAILER
+  );
+});
+
+for (const [name, args] of [
+  ['-F', ['-F']],
+  ['-e -F', ['-e', '-F']],
+]) {
+  test(
+    'a ' + name + ' commit rejects a trailer after a literal scissors line',
+    (t) => {
+      const fixture = createCommitFixture(t);
+      const message = path.join(fixture.directory, 'message.txt');
+      writeFileSync(
+        message,
+        'test: read a message file\n\n' +
+          SCISSORS +
+          '\n\n' +
+          CONTRIBUTOR_TRAILER +
+          '\n'
+      );
+      assertRejectedTrailer(fixture, ...args, message);
+    }
+  );
+}
+
+test('a message file with invalid UTF-8 still rejects a trailer', (t) => {
+  const fixture = createCommitFixture(t);
+  const message = path.join(fixture.directory, 'message.txt');
+  writeFileSync(
+    message,
+    Buffer.concat([
+      Buffer.from('test: read a message file\n\n'),
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from('\n\n' + CONTRIBUTOR_TRAILER + '\n'),
+    ])
+  );
+  assertRejectedTrailer(fixture, '-F', message);
 });

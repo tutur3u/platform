@@ -279,10 +279,6 @@ shared checkout; that owner completes publication before closing the task.
 Use `ttr ci status` or `ttr ci wait` for CI evidence. Keep manual snapshots at
 least 120 seconds apart. Batch compatible ready work through shared gates while
 keeping independently verified increments eligible to ship.
-Hosted PR CI runs only with the `ready-for-ci` label: add it only when the PR is
-ready to merge (reviewed, exact-head local gates green), batch pushes, and treat
-a local exact-head pass as green; see the
-[runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#label-gated-heavy-pr-ci-ready-for-ci).
 
 If blocked, preserve the exact patch/worktree, owner, checks, blocker and resume
 event in the existing ledger. Never hide unfinished work, include foreign/private

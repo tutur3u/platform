@@ -70,12 +70,17 @@ function crashDuringReclaim(state) {
   const result = run(
     state,
     `
-beforeRemoval(() => process.exit(47));
+beforeRemoval(() => {
+  fs.writeSync(1, String(process.pid) + '\\n');
+  process.exit(47);
+});
 await load()(home, async () => assert.fail('entered before crash'), bounded(), 'setup');
 `,
     47
   );
-  return result.pid;
+  const pid = Number(result.stdout.trim());
+  assert.ok(Number.isSafeInteger(pid) && pid > 0, 'Expected the reclaimer PID');
+  return pid;
 }
 
 test('recovers when a reclaimer exits before retiring admission', (t) => {

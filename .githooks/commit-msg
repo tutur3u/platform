@@ -2,5 +2,17 @@
 set -eu
 
 ROOT_DIR="$(git rev-parse --show-toplevel)"
-git stripspace --strip-comments < "$1" |
-  node "$ROOT_DIR/scripts/ci/commit-trailer-check.js" --local
+
+check_message() {
+  message=$(git stripspace --strip-comments) || return 1
+  printf '%s\n' "$message" |
+    node "$ROOT_DIR/scripts/ci/commit-trailer-check.js" --local
+}
+
+check_message < "$1"
+
+scissors=$(printf '%s\n' '------------------------ >8 ------------------------' |
+  git stripspace --comment-lines)
+cut_message=$(LC_ALL=C TUTURUUU_SCISSORS_LINE="$scissors" \
+  awk '$0 == ENVIRON["TUTURUUU_SCISSORS_LINE"] { exit } { print }' "$1")
+printf '%s\n' "$cut_message" | check_message
