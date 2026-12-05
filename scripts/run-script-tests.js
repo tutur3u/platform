@@ -28,6 +28,7 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
   '.github/actions/setup-turbo-fallback-cache/action.test.js',
   '.github/actions/run-with-turbo-remote-cache/action.test.js',
   'apps/database/scripts/atomic-file.test.mjs',
+  'apps/database/scripts/confirm-reset.test.mjs',
   'apps/database/scripts/declarative-schema-readiness.test.js',
   'apps/database/scripts/delete-storage-buckets.test.js',
   'apps/database/scripts/new-migration.test.js',

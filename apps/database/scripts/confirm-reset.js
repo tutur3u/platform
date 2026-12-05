@@ -45,6 +45,11 @@ function getProjectName(projectId) {
 }
 
 function promptConfirmation(projectId) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    console.error('Remote reset requires an interactive terminal.');
+    return Promise.resolve(false);
+  }
+
   const rl = readline.createInterface({
     input: process.stdin,
     output: process.stdout,
@@ -68,9 +73,10 @@ function promptConfirmation(projectId) {
     console.log('   This will reset the remote database to its seed state.\n');
     console.log('   All data in the remote database will be lost!\n');
 
+    rl.once('close', () => resolve(false));
     rl.question('   Do you want to continue? (yes/no): ', (answer) => {
-      rl.close();
       resolve(answer.toLowerCase().trim() === 'yes');
+      rl.close();
     });
   });
 }
@@ -94,4 +100,4 @@ async function main() {
   }
 }
 
-main();
+await main();
