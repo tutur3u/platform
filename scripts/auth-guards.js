@@ -5,6 +5,12 @@ const nativeDialogs = require('./check-native-dialogs/scope.js');
  * `check:changed` runs them when app or package source changes. The public
  * schema guard also runs for migration, allowlist and type changes.
  */
+const {
+  isWorkspaceManifest,
+  sourceRoot: uiSourceRoot,
+  uiSourceMatcher,
+} = require('./check-ui-emoji/scope.js');
+
 const AUTH_GUARDS = [
   {
     name: 'server-console',
@@ -62,6 +68,23 @@ const AUTH_GUARDS = [
     committedTree: true,
     useBase: true,
     summary: 'UI uses shared dialogs, not native alert/confirm/prompt',
+  },
+  {
+    name: 'ui-emoji',
+    script: 'scripts/check-ui-emoji.js',
+    inputs: [
+      'scripts/check-ui-emoji-baseline.json',
+      'scripts/check-ui-emoji/extract.js',
+      'scripts/check-ui-emoji/scope.js',
+      'scripts/check-ui-emoji/text-variation-17.json',
+      'scripts/check-changed/committed-tree.js',
+    ],
+    scanFile: uiSourceRoot,
+    scanScope: uiSourceMatcher,
+    scopeInput: isWorkspaceManifest,
+    committedTree: true,
+    useBase: true,
+    summary: 'No new emoji literals in UI source',
   },
 ];
 

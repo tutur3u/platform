@@ -1,8 +1,10 @@
+import type { UploadStatus } from '../lib/upload-status-copy';
+
 interface UploadSectionProps {
   uploadPath: string;
   setUploadPath: (path: string) => void;
   isUploading: boolean;
-  uploadStatus: string;
+  uploadStatus: UploadStatus | null;
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
 }
 
@@ -57,14 +59,14 @@ export function UploadSection({
         {uploadStatus && (
           <div
             className={`rounded-lg p-3 text-sm ${
-              uploadStatus.startsWith('✅')
+              uploadStatus.kind === 'success'
                 ? 'bg-green-50 text-green-800'
-                : uploadStatus.startsWith('❌')
+                : uploadStatus.kind === 'error'
                   ? 'bg-red-50 text-red-800'
                   : 'bg-blue-50 text-blue-800'
             }`}
           >
-            {uploadStatus}
+            {uploadStatus.text}
           </div>
         )}
       </div>

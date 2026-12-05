@@ -1,12 +1,16 @@
 import { useCallback } from 'react';
 import { downloadFile } from '../lib/api';
+import {
+  type UploadStatus,
+  uploadStatusCopyFor,
+} from '../lib/upload-status-copy';
 
 export function useFileHandlers(
   uploadPath: string,
   analytics: any,
   uploadMutation: any,
   deleteMutation: any,
-  setUploadStatus: (status: string) => void,
+  setUploadStatus: (status: UploadStatus | null) => void,
   setIsUploading: (uploading: boolean) => void,
   addDeletingFile: (filePath: string) => void,
   removeDeletingFile: (filePath: string) => void
@@ -15,6 +19,7 @@ export function useFileHandlers(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
       const file = event.target.files?.[0];
       if (!file) return;
+      const copy = uploadStatusCopyFor();
 
       // Check storage limit before uploading
       if (analytics?.data) {
@@ -24,10 +29,11 @@ export function useFileHandlers(
         if (file.size > remainingSpace) {
           const remainingMB = (remainingSpace / 1024 / 1024).toFixed(2);
           const fileMB = (file.size / 1024 / 1024).toFixed(2);
-          setUploadStatus(
-            `❌ Storage limit exceeded: File size (${fileMB} MB) exceeds available space (${remainingMB} MB)`
-          );
-          setTimeout(() => setUploadStatus(''), 5000);
+          setUploadStatus({
+            kind: 'error',
+            text: copy.limit(fileMB, remainingMB),
+          });
+          setTimeout(() => setUploadStatus(null), 5000);
           event.target.value = '';
           return;
         }
@@ -38,15 +44,19 @@ export function useFileHandlers(
         await uploadMutation.mutateAsync({
           file,
           path: uploadPath,
-          onProgress: setUploadStatus,
+          onProgress: (text: string) =>
+            setUploadStatus({ kind: 'progress', text }),
         });
-        setUploadStatus('✅ Successfully uploaded file');
-        setTimeout(() => setUploadStatus(''), 2000);
+        setUploadStatus({ kind: 'success', text: copy.success });
+        setTimeout(() => setUploadStatus(null), 2000);
       } catch (error) {
-        setUploadStatus(
-          `❌ Failed to upload: ${error instanceof Error ? error.message : 'Unknown error'}`
-        );
-        setTimeout(() => setUploadStatus(''), 5000);
+        setUploadStatus({
+          kind: 'error',
+          text: copy.failure(
+            error instanceof Error ? error.message : undefined
+          ),
+        });
+        setTimeout(() => setUploadStatus(null), 5000);
       } finally {
         setIsUploading(false);
         event.target.value = '';

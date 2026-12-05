@@ -104,6 +104,19 @@ destination for a same-named repository path. The
 [allowlist](https://github.com/tutur3u/platform/blob/main/scripts/check-agent-guidance-paths/allowlist.json)
 records exact exceptions. Section anchors are outside the check's scope.
 
+The emoji check scans string and template literals and JSX text in active app
+source and UI packages selected by React dependencies or app imports. Direct
+console and logger arguments, test and fixture files, stories, e2e, generated
+source and vendored source are excluded. Text presentation follows the
+[Unicode 17 variation data](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-variation-sequences.txt)
+for characters whose default presentation is text.
+
+Use localized text or shared icons. Remove baseline entries when their literals
+are removed. The check rejects baseline growth against the specified base or
+the merge base with `origin/main`. CI requires that comparison to be available.
+The initial baseline may include only literals that already exist in the base
+snapshot.
+
 Path selectors for repository tests live in
 `scripts/check-changed/ci-contracts.js`. Guard selectors live in
 `scripts/ci/check-map.json`. Add both a supplier-path assertion and an unrelated

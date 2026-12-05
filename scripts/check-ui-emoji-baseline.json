@@ -1,0 +1,311 @@
+{
+  "apps/admin/src/app/[locale]/(dashboard)/[wsId]/realtime/_components/insights-panel.tsx": {
+    "48dfb8524ed9a7bfec40d46a8c4747e88b8dc3b94c4f320e2f9ebf0b83ae7ebb": 1
+  },
+  "apps/calendar/src/app/api/v1/calendar/auth/callback/route.ts": {
+    "f771673c6791074f0bb88855a40bb8409e0e81f872c61194cbec62febb37e8f8": 1,
+    "672fa2634cbdedfbd21d558540b0c1e8698fec61fb62f7f24fc562fe9c151441": 1,
+    "c60dc4e4760d5a971a8e33ab6f44b89cf506224eb23e3d0f2585431b07d9c221": 1,
+    "5f30b72a4c34a947b3d017779f4bbaae2ac93ba93a2e30073862b847598851fc": 1,
+    "019fe1f5fbf71a57ec05ee89519f7e7ebeaa9c7f3249a99aac5ff4ab77e7a626": 1,
+    "98968c2e68451467b945742bdbdec2c82a57a75b08d82d0c177cb55e5f269a10": 1,
+    "dccb719fe42087eba6f06f105e415fad98ea2d952fc5205de9c71f6d238117a3": 1,
+    "ab3f50196f31e9b801c20f0a0c1ceecb147db11b5da6a371d9efe0e4682b774c": 1,
+    "b565de792696e2432104341de18d166a5634cfbc1f62fc27e058fe47e686ed7f": 1,
+    "4df050093d69ea2779d63fa25f716177e9f2370c0f35299607bc2a444d6487e2": 1,
+    "4540c7a07698007d237898e27c2fe44b922d74857595784d7f736e1c0a0b1414": 1,
+    "e314a45967af9853a425cc2cde88bf3078464d07513230b12b111d5b8ed12657": 1,
+    "808ac9d69db7fadabbbbe793ee7b209f885a573c32f7c1ee4b2c99b16c53362b": 1,
+    "5e57745759608b4253ea27ba2676e63126d116d77686a6241a4b0f16178b619a": 1,
+    "9e7c5b12a924046c364d046d0393931ddf52d17afc4cf4785b8a4e157f9960e3": 1,
+    "b80a15237ea177671a3f9ee3e015457e963ecd95167034bf05203a11365ad1f2": 1,
+    "35207e23cc3cb5786a49dc18e8233dc742d30ddbbc6f372a45cd7cc3db22ecb6": 1,
+    "2b0b815ee095076c94a686801ca25aaa8e58a1731dc205c8a6d50e669a858c71": 1,
+    "18bef94877bfd52413dd51e032a6bfa2f44ee6e3408d2ef05a3e961030fa6dff": 1,
+    "281ef55de24abb4fd04ce4fe9963359cbb4a8b05a69d1b1605a0cb68fa94b55d": 1,
+    "c7acf9e4f22bb4eb67aa22005bcd6f204ee99ab07703eea1b8c6aceeab537c5f": 1,
+    "812015b40341b38a2b6f95b826170128393dc32d3377575e17fcac9acc06b484": 1,
+    "5a7a084c73ccbb3ef70fe17f3d82923701488567acf0c1156de227f059e7402f": 1,
+    "76a8fad109872fe8aeb3286318620dc277c49647c198d2125c8003b1bbf7aaa4": 1,
+    "20670ea2b8d056be5a05bc94fedae6f1b609162cbdf7015b65cf27d7a9402628": 1,
+    "ab0289ebcdbca6aec9c065e83a80207d75f2d52b9fe8c9a474cae5451395183d": 1
+  },
+  "apps/calendar/src/app/api/v1/calendar/auth/microsoft/callback/route.ts": {
+    "d8b13c1e79e30bb133c1c8b9cf544a2495b529587de08e7afa65effbd7fa2bff": 1,
+    "f5c5cdb481c2ba3dc40e464a2679551b30f1d0ebefa7f7148baa727e796408a4": 1,
+    "c60dc4e4760d5a971a8e33ab6f44b89cf506224eb23e3d0f2585431b07d9c221": 1,
+    "5f30b72a4c34a947b3d017779f4bbaae2ac93ba93a2e30073862b847598851fc": 1,
+    "fa88b48223e6b5530128c459f791f72c84b45ec1e94d1790c4cd2521b00104ce": 1,
+    "87ebd0604ca0330c116e2856b4879f83162cff43623a7e34abd0747ebee9c7d7": 1,
+    "afeef0b6659b5cc4794f45cb64758deb4fdd825e03af5e1701516f591669f0e2": 1,
+    "14f0858387138d30aa0d079c86fd4a1d83936729f5ac3094e1e2d90cd7f481d7": 1,
+    "56d7863a6e41b596a40aaa54da53b32228bda0a2f24656d168c340aa5ed2faa4": 1,
+    "09900a0029aa0f6383efebae527ee710ac5771e56635c8f7962255164097c464": 1,
+    "7bbdf36242e32952d33098fb9e7d18d9f3077136ceda206c80230ebe14e05575": 1,
+    "75a7c323ed8193ed84298cab577d6606aa8772876c05b1d0d4c0455768444291": 1,
+    "8a51aef9d067382734ca029ed8552e53b0bd8eba2f88811bb3a878ddbd7e625d": 1,
+    "4df050093d69ea2779d63fa25f716177e9f2370c0f35299607bc2a444d6487e2": 1,
+    "ffb833312518c4442b3f433487f3b6d1d642d6069fd877f55938ebbf09f98222": 1,
+    "808ac9d69db7fadabbbbe793ee7b209f885a573c32f7c1ee4b2c99b16c53362b": 1,
+    "397038aa0d8c1bf052d49404fbf233025451d012022a5538396f636b2921c41e": 1,
+    "1a4e8bfa6b62988010b1f0ec38f08294e8758e2066ddbebbdde118cbfe00edde": 1,
+    "b80a15237ea177671a3f9ee3e015457e963ecd95167034bf05203a11365ad1f2": 1,
+    "d73865fbc864817792dbefb346ceaba19168d8d1093cbbe934baedbe7530eae2": 1,
+    "7836de714c1b34892829c95a4b5d58d6895f7b3c7dc8beca4fc6bc70efd661bd": 1,
+    "c7acf9e4f22bb4eb67aa22005bcd6f204ee99ab07703eea1b8c6aceeab537c5f": 1,
+    "547cca43d670fa0d2c1f55c3a92e664a177deac942b270b5b87fd01e19e2f45b": 1,
+    "5a7a084c73ccbb3ef70fe17f3d82923701488567acf0c1156de227f059e7402f": 1,
+    "6160242486e3de35e2af290112a5c7754d608ef8dd7b66550874276d5252cfbd": 1,
+    "20670ea2b8d056be5a05bc94fedae6f1b609162cbdf7015b65cf27d7a9402628": 1,
+    "3ad9bdb4bb8d167eb44684d5962641ec6ca292741be8359b1d357f9f37106a22": 1
+  },
+  "apps/calendar/src/lib/calendar/calendar-oauth-callback-guard.ts": {
+    "d9d451e90ba5e97f7d4396d9c80962a82c7bdd64eb37d2ec4b003b9277d06fc3": 1
+  },
+  "apps/external/src/app/sdk/components/file-grid.tsx": {
+    "f1132d0de343f84c4df9f57da8826d192007895459c04c8de67618f6ab29c4c7": 1
+  },
+  "apps/external/src/app/sdk/components/success-banner.tsx": {
+    "c69c77c06077137f825abd1c0e0fef9847e70ab4d00573a3a82bc5018562d691": 1
+  },
+  "apps/nova/src/app/[locale]/(dashboard)/shared/prompt-form.tsx": {
+    "db75401e3c9e39184c299bc9794ae27e36dcd2f3b930f5fc485e5ccc2e684780": 1,
+    "539fe65d5d8278b1ef5b087b88c65def3c460b380c3ab17b490738a751389838": 1,
+    "a8b47c50171b5286b100f4617772afae960f949291d8a9eb4ee0a29a2d2b37af": 1,
+    "f7d7e114cb0b639a0957039656da6ff5cea133ae01a02215cc474fcf7a1ae515": 1,
+    "2800ecb0a2ea7a697c36a58f4ea4719d737d82a7cecc585dc0579c429e40b0a6": 1
+  },
+  "apps/nova/src/components/evaluation/ProgressIndicator.tsx": {
+    "105c5b33e0c243781828cdc2ead702d0c38f1c1ea38867b273e9ccee4c462c8a": 1,
+    "7956d45391abe59bec5488f4b9001a1e4665b36076eb554e8f4abf9a11c5ac11": 1,
+    "4f93411b781469c57f61600fe55b598dfe4643c70a5fefacf58c7e35a0d2d06a": 1
+  },
+  "apps/nova/src/components/evaluation/PromptInput.tsx": {
+    "c0cc703f13e3462db4f167120b062b6dcf27dad6dca1b150d9e3367cb79d0a83": 1
+  },
+  "apps/teach/src/app/[locale]/(dashboard)/[wsId]/modules/[moduleId]/[lessonId]/lesson-quiz-submission-detail-dialog.tsx": {
+    "17f10f1aa7f55c511dc33743e2baa2025d35fc979f76b36f6548bbdbd12d9052": 1,
+    "d42f7e65cce260ff3e39ecb7c8121f1f38c28f7be0fe97f2216ba878c75dcec7": 1
+  },
+  "apps/track/src/app/[locale]/(dashboard)/[wsId]/components/activity-heatmap.tsx": {
+    "2c633e10de969029c7dbf35e8f474921408e428167b2b6245ca0478104ea4a7e": 1
+  },
+  "apps/track/src/app/[locale]/(dashboard)/[wsId]/components/stats-overview.tsx": {
+    "2b4009a89ef7a40fe87d8c239d83ec93380767c02e7c7c074e4b290a95deadd7": 1,
+    "7fbd817343b88cbc1d82aa96999d1efd1582cfaccfe8392869a36b38b54a61db": 1,
+    "82a170e791ef9b2a57e532f542f30032b15e858041514d15ea541e0beedfd91b": 1,
+    "ebbc0b2870eb323f2b6cffa5c493ceef81ae7eb36afc73d4e0367301631daec5": 1,
+    "2ded5cba8542258c36f318789bc9592e7f630ca020b99f8b963f482b79676bb9": 1,
+    "9597ac8244eb7878cd82314820389dfc05a6474b7fb5a50170f569505dac9c7a": 1
+  },
+  "apps/track/src/app/[locale]/(dashboard)/[wsId]/components/timer-controls.tsx": {
+    "bb078d0eb8d7aa1319709ab6d042057b48cc7d9da4c06aea7551d757d093e6be": 1,
+    "fea0ecf1c6c1c2936b0c592cf860aa34700fc1ac4ee8dcec1c05383476cf1f82": 1,
+    "3fd11108ad3db0a9ce0eda9bcfc3fa06ab17a75f00a6ce5fd346a063036b667a": 1
+  },
+  "apps/track/src/app/[locale]/(dashboard)/[wsId]/management/components/export-progress-dialog.tsx": {
+    "8aa6471e16db04d6e830407969d34374b8d62f1280c3ccae3277f6c79d97dac3": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(dashboard)/company-hub/birthday-countdown-card.tsx": {
+    "23816c185bc1b04ffc0b4c0eb718c32dfd764adc33baf363fbf9bea8144a46ec": 2,
+    "6146299cd54818a0e659eb6ac88e80f6f8f70536bbbd962d36973f2d2323f26c": 1,
+    "8a80471215e19d5e3382fd3175e75f346884cdc4e0fb4fa9dd8165b807b24e3f": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(dashboard)/company-hub/christmas-launch-card.tsx": {
+    "b69f9c3a07a070f36236764f3668371d2bd92ec9b4b5970778f8efa168fb0e04": 2,
+    "8001511fe17d23f5d52241762a5f01c185c03c97e0fda3070f8857f0681340bc": 1,
+    "02ed92327a326019048502d26b2621ab0154a7691c5b85167cc075dadd1627a9": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(dashboard)/company-hub/japan-countdown-card.tsx": {
+    "ed3d2988038975e3a5886fd3de157b71585f2b17cb748ca98dde39e258eb0599": 1,
+    "c0cc703f13e3462db4f167120b062b6dcf27dad6dca1b150d9e3367cb79d0a83": 1,
+    "6efc3763693d60690b45b6f1fe138f6031bb988ccf36a703cc770a19bd3a24fb": 1,
+    "d50cec9dd11ce4a72a68a6ff8e0d2548ce72a212d2cb3365ff009eaacb8f9168": 1,
+    "ebbc0b2870eb323f2b6cffa5c493ceef81ae7eb36afc73d4e0367301631daec5": 1,
+    "185beb968bd1a81d07ebcf82376642f7b29f1b5594b21fe9edee714efbdcaa44": 1,
+    "e47db5d2c40f49425a28b2e8da0f21a23edebae0174babcac10b7d8597ce67e5": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(dashboard)/company-hub/tet-countdown-card.tsx": {
+    "5961e6df760052a0d525245f893fa9ebef9088c187f24e4c90c3e592491048a2": 1,
+    "f5463b3434c4d075af875be376a0c58784d028dbf2a3c56c64b4104dd1733672": 3,
+    "586f3aa88306d52a3f3822463f187e297926a24be46cb48c43c3c05d7d5cb94f": 1,
+    "5b2ff533607ef25038c1bb6966b8f695a3ddae1cce2275583f4e459f4c06766d": 1,
+    "751e054d83d9772990a7ecaa51f49fece6b2618b546eeeed3216b420d6dbfb16": 1,
+    "46f6f02f52546329083ef6575da9f2f1d3e804fd4e9d7a30dca1882c6caf7969": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/api-keys/sdk-guide.tsx": {
+    "80a0c5f1f57ebd6b93efef2e447a0315761b90bf66da88bf7c31515bd6213e0b": 1,
+    "3bcd4d2679dd3ee42a0616272653e3827554aba1c95ea0067cc2cd2fb843ead9": 1,
+    "6e367843d51336169264a00c0a6200ce281ccc76227f2af4525f7fe491b68071": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/settings/admin-task-embeddings.tsx": {
+    "a0da7cfa64e308de15b8ed5cc83f4aae9971116242ab00255e2d8eef7e624982": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/diet/page.tsx": {
+    "c9f25aa0c6dd35d831a94c355d67e25bc33c8b9893e666e99b36b26ea19bf11f": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/integrations/discord/discord-integration-dashboard.tsx": {
+    "8aa6471e16db04d6e830407969d34374b8d62f1280c3ccae3277f6c79d97dac3": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/metrics/page.tsx": {
+    "c9f25aa0c6dd35d831a94c355d67e25bc33c8b9893e666e99b36b26ea19bf11f": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/polls/client-page.tsx": {
+    "964ed518fc037b409d9bdee52e8e6a4f435ad7d6318c93627c5619f6a8912a55": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/progress/page.tsx": {
+    "c9f25aa0c6dd35d831a94c355d67e25bc33c8b9893e666e99b36b26ea19bf11f": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/readings/page.tsx": {
+    "c9f25aa0c6dd35d831a94c355d67e25bc33c8b9893e666e99b36b26ea19bf11f": 1
+  },
+  "apps/web/src/app/[locale]/(dashboard)/[wsId]/workouts/page.tsx": {
+    "c9f25aa0c6dd35d831a94c355d67e25bc33c8b9893e666e99b36b26ea19bf11f": 1
+  },
+  "apps/web/src/app/[locale]/games/farm/components/FarmingUI.tsx": {
+    "13e97f9e27e5533c5929f0afc388e6312102ae6ed8cd168113cfa60cb558ce52": 1,
+    "0f54038f38a0969525ea90859e133210335721d2612f0e6e4ac646bc6402a406": 1,
+    "ed0abe3d02b722935d86111998239d0296d75140c008ab0d994b40df0e8c78c2": 1
+  },
+  "apps/web/src/app/[locale]/games/farm/engine/weather.ts": {
+    "41cd5656ea029f1ec26eb5ef9232412283df8dcac518c9fc17d4a9718e3d5701": 1,
+    "f1b5db1163155c41bc0f5fc662f041daa2d94b469907887ee04450aabe49e220": 1,
+    "3255a4cc14c4edd8ee54285fcfc56acd1ff5038728d27bcd08719344df834f41": 1,
+    "4f3fae1ebb59c9a80aa84c27ca12856ccccc9f7c6446239891ec15d12dae5971": 1,
+    "c1599dc32911f6a7867d29b1a0245135465af280f6bb149b4bdd6ddaa9ceabce": 1
+  },
+  "apps/web/src/app/[locale]/games/farm/page.tsx": {
+    "2eb0355496f1581c22380f0bfbd000abd8e17cc0b70fe8132c3c796992b40331": 1,
+    "a47c5445a2e68c1b0c0b4fdb30a23583379821e55ba014ed559faa2b95881f13": 1,
+    "53acdb1acaadfb84d0d1d99e3971a16d9b383034b525d4e07b786c9379bb22bd": 1,
+    "3a52594b66333cb85a4c012e5b16b83d868d0f0b61401f580486098960446510": 1
+  },
+  "apps/web/src/components/command/coming-soon.tsx": {
+    "5e8916d9b2bbe8a0f4743006ed3657e9a93385779b3ca8174c3c288f0128a8bb": 1
+  },
+  "apps/web/src/components/visualizations/horse-racing/race-details.tsx": {
+    "03160216990316c8ae2d0a17b8b885f625ef5508ffab4b933633bf4af8137c1d": 1,
+    "89e0c00b9c10ca1d0ddd1e4f4b57f92f7f34249be71a474b28480ee984af73f2": 1,
+    "ebb2da47b029ce09c132334dcb26f029eb8cee51867ac2887b9c0de2fbcaf5d0": 1
+  },
+  "apps/workspace/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/api-keys/sdk-guide.tsx": {
+    "80a0c5f1f57ebd6b93efef2e447a0315761b90bf66da88bf7c31515bd6213e0b": 1,
+    "3bcd4d2679dd3ee42a0616272653e3827554aba1c95ea0067cc2cd2fb843ead9": 1,
+    "6e367843d51336169264a00c0a6200ce281ccc76227f2af4525f7fe491b68071": 1
+  },
+  "apps/workspace/src/app/[locale]/(dashboard)/[wsId]/(workspace-settings)/settings/admin-task-embeddings.tsx": {
+    "a0da7cfa64e308de15b8ed5cc83f4aae9971116242ab00255e2d8eef7e624982": 1
+  },
+  "apps/workspace/src/app/[locale]/(dashboard)/[wsId]/integrations/discord/discord-integration-dashboard.tsx": {
+    "8aa6471e16db04d6e830407969d34374b8d62f1280c3ccae3277f6c79d97dac3": 1
+  },
+  "apps/workspace/src/app/[locale]/(dashboard)/[wsId]/polls/client-page.tsx": {
+    "964ed518fc037b409d9bdee52e8e6a4f435ad7d6318c93627c5619f6a8912a55": 1
+  },
+  "packages/ai/src/chat/mira-system-instruction.ts": {
+    "d480d74271e5522c48805220baae206544785852581cb076a6d35cd9dc55970b": 1
+  },
+  "packages/sdk/src/cli/devbox-playground-runtime.acceptance.ts": {
+    "48a3e832839a3e733518379ae1a584b235616e67278315951b2ea15576299bd9": 1,
+    "14f5fe8d88f8bb49d0d135b9a0fd34c71d57ed5f02ba4537199a8a345c0d4a45": 1
+  },
+  "packages/tasks-ui/src/hooks/useCursorTracking.ts": {
+    "bff4a4102fa94a5b417bacc6f16bec3814b39e828b9b90c53e05129f944d311a": 1,
+    "d52f2f06ca3fce296879542e9539d1555acb38c21096cae6d9058eda6dddbe87": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/analytics/GanttTimeline.tsx": {
+    "d295e3932c73c2357f1c30b420aad28ad42b0c5190695c0b1ed7fb49fbaf3a20": 1,
+    "66ca09d47d4e30547b6efe00eaf5123e25d2f6e01f4ee59af1b8efce9ec05b8c": 1,
+    "51ac97110974a19b7dd224a94bbed9e32974574c852a29070d036257f204de6c": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/analytics/TaskCreationAnalytics.tsx": {
+    "4b917dbaf6893d2262d870dcbbc79e9b54e35ab7ae51b87a76a2ac1c80bbd0a3": 1,
+    "28ed9da67d96c5010d10a40cab0c3dab0d1a57621ebdc8764cd3bd5c20c512a7": 1,
+    "5295c057443d5a221debf1a70e1d060bb43bbd9d19fc085bc65c3ea22b997630": 1,
+    "d6fbd0daeb3114f77358884b94ed8b5c5703703ada593bdf28ba4b287fe27baa": 1,
+    "0eabed7673a60948d853432a122d14ae6e9d52f9a09ff48cb45e45d090444f2f": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/analytics/TaskDetailCard.tsx": {
+    "4b917dbaf6893d2262d870dcbbc79e9b54e35ab7ae51b87a76a2ac1c80bbd0a3": 1,
+    "28ed9da67d96c5010d10a40cab0c3dab0d1a57621ebdc8764cd3bd5c20c512a7": 1,
+    "5295c057443d5a221debf1a70e1d060bb43bbd9d19fc085bc65c3ea22b997630": 1,
+    "d6fbd0daeb3114f77358884b94ed8b5c5703703ada593bdf28ba4b287fe27baa": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/analytics/TaskGroup.tsx": {
+    "237690b5eaea0c586f0b9337c884d2e6092d2400ba878e63663da3c142d3d64f": 1,
+    "91a84e45298358410f0b2057856b5ed5aa8c90dcf1b8da560a0dcd19bda57e53": 1,
+    "5817055683ef4a3bc89764e6d2b2bee5b06960284cc14f8576a3aba760766cc4": 1,
+    "cc3db46a0197f056b08c826e1ee70922398c2b8ee1f99c12a8796fa02e20143c": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/analytics/TaskWorkflowAnalytics.tsx": {
+    "bb823f5c9b615c53f3949c15ad14ffe98fd7ab25deadca8dd21c5bb614d631c7": 1,
+    "147d4354b33e49694ac88a91027c9ec671778cf3936e97698815711ed159fc2d": 1,
+    "5ba165442a5fd764664c58cff81ab3c12e98585886cb79edf9e7349ed4e3569b": 1,
+    "db25320ae40d90d50decaba40d9551c3cc2784981b84dadbc5e853cc9dc00c6b": 1
+  },
+  "packages/tasks-ui/src/tu-do/boards/boardId/enhanced-task-list.tsx": {
+    "8bec5de10ecaf9875ef67d4645a120a2546cbafea2b0abb25e8a9eacc12f6630": 1,
+    "4707e8f02c5b30c2e666d9e03942c516c469c97279a4766c0d010328dc5ce3ae": 2,
+    "9255cf53cae2ae586f1c019581e443964456324cf3a74e46d2442cdf43986955": 1,
+    "6318514b601e4dec6147d7e9b7f7b4a0baf290bb696718557d85ce38e23656fc": 1,
+    "d4cb66ad78ffe92eebe4e4f34314bf1bcc7cd9eb4595a222ed45610a865b4467": 1
+  },
+  "packages/tasks-ui/src/tu-do/templates/marketplace/client.tsx": {
+    "220491b4b89bff11ce9a57a5ff9e9e2d9c444b7bf61c8570095d296062744251": 1
+  },
+  "packages/ui/src/components/ui/chat/message-bubble.tsx": {
+    "5d57d39e6b7d8ea050980e6665bb1da357db14249d74e122f7d4e8cc2253beff": 1,
+    "16e81418a36c58995e00aeb9c261c9ef7fb739b37c72351f511dc3b3a89e5962": 1,
+    "d8c7b3398b054be5f0e2b42502fb5e83a065956fba00bc15a2fb5e3e962194b4": 1,
+    "6146299cd54818a0e659eb6ac88e80f6f8f70536bbbd962d36973f2d2323f26c": 1,
+    "8beaec626d1b7538fa8b65a327ee4281a1f3a6d146e37f663ac4c21de9384ab1": 1,
+    "204ee80699c1bd6332ecec1814b78fbbfbca95da41977599655f0ae63a2a02b9": 1
+  },
+  "packages/ui/src/components/ui/custom/icon-picker/icon-options.ts": {
+    "238be84b1a42f767b1e923766f3767c285d2080008775ba2bcf98c8ad434f2cc": 1
+  },
+  "packages/ui/src/components/ui/legacy/calendar/working-location.ts": {
+    "7f06230b9db8e09924fcc4d1d52de76f971ae1ffea1987a0778e006a679391cd": 1
+  },
+  "packages/utils/src/name-helper.ts": {
+    "35642a24fabc97f8e0d27aa5556f58907ab48ac4a5e390f3eb40caf8b6379b9b": 2,
+    "46eeaf23edd9726b57005d24efe27a7c84fec04b3c013794cfe212b6db881e23": 2,
+    "bc5b4da8e4e1620460810770e4c51341ceee7f5edb4755859728833ca4439e7e": 2,
+    "0a9f72e8edad3748ffee34e08891b3bf1491108c05b2c02cfcd18c5a38271863": 2,
+    "8a8e36d982ac68fa684a89bed1893633e5a43bf8fb74b776f114e71e3beee261": 2,
+    "6c75c961b16b28d7a931d0df2f0c2a9bf20e580cfec347a2c37aedbcfd5b49ea": 2,
+    "20ad431e5a4f57f9687cdf310b057ef8ad77de2e07d11c494112792933474564": 2,
+    "f7007fbd382116163e58731d736b3ab7aae44b9b7cb1ec1938dda17c91bd8d1f": 2,
+    "0de0e4a5e37f64fefef600350061508c3b3fc1083c3b27dfb2570230ae18ec7a": 2,
+    "0a2042dd07089be250c516c0dc1f794891c3f7cfed9a5a0d3cac3bd412ec25e6": 2,
+    "0a5d1af6e1d04d24b2e90479ef9388b30f24786bce78c2e91dfea4142ad1519e": 2,
+    "25fdc5865ecb09d82029a25ef47f0c8686cb12bc9dae51075cad418667cc4a79": 2,
+    "c4c592cbefa0f47e021fe6b38da7f0c1af9863e43703898f49fb4997cc752883": 2,
+    "d845a436afbe2e010b7388066abc68508fd717c8ed7c39120e35dc4a2362cdf1": 2,
+    "65775b9372bb66caef32a6bdfce13048889afdf617ca17346d4527140a182be9": 4,
+    "d7a5c5e0d1d94c32218539e7e47d4ba9c3c7b77d61332fb60d633dde89e473fb": 2,
+    "feb2015f735dde9f59b7b89411887722ddc9067a93a7d16aa0447989a3602bc3": 2,
+    "8c4aa5deda3ff648d4deb6e751768b13d0cf13ac819f176f2af94bd5010c3557": 2,
+    "14b96aac8349a26b150d935bac74f67afb90bf7fee30d7ab3b0339e38e4fd551": 2,
+    "7436f2dcaddf8a7f80b3faed54c7008af2de0c7ae08e720fb29d601a7c8bf795": 2,
+    "159cbd0b65df4bbad2e15822be649f3a01c69d15318ca2f151e7773e6fb79ae2": 2,
+    "f710cf5b6dd79ae6fe64d3463bcd90dd9e2935e0022a670ef732ebf9025d8feb": 4,
+    "2954f8d756884645162487f7ce4c3103926ce79c3ba88c721eb57698d965cd65": 2,
+    "c66c9cf34a408c76149a87205ecb64944665717b5ae027e2a63e08371fe19350": 4,
+    "3595001433c09b109810a217f258d53958a217ce34f93cbc7f09bb99f4a46e36": 4,
+    "85c80938ce3318ff9605bfab051f0588df4a002ab91c4d7c2fd5d6f911efa459": 2,
+    "29c4aad4c81fe69c37d9a027503cff78e24a65b29ba184620fbed803bb4c15fb": 2,
+    "45bb7de0606443518b1016252c3caf2bf15663aa744e513b9234b270799fbab8": 2,
+    "0fa5e17dd77b103735207969fe8403002aa2de428158363cd33f03e5ec0b8fd2": 2,
+    "36bf255468003165652fe978eaaa8898e191664028475f83f506dabd95298efc": 2,
+    "d7a0a2c2616dc55c7db2dd66147a38c90c1e7cf30a2c5ddc7973d43665fd7baa": 2,
+    "14500f17c6416bba4ccaad1fd28830ecb9e24e8ab020b10b9cdf7cdc19d096aa": 2,
+    "22aeec287fd5fb9159970e2d87a3f1c950ab2648521df26e1da3f0507efb8c81": 2,
+    "8cc2376d44c0f6a4ac316a81ad657aad17a165a65581b4407fa586f749bbdf5e": 4,
+    "377933e06cd6ac3807f205176c443e62ad5c1da79f03c2b8bf5e9b4f3b3d138a": 2,
+    "445ead5a34e30f09720cf52909597af11bf2c422f8a126a98b6c1ead9d928255": 2,
+    "33073aa0991363790c7723dedd3bd067f5b88619b63cee3eb2166f64af1354d6": 2,
+    "3880cc1f64d0beb85ce135e7a96b2d8e3cddb132da14c816b83c751704e40c3c": 1,
+    "99f489d25b7c8f5605491174c5e18580c1eb39012ba9db482a5136d2b60600be": 1
+  }
+}

@@ -1,0 +1,154 @@
+const { execFileSync } = require('node:child_process');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { readGitTree } = require('../check-changed/committed-tree.js');
+
+const SOURCE = /^((apps|packages)\/[^/]+)\/src\//;
+const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
+const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
+const EXCLUDED_DIRECTORY =
+  /(?:^|\/)(?:__tests__|__fixtures__|__mocks__|__generated__|tests?|fixtures|mocks|e2e|stories|generated|vendor|vendored|node_modules|dist)\//;
+const EXCLUDED_FILE =
+  /(?:\.(?:test|spec|stories|story|e2e|mock|generated|gen)|-mock)\.[jt]sx?$/;
+
+function sourceRoot(file) {
+  if (
+    !/\.[jt]sx?$/.test(file) ||
+    EXCLUDED_DIRECTORY.test(file) ||
+    EXCLUDED_FILE.test(file)
+  ) {
+    return;
+  }
+  const root = SOURCE.exec(file)?.[1];
+  if (root && !INACTIVE.has(root)) return root;
+}
+
+function isWorkspaceManifest(file) {
+  return MANIFEST.test(file) && !INACTIVE.has(path.posix.dirname(file));
+}
+
+function runtimeDependencies(manifest) {
+  return Object.keys({
+    ...manifest.dependencies,
+    ...manifest.optionalDependencies,
+    ...manifest.peerDependencies,
+  });
+}
+
+function uiPackageRoots(manifests) {
+  const packages = new Map();
+  const requested = new Set();
+  for (const [file, manifest] of manifests) {
+    const root = path.posix.dirname(file);
+    if (!isWorkspaceManifest(file)) continue;
+    if (root.startsWith('apps/')) {
+      for (const name of runtimeDependencies(manifest)) requested.add(name);
+    } else if (typeof manifest.name === 'string') {
+      packages.set(manifest.name, { manifest, root });
+      if (
+        runtimeDependencies(manifest).includes('react') ||
+        Object.hasOwn(manifest.devDependencies ?? {}, 'react')
+      ) {
+        requested.add(manifest.name);
+      }
+    }
+  }
+
+  const roots = new Set();
+  for (const name of requested) {
+    const entry = packages.get(name);
+    if (!entry) continue;
+    roots.add(entry.root);
+    for (const dependency of runtimeDependencies(entry.manifest))
+      requested.add(dependency);
+  }
+  return roots;
+}
+
+function workingFiles(root) {
+  return execFileSync(
+    'git',
+    [
+      'ls-files',
+      '-z',
+      '--cached',
+      '--others',
+      '--exclude-standard',
+      '--',
+      'apps',
+      'packages',
+    ],
+    {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }
+  ).split('\0');
+}
+
+function readWorkingText(root, file) {
+  try {
+    return readFileSync(path.join(root, file), 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+    return null;
+  }
+}
+
+function uiSourceTree(root, snapshot) {
+  const files = [...new Set(snapshot?.files ?? workingFiles(root))].sort();
+  function* readFiles(paths) {
+    if (snapshot) yield* snapshot.readTextFiles(paths);
+    else
+      for (const file of paths) {
+        const source = readWorkingText(root, file);
+        if (source !== null) yield [file, source];
+      }
+  }
+
+  const manifests = [...readFiles(files.filter(isWorkspaceManifest))].map(
+    ([file, source]) => [file, JSON.parse(source)]
+  );
+  const packageRoots = uiPackageRoots(manifests);
+  return {
+    files,
+    readFiles,
+    includes(file) {
+      const folder = sourceRoot(file);
+      return (
+        !!folder && (folder.startsWith('apps/') || packageRoots.has(folder))
+      );
+    },
+  };
+}
+
+function uiSourceMatcher(root, commit) {
+  let tree;
+  return (file) => {
+    const folder = sourceRoot(file);
+    if (!folder) return false;
+    if (!root || folder.startsWith('apps/')) return true;
+    if (tree === undefined) {
+      try {
+        tree = uiSourceTree(
+          root,
+          commit ? readGitTree(root, commit) : undefined
+        );
+      } catch {
+        // Schedule the guard when metadata cannot establish that a file is out of scope.
+        tree = null;
+      }
+    }
+    return tree?.includes(file) ?? true;
+  };
+}
+
+module.exports = {
+  isWorkspaceManifest,
+  readWorkingText,
+  sourceRoot,
+  uiPackageRoots,
+  uiSourceMatcher,
+  uiSourceTree,
+};

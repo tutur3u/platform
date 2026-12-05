@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { UploadStatus } from '@/app/sdk/lib/upload-status-copy';
 
 interface SdkStore {
   uploadPath: string;
@@ -7,8 +8,8 @@ interface SdkStore {
   isUploading: boolean;
   setIsUploading: (uploading: boolean) => void;
 
-  uploadStatus: string;
-  setUploadStatus: (status: string) => void;
+  uploadStatus: UploadStatus | null;
+  setUploadStatus: (status: UploadStatus | null) => void;
 
   deletingFiles: Set<string>;
   addDeletingFile: (filePath: string) => void;
@@ -25,7 +26,7 @@ export const useSdkStore = create<SdkStore>((set) => ({
   isUploading: false,
   setIsUploading: (uploading) => set({ isUploading: uploading }),
 
-  uploadStatus: '',
+  uploadStatus: null,
   setUploadStatus: (status) => set({ uploadStatus: status }),
 
   deletingFiles: new Set(),

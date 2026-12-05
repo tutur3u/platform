@@ -160,23 +160,44 @@ function addGuardSteps({
   }
 
   for (const guard of AUTH_GUARDS) {
-    const { name, script, scanFile, inputs, committedTree, useBase } = guard;
+    const {
+      name,
+      script,
+      scanFile,
+      scanScope,
+      scopeInput,
+      inputs,
+      committedTree,
+      useBase,
+    } = guard;
     const moduleDir = script.replace(/\.js$/, '/');
-    const affects = (paths) =>
-      paths.some(
-        ({ file }) =>
-          (scanFile
-            ? scanFile(file)
-            : /^(apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/.test(file)) ||
-          file === script ||
-          file === 'scripts/auth-guards.js' ||
-          file.startsWith(moduleDir) ||
-          inputs?.includes(file)
+    const affects = (paths, commit) => {
+      if (
+        paths.some(
+          ({ file }) =>
+            file === script ||
+            file === 'scripts/auth-guards.js' ||
+            file.startsWith(moduleDir) ||
+            inputs?.includes(file) ||
+            scopeInput?.(file)
+        )
+      ) {
+        return true;
+      }
+      const sources = paths.filter(({ file }) =>
+        scanFile
+          ? scanFile(file)
+          : /^(apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/.test(file)
       );
+      if (!sources.length) return false;
+      if (!scanScope) return true;
+      const includes = scanScope(context.root, commit);
+      return sources.some(({ file }) => includes(file));
+    };
     const fromCommit = committedTree && context.committedRefs?.length > 0;
     const refs = fromCommit
       ? context.committedRefs.filter((ref) =>
-          affects(context.committedChanges?.get(ref) ?? changes)
+          affects(context.committedChanges?.get(ref) ?? changes, ref)
         )
       : [];
     if (fromCommit ? !refs.length : !affects(changes)) continue;

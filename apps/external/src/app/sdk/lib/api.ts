@@ -2,6 +2,8 @@
  * API functions for SDK storage operations
  */
 
+import { uploadStatusCopyFor } from './upload-status-copy';
+
 export async function fetchAnalytics() {
   const response = await fetch('/api/storage/analytics');
   if (!response.ok) throw new Error('Failed to fetch analytics');
@@ -41,7 +43,7 @@ export async function uploadFile(
   formData.append('path', path);
   formData.append('upsert', 'true');
 
-  onProgress?.(`Uploading ${file.name}...`);
+  onProgress?.(uploadStatusCopyFor().progress(file.name));
 
   const response = await fetch('/api/storage/upload', {
     method: 'POST',

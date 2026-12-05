@@ -482,6 +482,17 @@ const guardCases = [
     ],
     ['apps/web/src/x.test.ts', 'apps/web/src/x.server-mock.ts'],
   ],
+  [
+    'ui-emoji',
+    [
+      'scripts/check-ui-emoji.js',
+      'scripts/check-ui-emoji-baseline.json',
+      'scripts/check-ui-emoji/extract.js',
+      'scripts/check-ui-emoji/scope.js',
+      'apps/external/src/app/sdk/hooks/use-file-handlers.ts',
+      'apps/web/src/example.tsx',
+    ],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {
