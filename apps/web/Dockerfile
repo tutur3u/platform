@@ -96,6 +96,7 @@ COPY packages/research-cloudflare/package.json ./packages/research-cloudflare/pa
 COPY packages/research-core/package.json ./packages/research-core/package.json
 COPY packages/research-generator/package.json ./packages/research-generator/package.json
 COPY packages/research-ingest/package.json ./packages/research-ingest/package.json
+COPY packages/research-onprem/package.json ./packages/research-onprem/package.json
 COPY packages/roadmap-core/package.json ./packages/roadmap-core/package.json
 COPY packages/sso/package.json ./packages/sso/package.json
 COPY packages/start-bridge/package.json ./packages/start-bridge/package.json
