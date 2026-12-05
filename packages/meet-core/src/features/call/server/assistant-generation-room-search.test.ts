@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
   authority: vi.fn(),
@@ -297,4 +297,70 @@ it('reserves no search credits for a BYOK credential', async () => {
   f.billing = 'byok';
   await ask();
   expect(answerOptions()).toMatchObject({ allowSearch: false });
+});
+
+describe('the MEET_MIRA_SEARCH_ENABLED kill switch', () => {
+  const model = {
+    id: 'google/gemini-3.1-flash-lite',
+    providerModelId: 'gemini-3.1-flash-lite',
+    inputPricePerToken: 0.25 / 1e6,
+    outputPricePerToken: 1.5 / 1e6,
+    cacheReadPricePerToken: null,
+    tieredPricing: false,
+  };
+
+  /** Runs the captured room answer through the real chat and reads the Gemini request. */
+  async function geminiRequestFor(flag: string) {
+    const real =
+      await vi.importActual<typeof import('./mira-search-flag')>(
+        './mira-search-flag'
+      );
+    f.searchFlag.mockImplementation(real.isMeetMiraSearchEnabled);
+    vi.stubEnv('MEET_MIRA_SEARCH_ENABLED', flag);
+    await ask();
+    const [chat, cap, prompt, , context, options] = f.answer.mock.calls[0]!;
+    const sent: { systemInstruction?: unknown; tools?: unknown }[] = [];
+    const actual = await vi.importActual<
+      typeof import('@tuturuuu/ai/meetings/chat')
+    >('@tuturuuu/ai/meetings/chat');
+    await actual
+      .answerMeetChat(chat, cap, prompt, model as never, context, {
+        ...options,
+        provider: {
+          apiKey: 'synthetic',
+          fetch: async (_url: RequestInfo | URL, init?: RequestInit) => {
+            sent.push(JSON.parse(String(init?.body)));
+            throw STOP;
+          },
+        },
+      })
+      .catch(() => undefined);
+    expect(sent.length).toBeGreaterThan(0);
+    return {
+      system: JSON.stringify(sent[0]!.systemInstruction),
+      tools: JSON.stringify(sent[0]!.tools ?? []),
+      note: actual.ROOM_NO_SEARCH_PROMPT,
+    };
+  }
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('sends a room answer the honest no-web note and no Search tool', async () => {
+    const request = await geminiRequestFor('false');
+
+    expect(reserve()).not.toHaveProperty('search');
+    expect(request.system).toContain(JSON.stringify(request.note).slice(1, -1));
+    expect(request.system).toContain('no live web access');
+    expect(request.tools).not.toMatch(/google_?search/iu);
+  });
+
+  it('keeps the note out while Search is on', async () => {
+    const request = await geminiRequestFor('true');
+
+    expect(reserve()).toMatchObject({ search: true });
+    expect(request.system).not.toContain(
+      JSON.stringify(request.note).slice(1, -1)
+    );
+    expect(request.tools).toMatch(/google_?search/iu);
+  });
 });
