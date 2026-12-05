@@ -1255,6 +1255,25 @@
       }
     },
     {
+      "key": "research_app",
+      "family": "workspace-secret",
+      "kind": "workspace-gate",
+      "scope": "workspace",
+      "description": "Research projects at tuturuuu.com/research for staff and partner workspaces.",
+      "owner": "platform",
+      "createdAt": "2026-12-05",
+      "apps": ["web", "research"],
+      "appsComplete": true,
+      "sources": ["packages/utils/src/feature-flags/data.ts"],
+      "defaults": {
+        "development": false,
+        "staging": false,
+        "production": false
+      },
+      "verifiedOnProdAt": null,
+      "legacy": false
+    },
+    {
       "key": "MEET_UX_V2",
       "family": "runtime",
       "kind": "release",

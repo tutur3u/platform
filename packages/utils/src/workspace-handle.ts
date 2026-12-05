@@ -63,6 +63,7 @@ export const RESERVED_WORKSPACE_HANDLES: readonly string[] = [
   'pay',
   'playground',
   'products',
+  'research',
   'rewise',
   'sheets',
   'roadmap',

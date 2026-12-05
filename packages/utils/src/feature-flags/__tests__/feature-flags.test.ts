@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { verifySecret } from '../../workspace-helper';
-import { FEATURE_GROUPS, getFeatureFlags } from '../core';
+import { FEATURE_GROUPS, getFeatureFlag, getFeatureFlags } from '../core';
 import { FEATURE_FLAGS } from '../data';
 import { DEFAULT_FEATURE_FLAGS } from '../default';
 import type { FeatureFlag, FeatureFlagMap } from '../types';
@@ -105,9 +105,9 @@ describe('FEATURE_FLAGS', () => {
   });
 
   describe('flag count and structure', () => {
-    it('should have exactly 20 feature flags', () => {
+    it('should have exactly 21 feature flags', () => {
       const flags = Object.keys(FEATURE_FLAGS);
-      expect(flags).toHaveLength(20);
+      expect(flags).toHaveLength(21);
     });
 
     it('should have ENABLE_JOURNAL_MOOD_TRACKING flag', () => {
@@ -246,6 +246,7 @@ describe('FeatureFlagMap type', () => {
       ENABLE_LOGO: true,
       newsletter_sending: false,
       ENABLE_JOURNAL_MOOD_TRACKING: false,
+      research_app: false,
     };
 
     expect(flagMap.ENABLE_AI).toBe(true);
@@ -287,6 +288,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_LOGO: true,
         newsletter_sending: false,
         ENABLE_JOURNAL_MOOD_TRACKING: false,
+        research_app: false,
       };
 
       const aiFeatures: FeatureFlag[] = [
@@ -320,6 +322,7 @@ describe('Feature flag usage patterns', () => {
         ENABLE_LOGO: false,
         newsletter_sending: false,
         ENABLE_JOURNAL_MOOD_TRACKING: false,
+        research_app: false,
       };
 
       const educationFeatures: FeatureFlag[] = [
@@ -354,5 +357,33 @@ describe('Feature flag usage patterns', () => {
       const canDelete = !flagMap.PREVENT_WORKSPACE_DELETION;
       expect(canDelete).toBe(false);
     });
+  });
+});
+
+describe('research_app', () => {
+  it('is off by default', () => {
+    expect(FEATURE_FLAGS.research_app).toBe('research_app');
+    expect(DEFAULT_FEATURE_FLAGS.research_app).toBe(false);
+  });
+
+  it('is on only where the workspace secret says true', async () => {
+    vi.mocked(verifySecret).mockReset();
+    vi.mocked(verifySecret).mockImplementation(
+      async ({ name, wsId }) => name === 'research_app' && wsId === 'staff-ws'
+    );
+    await expect(getFeatureFlag('staff-ws', 'research_app')).resolves.toBe(
+      true
+    );
+    await expect(getFeatureFlag('other-ws', 'research_app')).resolves.toBe(
+      false
+    );
+    expect(verifySecret).toHaveBeenCalledWith({
+      forceAdmin: true,
+      wsId: 'staff-ws',
+      name: 'research_app',
+      value: 'true',
+    });
+    expect((await getFeatureFlags('staff-ws')).research_app).toBe(true);
+    expect((await getFeatureFlags('other-ws')).research_app).toBe(false);
   });
 });

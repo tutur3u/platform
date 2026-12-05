@@ -10,6 +10,7 @@ describe('workspace handle reservation', () => {
     expect(RESERVED_WORKSPACE_HANDLES).toContain('hive');
     expect(RESERVED_WORKSPACE_HANDLES).toContain('mind');
     expect(RESERVED_WORKSPACE_HANDLES).toContain('worlds');
+    expect(RESERVED_WORKSPACE_HANDLES).toContain('research');
     expect(new Set(RESERVED_WORKSPACE_HANDLES).size).toBe(
       RESERVED_WORKSPACE_HANDLES.length
     );

@@ -51,6 +51,7 @@ export async function getFeatureFlags(
     ENABLE_LOGO,
     newsletter_sending,
     ENABLE_JOURNAL_MOOD_TRACKING,
+    research_app,
   ] = await Promise.all([
     verifySecret({
       forceAdmin,
@@ -172,6 +173,12 @@ export async function getFeatureFlags(
       name: FEATURE_FLAGS.ENABLE_JOURNAL_MOOD_TRACKING,
       value: 'true',
     }),
+    verifySecret({
+      forceAdmin,
+      wsId,
+      name: FEATURE_FLAGS.research_app,
+      value: 'true',
+    }),
   ]);
 
   return {
@@ -195,6 +202,7 @@ export async function getFeatureFlags(
     ENABLE_LOGO,
     newsletter_sending,
     ENABLE_JOURNAL_MOOD_TRACKING,
+    research_app,
   };
 }
 

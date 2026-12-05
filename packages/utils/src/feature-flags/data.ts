@@ -19,4 +19,6 @@ export const FEATURE_FLAGS = {
   ENABLE_LOGO: 'ENABLE_LOGO',
   newsletter_sending: 'newsletter_sending',
   ENABLE_JOURNAL_MOOD_TRACKING: 'ENABLE_JOURNAL_MOOD_TRACKING',
+  // Research app: staff and partner workspaces only.
+  research_app: 'research_app',
 } as const;

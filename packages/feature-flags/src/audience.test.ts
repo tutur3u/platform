@@ -138,8 +138,8 @@ describe('server feature audience', () => {
       expect(validateFeatureRollout(value).length).toBeGreaterThan(0);
     expect(validateFeatureRollout(internal)).toEqual([]);
   });
-  it('does not mutate the 60-entry catalog or 17-key mobile evaluator', () => {
-    expect(featureFlagCatalog.flags).toHaveLength(60);
+  it('does not mutate the 61-entry catalog or 17-key mobile evaluator', () => {
+    expect(featureFlagCatalog.flags).toHaveLength(61);
     expect(registry).toHaveLength(17);
     const catalogBefore = structuredClone(featureFlagCatalog);
     const before = evaluateFlags(registry, {});
