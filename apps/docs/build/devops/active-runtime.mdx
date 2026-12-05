@@ -1,7 +1,7 @@
 ---
 title: "Active runtime and scheduler ownership"
 description: "The live Next.js path, retired Docker cron runner, inactive migration targets, and current scheduling evidence."
-updatedAt: '2026-12-03'
+updatedAt: '2026-12-05'
 audience: developers
 ---
 
@@ -35,12 +35,13 @@ require updates to the retired trees for a live change.
 Each app migrates under the [native Start migration runbook](/build/devops/native-start-migration):
 one integration writer per app, `next/*` only through
 `@tuturuuu/start-bridge`, basePath readiness for
-both its subdomain and `tuturuuu.com/<app>`, and exact-commit CI, sealed
-emitted-Worker acceptance and the app's reviewed hosted cutover acceptance.
-Wave-1 uses a private production smoke before routing, then immediate signed-in
-production acceptance and a 30–60 minute watch; hosted staging is not a flip gate. Current
-hosting (Vercel or Next.js/OpenNext Workers) stays canonical until that app's
-explicit cutover PR. See
+both its subdomain and `tuturuuu.com/<app>`, and promotion after exact-SHA CI,
+sealed Worker verification and passing automated stamped-version and supported-mount
+smoke under the [individual deploy decision](/build/devops/start-migration-program#individual-deploys-and-immediate-promotion).
+Promotion is subject to the linked [signed-in QA and rollback watch steps](/build/devops/start-migration-program#per-app-acceptance).
+The current Worker stays canonical during the candidate's 0% smoke. Once the
+gates pass, switch the candidate directly to 100% without a partial-traffic
+rollout or separate cutover PR. See
 [Oxc and Cloudflare adoption](/build/development-tools/oxc-cloudflare-adoption).
 
 ## Scope and readiness

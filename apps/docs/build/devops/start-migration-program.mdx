@@ -1,7 +1,7 @@
 ---
 title: "Start migration program"
 description: "Inventory, waves, per-app acceptance and apex-path work for moving every web app to TanStack Start + Vite+ + Void on Cloudflare at tuturuuu.com/<app>."
-updatedAt: "2026-12-03"
+updatedAt: "2026-12-05"
 audience: developers
 ---
 
@@ -55,6 +55,110 @@ An app is done when all five hold for the exact production commit:
    the app's source drops App Router modules.
 5. **Accepted:** the per-app acceptance below passed, and the cutover report is
    filed.
+
+## Individual deploys and immediate promotion
+
+Decision effective 2026-12-05. The target for every active web app is its own
+exact-SHA `workflow_dispatch` path, independent planner selection,
+`productionPublicationPolicy` entry and pinned rollback target. Each app
+publishes against the versions of Web and the other apps already serving.
+The target scopes failures and holds to the owning app.
+
+Calendar, Mail, Apps and Meet are among the [planner jobs that still wait for Web](https://github.com/tutur3u/platform/blob/4b2725fe0de07c9dc9bfa53664248e12bbdcf50a/.github/workflows/vercel-production.yaml#L200-L242).
+Use the app's admitted exact-SHA dispatch where one exists while its planner job
+still depends on Web.
+
+The fleet's fresh-context pre-landing review is the only release review. After
+landing, verify exact-SHA CI and the sealed artifact digest. Capture the serving
+Worker version and routing before staging. Stage the candidate at 0% and require
+passing automated stamped-version and supported-mount smoke. Before the flip,
+require passing automated signed-in smoke on the candidate for every required
+flow and surface it covers. Promote as soon as these gates pass.
+
+After the flip, Automations immediately runs all remaining signed-in checks
+in a real browser with a `ttr`-issued QA account. Complete the required coverage
+on every supported host and mount. The rollback watch is independent of
+signed-in smoke coverage. Until automatic rollback is wired, Automations
+watches errors, 5xx and latency for at least 30 minutes and manually restores
+the prior Worker version and affected routing immediately on regression.
+Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
+Record both results in the cutover report after promotion.
+
+### Gates that still apply
+
+- **Provider writes.** Before any provider, credential, DNS, zone, canonical-route,
+  hostname-attachment, staging-provider or secret write, obtain an unexpired
+  Security Desk ACK bound to the packet's SHA-256 digest, named executor,
+  exact write scope and TTL. Lanes prepare the packets. Automations executes
+  them. Iris and the Desk mint tokens.
+  DNS, zone, canonical-route and staging-provider changes also need
+  release-authority approval. Gateway and hostname-attachment packets go to
+  Iris with the exact source commit and packet SHA-256. Before the first
+  write, record Iris's approval of that packet next to the Desk ACK.
+  Standing publisher authorization covers only routine version-only publication
+  within the approved scope on an existing Worker with unchanged provider
+  settings and ingress. Obtain that ACK before any covered write, even when
+  the admitted publisher performs it. The ACK must precede every write in a
+  provider cutover packet, including version publication.
+- **Production migrations.** Deploy apps first. Callers tolerate the pre-migration
+  schema. Record the per-manifest Iris ACK for the exact target and migration
+  patch ID under the standing authorization. Require exact-SQL security review
+  and green CI. Apply through the gated `supabase-production.yaml` workflow.
+  For regular apply, require a successful `vercel-production.yaml` run on
+  `production` for the exact target SHA and a current successful Cloudflare Web
+  deployment marker with a verified producer for that same target. Require
+  verified staging migration evidence for the target or the accepted
+  tree-identical parent on `main`. See the
+  [production migration guards](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/.github/workflows/supabase-production.yaml#L335-L426)
+  and [staging evidence verifier](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/verify-staging-migration-marker.mjs#L429-L460).
+  Manual recovery retains its separate workflow gate.
+- **Session and spend.** Preserve the central-session and satellite actor
+  invariants. Keep Cloudflare work, retries and spend bounded.
+- **Gateway changes.** Apply and smoke one authorized mount at a time. Prepare
+  an instant rollback to the captured version and routing before each change.
+
+### Regression coverage
+
+These tests cover parts of the contract. Publisher admission and automation
+coverage still vary by app.
+
+- [`production-publication-policy.test.js`](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/production-publication-policy.test.js#L505-L524) verifies that invalid Wave 1 policy leaves unrelated planner selections unchanged.
+- [`wave1-independent-publication.test.mjs`](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/wave1-independent-publication.test.mjs#L25-L104) asserts exact dispatch admission and refusal when the ref moves before the upload.
+- [`wave1-native-policy-seal.test.mjs`](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/wave1-native-policy-seal.test.mjs#L10-L23) rejects a mismatched restored policy digest. [`wave1-staged-health.test.mjs`](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/wave1-staged-health.test.mjs#L70-L130) checks staged source identity and signed-out host and mount behavior.
+
+The dated inventory predates the scheduled expiry. The [Gateway runbook](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/apps/docs/build/devops/gateway-worker.mdx#L546-L548)
+scheduled the Meet, Learn and Teach routing hold through 23:59 ICT on 2026-12-05.
+
+### Precedence and known stale pages
+
+Where another page conflicts with this decision, this decision applies. Known pages pending update:
+
+- `AGENTS.md`
+- `apps/docs/build/devops/critical-app-rollout.mdx`
+- `apps/docs/build/devops/d74-cutover-runbooks.mdx`
+- `apps/docs/build/devops/environments-release-flow.mdx`
+- `apps/docs/build/devops/gateway-worker.mdx`
+- `apps/docs/build/devops/github-actions-runbook.mdx`
+- `apps/docs/build/devops/infrastructure-start-void.mdx`
+- `apps/docs/build/devops/lms-start-void.mdx`
+- `apps/docs/build/devops/mail-local-workerd-acceptance.mdx`
+- `apps/docs/build/devops/meet-standalone-release.mdx`
+- `apps/docs/build/devops/mind-start-void.mdx`
+- `apps/docs/build/devops/native-start-migration.mdx`
+- `apps/docs/build/devops/office-satellites.mdx`
+- `apps/docs/build/devops/overview.mdx`
+- `apps/docs/build/devops/serving-workers-publication.mdx`
+- `apps/docs/build/devops/teach-start-void.mdx`
+- `apps/docs/build/devops/wave1-production-publication.mdx`
+- `apps/docs/build/devops/web-vinext-families.mdx`
+- `apps/docs/build/devops/whiteboards-start-void.mdx`
+- `apps/docs/build/devops/workspace-start-void.mdx`
+- `apps/docs/platform/architecture/one-origin-super-app.mdx`
+- `apps/docs/platform/features/tuturuuu-vault.mdx`
+- `apps/docs/platform/features/worlds-activation.mdx`
+- `apps/docs/platform/features/worlds-hosting.mdx`
+- `plugins/tuturuuu/skills/tuturuuu-development-tooling/references/wave1-native-publishers.md`
+- `plugins/tuturuuu/skills/tuturuuu-pr-merge-sync/references/merge-procedure.md`
 
 ## Inventory
 
@@ -136,8 +240,8 @@ retirement).
 | Wave | Apps | Work | Exit |
 | --- | --- | --- | --- |
 | 1 | Tools | Move the robots policy and sitemap to `/tools`, publish the live `APP_TOOLS` redirect entry, then attach `tools.tuturuuu.com` | Apex pages indexable, legacy `301` verified, machine paths pass through |
-| 2 | Apps, Calendar, Mail, Meet, Tasks, Finance | Attach legacy hosts to the redirect Worker, staged per app. Meet waits for the event routing freeze to lift | All six legacy hosts redirect |
-| 3 | Learn, Teach, Nova, Admin | Add `APP_*` bindings and live redirect entries. Learn and Teach go after the freeze | Mounted apps all redirect |
+| 2 | Apps, Calendar, Mail, Meet, Tasks, Finance | Attach legacy hosts to the redirect Worker, staged per app | All six legacy hosts redirect |
+| 3 | Learn, Teach, Nova, Admin | Add `APP_*` bindings and live redirect entries one app at a time | Mounted apps all redirect |
 | 4 | Drive, Chat, CMS, Forms, Git, Storefront, External, Playground, AI | Promote each from the prepared apex batch individually: commit the mount, bind, smoke, then list for Web and redirect | Each app passes mounted acceptance |
 | 5 | Contacts, Inventory, Pay, Workspace, Hive | Native Start cutover off Next, then the apex steps. Workspace removes its `user-helper` imports first | Native serving, then apex |
 | 6 | Track, Mind, Lettin, Parley, Colab | Owner handoffs and the R2 timeout fix. Lettin's mount work; Parley consolidates into Meet; Mind and Hive consolidate under Worlds | Per-owner cutover reports |
@@ -179,39 +283,35 @@ time; Tasks and Finance went first, and the
 steps. Each app moves its `/<app>` entry and
 `MOUNT_*` binding into `apps/gateway/wrangler.jsonc`, then its `APP_*` binding
 and `LIVE_REDIRECT_APPS` entry, and each step carries its own acceptance and
-rollback. Flip the switch only for apps still in the batch, and only when all of
-them pass together.
+rollback. Use the app-specific entries and change one mount at a time.
 
 ## Per-app acceptance
 
-Each app gets one integration writer and one Fleet task. Every gate runs on the
-exact commit that ships:
+Each app gets one integration writer. Qualify the exact commit that ships.
 
-1. **CI:** unit tests, type-check, lint, `start-bridge-routes check`, a real
-   `vp build` and the app's `<app>-cloudflare.yaml`, all green on the exact
-   SHA. Local gates run through `ttr resources run --`.
-2. **Worker runtime:** the sealed artifact's emitted runtime suite passes on the
-   original and on a fresh restore with unchanged bytes. Mount profiles qualify
-   both the subdomain and `/<app>`. Build info comes from generated source
-   metadata.
-3. **Signed-in QA:** QA accounts issued by `ttr` sign in on the 0% staged
-   version through the version-override header. Cover sign-in and refresh, MFA,
-   the workspace permission matrix, English and Vietnamese hydration, the
-   primary flows, a localized deep link with duplicate query keys, an asset,
-   and the legacy callback and machine-path passthrough. Owner-provisioned
-   staging acceptance stays required wherever the
-   [native Start migration runbook](/build/devops/native-start-migration#gates-before-cutover)
-   requires it.
-4. **Scoped promotion:** promote only that app's Worker version and attachment.
-   Before the flip, record the prior Worker version ID and the captured routes,
-   custom domains and DNS records, with the one-step restore command and who
-   runs it. Gateway or attachment packets go to Iris with the packet SHA-256 and
-   source commit before any provider write.
-5. **Watch:** smoke within minutes, then watch for 30–60 minutes against the
-   prior baseline for 5xx rate, auth loops, p95 TTFB and client errors. Any
-   user-visible regression triggers an immediate rollback to the previous
-   Cloudflare Worker version, then a fix forward. A Vercel deployment is never
-   a rollback target. File the cutover report.
+1. **CI and seal.** Verify the app's exact-SHA CI and original sealed artifact.
+   Run the emitted-Worker checks, including asset probes on supported hosts and
+   mounts, on both the original artifact and a restore of the same bytes.
+2. **Rollback.** Before staging, record the prior Worker version ID and affected
+   routes, hostnames and DNS state. Verify the one-step restore.
+3. **Staged smoke.** At 0%, require passing checks for the source stamp, signed-out
+   host and mount behavior, and the app-specific recipe cases. Before the flip,
+   require automated signed-in smoke to pass on the candidate for every required
+   flow and surface it covers.
+4. **Promote.** Move only the app's traffic as soon as its gates pass. Obtain the
+   [required provider-write ACK and release-authority approval](#gates-that-still-apply)
+   before any covered write.
+5. **Verify and watch.** Check the serving stamp and supported mounts after
+   promotion. Require `x-tuturuuu-runtime: native` where the app emits it.
+   Automations immediately runs all remaining signed-in checks in a browser
+   with a `ttr`-issued QA account. Cover sign-in and refresh, MFA, workspace
+   permissions, bilingual hydration and applicable app flows on every supported
+   host and mount. Include localized deep links with duplicate query keys, legacy
+   callbacks and machine-path passthrough where applicable. Run the rollback
+   watch independently. Use the 30–60 minute watch with automatic rollback where
+   wired. Until then, Automations watches for at least 30 minutes and rolls back
+   by hand on regression. File the report after promotion with both results
+   and any rollback.
 
 ## Parity criteria
 

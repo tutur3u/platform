@@ -1,7 +1,7 @@
 ---
 title: "Native Start migration runbook"
 description: "How each web app except apps/web moves to TanStack Start + Void + Vite+ on Cloudflare Workers: ownership, the bridge, basePath readiness, acceptance gates, held publication, direct cutover with an instant rollback, and the post-deploy watch."
-updatedAt: '2026-12-03'
+updatedAt: '2026-12-05'
 audience: developers
 ---
 
@@ -32,8 +32,8 @@ evidence and ownership.
 Use a 30–60 minute post-deploy watch with immediate rollback on any regression.
 Do not use a 5-minute watch.
 The retired `apps/tanstack-web` tree is not part of this program and is not
-revived. An app's current Cloudflare Worker (Next.js through OpenNext or
-vinext) stays canonical until its explicit cutover PR merges. An app that still
+revived. The serving Worker stays canonical while the candidate gets 0% smoke
+and until promotion switches traffic. An app that still
 answers from Vercel moves to a Cloudflare Worker; Vercel is never a rollback
 target.
 
@@ -294,49 +294,77 @@ binding incompatibilities must still fail. Verify the harness with
 `python3 scripts/ci/native-binding-type-harness.test.py`, which compiles a
 fixture with extension imports and rejects an incompatible binding type.
 
-An app is cutover-ready only with all of the following for the exact commit:
+Apply the [individual deploy and promotion decision](/build/devops/start-migration-program#individual-deploys-and-immediate-promotion).
+The fleet's fresh-context review occurs before landing. Use the app's admitted
+path and verify the exact release commit.
 
-1. Exact-commit CI green: unit tests, type-check, lint, the registry check, a
-   real `vp build`, and the app's owning native workflow.
-2. Sealed emitted-Worker acceptance: the built artifact is hashed, its emitted
-   config is validated, the emitted runtime suite passes, and a fresh restore
-   of the same archive passes the same suite with unchanged bytes.
-3. Staging acceptance on the owner-provisioned staging Worker: authentication
-   and session refresh, MFA, workspace permissions, bilingual hydration, the
-   app's primary flows, and both the subdomain and `/<app>` mounts.
-4. Signed-in QA with `ttr` QA accounts on the 0% staged production version
-   through the version-override header, covering the same flows.
-5. A rollback record: the previous Cloudflare Worker version ID and the
-   captured routing (routes, custom domains and DNS records) that cutover
-   replaces.
+1. Verify exact-commit CI and the sealed emitted-Worker digest. Run the runtime
+   and asset probes on supported hosts and mounts on both the original artifact
+   and a restore of the same bytes.
+2. Capture the prior Worker version and affected routing before staging. Prepare
+   a one-step restore.
+3. At 0%, require passing checks for the source stamp, signed-out host and mount
+   behavior, and the app-specific recipe cases. Before the flip, require
+   automated signed-in smoke to pass on the candidate for every required flow
+   and surface it covers.
+4. Promote the app directly to full traffic once its staged checks pass. Keep
+   staging proof for the migration or authorized staging-provider operation
+   that needs it.
 
 ### QA and regression rollback
 
-Signed-in QA runs on the 0% staged Worker version through the version-override
-header, with QA accounts issued by `ttr`. Owner-provisioned staging acceptance
-stays required wherever this runbook requires it. Any user-visible regression
-triggers an immediate rollback to the previous Cloudflare Worker version, then
-a fix forward. A Vercel deployment is never a rollback target.
+Required signed-in checks cover authentication, session refresh, MFA, workspace
+permissions, bilingual hydration and applicable app flows on every supported
+host and mount. Include localized deep links with duplicate query keys, legacy
+callbacks and machine-path passthrough where applicable.
 
-## Held publication and cutover
+After the flip, Automations immediately runs all remaining signed-in checks
+in a real browser with a `ttr`-issued QA account. Complete the required coverage
+on every supported host and mount. The rollback watch is independent of
+signed-in smoke coverage. Until automatic rollback is wired, Automations
+watches errors, 5xx and latency for at least 30 minutes and manually restores
+the prior Worker version and affected routing immediately on regression.
+Where wired, use the 30–60 minute post-deploy watch with automatic rollback.
 
-Production publication stays **held per app** in `productionPublicationPolicy`
-(`tuturuuu.ci.ts`) until an explicit cutover PR admits that app. Deleting a
-hold never admits publication. A cutover PR names the exact artifact, the
-routing change and the rollback record, and merges only with the gates above.
+<a id="held-publication-and-cutover"></a>
 
-Approvals:
+## Gates that still apply
 
-- DNS, zone, canonical-route and staging-provider changes need release-authority
-  approval.
-- Production database migrations are auto-approved by the fleet; they still need
-  an exact-SQL security review, green CI and staging, and the gated
-  `supabase-production.yaml` workflow. The bridge itself needs none.
+- Use the app's admitted publisher. Before any provider, credential, DNS, zone,
+  canonical-route, hostname-attachment, staging-provider or secret write, obtain an unexpired
+  Security Desk ACK bound to the packet's SHA-256 digest, named executor,
+  exact write scope and TTL. Lanes prepare the packets. Automations executes
+  them. Iris and the Desk mint tokens.
+  DNS, zone, canonical-route and staging-provider changes also need
+  release-authority approval. Gateway and hostname-attachment packets go to
+  Iris with the exact source commit and packet SHA-256. Before the first
+  write, record Iris's approval of that packet next to the Desk ACK.
+  Standing publisher authorization covers only routine version-only publication
+  within the approved scope on an existing Worker with unchanged provider
+  settings and ingress. Obtain that ACK before any covered write, even when
+  the admitted publisher performs it. The ACK must precede every write in a
+  provider cutover packet, including version publication.
+  Apply and smoke one Gateway mount at a time with an instant rollback ready.
+- Deploy compatible apps before database migrations. For production migrations,
+  record the per-manifest Iris ACK against the exact target and patch ID under
+  the standing authorization. Require exact-SQL security review and green CI.
+  Apply only through the gated `supabase-production.yaml` workflow.
+  For regular apply, require a successful `vercel-production.yaml` run on
+  `production` for the exact target SHA and a current successful Cloudflare Web
+  deployment marker with a verified producer for that same target. Require
+  verified staging migration evidence for the target or the accepted
+  tree-identical parent on `main`. See the
+  [production migration guards](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/.github/workflows/supabase-production.yaml#L335-L426)
+  and [staging evidence verifier](https://github.com/tutur3u/platform/blob/2c4513ec9de457dbfa0c155c3b3b07f515207f05/scripts/ci/verify-staging-migration-marker.mjs#L429-L460).
+  Manual recovery retains its separate workflow gate.
+- Preserve the central-session and actor boundaries. Keep Cloudflare work,
+  retries and spend bounded.
 
 ## Direct cutover
 
-Every app, including Tasks, Contacts and Finance, cuts over **directly** once
-the gates above pass. There are no staged canaries or traffic percentages.
+The current Worker stays canonical while the candidate gets 0% smoke. Once the
+gates pass, switch the candidate directly to 100% without a partial-traffic
+rollout or separate cutover PR.
 
 **Before the flip**, prepare and record an instant one-step rollback:
 
@@ -346,16 +374,16 @@ the gates above pass. There are no staged canaries or traffic percentages.
   any zone rules), with the exact command or API call that restores it;
 - who executes the rollback during the watch.
 
-**The flip** changes only the routing for that one app, in one step.
+**The flip** switches traffic only for that app, in one step.
 
 **After the flip:**
 
-1. Run the post-deploy smoke within minutes: sign-in and session refresh,
-   the app's primary flows, both the subdomain and `/<app>` mounts, and a
-   check that responses carry `x-tuturuuu-runtime: native`.
-2. Watch for 30–60 minutes. On any user-visible regression, roll back
-   immediately to the previous Cloudflare Worker version without waiting for a
-   diagnosis, then fix forward:
+1. Verify the serving stamp and supported mounts. Require
+   `x-tuturuuu-runtime: native` where the app emits it. Automations immediately runs
+   all remaining signed-in browser QA with a `ttr`-issued account.
+2. Run the 30–60 minute watch with automatic rollback where wired. Until then,
+   Automations watches for at least 30 minutes and immediately rolls back by
+   hand to the prior Cloudflare Worker version and affected routing on regression.
 
    | Signal | Rollback when |
    | --- | --- |
@@ -365,9 +393,9 @@ the gates above pass. There are no staged canaries or traffic percentages.
    | Client errors | Client error rate rises above the prior baseline |
    | Smoke | Any smoke check fails |
 
-3. File a cutover report: the exact artifact and commit, the routing change,
-   smoke and watch results with the baselines used, and either the confirmed
-   cutover or the rollback with its cause.
+3. File the cutover report after promotion. Record the exact artifact and
+   commit, the routing change, signed-in QA and watch results with their
+   baselines, and any rollback with its cause.
 
 ## Rollback
 
