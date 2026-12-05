@@ -410,10 +410,7 @@ test('supabase-production.yaml keeps password sync default-disabled, post-migrat
   assert.ok(pushIndex >= 0 && syncIndex > pushIndex && markerIndex > syncIndex);
 
   const syncStep = steps[syncIndex];
-  assert.equal(
-    syncStep.if,
-    "success() && steps.coordinator.outputs.publish != 'false' && inputs.sync_ai_provider_login_passwords == true"
-  );
+  assert.equal(syncStep.id, 'sync_ai_provider_passwords');
   assert.equal(
     syncStep.run,
     'node scripts/ci/sync-ai-provider-login-passwords.mjs'

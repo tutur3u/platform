@@ -407,7 +407,10 @@ function isOwnWorkflowChange(filePath: string, workflowName: string): boolean {
 }
 
 function isDatabaseSchemaPath(filePath: string): boolean {
-  return filePath === 'apps/database' || filePath.startsWith('apps/database/');
+  return (
+    filePath.startsWith('apps/database/supabase/migrations/') &&
+    filePath.endsWith('.sql')
+  );
 }
 
 function isDatabaseMigrationAffectingPath(filePath: string): boolean {
@@ -525,11 +528,13 @@ export function getWorkflowDecision({
       changedFiles?.map(normalizeChangedPath).filter(Boolean) ?? null;
 
     if (!normalizedChangedFiles) {
+      const shouldRun = workflowName !== 'supabase-production.yaml';
       return {
         matchedPaths: [],
-        reason:
-          'changed-file state is unavailable, so database migration gating is open',
-        shouldRun: true,
+        reason: shouldRun
+          ? 'changed-file state is unavailable, so staging migration gating is open'
+          : 'changed-file state is unavailable, so production migration is blocked',
+        shouldRun,
       };
     }
 

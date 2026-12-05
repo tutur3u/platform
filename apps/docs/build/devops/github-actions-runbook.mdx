@@ -48,9 +48,9 @@ routing with Hydrogen before landing changes.
 
 The runner policy allowlists individual jobs by workflow, dispatch trigger,
 repository, ref, full job condition, and runner labels. In
-`supabase-production.yaml`, only the hosted prerequisite evaluator uses
-`workflow_run`. The secret writer selects the protected pool for
-`production` and GitHub-hosted Ubuntu for `staging`. Run
+`supabase-production.yaml`, the hosted evaluator verifies `workflow_run`
+events before authorizing the protected production writer. Staging migrations
+run on GitHub-hosted Ubuntu. Run
 `node --test scripts/ci/self-hosted-policy.test.js` after routing changes.
 
 Keep Git, Bash, curl, GitHub CLI, OpenSSL and the PostgreSQL client on the
@@ -69,9 +69,16 @@ production SHA.
 
 For an approved migration, use `workflow_dispatch` on `refs/heads/production`
 with the `user_ok_record_id` and a 40-hex `migration_patch_id`. The automatic
-path checks for pending database paths at its target. Both paths require an
-accepted staging migration marker and a successful Web deployment marker from
-the matching production planner.
+classifier matches SQL in `apps/database/supabase/migrations/` and its explicit
+CI control paths. Both paths require a successful production database marker
+for the base, an accepted staging migration marker and a successful Web
+deployment marker from the matching production planner. The protected writer
+recomputes the migration SQL diff from the database marker to the exact target
+using full Git history. An empty diff succeeds before Supabase setup or access
+to database credentials when the dispatch has no password sync request. An
+unavailable marker, unprovable history or Git
+error fails the gate. The writer runs `supabase db push --remote --include-all
+--yes` from `apps/database` and applies pending migrations only.
 
 1. Before promotion, require the manifest to state
    `migrations: yes → dispatch at marker` or `migrations: none`. For a migration
@@ -83,6 +90,12 @@ the matching production planner.
    approved `user_ok_record_id` and the manifest's `migration_patch_id`.
 3. Confirm the apply job succeeded, verify the applied migration list against
    the manifest, and smoke-test the affected endpoints.
+
+A production dispatch with `sync_ai_provider_login_passwords` uses the same
+prerequisites, Git proof and deployment coordinator fence. With an empty SQL
+diff the run summary shows `sync only`. The job links the approved project for
+the sync and skips the SQL push and migration marker recording. A requested
+sync must complete successfully for the workflow to pass.
 
 Web changes that depend on new database objects must tolerate their absence
 between the Web deployment marker and migration apply. Keep unaffected paths

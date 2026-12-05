@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       sync_ai_provider_login_passwords:
-        description: "Sync SCRAM-SHA-256 verifiers for the three AI provider credential login roles from protected environment secrets after migration"
+        description: "Sync SCRAM-SHA-256 verifiers for the three AI provider credential login roles from protected environment secrets after Git verification and any pending migration"
         type: boolean
         default: false
 concurrency:
@@ -58,6 +58,7 @@ jobs:
       contents: read
       deployments: read
     outputs:
+      base_sha: ${{ steps.changed_files.outputs.base_sha }}
       should_deploy: ${{ steps.evaluate.outputs.should_deploy }}
       target_sha: ${{ steps.resolve_target.outputs.target_sha }}
       trusted_trigger: ${{ steps.trigger.outputs.trusted }}
@@ -259,7 +260,7 @@ jobs:
           WORKFLOW_NAME: supabase-production.yaml
         run: >-
           node --experimental-strip-types scripts/ci/resolve-changed-files.ts
-          --head-sha "$TARGET_SHA" --ref-name production
+          --head-sha "$TARGET_SHA" --ref-name production --require-deployment-range
 
       - name: Check migration configuration
         if: steps.resolve_target.outputs.target_sha != ''
@@ -424,6 +425,12 @@ jobs:
           MARKER_VERIFY_RESULT_FILE: ${{ runner.temp }}/production-marker-verification.json
         run: node --experimental-strip-types scripts/ci/verify-github-deployment-marker-producer.mjs
 
+      - name: Require prerequisites for requested password sync
+        if: github.event_name == 'workflow_dispatch' && inputs.sync_ai_provider_login_passwords == true && (inputs.list_only == true || steps.evaluate.outputs.should_deploy != 'true')
+        run: |
+          echo "::error::The requested AI provider password sync requires an approved production write."
+          exit 1
+
   deploy:
     name: Migrate production database
     timeout-minutes: 85
@@ -443,10 +450,50 @@ jobs:
       - name: Check out approved migration target
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           ref: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
           persist-credentials: false
 
+      - name: Prove production database Git range
+        id: migration_diff
+        shell: bash
+        env:
+          BASE_SHA: ${{ needs.evaluate-prerequisites.outputs.base_sha }}
+          SYNC_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_ai_provider_login_passwords == true }}
+          TARGET_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Production migration requires full marker and target SHAs."
+            exit 1
+          fi
+          if [ "$(git rev-parse --is-shallow-repository)" != false ]; then
+            echo "::error::Production migration requires full Git history."
+            exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "$TARGET_SHA" ] || ! git merge-base --is-ancestor "$BASE_SHA" "$TARGET_SHA"; then
+            echo "::error::The production migration marker must be an ancestor of the checked-out target."
+            exit 1
+          fi
+          if git diff --quiet -z --no-ext-diff --no-textconv --no-renames "$BASE_SHA" "$TARGET_SHA" -- ':(glob)apps/database/supabase/migrations/**/*.sql'; then
+            echo "has_migrations=false" >> "$GITHUB_OUTPUT"
+            if [ "$SYNC_REQUESTED" = "true" ]; then
+              echo "Production database operation: sync only (no pending migration SQL)." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::notice::Skipping the production write because there is no pending migration SQL."
+            fi
+          elif [ "$?" -eq 1 ]; then
+            echo "has_migrations=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Unable to diff migration SQL between the marker and target."
+            exit 1
+          fi
+          if [ "$SYNC_REQUESTED" = "true" ]; then
+            echo "sync_requested=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Use Node.js 24
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true')
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -457,7 +504,7 @@ jobs:
       # out a stop for at most 5 minutes. OIDC requires refs/heads/production.
       - name: Register with the deployment coordinator
         id: coordinator
-        if: github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: begin
@@ -467,11 +514,11 @@ jobs:
           environment: production
 
       - name: Setup Supabase CLI
-        if: steps.coordinator.outputs.publish != 'false'
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false'
         uses: ./.github/actions/setup-supabase-cli-with-retry
 
       - name: Check the deployment coordinator lease
-        if: steps.coordinator.outputs.publish != 'false' && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false' && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: check
@@ -481,11 +528,12 @@ jobs:
           environment: production
 
       - name: Deploy migrations to production
-        if: steps.coordinator.outputs.publish != 'false'
+        if: (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish != 'false'
         env:
           PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
           ALLOW_CLOUDFLARE_VERIFICATION_FAILURES: ${{ inputs.allow_cloudflare_verification_failures }}
           EXPECTED_PROJECT_REF: ${{ inputs.expected_project_ref }}
+          HAS_MIGRATIONS: ${{ steps.migration_diff.outputs.has_migrations }}
           USER_OK_RECORD_ID: ${{ inputs.user_ok_record_id }}
           MIGRATION_PATCH_ID: ${{ inputs.migration_patch_id }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
@@ -521,10 +569,13 @@ jobs:
           # --remote means the project linked above. --yes is the required
           # unattended consent for this hosted mutation; it also lets the CLI
           # lift a network ban on the runner's address for this project.
-          supabase db push --remote --include-all --yes
+          if [ "$HAS_MIGRATIONS" = "true" ]; then
+            supabase db push --remote --include-all --yes
+          fi
 
       - name: Sync AI provider login role passwords
-        if: success() && steps.coordinator.outputs.publish != 'false' && inputs.sync_ai_provider_login_passwords == true
+        id: sync_ai_provider_passwords
+        if: success() && steps.migration_diff.outputs.sync_requested == 'true' && steps.coordinator.outputs.publish != 'false'
         env:
           PRODUCTION_PROJECT_ID: ${{ secrets.PRODUCTION_PROJECT_ID }}
           ALLOW_CLOUDFLARE_VERIFICATION_FAILURES: ${{ inputs.allow_cloudflare_verification_failures }}
@@ -535,8 +586,14 @@ jobs:
           AI_PROVIDER_RUNTIME_LOGIN_PASSWORD: ${{ secrets.AI_PROVIDER_RUNTIME_LOGIN_PASSWORD }}
         run: node scripts/ci/sync-ai-provider-login-passwords.mjs
 
+      - name: Require requested password sync to complete
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.sync_ai_provider_login_passwords == true && steps.sync_ai_provider_passwords.outcome != 'success'
+        run: |
+          echo "::error::The requested AI provider password sync did not succeed."
+          exit 1
+
       - name: Record successful production migration marker
-        if: steps.coordinator.outputs.publish != 'false'
+        if: steps.migration_diff.outputs.has_migrations == 'true' && steps.coordinator.outputs.publish != 'false'
         env:
           DEPLOYMENT_MARKER_REF_NAME: production
           DEPLOYMENT_MARKER_SHA: ${{ needs.evaluate-prerequisites.outputs.target_sha }}
@@ -547,7 +604,7 @@ jobs:
           scripts/ci/record-deployment-marker.ts
 
       - name: Explain a coordinator skip
-        if: steps.coordinator.outputs.publish == 'false'
+        if: always() && (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && steps.coordinator.outputs.publish == 'false'
         env:
           PROJECT: database
         run: |
@@ -556,7 +613,7 @@ jobs:
           # A USER-OK migration dispatch that applied nothing must not look green.
           exit 1
       - name: Report to the deployment coordinator
-        if: always() && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
+        if: always() && (steps.migration_diff.outputs.has_migrations == 'true' || steps.migration_diff.outputs.sync_requested == 'true') && github.ref == 'refs/heads/production' && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
         uses: ./.github/actions/deploy-coordinator
         with:
           phase: finish

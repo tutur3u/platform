@@ -21,6 +21,7 @@ export type ResolveChangedFilesInput = {
   // range starts at this workflow's last green main commit, not the push's
   // own before SHA, because newer pushes cancel older runs.
   mainSupersessionBase?: MainSupersessionBase;
+  requireDeploymentRange?: boolean;
   requireExplicitDeployment?: boolean;
   eventName?: string;
   eventPath?: string;
@@ -143,12 +144,14 @@ function getChangedFilesFromRange({
   baseSha,
   headSha,
   requireAncestor,
+  requireDiff = false,
   source,
   rootDir,
 }: {
   baseSha: string;
   headSha: string;
   requireAncestor: boolean;
+  requireDiff?: boolean;
   source: string;
   rootDir: string;
 }): ChangedFilesResult {
@@ -174,15 +177,26 @@ function getChangedFilesFromRange({
     };
   }
 
-  const output =
-    git(rootDir, ['diff', '--name-only', '--no-renames', baseSha, headSha], {
-      allowFailure: true,
-    }) ?? '';
+  const output = git(
+    rootDir,
+    ['diff', '--name-only', '-z', '--no-renames', baseSha, headSha],
+    { allowFailure: true }
+  );
+  if (output === null && requireDiff) {
+    return {
+      available: false,
+      baseSha,
+      files: [],
+      headSha,
+      reason: 'git could not diff the base and head commits',
+      source,
+    };
+  }
 
   return {
     available: true,
     baseSha,
-    files: uniqueChangedFiles(output.split(/\r?\n/)),
+    files: uniqueChangedFiles((output ?? '').split('\0')),
     headSha,
     source,
   };
@@ -356,6 +370,7 @@ function isSupabaseMigrationWorkflow(
 
 export async function resolveChangedFiles({
   mainSupersessionBase,
+  requireDeploymentRange = false,
   requireExplicitDeployment = false,
   eventName = process.env.GITHUB_EVENT_NAME,
   eventPath,
@@ -364,7 +379,7 @@ export async function resolveChangedFiles({
   rootDir,
   workflowName = process.env.WORKFLOW_NAME,
 }: ResolveChangedFilesInput): Promise<ChangedFilesResult> {
-  if (eventName === 'workflow_dispatch') {
+  if (eventName === 'workflow_dispatch' && !requireDeploymentRange) {
     return {
       available: true,
       files: [],
@@ -374,23 +389,27 @@ export async function resolveChangedFiles({
   }
 
   const usesDeploymentMarkerRange =
+    requireDeploymentRange ||
     (eventName === 'push' && isCloudflareProductionWorkflow(workflowName)) ||
     (eventName === 'workflow_run' && isSupabaseMigrationWorkflow(workflowName));
 
-  if (usesDeploymentMarkerRange) {
+  if (usesDeploymentMarkerRange && workflowName) {
+    const fallback = requireDeploymentRange
+      ? ''
+      : '; affected gating must fail open';
     const markerSha = await findLastSuccessfulDeploymentSha({
-      requireExplicitDeployment,
+      requireExplicitDeployment:
+        requireDeploymentRange || requireExplicitDeployment,
       refName,
       workflowName,
     });
 
-    if (!markerSha) {
+    if (!markerSha || (requireDeploymentRange && !FULL_SHA.test(markerSha))) {
       return {
         available: false,
         files: [],
         headSha,
-        reason:
-          'no successful deployment marker is available; affected gating must fail open',
+        reason: `no successful deployment marker is available${fallback}`,
         source: 'deployment-marker-unavailable',
       };
     }
@@ -400,8 +419,7 @@ export async function resolveChangedFiles({
         available: false,
         baseSha: markerSha,
         files: [],
-        reason:
-          'the current commit is unavailable; affected gating must fail open',
+        reason: `the current commit is unavailable${fallback}`,
         source: 'deployment-marker-unavailable',
       };
     }
@@ -410,6 +428,7 @@ export async function resolveChangedFiles({
       baseSha: markerSha,
       headSha,
       requireAncestor: true,
+      requireDiff: requireDeploymentRange,
       rootDir,
       source: 'deployment-marker',
     });

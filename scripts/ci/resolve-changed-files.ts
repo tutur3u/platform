@@ -18,6 +18,7 @@ type ParsedArgs = {
   headSha?: string;
   outputDir?: string;
   refName?: string;
+  requireDeploymentRange?: boolean;
   rootDir: string;
   workflowName?: string;
 };
@@ -30,6 +31,11 @@ function parseArgs(args: string[]): ParsedArgs {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     const next = args[index + 1];
+
+    if (arg === '--require-deployment-range') {
+      parsed.requireDeploymentRange = true;
+      continue;
+    }
 
     if (arg === '--event-name' && next) {
       parsed.eventName = next;
@@ -161,6 +167,14 @@ async function main() {
         }
       : {}),
   });
+  if (
+    args.requireDeploymentRange &&
+    (!result.available || result.source !== 'deployment-marker')
+  ) {
+    throw new Error(
+      `Required deployment marker range is unavailable: ${result.reason ?? result.source}`
+    );
+  }
   const outputDir = args.outputDir ?? process.env.RUNNER_TEMP ?? tmpdir();
   const changedFilesPath = writeChangedFiles({ outputDir, result });
 

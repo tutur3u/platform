@@ -273,7 +273,7 @@ test('workflow_dispatch bypasses affected gating', () => {
   );
 });
 
-test('Supabase migration gating tracks database changes and fails open safely', () => {
+test('Supabase migration gating tracks database changes and blocks unknown production ranges', () => {
   const rootDir = createFixtureRoot();
 
   for (const workflowName of [
@@ -310,7 +310,7 @@ test('Supabase migration gating tracks database changes and fails open safely', 
         rootDir,
         workflowName,
       },
-      true
+      workflowName === 'supabase-staging.yaml'
     );
   }
 
