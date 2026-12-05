@@ -1,0 +1,130 @@
+---
+title: "Research"
+description: "Staff and partner research projects at tuturuuu.com/research."
+---
+
+## Product decision
+
+Tuturuuu Research is a workspace for research projects. Each project turns a
+backlog of files into checked facts, a connected graph and measurable quality.
+Project #1, Lumen, is a document-understanding pipeline on open,
+self-hostable models for a regulated domain (compliance and finance). It runs
+only on generated data; no client data is stored or named anywhere in the
+product, code, docs or logs.
+
+| Rule | Value |
+| --- | --- |
+| Audience | Tuturuuu staff and trusted partner workspaces (partners are workspaces with users, not loose accounts) |
+| Default | Off for every workspace |
+| Gate | Workspace feature flag `research_app` (workspace secret `research_app` = `true`) and workspace membership |
+| Denied or unknown | The same not-found page as an unknown path, so the app's existence never leaks |
+| Signed out | Central sign-in, then back to the requested Research path |
+| Canonical address | `https://tuturuuu.com/research` |
+| Legacy host | `research.tuturuuu.com/*` answers `308` to `tuturuuu.com/research/*` once routing is enabled |
+| Routing | Dormant until the cutover decision |
+| Rollout | Production only, behind the flag, staff first; no staging |
+
+### Routes
+
+Every project route is
+`/research/<locale>/<workspace>/<project>/<task>`, with the tasks named
+in plain words:
+
+| Task | Path | Purpose |
+| --- | --- | --- |
+| Home | `home` | The next step with a time estimate, the four-step journey, new ideas and the quality score |
+| Add data | `add` | Upload files of any type or generate sample data |
+| Review | `review` | Check one fact at a time against its source |
+| Explore | `explore` | Ask a question and follow the evidence |
+| Quality | `quality` | How often Lumen is right and where it struggles |
+| Sessions | `sessions` | Review together in Meet |
+| Settings | `settings` | Where data may go, which AI may read it, who has access. Read-only unless the actor has the workspace `admin` or `manage_workspace_settings` permission |
+
+`/research/<locale>/<workspace>` lists the workspace's projects. `/research`
+opens the last-used workspace that still has Research on (remembered in a
+`research_last_ws` cookie scoped to `/research`), then the first workspace the
+visitor belongs to that has it, and otherwise answers not-found. At most 20
+workspaces are checked. A path without a locale gets
+the visitor's preferred locale (the `NEXT_LOCALE` cookie, then
+`Accept-Language`, then English) in front, keeping the rest of the path and
+the query.
+
+### Redirects
+
+Routing dormant until the cutover decision. `RESEARCH_ROUTING_ENABLED` in
+`apps/web/src/lib/research-routing.ts` is a committed constant that stays
+`false` until the reviewed cutover change turns it on. While it is off, Web
+sends no traffic to Research: both legacy addresses below behave as if
+Research did not exist, and the sidebar shows no Research link. When it is on:
+
+- `research.tuturuuu.com/<path>?<query>` answers `308` to
+  `tuturuuu.com/research/<path>?<query>`. The locale prefix is part of the
+  path and survives. The fragment never reaches the server, so the browser
+  keeps it on the target page.
+- On Web, `/<locale>/<workspace>/research/<rest>` answers `308` to
+  `tuturuuu.com/research/<locale>/<workspace>/<rest>` for workspace routes
+  (`personal`, `internal`, or a workspace id).
+
+Both live in `apps/web/src/lib/apex-app-redirects.ts`; the host redirect runs
+first in `apps/web/src/proxy.ts`.
+
+### Design principles
+
+1. Navigation is by task, in plain words: Home, Add data, Review, Explore,
+   Quality, Sessions, Settings.
+2. Every page has one obvious next step: one primary button per view.
+3. Plain language first. Technical metrics (F1, agreement, traces) sit behind
+   "Technical details", for staff only.
+4. One Review card everywhere: solo facts, ideas and Meet. Every answer becomes
+   Quality gold data.
+
+The app uses the Sorbet theme with a teal product tone, light and dark from
+tokens, and English and Vietnamese for every string. On phones, each page has
+a single top bar with its title and actions and no Back button; the floating
+dock carries Home, Add data, Review, Explore and More (Quality, Sessions,
+Settings and All projects), Review shows the number of facts waiting, browser
+history owns Back, and content reserves the dock clearance.
+
+## Build and operate
+
+- App: `apps/research`, TanStack Start with Void and Vite+ on a Cloudflare
+  Worker, served under the `/research` base path on `tuturuuu.com` only.
+- Actor: `getSatelliteAppSessionUser('research')`, threaded into
+  `getWorkspace(id, { useAdmin: true, user })`. The access policy is
+  framework-free in `apps/research/src/lib/access.ts`; every server function
+  re-checks it, because route loaders are not a security boundary.
+- `scripts/check-internal-app-auth.js` scans `apps/research/src` through
+  `SHARED_ORIGIN_SESSION_APPS`: the app reads the shared-origin central
+  session, so it mints no cross-app token and has no local verifier.
+- Turn Research on for a workspace by setting its `research_app` secret to
+  `true` in Infrastructure. Once routing is enabled, the Web sidebar shows the
+  Research link only where the flag is on.
+- Research shares the `tuturuuu.com` origin and its central session, so it
+  keeps the strict nonce Content Security Policy and never renders markup it
+  did not author: no `dangerouslySetInnerHTML`, no other raw HTML sink, and no
+  inline SVG, from ingested data or otherwise. Ingested HTML and SVG appear
+  only as text or as an image rendered outside the page.
+- Settings are read-only in the UI unless the actor may manage them. The UI
+  is not the boundary: every server function that writes settings re-checks
+  that permission (`admin` or `manage_workspace_settings`) on the server and
+  answers not-found or forbidden otherwise, and the first write ships with a
+  server-side test that a non-manager is refused. The app has no settings
+  write path today.
+- Screens read typed view-models through `ResearchDataAdapter`
+  (`apps/research/src/lib/adapter.ts`). The stub adapter lists Lumen with no
+  data, so every screen shows its empty state until the research-core store
+  is wired in.
+
+## Regression coverage
+
+| Rule | Test |
+| --- | --- |
+| Flag off, non-member, or failed read is not-found; signed out signs in | `apps/research/src/lib/access.test.ts` |
+| `research_app` is off by default and read from the workspace secret | `packages/utils/src/feature-flags/__tests__/feature-flags.test.ts` |
+| Routing is dormant by default; when enabled, host and workspace-path redirects keep path, locale and query | `apps/web/src/lib/research-redirects.test.ts` |
+| No raw HTML sink or inline SVG in the app | `apps/research/src/markup-safety.test.ts` |
+| Sign-in return paths stay inside `/research` | `apps/research/cloudflare/routing.test.ts` |
+| Task navigation, icons and permissions | `apps/research/src/navigation.test.ts` |
+| English and Vietnamese key and placeholder parity | `apps/research/src/i18n.test.ts` |
+| Home next step and journey derivation | `apps/research/src/lib/view-model.test.ts` |
+| Landing order, bounded checks, settings managers | `apps/research/src/lib/landing.test.ts` |
