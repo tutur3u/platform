@@ -41,9 +41,9 @@ import {
   withRetry,
 } from './serving-workers-cloudflare.mjs';
 import {
+  cfCallCap,
   checkWindow,
   openWindow,
-  CF_CALL_MS,
   PUBLISHER_CALL_MS,
   RECOVERY_WINDOW_MS,
   STAGE_WINDOW_MS,
@@ -239,9 +239,7 @@ export async function publish(
         await exec(process.execPath, [publisherScript, ...args], {
           env: {
             ...env,
-            VOID_CF_CALL_TIMEOUT_MS: String(
-              Math.min(CF_CALL_MS, publisherCallMs - 1000)
-            ),
+            VOID_CF_CALL_TIMEOUT_MS: String(cfCallCap(publisherCallMs)),
           },
           timeout: publisherCallMs,
         })

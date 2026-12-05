@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -385,3 +392,59 @@ for (const advance of [false, true]) {
     assert.equal(forwardedPosts, advance ? 0 : 1);
   });
 }
+
+test(
+  'a stopped gated publisher takes every cf process it started down with it',
+  {
+    timeout: 20_000,
+  },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'satellite-gate-group-'));
+    const pidFile = join(dir, 'cf.pid');
+    const capFile = join(dir, 'cap');
+    const stub = join(dir, 'publisher.mjs');
+    // A publisher that starts a "cf" child that would outlive it.
+    writeFileSync(
+      stub,
+      `import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+writeFileSync(${JSON.stringify(capFile)}, String(process.env.VOID_CF_CALL_TIMEOUT_MS));
+const cf = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+writeFileSync(${JSON.stringify(pidFile)}, String(cf.pid));
+setInterval(() => {}, 1000);
+`
+    );
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    let cfPid;
+    try {
+      await assert.rejects(
+        executeGatedPublisher(
+          process.execPath,
+          [stub, 'publish'],
+          process.env,
+          { account, worker, token: 'synthetic-write-token' },
+          { timeout: 1_500 }
+        ),
+        /timed out after 1500 ms; the group was killed/
+      );
+      assert.ok(existsSync(pidFile), 'the cf child started');
+      cfPid = Number(readFileSync(pidFile, 'utf8'));
+      assert.equal(alive(cfPid), false, 'the cf child died with its group');
+      const cap = Number(readFileSync(capFile, 'utf8'));
+      assert.ok(cap > 0 && cap < 1_500, `per-call cap ${cap} is below 1500`);
+    } finally {
+      // A failed assertion above must not leave the stub's cf child running.
+      if (!cfPid && existsSync(pidFile))
+        cfPid = Number(readFileSync(pidFile, 'utf8'));
+      if (cfPid && alive(cfPid)) process.kill(cfPid, 'SIGKILL');
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);

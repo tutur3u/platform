@@ -102,7 +102,9 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.plan.outputs.apps) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    # At least PUBLISH_FLOOR_MS (scripts/ci/serving-workers-deadline.mjs) plus
+    # the 5-minute coordinator wait; serving-workers-workflow.test.mjs checks it.
+    timeout-minutes: 70
     environment: satellite-${{ matrix.app }}-production
     concurrency:
       group: satellite-worker-publish-${{ matrix.app }}

@@ -106,6 +106,7 @@ export function harness({
   stageFails = false,
   stageHangs = false,
   stageLate = null,
+  stageRetryRejected = null,
   assignLost = null,
   strayWriter = false,
   listingLag = 0,
@@ -162,6 +163,19 @@ export function harness({
           const { id } = lands(stageLate.lag);
           await new Promise((resolve) => setTimeout(resolve, stageLate.ms));
           return json({ id });
+        }
+        // A stage whose first attempt lands but times out, while the listing
+        // lags by `stageRetryRejected` reads, and whose retry is rejected.
+        if (staging && stageRetryRejected !== null) {
+          state.stageAttempts = (state.stageAttempts ?? 0) + 1;
+          if (state.stageAttempts === 1) {
+            lands(stageRetryRejected);
+            throw new DOMException('The operation timed out.', 'TimeoutError');
+          }
+          return new Response(
+            JSON.stringify({ success: false, errors: [{ code: 10000 }] }),
+            { status: 400 }
+          );
         }
         // An assign that lands but whose response is lost to a timeout,
         // while the listing lags by `assignLost` reads.

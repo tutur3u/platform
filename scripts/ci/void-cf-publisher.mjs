@@ -77,10 +77,10 @@ export function cfFailure(args, error, env = process.env) {
  * VOID_CF_CALL_TIMEOUT_MS below its cap, so no single cf call can outlast it.
  */
 export function cfCallTimeout(env = process.env) {
-  const value = Number(env.VOID_CF_CALL_TIMEOUT_MS);
-  return Number.isInteger(value) && value >= 1000 && value <= 600000
-    ? value
-    : 600000;
+  const raw = env.VOID_CF_CALL_TIMEOUT_MS;
+  const value = Math.floor(Number(raw));
+  if (raw === undefined || raw === '' || !Number.isFinite(value)) return 600000;
+  return Math.min(600000, Math.max(1, value));
 }
 
 function cf(args, { cwd, exec = execFileSync, env = process.env } = {}) {

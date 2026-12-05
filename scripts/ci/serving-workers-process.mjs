@@ -1,5 +1,6 @@
 // Runs a cf publisher subprocess (void-cf-publisher.mjs) for serving-worker
-// publication in its own process group. A timeout kills the whole group,
+// publication, direct or behind the upload gate (satellite-upload-gate.mjs),
+// in its own process group. A timeout kills the whole group,
 // and the group is reaped when the subprocess exits either way, so a cf
 // call it started can never outlive it and land a deployment write after
 // the caller has moved on to recovery. The promise settles only once no
@@ -38,27 +39,51 @@ async function reap(pid) {
 /**
  * Run `command args` in a new process group and resolve with its stdout.
  * Rejects on a non-zero exit, on `timeout` (after killing the group) and
- * when a member of the group survives the kill.
+ * when a member of the group survives the kill. `input` is written to
+ * stdin; `captureStderr` keeps stderr out of the job log and appends it to
+ * a rejection instead; `log: false` leaves stdout to the caller.
  */
-export function runGroup(command, args, { env, cwd, timeout } = {}) {
+export function runGroup(
+  command,
+  args,
+  { env, cwd, timeout, input, captureStderr = false, log = true } = {}
+) {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       env,
       cwd,
       detached: true,
-      stdio: ['ignore', 'pipe', 'inherit'],
+      stdio: [
+        input === undefined ? 'ignore' : 'pipe',
+        'pipe',
+        captureStderr ? 'pipe' : 'inherit',
+      ],
     });
     let stdout = '';
+    let stderr = '';
     let timedOut = false;
     let failure;
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
+    const collect = (stream, append) => {
+      stream.setEncoding('utf8');
+      stream.on('data', (chunk) => {
+        append(chunk);
+        if (stdout.length + stderr.length > MAX_OUTPUT && !failure) {
+          failure = new Error(`${args[1] ?? command} wrote too much output`);
+          killGroup(child.pid);
+        }
+      });
+    };
+    collect(child.stdout, (chunk) => {
       stdout += chunk;
-      if (stdout.length > MAX_OUTPUT && !failure) {
-        failure = new Error(`${args[1] ?? command} wrote too much output`);
-        killGroup(child.pid);
-      }
     });
+    if (captureStderr)
+      collect(child.stderr, (chunk) => {
+        stderr += chunk;
+      });
+    if (input !== undefined) {
+      child.stdin.on('error', () => {});
+      child.stdin.end(input);
+    }
     const timer = timeout
       ? setTimeout(() => {
           timedOut = true;
@@ -83,8 +108,15 @@ export function runGroup(command, args, { env, cwd, timeout } = {}) {
         );
       if (failure) return reject(failure);
       if (code !== 0)
-        return reject(new Error(`${what} exited with ${signal ?? code}`));
-      if (stdout.trim()) console.log(stdout.trim());
+        return reject(
+          Object.assign(
+            new Error(
+              `${what} exited with ${signal ?? code}${stderr ? `\n${stderr}` : ''}`
+            ),
+            { stdout, stderr }
+          )
+        );
+      if (log && stdout.trim()) console.log(stdout.trim());
       resolve(stdout);
     });
   });

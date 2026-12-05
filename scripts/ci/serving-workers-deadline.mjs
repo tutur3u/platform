@@ -30,7 +30,9 @@
 //   check, 12 reads of 51 s with 11 pauses of 5 s = 667 s, so 1,398 s.
 // - Total 627 + 60 + 753 + 180 + 150 + 1,398 + 150 = 3,318 s.
 // With 300 s for process start, receipts and git, wrap a publish in at least
-// 3,620 s (2,700 s suffices for the unguarded path alone).
+// PUBLISH_FLOOR_MS = 3,620 s (3,618 s rounded up; 2,700 s suffices for the
+// unguarded path alone). Every workflow job that runs a publish gets that
+// plus its coordinator wait (serving-workers-workflow.test.mjs).
 
 /** Longest stage admission, stage write, read-backs and smoke may run. */
 export const STAGE_WINDOW_MS = 150_000;
@@ -43,6 +45,45 @@ export const PUBLISHER_CALL_MS = 600_000;
 
 /** Longest one cf CLI call inside a publisher subprocess may run. */
 export const CF_CALL_MS = 300_000;
+
+const FENCE_MS = 30_000;
+const PROVIDER_READ_MS = 3 * 30_000 + 2_000 + 4_000;
+const PUBLIC_READ_MS = 3 * 15_000 + 6_000;
+
+/** Worst-case wall time of one guarded publish, phase by phase (above). */
+export const GUARDED_PUBLISH_WORST_MS =
+  6 * PROVIDER_READ_MS +
+  PUBLIC_READ_MS +
+  2 * FENCE_MS +
+  (PUBLISHER_CALL_MS + 90_000 + 2 * FENCE_MS + 3_000) +
+  (STAGE_WINDOW_MS + FENCE_MS) +
+  (RECOVERY_WINDOW_MS + FENCE_MS) +
+  (2 * FENCE_MS +
+    3_000 +
+    30_000 +
+    6 * PROVIDER_READ_MS +
+    62_000 +
+    12 * PUBLIC_READ_MS +
+    11 * 5_000) +
+  (RECOVERY_WINDOW_MS + FENCE_MS);
+
+/** Process start, receipt writes and git around one publish. */
+export const PUBLISH_MARGIN_MS = 300_000;
+
+/** Shortest wall time any job or executor wrapping one publish may allow. */
+export const PUBLISH_FLOOR_MS = 3_620_000;
+
+/**
+ * The per-call cf cap for a publisher subprocess capped at `outerMs`:
+ * strictly below it, so a cf call always ends before its subprocess is
+ * killed, and never above CF_CALL_MS.
+ */
+export function cfCallCap(outerMs) {
+  return Math.max(
+    1,
+    Math.min(CF_CALL_MS, outerMs - Math.min(1_000, Math.ceil(outerMs / 2)))
+  );
+}
 
 export class DeadlineError extends Error {
   constructor(phase, what) {

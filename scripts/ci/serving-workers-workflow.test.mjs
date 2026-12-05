@@ -1,8 +1,13 @@
 /** Contracts for the serving Worker workflow and its protected publisher. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
+import {
+  GUARDED_PUBLISH_WORST_MS,
+  PUBLISH_FLOOR_MS,
+  PUBLISH_MARGIN_MS,
+} from './serving-workers-deadline.mjs';
 
 const read = (name) =>
   readFileSync(
@@ -207,4 +212,47 @@ test('a coordinator skip also skips reading the missing build artifact', () => {
     publisher,
     /name: Record the artifact digest for the receipt\n +if: steps\.coordinator\.outputs\.publish != 'false'/
   );
+});
+
+test('the publish floor covers the guarded worst case plus its margin', () => {
+  assert.equal(GUARDED_PUBLISH_WORST_MS, 3_318_000);
+  assert.ok(PUBLISH_FLOOR_MS >= GUARDED_PUBLISH_WORST_MS + PUBLISH_MARGIN_MS);
+});
+
+/** Minutes the deploy coordinator may hold a job before it publishes. */
+function coordinatorWait(job) {
+  const begin =
+    /uses: \.\/\.github\/actions\/deploy-coordinator\n +with:\n((?: {10}.*\n)*)/g;
+  let wait = 0;
+  for (const [, inputs] of job.matchAll(begin)) {
+    if (!/phase: begin\b/.test(inputs)) continue;
+    const bound = /max-wait-minutes: '?(\d+)'?/.exec(inputs)?.[1];
+    // deploy-coordinator-client.mjs waits up to 60 minutes in production.
+    wait = Math.max(wait, bound ? Number(bound) : 60);
+  }
+  return wait;
+}
+
+test('every job that publishes a serving Worker outlives the publish floor', () => {
+  const publishCommand =
+    /node scripts\/ci\/(serving-workers|satellite-workers-production)\.mjs publish\b/;
+  const found = [];
+  for (const name of readdirSync(
+    new URL('../../.github/workflows/', import.meta.url)
+  ).filter((file) => /\.ya?ml$/.test(file))) {
+    for (const [job, block] of Object.entries(jobs(read(name)))) {
+      if (!publishCommand.test(block)) continue;
+      found.push(`${name}:${job}`);
+      const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(block)?.[1]);
+      const need = PUBLISH_FLOOR_MS / 60_000 + coordinatorWait(block);
+      assert.ok(
+        minutes >= need,
+        `${name}:${job} allows ${minutes} min; a publish may need ${need.toFixed(1)}`
+      );
+    }
+  }
+  assert.deepEqual(found.sort(), [
+    'satellite-workers-production.yaml:publish',
+    'serving-worker-publish.yaml:publish',
+  ]);
 });

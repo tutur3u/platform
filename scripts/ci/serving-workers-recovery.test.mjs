@@ -201,6 +201,9 @@ if (command === 'publish') {
       assert.ok(seen.length > 0, 'the rollback read the deployment');
       assert.deepEqual([...new Set(seen)], [false]);
     } finally {
+      // A failed assertion above must not leave the stub's cf child running.
+      if (!cfPid && existsSync(pidFile))
+        cfPid = Number(readFileSync(pidFile, 'utf8'));
       if (cfPid && alive(cfPid)) process.kill(cfPid, 'SIGKILL');
       rmSync(dir, { recursive: true, force: true });
     }
@@ -296,6 +299,22 @@ test('an assign the listing never shows is uncertain, never "not serving"', asyn
       (step) => step.step === 'write-unconfirmed' && step.operation === 'assign'
     )
   );
+});
+
+test('a stage retry rejected after an unanswered attempt stays ambiguous', async () => {
+  const { out, options, state } = harness({ stageRetryRejected: Infinity });
+  const receiptPath = path.join(out, 'retried-stage.json');
+  await assert.rejects(
+    publish('learn', SHA, out, { ...options, receiptPath }),
+    /request rejected after an unanswered attempt[\s\S]*stage write may have landed unseen/
+  );
+  assert.ok(state.stageAttempts >= 2, 'the stage write was retried');
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  assert.equal(receipt.outcome, 'uncertain');
+  assert.equal(receipt.latestIsNotServing, undefined);
+  const steps = receipt.steps.map(({ step }) => step);
+  assert.ok(!steps.includes('write-rejected'));
+  assert.ok(steps.includes('write-unconfirmed'));
 });
 
 test(

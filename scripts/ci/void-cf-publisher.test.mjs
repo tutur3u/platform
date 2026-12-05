@@ -582,9 +582,13 @@ test('strict mode admits only the build stamp version binding as new', () => {
   ]);
 });
 
-test('a per-call cf timeout comes from the caller, within bounds', () => {
+test('a per-call cf timeout comes from the caller, clamped to its bounds', () => {
   assert.equal(cfCallTimeout({}), 600000);
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: 'soon' }), 600000);
   assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '300000' }), 300000);
-  for (const value of ['0', '999', '600001', 'soon'])
-    assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: value }), 600000);
+  // A short cap stays short: it never widens past the caller's own cap.
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '750' }), 750);
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '0' }), 1);
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '-5' }), 1);
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '600001' }), 600000);
 });

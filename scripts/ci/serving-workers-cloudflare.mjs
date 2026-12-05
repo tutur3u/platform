@@ -63,8 +63,13 @@ export function createCloudflare(
 ) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`;
   // `onResult` sees a successful result before the window check, so a write
-  // response that arrives after the window closed is still recorded.
-  const call = (route, init = {}, { fresh = false, limits, onResult } = {}) =>
+  // response that arrives after the window closed is still recorded;
+  // `onFailure` sees every failed attempt, including retried ones.
+  const call = (
+    route,
+    init = {},
+    { fresh = false, limits, onResult, onFailure } = {}
+  ) =>
     withRetry(
       () =>
         windowed(limits, route, fresh ? 3_000 : 30_000, async (signal) => {
@@ -87,6 +92,9 @@ export function createCloudflare(
             );
           onResult?.(body.result);
           return body.result;
+        }).catch((error) => {
+          onFailure?.(error);
+          throw error;
         }),
       {
         attempts:
@@ -123,11 +131,13 @@ export function createCloudflare(
     },
     /**
      * Write a deployment and wait for the listing to show it. A failure
-     * before the provider returned an ID is marked `ambiguous` unless the
-     * provider rejected the request: the write may still have landed.
+     * before the provider returned an ID is marked `ambiguous` unless every
+     * attempt was rejected by the provider: an attempt that timed out or
+     * failed in transit may still have landed, whatever a retry answered.
      */
     async deploy(worker, versions, message, onWritten, limits) {
       let writtenId;
+      let unanswered = false;
       const record = (result) => {
         if (typeof result?.id !== 'string' || !result.id || writtenId) return;
         writtenId = result.id;
@@ -144,10 +154,19 @@ export function createCloudflare(
               annotations: { 'workers/message': message },
             }),
           },
-          { limits, onResult: record }
+          {
+            limits,
+            onResult: record,
+            onFailure: (error) => {
+              if (!error?.rejected) unanswered = true;
+            },
+          }
         );
       } catch (error) {
-        if (!writtenId && !error.rejected) error.ambiguous = true;
+        if (!writtenId && (unanswered || !error.rejected)) {
+          error.ambiguous = true;
+          if (error.rejected) error.message += ' after an unanswered attempt';
+        }
         throw error;
       }
       if (!writtenId)
@@ -173,8 +192,8 @@ export function createCloudflare(
 }
 
 /**
- * One public read, returning the status, redirect, body and the
- * `x-tuturuuu-build` identity of the version that answered.
+ * One public read, returning the status, redirect, body and the build stamp
+ * (BUILD_STAMP_HEADER: `<worker>@<version id>`) of the version that answered.
  */
 export function probe(url, override, fetchImpl, sleep, limits) {
   return withRetry(

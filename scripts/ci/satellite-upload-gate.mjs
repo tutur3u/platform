@@ -1,12 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { promisify } from 'node:util';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
-
-const run = promisify(execFile);
+import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
+import { runGroup } from './serving-workers-process.mjs';
 const provider = 'https://api.cloudflare.com';
 
 export async function gatedSatelliteUpload({
@@ -161,17 +159,23 @@ export async function gatedSatelliteUpload({
   }
 }
 
+/**
+ * Run a cf publisher behind the upload gate in its own process group
+ * (serving-workers-process.mjs): a timeout kills every cf process it
+ * started before the gate closes, and each cf call it makes is capped
+ * below `timeout` (VOID_CF_CALL_TIMEOUT_MS).
+ */
 export async function executeGatedPublisher(
   command,
   args,
   env,
   gate,
-  { cwd, input, timeout = 600_000 } = {}
+  { cwd, input, timeout = PUBLISHER_CALL_MS } = {}
 ) {
   return gatedSatelliteUpload({
     ...gate,
-    execute: async (base, token) => {
-      const childRun = run(command, args, {
+    execute: (base, token) =>
+      runGroup(command, args, {
         env: {
           PATH: env.PATH,
           TMPDIR: env.TMPDIR,
@@ -180,14 +184,13 @@ export async function executeGatedPublisher(
           CF_API_BASE_URL: base,
           CLOUDFLARE_API_BASE_URL: base,
           CLOUDFLARE_API_TOKEN: token,
+          VOID_CF_CALL_TIMEOUT_MS: String(cfCallCap(timeout)),
         },
         cwd,
         timeout,
-        maxBuffer: 16 * 1024 * 1024,
-      });
-      childRun.child.stdin.on('error', () => {});
-      childRun.child.stdin.end(input);
-      return (await childRun).stdout;
-    },
+        input: input ?? '',
+        captureStderr: true,
+        log: false,
+      }),
   });
 }

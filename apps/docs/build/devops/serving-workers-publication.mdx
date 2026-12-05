@@ -238,22 +238,32 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   checked, so a late one still names our deployment. A write whose response
   never arrived (a timeout, a lost connection, a stopped assign) is looked
   for in the deployment listing: our exact annotation and versions, or our
-  candidate's versions, prove it and are restored. The listing lags writes,
+  candidate's versions, prove it and are restored. A retried write stays
+  unanswered when a later attempt is rejected, because the first one may
+  have landed; only a write the provider rejected on every attempt counts as
+  not written. The listing lags writes,
   so a listing that still shows the baseline after every read proves
   nothing: the receipt records `write-unconfirmed`, the outcome is
   `uncertain`, and the error says the write may have landed unseen. Check the
   deployment before retrying. A recovery that cannot finish inside its window fails as
   `<phase> recovery failed: …; last observed deployment <id> (<versions>)`
   and marks the receipt `uncertain`; restore `rollbackVersion` by hand when
-  that deployment still lists the candidate. The upload and the assign each
-  run in their own process group capped at 600 s, with every cf call inside
-  capped at 300 s; a timeout kills the whole group and recovery starts only
+  that deployment still lists the candidate. The upload (direct or behind
+  the satellite upload gate) and the assign each run in their own process
+  group capped at 600 s, with every cf call inside capped strictly below
+  that (300 s); a timeout kills the whole group and recovery starts only
   once no process of it is left, so a cf write cannot land after the
   rollback has read the deployment. A job or executor that wraps the
-  publisher must allow at least 3,620 s (the guarded path's 3,318 s worst
-  case plus margin; 2,700 s for the unguarded path alone), so it never kills
-  the publisher between the stage write and the end of a recovery; the
-  calculation is in `serving-workers-deadline.mjs`.
+  publisher must allow at least `PUBLISH_FLOOR_MS`, 3,620 s (the guarded
+  path's 3,318 s worst case plus margin; 2,700 s for the unguarded path
+  alone), plus any deploy-coordinator wait before it, so it never kills the
+  publisher between the stage write and the end of a recovery. The
+  calculation is in `serving-workers-deadline.mjs`. Both publish jobs bound
+  the coordinator wait at 5 minutes (`max-wait-minutes`; the action waits up
+  to 60 in production otherwise): `satellite-workers-production.yaml` allows
+  70 minutes and `serving-worker-publish.yaml` 90.
+  `serving-workers-workflow.test.mjs` fails when any workflow job that runs a
+  publish allows less than the floor plus its coordinator wait.
 - **Roll back.** Read `rollbackVersion` from the receipt and run
   `cf workers deployments create --worker <worker> --strategy percentage --versions '[{"version_id":"<rollbackVersion>","percentage":100}]'`.
   Routes, custom domains, schedules and the gateway are never changed by this
