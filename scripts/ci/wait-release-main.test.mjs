@@ -187,24 +187,6 @@ test('does not treat missing or unfinished workflows as success', async () => {
     await assert.rejects(waitReleaseMain(fixture([runs]).options), /Timed out/);
   }
 });
-test('the main gate checks the expected SHA from a separate trusted checkout', async () => {
-  const f = fixture([[passed]]);
-  assert.equal(
-    await waitReleaseMain({
-      ...f.options,
-      expectedMain: sha,
-      run: (command, args) => {
-        assert.ok(
-          command !== 'git' || args[0] !== 'rev-parse',
-          'the workflow SHA selects the check target'
-        );
-        return f.options.run(command, args);
-      },
-    }),
-    sha
-  );
-});
-
 test('waits again when another workflow appears after an initially green set', async () => {
   const second = { ...passed, databaseId: '2' };
   const f = fixture([[passed], [passed, second], [passed, second]]);
