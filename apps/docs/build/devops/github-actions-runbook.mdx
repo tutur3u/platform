@@ -405,6 +405,21 @@ If smoke or public verification fails, it can restore the captured Worker
 version while its lease and deployment ownership still hold. The existing
 staging, automatic production and artifact-only paths retain their own gates.
 
+If **Read-only production preflight** fails, open the failed job's summary
+for the named check, target, expected and observed results, and exit code.
+Download
+`wave1-<app>-production-preflight-failure-<sha>-<run>-<attempt>`
+from that run for the JSON receipt. The receipt includes elapsed time,
+the assertion's source location when available, and any allowlisted
+Cloudflare CLI code and child exit code. An unlisted route or domain is
+reported by count. The receipt can exist before the publication receipt
+and has no upload or rollback state.
+
+GitHub grants artifact access through repository read access. Preflight
+logs, summaries, and artifacts carry only publication metadata that is
+safe for the repository audience. Credential values, provider payloads,
+request URLs, and subprocess free text are excluded.
+
 ### Independent Tasks releases
 
 Dispatch `tasks-cloudflare.yaml` on `main` with `release=true` and the

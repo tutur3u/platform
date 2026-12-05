@@ -40,51 +40,75 @@ export function historyReader({
   fetcher,
   sleep = pause,
   capMs = historyReadCapMs,
+  observeRead = (_url, operation) => operation(),
 }) {
   const cap = AbortSignal.timeout(capMs);
-  return async function read(url) {
-    for (let attempt = 1; ; attempt += 1) {
-      cap.throwIfAborted();
-      try {
-        return await boundedJson(
-          url,
-          env.GITHUB_TOKEN,
-          fetcher,
-          undefined,
-          cap
-        );
-      } catch (error) {
-        if (attempt >= readTries || cap.aborted || !transient(error))
-          throw error;
-        await sleep(retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1));
+  return (url) =>
+    observeRead(url, async () => {
+      for (let attempt = 1; ; attempt += 1) {
+        cap.throwIfAborted();
+        try {
+          return await boundedJson(
+            url,
+            env.GITHUB_TOKEN,
+            fetcher,
+            undefined,
+            cap
+          );
+        } catch (error) {
+          if (attempt >= readTries || cap.aborted || !transient(error))
+            throw error;
+          await sleep(retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1));
+        }
       }
-    }
-  };
+    });
 }
 
-async function attemptJobs({ base, run, attempt, read }) {
+async function attemptJobs({ base, run, attempt, read, observeRead }) {
   const jobs = [];
   for (let page = 1; page <= maxAttemptJobPages; page += 1) {
-    const response = await read(
-      `${base}/runs/${run.id}/attempts/${attempt}/jobs?per_page=${jobPageSize}&page=${page}`
+    const url =
+      base +
+      '/runs/' +
+      run.id +
+      '/attempts/' +
+      attempt +
+      '/jobs?per_page=' +
+      jobPageSize +
+      '&page=' +
+      page;
+    const complete = await observeRead(
+      url,
+      async () => {
+        const response = await read(url);
+        assert.ok(
+          Array.isArray(response?.jobs) &&
+            Number.isSafeInteger(response.total_count) &&
+            response.total_count <= maxAttemptJobPages * jobPageSize,
+          incompleteJobs
+        );
+        jobs.push(...response.jobs);
+        if (jobs.length >= response.total_count || !response.jobs.length) {
+          assert.equal(jobs.length, response.total_count, incompleteJobs);
+          return true;
+        }
+        assert.ok(page < maxAttemptJobPages, incompleteJobs);
+        return false;
+      },
+      'valid GitHub attempt jobs page with consistent pagination'
     );
-    assert.ok(
-      Array.isArray(response.jobs) &&
-        Number.isSafeInteger(response.total_count) &&
-        response.total_count <= maxAttemptJobPages * jobPageSize,
-      incompleteJobs
-    );
-    jobs.push(...response.jobs);
-    if (jobs.length >= response.total_count || !response.jobs.length) {
-      assert.equal(jobs.length, response.total_count, incompleteJobs);
-      return jobs;
-    }
+    if (complete) return jobs;
   }
   assert.fail(incompleteJobs);
 }
 
 /** Every job of every attempt of one run, newest attempt first. */
-export async function runJobs({ base, run, read }) {
+export async function runJobs({
+  base,
+  run,
+  read,
+  observeRead = (_url, operation) => operation(),
+}) {
   assert.ok(
     Number.isSafeInteger(run.run_attempt) &&
       run.run_attempt > 0 &&
@@ -100,7 +124,9 @@ export async function runJobs({ base, run, read }) {
     const batch = await Promise.all(
       attempts
         .slice(start, start + attemptConcurrency)
-        .map((attempt) => attemptJobs({ base, run, attempt, read }))
+        .map((attempt) =>
+          attemptJobs({ base, run, attempt, read, observeRead })
+        )
     );
     jobs.push(...batch.flat());
   }

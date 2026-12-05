@@ -15,16 +15,28 @@ import { isResolvedFailedNoWrite } from './wave1-native-production-resolution.mj
 export const uploadStepName = 'Upload once without attaching serving topology';
 const limit = 1024 * 1024;
 
-export async function publicationReceipt({ url, env, fetcher, app }) {
+export async function publicationReceipt({
+  url,
+  env,
+  fetcher,
+  app,
+  observeRead = (_url, operation) => operation(),
+}) {
   const signal = AbortSignal.timeout(15_000);
-  const first = await fetcher(url, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}` },
-    redirect: 'manual',
-    signal,
-  });
-  assert.equal(first.status, 302, 'Receipt download did not redirect');
-  const location = new URL(first.headers.get('location'));
+  const location = await observeRead(
+    url,
+    async () => {
+      const first = await fetcher(url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}` },
+        redirect: 'manual',
+        signal,
+      });
+      assert.equal(first.status, 302, 'Receipt download did not redirect');
+      return new URL(first.headers.get('location'));
+    },
+    'HTTP 302 redirect to receipt storage'
+  );
   assert.ok(
     location.protocol === 'https:' &&
       !location.username &&
@@ -34,26 +46,37 @@ export async function publicationReceipt({ url, env, fetcher, app }) {
       ),
     'Unexpected receipt storage host'
   );
-  const response = await fetcher(location.href, {
-    method: 'GET',
-    headers: {},
-    redirect: 'error',
-    signal,
-  });
-  assert.equal(response.status, 200, 'Receipt download failed');
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.length;
-    assert.ok(size <= limit, 'Receipt archive exceeds limit');
-    chunks.push(chunk);
-  }
-  const decoded = execFileSync(
-    'python3',
-    [
-      '-I',
-      '-c',
-      `
+  const chunks = await observeRead(
+    location.href,
+    async () => {
+      const response = await fetcher(location.href, {
+        method: 'GET',
+        headers: {},
+        redirect: 'error',
+        signal,
+      });
+      assert.equal(response.status, 200, 'Receipt download failed');
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of response.body) {
+        size += chunk.length;
+        assert.ok(size <= limit, 'Receipt archive exceeds limit');
+        chunks.push(chunk);
+      }
+      return chunks;
+    },
+    'HTTP 200 with a receipt archive within the byte limit'
+  );
+  return observeRead(
+    location.href,
+    () => {
+      try {
+        const decoded = execFileSync(
+          'python3',
+          [
+            '-I',
+            '-c',
+            `
 import io,json,sys,zipfile
 with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  names=z.namelist()
@@ -62,15 +85,25 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
  assert info.file_size <= ${limit}
  print(z.read(names[0]).decode('utf-8'))
 `,
-    ],
-    {
-      input: Buffer.concat(chunks),
-      timeout: 5000,
-      maxBuffer: limit,
-      env: { PATH: env.PATH ?? process.env.PATH },
-    }
+          ],
+          {
+            input: Buffer.concat(chunks),
+            stdio: ['pipe', 'pipe', 'pipe'],
+            timeout: 5000,
+            maxBuffer: limit,
+            env: { PATH: env.PATH ?? process.env.PATH },
+          }
+        );
+        return JSON.parse(decoded);
+      } catch {
+        // Archive metadata and subprocess tracebacks are untrusted.
+        const error = new Error('Publication receipt archive decode failed');
+        error.code = 'ERR_WAVE1_RECEIPT_DECODE';
+        throw error;
+      }
+    },
+    'valid publication receipt archive'
   );
-  return JSON.parse(decoded);
 }
 
 // Production uploads come from manual dispatches of the publisher and from
@@ -256,10 +289,11 @@ export async function assertNoEarlierUpload({
   fetcher,
   readReceipt = publicationReceipt,
   readOptions,
+  observeRead,
   onRestoredReceipt,
 }) {
   const base = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions`;
-  const read = historyReader({ ...readOptions, env, fetcher });
+  const read = historyReader({ ...readOptions, env, fetcher, observeRead });
   let walked = 0;
   let sawCurrent = false;
   const assertCurrentSeen = () =>
@@ -277,7 +311,7 @@ export async function assertNoEarlierUpload({
       sawCurrent = true;
     }
     if (!['main', 'production'].includes(run.head_branch)) continue;
-    const jobs = await runJobs({ base, run, read });
+    const jobs = await runJobs({ base, run, read, observeRead });
     const publishers = jobs.filter((job) => isPublicationJob(job.name, app));
     // The walk trusts job names only after it recognizes this attempt's own
     // publish job: a renamed caller or job would otherwise hide every
@@ -326,6 +360,7 @@ export async function assertNoEarlierUpload({
         env,
         fetcher,
         app,
+        observeRead,
       });
       // A superseded attempt stopped in its read-only preflight because a
       // newer production SHA already served; it never reached the upload.

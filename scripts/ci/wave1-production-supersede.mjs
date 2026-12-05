@@ -23,17 +23,22 @@ export function annotatedSourceSha(version) {
 }
 
 /** GitHub's compare status of head against base. */
-export async function sourceRelation({ env, base, head, fetcher }) {
-  const comparison = await boundedJson(
-    `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1`,
-    env.GITHUB_TOKEN,
-    fetcher
-  );
-  assert.ok(
-    ['ahead', 'behind', 'identical', 'diverged'].includes(comparison.status),
-    'Unknown production source relation'
-  );
-  return comparison.status;
+export async function sourceRelation({
+  env,
+  base,
+  head,
+  fetcher,
+  observeRead = (_url, operation) => operation(),
+}) {
+  const url = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/compare/${base}...${head}?per_page=1`;
+  return observeRead(url, async () => {
+    const comparison = await boundedJson(url, env.GITHUB_TOKEN, fetcher);
+    assert.ok(
+      ['ahead', 'behind', 'identical', 'diverged'].includes(comparison.status),
+      'Unknown production source relation'
+    );
+    return comparison.status;
+  });
 }
 
 /**
@@ -68,6 +73,7 @@ export async function supersedingSha({
   readVersion,
   baseline,
   fetcher,
+  observeRead,
 }) {
   const live = await provenLiveSha({ deployment, readVersion, baseline });
   if (live === sha) return { live, newer: null };
@@ -76,6 +82,7 @@ export async function supersedingSha({
     base: sha,
     head: live,
     fetcher,
+    observeRead,
   });
   if (relation === 'ahead') return { live, newer: live };
   assert.equal(

@@ -147,6 +147,13 @@ fixtures; arbitrary encodings are unsupported. Never rely on artifact
 privacy. Publisher import or scanned-file moves require the full root-script
 collector as well as focused tests: temporary-copy dependency lists and the
 shrink-only CLI usage inventory can fail outside check:changed's selected files.
+For a failed read-only preflight, use the check and target in the job
+summary and its `production-preflight-failure` artifact. Keep the diagnostic
+receipt separate from the publication receipt used by the replay fence.
+Retain only reviewed resource names, bounded status and count metadata,
+and allowlisted child metadata. See the
+[Wave-1 publisher runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#independent-wave-1-releases).
+
 A matching version needs a distinct earlier rollback. Bound all preflight reads
 under one deadline, filter attachments to the Worker across all account zones,
 and pass only the CLI environment it needs. Dry-run output belongs outside the

@@ -1,23 +1,14 @@
 import {
   wave1EffectFence,
   wave1GuardedUpload,
-  wave1ReleaseRef,
 } from './wave1-independent-publication.mjs';
 import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { productionPublicationHold } from './production-publication-policy.ts';
-import {
-  productionServingTopologyFor,
-  servingTopologyRefusal,
-} from './production-serving-topology.ts';
-import {
-  artifactDigest,
-  publicInputsDigest,
-  verify,
-} from './wave1-native-artifact.mjs';
+import { productionServingTopologyFor } from './production-serving-topology.ts';
+import { artifactDigest } from './wave1-native-artifact.mjs';
 import {
   assertInactiveCandidatesSafe,
   classifyMatchingVersions,
@@ -37,7 +28,9 @@ import {
   settingsExpectation,
 } from './wave1-native-emitted-observability.mjs';
 import { profiles } from './wave1-native-profile.mjs';
-import { ABUSE_GUARD_SERVICE_BINDING } from './wave1-source-admissions.mjs';
+import { preflightDiagnostics } from './wave1-native-preflight-diagnostics.mjs';
+import { productionInputs } from './wave1-native-production-inputs.mjs';
+import { readProductionTopology } from './wave1-native-production-topology.mjs';
 import {
   boundedJson,
   matchesVersion,
@@ -60,57 +53,34 @@ import { compareUploadedModules } from './wave1-uploaded-modules.mjs';
 // Historical absence codes require provider confirmation and approval.
 const approvedHistoricalVersionNotFoundCodes = new Map();
 
-export const UPLOAD_BUDGET_MS = 17 * 60_000;
+export { UPLOAD_BUDGET_MS } from './wave1-native-production-inputs.mjs';
+export { assertRouteFree } from './wave1-native-production-topology.mjs';
 
-export function assertRouteFree(config) {
-  // The shared abuse guard is the only admitted service binding.
-  const services = Object.hasOwn(config, 'services') ? ['services'] : [];
-  if (services.length)
-    assert.deepEqual(
-      config.services,
-      [ABUSE_GUARD_SERVICE_BINDING],
-      'Unadmitted production service binding'
-    );
-  assert.equal(
-    config.upload_source_maps,
-    false,
-    'Source map uploads must be disabled'
-  );
-  assert.deepEqual(
-    Object.keys(config).sort(),
-    [
-      'name',
-      'account_id',
-      'main',
-      'no_bundle',
-      'upload_source_maps',
-      'compatibility_date',
-      'compatibility_flags',
-      'rules',
-      'assets',
-      'workers_dev',
-      'preview_urls',
-      'routes',
-      'secrets',
-      'vars',
-      'observability',
-      ...services,
-    ].sort(),
-    'Unexpected production configuration keys'
-  );
-  assert.deepEqual(
-    config.routes,
-    [],
-    'Production upload must have no routes or Custom Domains'
-  );
-  assert.equal(config.workers_dev, false);
-  assert.equal(config.preview_urls, false);
-  assert.equal(config.no_bundle, true);
+export async function main(options = {}) {
+  const { argv = process.argv.slice(2), env = process.env } = options;
+  const [requestedApp, sha, mode] = argv;
+  const app = Object.hasOwn(profiles.apps, requestedApp)
+    ? requestedApp
+    : 'unknown';
+  const diagnostics = preflightDiagnostics({
+    app,
+    worker: profiles.apps[app]?.productionWorker,
+    sha,
+    env,
+    enabled: mode === 'preflight',
+  });
+  try {
+    return await publish({ ...options, argv, env, diagnostics });
+  } catch (error) {
+    diagnostics.report(error);
+    throw error;
+  }
 }
 
-export async function main({
-  argv = process.argv.slice(2),
-  env = process.env,
+async function publish({
+  argv,
+  env,
+  diagnostics: { mark, read },
   fetcher = fetch,
   exec,
   appRoot,
@@ -123,7 +93,7 @@ export async function main({
   healthOptions = {},
   smokeOptions = {},
   moduleReadTimeoutMs,
-} = {}) {
+}) {
   const [app, sha, mode] = argv;
   assert.ok(['all', 'preflight', 'upload', 'verify', 'recover'].includes(mode));
   assert.ok(Object.hasOwn(profiles.apps, app), 'Unknown wave-1 frontend');
@@ -137,88 +107,20 @@ export async function main({
       fetcher,
       sleep: healthSleep,
     });
-  const budget = env.WAVE1_UPLOAD_BUDGET_MS;
-  // A malformed budget would silently disable the deadline, so it refuses.
-  assert.ok(
-    budget === undefined || budget === '' || /^[1-9]\d{0,8}$/.test(budget),
-    'WAVE1_UPLOAD_BUDGET_MS must be a positive whole number of milliseconds'
+  const { deadlineAt, token, topologyToken, validate, root } = productionInputs(
+    { app, sha, mode, env, appRoot, mark }
   );
-  const deadlineAt = Date.now() + (budget ? Number(budget) : UPLOAD_BUDGET_MS);
-  assert.equal(
-    productionPublicationHold(`${app}-cloudflare.yaml`, {
-      automatic: env.WAVE1_AUTOMATIC_PUBLICATION === 'true',
-    }),
-    undefined,
-    'Production publication is held'
-  );
-  assert.equal(env.GITHUB_REF, wave1ReleaseRef(env, sha));
-  // A planner push calls the publisher; a manual dispatch is recovery.
-  assert.ok(
-    ['push', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME),
-    'Production publication runs from a production push or dispatch'
-  );
-  assert.equal(env.PUBLICATION_ENVIRONMENT, `wave1-${app}-production`);
-  assert.equal(env.GITHUB_SHA, sha);
-  assert.match(env.GITHUB_RUN_ATTEMPT ?? '', /^[1-9]\d*$/);
-  assert.match(env.GITHUB_RUN_ID ?? '', /^\d+$/);
-  assert.match(env.GITHUB_REPOSITORY ?? '', /^[\w.-]+\/[\w.-]+$/);
-  assert.ok(
-    !env.CLOUDFLARE_STAGING_API_TOKEN && !env.CLOUDFLARE_API_TOKEN,
-    'Only the named production credential is admitted'
-  );
-  const token = env.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
-  const topologyToken = env.WAVE1_PRODUCTION_CLOUDFLARE_READ_TOKEN;
-  if (mode !== 'upload')
-    assert.ok(topologyToken, 'Missing named read credential');
-  if (mode === 'preflight')
-    assert.ok(env.GITHUB_TOKEN, 'Missing history credential');
-  if (mode === 'upload' || mode === 'all')
-    assert.ok(token, 'Missing named production credential');
-  if (mode === 'preflight' || mode === 'verify')
-    assert.ok(!token, 'Deploy credential forbidden in read-only step');
-  if (mode === 'upload')
-    assert.ok(
-      !topologyToken && !env.GITHUB_TOKEN,
-      'Read credentials forbidden in upload step'
-    );
-  appRoot ??= resolve('apps', app);
-  // The Calendar artifact publisher always activates, so a staged
-  // production upload refuses it first, before any read or state.
-  assert.ok(
-    !(
-      app === 'calendar' &&
-      existsSync(resolve(appRoot, 'calendar-artifact.json'))
-    ),
-    'Calendar artifact publication cannot upload a version without traffic'
-  );
+  appRoot = root;
   // Tests pass null for a route-free Worker; production reads tuturuuu.ci.ts.
+  mark('reviewed production serving topology', 'valid release topology record');
   if (servingTopology === undefined)
     servingTopology = productionServingTopologyFor(app);
-  const validate = () => {
-    assert.equal(
-      productionPublicationHold(`${app}-cloudflare.yaml`, {
-        automatic: env.WAVE1_AUTOMATIC_PUBLICATION === 'true',
-      }),
-      undefined,
-      'Production publication is held'
-    );
-    const artifact = verify(appRoot, app, 'production', sha);
-    const parsedConfig = JSON.parse(readFileSync(artifact.config, 'utf8'));
-    assertRouteFree(parsedConfig);
-    assert.equal(
-      artifact.receipt.publicInputsSha256,
-      publicInputsDigest(env),
-      'Production public inputs differ'
-    );
-    assert.ok(
-      env.NEXT_PUBLIC_SUPABASE_URL &&
-        !env.NEXT_PUBLIC_SUPABASE_URL.includes('.invalid'),
-      'Production public configuration is not provisioned'
-    );
-    return { ...artifact, parsedConfig };
-  };
   const { receipt, config, parsedConfig } = validate();
   const p = receipt.profile;
+  mark(
+    'Build Output observability',
+    'emitted settings match the release profile'
+  );
   const expectedObservability = await settingsExpectation({
     app,
     appRoot,
@@ -235,107 +137,93 @@ export async function main({
       ...options,
       signal: AbortSignal.any([options.signal, deadline]),
     });
-  const provider = async (url, credential = topologyToken) => {
-    const response = await boundedJson(url, credential, boundedFetch);
-    assert.equal(response.success, true, 'Provider observation failed');
-    return response.result;
-  };
+  const readJson = (url, credential = topologyToken) =>
+    read(url, () => boundedJson(url, credential, boundedFetch));
+  const provider = (url) =>
+    read(url, async () => {
+      const response = await boundedJson(url, topologyToken, boundedFetch);
+      assert.equal(response.success, true, 'Provider observation failed');
+      return response.result;
+    });
   const script = `${base}/workers/scripts/${p.name}`;
-  const topology = async () => {
-    const allDomains = await provider(`${base}/workers/domains`, topologyToken);
-    assert.ok(
-      Array.isArray(allDomains) && allDomains.length < 100,
-      'Unbounded domain inventory'
-    );
-    const domains = allDomains.filter((domain) => domain.service === p.name);
-    const zoneResponse = await boundedJson(
-      `https://api.cloudflare.com/client/v4/zones?account.id=${p.accountId}&per_page=100`,
-      topologyToken,
-      boundedFetch
-    );
-    assert.equal(zoneResponse.success, true);
-    const zones = zoneResponse.result;
-    assert.ok(
-      Array.isArray(zones) &&
-        zones.length < 100 &&
-        zoneResponse.result_info?.total_count === zones.length,
-      'Incomplete account zone inventory'
-    );
-    const routes = [];
-    for (const zone of zones) {
-      assert.match(zone.id ?? '', /^[a-f0-9]{32}$/);
-      assert.equal(
-        zone.account?.id,
-        p.accountId,
-        'Unexpected account in zone inventory'
-      );
-      const entries = await provider(
-        `https://api.cloudflare.com/client/v4/zones/${zone.id}/workers/routes`,
-        topologyToken
-      );
-      assert.ok(
-        Array.isArray(entries) && entries.length < 100,
-        'Unbounded route inventory'
-      );
-      routes.push(
-        ...entries
-          .filter((route) => route.script === p.name)
-          .map((route) => ({ zoneId: zone.id, ...route }))
-      );
-    }
-    // Route-free unless tuturuuu.ci.ts records the reviewed serving topology;
-    // either way the caller asserts the upload leaves it unchanged.
-    const refusal = servingTopologyRefusal(servingTopology, domains, routes);
-    assert.equal(refusal, null, refusal ?? undefined);
-    const serving = await provider(`${script}/subdomain`, topologyToken);
-    assert.equal(
-      serving.enabled,
-      false,
-      'workers.dev serving must be disabled'
-    );
-    assert.equal(
-      serving.previews_enabled,
-      false,
-      'Preview serving must be disabled'
-    );
-    return { domains, routes, serving };
-  };
+  const topology = () =>
+    readProductionTopology({
+      base,
+      script,
+      profile: p,
+      servingTopology,
+      provider,
+      readJson,
+      mark,
+    });
+  mark('publication receipt path', 'runner temporary directory');
   const path = resolve(env.RUNNER_TEMP, `${app}-production-publication.json`);
   let record;
   let before;
-  const save = () =>
-    writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
-      mode: 0o600,
-    });
+  const save = () => {
+    try {
+      writeFileSync(path, `${JSON.stringify(record, null, 2)}\n`, {
+        mode: 0o600,
+      });
+    } catch (error) {
+      mark('publication receipt write', 'saved publication receipt');
+      throw error;
+    }
+  };
   if (mode === 'all' || mode === 'preflight') {
     before = await topology();
     const names = await provider(`${script}/secrets`);
+    mark('Cloudflare secret inventory shape', 'array of secret names');
     assert.ok(Array.isArray(names));
-    for (const name of p.secrets)
+    for (const name of p.secrets) {
+      mark(
+        'Cloudflare required secret binding',
+        'name present in the Worker secret inventory',
+        name
+      );
       assert.ok(
         names.some((secret) => secret.name === name),
         `Missing production secret name: ${name}`
       );
-    const fetchJson = (url, credential) =>
-      boundedJson(url, credential, boundedFetch);
+    }
+    mark(
+      'Cloudflare Workers deployment inventory',
+      'complete paginated deployment history'
+    );
     const deployments = await readAllDeployments({
       script,
       token: topologyToken,
-      fetchJson,
+      fetchJson: readJson,
     });
+    mark(
+      'Cloudflare initial deployment',
+      'at least one provisioned deployment'
+    );
     assert.ok(
       Array.isArray(deployments) && deployments.length > 0,
       'Initial private Worker and rollback version must be provisioned'
     );
+    mark(
+      'Cloudflare Workers version inventory',
+      'complete paginated version inventory'
+    );
     const versionItems = await readAllVersions({
       script,
       token: topologyToken,
-      fetchJson,
+      fetchJson: readJson,
     });
+    mark(
+      'active Cloudflare deployment versions',
+      'all active deployment version IDs listed'
+    );
     assertActiveVersionsPresent({
       deployments: deployments.slice(0, 1),
       versionItems,
     });
+    mark(
+      'Cloudflare historical version confirmation',
+      'all deployment references accounted for'
+    );
     const approvedMissingVersionCode =
       approvedHistoricalVersionNotFoundCodes.get(app);
     const confirmedMissingHistoricalIds =
@@ -345,13 +233,19 @@ export async function main({
             deployments,
             versionItems,
             isVersionMissing: (id) =>
-              isHistoricalVersionNotFound({
-                url: `${script}/versions/${id}`,
-                token: topologyToken,
-                fetcher: boundedFetch,
-                approvedCode: approvedMissingVersionCode,
-              }),
+              read(`${script}/versions/${id}`, () =>
+                isHistoricalVersionNotFound({
+                  url: `${script}/versions/${id}`,
+                  token: topologyToken,
+                  fetcher: boundedFetch,
+                  approvedCode: approvedMissingVersionCode,
+                })
+              ),
           });
+    mark(
+      'historical Cloudflare deployment versions',
+      'all deployment version IDs listed or confirmed absent'
+    );
     assertActiveVersionsPresent({
       deployments,
       versionItems,
@@ -359,13 +253,24 @@ export async function main({
     });
     const matches = [];
     const observedVersions = [];
-    for (const item of versionItems) {
+    for (const [index, item] of versionItems.entries()) {
+      const target = `${p.name} (version ${index + 1} of ${versionItems.length})`;
+      mark(
+        'Cloudflare version inventory identity',
+        'version ID is a UUID',
+        target
+      );
       assert.match(
         item.id ?? '',
         /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
       );
       const version = await provider(`${script}/versions/${item.id}`);
       observedVersions.push(version);
+      mark(
+        'Cloudflare version detail identity',
+        'version detail ID matches the inventory ID',
+        target
+      );
       assert.equal(
         canonicalDeploymentId(version.id),
         canonicalDeploymentId(item.id),
@@ -374,23 +279,44 @@ export async function main({
       if (matchesVersion(version, sha, digest))
         matches.push(canonicalDeploymentId(version.id));
     }
+    mark(
+      'resolved Cloudflare versions',
+      'resolved failed versions absent from the inventory'
+    );
     assertResolvedVersionsAbsent({ app, versions: observedVersions });
+    mark(
+      'candidate and rollback classification',
+      'matching version is active or the upload is safe'
+    );
     const { activeMatch, candidates } = classifyMatchingVersions({
       deployments,
       matches,
     });
+    mark(
+      'Cloudflare earlier rollback deployment',
+      'distinct earlier rollback available'
+    );
     assert.ok(
       candidates.length > 0,
       'No earlier rollback deployment; require the original receipt'
     );
+    mark(
+      'Cloudflare rollback deployment',
+      'valid earlier deployment totaling 100% traffic'
+    );
     const rollback = requireRollback(candidates);
-    if (activeMatch)
+    if (activeMatch) {
+      mark(
+        'Cloudflare rollback version inventory',
+        'active and rollback version IDs listed'
+      );
       assertActiveVersionsPresent({
         deployments,
         rollback,
         versionItems,
         confirmedMissingHistoricalIds,
       });
+    }
     record = {
       schema: 1,
       app,
@@ -407,6 +333,10 @@ export async function main({
     };
     if (!activeMatch) {
       let restoredContext = null;
+      mark(
+        'GitHub publication history replay fence',
+        'recognized current attempt and no unresolved earlier upload'
+      );
       const baseline = await assertNoEarlierUpload({
         env,
         sha,
@@ -414,6 +344,7 @@ export async function main({
         worker: p.name,
         rollback,
         fetcher: boundedFetch,
+        observeRead: read,
         onRestoredReceipt: (receipt, context) => {
           restoredContext = { receipt, ...context };
         },
@@ -422,12 +353,17 @@ export async function main({
       // downgrades it and stops here as superseded, before any write. An
       // in-flight upload is never cancelled; the per-app upload queue runs
       // the next attempt after it.
+      mark(
+        'serving version source proof',
+        'single serving SHA on the admitted production history'
+      );
       const { live, newer } = await supersedingSha({
         env,
         sha,
         deployment: deployments[0],
         baseline,
         fetcher: boundedFetch,
+        observeRead: read,
         readVersion: async (id) =>
           observedVersions.find(
             (version) =>
@@ -450,6 +386,10 @@ export async function main({
         save();
         return record;
       }
+      mark(
+        'inactive Cloudflare candidate safety',
+        'undeployed versions match the permitted history and configuration'
+      );
       const inactiveCandidateIds = assertInactiveCandidatesSafe({
         deployments,
         observedVersions,
@@ -469,6 +409,10 @@ export async function main({
       if (inactiveCandidateIds.length)
         record.inactiveCandidateIds = inactiveCandidateIds;
     }
+    mark(
+      'Build Output dry run and upload limits',
+      'successful credential-free cf dry run within upload limits'
+    );
     try {
       record.measurements = await uploadArtifact({
         env,
@@ -496,12 +440,17 @@ export async function main({
       throw error;
     }
     save();
-    assert.deepEqual(
-      await topology(),
-      before,
-      'Serving topology changed before upload'
+    const after = await topology();
+    mark(
+      'Cloudflare serving topology stability',
+      'same topology as the initial read'
     );
+    assert.deepEqual(after, before, 'Serving topology changed before upload');
     validate();
+    mark(
+      'production preflight time budget',
+      'preflight completed within its time budget'
+    );
     deadline.throwIfAborted();
     // The upload accepts a young preflight only. Its age runs from this last
     // topology confirmation, not from before the history walk.
@@ -694,7 +643,8 @@ if (
       console.log(`${record.state}: ${record.worker}; routing remains separate`)
     )
     .catch((error) => {
-      console.error(productionFailureMessage(error));
+      if (process.argv[4] !== 'preflight')
+        console.error(productionFailureMessage(error));
       process.exitCode = 1;
     });
 }
