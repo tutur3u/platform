@@ -31,13 +31,18 @@ function plan(kind, index, root = process.cwd()) {
       ],
     };
   }
-  const { discoverPackages, planShards } = require(
+  const { discoverPackages, planShards, planUnitShards } = require(
     path.join(root, 'scripts/ci/test-shards.js')
   );
   if (kind === 'unit') {
-    const shards = planShards(discoverPackages(root), 4);
+    // The control workflow can qualify SHAs with the workspace-only planner.
+    const shards =
+      planUnitShards?.(root, 4) ?? planShards(discoverPackages(root), 4);
+    const { packages, meetCore } = shards[index];
     return {
-      targets: shards[index].packages,
+      targets: meetCore
+        ? [...packages, `@tuturuuu/meet-core#${meetCore}`]
+        : packages,
       commands: [
         {
           argv: [

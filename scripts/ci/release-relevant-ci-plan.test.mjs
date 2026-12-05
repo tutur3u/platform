@@ -60,10 +60,7 @@ test('unit shards and Oxc take no planner filter', () => {
     new URL('./run-test-shard.js', import.meta.url),
     'utf8'
   );
-  assert.match(
-    shardRunner,
-    /planShards\(discoverPackages\(root\), Number\(total\)\)/u
-  );
+  assert.match(shardRunner, /planUnitShards\(root, Number\(total\)\)/u);
   const format = readWorkflowJobBlock('oxc-check.yaml', 'format');
   const lint = readWorkflowJobBlock('oxc-check.yaml', 'lint');
   assert.match(

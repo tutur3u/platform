@@ -3,12 +3,15 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { pathToFileURL } = require('node:url');
 const { execFileSync } = require('node:child_process');
 const { runWorkflowGate } = require('./workflow-gate-test-helper');
 const {
   commandForShard,
+  commandForMeetCore,
   discoverPackages,
   planShards,
+  planUnitShards,
 } = require('./test-shards.js');
 
 const root = path.resolve(__dirname, '../..');
@@ -27,15 +30,21 @@ const readWorkflow = (name) =>
 
 test('every enabled workspace runs exactly once, with identical unit and coverage partitioning', () => {
   const packages = discoverPackages(root);
-  const plan = planShards(packages, 4);
+  const plan = planUnitShards(root, 4);
   const assigned = plan.flatMap((shard) => shard.packages);
-  assert.equal(new Set(assigned).size, packages.length);
+  assert.equal(new Set(assigned).size, packages.length - 1);
   assert.deepEqual(
     [...assigned].sort(),
-    packages.map((pkg) => pkg.name).sort()
+    packages
+      .map((pkg) => pkg.name)
+      .filter((name) => name !== '@tuturuuu/meet-core')
+      .sort()
   );
   assert.ok(!assigned.includes('@tuturuuu/tanstack-web'));
-  assert.deepEqual(planShards([...packages].reverse(), 4), plan);
+  assert.deepEqual(
+    plan.map(({ meetCore }) => meetCore),
+    ['1/4', '2/4', '3/4', '4/4']
+  );
   for (let index = 0; index < 4; index++) {
     const unit = commandForShard(plan, index);
     assert.deepEqual(commandForShard(plan, index, true), [
@@ -45,6 +54,36 @@ test('every enabled workspace runs exactly once, with identical unit and coverag
     assert.ok(unit.includes('--maxWorkers=2'));
     assert.ok(unit.includes('--concurrency=2'));
     assert.ok(!unit.includes('--passWithNoTests'));
+    const meet = commandForMeetCore(plan[index], true);
+    assert.ok(meet.includes(`--shard=${index + 1}/4`));
+    assert.ok(
+      meet.includes(`--coverage.reportsDirectory=coverage/shard-${index + 1}`)
+    );
+  }
+});
+
+test('the duration sequencer covers discovered files exactly once, including untimed files', async () => {
+  const meetCore = path.join(root, 'packages/meet-core');
+  const { default: Sequencer } = await import(
+    pathToFileURL(path.join(meetCore, 'ci-test-sequencer.mjs'))
+  );
+  const files = [
+    ...Object.keys(require('../../packages/meet-core/ci-test-durations.json')),
+    'src/new.test.ts',
+  ].map((file) => ({ moduleId: path.join(meetCore, file) }));
+  const partition = (index) =>
+    new Sequencer({ config: { root: meetCore, shard: { index, count: 4 } } });
+  const shards = await Promise.all(
+    [1, 2, 3, 4].map((i) => partition(i).shard(files))
+  );
+  assert.deepEqual(new Set(shards.flat()), new Set(files));
+  assert.equal(shards.flat().length, files.length);
+  for (let i = 0; i < shards.length; i++) {
+    assert.ok(shards[i].length);
+    assert.deepEqual(
+      await partition(i + 1).shard([...files].reverse()),
+      shards[i]
+    );
   }
 });
 

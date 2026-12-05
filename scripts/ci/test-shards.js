@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const MEET_CORE = '@tuturuuu/meet-core';
 
 const EXCLUDED = new Set([
   'node_modules',
@@ -79,6 +80,26 @@ function planShards(packages, total) {
   return shards;
 }
 
+function planUnitShards(root, total) {
+  const packages = discoverPackages(root);
+  const snapshot = path.join(root, 'scripts/ci/test-shard-durations.json');
+  if (!fs.existsSync(snapshot)) return planShards(packages, total);
+  const durations = JSON.parse(fs.readFileSync(snapshot, 'utf8'));
+  const splitMeetCore =
+    total > 1 &&
+    total < packages.length &&
+    packages.some(({ name }) => name === MEET_CORE);
+  const weighted = packages
+    .filter(({ name }) => !splitMeetCore || name !== MEET_CORE)
+    .map(({ name, weight }) => ({
+      name,
+      weight: durations[name] ?? weight * 2,
+    }));
+  return planShards(weighted, total).map((shard, index) =>
+    splitMeetCore ? { ...shard, meetCore: `${index + 1}/${total}` } : shard
+  );
+}
+
 function commandForShard(shards, index, coverage = false) {
   if (!Number.isInteger(index) || index < 0 || index >= shards.length) {
     throw new Error('Invalid shard index');
@@ -97,4 +118,29 @@ function commandForShard(shards, index, coverage = false) {
   ];
 }
 
-module.exports = { commandForShard, discoverPackages, planShards, testWeight };
+function commandForMeetCore(shard, coverage) {
+  return [
+    'turbo:local',
+    'run',
+    'test',
+    `--filter=${MEET_CORE}`,
+    '--',
+    '--maxWorkers=2',
+    `--shard=${shard.meetCore}`,
+    ...(coverage
+      ? [
+          '--coverage',
+          `--coverage.reportsDirectory=coverage/shard-${shard.meetCore.split('/')[0]}`,
+        ]
+      : []),
+  ];
+}
+
+module.exports = {
+  commandForMeetCore,
+  commandForShard,
+  discoverPackages,
+  planShards,
+  planUnitShards,
+  testWeight,
+};

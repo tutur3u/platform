@@ -57,7 +57,7 @@ async function execute(directory, args, results = [], text = source) {
   const calls = [],
     output = [],
     errors = [],
-    env = { FIXTURE: 'command-sink' };
+    env = { FIXTURE: 'command-sink', TURBO_TOKEN: 'fixture-only' };
   const process = { argv: ['node', 'run-test-shard.js', ...args], env };
   const record = (command, commandArgs, options) => {
     calls.push({
@@ -66,6 +66,7 @@ async function execute(directory, args, results = [], text = source) {
       cwd: options.cwd,
       stdio: options.stdio,
       sameEnvironment: options.env === env,
+      cacheToken: options.env.TURBO_TOKEN,
     });
     return results[calls.length - 1] ?? { status: 0 };
   };
@@ -123,7 +124,7 @@ async function execute(directory, args, results = [], text = source) {
 for (const meetWeight of [4, 3, 2, 1])
   test(`runner follows dynamic Meet ownership at weight ${meetWeight} in all modes and shards`, async (t) => {
     const directory = await workspace(t, meetWeight);
-    const shards = planner.planShards(planner.discoverPackages(directory), 4);
+    const shards = planner.planUnitShards(directory, 4);
     assert.equal(
       shards.findIndex((shard) => shard.packages.includes('@tuturuuu/meet')),
       4 - meetWeight
@@ -166,7 +167,7 @@ for (const meetWeight of [4, 3, 2, 1])
           assert.deepEqual(result.calls[1].args, focused);
           assert.equal(result.calls[1].cwd, join(directory, 'apps/meet'));
           assert.equal(result.calls[1].stdio, 'inherit');
-          assert.equal(result.calls[1].sameEnvironment, true);
+          assert.equal(result.calls[1].cacheToken, undefined);
         }
         assert.equal(result.status, 0);
       }

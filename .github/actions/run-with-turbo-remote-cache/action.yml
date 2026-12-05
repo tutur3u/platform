@@ -21,6 +21,10 @@ inputs:
     description: Optional Turborepo remote-cache artifact signature key.
     required: false
     default: ''
+  require-signature:
+    description: Enable artifact signing and verification for this command. Fall back to local caching without a usable key.
+    required: false
+    default: 'false'
 
 runs:
   using: composite
@@ -31,6 +35,7 @@ runs:
         TURBO_CACHE_COMMAND: ${{ inputs.command }}
         TURBO_CACHE_INPUT_API: ${{ inputs.api }}
         TURBO_CACHE_INPUT_SIGNATURE_KEY: ${{ inputs['signature-key'] }}
+        TURBO_CACHE_REQUIRE_SIGNATURE: ${{ inputs['require-signature'] }}
         TURBO_CACHE_INPUT_TEAM: ${{ inputs.team }}
         TURBO_CACHE_INPUT_TOKEN: ${{ inputs.token }}
       run: |
@@ -41,11 +46,13 @@ runs:
           exit 1
         fi
 
-        run_command() {
+        run_command() (
+          unset TURBO_CACHE_INPUT_TOKEN TURBO_CACHE_INPUT_SIGNATURE_KEY
           bash --noprofile --norc -e -o pipefail -c "$TURBO_CACHE_COMMAND"
-        }
+        )
 
-        if [[ -z "$TURBO_CACHE_INPUT_API" || -z "$TURBO_CACHE_INPUT_TOKEN" || -z "$TURBO_CACHE_INPUT_TEAM" ]]; then
+        if [[ -z "$TURBO_CACHE_INPUT_API" || -z "$TURBO_CACHE_INPUT_TOKEN" || -z "$TURBO_CACHE_INPUT_TEAM" ||
+              ( "${TURBO_CACHE_REQUIRE_SIGNATURE:-false}" == true && "${#TURBO_CACHE_INPUT_SIGNATURE_KEY}" -lt 32 ) ]]; then
           unset TURBO_API
           unset TURBO_REMOTE_CACHE_SIGNATURE_KEY
           unset TURBO_TEAM
@@ -54,8 +61,10 @@ runs:
             echo "::notice title=Turbo remote cache disabled::No explicit TURBO_API was provided; using local caching only."
           elif [[ -z "$TURBO_CACHE_INPUT_TOKEN" ]]; then
             echo "::notice title=Turbo remote cache disabled::No token was provided; using local caching only."
-          else
+          elif [[ -z "$TURBO_CACHE_INPUT_TEAM" ]]; then
             echo "::notice title=Turbo remote cache disabled::No team was provided; using local caching only."
+          else
+            echo "::notice title=Turbo remote cache disabled::A signing key of at least 32 bytes is required; using local caching only."
           fi
           run_command
           exit 0
@@ -71,6 +80,13 @@ runs:
           export TURBO_REMOTE_CACHE_SIGNATURE_KEY="$TURBO_CACHE_INPUT_SIGNATURE_KEY"
         else
           unset TURBO_REMOTE_CACHE_SIGNATURE_KEY
+        fi
+
+        if [[ "${TURBO_CACHE_REQUIRE_SIGNATURE:-false}" == true ]]; then
+          config=$(mktemp "$RUNNER_TEMP/signed-turbo-config.XXXXXX")
+          trap 'rm -f -- "$config"' EXIT
+          jq '.remoteCache.signature = true | .futureFlags.longerSignatureKey = true' turbo.json > "$config"
+          export TURBO_ROOT_TURBO_JSON="$config"
         fi
 
         echo "::notice title=Turbo remote cache enabled::Using the configured remote cache API and team."

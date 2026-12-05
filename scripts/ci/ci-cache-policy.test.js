@@ -369,6 +369,15 @@ test('workflow remote-cache credentials stay narrow and untrusted jobs get none'
         continue;
       }
 
+      if (workflowName === 'turbo-unit-tests.yaml') {
+        assert.match(
+          line,
+          /needs\.cache-gate\.outputs\.trusted == 'true' && secrets\.TURBO_TOKEN \|\| ''/u,
+          `${workflowName} must bind the token after the exact-ref cache gate`
+        );
+        continue;
+      }
+
       assert.match(line, /github\.event_name != 'pull_request'/u, workflowName);
       assert.match(line, /refs\/heads\/main/u, workflowName);
     }

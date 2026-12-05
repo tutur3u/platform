@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { defineConfig } from 'vitest/config';
+import DurationSequencer from './ci-test-sequencer.mjs';
 export default defineConfig({
   resolve: {
     alias: [
@@ -31,5 +32,6 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
     pool: 'threads',
+    sequence: { sequencer: DurationSequencer },
   },
 });

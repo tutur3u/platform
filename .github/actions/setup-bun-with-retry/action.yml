@@ -17,6 +17,22 @@ inputs:
     description: Maximum install attempts.
     required: false
     default: "6"
+  node-version:
+    description: Optional Node.js version for the same job.
+    required: false
+    default: ''
+  node-package-manager-cache:
+    description: Enable setup-node's automatic package-manager cache.
+    required: false
+    default: 'false'
+  turbo-cache-family:
+    description: Optional task family for restoring the Turbo fallback cache.
+    required: false
+    default: ''
+  turbo-cache-cross-lock-restore:
+    description: Allow restoring older lockfile generations for the selected Turbo family.
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -53,3 +69,17 @@ runs:
       env:
         BUN_SETUP_MAX_ATTEMPTS: ${{ inputs.max-attempts }}
       run: bash scripts/ci/setup-bun-with-backoff.sh "${{ inputs.bun-version }}"
+
+    - name: Restore Turbo fallback cache
+      if: inputs.turbo-cache-family != ''
+      uses: ./.github/actions/setup-turbo-fallback-cache
+      with:
+        family: ${{ inputs.turbo-cache-family }}
+        cross-lock-restore: ${{ inputs.turbo-cache-cross-lock-restore }}
+
+    - name: Set up Node.js
+      if: inputs.node-version != ''
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        package-manager-cache: ${{ inputs.node-package-manager-cache }}

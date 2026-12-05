@@ -96,10 +96,6 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-
-      - name: Use Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
           node-version: 24
 
       - name: Lint self-hosted runner boundaries
@@ -175,13 +171,32 @@ jobs:
       - name: Check wasm Worker target
         run: cargo check --locked --target wasm32-unknown-unknown --no-default-features --features worker
 
+  cache-gate:
+    name: Classify signed Turbo cache trust
+    if: ${{ ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      trusted: ${{ steps.classify.outputs.trusted }}
+    steps:
+      - id: classify
+        shell: bash
+        run: |
+          trusted=false
+          if { [ "$GITHUB_EVENT_NAME" = push ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; } &&
+             { [ "$GITHUB_REF" = refs/heads/main ] || [ "$GITHUB_REF" = refs/heads/production ]; } &&
+             [ "$GITHUB_ACTOR" != 'dependabot[bot]' ]; then
+            trusted=true
+          fi
+          printf 'trusted=%s\n' "$trusted" >> "$GITHUB_OUTPUT"
+
   # One first-attempt run serves either switchboard entry. Historical unit-only
   # receipts cannot prove coverage, so generated pushes also execute fresh shards.
-  # Push, dispatch and generated-branch variant: keeps the configured secrets and
-  # always runs on a hosted runner, never the PR pool.
+  # The hosted shards use signed remote caching when the isolated gate approves.
   test-shards:
     name: Unit test shard (${{ matrix.shard }})
-    needs: [changes, check-ci, coverage-check-ci]
+    needs: [changes, check-ci, coverage-check-ci, cache-gate]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.event_name != 'pull_request' && github.event_name != 'merge_group' && needs.changes.outputs.code == 'true' && !cancelled() && ((needs.check-ci.result == 'success' && needs.check-ci.outputs.should_run == 'true' && needs.check-ci.outputs.run_checks == 'true') || (needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     timeout-minutes: 20
     runs-on: ubuntu-latest
@@ -218,17 +233,10 @@ jobs:
         uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4
-
-      - name: Restore Turbo fallback cache
-        uses: ./.github/actions/setup-turbo-fallback-cache
-        with:
-          family: unit-tests-${{ matrix.shard }}
-
-      - name: Use Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
+          turbo-cache-family: unit-tests-${{ matrix.shard }}
+          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
-          package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+          node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Install dependencies
         env:
@@ -239,8 +247,11 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: bun turbo:local run build --concurrency=4 --filter=@tuturuuu/types --filter=@tuturuuu/supabase --filter=@tuturuuu/masonry --filter=@tuturuuu/internal-api --filter=tuturuuu
-          token: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_API || '' }}
+          require-signature: 'true'
+          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
+          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_TOKEN || '' }}
+          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
 
       - name: Test
         # Cap Turbo concurrency so parallel package test suites don't
@@ -250,8 +261,11 @@ jobs:
         uses: ./.github/actions/run-with-turbo-remote-cache
         with:
           command: node scripts/ci/run-test-shard.js ${{ matrix.shard }} 4 --coverage
-          token: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+          api: ${{ needs.cache-gate.outputs.trusted == 'true' && vars.TURBO_API || '' }}
+          require-signature: 'true'
+          signature-key: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY || '' }}
+          token: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && secrets.TURBO_TOKEN || '' }}
+          team: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.actor != 'dependabot[bot]' && needs.cache-gate.outputs.trusted == 'true' && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
 
       - name: Preserve complete workspace coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -305,17 +319,10 @@ jobs:
         with:
           bun-version: 1.4.4
           cache-enabled: ${{ runner.environment != 'self-hosted' }}
-
-      - name: Restore Turbo fallback cache
-        uses: ./.github/actions/setup-turbo-fallback-cache
-        with:
-          family: unit-tests-${{ matrix.shard }}
-
-      - name: Use Node.js 24
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
+          turbo-cache-family: unit-tests-${{ matrix.shard }}
+          turbo-cache-cross-lock-restore: 'true'
           node-version: 24
-          package-manager-cache: ${{ runner.environment != 'self-hosted' }}
+          node-package-manager-cache: ${{ runner.environment != 'self-hosted' }}
 
       - name: Install dependencies
         env:

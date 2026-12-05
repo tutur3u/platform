@@ -183,13 +183,13 @@ test('no job that can run for a merge group names a secret', () => {
   }
 });
 
-test('every secret expression excludes merge groups explicitly or is push-only', () => {
+test('every secret expression excludes merge groups explicitly or by event allowlist', () => {
   for (const file of TARGETS) {
     for (const [, expression] of text(file).matchAll(/\$\{\{(.*?)\}\}/g)) {
       if (!expression.includes('secrets.')) continue;
       assert.match(
         expression,
-        /github\.event_name != 'merge_group'|^\s*github\.event_name == 'push' &&/,
+        /github\.event_name != 'merge_group'|^\s*(?:github\.event_name == 'push'|\(github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'\)) &&/,
         `${file}: ${expression.trim()}`
       );
       assert.equal(evaluate(`\${{${expression}}}`), '', expression.trim());

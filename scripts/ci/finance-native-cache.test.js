@@ -185,7 +185,9 @@ test('Finance bypasses the global package archive while runtime caching and othe
         github,
         { app }
       );
-      for (const step of bun.runs.steps.filter((s) => s.uses)) {
+      for (const step of bun.runs.steps.filter((s) =>
+        s.uses?.startsWith('actions/cache')
+      )) {
         const active = enabled(step.if, github, {
           'cache-enabled': 'true',
           'package-cache-enabled': packageEnabled,

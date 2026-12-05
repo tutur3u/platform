@@ -353,7 +353,7 @@ test('real command seam refuses zero/skipped summaries and nonzero exits', () =>
   }
 });
 
-test('canonical unit and root plans cover every target exactly once across four shards', () => {
+test('canonical unit and root plans cover all workspaces and split Meet Core across four shards', () => {
   const root = path.resolve(__dirname, '../..');
   const { discoverPackages } = require('./test-shards');
   const { discoverScriptTests } = require('../run-script-tests');
@@ -373,12 +373,20 @@ test('canonical unit and root plans cover every target exactly once across four 
     ),
     /command: node scripts\/ci\/run-test-shard\.js \$\{\{ matrix\.shard \}\} 4 --coverage/
   );
-  const names = units.flatMap((p) => p.targets);
+  const targets = units.flatMap((p) => p.targets);
+  const names = targets.filter(
+    (name) => !name.startsWith('@tuturuuu/meet-core#')
+  );
+  assert.deepEqual(
+    targets.filter((name) => name.startsWith('@tuturuuu/meet-core#')),
+    [1, 2, 3, 4].map((i) => `@tuturuuu/meet-core#${i}/4`)
+  );
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(
     names.sort(),
     discoverPackages(root)
       .map((p) => p.name)
+      .filter((name) => name !== '@tuturuuu/meet-core')
       .sort()
   );
   const files = [0, 1, 2, 3].flatMap((i) => plan('root', i, root).targets);
