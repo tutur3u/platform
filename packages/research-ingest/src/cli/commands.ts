@@ -32,6 +32,7 @@ import {
   parseModelsConfig,
 } from './models-config';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
+import { operatorConfigPath } from './bench-paths';
 
 export interface CliIo {
   /** Directory that relative path arguments resolve from (the caller's, not the checkout's). */
@@ -230,7 +231,16 @@ export async function runIngest(
   const modelsFile = stringFlag(flags, '--models');
   const models = modelsFile
     ? parseModelsConfig(
-        JSON.parse(await readFile(resolve(io.cwd, modelsFile), 'utf8'))
+        JSON.parse(
+          await readFile(
+            await operatorConfigPath(
+              resolve(io.cwd, modelsFile),
+              { data: root, out },
+              '--models'
+            ),
+            'utf8'
+          )
+        )
       )
     : null;
 

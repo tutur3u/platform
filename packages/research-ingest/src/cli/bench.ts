@@ -33,6 +33,7 @@ import {
   benchRouter,
   parseBenchConfig,
 } from './bench-config';
+import { operatorConfigPath } from './bench-paths';
 import type { CliIo, parseArgs as ParseArgs } from './commands';
 
 type Parse = typeof ParseArgs;
@@ -155,7 +156,14 @@ export async function runBenchCommand(
     flag(flags, '--out') ?? join('research-out', `bench-${split}-${io.now()}`)
   );
   const projectId = flag(flags, '--project') ?? 'local';
-  const config = parseBenchConfig(await readJson(resolve(io.cwd, configFile)));
+  const config = parseBenchConfig(
+    await readJson(
+      await operatorConfigPath(resolve(io.cwd, configFile), {
+        data: root,
+        out,
+      })
+    )
+  );
   const configs = benchConfigs(config, flag(flags, '--models'));
 
   const manifest = (await readJson(

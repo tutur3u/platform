@@ -140,6 +140,11 @@ environment variables named in the file:
 variable. Other credentials in the environment, such as forge or cloud tokens,
 are never sent.
 
+The models file must be an operator file. A `--models` path inside the ingest
+`<path>` or the output (`--out`) directory, by name or through a symlink, is
+refused, so ingested or generated content can never choose hosts or header
+variables.
+
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
 or an AI Gateway HTTPS route. Plain `http:` is accepted only for loopback.
@@ -170,6 +175,9 @@ ground truth.
 - `--config` is required and is the run's allowlist. Nothing is allowed by
   default. Each endpoint names its serving host with its real kind, and each
   remote model states its openness. Closed models are listed but never benched.
+  It must be an operator file: a `--config` path inside the dataset (`--data`)
+  or output (`--out`) directory, by name or through a symlink, is refused, so
+  dataset content can never choose hosts or header variables.
 - `--models` picks a subset by `<model>` or `<model>@<host>`. The default is
   every open model in the config.
 - Every call is admitted against the allowlist and pinned host, a run-wide call
