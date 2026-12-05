@@ -1,6 +1,6 @@
 import { NO_INDEX_ROBOTS } from '@tuturuuu/utils/common/metadata';
 import type { Metadata } from 'next';
-import { siteConfig } from '@/constants/configs';
+import { formsSeoBaseUrl } from '@/constants/configs';
 import { normalizeMarkdownToText } from '@/features/forms/content';
 import { resolveFormSeo } from '@/features/forms/shared-form-seo';
 import type {
@@ -38,7 +38,7 @@ export interface SharedFormMetadataStrings {
 }
 
 /**
- * Public shared forms live at `forms.tuturuuu.com/f/<shareCode>`.
+ * Public shared forms can be served by the app subdomain or the apex mount.
  *
  * There is no locale segment: the forms app routes with
  * `localePrefix: 'never'`, so the canonical URL is locale-less. apps/web keeps
@@ -46,7 +46,7 @@ export interface SharedFormMetadataStrings {
  * path so previously shared links (and their cached social cards) keep working.
  */
 function buildSharedFormUrl(shareCode: string) {
-  return `${siteConfig.url}/f/${shareCode}`;
+  return `${formsSeoBaseUrl()}/f/${shareCode}`;
 }
 
 function clampSocialText(value: string, maxLength: number) {

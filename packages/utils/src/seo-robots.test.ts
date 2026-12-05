@@ -9,7 +9,7 @@ const robots = (url: string, options?: { noindex?: boolean }) =>
 describe('robots for a native Worker request', () => {
   it('indexes only the public allowlist on the canonical origin', () => {
     for (const path of ['/', '/en', '/vi/', '/f/abc', '/vi/f/abc'])
-      expect(robots(`https://forms.tuturuuu.com${path}`), path).toBeNull();
+      expect(robots(`https://tuturuuu.com/forms${path}`), path).toBeNull();
   });
 
   it('keeps reserved and unlisted paths private', () => {
@@ -21,7 +21,7 @@ describe('robots for a native Worker request', () => {
       '/f/abc/edit',
       '/settings',
     ])
-      expect(robots(`https://forms.tuturuuu.com${path}`), path).toBe(
+      expect(robots(`https://tuturuuu.com/forms${path}`), path).toBe(
         PRIVATE_ROBOTS_HEADER
       );
   });
@@ -29,12 +29,13 @@ describe('robots for a native Worker request', () => {
   it('keeps other hosts, staging and apps without a policy private', () => {
     for (const url of [
       'https://forms.tutur3u.com/',
-      'https://tuturuuu.com/forms',
+      'https://forms.tuturuuu.com/',
+      'https://tuturuuu.com/f/abc',
       'http://forms.tuturuuu.com/',
       'https://forms.tuturuuu.com.evil.test/',
     ])
       expect(robots(url), url).toBe(PRIVATE_ROBOTS_HEADER);
-    expect(robots('https://forms.tuturuuu.com/', { noindex: true })).toBe(
+    expect(robots('https://tuturuuu.com/forms', { noindex: true })).toBe(
       PRIVATE_ROBOTS_HEADER
     );
     expect(robotsForUrl(null, new URL('https://x.tuturuuu.com/'))).toBe(

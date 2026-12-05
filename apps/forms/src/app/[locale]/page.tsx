@@ -3,7 +3,7 @@ import { generatePageMetadata } from '@tuturuuu/utils/common/nextjs';
 import { cn } from '@tuturuuu/utils/format';
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { BASE_URL } from '@/constants/common';
+import { formsSeoBaseUrl } from '@/constants/configs';
 import { FormsLandingPage } from '@/features/landing/landing-page';
 import { LandingStructuredData } from '@/features/landing/structured-data';
 
@@ -21,7 +21,7 @@ export async function generateMetadata({
 
   return generatePageMetadata({
     config: {
-      baseUrl: BASE_URL,
+      baseUrl: formsSeoBaseUrl(),
       description: t('meta.description'),
       indexable: true,
       keywords: [
@@ -58,7 +58,7 @@ export default async function FormsLandingRoute({ params }: PageProps) {
       <LandingStructuredData
         description={t('meta.description')}
         name={t('app_name')}
-        url={BASE_URL}
+        url={formsSeoBaseUrl()}
       />
       <FormsLandingPage />
     </div>

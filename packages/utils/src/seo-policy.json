@@ -63,7 +63,8 @@
     "publicPatterns": []
   },
   "forms": {
-    "origin": "https://forms.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/forms",
     "localePrefix": "never",
     "publicPaths": [""],
     "publicPatterns": ["f/[^/]+"]

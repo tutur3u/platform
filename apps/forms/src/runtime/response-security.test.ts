@@ -22,17 +22,24 @@ async function decorate({
   status = 200,
   method = 'GET',
   noindex = '1',
+  origin = 'https://forms.tuturuuu.com',
 }: {
   path: string;
   headers?: HeadersInit;
   status?: number;
   method?: string;
   noindex?: string;
+  origin?: string;
 }) {
   const wrap = appConfig.wrapResponse;
   if (!wrap) throw new Error('Forms must decorate Worker responses');
   return wrap(new Response('payload', { status, headers }), {
-    request: new Request(`https://forms.tuturuuu.com${path}`, { method }),
+    request: new Request(`${origin}${path}`, { method }),
+    mounts: {
+      ...appConfig.mounts,
+      rootHosts: ['forms.tuturuuu.com'],
+      mountHosts: ['tuturuuu.com'],
+    },
     env: { ...env, TUTURUUU_NOINDEX: noindex },
   });
 }
@@ -185,7 +192,6 @@ describe('Forms response security', () => {
   );
 
   it.each([
-    '/f/public',
     '/personal/forms',
     '/embedded/public',
     '/embed',
@@ -200,7 +206,29 @@ describe('Forms response security', () => {
     });
     expect(response.headers.get('X-Frame-Options')).toBe('DENY');
     expect(response.headers.get('Content-Security-Policy')).toBe(csp);
-    expect(response.headers.has('X-Robots-Tag')).toBe(false);
+    expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
+  });
+
+  it.each(['/', '/f/public', '/vi/f/public'])(
+    'keeps the legacy public page %s indexable in passthrough',
+    async (path) => {
+      const response = await decorate({ path, noindex: '0' });
+      expect(response.headers.has('X-Robots-Tag')).toBe(false);
+    }
+  );
+
+  it.each([
+    ['/forms', null],
+    ['/forms/vi/f/public', null],
+    ['/forms/f/public/edit', 'noindex, nofollow, nosnippet'],
+    ['/forms/verify-token', 'noindex, nofollow, nosnippet'],
+  ])('applies the apex robots policy to %s', async (path, robots) => {
+    const response = await decorate({
+      origin: 'https://tuturuuu.com',
+      path,
+      noindex: '0',
+    });
+    expect(response.headers.get('X-Robots-Tag')).toBe(robots);
   });
 
   it('preserves the response body, status and cookies and adds baseline headers', async () => {

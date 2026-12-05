@@ -10,7 +10,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
-import { request as httpRequest } from 'node:http';
+import { request } from 'node:https';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
@@ -23,6 +23,7 @@ import {
   runtimeExpectationProblems,
   runtimeOutcomeFailure,
 } from '../../../scripts/start-bridge-codemod/runtime-outcome.mjs';
+import { createLoopbackTlsFixture } from '../../../scripts/ci/fixtures/native-loopback-tls.mjs';
 import { effectiveWorkerConfig } from '../../../scripts/start-bridge-codemod/worker-config.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
@@ -127,7 +128,10 @@ test(
     const egress = [];
     let shareLookups = 0;
     const sdk = require('wrangler');
-    const worker = await sdk.unstable_startWorker({
+    const { ca, httpsCertPath, httpsKeyPath } = await createLoopbackTlsFixture(
+      staged.scratch
+    );
+    const workerOptions = {
       config: staged.configPath,
       envFiles: [staged.envFile],
       sendMetrics: false,
@@ -171,7 +175,14 @@ test(
         generateTypes: false,
         enableContainers: false,
         registry: staged.registry,
-        server: { hostname: '127.0.0.1', port: 0 },
+        server: {
+          hostname: '127.0.0.1',
+          port: 0,
+          secure: true,
+          httpsCertPath,
+          httpsKeyPath,
+        },
+        origin: { secure: true },
         inferOriginFromRoutes: false,
         routeRequestsByRoutes: false,
         auth: () => {
@@ -190,18 +201,26 @@ test(
           });
         },
       },
-    });
+    };
+    let worker = await sdk.unstable_startWorker(workerOptions);
     t.after(() => worker.dispose());
     await worker.ready;
-    const origin = (await worker.url).origin;
-    // Every probe sends a raw Host header (node:http; fetch() drops it), so no
+    let origin = (await worker.url).origin;
+    // Every probe sends a raw Host header (node:https; fetch() drops it), so no
     // dev origin or canonical-host default can turn an apex or unknown-host
     // probe into a canonical-root request.
-    const call = (path, host) =>
+    const call = (path, host, headers = {}) =>
       new Promise((resolve, reject) => {
         const target = new URL(origin);
-        httpRequest(
-          { host: target.hostname, port: target.port, path, headers: { host } },
+        request(
+          {
+            host: target.hostname,
+            port: target.port,
+            path,
+            headers: { host, ...headers },
+            ca,
+            servername: '',
+          },
           (response) => {
             const chunks = [];
             response.on('data', (chunk) => chunks.push(chunk));
@@ -235,6 +254,36 @@ test(
     const ROOT_HOST = MOUNTS.rootHosts[0];
     const get = (path) => call(path, ROOT_HOST);
 
+    await t.test(
+      'public SEO follows the serving origin and staging stays private',
+      async () => {
+        for (const [host, path, canonical] of [
+          [ROOT_HOST, '/', `https://${ROOT_HOST}/`],
+          ...(MOUNTED ? [[APEX, BASE, `https://${APEX}${BASE}`]] : []),
+        ]) {
+          const response = await call(path, host);
+          assert.equal(response.status, 200);
+          const canonicalTag = (
+            response.body.match(/<link\b[^>]*>/gu) ?? []
+          ).find((tag) => tag.includes('rel="canonical"'));
+          assert.equal(canonicalTag?.match(/href="([^"]+)"/u)?.[1], canonical);
+          if (PROFILE.vars.TUTURUUU_NOINDEX === '1' || host === APEX) {
+            assert.match(response.headers['x-robots-tag'] ?? '', /noindex/u);
+          } else {
+            assert.doesNotMatch(
+              response.headers['x-robots-tag'] ?? '',
+              /noindex/u
+            );
+          }
+          const privatePage = await call(
+            `${host === APEX ? BASE : ''}/verify-token`,
+            host
+          );
+          assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      }
+    );
+
     await t.test('every rendered resource loads from its page origin', (t) =>
       assertRenderedAssets(t, require, call, [
         { host: ROOT_HOST, path: '/' },
@@ -259,6 +308,24 @@ test(
             /\bno-store\b/u
           );
           assert.equal(shareLookups - before, 1, host);
+        }
+      }
+    );
+
+    await t.test(
+      'legacy discovery assets keep their legacy URLs in shadow',
+      async () => {
+        const robots = await get('/robots.txt');
+        const sitemap = await get('/sitemap.xml');
+        if (PROFILE.vars.TUTURUUU_NOINDEX === '0') {
+          assert.match(
+            robots.body,
+            /Sitemap: https:\/\/forms\.tuturuuu\.com\/sitemap\.xml/u
+          );
+          assert.match(
+            sitemap.body,
+            /<loc>https:\/\/forms\.tuturuuu\.com\/<\/loc>/u
+          );
         }
       }
     );
@@ -288,7 +355,7 @@ test(
             path,
             expected,
             ...response,
-            origin: `http://${ROOT_HOST}`,
+            origin: `https://${ROOT_HOST}`,
           });
           assert.equal(failure, null, failure ?? '');
         }
@@ -384,5 +451,41 @@ test(
     t.diagnostic(
       `denied egress origins: ${[...new Set(egress)].join(', ') || 'none'}`
     );
+    if (MOUNTED) {
+      await t.test(
+        'one emitted Worker makes the legacy 301 and apex canonical public together',
+        async () => {
+          // Boot a second immutable fixture. A settings patch can return
+          // while the first local runtime is still receiving requests.
+          await worker.dispose();
+          worker = await sdk.unstable_startWorker({
+            ...workerOptions,
+            bindings: {
+              ...workerOptions.bindings,
+              TTR_ONE_ORIGIN_FORMS: { type: 'plain_text', value: 'on' },
+            },
+          });
+          await worker.ready;
+          origin = (await worker.url).origin;
+          const legacy = await call('/', ROOT_HOST, { Accept: 'text/html' });
+          const mounted = await call(BASE, APEX);
+          const target = `https://${APEX}${BASE}`;
+          assert.equal(legacy.status, 301);
+          assert.equal(legacy.location, target);
+          assert.match(legacy.headers['x-robots-tag'] ?? '', /noindex/u);
+          assert.equal(mounted.status, 200);
+          assert.doesNotMatch(
+            mounted.headers['x-robots-tag'] ?? '',
+            /noindex/u
+          );
+          const canonicalTag = (
+            mounted.body.match(/<link\b[^>]*>/gu) ?? []
+          ).find((tag) => tag.includes('rel="canonical"'));
+          assert.equal(canonicalTag?.match(/href="([^"]+)"/u)?.[1], target);
+          const privatePage = await call('/forms/verify-token', APEX);
+          assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      );
+    }
   }
 );

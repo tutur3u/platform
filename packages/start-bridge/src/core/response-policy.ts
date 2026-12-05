@@ -119,6 +119,47 @@ export function appRobots(context: ResponsePolicyContext<unknown>) {
   });
 }
 
+/** Preserve the legacy discovery URLs while the legacy host serves pages. */
+export async function withLegacySeoAsset(
+  response: Response,
+  request: Request,
+  {
+    legacyOrigin,
+    apexBase,
+    passthrough,
+  }: {
+    legacyOrigin: string;
+    apexBase: string;
+    passthrough: boolean;
+  }
+) {
+  const url = new URL(request.url);
+  if (
+    !passthrough ||
+    url.origin !== legacyOrigin ||
+    (url.pathname !== '/robots.txt' && url.pathname !== '/sitemap.xml') ||
+    response.status !== 200
+  )
+    return response;
+
+  const headers = new Headers(response.headers);
+  for (const name of [
+    'Content-Length',
+    'Content-Encoding',
+    'ETag',
+    'Last-Modified',
+  ])
+    headers.delete(name);
+  headers.set('Cache-Control', 'private, no-store');
+  const body =
+    request.method === 'HEAD'
+      ? null
+      : (await response.text())
+          .replaceAll(apexBase + '/', legacyOrigin + '/')
+          .replaceAll(apexBase + '<', legacyOrigin + '/<');
+  return new Response(body, { status: response.status, headers });
+}
+
 const appMatchers = new WeakMap<readonly RegExp[], (path: string) => boolean>();
 function appFramable(patterns: readonly RegExp[] | undefined) {
   if (!patterns?.length) return () => false;

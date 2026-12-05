@@ -1,12 +1,25 @@
 import { withTurnstileCsp } from '@tuturuuu/cloudflare/turnstile/client';
 import { defaultContentSecurityPolicy } from '@tuturuuu/start-bridge/csp';
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
+import { appRobots } from '@tuturuuu/start-bridge/response-policy';
 import {
   defineBridgeAppConfig,
   withDocumentSecurity,
 } from '@tuturuuu/start-bridge/start/app-config';
 import { framablePathRegexes } from '@tuturuuu/utils/framable-paths';
 import type { FormsEnvironment } from './cloudflare/worker';
+
+const legacySeoPolicy = {
+  origin: 'https://forms.tuturuuu.com',
+  publicPaths: [''],
+  publicPatterns: ['f/[^/]+'],
+};
+
+const mountedSeoPolicy = {
+  ...legacySeoPolicy,
+  origin: 'https://tuturuuu.com',
+  basePath: '/forms',
+};
 
 const PUBLIC_FILES = new Set(['/embed.js', '/robots.txt', '/sitemap.xml']);
 const FINGERPRINTED_ASSET =
@@ -67,6 +80,13 @@ export default defineBridgeAppConfig<FormsEnvironment>(
 
       if (env.TUTURUUU_NOINDEX === '1' || isEmbed || upstreamFramable) {
         headers.set('X-Robots-Tag', 'noindex, nofollow');
+      } else {
+        const robots = appRobots({
+          request,
+          env,
+          seoPolicy: mount?.basePath ? mountedSeoPolicy : legacySeoPolicy,
+        });
+        if (robots) headers.set('X-Robots-Tag', robots);
       }
 
       const isStatic =
