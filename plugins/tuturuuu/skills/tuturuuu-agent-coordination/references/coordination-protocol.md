@@ -9,7 +9,7 @@ The coordination substrate in this repo is **per-checkout**. Both the notes unde
 `tmp/agent-coordination/` and the commit-window lock at
 `tmp/agent-coordination/git-commit-window.lock.json` live inside the working
 directory, and the lock script resolves its root from its own file location
-(`scripts/git-commit-window.js` -> repo root of *that* checkout). This has two
+([`scripts/git-commit-window.js`](../../../../../scripts/git-commit-window.js) -> repo root of *that* checkout). This has two
 direct consequences:
 
 - **Same checkout (most common).** Multiple agents and humans sharing one working

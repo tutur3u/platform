@@ -66,10 +66,9 @@ rule or the stage prompts change.
   single commit was at fault. Each App Router endpoint can emit more than one
   routing rule, so the source inventory undercounts the emitted rules.
 - Fix that shipped: `4e63ab5444` consolidated legacy workspace routes into
-  generated catch-all wrappers, and `294e935a4e` runs
-  `scripts/ci/check-web-vercel-route-budget.js` (budget 1,948) in the
-  production workflow. Production deployed `294e935a4e` at 23:57Z, 1 h 13 min
-  after the rejection.
+  generated catch-all wrappers, and `294e935a4e` ran a Web Vercel route-budget
+  check (budget 1,948) in the production workflow. Production deployed
+  `294e935a4e` at 23:57Z, 1 h 13 min after the rejection.
 - Gap: the budget check reads emitted Vercel output, so it fails late in the
   deploy. A cheaper early signal is a trend line of the emitted route count per
   `main` commit, alerting when it passes the budget minus 50.

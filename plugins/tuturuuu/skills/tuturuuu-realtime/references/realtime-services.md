@@ -2,9 +2,9 @@
 
 ## Map ownership
 
-- `packages/realtime/core/token.ts`: signed payload transport. Callers validate
+- `packages/realtime/src/core/token.ts`: signed payload transport. Callers validate
   audience, expiry, kind and scope; a valid signature alone is insufficient.
-- `packages/realtime/collaboration`: Yjs programming document and browser client.
+- `packages/realtime/src/collaboration`: Yjs programming document and browser client.
   Files are a map of Y.Text values; commands are a separate Y.Text. Text updates
   replace differing spans, preserving concurrent operations.
 - `apps/meet-realtime`: Meet signaling and collaboration Durable Objects. Worker
@@ -90,7 +90,7 @@ sessions' containers. Local dev bundling does not authorize production deploys.
 
 ## Web and mobile parity
 
-Use `packages/realtime/channels` and `packages/realtime/documents` for shared
+Use `packages/realtime/src/channels` and `packages/realtime/src/documents` for shared
 broadcast/presence and Yjs rich-text collaboration. The Internal API factory owns
 client ticket/session requests. Supabase remains auth/database/storage; do not
 use its realtime channel factory for new consumers. During the documented task
@@ -150,8 +150,9 @@ When changing the candidate dependency, update both workflow path filters and
 patch from the app manifest and root patchedDependencies rather than an obsolete
 filename copied into the test.
 
-For Meet, run `scripts/ci/meet-cloudflare-render.test.js` against its installed
-adapter. A retained-artifact local replay can distinguish the login scheduler
+Run the Meet render probe through [`scripts/ci/meet-native-launcher.mjs`](../../../../../scripts/ci/meet-native-launcher.mjs) with
+the source SHA and `--fixture-receipt` from the Meet CI fixture supplier. The
+launcher passes the fixture plan and environment to the probe. A retained-artifact local replay can distinguish the login scheduler
 hang from the cache-handler alias failure in `/api/build-info`; keep canonical
 Host, local bindings and blocked outbound fetch. Preserve artifact provenance and
 require exact-commit CI and hosted health after this causal check. See the linked

@@ -19,10 +19,10 @@ Release Please owns mobile version updates.
 
 Search these files first, then expand only as needed:
 
-- `apps/mobile/lib/features/tasks/presentation/cubit/task_board_detail_cubit.dart`
-- `apps/mobile/lib/features/tasks/presentation/utils/task_board_navigation.dart`
-- `apps/mobile/lib/features/tasks/presentation/views/task_board_detail_page_view.dart`
-- `apps/mobile/lib/features/tasks/presentation/widgets/task_board_detail_page_actions.dart`
+- `apps/mobile/lib/features/tasks_boards/cubit/task_board_detail_cubit.dart`
+- `apps/mobile/lib/features/tasks/utils/task_board_navigation.dart`
+- `apps/mobile/lib/features/tasks_boards/view/task_board_detail_page_view.dart`
+- `apps/mobile/lib/features/tasks_boards/view/task_board_detail_page_actions.dart`
 - `apps/mobile/pubspec.yaml`
 
 ## Behavioral Defaults

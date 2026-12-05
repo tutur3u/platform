@@ -9,12 +9,12 @@ Use root-pinned Oxlint/Oxfmt through `bun oxc:lint`, `bun oxc:format` and
 format writes are intentional. Existing Oxc CI/editor/generator ownership remains
 until a workspace records rule coverage, formatting deltas and compensating
 validators. Do not run global formatters or the root-wide Vite+ migrator for a
-single workspace. `scripts/oxc.test.js` covers file scope, symlinks and read-only formatting.
+single workspace. [`scripts/oxc.test.js`](../../../../../scripts/oxc.test.js) covers file scope, symlinks and read-only formatting.
 The conflict helper opens targets without pathname prechecks, validates descriptor
 metadata, and retains no-follow regular-file and parent-directory descriptors,
 checks device/inode identity and containment, and uses positional descriptor reads
 and writes. Refuse replacement or unsupported no-follow access; keep outside-sentinel
-path-swap controls in `scripts/resolve-format-conflicts.test.js`. It does not
+path-swap controls in [`scripts/resolve-format-conflicts.test.js`](../../../../../scripts/resolve-format-conflicts.test.js). It does not
 update the Git index or publish resolutions.
 Git test fixtures configure a synthetic identity only in their temporary repositories
 and mask system/global config; source publication retains the real repository identity.
@@ -33,8 +33,8 @@ for parity and Worker acceptance gates; builds stay in exact-commit CI.
 
 Target: cf + Void (Vite+), adopted per verified operation while retaining existing
 commands until parity. Wrangler gaps remain in the shrink-only
-`scripts/ci/wrangler-usage-allowlist.json`, enforced by
-`scripts/ci/wrangler-usage-guard.test.js`. Lower or delete an entry in the change
+[`scripts/ci/wrangler-usage-allowlist.json`](../../../../../scripts/ci/wrangler-usage-allowlist.json), enforced by
+[`scripts/ci/wrangler-usage-guard.test.js`](../../../../../scripts/ci/wrangler-usage-guard.test.js). Lower or delete an entry in the change
 that removes usage. Count executable occurrences separately from mention lines,
 including multiple invocations per line. Changed Wrangler-line hashes, growth and
 changed gap scope need a fresh structured `admitted` decision and reason. A
@@ -45,8 +45,8 @@ ai, inventory, drive, storefront, pay, workspace, worlds, lettin, shortener,
 mastermind, calendar, colab, track, contacts, finance, mail, tasks), bound to
 that entry's exact digest and not reused for another digest. Native Workers
 use `cloudflare.config.ts` + `@cloudflare/vite-plugin` `newConfig.cfBuildOutput`,
-Build Output identity parity (`scripts/ci/cf-worker-parity.mjs`), runtime checks via
-`scripts/ci/cf-vite-worker.mjs`, and `cf deploy --prebuilt --no-provision`
+Build Output identity parity ([`scripts/ci/cf-worker-parity.mjs`](../../../../../scripts/ci/cf-worker-parity.mjs)), runtime checks via
+[`scripts/ci/cf-vite-worker.mjs`](../../../../../scripts/ci/cf-vite-worker.mjs), and `cf deploy --prebuilt --no-provision`
 (`--provision` defaults to true). See the
 [parity matrix](../../../../../apps/docs/build/development-tools/cf-cli-wrangler-parity.mdx)
 for per-operation verdicts, rollback and the cutover checklist. Run
@@ -167,7 +167,7 @@ workflow file for the environment; see
 
 New crons, queues, schedulers and heavy/long-running backend work go to Cloudflare
 (Cron Control Cron Triggers, Queues, Workflows, Durable Objects) under the
-runaway-work review above. `scripts/ci/cloudflare-backend-ownership.test.js` fails
+runaway-work review above. [`scripts/ci/cloudflare-backend-ownership.test.js`](../../../../../scripts/ci/cloudflare-backend-ownership.test.js) fails
 on a new Vercel cron, enabled cron-catalog job, live pg_cron job, post-cutoff
 `cron.schedule`, Supabase Edge Function, Trigger.dev config/dependency/import, Next
 `after()` import or `/api/cron` route. A cadence change counts as a new owner.
@@ -209,19 +209,19 @@ paused app/Docker sources and broad lockfile maintenance stays disabled.
 Shared lock resolutions still need review when active dependencies change.
 Do not regenerate migration manifests as a condition of live Next.js work.
 Resumption must restore commands, tests, CI, dependency policy and docs together.
-`scripts/check-docker-web.js` skips workspace-manifest completeness for the
+[`scripts/check-docker-web.js`](../../../../../scripts/check-docker-web.js) skips workspace-manifest completeness for the
 retired TanStack Dockerfile (`PAUSED_APP_DIRECTORIES`) and per-package dev
-volumes while root `dev:web:docker` routes to `scripts/paused-runtimes.js`;
+volumes while root `dev:web:docker` routes to [`scripts/paused-runtimes.js`](../../../../../scripts/paused-runtimes.js);
 restoring either brings the check back. Active app Dockerfiles stay complete.
 See `apps/docs/build/devops/active-runtime.mdx`.
 
 ## CI diff planner
 
-`scripts/ci/ci-plan.mjs` is the shared diff plan for PR and main CI and for the
-Cloudflare affected-gate. `scripts/ci/ci-plan-catalog.json` is the file-to-app
+[`scripts/ci/ci-plan.mjs`](../../../../../scripts/ci/ci-plan.mjs) is the shared diff plan for PR and main CI and for the
+Cloudflare affected-gate. [`scripts/ci/ci-plan-catalog.json`](../../../../../scripts/ci/ci-plan-catalog.json) is the file-to-app
 ownership generated from those workflows; a contract test fails when a specific
 path is missing. Uncertain diffs, including `bun.lock`, `turbo.json`,
-`scripts/` and `.github/`, run every selector. Pull requests may skip a
+[`scripts/`](../../../../../scripts) and `.github/`, run every selector. Pull requests may skip a
 Cloudflare app when the plan is certain. Pushes to `main` type-check the full
 tree and deploy every Cloudflare app. A failed plan runs the checks.
 Production and every other event stay run-true. Do not put concurrency on `.github/workflows/ci-plan.yaml`:
@@ -231,7 +231,7 @@ Superseded production-build skipping is a separate change. Merge-group and
 Cloudflare jobs keep an empty Turbo token; remote cache is already guarded on
 Type Check and unit tests. Measure expected skips with
 `node scripts/ci/ci-daily-sample.js --savings`. Counts of how each workflow
-decides to run live in `scripts/ci/fixtures/workflow-run-decisions.json`.
+decides to run live in [`scripts/ci/fixtures/workflow-run-decisions.json`](../../../../../scripts/ci/fixtures/workflow-run-decisions.json).
 
 ## File Size Ceiling
 
@@ -264,7 +264,7 @@ local SARIF gate. Triage at the analyzed SHA and current main: trace validation
 rejections, same-descriptor reads and directory-only fsync before calling an alert real.
 Keep optional-reader defects distinct from default production reachability; test
 replacement negatives without enabling collection. The gate prints escaped rule IDs
-and locations, omits messages, and fails closed without a baseline. See [`security-cadence.mdx`](../../../../../apps/docs/build/devops/security-cadence.mdx). Definer policy, read-only daily inventory, historical exceptions and focused checks live in the internal security scans runbook (org/lanes/internal-docs).
+and locations, omits messages, and fails closed without a baseline. See [`security-cadence.mdx`](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/devops/security-cadence.mdx). Definer policy, read-only daily inventory, historical exceptions and focused checks live in the internal security scans runbook (org/lanes/internal-docs).
 
 ## Bun runtime pins
 
@@ -279,8 +279,8 @@ fleet versions; verify those separately before claiming runtime acceptance.
 
 - Focused non-build tests needed to validate authorized work may run. Builds and setup-triggered builds run in CI only. Do not run development servers for verification; browser/runtime checks use the exact CI artifact, a staged 0% Cloudflare Worker version, or a local production build and server only on build-allowed validation hosts (never a low-disk workstation or a production host), stopped by exact PID afterwards. Exceptions: an explicit owner request or local Cloudflare realtime/Durable Object `wrangler dev` verification. Deployment authority stays separate.
 - For TypeScript, JavaScript, root scripts, or repo config changes, run focused non-build checks locally; do not run local `bun validate`.
-- Run `bun check:changed` before every push. It maps changed paths to Oxc, branch-name, generated-inventory, guard, related-test, affected type-check and Flutter checks without builds, queues heavy steps through ttr, and treats cold-`dist` type errors outside changed files as advisory. Missing imports never demote real changed-file errors such as TS2322; only implicit-any follow-ons may be softened. Affected packages come from `turbo run type-check test --dry=json --filter=...[merge-base]`; that dry run does not execute tasks. Type-check stays `tsc --noEmit`. If the dry command fails, shared packages keep reverse-dependent selection. Vitest steps use `vitest related` on the changed source files with `--maxWorkers=2`. Node tests stay on `node --test --test-concurrency=2`. Oxfmt and Oxlint stay on the changed files. `ttr check` runs this gate with `VITEST_MAX_WORKERS=2` and `TURBO_CONCURRENCY=2`, and refuses the M4 hub (hostname `Mac-Mini-M4` or host id `m4`) with exit 2. Remote Turbo cache is used only when `TURBO_TOKEN` and `TURBO_TEAM` are already set. `type-check:slice` is the build-free cached task (`dependsOn: []`); the gate does not execute it. Root/shared configs explicitly require CI. Hook mode refuses dirty tracked content and untracked inputs in selected workspaces/reverse dependents and parent directories of selected script tests. Git paths are NUL-delimited; reject only option-like repository/workspace-relative prefixes, preserving internal dash route directories. Shared config coverage notices include Bun/npm, root Vitest and Oxc configs. Extend `scripts/check-changed/plan.js` with tests when a new cheap CI failure class appears; see [pre-push checks](../../../../../apps/docs/build/development-tools/pre-push-checks.mdx).
-- Partition related tests by runner before planning commands. Parse runtime imports from syntax with the pinned root parser; fixture strings, template text, comments, regular expressions and type-only imports must not select a runner. Actual `node:test` imports or the owning package's `node --test` script select native tests; explicit runtime Vitest imports override that package default. Cover both directions and the SDK portable-build fixture in `scripts/check-changed-runners.test.js`. Never send the same file to both runners or suppress real failures as empty discovery. Hook mode validates every pushed branch destination from Git stdin; without push refs, local `tmp/` branches may validate a configured tracking branch, printing both names; untracked temporary branches and ordinary invalid local names still fail. Published branch names remain CI-gated.
+- Run `bun check:changed` before every push. It maps changed paths to Oxc, branch-name, generated-inventory, guard, related-test, affected type-check and Flutter checks without builds, queues heavy steps through ttr, and treats cold-`dist` type errors outside changed files as advisory. Missing imports never demote real changed-file errors such as TS2322; only implicit-any follow-ons may be softened. Affected packages come from `turbo run type-check test --dry=json --filter=...[merge-base]`; that dry run does not execute tasks. Type-check stays `tsc --noEmit`. If the dry command fails, shared packages keep reverse-dependent selection. Vitest steps use `vitest related` on the changed source files with `--maxWorkers=2`. Node tests stay on `node --test --test-concurrency=2`. Oxfmt and Oxlint stay on the changed files. `ttr check` runs this gate with `VITEST_MAX_WORKERS=2` and `TURBO_CONCURRENCY=2`, and refuses the M4 hub (hostname `Mac-Mini-M4` or host id `m4`) with exit 2. Remote Turbo cache is used only when `TURBO_TOKEN` and `TURBO_TEAM` are already set. `type-check:slice` is the build-free cached task (`dependsOn: []`); the gate does not execute it. Root/shared configs explicitly require CI. Hook mode refuses dirty tracked content and untracked inputs in selected workspaces/reverse dependents and parent directories of selected script tests. Git paths are NUL-delimited; reject only option-like repository/workspace-relative prefixes, preserving internal dash route directories. Shared config coverage notices include Bun/npm, root Vitest and Oxc configs. Extend [`scripts/check-changed/plan.js`](../../../../../scripts/check-changed/plan.js) with tests when a new cheap CI failure class appears; see [pre-push checks](../../../../../apps/docs/build/development-tools/pre-push-checks.mdx).
+- Partition related tests by runner before planning commands. Parse runtime imports from syntax with the pinned root parser; fixture strings, template text, comments, regular expressions and type-only imports must not select a runner. Actual `node:test` imports or the owning package's `node --test` script select native tests; explicit runtime Vitest imports override that package default. Cover both directions and the SDK portable-build fixture in [`scripts/check-changed-runners.test.js`](../../../../../scripts/check-changed-runners.test.js). Never send the same file to both runners or suppress real failures as empty discovery. Hook mode validates every pushed branch destination from Git stdin; without push refs, local `tmp/` branches may validate a configured tracking branch, printing both names; untracked temporary branches and ordinary invalid local names still fail. Published branch names remain CI-gated.
 - tsrs (Rust TypeScript port) is advisory only: the gate defaults to tsc until seeded-error qualification, and explicit tsrs runs always retain tsc confirmation. Gate each project through TSRS_PROJECTS and print exact diagnostic-key differences as advisory output even when tsc passes. Resolve tsrs only for plans including a qualified project, disable npm lifecycle scripts, and use only an existing TSRS_BIN in hook mode, and `tsrs-shadow.yaml` records main-push parity. Keep `tsc` as the required gate until the [promotion criteria](../../../../../apps/docs/build/development-tools/tsrs-shadow-type-check.mdx#promotion-criteria) hold; tsrs currently tracks TypeScript 7.1 semantics and lacks `--showConfig`.
 - Use focused package-local tests, then applicable exact-commit CI checks.
 - Make nested CLI fixtures provide private Bun, bunx and Node launchers; CI's Bun bootstrap installs only Bun. Keep `resources-test-fixtures.ts` outside portable SDK staging as well as the no-emit type-check input, so fixture hooks never become public dependencies. Qualification controls must cover the actual source closure and both process-helper source/test workflow triggers.
@@ -294,7 +294,7 @@ Keep Vite/Void host configuration in its own TypeScript program when tooling
 loads runtime globals such as Bun's augmented fetch. Mail, Calendar and Meet
 use `tsconfig.config.json`, checked by the normal package `type-check` gate.
 Retain every app/test root and the separate host-config check. Run
-`scripts/ci/vite-config-type-boundary.test.js` and inspect `tsc --listFilesOnly`
+[`scripts/ci/vite-config-type-boundary.test.js`](../../../../../scripts/ci/vite-config-type-boundary.test.js) and inspect `tsc --listFilesOnly`
 when diagnosing ambient-type leakage; do not patch mocks to satisfy host globals.
 
 ## Validation job relevance
@@ -309,7 +309,7 @@ manifests or ranges, root/tooling inputs and manual dispatch run all jobs. Only
 before evaluating the build closures. Skip
 only explicit boolean false; absent outputs must run. Retain both source and
 destination paths in rename diffs (`--no-renames`), and preserve failed-preflight
-propagation. Run `scripts/ci/mail-calendar-tasks-affected.test.js`, changed-file
+propagation. Run [`scripts/ci/mail-calendar-tasks-affected.test.js`](../../../../../scripts/ci/mail-calendar-tasks-affected.test.js), changed-file
 resolver, Calendar workflow contracts and the protected concurrency/config tests.
 
 Rank CI changes from timestamped run/job inventories; state sampling and incomplete runs.
@@ -329,9 +329,9 @@ changing this gate. Classifier tests alone miss existing summary contracts. Test
 every applicable summary shell step with explicit classification fixtures;
 retain all fresh root/shard/Rust, switchboard and stable-name failure cases.
 
-Self-hosted PR routing is default-off and limited to same-repository, non-bot `pull_request` jobs without secrets, installing with a frozen lockfile and no lifecycle scripts, with isolated state and an always-run workspace wipe. The variable values, canary and kill switch live in the [CI runbook](../../../../apps/docs/build/devops/github-actions-runbook.mdx#pr-runner-pool-variable-canary-and-kill-switch). When inventorying action steps, JavaScript actions have no `runs.steps`.
+Self-hosted PR routing is default-off and limited to same-repository, non-bot `pull_request` jobs without secrets, installing with a frozen lockfile and no lifecycle scripts, with isolated state and an always-run workspace wipe. See [GitHub Actions Runbook: PR runner pool, variable, canary and kill switch](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/devops/github-actions-runbook.mdx#pr-runner-pool-variable-canary-and-kill-switch) in the private `tutur3u/internal-docs` repository. When inventorying action steps, JavaScript actions have no `runs.steps`.
 
-Mobile PR selection lives in `scripts/ci/mobile-build-selection.ts`, called by the
+Mobile PR selection lives in [`scripts/ci/mobile-build-selection.ts`](../../../../../scripts/ci/mobile-build-selection.ts), called by the
 switchboard after explicit disable handling. Android remains the portable smoke;
 other platforms retain native-directory PR checks. Android/Linux keep matching
 main pushes; iOS/macOS/Windows development builds use nightly/release/manual.
@@ -409,8 +409,8 @@ for the diagnostic collector's legacy comparison field and remaining gates.
   by focused behavior verification. Web owns the satellite cohort tests'
   Playwright; Lettin owns its config-loader test's Next SWC.
 - Root script tests belong in `node --test scripts/*.test.js` and should be
-  wired into `scripts/check.js` when a new utility needs CI coverage.
-- Translation automation should use `scripts/i18n-common.js` for app message
+  wired into [`scripts/check.js`](../../../../../scripts/check.js) when a new utility needs CI coverage.
+- Translation automation should use [`scripts/i18n-common.js`](../../../../../scripts/i18n-common.js) for app message
   discovery, nested key assignment, and stable JSON sorting. Do not add new
   hard-coded `apps/*/messages` lists to i18n scripts; use `bun i18n:add` and
   its bulk `--mode add|remove|replace` paths for translation key operations,
@@ -551,7 +551,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
 
 - Pin every remote `uses:` in workflows and composite actions to a full commit
   SHA with a trailing `# vX.Y.Z` comment so Dependabot can bump it;
-  `scripts/ci/workflow-action-pins.test.js` enforces this. Resolve a tag with
+  [`scripts/ci/workflow-action-pins.test.js`](../../../../../scripts/ci/workflow-action-pins.test.js) enforces this. Resolve a tag with
   `git ls-remote --tags <repo>` (use the peeled `^{}` SHA). The exception is
   `supabase-staging.yaml`: Supabase Production authenticates its exact Git
   blob, so pin it only together with the producer-contract allowlist.
@@ -596,7 +596,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
 - Before landing a new app, package, or route, run the full root script suite
   (`bun test:scripts`), the full Web unit suite (`bun run --cwd apps/web test`),
   and `bun check:changed` on the exact candidate. Use an admitted host and
-  the owned disposable Redis fixture (`scripts/fleet-ci/with-redis.sh`) for
+  the owned disposable Redis fixture ([`scripts/fleet-ci/with-redis.sh`](../../../../../scripts/fleet-ci/with-redis.sh)) for
   Web units outside hosted CI. The changed-file gate selects related checks
   and can miss repository-wide enrollment and route-registry assertions.
 - Use `bun git-release-please` from a clean `main` checkout to merge the latest
@@ -628,7 +628,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   `packages/*/dist` to simulate CI. Stale local outputs can conceal missing
   build prerequisites, so inspect the actual CI dependency graph and logs.
 - Tests must pin any environment they depend on rather than inheriting the
-  runner's. `scripts/setup-portless.test.js` injected `isTTY`/`log`/`runner` but
+  runner's. [`scripts/setup-portless.test.js`](../../../../../scripts/setup-portless.test.js) injected `isTTY`/`log`/`runner` but
   let `env` default to `process.env`, so it passed locally and failed under
   `CI=true`. Pass an explicit `env`.
 - New `scripts/*.test.js` files must be added to the `test:scripts` list in
@@ -670,7 +670,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   before changing dependencies when the failure is a tarball extraction or
   cache issue.
 - Coverage workflows may also route long `bun turbo:local run test -- --coverage`
-  commands through `scripts/ci/run-with-backoff.sh` when logs show a transient
+  commands through [`scripts/ci/run-with-backoff.sh`](../../../../../scripts/ci/run-with-backoff.sh) when logs show a transient
   runner interruption such as exit code `130`. Keep the retry cap low, normally
   two attempts, so deterministic test failures are not obscured by repeated
   full-suite runs.
@@ -684,7 +684,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   before build, pack, or publish work starts. The gate job installs no
   dependencies, so every module it imports (including shared ones under
   `packages/`) must require installed packages lazily, outside the gate path;
-  `scripts/ci/package-release-gate-dependencies.test.js` enforces this. The gate checks the package's own
+  [`scripts/ci/package-release-gate-dependencies.test.js`](../../../../../scripts/ci/package-release-gate-dependencies.test.js) enforces this. The gate checks the package's own
   npm version and each publishable `workspace:*` dependency exactly once. When a
   dependency is missing from npm, the gate inspects the dependency package
   workflow for the same SHA; it dispatches missing dependency workflows once,
@@ -816,8 +816,8 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   `refs/heads/main`, so a newer push replaces only the pending run and long
   workflows still finish under frequent pushes. CodeQL uses this policy and
   scopes from its last successful push scan. The main-push inventory test
-  requires each workflow to appear in `scripts/ci/main-supersession.json` or
-  `scripts/ci/main-supersession-exemptions.json` with its reason. Listed workflows
+  requires each workflow to appear in [`scripts/ci/main-supersession.json`](../../../../../scripts/ci/main-supersession.json) or
+  [`scripts/ci/main-supersession-exemptions.json`](../../../../../scripts/ci/main-supersession-exemptions.json) with its reason. Listed workflows
   isolate incoming main pushes while an
   [active promotion pin](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#protect-a-promotion-pin)
   is recorded. Preserve this behavior in the native caller generator. Incremental
@@ -879,7 +879,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   checkouts to the verified SHA and gates secrets on its output. Keep the step
   byte-identical across consumers (`workflow-run-trigger-gate.test.js`), and
   re-allowlist the staging blob in Supabase Production after editing staging.
-- Keep the PR exception list in `scripts/ci/protected-workflow-concurrency.test.js`
+- Keep the PR exception list in [`scripts/ci/protected-workflow-concurrency.test.js`](../../../../../scripts/ci/protected-workflow-concurrency.test.js)
   explicit. Desktop Beta and the seven mixed Cloudflare workflows retain their deployment locks;
   gVisor acceptance retains bounded cleanup. Paused Docker/Rust workflows are
   unchanged, and paused TanStack validation retains its existing policy. New
@@ -931,7 +931,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   cancel an admitted run. Append that suffix to every new heavy workflow's
   cancelling group. Do not add per-workflow admission jobs: they would allocate
   a hosted job on every unlabelled push. Gate every job of a new heavy PR workflow
-  with `PR_LABEL_GATE` from `scripts/ci/pr-label-gate.js`, ANDed at the top
+  with `PR_LABEL_GATE` from [`scripts/ci/pr-label-gate.js`](../../../../../scripts/ci/pr-label-gate.js), ANDed at the top
   level. Add `labeled` to `pull_request.types`; readiness label events share
   the ordinary validation group, while metadata-only label events must use a
   unique non-cancelling group. Classify the workflow there. Gate callers, never
@@ -1013,7 +1013,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   results (`.env*` for Vitest `loadEnv`, `.dev.vars*` for `wrangler types` and
   `cf workers types`), and cache the generated declarations the tsconfig reads
   (`.cloudflare/types/**` for `cf workers types`).
-  `scripts/ci/turbo-cache-config.test.js` pins these rules. Diagnose misses
+  [`scripts/ci/turbo-cache-config.test.js`](../../../../../scripts/ci/turbo-cache-config.test.js) pins these rules. Diagnose misses
   with `--dry=json` hash comparisons as described in
   `apps/docs/build/devops/caching.mdx`; never narrow `^type-check`/`^transit`
   links or exclude upstream `__tests__` to raise a hit rate.
@@ -1179,7 +1179,7 @@ Error 10021 can reject encoded sourcemaps above 60 MiB after local startup passe
 Keep map uploads enabled and omit embedded source text in SSR maps; verify the
 actual emitted payload rather than treating a Wrangler dry run as provider
 acceptance. See the native Start migration runbook's artifact gate guidance and
-`scripts/ci/wave1-native-upload-limits.test.mjs` for regression coverage.
+[`scripts/ci/wave1-native-upload-limits.test.mjs`](../../../../../scripts/ci/wave1-native-upload-limits.test.mjs) for regression coverage.
 
 For the native Meet realtime Vite+ workspace, keep the original production Wrangler
 entry and migration history intact while CI qualifies `dist/worker/wrangler.json`.
@@ -1382,7 +1382,7 @@ session closure or detach, remove handlers, and aggregate failures with the prim
 
 Queue `apps/apps/cloudflare/native-browser-fence.test.mjs` for pure protocol,
 setup, cap, drain and failure propagation controls. The separate finite
-`scripts/ci/apps-native-browser-fence.runtime.mjs` uses only two disposable
+[`scripts/ci/apps-native-browser-fence.runtime.mjs`](../../../../../scripts/ci/apps-native-browser-fence.runtime.mjs) uses only two disposable
 127.0.0.1 listeners without SDK or external hosts. Require the real old-route RED
 bypass (zero fulfillment, one destination upstream), CDP GREEN (one fulfillment,
 zero upstream, exact URL/load), an independently classified intermediate hop,
@@ -1406,7 +1406,7 @@ Web staging installs use `--ignore-scripts`; Vercel CLI authentication uses only
 probing, reject ports/userinfo, and select the proof host from sorted allowed
 hostnames. Staff email domains must equal `tuturuuu.com` case-insensitively.
 Keep the focused Next, Vercel, ingress-policy and workflow tests aligned with the
-[publisher runbook](../../../../../apps/docs/build/devops/wave1-native-publishers.mdx#jobs-and-order),
+[publisher runbook](https://github.com/tutur3u/internal-docs/blob/main/docs-internal/build/devops/wave1-native-publishers.mdx#jobs-and-order),
 including its shared-runner limitation. Assert probe destinations from recorded
 fetch calls after the run, since probe transport errors are intentionally captured.
 Reconciliation of an existing Web version requires the same fresh Next protection
@@ -1466,7 +1466,7 @@ Vite metadata. Keep migration tags and symlink/extra-file refusal checks.
 
 Use `bun validate` / `bun validate:now` for the existing aggregate runner.
 Do not add a `check` package script: it shadows Bun's native checker. The
-collision regression in `scripts/validate-command.test.js` covers every root
+collision regression in [`scripts/validate-command.test.js`](../../../../../scripts/validate-command.test.js) covers every root
 and workspace manifest through the existing script-test gate. Keep guard,
 format/lint/test, conditional checks, fail-fast/mandatory-Oxc handling and
 queue/child-temp semantics intact when changing the entrypoint. Retain legacy
@@ -1476,7 +1476,7 @@ signal with `--force-now`.
 
 For native checking use `ttr resources run -- bun check --no-script -p <project>`, with `--all` when
 comparing full diagnostic sets. Use the admitted Linux exact-SHA runner and the
-opt-in `scripts/ci/bun-check-qualification.js`; do not add a duplicate gate.
+opt-in [`scripts/ci/bun-check-qualification.js`](../../../../../scripts/ci/bun-check-qualification.js); do not add a duplicate gate.
 The wrapper supplies the lane `buildJobs` thread budget if `--threads` is absent
 and clamps explicit values to that budget, preserving smaller requests.
 The aggregate rejects unknown flags before work starts, including `--help` and
@@ -1623,7 +1623,7 @@ it never stages, commits, merges or pushes.
 Use explicit `bun install --frozen-lockfile` in workflows; the retry helper also
 adds it for project installs. Lockfile regeneration and pinned global tool installs
 must match an exact workflow file, step name and full command in
-`scripts/ci/frozen-bun-install-exceptions.json`. Each command requires
+[`scripts/ci/frozen-bun-install-exceptions.json`](../../../../../scripts/ci/frozen-bun-install-exceptions.json). Each command requires
 `--ignore-scripts`; lock rewrites also require `--lockfile-only`. The preceding
 `# unfrozen-bun-install: <reason>` documents the entry but grants no authority. Run
 `frozen-bun-install-guard.test.js` with the workflow-config, release-workflows,
@@ -1635,7 +1635,7 @@ trusted production content before checking out generated files. PR-facing Oxfmt/
 jobs run their exact versions pinned in `oxc-check.yaml` (kept equal
 to `bun.lock` by `oxc-workflow-lifecycle.test.js`) with lifecycle scripts off,
 never a binary from the PR's own lockfile. Keep checkout persistence disabled and
-push only through `scripts/ci/github-token-push.sh`, which passes the token as an
+push only through [`scripts/ci/github-token-push.sh`](../../../../../scripts/ci/github-token-push.sh), which passes the token as an
 env-config auth header so it never appears in process argv. See the GitHub
 Actions runbook's frozen-install section for the operating policy.
 
@@ -1664,14 +1664,14 @@ before proposing a generated-output handoff or parallel suites.
 
 ## Web shard Redis fixture
 
-The shared `scripts/ci/run-test-shard.js` runner owns disposable Redis for web
+The shared [`scripts/ci/run-test-shard.js`](../../../../../scripts/ci/run-test-shard.js) runner owns disposable Redis for web
 shards in both regular and public merged-main unit CI. Keep fixture setup out of
 individual tests and duplicate workflow services. Automatic provisioning is
 restricted to ephemeral GitHub-hosted Linux; local runs require an explicit
 owned-fixture opt-in. Preserve bounded readiness, digest pinning, loopback-only
 publication, exact owner cleanup and Turbo fixture environment propagation.
 See the [unit fixture runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#disposable-redis-for-web-unit-shards)
-and `scripts/ci/disposable-redis.test.js`. Mocked Docker commands prove control
+and [`scripts/ci/disposable-redis.test.js`](../../../../../scripts/ci/disposable-redis.test.js). Mocked Docker commands prove control
 flow; live container startup and signal teardown need ephemeral Linux evidence.
 
 ## Fleet QA helper verification
@@ -1687,12 +1687,12 @@ outcomes, exact ID/creator filters, shared-before-Auth ordering, filtered alias
 lookup anomalies, role tombstones, receipt conflicts, signal cleanup and on-disk
 intent replay. Null-pin tests must prove no environment reads or SDK resolution.
 Negative controls cover type, creator, creation time, name, filters and ordering.
-See `scripts/auth-ops/fleet-qa-contract.md` for the command and proof boundaries.
+See [`scripts/auth-ops/fleet-qa-contract.md`](../../../../../scripts/auth-ops/fleet-qa-contract.md) for the command and proof boundaries.
 Mocks do not establish production session revocation or authorize execution.
 
 ## Synthetic isolation fixture
 
-Run `scripts/acceptance-fixture` portable unittest checks through resource
+Run [`scripts/acceptance-fixture`](../../../../../scripts/acceptance-fixture) portable unittest checks through resource
 admission. Its fixed-target Linux launcher fails closed when unavailable; never
 substitute mocked subprocess results for kernel namespace or teardown evidence.
 Keep production endpoints, secrets and arbitrary command inputs out of this

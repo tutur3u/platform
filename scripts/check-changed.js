@@ -16,7 +16,7 @@ const {
   git,
   hookDecision,
   parseNameStatus,
-  pushedRefs,
+  pushedCommitIds,
   resolveBase,
   tryGit,
   validationBranch,
@@ -28,6 +28,10 @@ const {
 } = require('./check-changed/run-checks.js');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  guidanceInputsChanged,
+  isAgentInstructionFile,
+} = require('./check-agent-guidance-paths.js');
 const { selectAffectedWorkspaces } = require('./check-changed/affected.js');
 const {
   findWorkflowScanningTests,
@@ -74,6 +78,7 @@ function parseArgs(argv) {
     failFast: false,
     files: null,
     hook: false,
+    hookRemote: 'origin',
     only: [],
     skip: [],
     ttr: true,
@@ -93,6 +98,7 @@ function parseArgs(argv) {
     else if (arg === '--dry-run') options.dryRun = true;
     else if (arg === '--fail-fast') options.failFast = true;
     else if (arg === '--hook') options.hook = options.committed = true;
+    else if (arg === '--hook-remote') options.hookRemote = next();
     else if (arg === '--only') options.only.push(next());
     else if (arg === '--skip') options.skip.push(next());
     else if (arg === '--no-ttr') options.ttr = false;
@@ -169,14 +175,16 @@ function selectSteps(steps, only, skip) {
   );
 }
 
+const MAX_PUSH_TIPS = 16;
+
 function main(argv = process.argv.slice(2), deps = {}) {
   const execFile = deps.execFile ?? execFileSync;
   const log = deps.log ?? console.log;
   const options = parseArgs(argv);
   let pushes = [];
+  let committedOnly = false;
   if (options.hook) {
     const stdin = deps.stdin ?? readStdin();
-    pushes = pushedRefs(stdin);
     const decision = hookDecision({
       stdin,
       env: deps.env ?? process.env,
@@ -187,14 +195,51 @@ function main(argv = process.argv.slice(2), deps = {}) {
         log(`check:changed skipped: ${decision.reason}`);
       return decision.failed ? 1 : 0;
     }
+    pushes = decision.pushed;
+    committedOnly = decision.committedOnly === true;
   }
+  const pushedCommits = options.hook
+    ? pushedCommitIds(pushes, options.hookRemote, execFile)
+    : [];
+  if (options.hook && !pushedCommits.length) {
+    log('check:changed: no pushed commits to check.');
+    return 0;
+  }
+  if (pushedCommits.length > MAX_PUSH_TIPS) {
+    log(
+      `check:changed refused: ${pushedCommits.length} unique commit tips; push at most ${MAX_PUSH_TIPS} at a time for agent guidance validation.`
+    );
+    return 1;
+  }
+  const wantsGuidance =
+    selectSteps([{ id: 'agent-guidance-paths' }], options.only, options.skip)
+      .length > 0;
+  const scanPushedGuidance = wantsGuidance && pushedCommits.length > 0;
   const base = resolveBase(options.base, execFile);
-  const changes = options.files
-    ? options.files.map((file) => ({ status: 'M', file }))
-    : base
-      ? collectChanges(base, options.committed, execFile)
-      : [];
-  if (!changes.length) {
+  const head = options.committed ? git(['rev-parse', 'HEAD'], execFile) : null;
+  const committedRefs = options.hook ? pushedCommits : head ? [head] : [];
+  const changes = committedOnly
+    ? []
+    : options.files
+      ? options.files.map((file) => ({ status: 'M', file }))
+      : base
+        ? collectChanges(base, options.committed, execFile)
+        : [];
+  const committedChanges = new Map(
+    committedRefs.map((commit) => [
+      commit,
+      commit === head
+        ? changes
+        : base
+          ? collectChanges(base, true, execFile, commit)
+          : [],
+    ])
+  );
+  if (
+    !scanPushedGuidance &&
+    !changes.length &&
+    ![...committedChanges.values()].some((diff) => diff.length)
+  ) {
     log('check:changed: no changed files to check.');
     return 0;
   }
@@ -219,7 +264,16 @@ function main(argv = process.argv.slice(2), deps = {}) {
       log('  turbo dry graph unavailable; using reverse dependents');
     }
   }
+  const guidanceAffected =
+    deps.guidanceAffected ??
+    ((paths, commit) =>
+      guidanceInputsChanged({ rootDir: root, changes: paths, commit }));
   const plan = planChecks(changes, {
+    scanPushedGuidance,
+    committedRefs,
+    committedChanges,
+    guidanceAffected: (paths, commit) =>
+      wantsGuidance && guidanceAffected(paths, commit),
     affectedWorkspaces,
     base,
     oxfmtBinary: localOxfmt(root),
@@ -237,8 +291,11 @@ function main(argv = process.argv.slice(2), deps = {}) {
   });
   const steps = withoutRepeatedGuard(
     selectSteps(plan.steps, options.only, options.skip)
+  ).filter(
+    (step) => !(options.hook && !changes.length) || step.readsCommittedTree
   );
-  if (options.hook) {
+  const worktreeSteps = steps.filter((step) => !step.readsCommittedTree);
+  if (options.hook && worktreeSteps.length) {
     const selected = [
       ...new Set(
         [
@@ -246,8 +303,8 @@ function main(argv = process.argv.slice(2), deps = {}) {
           ...(steps.some((step) => step.id === 'script-tests')
             ? ['scripts', 'plugins', '.github/actions']
             : []),
-          ...steps.map((step) => step.typeCheck?.workspace ?? step.cwd),
-          ...steps.flatMap((step) => step.inputPaths ?? []),
+          ...worktreeSteps.map((step) => step.typeCheck?.workspace ?? step.cwd),
+          ...worktreeSteps.flatMap((step) => step.inputPaths ?? []),
           ...steps
             .filter((step) => step.id === 'script-tests')
             .flatMap((step) => step.args.filter((arg) => !arg.startsWith('-')))
@@ -268,7 +325,7 @@ function main(argv = process.argv.slice(2), deps = {}) {
           execFile
         )
           .split('\0')
-          .filter(Boolean)
+          .filter((file) => file && !isAgentInstructionFile(file))
       : [];
     if (untracked.length) {
       log(
@@ -337,7 +394,10 @@ function main(argv = process.argv.slice(2), deps = {}) {
       tsc: [...(ttr ?? []), path.join(root, 'node_modules/.bin/tsc')],
       tsrs: tsrs ? [...(ttr ?? []), tsrs] : null,
     },
-    env: createChildEnv(deps.env ?? process.env),
+    env: {
+      ...createChildEnv(deps.env ?? process.env),
+      TUTURUUU_CHECK_COMMITTED_TREE: head ?? '',
+    },
     failFast: options.failFast,
     missing,
     root,
@@ -368,11 +428,7 @@ function hasTypeCandidates(changes) {
 }
 
 function readStdin() {
-  try {
-    return fs.readFileSync(0, 'utf8');
-  } catch {
-    return '';
-  }
+  return fs.readFileSync(0, 'utf8');
 }
 
 if (require.main === module) {

@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const {
   hookDecision,
-  main,
+  main: runMain,
   parseArgs,
   parseNameStatus,
   resolveBase,
@@ -16,6 +16,13 @@ const {
   selectSteps,
   ttrPrefix,
 } = require('./check-changed.js');
+
+const { isDirectGuidanceChange } = require('./check-agent-guidance-paths.js');
+const main = (argv, deps) =>
+  runMain(argv, {
+    guidanceAffected: (paths) => paths.some(isDirectGuidanceChange),
+    ...deps,
+  });
 
 function fakeGit(responses) {
   return (command, args) => {
@@ -86,12 +93,13 @@ test('resolveBase prefers the origin/main merge base, even when equal to HEAD', 
   );
 });
 
-test('hookDecision requires opt-in and a HEAD push', () => {
+test('hookDecision requires opt-in and limits off-HEAD validation', () => {
   const head = 'a'.repeat(40);
   const execFile = (value) =>
     fakeGit({
       'git config': value,
       'git rev-parse HEAD': `${head}\n`,
+      'git rev-parse --verify --quiet': head,
       'git status': '',
     });
   const stdin = `refs/heads/fix/x ${head} refs/heads/fix/x ${'0'.repeat(40)}\n`;
@@ -101,7 +109,7 @@ test('hookDecision requires opt-in and a HEAD push', () => {
   );
   assert.deepEqual(
     hookDecision({ stdin, env: {}, execFile: execFile('true\n') }),
-    { run: true }
+    { run: true, pushed: [stdin.trim().split(' ')] }
   );
   assert.equal(
     hookDecision({
@@ -119,13 +127,17 @@ test('hookDecision requires opt-in and a HEAD push', () => {
     }).reason,
     'nothing to check'
   );
-  assert.match(
+  assert.deepEqual(
     hookDecision({
       stdin: `refs/heads/fix/y ${'b'.repeat(40)} refs/heads/fix/y ${head}\n`,
       env: { TUTURUUU_PRE_PUSH: '1' },
       execFile: execFile(new Error('unset')),
-    }).reason,
-    /not HEAD/
+    }),
+    {
+      run: true,
+      committedOnly: true,
+      pushed: [['refs/heads/fix/y', 'b'.repeat(40), 'refs/heads/fix/y', head]],
+    }
   );
 });
 
@@ -356,12 +368,15 @@ test('main prints the plan in dry-run mode and exits cleanly without changes', (
   assert.match(quiet[0], /no changed files/);
 });
 
-test('the pre-push hook passes stdin refs but not git positional args', () => {
+test('the pre-push hook forwards the remote name and leaves refs on stdin', () => {
   const hook = fs.readFileSync(
     path.join(__dirname, '..', '.githooks', 'pre-push'),
     'utf8'
   );
-  assert.match(hook, /^exec node scripts\/check-changed\.js --hook$/m);
+  assert.match(
+    hook,
+    /^exec node scripts\/check-changed\.js --hook --hook-remote "\$\{1:-origin\}"$/m
+  );
   assert.doesNotMatch(hook, /"\$@"/);
 });
 
@@ -411,6 +426,7 @@ test('REV-6467-5: hook refuses tracked staged or unstaged edits before planning'
         execFile: fakeGit({
           'git config': '',
           'git rev-parse HEAD': head,
+          'git rev-parse --verify --quiet': head,
           'git status': status,
         }),
         log: (line) => logs.push(line),
@@ -456,6 +472,7 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
   for (const untracked of [
     'packages/shared/new.ts',
     'apps/consumer/new.d.ts',
+    'apps/consumer/AGENTS.md',
     '',
   ]) {
     const logs = [];
@@ -463,6 +480,7 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
     const baseGit = fakeGit({
       'git config': '',
       'git rev-parse HEAD': head,
+      'git rev-parse --verify --quiet': head,
       'git status': '',
       'git merge-base': 'base',
       'git diff --name-status': 'M\0packages/shared/src/a.ts\0',
@@ -470,6 +488,8 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
     });
     const result = main(['--hook', '--dry-run', '--no-ttr'], {
       root,
+      guidanceAffected: (paths) =>
+        paths.some(({ file }) => file === 'packages/shared/src/a.ts'),
       stdin: `refs/heads/fix/x ${head} refs/heads/fix/x ${'0'.repeat(40)}\n`,
       env: { TUTURUUU_PRE_PUSH: '1' },
       execFile: (command, args) => {
@@ -482,7 +502,13 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
         throw new Error('untracked refusal/dry-run must not execute checks');
       },
     });
-    assert.equal(result, untracked ? 1 : 0);
+    const refused = untracked && !untracked.endsWith('/AGENTS.md');
+    assert.equal(result, refused ? 1 : 0);
+    if (!refused)
+      assert.match(
+        logs.join('\n'),
+        new RegExp(`agent-guidance-paths:.*--commit ${head}`)
+      );
     assert.deepEqual(queries, [
       [
         'ls-files',
@@ -494,7 +520,7 @@ test('REV-6467-8: hook refuses untracked inputs in selected reverse dependents',
         'apps/consumer',
       ],
     ]);
-    if (untracked) assert.ok(logs.join('\n').includes(untracked));
+    if (refused) assert.ok(logs.join('\n').includes(untracked));
   }
 });
 
@@ -527,6 +553,7 @@ test('tsrs resolution is lazy, qualified-project-only and offline in hooks', (t)
       'git branch --show-current': 'chore/gate',
       'git config': '',
       'git rev-parse HEAD': head,
+      'git rev-parse --verify --quiet': head,
       'git status': '',
       'git ls-files': '',
     }),

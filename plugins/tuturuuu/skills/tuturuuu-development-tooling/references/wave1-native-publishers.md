@@ -2,7 +2,7 @@
 
 The admitted Meet/Calendar/Mail/Apps native source and CI are distinct from the
 paused `apps/tanstack-web` runtime; their publication remains subject to holds.
-Keep staging/production identity in `scripts/ci/wave1-native-profiles.json`; retain
+Keep staging/production identity in [`scripts/ci/wave1-native-profiles.json`](../../../../../scripts/ci/wave1-native-profiles.json); retain
 original Void output and seal the derived config with unchanged modules/assets.
 The publisher consumes restored same-run bytes after original/restored workerd gates.
 Production remains visibly held in addition to planner holds. Owner-provision staging
@@ -10,9 +10,9 @@ Workers/secrets/resources before enabling the repository flag; no CI bootstrap o
 setup. Keep public build-input fingerprints, hosted SHA/artifact tags, weighted
 rollback capture, one-write/fresh-stop checks and honest uncertain outcomes.
 
-Run `scripts/ci/wave1-native-publishers.test.js` through resource admission after changes.
-Root `test:scripts` uses `scripts/run-script-tests.js` discovery, including `.test.js`
-and `.test.mjs` under `scripts/`, excluding paused implementation suites. New tests
+Run [`scripts/ci/wave1-native-publishers.test.js`](../../../../../scripts/ci/wave1-native-publishers.test.js) through resource admission after changes.
+Root `test:scripts` uses [`scripts/run-script-tests.js`](../../../../../scripts/run-script-tests.js) discovery, including `.test.js`
+and `.test.mjs` under [`scripts/`](../../../../../scripts), excluding paused implementation suites. New tests
 there need no manifest list. Keep deployment credentials out of runtime/build steps.
 Meet has a separate isolated staging profile; canonical output never stands in for
 staging. See the [publisher runbook](https://github.com/tutur3u/internal-docs/blob/main/docs-internal/build/devops/wave1-native-publishers.mdx)
@@ -167,7 +167,7 @@ do not reintroduce an unanchored trailing-run regex. Keep the no-write
 resolutions append-only: the October Calendar receipts for runs 40413173161 and
 40428329193 each have a split-baseline record, and every split record must pass
 all 22 predicate mutations.
-Run `scripts/ci/wave1-native-production.test.mjs` for counting transport/CLI,
+Run [`scripts/ci/wave1-native-production.test.mjs`](../../../../../scripts/ci/wave1-native-production.test.mjs) for counting transport/CLI,
 no-route profile, held-policy, unknown-outcome and workflow-secret regressions.
 
 ## Ops Hub (P0, publication held)
@@ -201,7 +201,7 @@ and preserve the existing deadline across heartbeats. Export must honor the same
 30-day idle horizon as ordinary reads, independently of when the alarm runs.
 
 When adding a Worker to CODEOWNERS, register its folder in
-`scripts/ci/security-paths.js` and run `security-codeowners-sync.test.js` plus
+[`scripts/ci/security-paths.js`](../../../../../scripts/ci/security-paths.js) and run `security-codeowners-sync.test.js` plus
 `security-paths.test.js`. The cross-check guards native ownership against security
 classification drift; the changed-file planner may not select it for a CODEOWNERS edit.
 

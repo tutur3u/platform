@@ -4,6 +4,7 @@ const { isBranchNameValid } = require('./plan.js');
 
 const ROOT = path.resolve(__dirname, '../..');
 const ZERO_SHA = /^0+$/;
+const OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
 function git(args, execFile = execFileSync) {
   const output = execFile('git', args, { cwd: ROOT, encoding: 'utf8' });
@@ -56,8 +57,8 @@ function parseNameStatus(output) {
   return changes;
 }
 
-function collectChanges(base, committed, execFile) {
-  const range = committed ? [base, 'HEAD'] : [base];
+function collectChanges(base, committed, execFile, tip = 'HEAD') {
+  const range = committed ? [base, tip] : [base];
   const changes = parseNameStatus(
     git(
       ['diff', '--name-status', '-z', '--no-renames', ...range, '--'],
@@ -79,10 +80,79 @@ function collectChanges(base, committed, execFile) {
 
 // Pre-push stdin: "<local ref> <local sha> <remote ref> <remote sha>" lines.
 function pushedRefs(stdin) {
-  return stdin
-    .split(/\r?\n/)
-    .map((line) => line.trim().split(/\s+/))
-    .filter((parts) => parts.length >= 4 && !ZERO_SHA.test(parts[1]));
+  const refs = [];
+  for (const [index, raw] of stdin.split('\n').entries()) {
+    const line = raw.replace(/\r$/, '');
+    if (!line) continue;
+    const fields = line.split(' ');
+    if (
+      fields.length !== 4 ||
+      fields.some((field) => !field || /[\x00-\x1f\x7f]/.test(field))
+    ) {
+      throw new Error(
+        `pre-push input line ${index + 1} must have four fields separated by single ASCII spaces`
+      );
+    }
+    if (!OBJECT_ID.test(fields[1]) || !OBJECT_ID.test(fields[3])) {
+      throw new Error(
+        `pre-push input line ${index + 1} has an invalid object ID`
+      );
+    }
+    refs.push(fields);
+  }
+  return refs;
+}
+
+function resolveObject(ref, type, execFile) {
+  return tryGit(
+    [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      '--end-of-options',
+      `${ref}^{${type}}`,
+    ],
+    execFile
+  );
+}
+
+function validatePushedObjects(refs, execFile) {
+  const shas = new Set(refs.flatMap(([, local, , remote]) => [local, remote]));
+  for (const sha of shas) {
+    if (!ZERO_SHA.test(sha) && !resolveObject(sha, 'object', execFile)) {
+      throw new Error(
+        `pre-push object ${sha} is not available locally; fetch the destination refs and retry`
+      );
+    }
+  }
+}
+
+function pushedCommitIds(refs, remote, execFile) {
+  const isTag = (destination) => destination.startsWith('refs/tags/');
+  const remoteDefault = refs.some(([, , destination]) => isTag(destination))
+    ? (resolveObject(`refs/remotes/${remote}/HEAD`, 'commit', execFile) ??
+      resolveObject(`refs/remotes/${remote}/main`, 'commit', execFile))
+    : null;
+  const commits = new Set();
+  const peeled = new Map();
+  for (const [, sha, destination] of refs) {
+    if (!peeled.has(sha))
+      peeled.set(sha, resolveObject(sha, 'commit', execFile));
+    const commit = peeled.get(sha);
+    if (!commit || commits.has(commit)) continue;
+    if (
+      isTag(destination) &&
+      remoteDefault &&
+      tryGit(
+        ['merge-base', '--is-ancestor', commit, remoteDefault],
+        execFile
+      ) !== null
+    ) {
+      continue;
+    }
+    commits.add(commit);
+  }
+  return [...commits];
 }
 
 function pushedBranches(refs) {
@@ -97,7 +167,9 @@ function hookDecision({ stdin, env, execFile }) {
     env.TUTURUUU_PRE_PUSH === '1' ||
     (env.TUTURUUU_PRE_PUSH !== '0' && configured === 'true');
   if (!optedIn) return { run: false, reason: 'not opted in' };
-  const pushed = pushedRefs(stdin);
+  const refs = pushedRefs(stdin);
+  validatePushedObjects(refs, execFile);
+  const pushed = refs.filter(([, local]) => !ZERO_SHA.test(local));
   if (!pushed.length) return { run: false, reason: 'nothing to check' };
   const invalid = pushedBranches(pushed).filter(
     (name) => !isBranchNameValid(name)
@@ -111,8 +183,9 @@ function hookDecision({ stdin, env, execFile }) {
   const head = tryGit(['rev-parse', 'HEAD'], execFile);
   if (!pushed.some((parts) => parts[1] === head)) {
     return {
-      run: false,
-      reason: 'pushed commits are not HEAD; run bun check:changed manually',
+      run: true,
+      committedOnly: true,
+      pushed,
     };
   }
   if (
@@ -125,7 +198,7 @@ function hookDecision({ stdin, env, execFile }) {
         'tracked files are dirty; commit or preserve them before checking a pushed HEAD',
     };
   }
-  return { run: true };
+  return { run: true, pushed };
 }
 
 module.exports = {
@@ -133,7 +206,7 @@ module.exports = {
   git,
   hookDecision,
   parseNameStatus,
-  pushedRefs,
+  pushedCommitIds,
   resolveBase,
   tryGit,
   validationBranch,

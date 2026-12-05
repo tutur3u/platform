@@ -1,5 +1,6 @@
 const path = require('node:path');
 const { AUTH_GUARDS } = require('../auth-guards.js');
+const { isDirectGuidanceChange } = require('../check-agent-guidance-paths.js');
 const { cliUsageRatchetSteps } = require('./cli-usage-ratchet.js');
 const { i18nUsageSteps } = require('./i18n-usage.js');
 const { routeRegistrySteps } = require('./route-registries.js');
@@ -56,6 +57,34 @@ function addGuardSteps({
   if (selected.has('docs-audit')) {
     steps.push(
       nodeStep('docs-audit', 'docs navigation audit', ['scripts/docs-audit.js'])
+    );
+  }
+  const guidanceAffected =
+    context.guidanceAffected ?? ((paths) => paths.some(isDirectGuidanceChange));
+  const committedRefs = context.committedRefs ?? [];
+  const guidanceRefs = context.scanPushedGuidance
+    ? committedRefs
+    : committedRefs.filter((commit) =>
+        guidanceAffected(
+          context.committedChanges?.get(commit) ?? changes,
+          commit
+        )
+      );
+  if (
+    context.committedRefs?.length
+      ? guidanceRefs.length
+      : guidanceAffected(changes)
+  ) {
+    steps.push(
+      nodeStep(
+        'agent-guidance-paths',
+        'agent guidance cites existing paths',
+        [
+          'scripts/check-agent-guidance-paths.js',
+          ...guidanceRefs.flatMap((ref) => ['--commit', ref]),
+        ],
+        { readsCommittedTree: guidanceRefs.length > 0 }
+      )
     );
   }
   if (context.base && any(/^apps\/docs\//)) {

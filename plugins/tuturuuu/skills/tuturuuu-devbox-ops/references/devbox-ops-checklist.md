@@ -199,7 +199,7 @@ The global sweep is manual until a separately admitted Cloudflare Cron Control
 trigger meets the billable-work and durable-stop requirements; do not imply that
 an unscheduled endpoint guarantees cleanup for runners that never claim again.
 
-The lease-race SQL fixture is `supabase/fixtures/devbox-reaper-lease-race.sql`.
+The lease-race SQL fixture is `apps/database/supabase/fixtures/devbox-reaper-lease-race.sql`.
 Run it as the disposable local stack's `supabase_admin`, separately from the
 four ordinary devbox pgTAP suites. Loopback trust does not consume a supplied
 password, and Supabase's restricted postgres role cannot use dblink_connect_u.

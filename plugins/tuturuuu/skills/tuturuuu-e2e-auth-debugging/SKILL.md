@@ -96,7 +96,7 @@ For Office production verification, follow the
 
 For employee CREATE/RESTORE request authorization, use the opt-in canonical
 `employee-schema-contract.yaml` Web session mode described in
-`apps/docs/build/development-tools/employee-schema-qualification.mdx`.
+[employee schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx).
 It builds Web only on hosted CI and exercises real request cookies, app-session
 guards and disposable GoTrue/PostgREST. Keep its receipt separate from existing
 service transport receipts. A fixture-minted app cookie does not prove the

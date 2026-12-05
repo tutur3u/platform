@@ -408,6 +408,33 @@ test('path-gated guards cover i18n, migrations, docs and API routes', () => {
   }
 });
 
+test('guidance scans affected paths against the requested source', () => {
+  const paths = [
+    { status: 'M', file: '.claude/skills/agent-browser' },
+    { status: 'M', file: 'apps/contacts/CLAUDE.md' },
+    { status: 'A', file: 'apps/contacts/src/AGENTS.md' },
+    { status: 'D', file: 'scripts/ci/old-guard.js' },
+  ];
+  for (const change of paths) {
+    const plan = planChecks([change], {
+      ...context(),
+      committedRefs: ['a'.repeat(40)],
+      guidanceAffected: (paths) => paths.length > 0,
+    });
+    const step = plan.steps.find((item) => item.id === 'agent-guidance-paths');
+    assert.deepEqual(
+      step?.args,
+      ['scripts/check-agent-guidance-paths.js', '--commit', 'a'.repeat(40)],
+      change.file
+    );
+  }
+  const plan = planChecks(paths, context());
+  assert.deepEqual(
+    plan.steps.find((item) => item.id === 'agent-guidance-paths')?.args,
+    ['scripts/check-agent-guidance-paths.js']
+  );
+});
+
 test('docs changes check large deletions in the pushed commits', () => {
   const docs = planChecks(
     [{ status: 'D', file: 'apps/docs/build/old.mdx' }],

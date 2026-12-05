@@ -250,7 +250,7 @@ Tuturuuu procedures that follow from them:
   absolute path. Installing under an nvm major alias silently changes the default
   runtime for every shell on the host.
 - A failed-jobs-only rerun cannot reuse artifacts that its successful producer
-  uploaded in an earlier attempt. `scripts/ci/workflow-failed-rerun-artifacts.test.js`
+  uploaded in an earlier attempt. [`scripts/ci/workflow-failed-rerun-artifacts.test.js`](../../../../../scripts/ci/workflow-failed-rerun-artifacts.test.js)
   requires every workflow that reruns another run to declare its target and mode;
   partial reruns may only target workflows without artifact handoff.
 

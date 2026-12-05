@@ -359,7 +359,7 @@ The unbound legacy-address migration protocol is separate from RESTORE. Never
 wire its injected journal/provider ports from source tests alone: a concrete
 durable supplier, atomic one-time attempt claim, independent committed readbacks
 and real Auth identity/email qualification are missing activation gates. See
-`apps/docs/build/development-tools/employee-address-migration.mdx` for the
+[employee address migration](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-address-migration.mdx) for the
 protocol and its explicitly in-memory regression boundary.
 
 - Import Effect through `@tuturuuu/utils/effect`, not directly from `effect`,
@@ -406,7 +406,7 @@ protocol and its explicitly in-memory regression boundary.
   a callback, `?:` / `||` choice, `Reflect.apply` argument or a writer call
   in a comment is flagged; a writer name in a string, JSX text or a
   truthiness check (`if (utils.aoa_to_sheet)`) is not. The
-  `csv-export-safety` guard (`scripts/check-csv-export-safety.js`) enforces
+  `csv-export-safety` guard ([`scripts/check-csv-export-safety.js`](../../../../../scripts/check-csv-export-safety.js)) enforces
   this, with a reasoned allowlist and verbatim trigger mirrors for
   dependency-free packages.
 - Dashboard routes should stay thin server gates when the UI needs search,
@@ -532,7 +532,7 @@ revive this tree.
 - Route porting is gated on backend readiness: a route is portable only when an
   EXISTING `@tuturuuu/internal-api` reader already ships all its data. Raw
   `fetch('/api/...')`, `/internal/...`, or direct `@tuturuuu/supabase` client use
-  is rejected by `scripts/check-tanstack-api-access.js` — wire an internal-api
+  is rejected by [`scripts/check-tanstack-api-access.js`](../../../../../scripts/check-tanstack-api-access.js) — wire an internal-api
   facade instead, or leave the route for the backend wave that builds the reader.
 
 ## Cache Components (every Next app)
@@ -561,7 +561,7 @@ Rules:
   `ƒ (Dynamic)` in the build output.
 - Prefer the PPR shape where it fits: a static shell with the dynamic part in
   `<Suspense>` and `await connection()` *inside* the suspended component
-  (`apps/meet/[planId]` is the reference).
+  (see `apps/meet/src/app/[locale]/(app)/plans/[planId]/page.tsx`).
 - Unit tests invoke pages/handlers outside a request scope, where `connection()`
   throws. Stub it in the app's vitest setup, keeping the real module:
   `vi.mock('next/server', async (o) => ({ ...(await o()), connection: vi.fn() }))`.
@@ -734,7 +734,7 @@ Rules:
   ticket query strings. See the
   [collaboration behavior](../../../../../apps/docs/platform/features/meet-calls.mdx#collaboration-layout-and-document-presence).
 - A satellite that renders broad shared UI must be in the **checked** `APPS` list
-  in `scripts/i18n-namespace-check.js`, not `UNCHECKED_APPS`. Scanning only the
+  in [`scripts/i18n-namespace-check.js`](../../../../../scripts/i18n-namespace-check.js), not `UNCHECKED_APPS`. Scanning only the
   app's own source cannot see namespaces used *inside* `@tuturuuu/ui` /
   `@tuturuuu/satellite`, so a missing one surfaces as a runtime
   `MISSING_MESSAGE` instead of a CI failure.
@@ -751,7 +751,7 @@ Rules:
 Resolve imports to **absolute paths** before moving anything — a `from '@/'` grep
 is not enough, and every trap below cost a broken build or a failed test:
 
-- **Relative-sibling** imports (`../../x`) are invisible to a `@/` grep.
+- **Relative-sibling** imports are invisible to a search for the `@/` alias.
 - **Dynamic** imports — `await import('@/...')` has no `from` clause.
 - **Side-effect** imports — `import '@/lib/dayjs-setup'` has no `from` clause.
 - **npm deps of the extracted file** must be added to the *target package*
@@ -1507,7 +1507,7 @@ onboarding provider identity and fresh SQL account/profile/mailbox/grant proof,
 followed by actor reauthorization. Keep the GET supplier observation-only and
 retain attempted phase fences. Bound read admissions across remounts and stop on
 conflict, revocation, retired scope or budget exhaustion. See
-`apps/docs/build/development-tools/employee-schema-qualification.mdx` for the
+[employee schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx) for the
 contract, limits and regression/hosted evidence distinction.
 
 ### Simple Infrastructure account forms
@@ -1739,7 +1739,7 @@ coverage. The staging gateway entry and asset-service bypass require separate
 ownership and runtime qualification.
 
 The handwritten Apps staging gateway finalizes HSTS after staging cookie and HEAD
-wrappers. Its source entry regression is `scripts/hsts-apps-gateway-boundary.test.mjs`;
+wrappers. Its source entry regression is [`scripts/hsts-apps-gateway-boundary.test.mjs`](../../../../../scripts/hsts-apps-gateway-boundary.test.mjs);
 it covers canonical-host refusal, missing assets, redirects, binding failures and
 hostile duplicate headers. Route/framework suppliers are isolated; emitted Worker,
 WebSocket upgrade and deployment acceptance require separate execution evidence.

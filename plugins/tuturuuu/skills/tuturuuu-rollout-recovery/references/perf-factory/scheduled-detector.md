@@ -40,7 +40,7 @@ Setup:
    wrapper removes any stale `--out` before running): append one line to
    `tmp/perf-factory/dispatcher.log` and pass `--detector-exit 2` to the
    dispatch gate (which fails closed so nothing dispatches; the daily agent-log
-   review picks up repeats). When staging `scripts/perf/` into a temp
+   review picks up repeats). When staging [`scripts/perf/`](../../../../../../scripts/perf) into a temp
    directory, use a canonical (`pwd -P`) staging path and copy all runtime
    modules plus `perf-apps.json`. Never print or store `CLOUDFLARE_*` values.
    Then run

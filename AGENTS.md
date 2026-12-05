@@ -82,8 +82,7 @@ time.
   iteration", "by this lane", or agent names with times. Comments and docs also
   avoid "previously", "changed from", "now uses" and "used to be"; state the
   current behavior and its reason. A PR or commit body may describe the diff;
-  the discussion that led to it stays in the PR thread. Agent sessions run a
-  PreToolUse check that refuses such edits: rephrase, never work around it.
+  the discussion that led to it stays in the PR thread.
 - Do not manually edit `package.json` to add or update dependencies. Use the
   package manager command for the owning workspace.
 - Use Oxfmt for formatting and Oxlint for JavaScript/TypeScript linting. Run

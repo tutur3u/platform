@@ -18,7 +18,7 @@ app registration and proxy ownership, rather than a hard-coded incident inventor
 | Successful deployment marker and workflow SHA | Planner baseline; may predate an out-of-band rollback |
 | Satellite proxy → live platform API | The upstream route/auth contract the satellite requires |
 
-Use `tuturuuu.ts`, `scripts/ci/resolve-production-targets.ts`, the owning
+Use `tuturuuu.ts`, [`scripts/ci/resolve-production-targets.ts`](../../../../../scripts/ci/resolve-production-targets.ts), the owning
 the production planner and its Cloudflare publishers, and the satellite proxy configuration as maintained
 sources. Include platform Web and affected direct aliases such as Calendar or
 Infra when their routing matters. Finance, Inventory, Contacts, CMS, Tasks, and
@@ -69,7 +69,7 @@ mismatched SHA is not an acceptable production candidate. Fix its build provenan
 do not weaken the identity assertion or infer it from the branch name.
 
 The invalid machine-key GET/HEAD canaries in
-`scripts/ci/verify-staged-critical-app.js` must reach the normal 401 API boundary.
+[`scripts/ci/verify-staged-critical-app.js`](../../../../../scripts/ci/verify-staged-critical-app.js) must reach the normal 401 API boundary.
 They carry no valid application identity and cannot verify permissions, business
 CRUD, successful provider requests, mobile behavior, or signed-in UI. HTML,
 redirects, 404, and optional-protection 503 are different failures from the
@@ -123,9 +123,9 @@ E2E markers. Record exact SHA, attempt/job IDs, cleanup proof, and remaining gat
 
 ## Regression and evidence pointers
 
-- `scripts/ci/critical-rollout-workflow.test.js`: selected/unselected Web,
+- [`scripts/ci/critical-rollout-workflow.test.js`](../../../../../scripts/ci/critical-rollout-workflow.test.js): selected/unselected Web,
   promotion output, failure/cancellation, and satellite dependencies.
-- `scripts/ci/verify-staged-critical-app.test.js`: identity mismatch and API ingress
+- [`scripts/ci/verify-staged-critical-app.test.js`](../../../../../scripts/ci/verify-staged-critical-app.test.js): identity mismatch and API ingress
   probes, including the Learn catalog upstream.
 - `packages/utils/src/__tests__/daily-operation-download-isolation.test.ts`:
   ordinary reads versus explicit bulk protection.

@@ -14,7 +14,7 @@ localization changes.
   can defer that proof; record pending jobs and local results, then resume CI
   before calling the change release-ready.
 - For simulator/emulator validation against a seeded local backend, use the
-  local E2E environment (`scripts/thanh-e2e/thanh-e2e.mjs`, runbook
+  local E2E environment ([`scripts/thanh-e2e/thanh-e2e.mjs`](../../../../../scripts/thanh-e2e/thanh-e2e.mjs), runbook
   `apps/docs/build/development-tools/local-e2e.mdx`). On-device flows
   belong in `apps/mobile/integration_test/`; `flutter test -d` runs other test
   files on the host VM.
@@ -83,7 +83,7 @@ localization changes.
   `hasAuthenticatedBearerToken(request.headers)` from
   `@tuturuuu/utils/api-proxy-guard` only as an edge pass-through signal; route
   handlers remain responsible for validating the token and authorization.
-- Keep `scripts/check-mobile-api-mappings.js` aligned with every configured
+- Keep [`scripts/check-mobile-api-mappings.js`](../../../../../scripts/check-mobile-api-mappings.js) aligned with every configured
   mobile satellite origin. It verifies canonical route ownership and ensures
   each satellite proxy preserves bearer-authenticated mobile API access.
 
@@ -144,7 +144,7 @@ localization changes.
 ## Design System And shadcn Removal
 
 - Import `package:mobile/core/ui/ui.dart`, not `package:shadcn_flutter` or its
-  shims. `scripts/check-mobile-shadcn-imports.js` (CI Mobile Analysis and
+  shims. [`scripts/check-mobile-shadcn-imports.js`](../../../../../scripts/check-mobile-shadcn-imports.js) (CI Mobile Analysis and
   `bun check:changed`) fails on new importers and on stale entries in
   `apps/mobile/tool/shadcn_import_allowlist.txt`. After migrating a file, run
   `node scripts/check-mobile-shadcn-imports.js --prune`; never add entries
@@ -157,7 +157,7 @@ localization changes.
   `AppCheckbox`, `AppToggleRow`, `AppCheckboxRow`, `AppChip`, `AppSlider`,
   `AppSelect`, `showAppDatePicker`, `showAppTimePicker`, `showAppToast`,
   `AppScaffold`. Run
-  `scripts/mobile-shadcn-codemod.js` for the mechanical Gap/Theme/icon renames
+  [`scripts/mobile-shadcn-codemod.js`](../../../../../scripts/mobile-shadcn-codemod.js) for the mechanical Gap/Theme/icon renames
   on whole libraries; part files inherit their library's import.
 - Colours come from `AppColorTokens`, a `ThemeExtension` derived from the
   appearance scheme; do not hard-code hues or read shad colour schemes in new

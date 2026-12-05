@@ -35,8 +35,8 @@ ordinary admission. For a legacy retained fence, use the operator guide's stale-
 procedure: stop new submissions, verify dead owner/child/group and unchanged
 token, preserve the directory, and never clear a mutation fence or live queue.
 
-Integrity regressions live in `scripts/sdk-rollout-descriptor.test.js` and
-`scripts/sdk-rollout-race.test.js`. The filesystem-injected race tests can run
+Integrity regressions live in [`scripts/sdk-rollout-descriptor.test.js`](../../../../../scripts/sdk-rollout-descriptor.test.js) and
+[`scripts/sdk-rollout-race.test.js`](../../../../../scripts/sdk-rollout-race.test.js). The filesystem-injected race tests can run
 against historical source with `SDK_ROLLOUT_TEST_REF=<git-ref>`; confirm actual
 swap/assertion failures rather than loader errors. Directory identity checks
 cover enumeration and recursive hashing. Cache manifests deliberately follow

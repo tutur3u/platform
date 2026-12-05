@@ -44,7 +44,7 @@ alternative was refuted.
 
 ## 1. Frame the regression
 
-1. Load the detector record (`scripts/perf/perf-regression-detector.mjs`
+1. Load the detector record ([`scripts/perf/perf-regression-detector.mjs`](../../../../../scripts/perf/perf-regression-detector.mjs)
    output). Rerun its stored `zone-latency` query with
    `node scripts/perf/perf-regression-detector.mjs rerun --record <file>
    --regression <id> --query zone-latency` and confirm the breach still shows.
@@ -64,7 +64,7 @@ alternative was refuted.
 ## 2. Cloudflare Workers apps behind the gateway
 
 Apps mounted at `tuturuuu.com/<app>` (Forms, Tools, Roadmap and others in
-`scripts/perf/perf-apps.json`) are measured at two layers.
+[`scripts/perf/perf-apps.json`](../../../../../scripts/perf/perf-apps.json)) are measured at two layers.
 
 **Gateway TTFB and errors per window** — the detector's `zone-latency` query
 (`httpRequestsAdaptiveGroups`, `edgeTimeToFirstByteMsP50/P95/P99`,
@@ -109,10 +109,8 @@ recent-invocation review; store the command, not the output.
   query. Speed Insights, when enabled for the project, gives route-level TTFB and
   Web Vitals by deployment.
 - Route budget: a deploy rejected for the 2,048 routing-rule limit is a
-  deploy-time regression. Read the CI log line from
-  `node scripts/ci/check-web-vercel-route-budget.js` (budget 1,948) with
-  `gh run view <run-id> --log | grep 'Web Vercel output routes'`, then diff the
-  route inventory between the last accepted and the rejected commit
+  deploy-time regression. Read the rejected deployment's build output, then
+  compare the route inventory with the last accepted commit
   (`git diff --stat <good>..<bad> -- 'apps/web/src/app/**/route.ts'
   'apps/web/src/app/**/page.tsx'`).
 - Release follow-through and alias identity: `$tuturuuu-rollout-recovery`

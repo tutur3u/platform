@@ -233,7 +233,7 @@ No non-disposable apply is authorized by this verifier or the proposal migration
   `template-backgrounds`, `topic-announcements`, `.tuturuuu`). Issue signed
   upload URLs from the owning API after an ownership check. When you add a
   private root, update the helper, `workspace-storage-roots.ts` and
-  `tests/workspace-storage-least-privilege-rls.sql` together, and audit every
+  `apps/database/supabase/tests/workspace-storage-least-privilege-rls.sql` together, and audit every
   request-scoped caller first: route-level user clients must move to a
   service-role storage client, and owning APIs that list through
   `listWorkspaceStorageDirectory` pass `serviceRoot`. See
@@ -299,7 +299,7 @@ No non-disposable apply is authorized by this verifier or the proposal migration
   an eligibility precondition, not canonical signup behavior. No membership deletion,
   broad trigger bypass or production alteration. Selector/static/parser checks are
   not SQL AFTER qualification. See
-  `apps/docs/build/development-tools/employee-schema-qualification.mdx` for the
+  [employee schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx) for the
   exact input combination and staged BEFORE/AFTER boundary.
 
 - New workspaces seed `workspace_default_permissions` with `admin` for every
@@ -337,7 +337,7 @@ profile for the full selected migration snapshot, 172 foundation plus 24 journal
 rollback assertions and same-database private RPC type generation. Keep employee
 journal/HTTP/RESTORE/address-migration profiles off for this selection. Require the exact-source
 receipt, fixture/type digests and positive cleanup; provider, explicit consent and runtime
-acceptance remain separate gates. See [schema qualification](../../../../../apps/docs/build/development-tools/employee-schema-qualification.mdx#personal-journal-schema-qualification).
+acceptance remain separate gates. See [schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx#personal-journal-schema-qualification).
 
 Correct chronology only for a new, unapplied PR migration, preserving its SQL
 bytes. Never rename an applied migration or reuse old-source SQL/type receipts
@@ -362,7 +362,7 @@ refresh tokens and simulates a lost PUT acknowledgement without replay; its mail
 table and journal are fixtures, not full-schema proof. Add the separate 10-assertion
 migration packet through the opt-in trusted-control schema selection; preserve
 foundation172, journal301, HTTP29 and separately admitted RESTORE66 receipts.
-See `apps/docs/build/development-tools/employee-address-migration.mdx` for the
+See [employee address migration](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-address-migration.mdx) for the
 canonical fingerprint, lock scope, mail prerequisites and remaining runtime gates.
 The bounded Google-destination path is a separate contract: exactly one original
 Google identity already verifies the exact canonical destination and stable
@@ -385,7 +385,7 @@ phase counts, real committed readbacks, zero child exit and owned cleanup. Injec
 lost acknowledgements after real PostgREST/GoTrue completion and retain operation
 and user UUIDs; reconciliation must never repeat the provider mutation. SQL ACL
 checks and real Auth transport remain separate from Web/satellite session proof.
-See [employee schema qualification](../../../../../apps/docs/build/development-tools/employee-schema-qualification.mdx).
+See [employee schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx).
 
 ## Inventory concurrency lock boundaries
 
@@ -455,7 +455,7 @@ GREEN employee HTTP flag cannot substitute for this profile's qualified receipt.
 Creation-only coverage does not certify native message timestamps or provider,
 device, upgrade or production behavior. Keep explicit bridge targets outside
 ordinary suite discovery and fail when their actual envelope is absent.
-See [schema qualification](../../../../../apps/docs/build/development-tools/employee-schema-qualification.mdx#opt-in-chat-initial-settings-qualification)
+See [schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx#opt-in-chat-initial-settings-qualification)
 for inputs, phase boundaries and evidence. Preserve CI-only dependency setup and
 existing local cold-restore/resource holds.
 
@@ -480,7 +480,7 @@ SQL failure or failed database cleanup cannot produce sourceCompilerQualified.
 Emitted public-package acceptance remains false/separate. Checked-in-schema compiler
 smoke validates the fixture only; it is not same-database generation/catalog evidence.
 See [delivery evidence](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#validation-and-delivery-evidence)
-and the root-discovered `scripts/employee-public-consumer-qualification.test.mjs`.
+and the root-discovered [`scripts/employee-public-consumer-qualification.test.mjs`](../../../../../scripts/employee-public-consumer-qualification.test.mjs).
 
 
 For the Google-destination provider qualification, require a valid disposable
@@ -504,7 +504,7 @@ with exact original identity, expired lease, two-event history, retained intent
 and independent current absence guards. Absence and temporal provider logs are
 not rejection proof. Preserve all history and target IDs, append the audit event,
 then require explicit normal CREATE with a fresh lease and password. See
-`apps/docs/build/development-tools/employee-schema-qualification.mdx` for the
+[employee schema qualification](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-schema-qualification.mdx) for the
 operator boundary and canonical rollback/GoTrue/PostgREST regression coverage.
 
 Recovery admission and committed repair readback use the separate service-only
@@ -527,7 +527,7 @@ write or replace its UUID. Require committed adoption/readiness before ordinary
 reserve/claim/complete. Use the canonical full-schema rollback packet and
 same-database type generation; source-only tests or a minimal fixture cannot
 qualify SQL. See the retained-adoption section of
-`apps/docs/build/development-tools/employee-address-migration.mdx` for its narrow
+[employee address migration](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-address-migration.mdx) for its narrow
 four-relation allowance, graph rejection rules and operational fences.
 
 ### Managed employee profile updates
@@ -588,7 +588,7 @@ New retention scheduling belongs in Cloudflare Cron Control. Its service-only
 `private.prune_cron_history(integer)` RPC bounds each table's oldest completed
 seven-day history batch; unfinished executions remain for recovery. See the
 [Cron Control runbook](https://github.com/tutur3u/internal-docs/blob/main/docs-internal/build/devops/cloudflare-cron-control.mdx#seven-day-database-cron-history)
-and `supabase/tests/cron-history-retention.sql` for the role, budget and replay
+and `apps/database/supabase/tests/cron-history-retention.sql` for the role, budget and replay
 regressions. Never add a cleanup pg_cron job to repair an accumulating history table.
 
 ### Task list and assignment policies
@@ -674,7 +674,7 @@ through another ownership cascade; reproduce with populated rows before changing
 it. Inspect DELETE triggers and policy functions as well as FKs.
 
 Use `apps/database/verification/workspace-delete-catalog-audit.sql` for the query.
-The D regression is `supabase/tests/workspace-delete-fk-cascade.sql`. Its companion
+The D regression is `apps/database/supabase/tests/workspace-delete-fk-cascade.sql`. Its companion
 `workspace-delete-fk-roundtrip.py` takes an isolated workspace-delete Docker DB
 container and a private output directory, compares complete schema dump bytes
 with a fixed pg_dump restrict key, tests NOT VALID and validated behavior, and
@@ -699,7 +699,7 @@ that name predates D on a target, preserve it rather than dropping it on rollbac
 
 ### Local independent-session pgTAP fixtures
 
-Use `tests/helpers/local-dblink.inc` before transactions and fixture writes.
+Use `apps/database/supabase/tests/helpers/local-dblink.inc` before transactions and fixture writes.
 Stock Supabase uses SCRAM on `db.supabase.internal:5432`, while loopback trust
 does not satisfy non-superuser dblink authentication even when a password is
 supplied. Preserve `test.dblink_connstr` for other disposable runners and treat

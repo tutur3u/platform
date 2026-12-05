@@ -289,6 +289,7 @@ test('the hook notes untracked translation inputs in other workspaces and does n
     const answers = {
       'git config': '',
       'git rev-parse HEAD': head,
+      'git rev-parse --verify --quiet': head,
       'git status': '',
       'git merge-base': 'base',
       'git diff --name-status': `M\0${changed}\0`,
@@ -296,6 +297,7 @@ test('the hook notes untracked translation inputs in other workspaces and does n
     };
     const result = main(['--hook', '--no-ttr', ...flags], {
       root,
+      guidanceAffected: () => false,
       stdin: `refs/heads/fix/x ${head} refs/heads/fix/x ${'0'.repeat(40)}\n`,
       env: { TUTURUUU_PRE_PUSH: '1' },
       execFile: (command, args) => {

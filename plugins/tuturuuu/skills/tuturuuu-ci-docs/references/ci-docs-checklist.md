@@ -56,7 +56,7 @@ the publisher's version history or settings checks.
   qualified `refs/heads/main`. Apply every existing contract to that source and
   reread its proof; failed or superseded evidence never counts. Keep the platform
   marker bound to the production target. Cover fallback failures in
-  `scripts/ci/production-marker-tree-parent.test.js`.
+  [`scripts/ci/production-marker-tree-parent.test.js`](../../../../../scripts/ci/production-marker-tree-parent.test.js).
   Keep the verifier inline when old target checkouts lack new helpers. Database
   migration paths must select the platform deployment so that marker exists.
   Every enabled admitted staging target must apply and emit its exact-target marker,
@@ -86,7 +86,7 @@ the publisher's version history or settings checks.
   production and release-please pushes retain non-cancelling SHA/run/attempt
   groups, as do reruns and dispatches. Preserve explicit deployment and paused
   runtime exceptions. Never combine `queue: max` with cancellation enabled.
-- When changing concurrency, search workflow-reading tests outside `scripts/ci`
+- When changing concurrency, search workflow-reading tests outside [`scripts/ci`](../../../../../scripts/ci)
   as well as the root suite. Database contract workflows run their own Node
   tests; root script discovery does not include all of them. Verify behavior
   across events, refs, SHAs, run IDs and attempts, retaining negative controls.
@@ -114,7 +114,7 @@ the publisher's version history or settings checks.
 ## Meet Dry-Run Artifact Scratch
 
 Keep both frontend dry-runs in `meet-cloudflare.yaml` routed through
-`scripts/ci/meet-dry-run-scratch.mjs`, run from `apps/meet` with `"$SOURCE_SHA"`.
+[`scripts/ci/meet-dry-run-scratch.mjs`](../../../../../scripts/ci/meet-dry-run-scratch.mjs), run from `apps/meet` with `"$SOURCE_SHA"`.
 It derives config from `verify-meet-start-output.js`, requires the manifest and
 strict canonical directory seal, and records preabsence of the emitted config
 parent's `.wrangler/tmp` and `.wrangler`. It retains the existing app-owned
@@ -175,7 +175,7 @@ artifact procedure; this wrapper does not qualify hosted behavior or deployment.
 
 ## Windows Flutter installer verification
 
-Reuse `desktop-beta.yaml` and `scripts/desktop-deployment/package-windows.mjs`
+Reuse `desktop-beta.yaml` and [`scripts/desktop-deployment/package-windows.mjs`](../../../../../scripts/desktop-deployment/package-windows.mjs)
 for unsigned Windows release work. A branch dispatch with `dry_run=true` builds
 only on GitHub-hosted Windows, uploads the installer and checksum receipt, and
 never publishes. `smoke-windows.ps1` silently installs that installer, checks

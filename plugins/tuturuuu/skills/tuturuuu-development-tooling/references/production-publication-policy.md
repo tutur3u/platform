@@ -40,5 +40,5 @@ separate from these source checks; see
 `bun check:changed` selects the production publication coverage and serving
 topology tests when their planner configuration, profiles or publisher inputs
 change. Add supplier-path regressions in
-`scripts/check-changed/ci-contracts.test.js` when either test takes a new
+[`scripts/check-changed/ci-contracts.test.js`](../../../../../scripts/check-changed/ci-contracts.test.js) when either test takes a new
 repository input. The exact-commit production workflows own execution proof.

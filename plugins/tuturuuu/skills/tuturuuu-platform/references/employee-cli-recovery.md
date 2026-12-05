@@ -15,7 +15,7 @@ awaited resume work before disclosure; denial can follow a committed mutation,
 so withhold the result, retain original evidence and guide inspection without
 replay. Typed clients accept only 200 adjudication readback, 201 created, 202
 pending and 409 conflict with matching payloads. See the
-[CLI recovery runbook](../../../../../apps/docs/build/development-tools/employee-cli-recovery.mdx)
+[CLI recovery runbook](https://github.com/tutur3u/internal-docs/blob/main/apps/docs/build/development-tools/employee-cli-recovery.mdx)
 and the focused CLI recovery authorization/boundary/client tests. Independent
 review and exact Web build CI precede release-owner runtime acceptance.
 

@@ -90,6 +90,20 @@ deletions, and includes each Node test file once in `script-tests`.
 | Docs audit helpers and inputs, inactive runtime configuration, public schema and workspace permission tests, and selected workflow contracts | The matching audit or fixture test |
 | Any path a repository-wide inventory reads: the planner reuses each guard's own path rule (`isScannedPath` in `scripts/check-visible-loading-text.js`, and `scripts/meet-inventory-scopes.js` for the two Meet guards, which covers JS/TS/SQL under `apps/web`, `packages` and migrations, or under `apps`, `packages` and `scripts`), plus each guard's script, pinned baseline and direct inputs such as `packages/utils/package.json` | Repository-wide inventories: visible loading-text baseline, Meet erase inventory, and Meet transcript-reader allowlist. Each reads tracked regular files only, never through a symlink, so ignored build output and untracked work never enter it, and each takes about 1–2.5 s on a warm checkout |
 
+In local checks, edits to guidance, cited paths and symlinks select the agent
+guidance path check, as do deletions and renames. Working-tree mode includes
+untracked guidance and checks targets on disk. The pre-push hook scans the full
+snapshot of every unique pushed commit tip, including commits reached through
+tags. It skips deletions, tags to non-commit objects and tags already reachable
+from the destination’s locally tracked default branch. Each branch tip is still
+checked. If the hook reports a missing pushed object, fetch the destination refs
+and retry. Push at most 16 unique tips that need checking. In a skill,
+backticked paths starting with `scripts/`, `references/`, `assets/` or
+`agents/` refer to that skill. Use a Markdown link with an explicit relative
+destination for a same-named repository path. The
+[allowlist](https://github.com/tutur3u/platform/blob/main/scripts/check-agent-guidance-paths/allowlist.json)
+records exact exceptions. Section anchors are outside the check's scope.
+
 Path selectors for repository tests live in
 `scripts/check-changed/ci-contracts.js`. Guard selectors live in
 `scripts/ci/check-map.json`. Add both a supplier-path assertion and an unrelated

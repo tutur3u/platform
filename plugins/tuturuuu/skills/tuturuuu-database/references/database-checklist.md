@@ -21,14 +21,14 @@ Use this checklist for Supabase, RLS, API route, and database type changes.
   `SELECT private.grant_mastermind_root_creator();` with explicit production GO.
   It grants only through the audited helper from `20261030113001`; never adopt
   a namesake role. Cover bootstrap and reruns in `manage-mastermind-owner-grant.sql`
-  and rollback provenance with `scripts/mastermind-owner-rollback-test.py`.
+  and rollback provenance with `apps/database/scripts/mastermind-owner-rollback-test.py`.
 - Materialize replacement parent rows before rewiring child tables.
 - Update trigger helpers and underlying `CHECK` constraints together when tightening limits.
 - Audit reset/bootstrap scripts when strict limits change.
 - Nova session inserts must check overlapping active sessions after acquiring the
   challenge lock, alongside attempt counts. Keep the expiry boundary exclusive,
   retain expired attempt history, and use explicit UTC dates for daily limits.
-  Verify with `supabase/tests/private-schema-nova-session-limits.sql` through
+  Verify with `apps/database/supabase/tests/private-schema-nova-session-limits.sql` through
   `sb:validate:isolated`; the HTTP conflict path is covered in Nova session tests.
 
 ## Runtime Access

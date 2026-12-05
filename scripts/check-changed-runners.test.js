@@ -19,6 +19,7 @@ function plan(files, deps = {}) {
   assert.equal(
     main(['--dry-run', '--files', ...files], {
       execFile: git(),
+      guidanceAffected: () => false,
       log: (line) => logs.push(line),
       ...deps,
     }),

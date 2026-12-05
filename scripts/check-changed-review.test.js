@@ -76,7 +76,11 @@ function hook(stdin, upstream = 'refs/remotes/origin/fix/routing') {
       env: { TUTURUUU_PRE_PUSH: '1' },
       execFile: (_command, args) => {
         if (args[0] === 'config') return 'true';
-        if (args[0] === 'rev-parse') return head;
+        if (args[0] === 'rev-parse') {
+          if (args.at(-1)?.startsWith('refs/remotes/'))
+            throw new Error('no default tracking ref in this fixture');
+          return head;
+        }
         if (args[0] === 'status') return '';
         if (args[0] === 'merge-base') return 'base';
         if (args[0] === 'branch') return 'tmp/agent';
