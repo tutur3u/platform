@@ -675,6 +675,16 @@
       "types": "./dist/worlds.d.ts",
       "import": "./dist/worlds.js",
       "require": "./dist/worlds.js"
+    },
+    "./resource-grants": {
+      "types": "./dist/resource-grants.d.ts",
+      "import": "./dist/resource-grants.js",
+      "require": "./dist/resource-grants.js"
+    },
+    "./resource-grants-server": {
+      "types": "./dist/resource-grants-server.d.ts",
+      "import": "./dist/resource-grants-server.js",
+      "require": "./dist/resource-grants-server.js"
     }
   },
   "devDependencies": {
