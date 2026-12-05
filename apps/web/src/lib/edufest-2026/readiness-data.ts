@@ -192,7 +192,7 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     evidence: [MEET_QA_BUILD],
     blocker: {
       en: 'Share and Quiz Arena were shown in rehearsals. A fresh full Meet QA pass remains open.',
-      vi: 'Chia sẻ và Quiz Arena đã được trình diễn trong các buổi tập duyệt. Vẫn còn một lượt QA đầy đủ mới cho Meet.',
+      vi: 'Chia sẻ và Quiz Arena đã được trình diễn trong các buổi tập duyệt. Meet vẫn cần thêm một lượt QA đầy đủ.',
     },
     fallback: {
       en: 'Use the three minutes of slack; run the team-quiz demo on the public page.',
@@ -255,7 +255,7 @@ export const EDUFEST_READINESS: readonly DemoReadiness[] = [
     evidence: [MEET_QA_BUILD],
     blocker: {
       en: 'Q&A was shown in rehearsals. A fresh full Meet QA pass remains open.',
-      vi: 'Hỏi đáp đã được trình diễn trong các buổi tập duyệt. Vẫn còn một lượt QA đầy đủ mới cho Meet.',
+      vi: 'Hỏi đáp đã được trình diễn trong các buổi tập duyệt. Meet vẫn cần thêm một lượt QA đầy đủ.',
     },
     fallback: {
       en: 'Take spoken questions; the 10:45–11:00 buffer absorbs overrun.',
