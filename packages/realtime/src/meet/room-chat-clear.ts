@@ -53,7 +53,8 @@ function clearedFileIds(
 ) {
   const ids = new Set(cleared.flatMap((entry) => entry.attachmentIds ?? []));
   for (const [id, file] of Object.entries(state.attachments ?? {}))
-    if (file.sharedAt && Date.parse(file.sharedAt) <= now) ids.add(id);
+    if (!file.discarded && file.sharedAt && Date.parse(file.sharedAt) <= now)
+      ids.add(id);
   return ids;
 }
 
@@ -78,6 +79,7 @@ function eraseClearedFiles<State extends MeetRoomSnapshot>(
       const generation = roomChatKeyGeneration(roomId, file.path);
       if (
         generation &&
+        workspace !== undefined &&
         file.storageWsId === workspace &&
         (!file.generation ||
           file.generation.toLowerCase() === generation.toLowerCase())

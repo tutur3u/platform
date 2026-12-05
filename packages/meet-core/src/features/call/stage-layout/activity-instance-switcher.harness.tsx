@@ -167,6 +167,7 @@ export function setupSwitcherHarness() {
     server.updates.length = 0;
     server.manage = true;
     server.failSwitchTo = null;
+    server.failArchive = false;
     server.error.mockReset();
   });
 

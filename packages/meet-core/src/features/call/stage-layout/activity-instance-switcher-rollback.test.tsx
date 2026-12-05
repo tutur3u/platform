@@ -147,6 +147,19 @@ it('archives a new deck the room refused once the server is back on the old one'
   expect(roomFronts()).toEqual(['Heart', 'Lungs', 'Veins']);
 });
 
+it('reports a failed archive of the refused deck after the switch back', async () => {
+  server.failArchive = true;
+  await createRefused(false);
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.action_failed)
+  );
+  await waitFor(() =>
+    expect(server.error).toHaveBeenCalledWith(t.room_not_ready)
+  );
+  expect(server.instances.find((i) => i.isActive)?.id).toBe(A);
+  expect(server.instances[1]?.metadata).not.toMatchObject({ archived: true });
+});
+
 it('reports a failed switch back and leaves the new deck unarchived', async () => {
   await createRefused(true);
   await waitFor(() =>

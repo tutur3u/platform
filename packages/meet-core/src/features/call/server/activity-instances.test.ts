@@ -299,6 +299,14 @@ describe('activity-instances server service', () => {
         metadataPatch: { archived: true },
       })
     ).rejects.toMatchObject({ status: 409 });
+    // A non-manager is refused before learning the deck is active.
+    await expect(
+      mod.runMeetingActivityInstanceAction(member({ isHost: false }), {
+        action: 'update',
+        instanceId,
+        metadataPatch: { archived: true },
+      })
+    ).rejects.toMatchObject({ status: 403 });
     expect(fx.rpc).not.toHaveBeenCalledWith(
       'update_meet_activity_instance_state',
       expect.anything()

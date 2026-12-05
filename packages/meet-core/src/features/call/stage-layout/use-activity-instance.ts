@@ -315,7 +315,7 @@ export function useActivityInstance({
           instanceId: instance.id,
           activityKind: kind,
           metadataPatch: { archived: true },
-        }).catch(() => undefined);
+        }).catch(() => toast.error(t('action_failed')));
       throw rolledBack ? new RoomNotReadyError() : new RollbackFailedError();
     }
     hydratedIdRef.current = instance.id;

@@ -23,6 +23,8 @@ export const server = {
   error: vi.fn(),
   /** Fails a switch to this instance, as a dropped request does. */
   failSwitchTo: null as string | null,
+  /** Fails every archive request. */
+  failArchive: false,
 };
 
 export const internalApiMock = {
@@ -60,6 +62,8 @@ export const internalApiMock = {
         if (action.metadata)
           item.metadata = action.metadata as Record<string, unknown>;
         const patch = (action.metadataPatch ?? {}) as Record<string, unknown>;
+        if (patch.archived === true && server.failArchive)
+          throw new Error('archive failed');
         // The server refuses to archive the active instance.
         if (patch.archived === true && item.isActive)
           throw Object.assign(new Error('Active activity instance'), {

@@ -293,8 +293,12 @@ export async function runMeetingActivityInstanceAction(
     }
     // The deck the room is on cannot be archived; a stale picker would
     // otherwise hide the active deck from every host.
-    if (action.metadataPatch?.archived === true && target.is_active)
+    if (action.metadataPatch?.archived === true && target.is_active) {
+      // Only a manager learns which deck is active.
+      if (!(await canManageActivity(access)))
+        throw new MeetCallAccessError(403, 'Activity management required');
       throw new MeetCallAccessError(409, 'Active activity instance');
+    }
     if (action.metadataPatch) {
       metadata = mergeMetadataPatch(
         mapActivityInstance(target).metadata,
