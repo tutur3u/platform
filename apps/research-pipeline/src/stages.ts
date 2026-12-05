@@ -138,7 +138,10 @@ export function createStageHandlers(
       ) {
         throw new PipelineInputError('Document revision is missing');
       }
-      if (document.kind === 'unknown')
+      // Flagged documents stay stored with their flag; no model reads them.
+      if (document.flag === 'unreadable')
+        return { status: 'skipped', reason: 'unreadable' };
+      if (document.kind === 'unknown' || document.flag === 'unknown-type')
         return { status: 'skipped', reason: 'unknown-type' };
       if (
         !document.preparedBlobKey &&
