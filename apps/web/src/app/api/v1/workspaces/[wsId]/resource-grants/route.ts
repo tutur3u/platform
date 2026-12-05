@@ -19,6 +19,7 @@ import {
   notFound,
   presentGrants,
   RESOURCE_GRANT_MANAGE_PERMISSION,
+  readAvailableGrantee,
   readJsonBody,
   withGrantAccess,
   writeFailureResponse,
@@ -92,24 +93,12 @@ export const POST = withGrantAccess(async ({ request, user, permissions }) => {
   if (expiryError) return expiryError;
 
   const admin = await createAdminClient({ noCookie: true });
-  const grantee = await admin
-    .from('workspaces')
-    .select('id,personal')
-    .eq('id', input.granteeWsId)
-    .maybeSingle();
-  if (grantee.error) {
-    console.error('Failed to load grantee workspace', {
-      error: grantee.error,
-      wsId: ownerWsId,
-    });
-    return grantJson(500, 'Failed to save the grant');
-  }
-  if (!grantee.data || grantee.data.personal)
-    return grantJson(
-      404,
-      'Workspace not found',
-      'RESOURCE_GRANT_GRANTEE_NOT_FOUND'
-    );
+  const grantee = await readAvailableGrantee(
+    admin,
+    ownerWsId,
+    input.granteeWsId
+  );
+  if (!grantee.ok) return grantee.response;
 
   const write = await insertResourceGrant(admin, {
     actorId: user.id,

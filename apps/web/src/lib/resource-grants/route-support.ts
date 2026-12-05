@@ -17,6 +17,7 @@ import { getPermissions, verifySecret } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { CURRENT_USER_APP_SESSION_AUTH } from '@/legacy-api-routes/v1/users/me/session-auth';
 import { withSessionAuth } from '@/lib/api-auth';
+import type { RateLimitConfig } from '@/lib/rate-limit';
 
 /** Grants are managed by holders of this permission in the owner workspace. */
 export const RESOURCE_GRANT_MANAGE_PERMISSION = 'manage_workspace_members';
@@ -47,10 +48,11 @@ export interface GrantRouteContext<P> {
 /**
  * Session auth (IP block, mutation rate limit, suspension check, Tuturuuu
  * app sessions) plus workspace membership. Non-members answer 403 before
- * the handler runs.
+ * the handler runs. `rateLimit` also limits reads when set.
  */
 export function withGrantAccess<P extends { wsId: string }>(
-  handler: (context: GrantRouteContext<P>) => Promise<NextResponse>
+  handler: (context: GrantRouteContext<P>) => Promise<NextResponse>,
+  options: { rateLimit?: RateLimitConfig } = {}
 ) {
   return withSessionAuth<P>(
     async (request, { user }, params) => {
@@ -62,7 +64,7 @@ export function withGrantAccess<P extends { wsId: string }>(
         );
       return handler({ request, user, permissions, params });
     },
-    { allowAppSessionAuth: CURRENT_USER_APP_SESSION_AUTH }
+    { allowAppSessionAuth: CURRENT_USER_APP_SESSION_AUTH, ...options }
   );
 }
 
@@ -193,4 +195,53 @@ export async function presentGrants(
     ...toResourceGrant(row, workspaces, now),
     owner: workspaces.get(row.owner_ws_id) ?? null,
   }));
+}
+
+const GRANTEE_UNAVAILABLE = () =>
+  grantJson(
+    404,
+    'This workspace cannot receive access',
+    'RESOURCE_GRANT_GRANTEE_UNAVAILABLE'
+  );
+
+/**
+ * A grantee must be an existing team workspace other than the owner.
+ * Unknown, personal and owner ids answer the same error, so the response
+ * never tells whether a workspace exists.
+ */
+export async function readAvailableGrantee(
+  admin: TypedSupabaseClient,
+  ownerWsId: string,
+  granteeWsId: string
+): Promise<
+  | { ok: true; workspace: ResourceGrantWorkspace }
+  | { ok: false; response: NextResponse }
+> {
+  if (granteeWsId === ownerWsId)
+    return { ok: false, response: GRANTEE_UNAVAILABLE() };
+  const { data, error } = await admin
+    .from('workspaces')
+    .select('id,name,avatar_url,personal')
+    .eq('id', granteeWsId)
+    .maybeSingle();
+  if (error) {
+    console.error('Failed to load grantee workspace', {
+      error,
+      wsId: ownerWsId,
+    });
+    return {
+      ok: false,
+      response: grantJson(500, 'Failed to load the workspace'),
+    };
+  }
+  if (!data || data.personal)
+    return { ok: false, response: GRANTEE_UNAVAILABLE() };
+  return {
+    ok: true,
+    workspace: {
+      id: data.id,
+      name: data.name ?? null,
+      avatarUrl: data.avatar_url ?? null,
+    },
+  };
 }

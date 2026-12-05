@@ -47,7 +47,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
     from: () => ({
       select: (columns: string) =>
-        columns === 'id,personal'
+        columns === 'id,name,avatar_url,personal'
           ? { eq: () => ({ maybeSingle: mocks.grantee }) }
           : { in: mocks.workspaces },
     }),
@@ -264,14 +264,17 @@ describe('POST resource grants', () => {
     expect(response.status).toBe(201);
   });
 
-  it('refuses unknown and personal grantee workspaces', async () => {
+  it('refuses unknown and personal grantees with one generic error', async () => {
     mocks.grantee.mockResolvedValueOnce({ data: null, error: null });
-    expect((await create(validBody)).status).toBe(404);
+    const unknown = await create(validBody);
     mocks.grantee.mockResolvedValueOnce({
       data: { id: PARTNER, personal: true },
       error: null,
     });
-    expect((await create(validBody)).status).toBe(404);
+    const personal = await create(validBody);
+    expect(unknown.status).toBe(404);
+    expect(personal.status).toBe(404);
+    expect(await unknown.json()).toEqual(await personal.json());
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
