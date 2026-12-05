@@ -93,6 +93,12 @@ D1 atomically exchanges a finite project budget for each new run. It admits each
 3. Check the stored Queue, Workflow and stage permit counts for the stopped epoch. Confirm that a delayed delivery cannot acquire new permits. Terminal runs schedule no follow-up jobs.
 4. Open a new bounded epoch only from authorized operations after the project policy, workspace flag, resource bindings and gateway policy are verified.
 
+A closed fence stops a stage unconditionally. A handler failure, an unspent retry budget or a claim still awaiting its lease never schedules another attempt once the fence is closed. Each stop is recorded once in the control store's `audit` table as `pipeline.fence-tripped`, with actor `system:research-pipeline` and the run ID as subject. Check those events in step 3.
+
+The read stage skips a document flagged `unreadable` or `unknown-type` before reading its source, so no extraction model sees it. The document and its flag stay stored. Before the score stage embeds or writes anything, it checks that the score and every entity, fact and edge name the run's project, and every fact the run's document. `writePipelineResult` repeats that check, so a mismatched row fails the run and writes nothing.
+
+Inference endpoints use HTTPS. Plain HTTP is accepted only for a loopback host (`127.0.0.0/8`, `::1`, `localhost`). A base URL with credentials, a query or a fragment is refused, including a bare `?` or `#`.
+
 The checked-in Worker config uses placeholder resources and starts disabled. The HTTPS router uses a fixed DeepInfra route for Qwen3-VL 30B extraction and multilingual BGE-M3 embeddings. It checks the model and serving host against the project policy before each call. The dedicated gateway account, gateway ID, and token are supplied by `RESEARCH_GATEWAY_ACCOUNT_ID`, `RESEARCH_GATEWAY_ID`, and `RESEARCH_GATEWAY_TOKEN`. The AI Gateway custom provider must point to DeepInfra's canonical HTTPS endpoint. Verify that route and its model policy before opening a project epoch. The example gateway policy and its provider configuration require Security Desk ACK before application. [Cloudflare AI Gateway custom providers](https://developers.cloudflare.com/ai-gateway/configuration/custom-providers/), [AI Gateway policy evaluation](https://developers.cloudflare.com/ai-gateway/features/policies/), [DeepInfra model catalog](https://deepinfra.com/models/embeddings)
 
 ## Operation limits

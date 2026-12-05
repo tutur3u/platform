@@ -24,6 +24,13 @@ ttr research export --from <report.json> [--out <dir>] [--format json|csv|both]
 CLI entry is a regular file inside it. It then records the real path in
 `research-checkout.json` (mode 0600) next to the `ttr` config file.
 
+Link only your own checkout: a clone you created and control, never a shared,
+downloaded or dataset-provided directory, because `ttr research` runs that
+checkout's code. Each later run trusts the record only when it is a regular
+file owned by you with mode 0600. Otherwise the command exits with code 2 and
+names the problem. Fix the mode with `chmod 600`, or remove the record and link
+your own checkout again.
+
 Bun starts in the checkout root with `--no-env-file`, and the child gets only
 basic process variables (`PATH`, `HOME`, locale, temp directories) and
 `RESEARCH_*` settings. Relative path arguments (`<path>`, `--data`, `--config`,
@@ -143,11 +150,24 @@ are never sent.
 The models file must be an operator file. A `--models` path inside the ingest
 `<path>` or the output (`--out`) directory, by name or through a symlink, is
 refused, so ingested or generated content can never choose hosts or header
-variables.
+variables. When `<path>` is a single file, its directory (as given and through
+the file's real path) counts as the ingest input, so a models file beside it is
+refused too.
+
+`--project` is one plain name (letters, digits, `.`, `_`, `-`, starting with a
+letter or digit), used as a directory under the output. `..`, `.`, absolute
+paths and separators are refused before anything is read or written.
+
+Ingest never reads generated dataset metadata: each dataset's `manifest.json`
+and `truth/` files are skipped at any depth, so ingesting a parent of datasets
+cannot read held-out truth, and a `truth/held-out.json` input is refused.
+Nested skips appear in the report's `skipped` list.
 
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
-or an AI Gateway HTTPS route. Plain `http:` is accepted only for loopback.
+or an AI Gateway HTTPS route. Plain `http:` is accepted only for loopback
+(`127.0.0.0/8`, `::1`, `localhost`). A base URL with credentials, a query or a
+fragment is refused, including a bare `?` or `#`.
 Redirects are refused and responses are capped at 1 MiB. Each model call
 checks the project allowlist for that model on that host, then the run budget,
 then the stop fence.
@@ -172,6 +192,11 @@ ground truth.
 - `--split dev` reads only dev files and `truth/tuning.json`. `--split
   held-out` reads only held-out files and `truth/held-out.json`. A dev run
   never opens held-out data, and a held-out run prints no tuning actions.
+- `--data` must be one dataset directory holding `manifest.json` and `truth/`;
+  a parent of datasets is refused before any truth file is opened. Manifest
+  entries must be member files under `files/`. The manifest, the truth file
+  and each member are read only as regular files whose real path stays inside
+  the dataset, so symlinks cannot pull in files from elsewhere.
 - `--config` is required and is the run's allowlist. Nothing is allowed by
   default. Each endpoint names its serving host with its real kind, and each
   remote model states its openness. Closed models are listed but never benched.
