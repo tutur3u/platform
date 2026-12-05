@@ -44,6 +44,7 @@ const start = (operationId, overrides = {}) =>
     paths: world.paths,
     operationId,
     checkPlatform: () => world.helper,
+    spawn: world.spawn,
     pollMs: 10,
     print: () => {},
     ...overrides,

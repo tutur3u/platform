@@ -43,6 +43,7 @@ const start = (overrides = {}) =>
     paths: world.paths,
     operationId: 'test-stdin',
     checkPlatform: () => world.helper,
+    spawn: world.spawn,
     pollMs: 10,
     threadId: 'thread-under-test',
     print: () => {},
@@ -417,4 +418,25 @@ test('the platform check fails closed and never runs an unverified helper', () =
   fs.renameSync(world.helper, link);
   fs.symlinkSync(link, world.helper);
   assert.throws(() => verifyPlatform(world.paths, ok), /secret_helper_missing/);
+});
+
+test('the stub helper runs as a Node script and other spawns pass through', async () => {
+  world = makeWorld();
+  const output = (child) =>
+    new Promise((resolve) => {
+      let text = '';
+      child.stdout.on('data', (chunk) => (text += chunk));
+      child.on('close', () => resolve(text.trim()));
+    });
+  const stdio = ['ignore', 'pipe', 'ignore'];
+  const helper = world.spawn(world.helper, ['version'], { stdio });
+  assert.deepEqual(helper.spawnargs, [
+    process.execPath,
+    world.helper,
+    'version',
+  ]);
+  assert.equal(await output(helper), '{"protocol":"1"}');
+  const other = world.spawn('/bin/echo', ['passed through'], { stdio });
+  assert.deepEqual(other.spawnargs, ['/bin/echo', 'passed through']);
+  assert.equal(await output(other), 'passed through');
 });

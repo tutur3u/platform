@@ -2,6 +2,7 @@
 // fleet-sync root, a paired owner key, an operations file, a stub
 // `mm-secret-hpke` (no cryptography: it returns a fixed plaintext for one
 // expected box) and a phone that signs answers. Disposable values only.
+import { spawn as nodeSpawn } from 'node:child_process';
 import { createPrivateKey, randomBytes, sign } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -76,6 +77,15 @@ export function makeWorld({ operations } = {}) {
     }
   );
   const helper = writeStubHelper(paths);
+  // The flow gives the helper five seconds to print its key. A freshly
+  // written executable can wait that long for the host's first-exec checks
+  // under load, so the stub runs as a script of the Node binary its shebang
+  // names, which skips them. Every other spawn, such as command delivery,
+  // passes through.
+  const spawn = (file, args, options) =>
+    file === helper
+      ? nodeSpawn(process.execPath, [file, ...args], options)
+      : nodeSpawn(file, args, options);
   machineKey(paths, { create: true });
   const owner = signerFromSeed(randomBytes(32));
   const ownerRaw = rawPublicKey(owner);
@@ -85,6 +95,7 @@ export function makeWorld({ operations } = {}) {
     paths,
     received,
     helper,
+    spawn,
     owner,
     ownerRaw,
     writeOperations,
