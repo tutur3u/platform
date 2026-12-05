@@ -51,7 +51,8 @@
     "publicPatterns": []
   },
   "external": {
-    "origin": "https://external.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/external",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

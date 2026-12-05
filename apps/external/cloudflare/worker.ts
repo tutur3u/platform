@@ -30,7 +30,8 @@ interface WorkerContext {
 type ApiEntry = typeof import('../src/start-bridge/api-entry');
 
 const seoPolicy = {
-  origin: 'https://external.tuturuuu.com',
+  origin: 'https://tuturuuu.com',
+  basePath: '/external',
   localePrefix: 'never',
   publicPaths: [],
   publicPatterns: [],
