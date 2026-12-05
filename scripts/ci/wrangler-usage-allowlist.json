@@ -1807,7 +1807,7 @@
       "gap": "research-pipeline-bindings",
       "digest": "76c4746636c0657fcb110697ccd09edc91f3b5748946d6246369e94c75feaeae",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/1b54d2b21f682b6bbab17361ca75a3d28c0b023e",
+        "decision": "https://github.com/tutur3u/platform/commit/f74e249f9fe82b9791b3bd0162fc3703b484650f",
         "reason": "The Research pipeline PoC needs a placeholder Worker configuration for its local runtime and retains activation hold until Cloudflare binding parity is proven."
       }
     },
