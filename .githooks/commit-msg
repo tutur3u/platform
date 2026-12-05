@@ -1,18 +1,20 @@
-#!/usr/bin/env sh
+#!/bin/sh
 set -eu
 
 ROOT_DIR="$(git rev-parse --show-toplevel)"
+CHECK="$ROOT_DIR/scripts/ci/commit-trailer-check.js"
 
-check_message() {
-  message=$(git stripspace --strip-comments) || return 1
-  printf '%s\n' "$message" |
-    node "$ROOT_DIR/scripts/ci/commit-trailer-check.js" --local
-}
-
-check_message < "$1"
-
+# Message view: the text above a verbose diff, comment-stripped. It carries the
+# subject and every message line Git keeps; the diff below the cut is skipped.
 scissors=$(printf '%s\n' '------------------------ >8 ------------------------' |
   git stripspace --comment-lines)
 cut_message=$(LC_ALL=C TUTURUUU_SCISSORS_LINE="$scissors" \
   awk '$0 == ENVIRON["TUTURUUU_SCISSORS_LINE"] { exit } { print }' "$1")
-printf '%s\n' "$cut_message" | check_message
+message=$(printf '%s\n' "$cut_message" | git stripspace --strip-comments)
+printf '%s\n' "$message" | node "$CHECK" --local
+
+# Raw view: the whole file, column-0 attribution only. It covers a trailer below
+# a literal scissors line in a -m or -F message and comment settings the hook
+# cannot reproduce. Verbose diff and comment lines are prefixed, so they never
+# match.
+node "$CHECK" --local --attribution-only < "$1"
