@@ -1,6 +1,7 @@
 import { getOfflineTurbopackConfig } from '@tuturuuu/offline/config';
 import {
   createTuturuuuNextConfig,
+  createTuturuuuWebApiV1Rewrites,
   createTuturuuuWebWorkspaceApiRewrites,
   resolveTuturuuuWebAppUrl,
 } from '@tuturuuu/utils/next-config';
@@ -8,6 +9,7 @@ import createNextIntlPlugin from 'next-intl/plugin';
 
 const withNextIntl = createNextIntlPlugin();
 const WEB_APP_URL = resolveTuturuuuWebAppUrl();
+const LOCAL_V1_ROUTES: readonly string[] = [];
 
 const nextConfig = createTuturuuuNextConfig({
   seoApp: 'workspace',
@@ -18,10 +20,17 @@ const nextConfig = createTuturuuuNextConfig({
   },
   async rewrites() {
     return {
-      beforeFiles: [...createTuturuuuWebWorkspaceApiRewrites(WEB_APP_URL)],
+      beforeFiles: [
+        ...createTuturuuuWebWorkspaceApiRewrites(WEB_APP_URL),
+        ...createTuturuuuWebApiV1Rewrites(WEB_APP_URL, LOCAL_V1_ROUTES),
+        {
+          source:
+            '/api/:wsId((?!v1(?:/|$))[^/]+)/crawlers/:operation(domains|list|uncrawled)',
+          destination: `${WEB_APP_URL}/api/:wsId/crawlers/:operation`,
+        },
+      ],
       afterFiles: [],
-      // Fallback rewrites only apply when no local route matches. Every API
-      // route stays on the central web app.
+      // Unversioned Web requests without a local match use this fallback.
       fallback: [
         {
           source: '/api/:path*',
