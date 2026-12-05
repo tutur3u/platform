@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { trackedFiles } from './tracked-source-files.mjs';
 import { measureMeetUsage } from '../packages/ai/src/meetings/usage.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -28,24 +29,21 @@ const inventoried = (file) =>
   !/(?:\.test\.|\.spec\.|\.d\.ts$|\/__tests__\/|\/__fixtures__\/)/.test(file) &&
   !GENERATED_TYPES.has(file);
 
-function inventory(directory) {
-  return readdirSync(path.join(root, directory), {
-    withFileTypes: true,
-  }).flatMap((entry) => {
-    const file = `${directory}/${entry.name}`;
-    if (entry.isDirectory()) {
-      return ['node_modules', '.next', '.git', 'dist', 'coverage'].includes(
-        entry.name
-      )
-        ? []
-        : inventory(file);
-    }
-    // Tests and type declarations cannot serve product history. SQL migrations are all included.
-    if (!entry.isFile() || !inventoried(file)) return [];
+// Tracked files only: ignored build output and untracked work in a shared
+// checkout must not change the reviewed surface. Tests and type declarations
+// cannot serve product history. SQL migrations are all included.
+const inventory = (directories) =>
+  trackedFiles(root, directories, [
+    'node_modules',
+    '.next',
+    '.git',
+    'dist',
+    'coverage',
+  ]).flatMap((file) => {
+    if (!inventoried(file)) return [];
     const source = read(file);
     return auditReference(source) ? [[file, digest(source)]] : [];
   });
-}
 
 function assertAuditInventory(entries) {
   assert.deepEqual(
@@ -71,9 +69,7 @@ test('AT-9(h) excludes exactly the generated database types file', () => {
 
 test('AT-9(h): audit references in web, packages and every migration stay reviewed', () => {
   assertAuditInventory(
-    ['apps/web', 'packages', 'apps/database/supabase/migrations'].flatMap(
-      inventory
-    )
+    inventory(['apps/web', 'packages', 'apps/database/supabase/migrations'])
   );
 });
 

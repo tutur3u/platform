@@ -219,6 +219,8 @@ const contractCases = [
       'apps/docs/platform/features/meet-calls.mdx',
       'apps/mobile/lib/main.dart',
       'scripts/fixtures/meet-transcript-readers.json',
+      'apps/meet/src/runtime/page-loader.ts',
+      'packages/ui/src/hooks/use-toast.ts',
     ],
   ],
   [
@@ -227,7 +229,11 @@ const contractCases = [
       'apps/web/src/app/api/v1/workspaces/route.ts',
       'packages/ai/src/meetings/usage.ts',
       'apps/database/supabase/migrations/20261205000000_example.sql',
+      'apps/database/supabase/migrations/archive/20261205000000_example.sql',
+      'apps/web/docker/log-drain-init.sql',
+      'packages/db/sql/example.sql',
       'scripts/fixtures/meet-erase-inventory.json',
+      'scripts/tracked-source-files.mjs',
     ],
     [
       'apps/meet/src/runtime/page-loader.ts',

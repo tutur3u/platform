@@ -148,17 +148,19 @@ const CONTRACT_TESTS = [
   // any edit there can change its pinned baseline.
   {
     file: 'scripts/check-visible-loading-text.test.js',
+    // The scan reads only .tsx and .jsx sources.
     inputs: [
-      /^(?:apps|packages)\/.+\.[cm]?[jt]sx?$/,
+      /^(?:apps|packages)\/.+\.[jt]sx$/,
       /^scripts\/visible-loading-text-baseline\.json$/,
     ],
   },
   {
     file: 'scripts/meet-erase-inventory.test.mjs',
     inputs: [
-      /^(?:apps\/web|packages)\/.+\.[cm]?[jt]sx?$/,
-      /^apps\/database\/supabase\/migrations\/[^/]+\.sql$/,
+      /^(?:apps\/web|packages)\/.+\.(?:[cm]?[jt]sx?|sql)$/,
+      /^apps\/database\/supabase\/migrations\/.+\.(?:[cm]?[jt]sx?|sql)$/,
       /^scripts\/fixtures\/meet-erase-inventory\.json$/,
+      /^scripts\/tracked-source-files\.mjs$/,
     ],
   },
   {

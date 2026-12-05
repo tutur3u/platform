@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { trackedFiles } from './tracked-source-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const baseline = JSON.parse(
@@ -18,25 +19,19 @@ const references = (source) =>
   /\bmeet_ai_chunks\b|meetings\/transcript|\bMeetAiChunk\b|\bMeetingTranscript\b|\breadTranscriptChunk\b|\bformatTranscriptChunk\b/.test(
     source
   );
-function inventory(directory) {
-  return readdirSync(path.join(root, directory), {
-    withFileTypes: true,
-  }).flatMap((entry) => {
-    const file = `${directory}/${entry.name}`;
-    if (entry.isDirectory())
-      return [
-        'node_modules',
-        '.git',
-        '.next',
-        '.turbo',
-        'dist',
-        'coverage',
-        'tmp',
-      ].includes(entry.name)
-        ? []
-        : inventory(file);
+// Tracked files only: ignored build output and untracked work in a shared
+// checkout must not change the reviewed surface.
+const inventory = (directories) =>
+  trackedFiles(root, directories, [
+    'node_modules',
+    '.git',
+    '.next',
+    '.turbo',
+    'dist',
+    'coverage',
+    'tmp',
+  ]).flatMap((file) => {
     if (
-      !entry.isFile() ||
       !/\.(?:[cm]?[jt]sx?|sql)$/.test(file) ||
       /(?:\.test\.|\.spec\.|\.d\.ts$|\/__tests__\/|\/__fixtures__\/|\/supabase\/tests\/|packages\/types\/src\/supabase.ts$)/.test(
         file
@@ -46,7 +41,6 @@ function inventory(directory) {
     const source = readFileSync(path.join(root, file), 'utf8');
     return references(source) ? [[file, digest(source)]] : [];
   });
-}
 const check = (entries) =>
   assert.deepEqual(
     Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))),
@@ -54,7 +48,7 @@ const check = (entries) =>
     'Transcript reader surface changed: review every reader and marker projection before updating this allowlist.'
   );
 test('all transcript table readers and projection consumers stay reviewed', () =>
-  check(['apps', 'packages', 'scripts'].flatMap(inventory)));
+  check(inventory(['apps', 'packages', 'scripts'])));
 for (const [name, source] of Object.entries({
   export: "db.from('meet_ai_chunks').select('transcript,usage')",
   search: 'select c.transcript from public.meet_ai_chunks c',
