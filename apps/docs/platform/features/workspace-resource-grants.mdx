@@ -62,6 +62,12 @@ request path, query or body. A grant is keyed by `(resource_type, owner_ws_id,
 resource_id)`, so a grant recorded under any other owner workspace stays inert
 for the real resource even when its `resource_id` matches.
 
+A grant also counts only while the owner workspace has the resource type's flag
+on (`research_app` for `research_project`). `GET /received`, `hasResourceGrant`
+and `readUserResourceGrantRole` treat a missing, non-`true` or unreadable owner
+flag as off, so turning the flag off in the owner workspace hides its grants
+from every grantee.
+
 ## API
 
 All routes live under `/api/v1/workspaces/{wsId}/resource-grants` in `apps/web`,

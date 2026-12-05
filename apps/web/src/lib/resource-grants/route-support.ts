@@ -1,5 +1,6 @@
 import {
   expiryIssueErrorCode,
+  RESOURCE_GRANT_TYPE_FLAGS,
   type ResourceGrant,
   type ResourceGrantErrorCode,
   type ResourceGrantType,
@@ -23,13 +24,10 @@ import type { RateLimitConfig } from '@/lib/rate-limit';
 export const RESOURCE_GRANT_MANAGE_PERMISSION = 'manage_workspace_members';
 
 /**
- * Feature flag (workspace secret set to `true`) that turns each resource
- * type's sharing on for a workspace. A type without its flag answers like an
- * unknown route.
+ * Feature flag per resource type (`RESOURCE_GRANT_TYPE_FLAGS`). A type whose
+ * flag is off in the path workspace answers like an unknown route.
  */
-export const RESOURCE_GRANT_TYPE_FLAGS: Record<ResourceGrantType, string> = {
-  research_project: 'research_app',
-};
+export { RESOURCE_GRANT_TYPE_FLAGS };
 
 export const NO_STORE = { 'Cache-Control': 'private, no-store' };
 

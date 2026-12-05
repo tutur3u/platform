@@ -24,6 +24,14 @@ export type ResourceGrantRole = (typeof RESOURCE_GRANT_ROLES)[number];
 export const RESOURCE_GRANT_TYPES = ['research_project'] as const;
 export type ResourceGrantType = (typeof RESOURCE_GRANT_TYPES)[number];
 
+/**
+ * Workspace secret (set to `true`) that turns sharing of a resource type on.
+ * The owner workspace and the grantee workspace both need it.
+ */
+export const RESOURCE_GRANT_TYPE_FLAGS: Record<ResourceGrantType, string> = {
+  research_project: 'research_app',
+};
+
 /** The internal staff workspace: the only grantee allowed open-ended grants. */
 export const RESOURCE_GRANT_INTERNAL_WORKSPACE_ID =
   '00000000-0000-0000-0000-000000000000';

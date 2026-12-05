@@ -6,13 +6,26 @@ import {
   type ResourceGrantWorkspace,
   resourceGrantStatus,
 } from './resource-grants';
+import {
+  isResourceGrantOwnerEnabled,
+  readEnabledResourceGrantOwners,
+  resourceGrantOwnerKey,
+} from './resource-grants-flags';
+
+export {
+  isResourceGrantOwnerEnabled,
+  readEnabledResourceGrantOwners,
+  resourceGrantOwnerKey,
+} from './resource-grants-flags';
 
 /**
  * Server data access for workspace resource grants. Callers inject a
  * service-role client after they authorize the actor; the database triggers
  * re-check that actor on every write, so a missing route check still cannot
  * create or change a grant. Every read tolerates the pre-migration schema
- * (`available: false`) instead of failing the request.
+ * (`available: false`) instead of failing the request. Received grants and
+ * the checks count a grant only while its owner workspace has the resource
+ * type's flag on.
  */
 
 const GRANTS = 'workspace_resource_grants';
@@ -146,18 +159,17 @@ export function readOwnedResourceGrants(
   );
 }
 
-/** Grants made to a workspace, limited to the resource types it may use. */
-export function readReceivedResourceGrants(
+/**
+ * Grants made to a workspace, limited to the resource types it may use and to
+ * owners whose flag for that type is on.
+ */
+export async function readReceivedResourceGrants(
   admin: TypedSupabaseClient,
   ref: { granteeWsId: string; resourceTypes: readonly ResourceGrantType[] }
 ) {
   if (ref.resourceTypes.length === 0)
-    return Promise.resolve<ResourceGrantRead<ResourceGrantRow[]>>({
-      available: true,
-      data: [],
-      error: null,
-    });
-  return settle<ResourceGrantRow[]>(
+    return { available: true, data: [], error: null } as const;
+  const read = await settle<ResourceGrantRow[]>(
     () =>
       grantsTable(admin)
         .select(COLUMNS)
@@ -168,6 +180,20 @@ export function readReceivedResourceGrants(
         .limit(200),
     []
   );
+  if (read.data.length === 0) return read;
+  const enabled = await readEnabledResourceGrantOwners(
+    admin,
+    read.data.map((row) => ({
+      wsId: row.owner_ws_id,
+      resourceType: row.resource_type,
+    }))
+  );
+  return {
+    ...read,
+    data: read.data.filter((row) =>
+      enabled.has(resourceGrantOwnerKey(row.owner_ws_id, row.resource_type))
+    ),
+  };
 }
 
 /** One grant, only when it belongs to the owner workspace (IDOR fence). */
@@ -289,7 +315,13 @@ export async function hasResourceGrant(
       }),
     false
   );
-  return { ...read, data: read.data === true };
+  if (read.data !== true) return { ...read, data: false };
+  const ownerEnabled = await isResourceGrantOwnerEnabled(
+    admin,
+    ref.ownerWsId,
+    ref.resourceType
+  );
+  return { ...read, data: ownerEnabled };
 }
 
 /** Highest live role a user reaches through their team workspaces, or null. */
@@ -313,6 +345,11 @@ export async function readUserResourceGrantRole(
     null
   );
   const role = typeof read.data === 'string' ? read.data : null;
+  if (
+    role === null ||
+    !(await isResourceGrantOwnerEnabled(admin, ref.ownerWsId, ref.resourceType))
+  )
+    return { ...read, data: null as ResourceGrantRole | null };
   return { ...read, data: role as ResourceGrantRole | null };
 }
 
