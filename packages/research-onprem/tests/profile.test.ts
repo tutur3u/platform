@@ -250,5 +250,18 @@ describe('service manifests', () => {
     expect(() => renderTemplate('# {{#z}}\nq\n# {{/z}}\n', {})).toThrow(
       'Unknown template block'
     );
+    for (const template of [
+      'a {{X}} b',
+      'a {{ x }} b',
+      '# {{#z}}\nunclosed\n',
+      'stray }}',
+    ])
+      expect(
+        () => renderTemplate(template, { x: 'a' }, { z: true }),
+        template
+      ).toThrow('Unrendered template marker');
+    expect(renderTemplate('P=${RESEARCH_PG_PASSWORD:?set it}', {}, {})).toBe(
+      'P=${RESEARCH_PG_PASSWORD:?set it}'
+    );
   });
 });

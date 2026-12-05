@@ -155,18 +155,21 @@ describe('S3BlobStore', () => {
       expect(
         () => new S3BlobStore({ ...base, endpoint }, env, new MemoryClock(0))
       ).toThrow('loopback');
-    expect(
-      () =>
-        new S3BlobStore(
-          {
-            ...base,
-            endpoint: 'https://s3.example.com',
-            accessKeyIdEnv: 'AWS_ACCESS_KEY_ID',
-          },
-          env,
-          new MemoryClock(0)
-        )
-    ).toThrow('RESEARCH_*');
+    for (const patch of [
+      { accessKeyIdEnv: 'AWS_ACCESS_KEY_ID' },
+      { secretAccessKeyEnv: 'AWS_SECRET_ACCESS_KEY' },
+      { secretAccessKeyEnv: 'literal-secret-value' },
+      { sessionTokenEnv: 'AWS_SESSION_TOKEN' },
+    ])
+      expect(
+        () =>
+          new S3BlobStore(
+            { ...base, endpoint: 'https://s3.example.com', ...patch },
+            env,
+            new MemoryClock(0)
+          ),
+        JSON.stringify(patch)
+      ).toThrow('RESEARCH_*');
     expect(
       () =>
         new S3BlobStore(
