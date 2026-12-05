@@ -3,11 +3,12 @@ const { EventEmitter } = require('node:events');
 const test = require('node:test');
 
 const {
+  buildTasksSatellite,
   createTasksSatelliteEnv,
-  getTasksSatelliteDependencyBuildArgs,
   getTasksSatellitePortlessEnv,
   getTasksSatellitePlaywrightEnv,
   getTasksSatelliteUrl,
+  resolveTasksSatelliteMode,
   shouldDiscoverTasksSatelliteFromTestList,
   shouldStartTasksSatellite,
   startTasksSatellite,
@@ -94,13 +95,100 @@ test('discovers sharded Tasks lifecycle ownership without forcing every shard', 
   );
 });
 
-test('builds only Tasks workspace dependencies before satellite startup', () => {
-  assert.deepEqual(getTasksSatelliteDependencyBuildArgs(), [
+test('keeps dev as the default pending production verifier support', () => {
+  assert.equal(resolveTasksSatelliteMode({}), 'dev');
+  assert.equal(resolveTasksSatelliteMode({ CI: 'true' }), 'dev');
+  assert.equal(
+    resolveTasksSatelliteMode({
+      CI: 'true',
+      E2E_TASKS_SATELLITE_MODE: 'dev',
+    }),
+    'dev'
+  );
+  assert.equal(
+    resolveTasksSatelliteMode({
+      E2E_TASKS_SATELLITE_MODE: 'production',
+    }),
+    'production'
+  );
+  assert.throws(
+    () => resolveTasksSatelliteMode({ E2E_TASKS_SATELLITE_MODE: 'prod' }),
+    /E2E_TASKS_SATELLITE_MODE/u
+  );
+});
+
+test('builds dependencies before the production app and skips the app build in dev', async () => {
+  const dependencyArgs = [
     'turbo:local',
     'run',
     'build',
     '--filter=@tuturuuu/tasks^...',
+  ];
+  const env = {
+    BASE_URL: 'https://tuturuuu.localhost:1356',
+    E2E_TASKS_SATELLITE_MODE: 'production',
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'fixture-publishable-key',
+    PORTLESS_PORT: '1356',
+  };
+  const calls = [];
+  const runCommand = async (command, args, options) => {
+    calls.push({ command, args, ...options });
+  };
+  await buildTasksSatellite({ env, rootDir: '/repo', runCommand });
+
+  assert.deepEqual(calls, [
+    { command: 'bun', args: dependencyArgs, cwd: '/repo', env },
+    {
+      command: 'bun',
+      args: ['run', 'build'],
+      cwd: '/repo/apps/tasks',
+      env: createTasksSatelliteEnv(env),
+    },
   ]);
+  const buildEnv = calls[1].env;
+  assert.equal(buildEnv.NODE_ENV, 'production');
+  assert.equal(buildEnv.NODE_TLS_REJECT_UNAUTHORIZED, '1');
+  assert.equal(
+    buildEnv.NEXT_PUBLIC_APP_URL,
+    'https://tasks.tuturuuu.localhost:1356'
+  );
+  assert.equal(
+    buildEnv.NEXT_PUBLIC_TASKS_APP_URL,
+    buildEnv.NEXT_PUBLIC_APP_URL
+  );
+  assert.equal(buildEnv.NEXT_PUBLIC_WEB_APP_URL, env.BASE_URL);
+  assert.equal(buildEnv.NEXT_PUBLIC_SUPABASE_URL, 'http://127.0.0.1:8001');
+  assert.equal(
+    buildEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+  );
+  assert.equal(
+    buildEnv.CALENDAR_APP_URL,
+    'https://calendar.tuturuuu.localhost:1356'
+  );
+
+  calls.length = 0;
+  const devEnv = { ...env, E2E_TASKS_SATELLITE_MODE: 'dev' };
+  await buildTasksSatellite({ env: devEnv, rootDir: '/repo', runCommand });
+  assert.deepEqual(calls, [
+    { command: 'bun', args: dependencyArgs, cwd: '/repo', env: devEnv },
+  ]);
+});
+
+test('does not build the Tasks app when its dependencies fail to build', async () => {
+  const calls = [];
+  await assert.rejects(
+    buildTasksSatellite({
+      env: { E2E_TASKS_SATELLITE_MODE: 'production' },
+      async runCommand(_command, args) {
+        calls.push(args);
+        throw new Error('dependency build failed');
+      },
+    }),
+    /dependency build failed/u
+  );
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes('--filter=@tuturuuu/tasks^...'));
 });
 
 test('builds host-safe Tasks runtime and Portless environments', () => {
@@ -131,14 +219,14 @@ test('builds host-safe Tasks runtime and Portless environments', () => {
   );
 });
 
-test('starts the Tasks dev server and reports an early exit during readiness', async () => {
+function captureTasksSatellite(env) {
   const child = new EventEmitter();
   child.exitCode = null;
   child.kill = () => true;
   const calls = [];
   const closedFds = [];
   const runtime = startTasksSatellite({
-    env: { PORTLESS_PORT: '1355' },
+    env,
     fsImpl: {
       closeSync(fd) {
         closedFds.push(fd);
@@ -154,11 +242,41 @@ test('starts the Tasks dev server and reports an early exit during readiness', a
       return child;
     },
   });
+  return { calls, child, closedFds, runtime };
+}
 
+test('starts the Tasks production server with the build env and the Portless CA', () => {
+  const env = {
+    CI: 'true',
+    E2E_TASKS_SATELLITE_MODE: 'production',
+    NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    PORTLESS_PORT: '1355',
+    PORTLESS_STATE_DIR: '/fixture/portless',
+  };
+  const { calls } = captureTasksSatellite(env);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, 'bun');
+  assert.deepEqual(calls[0].args, ['run', 'start', '-p', '7809']);
+  assert.equal(calls[0].options.cwd, '/repo/apps/tasks');
+  assert.deepEqual(calls[0].options.env, {
+    ...createTasksSatelliteEnv(env),
+    NODE_EXTRA_CA_CERTS: '/fixture/portless/ca.pem',
+    NODE_TLS_REJECT_UNAUTHORIZED: '1',
+  });
+});
+
+test('starts the Tasks dev server and reports an early exit during readiness', async () => {
+  const { calls, child, closedFds, runtime } = captureTasksSatellite({
+    CI: 'true',
+    E2E_TASKS_SATELLITE_MODE: 'dev',
+    PORTLESS_PORT: '1355',
+  });
   assert.equal(calls[0].command, 'bun');
   assert.deepEqual(calls[0].args, ['run', 'dev:app']);
   assert.equal(calls[0].options.cwd, '/repo/apps/tasks');
   assert.equal(calls[0].options.env.PORT, '7809');
+  assert.equal(calls[0].options.env.NODE_ENV, 'development');
+  assert.equal(calls[0].options.env.NODE_TLS_REJECT_UNAUTHORIZED, '0');
   assert.deepEqual(calls[0].options.stdio, ['ignore', 42, 42]);
   assert.deepEqual(closedFds, [42]);
 

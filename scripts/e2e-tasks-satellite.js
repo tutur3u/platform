@@ -6,6 +6,7 @@ const {
   waitForOwnedExit,
 } = require('./e2e-owned-process-group');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -66,13 +67,20 @@ function shouldDiscoverTasksSatelliteFromTestList(
   );
 }
 
-function getTasksSatelliteDependencyBuildArgs() {
-  return ['turbo:local', 'run', 'build', '--filter=@tuturuuu/tasks^...'];
+function resolveTasksSatelliteMode(env = process.env) {
+  // Production token verification needs a reachable origin behind Portless.
+  const mode = env.E2E_TASKS_SATELLITE_MODE ?? 'dev';
+  if (mode === 'production' || mode === 'dev') return mode;
+  throw new Error('E2E_TASKS_SATELLITE_MODE must be dev or production');
+}
+
+function getPortlessSatelliteUrl(routeName, env) {
+  const portlessPort = String(env.PORTLESS_PORT || '1355').trim();
+  return `https://${routeName}.localhost:${portlessPort}`;
 }
 
 function getTasksSatelliteUrl(env = process.env) {
-  const portlessPort = String(env.PORTLESS_PORT || '1355').trim();
-  return `https://${TASKS_ROUTE_NAME}.localhost:${portlessPort}`;
+  return getPortlessSatelliteUrl(TASKS_ROUTE_NAME, env);
 }
 
 function getTasksSatellitePortlessEnv(env = process.env) {
@@ -92,6 +100,7 @@ function getTasksSatellitePlaywrightEnv(env = process.env) {
 }
 
 function createTasksSatelliteEnv(env = process.env) {
+  const production = resolveTasksSatelliteMode(env) === 'production';
   const tasksUrl = getTasksSatelliteUrl(env);
   const webUrl = env.BASE_URL || 'https://tuturuuu.localhost:1355';
   const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:8001';
@@ -100,13 +109,20 @@ function createTasksSatelliteEnv(env = process.env) {
   return {
     ...env,
     BASE_URL: tasksUrl,
+    ...(production && {
+      CALENDAR_APP_URL:
+        env.CALENDAR_APP_URL ||
+        env.NEXT_PUBLIC_CALENDAR_APP_URL ||
+        getPortlessSatelliteUrl('calendar.tuturuuu', env),
+    }),
     DOCKER_INTERNAL_SUPABASE_URL: supabaseUrl,
     INTERNAL_WEB_API_ORIGIN: `http://127.0.0.1:${webProxyPort}`,
     NEXT_PUBLIC_APP_URL: tasksUrl,
+    NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
     NEXT_PUBLIC_TASKS_APP_URL: tasksUrl,
     NEXT_PUBLIC_WEB_APP_URL: webUrl,
-    NODE_ENV: 'development',
-    NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    NODE_ENV: production ? 'production' : 'development',
+    NODE_TLS_REJECT_UNAUTHORIZED: production ? '1' : '0',
     PORT: TASKS_PORT,
     PORTLESS_URL: tasksUrl,
     SUPABASE_SERVER_URL: supabaseUrl,
@@ -119,6 +135,25 @@ function createTasksSatelliteEnv(env = process.env) {
   };
 }
 
+async function buildTasksSatellite({
+  env = process.env,
+  rootDir = ROOT_DIR,
+  runCommand,
+}) {
+  const tasksEnv = createTasksSatelliteEnv(env);
+  await runCommand(
+    'bun',
+    ['turbo:local', 'run', 'build', '--filter=@tuturuuu/tasks^...'],
+    { cwd: rootDir, env }
+  );
+  if (tasksEnv.NODE_ENV === 'production') {
+    await runCommand('bun', ['run', 'build'], {
+      cwd: path.join(rootDir, 'apps', 'tasks'),
+      env: tasksEnv,
+    });
+  }
+}
+
 function startTasksSatellite(options = {}) {
   const env = options.env ?? process.env;
   const fsImpl = options.fsImpl ?? fs;
@@ -126,15 +161,27 @@ function startTasksSatellite(options = {}) {
   const rootDir = options.rootDir ?? ROOT_DIR;
   const spawnImpl = options.spawnImpl ?? spawn;
   const tasksDir = path.join(rootDir, 'apps', 'tasks');
+  const tasksEnv = createTasksSatelliteEnv(env);
+  const production = tasksEnv.NODE_ENV === 'production';
+  const args = production
+    ? ['run', 'start', '-p', TASKS_PORT]
+    : ['run', 'dev:app'];
+
+  if (production) {
+    // The central Web route starts Portless before this fixture launches.
+    const stateDir =
+      env.PORTLESS_STATE_DIR || path.join(os.homedir(), '.portless');
+    tasksEnv.NODE_EXTRA_CA_CERTS = path.join(stateDir, 'ca.pem');
+  }
 
   fsImpl.mkdirSync(path.dirname(logPath), { recursive: true });
   const logFd = fsImpl.openSync(logPath, 'w');
   let child;
   try {
-    child = spawnImpl('bun', ['run', 'dev:app'], {
+    child = spawnImpl('bun', args, {
       detached: process.platform !== 'win32',
       cwd: tasksDir,
-      env: createTasksSatelliteEnv(env),
+      env: tasksEnv,
       stdio: ['ignore', logFd, logFd],
     });
   } finally {
@@ -199,13 +246,14 @@ function printTasksSatelliteLog(runtime, output = process.stderr) {
 }
 
 module.exports = {
+  buildTasksSatellite,
   createTasksSatelliteEnv,
   DEFAULT_LOG_PATH,
   getTasksSatellitePortlessEnv,
   getTasksSatellitePlaywrightEnv,
   getTasksSatelliteUrl,
-  getTasksSatelliteDependencyBuildArgs,
   printTasksSatelliteLog,
+  resolveTasksSatelliteMode,
   shouldDiscoverTasksSatelliteFromTestList,
   shouldStartTasksSatellite,
   startTasksSatellite,

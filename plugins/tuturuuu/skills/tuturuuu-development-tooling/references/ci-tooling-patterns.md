@@ -1541,6 +1541,10 @@ paused commands and disabled jobs (Rust, TanStack, cron runner) stay paused.
 Report-only runs are advisory and never gate promotion. See the runbook's
 [Report-only Web E2E](/build/devops/github-actions-runbook#report-only-web-e2e)
 section for runtime bounds, host-lock recovery and report-only acceptance.
+Qualify the opt-in Tasks production fixture on hosted main with both shared
+session navigation and a fresh cross-app token handoff before changing its
+default. Use the Tasks fixture script tests for build order, environment and
+launch arguments without starting Docker or Next.
 For E2E and deployment tooling, keep diagnostic output to the failing phase
 and validated metadata such as exit or HTTP status. Provider response bodies,
 subprocess messages, and lock command lines can carry credentials. Exercise CI

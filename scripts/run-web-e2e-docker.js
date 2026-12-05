@@ -28,7 +28,7 @@ const {
 const { SKIP_WATCH_HISTORY_ENV } = require('./watch-blue-green/history.js');
 const { WATCHER_CONTAINER_ENV } = require('./watch-blue-green-deploy.js');
 const {
-  getTasksSatelliteDependencyBuildArgs,
+  buildTasksSatellite,
   shouldDiscoverTasksSatelliteFromTestList,
   shouldStartTasksSatellite,
 } = require('./e2e-tasks-satellite.js');
@@ -2064,10 +2064,7 @@ async function runWebE2E(playwrightArgs = process.argv.slice(2), options = {}) {
       playwrightTestList
     );
     if (tasksSatelliteRequired) {
-      await runCommand('bun', getTasksSatelliteDependencyBuildArgs(), {
-        cwd: ROOT_DIR,
-        env,
-      });
+      await buildTasksSatellite({ env, runCommand });
     }
     for (const satellite of ownedSatellites) {
       await runCommand('bun', getOwnedSatelliteDependencyBuildArgs(satellite), {
