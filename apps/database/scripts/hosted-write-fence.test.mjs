@@ -12,7 +12,7 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isHostedSchemaWrite } from './hosted-write-fence.js';
+import { isHostedWrite } from './hosted-write-fence.js';
 import { main } from './run-supabase.js';
 
 const WORKFLOW =
@@ -29,7 +29,7 @@ function capture() {
   };
 }
 
-test('a bare push needs operator confirmation unless it explicitly targets local', () => {
+test('a bare push is held unless it explicitly targets local', () => {
   for (const [flags, expected] of [
     [[], true],
     [['--local'], false],
@@ -37,7 +37,7 @@ test('a bare push needs operator confirmation unless it explicitly targets local
     [['--local=false'], true],
     [['--local', '--remote'], true],
   ]) {
-    assert.equal(isHostedSchemaWrite(['db', 'push', ...flags]), expected);
+    assert.equal(isHostedWrite(['db', 'push', ...flags]), expected);
   }
 });
 
@@ -54,11 +54,11 @@ test('all CLI migration group spellings fence hosted writes', () => {
         ['--project-ref', 'fixture'],
       ]) {
         const args = [spelling, command, ...flags];
-        assert.equal(isHostedSchemaWrite(args), true, args.join(' '));
+        assert.equal(isHostedWrite(args), true, args.join(' '));
       }
     }
-    assert.equal(isHostedSchemaWrite([spelling, 'up']), false);
-    assert.equal(isHostedSchemaWrite([spelling, 'list', '--remote']), false);
+    assert.equal(isHostedWrite([spelling, 'up']), false);
+    assert.equal(isHostedWrite([spelling, 'list', '--remote']), false);
   }
 });
 
@@ -72,7 +72,7 @@ test('hosted selectors fence reset, SQL, and new or unclassified commands', () =
     ['future-command', '--project-ref=fixture'],
     ['future-command', '--workdir', '--remote'],
   ]) {
-    assert.equal(isHostedSchemaWrite(args), true, args.join(' '));
+    assert.equal(isHostedWrite(args), true, args.join(' '));
   }
 });
 
@@ -90,17 +90,14 @@ test('allows known read-only commands and local flows', () => {
     ['migration', 'up'],
     ['db', '--debug', 'push', '--local'],
   ]) {
-    assert.equal(isHostedSchemaWrite(args), false, args.join(' '));
+    assert.equal(isHostedWrite(args), false, args.join(' '));
   }
 });
 
 test('recognizes commands with interleaved flags and values', () => {
+  assert.equal(isHostedWrite(['db', '--debug', 'push', '--remote']), true);
   assert.equal(
-    isHostedSchemaWrite(['db', '--debug', 'push', '--remote']),
-    true
-  );
-  assert.equal(
-    isHostedSchemaWrite([
+    isHostedWrite([
       '--workdir',
       'db',
       'migration',
@@ -112,7 +109,7 @@ test('recognizes commands with interleaved flags and values', () => {
   );
 });
 
-test('hosted writes are independent of terminals and refused outside the exact workflow', async () => {
+test('hosted writes are refused regardless of terminal and workflow markers', async () => {
   for (const env of [
     {},
     { GITHUB_ACTIONS: 'true' },
@@ -141,7 +138,7 @@ test('hosted writes are independent of terminals and refused outside the exact w
   }
 });
 
-test('allows production migration push only in the pinned workflow', async () => {
+test('forged workflow markers cannot authorize a hosted push', async () => {
   const env = {
     GITHUB_ACTIONS: 'true',
     GITHUB_WORKFLOW_REF: WORKFLOW,
@@ -152,23 +149,47 @@ test('allows production migration push only in the pinned workflow', async () =>
     calls.push(argv);
     return { code: 0 };
   };
-  assert.equal(
-    await main(['db', 'push', '--remote'], { env, runner, stderr: capture() }),
-    0
-  );
-  assert.equal(
-    await main(['db', 'reset', '--remote'], { env, runner, stderr: capture() }),
-    1
-  );
-  assert.equal(
-    await main(['db', 'query', '--remote', 'fixture'], {
-      env,
-      runner,
+  for (const args of [
+    ['db', 'push', '--remote'],
+    ['--link-and-push'],
+    ['db', 'reset', '--remote'],
+    ['db', 'query', '--remote', 'fixture'],
+  ]) {
+    const stderr = capture();
+    assert.equal(await main(args, { env, runner, stderr }), 1, args.join(' '));
+    assert.match(stderr.text(), /repository wrapper blocks hosted writes/);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('refuses linked management writes without explicit hosted flags', async () => {
+  const inputs = [
+    ['config', 'push'],
+    ['secrets', 'set', 'FIXTURE=value'],
+    ['secrets', 'unset', 'FIXTURE'],
+    ['functions', 'deploy', 'fixture'],
+    ['functions', 'delete', 'fixture'],
+    ['projects', 'create', 'fixture'],
+    ['projects', 'delete', 'fixture'],
+    ['branches', 'create', 'fixture'],
+    ['branches', 'delete', 'fixture'],
+    ['branches', '--debug', 'update', 'fixture'],
+  ];
+  const calls = [];
+  for (const args of inputs) {
+    const code = await main(args, {
+      env: { SUPABASE_CLI_BINARY_OVERRIDE: process.execPath },
+      runner: async (_binary, argv) => {
+        calls.push(argv);
+        return { code: 0 };
+      },
       stderr: capture(),
-    }),
-    1
-  );
-  assert.deepEqual(calls, [['db', 'push', '--remote']]);
+    });
+    assert.equal(code, 1, args.join(' '));
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(isHostedWrite(['functions', 'serve']), false);
+  assert.equal(isHostedWrite(['projects', 'list']), false);
 });
 
 test('a refused sb:linkpush starts neither the linker nor the push', async () => {

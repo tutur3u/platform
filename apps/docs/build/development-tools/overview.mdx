@@ -168,8 +168,8 @@ bun sb:reset
 <Warning>
   Prepare migrations locally with `bun sb:up`. Production migration authority
   comes from the gated workflow and its protected credentials. The repository
-  wrapper refuses hosted pushes outside that workflow. Direct CLI use bypasses
-  the wrapper, and agents must never hold hosted database credentials.
+  wrapper blocks hosted pushes as an advisory check for its callers. Direct CLI
+  use bypasses the wrapper. Agents must never hold hosted database credentials.
 </Warning>
 
 ## Troubleshooting

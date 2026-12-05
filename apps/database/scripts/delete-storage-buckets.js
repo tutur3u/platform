@@ -9,7 +9,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,10 +94,6 @@ export function readProjectRef() {
 
 function readEnvValueFromFile(filePath, key) {
   try {
-    if (!existsSync(filePath)) {
-      return null;
-    }
-
     const content = readFileSync(filePath, 'utf-8');
     const match = content.match(
       new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*)$`, 'm')
@@ -230,31 +226,24 @@ export async function main(args = process.argv.slice(2)) {
   for (const bucketId of BUCKETS_TO_DELETE) {
     process.stdout.write(`   ${bucketId}... `);
 
-    // Step 1: Empty the bucket (required before deletion)
     const emptyRes = await emptyBucket(projectRef, serviceRoleKey, bucketId);
-
-    if (emptyRes.ok) {
-      // Step 2: Delete the empty bucket
-      const deleteRes = await deleteBucket(
-        projectRef,
-        serviceRoleKey,
-        bucketId
-      );
-
-      if (deleteRes.ok) {
-        console.log('✅ deleted');
-      } else if (deleteRes.status === 404) {
-        console.log('⏭️  not found (skipped)');
-      } else {
-        const body = await deleteRes.text();
-        console.log(`⚠️  delete failed (${deleteRes.status}): ${body}`);
-      }
-    } else if (emptyRes.status === 404) {
+    if (emptyRes.status === 404) {
       console.log('⏭️  not found (skipped)');
-    } else {
-      const body = await emptyRes.text();
-      console.log(`⚠️  empty failed (${emptyRes.status}): ${body}`);
+      continue;
     }
+    if (!emptyRes.ok) {
+      throw new Error(
+        `Storage cleanup could not empty ${bucketId} (HTTP ${emptyRes.status}).`
+      );
+    }
+
+    const deleteRes = await deleteBucket(projectRef, serviceRoleKey, bucketId);
+    if (!deleteRes.ok && deleteRes.status !== 404) {
+      throw new Error(
+        `Storage cleanup could not delete ${bucketId} (HTTP ${deleteRes.status}).`
+      );
+    }
+    console.log(deleteRes.ok ? '✅ deleted' : '⏭️  not found (skipped)');
   }
 
   console.log('\n✅ Storage bucket cleanup complete.\n');

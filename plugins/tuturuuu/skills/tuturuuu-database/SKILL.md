@@ -49,7 +49,9 @@ reverted independently.
   bypass the gate.
 
 Authority for production migrations comes from the gated production workflow and its protected credentials.
-The wrapper refuses hosted pushes outside that workflow. Direct Supabase binaries,
-`npx supabase` and `bunx supabase` bypass the wrapper. Agents must never hold hosted
-database credentials. `sbr:reset` is a separate, explicitly authorized operator
-procedure that binds both destructive stages to the project displayed at confirmation.
+The wrapper blocks hosted pushes in its own invocation path as an advisory check.
+Direct Supabase binaries, `npx supabase` and `bunx supabase` bypass the wrapper.
+Agents must never hold hosted database credentials. `sbr:reset` is a separate,
+explicitly authorized operator procedure that binds both destructive stages to
+the displayed project. The relink checks are advisory and the reset relies on
+pinned CLI 3.3 honoring the explicit `--remote=<ref>`.

@@ -86,9 +86,18 @@ and records no marker. Recover such a revision from a target that carries the
 runner's address for the linked project.
 
 The gated `supabase-production.yaml` workflow and its protected credentials
-authorize production migration pushes. The repository wrapper refuses hosted
-pushes outside that workflow. Direct CLI and binary calls bypass the wrapper.
-Agents must never hold hosted database credentials.
+authorize production migration pushes. The repository wrapper is an advisory
+check for commands routed through it. It blocks hosted database writes and
+`config push`, `secrets set` and `secrets unset`, `functions deploy` and
+`functions delete`, `projects create` and `projects delete`, and `branches create`,
+`branches delete` and `branches update`. Direct CLI and binary calls bypass the
+wrapper. Agents must never hold hosted database credentials.
+
+An explicitly authorized operator can run `sbr:reset` at a real terminal. Its
+relink checks are advisory. Both stages use the confirmed project ref, and the
+reset relies on pinned CLI 3.3 resolving `--remote=<ref>` to that ref. Storage
+cleanup exits nonzero on an empty or delete error other than a missing bucket,
+so the reset stops before database mutation.
 
 **First-run proof.** After a CLI major upgrade lands, the next staging migration
 run is the proof that the hosted path works. It must succeed under the new CLI
