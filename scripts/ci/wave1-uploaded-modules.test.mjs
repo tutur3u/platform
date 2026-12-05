@@ -9,6 +9,7 @@ import {
   createModuleNameScanner,
   moduleReadLimit,
   readUploadedModuleNames,
+  uploadedModulesUrl,
 } from './wave1-uploaded-modules.mjs';
 
 const manifest = {
@@ -387,4 +388,61 @@ test('a malformed body after a retried 404 still fails closed', async () => {
   await assert.rejects(c.run(), /Malformed/);
   assert.equal(s.calls.length, 2);
   assert.equal(c.record.state, 'module-compare-failed');
+});
+
+const validIds = {
+  accountId: 'e8912e2867beecc673d171907bf09649',
+  worker: 'tuturuuu-finance',
+  versionId: '22222222-2222-2222-2222-222222222222',
+};
+
+test('valid deploy identifiers build the module listing URL unchanged', () => {
+  assert.equal(
+    uploadedModulesUrl(validIds),
+    'https://api.cloudflare.com/client/v4/accounts/e8912e2867beecc673d171907bf09649/workers/workers/tuturuuu-finance/versions/22222222-2222-2222-2222-222222222222?include=modules'
+  );
+  assert.match(
+    uploadedModulesUrl({ ...validIds, worker: 'a_b-1' }),
+    /\/workers\/workers\/a_b-1\/versions\//u
+  );
+});
+
+for (const [field, value, message] of [
+  ['versionId', '../../scripts/tuturuuu-finance', /must be a UUID/],
+  ['versionId', `${validIds.versionId}?include=content`, /must be a UUID/],
+  ['versionId', `${validIds.versionId}#`, /must be a UUID/],
+  ['versionId', `${validIds.versionId}/settings`, /must be a UUID/],
+  ['versionId', `${validIds.versionId}\n`, /must be a UUID/],
+  ['versionId', undefined, /must be a UUID/],
+  ['accountId', validIds.accountId.toUpperCase(), /32 lowercase hex/],
+  ['accountId', 'z'.repeat(32), /32 lowercase hex/],
+  ['accountId', `${'a'.repeat(30)}..`, /32 lowercase hex/],
+  ['accountId', `${'a'.repeat(31)}/`, /32 lowercase hex/],
+  ['worker', '../tuturuuu-finance', /Cloudflare script name/],
+  ['worker', 'tuturuuu-finance?x=1', /Cloudflare script name/],
+  ['worker', 'tuturuuu-finance#', /Cloudflare script name/],
+  ['worker', 'tuturuuu/finance', /Cloudflare script name/],
+  ['worker', 'Tuturuuu-Finance', /Cloudflare script name/],
+  ['worker', 'a'.repeat(64), /Cloudflare script name/],
+  ['worker', '', /Cloudflare script name/],
+]) {
+  test(`an invalid ${field} ${JSON.stringify(value)} is refused`, () => {
+    assert.throws(
+      () => uploadedModulesUrl({ ...validIds, [field]: value }),
+      message
+    );
+  });
+}
+
+test('a record with an invalid version id fails the compare before any read', async () => {
+  let reads = 0;
+  const c = compare(async () => {
+    reads += 1;
+    return streamed(listing(all))();
+  });
+  c.record.versionId = '../../scripts/tuturuuu-finance';
+  await assert.rejects(c.run(), /must be a UUID.*no traffic moved/);
+  assert.equal(reads, 0);
+  assert.equal(c.record.state, 'module-compare-failed');
+  assert.match(c.record.moduleCompare.error, /must be a UUID/);
 });

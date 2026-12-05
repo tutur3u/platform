@@ -8,6 +8,7 @@
 // its own byte limit, derived from the measured upload, and a 15 s timeout.
 import assert from 'node:assert/strict';
 import { assertUploadedModuleSet } from './cf-build-output-publisher.mjs';
+import { UUID_PATTERN } from './wave1-production-deployments.mjs';
 import {
   ProductionPublicationError,
   PUBLICATION_FAILURE_REASONS,
@@ -262,6 +263,33 @@ export function createModuleNameScanner() {
   };
 }
 
+const ACCOUNT_ID_PATTERN = /^[0-9a-f]{32}$/u;
+// A Cloudflare Worker script name: lowercase letters, digits, `-` and `_`,
+// starting with a letter or digit, at most 63 characters.
+const WORKER_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,62}$/u;
+
+/**
+ * The module listing URL of one uploaded version. The account and Worker come
+ * from the deploy profile and the version id from the retained publication
+ * record, so each must match its Cloudflare identifier shape before it becomes
+ * a path segment; anything else throws instead of reaching another resource.
+ */
+export function uploadedModulesUrl({ accountId, worker, versionId }) {
+  assert.ok(
+    typeof accountId === 'string' && ACCOUNT_ID_PATTERN.test(accountId),
+    'Cloudflare account id must be 32 lowercase hex characters'
+  );
+  assert.ok(
+    typeof worker === 'string' && WORKER_NAME_PATTERN.test(worker),
+    'Worker name must be a Cloudflare script name of at most 63 lowercase letters, digits, "-" or "_"'
+  );
+  assert.ok(
+    typeof versionId === 'string' && UUID_PATTERN.test(versionId),
+    'Uploaded version id must be a UUID'
+  );
+  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/workers/${encodeURIComponent(worker)}/versions/${encodeURIComponent(versionId)}?include=modules`;
+}
+
 /**
  * Streams a version's module listing and returns its names, main module and
  * success flag without keeping module content. Throws on an HTTP or API
@@ -376,7 +404,11 @@ export async function compareUploadedModules({
       'Emitted module manifest is unavailable'
     );
     listing = await readUploadedModuleNames({
-      url: `https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/workers/${worker}/versions/${record.versionId}?include=modules`,
+      url: uploadedModulesUrl({
+        accountId,
+        worker,
+        versionId: record.versionId,
+      }),
       token,
       fetcher,
       maxBytes: moduleReadLimit(record.measurements),
