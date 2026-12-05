@@ -50,7 +50,7 @@
     "follow-redirects": "1.16.3",
     "joi": "18.3.2",
     "nodemailer": "10.0.10",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.0",
     "fast-uri@3": "3.1.8",
     "music-metadata": "11.16.0",
     "postcss-selector-parser@6": "7.1.6",
@@ -72,7 +72,11 @@
     "zod@>=4.0.0 <4.6.6": "4.6.7",
     "cross-spawn@7": "7.1.2",
     "engine.io@6": "6.6.13",
-    "happy-dom": "21.0.4"
+    "happy-dom": "21.0.4",
+    "websocket-driver": "0.8.3",
+    "ws@7": "7.5.14",
+    "ws@8": "8.23.0",
+    "engine.io>ws": "8.23.1"
   },
   "packageManager": "bun@1.4.4",
   "private": true,
