@@ -143,6 +143,7 @@ test('stages only the qualified rollback bindings in a disposable prebuilt copy'
   const deployJson = JSON.stringify(merged);
   const receipt = {
     digest: 'a'.repeat(64),
+    uploadMode: 'cf-prebuilt',
     deployDigest: createHash('sha256').update(deployJson).digest('hex'),
   };
   const workerFile = '.cloudflare/output/v0/workers/default/worker.config.json';
@@ -206,7 +207,7 @@ test('injection refuses to drop an emitted binding', () => {
   assert.throws(
     () =>
       mergedBindings({
-        services: [{ binding: 'X', service: 'y', environment: 'production' }],
+        services: [{ binding: 'X', service: 'y', environment: 'blue' }],
       }),
     /X: env/
   );
@@ -304,6 +305,48 @@ test('the gated cf upload verifies merged bindings and serving secrets', () => {
         'utf8'
       ),
       emitted
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stages a version upload preserving an unrelated non-default environment', () => {
+  const root = buildOutput({ GATEWAY_MODE: { type: 'text', value: 'active' } });
+  const output = join(root, 'rollback-output');
+  const workerDir = join(root, '.cloudflare/output/v0/workers/default');
+  const workerFile = join(workerDir, 'worker.config.json');
+  const worker = JSON.parse(readFileSync(workerFile, 'utf8'));
+  worker.manifest = {
+    type: 'complete',
+    mainModule: 'index.js',
+    modules: { 'index.js': { type: 'esm' } },
+  };
+  writeFileSync(workerFile, JSON.stringify(worker));
+  mkdirSync(join(workerDir, 'bundle'), { recursive: true });
+  writeFileSync(join(workerDir, 'bundle/index.js'), 'export default {};');
+  const config = {
+    ...merged,
+    services: [{ ...merged.services[1], environment: 'blue' }],
+  };
+  const deployJson = JSON.stringify(config);
+  const receipt = {
+    digest: 'a'.repeat(64),
+    deployDigest: createHash('sha256').update(deployJson).digest('hex'),
+    uploadMode: 'version-config',
+  };
+  try {
+    writeFileSync(join(root, 'deploy.json'), deployJson);
+    writeFileSync(join(root, 'receipt.json'), JSON.stringify(receipt));
+    stageGatewayMountRollback({ plan: root, output, appRoot: root });
+    const upload = JSON.parse(
+      readFileSync(join(output, 'version-upload.json'), 'utf8')
+    );
+    assert.deepEqual(upload.services, config.services);
+    assert.ok(upload.no_bundle);
+    assert.equal(
+      readFileSync(join(output, upload.main), 'utf8'),
+      'export default {};'
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

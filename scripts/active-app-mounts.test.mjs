@@ -9,11 +9,12 @@ import {
   committedMountBases,
   missingLivePaths,
   parseJsonc,
+  pendingWebMounts,
   readCommittedConfig,
   readRedirectConfig,
   readTasksRedirectConfig,
   resolveActiveMounts,
-  verifyServingMount,
+  verifyMountBindings,
 } from './active-app-mounts.mjs';
 
 const SCRIPT = fileURLToPath(
@@ -125,16 +126,26 @@ test('independent Web builds do not advertise a pending Wave 4 mount', () => {
     '/admin,/admin/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/storefront,/storefront/*,/external,/external/*,/playground,/playground/*'
   );
   assert.deepEqual(
-    resolveActiveMounts(committedMountBases(candidate), registry, false),
+    resolveActiveMounts(
+      committedMountBases(candidate),
+      registry,
+      false,
+      pendingWebMounts(() => 'pending')
+    ),
     ['infra']
   );
   assert.deepEqual(
-    resolveActiveMounts(committedMountBases(candidate), registry, true),
+    resolveActiveMounts(
+      committedMountBases(candidate),
+      registry,
+      true,
+      pendingWebMounts(() => 'pending')
+    ),
     ['infra']
   );
 });
 
-test('Web activation requires the selected serving pair and its exact service', () => {
+test('mount binding validation requires the selected pair and its exact service', () => {
   const candidate = {
     ...config('/drive,/drive/*,/chat,/chat/*'),
     services: [{ binding: 'MOUNT_DRIVE', service: 'tuturuuu-drive' }],
@@ -151,7 +162,7 @@ test('Web activation requires the selected serving pair and its exact service', 
   };
   const version = (...bindings) => ({ result: { resources: { bindings } } });
   assert.doesNotThrow(() =>
-    verifyServingMount(candidate, version(flags, service), '/drive')
+    verifyMountBindings(candidate, version(flags, service), '/drive')
   );
   for (const incomplete of [
     version({ ...flags, text: '/drive' }, service),
@@ -161,7 +172,7 @@ test('Web activation requires the selected serving pair and its exact service', 
     version(flags, service, service),
   ]) {
     assert.throws(
-      () => verifyServingMount(candidate, incomplete, '/drive'),
+      () => verifyMountBindings(candidate, incomplete, '/drive'),
       /not live/u
     );
   }
@@ -210,7 +221,12 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
     'apps,mail,calendar,meet,tasks,finance,tools'
   );
   assert.deepEqual(
-    resolveActiveMounts(committedMountBases(gateway), registry, false),
+    resolveActiveMounts(
+      committedMountBases(gateway),
+      registry,
+      false,
+      pendingWebMounts(() => 'pending')
+    ),
     [
       'calendar',
       'contacts',
@@ -310,4 +326,26 @@ test('renamed apps keep their legacy host binding but no mount', () => {
       `${app} is still mounted on the gateway`
     );
   }
+});
+
+test('activation records can independently change one Web mount', () => {
+  const bases = ['/admin', '/drive', '/chat'];
+  const mounts = (active) =>
+    resolveActiveMounts(
+      bases,
+      registry,
+      false,
+      pendingWebMounts((app) => (active.includes(app) ? 'active' : 'pending'))
+    );
+  assert.deepEqual(mounts([]), ['infra']);
+  assert.deepEqual(new Set(mounts(['drive'])), new Set(['infra', 'drive']));
+  assert.deepEqual(new Set(mounts(['chat'])), new Set(['infra', 'chat']));
+  assert.deepEqual(
+    new Set(mounts(['chat', 'drive'])),
+    new Set(['infra', 'chat', 'drive'])
+  );
+  assert.throws(
+    () => pendingWebMounts(() => 'typo'),
+    /invalid web activation/i
+  );
 });

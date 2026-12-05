@@ -9,20 +9,22 @@
 // not a known session-less mount exits non-zero, as does an empty list.
 //
 //   node scripts/active-app-mounts.mjs
-//   node scripts/active-app-mounts.mjs --live <version.json> [--verify-mount /<app>]
+//   node scripts/active-app-mounts.mjs --live <version.json>
+//   node scripts/active-app-mounts.mjs --verify-mount /<app> --receipt <signed.json>
 //   node scripts/active-app-mounts.mjs --render-redirect
 //   node scripts/active-app-mounts.mjs --render-tasks-redirect [--permanent]
 //
 // `--live` takes a captured gateway version (the Workers versions API result,
 // or its `result`) and exits non-zero unless every committed mount path is
-// live. With --verify-mount, it checks one path pair and its service target
-// in the captured version, including while that mount is pending in Web.
+// present in the capture. --verify-mount checks current serving deployments
+// and a signed-in acceptance receipt using the protected read credential.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { APEX_MIGRATION } from './apex-migration.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CONFIG = `${ROOT}apps/gateway/wrangler.jsonc`;
+export const gatewayConfigPath = CONFIG.slice(ROOT.length);
 const REDIRECT_CONFIG = CONFIG.replace(
   /\.jsonc$/u,
   '.subdomain-redirect.jsonc'
@@ -62,15 +64,29 @@ export const SESSIONLESS_MOUNTS = new Set([
  * mount in the same change as its gateway write could send Web links to a
  * path that is not live yet.
  */
-const PENDING_WEB_MOUNTS = new Set([
-  '/ai',
-  '/chat',
-  '/cms',
-  '/drive',
-  '/forms',
-  '/git',
-  '/storefront',
+export const WEB_ACTIVATION_APPS = Object.freeze([
+  'ai',
+  'chat',
+  'cms',
+  'drive',
+  'forms',
+  'git',
+  'storefront',
 ]);
+
+export function pendingWebMounts(
+  read = (app) =>
+    readFileSync(`${ROOT}scripts/web-mount-activations/${app}.txt`, 'utf8')
+) {
+  return new Set(
+    WEB_ACTIVATION_APPS.flatMap((app) => {
+      const state = read(app).trim();
+      if (state === 'pending') return [`/${app}`];
+      if (state === 'active') return [];
+      throw new Error(`Invalid Web activation state for ${app}`);
+    })
+  );
+}
 
 /** Parses JSONC: line and block comments and trailing commas. */
 export function parseJsonc(text) {
@@ -112,7 +128,8 @@ export function committedMountBases(config) {
 export function resolveActiveMounts(
   bases,
   registry,
-  active = apexMigrationActive
+  active = apexMigrationActive,
+  pending = pendingWebMounts()
 ) {
   const byBase = new Map();
   for (const app of Object.keys(registry.ONE_ORIGIN_APP_BASE_PATHS))
@@ -123,7 +140,7 @@ export function resolveActiveMounts(
   for (const base of bases) {
     if (
       SESSIONLESS_MOUNTS.has(base) ||
-      PENDING_WEB_MOUNTS.has(base) ||
+      pending.has(base) ||
       (!active && base === '/worlds')
     )
       continue;
@@ -164,8 +181,8 @@ export function missingLivePaths(config, version) {
     .filter((path) => path && !live.has(path));
 }
 
-/** Confirm the exact two paths and service target for one Web activation. */
-export function verifyServingMount(config, version, base) {
+/** Confirm a version carries the exact two paths and service target. */
+export function verifyMountBindings(config, version, base) {
   if (!/^\/[a-z][a-z0-9-]*$/u.test(base)) {
     throw new Error('Expected one mount base such as /drive');
   }
@@ -290,17 +307,35 @@ async function main(argv) {
   const config = readCommittedConfig();
   const liveIndex = argv.indexOf('--live');
   const mountIndex = argv.indexOf('--verify-mount');
-  if (mountIndex !== -1 && liveIndex === -1) {
-    throw new Error('--verify-mount needs --live <version.json>');
+  if (mountIndex !== -1) {
+    const receiptIndex = argv.indexOf('--receipt');
+    const app = argv[mountIndex + 1]?.slice(1);
+    if (
+      liveIndex !== -1 ||
+      receiptIndex === -1 ||
+      !argv[receiptIndex + 1] ||
+      argv[mountIndex + 1] !== `/${app}` ||
+      !WEB_ACTIVATION_APPS.includes(app)
+    ) {
+      throw new Error(
+        '--verify-mount needs /<app> and --receipt <signed.json>'
+      );
+    }
+    const { verifyWebMountActivation, cloudflareMountRead } =
+      await import('./ci/web-mount-serving.mjs');
+    await verifyWebMountActivation({
+      app,
+      config,
+      receipt: JSON.parse(readFileSync(argv[receiptIndex + 1], 'utf8')),
+      publicKey: process.env.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY,
+      read: cloudflareMountRead(process.env.VINEXT_MOUNT_READ_TOKEN),
+    });
+    return;
   }
   if (liveIndex !== -1) {
     const file = argv[liveIndex + 1];
     if (!file) throw new Error('--live needs a captured version file');
     const version = JSON.parse(readFileSync(file, 'utf8'));
-    if (mountIndex !== -1) {
-      verifyServingMount(config, version, argv[mountIndex + 1]);
-      return;
-    }
     const missing = missingLivePaths(config, version);
     if (missing.length)
       throw new Error(

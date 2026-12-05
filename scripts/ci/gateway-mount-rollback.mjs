@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { verifyServingMount } from '../active-app-mounts.mjs';
+import { verifyMountBindings } from '../active-app-mounts.mjs';
 import {
   deployConfig,
   parseFlagged,
   stripJsonComments,
 } from './gateway-deploy-config.mjs';
+
+import { gatewayRollbackUploadMode } from './gateway-rollback-upload.mjs';
 
 const PATHS = 'GATEWAY_MOUNTED_PATHS';
 const VERSION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
@@ -84,7 +86,7 @@ export function rollbackGatewayMount({ source, snapshot, app, families }) {
     'Missing serving gateway bindings'
   );
   const { config, committed, basePath, name } = removeGatewayMount(source, app);
-  verifyServingMount(committed, snapshot, basePath);
+  verifyMountBindings(committed, snapshot, basePath);
 
   const learnedVars = Object.fromEntries(
     serving.bindings
@@ -131,6 +133,7 @@ export function rollbackGatewayMount({ source, snapshot, app, families }) {
   return {
     sourceConfig: config,
     deployConfig: merged,
+    uploadMode: gatewayRollbackUploadMode(merged),
     serving: {
       deploymentId: serving.deploymentId,
       versionId: serving.versionId,

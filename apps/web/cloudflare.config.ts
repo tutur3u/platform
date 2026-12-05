@@ -124,6 +124,10 @@ export default defineConfig({
       TUTURUUU_SERVICE_NAME: bindings.text(
         family ? `web-vinext-${family}` : 'web-vinext'
       ),
+      TUTURUUU_WEB_ACTIVE_MOUNTS: process.env
+        .NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS
+        ? bindings.text(process.env.NEXT_PUBLIC_TUTURUUU_ACTIVE_APP_MOUNTS)
+        : false,
       PLATFORM_DEPLOYMENT_STAMP: deploymentStamp
         ? bindings.text(deploymentStamp)
         : false,

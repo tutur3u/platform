@@ -21,6 +21,7 @@ on:
       - 'apps/gateway/**'
       - 'packages/**'
       - 'scripts/active-app-mounts.mjs'
+      - 'scripts/web-mount-activations/**'
       - 'scripts/ci/web-vinext-*'
       - 'scripts/ci/generate-build-metadata.ts'
       - 'bun.lock'

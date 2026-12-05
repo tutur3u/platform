@@ -1,4 +1,16 @@
 import assert from 'node:assert/strict';
+import { activeMountNames } from './web-mount-publication.mjs';
+import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
+
+function updateMountBinding(bindings, value) {
+  if (value === undefined) return;
+  activeMountNames(value);
+  bindings[WEB_ACTIVE_MOUNTS_BINDING] = {
+    name: WEB_ACTIVE_MOUNTS_BINDING,
+    type: 'plain_text',
+    text: value,
+  };
+}
 
 export const STAMP = 'PLATFORM_DEPLOYMENT_STAMP';
 export const TAG = 'workers/tag';
@@ -22,13 +34,19 @@ export function bindingMap(list) {
 const normalizeScript = ({ etag, last_deployed_from, ...rest }) => rest;
 
 export function normalizeCompatibilityFlags(settings) {
-  if (!Object.hasOwn(settings, 'compatibility_flags')) return settings;
+  const normalized = { ...settings };
+  if (Array.isArray(normalized.bindings)) {
+    normalized.bindings = Object.values(bindingMap(normalized.bindings)).sort(
+      (a, b) => a.name.localeCompare(b.name)
+    );
+  }
+  if (!Object.hasOwn(settings, 'compatibility_flags')) return normalized;
   const flags = settings.compatibility_flags;
   assert.ok(
     Array.isArray(flags) && flags.every((flag) => typeof flag === 'string'),
     'Invalid compatibility flags'
   );
-  return { ...settings, compatibility_flags: [...new Set(flags)].sort() };
+  return { ...normalized, compatibility_flags: [...new Set(flags)].sort() };
 }
 
 export function assertCandidate(target, before, candidate) {
@@ -36,6 +54,7 @@ export function assertCandidate(target, before, candidate) {
   const next = candidate.resources;
   const bindings = bindingMap(structuredClone(old.bindings));
   bindings[STAMP].text = target.seal.sha.slice(0, 12);
+  updateMountBinding(bindings, target.activeMounts);
   assert.deepEqual(
     bindingMap(next.bindings),
     bindings,
@@ -78,6 +97,8 @@ export function expectedSettings(target, before, candidate) {
       bindingMap((before.projected ?? before.version).resources.bindings)[STAMP]
     );
     bindings[STAMP].text = target.seal.sha.slice(0, 12);
+    updateMountBinding(bindings, target.activeMounts);
+    expected.bindings = Object.values(bindings);
     expected.annotations = candidate.annotations;
   }
   return expected;
@@ -136,7 +157,14 @@ export function assertSettingsProjection({
     );
     projectedSha = leftover[1];
     assertCandidate(
-      { family, digest: annotations[TAG], seal: { sha: projectedSha } },
+      {
+        family,
+        digest: annotations[TAG],
+        seal: { sha: projectedSha },
+        activeMounts: bindingMap(projected.resources.bindings)[
+          WEB_ACTIVE_MOUNTS_BINDING
+        ]?.text,
+      },
       { version: current, sha: currentSha },
       projected
     );

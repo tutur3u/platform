@@ -195,6 +195,7 @@ function releaseFixture(
     smokeError = null,
     lostResponse = false,
     rollbackParityFails = false,
+    checkMounts,
   } = {}
 ) {
   const f = fixtureApp(t);
@@ -272,6 +273,7 @@ function releaseFixture(
         directory,
         receiptPath,
         checkPin: () => {},
+        checkMounts,
         runIdentity: '123',
       }),
     receipt: () => JSON.parse(readFileSync(receiptPath, 'utf8')),
@@ -379,7 +381,18 @@ test('the workflow uses trusted source and a single protected credential step', 
     workflow,
     /web-vinext-production-publish[\s\S]*cancel-in-progress: false\n {2}queue: max/u
   );
-  assert.equal((workflow.match(/secrets\./gu) ?? []).length, 1);
+
+  assert.deepEqual(
+    [...workflow.matchAll(/secrets\.([A-Z_]+)/gu)].map((match) => match[1]),
+    ['VINEXT_HOSTED_PUBLISH_TOKEN', 'VINEXT_MOUNT_READ_TOKEN']
+  );
+  const credentialStep = workflow
+    .split('      - name: Stage, prove and publish the approved families')[1]
+    ?.split('      - uses:')[0];
+  assert.match(
+    credentialStep ?? '',
+    /VINEXT_HOSTED_PUBLISH_TOKEN[\s\S]+VINEXT_MOUNT_READ_TOKEN/u
+  );
   assert.match(workflow, /ref: \$\{\{ github\.workflow_sha \}\}/u);
   assert.doesNotMatch(workflow, /id-token:\s*write|pull_request:|\bpush:/u);
   assert.doesNotMatch(
@@ -446,4 +459,25 @@ test('the hosted publisher refuses to read credentials outside the trusted Actio
     assert.throws(() => hostedPublishToken(env, () => ({})));
     assert.equal(read, false);
   }
+});
+
+test('mount evidence gates no-op publishes and is rechecked before promotion', async (t) => {
+  const noProof = releaseFixture(t, {
+    noOp: true,
+    checkMounts: async () => {
+      throw new Error('missing mount evidence');
+    },
+  });
+  await assert.rejects(noProof.execute());
+  assert.deepEqual(noProof.traffic, []);
+  let checks = 0;
+  const stale = releaseFixture(t, {
+    checkMounts: async () => {
+      if (++checks === 3)
+        throw new Error('serving mount changed before promotion');
+    },
+  });
+  await assert.rejects(stale.execute());
+  assert.equal(checks, 3);
+  assert.ok(stale.traffic.every((traffic) => traffic.candidate !== 100));
 });

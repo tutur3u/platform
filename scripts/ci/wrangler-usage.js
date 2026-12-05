@@ -596,7 +596,7 @@ async function prepareGatewayRollback([settingsPath, app, decision, output]) {
     path.join(REPO_ROOT, GATEWAY_MOUNT_CONFIG),
     'utf8'
   );
-  const { sourceConfig, deployConfig, serving } = rollbackGatewayMount({
+  const plan = rollbackGatewayMount({
     source,
     snapshot,
     app,
@@ -605,6 +605,7 @@ async function prepareGatewayRollback([settingsPath, app, decision, output]) {
       read('apps/web/cloudflare/vinext/families.json')
     ),
   });
+  const { sourceConfig, deployConfig, serving, uploadMode } = plan;
   const allowlist = qualifyGatewayRollback(
     readAllowlist(),
     sourceConfig,
@@ -624,6 +625,7 @@ async function prepareGatewayRollback([settingsPath, app, decision, output]) {
         decision,
         serving,
         digest,
+        uploadMode,
         deployDigest: createHash('sha256').update(deployJson).digest('hex'),
       },
       null,

@@ -32,6 +32,10 @@ import {
   gatewayFamilies,
   readJsonc,
 } from './gateway-deploy-config.mjs';
+import {
+  gatewayRollbackUploadMode,
+  stageGatewayVersionConfig,
+} from './gateway-rollback-upload.mjs';
 import { readBack, verifyVersion } from './void-cf-publisher.mjs';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -58,7 +62,10 @@ export function mergedBindings(merged) {
     env[name] = { type: 'text', value };
   }
   for (const service of merged.services ?? []) {
-    assert.equal(service.environment, undefined, `${service.binding}: env`);
+    assert.ok(
+      [undefined, 'production'].includes(service.environment),
+      `${service.binding}: env`
+    );
     assert.ok(!Object.hasOwn(env, service.binding), `${service.binding} dup`);
     env[service.binding] = {
       type: 'worker',
@@ -157,6 +164,12 @@ export function stageGatewayMountRollback({ plan, output, appRoot = GATEWAY }) {
   );
   const deployment = JSON.parse(raw);
   assert.equal(deployment.name, GATEWAY_WORKER);
+  const mode = gatewayRollbackUploadMode(deployment);
+  assert.equal(
+    receipt.uploadMode,
+    mode,
+    'Qualified rollback upload mode differs'
+  );
   assertBuildOutputPresent(appRoot);
   mkdirSync(output, { mode: 0o700 });
   try {
@@ -165,7 +178,8 @@ export function stageGatewayMountRollback({ plan, output, appRoot = GATEWAY }) {
       join(output, '.cloudflare/output'),
       { recursive: true }
     );
-    injectMergedBindings(output, deployment);
+    if (mode === 'cf-prebuilt') injectMergedBindings(output, deployment);
+    else stageGatewayVersionConfig(output, WORKER_CONFIG, deployment);
     return receipt;
   } catch (error) {
     rmSync(output, { recursive: true });

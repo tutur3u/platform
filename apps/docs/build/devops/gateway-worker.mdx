@@ -365,6 +365,20 @@ families while the rest of `/<app>/*` reaches the app. `/ai/chats` (publicly
 shared chats) is listed; see
 [AI Studio at tuturuuu.com/ai](/build/devops/ai-start-void#mount-at-tuturuuucomai).
 
+### Wave 4 serving evidence
+
+The Wave 4 mount can publish while its Web activation record is pending.
+The hosted Web publisher requires the exact app and gateway deployments
+at 100% and their signed-in acceptance receipt before advertising the
+mount. Keep the app's existing legacy attachment until the approved
+Workers-route packet clears. A Custom Domain attachment goes to the
+Security Desk as a readback-only case.
+
+Before a selective gateway rollback, return the app's Web record to pending
+and verify the active list in every serving Vinext family through
+`scripts/ci/gateway-web-removal.mjs`. Forms and Git also need their app Worker
+restored to shadow mode before removing the apex route.
+
 ### Version-pinned asset smoke
 
 Before activating any mounted app, check the candidate HTML on both its
@@ -485,6 +499,8 @@ custom domain to the redirect Worker. Capture the prior attachment first.
   default. The root maps to the bare mount. English usually collapses in the
   same hop, and Vietnamese stays under the mount. The apex uses its existing
   session.
+- Forms and Git delegate every legacy request to the bound app Worker. Its
+  own on mode enables the legacy 301 and the apex SEO policy together.
 - The [Tasks legacy hostname cutover](/build/devops/tasks-legacy-host-cutover)
   uses the same handler in a dedicated deployment and starts at `307`.
 - Everything else reaches the app Worker unchanged through its binding:

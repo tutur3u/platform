@@ -97,3 +97,32 @@ test('refuses an unconfirmed serving version, incomplete mount or missing secret
     /secret GATEWAY_SECRET is missing/u
   );
 });
+
+test('qualification selects the upload that preserves another service environment', () => {
+  const update = (environment) => ({
+    ...input,
+    snapshot: {
+      ...snapshot,
+      result: {
+        ...snapshot.result,
+        bindings: snapshot.result.bindings.map((binding) =>
+          binding.name === 'CUSTOM_UPSTREAM'
+            ? { ...binding, environment }
+            : binding
+        ),
+      },
+    },
+  });
+  const result = rollbackGatewayMount(update('blue'));
+  assert.equal(result.uploadMode, 'version-config');
+  assert.equal(
+    result.deployConfig.services.find(
+      ({ binding }) => binding === 'CUSTOM_UPSTREAM'
+    ).environment,
+    'blue'
+  );
+  assert.throws(
+    () => rollbackGatewayMount(update('../other')),
+    /invalid service environment/i
+  );
+});

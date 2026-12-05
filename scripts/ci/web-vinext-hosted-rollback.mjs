@@ -122,7 +122,7 @@ export function loadRollbackPlan(input, runnerTemp, gh = ghCli) {
   return rollbackPlan(unpack(bytes, runnerTemp), input);
 }
 
-export async function restoreWebVersion(plan, provider, record) {
+export async function restoreWebVersion(plan, provider, record, checkMounts) {
   const active = await provider.active(plan.family);
   assert.equal(
     active.id,
@@ -143,6 +143,12 @@ export async function restoreWebVersion(plan, provider, record) {
   const target = { family: plan.family, seal: { sha: restoredSha } };
   const shares = { [plan.priorVersion]: 100 };
   const mark = `hosted vinext rollback ${plan.runId} ${plan.family} ${plan.releasedSha}`;
+  if (checkMounts) {
+    await checkMounts({
+      sha: restoredSha,
+      version: await provider.version(plan.family, plan.priorVersion),
+    });
+  }
   record({ ...plan, restoredSha, status: 'armed' });
   const restored = await provider.assign(target, active, shares, mark, {
     rollback: true,

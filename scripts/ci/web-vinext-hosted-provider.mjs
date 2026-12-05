@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
 import {
   BUNDLE_DIR,
   listFiles,
@@ -173,14 +174,28 @@ function buildConfig(target, before) {
     live.bindings.filter(({ type }) => type !== 'secret_text')
   );
   assert.deepEqual(
-    Object.keys(known).sort(),
-    Object.keys(liveBindings).sort(),
+    Object.keys(known)
+      .filter((name) => name !== WEB_ACTIVE_MOUNTS_BINDING)
+      .sort(),
+    Object.keys(liveBindings)
+      .filter((name) => name !== WEB_ACTIVE_MOUNTS_BINDING)
+      .sort(),
     'Binding names would change'
   );
   for (const [name, entry] of Object.entries(known)) {
     const old = liveBindings[name];
     switch (entry.type) {
       case 'text': {
+        if (name === WEB_ACTIVE_MOUNTS_BINDING) {
+          assert.equal(
+            entry.value,
+            target.activeMounts,
+            'Sealed active mounts changed'
+          );
+          assert.ok(!old || old.type === 'plain_text');
+          config.vars[name] = target.activeMounts;
+          break;
+        }
         const expected =
           name === STAMP ? target.seal.sha.slice(0, 12) : old.text;
         assert.ok(
@@ -235,6 +250,11 @@ function buildConfig(target, before) {
         throw new Error('Unsupported emitted binding type');
     }
   }
+  assert.ok(
+    !liveBindings[WEB_ACTIVE_MOUNTS_BINDING] ||
+      config.vars[WEB_ACTIVE_MOUNTS_BINDING],
+    'The upload cannot drop active-mount evidence'
+  );
   assert.ok(
     config.assets && config.vars[STAMP],
     'Expected assets and build stamp'
@@ -669,5 +689,6 @@ export function cloudflareProvider({
     verifyActive,
     smoke,
     versionIdentity,
+    version,
   };
 }

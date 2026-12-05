@@ -233,6 +233,9 @@ jobs:
           VINEXT_ROLLBACK_RUN_ID: ${{ needs.admission.outputs.rollback_run_id }}
           VINEXT_PUBLISH_ENVIRONMENT: web-vinext-production-publish
           VINEXT_HOSTED_PUBLISH_TOKEN: ${{ secrets.VINEXT_HOSTED_PUBLISH_TOKEN }}
+          VINEXT_MOUNT_READ_TOKEN: ${{ secrets.VINEXT_MOUNT_READ_TOKEN }}
+          VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY }}
+          VINEXT_MOUNT_ACCEPTANCE_RECEIPTS: ${{ vars.VINEXT_MOUNT_ACCEPTANCE_RECEIPTS }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

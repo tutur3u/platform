@@ -18,6 +18,11 @@ import {
   restoreWebVersion,
   rollbackInput,
 } from './web-vinext-hosted-rollback.mjs';
+import {
+  checkRestoredWebMounts,
+  sealedWebActiveMounts,
+  webMountPublicationCheck,
+} from './web-mount-publication.mjs';
 import { ghCli, verifyProvenance } from './web-vinext-sealed-provenance.mjs';
 import {
   cloudflareProvider,
@@ -282,7 +287,15 @@ async function allOrFail(states, action) {
 /** All targets must pass staged smoke before any production traffic moves. */
 export async function publishFamilies(
   plan,
-  { provider, directory, receiptPath, checkPin, runIdentity, checkLiveSource }
+  {
+    provider,
+    directory,
+    receiptPath,
+    checkPin,
+    runIdentity,
+    checkLiveSource,
+    checkMounts = async () => {},
+  }
 ) {
   const receipt = {
     sha: plan.sha,
@@ -406,6 +419,7 @@ export async function publishFamilies(
     });
     const writes = states.filter(({ evidence }) => evidence.status !== 'no-op');
     checkPin();
+    await checkMounts();
     await allOrFail(writes, async (state) => {
       status(state, 'uploading');
       const folder = join(directory, state.target.family);
@@ -419,6 +433,7 @@ export async function publishFamilies(
       status(state, 'uploaded');
     });
     checkPin();
+    await checkMounts();
     await allOrFail(writes, async (state) => {
       const stage = await change(
         state,
@@ -431,9 +446,12 @@ export async function publishFamilies(
       state.stage = stage;
       status(state, 'staged-and-verified');
     });
+    await allOrFail(writes, (state) =>
+      provider.parity(state.target, state.before, state.candidate)
+    );
     checkPin();
+    await checkMounts();
     await allOrFail(writes, async (state) => {
-      await provider.parity(state.target, state.before, state.candidate);
       const live = await change(
         state,
         'promote',
@@ -531,7 +549,12 @@ async function main(mode, env) {
       });
       renameSync(receipt + '.next', receipt);
     };
-    return restoreWebVersion(plan, cloudflareProvider({ token }), record);
+    return restoreWebVersion(
+      plan,
+      cloudflareProvider({ token }),
+      record,
+      (target) => checkRestoredWebMounts({ ...target, env })
+    );
   }
   const token = hostedPublishToken(env);
   admitPublish(options);
@@ -541,6 +564,7 @@ async function main(mode, env) {
   assert.match(env.GITHUB_RUN_ID ?? '', /^[1-9]\d{0,19}$/u);
   const pinBranch = options.independent ? 'main' : 'production';
   return publishFamilies(plan, {
+    checkMounts: webMountPublicationCheck(plan, env),
     provider: cloudflareProvider({ token, pinBranch }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),
@@ -589,7 +613,13 @@ export function readPublishPlan({ directory, sha, runId, families }) {
         plan.families[family],
         'Prepared seal digest changed'
       );
-      return { family, dir, seal, digest: sealSha256 };
+      return {
+        family,
+        dir,
+        seal,
+        digest: sealSha256,
+        activeMounts: sealedWebActiveMounts(dir),
+      };
     }),
   };
 }
