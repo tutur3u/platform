@@ -11,15 +11,23 @@
 // The smoke therefore:
 // - waits for consecutive override build-info hits, not a single hit;
 // - attributes each override page to the candidate by checking that every
-//   asset it references is in the sealed artifact, and re-probes a page
-//   that references assets outside the seal;
-// - re-checks a non-200 asset a bounded number of times before failing;
-// - labels an asset failure that comes from a page outside the seal.
+//   asset it references is in the sealed artifact, re-probes a page that
+//   references assets outside the seal, and fails a page that still does
+//   after the last read (its assets may answer 200 from a lagging machine);
+// - re-checks a non-200 asset only when the seal contains it, so a 200 from
+//   a lagging machine never passes an asset the candidate lacks;
+// - stops at a deadline measured from the stage write, bounding every read
+//   and retry inside it, so the caller always reaches its restore path.
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
 /** Where void-cf-output.mjs writes the static assets of a sealed build. */
 export const SEALED_ASSETS_DIR = '.cloudflare/output/v0/workers/default/assets';
+
+/** Longest the smoke may run, measured from the start of the 0% stage. */
+export const SMOKE_DEADLINE_MS = 150_000;
+
+export class SmokeDeadlineError extends Error {}
 
 export const SMOKE_TIMING = {
   reach: { streak: 3, attempts: 18, missMs: 5000, hitMs: 1000 },
@@ -70,10 +78,36 @@ export function sealedAssetNames(outDir) {
   return names;
 }
 
-/** Referenced assets that the sealed build does not contain. */
+/**
+ * Referenced assets that the sealed build does not contain. Cloudflare's
+ * own `/cdn-cgi/` scripts are injected at the edge and never sealed.
+ */
 export function foreignAssets(assets, sealed) {
   if (!sealed) return [];
-  return assets.filter((asset) => !sealed.has(path.posix.basename(asset)));
+  return assets.filter(
+    (asset) =>
+      !asset.startsWith('/cdn-cgi/') && !sealed.has(path.posix.basename(asset))
+  );
+}
+
+/**
+ * Deadline-bound reads and pauses. `get` receives the deadline so its own
+ * retries and request timeouts stay inside it; a pause that would cross the
+ * deadline stops the smoke at once.
+ */
+function bounded({ get, sleep, deadlineAt, now }) {
+  const expired = (what) =>
+    new SmokeDeadlineError(`smoke deadline exceeded ${what}`);
+  return {
+    get(url, override = null) {
+      if (now() >= deadlineAt) throw expired(`before reading ${url}`);
+      return get(url, override, { deadlineAt, now });
+    },
+    async sleep(ms) {
+      if (now() + ms >= deadlineAt) throw expired(`waiting ${ms} ms`);
+      await sleep(ms);
+    },
+  };
 }
 
 /** Wait until `streak` consecutive override reads report the candidate. */
@@ -132,7 +166,8 @@ async function assetStatus({ get, url, override, sleep, timing }) {
 /**
  * Smoke the staged candidate through the override header. Returns the raw
  * candidate build-info body, the failures, and the re-probes the edge needed.
- * Throws when the override never reaches the candidate steadily.
+ * Throws when the override never reaches the candidate steadily, and a
+ * SmokeDeadlineError once `deadlineAt` passes.
  */
 export async function smokeCandidate({
   origins,
@@ -140,11 +175,19 @@ export async function smokeCandidate({
   sha,
   version,
   override,
-  get,
-  sleep,
+  get: rawGet,
+  sleep: rawSleep,
   sealed = null,
   timing = SMOKE_TIMING,
+  deadlineAt = Infinity,
+  now = Date.now,
 }) {
+  const { get, sleep } = bounded({
+    get: rawGet,
+    sleep: rawSleep,
+    deadlineAt,
+    now,
+  });
   const buildIdentity = await stableReach({
     get,
     url: `${origins[0]}/api/build-info`,
@@ -174,23 +217,28 @@ export async function smokeCandidate({
         reprobes.push({ page: target, attempts, foreign: rejected });
       const difference = compareProbe(page, await get(target));
       if (difference) failures.push(`${target}: ${difference}`);
+      if (foreign.length) {
+        // Inferred from asset names: the page is not the candidate's.
+        const names = foreign.slice(0, 4).map((a) => path.posix.basename(a));
+        failures.push(
+          `${target}: ${foreign.length} assets outside the sealed build ` +
+            `after ${attempts} reads (${names.join(', ')})`
+        );
+        continue;
+      }
       for (const asset of htmlAssets(page.body)) {
+        const isSealed = Boolean(sealed?.has(path.posix.basename(asset)));
         const checked = await assetStatus({
           get,
           url: `${new URL(origin).origin}${asset}`,
           override,
           sleep,
-          timing: timing.asset,
+          timing: isSealed ? timing.asset : { ...timing.asset, attempts: 1 },
         });
         if (checked.attempts > 1)
           reprobes.push({ asset, attempts: checked.attempts });
         if (checked.status !== 200)
-          failures.push(
-            `${asset}: ${checked.status}` +
-              (foreign.includes(asset)
-                ? ' (not in the sealed assets; the page came from another version)'
-                : '')
-          );
+          failures.push(`${asset}: ${checked.status}`);
       }
     }
   }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,7 +9,7 @@ import {
   sealedAssetNames,
   smokeCandidate,
 } from './serving-workers-smoke.mjs';
-import { publish } from './serving-workers.mjs';
+import { publish, SERVING_WORKERS } from './serving-workers.mjs';
 
 const SHA = 'a'.repeat(40);
 const LIVE = 'b'.repeat(40);
@@ -21,6 +21,16 @@ const REHEARSAL = {
   CLOUDFLARE_ACCOUNT_ID: 'account',
 };
 const noSleep = async () => {};
+/** A clock that only moves when the code under test sleeps. */
+function fakeClock() {
+  let t = 0;
+  return {
+    now: () => t,
+    sleep: async (ms) => {
+      t += ms;
+    },
+  };
+}
 const ORIGIN = 'https://tuturuuu.com/roadmap';
 const SHARED = '/roadmap/assets/jsx-runtime-SHARED.js';
 // Each build's page references its own hashed stylesheet and entry chunk
@@ -143,13 +153,91 @@ test('a page the serving version answers during propagation is re-probed, not fa
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
 
+const OUTSIDE_VI =
+  /https:\/\/tuturuuu\.com\/roadmap\/vi: 2 assets outside the sealed build after 6 reads \(styles-OLD\.css, index-OLD\.js\)/;
+
 test('a page that never comes from the candidate fails with its provenance named', async () => {
   const { state, options } = edge({
     routeOverride: (url) => url !== `${ORIGIN}/vi`,
   });
   await assert.rejects(
     publish('roadmap', SHA, sealedOutput(), options),
-    /styles-OLD\.css: 404 \(not in the sealed assets; the page came from another version\)/
+    OUTSIDE_VI
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('a page outside the seal fails even when the lagging machine serves its assets', async () => {
+  // The page and its serving-only assets all land on a machine that does not
+  // know the staged deployment, so every asset answers 200.
+  const { state, options } = edge({
+    routeOverride: (url) => url !== `${ORIGIN}/vi` && !url.includes('-OLD.'),
+  });
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput(), options),
+    OUTSIDE_VI
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('without a seal to attribute against, a non-200 asset is read once', async () => {
+  const { options } = edge();
+  const fetchImpl = options.fetchImpl;
+  let reads = 0;
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput({ assets: false }), {
+      ...options,
+      fetchImpl: async (url, init) =>
+        url.endsWith('/styles-NEW.css') && reads++ === 0
+          ? new Response('', { status: 404 })
+          : fetchImpl(url, init),
+    }),
+    /styles-NEW\.css: 404/
+  );
+  // One read per probed page: the 404 on the first page is never re-read.
+  assert.equal(reads, SERVING_WORKERS.roadmap.probes.length);
+});
+
+test('an exceeded smoke deadline stops the smoke and restores serving', async () => {
+  const clock = fakeClock();
+  const { state, options } = edge({
+    routeOverride: (url) => url !== `${ORIGIN}/vi`,
+  });
+  let receipt;
+  const receiptPath = path.join(sealedOutput(), 'receipt.json');
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput(), {
+      ...options,
+      ...clock,
+      receiptPath,
+      smokeDeadlineMs: 20_000,
+    }),
+    (error) => {
+      receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+      return /smoke deadline exceeded/.test(error.message);
+    }
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+  assert.ok(receipt.steps.some((step) => step.step === 'restored'));
+});
+
+test('a read whose retries would cross the deadline stops at the deadline', async () => {
+  const clock = fakeClock();
+  const { state, options } = edge();
+  const fetchImpl = options.fetchImpl;
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput(), {
+      ...options,
+      ...clock,
+      smokeDeadlineMs: 3_000,
+      fetchImpl: async (url, init) => {
+        const page = !url.startsWith('https://api.') && !url.includes('/api/');
+        if (page && init.headers?.['Cloudflare-Workers-Version-Overrides'])
+          throw new Error('edge unreachable');
+        return fetchImpl(url, init);
+      },
+    }),
+    /smoke deadline exceeded while reading https:\/\/tuturuuu\.com\/roadmap/
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
@@ -247,6 +335,13 @@ test('sealed asset names come from the build output and ignore prefixes', () => 
       sealed
     ),
     ['/roadmap/assets/index-OLD.js']
+  );
+  assert.deepEqual(
+    foreignAssets(
+      ['/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js'],
+      sealed
+    ),
+    []
   );
   assert.equal(sealedAssetNames(sealedOutput({ assets: false })), null);
   assert.deepEqual(foreignAssets(['/x.js'], null), []);

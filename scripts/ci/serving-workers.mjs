@@ -36,6 +36,8 @@ import {
   buildCommit,
   compareProbe,
   htmlAssets,
+  SMOKE_DEADLINE_MS,
+  SmokeDeadlineError,
   sealedAssetNames,
   smokeCandidate,
 } from './serving-workers-smoke.mjs';
@@ -205,16 +207,22 @@ function createCloudflare(env, fetchImpl, sleep, singleWrite) {
   };
 }
 
-function probe(url, override, fetchImpl, sleep) {
+/** One public read; a smoke deadline also bounds its timeout and retries. */
+function probe(url, override, fetchImpl, sleep, limits = {}) {
+  const { deadlineAt = Infinity, now = Date.now } = limits;
+  const left = () => deadlineAt - now();
+  const expired = () =>
+    new SmokeDeadlineError(`smoke deadline exceeded while reading ${url}`);
   return withRetry(
     async () => {
+      if (left() <= 0) throw expired();
       const headers = override
         ? { 'Cloudflare-Workers-Version-Overrides': override }
         : {};
       const response = await fetchImpl(url, {
         headers,
         redirect: 'manual',
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, left()))),
       });
       return {
         status: response.status,
@@ -222,7 +230,12 @@ function probe(url, override, fetchImpl, sleep) {
         body: await response.text(),
       };
     },
-    { sleep }
+    {
+      sleep: async (ms) => {
+        if (left() <= ms) throw expired();
+        await sleep(ms);
+      },
+    }
   );
 }
 
@@ -271,6 +284,8 @@ export async function publish(
     requireMatchingOrigin = false,
     guardPublisherWrites = false,
     uploadGate,
+    now = Date.now,
+    smokeDeadlineMs = SMOKE_DEADLINE_MS,
   } = {}
 ) {
   if (!['publish', 'rehearse'].includes(mode))
@@ -301,7 +316,8 @@ export async function publish(
     await checkAdmission?.(intent);
   };
   const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission));
-  const get = (url, override = null) => probe(url, override, fetchImpl, sleep);
+  const get = (url, override = null, limits) =>
+    probe(url, override, fetchImpl, sleep, limits);
   const publisher = (args) =>
     JSON.parse(
       exec('node', ['scripts/ci/void-cf-publisher.mjs', ...args], { env })
@@ -465,6 +481,7 @@ export async function publish(
       { version_id: version, percentage: 0 },
     ];
     let smokeError;
+    const stageStartedAt = now();
     try {
       await fence();
       const staged = guardPublisherWrites
@@ -482,6 +499,8 @@ export async function publish(
         get,
         sleep,
         sealed: sealedAssetNames(outDir),
+        deadlineAt: stageStartedAt + smokeDeadlineMs,
+        now,
       });
       receipt.buildIdentity = smoke.buildIdentity;
       const failures = [];
