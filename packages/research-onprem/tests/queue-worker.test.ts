@@ -255,3 +255,35 @@ test('a retry after the last delivery marks the message dead, never ready again'
   expect(await queue.receive(10)).toEqual([]);
   expect(await queue.reapExpired()).toEqual([]);
 });
+
+test('a fresh run takes its workflow-start permit once, and a run without one never starts', async () => {
+  const { pipeline, queue, sql, calls, drain } = await setup();
+  const permit = async (id: string) =>
+    (
+      await sql.query<{ count: number; confirmed: boolean }>(
+        `SELECT workflow_count AS count, workflow_confirmed AS confirmed
+         FROM research_control.pipeline_runs WHERE id = $1`,
+        [id]
+      )
+    ).rows[0];
+  const run = (await enqueuePipeline(pipeline, queue, request))!;
+  expect(await drain()).toMatchObject({ received: 1, acked: 1 });
+  expect(await permit(run.id)).toEqual({ count: 1, confirmed: true });
+  expect(calls.read).toBe(1);
+
+  const spent = (await enqueuePipeline(pipeline, queue, {
+    ...request,
+    documentId: 'd2',
+  }))!;
+  await sql.query(
+    `UPDATE research_control.pipeline_runs SET workflow_count = 2 WHERE id = $1`,
+    [spent.id]
+  );
+  expect(await drain()).toMatchObject({
+    received: 1,
+    acked: 1,
+    stageExecutions: 0,
+  });
+  expect(calls.read).toBe(1);
+  expect(await permit(spent.id)).toEqual({ count: 2, confirmed: false });
+});
