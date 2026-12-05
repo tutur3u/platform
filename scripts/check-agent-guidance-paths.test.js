@@ -69,6 +69,33 @@ test('discovers untracked guidance and reads unstaged edits and deletions', (t) 
   ]);
 });
 
+test('skips an inaccessible guidance directory but errors for an unreadable file', (t) => {
+  const rootDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), 'guidance-permissions-')
+  );
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const file = 'AGENTS.md';
+  const target = path.join(rootDir, file);
+  fs.mkdirSync(target);
+
+  const open = fs.openSync;
+  const denied = Object.assign(new Error('Cannot open guidance'), {
+    code: 'EACCES',
+  });
+  t.mock.method(fs, 'openSync', (candidate, ...args) => {
+    if (candidate === target) throw denied;
+    return open(candidate, ...args);
+  });
+
+  const scanWorkingTree = () =>
+    findDeadGuidancePaths({ rootDir, files: [file] });
+  assert.deepEqual(scanWorkingTree(), []);
+
+  fs.rmdirSync(target);
+  fs.closeSync(open(target, 'wx'));
+  assert.throws(scanWorkingTree, (error) => error === denied);
+});
+
 test('reports dead file-relative and repository paths, including directories', () => {
   const skill = 'plugins/tuturuuu/skills/demo/references/notes.md';
   const dead = scan(

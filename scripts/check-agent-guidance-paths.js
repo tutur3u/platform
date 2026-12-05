@@ -276,6 +276,15 @@ function readWorkingTreeText(rootDir, file) {
       ['ENOENT', 'ENOTDIR', 'EISDIR', 'ENXIO', 'ENOTSUP'].includes(error.code)
     )
       return null;
+    if (error.code === 'EACCES') {
+      // macOS can refuse to open a mode-000 directory. Classify the failed
+      // path without opening it again or reading anything from it.
+      try {
+        if (fs.statSync(target).isDirectory()) return null;
+      } catch {
+        // If the path cannot be classified, preserve the original open error.
+      }
+    }
     throw error;
   }
   try {
