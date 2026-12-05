@@ -66,6 +66,7 @@ describe('scores', () => {
     expect(result?.metrics.linkF1).toBe(1);
     // A table row does not repeat the transfer date or purpose, so a claim that states them is not fully grounded there.
     expect(result?.metrics.groundedness).toBeGreaterThan(0.75);
+    expect(result?.metrics.groundedness).toBeLessThan(1);
     expect(result?.metrics.throughputPerHour).toBe(3_600);
     expect(result?.metrics.score).toBeGreaterThanOrEqual(95);
     expect(router.calls).toBe(documents.length);

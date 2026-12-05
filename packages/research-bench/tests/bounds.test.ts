@@ -149,6 +149,67 @@ describe('stop fence', () => {
     expect(report.results[0]?.stopReason).toBe('fence-closed');
   });
 
+  test('a fence reopened at a new epoch still stops the run that opened earlier', async () => {
+    const { view, documents } = await fixture('dev');
+    const { pipeline } = await fencedPipeline(policy);
+    const router = new ScriptedRouter(
+      [descriptor('qwen3-32b', gpuHost)],
+      perfectResponder(view),
+      0,
+      async () => {
+        if (router.calls !== 2) return;
+        const closed = await pipeline.setFence('p1', 1, 0);
+        await pipeline.setFence('p1', closed?.epoch ?? 0, 1);
+      }
+    );
+    const report = await runBench({
+      projectId: 'p1',
+      policy,
+      router,
+      pipeline,
+      clock: new MemoryClock(),
+      split: 'dev',
+      truth: view,
+      documents,
+      configs: [qwen],
+    });
+    expect((await pipeline.getFence('p1'))?.enabled).toBe(true);
+    expect(router.calls).toBe(2);
+    expect(report.results[0]?.stopReason).toBe('fence-closed');
+  });
+
+  test('a model removed from the allowlist mid-run gets no further calls', async () => {
+    const { view, documents } = await fixture('dev');
+    const live = policyFor([{ modelId: 'qwen3-32b', host: gpuHost }]);
+    const { pipeline } = await fencedPipeline(live);
+    const router = new ScriptedRouter(
+      [descriptor('qwen3-32b', gpuHost)],
+      perfectResponder(view),
+      0,
+      async () => {
+        Object.assign(live, { allowedModels: [] });
+      }
+    );
+    await expect(
+      runBench({
+        projectId: 'p1',
+        policy: live,
+        router: {
+          // The router itself trusts its caller here, so only the bench's admission can refuse.
+          extract: (call, pages) => router.extract({ ...call, policy }, pages),
+          embed: router.embed,
+        },
+        pipeline,
+        clock: new MemoryClock(),
+        split: 'dev',
+        truth: view,
+        documents,
+        configs: [qwen],
+      })
+    ).rejects.toThrow(/not on this project's allowlist/);
+    expect(router.calls).toBe(1);
+  });
+
   test('a fence that is closed at the start makes no calls at all', async () => {
     const { report, router } = await bench({ open: false });
     expect(router.calls).toBe(0);

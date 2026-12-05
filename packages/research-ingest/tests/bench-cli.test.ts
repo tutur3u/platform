@@ -374,7 +374,18 @@ test('bench config refusals: no config, plain http off loopback, undeclared open
     const models = await config(root, value);
     expect(
       await runResearch(
-        ['bench', 'run', '--data', data, '--split', 'dev', '--config', models],
+        [
+          'bench',
+          'run',
+          '--data',
+          data,
+          '--split',
+          'dev',
+          '--config',
+          models,
+          '--out',
+          join(root, 'refused'),
+        ],
         run.io
       )
     ).toBe(1);
