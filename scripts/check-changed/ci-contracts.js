@@ -247,12 +247,18 @@ const CONTRACT_TESTS = [
     file: 'scripts/tracked-source-files.test.mjs',
     inputs: [/^scripts\/tracked-source-files\.fixture\.mjs$/],
   },
+  {
+    file: 'scripts/check-changed/proxy-guard-contracts.test.js',
+    inputs: [
+      /^scripts\/(?:proxy-guard-scopes|check-changed\/ci-contracts)\.js$/,
+    ],
+  },
   // The planner selects with these guards' path rules, so a rule change must
   // rerun the planner's own contract cases.
   {
     file: 'scripts/check-changed/ci-contracts.test.js',
     inputs: [
-      /^scripts\/(?:meet-inventory-scopes|check-visible-loading-text|proxy-guard-scopes)\.js$/,
+      /^scripts\/(?:meet-inventory-scopes|check-visible-loading-text)\.js$/,
     ],
   },
 ];
