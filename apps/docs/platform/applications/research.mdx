@@ -20,8 +20,8 @@ product, code, docs or logs.
 | Denied or unknown | The same not-found page as an unknown path, so the app's existence never leaks |
 | Signed out | Central sign-in, then back to the requested Research path |
 | Canonical address | `https://tuturuuu.com/research` |
-| Legacy host | `research.tuturuuu.com/*` answers `308` to `tuturuuu.com/research/*` once routing is enabled |
-| Routing | Dormant until the cutover decision |
+| Legacy host | `research.tuturuuu.com/*` answers `308` to `tuturuuu.com/research/*`, keeping path and query |
+| Routing | `RESEARCH_ROUTING_ENABLED` in Web and the gateway, off ([cutover and rollback](/build/devops/research-cutover)) |
 | Rollout | Production only, behind the flag, staff first; no staging |
 
 ### Routes
@@ -51,11 +51,13 @@ the query.
 
 ### Redirects
 
-Routing dormant until the cutover decision. `RESEARCH_ROUTING_ENABLED` in
-`apps/web/src/lib/research-routing.ts` is a committed constant that stays
-`false` until the reviewed cutover change turns it on. While it is off, Web
-sends no traffic to Research: both legacy addresses below behave as if
-Research did not exist, and the sidebar shows no Research link. When it is on:
+`RESEARCH_ROUTING_ENABLED` in `apps/web/src/lib/research-routing.ts` is a
+committed constant, never a request-time flag, and the gateway var of the same
+name holds the `/research` mount. Both are off until a routing-on change with
+its own Desk ACK; turning them off is the rollback. While they are off, nothing
+reaches the Research Worker and Web sends no traffic to Research: both legacy
+addresses below behave as if Research did not exist, and the sidebar shows no
+Research link. When it is on:
 
 - `research.tuturuuu.com/<path>?<query>` answers `308` to
   `tuturuuu.com/research/<path>?<query>`. The locale prefix is part of the
@@ -140,8 +142,10 @@ rendering of ingested content.
   keep answers in the browser tab, and have no server write path; the screens
   label it "Sample data". Swapping in the real adapters changes no screen.
 - The `ttr research` commands shown on Add data live only in
-  `RESEARCH_CLI_COMMANDS` (`apps/research/src/lib/cli-commands.ts`), so they
-  are aligned with the CLI's real flags in one edit before cutover.
+  `RESEARCH_CLI_COMMANDS` (`apps/research/src/lib/cli-commands.ts`) and follow
+  the CLI's grammar: `ingest <folder> --project <id>`, and
+  `generate --scenario <pack> --size <files>`, where each sample size maps to
+  the file count its label quotes (`SAMPLE_SIZE_FILES`).
 - The widgets live in `packages/research-ui` (ReviewCard, AskBox,
   EvidenceList, PathMap, SourceSnippet, SafeLink). They take plain props and
   localized labels, and import no framework router, query client, runtime or
@@ -150,7 +154,8 @@ rendering of ingested content.
   attachment names, email addresses, evidence links) goes through
   `safeExternalHref` in `packages/research-ui/src/safe-href.ts`, which allows
   only absolute `http:` and `https:` URLs spelled literally; anything else
-  renders as plain text. PathMap is the only inline SVG: React builds it from
+  renders as plain text. Only SafeLink and SourceSnippet pass an expression to
+  a DOM URL attribute; everything else renders links through them. PathMap is the only inline SVG: React builds it from
   computed coordinates, and its labels are text nodes.
 
 ## Regression coverage
@@ -159,8 +164,13 @@ rendering of ingested content.
 | --- | --- |
 | Flag off, non-member, or failed read is not-found; signed out signs in | `apps/research/src/lib/access.test.ts` |
 | `research_app` is off by default and read from the workspace secret | `packages/utils/src/feature-flags/__tests__/feature-flags.test.ts` |
-| Routing is dormant by default; when enabled, host and workspace-path redirects keep path, locale and query | `apps/web/src/lib/research-redirects.test.ts` |
-| No raw HTML sink, Markdown or HTML renderer, unchecked link target, or inline SVG outside PathMap in the app or `packages/research-ui` | `apps/research/src/markup-safety.test.ts` |
+| The routing switch: off sends nothing to Research; on, host and workspace-path redirects keep path, locale and query | `apps/web/src/lib/research-redirects.test.ts` |
+| The Web sidebar link follows the switch and `research_app` | `apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation-research.test.ts` |
+| Every route and server function, called directly: flag off and non-members (by id or handle) get not-found; signed out goes only to the safe sign-in path; every gated handler starts with `requireAccess` | `apps/research/src/lib/server-fns.access.test.ts`, `server-fns.gate-order.test.ts`, `apps/research/src/routes/routes.access.test.ts` |
+| The actor resolves from the shared session with no app-session token | `apps/research/src/lib/shared-session.test.ts` |
+| A locale-less path keeps a workspace handle that starts with `research` | `apps/research/cloudflare/routing.test.ts`, `routes.access.test.ts` |
+| `ttr research` hints use the CLI's grammar and the sample sizes' file counts | `apps/research/src/lib/cli-commands.test.ts` |
+| No raw HTML sink, Markdown or HTML renderer, or inline SVG outside PathMap; DOM URL attributes from expressions only in SafeLink and SourceSnippet | `apps/research/src/markup-safety.test.ts` |
 | Only `http:` and `https:` link targets from data | `packages/research-ui/src/safe-href.test.ts` |
 | Exact UTF-16 span highlighting, surrogate pairs, clipping | `packages/research-ui/src/spans.test.ts` |
 | Review shortcuts never fire in fields, dialogs or menus | `packages/research-ui/src/shortcuts.test.ts`, `review-card.test.tsx` |

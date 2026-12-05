@@ -367,6 +367,7 @@
                   "build/devops/public-schema-privatization",
                   "build/devops/cloudflare-processor-migration",
                   "build/devops/research-architecture",
+                  "build/devops/research-cutover",
                   "build/devops/web-cloudflare-migration",
                   "build/devops/mobile-store-deployment",
                   "build/devops/mobile-store-screenshots",
