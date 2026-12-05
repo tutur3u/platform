@@ -368,6 +368,10 @@
       "types": "./src/components/ui/custom/ops/index.ts",
       "import": "./src/components/ui/custom/ops/index.ts"
     },
+    "./custom/share-with-workspace": {
+      "types": "./src/components/ui/custom/share-with-workspace/index.ts",
+      "import": "./src/components/ui/custom/share-with-workspace/index.ts"
+    },
     "./custom/locale-preference": {
       "types": "./src/components/ui/custom/locale-preference.ts",
       "import": "./src/components/ui/custom/locale-preference.ts"
