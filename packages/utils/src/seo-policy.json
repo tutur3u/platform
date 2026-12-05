@@ -18,7 +18,8 @@
     "publicPatterns": []
   },
   "chat": {
-    "origin": "https://chat.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/chat",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

@@ -25,6 +25,7 @@ import {
   runtimeExpectationProblems,
   runtimeOutcomeFailure,
 } from '../../../scripts/start-bridge-codemod/runtime-outcome.mjs';
+import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 import { effectiveWorkerConfig } from '../../../scripts/start-bridge-codemod/worker-config.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
@@ -219,6 +220,22 @@ test(
       });
     const ROOT_HOST = MOUNTS.rootHosts[0];
     const get = (path) => call(path, ROOT_HOST);
+
+    await t.test('renders loadable assets on both host variants', (t) =>
+      assertRenderedAssets(t, require, call, [
+        {
+          host: ROOT_HOST,
+          path: '/verify-token/__native-asset-probe/missing',
+          status: 404,
+        },
+        {
+          host: APEX,
+          base: BASE,
+          path: `${BASE}/verify-token/__native-asset-probe/missing`,
+          status: 404,
+        },
+      ])
+    );
 
     await t.test('build identity is the exact compiled source', async () => {
       // A public deploy-verification endpoint, read anonymously as production
