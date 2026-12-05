@@ -37,7 +37,8 @@ export interface ModelAllowlistEntry {
 export interface ModelDescriptor {
   id: string;
   host: ModelHost;
-  purpose: 'extract' | 'embed' | 'transcribe';
+  /** `ocr` reads page images; `transcribe` reads audio. Both need explicit allowlist entries. */
+  purpose: 'extract' | 'embed' | 'transcribe' | 'ocr';
   openness: 'open' | 'closed';
   boundaries: readonly DataBoundary[];
 }
@@ -65,7 +66,8 @@ export interface Document {
   blobKey: string;
   preparedBlobKey?: string;
   split?: DatasetSplit;
-  flag?: 'unknown-type';
+  /** Retained files the pipeline must not read: unknown formats, or recognized formats whose reader failed. */
+  flag?: 'unknown-type' | 'unreadable';
   createdAt: number;
 }
 
