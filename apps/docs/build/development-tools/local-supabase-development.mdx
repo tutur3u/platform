@@ -85,10 +85,10 @@ and records no marker. Recover such a revision from a target that carries the
 3.3.0 pin. `--yes` on `db push` also lets the CLI lift a network ban on the
 runner's address for the linked project.
 
-`sb:push`, `sb:pull`, `sb:sync`, `sb:linkpush` and the `sbr:*` scripts pass
-`--remote` explicitly. These
-scripts write to hosted projects and remain forbidden for agents (see the root
-`AGENTS.md`); production migrations go only through `supabase-production.yaml`.
+The gated `supabase-production.yaml` workflow and its protected credentials
+authorize production migration pushes. The repository wrapper refuses hosted
+pushes outside that workflow. Direct CLI and binary calls bypass the wrapper.
+Agents must never hold hosted database credentials.
 
 **First-run proof.** After a CLI major upgrade lands, the next staging migration
 run is the proof that the hosted path works. It must succeed under the new CLI
@@ -971,8 +971,8 @@ existing bucket settings and objects without changing fresh-database defaults.
 migration bucket insert in a disposable PGlite database, replays each insert,
 and verifies that creation-only inserts preserve existing settings. This focused
 check does not replace full migration replay or authorize a remote reset. The
-database package's `sbr:reset` wrapper deletes buckets before resetting; use a
-separately approved, explicitly targeted procedure when storage must survive.
+separately authorized `sbr:reset` operator procedure pins bucket deletion and
+database reset to the confirmed project. It aborts either stage if the link changes.
 
 ### Real Examples from Tuturuuu's Seed File
 

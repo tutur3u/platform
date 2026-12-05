@@ -2,7 +2,7 @@
 
 /**
  * Deletes storage buckets that are created by migrations.
- * This must run BEFORE `supabase db reset --linked` to prevent
+ * This must run BEFORE `supabase db reset --remote=<project-ref>` to prevent
  * migration failures when buckets already exist.
  *
  * Uses the Supabase Storage Admin API with the service_role key.
@@ -206,8 +206,22 @@ export async function deleteBucket(projectRef, serviceRoleKey, bucketId) {
   });
 }
 
-export async function main() {
-  const projectRef = readProjectRef();
+export async function main(args = process.argv.slice(2)) {
+  const requested =
+    args.length === 2 && args[0] === '--project-ref'
+      ? parseProjectRef(args[1])
+      : { ok: false };
+  if (!requested.ok) {
+    throw new Error(
+      'Storage cleanup requires an explicit valid --project-ref.'
+    );
+  }
+  const { projectRef } = requested;
+  if (readProjectRef() !== projectRef) {
+    throw new Error(
+      'Storage cleanup stopped because the linked project changed.'
+    );
+  }
 
   console.log('\n🗑️  Deleting storage buckets before reset...\n');
 

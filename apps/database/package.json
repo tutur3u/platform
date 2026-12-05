@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "sbr:link": "node scripts/run-supabase.js link && node scripts/project-names.js",
-    "sbr:reset": "node scripts/confirm-reset.js && node scripts/delete-storage-buckets.js && node scripts/run-supabase.js db reset --remote && node scripts/project-names.js",
+    "sbr:reset": "node scripts/confirm-reset.js --reset-with-storage && node scripts/project-names.js",
     "sbr:diff": "node scripts/run-supabase.js db diff -f new_migration --remote",
     "sbr:typegen": "node scripts/run-supabase.js gen types typescript --remote --schema public,private,storage > ../../packages/types/src/supabase.ts && oxfmt --write ../../packages/types/src/supabase.ts",
     "sbr:up": "node scripts/run-supabase.js migration up --remote",
@@ -24,7 +24,7 @@
     "sb:sync": "node scripts/run-supabase.js db push --remote && node scripts/run-supabase.js db pull --remote",
     "sb:pull": "node scripts/run-supabase.js db pull --remote",
     "sb:push": "node scripts/run-supabase.js db push --remote",
-    "sb:linkpush": "node scripts/run-supabase.js link && node scripts/run-supabase.js db push --remote"
+    "sb:linkpush": "node scripts/run-supabase.js --link-and-push"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.11",

@@ -31,6 +31,7 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
   'apps/database/scripts/confirm-reset.test.mjs',
   'apps/database/scripts/declarative-schema-readiness.test.js',
   'apps/database/scripts/delete-storage-buckets.test.js',
+  'apps/database/scripts/hosted-write-fence.test.mjs',
   'apps/database/scripts/new-migration.test.js',
   'apps/database/scripts/policy-notice-ledger.test.mjs',
   'apps/database/scripts/rls-perf-initplan-migration.test.js',

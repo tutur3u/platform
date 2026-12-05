@@ -47,3 +47,9 @@ reverted independently.
   after authorized promotion; do not run `bun sb:push` or `bun sb:linkpush`
   manually. A skipped or failed workflow is a release blocker, not a reason to
   bypass the gate.
+
+Authority for production migrations comes from the gated production workflow and its protected credentials.
+The wrapper refuses hosted pushes outside that workflow. Direct Supabase binaries,
+`npx supabase` and `bunx supabase` bypass the wrapper. Agents must never hold hosted
+database credentials. `sbr:reset` is a separate, explicitly authorized operator
+procedure that binds both destructive stages to the project displayed at confirmation.

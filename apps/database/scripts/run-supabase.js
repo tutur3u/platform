@@ -12,6 +12,7 @@ import {
   isImagePullCommand,
   retryImagePull,
 } from './run-supabase-image-retry.js';
+import { canRunSupabase, HOSTED_WRITE_REFUSAL } from './hosted-write-fence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -188,12 +189,23 @@ export async function ensureSupabaseBinary(
 
 export async function main(
   argv = process.argv.slice(2),
-  { runner = runCommand, stderr = process.stderr } = {}
+  { runner = runCommand, stderr = process.stderr, env = process.env } = {}
 ) {
+  const commands =
+    argv.length === 1 && argv[0] === '--link-and-push'
+      ? [['link'], ['db', 'push', '--remote']]
+      : [argv];
+  if (commands.some((command) => !canRunSupabase(command, env))) {
+    stderr.write(HOSTED_WRITE_REFUSAL + '\n');
+    return 1;
+  }
   try {
-    const binaryPath = await ensureSupabaseBinary();
-    const result = await runner(binaryPath, argv, workspaceDir);
-    return result.code;
+    const binaryPath = await ensureSupabaseBinary(workspaceDir, { env });
+    for (const command of commands) {
+      const result = await runner(binaryPath, command, workspaceDir, { env });
+      if (result.code !== 0) return result.code;
+    }
+    return 0;
   } catch (error) {
     stderr.write(
       error instanceof Error ? error.message : 'Failed to run Supabase CLI.'

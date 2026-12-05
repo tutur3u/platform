@@ -166,10 +166,10 @@ bun sb:reset
 ```
 
 <Warning>
-  `bun sb:push` and `bun sb:linkpush` push migrations to the **remote**
-  Supabase project and are reserved for the maintainer applying production
-  changes. Do not run them — prepare migrations locally with `bun sb:up` and let
-  the user apply production changes.
+  Prepare migrations locally with `bun sb:up`. Production migration authority
+  comes from the gated workflow and its protected credentials. The repository
+  wrapper refuses hosted pushes outside that workflow. Direct CLI use bypasses
+  the wrapper, and agents must never hold hosted database credentials.
 </Warning>
 
 ## Troubleshooting
