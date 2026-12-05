@@ -71,12 +71,14 @@
     "undici@>=8.0.0 <8.12.2": "8.12.3",
     "zod@>=4.0.0 <4.6.6": "4.6.7",
     "cross-spawn@7": "7.1.2",
-    "engine.io@6": "6.6.13",
+    "engine.io@6": {
+      ".": "6.6.13",
+      "ws": "8.23.1"
+    },
     "happy-dom": "21.0.4",
     "websocket-driver": "0.8.3",
     "ws@7": "7.5.14",
-    "ws@8": "8.23.0",
-    "engine.io>ws": "8.23.1"
+    "ws@8": "8.23.0"
   },
   "packageManager": "bun@1.4.4",
   "private": true,
