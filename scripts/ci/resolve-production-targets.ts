@@ -205,7 +205,7 @@ export async function resolveProductionTargets({
         !packageResume &&
         cloudflareProductionWorkflows.has(productionWorkflow) &&
         !changeResult.available &&
-        changeResult.source.startsWith('deployment-marker')
+        changeResult.source === 'deployment-marker-unavailable'
       ) {
         return {
           held: true,

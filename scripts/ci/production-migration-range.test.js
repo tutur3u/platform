@@ -190,6 +190,24 @@ test('writer proceeds when the marker-to-target diff contains migration SQL', (t
   assert.equal(readFileSync(result.output, 'utf8'), 'has_migrations=true\n');
 });
 
+test('writer rejects a marker off the target history before emitting operation flags', (t) => {
+  const data = fixture(t);
+  const marker = data.commit(migration, 'select 1;\n');
+  git(data.dir, ['switch', '--detach', data.base]);
+  const target = data.commit(script, 'reset logic');
+  const result = runWriterGuard(data, {
+    base: marker,
+    target,
+    requested: true,
+  });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(
+    result.stdout,
+    /marker must be an ancestor of the checked-out target/
+  );
+  assert.throws(() => readFileSync(result.output), { code: 'ENOENT' });
+});
+
 function gitDiffFailureEnv(dir) {
   const bin = join(dir, 'bin');
   mkdirSync(bin);

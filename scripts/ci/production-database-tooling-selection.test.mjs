@@ -67,7 +67,7 @@ function fixture(t) {
     );
     return headSha;
   }
-  return { baseSha, eventPath, push, rootDir };
+  return { baseSha, eventPath, git, push, rootDir };
 }
 
 function mockMarkers(
@@ -123,7 +123,7 @@ function mockMarkers(
 const workspaceManifests = readWorkspaceManifests(process.cwd());
 const extraEdges = readExtraWorkspaceEdges(process.cwd());
 
-function plan(data, headSha) {
+function plan(data, headSha, overrides = {}) {
   return resolveProductionPlan({
     eventName: 'push',
     eventPath: data.eventPath,
@@ -132,6 +132,60 @@ function plan(data, headSha) {
     rootDir: data.rootDir,
     workspaceManifests,
     extraEdges,
+    ...overrides,
+  });
+}
+
+test('a production planner dispatch verifies Web without a selected app', async (t) => {
+  const data = fixture(t);
+  mockMarkers(t, data.baseSha);
+  const headSha = data.push(tooling);
+  for (const packageResume of [false, true]) {
+    const { decisions, verifyWeb } = await plan(data, headSha, {
+      eventName: 'workflow_dispatch',
+      targets: [],
+      packageResume,
+      expectedSha: headSha,
+    });
+    assert.deepEqual(decisions, []);
+    assert.equal(verifyWeb, true);
+  }
+});
+
+test('a docs-only push verifies Web without a selected app', async (t) => {
+  const data = fixture(t);
+  mockMarkers(t, data.baseSha, { tasksHasMarker: true });
+  const headSha = data.push([
+    'apps/docs/build/devops/github-actions-runbook.mdx',
+  ]);
+  const { decisions, verifyWeb } = await plan(data, headSha);
+  assert.deepEqual(
+    decisions.filter(({ shouldRun }) => shouldRun),
+    []
+  );
+  assert.equal(verifyWeb, true);
+});
+
+for (const [description, reason] of [
+  ['off the target history', /deployment marker is not an ancestor/],
+  ['missing from the checkout', /base or head commit is unavailable/],
+]) {
+  test(`the planner selects a Worker with a deployment marker ${description}`, async (t) => {
+    const data = fixture(t);
+    const markerSha =
+      description === 'off the target history'
+        ? data.push(['apps/meet/src/old-route.ts'])
+        : 'f'.repeat(40);
+    data.git('switch', '--detach', data.baseSha);
+    const headSha = data.push(tooling);
+    mockMarkers(t, data.baseSha, { appSha: markerSha });
+    const { decisions } = await plan(data, headSha, {
+      targets: [{ productionWorkflow: 'meet-cloudflare.yaml' }],
+    });
+    const [decision] = decisions;
+    assert.equal(decision.changeResult.available, false);
+    assert.match(decision.changeResult.reason, reason);
+    assert.equal(decision.shouldRun, true);
   });
 }
 
