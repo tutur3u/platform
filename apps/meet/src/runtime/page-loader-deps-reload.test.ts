@@ -88,8 +88,11 @@ describe('meetLoaderDeps', () => {
 });
 
 describe('Meet page routes', () => {
-  // A route that drops these options remounts a live call into prejoin on any
-  // URL write, because each load mints a fresh call token.
+  // A deliberate source-text tripwire: route modules pull in the full app
+  // providers, so this reads the files instead of importing them. A route that
+  // drops these options remounts a live call into prejoin on any URL write,
+  // because each load mints a fresh call token. Update the expected text if
+  // the routes wire the same loader options another way.
   it.each(['$.tsx', 'index.tsx'])('%s uses the live-call loader', (file) => {
     const source = readFileSync(join(routesDir, file), 'utf8');
     for (const option of ['loaderDeps', 'shouldReload', 'load'])

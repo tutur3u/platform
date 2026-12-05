@@ -172,5 +172,6 @@ describe('a room with a corrupt stored policy', () => {
       startedAt: 1,
     });
     expect(result.status).toBe(403);
+    expect(result.body).toEqual({ error: 'Run permission required' });
   });
 });

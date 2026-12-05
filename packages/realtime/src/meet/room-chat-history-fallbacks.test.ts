@@ -41,7 +41,7 @@ function tokenFor(
 const HOST = '1d2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const LATE_ACCOUNT = '2e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b';
 const LATE_DEVICE = '3f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c';
-const host = tokenFor('host', HOST, HOST, 'Dan Dinh');
+const host = tokenFor('host', HOST, HOST, 'Host One');
 const late = tokenFor('speaker', LATE_DEVICE, LATE_ACCOUNT, 'Late Joiner');
 
 function say(
