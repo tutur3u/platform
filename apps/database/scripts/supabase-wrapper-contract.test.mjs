@@ -20,11 +20,18 @@ const read = (file) => readFileSync(new URL(file, repo), 'utf8');
 const wrapper = 'apps/database/scripts/run-supabase.js';
 const wrapperName = path.basename(wrapper);
 const wrapperModule = path.basename(wrapper, '.js');
+const wrapperSpecifier =
+  /(?:^|[/\\'"\x60\s])run-supabase(?:\.js)?(?=$|[\\'"\x60\s?#])/u;
+const TEXT_IMPORT_EXCLUSIONS = new Set([
+  'apps/database/scripts/confirm-reset.test.mjs', // Defines a stub wrapper.
+  'apps/database/scripts/supabase-wrapper-contract.test.mjs', // Declares fixtures.
+]);
 // Each new low-level importer needs review because it can invoke the binary outside main().
 const RUN_COMMAND_IMPORTERS = [
   'confirm-reset.js',
   'run-supabase-image-retry.test.js',
   'run-supabase-isolated.js',
+  'run-supabase.test.js',
   'verify-calendar-generation-contract.mjs',
   'verify-chat-first-message.mjs',
   'verify-class-tuition-postgrest.mjs',
@@ -208,10 +215,18 @@ function discoverWrapperCallers(root) {
     { allowNoMatch: true }
   );
   const callers = new Map();
-  const importers = [];
+  const importers = new Set();
   for (const file of matching) {
-    if (!tracked.has(file) || /\.mdx?$/.test(file)) continue;
+    if (!tracked.has(file)) continue;
     const source = readFileSync(path.join(root, file), 'utf8');
+    if (
+      !TEXT_IMPORT_EXCLUSIONS.has(file) &&
+      wrapperSpecifier.test(source) &&
+      /\brunCommand\b/u.test(source)
+    ) {
+      importers.add(file);
+    }
+    if (/\.mdx?$/.test(file)) continue;
     if (path.basename(file) === 'package.json') {
       const { scripts = {} } = JSON.parse(source);
       for (const [name, command] of Object.entries(scripts)) {
@@ -221,12 +236,12 @@ function discoverWrapperCallers(root) {
       continue;
     }
     const { helpers, importsRunCommand } = inspectReference(file, source);
-    if (importsRunCommand) importers.push(file);
+    if (importsRunCommand) importers.add(file);
     if (/\.(?:node-test|test)\.[cm]?[jt]sx?$/.test(file)) continue;
     const count = referenceCount(source) - helpers;
     if (count > 0) callers.set(file, count);
   }
-  return { callers, importers: importers.sort() };
+  return { callers, importers: [...importers].sort() };
 }
 
 test('caller discovery includes tracked scripts and workflows and skips helper imports', (t) => {
@@ -253,6 +268,10 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
       "const { runCommand } = require('../apps/database/scripts/" +
       wrapperModule +
       "');\n",
+    'tools/generated.test.mjs':
+      'const snippet = "import { runCommand } from \'../' + wrapper + '\';";\n',
+    'tools/isolated.cjs':
+      "const { runCommand } = require('../scripts/run-supabase-isolated.js');\n",
     'package.json': JSON.stringify({ scripts: { extra: command } }),
   };
   for (const [file, contents] of Object.entries(fixture)) {
@@ -280,6 +299,7 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
     'tools/command.cjs',
     'tools/command.mjs',
     'tools/command.test.mjs',
+    'tools/generated.test.mjs',
   ]);
 });
 
