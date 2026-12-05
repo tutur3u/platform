@@ -7,6 +7,7 @@ const {
   TRANSCRIPT_READERS,
 } = require('../meet-inventory-scopes.js');
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
+const APP_PROXY = /^apps\/[^/]+\/src\/proxy\.ts$/;
 const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
 const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
 const WORKSPACE_SOURCE = /^(?:apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/;
@@ -222,6 +223,32 @@ const CONTRACT_TESTS = [
       INVENTORY_GUARD_SUPPORT,
       /^scripts\/fixtures\/meet-transcript-readers\.json$/,
     ],
+  },
+  // Satellite proxy guards: each walks every app's src/proxy.ts and the files
+  // it checks the proxy against.
+  {
+    file: 'scripts/proxy-matcher-guard.test.js',
+    inputs: [
+      APP_PROXY,
+      /^apps\/[^/]+\/public\/.+\.(?:svg|png|jpe?g|gif|webp)$/,
+    ],
+  },
+  {
+    file: 'scripts/proxy-guard-parity.test.js',
+    inputs: [
+      APP_PROXY,
+      APP_MANIFEST,
+      /^apps\/[^/]+\/(?:vitest\.config\.ts|src\/native\/worker-api-guard\.test\.ts)$/,
+      /^apps\/playground\/(?:void\.config\.ts|cloudflare\/public-(?:worker\.ts|boundary\.test\.mjs))$/,
+    ],
+  },
+  {
+    file: 'scripts/satellite-locale-negotiation.test.mjs',
+    inputs: [APP_PROXY],
+  },
+  {
+    file: 'scripts/ci/proxy-load-coverage.test.js',
+    inputs: [APP_PROXY, APP_MANIFEST, /^apps\/[^/]+\/src\/.+\.test\.tsx?$/],
   },
   {
     file: 'scripts/tracked-source-files.test.mjs',

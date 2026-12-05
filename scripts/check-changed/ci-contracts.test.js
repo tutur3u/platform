@@ -282,6 +282,59 @@ const contractCases = [
     ],
   ],
   [
+    'scripts/proxy-matcher-guard.test.js',
+    [
+      'apps/tasks/src/proxy.ts',
+      'apps/tasks/public/apple-touch-icon.png',
+      'apps/web/public/media/logos/light.svg',
+    ],
+    [
+      'apps/tasks/src/proxy.test.ts',
+      'apps/tasks/public/robots.txt',
+      'packages/auth/src/proxy.ts',
+    ],
+  ],
+  [
+    'scripts/proxy-guard-parity.test.js',
+    [
+      'apps/tasks/src/proxy.ts',
+      'apps/tasks/package.json',
+      'apps/shortener/vitest.config.ts',
+      'apps/shortener/src/native/worker-api-guard.test.ts',
+      'apps/playground/void.config.ts',
+      'apps/playground/cloudflare/public-worker.ts',
+      'apps/playground/cloudflare/public-boundary.test.mjs',
+    ],
+    [
+      'apps/tasks/src/proxy.test.ts',
+      'apps/tasks/cloudflare/public-worker.ts',
+      'packages/utils/src/api-proxy-guard.ts',
+    ],
+  ],
+  [
+    'scripts/satellite-locale-negotiation.test.mjs',
+    ['apps/finance/src/proxy.ts'],
+    [
+      'apps/finance/package.json',
+      'apps/finance/src/proxy.test.ts',
+      'apps/finance/src/lib/proxy.ts',
+    ],
+  ],
+  [
+    'scripts/ci/proxy-load-coverage.test.js',
+    [
+      'apps/tasks/src/proxy.ts',
+      'apps/tasks/package.json',
+      'apps/tasks/src/proxy.test.ts',
+      'apps/tasks/src/app/page.test.tsx',
+    ],
+    [
+      'apps/tasks/src/proxy-utils.ts',
+      'apps/tasks/e2e/proxy.test.ts',
+      'packages/auth/src/proxy.test.ts',
+    ],
+  ],
+  [
     'scripts/tracked-source-files.test.mjs',
     ['scripts/tracked-source-files.fixture.mjs'],
     [
