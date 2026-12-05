@@ -19,6 +19,36 @@ const repo = new URL('../../../', import.meta.url);
 const read = (file) => readFileSync(new URL(file, repo), 'utf8');
 const wrapper = 'apps/database/scripts/run-supabase.js';
 const wrapperName = path.basename(wrapper);
+const wrapperModule = path.basename(wrapper, '.js');
+// Each new low-level importer needs review because it can invoke the binary outside main().
+const RUN_COMMAND_IMPORTERS = [
+  'confirm-reset.js',
+  'run-supabase-image-retry.test.js',
+  'run-supabase-isolated.js',
+  'verify-calendar-generation-contract.mjs',
+  'verify-chat-first-message.mjs',
+  'verify-class-tuition-postgrest.mjs',
+  'verify-connected-mail-accounts-contract.mjs',
+  'verify-creator-identity-contract.mjs',
+  'verify-external-project-page-versions-contract.mjs',
+  'verify-external-project-storage-analytics-contract.mjs',
+  'verify-fee-lock-database-contract.mjs',
+  'verify-ieeai-free-invite.mjs',
+  'verify-inventory-offline-contract.mjs',
+  'verify-periodic-report-delivery-contract.mjs',
+  'verify-programming-database-contract.mjs',
+  'verify-public-schema-catalog.mjs',
+  'verify-report-review-receipts-contract.mjs',
+  'verify-required-account-mfa-contract.mjs',
+  'verify-security-egress-contract.mjs',
+  'verify-sso-persistence.mjs',
+  'verify-task-board-database-contract.mjs',
+  'verify-time-tracker-control-contract.mjs',
+  'verify-topic-delivery-foundation.mjs',
+  'verify-tutoring-absence-credit-contract.mjs',
+  'verify-tutoring-teacher-hours-contract.mjs',
+  'verify-workspace-permission-scope-contract.mjs',
+].map((name) => 'apps/database/scripts/' + name);
 const HOSTED_WRITE_SCRIPTS = new Set([
   'sb:linkpush',
   'sb:pull',
@@ -93,13 +123,47 @@ function referenceCount(source) {
 }
 
 function isWrapperModule(value) {
-  return (
-    typeof value === 'string' && path.posix.basename(value) === wrapperName
-  );
+  if (typeof value !== 'string') return false;
+  const name = path.posix.basename(value);
+  return name === wrapperName || name === wrapperModule;
 }
 
-function nonCallerReferences(file, source) {
-  if (!/\.[cm]?[jt]sx?$/.test(file)) return 0;
+function importNames(node, init) {
+  if (node.type === 'ImportDeclaration' && isWrapperModule(node.source.value)) {
+    return {
+      names: node.specifiers.map((item) => {
+        if (item.type === 'ImportNamespaceSpecifier') return '*';
+        return item.imported?.name ?? item.imported?.value;
+      }),
+      countedReference: referenceCount(node.source.value) > 0,
+    };
+  }
+  if (node.type !== 'VariableDeclarator') return null;
+  const moduleSource =
+    init?.type === 'ImportExpression'
+      ? init.source
+      : init?.type === 'CallExpression' && init.callee.name === 'require'
+        ? init.arguments[0]
+        : null;
+  if (!isWrapperModule(moduleSource?.value)) return null;
+  return {
+    names:
+      node.id.type === 'ObjectPattern'
+        ? node.id.properties.map((item) =>
+            item.type === 'ObjectProperty'
+              ? item.computed
+                ? item.key.value
+                : (item.key.name ?? item.key.value)
+              : '*'
+          )
+        : ['*'],
+    countedReference: referenceCount(moduleSource.value) > 0,
+  };
+}
+
+function inspectReference(file, source) {
+  const result = { helpers: 0, importsRunCommand: false };
+  if (!/\.[cm]?[jt]sx?$/.test(file)) return result;
   const plugins = /\.[cm]?tsx?$/.test(file) ? ['typescript'] : [];
   if (!/\.[cm]?ts$/.test(file)) plugins.push('jsx');
   const ast = parse(source, {
@@ -107,64 +171,46 @@ function nonCallerReferences(file, source) {
     createImportExpressions: true,
     plugins,
   });
-  let references = 0;
   for (const node of nodes(ast)) {
-    if (
-      node.type === 'ImportDeclaration' &&
-      isWrapperModule(node.source.value) &&
-      node.specifiers.length > 0 &&
-      node.specifiers.every(
-        (item) =>
-          item.type === 'ImportSpecifier' &&
-          (item.imported.name ?? item.imported.value) !== 'main'
-      )
-    ) {
-      references += 1;
-    }
-    if (node.type !== 'VariableDeclarator') continue;
     const init =
       node.init?.type === 'AwaitExpression' ? node.init.argument : node.init;
+    const { names, countedReference } = importNames(node, init) ?? {
+      names: [],
+    };
+    if (names.includes('runCommand') || names.includes('*')) {
+      result.importsRunCommand = true;
+    }
     if (
-      init?.type === 'ImportExpression' &&
-      isWrapperModule(init.source.value) &&
-      node.id.type === 'ObjectPattern' &&
-      node.id.properties.length > 0 &&
-      node.id.properties.every(
-        (item) =>
-          item.type === 'ObjectProperty' &&
-          !item.computed &&
-          (item.key.name ?? item.key.value) !== 'main'
-      )
+      countedReference &&
+      names.length > 0 &&
+      names.every((name) => name && name !== 'main' && name !== '*')
     ) {
-      references += 1;
+      result.helpers += 1;
     }
     // This input is fingerprinted by the baseline key, never executed here.
     if (
       file === 'scripts/ci/supabase-baseline-key.js' &&
-      node.id.name === 'INPUTS' &&
+      node.id?.name === 'INPUTS' &&
       init?.type === 'ArrayExpression' &&
       init.elements.some((item) => item?.value === wrapper)
     ) {
-      references += 1;
+      result.helpers += 1;
     }
   }
-  return references;
+  return result;
 }
 
 function discoverWrapperCallers(root) {
   const tracked = new Set(git(root, ['ls-files', '-z']));
   const matching = git(
     root,
-    ['grep', '--full-name', '-Ilz', '-F', '-e', wrapperName],
+    ['grep', '--full-name', '-Ilz', '-F', '-e', wrapperModule],
     { allowNoMatch: true }
   );
   const callers = new Map();
+  const importers = [];
   for (const file of matching) {
-    if (
-      !tracked.has(file) ||
-      /\.(?:mdx?|node-test\.[cm]?[jt]sx?|test\.[cm]?[jt]sx?)$/.test(file)
-    )
-      continue;
+    if (!tracked.has(file) || /\.mdx?$/.test(file)) continue;
     const source = readFileSync(path.join(root, file), 'utf8');
     if (path.basename(file) === 'package.json') {
       const { scripts = {} } = JSON.parse(source);
@@ -174,10 +220,13 @@ function discoverWrapperCallers(root) {
       }
       continue;
     }
-    const count = referenceCount(source) - nonCallerReferences(file, source);
+    const { helpers, importsRunCommand } = inspectReference(file, source);
+    if (importsRunCommand) importers.push(file);
+    if (/\.(?:node-test|test)\.[cm]?[jt]sx?$/.test(file)) continue;
+    const count = referenceCount(source) - helpers;
     if (count > 0) callers.set(file, count);
   }
-  return callers;
+  return { callers, importers: importers.sort() };
 }
 
 test('caller discovery includes tracked scripts and workflows and skips helper imports', (t) => {
@@ -196,6 +245,14 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
       "');\n",
     'tools/entry.js':
       "import { main as cli } from '../" + wrapper + "';\ncli(['status']);\n",
+    'tools/command.mjs':
+      "import { runCommand as execute } from '../" + wrapper + "';\n",
+    'tools/command.test.mjs':
+      "const { runCommand: execute } = await import('../" + wrapper + "');\n",
+    'tools/command.cjs':
+      "const { runCommand } = require('../apps/database/scripts/" +
+      wrapperModule +
+      "');\n",
     'package.json': JSON.stringify({ scripts: { extra: command } }),
   };
   for (const [file, contents] of Object.entries(fixture)) {
@@ -203,11 +260,15 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
     mkdirSync(path.dirname(absolute), { recursive: true });
     writeFileSync(absolute, contents, { flag: 'wx' });
   }
-  assert.deepEqual(discoverWrapperCallers(root), new Map());
+  assert.deepEqual(discoverWrapperCallers(root), {
+    callers: new Map(),
+    importers: [],
+  });
   git(root, ['add', '--', ...Object.keys(fixture)]);
 
+  const { callers, importers } = discoverWrapperCallers(root);
   assert.deepEqual(
-    discoverWrapperCallers(root),
+    callers,
     new Map([
       ['.github/workflows/extra.yml', 1],
       ['package.json/extra', 1],
@@ -215,6 +276,11 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
       ['tools/extra.sh', 1],
     ])
   );
+  assert.deepEqual(importers, [
+    'tools/command.cjs',
+    'tools/command.mjs',
+    'tools/command.test.mjs',
+  ]);
 });
 
 test('the Supabase wrapper preserves every in-repo admitted call and refuses protected scripts', async () => {
@@ -272,10 +338,16 @@ test('the Supabase wrapper preserves every in-repo admitted call and refuses pro
     0
   );
 
+  const { callers, importers } = discoverWrapperCallers(fileURLToPath(repo));
   assert.deepEqual(
-    discoverWrapperCallers(fileURLToPath(repo)),
+    callers,
     enrolled,
     'Enroll each tracked Supabase wrapper caller in the command contract.'
+  );
+  assert.deepEqual(
+    importers,
+    RUN_COMMAND_IMPORTERS,
+    'Review changes to the low-level Supabase runCommand importer set.'
   );
 
   for (const { file, argv, refused } of calls) {
