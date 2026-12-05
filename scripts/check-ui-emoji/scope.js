@@ -6,6 +6,7 @@ const { readGitTree } = require('../check-changed/committed-tree.js');
 const SOURCE = /^((apps|packages)\/[^/]+)\/src\//;
 const EXTRA_SOURCE =
   /^(?:(apps\/[^/]+)\/cloudflare\/start\/|(apps\/marketing)\/roadmap\/|(packages\/transactional)\/emails\/)/;
+const CATALOG = /^(apps\/[^/]+)\/messages\/([\w-]+)\.json$/;
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
@@ -13,7 +14,14 @@ const EXCLUDED_DIRECTORY =
 const EXCLUDED_FILE =
   /(?:\.(?:test|spec|stories|story|e2e|mock|generated|gen)|-mock)\.[jt]sx?$/;
 
+function messageLocale(file) {
+  const match = CATALOG.exec(file);
+  if (match && !INACTIVE.has(match[1])) return match[2];
+}
+
 function sourceRoot(file) {
+  const catalog = CATALOG.exec(file);
+  if (catalog) return INACTIVE.has(catalog[1]) ? undefined : catalog[1];
   if (
     !/\.[jt]sx?$/.test(file) ||
     EXCLUDED_DIRECTORY.test(file) ||
@@ -153,6 +161,7 @@ function uiSourceMatcher(root, commit) {
 module.exports = {
   extraSourceRoot,
   isWorkspaceManifest,
+  messageLocale,
   readWorkingText,
   sourceRoot,
   uiPackageRoots,

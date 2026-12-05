@@ -1,5 +1,5 @@
 const { createHash } = require('node:crypto');
-const { parse } = require('@babel/parser');
+const { parse, parseExpression } = require('@babel/parser');
 
 // Unicode 17.0 emoji-variation-sequences.txt, FE0E rows, Unicode License v3.
 const TEXT_VARIATION = new Set(require('./text-variation-17.json'));
@@ -65,6 +65,35 @@ function directLogArgument(node, parent) {
         LOGGERS.has(callee.object.name);
 }
 
+function emojiHit(value, line) {
+  const emoji = firstEmoji(value);
+  if (!emoji) return;
+  return {
+    emoji,
+    line,
+    hash: createHash('sha256').update(value).digest('hex'),
+  };
+}
+
+function findEmojiMessages(source) {
+  if (!CANDIDATE.test(source)) return [];
+  // Validate the catalog as JSON. Babel supplies source positions for values.
+  JSON.parse(source);
+  const hits = [];
+  function visit(node) {
+    if (node.type === 'StringLiteral') {
+      const hit = emojiHit(node.value, node.loc.start.line);
+      if (hit) hits.push(hit);
+    } else if (node.type === 'ObjectExpression') {
+      for (const entry of node.properties) visit(entry.value);
+    } else if (node.type === 'ArrayExpression') {
+      for (const child of node.elements) visit(child);
+    }
+  }
+  visit(parseExpression(source));
+  return hits;
+}
+
 function findEmojiLiterals(source, file = 'fixture.tsx') {
   if (!CANDIDATE.test(source)) return [];
   const plugins = ['decorators-legacy'];
@@ -74,13 +103,8 @@ function findEmojiLiterals(source, file = 'fixture.tsx') {
   const hits = [];
 
   function record(value, line) {
-    const emoji = firstEmoji(value);
-    if (emoji)
-      hits.push({
-        emoji,
-        line,
-        hash: createHash('sha256').update(value).digest('hex'),
-      });
+    const hit = emojiHit(value, line);
+    if (hit) hits.push(hit);
   }
 
   function visit(node, parent) {
@@ -114,4 +138,4 @@ function findEmojiLiterals(source, file = 'fixture.tsx') {
   return hits.sort((a, b) => a.line - b.line);
 }
 
-module.exports = { findEmojiLiterals };
+module.exports = { findEmojiLiterals, findEmojiMessages };

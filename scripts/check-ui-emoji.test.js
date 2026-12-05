@@ -7,6 +7,7 @@ const test = require('node:test');
 const {
   checkBaseline,
   findEmojiLiterals,
+  findEmojiMessages,
   literalCounts,
 } = require('./check-ui-emoji.js');
 const {
@@ -351,4 +352,57 @@ test('a local checkout without a merge base warns about the skipped growth check
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stderr, /Skipping the baseline growth check/);
+});
+
+test('scans decoded message values while ignoring JSON keys', () => {
+  const text = String.raw`{
+  "👋": "Welcome",
+  "group": {"count": "{count, plural, one {one} other {many}} \ud83d\ude80"},
+  "array": ["Saved 🎉"]
+}`;
+  assert.deepEqual(
+    findEmojiMessages(text).map(({ emoji, line }) => [emoji, line]),
+    [
+      ['🚀', 3],
+      ['🎉', 4],
+    ]
+  );
+});
+
+test('grandfathers only message values present before the locale baseline exists', (t) => {
+  const { directory, git, write } = createRepo(t, { originMain: true });
+  const catalog = 'apps/fixture/messages/vi.json';
+  const baseline = 'scripts/check-ui-emoji/messages-vi-baseline.json';
+  const existing = '{"copy": "Chào 👋"}';
+  const added = '{"copy": "Chào 👋", "another": "Lưu 🎉"}';
+  write(catalog, existing);
+  git('add', '--', catalog);
+  git('commit', '-qm', 'test: existing locale copy');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const entries = (text) =>
+    JSON.stringify({ [catalog]: literalCounts(findEmojiMessages(text)) });
+  write(baseline, entries(existing));
+  const before = runWithoutBase(directory);
+  assert.equal(before.status, 0, before.stderr);
+
+  write(catalog, added);
+  const missing = runWithoutBase(directory);
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /vi\.json:1 uses emoji/);
+
+  write(baseline, entries(added));
+  const grown = runWithoutBase(directory);
+  assert.equal(grown.status, 1, grown.stderr);
+  assert.match(grown.stderr, /vi\.json adds to the emoji baseline/);
+
+  write(catalog, '{"copy": "Chào"}');
+  write(baseline, '{}');
+  git('add', '--', catalog, baseline);
+  git('commit', '-qm', 'test: remove an existing message emoji');
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  write(catalog, existing);
+  write(baseline, entries(existing));
+  const restored = runWithoutBase(directory);
+  assert.equal(restored.status, 1, restored.stderr);
+  assert.match(restored.stderr, /vi\.json adds to the emoji baseline/);
 });

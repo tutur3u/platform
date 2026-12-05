@@ -5,9 +5,13 @@ const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { readGitTree } = require('./check-changed/committed-tree.js');
 
-const { findEmojiLiterals } = require('./check-ui-emoji/extract.js');
+const {
+  findEmojiLiterals,
+  findEmojiMessages,
+} = require('./check-ui-emoji/extract.js');
 const {
   extraSourceRoot,
+  messageLocale,
   readWorkingText,
   uiSourceTree,
 } = require('./check-ui-emoji/scope.js');
@@ -15,6 +19,10 @@ const {
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = 'scripts/check-ui-emoji-baseline.json';
 const SCOPE = 2;
+const CATALOG_BASELINES = [
+  ['en', 'scripts/check-ui-emoji/messages-en-baseline.json'],
+  ['vi', 'scripts/check-ui-emoji/messages-vi-baseline.json'],
+];
 
 function scanUiEmoji(root = ROOT, snapshot, includes = () => true) {
   const tree = uiSourceTree(root, snapshot);
@@ -24,7 +32,9 @@ function scanUiEmoji(root = ROOT, snapshot, includes = () => true) {
   )) {
     let literals;
     try {
-      literals = findEmojiLiterals(source, file);
+      literals = messageLocale(file)
+        ? findEmojiMessages(source)
+        : findEmojiLiterals(source, file);
     } catch (error) {
       throw new Error(`Cannot scan ${file} for emoji: ${error.message}`, {
         cause: error,
@@ -102,25 +112,46 @@ function mergeBase(root, target, env) {
 
 function readBaseline(text, { legacy = false } = {}) {
   const { $scope, ...files } = JSON.parse(text);
+  if (Object.keys(files).some(messageLocale))
+    throw new Error('Catalog entries belong in their locale baselines.');
   if ($scope === SCOPE || (legacy && $scope === undefined)) {
     return { files, version: $scope };
   }
   throw new Error(`Expected ${BASELINE} to use scope version ${SCOPE}.`);
 }
 
+function catalogBaseline(text, locale) {
+  if (text === null) return null;
+  const files = JSON.parse(text);
+  if (Object.keys(files).some((file) => messageLocale(file) !== locale))
+    throw new Error('Unexpected file in the ' + locale + ' message baseline.');
+  return files;
+}
+
 function previousBaseline(root, ref) {
   if (!ref) return;
   const snapshot = readGitTree(root, ref);
   const text = snapshot.readText(BASELINE);
-  // On introduction, grandfather only occurrences in the selected base tree.
-  if (text === null) return baselineFor(scanUiEmoji(root, snapshot));
-  const { files, version } = readBaseline(text, { legacy: true });
-  if (version === SCOPE) return files;
-  // An older baseline never covered the new directories. Only the old tree
-  // can establish which occurrences already existed there.
+  const source = text === null ? null : readBaseline(text, { legacy: true });
+  const previous = { ...source?.files };
+  const untrackedLocales = new Set();
+  for (const [locale, file] of CATALOG_BASELINES) {
+    const entries = catalogBaseline(snapshot.readText(file), locale);
+    if (entries) Object.assign(previous, entries);
+    else untrackedLocales.add(locale);
+  }
+  if (source?.version === SCOPE && !untrackedLocales.size) return previous;
+
+  // An older tree can grandfather only occurrences it already contains in
+  // the directories or locales that its baseline did not cover.
+  const newlyCovered = (file) => {
+    const locale = messageLocale(file);
+    if (locale) return untrackedLocales.has(locale);
+    return !source || (source.version !== SCOPE && extraSourceRoot(file));
+  };
   return {
-    ...files,
-    ...baselineFor(scanUiEmoji(root, snapshot, extraSourceRoot)),
+    ...previous,
+    ...baselineFor(scanUiEmoji(root, snapshot, newlyCovered)),
   };
 }
 
@@ -138,13 +169,17 @@ function main(args, root = ROOT, env = process.env) {
     const ref = values.base ?? mergeBase(root, commit ?? 'HEAD', env);
     if (!previous.has(ref)) previous.set(ref, previousBaseline(root, ref));
     const snapshot = commit ? readGitTree(root, commit) : undefined;
-    const text = snapshot
-      ? snapshot.readText(BASELINE)
-      : readWorkingText(root, BASELINE);
-    if (text === null) throw new Error(`Missing baseline ${BASELINE}`);
+    const readText =
+      snapshot?.readText ?? ((file) => readWorkingText(root, file));
+    const text = readText(BASELINE);
+    if (text === null) throw new Error(`Missing baseline \${BASELINE}`);
+    const baseline = readBaseline(text).files;
+    for (const [locale, file] of CATALOG_BASELINES) {
+      Object.assign(baseline, catalogBaseline(readText(file), locale));
+    }
     const errors = checkBaseline(
       scanUiEmoji(root, snapshot),
-      readBaseline(text).files,
+      baseline,
       previous.get(ref)
     );
     if (!errors.length) continue;
@@ -161,6 +196,7 @@ module.exports = {
   baselineFor,
   checkBaseline,
   findEmojiLiterals,
+  findEmojiMessages,
   literalCounts,
   main,
   scanUiEmoji,

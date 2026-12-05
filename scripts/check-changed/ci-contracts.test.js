@@ -526,6 +526,11 @@ test('a manifest-only UI scope change schedules the emoji guard', () => {
   assert.ok(steps.some(({ id }) => id === 'ui-emoji'));
 });
 
+test('a locale-only change schedules the UI emoji guard', () => {
+  const steps = plan('apps/web/messages/vi.json');
+  assert.ok(steps.some(({ id }) => id === 'ui-emoji'));
+});
+
 test('catalog coverage runs a single named Vitest file', () => {
   const step = plan(catalogFile).find(
     ({ id }) => id === 'vitest:feature-flag-catalog'
