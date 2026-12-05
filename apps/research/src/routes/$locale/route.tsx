@@ -8,6 +8,7 @@ import {
   isResearchLocale,
   RESEARCH_BASE,
   RESEARCH_ORIGIN,
+  stripResearchBase,
 } from '../../../cloudflare/routing';
 import { I18nProvider } from '../../i18n';
 
@@ -19,9 +20,7 @@ import { I18nProvider } from '../../i18n';
 export const Route = createFileRoute('/$locale')({
   beforeLoad: ({ params, context, location }) => {
     if (isResearchLocale(params.locale)) return { locale: params.locale };
-    const rest = location.pathname.startsWith(RESEARCH_BASE)
-      ? location.pathname.slice(RESEARCH_BASE.length)
-      : location.pathname;
+    const rest = stripResearchBase(location.pathname);
     if (rest.split('/').filter(Boolean).length > 4) throw notFound();
     const target = new URL(
       `${RESEARCH_BASE}/${context.preferredLocale}${rest}`,

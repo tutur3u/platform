@@ -5,6 +5,7 @@ import {
   ownsResearchPath,
   researchLoginDestination,
   safeResearchReturnPath,
+  stripResearchBase,
 } from './routing.ts';
 
 for (const [path, owned] of [
@@ -18,6 +19,19 @@ for (const [path, owned] of [
 ] as const) {
   test(`mount ownership for ${path}`, () =>
     assert.equal(ownsResearchPath(path), owned));
+}
+
+for (const [path, stripped] of [
+  ['/research', ''],
+  ['/research/', '/'],
+  ['/research/labs/lumen', '/labs/lumen'],
+  ['/research/researchlab/lumen', '/researchlab/lumen'],
+  ['/researchlab/lumen', '/researchlab/lumen'],
+  ['/research-old/x', '/research-old/x'],
+  ['/labs/lumen', '/labs/lumen'],
+] as const) {
+  test(`mount-relative path for ${path}`, () =>
+    assert.equal(stripResearchBase(path), stripped));
 }
 
 for (const [next, expected] of [

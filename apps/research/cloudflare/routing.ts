@@ -13,6 +13,17 @@ export function ownsResearchPath(pathname: string): boolean {
 }
 
 /**
+ * A path relative to the Research mount: the mount prefix comes off only as
+ * a whole segment, so a workspace handle such as `researchlab` keeps its
+ * name.
+ */
+export function stripResearchBase(pathname: string): string {
+  return ownsResearchPath(pathname)
+    ? pathname.slice(RESEARCH_BASE.length)
+    : pathname;
+}
+
+/**
  * Same-origin Research path to return to after sign-in. Anything outside the
  * mount, protocol-relative, or carrying control characters falls back to the
  * mount itself, so the login handoff cannot become an open redirect.
