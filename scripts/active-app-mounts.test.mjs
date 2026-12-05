@@ -13,6 +13,7 @@ import {
   readRedirectConfig,
   readTasksRedirectConfig,
   resolveActiveMounts,
+  verifyServingMount,
 } from './active-app-mounts.mjs';
 
 const SCRIPT = fileURLToPath(
@@ -117,6 +118,53 @@ test('fails closed on an unregistered mount or an empty list', () => {
     /No committed/u
   );
   assert.throws(() => resolveActiveMounts([], registry), /No committed/u);
+});
+
+test('independent Web builds do not advertise a pending Wave 4 mount', () => {
+  const candidate = config(
+    '/admin,/admin/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*,/storefront,/storefront/*,/external,/external/*,/playground,/playground/*'
+  );
+  assert.deepEqual(
+    resolveActiveMounts(committedMountBases(candidate), registry, false),
+    ['infra']
+  );
+  assert.deepEqual(
+    resolveActiveMounts(committedMountBases(candidate), registry, true),
+    ['infra']
+  );
+});
+
+test('Web activation requires the selected serving pair and its exact service', () => {
+  const candidate = {
+    ...config('/drive,/drive/*,/chat,/chat/*'),
+    services: [{ binding: 'MOUNT_DRIVE', service: 'tuturuuu-drive' }],
+  };
+  const flags = {
+    type: 'plain_text',
+    name: 'GATEWAY_MOUNTED_PATHS',
+    text: '/drive,/drive/*',
+  };
+  const service = {
+    type: 'service',
+    name: 'MOUNT_DRIVE',
+    service: 'tuturuuu-drive',
+  };
+  const version = (...bindings) => ({ result: { resources: { bindings } } });
+  assert.doesNotThrow(() =>
+    verifyServingMount(candidate, version(flags, service), '/drive')
+  );
+  for (const incomplete of [
+    version({ ...flags, text: '/drive' }, service),
+    version(flags),
+    version(flags, { ...service, service: 'another-worker' }),
+    version(flags, { ...service, entrypoint: 'DifferentEntrypoint' }),
+    version(flags, service, service),
+  ]) {
+    assert.throws(
+      () => verifyServingMount(candidate, incomplete, '/drive'),
+      /not live/u
+    );
+  }
 });
 
 test('reports committed paths that are not live', () => {

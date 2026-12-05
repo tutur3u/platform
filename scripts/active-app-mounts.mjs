@@ -9,13 +9,14 @@
 // not a known session-less mount exits non-zero, as does an empty list.
 //
 //   node scripts/active-app-mounts.mjs
-//   node scripts/active-app-mounts.mjs --live <version.json>
+//   node scripts/active-app-mounts.mjs --live <version.json> [--verify-mount /<app>]
 //   node scripts/active-app-mounts.mjs --render-redirect
 //   node scripts/active-app-mounts.mjs --render-tasks-redirect [--permanent]
 //
 // `--live` takes a captured gateway version (the Workers versions API result,
 // or its `result`) and exits non-zero unless every committed mount path is
-// live, so a mount is never listed before the gateway routes it.
+// live. With --verify-mount, it checks one path pair and its service target
+// in the captured version, including while that mount is pending in Web.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { APEX_MIGRATION } from './apex-migration.mjs';
@@ -61,7 +62,15 @@ export const SESSIONLESS_MOUNTS = new Set([
  * mount in the same change as its gateway write could send Web links to a
  * path that is not live yet.
  */
-const PENDING_WEB_MOUNTS = new Set(['/worlds']);
+const PENDING_WEB_MOUNTS = new Set([
+  '/ai',
+  '/chat',
+  '/cms',
+  '/drive',
+  '/forms',
+  '/git',
+  '/storefront',
+]);
 
 /** Parses JSONC: line and block comments and trailing commas. */
 export function parseJsonc(text) {
@@ -114,7 +123,8 @@ export function resolveActiveMounts(
   for (const base of bases) {
     if (
       SESSIONLESS_MOUNTS.has(base) ||
-      (!active && PENDING_WEB_MOUNTS.has(base))
+      PENDING_WEB_MOUNTS.has(base) ||
+      (!active && base === '/worlds')
     )
       continue;
     const app = byBase.get(base);
@@ -131,9 +141,14 @@ export function resolveActiveMounts(
   );
 }
 
+function versionBindings(version) {
+  const result = version.result ?? version;
+  return result.resources?.bindings ?? result.bindings ?? [];
+}
+
 /** Committed mount paths missing from a captured live gateway version. */
 export function missingLivePaths(config, version) {
-  const bindings = (version.result ?? version).bindings ?? [];
+  const bindings = versionBindings(version);
   const live = new Set(
     String(
       bindings.find((binding) => binding.name === 'GATEWAY_MOUNTED_PATHS')
@@ -147,6 +162,44 @@ export function missingLivePaths(config, version) {
     .split(',')
     .map((entry) => entry.trim())
     .filter((path) => path && !live.has(path));
+}
+
+/** Confirm the exact two paths and service target for one Web activation. */
+export function verifyServingMount(config, version, base) {
+  if (!/^\/[a-z][a-z0-9-]*$/u.test(base)) {
+    throw new Error('Expected one mount base such as /drive');
+  }
+  const paths = [base, `${base}/*`];
+  const bindingName = `MOUNT_${base.slice(1).toUpperCase().replaceAll('-', '_')}`;
+  const expected = config.services?.find(
+    ({ binding }) => binding === bindingName
+  );
+  const committed = config.vars?.GATEWAY_MOUNTED_PATHS?.split(',') ?? [];
+  if (!expected || !paths.every((path) => committed.includes(path))) {
+    throw new Error(`${base}: missing committed mount pair or service`);
+  }
+  const bindings = versionBindings(version).filter(({ name }) =>
+    [bindingName, 'GATEWAY_MOUNTED_PATHS'].includes(name)
+  );
+  const [actual] = bindings.filter(({ name }) => name === bindingName);
+  const flags = bindings.find(({ name }) => name === 'GATEWAY_MOUNTED_PATHS');
+  if (
+    bindings.length !== 2 ||
+    flags?.type !== 'plain_text' ||
+    missingLivePaths(
+      { vars: { GATEWAY_MOUNTED_PATHS: paths.join(',') } },
+      version
+    ).length > 0 ||
+    actual?.type !== 'service' ||
+    actual.service !== expected.service ||
+    (actual.environment ?? 'production') !==
+      (expected.environment ?? 'production') ||
+    actual.entrypoint !== expected.entrypoint
+  ) {
+    throw new Error(
+      `${base}: exact mount path pair and ${bindingName} are not live on the gateway`
+    );
+  }
 }
 
 function addRouting(config, { flag, entries, prefix, values }) {
@@ -236,13 +289,19 @@ async function main(argv) {
   }
   const config = readCommittedConfig();
   const liveIndex = argv.indexOf('--live');
+  const mountIndex = argv.indexOf('--verify-mount');
+  if (mountIndex !== -1 && liveIndex === -1) {
+    throw new Error('--verify-mount needs --live <version.json>');
+  }
   if (liveIndex !== -1) {
     const file = argv[liveIndex + 1];
     if (!file) throw new Error('--live needs a captured version file');
-    const missing = missingLivePaths(
-      config,
-      JSON.parse(readFileSync(file, 'utf8'))
-    );
+    const version = JSON.parse(readFileSync(file, 'utf8'));
+    if (mountIndex !== -1) {
+      verifyServingMount(config, version, argv[mountIndex + 1]);
+      return;
+    }
+    const missing = missingLivePaths(config, version);
     if (missing.length)
       throw new Error(
         `Committed mounts are not live on the gateway: ${missing.join(', ')}`

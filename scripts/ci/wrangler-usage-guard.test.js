@@ -16,6 +16,7 @@ const {
   countWranglerLines,
   countWranglerUsage,
   isScanned,
+  qualifyGatewayRollback,
   readAllowlist,
   scanPublishCalls,
   scanPublishCallsAt,
@@ -324,29 +325,16 @@ test('allowlist transitions require structured, fresh admission for expansion or
     [],
     { decision: admission().decision },
     { ...admission(), reason: '  ' },
-    { ...admission(), decision: 'https://example.com/6485' },
-    { ...admission(), decision: 'https://github.com/other/repo/pull/6485' },
-    { ...admission(), decision: 'https://github.com/tutur3u/platform/pull/0' },
-    {
-      ...admission(),
-      decision: 'https://github.com/tutur3u/platform/commit/c4a91e626f',
-    },
-    {
-      ...admission(),
-      decision: `https://github.com/other/repo/commit/${'a'.repeat(40)}`,
-    },
-    {
-      ...admission(),
-      decision: `https://github.com/tutur3u/platform/tree/${'a'.repeat(40)}`,
-    },
-    {
-      ...admission(),
-      decision: `https://github.com/tutur3u/platform/blob/${'a'.repeat(40)}/run.js`,
-    },
-    {
-      ...admission(),
-      decision: `https://github.com/tutur3u/platform/commit/${'A'.repeat(40)}`,
-    },
+    ...[
+      'https://example.com/6485',
+      'https://github.com/other/repo/pull/6485',
+      'https://github.com/tutur3u/platform/pull/0',
+      'https://github.com/tutur3u/platform/commit/c4a91e626f',
+      `https://github.com/other/repo/commit/${'a'.repeat(40)}`,
+      `https://github.com/tutur3u/platform/tree/${'a'.repeat(40)}`,
+      `https://github.com/tutur3u/platform/blob/${'a'.repeat(40)}/run.js`,
+      `https://github.com/tutur3u/platform/commit/${'A'.repeat(40)}`,
+    ].map((decision) => ({ ...admission(), decision })),
     { ...admission(), extra: true },
   ]) {
     const next = copy();
@@ -434,6 +422,19 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
       assert.equal(problems({ [file]: entry(ref(app)) }), '', file);
 
   const forms = { [gatewayConfig]: entry() };
+  const rollback = qualifyGatewayRollback(
+    allow(forms),
+    '{}',
+    commitUrl,
+    'forms'
+  );
+  assert.equal(rollback.files[gatewayConfig].digest, usageDigest('{}', true));
+  assert.deepEqual(validateAllowlistTransition(allow(forms), rollback), []);
+  assert.throws(
+    () => qualifyGatewayRollback(allow(forms), '{}', ref('forms'), 'forms'),
+    /new landed/u
+  );
+
   // Pull and full-SHA commit URLs stay valid, including without a digest.
   assert.equal(
     problems({

@@ -562,6 +562,82 @@ function validateAllowlistTransition(previous, current) {
   return [...problems, ...gatewayMountReuseProblems(previous, current)];
 }
 
+function qualifyGatewayRollback(previous, sourceConfig, decision, app) {
+  if (!validDecisionUrl(decision))
+    throw new Error('Mount rollback requires a new landed decision URL');
+  const current = structuredClone(previous);
+  const before = previous.files[GATEWAY_MOUNT_CONFIG];
+  const entry = current.files[GATEWAY_MOUNT_CONFIG];
+  entry.digest = usageDigest(sourceConfig, true);
+  if (entry.digest === before.digest || decision === before.admitted?.decision)
+    throw new Error(
+      'Mount rollback needs a changed config and a fresh decision'
+    );
+  entry.admitted = {
+    decision,
+    reason: `Remove the /${app} gateway mount while preserving the other serving routes.`,
+  };
+  const problems = validateAllowlistTransition(previous, current);
+  if (problems.length) throw new Error(problems.join('\n'));
+  return current;
+}
+
+async function prepareGatewayRollback([settingsPath, app, decision, output]) {
+  if (!settingsPath || !app || !decision || !output)
+    throw new Error(
+      'Usage: prepare-mount-rollback <serving.json> <app> <landed-decision-url> <new-output-dir>'
+    );
+  const { rollbackGatewayMount } = await import('./gateway-mount-rollback.mjs');
+  const { gatewayFamilies } = await import('./gateway-deploy-config.mjs');
+  const read = (relative) =>
+    JSON.parse(fs.readFileSync(path.join(REPO_ROOT, relative), 'utf8'));
+  const snapshot = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+  const source = fs.readFileSync(
+    path.join(REPO_ROOT, GATEWAY_MOUNT_CONFIG),
+    'utf8'
+  );
+  const { sourceConfig, deployConfig, serving } = rollbackGatewayMount({
+    source,
+    snapshot,
+    app,
+    families: gatewayFamilies(
+      read('apps/web/cloudflare/opennext/families.json'),
+      read('apps/web/cloudflare/vinext/families.json')
+    ),
+  });
+  const allowlist = qualifyGatewayRollback(
+    readAllowlist(),
+    sourceConfig,
+    decision,
+    app
+  );
+  const deployJson = `${JSON.stringify(deployConfig, null, 2)}\n`;
+  const digest = allowlist.files[GATEWAY_MOUNT_CONFIG].digest;
+  fs.mkdirSync(output, { mode: 0o700 });
+  for (const [file, content] of Object.entries({
+    [path.basename(GATEWAY_MOUNT_CONFIG)]: sourceConfig,
+    [path.basename(ALLOWLIST_PATH)]: `${JSON.stringify(allowlist, null, 2)}\n`,
+    'deploy.json': deployJson,
+    'receipt.json': `${JSON.stringify(
+      {
+        app,
+        decision,
+        serving,
+        digest,
+        deployDigest: usageDigest(deployJson, true),
+      },
+      null,
+      2
+    )}\n`,
+  })) {
+    fs.writeFileSync(path.join(output, file), content, {
+      mode: 0o600,
+      flag: 'wx',
+    });
+  }
+  console.log(digest);
+}
+
 function main() {
   const usage = scanWranglerUsage();
   console.log('## publish calls (non-dry-run)');
@@ -590,6 +666,7 @@ module.exports = {
   countWranglerLines,
   countWranglerUsage,
   isScanned,
+  qualifyGatewayRollback,
   readAllowlist,
   scanPublishCalls,
   scanPublishCallsAt,
@@ -599,4 +676,11 @@ module.exports = {
   usageDigest,
 };
 
-if (require.main === module) main();
+if (require.main === module) {
+  if (process.argv[2] === 'prepare-mount-rollback') {
+    prepareGatewayRollback(process.argv.slice(3)).catch((error) => {
+      console.error(error.message);
+      process.exitCode = 1;
+    });
+  } else main();
+}
