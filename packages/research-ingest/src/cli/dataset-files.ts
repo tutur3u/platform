@@ -1,4 +1,5 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, realpath, stat } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 function isBelow(path: string, directory: string): boolean {
@@ -15,13 +16,22 @@ function unsafePart(part: string): boolean {
   return part === '' || part === '.' || part === '..' || part.includes('\\');
 }
 
+/** Opens without following a final symlink and without blocking on a FIFO. */
+const readFlags =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
+
 /**
  * Reads `relativePath` inside a generated dataset. Every `/`-separated part
- * must be a plain name, and the file must be a regular file (not a symlink)
- * whose real path stays inside the dataset's real root, so a planted link
- * cannot pull bytes from outside it. With `area`, the path must also sit
- * under `<root>/<area>`, lexically and by real path, so a member read cannot
- * reach truth/ or the manifest even through a link inside the dataset.
+ * must be a plain name. The file is opened once with O_NOFOLLOW, the open
+ * handle must be a regular file, and the file's real path must stay inside
+ * the dataset's real root and name that same file (device and inode), so a
+ * planted or swapped link cannot pull bytes from outside it. The bytes come
+ * from that handle, which leaves no window between the checks and the read.
+ * With `area`, the path must also sit under `<root>/<area>`, lexically and by
+ * real path, so a member read cannot reach truth/ or the manifest even
+ * through a link inside the dataset.
  */
 export async function readDatasetFile(
   root: string,
@@ -29,21 +39,32 @@ export async function readDatasetFile(
   area?: string
 ): Promise<Buffer> {
   const parts = relativePath.split('/');
-  if (parts.some(unsafePart))
-    throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
-  const container = area ? join(root, area) : root;
-  const target = resolve(root, ...parts);
-  if (!isBelow(target, container))
-    throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
-  const info = await lstat(target);
-  if (!info.isFile())
-    throw new TypeError(
+  const escapes = () =>
+    new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
+  const notRegular = () =>
+    new TypeError(
       `Dataset path is not a regular file (symlinks are refused): ${relativePath}`
     );
-  const realRoot = await realpath(root);
-  if (!isBelow(await realpath(target), area ? join(realRoot, area) : realRoot))
-    throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
-  return readFile(target);
+  if (parts.some(unsafePart)) throw escapes();
+  const container = area ? join(root, area) : root;
+  const target = resolve(root, ...parts);
+  if (!isBelow(target, container)) throw escapes();
+  const handle = await open(target, readFlags).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notRegular();
+    throw error;
+  });
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw notRegular();
+    const realRoot = await realpath(root);
+    const real = await realpath(target);
+    if (!isBelow(real, area ? join(realRoot, area) : realRoot)) throw escapes();
+    const named = await stat(real);
+    if (named.dev !== info.dev || named.ino !== info.ino) throw escapes();
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
 }
 
 /** Reads one manifest member: a plain path under files/, contained there. */
