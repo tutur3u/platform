@@ -97,13 +97,14 @@ export function ExploreScreen({ params }: { params: Params }) {
             <Skeleton className="h-32 w-full" />
           </LoadingRegion>
         </div>
-      ) : answer.isError ? (
-        <Alert variant="destructive">
-          <TriangleAlert aria-hidden />
-          <AlertDescription>{copy.load_error}</AlertDescription>
-        </Alert>
       ) : answer.data ? (
         <>
+          {answer.isError ? (
+            <Alert variant="destructive">
+              <TriangleAlert aria-hidden />
+              <AlertDescription>{copy.refresh_error}</AlertDescription>
+            </Alert>
+          ) : null}
           <AnswerCard
             answer={answer.data}
             params={params}
@@ -112,14 +113,13 @@ export function ExploreScreen({ params }: { params: Params }) {
             onConfirm={() => answer.data && confirm.mutate(answer.data)}
             onSave={() => answer.data && save.mutate(answer.data.id)}
           />
-          <RelatedFindings
-            answer={answer.data}
-            onOpen={(next) => {
-              setDraft(next);
-              ask(next);
-            }}
-          />
+          <RelatedFindings key={answer.data.id} answer={answer.data} />
         </>
+      ) : answer.isError ? (
+        <Alert variant="destructive">
+          <TriangleAlert aria-hidden />
+          <AlertDescription>{copy.load_error}</AlertDescription>
+        </Alert>
       ) : (
         <Empty
           compact

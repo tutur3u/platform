@@ -79,20 +79,23 @@ export function reviewMinutes(facts: number): number {
   return Math.max(1, Math.round((atLeastZero(facts) * SECONDS_PER_FACT) / 60));
 }
 
-/** Derives the Home screen: one next step and four plain journey steps. */
-export function buildHomeViewModel(
-  snapshot: ProjectSnapshot
-): ProjectHomeViewModel {
-  const files = atLeastZero(snapshot.filesAdded);
-  const percent = files === 0 ? 0 : clampPercent(snapshot.readPercent);
-  const waiting = atLeastZero(snapshot.factsWaiting);
-  const ideas = atLeastZero(snapshot.ideasTotal);
-  const reading = files > 0 && percent < 100;
-  const minutesLeft =
-    reading && snapshot.readMinutesLeft !== null
-      ? Math.max(1, atLeastZero(snapshot.readMinutesLeft))
-      : null;
+interface HomeProgress {
+  files: number;
+  percent: number;
+  reading: boolean;
+  minutesLeft: number | null;
+  waiting: number;
+  ideas: number;
+}
 
+function homeSteps({
+  files,
+  percent,
+  reading,
+  minutesLeft,
+  waiting,
+  ideas,
+}: HomeProgress): Pick<ProjectHomeViewModel, 'nextStep' | 'journey'> {
   const nextStep: NextStep =
     files === 0
       ? { kind: 'add-data', minutes: ADD_DATA_MINUTES }
@@ -105,9 +108,7 @@ export function buildHomeViewModel(
               count: ideas,
               minutes: Math.max(1, ideas * EXPLORE_MINUTES_PER_IDEA),
             };
-
   return {
-    project: snapshot.project,
     nextStep,
     journey: {
       add: { state: files > 0 ? 'done' : 'you', files },
@@ -125,6 +126,32 @@ export function buildHomeViewModel(
         ideas,
       },
     },
+  };
+}
+
+/** Derives the Home screen: one next step and four plain journey steps. */
+export function buildHomeViewModel(
+  snapshot: ProjectSnapshot
+): ProjectHomeViewModel {
+  const files = atLeastZero(snapshot.filesAdded);
+  const percent = files === 0 ? 0 : clampPercent(snapshot.readPercent);
+  const ideas = atLeastZero(snapshot.ideasTotal);
+  const reading = files > 0 && percent < 100;
+  const minutesLeft =
+    reading && snapshot.readMinutesLeft !== null
+      ? Math.max(1, atLeastZero(snapshot.readMinutesLeft))
+      : null;
+
+  return {
+    project: snapshot.project,
+    ...homeSteps({
+      files,
+      percent,
+      reading,
+      minutesLeft,
+      waiting: atLeastZero(snapshot.factsWaiting),
+      ideas,
+    }),
     ideas: snapshot.ideas.slice(0, HOME_IDEA_LIMIT),
     ideasTotal: Math.max(ideas, snapshot.ideas.length),
     quality: snapshot.quality
@@ -133,5 +160,27 @@ export function buildHomeViewModel(
           rightPer100: clampPercent(snapshot.quality.rightPer100),
         }
       : null,
+  };
+}
+
+/**
+ * Home with the waiting count from the review queue, the same source the
+ * Review page and the project navigation read, so every surface agrees.
+ */
+export function withReviewWaiting(
+  home: ProjectHomeViewModel,
+  waiting: number
+): ProjectHomeViewModel {
+  const { add, read, explore } = home.journey;
+  return {
+    ...home,
+    ...homeSteps({
+      files: add.files,
+      percent: read.percent,
+      reading: read.state === 'now',
+      minutesLeft: read.minutesLeft,
+      waiting: atLeastZero(waiting),
+      ideas: explore.ideas,
+    }),
   };
 }

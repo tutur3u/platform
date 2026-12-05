@@ -15,22 +15,23 @@ import { ToggleGroup, ToggleGroupItem } from '@tuturuuu/ui/toggle-group';
 import { useState } from 'react';
 import { useCopy } from '../../i18n';
 import type { ExploreAnswer } from '../../lib/ports/types';
+import { RelatedFindingDetail } from './related-finding-detail';
 
 type View = 'list' | 'map' | 'table';
 const VIEWS: readonly View[] = ['list', 'map', 'table'];
 
-/** Neighbours and could-be-useful findings, as a list, a map or a table. */
-export function RelatedFindings({
-  answer,
-  onOpen,
-}: {
-  answer: ExploreAnswer;
-  onOpen: (question: string) => void;
-}) {
+/**
+ * Neighbours and could-be-useful findings, as a list, a map or a table.
+ * Open shows the finding itself, with its own evidence and path; render it
+ * with `key={answer.id}` so a new answer starts closed.
+ */
+export function RelatedFindings({ answer }: { answer: ExploreAnswer }) {
   const { m } = useCopy();
   const copy = m.explore.related;
   const [view, setView] = useState<View>('list');
+  const [openId, setOpenId] = useState<string | null>(null);
   if (answer.related.length === 0) return null;
+  const opened = answer.related.find((finding) => finding.id === openId);
 
   const hub = answer.nodes.find((node) => node.onPath) ?? answer.nodes[0];
   const graph = {
@@ -88,7 +89,11 @@ export function RelatedFindings({
               <Button
                 variant="ghost"
                 size="xs"
-                onClick={() => onOpen(finding.title)}
+                aria-expanded={finding.id === openId}
+                aria-label={`${copy.open}: ${finding.title}`}
+                onClick={() =>
+                  setOpenId(finding.id === openId ? null : finding.id)
+                }
               >
                 {copy.open}
                 <ArrowRight aria-hidden />
@@ -125,6 +130,12 @@ export function RelatedFindings({
             ))}
           </TableBody>
         </Table>
+      ) : null}
+      {opened ? (
+        <RelatedFindingDetail
+          finding={opened}
+          onClose={() => setOpenId(null)}
+        />
       ) : null}
     </Card>
   );

@@ -4,7 +4,14 @@
  * link here, or in Review, shows it as checked everywhere.
  */
 import type { ResearchLocale } from '../../../cloudflare/routing';
-import type { ExploreAnswer, ExploreSuggestion, RelatedFinding } from './types';
+import {
+  type FixtureRelated,
+  RELATED_KESTREL,
+  RELATED_TRANSFERS,
+  RELATED_UNSIGNED,
+  renderFixtureRelated,
+} from './fixture-related';
+import type { ExploreAnswer, ExploreSuggestion } from './types';
 
 type Copy = Record<ResearchLocale, string>;
 
@@ -26,12 +33,7 @@ interface FixtureAnswer {
   hops: FixtureHop[];
   nodes: ExploreAnswer['nodes'];
   contextLinks: { from: string; to: string }[];
-  related: {
-    id: string;
-    kind: RelatedFinding['kind'];
-    title: Copy;
-    detail: Copy;
-  }[];
+  related: FixtureRelated[];
 }
 
 const NODES = {
@@ -42,19 +44,6 @@ const NODES = {
   tran: { id: 'tran', label: 'M. Tran' },
   contract: { id: 'contract-c118', label: 'Contract C-118' },
 } as const;
-
-const KESTREL = {
-  id: 'related-kestrel',
-  kind: 'similar' as const,
-  title: {
-    en: 'Kestrel Co. looks similar to Harbor',
-    vi: 'Kestrel Co. trông giống Harbor',
-  },
-  detail: {
-    en: 'Same industry and address area, not yet linked',
-    vi: 'Cùng ngành và khu vực địa chỉ, chưa được liên kết',
-  },
-};
 
 export const FIXTURE_ANSWERS: FixtureAnswer[] = [
   {
@@ -86,20 +75,7 @@ export const FIXTURE_ANSWERS: FixtureAnswer[] = [
       { ...NODES.harbor, onPath: false },
     ],
     contextLinks: [{ from: 'nguyen', to: 'harbor' }],
-    related: [
-      {
-        id: 'related-unsigned',
-        kind: 'gap',
-        title: {
-          en: 'Two more contracts lack a signature date',
-          vi: 'Thêm hai hợp đồng thiếu ngày ký',
-        },
-        detail: {
-          en: 'Both from the 2022 onboarding batch',
-          vi: 'Đều thuộc đợt hồ sơ năm 2022',
-        },
-      },
-    ],
+    related: [RELATED_UNSIGNED],
   },
   {
     id: 'answer-most-cases',
@@ -147,7 +123,7 @@ export const FIXTURE_ANSWERS: FixtureAnswer[] = [
       { ...NODES.tran, onPath: false },
     ],
     contextLinks: [{ from: 'nguyen', to: 'tran' }],
-    related: [KESTREL],
+    related: [RELATED_KESTREL],
   },
   {
     id: 'answer-case-bayline',
@@ -195,21 +171,7 @@ export const FIXTURE_ANSWERS: FixtureAnswer[] = [
       { from: 'harbor', to: 'nguyen' },
       { from: 'bayline', to: 'nguyen' },
     ],
-    related: [
-      KESTREL,
-      {
-        id: 'related-transfers',
-        kind: 'pattern',
-        title: {
-          en: 'Two more transfers of 1.24 billion ₫',
-          vi: 'Thêm hai khoản chuyển 1,24 tỷ ₫',
-        },
-        detail: {
-          en: 'Both within 3 days of a case filing',
-          vi: 'Cả hai trong vòng 3 ngày sau khi vụ được nộp',
-        },
-      },
-    ],
+    related: [RELATED_KESTREL, RELATED_TRANSFERS],
   },
 ];
 
@@ -265,12 +227,9 @@ export function renderFixtureAnswer(
         status: 'context' as const,
       })),
     ],
-    related: answer.related.map((finding) => ({
-      id: finding.id,
-      kind: finding.kind,
-      title: finding.title[locale],
-      detail: finding.detail[locale],
-    })),
+    related: answer.related.map((finding) =>
+      renderFixtureRelated(finding, locale)
+    ),
     saved,
   };
 }

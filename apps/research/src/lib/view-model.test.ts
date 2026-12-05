@@ -4,6 +4,7 @@ import {
   buildHomeViewModel,
   type ProjectSnapshot,
   reviewMinutes,
+  withReviewWaiting,
 } from './view-model';
 
 const lumen = { id: 'lumen', name: 'Lumen', description: null };
@@ -39,6 +40,19 @@ const designSnapshot: ProjectSnapshot = {
   ],
   quality: { rightPer100: 83, weeklyChange: 4, weakestNote: null },
 };
+
+describe('withReviewWaiting', () => {
+  it('takes the waiting count from the review queue', () => {
+    const home = buildHomeViewModel({ ...designSnapshot, factsWaiting: 0 });
+    expect(home.journey.check.waiting).toBe(0);
+    const synced = withReviewWaiting(home, 11);
+    expect(synced.nextStep).toEqual({ kind: 'review', count: 11, minutes: 1 });
+    expect(synced.journey.check).toEqual({ state: 'you', waiting: 11 });
+    expect(synced.journey.read).toEqual(home.journey.read);
+    expect(synced.journey.add).toEqual(home.journey.add);
+    expect(withReviewWaiting(synced, 0)).toEqual(home);
+  });
+});
 
 describe('buildHomeViewModel', () => {
   it('matches the Home design: review is next, reading in progress', () => {

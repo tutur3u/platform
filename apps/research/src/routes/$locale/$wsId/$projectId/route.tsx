@@ -13,21 +13,17 @@ export const Route = createFileRoute('/$locale/$wsId/$projectId')({
       signInRedirect(
         `${RESEARCH_BASE}/${params.locale}/${params.wsId}/${params.projectId}`
       );
-    return { project: result.project, reviewCount: result.reviewCount };
+    return { project: result.project };
   },
   component: ProjectLayout,
 });
 
 function ProjectLayout() {
-  const { project, reviewCount } = Route.useLoaderData();
+  const { project } = Route.useLoaderData();
   const params = Route.useParams();
   return (
     <ResearchDataProvider key={params.projectId}>
-      <ProjectShell
-        params={params}
-        projectName={project.name}
-        reviewCount={reviewCount}
-      >
+      <ProjectShell params={params} projectName={project.name}>
         <Outlet />
       </ProjectShell>
     </ResearchDataProvider>

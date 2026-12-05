@@ -55,6 +55,17 @@ export function AddScreen({ params }: { params: Params }) {
     source === 'upload'
       ? RESEARCH_CLI_COMMANDS.ingest(projectId)
       : RESEARCH_CLI_COMMANDS.generate(scenario, size);
+  // Each source shows only its own problem; switching tabs never carries one over.
+  const problem =
+    source === 'upload'
+      ? tooMany
+        ? f(copy.too_many, { max: ports.ingest.maxFilesPerBatch })
+        : upload.isError
+          ? copy.start_error
+          : null
+      : generate.isError
+        ? copy.start_error
+        : null;
 
   return (
     <ResearchPage
@@ -99,14 +110,10 @@ export function AddScreen({ params }: { params: Params }) {
       {cliOpen || tooMany || source === 'sample' ? (
         <CliHint command={command} />
       ) : null}
-      {tooMany || upload.isError || generate.isError ? (
+      {problem ? (
         <Alert variant="destructive">
           <TriangleAlert aria-hidden />
-          <AlertDescription>
-            {tooMany
-              ? f(copy.too_many, { max: ports.ingest.maxFilesPerBatch })
-              : copy.start_error}
-          </AlertDescription>
+          <AlertDescription>{problem}</AlertDescription>
         </Alert>
       ) : null}
       {batches.map((batchId) => (

@@ -167,6 +167,10 @@ export interface RelatedFinding {
   title: string;
   detail: string;
   kind: 'similar' | 'pattern' | 'gap';
+  /** The finding's own evidence, one entry per step of its path. */
+  hops: ExploreHop[];
+  nodes: ExploreNode[];
+  links: ExploreAnswer['links'];
 }
 
 export interface ExploreAnswer {

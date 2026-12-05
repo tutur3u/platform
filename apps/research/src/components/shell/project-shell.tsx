@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useReviewWaiting } from '../../lib/ports/use-review-waiting';
 import { ProjectMobileDock } from './mobile-nav';
 import { type ProjectShellParams, ProjectSidebar } from './project-sidebar';
 
@@ -11,15 +12,14 @@ import { type ProjectShellParams, ProjectSidebar } from './project-sidebar';
 export function ProjectShell({
   params,
   projectName,
-  reviewCount,
   children,
 }: {
   params: ProjectShellParams;
   projectName: string;
-  /** Facts waiting for a check, shown on the Review destination. */
-  reviewCount: number;
   children: ReactNode;
 }) {
+  // Facts and ideas waiting for a check, shown on the Review destination.
+  const reviewCount = useReviewWaiting(params.projectId) ?? 0;
   return (
     <div className="flex min-h-dvh bg-background">
       <ProjectSidebar

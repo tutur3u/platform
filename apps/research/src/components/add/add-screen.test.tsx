@@ -87,4 +87,35 @@ describe('Add data screen', () => {
       )
     ).toBeTruthy();
   });
+
+  it('keeps each source alert on its own tab', async () => {
+    const { ports } = renderScreen(<AddScreen params={PARAMS} />);
+    const tooMany =
+      'Add up to 200 files at a time. For bigger folders, use the ttr CLI.';
+    const files = Array.from(
+      { length: 201 },
+      (_, index) => new File(['x'], `f${index}.txt`)
+    );
+    fireEvent.change(
+      await screen.findByLabelText('Choose files', { selector: 'input' }),
+      { target: { files } }
+    );
+    expect(await screen.findByText(tooMany)).toBeTruthy();
+    const tab = (name: string) => {
+      fireEvent.mouseDown(screen.getByRole('radio', { name }));
+      fireEvent.click(screen.getByRole('radio', { name }));
+    };
+    tab('Generate sample data');
+    await screen.findByRole('button', { name: 'Generate' });
+    expect(screen.queryByText(tooMany)).toBeNull();
+    ports.ingest.generateSample = async () => {
+      throw new Error('offline');
+    };
+    fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    const failed = 'The files could not be added. Try again.';
+    expect(await screen.findByText(failed)).toBeTruthy();
+    tab('Upload files');
+    expect(await screen.findByText(tooMany)).toBeTruthy();
+    expect(screen.queryByText(failed)).toBeNull();
+  });
 });

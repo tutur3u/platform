@@ -1,5 +1,9 @@
 import { useCopy } from '../../i18n';
-import type { ProjectHomeViewModel } from '../../lib/view-model';
+import { useReviewWaiting } from '../../lib/ports/use-review-waiting';
+import {
+  type ProjectHomeViewModel,
+  withReviewWaiting,
+} from '../../lib/view-model';
 import { ResearchPage } from '../shell/research-page';
 import { IdeasCard } from './ideas-card';
 import { Journey } from './journey';
@@ -7,13 +11,15 @@ import { NextStepHero } from './next-step-hero';
 import { QualityCard } from './quality-card';
 
 export function HomeView({
-  home,
+  home: loaded,
   params,
 }: {
   home: ProjectHomeViewModel;
   params: { locale: string; wsId: string; projectId: string };
 }) {
   const { m } = useCopy();
+  const waiting = useReviewWaiting(params.projectId);
+  const home = waiting === null ? loaded : withReviewWaiting(loaded, waiting);
 
   return (
     <ResearchPage
