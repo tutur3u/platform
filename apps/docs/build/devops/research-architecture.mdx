@@ -1,6 +1,6 @@
 ---
 title: 'Research architecture and pipeline'
-description: 'Portable Research ports, Cloudflare storage, and the pipeline stop and recovery procedures.'
+description: 'Portable Research ports, Cloudflare and on-prem adapters, and the pipeline stop and recovery procedures.'
 updatedAt: '2026-12-06'
 audience: developers
 ---
@@ -14,7 +14,7 @@ The seven portable ports in `@tuturuuu/research-core` are `Store`, `BlobStore`, 
 | Runtime | Adapter layout |
 | --- | --- |
 | Cloudflare | D1 control and project databases, R2, Vectorize, Queues and Workflows, and provider-qualified open models through a dedicated AI Gateway HTTPS endpoint. |
-| On premises | Inject Postgres, an S3-compatible blob store, a Postgres-backed queue, pgvector or Qdrant, and local inference through the same ports. The OpenAI-compatible adapter accepts a trusted GPU node endpoint and checks that the configured host matches the project's boundary and allowlist. |
+| On premises | `@tuturuuu/research-onprem`: Postgres store, pipeline store and queue, an S3-compatible blob store, pgvector or Qdrant, and local inference through the same OpenAI-compatible router. See [On-prem adapters](#on-prem-adapters). |
 
 The public Worker HTTP endpoint returns 404. Bind `ResearchPipelineIngress` only from a trusted server that has already checked the workspace's `research_app` flag and the caller's project grant. The Worker's `RESEARCH_APP` switch, the project's enabled state, its policy, and the D1 stop fence also gate execution. Configure the separate `ResearchPipelineControl` entrypoint only for operations. The platform owns workspace grants and their audit. The control database owns Research audit events, without a copy of those grants.
 
@@ -117,6 +117,28 @@ The pipeline admits up to 100 runs per manually opened project epoch. The D1 led
 | Vectorize upsert calls | At most 2, one vector per call | At most 200 |
 
 The extraction input is bounded at 24 pages, 12,000 UTF-16 units and 128 KiB per artifact. Extraction asks for at most 2,048 output tokens and accepts at most 12 candidates, each with at most three entities and three relations. Embedding uses at most 1,500 UTF-16 units. A successful score transaction writes at most 85 rows. Gateway cache, collection of request logs, and nested provider retries are disabled. Queue and Workflow retries have fixed limits. There are no recurring triggers or automatic budget renewals.
+
+## On-prem adapters
+
+`@tuturuuu/research-onprem` implements the ports for an on-prem site, where Lumen runs without Cloudflare. Its portable entry imports only `@tuturuuu/research-core`; `@tuturuuu/research-onprem/node` reads the package's migrations and manifest templates. A boundary test enforces both, and no source can start a process or open a socket.
+
+| Port | On-prem adapter |
+| --- | --- |
+| `Store` | `PostgresResearchStore`: control records in the `research_control` schema, each project's records in its own `research_shard_*` schema named by `project_shards` (the counterpart of one D1 per project). Writes need `writes_enabled`. |
+| `PipelineStore` | `PostgresPipelineStore`: the D1 fence, run budget, attempt cap, permits and transitions in Postgres, admitting only `our-machines` and `client-machines` runs. |
+| `Queue` | `PostgresPipelineQueue`, drained by `drainPipelineQueue`. |
+| `BlobStore` | `S3BlobStore`: path-style, SigV4-signed, the R2 key layout, create-only puts through `If-None-Match: *`, ranged bounded reads. |
+| `VectorIndex` | `PgVectorIndex` (`research_vectors.embeddings`, 1,024-dimensional cosine HNSW) or `QdrantVectorIndex` (one collection, filtered by the per-project namespace). |
+| `ModelRouter` | The existing `OpenAiCompatibleModelRouter`, one endpoint per host bound by `bindModelHosts`. |
+| `Clock`, `Identity` | `SystemClock`, `RandomIdentity`. |
+
+The adapters take an injected `SqlClient` (`query` and `transaction`) and never open connections or read credentials themselves; the composition root wraps its Postgres driver. Apply `migrations/control` once, `migrations/project` once per shard schema (`createProjectShard`), and `migrations/vectors` only for pgvector. These migrations belong to the package and never run against Supabase. Every port has one contract suite that runs against both the Cloudflare and the on-prem adapters.
+
+The queue holds one row per run, so a repeated send is a no-op. Workers lease rows with `FOR UPDATE SKIP LOCKED`. A run has at most two deliveries. Each drain handles at most 100 messages, runs a run's remaining stages through `executePipelineStage`, and puts a retrying stage back once. When deliveries are spent the stage is abandoned. A message whose worker died holding its last delivery is reaped and its stage abandoned. The stop fence, attempt cap, permits and the `pipeline.fence-tripped` audit event are the same as on Cloudflare, so the operation limits above apply per on-prem epoch too. The queue has no scheduler: an operator-run worker calls the drain.
+
+Model hosts are bound to where they run. An `our-gpu-node` model needs a node registered with `ttr research node add`; Research calls only `https://<tunnel hostname>/v1` with the node's Access service token. A `client-machines` model needs an endpoint declared in the profile config. A `gateway-routed-third-party` model needs a known AI Gateway provider-qualified ID. There is no wildcard or default model, the host kind must match the project's boundary, and display names are derived from the real host. Credentials are configured as `RESEARCH_*` variable names. See the [ttr research runbook](/reference/packages/cli-research#on-prem) for profiles and GPU node registration.
+
+Gaps: erasure is not implemented on either runtime. PGlite 0.5.11 has no pgvector, so `PgVectorIndex` is tested against a statement fake and the migration text; run it against a real pgvector server before relying on it. `SKIP LOCKED` is exercised on a single in-process connection, so concurrent workers are not yet tested.
 
 ## Loopback verification
 

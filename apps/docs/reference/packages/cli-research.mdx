@@ -18,6 +18,8 @@ ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
 ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
 ttr research bench run --data <dir> --split dev|held-out --config <file> [--models <list>] [--out <dir>]
 ttr research export --from <report.json> [--out <dir>] [--format json|csv|both]
+ttr research up --profile demo|onprem|gpu-node --config <file> [--write <dir>]
+ttr research node add --id <id> --name <name> --hostname <tunnel-host> --server vllm|ollama|llamacpp [--out <dir>] [--register <config>]
 ```
 
 `link` checks that the path's `package.json` names the platform and that the
@@ -37,8 +39,8 @@ basic process variables (`PATH`, `HOME`, locale, temp directories) and
 `--from`, `--out`, `--models`, `RESEARCH_GENERATOR_DENYLIST_FILE`) still
 resolve from where you run the command.
 
-`up --profile` and `node add` belong to later Research lanes. Until then they
-exit with code 2.
+`up` and `node add` prepare an on-prem installation. Neither starts a service,
+logs in to a provider or writes provider state; see [On-prem](#on-prem).
 
 ## Generate
 
@@ -266,6 +268,76 @@ headline per model), `results.csv` (one row per model) and `facts.csv` (one row
 per scored fact or unsupported prediction). CSV cells go through
 `@tuturuuu/utils/csv-safe`, so a formula-like host or model name is escaped.
 `--format json|csv` writes one kind only.
+
+## On-prem
+
+Lumen runs fully on-prem with the same `@tuturuuu/research-core` ports as the
+Cloudflare PoC. The on-prem adapters live in `@tuturuuu/research-onprem` (see
+[Research architecture](/build/devops/research-architecture#on-prem-adapters)).
+Bringing a site up is one command plus one config file.
+
+| Profile | Runs | Data boundary |
+| --- | --- | --- |
+| `demo` | In-memory store and local files on one machine, models on that machine's loopback | `our-machines` or `client-machines` |
+| `onprem` | Postgres (store, pipeline fence and queue), an S3-compatible bucket, pgvector or Qdrant | `our-machines` or `client-machines` |
+| `gpu-node` | A model server (vLLM, Ollama or llama.cpp) on loopback, published only through Cloudflare Tunnel behind Access | `our-machines` |
+
+```sh
+ttr research up --profile onprem --example > research.json   # starting config
+chmod 600 research.json                                       # then edit it
+ttr research up --profile onprem --config research.json       # validate, print the plan
+ttr research up --profile onprem --config research.json --write deploy
+```
+
+`up` validates the config and prints, as JSON, the adapters it uses, every
+model host named by where it really runs, and the credential variable names.
+`--write <dir>` writes the service manifests into an empty directory with mode
+0600: `compose.yaml` and `research.env.example` for `onprem`, or the model
+server and `cloudflared` systemd units, the tunnel ingress file and
+`research.env.example` for `gpu-node`. Review them, then start them yourself;
+`ttr research` never runs Docker, systemd or `cloudflared`. Every published
+port binds to `127.0.0.1`.
+
+Config rules:
+
+- Credentials are environment variable names, never values, and must match
+  `RESEARCH_*`. The plan lists the names; values are read only at call time and
+  never printed.
+- Service URLs (S3 endpoint, Qdrant, client model endpoints) use HTTPS, or
+  plain HTTP on a loopback host only, with no credentials, query or fragment.
+- Every model entry states `modelId`, `purpose`, host `kind` and `host`. The kind
+  must be the one the boundary allows, and the host must exist: an `our-gpu-node`
+  model names a node registered with `node add`, a `client-machines` model names
+  a declared `clientEndpoints` entry, and a `gateway-routed-third-party` model is
+  an AI Gateway provider-qualified ID (`deepinfra/<model>`) for the Cloudflare
+  PoC only. There is no wildcard or default: no models means no model calls.
+- Display names are derived from the real host, for example "Lab GPU 01, our GPU
+  node at gpu-01.research.example.com (Cloudflare Tunnel)".
+- The config must be your own file: `up` refuses one inside a generated dataset
+  or an ingest output, inside the profile's data or output directories (also
+  through a symlink), or writable by other users.
+
+### GPU nodes
+
+```sh
+ttr research node add --id gpu-01 --name 'Lab GPU 01' \
+  --hostname gpu-01.research.example.com --server vllm --out packet
+ttr research node add ... --register research.json   # local config write only
+```
+
+`node add` is a dry run. It prints, or writes with `--out`, a one-use provider
+packet: preimage readback, the exact Tunnel, DNS and Access payloads, readback
+checks and a restore procedure, with `SHA256SUMS`. It refuses `--apply`,
+`--execute`, `--yes`, `--create`, `--login` and `--token`. Executing the packet
+is a provider and credential write that needs its own Security Desk ACK naming
+the packet hash, operation, executor, expiry and one use. Secrets in the packet
+move only through 0600 custody files and stdin. Research reaches the node at
+`https://<hostname>/v1` with the Access service token from
+`RESEARCH_NODE_<ID>_ACCESS_CLIENT_ID` and `RESEARCH_NODE_<ID>_ACCESS_CLIENT_SECRET`.
+
+`--register <config>` adds the node record to a profile config (mode 0600,
+written atomically). Registering the same node again is a no-op; a different
+record under the same ID is refused.
 
 ## Library use
 
