@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  CANDIDATE,
+  ENABLED,
+  harness,
+  LIVE,
+  noSleep,
+  OTHER,
+  REHEARSAL,
+  SERVING,
+  SHA,
+  servingOnly,
+} from './serving-workers.fixture.mjs';
 import {
   SERVING_WORKERS,
   admission,
@@ -16,19 +27,6 @@ import {
   sourceDecision,
   withRetry,
 } from './serving-workers.mjs';
-
-const SHA = 'a'.repeat(40);
-const LIVE = 'b'.repeat(40);
-const SERVING = '11111111-1111-4111-8111-111111111111';
-const CANDIDATE = '22222222-2222-4222-8222-222222222222';
-const OTHER = '33333333-3333-4333-8333-333333333333';
-const ENABLED = {
-  SERVING_WORKERS_PUBLICATION: 'enabled',
-  CLOUDFLARE_API_TOKEN: 'token',
-  CLOUDFLARE_ACCOUNT_ID: 'account',
-};
-const REHEARSAL = { ...ENABLED, SERVING_WORKERS_PUBLICATION: 'rehearse' };
-const noSleep = async () => {};
 
 test('the stop fence, credentials and policy each stop publication', () => {
   assert.equal(admission('learn', ENABLED, undefined), undefined);
@@ -130,122 +128,6 @@ test('a scoped plan only probes the selected Worker', async () => {
     `${SERVING_WORKERS.learn.origins[0]}/api/build-info`,
   ]);
 });
-
-/** A fake Cloudflare account, public edge and cf publisher for one Worker. */
-function harness({
-  smokeStatus = 200,
-  smokeThrows = false,
-  assignThrows = false,
-  otherWriter = false,
-  stageFails = false,
-  strayWriter = false,
-  listingLag = 0,
-  overrideLag = 0,
-  crons = [],
-  liveCrons = crons,
-  candidateInfo = {},
-} = {}) {
-  const state = {
-    deployment: {
-      id: 'd0',
-      versions: [{ version_id: SERVING, percentage: 100 }],
-    },
-    n: 0,
-    lag: 0,
-    stale: null,
-    staleReads: 0,
-    writes: [],
-  };
-  const out = mkdtempSync(path.join(tmpdir(), 'serving-workers-test-'));
-  writeFileSync(
-    path.join(out, 'serving-schedules.json'),
-    JSON.stringify({ crons })
-  );
-  const setDeployment = (versions) => {
-    state.n += 1;
-    state.deployment = { id: `d${state.n}`, versions };
-    state.writes.push(versions);
-    return state.deployment;
-  };
-  const fetchImpl = async (url, init = {}) => {
-    const json = (result) =>
-      new Response(JSON.stringify({ success: true, result }));
-    if (url.includes('/schedules'))
-      return json({ schedules: liveCrons.map((cron) => ({ cron })) });
-    if (url.includes('/deployments')) {
-      if (init.method === 'POST') {
-        const versions = JSON.parse(init.body).versions;
-        if (stageFails && versions.length === 2) {
-          setDeployment(versions);
-          return new Response('', { status: 503 });
-        }
-        // Like the real API, a write answers with the deployment's id alone,
-        // and the listing can show the previous deployment for a while.
-        state.stale = state.deployment;
-        state.staleReads = listingLag;
-        const { id } = setDeployment(versions);
-        if (strayWriter)
-          state.deployment = {
-            id: 'stray',
-            versions: [{ version_id: OTHER, percentage: 100 }],
-          };
-        return json({ id });
-      }
-      if (state.staleReads > 0) {
-        state.staleReads -= 1;
-        return json({ deployments: [state.stale] });
-      }
-      return json({ deployments: [state.deployment] });
-    }
-    const override = init.headers?.['Cloudflare-Workers-Version-Overrides'];
-    if (override && smokeThrows) throw new Error('edge unreachable');
-    const active = state.deployment.versions.find(
-      (v) => v.percentage === 100
-    ).version_id;
-    if (url.endsWith('/api/build-info')) {
-      const lagging = override && state.lag++ < overrideLag;
-      const serves = override && !lagging ? CANDIDATE : active;
-      return new Response(
-        JSON.stringify(
-          serves === CANDIDATE
-            ? { commitHash: SHA, ...candidateInfo }
-            : { commitHash: LIVE }
-        )
-      );
-    }
-    if (url.endsWith('.js') || url.endsWith('.css'))
-      return new Response('', { status: 200 });
-    return new Response('<script src="/learn/assets/app.js"></script>', {
-      status: override ? smokeStatus : 200,
-    });
-  };
-  const exec = (command, args) => {
-    assert.equal(command, 'node');
-    assert.equal(args[0], 'scripts/ci/void-cf-publisher.mjs');
-    if (args[1] === 'publish')
-      return `${JSON.stringify({ versionId: CANDIDATE, previousVersionId: SERVING })}\n`;
-    assert.equal(args[1], 'assign');
-    assert.equal(args[args.indexOf('--expect-current') + 1], SERVING);
-    setDeployment([
-      { version_id: otherWriter ? OTHER : CANDIDATE, percentage: 100 },
-    ]);
-    if (assignThrows) throw new Error('did not serve');
-    return JSON.stringify({ servedAfter: SHA });
-  };
-  return {
-    state,
-    out,
-    options: {
-      env: ENABLED,
-      fetchImpl,
-      exec,
-      isAncestor: () => true,
-      sleep: noSleep,
-    },
-  };
-}
-
-const servingOnly = [{ version_id: SERVING, percentage: 100 }];
 
 test('publish stages at 0%, smokes, then assigns 100% with expect-current', async () => {
   const { state, out, options } = harness();
@@ -652,4 +534,27 @@ test('a failed public verification restores the captured version after main adva
     )
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('a build output without the candidate stamp or a seal is refused before upload', async () => {
+  for (const [output, error] of [
+    [{ stampSha: null }, /not stamped with x-tuturuuu-build/],
+    [{ stampSha: LIVE }, /not stamped with x-tuturuuu-build/],
+    [{ seal: false }, /no sealed assets/],
+  ]) {
+    const { state, out, options } = harness({ output });
+    let uploads = 0;
+    await assert.rejects(
+      publish('learn', SHA, out, {
+        ...options,
+        exec: (...args) => {
+          uploads += 1;
+          return options.exec(...args);
+        },
+      }),
+      error
+    );
+    assert.equal(uploads, 0);
+    assert.deepEqual(state.writes, []);
+  }
 });

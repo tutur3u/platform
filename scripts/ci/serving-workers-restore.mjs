@@ -108,6 +108,7 @@ export function restore(
     outDir,
     '--sha',
     sha,
+    '--stamp-build',
   ]);
   writeFileSync(path.join(outDir, SCHEDULES), `${JSON.stringify({ crons })}\n`);
 }

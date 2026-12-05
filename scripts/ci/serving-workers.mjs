@@ -6,8 +6,11 @@
 //   publication policy admit the selected mode and app;
 // - never downgrades: the live build must be an ancestor of the new source;
 // - uploads one version with no traffic and a strict binding check against serving;
+// - refuses a build output that is not stamped for the source or not sealed;
 // - stages it at 0% beside serving, smokes it through the version-override
-//   header and compares every probe with serving, then restores serving alone;
+//   header, accepting only responses stamped with the source build, and
+//   compares every probe with serving, then restores serving alone, all
+//   inside the stage window and a separate recovery window;
 // - moves traffic only while serving is still the captured version, waits for
 //   the public build, and restores the captured version on any failure.
 import { execFileSync } from 'node:child_process';
@@ -31,18 +34,38 @@ import {
   satelliteWrites,
   uncertainPublication,
 } from './satellite-worker-writes.mjs';
+import {
+  createCloudflare,
+  probe,
+  wait,
+  withRetry,
+} from './serving-workers-cloudflare.mjs';
+import {
+  checkWindow,
+  openWindow,
+  PUBLISHER_CALL_MS,
+  RECOVERY_WINDOW_MS,
+  STAGE_WINDOW_MS,
+} from './serving-workers-deadline.mjs';
+import { createRecovery } from './serving-workers-recovery.mjs';
 import { restore, run, SCHEDULES } from './serving-workers-restore.mjs';
 import {
+  assertStampedBuild,
   buildCommit,
   compareProbe,
   htmlAssets,
-  SMOKE_DEADLINE_MS,
-  SmokeDeadlineError,
-  sealedAssetNames,
+  sealedAssets,
   smokeCandidate,
 } from './serving-workers-smoke.mjs';
 
-export { buildCommit, compareProbe, htmlAssets, restore, SERVING_WORKERS };
+export {
+  buildCommit,
+  compareProbe,
+  htmlAssets,
+  restore,
+  SERVING_WORKERS,
+  withRetry,
+};
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -107,138 +130,6 @@ export function sameVersions(actual, expected) {
   return shape(actual) === shape(expected);
 }
 
-export async function withRetry(
-  task,
-  { attempts = 3, delayMs = 2000, sleep = wait, linear = false } = {}
-) {
-  let last;
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      return await task();
-    } catch (error) {
-      last = error;
-      if (attempt < attempts)
-        await sleep(linear ? delayMs : delayMs * 2 ** (attempt - 1));
-    }
-  }
-  throw last;
-}
-
-function wait(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function createCloudflare(env, fetchImpl, sleep, singleWrite) {
-  const base = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`;
-  const call = (route, init = {}, fresh = false) =>
-    withRetry(
-      async () => {
-        const response = await fetchImpl(`${base}/${route}`, {
-          ...init,
-          signal: AbortSignal.timeout(fresh ? 3_000 : 30_000),
-          ...(fresh && { cache: 'no-store', redirect: 'error' }),
-          headers: {
-            authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`,
-            'content-type': 'application/json',
-          },
-        });
-        if (response.status === 429 || response.status >= 500)
-          throw new Error(`Cloudflare ${response.status}`);
-        const body = await response.json();
-        if (!body.success)
-          throw new Error(`Cloudflare ${route}: request rejected`);
-        return body.result;
-      },
-      {
-        attempts:
-          fresh || (singleWrite && init.method === 'POST') ? 1 : undefined,
-        sleep,
-      }
-    );
-  const deployment = async (worker, { fresh = false } = {}) => {
-    const [active] = [
-      ...(await call(`${worker}/deployments`, {}, fresh)).deployments,
-    ].sort((a, b) => String(b.created_on).localeCompare(String(a.created_on)));
-    return {
-      id: active.id,
-      versions: active.versions,
-      message: active.annotations?.['workers/message'],
-    };
-  };
-  return {
-    deployment,
-    async latestVersion(worker) {
-      const result = await call(`${worker}/versions`);
-      return (result.items ?? result)[0]?.id ?? null;
-    },
-    async versionMessage(worker, version) {
-      const result = await call(`${worker}/versions/${version}`);
-      return result.annotations?.['workers/message'] ?? null;
-    },
-    async schedules(worker) {
-      const result = await call(`${worker}/schedules`);
-      return (result.schedules ?? []).map(({ cron }) => cron).sort();
-    },
-    async deploy(worker, versions, message, onWritten) {
-      const result = await call(`${worker}/deployments`, {
-        method: 'POST',
-        body: JSON.stringify({
-          strategy: 'percentage',
-          versions,
-          annotations: { 'workers/message': message },
-        }),
-      });
-      if (typeof result?.id !== 'string' || !result.id)
-        throw new Error('Cloudflare write returned no deployment ID');
-      onWritten?.(result.id);
-      // Wait for the active listing to reflect the provider-returned write ID.
-      return withRetry(
-        async () => {
-          const active = await deployment(worker);
-          if (active.id !== result.id)
-            throw new Error(
-              `the written deployment ${result.id} is not the active one (${active.id})`
-            );
-          return active;
-        },
-        { attempts: 6, sleep }
-      );
-    },
-  };
-}
-
-/** One public read; a smoke deadline also bounds its timeout and retries. */
-function probe(url, override, fetchImpl, sleep, limits = {}) {
-  const { deadlineAt = Infinity, now = Date.now } = limits;
-  const left = () => deadlineAt - now();
-  const expired = () =>
-    new SmokeDeadlineError(`smoke deadline exceeded while reading ${url}`);
-  return withRetry(
-    async () => {
-      if (left() <= 0) throw expired();
-      const headers = override
-        ? { 'Cloudflare-Workers-Version-Overrides': override }
-        : {};
-      const response = await fetchImpl(url, {
-        headers,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(Math.max(1, Math.min(15_000, left()))),
-      });
-      return {
-        status: response.status,
-        location: response.headers.get('location'),
-        body: await response.text(),
-      };
-    },
-    {
-      sleep: async (ms) => {
-        if (left() <= ms) throw expired();
-        await sleep(ms);
-      },
-    }
-  );
-}
-
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 
 /** Apps whose public build is not the production SHA yet. */
@@ -285,7 +176,8 @@ export async function publish(
     guardPublisherWrites = false,
     uploadGate,
     now = Date.now,
-    smokeDeadlineMs = SMOKE_DEADLINE_MS,
+    stageWindowMs = STAGE_WINDOW_MS,
+    recoveryWindowMs = RECOVERY_WINDOW_MS,
   } = {}
 ) {
   if (!['publish', 'rehearse'].includes(mode))
@@ -315,12 +207,20 @@ export async function publish(
     if (stopped) throw new Error(stopped);
     await checkAdmission?.(intent);
   };
-  const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission));
+  let observed;
+  const cf = createCloudflare(env, fetchImpl, sleep, Boolean(checkAdmission), {
+    onRead: (read) => {
+      observed = read;
+    },
+  });
   const get = (url, override = null, limits) =>
     probe(url, override, fetchImpl, sleep, limits);
   const publisher = (args) =>
     JSON.parse(
-      exec('node', ['scripts/ci/void-cf-publisher.mjs', ...args], { env })
+      exec('node', ['scripts/ci/void-cf-publisher.mjs', ...args], {
+        env,
+        timeout: PUBLISHER_CALL_MS,
+      })
         .trim()
         .split('\n')
         .at(-1)
@@ -328,6 +228,18 @@ export async function publish(
   const [primary] = config.origins;
   let serving;
   const servingOnly = () => [{ version_id: serving, percentage: 100 }];
+  const { steadyRead, settle, restoreServing, recover } = createRecovery({
+    cf,
+    worker: config.worker,
+    sleep,
+    now,
+    record,
+    servingOnly,
+    sameVersions,
+    checkRecovery,
+    windowMs: recoveryWindowMs,
+    lastObserved: () => observed,
+  });
   const { writeDeployment, restoreGuarded, writtenId, pending } =
     satelliteWrites({
       cf,
@@ -341,52 +253,8 @@ export async function publish(
       recoveryFence: checkRecovery ?? fence,
       servingOnly,
       sameVersions,
+      steadyRead,
     });
-  const restoreServing = async (reason, ours) => {
-    const current = await steadyRead();
-    if (sameVersions(current.versions, servingOnly())) {
-      record('restore-not-needed', { deployment: current.id, reason });
-      return;
-    }
-    if (!sameVersions(current.versions, ours)) {
-      record('restore-skipped', {
-        reason: 'deployment changed by another writer',
-        current: current.id,
-      });
-      return;
-    }
-    await checkRecovery?.();
-    const restored = await cf.deploy(
-      config.worker,
-      servingOnly(),
-      `${reason}; restore ${serving}`
-    );
-    await settle(servingOnly(), 'restored serving deployment');
-    record('restored', { deployment: restored.id, reason });
-  };
-  const steadyRead = async () => {
-    let last;
-    let streak = 0;
-    for (let attempt = 1; attempt <= 15; attempt += 1) {
-      const current = await cf.deployment(config.worker);
-      streak =
-        last && sameVersions(current.versions, last.versions) ? streak + 1 : 1;
-      last = current;
-      if (streak >= 3) return current;
-      await sleep(5000);
-    }
-    throw new Error('deployment did not settle');
-  };
-  const settle = async (versions, what) => {
-    let streak = 0;
-    for (let attempt = 1; attempt <= 15; attempt += 1) {
-      const current = await cf.deployment(config.worker);
-      streak = sameVersions(current.versions, versions) ? streak + 1 : 0;
-      if (streak >= 3) return;
-      await sleep(5000);
-    }
-    throw new Error(`${what} did not settle`);
-  };
   try {
     if (!SHA.test(sha))
       throw new Error('Supply the exact 40-hex production SHA');
@@ -429,6 +297,12 @@ export async function publish(
       return receipt;
     }
     if (decision.action === 'refuse') throw new Error(decision.reason);
+    // The smoke attributes every response to the candidate by its build
+    // stamp and every referenced asset to the sealed build output.
+    assertStampedBuild(outDir, sha);
+    const sealed = sealedAssets(outDir);
+    if (!sealed)
+      throw new Error('refusing: the build output has no sealed assets');
     const { crons } = readJson(path.join(outDir, SCHEDULES));
     if (crons.length) {
       const scheduled = await cf.schedules(config.worker);
@@ -481,12 +355,30 @@ export async function publish(
       { version_id: version, percentage: 0 },
     ];
     let smokeError;
-    const stageStartedAt = now();
+    // One window covers stage admission, the stage write, its read-backs and
+    // the smoke; the unstage below opens its own recovery window.
+    const stageWindow = openWindow('stage', stageWindowMs, now);
     try {
       await fence();
+      checkWindow(stageWindow, 'after stage admission');
       const staged = guardPublisherWrites
-        ? await writeDeployment('stage', stage, before.id)
-        : await cf.deploy(config.worker, stage, `stage ${app} ${sha} at 0%`);
+        ? await writeDeployment(
+            'stage',
+            stage,
+            before.id,
+            async (intent) => {
+              await fence(intent);
+              checkWindow(stageWindow, 'after stage admission');
+            },
+            stageWindow
+          )
+        : await cf.deploy(
+            config.worker,
+            stage,
+            `stage ${app} ${sha} at 0%`,
+            undefined,
+            stageWindow
+          );
       record('stage', { deployment: staged.id });
       if (!sameVersions(staged.versions, stage))
         throw new Error('staged deployment does not match');
@@ -498,9 +390,8 @@ export async function publish(
         override: `${config.worker}="${version}"`,
         get,
         sleep,
-        sealed: sealedAssetNames(outDir),
-        deadlineAt: stageStartedAt + smokeDeadlineMs,
-        now,
+        sealed,
+        limits: stageWindow,
       });
       receipt.buildIdentity = smoke.buildIdentity;
       const failures = [];
@@ -521,19 +412,24 @@ export async function publish(
     }
     let baselineId;
     try {
-      if (guardPublisherWrites) {
-        if (pending('stage'))
-          baselineId = await restoreGuarded('unstage', writtenId('stage'));
-      } else {
-        await restoreServing(`unstage ${app} ${sha}`, stage);
-      }
+      await recover('unstage', async (limits) => {
+        if (guardPublisherWrites) {
+          if (pending('stage'))
+            baselineId = await restoreGuarded('unstage', writtenId('stage'), {
+              operation: 'stage',
+              limits,
+            });
+          return;
+        }
+        await restoreServing(`unstage ${app} ${sha}`, stage, limits);
+        await settle(servingOnly(), 'unstaged serving deployment', limits);
+      });
     } catch (error) {
-      record('restore-failed', { message: error.message });
-      if (!smokeError) throw error;
+      // Report both: the stage failure and the state recovery left behind.
+      if (smokeError) error.message = `${smokeError.message}; ${error.message}`;
+      throw error;
     }
     if (smokeError) throw smokeError;
-    if (!guardPublisherWrites)
-      await settle(servingOnly(), 'unstaged serving deployment');
     receipt.latestIsNotServing = true;
     if (mode === 'rehearse') {
       receipt.outcome = 'rehearsed';
@@ -559,10 +455,14 @@ export async function publish(
         );
       } catch (error) {
         if (pending('assign'))
-          await restoreGuarded('rollback', writtenId('assign')).catch(
-            (rollback) =>
-              record('restore-failed', { message: rollback.message })
-          );
+          await recover('rollback', (limits) =>
+            restoreGuarded('rollback', writtenId('assign'), {
+              operation: 'assign',
+              limits,
+            })
+          ).catch((rollback) => {
+            error.message = `${error.message}; ${rollback.message}`;
+          });
         throw error;
       }
       receipt.outcome = 'published';
@@ -588,11 +488,15 @@ export async function publish(
       ]);
       record('assign', { served: moved.servedAfter });
     } catch (error) {
-      await restoreServing(`rollback ${app} ${sha}`, [
-        { version_id: version, percentage: 100 },
-      ]).catch((rollback) =>
-        record('restore-failed', { message: rollback.message })
-      );
+      await recover('rollback', (limits) =>
+        restoreServing(
+          `rollback ${app} ${sha}`,
+          [{ version_id: version, percentage: 100 }],
+          limits
+        )
+      ).catch((rollback) => {
+        error.message = `${error.message}; ${rollback.message}`;
+      });
       throw error;
     }
     receipt.outcome = 'published';

@@ -1,37 +1,28 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  SEALED_ASSETS_DIR,
+  buildOutput,
+  CANDIDATE,
+  fakeClock,
+  LIVE,
+  noSleep,
+  REHEARSAL,
+  SERVING,
+  SHA,
+  servingOnly,
+  stamped,
+} from './serving-workers.fixture.mjs';
+import {
   foreignAssets,
-  sealedAssetNames,
+  sealedAssets,
   smokeCandidate,
 } from './serving-workers-smoke.mjs';
-import { publish, SERVING_WORKERS } from './serving-workers.mjs';
+import { publish } from './serving-workers.mjs';
 
-const SHA = 'a'.repeat(40);
-const LIVE = 'b'.repeat(40);
-const SERVING = '11111111-1111-4111-8111-111111111111';
-const CANDIDATE = '22222222-2222-4222-8222-222222222222';
-const REHEARSAL = {
-  SERVING_WORKERS_PUBLICATION: 'rehearse',
-  CLOUDFLARE_API_TOKEN: 'token',
-  CLOUDFLARE_ACCOUNT_ID: 'account',
-};
-const noSleep = async () => {};
-/** A clock that only moves when the code under test sleeps. */
-function fakeClock() {
-  let t = 0;
-  return {
-    now: () => t,
-    sleep: async (ms) => {
-      t += ms;
-    },
-  };
-}
 const ORIGIN = 'https://tuturuuu.com/roadmap';
+const EMPTY_SEAL = { names: new Set(), paths: new Set() };
 const SHARED = '/roadmap/assets/jsx-runtime-SHARED.js';
 // Each build's page references its own hashed stylesheet and entry chunk
 // plus a chunk both builds share, like the Roadmap pages.
@@ -54,21 +45,14 @@ const page = (version) =>
     )
     .join('');
 
-/** A sealed build output holding the candidate's static assets. */
-function sealedOutput({ assets = true } = {}) {
-  const out = mkdtempSync(path.join(tmpdir(), 'serving-smoke-test-'));
-  writeFileSync(
-    path.join(out, 'serving-schedules.json'),
-    JSON.stringify({ crons: [] })
-  );
-  if (assets) {
-    const dir = path.join(out, SEALED_ASSETS_DIR, 'roadmap/assets');
-    mkdirSync(dir, { recursive: true });
-    for (const asset of [...BUILDS[CANDIDATE].assets, SHARED])
-      writeFileSync(path.join(dir, path.posix.basename(asset)), '');
-  }
-  return out;
-}
+/** A stamped build output sealing the candidate's static assets. */
+const sealedOutput = ({ assets = true, extra = [] } = {}) =>
+  buildOutput({
+    seal: assets,
+    assets: [...BUILDS[CANDIDATE].assets, SHARED, ...extra].map((asset) =>
+      asset.slice(1)
+    ),
+  });
 
 /**
  * A fake Cloudflare account and an edge that has not finished propagating the
@@ -92,8 +76,8 @@ function edge({ routeOverride = () => true } = {}) {
       if (url.includes('/schedules')) return json({ schedules: [] });
       if (url.endsWith('/deployments') && init.method === 'POST') {
         state.n += 1;
-        const { versions } = JSON.parse(init.body);
-        state.deployment = { id: `d${state.n}`, versions };
+        const { versions, annotations } = JSON.parse(init.body);
+        state.deployment = { id: `d${state.n}`, versions, annotations };
         state.writes.push(versions);
         return json({ id: state.deployment.id });
       }
@@ -110,15 +94,14 @@ function edge({ routeOverride = () => true } = {}) {
     const version =
       override && staged && routeOverride(url, count) ? CANDIDATE : SERVING;
     const { pathname } = new URL(url);
+    const build = BUILDS[version].commit;
     if (pathname.endsWith('/api/build-info'))
-      return new Response(
-        JSON.stringify({ commitHash: BUILDS[version].commit })
-      );
+      return stamped(JSON.stringify({ commitHash: build }), build);
     if (/\.(?:js|css)$/.test(pathname)) {
       const served = [...BUILDS[version].assets, SHARED].includes(pathname);
-      return new Response('', { status: served ? 200 : 404 });
+      return stamped('', build, { status: served ? 200 : 404 });
     }
-    return new Response(page(version), { status: 200 });
+    return stamped(page(version), build, { status: 200 });
   };
   const exec = (command, args) => {
     assert.equal(args[1], 'publish');
@@ -137,8 +120,6 @@ function edge({ routeOverride = () => true } = {}) {
   };
 }
 
-const servingOnly = [{ version_id: SERVING, percentage: 100 }];
-
 test('a page the serving version answers during propagation is re-probed, not failed on its own assets', async () => {
   // The first override read of the root page lands on a machine that does not
   // know the staged deployment yet and answers with the serving build.
@@ -149,12 +130,13 @@ test('a page the serving version answers during propagation is re-probed, not fa
   assert.equal(receipt.outcome, 'rehearsed');
   const smoke = receipt.steps.find((step) => step.step === 'smoke');
   assert.deepEqual(smoke.failures, []);
-  assert.deepEqual(smoke.reprobes, [{ page: ORIGIN, attempts: 2, foreign: 2 }]);
+  assert.deepEqual(smoke.reprobes, [{ page: ORIGIN, attempts: 2 }]);
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
 
-const OUTSIDE_VI =
-  /https:\/\/tuturuuu\.com\/roadmap\/vi: 2 assets outside the sealed build after 6 reads \(styles-OLD\.css, index-OLD\.js\)/;
+const OUTSIDE_VI = new RegExp(
+  `https://tuturuuu\\.com/roadmap/vi: not served by the candidate after 6 reads \\(x-tuturuuu-build: ${LIVE}\\)`
+);
 
 test('a page that never comes from the candidate fails with its provenance named', async () => {
   const { state, options } = edge({
@@ -180,25 +162,82 @@ test('a page outside the seal fails even when the lagging machine serves its ass
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
 
-test('without a seal to attribute against, a non-200 asset is read once', async () => {
-  const { options } = edge();
-  const fetchImpl = options.fetchImpl;
-  let reads = 0;
+test('a stale page with stale-200 assets and no seal fails closed', async () => {
+  // Every /vi read and its serving-only assets land on a lagging machine and
+  // answer 200, and the build output carries no seal to compare against.
+  const { state, options } = edge({
+    routeOverride: (url) => url !== `${ORIGIN}/vi` && !url.includes('-OLD.'),
+  });
   await assert.rejects(
-    publish('roadmap', SHA, sealedOutput({ assets: false }), {
-      ...options,
-      fetchImpl: async (url, init) =>
-        url.endsWith('/styles-NEW.css') && reads++ === 0
-          ? new Response('', { status: 404 })
-          : fetchImpl(url, init),
-    }),
-    /styles-NEW\.css: 404/
+    publish('roadmap', SHA, sealedOutput({ assets: false }), options),
+    /no sealed assets/
   );
-  // One read per probed page: the 404 on the first page is never re-read.
-  assert.equal(reads, SERVING_WORKERS.roadmap.probes.length);
+  assert.deepEqual(state.writes, []);
+  await assert.rejects(
+    smokeCandidate({
+      origins: [ORIGIN],
+      probes: [''],
+      sha: SHA,
+      version: CANDIDATE,
+      override: 'o',
+      get: async () => assert.fail('no read without a seal'),
+      sleep: noSleep,
+      sealed: null,
+    }),
+    /refusing: no sealed build output/
+  );
 });
 
-test('an exceeded smoke deadline stops the smoke and restores serving', async () => {
+test('a page whose assets are all sealed still fails without the candidate stamp', async () => {
+  // A lagging machine answers /vi with a page that references only chunks
+  // both builds share, so only its build stamp tells the versions apart.
+  const { state, options } = edge({
+    routeOverride: (url) => url !== `${ORIGIN}/vi`,
+  });
+  const fetchImpl = options.fetchImpl;
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput(), {
+      ...options,
+      fetchImpl: async (url, init) => {
+        const response = await fetchImpl(url, init);
+        if (url !== `${ORIGIN}/vi`) return response;
+        return stamped(`<script src="${SHARED}"></script>`, LIVE);
+      },
+    }),
+    OUTSIDE_VI
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('a sealed asset under /cdn-cgi/ is checked for the candidate stamp', async () => {
+  const REAL = '/cdn-cgi/scripts/tuturuuu/real.js';
+  const { state, options } = edge();
+  const fetchImpl = options.fetchImpl;
+  await assert.rejects(
+    publish('roadmap', SHA, sealedOutput({ extra: [REAL] }), {
+      ...options,
+      fetchImpl: async (url, init) => {
+        // The asset answers 200 from a machine that serves the old build.
+        if (url.endsWith(REAL)) return stamped('', LIVE);
+        const response = await fetchImpl(url, init);
+        const body = await response.text();
+        return stamped(
+          body.includes('index-NEW.js')
+            ? `${body}<script src="${REAL}"></script>`
+            : body,
+          response.headers.get('x-tuturuuu-build'),
+          { status: response.status }
+        );
+      },
+    }),
+    new RegExp(
+      `${REAL}: 200 not from the candidate \\(x-tuturuuu-build: ${LIVE}\\)`
+    )
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+});
+
+test('an exceeded stage window stops the smoke and restores serving', async () => {
   const clock = fakeClock();
   const { state, options } = edge({
     routeOverride: (url) => url !== `${ORIGIN}/vi`,
@@ -210,11 +249,11 @@ test('an exceeded smoke deadline stops the smoke and restores serving', async ()
       ...options,
       ...clock,
       receiptPath,
-      smokeDeadlineMs: 20_000,
+      stageWindowMs: 20_000,
     }),
     (error) => {
       receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
-      return /smoke deadline exceeded/.test(error.message);
+      return /stage deadline exceeded/.test(error.message);
     }
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
@@ -229,7 +268,7 @@ test('a read whose retries would cross the deadline stops at the deadline', asyn
     publish('roadmap', SHA, sealedOutput(), {
       ...options,
       ...clock,
-      smokeDeadlineMs: 3_000,
+      stageWindowMs: 3_000,
       fetchImpl: async (url, init) => {
         const page = !url.startsWith('https://api.') && !url.includes('/api/');
         if (page && init.headers?.['Cloudflare-Workers-Version-Overrides'])
@@ -237,7 +276,7 @@ test('a read whose retries would cross the deadline stops at the deadline', asyn
         return fetchImpl(url, init);
       },
     }),
-    /smoke deadline exceeded while reading https:\/\/tuturuuu\.com\/roadmap/
+    /stage deadline exceeded waiting \d+ ms to read https:\/\/tuturuuu\.com\/roadmap/
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
@@ -271,7 +310,7 @@ test('a sealed asset the candidate really lacks still fails the smoke', async ()
     }),
     (error) =>
       /styles-NEW\.css: 404/.test(error.message) &&
-      !/another version/.test(error.message)
+      !/not from the candidate/.test(error.message)
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
 });
@@ -282,12 +321,14 @@ test('the smoke needs consecutive override hits before it probes pages', async (
   const get = async (url, override) => {
     if (url.endsWith('/api/build-info')) {
       reads.push(override);
+      const build = answers.shift() ?? SHA;
       return {
         status: 200,
-        body: JSON.stringify({ commitHash: answers.shift() ?? SHA }),
+        build,
+        body: JSON.stringify({ commitHash: build }),
       };
     }
-    return { status: 200, body: '' };
+    return { status: 200, build: SHA, body: '' };
   };
   const result = await smokeCandidate({
     origins: [ORIGIN],
@@ -297,6 +338,7 @@ test('the smoke needs consecutive override hits before it probes pages', async (
     override: 'o',
     get,
     sleep: noSleep,
+    sealed: EMPTY_SEAL,
   });
   assert.deepEqual(result.failures, []);
   // Hit, miss, then three consecutive hits, then the per-origin read.
@@ -305,10 +347,10 @@ test('the smoke needs consecutive override hits before it probes pages', async (
 
 test('an override that never holds steady stops the smoke', async () => {
   let n = 0;
-  const get = async () => ({
-    status: 200,
-    body: JSON.stringify({ commitHash: n++ % 2 ? LIVE : SHA }),
-  });
+  const get = async () => {
+    const build = n++ % 2 ? LIVE : SHA;
+    return { status: 200, build, body: JSON.stringify({ commitHash: build }) };
+  };
   await assert.rejects(
     smokeCandidate({
       origins: [ORIGIN],
@@ -318,13 +360,42 @@ test('an override that never holds steady stops the smoke', async () => {
       override: 'o',
       get,
       sleep: noSleep,
+      sealed: EMPTY_SEAL,
     }),
     /override does not reach .* yet \(best 1 of 3 consecutive reads\)/
   );
 });
 
-test('sealed asset names come from the build output and ignore prefixes', () => {
-  const sealed = sealedAssetNames(sealedOutput());
+test('an override that reports the candidate build without its stamp never counts', async () => {
+  let reads = 0;
+  const get = async () => {
+    reads += 1;
+    return {
+      status: 200,
+      build: null,
+      body: JSON.stringify({ commitHash: SHA }),
+    };
+  };
+  await assert.rejects(
+    smokeCandidate({
+      origins: [ORIGIN],
+      probes: [''],
+      sha: SHA,
+      version: CANDIDATE,
+      override: 'o',
+      get,
+      sleep: noSleep,
+      sealed: EMPTY_SEAL,
+    }),
+    /override does not reach/
+  );
+  assert.equal(reads, 18);
+});
+
+test('sealed assets match by name; only unsealed Cloudflare-injected paths are exempt', () => {
+  const sealed = sealedAssets(
+    sealedOutput({ extra: ['/cdn-cgi/scripts/tuturuuu/real.js'] })
+  );
   assert.deepEqual(
     foreignAssets(
       [
@@ -338,11 +409,16 @@ test('sealed asset names come from the build output and ignore prefixes', () => 
   );
   assert.deepEqual(
     foreignAssets(
-      ['/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js'],
+      [
+        '/cdn-cgi/scripts/5c5dd728/cloudflare-static/email-decode.min.js',
+        '/cdn-cgi/challenge-platform/h/b/scripts/jsd/main.js',
+        '/cdn-cgi/scripts/tuturuuu/real.js',
+        '/cdn-cgi/apps/injected.js',
+      ],
       sealed
     ),
-    []
+    ['/cdn-cgi/apps/injected.js']
   );
-  assert.equal(sealedAssetNames(sealedOutput({ assets: false })), null);
-  assert.deepEqual(foreignAssets(['/x.js'], null), []);
+  assert.ok(sealed.paths.has('/cdn-cgi/scripts/tuturuuu/real.js'));
+  assert.equal(sealedAssets(sealedOutput({ assets: false })), null);
 });

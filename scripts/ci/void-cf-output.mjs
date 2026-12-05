@@ -16,6 +16,10 @@ import {
   BUILD_OUTPUT_PREFIX,
   buildOutputObservability,
 } from './cf-build-output-publisher.mjs';
+import {
+  applyBuildStamp,
+  BUILD_STAMP_HEADER,
+} from './serving-worker-stamp.mjs';
 import { assertSupportedConfig } from './void-cf-config-guard.mjs';
 import {
   measureSourceMap,
@@ -268,6 +272,7 @@ export async function emitVoidCfOutput({
   vars = {},
   sourceSha,
   sourceMapBudgetOverride,
+  stampBuild = false,
 }) {
   const absoluteConfig = realpathSync(configPath);
   const config = readEmittedConfig(absoluteConfig);
@@ -282,10 +287,13 @@ export async function emitVoidCfOutput({
     config.upload_source_maps === true,
     sourceMapBudgetOverride
   );
-  const workerConfig = {
+  const converted = {
     ...workerConfigFrom(config, { name, vars }),
     manifest: { type: 'complete', mainModule, modules },
   };
+  // --stamp-build: every response names the source build (serving-worker-stamp.mjs).
+  const stamp = stampBuild ? applyBuildStamp(converted, sourceSha) : null;
+  const workerConfig = stamp?.workerConfig ?? converted;
   const rootConfig = {
     ...(config.account_id ? { accountId: config.account_id } : {}),
     buildContext: { mode: 'production', isPreview: false },
@@ -311,6 +319,7 @@ export async function emitVoidCfOutput({
       `workers/default/bundle/${rel}`,
       readRegularFileSync(join(serverRoot, rel))
     );
+  if (stamp) write(`workers/default/bundle/${stamp.module}`, stamp.source);
   let assetCount = 0;
   if (config.assets) {
     const assetsDir = resolve(configDir, config.assets.directory);
@@ -338,6 +347,9 @@ export async function emitVoidCfOutput({
     migrationTag: lastMigrationTag(config),
     varOverrides: Object.keys(vars).sort(),
     moduleCount: Object.keys(modules).length,
+    buildStamp: stamp
+      ? { header: BUILD_STAMP_HEADER, module: stamp.module, commit: sourceSha }
+      : null,
     // Names and byte counts only; null when the config uploads no maps.
     sourceMaps,
     assetCount,
@@ -353,6 +365,10 @@ function parseArgs(argv) {
   const options = { vars: {} };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
+    if (flag === '--stamp-build') {
+      options.stampBuild = true;
+      continue;
+    }
     const value = argv[index + 1];
     assert.ok(value !== undefined, `missing value for ${flag}`);
     index += 1;
@@ -368,7 +384,7 @@ function parseArgs(argv) {
   }
   assert.ok(
     options.configPath && options.destination,
-    'usage: --config <emitted-config.json> --out <dir> [--name n] [--var K=V] [--sha s]'
+    'usage: --config <emitted-config.json> --out <dir> [--name n] [--var K=V] [--sha s] [--stamp-build]'
   );
   return options;
 }

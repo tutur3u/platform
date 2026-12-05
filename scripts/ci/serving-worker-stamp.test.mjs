@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import {
+  applyBuildStamp,
+  BUILD_STAMP_HEADER,
+  STAMP_MODULE,
+  stampModuleSource,
+} from './serving-worker-stamp.mjs';
+
+const SHA = 'c'.repeat(40);
+
+/** Import the generated stamp module over an entry module's source. */
+async function stampedEntry(entrySource) {
+  const dir = mkdtempSync(join(tmpdir(), 'serving-worker-stamp-'));
+  try {
+    writeFileSync(join(dir, 'index.js'), entrySource);
+    writeFileSync(join(dir, STAMP_MODULE), stampModuleSource('index.js', SHA));
+    return await import(pathToFileURL(join(dir, STAMP_MODULE)).href);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('an object handler stamps every response and keeps its other exports', async () => {
+  const module = await stampedEntry(`
+    export class LiveObject {}
+    export default {
+      marker: 'kept',
+      async fetch(request, env) {
+        // Like an ASSETS response: headers the handler cannot change.
+        const response = await env.ASSETS.fetch(request);
+        return response;
+      },
+      async scheduled() { return 'scheduled'; },
+    };
+  `);
+  assert.equal(typeof module.LiveObject, 'function');
+  assert.equal(module.default.marker, 'kept');
+  assert.equal(await module.default.scheduled(), 'scheduled');
+  const asset = await fetch('data:text/css,a{}');
+  assert.throws(() => asset.headers.set('x', 'y'), /immutable/);
+  const env = { ASSETS: { fetch: async () => asset } };
+  const response = await module.default.fetch(
+    new Request('https://x/a.css'),
+    env
+  );
+  assert.equal(response.headers.get(BUILD_STAMP_HEADER), SHA);
+  assert.equal(await response.text(), 'a{}');
+});
+
+test('a class handler is subclassed so its fetch is stamped', async () => {
+  const module = await stampedEntry(`
+    export default class Entry {
+      constructor(name) { this.name = name; }
+      async fetch() { return new Response(this.name, { status: 404 }); }
+    }
+  `);
+  const response = await new module.default('entry').fetch();
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get(BUILD_STAMP_HEADER), SHA);
+  assert.equal(await response.text(), 'entry');
+});
+
+test('a WebSocket upgrade keeps its response object', async () => {
+  const module = await stampedEntry(`
+    const upgrade = new Response(null);
+    upgrade.webSocket = {};
+    export const sent = upgrade;
+    export default { fetch: async () => upgrade };
+  `);
+  const response = await module.default.fetch();
+  assert.equal(response, module.sent);
+  assert.equal(response.headers.get(BUILD_STAMP_HEADER), SHA);
+});
+
+test('stamping needs a full sha, a free module name and run_worker_first', () => {
+  const config = {
+    manifest: {
+      type: 'complete',
+      mainModule: 'index.js',
+      modules: { 'index.js': { type: 'esm' } },
+    },
+    assets: { runWorkerFirst: true },
+  };
+  const { workerConfig, module, source } = applyBuildStamp(config, SHA);
+  assert.equal(module, STAMP_MODULE);
+  assert.equal(workerConfig.manifest.mainModule, STAMP_MODULE);
+  assert.deepEqual(workerConfig.manifest.modules, {
+    'index.js': { type: 'esm' },
+    [STAMP_MODULE]: { type: 'esm' },
+  });
+  assert.match(source, /from "\.\/index\.js"/);
+  assert.equal(config.manifest.mainModule, 'index.js');
+  assert.throws(() => applyBuildStamp(config, 'short'), /40-hex sha/);
+  assert.throws(
+    () => applyBuildStamp(workerConfig, SHA),
+    /already exists in the bundle/
+  );
+  for (const runWorkerFirst of [false, undefined, ['/api/*']])
+    assert.throws(
+      () => applyBuildStamp({ ...config, assets: { runWorkerFirst } }, SHA),
+      /run_worker_first: true/
+    );
+  assert.ok(applyBuildStamp({ ...config, assets: undefined }, SHA));
+});

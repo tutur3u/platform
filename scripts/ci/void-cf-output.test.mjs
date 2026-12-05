@@ -291,3 +291,35 @@ test('emits schema-valid Build Output with a byte-addressed receipt', async () =
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('--stamp-build makes a stamping module the entry and records it', async () => {
+  const { root, server } = fixture();
+  try {
+    const out = join(root, 'out');
+    const sha = 'a'.repeat(40);
+    const result = await emitVoidCfOutput({
+      configPath: join(server, 'emitted.json'),
+      destination: out,
+      sourceSha: sha,
+      stampBuild: true,
+    });
+    const base = '.cloudflare/output/v0/workers/default/';
+    const stamp = '__tuturuuu_build_stamp.mjs';
+    assert.equal(result.workerConfig.manifest.mainModule, stamp);
+    assert.deepEqual(result.workerConfig.manifest.modules[stamp], {
+      type: 'esm',
+    });
+    assert.ok(result.workerConfig.manifest.modules['index.js']);
+    const source = readFileSync(join(out, `${base}bundle/${stamp}`), 'utf8');
+    assert.match(source, /from "\.\/index\.js"/);
+    assert.ok(source.includes(JSON.stringify(sha)));
+    const receipt = JSON.parse(readFileSync(join(out, 'void-cf-receipt.json')));
+    assert.deepEqual(receipt.buildStamp, {
+      header: 'x-tuturuuu-build',
+      module: stamp,
+      commit: sha,
+    });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

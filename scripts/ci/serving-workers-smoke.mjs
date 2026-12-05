@@ -2,32 +2,33 @@
 //
 // A deployment write reaches the edge machine by machine. Until a machine
 // knows the staged deployment it ignores the version-override header and
-// answers with the serving version. One override build-info hit therefore
-// does not prove that the next request reaches the candidate. A page read
-// from the serving version references serving-only assets; checked against
-// the candidate, which correctly lacks them, they answer 404 and fail a
-// sound version.
-//
-// The smoke therefore:
-// - waits for consecutive override build-info hits, not a single hit;
-// - attributes each override page to the candidate by checking that every
-//   asset it references is in the sealed artifact, re-probes a page that
-//   references assets outside the seal, and fails a page that still does
-//   after the last read (its assets may answer 200 from a lagging machine);
-// - re-checks a non-200 asset only when the seal contains it, so a 200 from
-//   a lagging machine never passes an asset the candidate lacks;
-// - stops at a deadline measured from the stage write, bounding every read
-//   and retry inside it, so the caller always reaches its restore path.
-import { existsSync, readdirSync } from 'node:fs';
+// answers with the serving version, so the status of an override response
+// says nothing about which version produced it. The smoke therefore accepts
+// a response only when it proves its origin:
+// - every accepted build-info, page and asset response must carry
+//   `x-tuturuuu-build: <candidate sha>`, the identity serving-worker-stamp.mjs
+//   bakes into the candidate; anything else is re-read inside the window and
+//   then fails, so a 200 from a lagging machine never passes;
+// - every script and stylesheet an accepted page references must also be a
+//   file of the sealed build output, except Cloudflare's injected
+//   challenge-platform and scripts paths when the seal holds nothing there;
+// - the override must report the candidate on consecutive reads first;
+// - a smoke without a sealed build output refuses;
+// - every read, request timeout and pause stays inside the stage window
+//   (serving-workers-deadline.mjs), so the caller always reaches recovery.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { BUILD_STAMP_HEADER } from './serving-worker-stamp.mjs';
+import { boundedSleep, checkWindow } from './serving-workers-deadline.mjs';
 
 /** Where void-cf-output.mjs writes the static assets of a sealed build. */
 export const SEALED_ASSETS_DIR = '.cloudflare/output/v0/workers/default/assets';
 
-/** Longest the smoke may run, measured from the start of the 0% stage. */
-export const SMOKE_DEADLINE_MS = 150_000;
-
-export class SmokeDeadlineError extends Error {}
+/** URL prefixes Cloudflare injects into pages; never sealed by an app. */
+export const CLOUDFLARE_INJECTED = [
+  '/cdn-cgi/challenge-platform/',
+  '/cdn-cgi/scripts/',
+];
 
 export const SMOKE_TIMING = {
   reach: { streak: 3, attempts: 18, missMs: 5000, hitMs: 1000 },
@@ -62,55 +63,61 @@ export function buildCommit(body) {
 }
 
 /**
- * File names of the sealed build's static assets, or null when the build
- * carries none. Names, not paths: a Worker may serve an asset under a
- * different prefix than its sealed path. Content-hashed names stay unique.
+ * The sealed build's static assets as file names and asset-root paths, or
+ * null when the build carries none. Names match an asset a Worker serves
+ * under another prefix; content-hashed names stay unique.
  */
-export function sealedAssetNames(outDir) {
+export function sealedAssets(outDir) {
   const root = path.join(outDir, SEALED_ASSETS_DIR);
   if (!existsSync(root)) return null;
   const names = new Set();
+  const paths = new Set();
   for (const entry of readdirSync(root, {
     recursive: true,
     withFileTypes: true,
   }))
-    if (entry.isFile()) names.add(entry.name);
-  return names;
+    if (entry.isFile()) {
+      names.add(entry.name);
+      const full = path.join(entry.parentPath ?? entry.path, entry.name);
+      paths.add(`/${path.relative(root, full).split(path.sep).join('/')}`);
+    }
+  return { names, paths };
 }
 
-/**
- * Referenced assets that the sealed build does not contain. Cloudflare's
- * own `/cdn-cgi/` scripts are injected at the edge and never sealed.
- */
-export function foreignAssets(assets, sealed) {
-  if (!sealed) return [];
-  return assets.filter(
-    (asset) =>
-      !asset.startsWith('/cdn-cgi/') && !sealed.has(path.posix.basename(asset))
+/** Throw unless `outDir` was converted with this sha's build stamp. */
+export function assertStampedBuild(outDir, sha) {
+  const file = path.join(outDir, 'void-cf-receipt.json');
+  const stamp = existsSync(file)
+    ? JSON.parse(readFileSync(file, 'utf8')).buildStamp
+    : null;
+  if (stamp?.header !== BUILD_STAMP_HEADER || stamp.commit !== sha)
+    throw new Error(
+      `refusing: the build output is not stamped with ${BUILD_STAMP_HEADER} ${sha}`
+    );
+}
+
+/** A Cloudflare-injected path that the sealed build does not occupy. */
+export function cloudflareInjected(asset, sealed) {
+  return (
+    CLOUDFLARE_INJECTED.some((prefix) => asset.startsWith(prefix)) &&
+    !sealed.paths.has(asset)
   );
 }
 
-/**
- * Deadline-bound reads and pauses. `get` receives the deadline so its own
- * retries and request timeouts stay inside it; a pause that would cross the
- * deadline stops the smoke at once.
- */
-function bounded({ get, sleep, deadlineAt, now }) {
-  const expired = (what) =>
-    new SmokeDeadlineError(`smoke deadline exceeded ${what}`);
-  return {
-    get(url, override = null) {
-      if (now() >= deadlineAt) throw expired(`before reading ${url}`);
-      return get(url, override, { deadlineAt, now });
-    },
-    async sleep(ms) {
-      if (now() + ms >= deadlineAt) throw expired(`waiting ${ms} ms`);
-      await sleep(ms);
-    },
-  };
+/** Referenced assets that the sealed build does not contain. */
+export function foreignAssets(assets, sealed) {
+  return assets.filter(
+    (asset) =>
+      !cloudflareInjected(asset, sealed) &&
+      !sealed.names.has(path.posix.basename(asset))
+  );
 }
 
-/** Wait until `streak` consecutive override reads report the candidate. */
+const fromCandidate = (response, sha) => response.build === sha;
+const identity = (response) =>
+  `${BUILD_STAMP_HEADER}: ${response.build ?? 'missing'}`;
+
+/** Wait until `streak` consecutive override reads prove the candidate. */
 async function stableReach({
   get,
   url,
@@ -124,7 +131,7 @@ async function stableReach({
   let best = 0;
   for (let attempt = 1; attempt <= timing.attempts; attempt += 1) {
     const info = await get(url, override);
-    if (buildCommit(info.body) === sha) {
+    if (buildCommit(info.body) === sha && fromCandidate(info, sha)) {
       streak += 1;
       best = Math.max(best, streak);
       if (streak >= timing.streak) return info.body;
@@ -138,36 +145,54 @@ async function stableReach({
   );
 }
 
-/**
- * Re-probe an override page until it references only sealed assets.
- * `rejected` counts the outside-the-seal assets of the first rejected read.
- */
-async function candidatePage({ get, url, override, sealed, sleep, timing }) {
+/** Re-read an override page until it proves the candidate and the seal. */
+async function candidatePage({
+  get,
+  url,
+  override,
+  sha,
+  sealed,
+  sleep,
+  timing,
+}) {
   let rejected = 0;
   for (let attempt = 1; ; attempt += 1) {
     const page = await get(url, override);
     const foreign = foreignAssets(htmlAssets(page.body, Infinity), sealed);
-    if (!foreign.length || attempt >= timing.attempts)
-      return { page, foreign, rejected, attempts: attempt };
-    rejected ||= foreign.length;
+    const ok = fromCandidate(page, sha) && !foreign.length;
+    if (ok || attempt >= timing.attempts)
+      return { page, foreign, ok, rejected, attempts: attempt };
+    rejected += 1;
     await sleep(timing.delayMs);
   }
 }
 
-async function assetStatus({ get, url, override, sleep, timing }) {
+/** Re-read an asset until it answers 200 from the candidate. */
+async function candidateAsset({ get, url, override, sha, sleep, timing }) {
   for (let attempt = 1; ; attempt += 1) {
-    const { status } = await get(url, override);
-    if (status === 200 || attempt >= timing.attempts)
-      return { status, attempts: attempt };
+    const asset = await get(url, override);
+    const ok = asset.status === 200 && fromCandidate(asset, sha);
+    if (ok || attempt >= timing.attempts)
+      return { asset, ok, attempts: attempt };
     await sleep(timing.delayMs);
   }
+}
+
+function pageFailure(target, { page, foreign, attempts }, sha) {
+  if (!fromCandidate(page, sha))
+    return `${target}: not served by the candidate after ${attempts} reads (${identity(page)})`;
+  const names = foreign.slice(0, 4).map((a) => path.posix.basename(a));
+  return (
+    `${target}: ${foreign.length} assets outside the sealed build ` +
+    `after ${attempts} reads (${names.join(', ')})`
+  );
 }
 
 /**
  * Smoke the staged candidate through the override header. Returns the raw
- * candidate build-info body, the failures, and the re-probes the edge needed.
- * Throws when the override never reaches the candidate steadily, and a
- * SmokeDeadlineError once `deadlineAt` passes.
+ * candidate build-info body, the failures, and the re-reads the edge needed.
+ * Throws when there is no seal, when the override never reaches the
+ * candidate steadily, and a DeadlineError once the window closes.
  */
 export async function smokeCandidate({
   origins,
@@ -177,17 +202,17 @@ export async function smokeCandidate({
   override,
   get: rawGet,
   sleep: rawSleep,
-  sealed = null,
+  sealed,
   timing = SMOKE_TIMING,
-  deadlineAt = Infinity,
-  now = Date.now,
+  limits,
 }) {
-  const { get, sleep } = bounded({
-    get: rawGet,
-    sleep: rawSleep,
-    deadlineAt,
-    now,
-  });
+  if (!sealed)
+    throw new Error('refusing: no sealed build output to attribute the smoke');
+  const get = (url, header = null) => {
+    checkWindow(limits, `before reading ${url}`);
+    return rawGet(url, header, limits);
+  };
+  const sleep = boundedSleep(rawSleep, limits);
   const buildIdentity = await stableReach({
     get,
     url: `${origins[0]}/api/build-info`,
@@ -201,44 +226,45 @@ export async function smokeCandidate({
   const reprobes = [];
   for (const origin of origins) {
     const info = await get(`${origin}/api/build-info`, override);
-    if (buildCommit(info.body) !== sha)
-      failures.push(`${origin} build-info is not ${sha}`);
+    if (buildCommit(info.body) !== sha || !fromCandidate(info, sha))
+      failures.push(`${origin} build-info is not ${sha} (${identity(info)})`);
     for (const route of probes) {
       const target = `${origin}${route}`;
-      const { page, foreign, rejected, attempts } = await candidatePage({
+      const read = await candidatePage({
         get,
         url: target,
         override,
+        sha,
         sealed,
         sleep,
         timing: timing.page,
       });
-      if (attempts > 1)
-        reprobes.push({ page: target, attempts, foreign: rejected });
-      const difference = compareProbe(page, await get(target));
+      if (read.attempts > 1)
+        reprobes.push({ page: target, attempts: read.attempts });
+      const difference = compareProbe(read.page, await get(target));
       if (difference) failures.push(`${target}: ${difference}`);
-      if (foreign.length) {
-        // Inferred from asset names: the page is not the candidate's.
-        const names = foreign.slice(0, 4).map((a) => path.posix.basename(a));
-        failures.push(
-          `${target}: ${foreign.length} assets outside the sealed build ` +
-            `after ${attempts} reads (${names.join(', ')})`
-        );
+      if (!read.ok) {
+        failures.push(pageFailure(target, read, sha));
         continue;
       }
-      for (const asset of htmlAssets(page.body)) {
-        const isSealed = Boolean(sealed?.has(path.posix.basename(asset)));
-        const checked = await assetStatus({
+      for (const asset of htmlAssets(read.page.body)) {
+        if (cloudflareInjected(asset, sealed)) continue;
+        const checked = await candidateAsset({
           get,
           url: `${new URL(origin).origin}${asset}`,
           override,
+          sha,
           sleep,
-          timing: isSealed ? timing.asset : { ...timing.asset, attempts: 1 },
+          timing: timing.asset,
         });
         if (checked.attempts > 1)
           reprobes.push({ asset, attempts: checked.attempts });
-        if (checked.status !== 200)
-          failures.push(`${asset}: ${checked.status}`);
+        if (checked.ok) continue;
+        failures.push(
+          checked.asset.status === 200
+            ? `${asset}: 200 not from the candidate (${identity(checked.asset)})`
+            : `${asset}: ${checked.asset.status}`
+        );
       }
     }
   }
