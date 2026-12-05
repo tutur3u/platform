@@ -174,7 +174,8 @@ export class PipelineScopeError extends PipelineInputError {}
 /**
  * Checks every row of a pipeline result against its run before anything is
  * written: the score, each entity, fact and edge must name the run's project,
- * and each fact the run's document. A mismatch refuses the whole result.
+ * each fact the run's document, and every span on a fact or edge must cite
+ * the run's document as its file. A mismatch refuses the whole result.
  */
 export function assertResultScope(
   run: PipelineResultScope,
@@ -191,7 +192,14 @@ export function assertResultScope(
       (list) =>
         !Array.isArray(list) || list.some((row) => row?.projectId !== projectId)
     ) ||
-    graph.facts.some((fact) => fact.documentId !== documentId)
+    graph.facts.some((fact) => fact.documentId !== documentId) ||
+    [graph.facts, graph.edges].some((list) =>
+      list.some(
+        (row) =>
+          !Array.isArray(row.spans) ||
+          row.spans.some((span) => span?.fileId !== documentId)
+      )
+    )
   )
     throw new PipelineScopeError(
       'Pipeline result rows must belong to the run project and document'

@@ -3,9 +3,13 @@ import { setup } from './setup';
 
 type Graph = {
   graph: {
-    facts: { projectId: string; documentId: string }[];
+    facts: {
+      projectId: string;
+      documentId: string;
+      spans: { fileId: string }[];
+    }[];
     entities: { projectId: string }[];
-    edges: { projectId: string }[];
+    edges: { projectId: string; spans: { fileId: string }[] }[];
   };
   candidateCount: number;
 };
@@ -18,10 +22,18 @@ const tamper: [string, (value: Graph) => void][] = [
     'a fact document',
     (value) => void (value.graph.facts[0]!.documentId = 'other'),
   ],
+  [
+    'a fact span file',
+    (value) => void (value.graph.facts[0]!.spans[0]!.fileId = 'other'),
+  ],
+  [
+    'an edge span file',
+    (value) => void (value.graph.edges[0]!.spans[0]!.fileId = 'other'),
+  ],
 ];
 
 test.each(tamper)(
-  'a linked result naming another project in %s is refused before any embed or write',
+  'a linked result naming another project or file in %s is refused before any embed or write',
   async (_label, change) => {
     const t = await setup();
     for (const stage of ['read', 'extract', 'link'] as const)

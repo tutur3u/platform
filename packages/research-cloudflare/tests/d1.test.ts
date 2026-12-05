@@ -364,6 +364,84 @@ test('D1 rolls back graph rows when the score transaction fails and replay inser
   expect((await data.list('entities', id)).items).toEqual([entity]);
 });
 
+test('D1 writes nothing when a fact or edge span cites a file other than the run document', async () => {
+  const { data, mount } = await setup();
+  mount();
+  await data.insert('documents', [
+    {
+      id: 'document',
+      projectId: id,
+      name: 'text.txt',
+      kind: 'text',
+      mediaType: 'text/plain',
+      sha256: 'hash',
+      byteSize: 1,
+      blobKey: 'file',
+      createdAt: 0,
+    },
+  ]);
+  const run = { id: 'span-score', projectId: id, documentId: 'document' };
+  const span = { fileId: 'document', page: 1, start: 0, end: 7 };
+  const foreign = { ...span, fileId: 'other-document' };
+  const entity = { projectId: id, id: 'kept', name: 'Kept', kind: 'org' };
+  const evidence = {
+    confidence: 1,
+    modelId: 'model',
+    promptVersion: 'prompt',
+    reviewStatus: 'pending' as const,
+  };
+  const fact = {
+    ...evidence,
+    projectId: id,
+    id: 'span-fact',
+    documentId: 'document',
+    claim: 'Kept',
+    spans: [span],
+    entityIds: [entity.id],
+  };
+  const edge = {
+    ...evidence,
+    id: 'span-edge',
+    projectId: id,
+    fromEntityId: entity.id,
+    toEntityId: entity.id,
+    relation: 'owns',
+    factIds: [fact.id],
+    spans: [span],
+  };
+  const score = {
+    id: run.id,
+    projectId: id,
+    documentId: 'document',
+    candidateCount: 1,
+    groundedCount: 1,
+    entityCount: 1,
+    edgeCount: 1,
+  };
+  const graphs = {
+    'a fact span': {
+      entities: [entity],
+      facts: [{ ...fact, spans: [span, foreign] }],
+      edges: [edge],
+    },
+    'an edge span': {
+      entities: [entity],
+      facts: [fact],
+      edges: [{ ...edge, spans: [foreign] }],
+    },
+  };
+  for (const [label, graph] of Object.entries(graphs)) {
+    await expect(
+      data.writePipelineResult(run, score, graph),
+      label
+    ).rejects.toBeInstanceOf(PipelineScopeError);
+    expect(await data.get('entities', id, entity.id), label).toBeNull();
+    expect(await data.get('facts', id, fact.id), label).toBeNull();
+    expect(await data.get('edges', id, edge.id), label).toBeNull();
+    expect(await data.get('scores', id, run.id), label).toBeNull();
+  }
+});
+
 test('delivery permits remain bounded after ambiguous provider responses and adapter replacement', async () => {
   const { pipeline, binding, mount, queue } = await setup();
   mount();
