@@ -56,6 +56,12 @@ From TypeScript, use `hasResourceGrant` and `readUserResourceGrantRole` in
 `@tuturuuu/internal-api/resource-grants-server`. Both answer "no access" while the
 migration is not applied.
 
+Callers pass `owner_ws_id` from their own stored record of the resource (for a
+`research_project`, the owner workspace stored with the project), never from the
+request path, query or body. A grant is keyed by `(resource_type, owner_ws_id,
+resource_id)`, so a grant recorded under any other owner workspace stays inert
+for the real resource even when its `resource_id` matches.
+
 ## API
 
 All routes live under `/api/v1/workspaces/{wsId}/resource-grants` in `apps/web`,
@@ -70,9 +76,12 @@ resolve the actor with the shared workspace route access, and return
 | `DELETE /{grantId}` | Owner-workspace managers | Revoke. |
 | `GET /received` | Grantee-workspace members | Live grants made to this workspace. |
 | `GET /share-targets?resourceType` | Owner-workspace managers | The manager's other team workspaces, offered in the dialog. Other workspaces are shared with by id; the platform directory is never listed. |
+| `GET /share-targets/{granteeWsId}?resourceType` | Owner-workspace managers | Display name and avatar of a pasted workspace id, shown in a confirm step before sharing. Limited to 30 lookups per minute. |
 
 A grant id is always read together with the owner workspace, so an id from
-another workspace answers `404`. Errors carry a stable `code` such as
+another workspace answers `404`. An unknown, personal, owner or malformed
+grantee id answers one `404` with `RESOURCE_GRANT_GRANTEE_UNAVAILABLE`, on both
+the id lookup and `POST`, so neither tells whether a workspace exists. Errors carry a stable `code` such as
 `RESOURCE_GRANT_EXPIRY_REQUIRED` or `RESOURCE_GRANT_CONFLICT`. Before the
 migration is applied, lists answer `available: false` and writes answer `503`
 with `RESOURCE_GRANTS_UNAVAILABLE`; the dialog then shows that sharing is not
@@ -91,11 +100,21 @@ The client functions and the shared contract are in
    `readUserResourceGrantRole`, passing the owner workspace from your own record.
 4. Render the shared "Share with workspace" dialog from `packages/ui`.
 
+## Dialog behavior
+
+- Partners come from the manager's own team workspaces, or from a pasted id.
+  A pasted id opens a confirm dialog with only that workspace's display name,
+  and Cancel before Share.
+- Grants ending within 14 days (`RESOURCE_GRANT_EXPIRY_WARNING_DAYS`) show an
+  "Expires soon" marker computed from `expiresAt`; no background job sends a
+  reminder.
+
 ## Regression coverage
 
 | Behavior | Test |
 | --- | --- |
 | Actor authorization, constraints, expiry, revocation, audit immutability, cascade audit, owner-bound identity | `apps/database/supabase/tests/workspace-resource-grants-lifecycle.sql` |
 | Client-role RLS matrix and cross-workspace isolation | `apps/database/supabase/tests/workspace-resource-grants-rls.sql` |
-| Route authorization, validation, flag gate and pre-migration fallback | `apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/**/route.test.ts` |
+| Route authorization, validation, flag gate, generic grantee error and pre-migration fallback | `apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/**/route.test.ts` |
 | Contract helpers, schemas and store error mapping | `packages/internal-api/src/resource-grants.test.ts` |
+| Dialog flows: share, paste-id confirm, expiry warning, revoke | `packages/ui/src/components/ui/custom/share-with-workspace/share-with-workspace-dialog.test.tsx` |
