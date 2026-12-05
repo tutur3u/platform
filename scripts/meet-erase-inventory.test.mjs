@@ -4,6 +4,14 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import {
+  ERASE_INVENTORY,
+  GENERATED_TYPES as GENERATED_TYPE_FILES,
+} from './meet-inventory-scopes.js';
+import {
+  BUILD_OUTPUT_IGNORES,
+  scratchRepository,
+} from './tracked-source-files.fixture.mjs';
 import { trackedFiles } from './tracked-source-files.mjs';
 import { measureMeetUsage } from '../packages/ai/src/meetings/usage.ts';
 
@@ -15,35 +23,24 @@ const baseline = JSON.parse(
   )
 );
 const digest = (source) => createHash('sha256').update(source).digest('hex');
-const read = (file) => readFileSync(path.join(root, file), 'utf8');
+const read = (file, base = root) => readFileSync(path.join(base, file), 'utf8');
 
 const auditReference = (source) =>
   /\b(?:record_version|audit_logs|get_ws_id)\b/i.test(source);
 
-// Generated database types declare every table and routine but read nothing.
-// The migrations that create audit readers and the app code that calls them
-// stay in the inventory, so the types file is excluded by exact path.
-const GENERATED_TYPES = new Set(['packages/types/src/supabase.ts']);
-const inventoried = (file) =>
-  /\.(?:[cm]?[jt]sx?|sql)$/.test(file) &&
-  !/(?:\.test\.|\.spec\.|\.d\.ts$|\/__tests__\/|\/__fixtures__\/)/.test(file) &&
-  !GENERATED_TYPES.has(file);
+const GENERATED_TYPES = new Set(GENERATED_TYPE_FILES);
+const inventoried = ERASE_INVENTORY.includes;
 
 // Tracked files only: ignored build output and untracked work in a shared
-// checkout must not change the reviewed surface. Tests and type declarations
-// cannot serve product history. SQL migrations are all included.
-const inventory = (directories) =>
-  trackedFiles(root, directories, [
-    'node_modules',
-    '.next',
-    '.git',
-    'dist',
-    'coverage',
-  ]).flatMap((file) => {
-    if (!inventoried(file)) return [];
-    const source = read(file);
-    return auditReference(source) ? [[file, digest(source)]] : [];
-  });
+// checkout must not change the reviewed surface.
+const inventory = (directories, base = root) =>
+  trackedFiles(base, directories, ERASE_INVENTORY.skipDirectories).flatMap(
+    (file) => {
+      if (!inventoried(file)) return [];
+      const source = read(file, base);
+      return auditReference(source) ? [[file, digest(source)]] : [];
+    }
+  );
 
 function assertAuditInventory(entries) {
   assert.deepEqual(
@@ -68,9 +65,7 @@ test('AT-9(h) excludes exactly the generated database types file', () => {
 });
 
 test('AT-9(h): audit references in web, packages and every migration stay reviewed', () => {
-  assertAuditInventory(
-    inventory(['apps/web', 'packages', 'apps/database/supabase/migrations'])
-  );
+  assertAuditInventory(inventory(ERASE_INVENTORY.roots));
 });
 
 for (const [name, source] of Object.entries({
@@ -246,4 +241,27 @@ test('usage allowlist refuses unknown top-level and nested keys', () => {
     () => assertUsageKeys({ model: 'fixture', available: false, extra: true }),
     /Classify every new usage key/
   );
+});
+
+test('inventory reads tracked sources only, never ignored build output or untracked work', (t) => {
+  const { root: scratch, git, write } = scratchRepository(t);
+  const reader = 'select get_ws_id(), * from audit_logs;\n';
+  write('.gitignore', BUILD_OUTPUT_IGNORES);
+  write('apps/web/src/history.ts', reader);
+  write('apps/web/src/history.test.ts', reader);
+  write('apps/database/supabase/migrations/20990101000000_reader.sql', reader);
+  git('add', '.');
+  write('apps/web/.open-next/server/history.js', reader);
+  write('apps/web/.vinext/history.js', reader);
+  write('apps/web/.next/server/history.js', reader);
+  write('packages/ui/dist/history.js', reader);
+  write('packages/ui/src/untracked.ts', reader);
+
+  assert.deepEqual(inventory(ERASE_INVENTORY.roots, scratch), [
+    [
+      'apps/database/supabase/migrations/20990101000000_reader.sql',
+      digest(reader),
+    ],
+    ['apps/web/src/history.ts', digest(reader)],
+  ]);
 });

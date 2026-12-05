@@ -4,6 +4,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { TRANSCRIPT_READERS } from './meet-inventory-scopes.js';
+import {
+  BUILD_OUTPUT_IGNORES,
+  scratchRepository,
+} from './tracked-source-files.fixture.mjs';
 import { trackedFiles } from './tracked-source-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -21,26 +26,14 @@ const references = (source) =>
   );
 // Tracked files only: ignored build output and untracked work in a shared
 // checkout must not change the reviewed surface.
-const inventory = (directories) =>
-  trackedFiles(root, directories, [
-    'node_modules',
-    '.git',
-    '.next',
-    '.turbo',
-    'dist',
-    'coverage',
-    'tmp',
-  ]).flatMap((file) => {
-    if (
-      !/\.(?:[cm]?[jt]sx?|sql)$/.test(file) ||
-      /(?:\.test\.|\.spec\.|\.d\.ts$|\/__tests__\/|\/__fixtures__\/|\/supabase\/tests\/|packages\/types\/src\/supabase.ts$)/.test(
-        file
-      )
-    )
-      return [];
-    const source = readFileSync(path.join(root, file), 'utf8');
-    return references(source) ? [[file, digest(source)]] : [];
-  });
+const inventory = (directories, base = root) =>
+  trackedFiles(base, directories, TRANSCRIPT_READERS.skipDirectories).flatMap(
+    (file) => {
+      if (!TRANSCRIPT_READERS.includes(file)) return [];
+      const source = readFileSync(path.join(base, file), 'utf8');
+      return references(source) ? [[file, digest(source)]] : [];
+    }
+  );
 const check = (entries) =>
   assert.deepEqual(
     Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b))),
@@ -48,7 +41,7 @@ const check = (entries) =>
     'Transcript reader surface changed: review every reader and marker projection before updating this allowlist.'
   );
 test('all transcript table readers and projection consumers stay reviewed', () =>
-  check(inventory(['apps', 'packages', 'scripts'])));
+  check(inventory(TRANSCRIPT_READERS.roots)));
 for (const [name, source] of Object.entries({
   export: "db.from('meet_ai_chunks').select('transcript,usage')",
   search: 'select c.transcript from public.meet_ai_chunks c',
@@ -72,4 +65,23 @@ test('tripwire rejects a direct reader added inside an already reviewed file', (
   assert.ok(entries.length);
   entries[0][1] = digest('new direct transcript reader');
   assert.throws(() => check(entries), /Transcript reader surface changed/);
+});
+test('inventory reads tracked sources only, never ignored build output or untracked work', (t) => {
+  const { root: scratch, git, write } = scratchRepository(t);
+  const reader = "db.from('meet_ai_chunks').select('transcript')\n";
+  write('.gitignore', BUILD_OUTPUT_IGNORES);
+  write('apps/meet/src/reader.ts', reader);
+  write('apps/meet/src/reader.test.ts', reader);
+  write('scripts/export.mjs', reader);
+  git('add', '.');
+  write('apps/web/.open-next/server/reader.js', reader);
+  write('apps/meet/.cloudflare/reader.js', reader);
+  write('apps/meet/build/reader.js', reader);
+  write('apps/meet/out/reader.js', reader);
+  write('packages/ui/src/untracked.ts', reader);
+
+  assert.deepEqual(inventory(TRANSCRIPT_READERS.roots, scratch), [
+    ['apps/meet/src/reader.ts', digest(reader)],
+    ['scripts/export.mjs', digest(reader)],
+  ]);
 });

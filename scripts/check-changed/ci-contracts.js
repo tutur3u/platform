@@ -1,4 +1,11 @@
 const { WORKER_CONFIG_PATH } = require('../ci/worker-config-path.cjs');
+const {
+  isScannedPath: isLoadingTextScannedPath,
+} = require('../check-visible-loading-text.js');
+const {
+  ERASE_INVENTORY,
+  TRANSCRIPT_READERS,
+} = require('../meet-inventory-scopes.js');
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
 const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
 const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
@@ -8,6 +15,8 @@ const CI_PLANNER =
   /^scripts\/ci\/(?:affected-apps[^/]*|affected-gate|ci-plan|ci-plan-catalog)\.(?:mjs|json)$/;
 const CI_CONFIG = /^tuturuuu(?:\.ci)?\.ts$/;
 const CATALOG = 'config/feature-flag-catalog.json';
+const INVENTORY_GUARD_SUPPORT =
+  /^scripts\/(?:meet-inventory-scopes\.js|tracked-source-files(?:\.fixture)?\.mjs)$/;
 
 // These tests read repository inputs through filesystem scans, JSON
 // registries or subprocesses, outside the colocated test discovery path.
@@ -144,29 +153,32 @@ const CONTRACT_TESTS = [
       /^\.github\/workflows\/workspace-permission-scope-contract\.yaml$/,
     ],
   },
-  // Repository-wide inventories: each scans every source under its roots, so
-  // any edit there can change its pinned baseline.
+  // Repository-wide inventories: each scans every tracked source its own path
+  // rule accepts, so any edit there can change its pinned baseline. The
+  // selectors reuse those rules, plus the guard's direct inputs.
   {
     file: 'scripts/check-visible-loading-text.test.js',
-    // The scan reads only .tsx and .jsx sources.
     inputs: [
-      /^(?:apps|packages)\/.+\.[jt]sx$/,
-      /^scripts\/visible-loading-text-baseline\.json$/,
+      { test: isLoadingTextScannedPath },
+      /^scripts\/(?:check-visible-loading-text\.js|visible-loading-text-baseline\.json)$/,
     ],
   },
   {
     file: 'scripts/meet-erase-inventory.test.mjs',
     inputs: [
-      /^(?:apps\/web|packages)\/.+\.(?:[cm]?[jt]sx?|sql)$/,
-      /^apps\/database\/supabase\/migrations\/.+\.(?:[cm]?[jt]sx?|sql)$/,
+      { test: ERASE_INVENTORY.scans },
+      INVENTORY_GUARD_SUPPORT,
+      // The guard imports the Meet usage producer, which resolves through the
+      // utils manifest, and checks the generated types file it excludes.
+      /^packages\/(?:utils\/package\.json|types\/src\/supabase\.ts)$/,
       /^scripts\/fixtures\/meet-erase-inventory\.json$/,
-      /^scripts\/tracked-source-files\.mjs$/,
     ],
   },
   {
     file: 'scripts/meet-transcript-readers.test.mjs',
     inputs: [
-      /^(?:apps|packages|scripts)\/.+\.(?:[cm]?[jt]sx?|sql)$/,
+      { test: TRANSCRIPT_READERS.scans },
+      INVENTORY_GUARD_SUPPORT,
       /^scripts\/fixtures\/meet-transcript-readers\.json$/,
     ],
   },

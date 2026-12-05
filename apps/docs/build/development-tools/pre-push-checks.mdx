@@ -88,7 +88,7 @@ deletions, and includes each Node test file once in `script-tests`.
 | Meet Worker configuration and containment script | Meet AI containment guard and tests |
 | Plugin metadata, skill sources, plugin docs, and CI configuration | Codex plugin validator |
 | Docs audit helpers and inputs, inactive runtime configuration, public schema and workspace permission tests, and selected workflow contracts | The matching audit or fixture test |
-| App and package `.tsx`/`.jsx` sources; Web, package and migration JS/TS/SQL; all JS/TS/SQL under `apps/**`, `packages/**` and `scripts/**`; and each inventory's pinned baseline | Repository-wide inventories, in that order: visible loading-text baseline, Meet erase inventory, and Meet transcript-reader allowlist. Each reads tracked files only, so ignored build output and untracked work never enter it, and each takes about 1–2 s on a warm checkout |
+| Any path a repository-wide inventory reads: the planner reuses each guard's own path rule (`isScannedPath` in `scripts/check-visible-loading-text.js`, and `scripts/meet-inventory-scopes.js` for the two Meet guards, which covers JS/TS/SQL under `apps/web`, `packages` and migrations, or under `apps`, `packages` and `scripts`), plus each guard's script, pinned baseline and direct inputs such as `packages/utils/package.json` | Repository-wide inventories: visible loading-text baseline, Meet erase inventory, and Meet transcript-reader allowlist. Each reads tracked regular files only, never through a symlink, so ignored build output and untracked work never enter it, and each takes about 1–2.5 s on a warm checkout |
 
 Path selectors for repository tests live in
 `scripts/check-changed/ci-contracts.js`. Guard selectors live in
