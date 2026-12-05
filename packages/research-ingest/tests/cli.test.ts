@@ -203,7 +203,7 @@ test('the Cloudflare target is config only, and later-lane commands are not avai
     target: 'cloudflare',
     writes: 'none',
   });
-  for (const command of ['up', 'node', 'bench', 'export']) {
+  for (const command of ['up', 'node']) {
     const later = io();
     expect(await runResearch([command], later.io)).toBe(2);
     expect(later.err.join('')).toContain('later Research lane');

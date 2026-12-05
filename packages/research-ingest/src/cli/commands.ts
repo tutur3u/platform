@@ -8,8 +8,10 @@ import {
 } from '@tuturuuu/research-core/memory';
 import {
   defaultScenario,
+  focusFlag,
   generateDataset,
   generatorVersion,
+  parseFocusFlag,
   resolveScenario,
   selectSplits,
   tuningView,
@@ -29,6 +31,7 @@ import {
   HostRoutedRecognitionRouter,
   parseModelsConfig,
 } from './models-config';
+import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 
 export interface CliIo {
   /** Directory that relative path arguments resolve from (the caller's, not the checkout's). */
@@ -44,14 +47,16 @@ export const researchHelp = `ttr research <command>
 
   link <checkout>
       Record the trusted platform checkout ttr research runs from (or set TTR_RESEARCH_ROOT).
-  generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
+  generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>] [--focus <facets>]
       Generate synthetic files with known ground truth (default pack: ${defaultScenario}).
       Writes files/, manifest.json, truth/tuning.json (train + dev) and truth/held-out.json.
+      --focus keeps only matching files, e.g. format=png-scan,noise=rotated (facets:
+      format, language, channel, fact, noise).
   ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
       Read every file under <path> into local adapters. Nothing is dropped: unknown or
       unreadable files are stored, hashed and flagged. Create <out>/STOP to halt model calls.
-
-  Coming with later Research lanes: up, node add, bench, export.
+${benchHelp}
+  Coming with later Research lanes: up, node add.
 `;
 
 const valueFlags = new Set([
@@ -62,6 +67,14 @@ const valueFlags = new Set([
   '--models',
   '--target',
   '--project',
+  '--focus',
+  '--data',
+  '--split',
+  '--config',
+  '--max-calls',
+  '--max-documents',
+  '--from',
+  '--format',
 ]);
 
 export function parseArgs(argv: readonly string[]): {
@@ -131,6 +144,8 @@ export async function runGenerate(
   if (!Number.isSafeInteger(size))
     throw new TypeError('--size <n> is required');
   const seed = stringFlag(flags, '--seed') ?? '1';
+  const focusText = stringFlag(flags, '--focus');
+  const focus = focusText ? parseFocusFlag(focusText) : undefined;
   const out = resolve(
     io.cwd,
     stringFlag(flags, '--out') ??
@@ -143,6 +158,7 @@ export async function runGenerate(
     size,
     seed,
     denylist: await readDenylist(io),
+    ...(focus ? { focus } : {}),
   });
   for (const file of files) {
     const target = join(out, ...file.path.split('/'));
@@ -157,7 +173,7 @@ export async function runGenerate(
   );
   io.stdout(
     `Generated ${files.length} files (${manifest.splitCounts.train} train, ${manifest.splitCounts.dev} dev, ${manifest.splitCounts['held-out']} held-out) ` +
-      `with ${truth.facts.length} facts, seed ${seed}, ${generatorVersion}\n${out}\n`
+      `with ${truth.facts.length} facts, seed ${seed}, ${generatorVersion}${focus ? `, focus ${focusFlag(focus)}` : ''}\n${out}\n`
   );
   return 0;
 }
@@ -337,7 +353,10 @@ export async function runResearch(
     }
     if (command === 'generate') return await runGenerate(rest, io);
     if (command === 'ingest') return await runIngest(rest, io);
-    if (['up', 'node', 'bench', 'export'].includes(command)) {
+    if (command === 'bench') return await runBenchCommand(rest, io, parseArgs);
+    if (command === 'export')
+      return await runExportCommand(rest, io, parseArgs);
+    if (['up', 'node'].includes(command)) {
       io.stderr(
         `ttr research ${command} is not available yet; it ships with a later Research lane.\n`
       );
