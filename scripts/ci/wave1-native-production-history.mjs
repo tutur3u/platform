@@ -1,7 +1,3 @@
-import {
-  canonicalDeploymentId,
-  sameSplit,
-} from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
@@ -20,6 +16,12 @@ import {
   PublicationHistoryBudgetError,
 } from './wave1-native-history-outcomes.mjs';
 import { isResolvedFailedNoWrite } from './wave1-native-production-resolution.mjs';
+import {
+  isMinimizedReceipt,
+  receiptMatchesSplit,
+  receiptVersionKey,
+  restoredStates,
+} from './wave1-native-publication-receipt.mjs';
 
 export const uploadStepName = 'Upload once without attaching serving topology';
 const limit = 1024 * 1024;
@@ -285,20 +287,6 @@ export function uploadNeverStarted(job) {
   );
 }
 
-// Terminal states in which the serving deployment is the recorded baseline:
-// restored and confirmed, or never changed (a failed module compare stops
-// before staging; recovery reconciles a failed module read as
-// `uploaded_never_staged` once the deployment listing proves it).
-const restoredStates = new Set([
-  'module-compare-failed',
-  'module-mismatch',
-  'uploaded_never_staged',
-  'stage-failed',
-  'smoke-failed',
-  'switch-failed',
-  'rolled-back',
-]);
-
 // A planner run names the called job `<caller> / <workflow job> / publish-<app>`.
 export function isPublicationJob(name, app) {
   return (
@@ -476,22 +464,38 @@ async function walkPublicationHistory({
             attempt: job.run_attempt,
           }),
       });
-      // A superseded attempt stopped in its read-only preflight because a
-      // newer production SHA already served; it never reached the upload.
-      if (receipt.state === 'superseded' && receipt.versionId === undefined)
-        continue;
-      // A failed stage, smoke, switch or health gate restored this baseline
-      // and confirmed it; that run's own preflight already cleared
-      // everything older. An unconfirmed restore is `uncertain` and blocks.
-      if (restoredStates.has(receipt.state)) {
+      assert.ok(
+        receipt && [undefined, 1, 2].includes(receipt.schema),
+        'Unsupported publication receipt schema'
+      );
+      const minimized = isMinimizedReceipt(receipt);
+      if (
+        minimized ||
+        restoredStates.has(receipt.state) ||
+        receipt.state === 'accepted-private'
+      ) {
         assert.equal(receipt.app, app);
         assert.equal(receipt.worker, worker);
         assert.equal(receipt.sha, run.head_sha);
         assert.equal(receipt.runId, String(run.id));
         assert.equal(receipt.runAttempt, String(job.run_attempt));
+      }
+      // A superseded attempt stopped in its read-only preflight because a
+      // newer production SHA already served; it never reached the upload.
+      if (
+        receipt.state === 'superseded' &&
+        (minimized
+          ? receipt.versionRecorded === false
+          : receipt.versionId === undefined)
+      )
+        continue;
+      // A failed stage, smoke, switch or health gate restored this baseline
+      // and confirmed it; that run's own preflight already cleared
+      // everything older. An unconfirmed restore is `uncertain` and blocks.
+      if (restoredStates.has(receipt.state)) {
         assert.match(receipt.digest ?? '', /^[a-f0-9]{64}$/u);
         assert.ok(
-          sameSplit(receipt.rollback?.versions, rollback.versions),
+          receiptMatchesSplit(receipt, rollback.versions),
           'Earlier rolled-back upload no longer matches the serving baseline; owner reconciliation required'
         );
         assertCurrentSeen();
@@ -521,24 +525,26 @@ async function walkPublicationHistory({
         'accepted-private',
         'Earlier upload is not accepted; never replay'
       );
-      assert.equal(receipt.app, app);
-      assert.equal(receipt.worker, worker);
-      assert.equal(receipt.sha, run.head_sha);
-      assert.equal(receipt.runId, String(run.id));
-      assert.equal(receipt.runAttempt, String(job.run_attempt));
       assert.match(receipt.digest ?? '', /^[a-f0-9]{64}$/);
+      const versionKey = minimized
+        ? receipt.versionFingerprint
+        : receiptVersionKey(receipt, receipt.versionId);
+      const accepted =
+        versionKey !== undefined &&
+        rollback.versions.find(
+          ({ version_id }) =>
+            receiptVersionKey(receipt, version_id) === versionKey
+        );
       assert.ok(
-        rollback.versions.some(
-          (version) =>
-            canonicalDeploymentId(version.version_id) ===
-            canonicalDeploymentId(receipt.versionId)
-        ),
+        accepted,
         'Earlier accepted version is not the rollback baseline; owner reconciliation required'
       );
       // This accepted baseline already cleared all older app history before
       // its upload; the caller uses it to prove the serving SHA.
       assertCurrentSeen();
-      return receipt;
+      return minimized
+        ? { versionId: accepted.version_id, sha: receipt.sha }
+        : receipt;
     }
   }
   assertCurrentSeen();

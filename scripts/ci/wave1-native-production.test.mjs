@@ -464,8 +464,8 @@ test('only the production environment upload step receives the named deploy toke
   }
   assert.equal(workflow.concurrency['cancel-in-progress'], false);
   assert.equal(
-    workflow.jobs.publish.steps.find((step) =>
-      step.name?.startsWith('Retain private upload')
+    workflow.jobs.publish.steps.find(
+      (step) => step.name === 'Retain production publication evidence'
     ).with['retention-days'],
     90
   );

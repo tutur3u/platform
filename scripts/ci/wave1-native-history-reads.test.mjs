@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   historyReader,
+  jobPageSize,
+  maxAttemptJobPages,
   maxRunAttempts,
   originalExecutions,
   readTries,
@@ -347,6 +349,60 @@ test(
     assert.equal(history.receiptReads(), 0);
   }
 );
+
+test('an oversized job total refuses on the first page', async () => {
+  const history = github({
+    attempts: 1,
+    jobsOf: (attempt) => [
+      ...filler(attempt, maxAttemptJobPages * jobPageSize),
+      published(attempt),
+    ],
+  });
+  await assert.rejects(history.run(), {
+    name: 'PublicationHistoryBudgetError',
+    kind: 'attempt-job-pages',
+    limit: maxAttemptJobPages,
+  });
+  assert.equal(history.requests.filter(isEarlierJobs).length, 1);
+  assert.equal(history.receiptReads(), 0);
+});
+
+test('the final job page with jobs still missing refuses inside the observed read', async () => {
+  const pages = [];
+  let observedFailurePage;
+  await assert.rejects(
+    runJobs({
+      base: 'https://api.github.com/repos/o/r/actions',
+      run: { id: 1, run_attempt: 1 },
+      read: async (url) => {
+        const page = Number(new URL(url).searchParams.get('page'));
+        pages.push(page);
+        return {
+          total_count: maxAttemptJobPages + 1,
+          jobs: [{ id: page }],
+        };
+      },
+      observeRead: async (url, operation) => {
+        try {
+          return await operation();
+        } catch (error) {
+          observedFailurePage = Number(new URL(url).searchParams.get('page'));
+          throw error;
+        }
+      },
+    }),
+    {
+      name: 'PublicationHistoryBudgetError',
+      kind: 'attempt-job-pages',
+      limit: maxAttemptJobPages,
+    }
+  );
+  assert.deepEqual(
+    pages,
+    Array.from({ length: maxAttemptJobPages }, (_, index) => index + 1)
+  );
+  assert.equal(observedFailurePage, maxAttemptJobPages);
+});
 
 test('an unknown or unbounded attempt count fails closed without reading jobs', async () => {
   for (const runAttempt of [undefined, 0, maxRunAttempts + 1]) {

@@ -415,6 +415,13 @@ Cloudflare CLI code and child exit code. An unlisted route or domain is
 reported by count. The receipt can exist before the publication receipt
 and has no upload or rollback state.
 
+The publication artifact `wave1-<app>-production-publication-<sha>-<run>-<attempt>`
+holds the attempt identity, publication state and the evidence the replay
+fence needs. Schema 2 uses run-scoped fingerprints for version and
+deployment comparisons against fresh provider reads. The full publication
+state stays on the runner for upload, verification and recovery. The
+history reader also supports retained schema 1 receipts.
+
 GitHub grants artifact access through repository read access. Preflight
 logs, summaries, and artifacts carry only publication metadata that is
 safe for the repository audience. Credential values, provider payloads,

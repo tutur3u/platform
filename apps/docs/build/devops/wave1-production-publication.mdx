@@ -42,7 +42,7 @@ every Cloudflare write.
    publication or confirmed restore. An uncertain or unknown attempt blocks.
 
    A complete walk without a prior publication records
-   `no-prior-publication-history` in the receipt and job summary. Manual
+   `no-prior-publication-history` in the runner-local receipt and job summary. Manual
    admission still requires a captured rollback deployment and proof of
    the source serving on the Worker. An owner must establish that baseline
    explicitly if the serving version cannot prove its source. When the
@@ -187,9 +187,18 @@ every Cloudflare write.
    recorded rollback deployment, confirms it is active, probes the restored
    state, records both outcomes (`rolled-back`) and fails the job. A restore
    that cannot be confirmed marks the receipt `uncertain` and the job fails
-   loudly; restore the receipt's rollback deployment by hand.
+   loudly. The release owner restores the recorded baseline using the
+   authorized rollback capture and verifies it against the provider.
 7. **Verify.** The read-only step confirms the active version, script settings
    and unchanged topology, and records `accepted-private`.
+8. **Publication evidence.** The workflow projects the runner-local receipt
+   for the GitHub Actions artifact, including when an earlier step fails.
+   Schema 2 carries the run identity, state and the replay proofs required for
+   that state. Version and rollback comparisons use run-scoped fingerprints
+   of validated IDs and traffic splits. The upload, verification and recovery
+   steps share the full runner-local state, including the rollback split and
+   provider observations. The artifact is accessible to readers of the public
+   repository. The history walk accepts both minimized and legacy receipts.
 
 The smoke and the health gate stop at a 17-minute budget from the start of the
 upload step, whose timeout is 25 minutes, so a failure always leaves time to
@@ -229,8 +238,8 @@ steps before the upload take more than about 21 minutes, so the upload step
 times out first and recovery runs as an ordinary step after a failure. A job
 that times out before the upload step starts has written no deployment. If recovery still never runs, the receipt keeps
 `switched` or `rolling-back`, which the upload history never skips: every
-later attempt refuses until a release owner restores the receipt's rollback
-deployment and reconciles it.
+later attempt refuses until a release owner restores the recorded rollback
+from the authorized capture and reconciles it against the provider.
 
 ## Concurrent deployments
 
@@ -266,10 +275,11 @@ like a rolled-back candidate. The recovery step handles a
 read failure, never a mismatch) without writing anything. It reads every
 deployment with the deploy credential. When no deployment, active or
 historical, names the candidate and the active deployment is still exactly
-the receipt's rollback split, it records `uploaded_never_staged` with
-`neverStaged` evidence: the candidate id, the active deployment id and
-version ids, and the number of deployments checked. Otherwise it leaves the
-state unchanged, records `neverStaged.state: refused` and fails.
+the receipt's rollback split, the runner-local record stores
+`uploaded_never_staged` and the evidence from that read. The artifact carries
+the state, the candidate and rollback fingerprints, and the never-staged
+proof. When the check fails, recovery keeps the state, records
+`neverStaged.state: refused` locally and fails.
 
 The next attempt's preflight treats `uploaded_never_staged`, and a
 `module-compare-failed` read-failure receipt that recovery could not

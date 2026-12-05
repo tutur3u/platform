@@ -6,6 +6,8 @@ import {
   uploadStepName,
 } from './wave1-native-production-history.mjs';
 
+import { minimizePublicationReceipt } from './wave1-native-publication-receipt.mjs';
+
 // The reviewed split-baseline records only; legacy entries cannot admit any receipt.
 const resolutions = JSON.parse(
   readFileSync(
@@ -31,6 +33,7 @@ function fixture(resolution) {
     ],
   };
   const receipt = {
+    schema: 1,
     app: resolution.app,
     worker: resolution.worker,
     sha: resolution.sha,
@@ -155,6 +158,17 @@ for (const resolution of resolutions) {
     await p.run();
     assert.equal(JSON.stringify(p.state.receipt), before);
     assert.equal(p.state.receipt.state, 'pending');
+  });
+
+  test(`minimized pending receipt still requires the exact reviewed no-write baseline (${resolution.runId})`, async () => {
+    const p = fixture(resolution);
+    const raw = p.state.receipt;
+    p.state.receipt = minimizePublicationReceipt(raw);
+    await p.run();
+
+    raw.rollback.versions[0].extra = 'unreviewed';
+    p.state.receipt = minimizePublicationReceipt(raw);
+    await assert.rejects(p.run(), /never replay/u);
   });
 
   for (const [name, mutate, rejection] of [

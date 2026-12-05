@@ -2,6 +2,10 @@ import { canonicalDeploymentId } from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
+import {
+  isMinimizedReceipt,
+  noWriteRollbackFingerprint,
+} from './wave1-native-publication-receipt.mjs';
 
 const canonicalSplit = (versions) =>
   Array.isArray(versions)
@@ -35,6 +39,13 @@ export function matchesFailedNoWriteResolution(
   const currentBaseline = [
     { version_id: resolution.currentBaselineVersionId, percentage: 100 },
   ];
+  const minimized = isMinimizedReceipt(receipt);
+  const receiptBaselineProof =
+    minimized &&
+    noWriteRollbackFingerprint(receipt, {
+      id: resolution.receiptBaselineDeploymentId,
+      versions: receiptBaseline,
+    });
   return (
     resolution.outcome === 'failed-no-write' &&
     env.GITHUB_REPOSITORY === resolution.repository &&
@@ -52,19 +63,24 @@ export function matchesFailedNoWriteResolution(
     receipt.sha === resolution.sha &&
     receipt.digest === resolution.digest &&
     receipt.state === 'pending' &&
-    !Object.hasOwn(receipt, 'versionId') &&
+    (minimized
+      ? receipt.versionRecorded === false
+      : !Object.hasOwn(receipt, 'versionId')) &&
     canonicalDeploymentId(rollback.id) ===
       canonicalDeploymentId(resolution.currentBaselineDeploymentId) &&
-    canonicalDeploymentId(receipt.rollback?.id) ===
-      canonicalDeploymentId(resolution.receiptBaselineDeploymentId) &&
     isDeepStrictEqual(
       canonicalSplit(rollback.versions),
       canonicalSplit(currentBaseline)
     ) &&
-    isDeepStrictEqual(
-      canonicalSplit(receipt.rollback?.versions),
-      canonicalSplit(receiptBaseline)
-    ) &&
+    (minimized
+      ? receiptBaselineProof !== undefined &&
+        receipt.rollbackFingerprint === receiptBaselineProof
+      : canonicalDeploymentId(receipt.rollback?.id) ===
+          canonicalDeploymentId(resolution.receiptBaselineDeploymentId) &&
+        isDeepStrictEqual(
+          canonicalSplit(receipt.rollback?.versions),
+          canonicalSplit(receiptBaseline)
+        )) &&
     !Object.keys(resolution).some((key) => key.startsWith('baseline'))
   );
 }

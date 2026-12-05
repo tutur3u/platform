@@ -57,20 +57,38 @@ export function isNeverStagedReceipt(record) {
  */
 export function assertNeverStaged({ deployments, versionId, rollback }) {
   assert.match(versionId ?? '', UUID_PATTERN, 'Never-staged candidate id');
+  const candidate = canonicalDeploymentId(versionId);
+  const active = assertNeverStagedEvidence({
+    deployments,
+    isCandidate: (id) => canonicalDeploymentId(id) === candidate,
+    matchesRollback: (split) => sameSplit(split, rollback?.versions),
+  });
+  return {
+    candidateVersionId: candidate,
+    activeDeploymentId: deployments[0].id ?? null,
+    activeVersionIds: active.map(({ version_id }) =>
+      canonicalDeploymentId(version_id)
+    ),
+    deploymentsChecked: deployments.length,
+  };
+}
+
+export function assertNeverStagedEvidence({
+  deployments,
+  isCandidate,
+  matchesRollback,
+}) {
   assert.ok(
     Array.isArray(deployments) && deployments.length > 0,
     'Never-staged evidence needs the deployment listing'
   );
-  const candidate = canonicalDeploymentId(versionId);
   for (const deployment of deployments) {
     assert.ok(
       Array.isArray(deployment?.versions) && deployment.versions.length > 0,
       'Malformed deployment in never-staged evidence'
     );
     assert.ok(
-      !deployment.versions.some(
-        (entry) => canonicalDeploymentId(entry?.version_id) === candidate
-      ),
+      !deployment.versions.some((entry) => isCandidate(entry?.version_id)),
       'Candidate version appears in a deployment; it was staged, owner reconciliation required'
     );
   }
@@ -81,17 +99,10 @@ export function assertNeverStaged({ deployments, versionId, rollback }) {
     'Active deployment does not total 100%'
   );
   assert.ok(
-    sameSplit(active, rollback?.versions),
+    matchesRollback(active),
     'Active deployment is not the recorded rollback split; owner reconciliation required'
   );
-  return {
-    candidateVersionId: candidate,
-    activeDeploymentId: deployments[0].id ?? null,
-    activeVersionIds: active.map(({ version_id }) =>
-      canonicalDeploymentId(version_id)
-    ),
-    deploymentsChecked: deployments.length,
-  };
+  return active;
 }
 
 /**

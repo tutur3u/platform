@@ -83,11 +83,14 @@ pending/uploaded receipts and reconcile the original operation. Inspect earlier
 upload steps across SHAs and all attempts, in manual dispatches and in planner
 runs since the planner gained the job, allowing proven pre-upload refusals
 (`uploadNeverStarted`) and `superseded` preflights.
-Keep the original artifact unchanged. An owner-resolved `failed-no-write` attempt
-can be matched only through the reviewed append-only production resolutions file,
-with exact run/attempt/SHA/digest, the receipt's own captured rollback
-(`receiptBaselineDeploymentId`/`receiptBaselineVersionId`, which must equal
-`receipt.rollback`) and the live rollback read at preflight
+Keep the original artifact unchanged. Schema 2 publication artifacts carry
+the attempt identity, state and the replay fence's run-scoped fingerprints.
+The full Worker topology, rollback IDs and recovery details stay in the
+runner-local state. An owner-resolved `failed-no-write` attempt can be matched
+only through the reviewed append-only production resolutions file, with exact
+run/attempt/SHA/digest, proof of the receipt's captured rollback
+(`receiptBaselineDeploymentId`/`receiptBaselineVersionId`) and the live
+rollback read at preflight
 (`currentBaselineDeploymentId`/`currentBaselineVersionId`, which must equal the
 preflight `rollback`). Legacy `baseline*` records never match; keep them as
 history and append a split record instead. A changed live rollback therefore

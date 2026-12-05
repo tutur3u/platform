@@ -228,6 +228,7 @@ export function setupWithRolledBackCandidate(
     candidateResources: candidateOverride,
     mutateCandidate,
     mutateReceipt,
+    projectReceipt = (record) => record,
   } = {}
 ) {
   const p = setup(t, { app });
@@ -246,7 +247,7 @@ export function setupWithRolledBackCandidate(
     runAttempt: '1',
   });
   if (mutateReceipt) mutateReceipt(receiptObj);
-  const archive = zipReceipt(app, receiptObj);
+  const archive = zipReceipt(app, projectReceipt(receiptObj));
   const activeResources = activeOverride
     ? structuredClone(activeOverride)
     : baseResources();

@@ -462,14 +462,18 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.PRODUCTION_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.PRODUCTION_SUPABASE_PUBLISHABLE_KEY }}
         run: node scripts/ci/wave1-native-production.mjs "$APP" "$SOURCE_SHA" verify
-      - name: Retain private upload and rollback receipt, including unknown outcomes
+      - name: Prepare the minimized production publication receipt
+        id: publication_receipt
         if: always()
+        run: node scripts/ci/wave1-native-publication-receipt.mjs "$APP" "$SOURCE_SHA"
+      - name: Retain production publication evidence
+        if: always() && steps.publication_receipt.outputs.available == 'true' && steps.publication_receipt.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wave1-${{ inputs.app }}-production-publication-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/${{ inputs.app }}-production-publication.json
+          path: ${{ runner.temp }}/wave1-publication-evidence/${{ inputs.app }}-production-publication.json
           retention-days: 90
-          if-no-files-found: warn
+          if-no-files-found: error
       - name: Explain a coordinator skip
         if: steps.coordinator.outputs.publish == 'false'
         env:

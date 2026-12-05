@@ -27,6 +27,7 @@ import {
   uploadStepName,
 } from './wave1-native-production-history.mjs';
 import { newId, oldId, sha } from './wave1-native-production-test-helper.mjs';
+import { minimizePublicationReceipt } from './wave1-native-publication-receipt.mjs';
 
 test('inactive rolled-back candidate with exact provenance and parity is accepted', () => {
   assert.deepEqual(assertInactiveCandidatesSafe(safeCandidateInput()), [
@@ -278,6 +279,45 @@ test('end-to-end same-SHA retry accepts rolled-back inactive candidate and publi
   assert.equal(result.versionId, newId);
   assert.deepEqual(result.inactiveCandidateIds, [orphanId]);
   assert.equal(p.state.writes, 1);
+});
+
+test('end-to-end retry checks a minimized confirmed restore and inactive candidate', async (t) => {
+  const { p, customFetcher } = setupWithRolledBackCandidate(t, {
+    projectReceipt: minimizePublicationReceipt,
+  });
+  const result = await p.run({ fetcher: customFetcher });
+  assert.equal(result.state, 'accepted-private');
+  assert.deepEqual(result.inactiveCandidateIds, [orphanId]);
+  assert.equal(p.state.writes, 1);
+});
+
+test('end-to-end minimized restore with a different rollback split blocks replay', async (t) => {
+  const { p, customFetcher } = setupWithRolledBackCandidate(t, {
+    projectReceipt: minimizePublicationReceipt,
+    mutateReceipt: (record) => {
+      record.rollback.versions[0].version_id = foreignId;
+    },
+  });
+  await assert.rejects(
+    p.run({ fetcher: customFetcher }),
+    /no longer matches the serving baseline/u
+  );
+  assert.equal(p.state.writes, 0);
+});
+
+test('minimized never-staged evidence still requires candidate absence from all deployments', () => {
+  const input = safeCandidateInput();
+  const raw = input.restoredContext.receipt;
+  raw.state = 'uploaded_never_staged';
+  raw.moduleCompare = { state: 'failed', error: 'opaque fixture response' };
+  raw.neverStaged = { state: 'proven', interrupted: 'module-compare-failed' };
+  input.restoredContext.receipt = minimizePublicationReceipt(raw);
+  assert.deepEqual(assertInactiveCandidatesSafe(input), [orphanId]);
+
+  input.deployments.push({
+    versions: [{ version_id: orphanId, percentage: 0 }],
+  });
+  assert.throws(() => assertInactiveCandidatesSafe(input), /was staged/u);
 });
 
 test('end-to-end preflight accepts Mail rolled-back candidate with admitted ABUSE_GUARD delta over older active version', async (t) => {

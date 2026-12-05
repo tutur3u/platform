@@ -11,13 +11,17 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import {
   canonicalDeploymentId,
-  sameSplit,
   UUID_PATTERN,
 } from './wave1-production-deployments.mjs';
+import { assertNeverStagedEvidence } from './wave1-never-staged.mjs';
 import {
-  assertNeverStaged,
-  isNeverStagedReceipt,
-} from './wave1-never-staged.mjs';
+  fingerprintPattern,
+  isMinimizedReceipt,
+  receiptHasModuleParity,
+  receiptMatchesSplit,
+  receiptVersionKey,
+  receiptWasNeverStaged,
+} from './wave1-native-publication-receipt.mjs';
 
 export const MESSAGE = 'workers/message';
 export const TAG = 'workers/tag';
@@ -402,7 +406,7 @@ export function assertRolledBackCandidateReceipt({
     isPlainObject(receipt),
     'Missing rolled-back receipt for inactive candidate'
   );
-  const neverStaged = isNeverStagedReceipt(receipt);
+  const neverStaged = receiptWasNeverStaged(receipt);
   assert.ok(
     neverStaged || VERIFIED_RESTORED_STATES.has(receipt.state),
     'Inactive candidate receipt is not a verified rolled-back publish'
@@ -444,51 +448,55 @@ export function assertRolledBackCandidateReceipt({
     DIGEST_PATTERN,
     'Rolled-back receipt digest invalid'
   );
+  const minimized = isMinimizedReceipt(receipt);
+  const candidateKey = minimized
+    ? receipt.versionFingerprint
+    : receipt.versionId;
+  const keyPattern = minimized ? fingerprintPattern : UUID_PATTERN;
   assert.match(
-    receipt.versionId ?? '',
-    UUID_PATTERN,
-    'Rolled-back receipt versionId invalid'
+    candidateKey ?? '',
+    keyPattern,
+    'Rolled-back receipt version identity invalid'
   );
+  const canonicalKey = minimized
+    ? candidateKey
+    : canonicalDeploymentId(candidateKey);
   assert.ok(
-    sameSplit(receipt.rollback?.versions, rollback.versions),
+    receiptMatchesSplit(receipt, rollback.versions),
     'Active deployment drifted from rolled-back candidate baseline'
   );
   // A never-staged candidate had no module parity to prove; it qualifies
   // only while no deployment, active or historical, has ever named it.
   if (neverStaged)
-    assertNeverStaged({
+    assertNeverStagedEvidence({
       deployments,
-      versionId: receipt.versionId,
-      rollback: receipt.rollback,
+      isCandidate: (id) => receiptVersionKey(receipt, id) === canonicalKey,
+      matchesRollback: (split) => receiptMatchesSplit(receipt, split),
     });
   else
     assert.ok(
-      receipt.moduleCompare?.state === 'match' &&
-        Array.isArray(receipt.moduleCompare.onlySealed) &&
-        receipt.moduleCompare.onlySealed.length === 0 &&
-        Array.isArray(receipt.moduleCompare.onlyUploaded) &&
-        receipt.moduleCompare.onlyUploaded.length === 0 &&
-        Array.isArray(receipt.moduleCompare.duplicates) &&
-        receipt.moduleCompare.duplicates.length === 0,
+      receiptHasModuleParity(receipt),
       'Inactive candidate failed module parity'
     );
-  const allowedIds = new Set([canonicalDeploymentId(receipt.versionId)]);
-  if (receipt.inactiveCandidateIds !== undefined) {
+  const allowedKeys = new Set([canonicalKey]);
+  const priorCandidates = minimized
+    ? receipt.inactiveCandidateFingerprints
+    : receipt.inactiveCandidateIds;
+  if (priorCandidates !== undefined) {
     assert.ok(
-      Array.isArray(receipt.inactiveCandidateIds) &&
-        receipt.inactiveCandidateIds.length < 100,
+      Array.isArray(priorCandidates) && priorCandidates.length < 100,
       'Malformed inactive candidate list in receipt'
     );
-    for (const id of receipt.inactiveCandidateIds) {
+    for (const key of priorCandidates) {
       assert.match(
-        id ?? '',
-        UUID_PATTERN,
+        key ?? '',
+        keyPattern,
         'Malformed inactive candidate id in receipt'
       );
-      allowedIds.add(canonicalDeploymentId(id));
+      allowedKeys.add(minimized ? key : canonicalDeploymentId(key));
     }
   }
-  return allowedIds;
+  return { allowedKeys, canonicalKey };
 }
 
 /**
@@ -599,7 +607,7 @@ export function assertInactiveCandidatesSafe({
   }
 
   const { receipt, run, job } = restoredContext;
-  const allowedIds = assertRolledBackCandidateReceipt({
+  const { allowedKeys, canonicalKey } = assertRolledBackCandidateReceipt({
     receipt,
     run,
     job,
@@ -609,11 +617,11 @@ export function assertInactiveCandidatesSafe({
     deployments,
   });
 
-  const receiptCandidateId = canonicalDeploymentId(receipt.versionId);
   const verifiedIds = [];
   for (const id of [...candidateIds].sort()) {
+    const key = receiptVersionKey(receipt, id);
     assert.ok(
-      allowedIds.has(id),
+      allowedKeys.has(key),
       'Unrecognized inactive candidate version; owner reconciliation required'
     );
     const candidate = observedVersions.find(
@@ -621,7 +629,7 @@ export function assertInactiveCandidatesSafe({
     );
     assert.ok(candidate, 'Inactive candidate detail missing from inventory');
     const isCurrentMatch = inactiveMatches.includes(id);
-    const isReceiptHead = id === receiptCandidateId;
+    const isReceiptHead = key === canonicalKey;
     if (isCurrentMatch && isReceiptHead) {
       assert.equal(
         receipt.sha,

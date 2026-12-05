@@ -10,6 +10,7 @@ import {
   uploadStepName,
 } from './wave1-native-production-history.mjs';
 import { oldId, setup, sha } from './wave1-native-production-test-helper.mjs';
+import { minimizePublicationReceipt } from './wave1-native-publication-receipt.mjs';
 
 const require = createRequire(import.meta.url);
 const { readWorkflow } = require('./workflow-yaml-test-helper');
@@ -177,6 +178,51 @@ test('complete empty history cannot replace an unproven serving SHA', async (t) 
   assert.equal(f.state.writes, 0);
 });
 
+function historyWithMinimizedReceipt() {
+  const h = history({ accepted: 122, manual: [runRow(123), runRow(122)] });
+  return {
+    receipt: { schema: 1, ...h.receipt },
+    walk: (record) =>
+      h.walk({ readReceipt: async () => minimizePublicationReceipt(record) }),
+  };
+}
+
+test('minimized accepted receipt proves the serving version and source', async () => {
+  const h = historyWithMinimizedReceipt();
+  h.receipt.versionId = oldId.toUpperCase();
+  assert.deepEqual(await h.walk(h.receipt), {
+    versionId: oldId,
+    sha: previousSha,
+  });
+});
+
+test('minimized pending receipt refuses replay after an unknown upload', async () => {
+  const h = historyWithMinimizedReceipt();
+  delete h.receipt.versionId;
+  h.receipt.state = 'pending';
+  await assert.rejects(
+    h.walk(h.receipt),
+    /Earlier upload is not accepted; never replay/u
+  );
+});
+
+test('minimized accepted receipt with a different version fingerprint refuses replay', async () => {
+  const h = historyWithMinimizedReceipt();
+  h.receipt.versionId = '22222222-2222-2222-2222-222222222222';
+  await assert.rejects(
+    h.walk(h.receipt),
+    /Earlier accepted version is not the rollback baseline/u
+  );
+});
+
+test('minimized superseded receipt skips only after confirming no version was recorded', async () => {
+  const h = historyWithMinimizedReceipt();
+  h.receipt.state = 'superseded';
+  await assert.rejects(h.walk(h.receipt), /never replay/u);
+  delete h.receipt.versionId;
+  assert.equal((await h.walk(h.receipt)).kind, 'no-prior-publication-history');
+});
+
 test('the accepted receipt on page two stops the walk before page three', async () => {
   const accepted = 123 - (2 * runPageSize - 1);
   const h = history({
@@ -301,6 +347,64 @@ test('missing or conflicting legacy artifacts cannot clear an earlier upload', a
     await assert.rejects(h.walk(), /owner reconciliation required/u);
     assert.equal(h.jobs().length, 2);
   }
+});
+
+for (const [status, inventoryReads] of [
+  [404, 1],
+  [500, 3],
+]) {
+  test(`failed legacy ownership read (HTTP ${status}) keeps the earlier upload in scope`, async () => {
+    const h = history({
+      unprovenRun: 122,
+      manual: [runRow(123), runRow(122)],
+    });
+    const failedReads = [];
+    const fetcher = (url, options) => {
+      if (url.endsWith('/runs/122/artifacts?per_page=10')) {
+        failedReads.push(url);
+        return new Response('{}', { status });
+      }
+      return h.fetcher(url, options);
+    };
+    await assert.rejects(
+      h.walk({ fetcher, readOptions: { sleep: async () => {} } }),
+      /Earlier production upload started or is unknown/u
+    );
+    assert.equal(failedReads.length, inventoryReads);
+    assert.deepEqual(
+      h.jobs().map((url) => new URL(url).pathname.split('/').at(-4)),
+      ['123', '122']
+    );
+  });
+}
+
+test('a short workflow run listing cannot prove empty app history', async () => {
+  const manual = [
+    runRow(123),
+    ...Array.from({ length: runPageSize }, (_, index) =>
+      runRow(122 - index, {
+        display_title: 'Wave-1 production publication (mail)',
+      })
+    ),
+  ];
+  const h = history({ manual });
+  let emptyPages = 0;
+  const fetcher = (url, options) => {
+    if (
+      url.includes('/workflows/wave1-native-production.yaml/') &&
+      new URL(url).searchParams.get('page') === '2'
+    ) {
+      emptyPages += 1;
+      return Response.json({ total_count: manual.length, workflow_runs: [] });
+    }
+    return h.fetcher(url, options);
+  };
+  await assert.rejects(
+    h.walk({ fetcher }),
+    /Unbounded or incomplete publication history/u
+  );
+  assert.equal(emptyPages, 1);
+  assert.equal(h.jobs().length, 1);
 });
 
 test('the filtered GitHub search ceiling cannot prove empty app history', async () => {
