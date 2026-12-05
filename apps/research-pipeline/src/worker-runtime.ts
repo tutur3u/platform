@@ -76,6 +76,7 @@ export function buildRuntime(
     data,
     blobs,
     pipeline,
+    audit,
     async enqueue(projectId: string, documentId: string) {
       if (!enabled || !validId(projectId) || !validId(documentId)) return null;
       const fence = await pipeline.getFence(projectId);

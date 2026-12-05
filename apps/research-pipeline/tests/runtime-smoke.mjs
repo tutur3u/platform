@@ -159,6 +159,20 @@ const counters = (state) =>
   );
 const inspect = async (run) =>
   (await read(`/inspect?id=${run.id}&project=${run.projectId}`)).json();
+// Each re-entry of a stopped run must stay stopped, never call its handler,
+// call the audit sink once, and leave exactly one fence-trip row.
+async function retrip(run, stopped) {
+  for (const mode of ['execute', 'abandon']) {
+    const trip = await (
+      await read(`/trip?id=${run.id}&mode=${mode}`, { method: 'POST' })
+    ).json();
+    assert.equal(trip.threw, null, `${mode}: a stopped stage threw`);
+    assert.equal(trip.handlerCalls, 0, `${mode}: the handler ran`);
+    assert.equal(trip.auditCalls, 1, `${mode}: the audit sink was not called`);
+    assert.equal(trip.auditRows, 1, `${mode}: fence-trip rows`);
+    assert.deepEqual(trip.run, stopped, `${mode}: the stopped run changed`);
+  }
+}
 const done = (run, status) =>
   eventually(async () => {
     const state = await inspect(run);
@@ -226,20 +240,25 @@ try {
     stoppedState.permits.some(({ operation }) => operation === 'vector-upsert'),
     false
   );
+  assert.equal(stoppedState.auditRows, 1);
+  assert.equal(finished.auditRows, 0);
+  await retrip(stopped, stoppedState.run);
   await stop();
   await start();
+  await retrip(stopped, stoppedState.run);
   await read(`/redeliver?id=${completed.id}`, { method: 'POST' });
   await read(`/redeliver?id=${stopped.id}`, { method: 'POST' });
   await delay(2500);
   const recovered = await inspect(stopped);
   assert.equal(recovered.run.status, 'stopped');
   assert.deepEqual(counters(recovered), { embed: 2, extract: 2, upsert: 1 });
+  assert.equal(recovered.auditRows, 1);
   assert.deepEqual((await inspect(completed)).deliveries, {
     queue_count: 1,
     workflow_count: 1,
   });
   process.stdout.write(
-    `Local D1, R2, Queues and Workflows migration/restart proof passed. State and logs: ${scratch}\n`
+    `Local D1, R2, Queues and Workflows migration/restart proof passed, with 4 fence re-entries recording one audit row. State and logs: ${scratch}\n`
   );
 } finally {
   await stop();

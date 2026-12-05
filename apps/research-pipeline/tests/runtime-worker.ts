@@ -11,14 +11,28 @@ import {
   researchModels,
 } from '@tuturuuu/research-cloudflare';
 import {
+  abandonPipelineStage,
+  executePipelineStage,
+  fenceTrippedAction,
   ingestDocument,
   type ModelRouter,
+  type PipelineAudit,
   type PipelineMessage,
 } from '@tuturuuu/research-core';
 import { MemoryModelRouter } from '@tuturuuu/research-core/memory';
 import { buildRuntime, type Env } from '../src/worker-runtime';
 
 type FixtureEnv = Omit<Env, 'RESEARCH_VECTORS'>;
+
+/** Fence-trip audit rows recorded for one run in the control database. */
+async function tripRows(env: FixtureEnv, runId: string): Promise<number> {
+  const row = await env.RESEARCH_CONTROL.prepare(
+    "SELECT count(*) AS n FROM audit WHERE json_extract(body, '$.action') = ? AND json_extract(body, '$.subjectId') = ?"
+  )
+    .bind(fenceTrippedAction, runId)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
 
 function runtime(env: FixtureEnv) {
   const provider = env.RESEARCH_CONTROL;
@@ -181,6 +195,44 @@ export default {
       await env.RESEARCH_QUEUE.send({ runId: id });
       return new Response(null, { status: 204 });
     }
+    if (path.pathname === '/trip' && request.method === 'POST') {
+      // Re-enters the run's current stage through the committed stage and
+      // abandon paths, counting each call into the runtime's audit sink.
+      const stage = (await app.pipeline.getRun(id))?.stage ?? 'read';
+      const clock = { now: () => Date.now() };
+      let auditCalls = 0;
+      let handlerCalls = 0;
+      let threw: string | null = null;
+      const audit: PipelineAudit = (event) => {
+        auditCalls++;
+        return app.audit(event);
+      };
+      try {
+        if (path.searchParams.get('mode') === 'abandon')
+          await abandonPipelineStage(app.pipeline, clock, id, stage, audit);
+        else
+          await executePipelineStage(
+            app.pipeline,
+            clock,
+            id,
+            stage,
+            async () => {
+              handlerCalls++;
+              throw new Error('the handler ran past a closed fence');
+            },
+            audit
+          );
+      } catch (error) {
+        threw = String(error);
+      }
+      return Response.json({
+        threw,
+        auditCalls,
+        handlerCalls,
+        auditRows: await tripRows(env, id),
+        run: await app.pipeline.getRun(id),
+      });
+    }
     if (path.pathname === '/inspect') {
       const run = await app.pipeline.getRun(id);
       const calls = await env.RESEARCH_CONTROL.prepare(
@@ -206,6 +258,7 @@ export default {
         facts,
         edges,
         fence: await app.pipeline.getFence(projectId),
+        auditRows: await tripRows(env, id),
       });
     }
     return new Response(null, { status: 404 });
