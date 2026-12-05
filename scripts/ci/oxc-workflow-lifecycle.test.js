@@ -107,16 +107,16 @@ test('shadcn installs locked dependencies without lifecycle scripts after pinned
   const lint = readWorkflowJobBlock('oxc-check.yaml', 'lint');
   const installIndex = lint.indexOf(shadcnInstallStep + '\n');
   assert.ok(installIndex >= 0);
-  assert.match(lint.slice(0, installIndex), /npx --yes oxlint@/u);
+  assert.match(lint.slice(0, installIndex), /npm install [^\n]+ oxlint@/u);
   assert.match(lint.slice(installIndex), /run: bun run lint:shadcn/u);
 });
 
 test('PR-facing Oxc jobs use locked pins without PR-owned binaries or lifecycle scripts', () => {
   const lock = fs.readFileSync(path.join(repoRoot, 'bun.lock'), 'utf8');
-  for (const [jobName, tool] of [
-    ['format', 'oxfmt'],
-    ['lint', 'oxlint'],
-    ['apply-format', 'oxfmt'],
+  for (const [jobName, tool, args] of [
+    ['format', 'oxfmt', '--check .'],
+    ['lint', 'oxlint', '--deny-warnings --threads 2 .'],
+    ['apply-format', 'oxfmt', '--write .'],
   ]) {
     const locked = new RegExp(`"${tool}": \\["${tool}@([0-9.]+)"`, 'u').exec(
       lock
@@ -125,48 +125,26 @@ test('PR-facing Oxc jobs use locked pins without PR-owned binaries or lifecycle 
     const job = readWorkflowJobBlock('oxc-check.yaml', jobName);
     assert.doesNotMatch(
       jobName === 'lint' ? job.replace(shadcnInstallStep + '\n', '') : job,
-      /node_modules\/\.bin\/(?:oxfmt|oxlint)|bun install/u
+      /(?:^|["\s])(?:\.\/)?node_modules\/\.bin\/(?:oxfmt|oxlint)|bun install/u
     );
-    const pins = [
-      ...job.matchAll(new RegExp(`npx --yes ${tool}@(\\S+) `, 'gu')),
-    ];
-    assert.ok(pins.length > 0, `${jobName} must use a pinned ${tool}`);
-    for (const [, version] of pins) assert.equal(version, locked);
+    assert.ok(job.includes(`mktemp -d "$RUNNER_TEMP/${tool}.XXXXXX"`));
+    assert.ok(
+      job.includes(
+        `(cd "$tool_dir" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund ${tool}@${locked}) &&`
+      )
+    );
+    assert.ok(job.includes(`"$tool_dir/node_modules/.bin/${tool}" ${args}`));
     assert.match(job, /npm_config_ignore_scripts: 'true'/u);
   }
 });
 
-const rootPackageJson = JSON.parse(
-  fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')
-);
-const expectedOxcCliVersion = rootPackageJson.devDependencies['oxfmt'].replace(
-  /^[^\d]*/u,
-  ''
-);
-const expectedOxcCliVersionPattern = expectedOxcCliVersion.replaceAll(
-  '.',
-  '\\.'
-);
-
-test('Oxc workflow runs pinned npm Oxc CLI and prints captured output when checks fail', () => {
-  const workflow = fs.readFileSync(
-    path.join(repoRoot, '.github', 'workflows', 'oxc-check.yaml'),
-    'utf8'
-  );
+test('Oxc workflow prints captured output and preserves the exit code when checks fail', () => {
   const formatJob = readWorkflowJobBlock('oxc-check.yaml', 'format');
   const lintJob = readWorkflowJobBlock('oxc-check.yaml', 'lint');
-  const applyFormatJob = readWorkflowJobBlock('oxc-check.yaml', 'apply-format');
-  for (const job of [formatJob, lintJob, applyFormatJob]) {
-    assert.match(job, /npm_config_ignore_scripts: 'true'/u);
-    assert.doesNotMatch(
-      job === lintJob ? job.replace(shadcnInstallStep + '\n', '') : job,
-      /node_modules\/\.bin\/(?:oxfmt|oxlint)|bun install/u
-    );
-  }
-
   for (const job of [formatJob, lintJob]) {
     assert.match(job, /uses: actions\/setup-node@[0-9a-f]{40} # v7\b/u);
     assert.match(job, /node-version: 24/u);
+    assert.match(job, /\} 2>&1\n\s+\)\n\s+oxc_exit_code=\$\?/u);
     assert.match(job, /printf '%s\\n' "\$oxc_output"/u);
     assert.match(job, /if \[ "\$oxc_exit_code" -ne 0 \]/u);
     assert.match(job, /exit "\$oxc_exit_code"/u);
@@ -174,25 +152,4 @@ test('Oxc workflow runs pinned npm Oxc CLI and prints captured output when check
   }
 
   assert.doesNotMatch(workflow, /oxcjs\/setup-oxc@v2/u);
-  assert.match(
-    formatJob,
-    new RegExp(
-      `npx --yes oxfmt@${expectedOxcCliVersionPattern} --check \\. 2>&1`,
-      'u'
-    )
-  );
-  assert.match(
-    lintJob,
-    new RegExp(
-      `npx --yes oxlint@1\\.93\\.0 --deny-warnings --threads 2 \\. 2>&1`,
-      'u'
-    )
-  );
-  assert.match(
-    applyFormatJob,
-    new RegExp(
-      `npx --yes oxfmt@${expectedOxcCliVersionPattern} --write \\.`,
-      'u'
-    )
-  );
 });

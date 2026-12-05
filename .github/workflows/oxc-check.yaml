@@ -111,8 +111,14 @@ jobs:
         env:
           npm_config_ignore_scripts: 'true'
         run: |
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/oxfmt.XXXXXX")
           set +e
-          oxc_output=$(npx --yes oxfmt@0.74.0 --check . 2>&1)
+          oxc_output=$(
+            {
+              (cd "$tool_dir" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund oxfmt@0.74.0) &&
+                "$tool_dir/node_modules/.bin/oxfmt" --check .
+            } 2>&1
+          )
           oxc_exit_code=$?
           set -e
           printf '%s\n' "$oxc_output"
@@ -161,8 +167,14 @@ jobs:
         env:
           npm_config_ignore_scripts: 'true'
         run: |
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/oxlint.XXXXXX")
           set +e
-          oxc_output=$(npx --yes oxlint@1.93.0 --deny-warnings --threads 2 . 2>&1)
+          oxc_output=$(
+            {
+              (cd "$tool_dir" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund oxlint@1.93.0) &&
+                "$tool_dir/node_modules/.bin/oxlint" --deny-warnings --threads 2 .
+            } 2>&1
+          )
           oxc_exit_code=$?
           set -e
           printf '%s\n' "$oxc_output"
@@ -210,7 +222,10 @@ jobs:
       - name: Apply Oxc format
         env:
           npm_config_ignore_scripts: 'true'
-        run: npx --yes oxfmt@0.74.0 --write .
+        run: |
+          tool_dir=$(mktemp -d "$RUNNER_TEMP/oxfmt.XXXXXX")
+          (cd "$tool_dir" && npm install --no-save --no-package-lock --ignore-scripts --no-audit --no-fund oxfmt@0.74.0) &&
+            "$tool_dir/node_modules/.bin/oxfmt" --write .
 
       - name: Write exact repair patch
         id: repair
