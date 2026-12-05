@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { withStorageAccess } from '@/lib/storage-access';
 
-export async function GET() {
+async function handleGET() {
   try {
     const analytics = await tuturuuu.storage.getAnalytics();
     return NextResponse.json(analytics);
@@ -16,3 +17,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = withStorageAccess(handleGET);

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { withStorageAccess } from '@/lib/storage-access';
 
 interface BatchShareRequest {
   paths: string[];
@@ -12,7 +13,7 @@ interface BatchShareRequest {
  * Generates signed URLs for multiple files in a single request
  * Uses the Tuturuuu SDK's batch method for efficient processing
  */
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const { paths, expiresIn = 3600 } =
       (await request.json()) as BatchShareRequest;
@@ -48,3 +49,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withStorageAccess(handlePOST);

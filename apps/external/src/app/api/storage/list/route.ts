@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { withStorageAccess } from '@/lib/storage-access';
 
-export async function GET(request: NextRequest) {
+async function handleGET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const path = searchParams.get('path') || '';
@@ -23,3 +24,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = withStorageAccess(handleGET);

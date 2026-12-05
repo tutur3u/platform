@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { withStorageAccess } from '@/lib/storage-access';
 
-export async function POST(request: NextRequest) {
+async function handlePOST(request: NextRequest) {
   try {
     const { path, expiresIn } = await request.json();
 
@@ -27,3 +28,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = withStorageAccess(handlePOST);

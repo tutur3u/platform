@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { attachmentHeaders, withStorageAccess } from '@/lib/storage-access';
 
-export async function GET(
+async function handleGET(
   _request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
 ) {
@@ -15,12 +16,9 @@ export async function GET(
     const filePath = path.join('/');
     const blob = await tuturuuu.storage.download(filePath);
 
-    // Return the blob with appropriate content type
+    // Stored files are user content: always a download, never a page.
     return new NextResponse(blob, {
-      headers: {
-        'Content-Type': blob.type || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=3600',
-      },
+      headers: attachmentHeaders(filePath, blob.type),
     });
   } catch (error) {
     console.error('Error downloading file:', error);
@@ -33,3 +31,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = withStorageAccess(handleGET);

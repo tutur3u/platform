@@ -1,7 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { tuturuuu } from 'tuturuuu';
+import { withStorageAccess } from '@/lib/storage-access';
 
-export async function DELETE(request: NextRequest) {
+async function handleDELETE(request: NextRequest) {
   try {
     const { paths } = await request.json();
 
@@ -25,3 +26,5 @@ export async function DELETE(request: NextRequest) {
     );
   }
 }
+
+export const DELETE = withStorageAccess(handleDELETE);
