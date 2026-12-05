@@ -1,0 +1,21 @@
+{
+  "name": "@tuturuuu/research-bench",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@tuturuuu/research-core": "workspace:*",
+    "@tuturuuu/research-generator": "workspace:*",
+    "@tuturuuu/utils": "workspace:*"
+  }
+}

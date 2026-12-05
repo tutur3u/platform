@@ -4018,6 +4018,18 @@
         "vitest": "^5.1.2",
       },
     },
+    "packages/research-bench": {
+      "name": "@tuturuuu/research-bench",
+      "dependencies": {
+        "@tuturuuu/research-core": "workspace:*",
+        "@tuturuuu/research-generator": "workspace:*",
+        "@tuturuuu/utils": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/node": "^26.6.5",
+        "typescript": "7.0.2",
+      },
+    },
     "packages/research-cloudflare": {
       "name": "@tuturuuu/research-cloudflare",
       "dependencies": {
@@ -4047,6 +4059,7 @@
     "packages/research-ingest": {
       "name": "@tuturuuu/research-ingest",
       "dependencies": {
+        "@tuturuuu/research-bench": "workspace:*",
         "@tuturuuu/research-core": "workspace:*",
         "@tuturuuu/research-generator": "workspace:*",
         "fflate": "0.8.3",
@@ -7006,6 +7019,8 @@
     "@tuturuuu/realtime": ["@tuturuuu/realtime@workspace:packages/realtime"],
 
     "@tuturuuu/redis": ["@tuturuuu/redis@workspace:apps/redis"],
+
+    "@tuturuuu/research-bench": ["@tuturuuu/research-bench@workspace:packages/research-bench"],
 
     "@tuturuuu/research-cloudflare": ["@tuturuuu/research-cloudflare@workspace:packages/research-cloudflare"],
 
