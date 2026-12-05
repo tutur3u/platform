@@ -24,21 +24,32 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  closeSync,
-  existsSync,
   lstatSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readFileSync,
-  realpathSync,
   rmSync,
-  writeSync,
 } from 'node:fs';
 import { arch, hostname, platform, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT_ENV, runGuard } from './publish-ancestry-guard.mjs';
+import {
+  createOutDir,
+  gitIdentity,
+  newPathOutside,
+  pinToolchain,
+  protectedRoots,
+  Refusal,
+  requireGuardGit,
+  TRUSTED_PATH,
+  trustedGit,
+  verifyOutDir,
+  verifyToolchain,
+  writeReceiptAt,
+} from './publish-paths.mjs';
+
+export { Refusal };
 
 export const PUBLISHER = 'ieeai-admin-strict-publish';
 export const PUBLISHER_VERSION = 1;
@@ -88,13 +99,6 @@ const VALUE_FLAGS = {
   '--wrangler': 'wrangler',
 };
 
-export class Refusal extends Error {
-  constructor(code, detail) {
-    super(`${code}: ${detail}`);
-    this.code = code;
-    this.detail = detail;
-  }
-}
 class Usage extends Error {}
 
 export function parseArgs(argv) {
@@ -245,11 +249,11 @@ export const LS_REMOTE_ENV = Object.freeze({
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
 });
-export function defaultLsRemote(remote = CANONICAL_REMOTE) {
+export function defaultLsRemote(remote = CANONICAL_REMOTE, git = trustedGit()) {
   const cwd = mkdtempSync(join(tmpdir(), 'ieeai-ls-remote-'));
   try {
     return execFileSync(
-      'git',
+      git,
       [
         '-c',
         'core.hooksPath=/dev/null',
@@ -260,7 +264,7 @@ export function defaultLsRemote(remote = CANONICAL_REMOTE) {
       ],
       {
         cwd,
-        env: { PATH: process.env.PATH, ...LS_REMOTE_ENV },
+        env: { PATH: TRUSTED_PATH, ...LS_REMOTE_ENV },
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
         timeout: 30_000,
@@ -295,74 +299,9 @@ export function readFreshMain(lsRemote) {
   return sha;
 }
 
-function isInside(child, parent) {
-  const rel = relative(parent, child);
-  return (
-    rel === '' ||
-    (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel))
-  );
-}
-
-// The checkout and its Git directories. A linked worktree keeps its Git directory and the
-// shared common directory outside the checkout, and the guard's tree walk skips them.
-function protectedRoots(repo) {
-  const ask = (flag) =>
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'core.fsmonitor=false',
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-C',
-        repo,
-        'rev-parse',
-        '--path-format=absolute',
-        flag,
-      ],
-      {
-        env: { PATH: process.env.PATH, ...GIT_ENV },
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 30_000,
-      }
-    ).trim();
-  try {
-    return [
-      realpathSync(repo),
-      realpathSync(ask('--absolute-git-dir')),
-      realpathSync(ask('--git-common-dir')),
-    ];
-  } catch {
-    throw new Refusal(
-      'OUTPUT_INVALID',
-      'cannot resolve the checkout and its Git directories'
-    );
-  }
-}
-
-// The out-dir and receipt are new paths outside the checkout and its Git directories, so the build cannot
-// dirty the candidate or its history through them. A symlink, even a dangling one, counts as existing.
-function requireOutside(roots, path, label) {
-  const parent = dirname(path);
-  if (!existsSync(parent))
-    throw new Refusal(
-      'OUTPUT_INVALID',
-      `${label} parent directory does not exist`
-    );
-  const real = join(realpathSync(parent), relative(parent, path));
-  if (roots.some((root) => isInside(real, root) || isInside(root, real))) {
-    throw new Refusal(
-      'OUTPUT_INVALID',
-      `${label} must be outside the checkout and its Git directories`
-    );
-  }
-  if (lstatSync(path, { throwIfNoEntry: false }))
-    throw new Refusal('OUTPUT_INVALID', `${label} already exists`);
-  return real;
-}
-
 export function hashTree(dir) {
+  if (!lstatSync(dir).isDirectory())
+    throw new Refusal('OUTPUT_CHANGED', 'build output root is not a directory');
   const files = [];
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
@@ -403,7 +342,7 @@ export function defaultBuild({ repo, outDir, wrangler, env }) {
   return { status: r.status ?? 1, signal: r.signal ?? null };
 }
 
-export function defaultToolchain({ wrangler, env }) {
+export function defaultToolchain({ wrangler, env, git }) {
   const version = (cmd, args) => {
     const r = spawnSync(cmd, args, {
       env,
@@ -420,7 +359,7 @@ export function defaultToolchain({ wrangler, env }) {
   };
   return {
     node: process.version,
-    git: version('git', ['--version']),
+    git: version(git, ['--version']),
     wrangler: version(wrangler, ['--version']),
   };
 }
@@ -438,6 +377,7 @@ export const heldProvider = Object.freeze({
 function sourceHashes() {
   return {
     publisher_sha256: sha256(readFileSync(join(HERE, 'strict-publish.mjs'))),
+    paths_sha256: sha256(readFileSync(join(HERE, 'publish-paths.mjs'))),
     guard_sha256: sha256(
       readFileSync(join(HERE, 'publish-ancestry-guard.mjs'))
     ),
@@ -486,6 +426,7 @@ export function runStrictPublish(argv, deps = {}) {
     build: defaultBuild,
     toolchain: defaultToolchain,
     provider: heldProvider,
+    trustedGit,
     host: () => ({ hostname: hostname(), platform: platform(), arch: arch() }),
     ...deps,
   };
@@ -501,6 +442,7 @@ export function runStrictPublish(argv, deps = {}) {
     toolchain: null,
     source: null,
     canonical_remote: CANONICAL_REMOTE,
+    git: null,
     candidate_sha: null,
     serving: null,
     main: null,
@@ -510,6 +452,7 @@ export function runStrictPublish(argv, deps = {}) {
     provider: null,
   };
   let opts = null,
+    receiptDest = null,
     exit = 2;
   try {
     try {
@@ -517,26 +460,24 @@ export function runStrictPublish(argv, deps = {}) {
     } catch (e) {
       if (e instanceof Usage) {
         receipt.refusal = { code: 'USAGE', detail: e.message };
-        return { exit: 64, receipt, opts };
+        return { exit: 64, receipt, opts, receiptDest };
       }
       throw e;
     }
     receipt.candidate_sha = opts.candidateSha;
     receipt.source = sourceHashes();
-    const roots = protectedRoots(opts.repo);
-    const outDir = requireOutside(roots, resolve(opts.outDir), '--out-dir');
-    requireOutside(roots, resolve(opts.receipt), '--receipt');
-    // The guard refuses any path outside the candidate tree, so the toolchain must live outside the checkout.
-    const wranglerStat = lstatSync(opts.wrangler, { throwIfNoEntry: false });
-    if (!wranglerStat)
-      throw new Refusal('TOOLCHAIN_UNKNOWN', '--wrangler not found');
-    const wranglerReal = realpathSync(opts.wrangler);
-    if (roots.some((root) => isInside(wranglerReal, root))) {
-      throw new Refusal(
-        'TOOLCHAIN_UNKNOWN',
-        '--wrangler must be outside the checkout and its Git directories'
-      );
-    }
+    // Git is the fixed system executable, both here and on the path the guard searches.
+    const git = d.trustedGit();
+    requireGuardGit(git, process.env.PATH);
+    receipt.git = gitIdentity(git);
+    const roots = protectedRoots(opts.repo, git);
+    // Each path is validated once, kept, and re-verified right before it is used.
+    receiptDest = {
+      ...newPathOutside(resolve(opts.receipt), roots, '--receipt'),
+      roots,
+    };
+    const outDest = newPathOutside(resolve(opts.outDir), roots, '--out-dir');
+    const tool = pinToolchain(opts.wrangler, roots, '--wrangler');
 
     const serving = checkServingReadback(
       opts.servingReadback,
@@ -561,18 +502,23 @@ export function runStrictPublish(argv, deps = {}) {
     receipt.guard_preflight = d.guard(guardOpts, d.env);
     requireGuardPass(receipt.guard_preflight, 'preflight', bind);
 
+    const out = createOutDir(outDest, roots);
+    const outDir = out.path;
     const env = childEnv(d.env);
     receipt.host = d.host();
+    verifyToolchain(tool);
     receipt.toolchain = {
-      ...d.toolchain({ wrangler: opts.wrangler, env }),
-      wrangler_path: opts.wrangler,
-      wrangler_sha256: sha256(readFileSync(opts.wrangler)),
+      ...d.toolchain({ wrangler: tool.path, env, git }),
+      wrangler_path: tool.path,
+      wrangler_sha256: tool.sha256,
     };
 
+    verifyToolchain(tool);
+    verifyOutDir(out, roots);
     const b = d.build({
       repo: opts.repo,
       outDir,
-      wrangler: opts.wrangler,
+      wrangler: tool.path,
       env,
     });
     receipt.build = {
@@ -580,6 +526,8 @@ export function runStrictPublish(argv, deps = {}) {
       signal: b?.signal ?? null,
       out_dir: outDir,
     };
+    verifyToolchain(tool);
+    verifyOutDir(out, roots);
     if (b?.status !== 0 || b?.signal)
       throw new Refusal(
         'BUILD_FAILED',
@@ -597,6 +545,7 @@ export function runStrictPublish(argv, deps = {}) {
     requireGuardPass(receipt.guard_postbuild, 'postbuild', bind);
 
     // Credentials may be loaded only inside the provider adapter, after both guard passes.
+    verifyOutDir(out, roots);
     receipt.provider = { held: Boolean(d.provider.held) };
     const published = d.provider.publish({
       candidateSha: opts.candidateSha,
@@ -622,24 +571,16 @@ export function runStrictPublish(argv, deps = {}) {
         : { code: 'INTERNAL_ERROR', detail: 'unexpected publisher error' };
   }
   receipt.finished_at = new Date(d.now()).toISOString();
-  return { exit, receipt, opts };
-}
-
-function writeReceipt(path, receipt) {
-  const fd = openSync(path, 'wx', 0o600);
-  try {
-    writeSync(fd, JSON.stringify(receipt, null, 2) + '\n');
-  } finally {
-    closeSync(fd);
-  }
+  return { exit, receipt, opts, receiptDest };
 }
 
 export function main(argv, deps = {}, out = process.stdout) {
-  const { exit, receipt, opts } = runStrictPublish(argv, deps);
+  const { exit, receipt, receiptDest } = runStrictPublish(argv, deps);
   out.write(JSON.stringify(receipt) + '\n');
-  if (opts?.receipt && receipt.refusal?.code !== 'OUTPUT_INVALID') {
+  // Only a destination that passed validation is written; otherwise stdout is the receipt.
+  if (receiptDest) {
     try {
-      writeReceipt(opts.receipt, receipt);
+      writeReceiptAt(receiptDest, receiptDest.roots, receipt);
     } catch {
       process.stderr.write(
         'could not write --receipt; the stdout line is the only receipt\n'

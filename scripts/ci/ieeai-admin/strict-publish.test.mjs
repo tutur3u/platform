@@ -25,6 +25,10 @@ import {
 } from './strict-publish.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// The git a bare `git` command reaches on this host; the publisher must find the same one.
+const PATH_GIT = execFileSync('/bin/sh', ['-c', 'command -v git'], {
+  encoding: 'utf8',
+}).trim();
 const ENTRY = join(HERE, 'strict-publish.mjs');
 const GIT_ENV = {
   PATH: process.env.PATH,
@@ -128,6 +132,7 @@ function deps(over = {}) {
   const d = {
     calls,
     env: { PATH: process.env.PATH, HOME: home },
+    trustedGit: () => PATH_GIT,
     lsRemote: () => {
       calls.push('lsRemote');
       return `${S.main}\trefs/heads/main\n`;
@@ -142,7 +147,7 @@ function deps(over = {}) {
     },
     build: ({ outDir }) => {
       calls.push('build');
-      mkdirSync(outDir);
+      mkdirSync(outDir, { recursive: true });
       writeFileSync(join(outDir, 'index.js'), 'bundle');
       return { status: 0 };
     },
@@ -365,7 +370,7 @@ test('build: nonzero exit, signal, empty output or a dirtied checkout aborts bef
   assert.equal(run(args(), fail).receipt.refusal.code, 'BUILD_FAILED');
   const sig = deps({
     build: ({ outDir }) => {
-      mkdirSync(outDir);
+      mkdirSync(outDir, { recursive: true });
       writeFileSync(join(outDir, 'a'), 'x');
       return { status: null, signal: 'SIGKILL' };
     },
@@ -373,14 +378,14 @@ test('build: nonzero exit, signal, empty output or a dirtied checkout aborts bef
   assert.equal(run(args(), sig).receipt.refusal.code, 'BUILD_FAILED');
   const empty = deps({
     build: ({ outDir }) => {
-      mkdirSync(outDir);
+      mkdirSync(outDir, { recursive: true });
       return { status: 0 };
     },
   });
   assert.equal(run(args(), empty).receipt.refusal.code, 'BUILD_FAILED');
   const dirty = deps({
     build: ({ outDir, repo: r }) => {
-      mkdirSync(outDir);
+      mkdirSync(outDir, { recursive: true });
       writeFileSync(join(outDir, 'a'), 'x');
       writeFileSync(join(r, 'stray.txt'), 'x');
       return { status: 0 };
