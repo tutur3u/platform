@@ -111,16 +111,26 @@ source and vendored source are excluded. Text presentation follows the
 [Unicode 17 variation data](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-variation-sequences.txt)
 for characters whose default presentation is text.
 
+Next.js route folders named `test` or `tests` under `src/app/` are pages and
+are scanned like any other route.
+
 The rule covers the text values in each active app's English and Vietnamese
-message catalogs, including ICU messages. Existing occurrences are recorded by
-file in the per-locale baselines. Removing an emoji also removes its baseline
+message catalogs (`apps/<app>/messages/`), and in the catalogs that apps and UI
+packages ship from source (`apps/<app>/src/<area>/messages/` and
+`packages/<package>/[src/]messages/`, including named catalogs such as
+`edufest-2026.<locale>.json`), including ICU messages. Catalogs under test
+folders are excluded. Existing occurrences are recorded by file in the
+per-locale baselines. Removing an emoji also removes its baseline
 entry, so adding it back fails validation.
 
 Use localized text or shared icons. Remove baseline entries when their literals
 are removed. The check rejects baseline growth against the specified base or
 the merge base with `origin/main`. CI requires that comparison to be available.
 The initial baseline may include only literals that already exist in the base
-snapshot.
+snapshot. The root script suite (`turbo-unit-tests.yaml`, job `root-script-tests`)
+also scans the checked-out repository against the committed baselines in
+`scripts/check-ui-emoji.test.js` ("the repository stays within the emoji
+baselines"), so hosted CI enforces the rule even without the growth check.
 
 Path selectors for repository tests live in
 `scripts/check-changed/ci-contracts.js`. Guard selectors live in

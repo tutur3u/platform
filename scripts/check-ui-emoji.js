@@ -128,6 +128,17 @@ function catalogBaseline(text, locale) {
   return files;
 }
 
+/** The source baseline plus each locale baseline, read through readText. */
+function readBaselines(readText) {
+  const text = readText(BASELINE);
+  if (text === null) throw new Error(`Missing baseline ${BASELINE}`);
+  const baseline = readBaseline(text).files;
+  for (const [locale, file] of CATALOG_BASELINES) {
+    Object.assign(baseline, catalogBaseline(readText(file), locale));
+  }
+  return baseline;
+}
+
 function previousBaseline(root, ref) {
   if (!ref) return;
   const snapshot = readGitTree(root, ref);
@@ -171,12 +182,7 @@ function main(args, root = ROOT, env = process.env) {
     const snapshot = commit ? readGitTree(root, commit) : undefined;
     const readText =
       snapshot?.readText ?? ((file) => readWorkingText(root, file));
-    const text = readText(BASELINE);
-    if (text === null) throw new Error(`Missing baseline \${BASELINE}`);
-    const baseline = readBaseline(text).files;
-    for (const [locale, file] of CATALOG_BASELINES) {
-      Object.assign(baseline, catalogBaseline(readText(file), locale));
-    }
+    const baseline = readBaselines(readText);
     const errors = checkBaseline(
       scanUiEmoji(root, snapshot),
       baseline,
@@ -199,5 +205,6 @@ module.exports = {
   findEmojiMessages,
   literalCounts,
   main,
+  readBaselines,
   scanUiEmoji,
 };

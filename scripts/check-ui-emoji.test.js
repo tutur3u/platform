@@ -9,8 +9,13 @@ const {
   findEmojiLiterals,
   findEmojiMessages,
   literalCounts,
+  readBaselines,
+  scanUiEmoji,
 } = require('./check-ui-emoji.js');
 const {
+  messageLocale,
+  readWorkingText,
+  sourceRoot,
   uiPackageRoots,
   uiSourceMatcher,
   uiSourceTree,
@@ -405,4 +410,119 @@ test('grandfathers only message values present before the locale baseline exists
   const restored = runWithoutBase(directory);
   assert.equal(restored.status, 1, restored.stderr);
   assert.match(restored.stderr, /vi\.json adds to the emoji baseline/);
+});
+
+// Hosted enforcement: CI Root (turbo-unit-tests.yaml, root-script-tests) runs this
+// against the checked-out repository. Growth against the base stays with
+// check:changed and bun validate, which know the merge base.
+test('the repository stays within the emoji baselines', () => {
+  const commit = process.env.TUTURUUU_CHECK_COMMITTED_TREE;
+  const snapshot = commit
+    ? require('./check-changed/committed-tree.js').readGitTree(root, commit)
+    : undefined;
+  const readText =
+    snapshot?.readText ?? ((file) => readWorkingText(root, file));
+  assert.deepEqual(
+    checkBaseline(scanUiEmoji(root, snapshot), readBaselines(readText)),
+    []
+  );
+});
+
+test('route folders named test or tests are scanned like any other page', () => {
+  const tree = uiSourceTree(root);
+  for (const file of [
+    'apps/learn/src/app/[locale]/(dashboard)/[wsId]/courses/[courseId]/tests/[testId]/page.tsx',
+    'apps/teach/src/app/[locale]/(dashboard)/[wsId]/modules/[moduleId]/tests/[testId]/page.tsx',
+  ]) {
+    assert.ok(tree.files.includes(file), file);
+    assert.equal(tree.includes(file), true, file);
+  }
+  assert.equal(
+    sourceRoot('apps/fixture/src/app/test/page.tsx'),
+    'apps/fixture'
+  );
+  for (const file of [
+    'apps/fixture/src/app/__tests__/page.tsx',
+    'apps/fixture/src/app/tests/page.test.tsx',
+    'apps/fixture/src/app/fixtures/page.tsx',
+    'apps/fixture/src/test/page.tsx',
+    'apps/fixture/tests/app/page.tsx',
+  ]) {
+    assert.equal(sourceRoot(file), undefined, file);
+  }
+});
+
+test('scans portable and package message catalogs, but not test catalogs', () => {
+  const tree = uiSourceTree(root);
+  for (const [file, locale] of [
+    ['apps/apps/src/portable/messages/en.json', 'en'],
+    ['apps/apps/src/portable/messages/vi.json', 'vi'],
+    ['packages/marketing-shell/src/messages/en.json', 'en'],
+    ['packages/marketing-shell/src/messages/vi.json', 'vi'],
+    ['packages/roadmap-core/messages/en.json', 'en'],
+    ['packages/roadmap-core/messages/vi.json', 'vi'],
+    ['packages/roadmap-core/messages/edufest-2026.en.json', 'en'],
+    ['packages/roadmap-core/messages/edufest-2026.vi.json', 'vi'],
+  ]) {
+    assert.equal(messageLocale(file), locale, file);
+    assert.ok(tree.files.includes(file), file);
+    assert.equal(tree.includes(file), true, file);
+  }
+  for (const file of [
+    'packages/hive-ui/src/test/messages/en.json',
+    'apps/tanstack-web/src/messages/en.json',
+  ]) {
+    assert.equal(messageLocale(file), undefined, file);
+    assert.equal(tree.includes(file), false, file);
+  }
+});
+
+test('every scanned root accepts each JS and TS extension', () => {
+  for (const base of [
+    'apps/fixture/src/screen',
+    'packages/fixture/src/screen',
+    'apps/fixture/cloudflare/start/screen',
+    'apps/marketing/roadmap/screen',
+    'packages/transactional/emails/screen',
+  ]) {
+    for (const extension of ['ts', 'tsx', 'js', 'jsx']) {
+      assert.ok(sourceRoot(`${base}.${extension}`), `${base}.${extension}`);
+    }
+  }
+});
+
+test('baseline loading names a missing file and rejects misplaced entries', () => {
+  const files = {
+    'scripts/check-ui-emoji-baseline.json': '{"$scope":2}',
+    'scripts/check-ui-emoji/messages-en-baseline.json': '{}',
+    'scripts/check-ui-emoji/messages-vi-baseline.json': '{}',
+  };
+  const reader = (overrides) => (file) =>
+    ({ ...files, ...overrides })[file] ?? null;
+  assert.deepEqual(readBaselines(reader({})), {});
+  assert.throws(
+    () =>
+      readBaselines(reader({ 'scripts/check-ui-emoji-baseline.json': null })),
+    /^Error: Missing baseline scripts\/check-ui-emoji-baseline\.json$/
+  );
+  assert.throws(
+    () =>
+      readBaselines(
+        reader({
+          'scripts/check-ui-emoji-baseline.json':
+            '{"$scope":2,"apps/fixture/messages/en.json":{}}',
+        })
+      ),
+    /Catalog entries belong in their locale baselines/
+  );
+  assert.throws(
+    () =>
+      readBaselines(
+        reader({
+          'scripts/check-ui-emoji/messages-en-baseline.json':
+            '{"apps/fixture/messages/vi.json":{}}',
+        })
+      ),
+    /Unexpected file in the en message baseline/
+  );
 });

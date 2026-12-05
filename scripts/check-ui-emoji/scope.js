@@ -6,7 +6,11 @@ const { readGitTree } = require('../check-changed/committed-tree.js');
 const SOURCE = /^((apps|packages)\/[^/]+)\/src\//;
 const EXTRA_SOURCE =
   /^(?:(apps\/[^/]+)\/cloudflare\/start\/|(apps\/marketing)\/roadmap\/|(packages\/transactional)\/emails\/)/;
-const CATALOG = /^(apps\/[^/]+)\/messages\/([\w-]+)\.json$/;
+// App catalogs, plus catalogs shipped from an app's or package's source:
+// apps/<app>/messages/<locale>.json, apps/<app>/src/<area>/messages/<locale>.json,
+// packages/<pkg>/[src/]messages/[<name>.]<locale>.json.
+const CATALOG =
+  /^((?:apps|packages)\/[^/]+)\/(?:src\/(?:[^/]+\/)?)?messages\/(?:[\w-]+\.)?([\w-]+)\.json$/;
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
@@ -14,17 +18,36 @@ const EXCLUDED_DIRECTORY =
 const EXCLUDED_FILE =
   /(?:\.(?:test|spec|stories|story|e2e|mock|generated|gen)|-mock)\.[jt]sx?$/;
 
-function messageLocale(file) {
+const APP_ROUTES = '/src/app/';
+
+// Next.js route folders named test or tests under src/app are pages, not tests.
+function excludedDirectory(file) {
+  const routes = file.indexOf(APP_ROUTES);
+  if (routes === -1) return EXCLUDED_DIRECTORY.test(file);
+  const routePath = file
+    .slice(routes + APP_ROUTES.length)
+    .replace(/(?:^|\/)tests?\//g, '/');
+  return (
+    EXCLUDED_DIRECTORY.test(file.slice(0, routes + APP_ROUTES.length)) ||
+    EXCLUDED_DIRECTORY.test(routePath)
+  );
+}
+
+function catalogMatch(file) {
   const match = CATALOG.exec(file);
-  if (match && !INACTIVE.has(match[1])) return match[2];
+  if (match && !INACTIVE.has(match[1]) && !excludedDirectory(file))
+    return match;
+}
+
+function messageLocale(file) {
+  return catalogMatch(file)?.[2];
 }
 
 function sourceRoot(file) {
-  const catalog = CATALOG.exec(file);
-  if (catalog) return INACTIVE.has(catalog[1]) ? undefined : catalog[1];
+  if (CATALOG.test(file)) return catalogMatch(file)?.[1];
   if (
     !/\.[jt]sx?$/.test(file) ||
-    EXCLUDED_DIRECTORY.test(file) ||
+    excludedDirectory(file) ||
     EXCLUDED_FILE.test(file)
   ) {
     return;
