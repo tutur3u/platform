@@ -87,7 +87,12 @@ it('answers an automatic room search whose grounded response has no text', async
     })
     .mockResolvedValueOnce(emptyGrounded())
     .mockImplementationOnce(async (input) => {
+      // The fallback has no tools, keeps thinking short so text fits its
+      // budget, and never promises a search it cannot run.
       expect(input.tools).toEqual({});
+      expect(input.providerOptions?.google?.thinkingConfig).toBeDefined();
+      expect(input.system).not.toContain('You can search the web');
+      expect(input.system).toContain('cannot be verified');
       return result('Python 3.14 is the current release.');
     });
 
@@ -146,4 +151,24 @@ it('answers an explicit room search whose grounded response has no text', async 
 
   expect(answer.text).toBe('Python 3.14 is the current release.');
   expect(answer.searchIssue).toBe('search_grounding_unavailable');
+});
+
+it('does not answer again after the provider filtered the reply', async () => {
+  vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'synthetic');
+  mocks.generate
+    .mockImplementationOnce(async ({ tools }) => {
+      await tools.google_search.execute({});
+      return { ...result(''), finishReason: 'content-filter' };
+    })
+    .mockResolvedValueOnce(emptyGrounded());
+
+  const answer = await answerMeetChat([], 2048, question, model, context, {
+    automaticSearch: true,
+    allowSearch: true,
+    searchPrivacy: privacy,
+  });
+
+  expect(mocks.generate).toHaveBeenCalledTimes(2);
+  expect(answer.finishReason).toBe('content-filter');
+  expect(answer.text).toBe('');
 });

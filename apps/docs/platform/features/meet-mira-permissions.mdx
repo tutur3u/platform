@@ -370,19 +370,13 @@ Room Mira can always ground an `@mira` answer on Google Search:
   `MEET_MIRA_SEARCH_ENABLED` is `false` or `0`, or the meeting or paying
   workspace turns off **Google Search**. A workspace-key payer or a BYOK
   credential never searches. Parley excludes public Search.
-- **Automatic search.** Every `@mira` question in room chat, from members and
-  guests, offers the answering model a `google_search` tool. The model calls it
-  for current public facts such as prices, stock quotes, news, weather and
-  schedules. The tool sends only the question to a separate grounding call; the
-  room answer is that grounded answer with its source footer. When the room
-  budget, credits or the guard withhold Search, Mira answers without the web and
-  shows no notice.
-- **Always an answer.** A grounding call that returns no answer text counts
-  as unavailable Search: Mira answers
-  without the web, answering once more without tools if the turn would
-  otherwise be empty. The room's grounding call uses the model's fast thinking
-  setting so its output budget leaves room for answer text. Regression
-  coverage: `packages/ai/src/meetings/chat-room-search-fallback.test.ts`.
+- **Automatic search.** Every room `@mira` question offers the model a
+  `google_search` tool for current public facts; it grounds only the question
+  in a separate call and posts that answer with a source footer. Withheld
+  budget or credits answer without the web silently; a guard refusal or empty
+  grounded text answers without the web with a Search notice, retrying once
+  without tools rather than posting nothing
+  (`packages/ai/src/meetings/chat-room-search-fallback.test.ts`).
 - **The requester's choice.** A signed-in requester may also turn on **Search
   the web** for one question. That search runs before the answer, and Mira says
   when it could not search.
