@@ -27,14 +27,28 @@ export async function readResearchAccess(
       if (knownUser === undefined) user = await readResearchUser();
       return user?.id ?? null;
     },
-    getMemberWorkspaceId: async () => {
-      const workspace = await getWorkspace(wsId, { useAdmin: true, user });
-      return workspace?.joined ? workspace.id : null;
-    },
+    getMemberWorkspaceId: (requestedWsId, userId) =>
+      readMemberWorkspaceId(requestedWsId, userId, user),
     isResearchEnabled: (workspaceId) =>
       getFeatureFlag(workspaceId, 'research_app'),
   });
   return { access, user };
+}
+
+/**
+ * The workspace id when `userId` is a member of `wsId`, else null. The
+ * lookup runs on the admin client, so membership comes only from `joined`,
+ * computed for the verified actor, and an actor that is not `userId` never
+ * answers for it.
+ */
+export async function readMemberWorkspaceId(
+  wsId: string,
+  userId: string,
+  actor: SessionUser
+): Promise<string | null> {
+  if (!actor || actor.id !== userId) return null;
+  const workspace = await getWorkspace(wsId, { useAdmin: true, user: actor });
+  return workspace?.joined ? workspace.id : null;
 }
 
 /** The actor's workspaces, oldest membership first, bounded. */
