@@ -550,7 +550,7 @@ using the same local service and `NEXT_PUBLIC_*` settings as the runtime, then
 serves it with `next start -p 7809` behind Portless HTTPS. Budget an estimated
 3–8 extra minutes for the cold app build within the existing 45-minute Smoke or
 Nightly step. Set `E2E_TASKS_SATELLITE_MODE=dev` to serve `next dev` instead,
-for example to bisect a fixture regression.
+to bisect a fixture regression or on fleet hosts that must not build.
 
 Behind Portless, Next derives the proxy request URL from its plain HTTP listener,
 so the production `/verify-token` POST cannot reach itself through that URL.

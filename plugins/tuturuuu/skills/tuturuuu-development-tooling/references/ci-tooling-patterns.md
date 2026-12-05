@@ -1546,8 +1546,8 @@ Report-only runs are advisory and never gate promotion. See the runbook's
 section for runtime bounds, host-lock recovery and report-only acceptance.
 The Tasks fixture serves a production build by default; check shared session
 navigation and a fresh cross-app token handoff on hosted main after changes to
-it, and select `E2E_TASKS_SATELLITE_MODE=dev` only to bisect. Use the Tasks fixture script tests for build order, environment and
-launch arguments without starting Docker or Next.
+it; select `E2E_TASKS_SATELLITE_MODE=dev` only to bisect or on no-build hosts.
+Fixture script tests cover build order, env and launch args without Docker or Next.
 For E2E and deployment tooling, keep diagnostic output to the failing phase
 and validated metadata such as exit or HTTP status. Provider response bodies,
 subprocess messages, and lock command lines can carry credentials. Exercise CI

@@ -116,10 +116,12 @@ test('serves the Tasks production build unless dev is selected', () => {
     }),
     'production'
   );
-  assert.throws(
-    () => resolveTasksSatelliteMode({ E2E_TASKS_SATELLITE_MODE: 'prod' }),
-    /E2E_TASKS_SATELLITE_MODE/u
-  );
+  for (const mode of ['prod', '']) {
+    assert.throws(
+      () => resolveTasksSatelliteMode({ E2E_TASKS_SATELLITE_MODE: mode }),
+      /E2E_TASKS_SATELLITE_MODE/u
+    );
+  }
 });
 
 test('builds dependencies before the production app and skips the app build in dev', async () => {
