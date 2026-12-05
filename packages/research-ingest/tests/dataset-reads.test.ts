@@ -131,6 +131,9 @@ test('a manifest entry outside files/ is refused, so a dev run cannot read held-
     'manifest.json',
     'files/../truth/held-out.json',
     '../outside.txt',
+    'files/..\\truth\\held-out.json',
+    'files\\..\\truth\\held-out.json',
+    'files/sub\\..\\..\\truth/held-out.json',
   ]) {
     await writeFile(
       join(data, 'manifest.json'),

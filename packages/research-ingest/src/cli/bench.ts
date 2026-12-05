@@ -36,8 +36,8 @@ import {
 import { operatorConfigPath } from './bench-paths';
 import {
   assertDatasetRoot,
-  isDatasetMember,
   readDatasetFile,
+  readDatasetMember,
 } from './dataset-files';
 import { projectFlag } from './project-flag';
 import type { CliIo, parseArgs as ParseArgs } from './commands';
@@ -111,11 +111,11 @@ async function readSplit(
   const documents: BenchDocument[] = [];
   for (const file of manifest.files) {
     if (file.split !== split) continue;
-    if (typeof file.path !== 'string' || !isDatasetMember(file.path))
+    if (typeof file.path !== 'string')
       throw new TypeError(
         `Manifest path is not a dataset file under files/: ${String(file.path)}`
       );
-    const bytes = new Uint8Array(await readDatasetFile(root, file.path));
+    const bytes = new Uint8Array(await readDatasetMember(root, file.path));
     const result = await run.ingest({
       projectId,
       name: file.path,

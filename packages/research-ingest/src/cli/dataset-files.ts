@@ -7,25 +7,55 @@ function isBelow(path: string, directory: string): boolean {
 }
 
 /**
- * Reads `relativePath` inside a generated dataset. The file must be a
- * regular file (not a symlink) whose real path stays inside the dataset's
- * real root, so a planted link cannot pull bytes from outside it.
+ * A dataset path part that could leave its directory: empty, `.`, `..`, or
+ * one holding a backslash, which Windows path handling treats as a separator
+ * (`files/..\\truth\\held-out.json` would otherwise resolve into truth/).
+ */
+function unsafePart(part: string): boolean {
+  return part === '' || part === '.' || part === '..' || part.includes('\\');
+}
+
+/**
+ * Reads `relativePath` inside a generated dataset. Every `/`-separated part
+ * must be a plain name, and the file must be a regular file (not a symlink)
+ * whose real path stays inside the dataset's real root, so a planted link
+ * cannot pull bytes from outside it. With `area`, the path must also sit
+ * under `<root>/<area>`, lexically and by real path, so a member read cannot
+ * reach truth/ or the manifest even through a link inside the dataset.
  */
 export async function readDatasetFile(
   root: string,
-  relativePath: string
+  relativePath: string,
+  area?: string
 ): Promise<Buffer> {
-  const target = resolve(root, ...relativePath.split('/'));
-  if (!isBelow(target, root))
+  const parts = relativePath.split('/');
+  if (parts.some(unsafePart))
+    throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
+  const container = area ? join(root, area) : root;
+  const target = resolve(root, ...parts);
+  if (!isBelow(target, container))
     throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
   const info = await lstat(target);
   if (!info.isFile())
     throw new TypeError(
       `Dataset path is not a regular file (symlinks are refused): ${relativePath}`
     );
-  if (!isBelow(await realpath(target), await realpath(root)))
+  const realRoot = await realpath(root);
+  if (!isBelow(await realpath(target), area ? join(realRoot, area) : realRoot))
     throw new TypeError(`Dataset path escapes the dataset: ${relativePath}`);
   return readFile(target);
+}
+
+/** Reads one manifest member: a plain path under files/, contained there. */
+export async function readDatasetMember(
+  root: string,
+  path: string
+): Promise<Buffer> {
+  if (!isDatasetMember(path))
+    throw new TypeError(
+      `Manifest path is not a dataset file under files/: ${path}`
+    );
+  return readDatasetFile(root, path, 'files');
 }
 
 /**
@@ -50,11 +80,7 @@ export async function assertDatasetRoot(root: string): Promise<void> {
 /** Dataset member files live under files/; truth and the manifest never do. */
 export function isDatasetMember(path: string): boolean {
   const parts = path.split('/');
-  return (
-    parts.length > 1 &&
-    parts[0] === 'files' &&
-    parts.every((part) => part !== '' && part !== '.' && part !== '..')
-  );
+  return parts.length > 1 && parts[0] === 'files' && !parts.some(unsafePart);
 }
 
 /**
