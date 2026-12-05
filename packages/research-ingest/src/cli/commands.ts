@@ -45,6 +45,7 @@ import {
   isInsideTruth,
   isRootMetadata,
 } from './dataset-files';
+import { onPremHelp, runNodeCommand, runUpCommand } from './onprem';
 import { projectFlag } from './project-flag';
 
 export interface CliIo {
@@ -69,9 +70,7 @@ export const researchHelp = `ttr research <command>
   ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
       Read every file under <path> into local adapters. Nothing is dropped: unknown or
       unreadable files are stored, hashed and flagged. Create <out>/STOP to halt model calls.
-${benchHelp}
-  Coming with later Research lanes: up, node add.
-`;
+${benchHelp}${onPremHelp}`;
 
 const valueFlags = new Set([
   '--scenario',
@@ -89,6 +88,13 @@ const valueFlags = new Set([
   '--max-documents',
   '--from',
   '--format',
+  '--profile',
+  '--write',
+  '--id',
+  '--name',
+  '--hostname',
+  '--server',
+  '--register',
 ]);
 
 export function parseArgs(argv: readonly string[]): {
@@ -392,12 +398,8 @@ export async function runResearch(
     if (command === 'bench') return await runBenchCommand(rest, io, parseArgs);
     if (command === 'export')
       return await runExportCommand(rest, io, parseArgs);
-    if (['up', 'node'].includes(command)) {
-      io.stderr(
-        `ttr research ${command} is not available yet; it ships with a later Research lane.\n`
-      );
-      return 2;
-    }
+    if (command === 'up') return await runUpCommand(rest, io, parseArgs);
+    if (command === 'node') return await runNodeCommand(rest, io, parseArgs);
     io.stderr(`Unknown research command: ${command}\n\n${researchHelp}`);
     return 2;
   } catch (error) {

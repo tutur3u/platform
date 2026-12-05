@@ -191,7 +191,7 @@ test('ingest with a models config calls only the configured loopback host and ha
   expect(report.summary['needs-model']).toBe(2);
 });
 
-test('the Cloudflare target is config only, and later-lane commands are not available yet', async () => {
+test('the Cloudflare target is config only, and up and node need their required flags', async () => {
   const plan = io();
   expect(
     await runResearch(
@@ -203,11 +203,12 @@ test('the Cloudflare target is config only, and later-lane commands are not avai
     target: 'cloudflare',
     writes: 'none',
   });
-  for (const command of ['up', 'node']) {
-    const later = io();
-    expect(await runResearch([command], later.io)).toBe(2);
-    expect(later.err.join('')).toContain('later Research lane');
-  }
+  const up = io();
+  expect(await runResearch(['up'], up.io)).toBe(2);
+  expect(up.err.join('')).toContain('--profile demo|onprem|gpu-node');
+  const node = io();
+  expect(await runResearch(['node'], node.io)).toBe(2);
+  expect(node.err.join('')).toContain('node add --id <id>');
   const help = io();
   expect(await runResearch(['--help'], help.io)).toBe(0);
   expect(help.out.join('')).toContain('generate --scenario <pack> --size <n>');
