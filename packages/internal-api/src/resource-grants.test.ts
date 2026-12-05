@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createResourceGrantInputSchema,
+  isResourceGrantExpiringSoon,
   RESOURCE_GRANT_INTERNAL_WORKSPACE_ID,
   resourceGrantExpiryIssue,
   resourceGrantRoleSatisfies,
@@ -66,6 +67,16 @@ describe('resource grant expiry', () => {
     expect(
       resourceGrantStatus({ expiresAt: at(day), revokedAt: at(-1) }, NOW)
     ).toBe('revoked');
+  });
+
+  it('warns about active grants ending within 14 days', () => {
+    const soon = (expiresAt: string | null, revokedAt: string | null = null) =>
+      isResourceGrantExpiringSoon({ expiresAt, revokedAt }, NOW);
+    expect(soon(at(14 * day))).toBe(true);
+    expect(soon(at(14 * day + 1))).toBe(false);
+    expect(soon(null)).toBe(false);
+    expect(soon(at(0))).toBe(false);
+    expect(soon(at(day), at(-1))).toBe(false);
   });
 });
 

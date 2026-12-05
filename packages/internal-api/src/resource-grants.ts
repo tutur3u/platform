@@ -88,6 +88,22 @@ export function resourceGrantStatus(
   return 'active';
 }
 
+/** Managers are warned this many days before an active grant ends. */
+export const RESOURCE_GRANT_EXPIRY_WARNING_DAYS = 14;
+
+/** True when an active grant ends within the warning window. */
+export function isResourceGrantExpiringSoon(
+  grant: { expiresAt: string | null; revokedAt: string | null },
+  now: Date = new Date()
+) {
+  if (!grant.expiresAt || resourceGrantStatus(grant, now) !== 'active')
+    return false;
+  return (
+    Date.parse(grant.expiresAt) - now.getTime() <=
+    RESOURCE_GRANT_EXPIRY_WARNING_DAYS * 86_400_000
+  );
+}
+
 export type ResourceGrantExpiryIssue =
   | 'expiry_required'
   | 'expiry_in_past'
@@ -159,7 +175,7 @@ export const RESOURCE_GRANT_ERROR_CODES = [
   'RESOURCE_GRANT_EXPIRY_IN_PAST',
   'RESOURCE_GRANT_EXPIRY_TOO_FAR',
   'RESOURCE_GRANT_SELF_GRANT',
-  'RESOURCE_GRANT_GRANTEE_NOT_FOUND',
+  'RESOURCE_GRANT_GRANTEE_UNAVAILABLE',
   'RESOURCE_GRANT_CONFLICT',
   'RESOURCE_GRANT_NOT_FOUND',
   'RESOURCE_GRANT_REVOKED',
@@ -190,6 +206,10 @@ export interface ResourceGrantResponse {
 
 export interface ResourceGrantShareTargetsResponse {
   data: ResourceGrantWorkspace[];
+}
+
+export interface ResourceGrantShareTargetResponse {
+  data: ResourceGrantWorkspace;
 }
 
 // Client -----------------------------------------------------------------------
@@ -236,6 +256,24 @@ export async function listResourceGrantShareTargets(
   const query = new URLSearchParams({ resourceType });
   return getInternalApiClient(options).json<ResourceGrantShareTargetsResponse>(
     `${grantsPath(workspaceId)}/share-targets?${query.toString()}`,
+    { cache: 'no-store' }
+  );
+}
+
+/**
+ * Display name of a pasted workspace id, so the sharer can confirm the
+ * partner before granting. Unknown, personal and other unavailable ids all
+ * answer the same `RESOURCE_GRANT_GRANTEE_UNAVAILABLE` error.
+ */
+export async function resolveResourceGrantShareTarget(
+  workspaceId: string,
+  resourceType: ResourceGrantType,
+  granteeWsId: string,
+  options?: InternalApiClientOptions
+) {
+  const query = new URLSearchParams({ resourceType });
+  return getInternalApiClient(options).json<ResourceGrantShareTargetResponse>(
+    `${grantsPath(workspaceId)}/share-targets/${encodePathSegment(granteeWsId)}?${query.toString()}`,
     { cache: 'no-store' }
   );
 }
