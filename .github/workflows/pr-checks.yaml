@@ -88,6 +88,7 @@ jobs:
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /scripts/ci/commit-trailer-check.js
+            /scripts/ci/commit-types.js
       - name: Reject Co-authored-by trailers
         env:
           GH_TOKEN: ${{ github.token }}

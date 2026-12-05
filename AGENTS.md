@@ -223,10 +223,8 @@ time.
   `bun git-commit-window claim` or wait with `bun git-commit-window wait`.
   Claims last 5-10 minutes, default to 10 minutes, and must be released after
   the commit operation finishes or aborts.
-- Use Conventional Commits for authored commits and branch names accepted by the
-  repo checker (`feature/`, `feat/`, `fix/`, `bugfix/`, `hotfix/`, `release/`,
-  `chore/`, `docs/`, `style/`, `refactor/`, `perf/`, `dependabot/`,
-  `claude/`).
+- Use Conventional Commit subjects and branch names accepted by the
+  [branch check](.github/workflows/branch-name-check.yaml).
 - Do not manually bump `TUTURUUU_PLATFORM_VERSION`, package versions,
   changelogs, or plugin versions for ordinary authored work. Release Please owns
   version updates. Keep release-please annotations intact, and use

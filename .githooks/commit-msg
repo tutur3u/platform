@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+set -eu
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+git stripspace --strip-comments < "$1" |
+  node "$ROOT_DIR/scripts/ci/commit-trailer-check.js" --local

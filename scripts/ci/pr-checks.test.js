@@ -434,6 +434,10 @@ test('the commit trailer check runs on every full PR run and fails the aggregate
   });
   assert.equal(job.steps[0].with['persist-credentials'], false);
   assert.equal(job.steps[0].with['fetch-depth'], 1);
+  assert.deepEqual(job.steps[0].with['sparse-checkout'].trim().split('\n'), [
+    '/scripts/ci/commit-trailer-check.js',
+    '/scripts/ci/commit-types.js',
+  ]);
   assert.match(job.steps.at(-1).run, /commit-trailer-check\.js/u);
   assert.match(job.steps.at(-1).run, /set -euo pipefail/u);
   assert.ok(workflow.jobs.gate.needs.includes('commit-trailers'));

@@ -38,7 +38,9 @@ The basic structure of a conventional commit is:
 
 ### Types
 
-Tuturuuu uses the following commit types:
+The [commit-type list](https://github.com/tutur3u/platform/blob/main/scripts/ci/commit-types.js)
+defines the types accepted in commit subjects. Branch names use the separate
+prefixes in [Conventional Branches](#conventional-branches).
 
 | Type       | Description                                     | Example                                          |
 | ---------- | ----------------------------------------------- | ------------------------------------------------ |
@@ -52,6 +54,7 @@ Tuturuuu uses the following commit types:
 | `build`    | Changes affecting build system or dependencies  | `build: update dependency to fix security issue` |
 | `ci`       | Changes to CI configuration files and scripts   | `ci: simplify workflow branch filters`           |
 | `chore`    | Routine tasks, maintenance                      | `chore: update package.json metadata`            |
+| `revert`   | Reversal of a previous change                   | `revert: remove the new cache layer`             |
 
 ### Scopes
 
