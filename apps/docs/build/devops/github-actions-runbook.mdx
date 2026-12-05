@@ -385,14 +385,14 @@ the release fails.
 
 ### Independent control Worker releases
 
-`verify-apps` requires Web verification and all app deploys to succeed or skip
-before Coordination, Cron Control, Deploy Coordinator and Devbox Control publish.
-Set `"protocol-change": "control-plane-first"` in `.github/production-plan.json`
-to reject mixed rounds. Verify the control-only round, then clear the marker and promote apps.
-Cron Control, Coordination and Devbox Control accept `release=true` and `source_sha`
-at main. Require CI evidence, an enforced lease, a same-run prebuilt artifact and settings
-verification. Enable main in the protected environments after coordinator authorization.
-Publishers check fast-forward and verify the source version at 100% traffic.
+`verify-apps` needs Web verification and every app deploy to succeed or skip before Coordination, Cron
+Control, Deploy Coordinator and Devbox Control publish. A failed fence holds the run's migration recovery,
+even for independent apps; Deploy Coordinator's own failures never hold it. Add each new planner workflow
+blob to the marker producer exactly, after review. Set `"protocol-change": "control-plane-first"` in
+`.github/production-plan.json` to reject mixed rounds; verify the control-only round, then clear it and
+promote apps. Cron Control, Coordination and Devbox Control take `release=true` with main `source_sha`, CI
+evidence, an enforced lease, a same-run artifact and verified settings; enable main in protected environments
+after coordinator authorization. Publishers check fast-forward and verify the source version at 100% traffic.
 
 ### Independent Wave 1 releases
 
