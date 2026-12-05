@@ -79,7 +79,7 @@ export function TaskCardDates({
   if (!showStart && !showDueDate) return null;
 
   return (
-    <div className="mb-1 space-y-0.5 text-[10px] leading-snug">
+    <div className="mb-1 space-y-0.5 text-2xs leading-snug">
       {showStart && (
         <div className="flex items-center gap-1 text-muted-foreground">
           <Clock className="h-2.5 w-2.5 shrink-0" />
@@ -109,7 +109,7 @@ export function TaskCardDates({
               {t('overdue')}
             </Badge>
           ) : now ? (
-            <span className="ml-1 hidden text-[10px] text-muted-foreground md:inline">
+            <span className="ml-1 hidden text-2xs text-muted-foreground md:inline">
               {exact(endDate)}
             </span>
           ) : null}
@@ -142,7 +142,7 @@ export function TaskCardResolvedDate({ task, taskList, now }: CardDateProps) {
           : absolute(date)}
       </span>
       {now && (
-        <span className="ml-1 hidden shrink-0 text-[10px] text-muted-foreground md:inline">
+        <span className="ml-1 hidden shrink-0 text-2xs text-muted-foreground md:inline">
           {exact(date)}
         </span>
       )}
