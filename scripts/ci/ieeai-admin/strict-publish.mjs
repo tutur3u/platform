@@ -331,18 +331,22 @@ export function hashTree(dir) {
 }
 
 // Build with the pinned wrangler binary in dry-run mode: bundles the Worker, never contacts the provider.
-export function defaultBuild({ repo, outDir, wrangler, env }) {
-  const r = spawnSync(wrangler, ['deploy', '--dry-run', '--outdir', outDir], {
-    cwd: repo,
-    env,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 10 * 60_000,
-  });
+export function defaultBuild({ repo, outDir, wrangler, env, node }) {
+  const r = spawnSync(
+    node,
+    [wrangler, 'deploy', '--dry-run', '--outdir', outDir],
+    {
+      cwd: repo,
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 10 * 60_000,
+    }
+  );
   return { status: r.status ?? 1, signal: r.signal ?? null };
 }
 
-export function defaultToolchain({ wrangler, env, git }) {
+export function defaultToolchain({ wrangler, env, git, node }) {
   const version = (cmd, args) => {
     const r = spawnSync(cmd, args, {
       env,
@@ -360,7 +364,7 @@ export function defaultToolchain({ wrangler, env, git }) {
   return {
     node: process.version,
     git: version(git, ['--version']),
-    wrangler: version(wrangler, ['--version']),
+    wrangler: version(node, [wrangler, '--version']),
   };
 }
 
@@ -411,10 +415,13 @@ function requireGuardPass(g, phase, { candidateSha, servingSha, mainSha }) {
 
 // Credential-free environment for child processes: the guard has already proven none is present.
 function childEnv(env) {
-  const keep = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'XDG_CONFIG_HOME'];
-  return Object.fromEntries(
-    keep.filter((k) => env[k] !== undefined).map((k) => [k, env[k]])
-  );
+  const keep = ['HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'XDG_CONFIG_HOME'];
+  return {
+    ...Object.fromEntries(
+      keep.filter((k) => env[k] !== undefined).map((k) => [k, env[k]])
+    ),
+    PATH: TRUSTED_PATH,
+  };
 }
 
 export function runStrictPublish(argv, deps = {}) {
@@ -469,7 +476,20 @@ export function runStrictPublish(argv, deps = {}) {
     // Git is the fixed system executable, both here and on the path the guard searches.
     const git = d.trustedGit();
     requireGuardGit(git, process.env.PATH);
+    const gitPin = pinToolchain(git, [], 'Git');
     receipt.git = gitIdentity(git);
+    const guarded = (inputs) => {
+      verifyToolchain(gitPin);
+      requireGuardGit(gitPin.path, TRUSTED_PATH);
+      const prior = process.env.PATH;
+      try {
+        process.env.PATH = TRUSTED_PATH;
+        return d.guard(inputs, d.env);
+      } finally {
+        if (prior === undefined) delete process.env.PATH;
+        else process.env.PATH = prior;
+      }
+    };
     const roots = protectedRoots(opts.repo, git);
     // Each path is validated once, kept, and re-verified right before it is used.
     receiptDest = {
@@ -479,13 +499,37 @@ export function runStrictPublish(argv, deps = {}) {
     const outDest = newPathOutside(resolve(opts.outDir), roots, '--out-dir');
     const tool = pinToolchain(opts.wrangler, roots, '--wrangler');
 
+    const node = pinToolchain(process.execPath, roots, 'Node');
+    const dist = join(dirname(dirname(tool.path)), 'wrangler-dist');
+    const packageDigest = lstatSync(dist, { throwIfNoEntry: false })
+      ? hashTree(dist).sha256
+      : null;
+    if (
+      !packageDigest &&
+      (d.build === defaultBuild || d.toolchain === defaultToolchain)
+    )
+      throw new Refusal('TOOLCHAIN_UNKNOWN', 'missing installed distribution');
+    const verifyBuildTools = () => {
+      verifyToolchain(tool);
+      verifyToolchain(node);
+      if (packageDigest && hashTree(dist).sha256 !== packageDigest)
+        throw new Refusal(
+          'TOOLCHAIN_CHANGED',
+          'installed distribution changed'
+        );
+    };
+
     const serving = checkServingReadback(
       opts.servingReadback,
       opts.servingReadbackSha256,
       d.now()
     );
     receipt.serving = serving;
-    const mainSha = readFreshMain(d.lsRemote);
+    const freshMain = () => {
+      verifyToolchain(gitPin);
+      return readFreshMain(() => d.lsRemote(CANONICAL_REMOTE, gitPin.path));
+    };
+    const mainSha = freshMain();
     receipt.main = { sha: mainSha, read_at: new Date(d.now()).toISOString() };
     const bind = {
       candidateSha: opts.candidateSha,
@@ -499,26 +543,35 @@ export function runStrictPublish(argv, deps = {}) {
       candidateSha: opts.candidateSha,
     };
 
-    receipt.guard_preflight = d.guard(guardOpts, d.env);
+    receipt.guard_preflight = guarded(guardOpts);
     requireGuardPass(receipt.guard_preflight, 'preflight', bind);
 
     const out = createOutDir(outDest, roots);
     const outDir = out.path;
     const env = childEnv(d.env);
     receipt.host = d.host();
-    verifyToolchain(tool);
+    verifyBuildTools();
     receipt.toolchain = {
-      ...d.toolchain({ wrangler: tool.path, env, git }),
+      ...d.toolchain({
+        wrangler: tool.path,
+        env,
+        git: gitPin.path,
+        node: node.path,
+      }),
       wrangler_path: tool.path,
       wrangler_sha256: tool.sha256,
+      distribution_sha256: packageDigest,
+      node_path: node.path,
+      node_sha256: node.sha256,
     };
 
-    verifyToolchain(tool);
+    verifyBuildTools();
     verifyOutDir(out, roots);
     const b = d.build({
       repo: opts.repo,
       outDir,
       wrangler: tool.path,
+      node: node.path,
       env,
     });
     receipt.build = {
@@ -526,7 +579,7 @@ export function runStrictPublish(argv, deps = {}) {
       signal: b?.signal ?? null,
       out_dir: outDir,
     };
-    verifyToolchain(tool);
+    verifyBuildTools();
     verifyOutDir(out, roots);
     if (b?.status !== 0 || b?.signal)
       throw new Refusal(
@@ -535,13 +588,13 @@ export function runStrictPublish(argv, deps = {}) {
       );
     receipt.build.output = hashTree(outDir);
 
-    const mainAfter = readFreshMain(d.lsRemote);
+    const mainAfter = freshMain();
     if (mainAfter !== mainSha)
       throw new Refusal(
         'MAIN_MOVED',
         `main moved during the build: ${mainSha} -> ${mainAfter}`
       );
-    receipt.guard_postbuild = d.guard(guardOpts, d.env);
+    receipt.guard_postbuild = guarded(guardOpts);
     requireGuardPass(receipt.guard_postbuild, 'postbuild', bind);
 
     // Credentials may be loaded only inside the provider adapter, after both guard passes.

@@ -30,19 +30,24 @@ stdout as the only receipt.
    guard runs `git` through `PATH`, so the first `git` on `PATH` must resolve
    to that same executable, or the run refuses with `GIT_UNTRUSTED`. Run the
    publisher with a `PATH` whose first `git` is the system one. The receipt
-   records the Git path, its real path and its SHA-256.
+   records the Git path, its real path and its SHA-256. On macOS the system
+   path may be an Xcode launcher. The receipt binds that launcher, while the
+   Git version comes from the executable it dispatches. Both guard calls
+   re-verify the pin and use a fixed system search path.
 3. **Paths.** The receipt, out-dir and `--wrangler` paths are validated once
-   and kept. Containment is decided by filesystem identity (device and inode)
+   and kept after trusted Git confirms that `--repo` is the checkout root.
+   Containment is decided by filesystem identity (device and inode)
    against every ancestor, so a differently cased spelling or a symlink of the
    checkout or its Git directories is still recognised. A linked worktree keeps
    its Git directories outside the checkout, and they are protected too.
    - The receipt and the out-dir must be new entries in an existing directory
-     outside those protected roots. That directory must not be writable by
-     other users unless it has the sticky bit.
+     outside those protected roots. The parent must belong to the caller or
+     root. Group- or other-writable ancestors require the sticky bit.
    - Any existing entry at those paths is refused, including a dangling
      symlink.
-   - The Wrangler binary is pinned by its real path, identity, size, mtime
-     and SHA-256. It must also live outside the checkout, because the guard
+   - The Node executable and Wrangler entry point are pinned by real path,
+     identity, size, mtime, ctime and SHA-256. The installed distribution has
+     its own tree hash. Keep the toolchain outside the checkout, because the guard
      refuses any path that is not in the candidate tree, ignored files such as
      `node_modules/` and `.wrangler/` included.
 4. **Serving readback.** It reads `--serving-readback`, a JSON file of at most
@@ -67,8 +72,8 @@ stdout as the only receipt.
    `CLOUDFLARE_*`, `CF_*` or `WRANGLER_*` / `IEEAI_*` secret names, through a
    Wrangler login file, or through `.dev.vars`.
 7. **Build.** The publisher creates the out-dir itself, exclusively and with
-   mode `0700`, after the guard passes. It then runs the pinned Wrangler
-   binary from its real path with `deploy --dry-run --outdir <out-dir>`, in an
+   mode `0700`, after the guard passes. It then runs the Wrangler entry point
+   with the pinned absolute Node executable and `deploy --dry-run --outdir <out-dir>`, in an
    environment with no credentials. Right before and right after the build it
    checks again:
    - the out-dir's identity and its parent (`OUTPUT_CHANGED`);
@@ -79,7 +84,8 @@ stdout as the only receipt.
 9. **Receipt binding.** The receipt records:
    - host, platform and architecture;
    - the Git identity, and the Node, Git and Wrangler versions;
-   - the Wrangler binary's SHA-256;
+   - the SHA-256 of the Node executable, the Wrangler entry point and the
+     installed distribution;
    - the SHA-256 of the publisher, its path module and the guard;
    - the readback digest;
    - both guard results;

@@ -126,8 +126,11 @@ function gitDirectory(git, repo, flag) {
 // A linked worktree keeps both Git directories outside the checkout.
 export function protectedRoots(repo, git) {
   try {
+    const top = gitDirectory(git, repo, '--show-toplevel');
+    if (idOf(statSync(top)) !== idOf(statSync(repo)))
+      throw new Refusal('OUTPUT_INVALID', '--repo must be the checkout root');
     const paths = [
-      repo,
+      top,
       gitDirectory(git, repo, '--absolute-git-dir'),
       gitDirectory(git, repo, '--git-common-dir'),
     ];
@@ -158,6 +161,20 @@ function insideRoots(dir, roots) {
   }
 }
 
+function trustedOwner(st) {
+  return st.uid === 0 || st.uid === process.getuid();
+}
+
+function trustedParents(dir) {
+  if (!trustedOwner(statSync(dir))) return false;
+  for (let path = dir; ; path = dirname(path)) {
+    const st = statSync(path);
+    if (!st.isDirectory() || (st.mode & 0o022 && !(st.mode & 0o1000)))
+      return false;
+    if (dirname(path) === path) return true;
+  }
+}
+
 // A new entry in an existing directory outside every protected root. The returned
 // destination keeps the canonical path and the parent's identity for re-verification.
 export function newPathOutside(path, roots, label) {
@@ -182,10 +199,10 @@ export function newPathOutside(path, roots, label) {
       `${label} must be outside the checkout and its Git directories`
     );
   // Others may not rename or replace entries here, except under the sticky bit.
-  if (st.mode & 0o022 && !(st.mode & 0o1000))
+  if (!trustedParents(parent))
     throw new Refusal(
       'OUTPUT_INVALID',
-      `${label} parent is writable by other users without the sticky bit`
+      `${label} parent or ancestors are untrusted`
     );
   const real = join(parent, name);
   // lstat, so an existing symlink, even a dangling one, counts as existing.
@@ -196,7 +213,12 @@ export function newPathOutside(path, roots, label) {
 
 function verifyParent(dest, roots) {
   const st = statSync(dest.parent, { throwIfNoEntry: false });
-  if (!st || idOf(st) !== dest.parentId || insideRoots(dest.parent, roots))
+  if (
+    !st ||
+    idOf(st) !== dest.parentId ||
+    !trustedParents(dest.parent) ||
+    insideRoots(dest.parent, roots)
+  )
     throw new Refusal(
       'OUTPUT_CHANGED',
       `${dest.label} parent changed after validation`
@@ -242,8 +264,16 @@ export function pinToolchain(path, roots, label) {
     throw new Refusal('TOOLCHAIN_UNKNOWN', `${label} not found`);
   }
   const st = statSync(real);
-  if (!st.isFile())
-    throw new Refusal('TOOLCHAIN_UNKNOWN', `${label} is not a regular file`);
+  if (
+    !st.isFile() ||
+    !trustedOwner(st) ||
+    st.mode & 0o022 ||
+    !trustedParents(dirname(real))
+  )
+    throw new Refusal(
+      'TOOLCHAIN_UNKNOWN',
+      `${label} is not a trusted regular file`
+    );
   if (insideRoots(dirname(real), roots))
     throw new Refusal(
       'TOOLCHAIN_UNKNOWN',
@@ -255,6 +285,7 @@ export function pinToolchain(path, roots, label) {
     id: idOf(st),
     size: st.size,
     mtimeMs: st.mtimeMs,
+    ctimeMs: st.ctimeMs,
     sha256: sha256(readFileSync(real)),
   };
 }
@@ -266,6 +297,10 @@ export function verifyToolchain(pin) {
     idOf(st) !== pin.id ||
     st.size !== pin.size ||
     st.mtimeMs !== pin.mtimeMs ||
+    st.ctimeMs !== pin.ctimeMs ||
+    !trustedOwner(st) ||
+    st.mode & 0o022 ||
+    !trustedParents(dirname(pin.path)) ||
     sha256(readFileSync(pin.path)) !== pin.sha256
   )
     throw new Refusal(

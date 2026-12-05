@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   appendFileSync,
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -384,4 +385,69 @@ test('L1: a Git directory whose name ends in whitespace is used exactly as Git p
     deps({ lsRemote: () => `${head}\trefs/heads/main\n` })
   );
   assert.equal(inside.receipt.refusal?.code, 'OUTPUT_INVALID');
+});
+
+test('r4 M: a checkout subdirectory is refused before validating destinations', () => {
+  const subdir = join(repo, 'nested');
+  const receipt = join(repo, 'receipt.json');
+  mkdirSync(subdir);
+  try {
+    const result = runStrictPublish(
+      args({ repoPath: subdir, receipt }),
+      deps()
+    );
+    assert.equal(result.receipt.refusal?.code, 'OUTPUT_INVALID');
+    assert.equal(result.receiptDest, null);
+    assert.equal(existsSync(receipt), false);
+  } finally {
+    rmSync(subdir);
+  }
+});
+
+test('r4 L1: both guards run with the fixed system PATH', () => {
+  const seen = [];
+  const d = deps();
+  const guard = d.guard;
+  d.guard = (...inputs) => {
+    seen.push(process.env.PATH);
+    return guard(...inputs);
+  };
+  const r = runStrictPublish(args(), d);
+  assert.equal(r.exit, 0, JSON.stringify(r.receipt.refusal));
+  assert.deepEqual(seen, Array(2).fill('/usr/bin:/bin:/usr/sbin:/sbin'));
+});
+
+test('r4 L2: an output ancestor without a trusted write mode refuses', () => {
+  const ancestor = fresh('shared-parent');
+  const parent = join(ancestor, 'private');
+  mkdirSync(parent, { recursive: true });
+  chmodSync(ancestor, 0o775);
+  const { receipt } = runStrictPublish(
+    args({ outDir: join(parent, 'dist') }),
+    deps()
+  );
+  assert.equal(receipt.refusal?.code, 'OUTPUT_INVALID');
+});
+
+test('r4 L2: a group-writable tool refuses', () => {
+  const path = tool(`shared-tool-${++seq}`);
+  chmodSync(path, 0o775);
+  const { receipt } = runStrictPublish(args({ toolPath: path }), deps());
+  assert.equal(receipt.refusal?.code, 'TOOLCHAIN_UNKNOWN');
+});
+
+test('r4 L3: the receipt binds the interpreter and installed distribution', () => {
+  const pkg = fresh('package');
+  const bin = join(pkg, 'bin');
+  const dist = join(pkg, TOOL_FLAG.slice(2) + '-dist');
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(dist);
+  const entry = join(bin, 'entry.js');
+  writeFileSync(entry, '// synthetic entry', { mode: 0o755 });
+  writeFileSync(join(dist, 'cli.js'), '// synthetic distribution');
+  const r = runStrictPublish(args({ toolPath: entry }), deps());
+  assert.equal(r.exit, 0, JSON.stringify(r.receipt.refusal));
+  assert.equal(r.receipt.toolchain.node_path, realpathSync(process.execPath));
+  assert.match(r.receipt.toolchain.node_sha256, /^[a-f0-9]{64}$/);
+  assert.match(r.receipt.toolchain.distribution_sha256, /^[a-f0-9]{64}$/);
 });

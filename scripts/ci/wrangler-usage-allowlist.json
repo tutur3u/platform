@@ -3058,14 +3058,14 @@
       "digest": "6e8554de158e821d352406203d5c149006e34baa31bf51c42b2bf5e08e0e09a7"
     },
     "scripts/ci/ieeai-admin/strict-publish.mjs": {
-      "lines": 12,
-      "uses": 15,
+      "lines": 13,
+      "uses": 16,
       "gap": "ieeai-admin-strict-publisher",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/32258008e0e8f0ae785ebbbf25a370562f24e530",
-        "reason": "Strict ieeai-admin publisher bundles the guarded candidate with a pinned Wrangler binary in deploy --dry-run mode, run from its verified real path, and records its version and hash; zero publish calls, and the provider adapter is held."
+        "reason": "Strict ieeai-admin publisher invokes the installed Wrangler entry point through pinned Node for deploy --dry-run, binds the distribution digest, and keeps the provider adapter held."
       },
-      "digest": "254f4287315a988601a889849f049680f11f73f537a6453ce2f1e5a386fed7f1"
+      "digest": "753f29462b5415456f7543a911693b9961b2670a0ebee871c689596aeff6cf92"
     },
     "scripts/ci/legacy-worker-artifact-paths.json": {
       "lines": 2,
