@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { UNIT_TEST_NAME } = require('../proxy-guard-scopes.js');
 
 const repoRoot = path.resolve(__dirname, '../..');
 const appsRoot = path.join(repoRoot, 'apps');
@@ -20,7 +21,7 @@ function testFiles(directory) {
     if (entry.name === 'node_modules') continue;
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) found.push(...testFiles(full));
-    else if (/\.test\.tsx?$/u.test(entry.name)) found.push(full);
+    else if (UNIT_TEST_NAME.test(entry.name)) found.push(full);
   }
   return found;
 }

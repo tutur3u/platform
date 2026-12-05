@@ -6,8 +6,13 @@ const {
   ERASE_INVENTORY,
   TRANSCRIPT_READERS,
 } = require('../meet-inventory-scopes.js');
+const {
+  PROXY_GUARD_PARITY,
+  PROXY_LOAD_COVERAGE,
+  PROXY_MATCHER_GUARD,
+  SATELLITE_LOCALE_NEGOTIATION,
+} = require('../proxy-guard-scopes.js');
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
-const APP_PROXY = /^apps\/[^/]+\/src\/proxy\.ts$/;
 const WORKSPACE_MANIFEST = /^(?:apps|packages)\/[^/]+\/package\.json$/;
 const WORKSPACE_FILE = /^(?:apps|packages)\/[^/]+\//;
 const WORKSPACE_SOURCE = /^(?:apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/;
@@ -226,30 +231,18 @@ const CONTRACT_TESTS = [
   },
   // Satellite proxy guards: each walks every app's src/proxy.ts and the files
   // it checks the proxy against.
-  {
-    file: 'scripts/proxy-matcher-guard.test.js',
-    inputs: [
-      APP_PROXY,
-      /^apps\/[^/]+\/public\/.+\.(?:svg|png|jpe?g|gif|webp)$/,
+  ...[
+    ['scripts/proxy-matcher-guard.test.js', PROXY_MATCHER_GUARD],
+    ['scripts/proxy-guard-parity.test.js', PROXY_GUARD_PARITY],
+    [
+      'scripts/satellite-locale-negotiation.test.mjs',
+      SATELLITE_LOCALE_NEGOTIATION,
     ],
-  },
-  {
-    file: 'scripts/proxy-guard-parity.test.js',
-    inputs: [
-      APP_PROXY,
-      APP_MANIFEST,
-      /^apps\/[^/]+\/(?:vitest\.config\.ts|src\/native\/worker-api-guard\.test\.ts)$/,
-      /^apps\/playground\/(?:void\.config\.ts|cloudflare\/public-(?:worker\.ts|boundary\.test\.mjs))$/,
-    ],
-  },
-  {
-    file: 'scripts/satellite-locale-negotiation.test.mjs',
-    inputs: [APP_PROXY],
-  },
-  {
-    file: 'scripts/ci/proxy-load-coverage.test.js',
-    inputs: [APP_PROXY, APP_MANIFEST, /^apps\/[^/]+\/src\/.+\.test\.tsx?$/],
-  },
+    ['scripts/ci/proxy-load-coverage.test.js', PROXY_LOAD_COVERAGE],
+  ].map(([file, guard]) => ({
+    file,
+    inputs: [{ test: guard.scans }, /^scripts\/proxy-guard-scopes\.js$/],
+  })),
   {
     file: 'scripts/tracked-source-files.test.mjs',
     inputs: [/^scripts\/tracked-source-files\.fixture\.mjs$/],
@@ -259,7 +252,7 @@ const CONTRACT_TESTS = [
   {
     file: 'scripts/check-changed/ci-contracts.test.js',
     inputs: [
-      /^scripts\/(?:meet-inventory-scopes|check-visible-loading-text)\.js$/,
+      /^scripts\/(?:meet-inventory-scopes|check-visible-loading-text|proxy-guard-scopes)\.js$/,
     ],
   },
 ];

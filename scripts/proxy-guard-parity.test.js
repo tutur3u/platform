@@ -2,6 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  APP_ROUTER_DIRECTORY,
+  NATIVE_GUARD_TEST,
+  PUBLIC_BOUNDARY_APPS,
+} = require('./proxy-guard-scopes.js');
 
 const repoRoot = path.resolve(__dirname, '..');
 const appsDir = path.join(repoRoot, 'apps');
@@ -29,7 +34,7 @@ function isNativeStartApp(appName) {
     fs.readFileSync(path.join(appsDir, appName, 'package.json'), 'utf8')
   );
   return (
-    !fs.existsSync(path.join(appsDir, appName, 'src', 'app')) &&
+    !fs.existsSync(path.join(appsDir, appName, APP_ROUTER_DIRECTORY)) &&
     !/\bnext\s+build\b/.test(packageJson.scripts?.build ?? '')
   );
 }
@@ -38,9 +43,9 @@ function getNextApps() {
   return getAppsWithNextDependency().filter((app) => !isNativeStartApp(app));
 }
 
-// Native Start apps prove their guard wiring behaviourally: this test drives
-// the real Worker entry with only the shared guard verdict and network faked.
-const NATIVE_GUARD_TEST = 'src/native/worker-api-guard.test.ts';
+// Native Start apps prove their guard wiring behaviourally in
+// NATIVE_GUARD_TEST, which drives the real Worker entry with only the shared
+// guard verdict and network faked.
 
 test('every Next app under apps/ has a src/proxy.ts file', () => {
   const apps = getNextApps();
@@ -58,7 +63,7 @@ test('every Next app under apps/ has a src/proxy.ts file', () => {
 // Worker entry gates every request through cloudflare/public-boundary.mjs
 // (allowlisted routes only, cookies and credentials stripped), so importing
 // the shared guard would pull a credentialed client into a secretless Worker.
-const PUBLIC_BOUNDARY_APPS = new Set(['playground']);
+// PUBLIC_BOUNDARY_APPS lists them.
 
 function assertPublicBoundaryApp(appName, proxySource) {
   const app = path.join(appsDir, appName);
@@ -91,7 +96,7 @@ test('every app proxy uses the shared API guard or the web-specific guard path',
     const proxyPath = path.join(appsDir, appName, 'src', 'proxy.ts');
     const source = fs.readFileSync(proxyPath, 'utf8');
 
-    if (PUBLIC_BOUNDARY_APPS.has(appName)) {
+    if (PUBLIC_BOUNDARY_APPS.includes(appName)) {
       assertPublicBoundaryApp(appName, source);
       continue;
     }

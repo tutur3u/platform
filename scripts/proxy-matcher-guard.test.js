@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { PUBLIC_IMAGE_NAME } = require('./proxy-guard-scopes.js');
 
 // Guard for every app's Next proxy matcher: an asset-like suffix on a
 // protected route (e.g. /personal/tasks/x.png) must never skip the proxy,
@@ -50,7 +51,7 @@ function listPublicImages(dir, prefix) {
     const urlPath = `${prefix}/${entry.name}`;
     if (entry.isDirectory()) {
       images.push(...listPublicImages(path.join(dir, entry.name), urlPath));
-    } else if (/\.(?:svg|png|jpg|jpeg|gif|webp)$/.test(entry.name)) {
+    } else if (PUBLIC_IMAGE_NAME.test(entry.name)) {
       images.push(urlPath);
     }
   }
