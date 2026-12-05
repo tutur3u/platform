@@ -25,10 +25,13 @@ import {
   checkLastWorkspaceCookie,
   checkNonceRotation,
   checkNotFound,
+  checkNotResearchRedirect,
   checkSignInRedirect,
   checkWorkerBindings,
   RESEARCH_BASE,
   RESEARCH_ORIGIN,
+  LEGACY_HOST_CASES,
+  UNRELATED_HOST_PATHS,
 } from './research-cutover-checks.mjs';
 
 const LEGACY_ORIGIN = 'https://research.tuturuuu.com';
@@ -168,12 +171,14 @@ export async function readback({
         RESEARCH_BASE
       )
     );
-  await run('legacy-host', async () =>
-    checkExactRedirect(
-      await read(`${LEGACY_ORIGIN}/en/x?y=1`),
-      `${RESEARCH_ORIGIN}${RESEARCH_BASE}/en/x?y=1`
-    )
-  );
+  for (const [path, target] of LEGACY_HOST_CASES)
+    await run(`legacy-host ${path}`, async () =>
+      checkExactRedirect(await read(`${LEGACY_ORIGIN}${path}`), target)
+    );
+  for (const path of UNRELATED_HOST_PATHS)
+    await run(`canonical-host ${path}`, async () =>
+      checkNotResearchRedirect(await read(`${RESEARCH_ORIGIN}${path}`))
+    );
   return {
     sha: sha ?? null,
     trustedTypes,

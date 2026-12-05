@@ -7,8 +7,11 @@ import {
   checkLastWorkspaceCookie,
   checkNonceRotation,
   checkNotFound,
+  checkNotResearchRedirect,
   checkSignInRedirect,
   checkWorkerBindings,
+  LEGACY_HOST_CASES,
+  UNRELATED_HOST_PATHS,
 } from './research-cutover-checks.mjs';
 import { readback } from './research-cutover-readback.mjs';
 
@@ -293,7 +296,10 @@ describe('Research readback plan', () => {
       if (host === 'research.tuturuuu.com')
         return {
           status: 308,
-          location: `https://tuturuuu.com/research${pathname}${search}`,
+          location:
+            pathname === '/' && !search
+              ? 'https://tuturuuu.com/research'
+              : `https://tuturuuu.com/research${pathname}${search}`,
         };
       if (pathname === '/research/api/build-info')
         return {
@@ -330,7 +336,36 @@ describe('Research readback plan', () => {
   it('passes a correct deployment and records every check', async () => {
     const receipt = await run(responses());
     assert.equal(receipt.ok, true, JSON.stringify(receipt.checks, null, 2));
-    assert.equal(receipt.checks.length, 13);
+    assert.equal(
+      receipt.checks.length,
+      12 + LEGACY_HOST_CASES.length + UNRELATED_HOST_PATHS.length
+    );
+    assert.deepEqual(
+      receipt.checks
+        .map((c) => c.name)
+        .filter((name) => /^(legacy|canonical)-host /.test(name)),
+      [
+        ...LEGACY_HOST_CASES.map(([path]) => `legacy-host ${path}`),
+        ...UNRELATED_HOST_PATHS.map((path) => `canonical-host ${path}`),
+      ]
+    );
+  });
+
+  it('fails a legacy-host redirect that drops the query', async () => {
+    const [path] = LEGACY_HOST_CASES[1];
+    const receipt = await run(
+      responses({
+        [`https://research.tuturuuu.com${path}`]: {
+          status: 308,
+          location: `https://tuturuuu.com/research${path.split('?')[0]}`,
+        },
+      })
+    );
+    assert.equal(receipt.ok, false);
+    assert.deepEqual(
+      receipt.checks.filter((c) => !c.ok).map((c) => c.name),
+      [`legacy-host ${path}`]
+    );
   });
 
   it('fails when an input is missing or a response is wrong', async () => {
@@ -349,5 +384,46 @@ describe('Research readback plan', () => {
       external.checks.filter((c) => !c.ok).map((c) => c.name),
       ['login-next //evil.example']
     );
+  });
+});
+
+describe('legacy host cases', () => {
+  it('pins the root, both locales and byte-identical queries', () => {
+    assert.deepEqual(
+      LEGACY_HOST_CASES.map(([path]) => path),
+      [
+        '/',
+        '/en/x?y=1',
+        '/en/labs/project/review?x=1&next=%2Fa%20b',
+        '/vi/labs/project/explore?q=a+b&q=c',
+      ]
+    );
+    for (const [path, target] of LEGACY_HOST_CASES) {
+      const expected =
+        path === '/'
+          ? 'https://tuturuuu.com/research'
+          : `https://tuturuuu.com/research${path}`;
+      assert.equal(target, expected);
+    }
+  });
+
+  it('flags a canonical-host path that moves into Research', () => {
+    assert.deepEqual(checkNotResearchRedirect({ status: 200 }), []);
+    assert.deepEqual(
+      checkNotResearchRedirect({ status: 307, location: '/en/login' }),
+      []
+    );
+    assert.deepEqual(
+      checkNotResearchRedirect({ status: 308, location: '/researcher' }),
+      []
+    );
+    assert.equal(
+      checkNotResearchRedirect({
+        status: 308,
+        location: 'https://tuturuuu.com/research/en',
+      }).length,
+      1
+    );
+    assert.deepEqual(UNRELATED_HOST_PATHS, ['/', '/en', '/vi/x?y=1']);
   });
 });

@@ -229,6 +229,39 @@ export function checkExactRedirect(
   return problems;
 }
 
+/**
+ * research.tuturuuu.com paths and their exact 308 targets: the bare host
+ * goes to the mount, and every other path keeps its locale segment and its
+ * query byte for byte. The fragment never reaches the server; the browser
+ * keeps it on the target.
+ */
+export const LEGACY_HOST_CASES = [
+  ['/', `${RESEARCH_ORIGIN}${RESEARCH_BASE}`],
+  ['/en/x?y=1', `${RESEARCH_ORIGIN}${RESEARCH_BASE}/en/x?y=1`],
+  [
+    '/en/labs/project/review?x=1&next=%2Fa%20b',
+    `${RESEARCH_ORIGIN}${RESEARCH_BASE}/en/labs/project/review?x=1&next=%2Fa%20b`,
+  ],
+  [
+    '/vi/labs/project/explore?q=a+b&q=c',
+    `${RESEARCH_ORIGIN}${RESEARCH_BASE}/vi/labs/project/explore?q=a+b&q=c`,
+  ],
+];
+
+/** Paths on the canonical host that must not move to Research. */
+export const UNRELATED_HOST_PATHS = ['/', '/en', '/vi/x?y=1'];
+
+/** An answer from another host or path that does not redirect into Research. */
+export function checkNotResearchRedirect({ status, location }) {
+  if (!REDIRECT_STATUSES.has(status) || !location) return [];
+  const target = new URL(location, RESEARCH_ORIGIN);
+  return target.origin === RESEARCH_ORIGIN &&
+    (target.pathname === RESEARCH_BASE ||
+      target.pathname.startsWith(`${RESEARCH_BASE}/`))
+    ? [`redirects into Research: ${location}`]
+    : [];
+}
+
 /** A staff landing moves to the same-origin locale and workspace path. */
 export function checkLandingRedirect({ status, location }) {
   if (!REDIRECT_STATUSES.has(status))
