@@ -6,6 +6,7 @@ import {
 } from './packs/compliance-finance';
 import { createRandom, type Random } from './random';
 import { caseRenderers } from './render/documents';
+import { focusMatches, parseFocus, type GenerateFocus } from './focus';
 import { assignSplits, heldOutCommitment } from './splits';
 import {
   generatorVersion,
@@ -31,7 +32,12 @@ export const scenarioPacks: Readonly<Record<string, ScenarioPack>> = {
 };
 
 export const defaultScenario = 'compliance-finance';
-export const generatorLimits = { maxSize: 5_000, maxSeedLength: 128 } as const;
+export const generatorLimits = {
+  maxSize: 5_000,
+  maxSeedLength: 128,
+  /** Upper bound on cases rendered per requested file in a focused run. */
+  focusCasesPerFile: 25,
+} as const;
 
 export interface GenerateOptions {
   scenario?: string;
@@ -40,6 +46,8 @@ export interface GenerateOptions {
   seed?: string;
   /** Private tokens no generated name may contain. */
   denylist?: readonly string[];
+  /** Keep only files that match every listed facet (targeted examples for a weak spot). */
+  focus?: GenerateFocus;
 }
 
 export interface GeneratedFile {
@@ -64,6 +72,7 @@ export interface DatasetManifest {
   }[];
   splitCounts: Record<DatasetSplit, number>;
   heldOutCommitment: string;
+  focus?: GenerateFocus;
 }
 
 export interface GeneratedDataset {
@@ -104,9 +113,14 @@ export async function generateDataset(
   }
   if (seed.length === 0 || seed.length > generatorLimits.maxSeedLength)
     throw new RangeError('Invalid seed');
+  const focus = options.focus ? parseFocus(options.focus) : undefined;
   const root = createRandom(`${generatorVersion}|${pack.id}|${seed}`);
   const names = new NameFactory(root.fork('names'), options.denylist);
-  const caseCount = Math.ceil(options.size / caseRenderers.length);
+  // A focused run renders more cases and keeps only matching files. Split
+  // assignment is block-based, so case N keeps its split for any case count.
+  const caseCount = focus
+    ? options.size * generatorLimits.focusCasesPerFile
+    : Math.ceil(options.size / caseRenderers.length);
   const splits = assignSplits(root.fork('splits'), caseCount);
 
   const truth: GroundTruth = {
@@ -124,19 +138,21 @@ export async function generateDataset(
   };
   const files: GeneratedFile[] = [];
 
-  for (let index = 0; index < caseCount; index++) {
+  for (
+    let index = 0;
+    index < caseCount && files.length < options.size;
+    index++
+  ) {
     const caseId = `c${String(index + 1).padStart(4, '0')}`;
     const split = splits[index] as DatasetSplit;
     const caseRandom = root.fork(`case-${caseId}`);
     const graph = pack.buildCase(caseId, caseRandom.fork('graph'), names);
     const truthCase: TruthCase = { id: caseId, split };
-    truth.cases.push(truthCase);
-    truth.entities.push(...graph.entities);
-    truth.facts.push(...graph.facts);
-    truth.edges.push(...graph.edges);
     const entities = new Map(
       graph.entities.map((entity) => [entity.id, entity])
     );
+    const factKinds = new Map(graph.facts.map((fact) => [fact.id, fact.kind]));
+    let kept = 0;
 
     for (const [slot, render] of caseRenderers.entries()) {
       if (files.length >= options.size) break;
@@ -146,6 +162,13 @@ export async function generateDataset(
         facts: graph.facts,
         entities,
       });
+      if (focus && !focusMatches(focus, rendered, factKinds)) continue;
+      if (kept++ === 0) {
+        truth.cases.push(truthCase);
+        truth.entities.push(...graph.entities);
+        truth.facts.push(...graph.facts);
+        truth.edges.push(...graph.edges);
+      }
       const path = `files/${caseId}-${rendered.name}`;
       const document: TruthDocument = {
         path,
@@ -226,6 +249,11 @@ export async function generateDataset(
       })),
     splitCounts,
     heldOutCommitment: await heldOutCommitment(truth),
+    ...(focus ? { focus } : {}),
   };
+  if (focus && files.length < options.size)
+    throw new RangeError(
+      `Only ${files.length} of ${options.size} files match the focus within ${caseCount} cases`
+    );
   return { files, truth, manifest };
 }

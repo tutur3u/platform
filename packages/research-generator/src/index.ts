@@ -1,4 +1,5 @@
 export * from './generate';
+export * from './focus';
 export * from './splits';
 export * from './truth';
 export { NameFactory } from './names';
