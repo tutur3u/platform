@@ -85,6 +85,22 @@ dock carries Home, Add data, Review, Explore and More (Quality, Sessions,
 Settings and All projects), Review shows the number of facts waiting, browser
 history owns Back, and content reserves the dock clearance.
 
+### Add data, Review and Explore
+
+| Screen | Behavior |
+| --- | --- |
+| Add data | Upload files or generate sample data. The drop zone takes any type; files Lumen cannot read are kept and flagged ("Kept, can't read yet"), never refused. Each file shows live progress. Up to 200 files per batch; bigger folders use `ttr research ingest`. "What happens next" names the hosts that may read the files, grouped by host ("open models hosted by DeepInfra"), and one alert says where the data stays, linking Settings |
+| Review | One fact or idea at a time: the claim, the source passage with the exact spans highlighted, why the model is unsure, and Wrong, Not sure, Fix it and Correct (keys `1`, `2`, `E`, `3`; Left goes back to the previous card). Facts and Ideas share the card. Progress shows the time left at four seconds per item. "Review together" opens Sessions |
+| Explore | Ask first, with suggested questions. The answer is one sentence, the evidence for each step (Checked or Likely), and a path map. Confirm link records a Correct review for each unchecked step, so it becomes gold data like any other answer. Discuss in Meet opens Sessions. "Also worth a look" shows related findings as a list, a map or a table |
+
+Highlights use zero-based UTF-16 offsets, end exclusive, on a one-based page:
+the same units as JavaScript string indexes. A range that splits a surrogate
+pair widens to the whole character, and a range outside the page text is
+dropped rather than guessed. Keyboard shortcuts never fire while focus is in
+a field, an editable region, a dialog or a menu, or with a modifier key held.
+Ingested text renders as plain text only; there is no Markdown or HTML
+rendering of ingested content.
+
 ## Build and operate
 
 - App: `apps/research`, TanStack Start with Void and Vite+ on a Cloudflare
@@ -110,10 +126,32 @@ history owns Back, and content reserves the dock clearance.
   answers not-found or forbidden otherwise, and the first write ships with a
   server-side test that a non-manager is refused. The app has no settings
   write path today.
-- Screens read typed view-models through `ResearchDataAdapter`
+- Home reads typed view-models through `ResearchDataAdapter`
   (`apps/research/src/lib/adapter.ts`). The stub adapter lists Lumen with no
-  data, so every screen shows its empty state until the research-core store
-  is wired in.
+  data until the research-core store is wired in.
+- Add data, Review and Explore read through the ports in
+  `apps/research/src/lib/ports/types.ts` with TanStack Query:
+  `ProjectPolicySource`, `ReviewQueueSource`, `ReviewAnswerSink`,
+  `IngestUploadPort` and `ExploreAnswerPort`. Every port input names only the
+  project; the real adapter resolves the project's owner workspace from the
+  store and authorizes its own actor, so no request ever supplies an owner.
+  `ResearchDataProvider` mounts the fixture adapters
+  (`createFixturePorts`), which answer from deterministic synthetic data,
+  keep answers in the browser tab, and have no server write path; the screens
+  label it "Sample data". Swapping in the real adapters changes no screen.
+- The `ttr research` commands shown on Add data live only in
+  `RESEARCH_CLI_COMMANDS` (`apps/research/src/lib/cli-commands.ts`), so they
+  are aligned with the CLI's real flags in one edit before cutover.
+- The widgets live in `packages/research-ui` (ReviewCard, AskBox,
+  EvidenceList, PathMap, SourceSnippet, SafeLink). They take plain props and
+  localized labels, and import no framework router, query client, runtime or
+  network client, so other apps can embed them where a project allows it.
+- Any link target built from ingested data (document links, source URLs,
+  attachment names, email addresses, evidence links) goes through
+  `safeExternalHref` in `packages/research-ui/src/safe-href.ts`, which allows
+  only absolute `http:` and `https:` URLs spelled literally; anything else
+  renders as plain text. PathMap is the only inline SVG: React builds it from
+  computed coordinates, and its labels are text nodes.
 
 ## Regression coverage
 
@@ -122,7 +160,14 @@ history owns Back, and content reserves the dock clearance.
 | Flag off, non-member, or failed read is not-found; signed out signs in | `apps/research/src/lib/access.test.ts` |
 | `research_app` is off by default and read from the workspace secret | `packages/utils/src/feature-flags/__tests__/feature-flags.test.ts` |
 | Routing is dormant by default; when enabled, host and workspace-path redirects keep path, locale and query | `apps/web/src/lib/research-redirects.test.ts` |
-| No raw HTML sink or inline SVG in the app | `apps/research/src/markup-safety.test.ts` |
+| No raw HTML sink, Markdown or HTML renderer, unchecked link target, or inline SVG outside PathMap in the app or `packages/research-ui` | `apps/research/src/markup-safety.test.ts` |
+| Only `http:` and `https:` link targets from data | `packages/research-ui/src/safe-href.test.ts` |
+| Exact UTF-16 span highlighting, surrogate pairs, clipping | `packages/research-ui/src/spans.test.ts` |
+| Review shortcuts never fire in fields, dialogs or menus | `packages/research-ui/src/shortcuts.test.ts`, `review-card.test.tsx` |
+| Widgets import no framework, runtime, adapter or network client | `packages/research-ui/src/boundary.test.ts` |
+| No write path, no owner workspace in any port input | `apps/research/src/lib/ports/boundary.test.ts` |
+| Fixture ports: exact spans, progress, flagged unknown types, confirmed links | `apps/research/src/lib/ports/fixture-ports.test.ts` |
+| Add data, Review and Explore journeys | `apps/research/src/components/{add,review,explore}/*-screen.test.tsx` |
 | Sign-in return paths stay inside `/research` | `apps/research/cloudflare/routing.test.ts` |
 | Task navigation, icons and permissions | `apps/research/src/navigation.test.ts` |
 | English and Vietnamese key and placeholder parity | `apps/research/src/i18n.test.ts` |
