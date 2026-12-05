@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 // script injected through ingested content would act as the signed-in user.
 // Research never renders markup it did not author: no raw HTML sinks, no
 // inline SVG outside the one React-built path map, no Markdown or HTML
-// renderer, and no link target from data that skips safeExternalHref.
+// renderer, and no DOM URL attribute from data outside the two components
+// that pass it through safeExternalHref.
 // The scan covers the app and the research-ui widgets it renders.
 const APP_ROOT = join(import.meta.dirname, '..');
 const REPO_ROOT = join(APP_ROOT, '..', '..');
@@ -52,13 +53,123 @@ const FORBIDDEN_MARKUP_SINKS: ReadonlyArray<{
 ];
 
 /**
- * A DOM element whose URL attribute comes from an expression must sit in a
- * file that uses the helper. Components (capitalized, such as SafeLink or
- * the router Link) are not DOM elements and are checked where they render.
+ * The only files that may pass an expression to a DOM URL attribute. Each
+ * one runs the value through safeExternalHref; every other file renders
+ * links through SafeLink (or a router Link), so data never reaches a DOM
+ * URL attribute without the helper.
  */
-const RAW_TARGET =
-  /<(?:a|area|audio|embed|form|iframe|img|input|link|object|script|source|track|video)\b[^>]*\b(?:href|src|srcSet|action|formAction|poster|data)=\{/u;
+const RAW_URL_ATTRIBUTE_ALLOWED = new Set([
+  'packages/research-ui/src/safe-link.tsx',
+  'packages/research-ui/src/source-snippet.tsx',
+]);
 const USES_SAFE_HREF = /\bsafeExternalHref\b/u;
+/** DOM (HTML and SVG) attributes that take a URL, compared lowercased. */
+const URL_ATTRIBUTES = new Set([
+  'action',
+  'background',
+  'cite',
+  'codebase',
+  'data',
+  'formaction',
+  'href',
+  'icon',
+  'longdesc',
+  'manifest',
+  'ping',
+  'poster',
+  'src',
+  'srcset',
+  'usemap',
+  'xlinkhref',
+  'xlink:href',
+]);
+/** DOM elements a spread could hand a URL attribute to. */
+const URL_ELEMENTS = new Set([
+  'a',
+  'area',
+  'audio',
+  'base',
+  'blockquote',
+  'button',
+  'del',
+  'embed',
+  'form',
+  'iframe',
+  'image',
+  'img',
+  'input',
+  'ins',
+  'link',
+  'object',
+  'q',
+  'script',
+  'source',
+  'track',
+  'use',
+  'video',
+]);
+
+/** Index just past the brace block that opens at `open`, quote-aware. */
+function skipBraces(source: string, open: number): number {
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = open; i < source.length; i++) {
+    const char = source[i];
+    if (quote) {
+      if (char === '\\') i++;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === '`') quote = char;
+    else if (char === '{') depth++;
+    else if (char === '}' && --depth === 0) return i + 1;
+  }
+  return source.length;
+}
+
+/**
+ * Lowercase JSX elements whose URL attribute is an expression, or that
+ * spread props onto an element that takes URLs. Attributes are walked one
+ * by one with balanced braces, so arrow functions (`=>`), nested JSX,
+ * template literals and line breaks inside earlier attributes cannot end the
+ * tag early.
+ */
+function rawUrlAttributes(source: string): string[] {
+  const found: string[] = [];
+  for (const match of source.matchAll(/<([a-z][\w.:-]*)(?=[\s/>])/gu)) {
+    const tag = match[1]!;
+    let i = match.index + match[0].length;
+    while (i < source.length) {
+      while (/\s/u.test(source[i] ?? '')) i++;
+      const char = source[i];
+      if (char === undefined || char === '>') break;
+      if (char === '/' && source[i + 1] === '>') break;
+      if (char === '{') {
+        const end = skipBraces(source, i);
+        if (/^\{\s*\.\.\./u.test(source.slice(i, end)) && URL_ELEMENTS.has(tag))
+          found.push(`<${tag}> spread props`);
+        i = end;
+        continue;
+      }
+      const name = /^[\w:-]+/u.exec(source.slice(i))?.[0];
+      if (!name) break;
+      i += name.length;
+      while (/\s/u.test(source[i] ?? '')) i++;
+      if (source[i] !== '=') continue;
+      i++;
+      while (/\s/u.test(source[i] ?? '')) i++;
+      const value = source[i];
+      if (value === '{') {
+        if (URL_ATTRIBUTES.has(name.toLowerCase()))
+          found.push(`<${tag} ${name}={...}>`);
+        i = skipBraces(source, i);
+      } else if (value === '"' || value === "'") {
+        i = source.indexOf(value, i + 1) + 1 || source.length;
+      } else break;
+    }
+  }
+  return found;
+}
 
 function listSources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -76,7 +187,10 @@ function findMarkupSinks(source: string, path = ''): string[] {
       pattern.test(source) &&
       !(name === 'inline <svg>' && INLINE_SVG_ALLOWED.has(path))
   ).map(({ name }) => name);
-  if (RAW_TARGET.test(source) && !USES_SAFE_HREF.test(source))
+  const raw = rawUrlAttributes(source);
+  if (raw.length && !RAW_URL_ATTRIBUTE_ALLOWED.has(path))
+    sinks.push(...raw.map((target) => `raw URL attribute ${target}`));
+  else if (raw.length && !USES_SAFE_HREF.test(source))
     sinks.push('link target without safeExternalHref');
   return sinks;
 }
@@ -104,6 +218,7 @@ describe('Research markup safety', () => {
       'packages/research-ui/src/ask-box.tsx',
       'packages/research-ui/src/safe-link.tsx',
       ...INLINE_SVG_ALLOWED,
+      ...RAW_URL_ATTRIBUTE_ALLOWED,
     ])
       expect(scanned.has(expected), expected).toBe(true);
     expect(scanned.has('packages/research-ui/src/shortcuts.test.ts')).toBe(
@@ -151,16 +266,49 @@ describe('Research markup safety', () => {
     ['<img src={attachment.url} />'],
     ['<a\n  className="x"\n  href={email.link}\n>open</a>'],
     ['<iframe src={preview.url} />'],
+    ['<a onClick={() => open(x)} href={raw}>open</a>'],
+    ['<a\n  onClick={() => {\n    track();\n  }}\n  href={raw}\n>open</a>'],
+    ['<a title={`${a}>${b}`} href={raw}>open</a>'],
+    ['<a {...linkProps}>open</a>'],
+    ['<img alt="" {...imageProps} />'],
+    ['<button formAction={target}>go</button>'],
+    ['<form action={target} />'],
+    ['<use xlinkHref={symbol} />'],
+    ['<image href={figure.url} />'],
+    ['<img srcSet={sources} />'],
+    ['<video poster={still} />'],
   ])('flags %s', (snippet) => {
     expect(findMarkupSinks(snippet)).not.toEqual([]);
   });
 
-  it('accepts link targets that pass through the helper', () => {
+  it('flags a raw URL attribute even in a file that imports the helper', () => {
     expect(
       findMarkupSinks(
-        'const safe = safeExternalHref(value); <a href={safe}>open</a>'
+        'const safe = safeExternalHref(value); <a onClick={() => go()} href={raw}>open</a>',
+        'apps/research/src/components/explore/answer-card.tsx'
       )
+    ).toEqual(['raw URL attribute <a href={...}>']);
+  });
+
+  it('accepts link targets only in the helper-backed components', () => {
+    for (const path of RAW_URL_ATTRIBUTE_ALLOWED)
+      expect(
+        findMarkupSinks(
+          'const safe = safeExternalHref(value); <a href={safe}>open</a>',
+          path
+        )
+      ).toEqual([]);
+    expect(
+      findMarkupSinks(
+        '<a href={value}>open</a>',
+        'packages/research-ui/src/safe-link.tsx'
+      )
+    ).toEqual(['link target without safeExternalHref']);
+    expect(
+      findMarkupSinks('<a href="#facts" onClick={() => go()}>x</a>')
     ).toEqual([]);
+    expect(findMarkupSinks('<div {...props} />')).toEqual([]);
+    expect(findMarkupSinks('if (a <b && c > d) go();')).toEqual([]);
     expect(findMarkupSinks('<Empty action={<Button />} />')).toEqual([]);
     expect(
       findMarkupSinks('<SafeLink href={hop.source.href}>x</SafeLink>')
