@@ -28695,6 +28695,104 @@ export type Database = {
         };
         Relationships: [];
       };
+      workspace_resource_grant_events: {
+        Row: {
+          actor_id: string | null;
+          event_type: string;
+          grant_id: string;
+          grantee_ws_id: string;
+          id: string;
+          new_expires_at: string | null;
+          new_role: string | null;
+          occurred_at: string;
+          old_expires_at: string | null;
+          old_role: string | null;
+          owner_ws_id: string;
+          resource_id: string;
+          resource_type: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          actor_id?: string | null;
+          event_type: string;
+          grant_id: string;
+          grantee_ws_id: string;
+          id?: string;
+          new_expires_at?: string | null;
+          new_role?: string | null;
+          occurred_at?: string;
+          old_expires_at?: string | null;
+          old_role?: string | null;
+          owner_ws_id: string;
+          resource_id: string;
+          resource_type: string;
+        };
+        Update: {
+          actor_id?: string | null;
+          event_type?: string;
+          grant_id?: string;
+          grantee_ws_id?: string;
+          id?: string;
+          new_expires_at?: string | null;
+          new_role?: string | null;
+          occurred_at?: string;
+          old_expires_at?: string | null;
+          old_role?: string | null;
+          owner_ws_id?: string;
+          resource_id?: string;
+          resource_type?: string;
+        };
+        Relationships: [];
+      };
+      workspace_resource_grants: {
+        Row: {
+          created_at: string;
+          created_by: string | null;
+          expires_at: string | null;
+          grantee_ws_id: string;
+          id: string;
+          owner_ws_id: string;
+          resource_id: string;
+          resource_type: string;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          role: string;
+          updated_at: string | null;
+          updated_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string | null;
+          grantee_ws_id: string;
+          id?: string;
+          owner_ws_id: string;
+          resource_id: string;
+          resource_type: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role: string;
+          updated_at?: string | null;
+          updated_by?: string | null;
+        };
+        Update: {
+          created_at?: string;
+          created_by?: string | null;
+          expires_at?: string | null;
+          grantee_ws_id?: string;
+          id?: string;
+          owner_ws_id?: string;
+          resource_id?: string;
+          resource_type?: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          role?: string;
+          updated_at?: string | null;
+          updated_by?: string | null;
+        };
+        Relationships: [];
+      };
       workspace_review_plan_grants: {
         Row: {
           created_at: string;
@@ -34833,6 +34931,16 @@ export type Database = {
         Args: { p_user_id: string; p_ws_id: string };
         Returns: boolean;
       };
+      has_resource_grant: {
+        Args: {
+          p_grantee_ws_id: string;
+          p_min_role: string;
+          p_owner_ws_id: string;
+          p_resource_id: string;
+          p_resource_type: string;
+        };
+        Returns: boolean;
+      };
       insert_citation_library_item: {
         Args: {
           p_actor_id: string;
@@ -37695,6 +37803,7 @@ export type Database = {
         Args: { p_ws_id: string };
         Returns: string;
       };
+      resource_grant_role_rank: { Args: { p_role: string }; Returns: number };
       restore_cascaded_user_group_attendance: {
         Args: Record<PropertyKey, never>;
         Returns: number;
@@ -39016,6 +39125,15 @@ export type Database = {
       };
       user_group_activity_resource_type: {
         Args: { p_table_name: string };
+        Returns: string;
+      };
+      user_resource_grant_role: {
+        Args: {
+          p_owner_ws_id: string;
+          p_resource_id: string;
+          p_resource_type: string;
+          p_user_id: string;
+        };
         Returns: string;
       };
       valid_subscription_months: {
