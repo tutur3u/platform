@@ -132,3 +132,20 @@ test('deltas compare with the previous held-out report of the same model', async
       : undefined;
   expect(speed?.delta).toEqual({ value: -50, good: false });
 });
+
+test('a model that has left the allowlist drops out of the comparison and the staff details', async () => {
+  const evaluation = await report('held-out');
+  const narrowed = policyFor([{ modelId: baselineModelId, host: gpuHost }]);
+  const view = qualityView({
+    policy: narrowed,
+    inUse: baseline.extract,
+    evaluation,
+    staff: true,
+  });
+  expect(view.state).toBe('ready');
+  if (view.state !== 'ready') return;
+  expect(view.comparison.map((group) => group.host.id)).toEqual([gpuHost.id]);
+  expect(view.technical?.models.map((model) => model.modelId)).toEqual([
+    baselineModelId,
+  ]);
+});
