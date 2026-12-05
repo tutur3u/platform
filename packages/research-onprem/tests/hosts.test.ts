@@ -172,6 +172,9 @@ describe('M-A model host binding', () => {
     expect(() =>
       bindModelHosts({ ...onNode, boundary: 'anywhere' as never })
     ).toThrow('boundary');
+    expect(() =>
+      bindModelHosts({ boundary: 'anywhere' as never, models: [] })
+    ).toThrow('Invalid model hosts: boundary');
   });
 
   test('has no default: no models allows nothing, and wildcards or empty ids are refused', () => {

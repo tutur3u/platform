@@ -41,6 +41,22 @@ describe('profile config', () => {
       parseProfileConfig(onpremConfig({ boundary: 'cloudflare-test' }))
     ).toThrow('boundary');
     expect(() =>
+      parseProfileConfig(
+        onpremConfig({
+          boundary: 'cloudflare-test',
+          nodes: [],
+          models: [
+            {
+              modelId: 'deepinfra/meta-llama/Llama-3.3-70B-Instruct',
+              purpose: 'extract',
+              kind: 'gateway-routed-third-party',
+              host: 'deepinfra',
+            },
+          ],
+        })
+      )
+    ).toThrow('boundary must be our-machines or client-machines');
+    expect(() =>
       parseProfileConfig({ ...onpremConfig(), profile: 'cloud' })
     ).toThrow('profile');
     expect(() => parseProfileConfig({ ...onpremConfig(), version: 2 })).toThrow(
