@@ -34,7 +34,10 @@ JSON receipt line on stdout and also writes the receipt to `--receipt`.
    - the first word of the deployment annotation is not `source_sha`.
 3. **Fresh main.** It runs `git ls-remote` against the fixed remote
    `https://github.com/tutur3u/ieeai-admin.git`. It never trusts the
-   checkout's own refs for this.
+   checkout's own refs or config for this. Git runs from a fresh empty
+   directory with `GIT_DIR=/nonexistent`, `GIT_CEILING_DIRECTORIES=/` and no
+   user or system config, so no `url.*.insteadOf`, proxy or TLS setting from
+   the operator's checkout can redirect the read.
 4. **Ancestry guard.** It runs `publish-ancestry-guard.mjs`, a vendored copy
    of the reviewed bytes. The result must be `PASS`, `NORMAL` mode, with no
    exception, and it must name this candidate, the serving SHA and the fresh
@@ -44,8 +47,11 @@ JSON receipt line on stdout and also writes the receipt to `--receipt`.
 5. **Build.** It runs the pinned `--wrangler` binary with
    `deploy --dry-run --outdir <out-dir>`, using an environment with no
    credentials. Both the out-dir and the receipt must be new paths outside
-   the checkout. The binary must also live outside the checkout, because the
-   guard refuses any path that is not in the candidate tree.
+   the checkout and outside its Git directories, which a linked worktree keeps
+   elsewhere. Any existing entry at those paths is refused, including a
+   dangling symlink. The binary must also live outside the checkout, because
+   the guard refuses any path that is not in the candidate tree, ignored files
+   such as `node_modules/` and `.wrangler/` included.
 6. **Post-build re-check.** It reads fresh main again and fails with
    `MAIN_MOVED` if main has moved. It then re-runs the guard, so a build that
    wrote into the checkout fails with `TREE_DIRTY`.
@@ -79,6 +85,12 @@ The refusal codes are:
 - `OUTPUT_INVALID`, `TOOLCHAIN_UNKNOWN`
 - `BUILD_FAILED`
 - `INTERNAL_ERROR`
+
+## Vendored guard
+
+`publish-ancestry-guard.mjs` and its test are kept byte for byte as reviewed,
+so their SHA-256 digests match the reviewed packet. Oxfmt ignores both files
+in `.oxfmtrc.json`. Any change to them needs a fresh guard review.
 
 ## Tests
 

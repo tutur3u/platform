@@ -24,9 +24,18 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync, writeSync,
+  closeSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeSync,
 } from 'node:fs';
-import { arch, hostname, platform } from 'node:os';
+import { arch, hostname, platform, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT_ENV, runGuard } from './publish-ancestry-guard.mjs';
@@ -39,24 +48,52 @@ export const READBACK_SCHEMA = 'ieeai-admin-serving-readback/v1';
 export const READBACK_MAX_AGE_MS = 15 * 60_000;
 export const READBACK_MAX_SKEW_MS = 60_000;
 const READBACK_MAX_BYTES = 16 * 1024;
-const READBACK_FIELDS = ['schema', 'worker', 'captured_at', 'captured_by', 'deployment_id', 'version_id',
-  'percentage', 'annotation', 'source_sha'];
+const READBACK_FIELDS = [
+  'schema',
+  'worker',
+  'captured_at',
+  'captured_by',
+  'deployment_id',
+  'version_id',
+  'percentage',
+  'annotation',
+  'source_sha',
+];
 const SHA = /^[0-9a-f]{40}$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // Flags that ask for anything other than strict mode. They are refused, never ignored.
-const EXCEPTION_FLAGS = new Set(['--exception', '--approval', '--approval-sha256', '--allow-off-main',
-  '--off-main', '--force', '--skip-guard', '--canonical-ref', '--main-sha', '--now', '--mode']);
+const EXCEPTION_FLAGS = new Set([
+  '--exception',
+  '--approval',
+  '--approval-sha256',
+  '--allow-off-main',
+  '--off-main',
+  '--force',
+  '--skip-guard',
+  '--canonical-ref',
+  '--main-sha',
+  '--now',
+  '--mode',
+]);
 const VALUE_FLAGS = {
-  '--repo': 'repo', '--candidate-sha': 'candidateSha', '--serving-readback': 'servingReadback',
-  '--serving-readback-sha256': 'servingReadbackSha256', '--out-dir': 'outDir', '--receipt': 'receipt',
+  '--repo': 'repo',
+  '--candidate-sha': 'candidateSha',
+  '--serving-readback': 'servingReadback',
+  '--serving-readback-sha256': 'servingReadbackSha256',
+  '--out-dir': 'outDir',
+  '--receipt': 'receipt',
   '--wrangler': 'wrangler',
 };
 
 export class Refusal extends Error {
-  constructor(code, detail) { super(`${code}: ${detail}`); this.code = code; this.detail = detail; }
+  constructor(code, detail) {
+    super(`${code}: ${detail}`);
+    this.code = code;
+    this.detail = detail;
+  }
 }
 class Usage extends Error {}
 
@@ -65,27 +102,47 @@ export function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const flag = String(argv[i]).split('=')[0];
     if (!EXCEPTION_FLAGS.has(flag)) continue;
-    if (argv[i] === '--mode=strict' || (argv[i] === '--mode' && argv[i + 1] === 'strict')) continue;
-    throw new Refusal('EXCEPTION_UNSUPPORTED',
-      `${flag} is not supported: this publisher runs strict mode only; off-main publishing is a manual Security Desk procedure`);
+    if (
+      argv[i] === '--mode=strict' ||
+      (argv[i] === '--mode' && argv[i + 1] === 'strict')
+    )
+      continue;
+    throw new Refusal(
+      'EXCEPTION_UNSUPPORTED',
+      `${flag} is not supported: this publisher runs strict mode only; off-main publishing is a manual Security Desk procedure`
+    );
   }
   const out = {};
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--mode=strict') continue;
-    if (argv[i] === '--mode') { i++; continue; }
+    if (argv[i] === '--mode') {
+      i++;
+      continue;
+    }
     const key = VALUE_FLAGS[argv[i]];
     if (!key) throw new Usage(`unknown argument ${argv[i]}`);
     if (out[key] !== undefined) throw new Usage(`${argv[i]} given twice`);
     const v = argv[++i];
-    if (v === undefined || v.startsWith('--')) throw new Usage(`${argv[i - 1]} needs a value`);
+    if (v === undefined || v.startsWith('--'))
+      throw new Usage(`${argv[i - 1]} needs a value`);
     out[key] = v;
   }
-  for (const [flag, key] of Object.entries(VALUE_FLAGS)) if (out[key] === undefined) throw new Usage(`${flag} is required`);
-  for (const key of ['repo', 'servingReadback', 'outDir', 'receipt', 'wrangler']) {
-    if (!isAbsolute(out[key])) throw new Usage(`${key} must be an absolute path`);
+  for (const [flag, key] of Object.entries(VALUE_FLAGS))
+    if (out[key] === undefined) throw new Usage(`${flag} is required`);
+  for (const key of [
+    'repo',
+    'servingReadback',
+    'outDir',
+    'receipt',
+    'wrangler',
+  ]) {
+    if (!isAbsolute(out[key]))
+      throw new Usage(`${key} must be an absolute path`);
   }
-  if (!SHA.test(out.candidateSha)) throw new Usage('--candidate-sha must be 40 lowercase hex');
-  if (!DIGEST.test(out.servingReadbackSha256)) throw new Usage('--serving-readback-sha256 must be 64 lowercase hex');
+  if (!SHA.test(out.candidateSha))
+    throw new Usage('--candidate-sha must be 40 lowercase hex');
+  if (!DIGEST.test(out.servingReadbackSha256))
+    throw new Usage('--serving-readback-sha256 must be 64 lowercase hex');
   return out;
 }
 
@@ -96,70 +153,212 @@ function readBoundFile(path, maxBytes, code) {
   const st = lstatSync(path, { throwIfNoEntry: false });
   if (!st) throw new Refusal(code, `${path} not found`);
   if (!st.isFile()) throw new Refusal(code, `${path} is not a regular file`);
-  if (st.size > maxBytes) throw new Refusal(code, `${path} exceeds ${maxBytes} bytes`);
+  if (st.size > maxBytes)
+    throw new Refusal(code, `${path} exceeds ${maxBytes} bytes`);
   return readFileSync(path);
 }
 
 export function checkServingReadback(path, expectedSha256, nowMs) {
   const bytes = readBoundFile(path, READBACK_MAX_BYTES, 'SERVING_UNKNOWN');
   const digest = sha256(bytes);
-  if (digest !== expectedSha256) throw new Refusal('SERVING_NOT_BOUND', 'readback digest does not match --serving-readback-sha256');
+  if (digest !== expectedSha256)
+    throw new Refusal(
+      'SERVING_NOT_BOUND',
+      'readback digest does not match --serving-readback-sha256'
+    );
   let r;
-  try { r = JSON.parse(bytes.toString('utf8')); } catch { throw new Refusal('SERVING_UNSUPPORTED', 'readback is not JSON'); }
-  if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Refusal('SERVING_UNSUPPORTED', 'readback is not an object');
+  try {
+    r = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    throw new Refusal('SERVING_UNSUPPORTED', 'readback is not JSON');
+  }
+  if (!r || typeof r !== 'object' || Array.isArray(r))
+    throw new Refusal('SERVING_UNSUPPORTED', 'readback is not an object');
   const keys = Object.keys(r).sort();
   if (keys.join() !== [...READBACK_FIELDS].sort().join()) {
-    throw new Refusal('SERVING_UNSUPPORTED', `readback fields must be exactly ${READBACK_FIELDS.join(',')}`);
+    throw new Refusal(
+      'SERVING_UNSUPPORTED',
+      `readback fields must be exactly ${READBACK_FIELDS.join(',')}`
+    );
   }
-  if (r.schema !== READBACK_SCHEMA) throw new Refusal('SERVING_UNSUPPORTED', `schema must be ${READBACK_SCHEMA}`);
-  if (r.worker !== WORKER_NAME) throw new Refusal('SERVING_UNSUPPORTED', `worker must be ${WORKER_NAME}`);
+  if (r.schema !== READBACK_SCHEMA)
+    throw new Refusal(
+      'SERVING_UNSUPPORTED',
+      `schema must be ${READBACK_SCHEMA}`
+    );
+  if (r.worker !== WORKER_NAME)
+    throw new Refusal('SERVING_UNSUPPORTED', `worker must be ${WORKER_NAME}`);
   // A split rollout has more than one serving source; strict mode cannot reason about it.
-  if (r.percentage !== 100) throw new Refusal('SERVING_UNSUPPORTED', 'serving version must take 100% of traffic');
-  for (const f of ['captured_by', 'deployment_id', 'version_id', 'annotation']) {
-    if (typeof r[f] !== 'string' || !r[f].trim()) throw new Refusal('SERVING_UNSUPPORTED', `${f} must be a non-empty string`);
+  if (r.percentage !== 100)
+    throw new Refusal(
+      'SERVING_UNSUPPORTED',
+      'serving version must take 100% of traffic'
+    );
+  for (const f of [
+    'captured_by',
+    'deployment_id',
+    'version_id',
+    'annotation',
+  ]) {
+    if (typeof r[f] !== 'string' || !r[f].trim())
+      throw new Refusal(
+        'SERVING_UNSUPPORTED',
+        `${f} must be a non-empty string`
+      );
   }
-  if (!SHA.test(r.source_sha)) throw new Refusal('SERVING_UNKNOWN', 'source_sha must be 40 lowercase hex');
+  if (!SHA.test(r.source_sha))
+    throw new Refusal('SERVING_UNKNOWN', 'source_sha must be 40 lowercase hex');
   if (r.annotation.split(' ')[0] !== r.source_sha) {
-    throw new Refusal('SERVING_UNKNOWN', 'deployment annotation does not name source_sha; serving source is not provable');
+    throw new Refusal(
+      'SERVING_UNKNOWN',
+      'deployment annotation does not name source_sha; serving source is not provable'
+    );
   }
-  if (typeof r.captured_at !== 'string' || !ISO_UTC.test(r.captured_at) || Number.isNaN(Date.parse(r.captured_at))) {
-    throw new Refusal('SERVING_UNSUPPORTED', 'captured_at must be UTC ISO-8601 ending in Z');
+  if (
+    typeof r.captured_at !== 'string' ||
+    !ISO_UTC.test(r.captured_at) ||
+    Number.isNaN(Date.parse(r.captured_at))
+  ) {
+    throw new Refusal(
+      'SERVING_UNSUPPORTED',
+      'captured_at must be UTC ISO-8601 ending in Z'
+    );
   }
   const age = nowMs - Date.parse(r.captured_at);
-  if (age < -READBACK_MAX_SKEW_MS) throw new Refusal('SERVING_UNSUPPORTED', 'captured_at is in the future');
-  if (age > READBACK_MAX_AGE_MS) throw new Refusal('SERVING_STALE', `readback is older than ${READBACK_MAX_AGE_MS / 60_000} minutes`);
+  if (age < -READBACK_MAX_SKEW_MS)
+    throw new Refusal('SERVING_UNSUPPORTED', 'captured_at is in the future');
+  if (age > READBACK_MAX_AGE_MS)
+    throw new Refusal(
+      'SERVING_STALE',
+      `readback is older than ${READBACK_MAX_AGE_MS / 60_000} minutes`
+    );
   return { sha256: digest, ...r };
 }
 
-// Fresh main from the fixed canonical remote, never from the checkout's own refs.
-export function defaultLsRemote() {
-  return execFileSync('git', ['-c', 'core.hooksPath=/dev/null', 'ls-remote', '--end-of-options', CANONICAL_REMOTE, 'refs/heads/main'], {
-    env: { PATH: process.env.PATH, ...GIT_ENV }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000,
-  });
+// Fresh main from the fixed canonical remote, never from the checkout's own refs or config.
+// Git runs outside any repository: a fresh empty cwd, no discoverable or explicit Git directory,
+// and no user or system config, so no url.*.insteadOf, proxy or TLS setting can redirect the read.
+export const LS_REMOTE_ENV = Object.freeze({
+  ...GIT_ENV,
+  GIT_CEILING_DIRECTORIES: '/',
+  GIT_DIR: '/nonexistent',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+});
+export function defaultLsRemote(remote = CANONICAL_REMOTE) {
+  const cwd = mkdtempSync(join(tmpdir(), 'ieeai-ls-remote-'));
+  try {
+    return execFileSync(
+      'git',
+      [
+        '-c',
+        'core.hooksPath=/dev/null',
+        'ls-remote',
+        '--end-of-options',
+        remote,
+        'refs/heads/main',
+      ],
+      {
+        cwd,
+        env: { PATH: process.env.PATH, ...LS_REMOTE_ENV },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 30_000,
+      }
+    );
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 }
 
 export function readFreshMain(lsRemote) {
   let out;
-  try { out = lsRemote(); } catch { throw new Refusal('MAIN_UNKNOWN', `git ls-remote ${CANONICAL_REMOTE} failed`); }
-  const lines = String(out ?? '').split('\n').filter(Boolean);
-  if (lines.length !== 1) throw new Refusal('MAIN_UNKNOWN', `expected one refs/heads/main line, got ${lines.length}`);
+  try {
+    out = lsRemote();
+  } catch {
+    throw new Refusal(
+      'MAIN_UNKNOWN',
+      `git ls-remote ${CANONICAL_REMOTE} failed`
+    );
+  }
+  const lines = String(out ?? '')
+    .split('\n')
+    .filter(Boolean);
+  if (lines.length !== 1)
+    throw new Refusal(
+      'MAIN_UNKNOWN',
+      `expected one refs/heads/main line, got ${lines.length}`
+    );
   const [sha, ref, ...rest] = lines[0].split('\t');
-  if (rest.length || ref !== 'refs/heads/main' || !SHA.test(sha)) throw new Refusal('MAIN_UNKNOWN', 'unparseable ls-remote output');
+  if (rest.length || ref !== 'refs/heads/main' || !SHA.test(sha))
+    throw new Refusal('MAIN_UNKNOWN', 'unparseable ls-remote output');
   return sha;
 }
 
 function isInside(child, parent) {
   const rel = relative(parent, child);
-  return rel === '' || (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel));
+  return (
+    rel === '' ||
+    (!rel.startsWith(`..${sep}`) && rel !== '..' && !isAbsolute(rel))
+  );
 }
 
-// The out-dir and receipt live outside the checkout, so the build cannot dirty the candidate tree through them.
-function requireOutside(repoReal, path, label) {
+// The checkout and its Git directories. A linked worktree keeps its Git directory and the
+// shared common directory outside the checkout, and the guard's tree walk skips them.
+function protectedRoots(repo) {
+  const ask = (flag) =>
+    execFileSync(
+      'git',
+      [
+        '-c',
+        'core.fsmonitor=false',
+        '-c',
+        'core.hooksPath=/dev/null',
+        '-C',
+        repo,
+        'rev-parse',
+        '--path-format=absolute',
+        flag,
+      ],
+      {
+        env: { PATH: process.env.PATH, ...GIT_ENV },
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 30_000,
+      }
+    ).trim();
+  try {
+    return [
+      realpathSync(repo),
+      realpathSync(ask('--absolute-git-dir')),
+      realpathSync(ask('--git-common-dir')),
+    ];
+  } catch {
+    throw new Refusal(
+      'OUTPUT_INVALID',
+      'cannot resolve the checkout and its Git directories'
+    );
+  }
+}
+
+// The out-dir and receipt are new paths outside the checkout and its Git directories, so the build cannot
+// dirty the candidate or its history through them. A symlink, even a dangling one, counts as existing.
+function requireOutside(roots, path, label) {
   const parent = dirname(path);
-  if (!existsSync(parent)) throw new Refusal('OUTPUT_INVALID', `${label} parent directory does not exist`);
+  if (!existsSync(parent))
+    throw new Refusal(
+      'OUTPUT_INVALID',
+      `${label} parent directory does not exist`
+    );
   const real = join(realpathSync(parent), relative(parent, path));
-  if (isInside(real, repoReal) || isInside(repoReal, real)) throw new Refusal('OUTPUT_INVALID', `${label} must be outside the checkout`);
-  if (existsSync(path)) throw new Refusal('OUTPUT_INVALID', `${label} already exists`);
+  if (roots.some((root) => isInside(real, root) || isInside(root, real))) {
+    throw new Refusal(
+      'OUTPUT_INVALID',
+      `${label} must be outside the checkout and its Git directories`
+    );
+  }
+  if (lstatSync(path, { throwIfNoEntry: false }))
+    throw new Refusal('OUTPUT_INVALID', `${label} already exists`);
   return real;
 }
 
@@ -170,116 +369,240 @@ export function hashTree(dir) {
       const p = join(d, name);
       const st = lstatSync(p);
       if (st.isDirectory()) walk(p);
-      else if (st.isFile()) files.push({ path: relative(dir, p).split(sep).join('/'), sha256: sha256(readFileSync(p)), bytes: st.size });
-      else throw new Refusal('BUILD_FAILED', `build output contains a non-regular file: ${relative(dir, p)}`);
+      else if (st.isFile())
+        files.push({
+          path: relative(dir, p).split(sep).join('/'),
+          sha256: sha256(readFileSync(p)),
+          bytes: st.size,
+        });
+      else
+        throw new Refusal(
+          'BUILD_FAILED',
+          `build output contains a non-regular file: ${relative(dir, p)}`
+        );
     }
   };
   walk(dir);
-  if (!files.length) throw new Refusal('BUILD_FAILED', 'build produced no output');
-  return { files, sha256: sha256(files.map((f) => `${f.sha256}  ${f.path}\n`).join('')) };
+  if (!files.length)
+    throw new Refusal('BUILD_FAILED', 'build produced no output');
+  return {
+    files,
+    sha256: sha256(files.map((f) => `${f.sha256}  ${f.path}\n`).join('')),
+  };
 }
 
 // Build with the pinned wrangler binary in dry-run mode: bundles the Worker, never contacts the provider.
 export function defaultBuild({ repo, outDir, wrangler, env }) {
   const r = spawnSync(wrangler, ['deploy', '--dry-run', '--outdir', outDir], {
-    cwd: repo, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10 * 60_000,
+    cwd: repo,
+    env,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 10 * 60_000,
   });
   return { status: r.status ?? 1, signal: r.signal ?? null };
 }
 
 export function defaultToolchain({ wrangler, env }) {
   const version = (cmd, args) => {
-    const r = spawnSync(cmd, args, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 });
-    if (r.status !== 0) throw new Refusal('TOOLCHAIN_UNKNOWN', `${cmd} ${args.join(' ')} exited ${r.status}`);
+    const r = spawnSync(cmd, args, {
+      env,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 60_000,
+    });
+    if (r.status !== 0)
+      throw new Refusal(
+        'TOOLCHAIN_UNKNOWN',
+        `${cmd} ${args.join(' ')} exited ${r.status}`
+      );
     return r.stdout.trim().split('\n').pop();
   };
-  return { node: process.version, git: version('git', ['--version']), wrangler: version(wrangler, ['--version']) };
+  return {
+    node: process.version,
+    git: version('git', ['--version']),
+    wrangler: version(wrangler, ['--version']),
+  };
 }
 
 export const heldProvider = Object.freeze({
   held: true,
-  publish() { throw new Refusal('READY_PROVIDER_HELD', 'provider adapter is held; no credential was loaded and nothing was published'); },
+  publish() {
+    throw new Refusal(
+      'READY_PROVIDER_HELD',
+      'provider adapter is held; no credential was loaded and nothing was published'
+    );
+  },
 });
 
 function sourceHashes() {
   return {
     publisher_sha256: sha256(readFileSync(join(HERE, 'strict-publish.mjs'))),
-    guard_sha256: sha256(readFileSync(join(HERE, 'publish-ancestry-guard.mjs'))),
+    guard_sha256: sha256(
+      readFileSync(join(HERE, 'publish-ancestry-guard.mjs'))
+    ),
   };
 }
 
 // The guard result must be a strict NORMAL pass for exactly these inputs.
 function requireGuardPass(g, phase, { candidateSha, servingSha, mainSha }) {
-  if (g.decision !== 'PASS') throw new Refusal('GUARD_REFUSED', `${phase}: ${g.refusal?.code ?? 'unknown'}`);
-  if (g.mode !== 'NORMAL' || g.exception !== null) throw new Refusal('GUARD_REFUSED', `${phase}: mode ${g.mode} is not strict`);
-  if (g.candidate_sha !== candidateSha || g.head_sha !== candidateSha || g.serving_sha !== servingSha || g.canonical_main_sha !== mainSha) {
-    throw new Refusal('GUARD_REFUSED', `${phase}: guard result does not bind this candidate, serving and main`);
+  if (g.decision !== 'PASS')
+    throw new Refusal(
+      'GUARD_REFUSED',
+      `${phase}: ${g.refusal?.code ?? 'unknown'}`
+    );
+  if (g.mode !== 'NORMAL' || g.exception !== null)
+    throw new Refusal(
+      'GUARD_REFUSED',
+      `${phase}: mode ${g.mode} is not strict`
+    );
+  if (
+    g.candidate_sha !== candidateSha ||
+    g.head_sha !== candidateSha ||
+    g.serving_sha !== servingSha ||
+    g.canonical_main_sha !== mainSha
+  ) {
+    throw new Refusal(
+      'GUARD_REFUSED',
+      `${phase}: guard result does not bind this candidate, serving and main`
+    );
   }
 }
 
 // Credential-free environment for child processes: the guard has already proven none is present.
 function childEnv(env) {
   const keep = ['PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'XDG_CONFIG_HOME'];
-  return Object.fromEntries(keep.filter((k) => env[k] !== undefined).map((k) => [k, env[k]]));
+  return Object.fromEntries(
+    keep.filter((k) => env[k] !== undefined).map((k) => [k, env[k]])
+  );
 }
 
 export function runStrictPublish(argv, deps = {}) {
   const d = {
-    env: process.env, now: () => Date.now(), lsRemote: defaultLsRemote, guard: runGuard, build: defaultBuild,
-    toolchain: defaultToolchain, provider: heldProvider, host: () => ({ hostname: hostname(), platform: platform(), arch: arch() }),
+    env: process.env,
+    now: () => Date.now(),
+    lsRemote: defaultLsRemote,
+    guard: runGuard,
+    build: defaultBuild,
+    toolchain: defaultToolchain,
+    provider: heldProvider,
+    host: () => ({ hostname: hostname(), platform: platform(), arch: arch() }),
     ...deps,
   };
   const receipt = {
-    publisher: PUBLISHER, version: PUBLISHER_VERSION, mode: 'STRICT', status: 'REFUSED', refusal: null,
-    started_at: new Date(d.now()).toISOString(), finished_at: null, host: null, toolchain: null, source: null,
-    canonical_remote: CANONICAL_REMOTE, candidate_sha: null, serving: null, main: null,
-    guard_preflight: null, guard_postbuild: null, build: null, provider: null,
+    publisher: PUBLISHER,
+    version: PUBLISHER_VERSION,
+    mode: 'STRICT',
+    status: 'REFUSED',
+    refusal: null,
+    started_at: new Date(d.now()).toISOString(),
+    finished_at: null,
+    host: null,
+    toolchain: null,
+    source: null,
+    canonical_remote: CANONICAL_REMOTE,
+    candidate_sha: null,
+    serving: null,
+    main: null,
+    guard_preflight: null,
+    guard_postbuild: null,
+    build: null,
+    provider: null,
   };
-  let opts = null, exit = 2;
+  let opts = null,
+    exit = 2;
   try {
-    try { opts = parseArgs(argv); } catch (e) {
-      if (e instanceof Usage) { receipt.refusal = { code: 'USAGE', detail: e.message }; return { exit: 64, receipt, opts }; }
+    try {
+      opts = parseArgs(argv);
+    } catch (e) {
+      if (e instanceof Usage) {
+        receipt.refusal = { code: 'USAGE', detail: e.message };
+        return { exit: 64, receipt, opts };
+      }
       throw e;
     }
     receipt.candidate_sha = opts.candidateSha;
     receipt.source = sourceHashes();
-    const repoReal = realpathSync(opts.repo);
-    const outDir = requireOutside(repoReal, resolve(opts.outDir), '--out-dir');
-    requireOutside(repoReal, resolve(opts.receipt), '--receipt');
+    const roots = protectedRoots(opts.repo);
+    const outDir = requireOutside(roots, resolve(opts.outDir), '--out-dir');
+    requireOutside(roots, resolve(opts.receipt), '--receipt');
     // The guard refuses any path outside the candidate tree, so the toolchain must live outside the checkout.
     const wranglerStat = lstatSync(opts.wrangler, { throwIfNoEntry: false });
-    if (!wranglerStat) throw new Refusal('TOOLCHAIN_UNKNOWN', '--wrangler not found');
-    if (isInside(realpathSync(opts.wrangler), repoReal)) throw new Refusal('TOOLCHAIN_UNKNOWN', '--wrangler must be outside the checkout');
+    if (!wranglerStat)
+      throw new Refusal('TOOLCHAIN_UNKNOWN', '--wrangler not found');
+    const wranglerReal = realpathSync(opts.wrangler);
+    if (roots.some((root) => isInside(wranglerReal, root))) {
+      throw new Refusal(
+        'TOOLCHAIN_UNKNOWN',
+        '--wrangler must be outside the checkout and its Git directories'
+      );
+    }
 
-    const serving = checkServingReadback(opts.servingReadback, opts.servingReadbackSha256, d.now());
+    const serving = checkServingReadback(
+      opts.servingReadback,
+      opts.servingReadbackSha256,
+      d.now()
+    );
     receipt.serving = serving;
     const mainSha = readFreshMain(d.lsRemote);
     receipt.main = { sha: mainSha, read_at: new Date(d.now()).toISOString() };
-    const bind = { candidateSha: opts.candidateSha, servingSha: serving.source_sha, mainSha };
-    const guardOpts = { repo: opts.repo, mainSha, servingSha: serving.source_sha, candidateSha: opts.candidateSha };
+    const bind = {
+      candidateSha: opts.candidateSha,
+      servingSha: serving.source_sha,
+      mainSha,
+    };
+    const guardOpts = {
+      repo: opts.repo,
+      mainSha,
+      servingSha: serving.source_sha,
+      candidateSha: opts.candidateSha,
+    };
 
     receipt.guard_preflight = d.guard(guardOpts, d.env);
     requireGuardPass(receipt.guard_preflight, 'preflight', bind);
 
     const env = childEnv(d.env);
     receipt.host = d.host();
-    receipt.toolchain = { ...d.toolchain({ wrangler: opts.wrangler, env }), wrangler_path: opts.wrangler,
-      wrangler_sha256: sha256(readFileSync(opts.wrangler)) };
+    receipt.toolchain = {
+      ...d.toolchain({ wrangler: opts.wrangler, env }),
+      wrangler_path: opts.wrangler,
+      wrangler_sha256: sha256(readFileSync(opts.wrangler)),
+    };
 
-    const b = d.build({ repo: opts.repo, outDir, wrangler: opts.wrangler, env });
-    receipt.build = { status: b?.status ?? null, signal: b?.signal ?? null, out_dir: outDir };
-    if (b?.status !== 0 || b?.signal) throw new Refusal('BUILD_FAILED', `build exited ${b?.status ?? 'unknown'}${b?.signal ? ` (${b.signal})` : ''}`);
+    const b = d.build({
+      repo: opts.repo,
+      outDir,
+      wrangler: opts.wrangler,
+      env,
+    });
+    receipt.build = {
+      status: b?.status ?? null,
+      signal: b?.signal ?? null,
+      out_dir: outDir,
+    };
+    if (b?.status !== 0 || b?.signal)
+      throw new Refusal(
+        'BUILD_FAILED',
+        `build exited ${b?.status ?? 'unknown'}${b?.signal ? ` (${b.signal})` : ''}`
+      );
     receipt.build.output = hashTree(outDir);
 
     const mainAfter = readFreshMain(d.lsRemote);
-    if (mainAfter !== mainSha) throw new Refusal('MAIN_MOVED', `main moved during the build: ${mainSha} -> ${mainAfter}`);
+    if (mainAfter !== mainSha)
+      throw new Refusal(
+        'MAIN_MOVED',
+        `main moved during the build: ${mainSha} -> ${mainAfter}`
+      );
     receipt.guard_postbuild = d.guard(guardOpts, d.env);
     requireGuardPass(receipt.guard_postbuild, 'postbuild', bind);
 
     // Credentials may be loaded only inside the provider adapter, after both guard passes.
     receipt.provider = { held: Boolean(d.provider.held) };
     const published = d.provider.publish({
-      candidateSha: opts.candidateSha, servingSha: serving.source_sha, mainSha, outDir,
+      candidateSha: opts.candidateSha,
+      servingSha: serving.source_sha,
+      mainSha,
+      outDir,
       outputSha256: receipt.build.output.sha256,
     });
     receipt.provider.result = published ?? null;
@@ -287,11 +610,16 @@ export function runStrictPublish(argv, deps = {}) {
     exit = 0;
   } catch (e) {
     if (e instanceof Refusal && e.code === 'READY_PROVIDER_HELD') {
-      receipt.status = 'READY_PROVIDER_HELD'; exit = 3;
+      receipt.status = 'READY_PROVIDER_HELD';
+      exit = 3;
     } else {
-      receipt.status = 'REFUSED'; exit = 2;
+      receipt.status = 'REFUSED';
+      exit = 2;
     }
-    receipt.refusal = e instanceof Refusal ? { code: e.code, detail: e.detail } : { code: 'INTERNAL_ERROR', detail: 'unexpected publisher error' };
+    receipt.refusal =
+      e instanceof Refusal
+        ? { code: e.code, detail: e.detail }
+        : { code: 'INTERNAL_ERROR', detail: 'unexpected publisher error' };
   }
   receipt.finished_at = new Date(d.now()).toISOString();
   return { exit, receipt, opts };
@@ -299,15 +627,23 @@ export function runStrictPublish(argv, deps = {}) {
 
 function writeReceipt(path, receipt) {
   const fd = openSync(path, 'wx', 0o600);
-  try { writeSync(fd, JSON.stringify(receipt, null, 2) + '\n'); } finally { closeSync(fd); }
+  try {
+    writeSync(fd, JSON.stringify(receipt, null, 2) + '\n');
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function main(argv, deps = {}, out = process.stdout) {
   const { exit, receipt, opts } = runStrictPublish(argv, deps);
   out.write(JSON.stringify(receipt) + '\n');
   if (opts?.receipt && receipt.refusal?.code !== 'OUTPUT_INVALID') {
-    try { writeReceipt(opts.receipt, receipt); } catch {
-      process.stderr.write('could not write --receipt; the stdout line is the only receipt\n');
+    try {
+      writeReceipt(opts.receipt, receipt);
+    } catch {
+      process.stderr.write(
+        'could not write --receipt; the stdout line is the only receipt\n'
+      );
       return exit === 0 ? 2 : exit;
     }
   }
