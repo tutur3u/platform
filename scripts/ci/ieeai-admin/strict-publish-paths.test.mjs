@@ -26,6 +26,8 @@ import {
   READBACK_SCHEMA,
 } from './strict-publish.mjs';
 
+import { runGuard } from './publish-ancestry-guard.mjs';
+
 const GIT_ENV = {
   PATH: process.env.PATH,
   HOME: '/nonexistent',
@@ -400,17 +402,16 @@ test('r4 M: a checkout subdirectory is refused before validating destinations', 
     assert.equal(result.receiptDest, null);
     assert.equal(existsSync(receipt), false);
   } finally {
-    rmSync(subdir);
+    rmSync(subdir, { recursive: true });
   }
 });
 
 test('r4 L1: both guards run with the fixed system PATH', () => {
   const seen = [];
   const d = deps();
-  const guard = d.guard;
   d.guard = (...inputs) => {
     seen.push(process.env.PATH);
-    return guard(...inputs);
+    return runGuard(...inputs);
   };
   const r = runStrictPublish(args(), d);
   assert.equal(r.exit, 0, JSON.stringify(r.receipt.refusal));
