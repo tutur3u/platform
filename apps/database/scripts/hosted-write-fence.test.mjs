@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   closeSync,
-  existsSync,
+  fstatSync,
   mkdtempSync,
   openSync,
   readFileSync,
+  readSync,
   rmSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -222,7 +223,7 @@ test('local reset, local migrations and remote read-only operations still reach 
 test(
   'an actual script parent and TTY confer no hosted permission',
   {
-    skip: process.platform !== 'darwin' || !existsSync('/usr/bin/script'),
+    skip: process.platform !== 'darwin',
   },
   (t) => {
     const moduleUrl = new URL('./run-supabase.js', import.meta.url).href;
@@ -235,11 +236,9 @@ test(
       'console.log("wrapper=" + code);';
     const fixture = mkdtempSync(path.join(os.tmpdir(), 'hosted-pty-'));
     t.after(() => rmSync(fixture, { recursive: true, force: true }));
-    const log = path.join(fixture, 'output.log');
-    const fd = openSync(log, 'w');
-    let child;
+    const fd = openSync(path.join(fixture, 'output.log'), 'wx+', 0o600);
     try {
-      child = spawnSync(
+      const child = spawnSync(
         '/usr/bin/script',
         [
           '-q',
@@ -255,15 +254,23 @@ test(
           env: { PATH: '/usr/bin:/bin' },
         }
       );
+      if (child.error?.code === 'ENOENT') {
+        t.skip('/usr/bin/script is unavailable');
+        return;
+      }
+      assert.ifError(child.error);
+      const buffer = Buffer.alloc(fstatSync(fd).size);
+      // The child shares the descriptor's write offset. Read from byte zero.
+      const bytesRead = readSync(fd, buffer, 0, buffer.length, 0);
+      assert.equal(bytesRead, buffer.length);
+      const output = buffer.toString('utf8');
+      assert.equal(child.status, 0, output);
+      assert.match(output, /tty=true/);
+      assert.match(output, /wrapper=1/);
+      assert.match(output, /gated production migration workflow/);
     } finally {
       closeSync(fd);
     }
-    assert.ifError(child.error);
-    const output = readFileSync(log, 'utf8');
-    assert.equal(child.status, 0, output);
-    assert.match(output, /tty=true/);
-    assert.match(output, /wrapper=1/);
-    assert.match(output, /gated production migration workflow/);
   }
 );
 
