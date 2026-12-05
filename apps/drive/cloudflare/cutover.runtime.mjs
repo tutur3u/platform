@@ -118,6 +118,16 @@ test(
         assert.match(response.headers['cache-control'] ?? '', /\bno-store\b/u);
         assert.equal(response.headers['set-cookie'], undefined);
       }
+      const callback = await call(
+        `${base}/verify-token?nextUrl=%2Fpersonal`,
+        host
+      );
+      assert.equal(callback.status, 307, host);
+      assert.equal(
+        new URL(callback.headers.location, `https://${host}`).pathname,
+        `${base}/personal`
+      );
+      assert.equal(callback.headers['set-cookie'], undefined, host);
       const asset = (
         await readdir(
           resolve(dirname(configPath), config.assets.directory, 'assets')

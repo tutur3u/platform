@@ -42,7 +42,8 @@
     "publicPatterns": []
   },
   "drive": {
-    "origin": "https://drive.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/drive",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []
