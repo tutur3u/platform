@@ -115,6 +115,12 @@ describe('M-A model host binding', () => {
     expect(() => bindModelHosts({ ...config, clientEndpoints: [] })).toThrow(
       'not declared'
     );
+    expect(() =>
+      bindModelHosts({
+        ...config,
+        models: [{ ...config.models![0]!, host: 'other-box' }],
+      })
+    ).toThrow('not declared');
   });
 
   test('binds a gateway model only to a known provider-qualified id on its provider host', () => {
@@ -234,6 +240,16 @@ describe('M-A model host binding', () => {
         config({ headersFromEnv: { authorization: 'sk-live-value' } })
       )
     ).toThrow('never hold a value');
+  });
+
+  test('node Access credentials are RESEARCH_* variable names', () => {
+    for (const patch of [
+      { accessClientIdEnv: 'CF_ACCESS_CLIENT_ID' },
+      { accessClientSecretEnv: 'secret-value-not-a-name' },
+    ])
+      expect(() =>
+        bindModelHosts({ ...onNode, nodes: [{ ...node, ...patch }] })
+      ).toThrow('RESEARCH_*');
   });
 
   test('display names stay plain text so they cannot inject into CLI output or packets', () => {

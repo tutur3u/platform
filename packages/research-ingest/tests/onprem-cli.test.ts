@@ -16,6 +16,7 @@ import { runResearch, type CliIo } from '../src/cli/commands';
 
 const directories: string[] = [];
 afterEach(async () => {
+  vi.unstubAllGlobals();
   await Promise.all(
     directories.splice(0).map((d) => rm(d, { recursive: true, force: true }))
   );
@@ -255,6 +256,8 @@ test('node add prints the provider packet as a dry run and refuses any execute f
     '--server',
     'ollama',
   ];
+  const network = vi.fn(async () => new Response('{}'));
+  vi.stubGlobal('fetch', network);
   const dry = io(dir);
   expect(await runResearch(args, dry.io)).toBe(0);
   expect(dry.out.join('')).toContain(
@@ -283,6 +286,7 @@ test('node add prints the provider packet as a dry run and refuses any execute f
     'payloads',
   ]);
   expect(JSON.parse(out.out.join('')).provider).toMatch(/^no call made/);
+  expect(network).not.toHaveBeenCalled();
 });
 
 test('node add --register adds the node to an operator config once, as a local 0600 write', async () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import { nodeAddPacket, nodeRecord } from '../src';
 
@@ -10,8 +10,12 @@ const input = {
 };
 
 describe('node add provider packet', () => {
-  test('records the node with RESEARCH_* credential names and no values', async () => {
+  test('records the node with RESEARCH_* credential names and no values, and calls nothing', async () => {
+    const network = vi.fn(async () => new Response('{}'));
+    vi.stubGlobal('fetch', network);
     const { node, files } = await nodeAddPacket(input);
+    vi.unstubAllGlobals();
+    expect(network).not.toHaveBeenCalled();
     expect(node).toEqual({
       ...input,
       accessClientIdEnv: 'RESEARCH_NODE_GPU_01_ACCESS_CLIENT_ID',
