@@ -40,6 +40,7 @@ export class ChannelRetryFixture extends DurableObject {
           await this.ctx.storage.put(key);
         }
       },
+      getAlarm: () => this.ctx.storage.getAlarm(),
       setAlarm: async (at: number) => {
         counts.alarms++;
         await this.ctx.storage.setAlarm(at);
@@ -71,6 +72,8 @@ export class ChannelRetryFixture extends DurableObject {
           await this.ctx.storage.put('metadata', metadata);
         }
         try {
+          // The runtime consumes a due alarm before running its handler.
+          await this.ctx.storage.deleteAlarm();
           await room().alarm();
         } catch (error) {
           if (
@@ -82,6 +85,7 @@ export class ChannelRetryFixture extends DurableObject {
         }
       }
       const restarted = room();
+      await this.ctx.storage.deleteAlarm();
       await restarted.alarm();
       const before = { ...counts };
       for (let i = 0; i < 100; i++) await restarted.alarm();

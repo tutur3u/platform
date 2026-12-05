@@ -6090,6 +6090,21 @@ expired (an ended room cannot refresh its editor tickets, and the room alarm
 closes expired sockets). Unsaved state then gets a final save that does not
 depend on how many checkpoints failed while people were still editing.
 
+- Timing: the first final attempt starts as soon as the last editor connection
+  closes or its ticket lapses, including when a save in flight fails at that
+  moment. The 10-second checkpoint throttle and the failure backoff while people
+  were editing do not delay it, so the workspace Document (and Docs, which reads
+  it) shows the end-of-meeting content within seconds. Saving promptly also
+  closes the window in which a Docs autosave of the stale copy would turn the
+  final save into a conflict. A still-connected editor whose ticket can no longer
+  refresh keeps the ordinary checkpoint schedule until its ticket lapses (at most
+  60 seconds). Room alarms only ever move earlier, so a close during an alarm
+  run is not lost. A close with nothing new to save spends no request.
+- Scope: only the primary meeting document reaches the workspace. Additional
+  meeting tabs stay in their channel rooms. Their content can include text from
+  outside guests and Mira edits made under a requester's Private Mira consent.
+  Copying it into the host workspace changes who can read it and how long it is
+  kept, so that is a separate product decision outside this rule.
 - Budget: at most five final attempts, spaced 30 seconds, 2 minutes, 10 minutes
   and 30 minutes apart, within one hour of the room ending
   (`FINAL_SAVE_ATTEMPTS`, `FINAL_SAVE_DELAYS_MS`, `FINAL_SAVE_WINDOW_MS` in
@@ -6109,7 +6124,12 @@ depend on how many checkpoints failed while people were still editing.
 This rule applies to meeting-document channel rooms, not programming project
 checkpoints, media cleanup or a platform spending cap.
 
-Regression evidence: `apps/meet-realtime/src/channel-final-save.test.ts` (an edit
+Regression evidence: `apps/meet-realtime/src/channel-end-flush.test.ts` (the last
+editor leaving saves the final content within seconds; backoff from earlier
+failures does not delay it; Docs opened right after the end shows the final
+content and its autosave does not cause a conflict; a save failing as the last
+editor closes or its ticket lapses retries at once; joins and leaves with nothing
+new spend no saves), `apps/meet-realtime/src/channel-final-save.test.ts` (an edit
 lands, everyone leaves, the room ends and the final save stores it; an outage
 longer than two minutes; the stop fence and `unsaved` status across restarts;
 terminal conflicts; the status on the document read), `channel-retry-budget.test.ts`

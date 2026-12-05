@@ -386,18 +386,28 @@ export class ChannelRoomDurableObject implements DurableObject {
       { type: 'presence', state: this.presenceState(socket) },
       socket
     );
+    // The last editor leaving ends the room for its document: save now so the
+    // workspace Document shows the final state without waiting out throttling.
+    if (
+      this.metadata &&
+      !MEETING_DOCUMENT_TAB.test(this.metadata.topic) &&
+      !this.hasActiveEditor(socket)
+    )
+      this.state.waitUntil(this.scheduleAlarm(Date.now()));
   }
   webSocketError(socket: WebSocket) {
     this.webSocketClose(socket);
   }
-  private async scheduleExpiry(deadline: number) {
+  /** Moves the alarm earlier, never later, so no pending deadline is lost. */
+  private async scheduleAlarm(deadline: number) {
     const alarm = await this.state.storage.getAlarm();
     if (!alarm || alarm > deadline) await this.state.storage.setAlarm(deadline);
   }
-  private async schedulePersistence() {
-    const deadline = Date.now() + 1000;
-    const alarm = await this.state.storage.getAlarm();
-    if (!alarm || alarm > deadline) await this.state.storage.setAlarm(deadline);
+  private scheduleExpiry(deadline: number) {
+    return this.scheduleAlarm(deadline);
+  }
+  private schedulePersistence() {
+    return this.scheduleAlarm(Date.now() + 1000);
   }
   alarm() {
     this.alarmInFlight ??= this.runAlarm().finally(() => {
@@ -423,7 +433,8 @@ export class ChannelRoomDurableObject implements DurableObject {
     }
     this.broadcast({ type: 'presence', state: this.presenceState() });
     if (this.dirty) next = Math.min(next, Date.now() + 1000);
-    if (Number.isFinite(next)) await this.state.storage.setAlarm(next);
+    // A close or edit during this run may have set an earlier alarm.
+    if (Number.isFinite(next)) await this.scheduleAlarm(next);
   }
   private async checkpointDocument() {
     const metadata = this.metadata;
@@ -443,8 +454,16 @@ export class ChannelRoomDurableObject implements DurableObject {
       (value) => value.toString(16).padStart(2, '0')
     ).join('');
     if (hash === metadata.savedHash) return Infinity;
-    if (Date.now() < metadata.checkpointAt) return metadata.checkpointAt;
-    if (!this.hasActiveEditor()) {
+    // The first final attempt runs as soon as no editor is left: throttling
+    // and backoff from editing-time failures never delay the end-of-meeting
+    // save. Later attempts follow the reserved final-save schedule.
+    const ending = !this.hasActiveEditor();
+    if (
+      (!ending || metadata.checkpointRetry) &&
+      Date.now() < metadata.checkpointAt
+    )
+      return metadata.checkpointAt;
+    if (ending) {
       const retry = metadata.checkpointRetry ?? {
         attempts: 0,
         expiresAt: Date.now() + FINAL_SAVE_WINDOW_MS,
@@ -550,7 +569,11 @@ export class ChannelRoomDurableObject implements DurableObject {
       document: Y.encodeStateAsUpdate(this.doc),
     });
     if (finalSaveStopped(metadata)) return Infinity;
-    return version !== metadata.version || metadata.savedHash !== hash
+    const unsaved = version !== metadata.version || metadata.savedHash !== hash;
+    // The last editor left while this save ran: start the final save now.
+    if (unsaved && !metadata.checkpointRetry && !this.hasActiveEditor())
+      return Date.now();
+    return unsaved
       ? Math.min(
           metadata.checkpointAt,
           metadata.checkpointRetry?.expiresAt ?? Infinity
@@ -558,8 +581,9 @@ export class ChannelRoomDurableObject implements DurableObject {
       : Infinity;
   }
 
-  private hasActiveEditor() {
+  private hasActiveEditor(exclude?: WebSocket) {
     return this.state.getWebSockets().some((socket) => {
+      if (socket === exclude) return false;
       const { ticket } = socket.deserializeAttachment() as Attachment;
       return ticket.role === 'editor' && ticket.exp * 1000 > Date.now();
     });
