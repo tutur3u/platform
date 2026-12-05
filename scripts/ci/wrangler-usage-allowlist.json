@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "https://github.com/tutur3u/platform/commit/0d4da3df052fafed5921f6fecdf240b27717fef7",
-        "reason": "The gateway config binds only published production Workers; MOUNT_WORLDS and /worlds,/worlds/* stay absent until tuturuuu-worlds is published. The filename remains the only Wrangler use."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/drive",
+        "reason": "Serve the /drive mount and its subtree through the admitted drive Worker service binding."
       },
-      "digest": "50d891446bf7a3fa09a9f19b155237b058a8cdf99c3978461ccfb2c91ef31fc6"
+      "digest": "cffef2ffbf8f7aba739164a486d5f658b4baad30dd6987ef0e3f388d548bf831"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

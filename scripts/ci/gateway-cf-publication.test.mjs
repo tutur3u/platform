@@ -42,6 +42,8 @@ test('version-only cf args match M4 gateway publication contract', () => {
   assert.equal(args.includes('deploy'), false);
 });
 
+const wave4Mounts = [['/drive', 'MOUNT_DRIVE', 'tuturuuu-drive']];
+
 test('merged deploy config preserves gateway merge parity', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gateway-cf-'));
   try {
@@ -53,6 +55,16 @@ test('merged deploy config preserves gateway merge parity', () => {
       MARKETING_ORIGIN: 'https://marketing.example.workers.dev',
     });
     assert.equal(config.name, 'tuturuuu-gateway');
+    const paths = config.vars.GATEWAY_MOUNTED_PATHS.split(',');
+    const bindings = mergedBindings(config);
+    for (const [base, binding, worker] of wave4Mounts) {
+      assert.ok(paths.includes(base), `${base} is missing from the upload`);
+      assert.ok(
+        paths.includes(`${base}/*`),
+        `${base}/* is missing from the upload`
+      );
+      assert.deepEqual(bindings[binding], { type: 'worker', worker });
+    }
     assert.ok(readFileSync(out, 'utf8').includes('tuturuuu-gateway'));
     // Rehearsal and publication admit the same vinext families as `write`.
     const vinext = writeMergedDeployConfig(settingsPath, out, {

@@ -36,17 +36,10 @@
     // Origin of the apps/marketing Worker (value set at deploy time).
     // "MARKETING_ORIGIN": "https://<marketing worker hostname>",
     "GATEWAY_RESPECT_ORIGIN_CACHE_CONTROL": "false",
-    // Mounts of apps served at tuturuuu.com/<app>: "/learn" hands the bare
-    // path (any query) to the service binding MOUNT_<SEGMENT>; "/learn/*" also
-    // hands it nested paths. Empty: every path stays on the web families. Removing an
-    // app's entries (with its zone routes) is that app's one-step rollback.
-    // This list is the committed inventory of LIVE mounts: Web's active-mount
-    // list (scripts/active-app-mounts.mjs) is derived from it, and Web returns
-    // a login to /<app>/verify-token only for listed apps. Commit a mount only
-    // after, or in the same change as, the gateway write that makes it live;
-    // `node scripts/active-app-mounts.mjs --live <version.json>` fails when a
-    // committed path is not live.
-    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*",
+    // Each mount owns its bare path and optional subtree through its
+    // MOUNT_<SEGMENT> service. Wave 4 mounts stay pending in Web until an
+    // exact serving readback and signed-in acceptance. See ROLLBACK.md.
+    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*",
     // Comma-separated apps/web route families (manifest `webFamilies`) served
     // by their own Worker through the binding WEB_FAMILY_<ID>. A family needs
     // both its id here and its binding; otherwise its paths go to the
@@ -78,6 +71,7 @@
     { "binding": "MOUNT_APPS", "service": "tuturuuu-apps" },
     { "binding": "MOUNT_FINANCE", "service": "tuturuuu-finance" },
     { "binding": "MOUNT_TASKS", "service": "tuturuuu-tasks" },
+    { "binding": "MOUNT_DRIVE", "service": "tuturuuu-drive" },
   ],
   // One service binding per web family, added at that family's cutover. The
   // family Worker has no routes of its own:

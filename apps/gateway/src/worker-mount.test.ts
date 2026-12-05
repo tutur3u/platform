@@ -280,43 +280,52 @@ describe('mounted app ingress', () => {
   });
 });
 
-it('switches an entire apex mount through a single gateway version', async () => {
-  const web = vi.fn(async () => new Response('web'));
-  vi.stubGlobal('fetch', web);
-  const mounted = vi.fn(async (request: Request) => new Response(request.url));
-  const { handle } = handler();
-  const active = {
-    ...ENV,
-    GATEWAY_MOUNTED_PATHS: '/tools,/tools/*',
-    MOUNT_TOOLS: { fetch: mounted },
-  } as unknown as Env;
+it.each(['tools', 'drive'])(
+  'switches the %s apex mount through a single gateway version',
+  async (app) => {
+    const web = vi.fn(async () => new Response('web'));
+    vi.stubGlobal('fetch', web);
+    const mounted = vi.fn(
+      async (request: Request) => new Response(request.url)
+    );
+    const { handle } = handler();
+    const active = {
+      ...ENV,
+      GATEWAY_MOUNTED_PATHS: `/${app},/${app}/*`,
+      [`MOUNT_${app.toUpperCase()}`]: { fetch: mounted },
+    } as unknown as Env;
 
-  const paths = ['/tools', '/tools?x=1&x=%20', '/tools/qr-generator?x=1'];
-  for (const path of paths) {
-    const url = `https://tuturuuu.com${path}`;
-    const routed = await handle(new Request(url), active);
-    expect(routed.headers.get('x-gateway-cache')).toBe('MOUNT');
-    expect(await routed.text()).toBe(url);
+    const paths = [
+      `/${app}`,
+      `/${app}?x=1&x=%20`,
+      `/${app}/assets/chunk.js?x=1`,
+    ];
+    for (const path of paths) {
+      const url = `https://tuturuuu.com${path}`;
+      const routed = await handle(new Request(url), active);
+      expect(routed.headers.get('x-gateway-cache')).toBe('MOUNT');
+      expect(await routed.text()).toBe(url);
 
-    const restored = await handle(new Request(url), ENV);
-    expect(await restored.text()).toBe('web');
+      const restored = await handle(new Request(url), ENV);
+      expect(await restored.text()).toBe('web');
+    }
+
+    for (const url of [
+      `https://tuturuuu.com/${app}hed`,
+      `https://tuturuuu.com/products/${app}`,
+    ]) {
+      expect(await (await handle(new Request(url), active)).text()).toBe('web');
+    }
+    // Another host is neither mounted nor a web family request.
+    const alias = await handle(
+      new Request(`https://${app}.tuturuuu.com/`),
+      active
+    );
+    expect(alias.status).toBe(503);
+    expect(mounted).toHaveBeenCalledTimes(paths.length);
+    expect(web).toHaveBeenCalledTimes(paths.length + 2);
   }
-
-  for (const url of [
-    'https://tuturuuu.com/toolshed',
-    'https://tuturuuu.com/products/tools',
-  ]) {
-    expect(await (await handle(new Request(url), active)).text()).toBe('web');
-  }
-  // Another host is neither mounted nor a web family request.
-  const alias = await handle(
-    new Request('https://tools.tuturuuu.com/'),
-    active
-  );
-  expect(alias.status).toBe(503);
-  expect(mounted).toHaveBeenCalledTimes(paths.length);
-  expect(web).toHaveBeenCalledTimes(paths.length + 2);
-});
+);
 
 describe('mount admission', () => {
   function mindEnv(paths: string, extra: Partial<Env> = {}) {
