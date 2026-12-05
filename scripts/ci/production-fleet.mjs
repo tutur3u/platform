@@ -180,6 +180,9 @@ export const PRODUCTION_FLEET = {
   mobile: inactive('store releases, not a Worker'),
   docs: inactive('Mintlify, not a Worker'),
   'docs-realtime': inactive('qualification only; no production publisher'),
+  'research-pipeline': inactive(
+    'local qualification with placeholder resources'
+  ),
   discord: inactive('Modal deployment (discord-modal-deploy.yml)'),
   'hive-realtime': inactive('Docker support image'),
   'vault-witness': inactive(

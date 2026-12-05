@@ -61,6 +61,11 @@
       "owner": "Development tooling and native type-check qualification owner",
       "removal": "Remove the compatibility detector and fixture admission after every declaration producer uses cf types and no legacy producer needs recognition."
     },
+    "research-pipeline-bindings": {
+      "reason": "The Research pipeline needs D1, R2, Vectorize, Queues, and Workflows in one configuration. The template uses placeholder resources with activation held while cf parity is outstanding.",
+      "owner": "Research pipeline and cf tooling maintainers.",
+      "removal": "Remove after the cf candidate proves binding, migration, emitted Worker, and stop-fence parity with the Research configuration."
+    },
     "security-path-classification": {
       "reason": "security path classification of wrangler config filenames, not CLI invocation",
       "owner": "Security review cadence and CI tooling maintainers",
@@ -1795,6 +1800,16 @@
         "reason": "Playground follows the Wave 1 Start + Void template (codemod): Void rebuilds on deploy, so the exact Void-emitted Worker is qualified with the pinned Wrangler adapter (generated .void-wrangler.jsonc ignored, built-Worker harness, dependency pin). Publication stays held; remove with the Apps gap when cf deploy --prebuilt parity is proven."
       },
       "digest": "1f6fc0c17236885fd25a391298f3d3c48d869ec8d057a0c47692394f921ace4b"
+    },
+    "apps/research-pipeline/wrangler.jsonc": {
+      "lines": 2,
+      "uses": 2,
+      "gap": "research-pipeline-bindings",
+      "digest": "76c4746636c0657fcb110697ccd09edc91f3b5748946d6246369e94c75feaeae",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/1b54d2b21f682b6bbab17361ca75a3d28c0b023e",
+        "reason": "The Research pipeline PoC needs a placeholder Worker configuration for its local runtime and retains activation hold until Cloudflare binding parity is proven."
+      }
     },
     "apps/rewise/.gitignore": {
       "lines": 1,
