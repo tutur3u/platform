@@ -96,11 +96,7 @@ Use the [agent coordination skill](plugins/tuturuuu/skills/tuturuuu-agent-coordi
   and pass the id into an injectable helper (e.g.
   `@tuturuuu/utils/workspace-user-link`). `bun validate` enforces this via the
   `internal-app-auth` guard.
-- Do not add a catch-all page (`[...slug]`) under `[locale]/[wsId]` in a
-  satellite that proxies `/api/*` to web. Next checks `fallback` rewrites only
-  AFTER dynamic routes, so the catch-all swallows `/api/v1/...` as
-  `locale="api"`, `wsId="v1"` and breaks every proxied API call. Put
-  non-migrated-route redirects in the app's `proxy.ts` middleware instead.
+- Keep all-dynamic catch-all pages out of the `[locale]/[wsId]` tree in satellites with an `/api/*` fallback unless their proxy handles API requests first. Next fallback rewrites run after dynamic routes, so dispatch Web-owned API requests before any matching dynamic page. Put non-migrated-route redirects in `proxy.ts`.
 - Use native `console.*` for server runtime logs, preserving severity
   (`console.error`, `console.warn`, etc.). Do not add `serverLogger` runtime
   imports or automatic console log-drain installation.

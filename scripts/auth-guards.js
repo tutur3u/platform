@@ -86,6 +86,24 @@ const AUTH_GUARDS = [
     useBase: true,
     summary: 'No new emoji literals in UI source',
   },
+  {
+    name: 'satellite-api-catchall',
+    script: 'scripts/check-satellite-api-catchall.js',
+    inputs: [
+      'scripts/check-changed/committed-tree.js',
+      'scripts/check-satellite-api-catchall/native.js',
+      'scripts/check-satellite-api-catchall/next-config.js',
+      'scripts/check-satellite-api-catchall/exceptions.js',
+      'scripts/check-satellite-api-catchall/exceptions.json',
+      'scripts/check-satellite-api-catchall/cli.js',
+      'scripts/check-satellite-api-catchall/route-matches.js',
+      'packages/utils/src/next-config.ts',
+      'packages/utils/src/web-workspace-api-paths.ts',
+      'packages/start-bridge/src/start/handler.ts',
+    ],
+    committedTree: true,
+    summary: 'Satellite API dispatch precedes matching dynamic pages',
+  },
 ];
 
 const authGuardChecks = AUTH_GUARDS.map(({ name, script, summary }) => ({

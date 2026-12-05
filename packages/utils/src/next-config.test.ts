@@ -610,6 +610,32 @@ describe('createTuturuuuWebApiV1Rewrites', () => {
     }
   });
 
+  it('keeps a multi-segment workspace lookalike on Web', () => {
+    const [rewrite] = createTuturuuuWebApiV1Rewrites('https://tuturuuu.com', [
+      '/api/v1/workspaces/:wsId/avatar',
+    ]);
+    const parsed = tryToParsePath(rewrite!.source);
+    expect(
+      new RegExp(parsed.regexStr!).test('/api/v1/workspaces/a/b/avatar')
+    ).toBe(true);
+  });
+
+  it('does not match the bare namespace with the no-exclusion rule', () => {
+    const [rewrite] = createTuturuuuWebApiV1Rewrites('https://tuturuuu.com');
+    const parsed = tryToParsePath(rewrite!.source);
+    const pattern = new RegExp(parsed.regexStr!);
+    expect(pattern.test('/api/v1')).toBe(false);
+    expect(pattern.test('/api/v1/')).toBe(false);
+  });
+
+  it('rejects an exclusion segment with matcher syntax', () => {
+    expect(() =>
+      createTuturuuuWebApiV1Rewrites('https://tuturuuu.com', [
+        '/api/v1/workspaces/:wsId/avatar(.*)',
+      ])
+    ).toThrow(/Unsupported local v1 API segment/);
+  });
+
   it('routes the full v1 namespace when the app has no local v1 endpoints', () => {
     const [rewrite] = createTuturuuuWebApiV1Rewrites('https://tuturuuu.com');
     const parsed = tryToParsePath(rewrite!.source);

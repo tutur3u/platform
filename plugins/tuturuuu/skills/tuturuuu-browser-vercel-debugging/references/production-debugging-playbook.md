@@ -139,8 +139,8 @@ own it, and add a route-bridge test.
 
 Check the Vercel rewrite target and the satellite route tree. APIs used by a
 migrated satellite surface should be owned by that satellite instead of relying
-on a fallback rewrite to `apps/web`. Never add a dynamic catch-all under
-`[locale]/[wsId]` that can swallow `/api/v1/...` before fallback rewrites.
+on a fallback rewrite to `apps/web`. The [satellite routing guard](../../../../../scripts/check-satellite-api-catchall.js)
+checks dynamic routes against probes from Web's actual v1 route tree.
 
 ### Raw i18n keys in the UI
 

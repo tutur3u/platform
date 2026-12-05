@@ -493,6 +493,16 @@ const guardCases = [
       'apps/web/src/example.tsx',
     ],
   ],
+  [
+    'satellite-api-catchall',
+    [
+      'scripts/check-satellite-api-catchall.js',
+      'scripts/check-satellite-api-catchall/exceptions.json',
+      'scripts/check-satellite-api-catchall/next-config.js',
+      'apps/web/src/app/api/v1/integrations/discord/route.ts',
+      'scripts/auth-guards.js',
+    ],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {

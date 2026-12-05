@@ -155,6 +155,22 @@ for a missing config package even when the worktree's own package links resolve.
 Move only the owned worktree with `git worktree move`, retain TTR admission, and
 rerun the failed contract; do not change compiler settings to hide this failure.
 
+The satellite routing guard checks legacy Next pages against probes derived from
+Web's app-router API files, including routes that delegate to legacy handlers.
+It probes v1 paths and other API paths with at least three segments, with a
+representative value for each dynamic API segment. The bearer-authenticated
+`/api/cron/tasks/deadline-reminders` endpoint is reserved for direct Cron Control
+requests to Web. The guard also rejects all-dynamic workspace catch-alls on apps
+with an API fallback unless the app proxy rewrites the API branch.
+
+Use `beforeFiles` or the app proxy to dispatch Web-owned APIs before dynamic
+routes. Keep app-owned API handlers in the satellite. The guard checks the Worker
+fetch entry for satellites without a Next API fallback. Satellites with both
+runtimes are checked through their legacy Next configuration. The shared bridge
+has a separate API-before-render test. Existing collisions in VHP-374 have
+exact route exceptions that fail when their expiry is reached.
+
+
 ## Type-checking without built declarations
 
 CI builds `@tuturuuu/types`, `supabase`, `internal-api` and `masonry` before

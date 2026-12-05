@@ -624,12 +624,11 @@ Rules:
   letting it resolve one — `@tuturuuu/utils/workspace-user-link` is the pattern
   (`getCurrentWorkspaceUser` delegates to it, so web is unchanged). The
   `internal-app-auth` guard in `bun validate` enforces this.
-- **Never** add a catch-all page under `[locale]/[wsId]`. Next checks `fallback`
-  rewrites only AFTER dynamic routes, so `[wsId]/[...slug]` matches
-  `/api/v1/workspaces/...` as `locale="api"`, `wsId="v1"` and shadows the
-  `/api/:path*` → web proxy — every proxied API call 404s with
-  `workspaceId: 'v1'`. Put non-migrated-route redirects in `proxy.ts` middleware,
-  which returns early for `/api` and therefore cannot shadow the proxy.
+- Put non-migrated-route redirects in `proxy.ts`, not in an all-dynamic
+  catch-all page. Next fallback rewrites run after dynamic routes. Route
+  Web-owned API requests ahead of matching dynamic pages
+  using `beforeFiles` or the proxy. Preserve app-owned API handlers and session
+  middleware. See the [satellite routing guard](../../../../../scripts/check-satellite-api-catchall.js).
 - A local dynamic API route can also shadow a Web-owned static subtree and return
   405 for unsupported methods before fallback rewrites. Route only the Web-owned
   subtree through `beforeFiles`; verify its zero-segment base and descendants with

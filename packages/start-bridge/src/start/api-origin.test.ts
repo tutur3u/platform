@@ -10,6 +10,8 @@ type Env = {
   INVENTORY_APP_URL: string;
 };
 
+const render = vi.fn(async () => new Response('page'));
+
 const handle = createBridgeHandler<
   Env,
   { waitUntil(work: Promise<unknown>): void }
@@ -20,7 +22,7 @@ const handle = createBridgeHandler<
     mountHosts: ['tuturuuu.com'],
     basePath: '/storefront',
   },
-  start: { fetch: async () => new Response('page') },
+  start: { fetch: render },
   proxy: async () => NextResponse.next(),
   assets: (env) => env.ASSETS,
   centralApiOrigin: () => 'https://tuturuuu.com',
@@ -53,6 +55,22 @@ function stubUpstream() {
   );
   return seen;
 }
+
+it('dispatches the workspace list to Web before the Start page renderer', async () => {
+  render.mockClear();
+  const seen = stubUpstream();
+  const ctx = { waitUntil: vi.fn() };
+  const res = await handle(
+    new Request('https://tuturuuu.com/storefront/api/v1/workspaces'),
+    env,
+    ctx
+  );
+  expect(await res.text()).toBe('upstream');
+  expect(seen.map((call) => call.url)).toEqual([
+    'https://tuturuuu.com/api/v1/workspaces',
+  ]);
+  expect(render).not.toHaveBeenCalled();
+});
 
 describe('apiOrigin', () => {
   it('routes each unowned /api request through the central forward', async () => {

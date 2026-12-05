@@ -1,0 +1,48 @@
+{
+  "owner": "Start lead",
+  "task": "VHP-374",
+  "expires": "2026-12-08T12:00:00+07:00",
+  "routes": {
+    "apps/admin/src/app/[locale]/(dashboard)/[wsId]/rate-limit-appeals/page.tsx": [
+      "/api/v1/rate-limit-appeals"
+    ],
+    "apps/cms/src/app/[locale]/(dashboard)/[wsId]/chat/page.tsx": [
+      "/api/ai/chat"
+    ],
+    "apps/lettin/src/app/[locale]/[wsId]/wiki/[worldId]/[section]/page.tsx": [
+      "/api/v1/wiki/share/exchange"
+    ],
+    "apps/meet/src/app/[locale]/[wsId]/meetings/[meetingId]/page.tsx": [
+      "/api/ai/meetings/summary",
+      "/api/ai/meetings/transcription"
+    ],
+    "apps/whiteboards/src/app/[locale]/(dashboard)/[wsId]/[boardId]/page.tsx": [
+      "/api/ai/chat",
+      "/api/ai/chatgpt",
+      "/api/ai/executions",
+      "/api/ai/generate",
+      "/api/ai/mind",
+      "/api/auth/callback",
+      "/api/auth/dev-login",
+      "/api/auth/dev-session",
+      "/api/auth/generate-app-tokens",
+      "/api/auth/logout",
+      "/api/auth/me",
+      "/api/auth/verify-app-token",
+      "/api/cli/sessions",
+      "/api/cron/process-immediate-notifications",
+      "/api/cron/process-notification-batches",
+      "/api/cron/process-post-email-queue",
+      "/api/cron/process-report-automation",
+      "/api/cron/process-topic-announcement-queue",
+      "/api/email/unsubscribe",
+      "/api/invite/[code]",
+      "/api/notifications/send-immediate",
+      "/api/reports/upload-url",
+      "/api/time-tracking/export",
+      "/api/trpc/[trpc]",
+      "/api/users/search",
+      "/api/workspaces/[wsId]"
+    ]
+  }
+}
