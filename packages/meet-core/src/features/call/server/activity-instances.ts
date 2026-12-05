@@ -51,17 +51,11 @@ const METADATA_MAX_BYTES = 65536;
 const fitsMetadataLimit = (value: Record<string, unknown>) =>
   Buffer.byteLength(JSON.stringify(value), 'utf8') <= METADATA_MAX_BYTES;
 
-const metadataSchema = z
-  .record(z.string(), z.unknown())
-  .refine(fitsMetadataLimit, {
-    message: 'Metadata too large',
-  });
-
 /**
  * Checks the raw body keys: the record parse drops `__proto__` on its own, so
  * a refine on its output could not see that key to refuse it.
  */
-const metadataPatchSchema = z
+const metadataSchema = z
   .unknown()
   .refine(
     (value) =>
@@ -70,7 +64,11 @@ const metadataPatchSchema = z
       !Object.keys(value).some(isReservedMetadataKey),
     { message: 'Reserved metadata key' }
   )
-  .pipe(metadataSchema);
+  .pipe(
+    z.record(z.string(), z.unknown()).refine(fitsMetadataLimit, {
+      message: 'Metadata too large',
+    })
+  );
 
 export const activityInstanceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({
@@ -112,7 +110,7 @@ export const activityInstanceActionSchema = z.discriminatedUnion('action', [
        * its key. Lets a caller change one setting without sending back the
        * rest of the metadata from a possibly stale copy.
        */
-      metadataPatch: metadataPatchSchema.optional(),
+      metadataPatch: metadataSchema.optional(),
       /**
        * The instance the caller believes is active for this kind. A save made
        * from a stale view (another manager already switched) is refused.

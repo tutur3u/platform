@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { mergeMetadataPatch } from '../lib/metadata-patch';
 
 export type Card = { front: string; back: string };
 export type Instance = {
@@ -69,9 +70,7 @@ export const internalApiMock = {
           throw Object.assign(new Error('Active activity instance'), {
             status: 409,
           });
-        item.metadata = { ...item.metadata, ...patch };
-        for (const [key, value] of Object.entries(patch))
-          if (value === null) delete item.metadata[key];
+        item.metadata = mergeMetadataPatch(item.metadata, patch);
         if (action.title) item.title = action.title as string;
         return { instance: { ...item } };
       }

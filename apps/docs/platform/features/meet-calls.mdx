@@ -1200,11 +1200,19 @@ series instances (game rounds, assessment items, icebreaker prompt).
 Participants' pickers follow the host for assessment and icebreaker as well;
 a game picker has no room content to follow and refreshes when it reopens.
 
+Use `metadata` to send a whole record to the activity instance API or
+`metadataPatch` to update selected top-level keys. A patch value of
+`null` removes that key. The request schema rejects top-level `__proto__`,
+`constructor` and `prototype` keys in both fields before parsing the record.
+Use `mergeMetadataPatch` from
+`packages/meet-core/src/features/call/lib/metadata-patch.ts` for server writes,
+optimistic updates and server mocks.
+
 Regression coverage: `activity-instance-switcher.test.tsx` and
 `activity-instance-live-bridge.test.ts` under
 `packages/meet-core/src/features/call/stage-layout`; `activity-instances.test.ts`
-(stale save, metadata patch, size limit) under
-`packages/meet-core/src/features/call/server`; `live-activities.test.ts`
+(stale save, metadata patch and replacement validation, size limit)
+under `packages/meet-core/src/features/call/server`; `live-activities.test.ts`
 (same-deck save) under `packages/realtime/src/meet`; `deck-model.test.ts`
 (order, archive, bulk paste, progress) under
 `packages/meet-core/src/features/call/tools/live-activities/flashcards`.

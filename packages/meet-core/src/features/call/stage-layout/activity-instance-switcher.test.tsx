@@ -32,6 +32,7 @@ import {
   trigger,
   setupSwitcherHarness,
 } from './activity-instance-switcher.harness';
+import { internalApiMock } from './activity-instance-switcher.server-mock';
 
 vi.mock('@tuturuuu/internal-api/meet-call', async () => {
   const { internalApiMock } =
@@ -98,6 +99,21 @@ it('replaces the room deck on every switch, including back to a saved deck and t
   expect(current?.textContent).toContain(t.room_showing);
   expect(ai?.textContent).toContain('3 cards');
   expect(ai?.textContent).not.toContain(t.room_showing);
+});
+
+it('uses the activity metadata merge rules in the server mock', async () => {
+  const deck = instance(A, 'Flashcards', BIO_DECK, true);
+  deck.metadata = { ...deck.metadata, position: 3, progress: { known: 1 } };
+  server.instances = [deck];
+
+  const result = await internalApiMock.updateMeetActivityInstances(MEETING_ID, {
+    action: 'update',
+    instanceId: A,
+    metadataPatch: { position: 0, progress: null, constructor: 'reserved' },
+  });
+
+  expect(result.instance.metadata).toEqual({ cards: BIO_DECK, position: 0 });
+  expect(Object.hasOwn(result.instance.metadata, 'constructor')).toBe(false);
 });
 
 it('keeps the room deck when the current deck cannot be saved', async () => {

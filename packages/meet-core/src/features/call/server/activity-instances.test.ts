@@ -309,6 +309,42 @@ describe('activity-instances server service', () => {
     }
   );
 
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects the reserved key %s in whole metadata records',
+    (key) => {
+      const metadata = { [key]: 'reserved' };
+      const board = { activityKind: 'board', title: 'Board' };
+      const actions = [
+        { action: 'ensure', ...board, metadata },
+        { action: 'create', ...board, metadata },
+        { action: 'link', ...board, externalResourceId: resourceId, metadata },
+        { action: 'update', instanceId, metadata },
+      ];
+
+      for (const action of actions) {
+        expect(
+          mod.activityInstanceActionSchema.safeParse(action),
+          action.action
+        ).toMatchObject({
+          success: false,
+          error: {
+            issues: [{ path: ['metadata'], message: 'Reserved metadata key' }],
+          },
+        });
+      }
+    }
+  );
+
+  it('keeps null values and nested data in a full metadata replacement', () => {
+    const action = {
+      action: 'update',
+      instanceId,
+      metadata: { position: null, options: { constructor: 'label' } },
+    };
+
+    expect(mod.activityInstanceActionSchema.parse(action)).toEqual(action);
+  });
+
   it('refuses to archive the active instance', async () => {
     fx.rpc.mockImplementation(async (name: string) =>
       name === 'list_meet_activity_instances' ? [row()] : row()
