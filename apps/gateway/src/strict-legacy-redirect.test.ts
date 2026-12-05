@@ -50,6 +50,9 @@ describe.each(['learn', 'teach', 'nova', 'admin'])('%s legacy host', (app) => {
       [binding]: { fetch },
     });
     expect(response.status).toBe(status);
+    expect(response.headers.get('strict-transport-security')).toBe(
+      status === 301 ? 'max-age=63072000' : null
+    );
     if (status === 301) expect(fetch).not.toHaveBeenCalled();
     else expect(fetch).toHaveBeenCalledExactlyOnceWith(request);
   });
@@ -74,6 +77,9 @@ describe.each(['learn', 'teach', 'nova', 'admin'])('%s legacy host', (app) => {
       env
     );
     expect(navigation.status).toBe(302);
+    expect(navigation.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000'
+    );
     expect(navigation.headers.get('location')).toBe(
       `https://tuturuuu.com/${app}/en/deep/?a=1`
     );
@@ -85,6 +91,9 @@ describe.each(['learn', 'teach', 'nova', 'admin'])('%s legacy host', (app) => {
       const request = new Request(origin + path, { headers: navigate });
       const response = await handleSubdomainRedirect(request, env);
       expect(response.status).toBe(503);
+      expect(response.headers.get('strict-transport-security')).toBe(
+        'max-age=63072000'
+      );
       expect(response.headers.get('location')).toBeNull();
       expect(response.headers.get('cache-control')).toBe('no-store');
     }

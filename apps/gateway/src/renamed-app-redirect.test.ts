@@ -37,6 +37,9 @@ describe('renamed Rewise host', () => {
     expect(response.status).toBe(301);
     expect(response.headers.get('location')).toBe(location);
     expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000'
+    );
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -73,6 +76,9 @@ describe('renamed Rewise host', () => {
 
     expect(api.status).toBe(410);
     expect(api.headers.get('cache-control')).toBe('no-store');
+    expect(api.headers.get('strict-transport-security')).toBe(
+      'max-age=63072000'
+    );
     expect(page.status).toBe(301);
     expect(page.headers.get('location')).toBe('https://tuturuuu.com/mira');
   });

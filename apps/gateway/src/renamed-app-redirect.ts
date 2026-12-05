@@ -10,6 +10,14 @@ export const RENAMED_APP_DESTINATIONS: ReadonlyMap<string, string> = new Map([
   ['rewise', '/mira'],
 ]);
 
+/**
+ * HSTS on responses the redirect Worker generates for a listed legacy host
+ * (redirects, 410 and 503). Passthrough responses keep the app Worker's own
+ * header. The value matches the apex and app Workers, so a navigation that
+ * ends on a legacy-host redirect still refreshes the browser's HSTS pin.
+ */
+export const LEGACY_HOST_HSTS = 'max-age=63072000';
+
 const NON_DEFAULT_LOCALE = /^\/(vi)(?=\/|$)/u;
 
 function hasPrefix(pathname: string, prefix: string) {
@@ -46,6 +54,7 @@ export function handleRenamedAppRequest(
       headers: {
         Location: `https://${target.shared}${locale ? `/${locale}` : ''}${target.destination}`,
         'Cache-Control': 'no-store',
+        'Strict-Transport-Security': LEGACY_HOST_HSTS,
         Vary: 'Accept, Sec-Fetch-Mode, Upgrade',
       },
     });
@@ -53,6 +62,10 @@ export function handleRenamedAppRequest(
   if (target.binding) return target.binding.fetch(request);
   return new Response('Gone', {
     status: 410,
-    headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' },
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/plain',
+      'Strict-Transport-Security': LEGACY_HOST_HSTS,
+    },
   });
 }

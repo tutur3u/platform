@@ -579,7 +579,7 @@ legacy callback and machine-path passthrough and confirm shared APIs still
 reach Web. Restore the captured attachments and Worker versions if the batch
 fails acceptance.
 
-Each `301` carries `Cache-Control: no-store`. For rollback on the next request, remove the app from `SUBDOMAIN_REDIRECT_APPS` or restore its captured hostname attachment.
+Each `301` carries `Cache-Control: no-store`. Every response the redirect Worker generates for a listed host (`301`, the missing-binding `302` and `503`, and a renamed app's `410`) also carries `Strict-Transport-Security: max-age=63072000`, so a legacy navigation refreshes the HSTS pin. Passthrough responses keep the app Worker's own headers. For rollback on the next request, remove the app from `SUBDOMAIN_REDIRECT_APPS` or restore its captured hostname attachment.
 
 ### Hosted rollback status on 2026-11-20
 

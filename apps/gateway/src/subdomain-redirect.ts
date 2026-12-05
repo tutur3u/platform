@@ -9,6 +9,7 @@ import { PUBLIC_ASSETS as TASKS_PUBLIC_ASSETS } from '../../tasks/src/runtime/pu
 import { publicAssets as TEACH_PUBLIC_ASSETS } from '../../teach/src/start-bridge/public-assets.bridge.gen';
 import {
   handleRenamedAppRequest,
+  LEGACY_HOST_HSTS,
   RENAMED_APP_DESTINATIONS,
 } from './renamed-app-redirect';
 
@@ -209,11 +210,13 @@ export async function handleSubdomainRedirect(
         const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
         response.headers.set('Location', `${mount}${path}${url.search}`);
       }
+      response.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
       return response;
     }
   }
   if (target.binding) return target.binding.fetch(request);
-  return listed
-    ? plain(503, 'Legacy service unavailable')
-    : plain(404, 'Not Found');
+  if (!listed) return plain(404, 'Not Found');
+  const unavailable = plain(503, 'Legacy service unavailable');
+  unavailable.headers.set('Strict-Transport-Security', LEGACY_HOST_HSTS);
+  return unavailable;
 }
