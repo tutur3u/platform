@@ -9,7 +9,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(22);
+select plan(24);
 
 -- Same fixture shape as workspace-resource-grants-lifecycle.sql.
 --   01 creator of A      02 manager of A   03 plain member of A
@@ -265,6 +265,32 @@ select results_eq(
     ('updated', 'e6100000-0000-4000-8000-000000000002')$$,
   'client-role writes are audited with the acting user'
 );
+
+-- The RLS layer on its own: with the guard trigger off for this transaction,
+-- the insert and update WITH CHECK still refuse an actor other than auth.uid().
+alter table private.workspace_resource_grants
+  disable trigger workspace_resource_grants_guard;
+select pg_temp.act_as('e6100000-0000-4000-8000-000000000002');
+set local role authenticated;
+select throws_ok(
+  $$insert into private.workspace_resource_grants
+      (id, resource_type, resource_id, owner_ws_id, grantee_ws_id, role, expires_at, created_by)
+    values ('e6100000-0000-4000-8000-000000000105', 'research_project', 'forged',
+      'e6100000-0000-4000-8000-000000000010', 'e6100000-0000-4000-8000-000000000012',
+      'viewer', now() + interval '1 day', 'e6100000-0000-4000-8000-000000000001')$$,
+  '42501', 'new row violates row-level security policy for table "workspace_resource_grants"',
+  'RLS alone rejects an end-user insert that names another user as the actor'
+);
+select throws_ok(
+  $$update private.workspace_resource_grants
+    set role = 'viewer', updated_by = 'e6100000-0000-4000-8000-000000000001'
+    where id = 'e6100000-0000-4000-8000-000000000101'$$,
+  '42501', 'new row violates row-level security policy for table "workspace_resource_grants"',
+  'RLS alone rejects an end-user update that names another user as the actor'
+);
+reset role;
+alter table private.workspace_resource_grants
+  enable trigger workspace_resource_grants_guard;
 
 select * from finish();
 rollback;
