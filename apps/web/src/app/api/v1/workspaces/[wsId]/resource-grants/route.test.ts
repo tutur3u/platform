@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -92,10 +93,10 @@ function grantAccess({ manage = true } = {}) {
 }
 
 const list = (query = 'resourceType=research_project&resourceId=lumen') =>
-  GET(new Request(`http://localhost/api?${query}`), params);
+  GET(new NextRequest(`http://localhost/api?${query}`), params);
 const create = (body: unknown) =>
   POST(
-    new Request('http://localhost/api', {
+    new NextRequest('http://localhost/api', {
       method: 'POST',
       body: JSON.stringify(body),
     }),

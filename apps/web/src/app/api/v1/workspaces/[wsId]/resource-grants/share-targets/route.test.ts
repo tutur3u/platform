@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -52,7 +53,7 @@ import { GET } from './route';
 const WS = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
 const USER = '5e5217de-9bb3-4e20-8d99-526ad3e7e34f';
 const get = (query = 'resourceType=research_project') =>
-  GET(new Request(`http://localhost/api?${query}`), {
+  GET(new NextRequest(`http://localhost/api?${query}`), {
     params: Promise.resolve({ wsId: WS }),
   });
 

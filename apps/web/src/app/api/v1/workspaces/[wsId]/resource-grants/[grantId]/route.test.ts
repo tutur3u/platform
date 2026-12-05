@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -86,7 +87,7 @@ function grantAccess({ manage = true } = {}) {
 
 const patch = (body: unknown, grantId?: string) =>
   PATCH(
-    new Request('http://localhost/api', {
+    new NextRequest('http://localhost/api', {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
@@ -94,7 +95,7 @@ const patch = (body: unknown, grantId?: string) =>
   );
 const revoke = (grantId?: string) =>
   DELETE(
-    new Request('http://localhost/api', { method: 'DELETE' }),
+    new NextRequest('http://localhost/api', { method: 'DELETE' }),
     params(grantId)
   );
 

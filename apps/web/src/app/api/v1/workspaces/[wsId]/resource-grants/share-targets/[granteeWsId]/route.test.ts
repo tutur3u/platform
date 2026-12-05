@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -55,7 +56,7 @@ const WS = '0f1a64f7-780f-4d30-9d72-5530f204e95c';
 const PARTNER = '6b3a2d8e-1f4c-4a5b-9c7d-2e8f0a1b3c4d';
 const PERSONAL = '9d1c2b3a-4e5f-4a6b-8c7d-0e1f2a3b4c5d';
 const get = (granteeWsId: string, query = 'resourceType=research_project') =>
-  GET(new Request(`http://localhost/api?${query}`), {
+  GET(new NextRequest(`http://localhost/api?${query}`), {
     params: Promise.resolve({ wsId: WS, granteeWsId }),
   });
 
@@ -107,7 +108,7 @@ describe('GET share target by id', () => {
         PERSONAL,
         WS,
         'not-a-workspace',
-      ].map(get)
+      ].map((id) => get(id))
     );
     const bodies = await Promise.all(responses.map((r) => r.json()));
     for (const response of responses) expect(response.status).toBe(404);

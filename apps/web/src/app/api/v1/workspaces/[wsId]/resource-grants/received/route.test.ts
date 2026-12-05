@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -65,7 +66,7 @@ const grant = (id: string, expiresIn: number) => ({
   revoked_at: null,
 });
 const get = () =>
-  GET(new Request('http://localhost/api'), {
+  GET(new NextRequest('http://localhost/api'), {
     params: Promise.resolve({ wsId: WS }),
   });
 
