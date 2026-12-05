@@ -185,4 +185,28 @@ describe('PathMap', () => {
     ).toContain('<script>alert(1)<…');
     expect(map.querySelectorAll('line[stroke-dasharray]')).toHaveLength(1);
   });
+
+  it('gives a shortened label its full text as the node title', () => {
+    const long = 'Harbor Logistics Holding Company';
+    render(
+      <PathMap
+        label="Path"
+        graph={{
+          nodes: [
+            { id: 'long', label: long, onPath: true },
+            { id: 'short', label: 'Case 2291', onPath: true },
+          ],
+          links: [],
+        }}
+      />
+    );
+    const map = screen.getByRole('img', { name: 'Path' });
+    const title = (id: string) =>
+      map.querySelector(`g[data-node="${id}"] > title`)?.textContent ?? null;
+    expect(title('long')).toBe(long);
+    expect(map.querySelector('g[data-node="long"] text')?.textContent).toBe(
+      shortenLabel(long)
+    );
+    expect(title('short')).toBeNull();
+  });
 });

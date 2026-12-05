@@ -47,6 +47,9 @@ export function PathMap({
       ))}
       {layout.nodes.map((node) => (
         <g key={node.id} data-node={node.id}>
+          {node.shortLabel === node.label.trim() ? null : (
+            <title>{node.label}</title>
+          )}
           <circle
             cx={node.x}
             cy={node.y}
