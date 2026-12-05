@@ -197,6 +197,7 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
     'mounted-client-api',
     'csv-export-safety',
     'route-segment-config',
+    'native-dialogs',
     // Source an app can render: the translation usage checks.
     'i18n-rendered-keys',
     'i18n-rendered-settings',

@@ -471,6 +471,17 @@ const guardCases = [
     'route-segment-config',
     ['scripts/check-route-segment-config.js', 'scripts/auth-guards.js'],
   ],
+  [
+    'native-dialogs',
+    [
+      'scripts/check-native-dialogs.js',
+      'scripts/check-native-dialogs/baseline.json',
+      'scripts/check-changed/committed-tree.js',
+      'scripts/ci/mail-node-scopes.mjs',
+      'scripts/auth-guards.js',
+    ],
+    ['apps/web/src/x.test.ts', 'apps/web/src/x.server-mock.ts'],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {
@@ -574,5 +585,29 @@ test('route config guard selects the changed committed tip', () => {
   assert.equal(step.readsCommittedTree, true);
   assert.ok(
     step.inputPaths.includes('scripts/check-changed/committed-tree.js')
+  );
+});
+
+test('native dialogs check the changed commit and declare helper and baseline inputs', () => {
+  const commit = 'a'.repeat(40);
+  const clean = 'b'.repeat(40);
+  const step = plan('AGENTS.md', 'M', {
+    committedRefs: [clean, commit],
+    committedChanges: new Map([
+      [clean, []],
+      [commit, [{ status: 'M', file: 'scripts/ci/mail-node-scopes.mjs' }]],
+    ]),
+  }).find(({ id }) => id === 'native-dialogs');
+  assert.deepEqual(step?.args, [
+    'scripts/check-native-dialogs.js',
+    '--commit',
+    commit,
+    '--base',
+    'abc123',
+  ]);
+  assert.equal(step.readsCommittedTree, true);
+  assert.ok(step.inputPaths.includes('scripts/ci/mail-node-scopes.mjs'));
+  assert.ok(
+    step.inputPaths.includes('scripts/check-native-dialogs/baseline.json')
   );
 });

@@ -1,3 +1,5 @@
+const nativeDialogs = require('./check-native-dialogs/scope.js');
+
 /**
  * Static server runtime, auth and data-exposure guards. `bun check` runs them;
  * `check:changed` runs them when app or package source changes. The public
@@ -51,6 +53,15 @@ const AUTH_GUARDS = [
     inputs: ['scripts/check-changed/committed-tree.js'],
     committedTree: true,
     summary: 'No route segment configs that cacheComponents rejects',
+  },
+  {
+    name: 'native-dialogs',
+    script: nativeDialogs.SCRIPT,
+    scanFile: nativeDialogs.isScannedFile,
+    inputs: nativeDialogs.INPUTS,
+    committedTree: true,
+    useBase: true,
+    summary: 'UI uses shared dialogs, not native alert/confirm/prompt',
   },
 ];
 

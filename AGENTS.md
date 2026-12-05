@@ -108,7 +108,8 @@ time.
   adapters; keep portable entrypoints free of Next.js/React Router/Cloudflare
   runtime imports and request globals. Preserve public exports and enforce these
   boundaries with focused tests when extracting shared modules.
-- Do not use native browser dialogs, emojis in UI code, hard-coded hue classes,
+- Use the [shared dialog component](packages/ui/src/components/ui/dialog.tsx) for browser alerts, confirmations and prompts.
+- Do not use emojis in UI code, hard-coded hue classes,
   client-side raw app API fetches, or `useEffect` for data fetching.
 - Remove redundant slogans, explanations and secondary labels; if clarity suffers, redesign the
   layout instead of adding copy back.

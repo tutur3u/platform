@@ -51,7 +51,6 @@ stack for every edit.
   transforms, or validation schemas that are already clearer as TanStack Query,
   React, plain TypeScript, or Zod.
 - Use `@tuturuuu/icons` for UI icons.
-- Use `@tuturuuu/ui/dialog` instead of native browser dialogs.
 - Use dynamic color tokens instead of hard-coded Tailwind color classes.
 
 ## Translations And Navigation

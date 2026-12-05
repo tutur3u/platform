@@ -9,6 +9,7 @@ export function mailNodeScopes(ast) {
     if (node.type === 'Identifier') {
       if (!scope.bindings.has(node.name)) scope.bindings.set(node.name, node);
     } else if (node.type === 'RestElement') bind(node.argument, scope);
+    else if (node.type === 'TSParameterProperty') bind(node.parameter, scope);
     else if (node.type === 'AssignmentPattern') bind(node.left, scope);
     else if (node.type === 'ArrayPattern')
       node.elements.forEach((element) => bind(element, scope));
@@ -74,6 +75,8 @@ export function mailNodeScopes(ast) {
       );
     if (node.type === 'ImportDeclaration')
       node.specifiers.forEach((specifier) => bind(specifier.local, scope));
+    if (node.type === 'TSImportEqualsDeclaration' && node.importKind !== 'type')
+      bind(node.id, scope);
     for (const value of Object.values(node)) {
       if (Array.isArray(value))
         value.forEach((item) => visit(item, scope, varScope));

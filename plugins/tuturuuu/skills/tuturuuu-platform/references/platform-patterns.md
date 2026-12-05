@@ -261,8 +261,7 @@ and its focused regression coverage before adding a reason or changing middlewar
   consumer and can silently hide failures. Preserve safe API errors, pending
   confirmation and mutation retry policy; see the workspace deletion regressions.
 - Use `@tuturuuu/icons`, `@tuturuuu/ui/dialog`, and dynamic design tokens.
-  Native browser dialogs, emojis in UI code, and hard-coded hue classes are not
-  acceptable.
+  Emojis in UI code and hard-coded hue classes are not acceptable.
 - Operational status surfaces use `@tuturuuu/ui/custom/ops` (`StatusPill`,
   `StatTile`, `ResourceMeter`, `StatePanel`, `OpsSection`, `OpsPageHeader`,
   `LogLines`) and

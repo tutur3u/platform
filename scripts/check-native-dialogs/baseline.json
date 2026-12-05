@@ -1,0 +1,50 @@
+[
+  {
+    "file": "apps/admin/src/app/[locale]/(dashboard)/[wsId]/changelog/changelog-form.tsx",
+    "hash": "f96ac23f75c3b03cac73b42e23bcb854a74112b6189a9e5ad433e45f69a6c3e3",
+    "reason": "Changelog confirmation retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/external/src/app/sdk/hooks/use-file-handlers.ts",
+    "hash": "85192c51fa28f5ad59246be44b19f5027e6b6fdf212529af4e674205aae9b1ee",
+    "reason": "SDK file action prompt retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/external/src/app/sdk/hooks/use-file-handlers.ts",
+    "hash": "b434287b99b49e861c76fe2f8564d0b33c8aed4c2714e5ab80098458e05c4f11",
+    "reason": "SDK file action prompt retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/external/src/app/sdk/hooks/use-file-handlers.ts",
+    "hash": "ad572aa3ce9875fee26649e388f920f4b26b47a7a6b367c25a51b70aaad409ac",
+    "reason": "SDK file action prompt retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/learn/src/components/learner-pages/student-test-detail-page.tsx",
+    "hash": "67e0e0c0694137db0211f1fd4458baacbddc07db3b37e41575462472fdb5b0ff",
+    "reason": "Learner testing action retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/learn/src/components/learner-pages/student-test-detail-page.tsx",
+    "hash": "fccf88ac4a2ee0c116957340beede6d40abb9ef16e18219d6825f3d03511d884",
+    "reason": "Learner testing action retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "apps/web/src/components/admin/email-blacklist-manager.tsx",
+    "hash": "8f2450bdcef4ae57feb045a401259c21eefbff89459e020cd20fd7bfd6df049d",
+    "reason": "Email blacklist management action retained pending a shared dialog.",
+    "task": 1107
+  },
+  {
+    "file": "packages/ui/src/components/ui/codeblock.tsx",
+    "hash": "09f4c3c18fbd6199aa217220f2ed84004f5353cf91eece35a0cde4513db45a24",
+    "reason": "Code block action retained pending a shared dialog.",
+    "task": 1107
+  }
+]
