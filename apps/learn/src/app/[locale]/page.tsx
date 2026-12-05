@@ -1,10 +1,10 @@
 import { getSatelliteAppSession } from '@tuturuuu/satellite/auth';
 import { runtimeAppBase } from '@tuturuuu/start-bridge/app-url';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
+import { APP_SEO_POLICY } from '@tuturuuu/utils/seo';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { LearnLanding } from '@/components/learn-landing';
-import { BASE_URL } from '@/constants/common';
 
 interface Props {
   params: Promise<{ locale: string }>;
@@ -16,8 +16,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const inLms = runtimeAppBase() === '/lms/learn';
 
+  const { origin, basePath } = APP_SEO_POLICY.learn;
+
   return createPageMetadata({
-    baseUrl: inLms ? 'https://tuturuuu.com' : BASE_URL,
+    baseUrl: inLms ? origin : `${origin}${basePath}`,
     description: isVietnamese
       ? 'Theo dõi bài học, luyện tập, bài tập, điểm số và tiến độ học tập trong một không gian học tập Tuturuuu.'
       : 'Follow lessons, practice, assignments, marks, and learning progress in one focused Tuturuuu student portal.',

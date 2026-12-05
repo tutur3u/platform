@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://learn.tuturuuu.com/sitemap.xml
+Sitemap: https://tuturuuu.com/learn/sitemap.xml

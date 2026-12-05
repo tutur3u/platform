@@ -26,6 +26,12 @@ and vocabulary support. These handlers live under `apps/learn/src/app/api/v1`.
 Next.js fallback rewrites send all unmatched `/api/*` paths
 to Web; they do not proxy a path that Learn implements locally.
 
+The public Learn landing page is canonical at `tuturuuu.com/learn`. After the
+legacy attachment is approved and verified, navigation from `learn.tuturuuu.com`
+redirects there with HTTP 301. Legacy APIs, assets and the `/verify-token`
+session callback continue through Learn. The `/lms/learn` shell stays private
+to search, and legacy redirect parity is covered by `strict-legacy-redirect.test.ts`.
+
 ## Programming
 
 The Learn Programming workspace is available inside eligible education workspaces. Its

@@ -98,7 +98,8 @@
     "publicPatterns": []
   },
   "learn": {
-    "origin": "https://learn.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/learn",
     "localePrefix": "never",
     "publicPaths": [""],
     "publicPatterns": []
