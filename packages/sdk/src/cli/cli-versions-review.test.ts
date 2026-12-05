@@ -15,7 +15,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, join, relative } from 'node:path';
+import { basename, delimiter, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   activateRelease,
@@ -51,6 +51,15 @@ async function temporary() {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'cli-review-')));
   dirs.push(root);
   return root;
+}
+
+async function stubBunSymlink(store: string) {
+  const bin = join(store, 'bun-on-path');
+  await mkdir(bin);
+  const executable = join(bin, 'bun');
+  await symlink(bun, executable);
+  vi.stubEnv('PATH', [bin, process.env.PATH].filter(Boolean).join(delimiter));
+  return realpath(executable);
 }
 
 async function fixture() {
@@ -141,14 +150,16 @@ describe('review fixes: Bun runtime', () => {
 
   it('resolves Bun under Node for installation', async () => {
     const f = await fixture();
+    const canonical = await stubBunSymlink(f.store);
     fakeInstall.mockClear();
     await install(f, { bun: undefined, run: fakeInstall });
-    expect(fakeInstall.mock.calls[0]?.[0]).toBe(bun);
+    expect(fakeInstall.mock.calls[0]?.[0]).toBe(canonical);
   });
 
   it('resolves Bun under Node for activation and launchers', async () => {
     const f = await fixture();
     await install(f);
+    const canonical = await stubBunSymlink(f.store);
     const resourcesHome = await temporary();
     await writeFile(
       join(resourcesHome, 'config.json'),
@@ -161,8 +172,10 @@ describe('review fixes: Bun runtime', () => {
       resourcesHome,
       run,
     });
-    expect(run.mock.calls[0]?.[0]).toBe(bun);
-    expect(await readFile(join(f.store, 'bin/ttr'), 'utf8')).toContain(bun);
+    expect(run.mock.calls[0]?.[0]).toBe(canonical);
+    expect(await readFile(join(f.store, 'bin/ttr'), 'utf8')).toContain(
+      canonical
+    );
   });
 
   it('fails clearly without Bun on PATH under Node', async () => {

@@ -16,7 +16,10 @@ vi.mock('node:os', async (original) => ({
   availableParallelism: () => 10,
 }));
 const fixture = privateFixtures(true);
-afterEach(() => fixture.cleanup());
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await fixture.cleanup();
+});
 async function budgetHome(borrow: boolean) {
   const path = await fixture.home(4);
   const a = join(path, 'a');
@@ -42,29 +45,43 @@ async function budgetHome(borrow: boolean) {
 }
 
 describe('project share admission', { timeout: crossProcessTimeout }, () => {
-  it('starts an oversized non-borrower with flags, env and owner caps reduced to its share', async () => {
-    const { path, a } = await budgetHome(false);
-    const probe = await workerProbe(path, 'vitest');
-    const job = fixture.launch(
-      path,
-      ['run', '--', probe, 'run', '--maxWorkers=6'],
-      a
-    );
-    await job.until(() => exists(join(path, 'probe.json')));
-    expect(
-      JSON.parse(await readFile(join(path, 'probe.json'), 'utf8'))
-    ).toMatchObject({
-      args: ['run', '--maxWorkers=4'],
-      vitest: '4',
-      cargo: '4',
-    });
-    expect((await resourceQueueStatus(path, 4)).owners[0]).toMatchObject({
-      demand: { project: 'a', tokens: 4, memoryGiB: 4 },
-      limits: { vitestWorkers: 4, buildJobs: 4 },
-    });
-    await fixture.release(path, 'probe');
-    expect((await job.done).code).toBe(0);
-  });
+  it.each([
+    { parent: 'without inherited demand', demand: undefined },
+    { parent: 'with a one-token parent budget', demand: '1' },
+  ])(
+    'starts an oversized non-borrower with flags, env and owner caps reduced to its share ($parent)',
+    async ({ demand }) => {
+      vi.stubEnv('TTR_RESOURCES_TOKENS', demand);
+      vi.stubEnv('TTR_RESOURCES_MEMORY_GIB', demand);
+      const { path, a } = await budgetHome(false);
+      const probe = await workerProbe(path, 'vitest');
+      // The private broker must infer the job's demand from the fixture command.
+      const job = fixture.launch(
+        path,
+        ['run', '--', probe, 'run', '--maxWorkers=6'],
+        a,
+        undefined,
+        {
+          TTR_RESOURCES_TOKENS: undefined,
+          TTR_RESOURCES_MEMORY_GIB: undefined,
+        }
+      );
+      await job.until(() => exists(join(path, 'probe.json')));
+      expect(
+        JSON.parse(await readFile(join(path, 'probe.json'), 'utf8'))
+      ).toMatchObject({
+        args: ['run', '--maxWorkers=4'],
+        vitest: '4',
+        cargo: '4',
+      });
+      expect((await resourceQueueStatus(path, 4)).owners[0]).toMatchObject({
+        demand: { project: 'a', tokens: 4, memoryGiB: 4 },
+        limits: { vitestWorkers: 4, buildJobs: 4 },
+      });
+      await fixture.release(path, 'probe');
+      expect((await job.done).code).toBe(0);
+    }
+  );
 
   it('rejects an outside-root non-borrower before creating a waiting ticket', async () => {
     const { path, outside } = await budgetHome(false);
