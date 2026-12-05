@@ -1,6 +1,6 @@
 ---
 title: "ttr research"
-description: "Generate synthetic Research data with known ground truth and ingest any file tree into local adapters. Nothing is dropped, and no Cloudflare resource is written."
+description: "Generate synthetic Research data with known ground truth, ingest any file tree, and bench allowlisted models locally. Nothing is dropped, and no Cloudflare resource is written."
 updatedAt: "2026-12-06"
 audience: developers
 ---
@@ -14,8 +14,10 @@ plant a checkout look-alike, a `bunfig.toml` preload or a `.env`.
 
 ```sh
 ttr research link <checkout>
-ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
+ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>] [--focus <facets>]
 ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
+ttr research bench run --data <dir> --split dev|held-out --config <file> [--models <list>] [--out <dir>]
+ttr research export --from <report.json> [--out <dir>] [--format json|csv|both]
 ```
 
 `link` checks that the path's `package.json` names the platform and that the
@@ -24,12 +26,12 @@ CLI entry is a regular file inside it. It then records the real path in
 
 Bun starts in the checkout root with `--no-env-file`, and the child gets only
 basic process variables (`PATH`, `HOME`, locale, temp directories) and
-`RESEARCH_*` settings. Relative path arguments (`<path>`, `--out`, `--models`,
-`RESEARCH_GENERATOR_DENYLIST_FILE`) still resolve from where you run the
-command.
+`RESEARCH_*` settings. Relative path arguments (`<path>`, `--data`, `--config`,
+`--from`, `--out`, `--models`, `RESEARCH_GENERATOR_DENYLIST_FILE`) still
+resolve from where you run the command.
 
-`up --profile`, `node add`, `bench run` and `export` belong to later Research
-lanes. Until then they exit with code 2.
+`up --profile` and `node add` belong to later Research lanes. Until then they
+exit with code 2.
 
 ## Generate
 
@@ -58,6 +60,14 @@ rules, filed reports and flagged transactions.
   (one per line, kept outside the repository). The generator re-rolls any name
   that contains one.
 - The command refuses a non-empty output directory.
+- `--focus` keeps only files that match every listed facet, for targeted
+  examples of one weak spot: `format=<f>` (`pdf-text`, `docx`, `xlsx`, `csv`,
+  `pdf-scan`, `png-scan`, `mbox`, `eml`, `zip`), `language=en|vi`,
+  `channel=text-layer|table|email-body|ocr`, `fact=<kind>` and `noise=<tag>`
+  (`noise=rotated` also matches `rotated-90`). Repeat a facet for
+  alternatives: `--focus format=png-scan,format=pdf-scan,noise=rotated`. A
+  focused run renders up to 25 cases per requested file and fails if too few
+  match. Without `--focus`, output is unchanged.
 
 ## Ingest
 
@@ -146,10 +156,80 @@ fence. Remaining pages stay `needs-model`, and every file is still stored.
 without reading files. `ttr research` never creates or writes Cloudflare
 resources. Hosted ingest belongs to the Research pipeline Worker.
 
+## Bench
+
+`bench run` scores allowlisted extraction models on one split of a generated
+dataset, entirely in local in-memory adapters. It reads the split's files
+through the ingest readers, sends each document's prepared pages to every
+selected model, and compares the extracted facts, entities and links with the
+ground truth.
+
+- `--split dev` reads only dev files and `truth/tuning.json`. `--split
+  held-out` reads only held-out files and `truth/held-out.json`. A dev run
+  never opens held-out data, and a held-out run prints no tuning actions.
+- `--config` is required and is the run's allowlist. Nothing is allowed by
+  default. Each endpoint names its serving host with its real kind, and each
+  remote model states its openness. Closed models are listed but never benched.
+- `--models` picks a subset by `<model>` or `<model>@<host>`. The default is
+  every open model in the config.
+- Every call is admitted against the allowlist and pinned host, a run-wide call
+  budget (`--max-calls`, default 5,000, ceiling 25,000), a document budget
+  (`--max-documents`, default 2,000), two attempts per document, the core
+  per-document page and text caps, and the stop fence. Create `<out>/STOP` to
+  halt before the next call. A stopped run exits with code 3 and keeps what it
+  scored.
+- Scans and recordings need a reading model that the bench does not configure.
+  They count as missed, and "Where it struggles" points at the ingest models
+  config.
+
+```json
+{
+  "boundary": "our-machines",
+  "endpoints": [
+    {
+      "host": { "id": "this-machine", "displayName": "This machine", "kind": "our-gpu-node" },
+      "baseline": true
+    },
+    {
+      "host": { "id": "lab-gpu-1", "displayName": "Our GPU node lab-gpu-1", "kind": "our-gpu-node" },
+      "baseUrl": "http://127.0.0.1:8000/v1",
+      "headersFromEnv": { "authorization": "RESEARCH_LAB_GPU_TOKEN" },
+      "models": [{ "id": "qwen3-32b", "openness": "open" }]
+    }
+  ]
+}
+```
+
+- `baseline: true` runs `lumen-lexical-baseline`, a deterministic rule-based
+  extractor in this process. It needs no weights or network and never sees the
+  truth, so it is the floor every model must beat. It cannot use a gateway host.
+- A remote endpoint is OpenAI-compatible (`/chat/completions` with a JSON
+  schema), `https:`, or `http:` on loopback only. `headersFromEnv` follows the
+  ingest models config: `authorization`, `x-api-key`, `api-key` or
+  `cf-aig-authorization`, each from a `RESEARCH_*` variable.
+- Host kind must match the boundary: `our-machines` uses `our-gpu-node`,
+  `client-machines` uses `client-machines`, and `cloudflare-test` uses
+  `gateway-routed-third-party`.
+
+The command prints each model's score, the three plain stats, recall, entity
+and link F1, files per hour, call count and cost. For a dev run it also prints
+"Where it struggles", each with a runnable `ttr research generate … --focus …`
+command. It writes `<out>/report.json` (owner-only). See
+[Research architecture](/build/devops/research-architecture#bench-and-quality)
+for metric definitions and the score formula.
+
+## Export
+
+`export --from <report.json>` writes `results.json` (the full report and a
+headline per model), `results.csv` (one row per model) and `facts.csv` (one row
+per scored fact or unsupported prediction). CSV cells go through
+`@tuturuuu/utils/csv-safe`, so a formula-like host or model name is escaped.
+`--format json|csv` writes one kind only.
+
 ## Library use
 
-The CLI wraps `@tuturuuu/research-ingest` and `@tuturuuu/research-generator`.
-Both portable entrypoints import no Node, Next.js, React or Cloudflare runtime
+The CLI wraps `@tuturuuu/research-ingest`, `@tuturuuu/research-generator` and
+`@tuturuuu/research-bench`. The portable entrypoints import no Node, Next.js, React or Cloudflare runtime
 modules. Local filesystem adapters live at `@tuturuuu/research-ingest/node`.
 See [Research architecture](/build/devops/research-architecture#ingestion) for
 how ingest output feeds the pipeline.

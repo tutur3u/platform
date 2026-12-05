@@ -37,6 +37,41 @@ Each evidence span carries the file ID, one-based page, and inclusive start and 
 
 OCR and transcription go through a separate `RecognitionRouter` port with explicit `ocr` and `transcribe` allowlist entries. `BoundedRecognizer` checks the model and host pair, a per-document page budget, a per-run call budget, a retry cap, and the project's `PipelineStore` fence before every call. A closed fence leaves pages pending. `@tuturuuu/research-generator` produces the synthetic files with ground truth, splits and the held-out guard. The [`ttr research` reference](/reference/packages/cli-research) covers the CLI, formats and limits.
 
+## Bench and quality
+
+`@tuturuuu/research-bench` measures a model and pipeline configuration against one split of a generated dataset. It is framework-free and runs on injected ports: a `ModelRouter`, the project's `PipelineStore` fence, and a `Clock`. `ttr research bench run` wires it to local in-memory adapters. No Worker binding, route or web adapter reaches it.
+
+Each document's prepared pages go to the model, and `linkEvidence` keeps only candidates whose quote occurs exactly once on the cited page. Scoring then compares the result with the ground truth:
+
+| Metric | Definition |
+| --- | --- |
+| Fact accuracy ("right") | Predicted facts that cite a truth mention (at least half its key fragments in the cited span) and state its values correctly (linked entity names, amount digits, date parts, reference), over all predicted facts. |
+| Fact recall | Truth facts on scored documents recovered correctly, over all of them. Unreadable or unscored documents count as missed. |
+| Groundedness ("sticks to its sources") | Candidates whose cited span exists and contains every anchor of the claim (each number of three or more digits and each code-like token), over all candidates. |
+| Entity F1, link F1 | Micro F1 over normalized entity names, and over unordered entity-name pairs, per document. |
+| Agreement | Cohen's kappa for the reviewer pair with the most shared items, and Fleiss' kappa over every item with two or more reviewers, from `goldOverlap`. |
+| Throughput | Documents per hour of bench wall-clock time. |
+| Cost | Operation counts (calls, input and output text units at four per token, artifact reads and writes, result writes) times a checked-in price table. Our own GPU nodes and client machines carry no per-token price. A gateway model without a table entry is reported as unpriced, never guessed. There is no provider readback. |
+
+Names compare after removing diacritics, case and punctuation, so scanned uppercase ASCII and Vietnamese renderings match. Numbers compare by digits, so `1,234,567` and `1.234.567` are one amount.
+
+The "How good is Lumen" score is a weighted mean of five rates scaled to 0–100:
+
+```
+score = round(100 × (0.4 × fact accuracy + 0.2 × groundedness + 0.2 × fact recall
+                     + 0.1 × entity F1 + 0.1 × link F1))
+```
+
+Accuracy carries the most weight because a wrong fact costs a reviewer the most. Speed and cost are shown beside the score, never inside it.
+
+Every mistake (a wrong value, a missed fact or an unsupported prediction) is tagged with its document format, language, channel, wrong field and noise. Clusters over those facets drive "Where it struggles". Each item is one of the largest distinct clusters with one fixing action: a `ttr research generate --focus …` command for targeted examples, or the ingest models config when the files need a reading model.
+
+Held-out data is evaluation-only. A dev run selects truth with the tuning purpose, refuses any held-out case, document or file, and is the only source of clusters and actions. A held-out run yields aggregate metrics only, and `errorClusters` and `whereItStruggles` refuse a held-out report.
+
+Runs are bounded. Each configuration is checked against the allowlist and its pinned host before the run and before every call. A run-wide call budget, a document budget, two attempts per document, the core page and text caps, and the `PipelineStore` fence at the run's opening epoch apply. A closed fence or an exhausted budget stops the run, marks the remaining documents `not-run` and keeps what was scored.
+
+Review answers become gold through `Store.saveReview`. `goldAgreement` reports inter-annotator agreement, and `goldAccuracy` reports the reviewers' majority verdict per item. The model comparison (`compareModels`) lists only models the project allows today, grouped by their serving host with its real name.
+
 ## Cloudflare storage and shard capacity
 
 The D1 `research-control` database owns project records, policy, shard routing, audit, and the pipeline admission ledger. Each project maps to a configured D1 binding for documents, facts, entities, edges, reviews, gold, and pipeline scores. R2 stores original and prepared inputs in a separate area from pipeline artifacts. A shared 1,024-dimensional cosine Vectorize index uses a separate namespace and physical ID derivation per project.
