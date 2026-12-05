@@ -21,6 +21,11 @@
       "owner": "Docs realtime maintainers and the Cloudflare runtime qualification owner.",
       "removal": "Remove the local launcher and config when the native emitted Worker harness covers the same restart, alarm and stop-race drill."
     },
+    "ieeai-admin-strict-publisher": {
+      "reason": "The ieeai-admin Worker has no cf + Void publication path. Its strict publisher bundles the checked candidate with a pinned Wrangler binary in dry-run mode only, and the vendored ancestry guard refuses Wrangler OAuth login files as reachable credentials.",
+      "owner": "F-1090 ieeai-admin publisher lane with Iris release custody",
+      "removal": "Remove when ieeai-admin builds and publishes through cf + Void with recorded parity, and the guard's credential check names the cf login state instead."
+    },
     "meet-ai-containment-config": {
       "reason": "SR-919 containment validates checked-in Meet legacy and native configuration names, including legacy tool config filenames; its regression fixtures exercise the same read-only scanner without executing the CLI.",
       "owner": "Meet containment maintainers; the security desk reviews #7518.",
@@ -3046,6 +3051,36 @@
         "reason": "Tests the gateway Wrangler deploy-config writer and required-secret listing."
       },
       "digest": "14ffa5a0710c37ce3ea3a05e70c6fe4b0fb0b1187818ba5f5210ab6cf9cec151"
+    },
+    "scripts/ci/ieeai-admin/publish-ancestry-guard.mjs": {
+      "lines": 6,
+      "uses": 6,
+      "gap": "ieeai-admin-strict-publisher",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/32258008e0e8f0ae785ebbbf25a370562f24e530",
+        "reason": "Vendored reviewed ancestry guard. Its Wrangler mentions name the OAuth login files it refuses as reachable credentials before a publish; it never invokes Wrangler."
+      },
+      "digest": "cefef116f8b426457db50a767349780f9d3d851cebc46e87b2c9ec0de0b5fd60"
+    },
+    "scripts/ci/ieeai-admin/publish-ancestry-guard.test.mjs": {
+      "lines": 3,
+      "uses": 5,
+      "gap": "ieeai-admin-strict-publisher",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/32258008e0e8f0ae785ebbbf25a370562f24e530",
+        "reason": "Vendored guard tests create synthetic Wrangler login files in a fake HOME to prove the guard refuses them; no Wrangler invocation."
+      },
+      "digest": "6e8554de158e821d352406203d5c149006e34baa31bf51c42b2bf5e08e0e09a7"
+    },
+    "scripts/ci/ieeai-admin/strict-publish.mjs": {
+      "lines": 13,
+      "uses": 16,
+      "gap": "ieeai-admin-strict-publisher",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/commit/32258008e0e8f0ae785ebbbf25a370562f24e530",
+        "reason": "Strict ieeai-admin publisher invokes the installed Wrangler entry point through pinned Node for deploy --dry-run, binds the distribution digest, and keeps the provider adapter held."
+      },
+      "digest": "753f29462b5415456f7543a911693b9961b2670a0ebee871c689596aeff6cf92"
     },
     "scripts/ci/legacy-worker-artifact-paths.json": {
       "lines": 2,

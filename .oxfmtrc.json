@@ -33,6 +33,8 @@
     "packages/sdk/src/operational-search/python-adapter-code.ts",
     "apps/docs/reference/repository/**",
     ".github/workflows/security-checks.yaml",
+    "scripts/ci/ieeai-admin/publish-ancestry-guard.mjs",
+    "scripts/ci/ieeai-admin/publish-ancestry-guard.test.mjs",
     "**/*.md",
     "**/*.mdx",
     "**/*.yml",

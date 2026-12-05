@@ -1,0 +1,162 @@
+---
+title: ieeai-admin strict publisher
+description: The strict-mode publisher entry point for the ieeai-admin Worker, with its ancestry guard, readback inputs, refusal codes and held provider adapter.
+updatedAt: "2026-12-05"
+---
+
+`scripts/ci/ieeai-admin/strict-publish.mjs` is the repository-owned entry point
+for publishing the `ieeai-admin` Worker. It runs in **strict mode only**. The
+candidate must be canonical `main`, and `main` must contain the commit that is
+serving now. No flag can relax that rule.
+
+An off-main publish, such as a hotfix that is not yet on `main`, is never run
+through this tool. It goes through a separate, manual Security Desk procedure
+that needs its own acknowledgement.
+
+## Run order
+
+Each step aborts on any refusal or nonzero result. The tool always prints one
+JSON receipt line on stdout. It also writes the receipt to `--receipt`, but
+only after that path has passed validation. A run that fails earlier leaves
+stdout as the only receipt.
+
+1. **Arguments.** The tool refuses exception and off-main requests before it
+   does any Git, network or provider work, with `EXCEPTION_UNSUPPORTED`. This
+   covers `--exception`, `--approval`, `--approval-sha256`, `--allow-off-main`,
+   `--off-main`, `--force`, `--skip-guard`, `--canonical-ref`, `--main-sha`,
+   `--now` and any `--mode` other than `strict`.
+2. **Trusted Git.** Git is the root-owned system executable at `/usr/bin/git`
+   or `/bin/git`, never one found through the caller's `PATH`. The vendored
+   guard runs `git` through `PATH`, so the first `git` on `PATH` must resolve
+   to that same executable, or the run refuses with `GIT_UNTRUSTED`. Run the
+   publisher with a `PATH` whose first `git` is the system one. The receipt
+   records the Git path, its real path and its SHA-256. On macOS the system
+   path may be an Xcode launcher. The receipt binds that launcher, while the
+   Git version comes from the executable it dispatches. Both guard calls
+   re-verify the pin and use a fixed system search path.
+3. **Paths.** The receipt, out-dir and `--wrangler` paths are validated once
+   and kept after trusted Git confirms that `--repo` is the checkout root.
+   Containment is decided by filesystem identity (device and inode)
+   against every ancestor, so a differently cased spelling or a symlink of the
+   checkout or its Git directories is still recognised. A linked worktree keeps
+   its Git directories outside the checkout, and they are protected too. The
+   publisher checks the physical ancestors of the checkout, its per-worktree
+   Git directory and its common Git directory. Each enclosing checkout
+   protects both of its Git directories. An enclosing bare repository is
+   also protected. An unreadable enclosing index or ambiguous repository
+   boundary returns `OUTPUT_INVALID` before any destination is validated.
+   - The receipt and the out-dir must be new entries in an existing directory
+     outside those protected roots. The parent must belong to the caller or
+     root, as must every ancestor. Group- or other-writable ancestors require
+     the sticky bit.
+   - Any existing entry at those paths is refused, including a dangling
+     symlink.
+   - The Node executable and Wrangler entry point are pinned by real path,
+     identity, size, mtime, ctime and SHA-256. The installed distribution has
+     its own tree hash. Distribution entries must be owned by the caller or
+     root, with group and other write bits clear. Keep the toolchain outside
+     the checkout, because the guard
+     refuses any path that is not in the candidate tree, ignored files such as
+     `node_modules/` and `.wrangler/` included.
+   - The publisher refuses a GitHub-hosted Node executable under a
+     world-writable, non-sticky tool cache such as `/opt/hostedtoolcache`.
+     An `ubuntu-*` F-1110 job must install the verified Node release into
+     a private runner-owned directory whose ancestors meet the same trust
+     checks, then invoke the publisher with that executable.
+4. **Serving readback.** It opens `--serving-readback` as a regular file
+   without following its final symlink. The read is limited to 16 KiB and
+   the digest covers the same descriptor bytes used for JSON parsing.
+   The schema is `ieeai-admin-serving-readback/v1` and has exactly these
+   fields: `schema`, `worker`, `captured_at`, `captured_by`, `deployment_id`,
+   `version_id`, `percentage`, `annotation` and `source_sha`. The readback is
+   refused when:
+   - it is older than 15 minutes or more than 60 seconds in the future;
+   - it does not give 100% of traffic to one version;
+   - the first word of the deployment annotation is not `source_sha`.
+5. **Fresh main.** It runs `git ls-remote` against the fixed remote
+   `https://github.com/tutur3u/ieeai-admin.git`. It never trusts the
+   checkout's own refs or config for this. The trusted Git runs from a fresh
+   empty directory with `GIT_DIR=/nonexistent`, `GIT_CEILING_DIRECTORIES=/`,
+   a fixed system `PATH` and no user or system config. No `url.*.insteadOf`,
+   proxy or TLS setting, and no substitute `git`, can redirect the read.
+6. **Ancestry guard.** It runs `publish-ancestry-guard.mjs`, a vendored copy
+   of the reviewed bytes. The result must be `PASS`, `NORMAL` mode, with no
+   exception, and it must name this candidate, the serving SHA and the fresh
+   main SHA. The guard also refuses when credentials can be reached through
+   `CLOUDFLARE_*`, `CF_*` or `WRANGLER_*` / `IEEAI_*` secret names, through a
+   Wrangler login file, or through `.dev.vars`.
+7. **Build.** The publisher creates the out-dir itself, exclusively and with
+   mode `0700`, after the guard passes. It then runs the Wrangler entry point
+   with the pinned absolute Node executable and `deploy --dry-run --outdir <out-dir>`, in an
+   environment with no credentials. Right before and right after the build it
+   checks again:
+   - the out-dir's identity, private permissions and its parent (`OUTPUT_CHANGED`);
+   - the pinned binary's identity and hash (`TOOLCHAIN_CHANGED`).
+8. **Post-build re-check.** It reads fresh main again and fails with
+   `MAIN_MOVED` if main has moved. It then re-runs the guard, so a build that
+   wrote into the checkout fails with `TREE_DIRTY`.
+9. **Receipt binding.** The receipt records:
+   - host, platform and architecture;
+   - the Git identity, and the Node, Git and Wrangler versions;
+   - the SHA-256 of the Node executable, the Wrangler entry point and the
+     installed distribution;
+   - the SHA-256 of the publisher, its path module and the guard;
+   - the readback digest;
+   - both guard results;
+   - per-file and aggregate SHA-256 of the build output.
+10. **Provider.** The default adapter is held. It loads no credential,
+    publishes nothing and exits `3` with `READY_PROVIDER_HELD`. Credentials may
+    be loaded only inside a provider adapter, after both guard passes.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | published (only with a non-held provider adapter) |
+| 2 | refused: see `refusal.code` in the receipt |
+| 3 | verified and ready; the provider adapter is held |
+| 64 | usage error |
+
+The refusal codes are:
+
+- `EXCEPTION_UNSUPPORTED`
+- `GIT_UNTRUSTED`
+- `OUTPUT_INVALID`, `OUTPUT_CHANGED`, `TOOLCHAIN_UNKNOWN`, `TOOLCHAIN_CHANGED`
+- `SERVING_UNKNOWN`, `SERVING_NOT_BOUND`, `SERVING_STALE`, `SERVING_UNSUPPORTED`
+- `MAIN_UNKNOWN`, `MAIN_MOVED`
+- `GUARD_REFUSED`, with the guard's own code in `guard_preflight` or `guard_postbuild`
+- `BUILD_FAILED`
+- `INTERNAL_ERROR`
+
+## Vendored guard
+
+`publish-ancestry-guard.mjs` runs without publisher imports. Its approval
+parser reads at most 16 KiB from a validated regular file descriptor.
+Oxfmt ignores the guard and its test in `.oxfmtrc.json`. Any change to these
+files requires a fresh guard review.
+
+## Tests
+
+`strict-publish.test.mjs` and `strict-publish-paths.test.mjs` run offline
+against synthetic Git repositories. They inject the ls-remote, build and
+provider steps, and record which steps ran. They cover:
+
+- strict normal operation;
+- off-main refusal;
+- exception refusal, both through the API and through the CLI;
+- serving readback refusals;
+- refusals from the main readback;
+- build failures, including a build that dirties the checkout;
+- main moving during the build;
+- credential ordering;
+- the output path rules, including case-insensitive aliases, linked worktree
+  Git directories, nested submodules, unreadable enclosing indexes, invalid
+  Git markers, bare ancestors and Git directory names that end in whitespace;
+- receipt writes that go only to the validated destination;
+- regular-file descriptor reads for bounded inputs, pinned toolchains and
+  output hashes, including refusal of symlink entries;
+- out-dir and toolchain changes after validation;
+- a substitute `git` placed first on `PATH`.
+
+Run them with `node --test scripts/ci/ieeai-admin/*.test.mjs` on Node 24.2 or
+later.
