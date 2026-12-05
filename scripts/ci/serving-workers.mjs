@@ -43,12 +43,15 @@ import {
 import {
   checkWindow,
   openWindow,
+  CF_CALL_MS,
   PUBLISHER_CALL_MS,
   RECOVERY_WINDOW_MS,
   STAGE_WINDOW_MS,
 } from './serving-workers-deadline.mjs';
 import { createRecovery } from './serving-workers-recovery.mjs';
-import { restore, run, SCHEDULES } from './serving-workers-restore.mjs';
+import { stampValue } from './serving-worker-stamp.mjs';
+import { runGroup } from './serving-workers-process.mjs';
+import { restore, SCHEDULES } from './serving-workers-restore.mjs';
 import {
   assertStampedBuild,
   buildCommit,
@@ -68,6 +71,16 @@ export {
 };
 
 const SHA = /^[0-9a-f]{40}$/;
+
+/** `error` with `note` appended; a read-only message gets a wrapping error. */
+function withNote(error, note) {
+  const message = `${error.message}; ${note}`;
+  try {
+    error.message = message;
+    if (error.message === message) return error;
+  } catch {}
+  return new Error(message, { cause: error });
+}
 
 /** Stop fence, credentials and source policy, checked before every mutation. */
 export function admission(app, env, hold, mode = 'publish') {
@@ -162,7 +175,7 @@ export async function publish(
     hold,
     receiptPath,
     fetchImpl = fetch,
-    exec = run,
+    exec = runGroup,
     isAncestor,
     sleep = wait,
     mode = 'publish',
@@ -178,6 +191,8 @@ export async function publish(
     now = Date.now,
     stageWindowMs = STAGE_WINDOW_MS,
     recoveryWindowMs = RECOVERY_WINDOW_MS,
+    publisherCallMs = PUBLISHER_CALL_MS,
+    publisherScript = 'scripts/ci/void-cf-publisher.mjs',
   } = {}
 ) {
   if (!['publish', 'rehearse'].includes(mode))
@@ -215,12 +230,22 @@ export async function publish(
   });
   const get = (url, override = null, limits) =>
     probe(url, override, fetchImpl, sleep, limits);
-  const publisher = (args) =>
+  // The publisher runs in its own process group under a cap, and each cf
+  // call inside it under a shorter one, so no write it started can land
+  // after it was stopped (serving-workers-process.mjs).
+  const publisher = async (args) =>
     JSON.parse(
-      exec('node', ['scripts/ci/void-cf-publisher.mjs', ...args], {
-        env,
-        timeout: PUBLISHER_CALL_MS,
-      })
+      (
+        await exec(process.execPath, [publisherScript, ...args], {
+          env: {
+            ...env,
+            VOID_CF_CALL_TIMEOUT_MS: String(
+              Math.min(CF_CALL_MS, publisherCallMs - 1000)
+            ),
+          },
+          timeout: publisherCallMs,
+        })
+      )
         .trim()
         .split('\n')
         .at(-1)
@@ -228,7 +253,14 @@ export async function publish(
   const [primary] = config.origins;
   let serving;
   const servingOnly = () => [{ version_id: serving, percentage: 100 }];
-  const { steadyRead, settle, restoreServing, recover } = createRecovery({
+  const {
+    steadyRead,
+    settle,
+    awaitChange,
+    unconfirmed,
+    restoreServing,
+    recover,
+  } = createRecovery({
     cf,
     worker: config.worker,
     sleep,
@@ -240,6 +272,23 @@ export async function publish(
     windowMs: recoveryWindowMs,
     lastObserved: () => observed,
   });
+  const rejected = (operation) =>
+    receipt.steps.some(
+      (step) => step.step === 'write-rejected' && step.operation === operation
+    );
+  /** Name every write no read confirmed in the error that ends the publish. */
+  const withUnconfirmed = (error) => {
+    const unseen = receipt.steps.filter(
+      (step) => step.step === 'write-unconfirmed'
+    );
+    if (!unseen.length || /write-unconfirmed/.test(error.message)) return error;
+    return withNote(
+      error,
+      `${unseen
+        .map(({ operation }) => `${operation} write may have landed unseen`)
+        .join('; ')} (write-unconfirmed; check the deployment before retrying)`
+    );
+  };
   const { writeDeployment, restoreGuarded, writtenId, pending } =
     satelliteWrites({
       cf,
@@ -254,6 +303,8 @@ export async function publish(
       servingOnly,
       sameVersions,
       steadyRead,
+      awaitChange,
+      unconfirmed,
     });
   try {
     if (!SHA.test(sha))
@@ -299,7 +350,7 @@ export async function publish(
     if (decision.action === 'refuse') throw new Error(decision.reason);
     // The smoke attributes every response to the candidate by its build
     // stamp and every referenced asset to the sealed build output.
-    assertStampedBuild(outDir, sha);
+    assertStampedBuild(outDir, sha, config.worker);
     const sealed = sealedAssets(outDir);
     if (!sealed)
       throw new Error('refusing: the build output has no sealed assets');
@@ -339,7 +390,7 @@ export async function publish(
               throw new Error('serving deployment changed during upload');
           },
         })
-      : publisher(args);
+      : await publisher(args);
     const version = upload.versionId;
     receipt.version = version;
     record('upload', { version, previous: upload.previousVersionId });
@@ -354,6 +405,23 @@ export async function publish(
       { version_id: serving, percentage: 100 },
       { version_id: version, percentage: 0 },
     ];
+    const stageMessage = `stage ${app} ${sha} at 0%`;
+    const stageUnguarded = async () => {
+      record('pending-write', { operation: 'stage', versions: stage });
+      try {
+        return await cf.deploy(
+          config.worker,
+          stage,
+          stageMessage,
+          (id) => record('provider-write', { operation: 'stage', id }),
+          stageWindow
+        );
+      } catch (error) {
+        if (!error.ambiguous && !writtenId('stage'))
+          record('write-rejected', { operation: 'stage' });
+        throw error;
+      }
+    };
     let smokeError;
     // One window covers stage admission, the stage write, its read-backs and
     // the smoke; the unstage below opens its own recovery window.
@@ -372,13 +440,7 @@ export async function publish(
             },
             stageWindow
           )
-        : await cf.deploy(
-            config.worker,
-            stage,
-            `stage ${app} ${sha} at 0%`,
-            undefined,
-            stageWindow
-          );
+        : await stageUnguarded();
       record('stage', { deployment: staged.id });
       if (!sameVersions(staged.versions, stage))
         throw new Error('staged deployment does not match');
@@ -387,6 +449,7 @@ export async function publish(
         probes: config.probes,
         sha,
         version,
+        stamp: stampValue(config.worker, version),
         override: `${config.worker}="${version}"`,
         get,
         sleep,
@@ -421,15 +484,19 @@ export async function publish(
             });
           return;
         }
-        await restoreServing(`unstage ${app} ${sha}`, stage, limits);
+        const knownId = writtenId('stage');
+        await restoreServing(`unstage ${app} ${sha}`, stage, limits, {
+          operation: 'stage',
+          knownId,
+          ambiguous: pending('stage') && !knownId && !rejected('stage'),
+        });
         await settle(servingOnly(), 'unstaged serving deployment', limits);
       });
     } catch (error) {
       // Report both: the stage failure and the state recovery left behind.
-      if (smokeError) error.message = `${smokeError.message}; ${error.message}`;
-      throw error;
+      throw smokeError ? withNote(smokeError, error.message) : error;
     }
-    if (smokeError) throw smokeError;
+    if (smokeError) throw withUnconfirmed(smokeError);
     receipt.latestIsNotServing = true;
     if (mode === 'rehearse') {
       receipt.outcome = 'rehearsed';
@@ -454,6 +521,7 @@ export async function publish(
           { attempts: 12, delayMs: 5000, linear: true, sleep }
         );
       } catch (error) {
+        let failure = error;
         if (pending('assign'))
           await recover('rollback', (limits) =>
             restoreGuarded('rollback', writtenId('assign'), {
@@ -461,9 +529,9 @@ export async function publish(
               limits,
             })
           ).catch((rollback) => {
-            error.message = `${error.message}; ${rollback.message}`;
+            failure = withNote(failure, rollback.message);
           });
-        throw error;
+        throw withUnconfirmed(failure);
       }
       receipt.outcome = 'published';
       receipt.latestIsNotServing = false;
@@ -473,7 +541,7 @@ export async function publish(
 
     await fence();
     try {
-      const moved = publisher([
+      const moved = await publisher([
         'assign',
         '--worker',
         config.worker,
@@ -488,16 +556,20 @@ export async function publish(
       ]);
       record('assign', { served: moved.servedAfter });
     } catch (error) {
+      let failure = error;
+      // The assign subprocess may have written before it failed or was
+      // stopped, so its write is ambiguous until a read shows it.
       await recover('rollback', (limits) =>
         restoreServing(
           `rollback ${app} ${sha}`,
           [{ version_id: version, percentage: 100 }],
-          limits
+          limits,
+          { operation: 'assign', ambiguous: true }
         )
       ).catch((rollback) => {
-        error.message = `${error.message}; ${rollback.message}`;
+        failure = withNote(failure, rollback.message);
       });
-      throw error;
+      throw withUnconfirmed(failure);
     }
     receipt.outcome = 'published';
     receipt.latestIsNotServing = false;
@@ -507,8 +579,8 @@ export async function publish(
     receipt.outcome = uncertainPublication(receipt, guardPublisherWrites)
       ? 'uncertain'
       : 'failed';
-    if (guardPublisherWrites && receipt.outcome === 'uncertain')
-      delete receipt.latestIsNotServing;
+    // An uncertain publication may have left the candidate serving.
+    if (receipt.outcome === 'uncertain') delete receipt.latestIsNotServing;
     else if (receipt.version) receipt.latestIsNotServing = true;
     record('error', { message: error.message });
     throw error;

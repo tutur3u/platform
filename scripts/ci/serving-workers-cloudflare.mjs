@@ -62,7 +62,9 @@ export function createCloudflare(
   { onRead } = {}
 ) {
   const base = `https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts`;
-  const call = (route, init = {}, { fresh = false, limits } = {}) =>
+  // `onResult` sees a successful result before the window check, so a write
+  // response that arrives after the window closed is still recorded.
+  const call = (route, init = {}, { fresh = false, limits, onResult } = {}) =>
     withRetry(
       () =>
         windowed(limits, route, fresh ? 3_000 : 30_000, async (signal) => {
@@ -79,7 +81,11 @@ export function createCloudflare(
             throw new Error(`Cloudflare ${response.status}`);
           const body = await response.json();
           if (!body.success)
-            throw new Error(`Cloudflare ${route}: request rejected`);
+            throw Object.assign(
+              new Error(`Cloudflare ${route}: request rejected`),
+              { rejected: true }
+            );
+          onResult?.(body.result);
           return body.result;
         }),
       {
@@ -115,22 +121,41 @@ export function createCloudflare(
       const result = await call(`${worker}/schedules`);
       return (result.schedules ?? []).map(({ cron }) => cron).sort();
     },
+    /**
+     * Write a deployment and wait for the listing to show it. A failure
+     * before the provider returned an ID is marked `ambiguous` unless the
+     * provider rejected the request: the write may still have landed.
+     */
     async deploy(worker, versions, message, onWritten, limits) {
-      const result = await call(
-        `${worker}/deployments`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            strategy: 'percentage',
-            versions,
-            annotations: { 'workers/message': message },
-          }),
-        },
-        { limits }
-      );
-      if (typeof result?.id !== 'string' || !result.id)
-        throw new Error('Cloudflare write returned no deployment ID');
-      onWritten?.(result.id);
+      let writtenId;
+      const record = (result) => {
+        if (typeof result?.id !== 'string' || !result.id || writtenId) return;
+        writtenId = result.id;
+        onWritten?.(result.id);
+      };
+      try {
+        await call(
+          `${worker}/deployments`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              strategy: 'percentage',
+              versions,
+              annotations: { 'workers/message': message },
+            }),
+          },
+          { limits, onResult: record }
+        );
+      } catch (error) {
+        if (!writtenId && !error.rejected) error.ambiguous = true;
+        throw error;
+      }
+      if (!writtenId)
+        throw Object.assign(
+          new Error('Cloudflare write returned no deployment ID'),
+          { ambiguous: true }
+        );
+      const result = { id: writtenId };
       // Wait for the active listing to reflect the provider-returned write ID.
       return withRetry(
         async () => {

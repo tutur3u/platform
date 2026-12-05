@@ -166,6 +166,7 @@ test('cron triggers must already match the live schedules', async () => {
   const { state, out, options } = harness({
     crons: ['17 * * * *'],
     liveCrons: [],
+    output: { worker: 'tuturuuu-roadmap' },
   });
   await assert.rejects(publish('roadmap', SHA, out, options), /schedules/);
   assert.equal(state.writes.length, 0);
@@ -538,8 +539,9 @@ test('a failed public verification restores the captured version after main adva
 
 test('a build output without the candidate stamp or a seal is refused before upload', async () => {
   for (const [output, error] of [
-    [{ stampSha: null }, /not stamped with x-tuturuuu-build/],
-    [{ stampSha: LIVE }, /not stamped with x-tuturuuu-build/],
+    [{ stampSha: null }, /not stamped with x-tuturuuu-worker-version/],
+    [{ stampSha: LIVE }, /not stamped with x-tuturuuu-worker-version/],
+    [{ worker: 'tuturuuu-web' }, /for tuturuuu-learn at/],
     [{ seal: false }, /no sealed assets/],
   ]) {
     const { state, out, options } = harness({ output });

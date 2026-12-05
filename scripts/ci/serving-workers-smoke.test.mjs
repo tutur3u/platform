@@ -13,6 +13,7 @@ import {
   SHA,
   servingOnly,
   stamped,
+  stampOf,
 } from './serving-workers.fixture.mjs';
 import {
   foreignAssets,
@@ -23,6 +24,27 @@ import { publish } from './serving-workers.mjs';
 
 const ORIGIN = 'https://tuturuuu.com/roadmap';
 const EMPTY_SEAL = { names: new Set(), paths: new Set() };
+const NEW_STAMP = stampOf('roadmap', CANDIDATE);
+const OLD_STAMP = stampOf('roadmap', SERVING);
+// Build-info reads answering for the candidate (SHA) or serving (LIVE).
+const answer = (commit) => ({
+  status: 200,
+  build: commit === SHA ? NEW_STAMP : OLD_STAMP,
+  body: JSON.stringify({ commitHash: commit }),
+});
+const unit = (get, extra = {}) =>
+  smokeCandidate({
+    origins: [ORIGIN],
+    probes: [''],
+    sha: SHA,
+    version: CANDIDATE,
+    stamp: NEW_STAMP,
+    override: 'o',
+    get,
+    sleep: noSleep,
+    sealed: EMPTY_SEAL,
+    ...extra,
+  });
 const SHARED = '/roadmap/assets/jsx-runtime-SHARED.js';
 // Each build's page references its own hashed stylesheet and entry chunk
 // plus a chunk both builds share, like the Roadmap pages.
@@ -48,6 +70,7 @@ const page = (version) =>
 /** A stamped build output sealing the candidate's static assets. */
 const sealedOutput = ({ assets = true, extra = [] } = {}) =>
   buildOutput({
+    worker: 'tuturuuu-roadmap',
     seal: assets,
     assets: [...BUILDS[CANDIDATE].assets, SHARED, ...extra].map((asset) =>
       asset.slice(1)
@@ -94,9 +117,12 @@ function edge({ routeOverride = () => true } = {}) {
     const version =
       override && staged && routeOverride(url, count) ? CANDIDATE : SERVING;
     const { pathname } = new URL(url);
-    const build = BUILDS[version].commit;
+    const build = stampOf('roadmap', version);
     if (pathname.endsWith('/api/build-info'))
-      return stamped(JSON.stringify({ commitHash: build }), build);
+      return stamped(
+        JSON.stringify({ commitHash: BUILDS[version].commit }),
+        build
+      );
     if (/\.(?:js|css)$/.test(pathname)) {
       const served = [...BUILDS[version].assets, SHARED].includes(pathname);
       return stamped('', build, { status: served ? 200 : 404 });
@@ -135,7 +161,7 @@ test('a page the serving version answers during propagation is re-probed, not fa
 });
 
 const OUTSIDE_VI = new RegExp(
-  `https://tuturuuu\\.com/roadmap/vi: not served by the candidate after 6 reads \\(x-tuturuuu-build: ${LIVE}\\)`
+  `https://tuturuuu\\.com/roadmap/vi: not served by the candidate after 6 reads \\(x-tuturuuu-worker-version: ${OLD_STAMP}\\)`
 );
 
 test('a page that never comes from the candidate fails with its provenance named', async () => {
@@ -201,7 +227,7 @@ test('a page whose assets are all sealed still fails without the candidate stamp
       fetchImpl: async (url, init) => {
         const response = await fetchImpl(url, init);
         if (url !== `${ORIGIN}/vi`) return response;
-        return stamped(`<script src="${SHARED}"></script>`, LIVE);
+        return stamped(`<script src="${SHARED}"></script>`, OLD_STAMP);
       },
     }),
     OUTSIDE_VI
@@ -218,20 +244,20 @@ test('a sealed asset under /cdn-cgi/ is checked for the candidate stamp', async 
       ...options,
       fetchImpl: async (url, init) => {
         // The asset answers 200 from a machine that serves the old build.
-        if (url.endsWith(REAL)) return stamped('', LIVE);
+        if (url.endsWith(REAL)) return stamped('', OLD_STAMP);
         const response = await fetchImpl(url, init);
         const body = await response.text();
         return stamped(
           body.includes('index-NEW.js')
             ? `${body}<script src="${REAL}"></script>`
             : body,
-          response.headers.get('x-tuturuuu-build'),
+          response.headers.get('x-tuturuuu-worker-version'),
           { status: response.status }
         );
       },
     }),
     new RegExp(
-      `${REAL}: 200 not from the candidate \\(x-tuturuuu-build: ${LIVE}\\)`
+      `${REAL}: 200 not from the candidate \\(x-tuturuuu-worker-version: ${OLD_STAMP}\\)`
     )
   );
   assert.deepEqual(state.deployment.versions, servingOnly);
@@ -321,25 +347,11 @@ test('the smoke needs consecutive override hits before it probes pages', async (
   const get = async (url, override) => {
     if (url.endsWith('/api/build-info')) {
       reads.push(override);
-      const build = answers.shift() ?? SHA;
-      return {
-        status: 200,
-        build,
-        body: JSON.stringify({ commitHash: build }),
-      };
+      return answer(answers.shift() ?? SHA);
     }
-    return { status: 200, build: SHA, body: '' };
+    return { status: 200, build: NEW_STAMP, body: '' };
   };
-  const result = await smokeCandidate({
-    origins: [ORIGIN],
-    probes: [''],
-    sha: SHA,
-    version: CANDIDATE,
-    override: 'o',
-    get,
-    sleep: noSleep,
-    sealed: EMPTY_SEAL,
-  });
+  const result = await unit(get);
   assert.deepEqual(result.failures, []);
   // Hit, miss, then three consecutive hits, then the per-origin read.
   assert.equal(reads.length, 6);
@@ -347,49 +359,61 @@ test('the smoke needs consecutive override hits before it probes pages', async (
 
 test('an override that never holds steady stops the smoke', async () => {
   let n = 0;
-  const get = async () => {
-    const build = n++ % 2 ? LIVE : SHA;
-    return { status: 200, build, body: JSON.stringify({ commitHash: build }) };
-  };
   await assert.rejects(
-    smokeCandidate({
-      origins: [ORIGIN],
-      probes: [''],
-      sha: SHA,
-      version: CANDIDATE,
-      override: 'o',
-      get,
-      sleep: noSleep,
-      sealed: EMPTY_SEAL,
-    }),
+    unit(async () => answer(n++ % 2 ? LIVE : SHA)),
     /override does not reach .* yet \(best 1 of 3 consecutive reads\)/
   );
 });
 
 test('an override that reports the candidate build without its stamp never counts', async () => {
-  let reads = 0;
-  const get = async () => {
-    reads += 1;
-    return {
-      status: 200,
-      build: null,
-      body: JSON.stringify({ commitHash: SHA }),
+  for (const build of [null, SHA, stampOf('web', CANDIDATE)]) {
+    let reads = 0;
+    const get = async () => {
+      reads += 1;
+      return { status: 200, build, body: JSON.stringify({ commitHash: SHA }) };
     };
-  };
-  await assert.rejects(
-    smokeCandidate({
-      origins: [ORIGIN],
-      probes: [''],
-      sha: SHA,
-      version: CANDIDATE,
-      override: 'o',
-      get,
-      sleep: noSleep,
-      sealed: EMPTY_SEAL,
-    }),
-    /override does not reach/
+    await assert.rejects(unit(get), /override does not reach/);
+    assert.equal(reads, 18);
+  }
+});
+
+test('a page or asset that falls through to Web at the same commit is not the candidate', async () => {
+  // Web stamps x-tuturuuu-build with the same production SHA, never the
+  // candidate Worker's version identity.
+  const page = `<script src="/roadmap/assets/index-NEW.js"></script>`;
+  const seal = { names: new Set(['index-NEW.js']), paths: new Set() };
+  const web = { status: 200, build: null, webBuild: SHA };
+  const result = await unit(
+    async (url) => {
+      if (url.endsWith('/api/build-info')) return answer(SHA);
+      if (url.endsWith('.js')) return { ...web, body: '' };
+      return { status: 200, build: NEW_STAMP, body: page };
+    },
+    { sealed: seal }
   );
-  assert.equal(reads, 18);
+  assert.deepEqual(result.failures, [
+    '/roadmap/assets/index-NEW.js: 200 not from the candidate (x-tuturuuu-worker-version: missing)',
+  ]);
+});
+
+test('every sealed asset a page references is fetched, not only the first four', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e'].map((n) => `${n}-NEW.js`);
+  const page = names
+    .map((name) => `<script src="/roadmap/assets/${name}"></script>`)
+    .join('');
+  const seal = { names: new Set(names), paths: new Set() };
+  const get = async (url) => {
+    if (url.endsWith('/api/build-info')) return answer(SHA);
+    if (url.endsWith('/e-NEW.js'))
+      return { status: 404, build: NEW_STAMP, body: '' };
+    if (url.endsWith('.js')) return { status: 200, build: NEW_STAMP, body: '' };
+    return { status: 200, build: NEW_STAMP, body: page };
+  };
+  const result = await unit(get, { sealed: seal });
+  assert.deepEqual(result.failures, ['/roadmap/assets/e-NEW.js: 404']);
+  // More distinct assets than the bound fails instead of passing unchecked.
+  const capped = await unit(get, { sealed: seal, maxAssets: 3 });
+  assert.match(capped.failures.join('; '), /more than 3 distinct assets/);
 });
 
 test('sealed assets match by name; only unsealed Cloudflare-injected paths are exempt', () => {

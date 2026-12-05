@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { CF_CALL_MS, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import {
   CANDIDATE,
   fakeClock,
@@ -77,7 +85,7 @@ test(
 );
 
 test(
-  'a guarded stage write that never landed needs no restore',
+  'a guarded stage write the listing never shows is uncertain, not "not landed"',
   { timeout: 10_000 },
   async () => {
     const { state, out, options } = harness({ stageHangs: true });
@@ -89,13 +97,15 @@ test(
         receiptPath,
         stageWindowMs: 300,
       }),
-      /stage deadline exceeded/
+      /stage deadline exceeded.*stage write may have landed unseen/
     );
     assert.deepEqual(state.writes, []);
+    const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+    assert.equal(receipt.outcome, 'uncertain');
     assert.ok(
-      steps(receiptPath).some(
+      receipt.steps.some(
         (step) =>
-          step.step === 'restore-not-needed' && step.reconciled === 'stage'
+          step.step === 'write-unconfirmed' && step.operation === 'stage'
       )
     );
   }
@@ -135,3 +145,175 @@ test('a recovery that overruns its window fails loudly with the stage left behin
   // Nothing was restored: the 0% stage is still active, and the error says so.
   assert.equal(state.deployment.versions.length, 2);
 });
+
+test(
+  'a stopped assign kills its whole process group before the rollback reads',
+  { timeout: 20_000 },
+  async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'serving-workers-group-'));
+    const pidFile = path.join(dir, 'cf.pid');
+    const stub = path.join(dir, 'publisher.mjs');
+    // A publisher whose assign starts a "cf" child that outlives it.
+    writeFileSync(
+      stub,
+      `import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const [command] = process.argv.slice(2);
+if (command === 'publish') {
+  console.log(JSON.stringify({ versionId: ${JSON.stringify(CANDIDATE)}, previousVersionId: ${JSON.stringify(SERVING)} }));
+} else {
+  const cf = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  writeFileSync(${JSON.stringify(pidFile)}, String(cf.pid));
+  setInterval(() => {}, 1000);
+}
+`
+    );
+    const { out, options } = harness();
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const seen = [];
+    let cfPid;
+    try {
+      await assert.rejects(
+        publish('learn', SHA, out, {
+          ...options,
+          exec: undefined,
+          publisherScript: stub,
+          publisherCallMs: 1_500,
+          env: { ...options.env, PATH: process.env.PATH },
+          fetchImpl: async (url, init) => {
+            if (existsSync(pidFile) && url.endsWith('/deployments')) {
+              cfPid ??= Number(readFileSync(pidFile, 'utf8'));
+              seen.push(alive(cfPid));
+            }
+            return options.fetchImpl(url, init);
+          },
+        }),
+        /timed out after 1500 ms; the group was killed/
+      );
+      assert.ok(cfPid > 0, 'the stub started its cf child');
+      assert.ok(seen.length > 0, 'the rollback read the deployment');
+      assert.deepEqual([...new Set(seen)], [false]);
+    } finally {
+      if (cfPid && alive(cfPid)) process.kill(cfPid, 'SIGKILL');
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+);
+
+test('the publisher subprocess gets a cf call cap below its own cap', async () => {
+  const { out, options } = harness();
+  const calls = [];
+  await publish('learn', SHA, out, {
+    ...options,
+    exec: (command, args, opts) => {
+      calls.push(opts);
+      return options.exec(command, args, opts);
+    },
+  });
+  assert.equal(calls.length, 2);
+  for (const { env, timeout } of calls) {
+    assert.equal(timeout, 600_000);
+    assert.ok(Number(env.VOID_CF_CALL_TIMEOUT_MS) < timeout);
+  }
+  assert.ok(CF_CALL_MS < PUBLISHER_CALL_MS);
+});
+
+test(
+  'a stage response that arrives after the window still names the write to restore',
+  { timeout: 10_000 },
+  async () => {
+    for (const extra of [{}, guarded]) {
+      const { state, out, options } = harness({
+        stageLate: { ms: 400, lag: 5 },
+      });
+      const receiptPath = path.join(out, 'late-stage.json');
+      await assert.rejects(
+        publish('learn', SHA, out, {
+          ...options,
+          ...extra,
+          receiptPath,
+          stageWindowMs: 200,
+        }),
+        /stage deadline exceeded while reading/
+      );
+      assert.deepEqual(state.deployment.versions, servingOnly);
+      const recorded = steps(receiptPath);
+      assert.ok(
+        recorded.some(
+          (step) =>
+            step.step === 'provider-write' &&
+            step.operation === 'stage' &&
+            step.id === 'd1'
+        )
+      );
+      assert.ok(recorded.some((step) => step.step === 'restored'));
+      assert.ok(!recorded.some((step) => step.step === 'write-unconfirmed'));
+    }
+  }
+);
+
+test('a lost assign response is found in the listing and rolled back', async () => {
+  const { state, out, options } = harness({ assignLost: 5 });
+  const receiptPath = path.join(out, 'lost-assign.json');
+  await assert.rejects(
+    publish('learn', SHA, out, { ...options, ...guarded, receiptPath }),
+    /timed out/
+  );
+  assert.deepEqual(state.deployment.versions, servingOnly);
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  assert.equal(receipt.outcome, 'failed');
+  assert.ok(
+    receipt.steps.some(
+      (step) =>
+        step.step === 'provider-write-reconciled' && step.operation === 'assign'
+    )
+  );
+});
+
+test('an assign the listing never shows is uncertain, never "not serving"', async () => {
+  const { state, out, options } = harness({ assignLost: Infinity });
+  const receiptPath = path.join(out, 'unseen-assign.json');
+  await assert.rejects(
+    publish('learn', SHA, out, { ...options, ...guarded, receiptPath }),
+    /assign write may have landed unseen \(write-unconfirmed/
+  );
+  // The write did land: the candidate serves, and the receipt does not deny it.
+  assert.deepEqual(state.deployment.versions, [
+    { version_id: CANDIDATE, percentage: 100 },
+  ]);
+  const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+  assert.equal(receipt.outcome, 'uncertain');
+  assert.equal(receipt.latestIsNotServing, undefined);
+  assert.ok(
+    receipt.steps.some(
+      (step) => step.step === 'write-unconfirmed' && step.operation === 'assign'
+    )
+  );
+});
+
+test(
+  'an unguarded stage that never answers and never shows up is uncertain',
+  { timeout: 10_000 },
+  async () => {
+    const { out, options } = harness({ stageHangs: true });
+    const receiptPath = path.join(out, 'unseen-stage.json');
+    await assert.rejects(
+      publish('learn', SHA, out, {
+        ...options,
+        receiptPath,
+        stageWindowMs: 300,
+      }),
+      /stage write may have landed unseen/
+    );
+    const receipt = JSON.parse(readFileSync(receiptPath, 'utf8'));
+    assert.equal(receipt.outcome, 'uncertain');
+    assert.equal(receipt.latestIsNotServing, undefined);
+  }
+);

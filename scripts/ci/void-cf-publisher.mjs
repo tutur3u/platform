@@ -25,6 +25,7 @@ const BINDING_TYPES = {
   'analytics-engine-dataset': 'analytics_engine',
   'durable-object': 'durable_object_namespace',
   'unsafe:durable_object_namespace': 'durable_object_namespace',
+  'unsafe:version_metadata': 'version_metadata',
 };
 
 /**
@@ -71,6 +72,17 @@ export function cfFailure(args, error, env = process.env) {
   });
 }
 
+/**
+ * Per-call cf timeout. A caller that caps the whole publisher subprocess sets
+ * VOID_CF_CALL_TIMEOUT_MS below its cap, so no single cf call can outlast it.
+ */
+export function cfCallTimeout(env = process.env) {
+  const value = Number(env.VOID_CF_CALL_TIMEOUT_MS);
+  return Number.isInteger(value) && value >= 1000 && value <= 600000
+    ? value
+    : 600000;
+}
+
 function cf(args, { cwd, exec = execFileSync, env = process.env } = {}) {
   const [command, prefix] = exec === execFileSync ? cfCommand(env) : ['cf', []];
   try {
@@ -80,7 +92,7 @@ function cf(args, { cwd, exec = execFileSync, env = process.env } = {}) {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       maxBuffer: 16 * 1024 * 1024,
-      timeout: 600000,
+      timeout: cfCallTimeout(env),
     });
   } catch (error) {
     throw cfFailure(args, error, env);
@@ -333,10 +345,16 @@ export function verifyVersion({
       if (!after || shape(after) !== shape(before))
         problems.push(`${name}: differs from the serving version`);
     }
+    // The build stamp's version metadata binding is new on the first
+    // stamped version and carries no configuration.
+    const stampBinding = receipt.buildStamp?.binding;
     for (const name of byName.keys())
       if (
         !liveByName.has(name) &&
         !overrides.has(name) &&
+        !(
+          name === stampBinding && byName.get(name).type === 'version_metadata'
+        ) &&
         !(latestSecrets.has(name) && byName.get(name).type === 'secret_text')
       )
         problems.push(`${name}: absent from the serving version`);

@@ -9,19 +9,28 @@
 //
 // Worst-case wall time of one publish (serving-workers.mjs publish), for any
 // job or executor that wraps it and must never kill it between the stage
-// write and the end of a recovery:
-// - a provider read outside a window: 3 attempts of 30 s plus 2 s and 4 s
-//   pauses = 96 s; a public read: 3 attempts of 15 s plus 6 s = 51 s;
-// - before the stage: 6 provider reads and 1 public read = 627 s, plus the
-//   upload subprocess, PUBLISHER_CALL_MS = 600 s;
-// - a synchronous admission or recovery fence (A, at most 30 s for the
-//   deploy-coordinator lease check) can run past a window by its own length,
-//   because the window is checked when it returns;
-// - stage window 150 s + A, unstage window 120 s + A;
-// - assign: A + PUBLISHER_CALL_MS = 630 s, then a rollback window 120 s + A;
-// - 2 more fences before the stage: 2A.
-// Total: 627 + 600 + 60 + 180 + 150 + 630 + 150 = 2,397 s. With 300 s for
-// process start, receipts and git, wrap a publish in at least 2,700 s.
+// write and the end of a recovery. A is one synchronous admission or
+// recovery fence (at most 30 s for the deploy-coordinator lease check); it
+// can run past a window by its own length, because the window is checked
+// when it returns.
+// - A provider read outside a window: 3 attempts of 30 s plus 2 s and 4 s
+//   pauses = 96 s. A public read: 3 attempts of 15 s plus 6 s = 51 s.
+// - Before the stage, both paths: 6 provider reads and 1 public read = 627 s,
+//   plus 2 fences = 60 s.
+// - Stage window 150 s + A = 180 s; unstage window 120 s + A = 150 s;
+//   rollback window 120 s + A = 150 s.
+// Unguarded path (the packet executor):
+// - upload subprocess, PUBLISHER_CALL_MS = 600 s; assign: A + 600 s = 630 s.
+// - Total 627 + 60 + 600 + 180 + 150 + 630 + 150 = 2,397 s.
+// Guarded path (satellite and independent release, guardPublisherWrites):
+// - gated upload: 600 s subprocess + one 90 s gate read + 2A + a 3 s fresh
+//   read = 753 s;
+// - assign outside any window: 2A + a 3 s fresh read + a 30 s single POST +
+//   6 read-backs of 96 s with 62 s of pauses = 731 s, then the public build
+//   check, 12 reads of 51 s with 11 pauses of 5 s = 667 s, so 1,398 s.
+// - Total 627 + 60 + 753 + 180 + 150 + 1,398 + 150 = 3,318 s.
+// With 300 s for process start, receipts and git, wrap a publish in at least
+// 3,620 s (2,700 s suffices for the unguarded path alone).
 
 /** Longest stage admission, stage write, read-backs and smoke may run. */
 export const STAGE_WINDOW_MS = 150_000;
@@ -31,6 +40,9 @@ export const RECOVERY_WINDOW_MS = 120_000;
 
 /** Longest one cf publisher subprocess (upload or assign) may run. */
 export const PUBLISHER_CALL_MS = 600_000;
+
+/** Longest one cf CLI call inside a publisher subprocess may run. */
+export const CF_CALL_MS = 300_000;
 
 export class DeadlineError extends Error {
   constructor(phase, what) {

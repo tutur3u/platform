@@ -312,12 +312,18 @@ test('--stamp-build makes a stamping module the entry and records it', async () 
     assert.ok(result.workerConfig.manifest.modules['index.js']);
     const source = readFileSync(join(out, `${base}bundle/${stamp}`), 'utf8');
     assert.match(source, /from "\.\/index\.js"/);
-    assert.ok(source.includes(JSON.stringify(sha)));
+    assert.ok(source.includes(sha));
+    assert.ok(source.includes('"app-worker"'));
     const receipt = JSON.parse(readFileSync(join(out, 'void-cf-receipt.json')));
     assert.deepEqual(receipt.buildStamp, {
-      header: 'x-tuturuuu-build',
+      header: 'x-tuturuuu-worker-version',
       module: stamp,
+      binding: 'CF_VERSION_METADATA',
+      worker: 'app-worker',
       commit: sha,
+    });
+    assert.deepEqual(result.workerConfig.env.CF_VERSION_METADATA, {
+      type: 'unsafe:version_metadata',
     });
   } finally {
     rmSync(root, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import {
   assign,
+  cfCallTimeout,
   cfCommand,
   cfFailure,
   publish,
@@ -553,4 +554,37 @@ test('assignment checks the fence after reading the serving and public baselines
       !deps.calls.some((call) => call.startsWith('workers deployments create'))
     );
   }
+});
+
+test('strict mode admits only the build stamp version binding as new', () => {
+  const stamped = {
+    env: {
+      ...workerConfig.env,
+      CF_VERSION_METADATA: { type: 'unsafe:version_metadata' },
+    },
+  };
+  const upload = uploaded();
+  upload.bindings.push({
+    name: 'CF_VERSION_METADATA',
+    type: 'version_metadata',
+  });
+  const check = (buildStamp) =>
+    verifyVersion({
+      workerConfig: stamped,
+      receipt: { ...receipt, buildStamp },
+      uploaded: upload,
+      live: live(),
+      strict: true,
+    });
+  assert.deepEqual(check({ binding: 'CF_VERSION_METADATA' }), []);
+  assert.deepEqual(check(null), [
+    'CF_VERSION_METADATA: absent from the serving version',
+  ]);
+});
+
+test('a per-call cf timeout comes from the caller, within bounds', () => {
+  assert.equal(cfCallTimeout({}), 600000);
+  assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: '300000' }), 300000);
+  for (const value of ['0', '999', '600001', 'soon'])
+    assert.equal(cfCallTimeout({ VOID_CF_CALL_TIMEOUT_MS: value }), 600000);
 });

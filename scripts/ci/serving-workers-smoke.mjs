@@ -6,9 +6,12 @@
 // says nothing about which version produced it. The smoke therefore accepts
 // a response only when it proves its origin:
 // - every accepted build-info, page and asset response must carry
-//   `x-tuturuuu-build: <candidate sha>`, the identity serving-worker-stamp.mjs
-//   bakes into the candidate; anything else is re-read inside the window and
-//   then fails, so a 200 from a lagging machine never passes;
+//   `x-tuturuuu-worker-version: <worker>@<candidate version id>`, the identity
+//   serving-worker-stamp.mjs builds into the candidate; anything else is
+//   re-read inside the window and then fails, so a 200 from a lagging machine
+//   or from another Worker at the same commit never passes;
+// - every sealed script and stylesheet the pages reference is fetched, up to
+//   MAX_ASSET_CHECKS distinct URLs, beyond which the smoke fails;
 // - every script and stylesheet an accepted page references must also be a
 //   file of the sealed build output, except Cloudflare's injected
 //   challenge-platform and scripts paths when the seal holds nothing there;
@@ -84,15 +87,23 @@ export function sealedAssets(outDir) {
   return { names, paths };
 }
 
-/** Throw unless `outDir` was converted with this sha's build stamp. */
-export function assertStampedBuild(outDir, sha) {
+/** Distinct asset URLs one smoke fetches before it fails as too many. */
+export const MAX_ASSET_CHECKS = 120;
+
+/** Throw unless `outDir` was converted with the build stamp for `worker`. */
+export function assertStampedBuild(outDir, sha, worker) {
   const file = path.join(outDir, 'void-cf-receipt.json');
   const stamp = existsSync(file)
     ? JSON.parse(readFileSync(file, 'utf8')).buildStamp
     : null;
-  if (stamp?.header !== BUILD_STAMP_HEADER || stamp.commit !== sha)
+  if (
+    stamp?.header !== BUILD_STAMP_HEADER ||
+    stamp.commit !== sha ||
+    stamp.worker !== worker ||
+    !stamp.binding
+  )
     throw new Error(
-      `refusing: the build output is not stamped with ${BUILD_STAMP_HEADER} ${sha}`
+      `refusing: the build output is not stamped with ${BUILD_STAMP_HEADER} for ${worker} at ${sha}`
     );
 }
 
@@ -113,7 +124,7 @@ export function foreignAssets(assets, sealed) {
   );
 }
 
-const fromCandidate = (response, sha) => response.build === sha;
+const fromCandidate = (response, stamp) => response.build === stamp;
 const identity = (response) =>
   `${BUILD_STAMP_HEADER}: ${response.build ?? 'missing'}`;
 
@@ -123,6 +134,7 @@ async function stableReach({
   url,
   override,
   sha,
+  stamp,
   version,
   sleep,
   timing,
@@ -131,7 +143,7 @@ async function stableReach({
   let best = 0;
   for (let attempt = 1; attempt <= timing.attempts; attempt += 1) {
     const info = await get(url, override);
-    if (buildCommit(info.body) === sha && fromCandidate(info, sha)) {
+    if (buildCommit(info.body) === sha && fromCandidate(info, stamp)) {
       streak += 1;
       best = Math.max(best, streak);
       if (streak >= timing.streak) return info.body;
@@ -150,7 +162,7 @@ async function candidatePage({
   get,
   url,
   override,
-  sha,
+  stamp,
   sealed,
   sleep,
   timing,
@@ -159,7 +171,7 @@ async function candidatePage({
   for (let attempt = 1; ; attempt += 1) {
     const page = await get(url, override);
     const foreign = foreignAssets(htmlAssets(page.body, Infinity), sealed);
-    const ok = fromCandidate(page, sha) && !foreign.length;
+    const ok = fromCandidate(page, stamp) && !foreign.length;
     if (ok || attempt >= timing.attempts)
       return { page, foreign, ok, rejected, attempts: attempt };
     rejected += 1;
@@ -168,18 +180,18 @@ async function candidatePage({
 }
 
 /** Re-read an asset until it answers 200 from the candidate. */
-async function candidateAsset({ get, url, override, sha, sleep, timing }) {
+async function candidateAsset({ get, url, override, stamp, sleep, timing }) {
   for (let attempt = 1; ; attempt += 1) {
     const asset = await get(url, override);
-    const ok = asset.status === 200 && fromCandidate(asset, sha);
+    const ok = asset.status === 200 && fromCandidate(asset, stamp);
     if (ok || attempt >= timing.attempts)
       return { asset, ok, attempts: attempt };
     await sleep(timing.delayMs);
   }
 }
 
-function pageFailure(target, { page, foreign, attempts }, sha) {
-  if (!fromCandidate(page, sha))
+function pageFailure(target, { page, foreign, attempts }, stamp) {
+  if (!fromCandidate(page, stamp))
     return `${target}: not served by the candidate after ${attempts} reads (${identity(page)})`;
   const names = foreign.slice(0, 4).map((a) => path.posix.basename(a));
   return (
@@ -189,9 +201,10 @@ function pageFailure(target, { page, foreign, attempts }, sha) {
 }
 
 /**
- * Smoke the staged candidate through the override header. Returns the raw
- * candidate build-info body, the failures, and the re-reads the edge needed.
- * Throws when there is no seal, when the override never reaches the
+ * Smoke the staged candidate through the override header. `stamp` is the
+ * `<worker>@<version>` identity every accepted response must carry. Returns
+ * the raw candidate build-info body, the failures, and the re-reads the edge
+ * needed. Throws when there is no seal, when the override never reaches the
  * candidate steadily, and a DeadlineError once the window closes.
  */
 export async function smokeCandidate({
@@ -199,15 +212,18 @@ export async function smokeCandidate({
   probes,
   sha,
   version,
+  stamp,
   override,
   get: rawGet,
   sleep: rawSleep,
   sealed,
   timing = SMOKE_TIMING,
   limits,
+  maxAssets = MAX_ASSET_CHECKS,
 }) {
   if (!sealed)
     throw new Error('refusing: no sealed build output to attribute the smoke');
+  if (!stamp) throw new Error('refusing: no candidate identity to match');
   const get = (url, header = null) => {
     checkWindow(limits, `before reading ${url}`);
     return rawGet(url, header, limits);
@@ -218,15 +234,18 @@ export async function smokeCandidate({
     url: `${origins[0]}/api/build-info`,
     override,
     sha,
+    stamp,
     version,
     sleep,
     timing: timing.reach,
   });
   const failures = [];
   const reprobes = [];
+  // Every distinct sealed asset URL the pages reference, fetched once.
+  const checked = new Set();
   for (const origin of origins) {
     const info = await get(`${origin}/api/build-info`, override);
-    if (buildCommit(info.body) !== sha || !fromCandidate(info, sha))
+    if (buildCommit(info.body) !== sha || !fromCandidate(info, stamp))
       failures.push(`${origin} build-info is not ${sha} (${identity(info)})`);
     for (const route of probes) {
       const target = `${origin}${route}`;
@@ -234,7 +253,7 @@ export async function smokeCandidate({
         get,
         url: target,
         override,
-        sha,
+        stamp,
         sealed,
         sleep,
         timing: timing.page,
@@ -244,26 +263,35 @@ export async function smokeCandidate({
       const difference = compareProbe(read.page, await get(target));
       if (difference) failures.push(`${target}: ${difference}`);
       if (!read.ok) {
-        failures.push(pageFailure(target, read, sha));
+        failures.push(pageFailure(target, read, stamp));
         continue;
       }
-      for (const asset of htmlAssets(read.page.body)) {
+      for (const asset of htmlAssets(read.page.body, Infinity)) {
         if (cloudflareInjected(asset, sealed)) continue;
-        const checked = await candidateAsset({
+        const url = `${new URL(origin).origin}${asset}`;
+        if (checked.has(url)) continue;
+        if (checked.size >= maxAssets) {
+          failures.push(
+            `${target}: more than ${maxAssets} distinct assets to check`
+          );
+          break;
+        }
+        checked.add(url);
+        const result = await candidateAsset({
           get,
-          url: `${new URL(origin).origin}${asset}`,
+          url,
           override,
-          sha,
+          stamp,
           sleep,
           timing: timing.asset,
         });
-        if (checked.attempts > 1)
-          reprobes.push({ asset, attempts: checked.attempts });
-        if (checked.ok) continue;
+        if (result.attempts > 1)
+          reprobes.push({ asset, attempts: result.attempts });
+        if (result.ok) continue;
         failures.push(
-          checked.asset.status === 200
-            ? `${asset}: 200 not from the candidate (${identity(checked.asset)})`
-            : `${asset}: ${checked.asset.status}`
+          result.asset.status === 200
+            ? `${asset}: 200 not from the candidate (${identity(result.asset)})`
+            : `${asset}: ${result.asset.status}`
         );
       }
     }

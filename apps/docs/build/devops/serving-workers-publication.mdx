@@ -49,7 +49,9 @@ On every push to `production`:
    archive, reruns the seal verifier and converts the archive's own emitted
    config to cf Build Output with `void-cf-output.mjs --stamp-build`. The
    stamp makes a generated module (`serving-worker-stamp.mjs`) the Worker's
-   entry: it re-exports the app's entry and adds `x-tuturuuu-build: <sha>` to
+   entry and binds the version metadata as `CF_VERSION_METADATA`: the module
+   re-exports the app's entry and adds
+   `x-tuturuuu-worker-version: <worker>@<version id>` to
    every response, static assets included, since every serving app runs its
    Worker first (`run_worker_first: true`; stamping refuses anything else).
    Cron triggers stay
@@ -58,16 +60,18 @@ On every push to `production`:
 4. The publisher refuses a split deployment (another rollout is in progress)
    and any source that is not a fast-forward of the live build, and skips when
    live already serves the SHA. Before any upload it refuses a build output
-   whose receipt is not stamped for the SHA or that carries no sealed assets.
+   whose receipt is not stamped for the SHA and Worker, or that carries no
+   sealed assets.
 5. `void-cf-publisher.mjs publish --strict` uploads one version with no traffic
    and rejects any binding that differs from the serving version.
 6. The candidate is staged at 0% beside the serving version and smoked through
    the `Cloudflare-Workers-Version-Overrides` header, including through the
    apex gateway mount, once the override reaches the candidate steadily: three
    consecutive override build-info reads must report the SHA and carry its
-   `x-tuturuuu-build` stamp. Every response the smoke accepts, build-info, page
-   and asset, must carry `x-tuturuuu-build: <sha>`; a response without it came
-   from another version and is re-read, then fails. Build-info must report the
+   stamp. Every response the smoke accepts, build-info, page and asset, must
+   carry `x-tuturuuu-worker-version: <worker>@<staged version id>`; a response
+   without it came from another version, or from another Worker such as Web,
+   whose `x-tuturuuu-build` names the same commit. It is re-read, then fails. Build-info must report the
    SHA on every origin, each probe must match the serving status and redirect,
    and each page's scripts and stylesheets must be files of the sealed build
    and answer 200 from the candidate. Afterwards the serving version is
@@ -196,22 +200,26 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   the serving build's hashed assets, which return 404 under the override, or
   200 when the asset request lands on a lagging machine too. The smoke
   therefore never infers the version from a status. It accepts a build-info,
-  page or asset response only with the candidate's `x-tuturuuu-build` stamp,
+  page or asset response only with the candidate's
+  `x-tuturuuu-worker-version` stamp,
   and re-reads anything else: a page up to 6 reads, 5 s apart, an asset up to
   3 reads, 3 s apart. Every script and stylesheet an accepted page references
   must also be a file of the sealed build output
   (`.cloudflare/output/v0/workers/default/assets`), matched by file name. Only
   Cloudflare's injected `/cdn-cgi/challenge-platform/` and `/cdn-cgi/scripts/`
   paths are exempt, and only when the seal holds no file at that path; any
-  other `/cdn-cgi/` reference is checked like an app asset. The failures read:
-  - `<page>: not served by the candidate after K reads (x-tuturuuu-build: <build>)`:
+  other `/cdn-cgi/` reference is checked like an app asset. Every such asset
+  the probed pages reference is fetched once per origin, up to 120 distinct
+  URLs; a smoke with more fails as `<page>: more than 120 distinct assets to
+  check`. The failures read:
+  - `<page>: not served by the candidate after K reads (x-tuturuuu-worker-version: <worker>@<version>)`:
     the override never reached that page's machines, or the candidate's entry
     is not stamped. Once, retry the publish; repeated, check that the build
     output was converted with `--stamp-build` and that the override reaches
     the version at all.
   - `<page>: N assets outside the sealed build after K reads (<names>)`: the
     candidate renders references its seal does not contain.
-  - `<asset>: 200 not from the candidate (x-tuturuuu-build: <build>)`: the
+  - `<asset>: 200 not from the candidate (x-tuturuuu-worker-version: <worker>@<version>)`: the
     asset keeps landing on another version; treat a repeat as a propagation
     or routing defect.
   - `<asset>: 404` with the candidate stamp, or without any stamp: the
@@ -226,17 +234,26 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   the stage as `stage deadline exceeded …`. Each recovery (the unstage after
   the smoke, the rollback after a failed assign) then opens its own 120 s
   window, so a stage that used its whole window never shortens the restore.
-  A stage write that may have committed without returning its id is
-  reconciled from the deployment listing: our exact annotation and versions
-  prove our write and are restored; the untouched baseline proves no write
-  landed. A recovery that cannot finish inside its window fails as
+  A write response is recorded the moment it arrives, before the window is
+  checked, so a late one still names our deployment. A write whose response
+  never arrived (a timeout, a lost connection, a stopped assign) is looked
+  for in the deployment listing: our exact annotation and versions, or our
+  candidate's versions, prove it and are restored. The listing lags writes,
+  so a listing that still shows the baseline after every read proves
+  nothing: the receipt records `write-unconfirmed`, the outcome is
+  `uncertain`, and the error says the write may have landed unseen. Check the
+  deployment before retrying. A recovery that cannot finish inside its window fails as
   `<phase> recovery failed: …; last observed deployment <id> (<versions>)`
   and marks the receipt `uncertain`; restore `rollbackVersion` by hand when
   that deployment still lists the candidate. The upload and the assign each
-  run as a subprocess capped at 600 s. A job or executor that wraps the
-  publisher must allow at least 2,700 s (a 2,397 s worst case plus margin), so
-  it never kills the publisher between the stage write and the end of a
-  recovery; the calculation is in `serving-workers-deadline.mjs`.
+  run in their own process group capped at 600 s, with every cf call inside
+  capped at 300 s; a timeout kills the whole group and recovery starts only
+  once no process of it is left, so a cf write cannot land after the
+  rollback has read the deployment. A job or executor that wraps the
+  publisher must allow at least 3,620 s (the guarded path's 3,318 s worst
+  case plus margin; 2,700 s for the unguarded path alone), so it never kills
+  the publisher between the stage write and the end of a recovery; the
+  calculation is in `serving-workers-deadline.mjs`.
 - **Roll back.** Read `rollbackVersion` from the receipt and run
   `cf workers deployments create --worker <worker> --strategy percentage --versions '[{"version_id":"<rollbackVersion>","percentage":100}]'`.
   Routes, custom domains, schedules and the gateway are never changed by this

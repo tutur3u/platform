@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { BUILD_STAMP_HEADER } from './serving-worker-stamp.mjs';
+import {
+  BUILD_STAMP_HEADER,
+  stampValue,
+  VERSION_BINDING,
+} from './serving-worker-stamp.mjs';
 import { SEALED_ASSETS_DIR } from './serving-workers-smoke.mjs';
 
 export const SHA = 'a'.repeat(40);
@@ -24,6 +28,8 @@ export const REHEARSAL = {
 };
 export const noSleep = async () => {};
 export const servingOnly = [{ version_id: SERVING, percentage: 100 }];
+/** The stamp a response from `version` of tuturuuu-<app> carries. */
+export const stampOf = (app, version) => stampValue(`tuturuuu-${app}`, version);
 
 /** A clock that only moves when the code under test sleeps. */
 export function fakeClock() {
@@ -53,6 +59,7 @@ export function buildOutput({
   assets = [],
   seal = true,
   stampSha = SHA,
+  worker = 'tuturuuu-learn',
 } = {}) {
   const out = mkdtempSync(path.join(tmpdir(), 'serving-workers-test-'));
   writeFileSync(
@@ -66,6 +73,8 @@ export function buildOutput({
         buildStamp: {
           header: BUILD_STAMP_HEADER,
           module: '__tuturuuu_build_stamp.mjs',
+          binding: VERSION_BINDING,
+          worker,
           commit: stampSha,
         },
       })
@@ -96,6 +105,8 @@ export function harness({
   otherWriter = false,
   stageFails = false,
   stageHangs = false,
+  stageLate = null,
+  assignLost = null,
   strayWriter = false,
   listingLag = 0,
   overrideLag = 0,
@@ -140,6 +151,28 @@ export function harness({
         const { versions, annotations } = JSON.parse(init.body);
         const message = annotations['workers/message'];
         const staging = versions.length === 2;
+        const lands = (lag) => {
+          state.stale = state.deployment;
+          state.staleReads = lag;
+          return setDeployment(versions, message);
+        };
+        // A stage that lands at once but answers only after `ms`, ignoring
+        // the request's abort, while the listing lags by `lag` reads.
+        if (staging && stageLate) {
+          const { id } = lands(stageLate.lag);
+          await new Promise((resolve) => setTimeout(resolve, stageLate.ms));
+          return json({ id });
+        }
+        // An assign that lands but whose response is lost to a timeout,
+        // while the listing lags by `assignLost` reads.
+        if (
+          assignLost !== null &&
+          versions.length === 1 &&
+          versions[0].version_id === CANDIDATE
+        ) {
+          lands(assignLost);
+          throw new DOMException('The operation timed out.', 'TimeoutError');
+        }
         // A stage that never answers: `commit` decides whether it landed.
         if (staging && stageHangs) {
           if (stageHangs === 'commit') setDeployment(versions, message);
@@ -172,7 +205,7 @@ export function harness({
     const active = state.deployment.versions.find(
       (v) => v.percentage === 100
     ).version_id;
-    const build = (version) => (version === CANDIDATE ? SHA : LIVE);
+    const build = (version) => stampOf('learn', version);
     if (url.endsWith('/api/build-info')) {
       const lagging = override && state.lag++ < overrideLag;
       const serves = override && !lagging ? CANDIDATE : active;
@@ -197,7 +230,7 @@ export function harness({
     );
   };
   const exec = (command, args) => {
-    assert.equal(command, 'node');
+    assert.equal(command, process.execPath);
     assert.equal(args[0], 'scripts/ci/void-cf-publisher.mjs');
     if (args[1] === 'publish')
       return `${JSON.stringify({ versionId: CANDIDATE, previousVersionId: SERVING })}\n`;

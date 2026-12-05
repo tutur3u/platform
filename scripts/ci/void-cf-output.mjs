@@ -348,7 +348,13 @@ export async function emitVoidCfOutput({
     varOverrides: Object.keys(vars).sort(),
     moduleCount: Object.keys(modules).length,
     buildStamp: stamp
-      ? { header: BUILD_STAMP_HEADER, module: stamp.module, commit: sourceSha }
+      ? {
+          header: BUILD_STAMP_HEADER,
+          module: stamp.module,
+          binding: stamp.binding,
+          worker: stamp.worker,
+          commit: sourceSha,
+        }
       : null,
     // Names and byte counts only; null when the config uploads no maps.
     sourceMaps,

@@ -14,6 +14,13 @@ export function satelliteWrites({
   servingOnly,
   sameVersions,
   steadyRead = (limits) => cf.deployment(worker, { limits }),
+  awaitChange = async () => null,
+  unconfirmed = (operation, current, reason) =>
+    record('write-unconfirmed', {
+      operation,
+      reason,
+      lastDeployment: current.id,
+    }),
 }) {
   const writeDeployment = async (
     operation,
@@ -44,33 +51,33 @@ export function satelliteWrites({
       limits
     );
   };
-  // A write whose response never arrived may still have committed. Match
-  // the settled active deployment against the recorded intent: our exact
-  // annotation and versions prove our write; the untouched baseline proves
-  // no write landed; anything else belongs to another writer.
-  const reconcile = async (reason, operation, limits) => {
-    const intent = receipt.steps.findLast(
+  const intentOf = (operation) =>
+    receipt.steps.findLast(
       (step) => step.step === 'pending-write' && step.operation === operation
     );
+  // A write whose response never arrived may still have committed, and the
+  // active listing lags writes. Our exact annotation and versions prove our
+  // write. While the listing still shows the untouched baseline, keep
+  // reading; a write that never shows up is unconfirmed, never "not landed".
+  // Anything else belongs to another writer.
+  const reconcile = async (reason, operation, limits) => {
+    const intent = intentOf(operation);
     if (!intent) throw new Error('Provider deployment identity is unknown');
-    const current = await steadyRead(limits);
-    if (
-      current.message === intent.message &&
-      sameVersions(current.versions, intent.versions)
-    ) {
+    const ours = (deployment) =>
+      deployment.message === intent.message &&
+      sameVersions(deployment.versions, intent.versions);
+    let current = await steadyRead(limits);
+    if (!ours(current) && current.id === intent.expectedId) {
+      const changed = await awaitChange(current.id, limits);
+      if (!changed) {
+        unconfirmed(operation, current, reason);
+        return { done: current.id };
+      }
+      current = changed;
+    }
+    if (ours(current)) {
       record('provider-write-reconciled', { operation, id: current.id });
       return { id: current.id };
-    }
-    if (
-      current.id === intent.expectedId &&
-      sameVersions(current.versions, servingOnly())
-    ) {
-      record('restore-not-needed', {
-        deployment: current.id,
-        reason,
-        reconciled: operation,
-      });
-      return { done: current.id };
     }
     throw new Error(
       `Provider deployment identity is unknown and ${current.id} is not ours`
@@ -89,7 +96,18 @@ export function satelliteWrites({
       if (reconciled.done) return reconciled.done;
       oursId = reconciled.id;
     }
-    const current = await cf.deployment(worker, { limits });
+    let current = await cf.deployment(worker, { limits });
+    // The provider returned our ID, so the write landed; wait for the
+    // listing to show it before restoring over it.
+    const baselineId = operation && intentOf(operation)?.expectedId;
+    if (current.id !== oursId && baselineId && current.id === baselineId) {
+      const changed = await awaitChange(current.id, limits);
+      if (!changed) {
+        unconfirmed(operation, current, reason, oursId);
+        return current.id;
+      }
+      current = changed;
+    }
     if (current.id !== oursId)
       throw new Error('Provider deployment belongs to a different writer');
     const restored = await writeDeployment(
@@ -121,6 +139,7 @@ export function uncertainPublication(receipt, guarded) {
   return receipt.steps.some(
     ({ step, operation }) =>
       step === 'restore-failed' ||
+      step === 'write-unconfirmed' ||
       (guarded &&
         !receipt.version &&
         step === 'pending-write' &&

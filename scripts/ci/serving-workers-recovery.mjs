@@ -6,6 +6,12 @@
 // shortens the time reserved for restoring the serving version. A recovery
 // that cannot finish inside its window fails loudly with the last
 // deployment it observed, so an operator knows whether a stage is left.
+//
+// The active listing lags writes, so the absence of a write in it proves
+// nothing. A write whose response never arrived, or whose ID the listing
+// does not show yet, is looked for until the reads run out; one that never
+// shows up is recorded as `write-unconfirmed`, which makes the publication
+// uncertain rather than restored or not serving.
 import { boundedSleep, openWindow } from './serving-workers-deadline.mjs';
 
 /** Consecutive identical deployment reads that count as settled. */
@@ -60,9 +66,55 @@ export function createRecovery({
     throw new Error(`${what} did not settle`);
   };
 
-  /** Restore serving alone when the active deployment is still `ours`. */
-  const restoreServing = async (reason, ours, limits) => {
-    const current = await steadyRead(limits);
+  /**
+   * Read until the active deployment is no longer `baselineId`: the write we
+   * are waiting for, or another writer's. Null when it never changes.
+   */
+  const awaitChange = async (baselineId, limits) => {
+    const pause = boundedSleep(sleep, limits);
+    for (let attempt = 1; attempt <= MAX_READS; attempt += 1) {
+      const current = await cf.deployment(worker, { limits });
+      if (current.id !== baselineId) return current;
+      if (attempt < MAX_READS) await pause(READ_PAUSE_MS);
+    }
+    return null;
+  };
+
+  /** Record that a write may have landed although no read has shown it. */
+  const unconfirmed = (operation, current, reason, id) => {
+    record('restore-not-needed', { deployment: current.id, reason });
+    record('write-unconfirmed', {
+      operation,
+      reason,
+      ...(id && { id }),
+      lastDeployment: current.id,
+    });
+  };
+
+  /**
+   * Restore serving alone when the active deployment is still `ours`.
+   * `knownId` is the provider ID of our write; `ambiguous` means the write
+   * may have landed without returning one.
+   */
+  const restoreServing = async (
+    reason,
+    ours,
+    limits,
+    { operation, knownId, ambiguous = false } = {}
+  ) => {
+    let current = await steadyRead(limits);
+    if (
+      sameVersions(current.versions, servingOnly()) &&
+      current.id !== knownId &&
+      (knownId || ambiguous)
+    ) {
+      const changed = await awaitChange(current.id, limits);
+      if (!changed) {
+        unconfirmed(operation, current, reason, knownId);
+        return;
+      }
+      current = changed;
+    }
     if (sameVersions(current.versions, servingOnly())) {
       record('restore-not-needed', { deployment: current.id, reason });
       return;
@@ -108,5 +160,12 @@ export function createRecovery({
     }
   };
 
-  return { steadyRead, settle, restoreServing, recover };
+  return {
+    steadyRead,
+    settle,
+    awaitChange,
+    unconfirmed,
+    restoreServing,
+    recover,
+  };
 }
