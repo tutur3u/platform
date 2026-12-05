@@ -6,6 +6,10 @@ import {
 } from '@tuturuuu/utils/account-benefits-server';
 import { z } from 'zod';
 import { MeetCallAccessError } from '../lib/call-access';
+import {
+  isReservedMetadataKey,
+  mergeMetadataPatch,
+} from '../lib/metadata-patch';
 import { callRoomService, type MeetCallRouteAccess } from './room-service';
 
 type Access = MeetCallRouteAccess;
@@ -53,6 +57,21 @@ const metadataSchema = z
     message: 'Metadata too large',
   });
 
+/**
+ * Checks the raw body keys: the record parse drops `__proto__` on its own, so
+ * a refine on its output could not see that key to refuse it.
+ */
+const metadataPatchSchema = z
+  .unknown()
+  .refine(
+    (value) =>
+      typeof value !== 'object' ||
+      value === null ||
+      !Object.keys(value).some(isReservedMetadataKey),
+    { message: 'Reserved metadata key' }
+  )
+  .pipe(metadataSchema);
+
 export const activityInstanceActionSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('ensure'),
@@ -93,7 +112,7 @@ export const activityInstanceActionSchema = z.discriminatedUnion('action', [
        * its key. Lets a caller change one setting without sending back the
        * rest of the metadata from a possibly stale copy.
        */
-      metadataPatch: metadataSchema.optional(),
+      metadataPatch: metadataPatchSchema.optional(),
       /**
        * The instance the caller believes is active for this kind. A save made
        * from a stale view (another manager already switched) is refused.
@@ -299,6 +318,8 @@ export async function runMeetingActivityInstanceAction(
         throw new MeetCallAccessError(403, 'Activity management required');
       throw new MeetCallAccessError(409, 'Active activity instance');
     }
+    // The read and the write are separate calls, so a concurrent writer of the
+    // same key can still win; other keys are never rewritten from a stale copy.
     if (action.metadataPatch) {
       metadata = mergeMetadataPatch(
         mapActivityInstance(target).metadata,
@@ -322,22 +343,7 @@ export async function runMeetingActivityInstanceAction(
   return { instance: mapActivityInstance(row) };
 }
 
-/**
- * Merges top-level `patch` keys into `stored`; a null value removes its key.
- * The read and the write are separate calls, so a concurrent writer of the
- * same key can still win; other keys are never rewritten from a stale copy.
- */
-export function mergeMetadataPatch(
-  stored: Record<string, unknown>,
-  patch: Record<string, unknown>
-): Record<string, unknown> {
-  const merged: Record<string, unknown> = { ...stored };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete merged[key];
-    else merged[key] = value;
-  }
-  return merged;
-}
+export { mergeMetadataPatch };
 
 /**
  * The series instances the stale-save check and metadata merges read. The

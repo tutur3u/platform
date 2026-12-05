@@ -288,6 +288,27 @@ describe('activity-instances server service', () => {
     ).toBe(false);
   });
 
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'rejects a metadata patch with the reserved key %s',
+    (key) => {
+      const metadataPatch = JSON.parse(`{"${key}":{"polluted":true}}`);
+      expect(
+        mod.activityInstanceActionSchema.safeParse({
+          action: 'update',
+          instanceId,
+          metadataPatch,
+        }).success
+      ).toBe(false);
+      expect(
+        mod.activityInstanceActionSchema.safeParse({
+          action: 'update',
+          instanceId,
+          metadataPatch: { position: 0, progress: null },
+        }).success
+      ).toBe(true);
+    }
+  );
+
   it('refuses to archive the active instance', async () => {
     fx.rpc.mockImplementation(async (name: string) =>
       name === 'list_meet_activity_instances' ? [row()] : row()

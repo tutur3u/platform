@@ -10,6 +10,7 @@ import {
 import { toast } from '@tuturuuu/ui/sonner';
 import { useTranslations } from 'next-intl';
 import { useRef } from 'react';
+import { mergeMetadataPatch } from '../lib/metadata-patch';
 import { useLiveActivities } from '../tools/live-activities/activities-store';
 import {
   archivedDecks,
@@ -57,19 +58,6 @@ type InstanceWrite = {
   /** Settings merged into the stored metadata; null removes a key. */
   patch?: Record<string, unknown>;
 };
-
-/** Applies a metadata patch the way the server merges it. */
-function patchMetadata(
-  metadata: Record<string, unknown>,
-  patch: Record<string, unknown>
-) {
-  const next: Record<string, unknown> = { ...metadata };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete next[key];
-    else next[key] = value;
-  }
-  return next;
-}
 
 /** Marks `instance` active in a cached list, adding it when it is new. */
 export function withActiveInstance(
@@ -258,7 +246,9 @@ export function useActivityInstance({
       kind === 'live-flashcards'
         ? { ...snapshot, progress: snapshot.progress ?? null }
         : snapshot;
-    if (!fitsActivityInstanceMetadata(patchMetadata(from.metadata, patch))) {
+    if (
+      !fitsActivityInstanceMetadata(mergeMetadataPatch(from.metadata, patch))
+    ) {
       // Content the room replaces stops the action; other content is left
       // unsaved, and either way the host is told why.
       if (restores) throw new DeckTooLargeError();
@@ -437,7 +427,7 @@ export function useActivityInstance({
                       ...item,
                       title: write.title ?? item.title,
                       metadata: write.patch
-                        ? patchMetadata(item.metadata, write.patch)
+                        ? mergeMetadataPatch(item.metadata, write.patch)
                         : item.metadata,
                     }
                   : item;
