@@ -39,6 +39,7 @@ COPY apps/nova/package.json ./apps/nova/package.json
 COPY apps/playground/package.json ./apps/playground/package.json
 COPY apps/playground-execution/package.json ./apps/playground-execution/package.json
 COPY apps/redis/package.json ./apps/redis/package.json
+COPY apps/research-pipeline/package.json ./apps/research-pipeline/package.json
 COPY apps/rewise/package.json ./apps/rewise/package.json
 COPY apps/sheets/package.json ./apps/sheets/package.json
 COPY apps/shortener/package.json ./apps/shortener/package.json
@@ -148,6 +149,8 @@ COPY packages/agent-quota/package.json ./packages/agent-quota/package.json
 COPY packages/cms-blocks/package.json ./packages/cms-blocks/package.json
 COPY packages/feature-flags/package.json ./packages/feature-flags/package.json
 COPY packages/marketing-shell/package.json ./packages/marketing-shell/package.json
+COPY packages/research-cloudflare/package.json ./packages/research-cloudflare/package.json
+COPY packages/research-core/package.json ./packages/research-core/package.json
 COPY packages/roadmap-core/package.json ./packages/roadmap-core/package.json
 COPY packages/sso/package.json ./packages/sso/package.json
 COPY packages/start-bridge/package.json ./packages/start-bridge/package.json
