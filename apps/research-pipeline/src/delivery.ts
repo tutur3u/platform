@@ -29,6 +29,15 @@ export async function startWorkflow(
   await store.confirmDelivery(runId, 'workflow-start');
 }
 
+/**
+ * Starts each delivered run's Workflow. A start gets `attemptsPerDelivery`
+ * deliveries; the last failed one terminalizes the run. The message is acked
+ * only after that abandon and its fence-trip audit insert commit, so a failed
+ * insert retries the message. A delivery past the start budget only repeats
+ * that bookkeeping, and the audit's deterministic ID keeps it to one row. The
+ * consumer's `max_retries` (one more than the start budget's retries) bounds
+ * the total deliveries.
+ */
 export async function consumeQueue(
   batch: MessageBatch<unknown>,
   store: PipelineStore,
@@ -43,19 +52,24 @@ export async function consumeQueue(
       message.ack();
       continue;
     }
-    try {
-      await startWorkflow(store, create, runId);
-      message.ack();
-    } catch {
-      if (message.attempts < pipelineLimits.attemptsPerDelivery) {
-        message.retry({ delaySeconds: 5 });
-      } else {
-        try {
-          await abandonPipelineStage(store, { now }, runId, 'read', audit);
-        } finally {
-          message.ack();
+    if (message.attempts <= pipelineLimits.attemptsPerDelivery) {
+      try {
+        await startWorkflow(store, create, runId);
+        message.ack();
+        continue;
+      } catch {
+        if (message.attempts < pipelineLimits.attemptsPerDelivery) {
+          message.retry({ delaySeconds: 5 });
+          continue;
         }
       }
     }
+    try {
+      await abandonPipelineStage(store, { now }, runId, 'read', audit);
+    } catch {
+      message.retry({ delaySeconds: 5 });
+      continue;
+    }
+    message.ack();
   }
 }

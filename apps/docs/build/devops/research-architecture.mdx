@@ -93,7 +93,7 @@ D1 atomically exchanges a finite project budget for each new run. It admits each
 3. Check the stored Queue, Workflow and stage permit counts for the stopped epoch. Confirm that a delayed delivery cannot acquire new permits. Terminal runs schedule no follow-up jobs.
 4. Open a new bounded epoch only from authorized operations after the project policy, workspace flag, resource bindings and gateway policy are verified.
 
-A closed fence stops a stage unconditionally. A handler failure, an unspent retry budget or a claim still awaiting its lease never schedules another attempt once the fence is closed. Each stop is recorded once in the control store's `audit` table as `pipeline.fence-tripped`, with actor `system:research-pipeline` and the run ID as subject. Check those events in step 3.
+A closed fence stops a stage unconditionally. A handler failure, an unspent retry budget or a claim still awaiting its lease never schedules another attempt once the fence is closed. Each stop is recorded once in the control store's `audit` table as `pipeline.fence-tripped`, with actor `system:research-pipeline` and the run ID as subject. Check those events in step 3. On the queue path, the last failed Workflow start terminalizes the run, and the message is acknowledged only after that abandon and its audit insert commit. A failed insert leaves the message unacknowledged, so it is delivered once more for the bookkeeping alone, and the event's deterministic ID keeps it to one row. The retry budget is therefore at most 3 deliveries per message (1 + consumer `max_retries` 2): at most 2 Workflow start attempts and 1 bookkeeping retry, after which the platform drops the message. The third delivery exists only so a transient audit failure does not lose the fence-trip record. A message for a fenced or stopped run is acknowledged without a Workflow start or any stage call on every delivery.
 
 The read stage skips a document flagged `unreadable` or `unknown-type` before reading its source, so no extraction model sees it. The document and its flag stay stored. Before the score stage embeds or writes anything, it checks that the score and every entity, fact and edge name the run's project, and every fact the run's document. `writePipelineResult` repeats that check, so a mismatched row fails the run and writes nothing.
 
@@ -109,6 +109,7 @@ The pipeline admits up to 100 runs per manually opened project epoch. The D1 led
 | --- | ---: | ---: |
 | Reserved jobs | 1 | At most 100 |
 | Queue sends | At most 2 | At most 200 |
+| Queue deliveries per message | At most 3 (1 + `max_retries` 2): at most 2 Workflow start attempts and 1 bookkeeping retry | At most 600 (2 sends × 3 deliveries each, 100 runs) |
 | Workflow creation requests | At most 2, one stable instance ID | At most 200 |
 | Stage attempts | At most 8 | At most 800 |
 | Stage operation permits | At most 24 | At most 2,400 |

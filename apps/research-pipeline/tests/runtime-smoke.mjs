@@ -65,7 +65,7 @@ writeFileSync(
           queue: 'fixture-queue',
           max_batch_size: 1,
           max_batch_timeout: 1,
-          max_retries: 1,
+          max_retries: 2,
           max_concurrency: 2,
         },
       ],
