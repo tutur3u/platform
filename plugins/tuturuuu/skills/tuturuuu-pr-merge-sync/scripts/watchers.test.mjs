@@ -171,7 +171,7 @@ function copyBranchWatcher(directory) {
   return watcher;
 }
 
-function invokeBranchWatcher(t, watcher, total) {
+function invokeBranchWatcher(t, watcher, total, cwd) {
   const bin = scratch(t);
   writeFileSync(
     join(bin, 'gh'),
@@ -202,7 +202,7 @@ function invokeBranchWatcher(t, watcher, total) {
       '--once',
     ],
     {
-      cwd: bin,
+      cwd: cwd ?? bin,
       env: { PATH: bin, FIXTURE_RUN_PAGE: JSON.stringify(page) },
       encoding: 'utf8',
       timeout: 10_000,
@@ -288,6 +288,20 @@ test('branch watcher ignores a listing module planted five levels up', (t) => {
   const watcher = copyBranchWatcher(directory);
   assert.deepEqual(
     invokeBranchWatcher(t, watcher, 1),
+    invokeBranchWatcher(t, branchWatcherFile, 1)
+  );
+});
+
+test('branch watcher ignores a listing module in the working directory', (t) => {
+  const directory = scratch(t);
+  const cwdCi = join(directory, 'scripts', 'ci');
+  mkdirSync(cwdCi, { recursive: true });
+  writeFileSync(
+    join(cwdCi, 'commit-run-listing.mjs'),
+    "throw new Error('Working-directory listing module loaded');\n"
+  );
+  assert.deepEqual(
+    invokeBranchWatcher(t, branchWatcherFile, 1, directory),
     invokeBranchWatcher(t, branchWatcherFile, 1)
   );
 });
