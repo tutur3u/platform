@@ -600,6 +600,8 @@ jobs:
     # Enable only after the dedicated environment protections and secrets are verified.
     environment: ${{ vars.MEET_DEDICATED_PRODUCTION_ENV_READY == 'true' && 'meet-cloudflare-production' || 'meet-production' }}
     env:
+      # Keep room search off across releases until its live fix is verified.
+      MEET_MIRA_SEARCH_ENABLED: 'false'
       CLOUDFLARE_ACCOUNT_ID: e8912e2867beecc673d171907bf09649
     concurrency:
       group: meet-cloudflare-production-deploy
@@ -853,6 +855,7 @@ jobs:
           unset GH_TOKEN
           bun x --no-install wrangler deploy --no-bundle -c apps/meet-realtime/dist/worker/wrangler.json --message "$MEET_REALTIME_RELEASE_MESSAGE" "${contain[@]}" \
             --var "MEET_GUEST_WHITEBOARD:$MEET_GUEST_WHITEBOARD" --var "MEET_GUEST_WHITEBOARD_DRAW:$MEET_GUEST_WHITEBOARD_DRAW" \
+            --var "MEET_MIRA_SEARCH_ENABLED:$MEET_MIRA_SEARCH_ENABLED" \
             --var MEET_AI_PER_SPEAKER:true --var "MEET_AI_PER_SPEAKER_WORKSPACES:$MEET_AI_PER_SPEAKER_WORKSPACES" | tee >(sed -nE '/^Current Version ID: [0-9a-f-]{36}$/p' > "$RUNNER_TEMP/meet-release-signaling.log")
       - name: Verify realtime deployment identity and 100 percent rollout
         if: inputs.realtime_only == true && steps.admission.outputs.superseded != 'true'

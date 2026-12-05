@@ -93,6 +93,8 @@ it('answers an automatic room search whose grounded response has no text', async
       expect(input.providerOptions?.google?.thinkingConfig).toBeDefined();
       expect(input.system).not.toContain('You can search the web');
       expect(input.system).toContain('cannot be verified');
+      // The no-web warning belongs to rooms without Search, not this fallback.
+      expect(input.system).not.toContain('no live web access');
       return result('Python 3.14 is the current release.');
     });
 

@@ -85,6 +85,22 @@ test('every Meet frontend release carries the declared MEET_UX_V2 flag', () => {
   );
 });
 
+test('both Meet publishes keep Mira search disabled', () => {
+  const frontend = frontendOutput();
+  const signaling = step('deploy', 'Deploy signaling before the frontend');
+  assert.equal(workflow.jobs.deploy.env.MEET_MIRA_SEARCH_ENABLED, 'false');
+  assert.ok(
+    frontend.run.includes(
+      '--var "MEET_MIRA_SEARCH_ENABLED=$MEET_MIRA_SEARCH_ENABLED"'
+    )
+  );
+  assert.ok(
+    signaling.run.includes(
+      '--var "MEET_MIRA_SEARCH_ENABLED:$MEET_MIRA_SEARCH_ENABLED"'
+    )
+  );
+});
+
 const GUEST_BOARD_SWITCHES = [
   'MEET_GUEST_WHITEBOARD',
   'MEET_GUEST_WHITEBOARD_DRAW',
