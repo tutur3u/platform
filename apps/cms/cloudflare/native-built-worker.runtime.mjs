@@ -22,8 +22,9 @@ import {
   runtimeExpectationProblems,
   runtimeOutcomeFailure,
 } from '../../../scripts/start-bridge-codemod/runtime-outcome.mjs';
+import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 import { effectiveWorkerConfig } from '../../../scripts/start-bridge-codemod/worker-config.mjs';
-import { createLoopbackTlsFixture } from './runtime-fixture-crypto.mjs';
+import { createLoopbackTlsFixture } from '../../../scripts/ci/fixtures/native-loopback-tls.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
@@ -235,6 +236,7 @@ test(
               resolve({
                 status: response.statusCode ?? 0,
                 location: response.headers.location ?? null,
+                headers: response.headers,
                 body: Buffer.concat(chunks).toString('utf8'),
               });
             });
@@ -245,6 +247,22 @@ test(
       });
     const ROOT_HOST = MOUNTS.rootHosts[0];
     const get = (path) => call(path, ROOT_HOST);
+
+    await t.test('renders loadable assets on both host variants', (t) =>
+      assertRenderedAssets(t, require, call, [
+        {
+          host: ROOT_HOST,
+          path: '/play/__native-asset-probe/missing',
+          status: 404,
+        },
+        {
+          host: APEX,
+          base: BASE,
+          path: `${BASE}/play/__native-asset-probe/missing`,
+          status: 404,
+        },
+      ])
+    );
 
     await t.test('build identity is the exact compiled source', async () => {
       // A public deploy-verification endpoint, read anonymously as production

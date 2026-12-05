@@ -5,7 +5,7 @@ import { createServer, get } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'vitest';
-import { createLoopbackTlsFixture } from './runtime-fixture-crypto.mjs';
+import { createLoopbackTlsFixture } from '../../../scripts/ci/fixtures/native-loopback-tls.mjs';
 
 test('fixture trusts its certificate and verifies the loopback identity', async (t) => {
   const scratch = await mkdtemp(join(tmpdir(), 'cms-fixture-tls-'));

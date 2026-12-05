@@ -25,7 +25,8 @@
     "publicPatterns": []
   },
   "cms": {
-    "origin": "https://cms.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/cms",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []
