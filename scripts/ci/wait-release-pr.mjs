@@ -5,7 +5,7 @@ import {
   evaluatePrState,
   getPr,
   getThreadCounts,
-} from './release-pr-review.mjs';
+} from '../../plugins/tuturuuu/skills/tuturuuu-pr-merge-sync/scripts/watch_pr_ready.mjs';
 
 export function releasePrReady(pr, counts, head, committedAt, now) {
   if (pr.headRefOid !== head || pr.state !== 'OPEN')
@@ -39,8 +39,6 @@ async function main() {
       timeout: 30_000,
     }).trim();
   const head = run('git', ['rev-parse', branch]);
-  if (process.env.RELEASE_HEAD && head !== process.env.RELEASE_HEAD)
-    throw new Error('Generated release branch moved; prepare a new candidate');
   const committedAt = run('git', ['show', '-s', '--format=%cI', head]);
   const prs = JSON.parse(
     run('gh', [

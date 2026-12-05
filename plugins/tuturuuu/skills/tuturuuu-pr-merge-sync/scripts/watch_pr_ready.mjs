@@ -1,18 +1,11 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import {
-  DEFAULT_QUIET_MINUTES,
-  evaluatePrState,
-  getPr,
-  getRateLimit,
-  getThreadCounts,
-} from './standalone-release-pr-review.mjs';
-
-export * from './standalone-release-pr-review.mjs';
 
 const DEFAULT_INTERVAL_SECONDS = 120;
+export const DEFAULT_QUIET_MINUTES = 5;
 const DEFAULT_TIMEOUT_SECONDS = 30;
+const SUCCESSFUL_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL']);
 
 export function parseArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -88,6 +81,14 @@ export function requireValue(name, value) {
   return value;
 }
 
+export function splitRepo(repo) {
+  const [owner, name, extra] = repo.split('/');
+  if (!owner || !name || extra) {
+    throw new Error(`Invalid repo "${repo}". Expected owner/name.`);
+  }
+  return { name, owner };
+}
+
 export function createRunner(timeoutSeconds) {
   return (command, args) =>
     execFileSync(command, args, {
@@ -95,6 +96,125 @@ export function createRunner(timeoutSeconds) {
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: timeoutSeconds * 1000,
     });
+}
+
+export function runJson(run, command, args) {
+  return JSON.parse(run(command, args));
+}
+
+export function getPr(run, { pr, repo }) {
+  return runJson(run, 'gh', [
+    'pr',
+    'view',
+    pr,
+    '--repo',
+    repo,
+    '--json',
+    'comments,headRefOid,mergeable,reviewDecision,reviews,state,statusCheckRollup,updatedAt',
+  ]);
+}
+
+export function getThreadCounts(run, { pr, repo }) {
+  const scriptPath = fileURLToPath(
+    new URL(
+      '../../tuturuuu-review-comments/scripts/fetch_review_threads.py',
+      import.meta.url
+    )
+  );
+  const output = run('python3', [
+    scriptPath,
+    '--repo',
+    repo,
+    '--pr',
+    pr,
+    '--active-only',
+    '--summary',
+  ]);
+  const summary = JSON.parse(output);
+  return summary.counts;
+}
+
+export function getRateLimit(run) {
+  const payload = runJson(run, 'gh', ['api', 'rate_limit']);
+  return {
+    core: payload.resources?.core?.remaining ?? payload.rate?.remaining,
+    graphql: payload.resources?.graphql?.remaining,
+  };
+}
+
+export function checkState(check) {
+  return `${check.status ?? 'UNKNOWN'}:${check.conclusion ?? ''}`;
+}
+
+export function summarizeChecks(checks = []) {
+  const groups = new Map();
+  for (const check of checks) {
+    if (!check.name) continue;
+    const state = checkState(check);
+    groups.set(state, (groups.get(state) ?? 0) + 1);
+  }
+
+  return [...groups.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([state, count]) => `${state}=${count}`)
+    .join(', ');
+}
+
+export function failedChecks(checks = []) {
+  return checks.filter((check) => {
+    if (!check.name || check.status !== 'COMPLETED') return false;
+    return !SUCCESSFUL_CONCLUSIONS.has(check.conclusion);
+  });
+}
+
+export function hasPendingChecks(checks = []) {
+  return checks.some((check) => check.name && check.status !== 'COMPLETED');
+}
+
+export function latestCommentTime(prData) {
+  const times = [];
+  for (const comment of prData.comments ?? []) {
+    if (comment.createdAt) times.push(comment.createdAt);
+    if (comment.updatedAt) times.push(comment.updatedAt);
+  }
+  for (const review of prData.reviews ?? []) {
+    if (review.submittedAt) times.push(review.submittedAt);
+  }
+
+  if (times.length === 0) return null;
+  return new Date(Math.max(...times.map((time) => new Date(time).getTime())));
+}
+
+export function evaluatePrState(prData, threadCounts, nowMs, quietMs) {
+  const checks = prData.statusCheckRollup ?? [];
+  const failures = failedChecks(checks);
+  const latestComment = latestCommentTime(prData);
+  const quietForMs = latestComment
+    ? nowMs - latestComment.getTime()
+    : Number.POSITIVE_INFINITY;
+  const activeThreads = threadCounts.active_unresolved ?? 0;
+  const pendingChecks = hasPendingChecks(checks);
+  const summary = [
+    `sha=${prData.headRefOid?.slice(0, 12) ?? 'unknown'}`,
+    `checks=${summarizeChecks(checks) || 'none'}`,
+    `activeThreads=${activeThreads}`,
+    `quietMinutes=${Math.floor(quietForMs / 60000)}`,
+    `mergeable=${prData.mergeable ?? 'UNKNOWN'}`,
+    `reviewDecision=${prData.reviewDecision || 'none'}`,
+  ].join(' | ');
+
+  return {
+    activeThreads,
+    failures,
+    pendingChecks,
+    quietForMs,
+    ready:
+      failures.length === 0 &&
+      activeThreads === 0 &&
+      !pendingChecks &&
+      quietForMs >= quietMs,
+    summary,
+  };
 }
 
 export async function watchPrReady(options, { now = () => Date.now() } = {}) {
