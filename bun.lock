@@ -1921,6 +1921,17 @@
         "@upstash/cli": "^1.5.0",
       },
     },
+    "apps/research-pipeline": {
+      "name": "@tuturuuu/research-pipeline",
+      "dependencies": {
+        "@tuturuuu/research-cloudflare": "workspace:*",
+        "@tuturuuu/research-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261022.1",
+        "typescript": "7.0.2",
+      },
+    },
     "apps/rewise": {
       "name": "@tuturuuu/rewise",
       "version": "0.46.0",
@@ -4005,6 +4016,22 @@
         "fast-check": "^4.10.2",
         "typescript": "7.0.2",
         "vitest": "^5.1.2",
+      },
+    },
+    "packages/research-cloudflare": {
+      "name": "@tuturuuu/research-cloudflare",
+      "dependencies": {
+        "@tuturuuu/research-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261022.1",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/research-core": {
+      "name": "@tuturuuu/research-core",
+      "devDependencies": {
+        "typescript": "7.0.2",
       },
     },
     "packages/roadmap-core": {
@@ -6955,6 +6982,12 @@
     "@tuturuuu/realtime": ["@tuturuuu/realtime@workspace:packages/realtime"],
 
     "@tuturuuu/redis": ["@tuturuuu/redis@workspace:apps/redis"],
+
+    "@tuturuuu/research-cloudflare": ["@tuturuuu/research-cloudflare@workspace:packages/research-cloudflare"],
+
+    "@tuturuuu/research-core": ["@tuturuuu/research-core@workspace:packages/research-core"],
+
+    "@tuturuuu/research-pipeline": ["@tuturuuu/research-pipeline@workspace:apps/research-pipeline"],
 
     "@tuturuuu/rewise": ["@tuturuuu/rewise@workspace:apps/rewise"],
 

@@ -1,0 +1,17 @@
+{
+  "name": "@tuturuuu/research-pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tuturuuu/research-cloudflare": "workspace:*",
+    "@tuturuuu/research-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261022.1",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "@tuturuuu/research-cloudflare",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tuturuuu/research-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261022.1",
+    "typescript": "7.0.2"
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "research-pipeline",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-22",
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+  "vars": {
+    "RESEARCH_APP": "false",
+  },
+  "d1_databases": [
+    {
+      "binding": "RESEARCH_CONTROL",
+      "database_name": "research-control-placeholder",
+      "database_id": "00000000-0000-4000-8000-000000000001",
+      "migrations_dir": "../../packages/research-cloudflare/migrations/control",
+    },
+    {
+      "binding": "RESEARCH_PROJECT_1",
+      "database_name": "research-project-placeholder",
+      "database_id": "00000000-0000-4000-8000-000000000002",
+      "migrations_dir": "../../packages/research-cloudflare/migrations/project",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RESEARCH_BLOBS",
+      "bucket_name": "research-blobs-placeholder",
+    },
+  ],
+  "vectorize": [
+    {
+      "binding": "RESEARCH_VECTORS",
+      "index_name": "research-vectors-placeholder",
+    },
+  ],
+  "workflows": [
+    {
+      "binding": "RESEARCH_WORKFLOW",
+      "name": "research-workflow-placeholder",
+      "class_name": "ResearchWorkflow",
+      "concurrency": { "limit": 2 },
+    },
+  ],
+  "queues": {
+    "producers": [
+      { "binding": "RESEARCH_QUEUE", "queue": "research-pipeline-placeholder" },
+    ],
+    "consumers": [
+      {
+        "queue": "research-pipeline-placeholder",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 1,
+        "max_concurrency": 2,
+      },
+    ],
+  },
+}

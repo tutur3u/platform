@@ -124,6 +124,7 @@ and Oxc tooling. A backend service does not need React or a router to qualify.
 | Ops Hub | New native Worker and per-user SQLite DO; publication held | Strict signed ingress, bounded storage/maintenance, durable stop fence; the operations runbook is internal |
 | Devbox control | Native Worker service | Preserve control authentication, lease/state transitions and deployment identity |
 | Cron control | Scheduled/native Worker | Preserve scheduler ownership, deduplication, recovery RPC and authenticated forwarding |
+| Research pipeline | Native Worker with Queues and Workflows, activation held | Confirm an atomic D1 stop, bounded delivery and stage retries, and no new model or vector operations after stop. See the [Research runbook](/build/devops/research-architecture). |
 | Deploy coordinator | New native Worker and per-environment SQLite DO; publication held | No alarms, queues or outbound calls; catalog-bounded objects, durable daily call budget and environment stop fence. See the [deployment coordinator](/build/devops/deployment-coordinator) |
 | Memory | Native Worker and cache-disabled Hyperdrive to the dedicated memory database; publication held | Per-caller durable stop epoch and finite admission budget, bounded requests and SQL, no schedules, retries or Worker-generated embeddings. See [AI Memory Service](/platform/ai/memory-service#worker-schema-and-stop-controls). |
 | Vault witness | New cf + Void Worker with per-vault and per-user SQLite DOs; publication held for a dedicated account | No alarms, queues or outbound calls; durable per-minute and daily call budgets per object, storage caps, 256 KiB bodies and the `WITNESS_STOPPED` stop secret. See the [Secrets vault witness](/platform/architecture/secrets-vault-witness) |
@@ -546,6 +547,20 @@ regressions cover bounded deletes, replay, and stale approvals after a
 database stop and resume. Hosted stop readback, emitted-Worker execution
 and billed usage remain activation evidence. See the
 [Fleet consumer runbook](/build/devops/overview#fleet-dry-run-consumer).
+
+The Research pipeline admits up to 100 runs per manually opened project epoch.
+Each run has at most two queue sends, two requests to start the same Workflow
+ID, eight stage attempts, four AI Gateway HTTPS calls and two single-vector upserts.
+The D1 ledger atomically records each operation against an enabled project
+epoch and stage attempt. A stop also prevents delivery and later lease claims.
+Project, policy and shard-routing changes close admissions. Terminal runs
+schedule no more work, and a new epoch cannot revive prior work. Local
+operation-count and mutation tests exercise the per-step fences. The loopback
+Worker harness applies the D1 migrations, processes Queue and Workflow events,
+reads and writes R2, and restarts with the stopped epoch intact. Model inference
+and Vectorize are boundary fixtures. Hosted gateway and stop readback are pending
+while the placeholder deployment configuration stays disabled. See the
+[Research operation limits and verification](/build/devops/research-architecture#operation-limits).
 
 The Mastermind store Worker (`apps/mastermind-store`) has no alarms, crons,
 queues or in-Worker retries. It caps ops per request, value size and live

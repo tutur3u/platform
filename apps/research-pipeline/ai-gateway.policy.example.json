@@ -1,0 +1,26 @@
+{
+  "upstream": {
+    "slug": "research-deepinfra",
+    "baseUrl": "https://api.deepinfra.com",
+    "modelIds": ["Qwen/Qwen3-VL-30B-A3B-Instruct", "BAAI/bge-m3"]
+  },
+  "policy": {
+    "name": "Research synthetic DeepInfra allowlist and spend cap",
+    "enabled": true,
+    "actor": "research:synthetic",
+    "resource": {
+      "providers": ["custom-research-deepinfra"],
+      "models": [
+        "custom-research-deepinfra/Qwen/Qwen3-VL-30B-A3B-Instruct",
+        "custom-research-deepinfra/BAAI/bge-m3"
+      ]
+    },
+    "condition": "true",
+    "action": {
+      "type": "limit",
+      "amount": 5,
+      "period": "daily",
+      "technique": "named-interval"
+    }
+  }
+}
