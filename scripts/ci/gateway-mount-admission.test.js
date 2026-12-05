@@ -7,6 +7,7 @@ const {
   COMMIT_ONLY_MOUNT_APPS,
   addedGatewayMounts,
   commitOnlyMountProblems,
+  gatewayMountBindings,
 } = require('./gateway-mount-admission.js');
 
 const configPath = 'apps/gateway/gateway-config.jsonc';
@@ -82,6 +83,43 @@ test('mount detection compares gateway bindings, not prose', () => {
       `// MOUNT_EXTERNAL later\n${config('ai')}`,
       config('ai')
     ),
+    []
+  );
+});
+
+test('a commented-out binding in the base never hides a real one', () => {
+  const real = config('ai', 'external');
+  for (const base of [
+    `// { "binding": "MOUNT_EXTERNAL", "service": "tuturuuu-external" },\n${config('ai')}`,
+    `/* { "binding": "MOUNT_EXTERNAL" } */\n${config('ai')}`,
+    config('ai').replace(
+      '"services": [',
+      '"services": [\n    // { "binding": "MOUNT_EXTERNAL", "service": "tuturuuu-external" },'
+    ),
+    `{ "note": "\\"binding\\": \\"MOUNT_EXTERNAL\\"", ${config('ai').slice(1)}`,
+  ])
+    assert.deepEqual(addedGatewayMounts(base, real), ['external'], base);
+});
+
+test('bindings are read from the parsed service lists only', () => {
+  assert.deepEqual(
+    [
+      ...gatewayMountBindings(`{
+      // "services": [{ "binding": "MOUNT_PLAYGROUND" }],
+      "services": [{ "binding": "MOUNT_AI", "service": "tuturuuu-ai" },],
+      "vars": { "MOUNT_NOTE": "{ \\"binding\\": \\"MOUNT_CHAT\\" }" },
+      "env": { "staging": { "services": [{ "binding": "MOUNT_DRIVE" }] } },
+      /* "binding": "MOUNT_EXTERNAL" */
+    }`),
+    ],
+    ['ai', 'drive']
+  );
+  assert.deepEqual(
+    [...gatewayMountBindings('{ "services": [ { "binding": "MOUNT_AI" } ')],
+    ['ai']
+  );
+  assert.deepEqual(
+    [...gatewayMountBindings('{ /* "binding": "MOUNT_AI" */ "services": [ ')],
     []
   );
 });
