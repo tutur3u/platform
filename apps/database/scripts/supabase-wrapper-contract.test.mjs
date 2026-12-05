@@ -22,9 +22,10 @@ const wrapperName = path.basename(wrapper);
 const wrapperModule = path.basename(wrapper, '.js');
 const wrapperSpecifier =
   /(?:^|[/\\'"\x60\s])run-supabase(?:\.js)?(?=$|[\\'"\x60\s?#])/u;
-const TEXT_IMPORT_EXCLUSIONS = new Set([
-  'apps/database/scripts/confirm-reset.test.mjs', // Defines a stub wrapper.
-  'apps/database/scripts/supabase-wrapper-contract.test.mjs', // Declares fixtures.
+const resetFixture = 'apps/database/scripts/confirm-reset.test.mjs';
+const TEXT_IMPORT_EXCLUSIONS = new Map([
+  [resetFixture, 1], // Defines a stub wrapper.
+  ['apps/database/scripts/supabase-wrapper-contract.test.mjs', 8],
 ]);
 // Each new low-level importer needs review because it can invoke the binary outside main().
 const RUN_COMMAND_IMPORTERS = [
@@ -301,6 +302,22 @@ test('caller discovery includes tracked scripts and workflows and skips helper i
     'tools/command.test.mjs',
     'tools/generated.test.mjs',
   ]);
+});
+
+test('textual wrapper exclusions match their pinned content', () => {
+  for (const [file, expectedCount] of TEXT_IMPORT_EXCLUSIONS) {
+    assert.equal(
+      read(file).match(/\brunCommand\b/gu)?.length ?? 0,
+      expectedCount,
+      file + ' reference count'
+    );
+  }
+  assert.ok(
+    read(resetFixture)
+      .split('\n')
+      .includes("      'export async function runCommand(command, args) {',"),
+    resetFixture + ' stub export line'
+  );
 });
 
 test('the Supabase wrapper preserves every in-repo admitted call and refuses protected scripts', async () => {
