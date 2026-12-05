@@ -158,10 +158,13 @@ refused too.
 letter or digit), used as a directory under the output. `..`, `.`, absolute
 paths and separators are refused before anything is read or written.
 
-Ingest never reads generated dataset metadata: each dataset's `manifest.json`
-and `truth/` files are skipped at any depth, so ingesting a parent of datasets
-cannot read held-out truth, and a `truth/held-out.json` input is refused.
-Nested skips appear in the report's `skipped` list.
+Ingest never reads generated dataset metadata. The input root's own
+`manifest.json` and everything under its `truth/` are always skipped, whether
+or not the root is a dataset. Below the root, each dataset's `manifest.json`
+and `truth/` files are skipped at any depth, as is any `truth/held-out.json`,
+so ingesting a parent of datasets cannot read held-out truth, and a
+`truth/held-out.json` input is refused. Nested skips appear in the report's
+`skipped` list.
 
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,

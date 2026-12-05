@@ -298,10 +298,11 @@ export async function runIngest(
   const results: IngestedFile[] = [];
   const metadata = datasetMetadata(files.map((file) => file.name));
   for (const file of files) {
+    // The input root's own manifest.json and truth/ are never ingested, dataset or not.
+    if (file.name === 'manifest.json' || file.name.startsWith('truth/'))
+      continue;
     if (metadata.has(file.name)) {
-      // A root-level dataset's own metadata is expected; anything deeper is reported.
-      if (file.name !== 'manifest.json' && !file.name.startsWith('truth/'))
-        skipped.push(`${file.name} (dataset truth or manifest, not ingested)`);
+      skipped.push(`${file.name} (dataset truth or manifest, not ingested)`);
       continue;
     }
     if (file.size > defaultIngestLimits.maxFileBytes) {
