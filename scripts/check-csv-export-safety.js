@@ -31,7 +31,9 @@
  * trigger pattern (MIRRORS); the guard fails unless the mirror's
  * `const SPREADSHEET_FORMULA_TRIGGER = ...` assignment, outside comments, holds
  * that exact literal. ALLOWLIST entries are exempt, each states why, and an
- * entry that no longer exports CSV/XLSX fails as stale.
+ * entry that no longer exports CSV/XLSX fails as stale. LINE_EXEMPTIONS
+ * (`check-csv-export-safety/line-exemptions.js`) exempt single exact lines
+ * and check the rest of the file as usual.
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -55,6 +57,10 @@ const {
   WRITER_NAMES,
   firstSheetForm,
 } = require('./check-csv-export-safety/writer-refs.js');
+const {
+  LINE_EXEMPTIONS,
+  maskExemptLines,
+} = require('./check-csv-export-safety/line-exemptions.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const HELPER_PATH = 'packages/utils/src/csv-safe.ts';
@@ -92,14 +98,6 @@ const ALLOWLIST = new Map([
   [
     'apps/contacts/src/app/[locale]/[wsId]/users/topic-announcements/topic-announcements-import.tsx',
     'Import template with one static sample row; no user data is written.',
-  ],
-  [
-    'packages/research-ingest/src/sniff.ts',
-    'Content sniffer: names the detected media type of an incoming file and writes no CSV.',
-  ],
-  [
-    'packages/research-generator/src/render/documents.ts',
-    'Synthetic fixture renderer: cells are generated fictional values, never user text, and their exact bytes are the ground truth readers must recover.',
   ],
 ]);
 
@@ -429,7 +427,11 @@ function findCsvExportViolations(files) {
     });
   }
 
-  for (const file of [...ALLOWLIST.keys(), ...MIRRORS]) {
+  for (const file of [
+    ...ALLOWLIST.keys(),
+    ...LINE_EXEMPTIONS.keys(),
+    ...MIRRORS,
+  ]) {
     if (!files.has(file)) {
       violations.push({
         file,
@@ -443,7 +445,16 @@ function findCsvExportViolations(files) {
   for (const [file, raw] of files) {
     if (file === HELPER_PATH) continue;
     // `utils.\u0061oa_to_sheet` names the same writer as its plain spelling.
-    const source = decodeIdentifierEscapes(raw);
+    let source = decodeIdentifierEscapes(raw);
+    const exemption = LINE_EXEMPTIONS.get(file);
+    if (exemption) {
+      const masked = maskExemptLines(source, exemption.lines, (text) =>
+        exportSignals(text, file)
+      );
+      for (const problem of masked.problems)
+        violations.push({ file, ...problem });
+      source = masked.source;
+    }
     if (ALLOWLIST.has(file)) {
       if (exportSignals(source, file).length === 0) {
         violations.push({
@@ -552,6 +563,7 @@ if (require.main === module) main();
 
 module.exports = {
   ALLOWLIST,
+  LINE_EXEMPTIONS,
   MIRRORS,
   findCsvExportViolations,
   loadRepoFiles,

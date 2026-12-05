@@ -1,10 +1,12 @@
 /**
  * Fixture repository for the csv-export-safety guard tests: the helper with
- * its trigger, every allowlisted file still exporting CSV and every mirror
- * holding the trigger, plus the entries a test supplies.
+ * its trigger, every allowlisted file still exporting CSV, every
+ * line-exempt file holding only its exempt lines and every mirror holding the
+ * trigger, plus the entries a test supplies.
  */
 const {
   ALLOWLIST,
+  LINE_EXEMPTIONS,
   MIRRORS,
   findCsvExportViolations,
 } = require('../check-csv-export-safety.js');
@@ -23,6 +25,9 @@ function fixture(entries) {
   for (const file of MIRRORS) {
     files.set(file, `const SPREADSHEET_FORMULA_TRIGGER = ${TRIGGER};`);
   }
+  for (const [file, { lines }] of LINE_EXEMPTIONS) {
+    files.set(file, lines.join('\n'));
+  }
   for (const [file, source] of Object.entries(entries)) files.set(file, source);
   return files;
 }
@@ -34,4 +39,11 @@ function rules(entries) {
   );
 }
 
-module.exports = { ALLOWLIST, MIRRORS, TRIGGER, fixture, rules };
+module.exports = {
+  ALLOWLIST,
+  LINE_EXEMPTIONS,
+  MIRRORS,
+  TRIGGER,
+  fixture,
+  rules,
+};
