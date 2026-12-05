@@ -16,14 +16,28 @@ describe('External mounted boundary', () => {
     expect(mountedBoundary(request, mounts)).toBe(request);
   });
 
+  const publicAssets = new Set(['/robots.txt', '/file.svg']);
+
   it.each([
     '/external',
     '/external/',
     '/external/ai',
+    '/external/ai/',
+    '/external/masonry',
+    '/external/types',
+    '/external/ui',
     '/external/api/build-info',
-    '/external/supabasey',
-  ])('strips every credential from mounted %s', (path) => {
-    const admitted = mountedBoundary(at(`https://tuturuuu.com${path}`), mounts);
+    '/external/assets/index-D01pyPNg.js',
+    '/external/_serverFn/eyJmaWxlIjoiLi4ifQ',
+    '/external/robots.txt',
+    '/external/file.svg',
+    '/external/favicon.ico',
+  ])('strips every credential from listed %s', (path) => {
+    const admitted = mountedBoundary(
+      at(`https://tuturuuu.com${path}`),
+      mounts,
+      publicAssets
+    );
     expect(admitted).toBeInstanceOf(Request);
     const headers = (admitted as Request).headers;
     expect(headers.get('cookie')).toBeNull();
@@ -41,9 +55,34 @@ describe('External mounted boundary', () => {
     '/external/supabase.rsc',
     '/external/supabase;x',
     '/external/supabase%2Fx',
+    '/external/supabasey',
     '/external/%E0%A4%A',
-  ])('answers 404 for the root-only page at %s', async (path) => {
-    const response = mountedBoundary(at(`https://tuturuuu.com${path}`), mounts);
+    '/external/sdk',
+    '/external/sdk/smoke',
+    '/external/api',
+    '/external/api/',
+    '/external/api/storage/list',
+    '/external/api/storage/upload',
+    '/external/api/storage/delete',
+    '/external/api/storage/share',
+    '/external/api/storage/share-batch',
+    '/external/api/storage/analytics',
+    '/external/api/storage/download/demo/x.html',
+    '/external/api/build-info/x',
+    '/external/AI',
+    '/external//ai',
+    '/external/ai.rsc',
+    '/external/unknown',
+    '/external/assets',
+    '/external/_serverFn',
+    '/externalx',
+    '/',
+  ])('answers 404 for unlisted %s', async (path) => {
+    const response = mountedBoundary(
+      at(`https://tuturuuu.com${path}`),
+      mounts,
+      publicAssets
+    );
     expect(response).toBeInstanceOf(Response);
     expect((response as Response).status).toBe(404);
     expect((response as Response).headers.get('set-cookie')).toBeNull();

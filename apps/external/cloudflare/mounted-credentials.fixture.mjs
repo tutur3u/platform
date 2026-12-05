@@ -90,6 +90,25 @@ export async function assertMountedCredentialIsolation({
     'subdomain control did not run the query'
   );
 
+  const storage = [
+    ['GET', '/api/storage/list?path=demo'],
+    ['GET', '/api/storage/analytics'],
+    ['GET', '/api/storage/download/demo/x.html'],
+    ['POST', '/api/storage/upload'],
+    ['POST', '/api/storage/share'],
+    ['POST', '/api/storage/share-batch'],
+    ['DELETE', '/api/storage/delete'],
+  ];
+  for (const [method, path] of storage) {
+    const response = await get('external.tuturuuu.com', path, {}, method);
+    assert.equal(response.status, 403, `anonymous ${method} ${path}`);
+  }
+  assert.deepEqual(
+    outbound.splice(0),
+    [],
+    'anonymous storage reached upstream'
+  );
+
   if (!mounted) {
     const response = await get(
       'tuturuuu.com',
@@ -99,30 +118,33 @@ export async function assertMountedCredentialIsolation({
     assert.equal(response.status, 404);
     return;
   }
-  for (const path of [
-    '/external/supabase',
-    '/external/supabase/',
-    '/external/%73upabase',
-    '/external/Supabase',
+  for (const [method, path] of [
+    ['GET', '/external/supabase'],
+    ['GET', '/external/supabase/'],
+    ['GET', '/external/%73upabase'],
+    ['GET', '/external/Supabase'],
+    ['GET', '/external/sdk'],
+    ['GET', '/external/sdk/smoke'],
+    ...storage.map(([verb, rest]) => [verb, `/external${rest}`]),
   ]) {
-    const response = await get('tuturuuu.com', path, credentialHeaders);
-    assert.equal(response.status, 404, path);
+    const response = await get('tuturuuu.com', path, credentialHeaders, method);
+    assert.equal(response.status, 404, `${method} ${path}`);
     assert.equal(response.headers['set-cookie'], undefined, path);
   }
   assert.deepEqual(
     outbound.splice(0),
     [],
-    'mounted /supabase reached app code'
+    'an unlisted mounted path reached app code'
   );
 
   for (const path of [
     '/external',
     '/external/ai',
+    '/external/types',
     '/external/api/build-info',
-    '/external/api/v1/workspaces',
   ]) {
     const response = await get('tuturuuu.com', path, credentialHeaders);
-    assert.ok(response.status < 500, `${path} answered ${response.status}`);
+    assert.equal(response.status, 200, path);
     assert.equal(response.headers['set-cookie'], undefined, path);
   }
   const leaked = outbound.filter(({ cookie, authorization }) =>

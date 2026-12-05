@@ -85,7 +85,7 @@ export default {
       if (!env.ASSETS || required.some((name) => !env[name]?.trim())) {
         throw new Error('Missing required Worker bindings');
       }
-      const admitted = mountedBoundary(request, mounts);
+      const admitted = mountedBoundary(request, mounts, publicAssets);
       response =
         admitted instanceof Response
           ? admitted

@@ -71,13 +71,14 @@ test(
     t.after(() => worker.dispose());
     await worker.ready;
     const origin = await worker.url;
-    const get = (host, path = '/', headers = {}) =>
+    const get = (host, path = '/', headers = {}, method = 'GET') =>
       new Promise((resolveResponse, reject) => {
         request(
           {
             hostname: origin.hostname,
             port: origin.port,
             path,
+            method,
             headers: { host, ...headers },
           },
           (response) => {
@@ -115,9 +116,10 @@ test(
       assert.match(page.headers['content-type'] ?? '', /text\/html/u);
       assert.match(page.headers['cache-control'] ?? '', /\bno-store\b/u);
       assert.equal((await get(host, `${prefix}/robots.txt`)).status, 200);
+      // Root: the storage demo is refused outside development. Apex: unlisted.
       assert.equal(
         (await get(host, `${prefix}/api/storage/probe`)).status,
-        403
+        prefix ? 404 : 403
       );
 
       const identity = await get(host, `${prefix}/api/build-info`);
