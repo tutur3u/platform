@@ -99,27 +99,28 @@ export function decodeGitPath(buffer) {
 }
 
 function gitDirectory(git, repo, flag) {
-  return decodeGitPath(
-    execFileSync(
-      git,
-      [
-        '-c',
-        'core.fsmonitor=false',
-        '-c',
-        'core.hooksPath=/dev/null',
-        '-C',
-        repo,
-        'rev-parse',
-        '--path-format=absolute',
-        flag,
-      ],
-      {
-        env: { PATH: TRUSTED_PATH, ...GIT_ENV },
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeout: 30_000,
-      }
-    )
+  const output = execFileSync(
+    git,
+    [
+      '-c',
+      'core.fsmonitor=false',
+      '-c',
+      'core.hooksPath=/dev/null',
+      '-C',
+      repo,
+      'rev-parse',
+      '--path-format=absolute',
+      flag,
+    ],
+    {
+      env: { PATH: TRUSTED_PATH, ...GIT_ENV },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30_000,
+    }
   );
+  if (flag === '--show-superproject-working-tree' && output.length === 0)
+    return null;
+  return decodeGitPath(output);
 }
 
 // Identities of the checkout, its Git directory and the shared common directory.
@@ -134,6 +135,22 @@ export function protectedRoots(repo, git) {
       gitDirectory(git, repo, '--absolute-git-dir'),
       gitDirectory(git, repo, '--git-common-dir'),
     ];
+    const seen = new Set([idOf(statSync(top))]);
+    let checkout = top;
+    for (;;) {
+      const enclosing = gitDirectory(
+        git,
+        checkout,
+        '--show-superproject-working-tree'
+      );
+      if (enclosing === null) break;
+      const id = idOf(statSync(enclosing));
+      if (seen.has(id))
+        throw new Refusal('OUTPUT_INVALID', 'cyclic superproject identity');
+      seen.add(id);
+      paths.push(enclosing);
+      checkout = enclosing;
+    }
     return paths.map((path) => {
       const st = statSync(path);
       if (!st.isDirectory()) throw new Error('not a directory');
@@ -166,10 +183,13 @@ function trustedOwner(st) {
 }
 
 function trustedParents(dir) {
-  if (!trustedOwner(statSync(dir))) return false;
   for (let path = dir; ; path = dirname(path)) {
     const st = statSync(path);
-    if (!st.isDirectory() || (st.mode & 0o022 && !(st.mode & 0o1000)))
+    if (
+      !st.isDirectory() ||
+      !trustedOwner(st) ||
+      (st.mode & 0o022 && !(st.mode & 0o1000))
+    )
       return false;
     if (dirname(path) === path) return true;
   }
@@ -253,6 +273,20 @@ export function verifyOutDir(out, roots) {
       `${out.label} was replaced after it was created`
     );
   verifyParent(out, roots);
+}
+
+// Distribution entries are validated before reading any bytes from them.
+export function requireTrustedDistributionEntry(path, st) {
+  if (
+    !(st.isDirectory() || st.isFile()) ||
+    !trustedOwner(st) ||
+    st.mode & 0o022 ||
+    !trustedParents(dirname(path))
+  )
+    throw new Refusal(
+      'TOOLCHAIN_UNKNOWN',
+      'installed distribution contains an untrusted entry'
+    );
 }
 
 // The toolchain is pinned by canonical path, identity, size, mtime and content hash.

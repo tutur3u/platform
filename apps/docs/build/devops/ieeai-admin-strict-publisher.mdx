@@ -40,14 +40,18 @@ stdout as the only receipt.
    against every ancestor, so a differently cased spelling or a symlink of the
    checkout or its Git directories is still recognised. A linked worktree keeps
    its Git directories outside the checkout, and they are protected too.
+   An initialized submodule also protects each enclosing superproject checkout.
    - The receipt and the out-dir must be new entries in an existing directory
      outside those protected roots. The parent must belong to the caller or
-     root. Group- or other-writable ancestors require the sticky bit.
+     root, as must every ancestor. Group- or other-writable ancestors require
+     the sticky bit.
    - Any existing entry at those paths is refused, including a dangling
      symlink.
    - The Node executable and Wrangler entry point are pinned by real path,
      identity, size, mtime, ctime and SHA-256. The installed distribution has
-     its own tree hash. Keep the toolchain outside the checkout, because the guard
+     its own tree hash. Distribution entries must be owned by the caller or
+     root, with group and other write bits clear. Keep the toolchain outside
+     the checkout, because the guard
      refuses any path that is not in the candidate tree, ignored files such as
      `node_modules/` and `.wrangler/` included.
 4. **Serving readback.** It reads `--serving-readback`, a JSON file of at most

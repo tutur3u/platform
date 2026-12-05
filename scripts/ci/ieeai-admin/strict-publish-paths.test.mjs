@@ -17,6 +17,8 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -451,4 +453,78 @@ test('r4 L3: the receipt binds the interpreter and installed distribution', () =
   assert.equal(r.receipt.toolchain.node_path, realpathSync(process.execPath));
   assert.match(r.receipt.toolchain.node_sha256, /^[a-f0-9]{64}$/);
   assert.match(r.receipt.toolchain.distribution_sha256, /^[a-f0-9]{64}$/);
+});
+
+test('r5: an initialized submodule protects the superproject before any write', () => {
+  const outer = fresh('superproject');
+  mkdirSync(outer);
+  g(outer, 'init', '-q', '-b', 'main');
+  g(
+    outer,
+    '-c',
+    'protocol.file.allow=always',
+    'submodule',
+    'add',
+    '--',
+    repo,
+    'component'
+  );
+  const sub = join(outer, 'component');
+  const destination = join(outer, 'receipt.json');
+  const outDir = fresh('submodule-output');
+  const argv = args({
+    repoPath: sub,
+    candidate: g(sub, 'rev-parse', 'HEAD'),
+    receipt: destination,
+    outDir,
+  });
+  const d = deps();
+  const result = runStrictPublish(argv, d);
+  assert.equal(result.receipt.refusal?.code, 'OUTPUT_INVALID');
+  assert.equal(result.receiptDest, null);
+  assert.equal(main(argv, d, { write: () => {} }), 2);
+  assert.deepEqual(d.calls, []);
+  assert.equal(existsSync(destination), false);
+  assert.equal(existsSync(outDir), false);
+});
+
+test('r5: a mode-0755 ancestor owned by another UID refuses', (t) => {
+  const ancestor = fresh('foreign-ancestor');
+  const parent = join(ancestor, 'output-parent');
+  mkdirSync(parent, { recursive: true, mode: 0o755 });
+  const d = deps();
+  const argv = args({ outDir: join(parent, 'out') });
+  const stat = fs.statSync;
+  t.mock.method(fs, 'statSync', (path, ...options) => {
+    const result = stat(path, ...options);
+    if (path === ancestor && result) result.uid = process.getuid() + 1;
+    return result;
+  });
+  syncBuiltinESMExports();
+  try {
+    const result = runStrictPublish(argv, d);
+    assert.equal(result.receipt.refusal?.code, 'OUTPUT_INVALID');
+    assert.deepEqual(d.calls, []);
+    assert.equal(existsSync(join(parent, 'out')), false);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+test('r5: a mode-0666 distribution member refuses before the build', () => {
+  const pkg = fresh('distribution-package');
+  const bin = join(pkg, 'bin');
+  const dist = join(pkg, TOOL_FLAG.slice(2) + '-dist');
+  mkdirSync(bin, { recursive: true });
+  mkdirSync(dist);
+  const entry = join(bin, 'entry.js');
+  const member = join(dist, 'cli.js');
+  writeFileSync(entry, '// synthetic entry', { mode: 0o755 });
+  writeFileSync(member, '// synthetic distribution');
+  chmodSync(member, 0o666);
+  const d = deps();
+  const result = runStrictPublish(args({ toolPath: entry }), d);
+  assert.equal(result.receipt.refusal?.code, 'TOOLCHAIN_UNKNOWN');
+  assert.deepEqual(d.calls, []);
 });

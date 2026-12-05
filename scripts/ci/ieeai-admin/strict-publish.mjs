@@ -42,6 +42,7 @@ import {
   protectedRoots,
   Refusal,
   requireGuardGit,
+  requireTrustedDistributionEntry,
   TRUSTED_PATH,
   trustedGit,
   verifyOutDir,
@@ -299,14 +300,17 @@ export function readFreshMain(lsRemote) {
   return sha;
 }
 
-export function hashTree(dir) {
-  if (!lstatSync(dir).isDirectory())
+export function hashTree(dir, validateEntry) {
+  const root = lstatSync(dir);
+  validateEntry?.(dir, root);
+  if (!root.isDirectory())
     throw new Refusal('OUTPUT_CHANGED', 'build output root is not a directory');
   const files = [];
   const walk = (d) => {
     for (const name of readdirSync(d).sort()) {
       const p = join(d, name);
       const st = lstatSync(p);
+      validateEntry?.(p, st);
       if (st.isDirectory()) walk(p);
       else if (st.isFile())
         files.push({
@@ -502,7 +506,7 @@ export function runStrictPublish(argv, deps = {}) {
     const node = pinToolchain(process.execPath, roots, 'Node');
     const dist = join(dirname(dirname(tool.path)), 'wrangler-dist');
     const packageDigest = lstatSync(dist, { throwIfNoEntry: false })
-      ? hashTree(dist).sha256
+      ? hashTree(dist, requireTrustedDistributionEntry).sha256
       : null;
     if (
       !packageDigest &&
@@ -512,7 +516,10 @@ export function runStrictPublish(argv, deps = {}) {
     const verifyBuildTools = () => {
       verifyToolchain(tool);
       verifyToolchain(node);
-      if (packageDigest && hashTree(dist).sha256 !== packageDigest)
+      if (
+        packageDigest &&
+        hashTree(dist, requireTrustedDistributionEntry).sha256 !== packageDigest
+      )
         throw new Refusal(
           'TOOLCHAIN_CHANGED',
           'installed distribution changed'
