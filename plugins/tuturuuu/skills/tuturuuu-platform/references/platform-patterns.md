@@ -512,6 +512,18 @@ revive this tree.
   TanStack Router `validateSearch` — a strict whitelist that drops unknown keys
   silently breaks nuqs reads. Pass through unknown keys (or include the nuqs keys
   in the route's search schema).
+- nuqs writes every update as a navigation, including clearing a key that is
+  already absent, so it can land on the current URL. TanStack Router treats a
+  same-URL navigation as a refresh and, with `defaultStaleTime: 0`, re-runs a
+  route loader that has no matching `loaderDeps`. For a page whose loader mints
+  per-visit state (Meet mints a call token), declare `loaderDeps` with only the
+  params the loader reads and a `shouldReload` that keeps the committed match;
+  `router.invalidate()` still reloads. Meet's `/$` route and
+  `apps/meet/src/runtime/page-loader-deps.test.tsx` are the reference.
+- Keep the route that hosts long-lived sessions out of route code splitting
+  (`codeSplitGroupings: []`). A split route component loads through
+  `lazyRouteComponent`, which reloads the document once when a deploy removed
+  its chunk.
 - Auth-gate ported routes fail closed: call `requireCurrentUser({ locale,
   nextPath })` FIRST in the loader (before workspace resolution), so anonymous or
   unreachable-backend requests redirect to `/{locale}/login?nextUrl=...` with the

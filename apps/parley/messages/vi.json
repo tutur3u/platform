@@ -6225,7 +6225,9 @@
       "clear_chat_confirm_description": "Mọi tin nhắn và tệp đã chia sẻ sẽ biến mất với tất cả mọi người trong cuộc họp, kể cả khi tải lại hoặc vào lại. Không thể hoàn tác.",
       "clear_chat_failed": "Không thể xóa trò chuyện. Hãy thử lại.",
       "chat_cleared_by": "{name} đã xóa toàn bộ trò chuyện",
-      "chat_cleared": "Trò chuyện đã được xóa"
+      "chat_cleared": "Trò chuyện đã được xóa",
+      "update_available": "Một phần của Meet chưa tải được. Hãy tải lại khi thuận tiện.",
+      "update_reload": "Tải lại"
     },
     "collaboration": {
       "checkpoint_conflict": "Tài liệu không gian làm việc đã được sửa ở nơi khác. Nội dung cộng tác vẫn được giữ trong phòng; bản lưu tại không gian làm việc đang xung đột.",

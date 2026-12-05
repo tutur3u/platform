@@ -6225,7 +6225,9 @@
       "clear_chat_confirm_description": "Every message and shared file disappears for everyone in the meeting, now and after they reload or rejoin. This cannot be undone.",
       "clear_chat_failed": "The chat could not be cleared. Try again.",
       "chat_cleared_by": "Chat was cleared by {name}",
-      "chat_cleared": "Chat was cleared"
+      "chat_cleared": "Chat was cleared",
+      "update_available": "Part of Meet could not load. Reload when convenient.",
+      "update_reload": "Reload"
     },
     "collaboration": {
       "checkpoint_conflict": "The workspace document changed elsewhere. Live edits remain in this room; its workspace backup has a conflict.",

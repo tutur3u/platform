@@ -3,6 +3,7 @@ import { registerDefaultAppBaseResolver } from '@tuturuuu/internal-api/client';
 import { appPath } from '@tuturuuu/start-bridge/app-url';
 import { routerBasepath } from '@tuturuuu/start-bridge/start/base-path';
 import { routeTree } from './routeTree.gen';
+import { trackMeetPageLoads } from './runtime/page-loader-deps';
 
 registerDefaultAppBaseResolver(
   (path) =>
@@ -15,7 +16,7 @@ registerDefaultAppBaseResolver(
 );
 
 export function getRouter() {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     basepath: routerBasepath(),
     ssr: { nonce: globalThis.__meetCspNonce?.() },
@@ -23,6 +24,8 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultStaleTime: 0,
   });
+  if (typeof window !== 'undefined') trackMeetPageLoads(router);
+  return router;
 }
 
 declare module '@tanstack/react-router' {

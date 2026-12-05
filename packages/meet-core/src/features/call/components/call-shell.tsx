@@ -19,6 +19,7 @@ import { useCallMediaActions } from '../hooks/call-media-actions';
 import { useMeetRoom } from '../hooks/use-meet-room';
 import { useRoomRecording } from '../hooks/use-room-recording';
 import { useRoomUsage } from '../hooks/use-room-usage';
+import { useStaleChunkNotice } from '../hooks/use-stale-chunk-notice';
 import {
   countUnreadChatMessages,
   isHandRaised,
@@ -146,6 +147,7 @@ function CallShellContent({
     window.location.reload();
   };
   const inCall = joined && !left;
+  useStaleChunkNotice(inCall);
   const presenceOnly = state.settings.transport === 'presence';
   const { sharedAudio, playbackTrial } = useCallShellAudio({
     room,
