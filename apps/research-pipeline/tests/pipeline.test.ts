@@ -106,6 +106,14 @@ test.each(protectedEffects)(
     await t.state.setFence('project', 2, 5);
     await t.execute(targetStage);
     expect(counted()).toBe(callsAtStop);
+    expect(t.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'pipeline.fence-tripped',
+        projectId: 'project',
+        subjectId: t.run.id,
+      })
+    );
+    expect((await t.data.list('audit', 'project')).items).toHaveLength(1);
   }
 );
 
@@ -161,7 +169,8 @@ test('Queue retries start once and durably ignores terminal, malformed, stopped 
     t.state,
     create,
     false,
-    t.clock.now.bind(t.clock)
+    t.clock.now.bind(t.clock),
+    t.audit
   );
   expect(disabled.ack).toHaveBeenCalledOnce();
   expect(create).not.toHaveBeenCalled();
@@ -170,7 +179,8 @@ test('Queue retries start once and durably ignores terminal, malformed, stopped 
     t.state,
     create,
     true,
-    t.clock.now.bind(t.clock)
+    t.clock.now.bind(t.clock),
+    t.audit
   );
   expect(first.retry).toHaveBeenCalledOnce();
   await consumeQueue(
@@ -178,7 +188,8 @@ test('Queue retries start once and durably ignores terminal, malformed, stopped 
     t.state,
     create,
     true,
-    t.clock.now.bind(t.clock)
+    t.clock.now.bind(t.clock),
+    t.audit
   );
   expect(second.ack).toHaveBeenCalledOnce();
   expect(await t.state.getRun(t.run.id)).toMatchObject({ status: 'failed' });
@@ -187,7 +198,8 @@ test('Queue retries start once and durably ignores terminal, malformed, stopped 
     t.state,
     create,
     true,
-    t.clock.now.bind(t.clock)
+    t.clock.now.bind(t.clock),
+    t.audit
   );
   expect(malformed.ack).toHaveBeenCalledOnce();
   expect(create).toHaveBeenCalledTimes(2);
@@ -198,7 +210,8 @@ test('Queue retries start once and durably ignores terminal, malformed, stopped 
     restarted.state,
     create,
     true,
-    restarted.clock.now.bind(restarted.clock)
+    restarted.clock.now.bind(restarted.clock),
+    restarted.audit
   );
   expect(create).toHaveBeenCalledTimes(2);
 });

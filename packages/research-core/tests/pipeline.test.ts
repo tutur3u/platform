@@ -1,9 +1,14 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
+  abandonPipelineStage,
   enqueuePipeline,
   executePipelineStage,
+  fenceTrippedAction,
+  pipelineAuditActor,
   pipelineLimits,
+  type AuditEvent,
   type PipelineRequest,
+  type StageHandler,
 } from '../src';
 import {
   MemoryClock,
@@ -29,6 +34,8 @@ const request: PipelineRequest = {
   embedHostId: host.id,
   promptVersion: 'prompt',
 };
+
+const noAudit = async () => {};
 
 async function setup() {
   const data = new MemoryStore();
@@ -130,10 +137,10 @@ test('the retry budget and terminal stages suppress later spend and duplicate de
     return { status: 'advance' as const, artifact: 'never' };
   };
   await expect(
-    executePipelineStage(store, clock, run.id, 'read', fail)
+    executePipelineStage(store, clock, run.id, 'read', fail, noAudit)
   ).rejects.toThrow('retry');
-  await executePipelineStage(store, clock, run.id, 'read', fail);
-  await executePipelineStage(store, clock, run.id, 'read', fail);
+  await executePipelineStage(store, clock, run.id, 'read', fail, noAudit);
+  await executePipelineStage(store, clock, run.id, 'read', fail, noAudit);
   expect(effects).toBe(2);
   expect(await store.getRun(run.id)).toMatchObject({
     status: 'failed',
@@ -156,4 +163,75 @@ test('policy changes stop the epoch even if changed back before the next step', 
     status: 'stopped',
     stage: 'read',
   });
+});
+
+test('a closed fence stops a failing stage unconditionally and audits the trip once', async () => {
+  const { data, store, queue, clock } = await setup();
+  await store.setFence('project', 0, 1);
+  const run = (await enqueuePipeline(store, queue, request))!;
+  const audit = vi.fn((event: AuditEvent) => data.insert('audit', [event]));
+  let calls = 0;
+  const handler: StageHandler = async () => {
+    calls++;
+    await store.setFence('project', 1, 0);
+    throw new Error('provider timeout after the stop');
+  };
+  // Resolves instead of throwing PipelineRetry: no retry past the fence.
+  await executePipelineStage(store, clock, run.id, 'read', handler, audit);
+  expect(await store.getRun(run.id)).toMatchObject({
+    status: 'stopped',
+    reason: 'fence-closed',
+    attempt: 1,
+  });
+  await executePipelineStage(store, clock, run.id, 'read', handler, audit);
+  await store.setFence('project', 2, 1);
+  await executePipelineStage(store, clock, run.id, 'read', handler, audit);
+  expect(calls).toBe(1);
+  expect(audit).toHaveBeenCalledWith({
+    id: expect.stringMatching(/^[a-f0-9]{64}$/),
+    projectId: 'project',
+    actorId: pipelineAuditActor,
+    action: fenceTrippedAction,
+    subjectId: run.id,
+    createdAt: clock.now(),
+  });
+  expect(new Set(audit.mock.calls.map(([event]) => event.id)).size).toBe(1);
+  expect((await data.list('audit', 'project')).items).toHaveLength(1);
+});
+
+test('a stop observed on a live lease is audited and never awaits a retry', async () => {
+  const { store, queue, clock } = await setup();
+  await store.setFence('project', 0, 1);
+  const run = (await enqueuePipeline(store, queue, request))!;
+  expect(await store.claim(run.id, 'read', clock.now())).not.toBeNull();
+  await store.setFence('project', 1, 0);
+  const audit = vi.fn(noAudit);
+  const handler = vi.fn<StageHandler>();
+  await expect(
+    executePipelineStage(store, clock, run.id, 'read', handler, audit)
+  ).resolves.toBeUndefined();
+  expect(handler).not.toHaveBeenCalled();
+  expect(audit).toHaveBeenCalledOnce();
+  expect(audit.mock.calls[0]?.[0]).toMatchObject({
+    action: fenceTrippedAction,
+    subjectId: run.id,
+  });
+});
+
+test('abandoning a stage audits a fence stop but not an exhausted open run', async () => {
+  const { store, queue, clock } = await setup();
+  await store.setFence('project', 0, 2);
+  const open = (await enqueuePipeline(store, queue, request))!;
+  const audit = vi.fn(noAudit);
+  await abandonPipelineStage(store, clock, open.id, 'read', audit);
+  expect(await store.getRun(open.id)).toMatchObject({ status: 'failed' });
+  expect(audit).not.toHaveBeenCalled();
+  const stopped = (await enqueuePipeline(store, queue, {
+    ...request,
+    documentId: 'stopped',
+  }))!;
+  await store.setFence('project', 1, 0);
+  await abandonPipelineStage(store, clock, stopped.id, 'read', audit);
+  expect(audit).toHaveBeenCalledOnce();
+  expect(audit.mock.calls[0]?.[0]).toMatchObject({ subjectId: stopped.id });
 });

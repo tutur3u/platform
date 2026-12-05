@@ -4,6 +4,7 @@ import {
   enqueuePipeline,
   executePipelineStage,
   ingestDocument,
+  type AuditEvent,
   type PipelineMessage,
   type PipelineStage,
 } from '@tuturuuu/research-core';
@@ -107,6 +108,7 @@ export async function setup(name = 'facts.txt', mediaType = 'text/plain') {
   const artifactRead = vi.spyOn(artifacts, 'get');
   const artifactWrite = vi.spyOn(artifacts, 'put');
   const documentRead = vi.spyOn(data, 'get');
+  const audit = vi.fn((event: AuditEvent) => data.insert('audit', [event]));
   const handlers = createStageHandlers({
     data,
     blobs,
@@ -118,8 +120,9 @@ export async function setup(name = 'facts.txt', mediaType = 'text/plain') {
   const documents = () =>
     documentRead.mock.calls.filter(([table]) => table === 'documents').length;
   const execute = (stage: PipelineStage) =>
-    executePipelineStage(state, clock, run.id, stage, handlers[stage]);
+    executePipelineStage(state, clock, run.id, stage, handlers[stage], audit);
   return {
+    audit,
     data,
     artifacts,
     document,

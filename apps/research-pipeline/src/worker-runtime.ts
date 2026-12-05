@@ -13,6 +13,7 @@ import {
   type ResearchGatewayEnv,
 } from '@tuturuuu/research-cloudflare';
 import {
+  abandonPipelineStage,
   documentSourceRevision,
   enqueuePipeline,
   executePipelineStage,
@@ -20,6 +21,7 @@ import {
   pipelineStages,
   pipelineStepKey,
   type ModelRouter,
+  type PipelineAudit,
   type PipelineMessage,
   type VectorIndex,
 } from '@tuturuuu/research-core';
@@ -55,6 +57,7 @@ export function buildRuntime(
       : shards
   );
   const pipeline = new D1PipelineStore(env.RESEARCH_CONTROL);
+  const audit: PipelineAudit = (event) => data.insert('audit', [event]);
   const blobs = new R2BlobStore(env.RESEARCH_BLOBS);
   const enabled = env.RESEARCH_APP === 'true' && providers.models !== null;
   const artifacts = new R2BlobStore(env.RESEARCH_BLOBS, 'pipeline');
@@ -137,7 +140,8 @@ export function buildRuntime(
           }
         },
         enabled,
-        clock.now
+        clock.now,
+        audit
       );
     },
     async workflow(payload: unknown, instanceId: string, step: WorkflowStep) {
@@ -158,7 +162,8 @@ export function buildRuntime(
                 clock,
                 runId,
                 stage,
-                stages[stage]
+                stages[stage],
+                audit
               );
               const run = await pipeline.getRun(runId);
               return (
@@ -177,7 +182,7 @@ export function buildRuntime(
               timeout: '15 seconds',
             },
             async () => {
-              await pipeline.abandon(runId, stage, clock.now());
+              await abandonPipelineStage(pipeline, clock, runId, stage, audit);
             }
           );
           return;

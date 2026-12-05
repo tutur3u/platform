@@ -1,6 +1,8 @@
 import {
+  abandonPipelineStage,
   pipelineLimits,
   pipelineRunIdPattern,
+  type PipelineAudit,
   type PipelineMessage,
   type PipelineStore,
 } from '@tuturuuu/research-core';
@@ -32,7 +34,8 @@ export async function consumeQueue(
   store: PipelineStore,
   create: (message: PipelineMessage) => Promise<void>,
   enabled: boolean,
-  now: () => number
+  now: () => number,
+  audit: PipelineAudit
 ): Promise<void> {
   for (const message of batch.messages) {
     const runId = runIdFrom(message.body);
@@ -48,7 +51,7 @@ export async function consumeQueue(
         message.retry({ delaySeconds: 5 });
       } else {
         try {
-          await store.abandon(runId, 'read', now());
+          await abandonPipelineStage(store, { now }, runId, 'read', audit);
         } finally {
           message.ack();
         }
