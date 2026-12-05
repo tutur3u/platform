@@ -10,7 +10,7 @@ const root = path.resolve(__dirname, '../..');
 const catalogFile = 'config/feature-flag-catalog.json';
 const catalogSource = 'apps/example/src/flag.ts';
 
-function plan(file, status = 'M') {
+function plan(file, status = 'M', overrides = {}) {
   return planChecks([{ file, status }], {
     root,
     workspaces: [],
@@ -24,6 +24,7 @@ function plan(file, status = 'M') {
       candidate === catalogFile
         ? JSON.stringify({ flags: [{ sources: [catalogSource] }] })
         : fs.readFileSync(path.join(root, candidate), 'utf8'),
+    ...overrides,
   }).steps;
 }
 
@@ -466,6 +467,10 @@ const guardCases = [
       'scripts/auth-guards.js',
     ],
   ],
+  [
+    'route-segment-config',
+    ['scripts/check-route-segment-config.js', 'scripts/auth-guards.js'],
+  ],
 ];
 
 for (const [id, triggers, unrelated = []] of guardCases) {
@@ -549,4 +554,25 @@ test('unrelated utility and app files skip the public fetch workerd suite', () =
       file
     );
   }
+});
+
+test('route config guard selects the changed committed tip', () => {
+  const commit = 'a'.repeat(40);
+  const clean = 'b'.repeat(40);
+  const step = plan('AGENTS.md', 'M', {
+    committedRefs: [clean, commit],
+    committedChanges: new Map([
+      [clean, []],
+      [commit, [{ status: 'M', file: 'apps/web/src/app/page.js' }]],
+    ]),
+  }).find(({ id }) => id === 'route-segment-config');
+  assert.deepEqual(step?.args, [
+    'scripts/check-route-segment-config.js',
+    '--commit',
+    commit,
+  ]);
+  assert.equal(step.readsCommittedTree, true);
+  assert.ok(
+    step.inputPaths.includes('scripts/check-changed/committed-tree.js')
+  );
 });

@@ -45,6 +45,13 @@ const AUTH_GUARDS = [
     script: 'scripts/check-csv-export-safety.js',
     summary: 'CSV and XLSX exports escape formulas with the shared helper',
   },
+  {
+    name: 'route-segment-config',
+    script: 'scripts/check-route-segment-config.js',
+    inputs: ['scripts/check-changed/committed-tree.js'],
+    committedTree: true,
+    summary: 'No route segment configs that cacheComponents rejects',
+  },
 ];
 
 const authGuardChecks = AUTH_GUARDS.map(({ name, script, summary }) => ({

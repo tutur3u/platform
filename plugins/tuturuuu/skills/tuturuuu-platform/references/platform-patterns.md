@@ -539,10 +539,10 @@ revive this tree.
 
 `createTuturuuuNextConfig` enables `cacheComponents` (PPR) for every app —
 `isTuturuuuNextCacheComponentsEnabled()` returns `true` unconditionally, and no
-app opts out. Two consequences bite hard:
+app opts out. `await connection()` is the only opt-in to request-time rendering
+([the segment config guard](../../../../../scripts/check-route-segment-config.js) checks the exports). The
+consequence that bites hard:
 
-- `export const dynamic` / `export const revalidate` are **rejected at build
-  time**. `await connection()` is the only opt-in to request-time rendering.
 - Supabase-js issues `fetch()` under the hood, so **every server-component query
   is a fetch**. A page with no dynamic signal gets prerendered, and that
   prerender runs with **no cookies** — so `getWorkspace` finds no principal

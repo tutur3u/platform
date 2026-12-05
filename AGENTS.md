@@ -114,11 +114,6 @@ time.
   layout instead of adding copy back.
 - Every change improves UX, DX and agent experience together without breaking behavior. State a
   reason and get the user's OK before making one worse.
-- Do not add `export const dynamic` / `export const revalidate` route segment
-  configs. Every Next app runs with `cacheComponents` enabled, which rejects them
-  at build time. Opt an authed page or Supabase-backed GET route handler into
-  request-time rendering with `await connection()` instead (see
-  `$tuturuuu-platform` → Cache Components).
 - Do not resolve actors in a registered satellite app with
   `@tuturuuu/utils/user-helper` (`getCurrentUser`, `getCurrentWorkspaceUser`) —
   those read Supabase auth directly. Use `getSatelliteAppSessionUser('<app>')`

@@ -159,17 +159,35 @@ function addGuardSteps({
     }
   }
 
-  const appSourceTouched = any(/^(apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/);
-  for (const { name, script } of AUTH_GUARDS) {
-    // A guard's modules live in a directory named after its script.
+  for (const guard of AUTH_GUARDS) {
+    const { name, script, scanFile, inputs, committedTree, useBase } = guard;
     const moduleDir = script.replace(/\.js$/, '/');
-    if (
-      appSourceTouched ||
-      all.includes(script) ||
-      all.some((file) => file.startsWith(moduleDir)) ||
-      all.includes('scripts/auth-guards.js')
-    )
-      steps.push(nodeStep(name, name, [script]));
+    const affects = (paths) =>
+      paths.some(
+        ({ file }) =>
+          (scanFile
+            ? scanFile(file)
+            : /^(apps|packages)\/[^/]+\/.*\.[cm]?[jt]sx?$/.test(file)) ||
+          file === script ||
+          file === 'scripts/auth-guards.js' ||
+          file.startsWith(moduleDir) ||
+          inputs?.includes(file)
+      );
+    const fromCommit = committedTree && context.committedRefs?.length > 0;
+    const refs = fromCommit
+      ? context.committedRefs.filter((ref) =>
+          affects(context.committedChanges?.get(ref) ?? changes)
+        )
+      : [];
+    if (fromCommit ? !refs.length : !affects(changes)) continue;
+    const args = [script, ...refs.flatMap((ref) => ['--commit', ref])];
+    if (useBase && context.base) args.push('--base', context.base);
+    steps.push(
+      nodeStep(name, name, args, {
+        ...(inputs ? { inputPaths: [script, ...inputs] } : {}),
+        ...(fromCommit ? { readsCommittedTree: true } : {}),
+      })
+    );
   }
   if (selected.has('package-release-dependencies')) {
     steps.push(
