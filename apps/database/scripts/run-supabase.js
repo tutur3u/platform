@@ -12,7 +12,10 @@ import {
   isImagePullCommand,
   retryImagePull,
 } from './run-supabase-image-retry.js';
-import { HOSTED_WRITE_REFUSAL, isHostedWrite } from './hosted-write-fence.js';
+import {
+  allowedSupabaseArgs,
+  HOSTED_WRITE_REFUSAL,
+} from './hosted-write-fence.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -191,11 +194,12 @@ export async function main(
   argv = process.argv.slice(2),
   { runner = runCommand, stderr = process.stderr, env = process.env } = {}
 ) {
-  const commands =
+  const commands = (
     argv.length === 1 && argv[0] === '--link-and-push'
       ? [['link'], ['db', 'push', '--remote']]
-      : [argv];
-  if (commands.some(isHostedWrite)) {
+      : [argv]
+  ).map(allowedSupabaseArgs);
+  if (commands.includes(null)) {
     stderr.write(HOSTED_WRITE_REFUSAL + '\n');
     return 1;
   }

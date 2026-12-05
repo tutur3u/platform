@@ -90,7 +90,11 @@ test('emptyBucket sends service-role headers only to the validated Supabase URL'
   }
 });
 
-function runCleanup(t, args, { link = VALID_PROJECT_REF, statuses = [] } = {}) {
+function runCleanup(
+  t,
+  args,
+  { link = VALID_PROJECT_REF, statuses = [], key = 'sb_secret_fixture' } = {}
+) {
   const root = realpathSync(
     mkdtempSync(path.join(os.tmpdir(), 'storage-reset-fixture-'))
   );
@@ -113,7 +117,10 @@ const statuses = JSON.parse(process.env.FIXTURE_STORAGE_STATUSES);
 globalThis.fetch = async (url, { method }) => {
   const { hostname, pathname } = new URL(url);
   console.log('fixture request', method, hostname, pathname);
-  return new Response(null, { status: statuses.shift() ?? 404 });
+  const result = statuses.shift() ?? 404;
+  return typeof result === 'number'
+    ? new Response(null, { status: result })
+    : new Response(result.body, { status: result.status });
 };
 `
   );
@@ -123,7 +130,7 @@ globalThis.fetch = async (url, { method }) => {
     env: {
       PATH: '/usr/bin:/bin',
       FIXTURE_STORAGE_STATUSES: JSON.stringify(statuses),
-      SUPABASE_SERVICE_KEY: 'storage-fixture-key',
+      SUPABASE_SERVICE_KEY: key,
     },
   });
 }
@@ -216,4 +223,94 @@ test('storage cleanup skips missing buckets during emptying or deletion', (t) =>
       ],
     ]
   );
+});
+
+test('storage cleanup handles the bucket-not-found body at HTTP 400', (t) => {
+  const taggedMissing = {
+    status: 400,
+    body: JSON.stringify({
+      code: 'NoSuchBucket',
+      error: 'Bucket not found',
+      message: 'Bucket not found',
+    }),
+  };
+  const legacyMissing = {
+    status: 400,
+    body: JSON.stringify({
+      statusCode: '404',
+      error: 'Bucket not found',
+      message: 'Bucket not found',
+    }),
+  };
+  const result = runCleanup(t, ['--project-ref', VALID_PROJECT_REF], {
+    statuses: [taggedMissing, 200, legacyMissing, 200, 200],
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.doesNotMatch(
+    result.stdout,
+    /fixture request DELETE .*\/bucket\/avatars/
+  );
+  assert.match(
+    result.stdout,
+    /fixture request DELETE .*\/bucket\/support_inquiries/
+  );
+  assert.match(result.stdout, /cleanup complete/);
+});
+
+test('other HTTP 400 responses still stop storage cleanup before reset', (t) => {
+  for (const body of [
+    '<html>Bad Request</html>',
+    JSON.stringify({ code: 'InvalidRequest', message: 'Bucket not found' }),
+    JSON.stringify({ statusCode: '404', error: 'not_found' }),
+  ]) {
+    for (const phase of ['empty', 'delete']) {
+      const bad = { status: 400, body };
+      const result = runCleanup(t, ['--project-ref', VALID_PROJECT_REF], {
+        statuses: phase === 'empty' ? [bad] : [200, bad],
+      });
+      assert.ifError(result.error);
+      assert.notEqual(result.status, 0);
+      assert.match(
+        result.stderr,
+        new RegExp('could not ' + phase + ' avatars \\(HTTP 400\\)')
+      );
+      assert.doesNotMatch(result.stdout, /support_inquiries|cleanup complete/);
+    }
+  }
+});
+
+function roleFixture(role) {
+  const payload = Buffer.from(JSON.stringify({ role })).toString('base64url');
+  return ['fixture', payload, 'signature'].join('.');
+}
+
+test('only service-role keys can treat a missing-bucket HTTP 400 as idempotent', (t) => {
+  const missing = {
+    status: 400,
+    body: JSON.stringify({ code: 'NoSuchBucket' }),
+  };
+  const args = ['--project-ref', VALID_PROJECT_REF];
+  const service = runCleanup(t, args, {
+    key: roleFixture('service_role'),
+    statuses: [missing],
+  });
+  assert.ifError(service.error);
+  assert.equal(service.status, 0, service.stderr);
+
+  for (const key of ['sb_publishable_fixture', roleFixture('anon')]) {
+    for (const [statuses, phase] of [
+      [[missing], 'empty'],
+      [[200, missing], 'delete'],
+    ]) {
+      const refused = runCleanup(t, args, { key, statuses });
+      assert.ifError(refused.error);
+      assert.notEqual(refused.status, 0);
+      assert.match(
+        refused.stderr,
+        new RegExp('could not ' + phase + ' avatars \\(HTTP 400\\)')
+      );
+      assert.doesNotMatch(refused.stdout, /support_inquiries|cleanup complete/);
+    }
+  }
 });

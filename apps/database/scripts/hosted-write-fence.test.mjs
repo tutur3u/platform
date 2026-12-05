@@ -12,11 +12,13 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { isHostedWrite } from './hosted-write-fence.js';
+import { allowedSupabaseArgs } from './hosted-write-fence.js';
 import { main } from './run-supabase.js';
 
 const WORKFLOW =
   'tutur3u/platform/.github/workflows/supabase-production.yaml@refs/heads/production';
+
+const isRefused = (args) => allowedSupabaseArgs(args) === null;
 
 function capture() {
   let text = '';
@@ -37,7 +39,7 @@ test('a bare push is held unless it explicitly targets local', () => {
     [['--local=false'], true],
     [['--local', '--remote'], true],
   ]) {
-    assert.equal(isHostedWrite(['db', 'push', ...flags]), expected);
+    assert.equal(isRefused(['db', 'push', ...flags]), expected);
   }
 });
 
@@ -54,11 +56,11 @@ test('all CLI migration group spellings fence hosted writes', () => {
         ['--project-ref', 'fixture'],
       ]) {
         const args = [spelling, command, ...flags];
-        assert.equal(isHostedWrite(args), true, args.join(' '));
+        assert.equal(isRefused(args), true, args.join(' '));
       }
     }
-    assert.equal(isHostedWrite([spelling, 'up']), false);
-    assert.equal(isHostedWrite([spelling, 'list', '--remote']), false);
+    assert.equal(isRefused([spelling, 'up']), false);
+    assert.equal(isRefused([spelling, 'list', '--remote']), false);
   }
 });
 
@@ -72,7 +74,7 @@ test('hosted selectors fence reset, SQL, and new or unclassified commands', () =
     ['future-command', '--project-ref=fixture'],
     ['future-command', '--workdir', '--remote'],
   ]) {
-    assert.equal(isHostedWrite(args), true, args.join(' '));
+    assert.equal(isRefused(args), true, args.join(' '));
   }
 });
 
@@ -90,21 +92,108 @@ test('allows known read-only commands and local flows', () => {
     ['migration', 'up'],
     ['db', '--debug', 'push', '--local'],
   ]) {
-    assert.equal(isHostedWrite(args), false, args.join(' '));
+    assert.equal(isRefused(args), false, args.join(' '));
   }
 });
 
-test('recognizes commands with interleaved flags and values', () => {
-  assert.equal(isHostedWrite(['db', '--debug', 'push', '--remote']), true);
+test('unlisted and explicitly fenced commands never reach the CLI runner', async () => {
+  const inputs = [
+    ['future-group', 'future-write'],
+    ['future-group', 'future-write', '--local'],
+    ['db', 'pull'],
+    ['migration', 'repair', '20260101000000', '--status', 'applied'],
+    ['migrations', 'repair'],
+    ['storage', 'cp', 'local.txt', 'ss:///avatars/local.txt'],
+    ['storage', 'mv', 'ss:///avatars/old.txt', 'ss:///avatars/new.txt'],
+    ['storage', 'rm', 'ss:///avatars/old.txt'],
+    ['storage', 'rm', '--local', '--remote', 'ss:///avatars/old.txt'],
+    ['db', 'reset', '--wizard'],
+    ['db', 'push', '--', '--local'],
+  ];
+  for (const args of inputs) {
+    const calls = [];
+    const code = await main(args, {
+      env: { SUPABASE_CLI_BINARY_OVERRIDE: process.execPath },
+      stderr: capture(),
+      runner: async (_binary, argv) => {
+        calls.push(argv);
+        return { code: 0 };
+      },
+    });
+    assert.equal(code, 1, args.join(' '));
+    assert.deepEqual(calls, [], args.join(' '));
+  }
+});
+
+test('rejects a hosted database test and malformed read-only argv', () => {
+  for (const selector of [
+    '--remote',
+    '--linked',
+    '--project-ref',
+    '--db-url',
+  ]) {
+    assert.equal(isRefused(['test', 'db', selector]), true, selector);
+  }
+  for (const args of [
+    ['db', 'push', '--local', '--REMOTE'],
+    ['db', 'pull', '--remote', '--Declarative'],
+    ['db', 'dump', 'reset', '--remote'],
+    ['migration', 'list', 'repair', '--remote'],
+    ['storage', 'ls', 'rm', 'ss:///avatars', '--remote'],
+    ['db', 'pull', 'unexpected', '--declarative', '--remote'],
+  ]) {
+    assert.equal(isRefused(args), true, args.join(' '));
+  }
   assert.equal(
-    isHostedWrite([
-      '--workdir',
-      'db',
-      'migration',
-      '--debug',
-      'up',
-      '--remote',
-    ]),
+    isRefused(['storage', 'ls', 'ss:///avatars', '--remote']),
+    false
+  );
+});
+
+test('the allowlist preserves the shipped local and read-only command forms', async () => {
+  const inputs = [
+    ['start'],
+    ['start', '-x', 'edge-runtime'],
+    ['services', '-o', 'json'],
+    ['migration', 'new', 'fixture'],
+    ['test', 'db', 'supabase/tests/fixture.sql'],
+    ['start', '--project-id', 'fixture'],
+    ['stop'],
+    ['status'],
+    ['db', 'reset'],
+    ['migration', 'up'],
+    ['db', 'diff', '-f', 'snapshot'],
+    ['gen', 'types', 'typescript', '--remote'],
+    ['link', '--project-ref', 'abcdefghijklmnopqrst'],
+    ['--version'],
+    ['--help'],
+    ['db', 'pull', '--declarative', '--remote'],
+    ['db', 'pull', '--local'],
+    ['migration', 'repair', '--local', '20260101000000'],
+    ['storage', 'cp', '--local', 'file.txt', 'ss:///avatars/file.txt'],
+  ];
+  const calls = [];
+  for (const args of inputs) {
+    const code = await main(args, {
+      env: { SUPABASE_CLI_BINARY_OVERRIDE: process.execPath },
+      stderr: capture(),
+      runner: async (_binary, argv) => {
+        calls.push(argv);
+        return { code: 0 };
+      },
+    });
+    assert.equal(code, 0, args.join(' '));
+  }
+  assert.deepEqual(
+    calls,
+    inputs.map((args) => args.filter((arg) => arg !== '--local'))
+  );
+});
+
+test('recognizes commands with interleaved flags and values', () => {
+  assert.equal(isRefused(['db', '--debug', 'push', '--remote']), true);
+  assert.equal(
+    isRefused(['--workdir', 'db', 'migration', '--debug', 'up', '--remote']),
     true
   );
 });
@@ -157,7 +246,10 @@ test('forged workflow markers cannot authorize a hosted push', async () => {
   ]) {
     const stderr = capture();
     assert.equal(await main(args, { env, runner, stderr }), 1, args.join(' '));
-    assert.match(stderr.text(), /repository wrapper blocks hosted writes/);
+    assert.match(
+      stderr.text(),
+      /repository wrapper permits only listed commands/
+    );
   }
   assert.deepEqual(calls, []);
 });
@@ -188,8 +280,8 @@ test('refuses linked management writes without explicit hosted flags', async () 
     assert.equal(code, 1, args.join(' '));
   }
   assert.deepEqual(calls, []);
-  assert.equal(isHostedWrite(['functions', 'serve']), false);
-  assert.equal(isHostedWrite(['projects', 'list']), false);
+  assert.equal(isRefused(['functions', 'serve']), false);
+  assert.equal(isRefused(['projects', 'list']), false);
 });
 
 test('a refused sb:linkpush starts neither the linker nor the push', async () => {
@@ -238,7 +330,12 @@ test('local reset, local migrations and remote read-only operations still reach 
       0
     );
   }
-  assert.deepEqual(calls, inputs);
+  assert.deepEqual(calls, [
+    ['db', 'reset'],
+    ['migration', 'up'],
+    ['db', 'push'],
+    ['migration', 'list', '--remote'],
+  ]);
 });
 
 test(

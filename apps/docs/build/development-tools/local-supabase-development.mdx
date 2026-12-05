@@ -86,18 +86,26 @@ and records no marker. Recover such a revision from a target that carries the
 runner's address for the linked project.
 
 The gated `supabase-production.yaml` workflow and its protected credentials
-authorize production migration pushes. The repository wrapper is an advisory
-check for commands routed through it. It blocks hosted database writes and
-`config push`, `secrets set` and `secrets unset`, `functions deploy` and
-`functions delete`, `projects create` and `projects delete`, and `branches create`,
-`branches delete` and `branches update`. Direct CLI and binary calls bypass the
-wrapper. Agents must never hold hosted database credentials.
+authorize production migration pushes. The repository wrapper allows a set of
+reviewed commands and target combinations. Services and status report the local stack. Start, stop, function serving,
+database reset, database tests and migration creation or apply use their local
+defaults.
+Database diff, dump, lint and advisors, migration list and fetch, project and
+storage listing, type generation, and declarative pull use their supported
+targets. Linking reads project metadata and writes the local link.
+
+Push, ordinary pull, query, migration repair, down and squash, and storage copy,
+move and remove require the wrapper's explicit `--local` flag without a hosted
+selector. All other command and target combinations are refused. Direct CLI
+and binary calls bypass the wrapper. Agents must never hold hosted database
+credentials.
 
 An explicitly authorized operator can run `sbr:reset` at a real terminal. Its
 relink checks are advisory. Both stages use the confirmed project ref, and the
 reset relies on pinned CLI 3.3 resolving `--remote=<ref>` to that ref. Storage
-cleanup exits nonzero on an empty or delete error other than a missing bucket,
-so the reset stops before database mutation.
+cleanup treats a 404 as an already absent bucket. It also skips the Storage
+API's bucket-not-found response at HTTP 400 when using a service-role key.
+Other empty or delete errors stop the reset before database mutation.
 
 **First-run proof.** After a CLI major upgrade lands, the next staging migration
 run is the proof that the hosted path works. It must succeed under the new CLI
@@ -1159,7 +1167,7 @@ Sometimes you might want to create a custom seed file for specific testing scena
 3. Run it with the Supabase CLI:
 
 ```bash
-node apps/database/scripts/run-supabase.js db reset --db-url=postgresql://postgres:postgres@localhost:54322/postgres
+node apps/database/scripts/run-supabase.js db reset
 psql postgresql://postgres:postgres@localhost:54322/postgres -f apps/database/supabase/my_custom_seed.sql
 ```
 
@@ -1169,7 +1177,7 @@ You can also export your current database data to use as seed data:
 
 ```bash
 # Export only data (not schema) to seed.sql
-node apps/database/scripts/run-supabase.js db dump --db-url=postgresql://postgres:postgres@localhost:54322/postgres --data-only > apps/database/supabase/new_seed.sql
+node apps/database/scripts/run-supabase.js db dump --data-only > apps/database/supabase/new_seed.sql
 ```
 
 This is helpful when you've set up data manually and want to preserve it for future development environments.

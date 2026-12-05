@@ -202,6 +202,33 @@ export async function deleteBucket(projectRef, serviceRoleKey, bucketId) {
   });
 }
 
+function isServiceRoleKey(key) {
+  if (/^sb_secret_[A-Za-z0-9_-]+$/.test(key)) return true;
+  const jwt = /^[A-Za-z0-9_-]+\.([A-Za-z0-9_-]+)\.[A-Za-z0-9_-]+$/.exec(key);
+  if (!jwt) return false;
+  try {
+    return (
+      JSON.parse(Buffer.from(jwt[1], 'base64url').toString('utf8'))?.role ===
+      'service_role'
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function isMissingBucket(response, serviceRole) {
+  if (response.status === 404) return true;
+  if (response.status !== 400 || !serviceRole) return false;
+  const body = await response.json().catch(() => null);
+  return (
+    body?.code === 'NoSuchBucket' ||
+    (body?.code === undefined &&
+      body?.statusCode === '404' &&
+      body?.error === 'Bucket not found' &&
+      body?.message === 'Bucket not found')
+  );
+}
+
 export async function main(args = process.argv.slice(2)) {
   const requested =
     args.length === 2 && args[0] === '--project-ref'
@@ -222,12 +249,13 @@ export async function main(args = process.argv.slice(2)) {
   console.log('\n🗑️  Deleting storage buckets before reset...\n');
 
   const serviceRoleKey = getServiceRoleKey(projectRef);
+  const serviceRole = isServiceRoleKey(serviceRoleKey);
 
   for (const bucketId of BUCKETS_TO_DELETE) {
     process.stdout.write(`   ${bucketId}... `);
 
     const emptyRes = await emptyBucket(projectRef, serviceRoleKey, bucketId);
-    if (emptyRes.status === 404) {
+    if (await isMissingBucket(emptyRes, serviceRole)) {
       console.log('⏭️  not found (skipped)');
       continue;
     }
@@ -238,7 +266,7 @@ export async function main(args = process.argv.slice(2)) {
     }
 
     const deleteRes = await deleteBucket(projectRef, serviceRoleKey, bucketId);
-    if (!deleteRes.ok && deleteRes.status !== 404) {
+    if (!deleteRes.ok && !(await isMissingBucket(deleteRes, serviceRole))) {
       throw new Error(
         `Storage cleanup could not delete ${bucketId} (HTTP ${deleteRes.status}).`
       );
