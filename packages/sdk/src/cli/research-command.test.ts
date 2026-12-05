@@ -1,10 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -16,6 +19,7 @@ import { afterEach, expect, test } from 'vitest';
 import { isDelegatedCommand } from './delegated-commands';
 import { getGlobalHelp } from './help-global';
 import {
+  recordCustodyError,
   researchChildEnv,
   researchCliEntry,
   researchRecordPath,
@@ -260,4 +264,90 @@ test('a checkout must name the platform package and hold the CLI entry as a regu
 
   expect(verifyResearchCheckout(join(base, 'missing'))).toHaveProperty('error');
   expect(verifyResearchCheckout('relative/path')).toHaveProperty('error');
+});
+
+test.skipIf(process.getuid === undefined)(
+  'a link record that is not yours, not 0600 or not a regular file is refused',
+  async () => {
+    const setup = hostileSetup();
+    const env = { TUTURUUU_CONFIG: setup.config };
+    expect(
+      await runResearchCommand(['link', setup.trusted], {
+        cwd: setup.cwd,
+        env,
+        stdout: { write: () => {} },
+      })
+    ).toBe(0);
+    const record = researchRecordPath(env);
+    const spawned: string[] = [];
+    const attempt = async (
+      fs?: Parameters<typeof runResearchCommand>[1]['fs']
+    ) => {
+      const errors: string[] = [];
+      const code = await runResearchCommand(['generate'], {
+        cwd: setup.cwd,
+        env,
+        fs,
+        spawn: (_command, args) => {
+          spawned.push(args.join(' '));
+          return { status: 0 };
+        },
+        stderr: { write: (text) => errors.push(text) },
+      });
+      return { code, error: errors.join('') };
+    };
+
+    chmodSync(record, 0o644);
+    const loose = await attempt();
+    expect(loose.code).toBe(2);
+    expect(loose.error).toContain('not 0600');
+    expect(loose.error).toContain(`chmod 600 ${record}`);
+    chmodSync(record, 0o600);
+    expect((await attempt()).code).toBe(0);
+    expect(spawned).toHaveLength(1);
+
+    const foreign = await attempt({
+      lstat: (path) => {
+        const info = lstatSync(path);
+        return path === record
+          ? { isFile: () => true, mode: info.mode, uid: info.uid + 1 }
+          : info;
+      },
+      readFile: (path) => readFileSync(path, 'utf8'),
+      realpath: (path) => realpathSync(path),
+      uid: () => process.getuid?.(),
+    });
+    expect(foreign.code).toBe(2);
+    expect(foreign.error).toMatch(/owned by user \d+, not by you/);
+
+    const real = join(setup.base, 'elsewhere.json');
+    renameSync(record, real);
+    symlinkSync(real, record);
+    const linked = await attempt();
+    expect(linked.code).toBe(2);
+    expect(linked.error).toContain('not a regular file');
+    expect(spawned).toHaveLength(1);
+  }
+);
+
+test('record custody rules', () => {
+  const file = (mode: number, uid: number) => ({
+    isFile: () => true,
+    mode,
+    uid,
+  });
+  expect(recordCustodyError('/r', file(0o100600, 501), 501)).toBeNull();
+  expect(recordCustodyError('/r', file(0o100640, 501), 501)).toContain('0640');
+  expect(recordCustodyError('/r', file(0o100600, 0), 501)).toContain(
+    'owned by user 0'
+  );
+  expect(
+    recordCustodyError(
+      '/r',
+      { isFile: () => false, mode: 0o120777, uid: 501 },
+      501
+    )
+  ).toContain('not a regular file');
+  // Without POSIX owners only the regular-file rule applies.
+  expect(recordCustodyError('/r', file(0o100666, 0), undefined)).toBeNull();
 });

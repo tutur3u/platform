@@ -22,15 +22,22 @@ export const researchCliEntry = join(
 const platformPackageName = 'tutur3u';
 
 export interface ResearchFs {
-  lstat: (path: string) => { isFile: () => boolean };
+  lstat: (path: string) => {
+    isFile: () => boolean;
+    mode?: number;
+    uid?: number;
+  };
   readFile: (path: string) => string;
   realpath: (path: string) => string;
+  /** The current user's ID, or undefined where files have no POSIX owner. */
+  uid?: () => number | undefined;
 }
 
 const nodeFs: ResearchFs = {
   lstat: (path) => lstatSync(path),
   readFile: (path) => readFileSync(path, 'utf8'),
   realpath: (path) => realpathSync(path),
+  uid: () => process.getuid?.(),
 };
 
 /** Where `ttr research link` records the trusted checkout. */
@@ -78,6 +85,29 @@ const notConfigured =
   'ttr research needs a trusted platform checkout. Set TTR_RESEARCH_ROOT to its absolute path, or run `ttr research link <checkout>` once.';
 
 /**
+ * The link record decides which code `ttr research` runs, so it is trusted
+ * only as a regular file owned by the current user with mode 0600. Returns
+ * why it is refused, or null. Without POSIX owners (Windows) only the
+ * regular-file check applies.
+ */
+export function recordCustodyError(
+  path: string,
+  info: ReturnType<ResearchFs['lstat']>,
+  uid: number | undefined
+): string | null {
+  const relink = `Remove it and run \`ttr research link <checkout>\` again for your own checkout.`;
+  if (!info.isFile())
+    return `ttr research refuses ${path}: it is not a regular file. ${relink}`;
+  if (uid === undefined) return null;
+  if (info.uid !== uid)
+    return `ttr research refuses ${path}: it is owned by user ${String(info.uid)}, not by you (${uid}). ${relink}`;
+  const mode = (info.mode ?? 0) & 0o777;
+  if (mode !== 0o600)
+    return `ttr research refuses ${path}: its mode is ${mode.toString(8).padStart(4, '0')}, not 0600. Run \`chmod 600 ${path}\` if you wrote it, or ${relink.charAt(0).toLowerCase()}${relink.slice(1)}`;
+  return null;
+}
+
+/**
  * Resolves the checkout only from TTR_RESEARCH_ROOT or the recorded link,
  * never from the current directory, so files planted where the command runs
  * (a dataset dump, a bunfig.toml, a .env) are never executed.
@@ -88,11 +118,18 @@ export function resolveResearchCheckout(
 ): { root: string } | { error: string } {
   const fromEnv = env.TTR_RESEARCH_ROOT?.trim();
   if (fromEnv) return verifyResearchCheckout(fromEnv, fs);
+  const recordPath = researchRecordPath(env);
+  let info: ReturnType<ResearchFs['lstat']>;
+  try {
+    info = fs.lstat(recordPath);
+  } catch {
+    return { error: notConfigured };
+  }
+  const custody = recordCustodyError(recordPath, info, fs.uid?.());
+  if (custody) return { error: custody };
   let recorded: unknown;
   try {
-    recorded = (
-      JSON.parse(fs.readFile(researchRecordPath(env))) as { root?: unknown }
-    ).root;
+    recorded = (JSON.parse(fs.readFile(recordPath)) as { root?: unknown }).root;
   } catch {
     return { error: notConfigured };
   }
