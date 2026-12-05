@@ -287,3 +287,16 @@ test('a fresh run takes its workflow-start permit once, and a run without one ne
   expect(calls.read).toBe(1);
   expect(await permit(spent.id)).toEqual({ count: 2, confirmed: false });
 });
+
+test('a non-on-prem boundary is refused before any database statement', async () => {
+  const { pipeline, sql } = await setup();
+  const before = sql.statements.length;
+  expect(
+    await pipeline.reserve(
+      { ...request, boundary: 'cloudflare-test' },
+      'a'.repeat(64),
+      1
+    )
+  ).toBeNull();
+  expect(sql.statements.length).toBe(before);
+});
