@@ -197,3 +197,37 @@ test('ingest refuses a --models file inside the ingested path or output director
   expect(accepted.err).not.toMatch(/--models must be an operator file/);
   expect(accepted.code).toBe(0);
 });
+
+test('a --models file beside a single ingested file is refused', async () => {
+  const { root, data, out, operator } = await layout();
+  const input = join(data, 'scan.txt');
+  await writeFile(input, 'North owns South.');
+  const beside = join(data, 'models.json');
+  await writeFile(beside, recognitionConfig);
+  const besideRun = await ingest(
+    [input, '--out', out, '--models', beside],
+    tmpdir()
+  );
+  expect(besideRun.code).toBe(1);
+  expect(besideRun.err).toMatch(/--models must be an operator file outside/);
+  expect(besideRun.requests).toEqual([]);
+
+  // A single input given through a link is contained by its real directory too.
+  const link = join(root, 'linked-scan.txt');
+  await symlink(input, link);
+  const linked = await ingest(
+    [link, '--out', join(root, 'linked-out'), '--models', beside],
+    tmpdir()
+  );
+  expect(linked.code).toBe(1);
+  expect(linked.err).toMatch(/--models must be an operator file outside/);
+
+  const outside = join(operator, 'models.json');
+  await writeFile(outside, recognitionConfig);
+  const accepted = await ingest(
+    [input, '--out', join(root, 'later'), '--models', outside],
+    tmpdir()
+  );
+  expect(accepted.err).not.toMatch(/--models must be an operator file/);
+  expect(accepted.code).toBe(0);
+});

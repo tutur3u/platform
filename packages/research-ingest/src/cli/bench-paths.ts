@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises';
+import { realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 
 /** The real path of `path`, or of its nearest existing ancestor joined with the rest. */
@@ -24,10 +24,27 @@ function isInside(path: string, directory: string): boolean {
 }
 
 export interface RunDirectories {
-  /** The dataset or input path (`--data`, or the ingest path), resolved against the caller's directory. */
-  data: string;
+  /** The dataset or input directories (`--data`, or `inputDirectories` of the ingest path), resolved against the caller's directory. */
+  data: string | readonly string[];
   /** The output directory (`--out`), already resolved; it may not exist yet. */
   out: string;
+}
+
+/**
+ * The directories an ingest input occupies: a directory itself, or for a
+ * single file its parent directory, both as given and through the file's real
+ * path. Files dumped beside a single input belong to the same untrusted
+ * content as the input.
+ */
+export async function inputDirectories(input: string): Promise<string[]> {
+  let info;
+  try {
+    info = await stat(input);
+  } catch {
+    return [input];
+  }
+  if (info.isDirectory()) return [input];
+  return [dirname(input), dirname(await realpath(input))];
 }
 
 /**
@@ -45,10 +62,12 @@ export async function operatorConfigPath(
 ): Promise<string> {
   const real = await realpath(configPath);
   const roots = await Promise.all(
-    [directories.data, directories.out].flatMap((directory) => [
-      Promise.resolve(directory),
-      realLocation(directory),
-    ])
+    [directories.data, directories.out]
+      .flat()
+      .flatMap((directory) => [
+        Promise.resolve(directory),
+        realLocation(directory),
+      ])
   );
   for (const candidate of [configPath, real])
     for (const root of roots)

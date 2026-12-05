@@ -32,7 +32,7 @@ import {
   parseModelsConfig,
 } from './models-config';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
-import { operatorConfigPath } from './bench-paths';
+import { inputDirectories, operatorConfigPath } from './bench-paths';
 import { datasetMetadata } from './dataset-files';
 import { projectFlag } from './project-flag';
 
@@ -239,7 +239,7 @@ export async function runIngest(
           await readFile(
             await operatorConfigPath(
               resolve(io.cwd, modelsFile),
-              { data: root, out },
+              { data: await inputDirectories(root), out },
               '--models'
             ),
             'utf8'
