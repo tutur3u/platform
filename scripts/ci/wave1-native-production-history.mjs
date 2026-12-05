@@ -4,6 +4,7 @@ import {
 } from './wave1-production-deployments.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import {
   historyReader,
   originalExecutions,
@@ -102,16 +103,16 @@ export const maxRunPages = 40;
 export const maxRunsWalked = 100;
 const incompleteHistory = 'Unbounded or incomplete publication history';
 const changedHistory =
-  'Publication history lost a run during the walk; start a fresh preflight';
+  'Publication history changed during the walk; start a fresh preflight';
 
 function runReader({ base, source, read }) {
   let page = 0;
-  let seen = 0;
   let total;
-  let firstTotal;
-  let previousIds;
+  // The ordered run ids of each page read, indexed by page number minus one.
+  const pageIds = [];
   const listed = new Set();
   let buffer = [];
+  const idsOf = (runs) => runs.workflow_runs.map((run) => run.id);
   const readPage = async (number) => {
     const runs = await read(
       `${base}/workflows/${source.workflow}/runs?${source.filter}&per_page=${runPageSize}&page=${number}`
@@ -124,42 +125,41 @@ function runReader({ base, source, read }) {
     );
     return runs;
   };
-  // Pages are read by offset, so a run that leaves the listing moves a run not
-  // yet read onto a page already read. A shrinking total shows it. A deletion
-  // offset by a new run keeps the total, so the page before is read again and
-  // every run it listed must still be there or have moved to this page.
-  const assertNothingLeft = async (runs) => {
-    assert.ok(total === undefined || runs.total_count >= total, changedHistory);
-    if (!previousIds) return;
-    const again = await readPage(page - 1);
-    assert.ok(again.total_count >= runs.total_count, changedHistory);
-    const present = new Set(
-      [...again.workflow_runs, ...runs.workflow_runs].map((run) => run.id)
-    );
+  // Pages are read by offset, so a run that leaves or joins the listing
+  // mid-walk moves runs across a page boundary: a run not yet read can slide
+  // onto a page already read and never be seen, even when a deletion and a new
+  // run keep the total flat. Before a new page is used, the page before it is
+  // read again and must list the same runs in the same order under the same
+  // total; any change refuses the walk.
+  const assertUnchanged = async (runs) => {
     assert.ok(
-      previousIds.every((id) => present.has(id)),
+      total === undefined || runs.total_count === total,
+      changedHistory
+    );
+    if (page === 1) return;
+    const again = await readPage(page - 1);
+    assert.ok(
+      again.total_count === total &&
+        isDeepStrictEqual(idsOf(again), pageIds[page - 2]),
       changedHistory
     );
   };
   return async function next() {
     if (!buffer.length) {
-      if (total !== undefined && seen >= total) return undefined;
+      if (total !== undefined && listed.size >= total) return undefined;
       page += 1;
       assert.ok(page <= maxRunPages, incompleteHistory);
       const runs = await readPage(page);
-      await assertNothingLeft(runs);
+      await assertUnchanged(runs);
       assert.ok(
-        runs.workflow_runs.length > 0 || seen >= runs.total_count,
+        runs.workflow_runs.length > 0 || listed.size >= runs.total_count,
         incompleteHistory
       );
-      previousIds = runs.workflow_runs.map((run) => run.id);
+      pageIds.push(idsOf(runs));
       total = runs.total_count;
-      firstTotal ??= total;
+      // A page served twice adds no new run, so it never completes the
+      // history.
       for (const run of runs.workflow_runs) listed.add(run.id);
-      // A run created mid-walk shifts the pages: one run repeats and the total
-      // grows with each new run. Any other repeat is not progress, so a page
-      // served twice never completes the history.
-      seen = listed.size + (total - firstTotal);
       buffer = [...runs.workflow_runs].sort((a, b) => b.id - a.id);
       if (!buffer.length) return undefined;
     }
@@ -186,8 +186,8 @@ async function* productionRuns(context) {
       Number.isSafeInteger(run.id) && run.id > 0,
       'Malformed prior run identity'
     );
-    // A page that shifts under a new run repeats a run already read; any
-    // other run newer than the last one means the listing is out of order.
+    // A run listed twice is read once; any other run newer than the last one
+    // means the listing is out of order.
     if (seen.has(run.id)) continue;
     assert.ok(run.id < last, 'Publication history is out of order');
     seen.add(run.id);

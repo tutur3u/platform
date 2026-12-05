@@ -433,14 +433,14 @@ const created = {
   head_sha: earlierSha,
   head_branch: 'production',
 };
-const lostARun = /Publication history lost a run during the walk/u;
+const changed = /Publication history changed during the walk/u;
 
 test('a run deleted between pages stops the publish', async () => {
   // A run already read on page 1 leaves the listing and the total shrinks.
   const history = github({
     intercept: liveListing((runs) => runs.splice(10, 1)),
   });
-  await assert.rejects(history.run(), lostARun);
+  await assert.rejects(history.run(), changed);
   assert.equal(history.receiptReads(), 0);
 });
 
@@ -451,20 +451,17 @@ test('a known run gone while the total holds stops the publish', async () => {
       runs.unshift(created);
     }),
   });
-  await assert.rejects(history.run(), lostARun);
+  await assert.rejects(history.run(), changed);
   assert.equal(history.receiptReads(), 0);
 });
 
-test('a run created between pages only shifts the pages', async () => {
+test('a run created between pages stops the publish', async () => {
   const history = github({
     intercept: liveListing((runs) => runs.unshift(created)),
   });
-  // The walk reads on and ends at its own bound, not as a lost run.
-  await assert.rejects(
-    history.run(),
-    /Unbounded or incomplete publication history/u
-  );
-  assert.equal(jobRequests(history).length, maxRunsWalked);
+  // The new run shifts every page by one; the walk cannot prove it saw them all.
+  await assert.rejects(history.run(), changed);
+  assert.equal(history.receiptReads(), 0);
 });
 
 test('the reader sends the GitHub token and returns the body', async () => {

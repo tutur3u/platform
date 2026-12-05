@@ -593,7 +593,7 @@ function listing(runs) {
   };
 }
 
-test('a repeated run from a shifted page is skipped once', async () => {
+test('a run listed twice is read once', async () => {
   const p = fixture();
   const run = {
     id: 123,
