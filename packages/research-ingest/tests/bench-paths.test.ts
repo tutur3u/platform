@@ -54,7 +54,10 @@ async function bench(args: string[], cwd: string) {
     env: { RESEARCH_LAB_TOKEN: 'lab' },
     now: () => 1_000,
   };
-  const code = await runResearch(['bench', 'run', '--split', 'dev', ...args], io);
+  const code = await runResearch(
+    ['bench', 'run', '--split', 'dev', ...args],
+    io
+  );
   return { code, err: err.join('') };
 }
 
@@ -92,6 +95,27 @@ test('bench run refuses a --config file inside the dataset or output directory',
     root
   );
   expect(defaultOut.code).toBe(1);
+});
+
+test('a --config file is refused when --data or --out is given through a symlink', async () => {
+  const { root, data, out, operator } = await layout();
+  await writeFile(join(data, 'models.json'), config);
+  await writeFile(join(out, 'models.json'), config);
+  const dataLink = join(operator, 'data-link');
+  const outLink = join(operator, 'out-link');
+  await symlink(data, dataLink);
+  await symlink(out, outLink);
+  const cases = [
+    ['--data', dataLink, '--config', join(data, 'models.json')],
+    ['--data', data, '--out', outLink, '--config', join(out, 'models.json')],
+  ];
+  for (const args of cases) {
+    const run = await bench(args, root);
+    expect(run.code, args.join(' ')).toBe(1);
+    expect(run.err, args.join(' ')).toMatch(
+      /--config must be an operator file outside/
+    );
+  }
 });
 
 test('an operator --config outside both directories is read through its real path', async () => {

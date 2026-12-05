@@ -13,6 +13,7 @@ import {
   defaultPriceTable,
   errorClusters,
   estimateCost,
+  f1,
   factsCsv,
   fleissKappa,
   goldAccuracy,
@@ -162,6 +163,18 @@ describe('composite score', () => {
         linkF1: 0.4,
       })
     ).toBe(72);
+  });
+
+  test('entity and link F1 is the harmonic mean of precision and recall', () => {
+    // precision 2/2 = 1, recall 2/4 = 0.5, F1 = 2 × 1 × 0.5 / 1.5 = 2/3
+    expect(
+      f1({ truePositive: 2, falsePositive: 0, falseNegative: 2 })
+    ).toBeCloseTo(2 / 3, 10);
+    // precision 1/4 = 0.25, recall 1/1 = 1, F1 = 0.4
+    expect(
+      f1({ truePositive: 1, falsePositive: 3, falseNegative: 0 })
+    ).toBeCloseTo(0.4, 10);
+    expect(f1({ truePositive: 0, falsePositive: 0, falseNegative: 0 })).toBe(0);
   });
 });
 
