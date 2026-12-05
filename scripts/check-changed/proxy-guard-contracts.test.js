@@ -55,6 +55,7 @@ const contractCases = [
       'apps/playground/cloudflare/public-boundary.test.mjs',
       'apps/shortener/src/app/page.tsx',
       'apps/shortener/src/app',
+      'apps/shortener/src',
       'scripts/proxy-guard-scopes.js',
     ],
     [

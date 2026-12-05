@@ -6,7 +6,12 @@ const {
   APP_ROUTER_DIRECTORY,
   NATIVE_GUARD_TEST,
   PUBLIC_BOUNDARY_APPS,
+  PUBLIC_BOUNDARY_FILES,
 } = require('./proxy-guard-scopes.js');
+
+// The public boundary files this guard reads, named once in the shared scope.
+const [VOID_CONFIG, PUBLIC_WORKER, PUBLIC_BOUNDARY_TEST] =
+  PUBLIC_BOUNDARY_FILES;
 
 const repoRoot = path.resolve(__dirname, '..');
 const appsDir = path.join(repoRoot, 'apps');
@@ -74,17 +79,17 @@ function assertPublicBoundaryApp(appName, proxySource) {
     `Expected ${appName} proxy to disable middleware matching`
   );
   assert.match(
-    read('void.config.ts'),
+    read(VOID_CONFIG),
     /main: '\.\/cloudflare\/public-worker\.ts'/,
     `Expected ${appName} to deploy through its public Worker boundary`
   );
   assert.match(
-    read('cloudflare/public-worker.ts'),
+    read(PUBLIC_WORKER),
     /const refused = publicBoundary\(request, env\);\s*if \(refused\) return refused;/,
     `Expected ${appName} public Worker to gate requests before dispatch`
   );
   assert.ok(
-    fs.existsSync(path.join(app, 'cloudflare/public-boundary.test.mjs')),
+    fs.existsSync(path.join(app, PUBLIC_BOUNDARY_TEST)),
     `Expected ${appName} to test its public Worker boundary`
   );
 }

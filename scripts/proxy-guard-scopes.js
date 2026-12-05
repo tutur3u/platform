@@ -1,6 +1,7 @@
-// Which repository paths each satellite proxy guard reads. The guards and the
-// check:changed planner share these rules, so a path the planner skips can
-// never change a guard's result.
+// Which repository paths each satellite proxy guard reads. The guards take
+// their file-name rules and the files they read by name from here, and the
+// check:changed planner selects each guard with the same scope. A guard that
+// starts reading a new path must name it here, or the planner will not follow.
 
 const APP_PROXY = /^apps\/[^/]+\/src\/proxy\.ts$/;
 const APP_MANIFEST = /^apps\/[^/]+\/package\.json$/;
@@ -82,6 +83,7 @@ module.exports = {
   PROXY_LOAD_COVERAGE,
   PROXY_MATCHER_GUARD,
   PUBLIC_BOUNDARY_APPS,
+  PUBLIC_BOUNDARY_FILES,
   PUBLIC_IMAGE_NAME,
   SATELLITE_LOCALE_NEGOTIATION,
   UNIT_TEST_NAME,
