@@ -1,4 +1,8 @@
-import { enqueuePipeline, type PipelineRequest } from '@tuturuuu/research-core';
+import {
+  enqueuePipeline,
+  PipelineScopeError,
+  type PipelineRequest,
+} from '@tuturuuu/research-core';
 import { MemoryQueue } from '@tuturuuu/research-core/memory';
 import { afterEach, expect, test } from 'vitest';
 import {
@@ -285,7 +289,8 @@ test('D1 rolls back graph rows when the score transaction fails and replay inser
     ],
     edges: [],
   };
-  await expect(data.writePipelineResult(score, graph)).rejects.toThrow(
+  const run = { id: score.id, projectId: id, documentId: 'document' };
+  await expect(data.writePipelineResult(run, score, graph)).rejects.toThrow(
     'FOREIGN KEY'
   );
   expect(await data.get('entities', id, entity.id)).toBeNull();
@@ -302,11 +307,61 @@ test('D1 rolls back graph rows when the score transaction fails and replay inser
       createdAt: 0,
     },
   ]);
-  await data.writePipelineResult(score, graph);
-  await data.writePipelineResult(score, graph);
+  await data.writePipelineResult(run, score, graph);
+  await data.writePipelineResult(run, score, graph);
   expect((await data.list('entities', id)).items).toEqual([entity]);
   expect((await data.list('facts', id)).items).toEqual(graph.facts);
   expect(await data.get('scores', id, score.id)).toEqual(score);
+
+  // Every row is checked against the run's project before any write.
+  const other = { id: 'other-score', projectId: id, documentId: 'document' };
+  const otherScore = { ...score, id: other.id };
+  const stray = { ...entity, id: 'stray', projectId: 'other-project' };
+  const mismatched = [
+    { ...graph, entities: [{ ...entity, id: 'kept' }, stray] },
+    {
+      ...graph,
+      facts: [{ ...graph.facts[0]!, id: 'f2', projectId: 'other-project' }],
+    },
+    {
+      ...graph,
+      facts: [{ ...graph.facts[0]!, id: 'f3', documentId: 'other-document' }],
+    },
+    {
+      ...graph,
+      edges: [
+        {
+          id: 'edge',
+          projectId: 'other-project',
+          fromEntityId: entity.id,
+          toEntityId: entity.id,
+          relation: 'owns',
+          factIds: ['fact'],
+          spans: [],
+          confidence: 1,
+          modelId: 'model',
+          promptVersion: 'prompt',
+          reviewStatus: 'pending' as const,
+        },
+      ],
+    },
+  ];
+  for (const rows of mismatched)
+    await expect(
+      data.writePipelineResult(other, otherScore, rows)
+    ).rejects.toBeInstanceOf(PipelineScopeError);
+  for (const wrongScore of [
+    { ...otherScore, projectId: 'other-project' },
+    { ...otherScore, documentId: 'other-document' },
+    { ...otherScore, id: 'score' },
+  ])
+    await expect(
+      data.writePipelineResult(other, wrongScore, graph)
+    ).rejects.toBeInstanceOf(PipelineScopeError);
+  expect(await data.get('entities', id, 'kept')).toBeNull();
+  expect(await data.get('facts', id, 'f3')).toBeNull();
+  expect(await data.get('scores', id, other.id)).toBeNull();
+  expect((await data.list('entities', id)).items).toEqual([entity]);
 });
 
 test('delivery permits remain bounded after ambiguous provider responses and adapter replacement', async () => {

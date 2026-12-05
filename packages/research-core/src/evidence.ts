@@ -162,3 +162,38 @@ export function scoreEvidence(
     edgeCount: graph.edges.length,
   };
 }
+
+export type PipelineResultScope = Pick<
+  PipelineRun,
+  'id' | 'projectId' | 'documentId'
+>;
+
+/** A result row that names another project or document than its run. */
+export class PipelineScopeError extends PipelineInputError {}
+
+/**
+ * Checks every row of a pipeline result against its run before anything is
+ * written: the score, each entity, fact and edge must name the run's project,
+ * and each fact the run's document. A mismatch refuses the whole result.
+ */
+export function assertResultScope(
+  run: PipelineResultScope,
+  score: PipelineScore,
+  graph: EvidenceGraph
+): void {
+  const { projectId, documentId } = run;
+  const rows = [graph.entities, graph.facts, graph.edges];
+  if (
+    score.id !== run.id ||
+    score.projectId !== projectId ||
+    score.documentId !== documentId ||
+    rows.some(
+      (list) =>
+        !Array.isArray(list) || list.some((row) => row?.projectId !== projectId)
+    ) ||
+    graph.facts.some((fact) => fact.documentId !== documentId)
+  )
+    throw new PipelineScopeError(
+      'Pipeline result rows must belong to the run project and document'
+    );
+}

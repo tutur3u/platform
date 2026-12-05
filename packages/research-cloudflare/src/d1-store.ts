@@ -1,4 +1,5 @@
 import {
+  assertResultScope,
   goldFromReview,
   immutableCollection,
   pageSize,
@@ -6,6 +7,7 @@ import {
   type EvidenceGraph,
   type GoldLabel,
   type PageQuery,
+  type PipelineResultScope,
   type PipelineScore,
   type RecordPage,
   type ResearchRecords,
@@ -218,12 +220,18 @@ export class D1ResearchStore implements Store {
     return stored;
   }
 
-  /** Result rows, evidence and score become visible in the same D1 transaction. */
+  /**
+   * Result rows, evidence and score become visible in the same D1 transaction.
+   * Every row is checked against the run's project first, so a mismatch
+   * writes nothing.
+   */
   async writePipelineResult(
+    run: PipelineResultScope,
     score: PipelineScore,
     graph: EvidenceGraph
   ): Promise<void> {
-    const { projectId } = score;
+    assertResultScope(run, score, graph);
+    const { projectId } = run;
     const db = await this.projectDb(projectId, true);
     const statements = [
       ...graph.entities.map((row) =>

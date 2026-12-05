@@ -1,4 +1,5 @@
 import {
+  assertResultScope,
   documentSourceRevision,
   linkEvidence,
   PipelineInputError,
@@ -11,6 +12,7 @@ import {
   type ExtractionCandidate,
   type ModelCall,
   type ModelRouter,
+  type PipelineResultScope,
   type PipelineRun,
   type PipelineScore,
   type PipelineStage,
@@ -27,7 +29,11 @@ export interface StageDependencies {
   artifacts: BlobStore;
   models: ModelRouter;
   vectors: VectorIndex;
-  writeResult: (score: PipelineScore, graph: EvidenceGraph) => Promise<void>;
+  writeResult: (
+    run: PipelineResultScope,
+    score: PipelineScore,
+    graph: EvidenceGraph
+  ) => Promise<void>;
 }
 
 interface Extracted {
@@ -207,6 +213,8 @@ export function createStageHandlers(
         run,
         permit
       )) as Linked;
+      const score = scoreEvidence(run, graph, candidateCount);
+      assertResultScope(run, score, graph);
       if (graph.facts.length > 0) {
         const text = graph.facts
           .map(({ claim }) => claim)
@@ -231,9 +239,7 @@ export function createStageHandlers(
           ])
         );
       }
-      await permit('result-write', () =>
-        deps.writeResult(scoreEvidence(run, graph, candidateCount), graph)
-      );
+      await permit('result-write', () => deps.writeResult(run, score, graph));
       return { status: 'completed' };
     },
   };
