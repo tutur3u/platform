@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import {
   historyReadCapMs,
@@ -9,12 +8,21 @@ import {
 } from './wave1-native-history-reads.mjs';
 import {
   canPublishApp,
+  dispatchOwner,
   dispatchWorkflow,
 } from './wave1-native-history-app.mjs';
 import {
   noPriorPublicationHistory,
   PublicationHistoryBudgetError,
 } from './wave1-native-history-outcomes.mjs';
+import {
+  assertCoveredRun,
+  baselineServingProof,
+  markerAuditKey,
+  PublicationHistoryBaselineError,
+  readOwnerBaseline,
+} from './wave1-native-history-baseline.mjs';
+import { historyConcurrency } from './wave1-native-history-transport.mjs';
 import { isResolvedFailedNoWrite } from './wave1-native-production-resolution.mjs';
 import {
   isMinimizedReceipt,
@@ -23,101 +31,12 @@ import {
   restoredStates,
 } from './wave1-native-publication-receipt.mjs';
 
-export const uploadStepName = 'Upload once without attaching serving topology';
-const limit = 1024 * 1024;
+import { publicationReceipt } from './wave1-native-receipt-download.mjs';
 
-export async function publicationReceipt({
-  url,
-  env,
-  fetcher,
-  app,
-  deadline,
-  observeRead = (_url, operation) => operation(),
-}) {
-  const timeout = AbortSignal.timeout(15_000);
-  const signal = deadline ? AbortSignal.any([deadline, timeout]) : timeout;
-  const location = await observeRead(
-    url,
-    async () => {
-      const first = await fetcher(url, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${env.GITHUB_TOKEN}` },
-        redirect: 'manual',
-        signal,
-      });
-      assert.equal(first.status, 302, 'Receipt download did not redirect');
-      return new URL(first.headers.get('location'));
-    },
-    'HTTP 302 redirect to receipt storage'
-  );
-  assert.ok(
-    location.protocol === 'https:' &&
-      !location.username &&
-      !location.password &&
-      /\.(?:blob\.core\.windows\.net|githubusercontent\.com)$/.test(
-        location.hostname
-      ),
-    'Unexpected receipt storage host'
-  );
-  const chunks = await observeRead(
-    location.href,
-    async () => {
-      const response = await fetcher(location.href, {
-        method: 'GET',
-        headers: {},
-        redirect: 'error',
-        signal,
-      });
-      assert.equal(response.status, 200, 'Receipt download failed');
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of response.body) {
-        size += chunk.length;
-        assert.ok(size <= limit, 'Receipt archive exceeds limit');
-        chunks.push(chunk);
-      }
-      return chunks;
-    },
-    'HTTP 200 with a receipt archive within the byte limit'
-  );
-  return observeRead(
-    location.href,
-    () => {
-      try {
-        const decoded = execFileSync(
-          'python3',
-          [
-            '-I',
-            '-c',
-            `
-import io,json,sys,zipfile
-with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
- names=z.namelist()
- assert names == [${JSON.stringify(`${app}-production-publication.json`)}]
- info=z.getinfo(names[0])
- assert info.file_size <= ${limit}
- print(z.read(names[0]).decode('utf-8'))
-`,
-          ],
-          {
-            input: Buffer.concat(chunks),
-            stdio: ['pipe', 'pipe', 'pipe'],
-            timeout: 5000,
-            maxBuffer: limit,
-            env: { PATH: env.PATH ?? process.env.PATH },
-          }
-        );
-        return JSON.parse(decoded);
-      } catch {
-        // Archive metadata and subprocess tracebacks are untrusted.
-        const error = new Error('Publication receipt archive decode failed');
-        error.code = 'ERR_WAVE1_RECEIPT_DECODE';
-        throw error;
-      }
-    },
-    'valid publication receipt archive'
-  );
-}
+export { publicationReceipt };
+
+export const uploadStepName = 'Upload once without attaching serving topology';
+const confirmedRestore = Symbol('confirmed restore without source proof');
 
 // Production uploads come from manual dispatches of the publisher and from
 // Production Deployment Planner runs that call it. Run ids grow across every
@@ -148,19 +67,24 @@ export const maxRunPages = 40;
 const filteredRunLimit = 1_000;
 // The walk ends at the newest proven upload. Reaching this many runs without
 // one means the history cannot be proven, so it fails closed.
-export const maxRunsWalked = 100;
+export const maxRunsWalked = 200;
 const incompleteHistory = 'Unbounded or incomplete publication history';
 const changedHistory =
   'Publication history changed during the walk; start a fresh preflight';
 
-function runReader({ base, source, read }) {
+function runReader({ base, source, read, ownerBaseline }) {
   let page = 0;
   let total;
   // The ordered run ids of each page read, indexed by page number minus one.
   const pageIds = [];
   const listed = new Set();
   let buffer = [];
-  const idsOf = (runs) => runs.workflow_runs.map((run) => run.id);
+  const snapshotOf = (runs) =>
+    runs.workflow_runs.map((run) =>
+      ownerBaseline && run.id <= ownerBaseline.cutoffRun
+        ? markerAuditKey(run)
+        : run.id
+    );
   const readPage = async (number) => {
     const runs = await read(
       `${base}/workflows/${source.workflow}/runs?${source.filter}&per_page=${runPageSize}&page=${number}`
@@ -189,7 +113,7 @@ function runReader({ base, source, read }) {
     const again = await readPage(page - 1);
     assert.ok(
       again.total_count === total &&
-        isDeepStrictEqual(idsOf(again), pageIds[page - 2]),
+        isDeepStrictEqual(snapshotOf(again), pageIds[page - 2]),
       changedHistory
     );
   };
@@ -216,7 +140,7 @@ function runReader({ base, source, read }) {
         runs.workflow_runs.length > 0 || listed.size >= runs.total_count,
         incompleteHistory
       );
-      pageIds.push(idsOf(runs));
+      pageIds.push(snapshotOf(runs));
       total = runs.total_count;
       // A page served twice adds no new run, so it never completes the
       // history.
@@ -225,7 +149,8 @@ function runReader({ base, source, read }) {
       buffer = [...runs.workflow_runs].sort((a, b) => b.id - a.id);
       if (!buffer.length) return undefined;
     }
-    return buffer.shift();
+    const run = buffer.shift();
+    return { run, endOfPage: buffer.length === 0 };
   };
 }
 
@@ -239,10 +164,11 @@ async function* productionRuns(context) {
   const seen = new Set();
   for (;;) {
     let index = -1;
-    for (const [candidate, run] of heads.entries())
-      if (run && (index < 0 || run.id > heads[index].id)) index = candidate;
+    for (const [candidate, head] of heads.entries())
+      if (head && (index < 0 || head.run.id > heads[index].run.id))
+        index = candidate;
     if (index < 0) return;
-    const run = heads[index];
+    const { run, endOfPage } = heads[index];
     assert.ok(
       Number.isSafeInteger(run.id) && run.id > 0,
       'Malformed prior run identity'
@@ -253,7 +179,7 @@ async function* productionRuns(context) {
       assert.ok(run.id < last, 'Publication history is out of order');
       seen.add(run.id);
       last = run.id;
-      yield { run, source: publicationRunSources[index].workflow };
+      yield { run, endOfPage, source: publicationRunSources[index].workflow };
     }
     // Pull the next page only if the current run did not settle the walk.
     heads[index] = await readers[index]();
@@ -308,9 +234,12 @@ export async function assertNoEarlierUpload({
   const capMs = readOptions?.capMs ?? historyReadCapMs;
   const started = performance.now();
   const historyDeadline = AbortSignal.timeout(capMs);
-  const deadline = preflightDeadline
-    ? AbortSignal.any([historyDeadline, preflightDeadline])
-    : historyDeadline;
+  const lifetime = new AbortController();
+  const deadline = AbortSignal.any([
+    historyDeadline,
+    lifetime.signal,
+    ...(preflightDeadline ? [preflightDeadline] : []),
+  ]);
   const requireTimeBudget = () => {
     if (preflightDeadline?.aborted)
       throw new PublicationHistoryBudgetError(
@@ -341,7 +270,7 @@ export async function assertNoEarlierUpload({
       coordinates
     );
   };
-  const read = historyReader({
+  const history = historyReader({
     ...readOptions,
     env: options.env,
     fetcher,
@@ -352,11 +281,13 @@ export async function assertNoEarlierUpload({
     const result = await walkPublicationHistory({
       ...options,
       fetcher,
-      read,
+      read: history.read,
+      runRead: history.run,
       deadline,
       observeRead: observe,
     });
     requireTimeBudget();
+    history.requireBudget();
     return result;
   } catch (error) {
     if (error instanceof PublicationHistoryBudgetError && lastRead)
@@ -369,6 +300,9 @@ export async function assertNoEarlierUpload({
         lastRead.coordinates
       );
     throw error;
+  } finally {
+    lifetime.abort();
+    history.close();
   }
 }
 
@@ -380,46 +314,61 @@ async function walkPublicationHistory({
   rollback,
   fetcher,
   read,
+  runRead,
   deadline,
   readReceipt = publicationReceipt,
   observeRead,
   onRestoredReceipt,
+  baselinePins,
+  requireOwnerBaseline,
+  servingSourceSha,
 }) {
   const base =
     'https://api.github.com/repos/' + env.GITHUB_REPOSITORY + '/actions';
+  const ownerBaseline = await readOwnerBaseline({
+    env,
+    app,
+    worker,
+    sha,
+    read,
+    observeRead,
+    baselinePins,
+    requireOwnerBaseline,
+  });
   let walked = 0;
   let sawCurrent = false;
   const assertCurrentSeen = () =>
     assert.ok(sawCurrent, 'Current production run missing from history');
-  for await (const { run, source } of productionRuns({ base, read })) {
+
+  const prepare = async ({ run, source }) => {
     const currentRun = String(run.id) === env.GITHUB_RUN_ID;
-    if (currentRun) {
+    if (currentRun)
       assert.ok(
         run.head_sha === sha &&
           run.head_branch ===
             (env.WAVE1_INDEPENDENT_RELEASE === 'true' ? 'main' : 'production'),
         'Current production run missing from history'
       );
-      sawCurrent = true;
-    }
-    if (!['main', 'production'].includes(run.head_branch)) continue;
+    if (!['main', 'production'].includes(run.head_branch)) return;
     if (!currentRun && !(await canPublishApp({ app, source, run, base, read })))
-      continue;
-    walked += 1;
-    if (walked > maxRunsWalked)
-      throw new PublicationHistoryBudgetError('candidate-runs', maxRunsWalked);
-    const jobs = await runJobs({ base, run, read, observeRead });
+      return;
+    return { currentRun, run };
+  };
+
+  async function inspect({ currentRun, run, jobs }) {
     const publishers = jobs.filter((job) => isPublicationJob(job.name, app));
     // The walk trusts job names only after it recognizes this attempt's own
     // publish job: a renamed caller or job would otherwise hide every
     // earlier upload.
-    if (currentRun)
+    if (currentRun) {
       assert.ok(
         publishers.some(
           (job) => String(job.run_attempt) === env.GITHUB_RUN_ATTEMPT
         ),
         'This run has no recognized publish job; never trust the history walk'
       );
+      sawCurrent = true;
+    }
     for (const job of originalExecutions(publishers)) {
       assert.equal(job.run_id, run.id, 'Malformed publication job run');
       assert.ok(
@@ -456,6 +405,7 @@ async function walkPublicationHistory({
         url: `${base}/artifacts/${receipts[0].id}/zip`,
         env,
         fetcher,
+        runRead,
         app,
         deadline,
         observeRead: (url, operation, expected) =>
@@ -506,7 +456,7 @@ async function walkPublicationHistory({
         return rollback.versions.length === 1 &&
           /^[a-f0-9]{40}$/.test(receipt.servingSha ?? '')
           ? { versionId: serving.version_id, sha: receipt.servingSha }
-          : undefined;
+          : confirmedRestore;
       }
       if (
         isResolvedFailedNoWrite({
@@ -547,6 +497,120 @@ async function walkPublicationHistory({
         : receipt;
     }
   }
+
+  let batch = [];
+  const settle = (operation) =>
+    operation.then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    );
+
+  async function inspectBatch() {
+    const candidates = batch.map((item) => settle(prepare(item)));
+    batch = [];
+    let previous = Promise.resolve();
+    const jobs = candidates.map((candidate) => {
+      // Allocate the candidate budget in id order. A slow ownership response
+      // for a newer run cannot let an older run take its slot.
+      const admit = previous.then(async () => {
+        const { value, error } = await candidate;
+        if (error) throw error;
+        if (!value) return;
+        walked += 1;
+        if (walked > maxRunsWalked)
+          throw new PublicationHistoryBudgetError(
+            'candidate-runs',
+            maxRunsWalked
+          );
+        return value;
+      });
+      previous = settle(admit);
+      return settle(
+        admit.then(
+          async (value) =>
+            value && {
+              ...value,
+              jobs: await runJobs({ base, run: value.run, read, observeRead }),
+            }
+        )
+      );
+    });
+    // Consume in id order without waiting for an older response when the
+    // newer prefix already settles publication.
+    for (const loaded of jobs) {
+      const { value, error } = await loaded;
+      if (error) throw error;
+      if (!value) continue;
+      const result = await inspect(value);
+      if (result !== undefined) return result;
+    }
+  }
+
+  const runs = productionRuns({ base, read, ownerBaseline });
+  for await (const item of runs) {
+    const { run, endOfPage } = item;
+    const atCutoff = ownerBaseline && run.id <= ownerBaseline.cutoffRun;
+    if (!atCutoff) batch.push(item);
+    // Flush before paging so a settled walk never needs another page of jobs.
+    if (atCutoff || endOfPage || batch.length === historyConcurrency) {
+      const result = await inspectBatch();
+      if (result !== undefined)
+        return result === confirmedRestore ? undefined : result;
+    }
+    if (!atCutoff) continue;
+    assertCurrentSeen();
+    return await proveOwnerCutoff({
+      item,
+      runs,
+      ownerBaseline,
+      app,
+      base,
+      rollback,
+      servingSourceSha,
+      observeRead,
+    });
+  }
+  const result = await inspectBatch();
+  if (result !== undefined)
+    return result === confirmedRestore ? undefined : result;
   assertCurrentSeen();
+  if (ownerBaseline)
+    throw new PublicationHistoryBaselineError('cutoff-missing-from-history');
   return noPriorPublicationHistory;
+}
+
+async function proveOwnerCutoff({
+  item,
+  runs,
+  ownerBaseline,
+  app,
+  base,
+  rollback,
+  servingSourceSha,
+  observeRead,
+}) {
+  if (item.run.id !== ownerBaseline.cutoffRun)
+    throw new PublicationHistoryBaselineError('cutoff-missing-from-history');
+
+  // Only metadata behind the cutoff is read. A run id predates all its
+  // reruns, so an older id alone cannot establish that it was covered.
+  const check = ({ run, source }) => {
+    const owner = dispatchOwner(source, run);
+    if (run.id !== ownerBaseline.cutoffRun && owner && owner !== app) return;
+    return observeRead(
+      base + '/runs/' + run.id,
+      () => assertCoveredRun(run, ownerBaseline),
+      'covered run completed before the owner observation',
+      { run: run.id, attempt: run.run_attempt }
+    );
+  };
+  await check(item);
+  for await (const covered of runs) await check(covered);
+  await ownerBaseline.checkRef();
+  return observeRead(
+    base + '/runs/' + ownerBaseline.cutoffRun,
+    () => baselineServingProof(ownerBaseline, rollback, servingSourceSha),
+    'reviewed version fingerprint matches the single serving version',
+    { run: ownerBaseline.cutoffRun, attempt: ownerBaseline.cutoffAttempt }
+  );
 }

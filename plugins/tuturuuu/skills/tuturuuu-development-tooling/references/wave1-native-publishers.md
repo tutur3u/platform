@@ -159,10 +159,13 @@ and allowlisted child metadata. See the
 
 Prefilter direct dispatches with their app-bound run title or exact-source
 artifact evidence. Keep planner runs and ambiguous legacy dispatches in
-the replay walk. Verify the current job and stop on the first accepted
-publication or confirmed restore. A complete empty walk still requires
-the serving-source and rollback proofs. An exhausted budget refuses and
-records the last safe read coordinates.
+the replay walk. Verify the current job and stop on the newest accepted
+publication, confirmed restore or verified owner baseline. A complete empty
+walk still requires the serving-source and rollback proofs. Calendar, Drive
+and Finance require a [reviewed baseline](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#establish-a-calendar-drive-or-finance-publication-baseline)
+for a new upload. Audit older run metadata for late attempts before using
+the cutoff. The walk admits six concurrent REST reads and records the last
+safe read coordinates when the time, pagination or REST budget refuses.
 
 A matching version needs a distinct earlier rollback. Bound all preflight reads
 under one deadline, filter attachments to the Worker across all account zones,

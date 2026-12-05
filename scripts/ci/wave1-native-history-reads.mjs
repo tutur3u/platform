@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PublicationHistoryBudgetError } from './wave1-native-history-outcomes.mjs';
+import {
+  GitHubSecondaryRateLimit,
+  historyTransport,
+} from './wave1-native-history-transport.mjs';
 import { boundedJson } from './wave1-native-publish.mjs';
 
 // GitHub answers a run's `jobs?filter=all&per_page=100` listing with a 502
@@ -33,10 +37,6 @@ function transient(error) {
 
 const pause = (ms, signal) => delay(ms, undefined, { signal });
 
-/**
- * A GitHub GET that retries only 5xx answers, timeouts and dropped
- * connections, and never past the walk's cap.
- */
 export function historyReader({
   env,
   fetcher,
@@ -45,28 +45,34 @@ export function historyReader({
   cap = AbortSignal.timeout(capMs),
   observeRead = (_url, operation) => operation(),
 }) {
-  return (url) =>
-    observeRead(url, async () => {
-      for (let attempt = 1; ; attempt += 1) {
-        cap.throwIfAborted();
-        try {
-          return await boundedJson(
-            url,
-            env.GITHUB_TOKEN,
-            fetcher,
-            undefined,
-            cap
-          );
-        } catch (error) {
-          if (attempt >= readTries || cap.aborted || !transient(error))
-            throw error;
-          await sleep(
-            retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1),
-            cap
-          );
+  const transport = historyTransport({ fetcher, cap, sleep });
+  async function run(operation) {
+    for (let attempt = 1; ; attempt += 1) {
+      cap.throwIfAborted();
+      try {
+        return await transport.run(operation, attempt);
+      } catch (error) {
+        if (error instanceof GitHubSecondaryRateLimit) {
+          if (attempt >= readTries) throw transport.stopRetrying(error.readUrl);
+          continue;
         }
+        if (attempt >= readTries || cap.aborted || !transient(error))
+          throw error;
+        await sleep(retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1), cap);
       }
-    });
+    }
+  }
+  return {
+    read: (url) =>
+      observeRead(url, () =>
+        run((fetch) =>
+          boundedJson(url, env.GITHUB_TOKEN, fetch, undefined, cap)
+        )
+      ),
+    run,
+    requireBudget: transport.requireBudget,
+    close: transport.close,
+  };
 }
 
 async function attemptJobs({ base, run, attempt, read, observeRead }) {

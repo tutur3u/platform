@@ -15,6 +15,17 @@ function knownApp(value) {
   return value && Object.hasOwn(profiles.apps, value) ? value : null;
 }
 
+export function dispatchOwner(source, run) {
+  if (
+    source !== dispatchWorkflow ||
+    run.path !== dispatchPath ||
+    run.event !== 'workflow_dispatch'
+  )
+    return null;
+  const title = typeof run.display_title === 'string' ? run.display_title : '';
+  return knownApp(titlePattern.exec(title)?.[1]);
+}
+
 /**
  * Direct dispatches have one immutable app input. The dispatch title binds it
  * without another read. An older dispatch can prove the same input with its
@@ -30,7 +41,7 @@ export async function canPublishApp({ app, source, run, base, read }) {
     return true;
 
   const title = typeof run.display_title === 'string' ? run.display_title : '';
-  const titleApp = knownApp(titlePattern.exec(title)?.[1]);
+  const titleApp = dispatchOwner(source, run);
   if (titleApp) return titleApp === app;
 
   if (

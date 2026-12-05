@@ -14,6 +14,10 @@ import {
   classifyMatchingVersions,
 } from './wave1-native-candidate.mjs';
 import { isHistoricalVersionNotFound } from './wave1-native-historical-version.mjs';
+import {
+  needsOwnerBaseline,
+  ownerBaselineOutcome,
+} from './wave1-native-history-baseline.mjs';
 import { noPriorPublicationHistory } from './wave1-native-history-outcomes.mjs';
 import { assertNoEarlierUpload } from './wave1-native-production-history.mjs';
 import {
@@ -46,7 +50,11 @@ import {
 } from './wave1-native-upload-error.mjs';
 import { UploadLimitsError } from './wave1-native-upload-limits.mjs';
 import { gateOrRollBack, minimumGateMs } from './wave1-production-health.mjs';
-import { supersedingSha } from './wave1-production-supersede.mjs';
+import {
+  annotatedSourceSha,
+  servingVersionId,
+  supersedingSha,
+} from './wave1-production-supersede.mjs';
 import { recoverPublication } from './wave1-production-recovery.mjs';
 import { stageSmokeSwitch } from './wave1-staged-publish.mjs';
 import { compareUploadedModules } from './wave1-uploaded-modules.mjs';
@@ -348,6 +356,14 @@ async function publish({
         fetcher: boundedFetch,
         observeRead: read,
         readOptions: historyReadOptions,
+        requireOwnerBaseline: needsOwnerBaseline(env, app),
+        servingSourceSha: annotatedSourceSha(
+          observedVersions.find(
+            (version) =>
+              canonicalDeploymentId(version.id) ===
+              canonicalDeploymentId(servingVersionId(rollback))
+          )
+        ),
         preflightDeadline: deadline,
         preflightLimitMs: preflightTimeoutMs,
         onRestoredReceipt: (receipt, context) => {
@@ -356,7 +372,10 @@ async function publish({
       });
       const baseline =
         history === noPriorPublicationHistory ? undefined : history;
-      if (history === noPriorPublicationHistory) {
+      if (
+        history === noPriorPublicationHistory ||
+        history?.kind === ownerBaselineOutcome
+      ) {
         record.historyOutcome = history.kind;
         recordHistoryOutcome(history.kind);
       }

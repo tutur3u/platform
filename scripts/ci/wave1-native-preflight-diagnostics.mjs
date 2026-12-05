@@ -1,6 +1,10 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  ownerBaselineOutcome,
+  PublicationHistoryBaselineError,
+} from './wave1-native-history-baseline.mjs';
+import {
   noPriorPublicationHistory,
   PublicationHistoryBudgetError,
 } from './wave1-native-history-outcomes.mjs';
@@ -25,7 +29,9 @@ const sourceFiles = new Set([
   'wave1-native-artifact.mjs',
   'wave1-native-candidate.mjs',
   'wave1-native-emitted-observability.mjs',
+  'wave1-native-history-baseline.mjs',
   'wave1-native-history-reads.mjs',
+  'wave1-native-history-transport.mjs',
   'wave1-native-production.mjs',
   'wave1-native-production-guards.mjs',
   'wave1-native-production-history.mjs',
@@ -33,6 +39,7 @@ const sourceFiles = new Set([
   'wave1-native-production-resolution.mjs',
   'wave1-native-production-topology.mjs',
   'wave1-native-publish.mjs',
+  'wave1-native-receipt-download.mjs',
   'wave1-native-upload-limits.mjs',
   'wave1-production-supersede.mjs',
 ]);
@@ -92,6 +99,15 @@ function readTarget(url, worker, scope, receiptCoordinates) {
     if (resource === 'zip')
       return [
         'GitHub publication receipt download',
+        receiptTarget(worker, receiptCoordinates),
+      ];
+    if (pathname.includes('/git/ref/tags/wave1-baseline/'))
+      return ['GitHub owner publication baseline ref', worker];
+    if (segments.at(-2) === 'tags')
+      return ['GitHub owner publication baseline tag', worker];
+    if (segments.at(-2) === 'runs' && receiptCoordinates)
+      return [
+        'GitHub owner publication baseline run',
         receiptTarget(worker, receiptCoordinates),
       ];
     if (segments.at(-2) === 'compare')
@@ -174,6 +190,8 @@ function observedFailure(error, check) {
       error.limit +
       ')'
     );
+  if (error instanceof PublicationHistoryBaselineError)
+    return 'owner publication baseline refused (' + error.kind + ')';
   if (error?.name === 'TimeoutError') return 'timed out';
   if (error?.name === 'AbortError') return 'aborted';
   if (error?.name === 'UploadLimitsError') return 'upload limits exceeded';
@@ -227,12 +245,18 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
   };
   return {
     recordHistoryOutcome(outcome) {
-      if (!enabled || outcome !== noPriorPublicationHistory.kind) return;
+      if (!enabled) return;
       historyOutcome = outcome;
-      appendSummary(
-        'Wave-1 publication history',
-        app + ' has no prior publication history.'
-      );
+      if (outcome === noPriorPublicationHistory.kind)
+        appendSummary(
+          'Wave-1 publication history',
+          app + ' has no prior publication history.'
+        );
+      if (outcome === ownerBaselineOutcome)
+        appendSummary(
+          'Wave-1 publication history',
+          app + ' reached the verified owner publication baseline.'
+        );
     },
     mark(check, expected, target = worker ?? app, actual) {
       if (enabled) current = { check, target, expected, actual };
@@ -248,13 +272,22 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
         return await operation();
       } catch (error) {
         if (enabled && error instanceof Error && !reads.has(error)) {
+          const budgetRead =
+            error instanceof PublicationHistoryBudgetError && error.readUrl;
+          const sameRead = !budgetRead || budgetRead === url;
           const [check, target] = readTarget(
-            url,
+            budgetRead || url,
             worker,
             current.target,
-            receiptCoordinates
+            sameRead ? receiptCoordinates : undefined
           );
-          reads.set(error, { check, target, expected });
+          reads.set(error, {
+            check,
+            target,
+            expected: sameRead
+              ? expected
+              : 'read within the GitHub REST budget',
+          });
         }
         throw error;
       }
@@ -277,6 +310,8 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
         source: assertionSource(error),
       };
       if (historyOutcome) failure.historyOutcome = historyOutcome;
+      if (error instanceof PublicationHistoryBaselineError)
+        failure.historyOutcome = 'owner-publication-baseline-refused';
       if (error instanceof PublicationHistoryBudgetError) {
         failure.historyOutcome = 'publication-history-budget-exhausted';
         failure.historyBudget = { kind: error.kind, limit: error.limit };

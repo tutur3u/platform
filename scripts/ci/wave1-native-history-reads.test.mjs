@@ -19,7 +19,7 @@ import {
 const sha = 'a'.repeat(40);
 const earlierSha = 'b'.repeat(40);
 const versionId = '11111111-1111-1111-1111-111111111111';
-const currentRun = 200;
+const currentRun = 800;
 const earlierRun = 100;
 
 // A finished publish job as GitHub lists it. Attempt 1 ran it, so its record is
@@ -528,7 +528,7 @@ test('a run created between pages stops the publish', async () => {
 
 test('the reader sends the GitHub token and returns the body', async () => {
   let seen;
-  const read = historyReader({
+  const { read } = historyReader({
     env: { GITHUB_TOKEN: 'fixture' },
     fetcher: async (_url, options) => {
       seen = options.headers.Authorization;

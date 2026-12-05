@@ -427,6 +427,50 @@ logs, summaries, and artifacts carry only publication metadata that is
 safe for the repository audience. Credential values, provider payloads,
 request URLs, and subprocess free text are excluded.
 
+### Establish a Calendar, Drive or Finance publication baseline
+
+The first new native upload for each of these apps requires its own
+code-owner-reviewed baseline on `tutur3u/platform`. The same-SHA
+reconciliation path can verify a version that already serves. Establish or
+replace a baseline under the app's production hold with Security Desk review.
+
+1. Keep uploads and reruns held. Reconcile every manual dispatch and planner
+   attempt through a completed cutoff run for that app. Verify that no covered
+   run is active, pending, or unresolved. Record the cutoff run ID, latest
+   attempt, run SHA and the UTC observation time after covered runs ended.
+2. Take a fresh read of the Worker serving 100% of traffic. The Workers are
+   `tuturuuu-calendar`, `tuturuuu-drive` and `tuturuuu-finance`, respectively.
+   Verify the serving source SHA and Cloudflare version against the provider
+   evidence. Keep the exact version ID and reconciliation record in the
+   restricted audit entry, with the approving owner and observation time.
+3. The authorized release owner writes an annotated tag `wave1-baseline/<app>`
+   targeting that serving source commit. Verify that the repository ruleset
+   restricts creation, update and deletion for `refs/tags/wave1-baseline/**` to the
+   dedicated release owner. Record the approval and tag object SHA in the audit
+   entry. The tagger name is the owner login. The tag date is at or after
+   the observation time.
+4. The tag message is a schema 1 JSON object with `repository`, `app`,
+   `worker`, `owner`, `audit`, `observedAt`, `cutoffRun`, `cutoffAttempt`,
+   `cutoffSha`, `servingSha`, and `versionFingerprint`. Use UTC seconds for
+   `observedAt` and positive integers for the cutoff run and attempt. Compute
+   the fingerprint with `markerVersionFingerprint` in
+   `scripts/ci/wave1-native-history-baseline.mjs` and the audited version ID.
+   The tag is public. Keep provider IDs and credentials in restricted custody.
+5. Have the code owner approve the exact annotated tag object SHA under the
+   app key in `scripts/ci/wave1-native-history-baseline-pins.json`. Admit that
+   change through the protected source path. Once the ref and source pin
+   match, verify the read-only history replay. Run preflight in an exact,
+   qualified attempt context with read credentials and review its result
+   before admitting a new upload.
+
+The walk checks all newer candidates in run ID order. At the cutoff it checks
+older run metadata for late reruns without reading older jobs. It refuses a
+missing or mismatched tag, an unverifiable cutoff, a late covered run, or a
+mismatch with the fresh serving version. A newer accepted publication or
+confirmed restore can establish the serving proof. If the summary reports
+`github-rest-remaining` or `github-secondary-rate-limit`, wait for the shared
+GitHub quota to recover before another attempt.
+
 ### Independent Tasks releases
 
 Dispatch `tasks-cloudflare.yaml` on `main` with `release=true` and the

@@ -265,6 +265,32 @@ test('a slow attempt jobs read leaves a typed, coordinate-bearing receipt', asyn
   assert.equal(f.state.writes, 0);
 });
 
+test('low shared GitHub quota produces a named, coordinate-bearing preflight receipt', async (t) => {
+  const h = history();
+  const fetcher = h.fetcher;
+  h.fetcher = (url, options) => {
+    if (url.includes('/runs/123/attempts/1/jobs?'))
+      return Response.json(
+        { jobs: [], total_count: 0 },
+        { headers: { 'x-ratelimit-remaining': '0' } }
+      );
+    return fetcher(url, options);
+  };
+  const f = preflight(t, h);
+  await assert.rejects(f.run(), {
+    name: 'PublicationHistoryBudgetError',
+    kind: 'github-rest-remaining',
+  });
+  const failure = f.failure();
+  assert.equal(failure.historyOutcome, 'publication-history-budget-exhausted');
+  assert.deepEqual(failure.lastHistoryRead, {
+    check: 'GitHub publication run attempt jobs',
+    target: 'tuturuuu-calendar (run 123, attempt 1) (page 1)',
+  });
+  assert.match(f.summary(), /github-rest-remaining/u);
+  assert.equal(f.state.writes, 0);
+});
+
 test('the enclosing preflight deadline also refuses a slow history read', async () => {
   const h = history({ manual: [runRow(123), runRow(122)], slowJobs: 122 });
   await assert.rejects(
@@ -284,10 +310,10 @@ test('noncandidate runs do not consume the per-app candidate bound', async () =>
   const title = 'Wave-1 production publication (mail)';
   const h = history({
     manual: [
-      runRow(123),
       ...Array.from({ length: maxRunsWalked + 2 }, (_, i) =>
-        runRow(122 - i, { display_title: title })
+        runRow(125 + maxRunsWalked - i, { display_title: title })
       ),
+      runRow(123),
     ],
   });
   assert.equal((await h.walk()).kind, 'no-prior-publication-history');
