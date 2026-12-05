@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import * as commitRunListing from '../../../../../scripts/ci/commit-run-listing.mjs';
+import * as branchWatcher from './watch_branch_runs.mjs';
 import {
   evaluateRunState,
   failedRuns,
@@ -129,4 +143,121 @@ test('watcher argument parsers reject incomplete invocations', () => {
     () => parseBranchArgs(['--repo', 'tutur3u/platform', '--branch', 'main']),
     /Missing --commit/
   );
+});
+
+const branchWatcherFile = new URL('./watch_branch_runs.mjs', import.meta.url);
+const standaloneListing = new URL(
+  './standalone-commit-run-listing.mjs',
+  import.meta.url
+);
+const sha = 'a'.repeat(40);
+
+function scratch(t) {
+  const directory = realpathSync(
+    mkdtempSync(join(tmpdir(), 'branch-watcher-'))
+  );
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function invokeBranchWatcher(t, watcher, total) {
+  const bin = scratch(t);
+  writeFileSync(
+    join(bin, 'gh'),
+    ['#!/bin/sh', 'printf \'%s\\n\' "$FIXTURE_RUN_PAGE"', ''].join('\n'),
+    { mode: 0o755 }
+  );
+  const page = {
+    total,
+    runs: [
+      {
+        databaseId: '1',
+        headSha: sha,
+        status: 'completed',
+        conclusion: 'success',
+      },
+    ],
+  };
+  const result = spawnSync(
+    process.execPath,
+    [
+      fileURLToPath(watcher),
+      '--repo',
+      'fixture/repo',
+      '--branch',
+      'main',
+      '--commit',
+      sha,
+      '--once',
+    ],
+    {
+      cwd: bin,
+      env: { PATH: bin, FIXTURE_RUN_PAGE: JSON.stringify(page) },
+      encoding: 'utf8',
+      timeout: 10_000,
+    }
+  );
+  assert.equal(result.error, undefined);
+  assert.equal(result.signal, null);
+  assert.equal(result.stderr, '');
+  return {
+    status: result.status,
+    stdout: result.stdout.replace(
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /gmu,
+      ''
+    ),
+  };
+}
+
+test('branch watcher refuses an incomplete listing even when every returned run passed', (t) => {
+  assert.deepEqual(invokeBranchWatcher(t, branchWatcherFile, 2), {
+    status: 1,
+    stdout:
+      'branch=main | sha=aaaaaaaaaaaa | runs=completed:success=1 | listing=incomplete\n',
+  });
+});
+
+test('branch watcher re-exports the checkout listing API', () => {
+  assert.deepEqual(Object.keys(branchWatcher), [
+    'createRunner',
+    'evaluateRunState',
+    'failedRuns',
+    'getRuns',
+    'listCommitRuns',
+    'parseArgs',
+    'parsePositiveNumber',
+    'pendingRuns',
+    'requireValue',
+    'runState',
+    'summarizeRuns',
+    'watchBranchRuns',
+  ]);
+  for (const [name, fn] of Object.entries(commitRunListing))
+    assert.equal(branchWatcher[name], fn, name);
+});
+
+test('the standalone skill ships the same listing code and emits the same CLI output', (t) => {
+  assert.deepEqual(
+    readFileSync(standaloneListing),
+    readFileSync(
+      new URL(
+        '../../../../../scripts/ci/commit-run-listing.mjs',
+        import.meta.url
+      )
+    )
+  );
+  const directory = scratch(t);
+  const watcher = pathToFileURL(join(directory, 'watch_branch_runs.mjs'));
+  copyFileSync(branchWatcherFile, watcher);
+  copyFileSync(
+    standaloneListing,
+    new URL('./standalone-commit-run-listing.mjs', watcher)
+  );
+  const checkout = invokeBranchWatcher(t, branchWatcherFile, 1);
+  assert.deepEqual(checkout, {
+    status: 0,
+    stdout:
+      'branch=main | sha=aaaaaaaaaaaa | runs=completed:success=1\nmain checks are clean\n',
+  });
+  assert.deepEqual(invokeBranchWatcher(t, watcher, 1), checkout);
 });

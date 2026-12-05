@@ -1,9 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import {
-  evaluateRunState,
-  listCommitRuns,
-} from '../../plugins/tuturuuu/skills/tuturuuu-pr-merge-sync/scripts/watch_branch_runs.mjs';
+import { evaluateRunState, listCommitRuns } from './commit-run-listing.mjs';
 
 // Advisory workflows never gate promotion. They are matched by file path so a
 // new or renamed workflow stays required until it is listed here.

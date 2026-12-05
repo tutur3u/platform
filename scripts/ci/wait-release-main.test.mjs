@@ -52,15 +52,16 @@ function fixture(
         if (command === 'git')
           return args[0] === 'rev-parse' ? sha : `${remote}\trefs/heads/main`;
         assert.equal(args[0], 'api');
-        if (args[2].endsWith('/actions/workflows')) {
+        const endpoint = args.find((arg) => arg.startsWith('repos/'));
+        if (endpoint.endsWith('/actions/workflows')) {
           calls.workflows += 1;
           if (workflows instanceof Error) throw workflows;
           if (typeof workflows === 'string') return workflows;
           return serve(args, workflows.map(lines));
         }
-        assert.match(args[2], /\/actions\/runs\?branch=main&head_sha=a{40}&/);
+        assert.match(endpoint, /\/actions\/runs\?branch=main&head_sha=a{40}&/);
         assert.match(
-          args[4],
+          args.at(-1),
           /workflowDatabaseId: \(\.workflow_id \| tostring\)/
         );
         const runs = observations[
