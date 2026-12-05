@@ -38,6 +38,7 @@ const DEFAULT_SUPPLEMENTAL_PATHS = [
   'apps/database/scripts/seed-sql.test.js',
   'apps/database/scripts/ses-delivery-notifications.test.mjs',
   'apps/database/scripts/storage-bucket-inserts.test.js',
+  'apps/database/scripts/supabase-wrapper-contract.test.mjs',
   'apps/database/scripts/verify-declarative-parity-psql.test.mjs',
   'apps/database/scripts/verify-declarative-parity.test.mjs',
   'apps/database/scripts/worlds-labs-simulation.test.mjs',

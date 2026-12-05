@@ -13,6 +13,7 @@ const {
 test('the root Node job owns the app suites that register with Node', () => {
   const files = discoverScriptTests();
   for (const file of [
+    'apps/database/scripts/supabase-wrapper-contract.test.mjs',
     'apps/hive/maintenance/prepare-tunnel.test.mjs',
     'apps/hive/maintenance/worker.test.mjs',
     'apps/admin/cloudflare/server-artifact.test.mjs',
