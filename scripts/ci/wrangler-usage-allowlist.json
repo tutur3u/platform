@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/forms",
-        "reason": "Serve the /forms mount and its subtree through the admitted forms Worker service binding."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/git",
+        "reason": "Serve the /git mount and its subtree through the admitted git Worker service binding."
       },
-      "digest": "3fc427cb14ceb5cef433b6d3d831334d3f858cec8b035951309fb7eb04db0d98"
+      "digest": "4507870710b46f13f1bc47597963a01a3927d631e7c4cceec0889128a5eadd61"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

@@ -85,3 +85,8 @@ selective rollback. Remove `/cms` and `/cms/*` with `MOUNT_CMS`.
 
 Capture the prior version at the Forms publish. Set `app=forms` for the
 selective rollback. Remove `/forms` and `/forms/*` with `MOUNT_FORMS`.
+
+## Git
+
+Capture the prior version at the Git publish. Set `app=git` for the
+selective rollback. Remove `/git` and `/git/*` with `MOUNT_GIT`.
