@@ -4034,6 +4034,30 @@
         "typescript": "7.0.2",
       },
     },
+    "packages/research-generator": {
+      "name": "@tuturuuu/research-generator",
+      "dependencies": {
+        "@tuturuuu/research-core": "workspace:*",
+        "fflate": "0.8.3",
+      },
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/research-ingest": {
+      "name": "@tuturuuu/research-ingest",
+      "dependencies": {
+        "@tuturuuu/research-core": "workspace:*",
+        "@tuturuuu/research-generator": "workspace:*",
+        "fflate": "0.8.3",
+        "pdfjs-dist": "6.3.289",
+        "postal-mime": "4.0.8",
+      },
+      "devDependencies": {
+        "@types/node": "^26.6.5",
+        "typescript": "7.0.2",
+      },
+    },
     "packages/roadmap-core": {
       "name": "@tuturuuu/roadmap-core",
       "version": "0.1.0",
@@ -6986,6 +7010,10 @@
     "@tuturuuu/research-cloudflare": ["@tuturuuu/research-cloudflare@workspace:packages/research-cloudflare"],
 
     "@tuturuuu/research-core": ["@tuturuuu/research-core@workspace:packages/research-core"],
+
+    "@tuturuuu/research-generator": ["@tuturuuu/research-generator@workspace:packages/research-generator"],
+
+    "@tuturuuu/research-ingest": ["@tuturuuu/research-ingest@workspace:packages/research-ingest"],
 
     "@tuturuuu/research-pipeline": ["@tuturuuu/research-pipeline@workspace:apps/research-pipeline"],
 

@@ -1,0 +1,25 @@
+{
+  "name": "@tuturuuu/research-ingest",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts"
+  },
+  "scripts": {
+    "research": "bun src/cli/main.ts",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tuturuuu/research-core": "workspace:*",
+    "@tuturuuu/research-generator": "workspace:*",
+    "fflate": "0.8.3",
+    "pdfjs-dist": "6.3.289",
+    "postal-mime": "4.0.8"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "7.0.2"
+  }
+}

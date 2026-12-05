@@ -1,0 +1,344 @@
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import type { DatasetSplit, ProjectPolicy } from '@tuturuuu/research-core';
+import {
+  MemoryClock,
+  MemoryPipelineStore,
+  MemoryStore,
+} from '@tuturuuu/research-core/memory';
+import {
+  defaultScenario,
+  generateDataset,
+  generatorVersion,
+  resolveScenario,
+  selectSplits,
+  tuningView,
+  type DatasetManifest,
+} from '@tuturuuu/research-generator';
+import { IngestRun, summarizeIngest, type IngestedFile } from '../ingest';
+import {
+  FileBlobStore,
+  RandomIdentity,
+  StopFilePipelineStore,
+  walkFiles,
+} from '../node';
+import { BoundedRecognizer } from '../recognizer';
+import { defaultIngestLimits } from '../types';
+import {
+  allowlistFromConfig,
+  HostRoutedRecognitionRouter,
+  parseModelsConfig,
+} from './models-config';
+
+export interface CliIo {
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+  env: Readonly<Record<string, string | undefined>>;
+  now: () => number;
+  request?: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+export const researchHelp = `ttr research <command>
+
+  generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
+      Generate synthetic files with known ground truth (default pack: ${defaultScenario}).
+      Writes files/, manifest.json, truth/tuning.json (train + dev) and truth/held-out.json.
+  ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
+      Read every file under <path> into local adapters. Nothing is dropped: unknown or
+      unreadable files are stored, hashed and flagged. Create <out>/STOP to halt model calls.
+
+  Coming with later Research lanes: up, node add, bench, export.
+`;
+
+const valueFlags = new Set([
+  '--scenario',
+  '--size',
+  '--seed',
+  '--out',
+  '--models',
+  '--target',
+  '--project',
+]);
+
+export function parseArgs(argv: readonly string[]): {
+  positional: string[];
+  flags: Map<string, string | true>;
+} {
+  const positional: string[] = [];
+  const flags = new Map<string, string | true>();
+  for (let index = 0; index < argv.length; index++) {
+    const arg = argv[index] as string;
+    if (!arg.startsWith('--')) {
+      positional.push(arg);
+      continue;
+    }
+    const [name, inline] = arg.split('=', 2) as [string, string | undefined];
+    if (inline !== undefined) flags.set(name, inline);
+    else if (valueFlags.has(name)) {
+      const value = argv[index + 1];
+      if (value === undefined || value.startsWith('--'))
+        throw new TypeError(`${name} needs a value`);
+      flags.set(name, value);
+      index++;
+    } else flags.set(name, true);
+  }
+  return { positional, flags };
+}
+
+function stringFlag(
+  flags: Map<string, string | true>,
+  name: string
+): string | undefined {
+  const value = flags.get(name);
+  return typeof value === 'string' ? value : undefined;
+}
+
+async function emptyOrMissing(directory: string): Promise<boolean> {
+  try {
+    return (await readdir(directory)).length === 0;
+  } catch {
+    return true;
+  }
+}
+
+async function writeJson(path: string, value: unknown): Promise<void> {
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+}
+
+async function readDenylist(env: CliIo['env']): Promise<string[]> {
+  const file = env.RESEARCH_GENERATOR_DENYLIST_FILE;
+  if (!file) return [];
+  return (await readFile(file, 'utf8'))
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+}
+
+export async function runGenerate(
+  argv: readonly string[],
+  io: CliIo
+): Promise<number> {
+  const { flags } = parseArgs(argv);
+  const scenario = resolveScenario(
+    stringFlag(flags, '--scenario') ?? defaultScenario
+  ).id;
+  const size = Number(stringFlag(flags, '--size') ?? '');
+  if (!Number.isSafeInteger(size))
+    throw new TypeError('--size <n> is required');
+  const seed = stringFlag(flags, '--seed') ?? '1';
+  const out = resolve(
+    stringFlag(flags, '--out') ??
+      join('research-data', `${scenario}-${seed}-${size}`)
+  );
+  if (!(await emptyOrMissing(out)))
+    throw new TypeError(`Output directory is not empty: ${out}`);
+  const { files, truth, manifest } = await generateDataset({
+    scenario,
+    size,
+    seed,
+    denylist: await readDenylist(io.env),
+  });
+  for (const file of files) {
+    const target = join(out, ...file.path.split('/'));
+    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    await writeFile(target, file.bytes, { mode: 0o600 });
+  }
+  await writeJson(join(out, 'manifest.json'), manifest);
+  await writeJson(join(out, 'truth', 'tuning.json'), tuningView(truth));
+  await writeJson(
+    join(out, 'truth', 'held-out.json'),
+    selectSplits(truth, ['held-out'], 'evaluation')
+  );
+  io.stdout(
+    `Generated ${files.length} files (${manifest.splitCounts.train} train, ${manifest.splitCounts.dev} dev, ${manifest.splitCounts['held-out']} held-out) ` +
+      `with ${truth.facts.length} facts, seed ${seed}, ${generatorVersion}\n${out}\n`
+  );
+  return 0;
+}
+
+async function loadManifest(root: string): Promise<Map<string, DatasetSplit>> {
+  try {
+    const manifest = JSON.parse(
+      await readFile(join(root, 'manifest.json'), 'utf8')
+    ) as DatasetManifest;
+    if (!Array.isArray(manifest.files)) return new Map();
+    return new Map(manifest.files.map((file) => [file.path, file.split]));
+  } catch {
+    return new Map();
+  }
+}
+
+function cloudflarePlan(io: CliIo): number {
+  io.stdout(
+    `${JSON.stringify(
+      {
+        target: 'cloudflare',
+        writes: 'none',
+        note: 'Config only. ttr research does not create or write Cloudflare resources; the research pipeline Worker owns hosted ingest.',
+        bindings: {
+          blobs: 'R2 bucket (RESEARCH_FILES)',
+          store: 'D1 research project store',
+          queue: 'research pipeline queue',
+        },
+      },
+      null,
+      2
+    )}\n`
+  );
+  return 0;
+}
+
+export async function runIngest(
+  argv: readonly string[],
+  io: CliIo
+): Promise<number> {
+  const { positional, flags } = parseArgs(argv);
+  if (stringFlag(flags, '--target') === 'cloudflare') return cloudflarePlan(io);
+  if ((stringFlag(flags, '--target') ?? 'local') !== 'local')
+    throw new TypeError('--target must be local or cloudflare');
+  const input = positional[0];
+  if (!input)
+    throw new TypeError('ttr research ingest <path> needs a file or directory');
+  const root = resolve(input);
+  const out = resolve(
+    stringFlag(flags, '--out') ?? join('research-out', `ingest-${io.now()}`)
+  );
+  const projectId = stringFlag(flags, '--project') ?? 'local';
+  const modelsFile = stringFlag(flags, '--models');
+  const models = modelsFile
+    ? parseModelsConfig(JSON.parse(await readFile(modelsFile, 'utf8')))
+    : null;
+
+  const store = new MemoryStore();
+  await store.put('projects', {
+    id: projectId,
+    workspaceId: 'local',
+    name: projectId,
+    enabled: true,
+    createdAt: io.now(),
+  });
+  const policy: ProjectPolicy = {
+    projectId,
+    dataBoundary: models?.boundary ?? 'our-machines',
+    allowedModels: models ? allowlistFromConfig(models) : [],
+    embedAllowedApps: [],
+  };
+  await store.put('policies', policy);
+  const memoryPipeline = new MemoryPipelineStore(store);
+  await memoryPipeline.setFence(projectId, 0, 1);
+  const pipeline = new StopFilePipelineStore(memoryPipeline, join(out, 'STOP'));
+  const recognizer = models
+    ? await BoundedRecognizer.open({
+        router: new HostRoutedRecognitionRouter(models, io.env, io.request),
+        policy,
+        models: {
+          ...(models.ocr ? { ocr: models.ocr } : {}),
+          ...(models.transcribe ? { transcribe: models.transcribe } : {}),
+        },
+        pipeline,
+        limits: defaultIngestLimits,
+      })
+    : null;
+
+  const splits = await loadManifest(root);
+  const { files, skipped } = await walkFiles(
+    root,
+    defaultIngestLimits.maxRunFiles
+  );
+  const clock = new MemoryClock(io.now());
+  const run = new IngestRun(
+    {
+      store,
+      blobs: new FileBlobStore(join(out, 'blobs')),
+      clock,
+      identity: new RandomIdentity(),
+      recognizer,
+    },
+    { actorId: 'ttr-research-cli' }
+  );
+  const results: IngestedFile[] = [];
+  for (const file of files) {
+    if (file.name === 'manifest.json' || file.name.startsWith('truth/'))
+      continue;
+    if (file.size > defaultIngestLimits.maxFileBytes) {
+      results.push({
+        path: file.name,
+        status: 'rejected',
+        sha256: '',
+        byteSize: file.size,
+        pages: 0,
+        segments: 0,
+        truncated: false,
+        warnings: ['limit:maxFileBytes'],
+        children: [],
+      });
+      continue;
+    }
+    const bytes = new Uint8Array(await readFile(file.path));
+    results.push(
+      await run.ingest({
+        projectId,
+        name: file.name,
+        bytes,
+        split: splits.get(file.name),
+      })
+    );
+  }
+  const summary = summarizeIngest(results);
+  const documents = [];
+  for (let page = await store.list('documents', projectId, { limit: 100 }); ;) {
+    documents.push(...page.items);
+    if (!page.next) break;
+    page = await store.list('documents', projectId, {
+      limit: 100,
+      after: page.next,
+    });
+  }
+  await writeJson(join(out, 'report.json'), {
+    root,
+    summary,
+    usage: run.usage,
+    skipped,
+    files: results,
+  });
+  await writeJson(join(out, 'documents.json'), documents);
+  io.stdout(
+    `Ingested ${summary.files} files (${summary.stored} stored): ${summary.read} read, ${summary.partial} partial, ` +
+      `${summary['needs-model']} need a model, ${summary['unknown-type']} unknown type, ${summary.unreadable} unreadable, ${summary.rejected} rejected.\n` +
+      `Model calls: ${run.usage.modelCalls}. Report: ${join(out, 'report.json')}\n`
+  );
+  for (const entry of skipped) io.stderr(`Skipped ${entry}\n`);
+  return summary.rejected > 0 ? 3 : 0;
+}
+
+export async function runResearch(
+  argv: readonly string[],
+  io: CliIo
+): Promise<number> {
+  const [command, ...rest] = argv;
+  try {
+    if (
+      !command ||
+      command === '--help' ||
+      command === '-h' ||
+      command === 'help'
+    ) {
+      io.stdout(researchHelp);
+      return 0;
+    }
+    if (command === 'generate') return await runGenerate(rest, io);
+    if (command === 'ingest') return await runIngest(rest, io);
+    if (['up', 'node', 'bench', 'export'].includes(command)) {
+      io.stderr(
+        `ttr research ${command} is not available yet; it ships with a later Research lane.\n`
+      );
+      return 2;
+    }
+    io.stderr(`Unknown research command: ${command}\n\n${researchHelp}`);
+    return 2;
+  } catch (error) {
+    io.stderr(`${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
+  }
+}

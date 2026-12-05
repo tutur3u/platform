@@ -1,0 +1,19 @@
+{
+  "name": "@tuturuuu/research-generator",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tuturuuu/research-core": "workspace:*",
+    "fflate": "0.8.3"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}
