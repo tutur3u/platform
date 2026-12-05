@@ -45,7 +45,7 @@ test('Tasks activation bounds a stalled deployment read', async (t) => {
   assert.equal(read.mock.callCount(), 1);
 });
 
-test('Tasks bootstraps the Worker marker while the Vercel publisher stays disabled', async (t) => {
+test('Tasks blocks marker bootstrap without a known push range while the Vercel publisher stays disabled', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({
     ok: true,
     json: async () => [],
@@ -61,7 +61,7 @@ test('Tasks bootstraps the Worker marker while the Vercel publisher stays disabl
       { productionWorkflow: 'vercel-production-tasks.yaml' },
     ],
   });
-  assert.equal(worker.shouldRun, true);
+  assert.equal(worker.shouldRun, false);
   assert.equal(worker.changeResult.source, 'deployment-marker-unavailable');
   assert.equal(vercel.shouldRun, false);
   assert.match(vercel.reason, /publisher retired/u);

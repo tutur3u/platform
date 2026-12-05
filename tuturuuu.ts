@@ -406,10 +406,16 @@ function isOwnWorkflowChange(filePath: string, workflowName: string): boolean {
   return filePath === `.github/workflows/${workflowName}`;
 }
 
-function isDatabaseSchemaPath(filePath: string): boolean {
+export function isDatabaseSchemaPath(filePath: string): boolean {
   return (
     filePath.startsWith('apps/database/supabase/migrations/') &&
     filePath.endsWith('.sql')
+  );
+}
+
+export function isDatabaseToolingPath(filePath: string): boolean {
+  return (
+    filePath.startsWith('apps/database/') && !isDatabaseSchemaPath(filePath)
   );
 }
 
@@ -596,6 +602,8 @@ export function getWorkflowDecision({
   const lockfileClosure = getLockfileClosure(target, workspaceManifests);
 
   const matchedPaths = normalizedChangedFiles.filter((filePath) => {
+    if (isDatabaseToolingPath(filePath)) return false;
+
     if (filePath === 'bun.lock' && lockfileWorkspaces && lockfileClosure) {
       return lockfileWorkspaces.some((name) => lockfileClosure.has(name));
     }

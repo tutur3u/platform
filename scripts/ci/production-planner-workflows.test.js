@@ -67,10 +67,13 @@ test('Apps picker clients require successful Web verification before deployment'
   }
 });
 
-test('the planner verifies Web for each admitted production revision', () => {
+test('the planner verifies Web when production planning selects it', () => {
   const web = planner.jobs['deploy-web-cloudflare'];
   assert.equal(web.uses, './.github/workflows/web-cloudflare-production.yaml');
-  assert.match(web.if, /needs\.plan\.outputs\.superseded == 'false'/);
+  assert.equal(
+    web.if,
+    "needs.plan.outputs.superseded == 'false' && needs.plan.outputs.verify_web == 'true'"
+  );
   assert.deepEqual(web.permissions, { contents: 'read', deployments: 'write' });
 });
 

@@ -144,14 +144,12 @@ function getChangedFilesFromRange({
   baseSha,
   headSha,
   requireAncestor,
-  requireDiff = false,
   source,
   rootDir,
 }: {
   baseSha: string;
   headSha: string;
   requireAncestor: boolean;
-  requireDiff?: boolean;
   source: string;
   rootDir: string;
 }): ChangedFilesResult {
@@ -182,21 +180,21 @@ function getChangedFilesFromRange({
     ['diff', '--name-only', '-z', '--no-renames', baseSha, headSha],
     { allowFailure: true }
   );
-  if (output === null && requireDiff) {
+  if (output === null) {
     return {
       available: false,
       baseSha,
       files: [],
       headSha,
       reason: 'git could not diff the base and head commits',
-      source,
+      source: 'git-diff-error',
     };
   }
 
   return {
     available: true,
     baseSha,
-    files: uniqueChangedFiles((output ?? '').split('\0')),
+    files: uniqueChangedFiles(output.split('\0')),
     headSha,
     source,
   };
@@ -239,6 +237,8 @@ function getPushPayloadFiles(
       rootDir,
       source: 'push-compare',
     });
+
+    if (compared.source === 'git-diff-error') return compared;
 
     if (compared.available && compared.files.length > 0) {
       return compared;
@@ -428,7 +428,6 @@ export async function resolveChangedFiles({
       baseSha: markerSha,
       headSha,
       requireAncestor: true,
-      requireDiff: requireDeploymentRange,
       rootDir,
       source: 'deployment-marker',
     });

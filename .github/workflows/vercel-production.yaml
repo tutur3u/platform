@@ -44,6 +44,7 @@ jobs:
       deployments: read
     outputs:
       superseded: ${{ steps.admission.outputs.superseded }}
+      verify_web: ${{ steps.plan.outputs.verify_web }}
       workflows_json: ${{ steps.admission.outputs.superseded == 'true' && '[]' || steps.plan.outputs.workflows_json }}
     steps:
       - name: Admit queued production revision
@@ -106,12 +107,11 @@ jobs:
           PRODUCTION_EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: node --experimental-strip-types scripts/ci/resolve-production-targets.ts --package-resume "$PRODUCTION_PACKAGE_RESUME" --expected-sha "$PRODUCTION_EXPECTED_SHA" --step-summary "${GITHUB_STEP_SUMMARY}"
 
-  # Every non-superseded production revision proves that Cloudflare Web
-  # serves it and records the cloudflare-production-web marker, which the
-  # production database migration gate requires.
+  # Verify Web for releases that can affect its runtime, picker clients
+  # and pending database migrations that require the exact-SHA Web marker.
   deploy-web-cloudflare:
     needs: plan
-    if: needs.plan.outputs.superseded == 'false'
+    if: needs.plan.outputs.superseded == 'false' && needs.plan.outputs.verify_web == 'true'
     uses: ./.github/workflows/web-cloudflare-production.yaml
     permissions:
       contents: read

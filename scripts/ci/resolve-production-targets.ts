@@ -3,6 +3,8 @@ import {
   cloudflareProductionTargets,
   type ExtraWorkspaceEdges,
   getWorkflowDecision,
+  isDatabaseSchemaPath,
+  isDatabaseToolingPath,
   type WorkspaceManifest,
 } from '../../tuturuuu.ts';
 import { productionPublicationHold } from './production-publication-policy.ts';
@@ -35,6 +37,7 @@ type ProductionTargetDecision = {
 
 type ResolveProductionTargetsInput = {
   eventName?: string;
+  eventPath?: string;
   headSha?: string;
   refName?: string;
   packageResume?: boolean;
@@ -44,6 +47,44 @@ type ResolveProductionTargetsInput = {
   workspaceManifests?: WorkspaceManifest[];
   extraEdges?: ExtraWorkspaceEdges | null;
 };
+
+const appPickerWorkflows = new Set([
+  'apps-cloudflare.yaml',
+  'calendar-cloudflare.yaml',
+  'colab-cloudflare.yaml',
+  'lettin-cloudflare.yaml',
+  'mail-cloudflare.yaml',
+  'meet-cloudflare.yaml',
+  'parley-cloudflare.yaml',
+  'tasks-cloudflare.yaml',
+]);
+
+function readProductionPush(
+  input: Pick<
+    ResolveProductionTargetsInput,
+    'eventPath' | 'headSha' | 'rootDir'
+  >
+) {
+  return resolveChangedFiles({
+    ...input,
+    eventName: 'push',
+    workflowName: 'vercel-production.yaml',
+  });
+}
+
+function isDatabaseToolingOnlyPush(files: string[]) {
+  return (
+    files.some(isDatabaseToolingPath) &&
+    files.every(
+      (path) =>
+        isDatabaseToolingPath(path) ||
+        path.startsWith('apps/docs/') ||
+        path.startsWith('docs-internal/') ||
+        path.startsWith('plugins/tuturuuu/skills/') ||
+        path === 'scripts/run-script-tests.js'
+    )
+  );
+}
 
 function appendGithubOutput(output: Record<string, string>) {
   const githubOutput = process.env.GITHUB_OUTPUT;
@@ -88,6 +129,7 @@ export function appendStepSummary(
 
 export async function resolveProductionTargets({
   eventName = process.env.GITHUB_EVENT_NAME,
+  eventPath,
   headSha = process.env.GITHUB_SHA,
   refName = process.env.GITHUB_REF_NAME,
   packageResume = false,
@@ -132,26 +174,38 @@ export async function resolveProductionTargets({
         };
       }
       const commitDriven = selectionEvent === 'push';
-      const changeResult = await resolveChangedFiles({
+      let changeResult = await resolveChangedFiles({
         requireExplicitDeployment: packageResume,
         eventName: selectionEvent,
+        eventPath,
         headSha,
         refName,
         rootDir,
         workflowName: productionWorkflow,
       });
-      // A Cloudflare Worker without a successful marker has no proven serving
-      // baseline (a failed or partial release records none). Ordinary
-      // commit-driven selection fails closed instead of reselecting it;
-      // operator dispatch and exact package recovery stay explicit admissions.
+      // Tasks serves on its Worker. The production push can establish that
+      // its inputs changed while the publisher bootstraps the serving marker.
+      if (
+        commitDriven &&
+        !packageResume &&
+        productionWorkflow === 'tasks-cloudflare.yaml' &&
+        !changeResult.available &&
+        changeResult.source !== 'git-diff-error'
+      ) {
+        const push = await readProductionPush({ eventPath, headSha, rootDir });
+        if (
+          push.available &&
+          push.source === 'push-compare' &&
+          push.headSha === headSha
+        )
+          changeResult = push;
+      }
       if (
         commitDriven &&
         !packageResume &&
         cloudflareProductionWorkflows.has(productionWorkflow) &&
-        // Tasks already serves on its Worker. Its publisher captures and
-        // verifies the current deployment before bootstrapping the first marker.
-        productionWorkflow !== 'tasks-cloudflare.yaml' &&
-        changeResult.source === 'deployment-marker-unavailable'
+        !changeResult.available &&
+        changeResult.source.startsWith('deployment-marker')
       ) {
         return {
           held: true,
@@ -162,13 +216,11 @@ export async function resolveProductionTargets({
           workflowName: productionWorkflow,
         };
       }
-      // An exact deployment marker is positive coverage evidence, not an
-      // unavailable empty changed-file list. Ordinary dispatch semantics stay intact.
+      // A known empty range has no deployment inputs to publish.
       if (
-        packageResume &&
+        commitDriven &&
         changeResult.available &&
-        changeResult.source === 'deployment-marker' &&
-        changeResult.baseSha === headSha
+        changeResult.files.length === 0
       ) {
         return {
           changeResult,
@@ -195,13 +247,51 @@ export async function resolveProductionTargets({
   );
 }
 
+export async function resolveProductionPlan(
+  input: ResolveProductionTargetsInput
+) {
+  const decisions = await resolveProductionTargets(input);
+  const event = input.eventName ?? process.env.GITHUB_EVENT_NAME;
+  if (event !== 'push') return { decisions, verifyWeb: true };
+
+  const { eventPath, headSha, rootDir, refName } = input;
+  const push = await readProductionPush({ eventPath, headSha, rootDir });
+  if (
+    !push.available ||
+    push.source !== 'push-compare' ||
+    push.headSha !== (headSha ?? process.env.GITHUB_SHA) ||
+    !isDatabaseToolingOnlyPush(push.files) ||
+    decisions.some(
+      ({ shouldRun, workflowName }) =>
+        shouldRun && appPickerWorkflows.has(workflowName)
+    )
+  ) {
+    return { decisions, verifyWeb: true };
+  }
+
+  const pendingDatabase = await resolveChangedFiles({
+    eventName: 'workflow_run',
+    headSha,
+    refName,
+    requireDeploymentRange: true,
+    rootDir,
+    workflowName: 'supabase-production.yaml',
+  });
+  return {
+    decisions,
+    verifyWeb:
+      !pendingDatabase.available ||
+      pendingDatabase.files.some(isDatabaseSchemaPath),
+  };
+}
+
 async function main() {
   const summaryPathIndex = process.argv.indexOf('--step-summary');
   const summaryPath =
     summaryPathIndex >= 0 ? process.argv[summaryPathIndex + 1] : undefined;
   const resumeIndex = process.argv.indexOf('--package-resume');
   const expectedShaIndex = process.argv.indexOf('--expected-sha');
-  const decisions = await resolveProductionTargets({
+  const { decisions, verifyWeb } = await resolveProductionPlan({
     packageResume: resumeIndex >= 0 && process.argv[resumeIndex + 1] === 'true',
     expectedSha:
       expectedShaIndex >= 0 ? process.argv[expectedShaIndex + 1] : undefined,
@@ -219,6 +309,7 @@ async function main() {
 
   console.log(`Selected ${workflows.length} production workflow(s).`);
   appendGithubOutput({
+    verify_web: String(verifyWeb),
     workflow_count: String(workflows.length),
     workflows_json: JSON.stringify(workflows),
   });

@@ -983,12 +983,12 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   a satellite-owned API or UI, discover it from Playwright's shard-specific
   `--list` output, start only that satellite, and route the request through its
   Portless origin instead of relying on a removed proxy in `apps/web`.
-- Production classifies migration SQL and explicit CI controls across the
-  last successful database marker to the exact target SHA. Keep the writer
-  serialized and repeat the SQL diff in the protected job before Supabase setup
-  or credential access. An empty diff is a successful no-op. An unknown range
-  fails. The matching planner, current Cloudflare Web marker and successful
-  staging proof remain mandatory. See the [production migration runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#production-migration-dispatch).
+- Production evaluates migration SQL across the last successful database
+  marker to the exact target. The serialized writer repeats the SQL diff before
+  credentials. Empty permits a requested sync only. Unknown fails the writer.
+  The current Web marker and staging proof remain mandatory. Database tooling is
+  outside app impact. Unknown database ranges select Web. App diff errors select the app.
+  See the [production migration runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#production-migration-dispatch).
 - Keep [cache credentials and held publisher admission](wave1-production-credentials.md)
   step scoped, outside workflow/job environments and `GITHUB_ENV`. Repository
   `TURBO_TOKEN` is for trusted jobs only; `TURBO_TEAM` is a repository variable

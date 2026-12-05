@@ -80,6 +80,13 @@ unavailable marker, unprovable history or Git
 error fails the gate. The writer runs `supabase db push --remote --include-all
 --yes` from `apps/database` and applies pending migrations only.
 
+A production push limited to database tooling and its
+supporting docs, skills or root test catalog skips Web verification when a
+known database range is empty of migration SQL and no affected picker client
+requires it. An unavailable database range selects Web for verification. An
+app range with a Git diff error keeps selection open. Tasks uses the verified
+production push range to select its first release when it has no serving marker.
+
 1. Before promotion, require the manifest to state
    `migrations: yes → dispatch at marker` or `migrations: none`. For a migration
    promotion, include the precomputed 40-hex `migration_patch_id` from
