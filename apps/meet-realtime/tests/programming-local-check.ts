@@ -255,11 +255,26 @@ try {
     ),
     'presence never carries the owner account id'
   );
+  // A viewer's edit is answered with `rejected`, never applied or relayed,
+  // and the viewer stays connected to resync.
+  viewer.doc.getMap<Y.Text>('files').get('main.py')!.insert(0, '# viewer\n');
   viewer.update();
   await until(
-    () => viewer.socket.readyState === WebSocket.CLOSED,
+    () => viewer.messages.some((message) => message.type === 'rejected'),
     'viewer update rejected'
   );
+  assert.equal(
+    viewer.socket.readyState,
+    WebSocket.OPEN,
+    'a rejected viewer stays connected'
+  );
+  for (const peer of [owner, editor])
+    assert(
+      !programmingDocumentSnapshot(peer.doc).files.some((file) =>
+        file.content.includes('# viewer')
+      ),
+      'a viewer edit never reaches the room'
+    );
   const runId = randomUUID();
   const runnerId = randomUUID();
   activeRun = runId;
