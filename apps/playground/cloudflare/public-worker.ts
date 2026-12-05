@@ -46,26 +46,36 @@ async function staffOnly(request: Request, env: PublicEnvironment) {
   if (!env.ABUSE_GUARD || !pepper || !isStrongGuardSecret(pepper))
     return deny(503);
   try {
+    const staff = (await import.meta.viteRsc.loadModule(
+      'rsc',
+      'staff-access'
+    )) as StaffModule;
     const guard = createAbuseGuardClient({
       family: 'proxy',
       pepper,
       transport: createBindingGuardTransport(env.ABUSE_GUARD, 250),
     });
-    const source = guardSourceBucket(request.headers.get('CF-Connecting-IP'));
+    // A verified app session spends its own budget; anything else (any
+    // cookie, any bearer) spends its client address's. No shared bucket, so
+    // unverified traffic cannot lock staff out.
+    const subject = staff.verifiedAppSessionSubject(request);
     const window = {
       key: 'requests',
       windowMs: 60_000,
       algo: 'sliding' as const,
     };
     const admission = await guard.hitWindows([
-      {
-        partition: 'playground:staff:' + source,
-        windows: [{ ...window, limit: 20 }],
-      },
-      {
-        partition: 'playground:staff:all',
-        windows: [{ ...window, limit: 120 }],
-      },
+      subject
+        ? {
+            partition: 'playground:staff:user:' + subject,
+            windows: [{ ...window, limit: 120 }],
+          }
+        : {
+            partition:
+              'playground:staff:' +
+              guardSourceBucket(request.headers.get('CF-Connecting-IP')),
+            windows: [{ ...window, limit: 20 }],
+          },
     ]);
     if (!admission.ok) return deny(429);
 
@@ -87,10 +97,6 @@ async function staffOnly(request: Request, env: PublicEnvironment) {
         throw new Error('Playground staff reads cannot follow redirects');
       return response;
     };
-    const staff = (await import.meta.viteRsc.loadModule(
-      'rsc',
-      'staff-access'
-    )) as StaffModule;
     signal.throwIfAborted();
     const result = await staff.getPlaygroundAccess(request, fetch);
     return signal.aborted ? deny(503) : result.ok ? null : deny(result.status);

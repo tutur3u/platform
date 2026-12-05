@@ -78,84 +78,86 @@ test(
           secret: syntheticSecret,
         }),
     });
-    const worker = await startWorker({
-      config: join(scratch, relative(app, configPath)),
-      envFiles: [envFile],
-      sendMetrics: false,
-      bindings: {
-        ...guardBindings,
-        TUTURUUU_APP_COORDINATION_SECRET: {
-          type: 'secret_text',
-          value: syntheticSecret,
+    const launch = (patch = (bindings) => bindings) =>
+      startWorker({
+        config: join(scratch, relative(app, configPath)),
+        envFiles: [envFile],
+        sendMetrics: false,
+        bindings: patch({
+          ...guardBindings,
+          TUTURUUU_APP_COORDINATION_SECRET: {
+            type: 'secret_text',
+            value: syntheticSecret,
+          },
+          SUPABASE_SECRET_KEY: {
+            type: 'secret_text',
+            value: 'synthetic-only-admin',
+          },
+          NEXT_PUBLIC_SUPABASE_URL: { type: 'plain_text', value: authOrigin },
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: {
+            type: 'plain_text',
+            value: 'sb_publishable_playground_fixture',
+          },
+        }),
+        build: { bundle: false, processEntrypoint: false },
+        dev: {
+          remote: false,
+          watch: false,
+          persist: false,
+          inspector: false,
+          liveReload: false,
+          generateTypes: false,
+          enableContainers: false,
+          registry,
+          server: { hostname: '127.0.0.1', port: 0 },
+          inferOriginFromRoutes: false,
+          routeRequestsByRoutes: false,
+          auth: () => {
+            throw new Error('Provider access forbidden');
+          },
+          outboundService: (req) => {
+            const url = new URL(req.url);
+            egress.push(url.origin + url.pathname);
+            if (url.origin !== authOrigin || req.method !== 'GET')
+              return new Response(null, { status: 502 });
+            const id = url.pathname.match(
+              /^\/auth\/v1\/admin\/users\/([a-f0-9-]+)$/u
+            )?.[1];
+            if (id === error)
+              return Response.json({ message: 'unavailable' }, { status: 503 });
+            if (id === staff || id === outside) {
+              return Response.json({
+                id,
+                aud: 'authenticated',
+                email:
+                  id === staff
+                    ? 'staff-fixture@tuturuuu.com'
+                    : 'outside@example.com',
+                email_confirmed_at: '2026-01-01T00:00:00Z',
+                identities: [{ provider: 'email' }],
+                app_metadata: {},
+                user_metadata: {},
+              });
+            }
+            if (
+              url.pathname === '/rest/v1/workspace_members' &&
+              url.searchParams.get('user_id') === 'eq.' + staff
+            )
+              return Response.json([{ type: 'MEMBER' }]);
+            return new Response(null, { status: 404 });
+          },
         },
-        SUPABASE_SECRET_KEY: {
-          type: 'secret_text',
-          value: 'synthetic-only-admin',
-        },
-        NEXT_PUBLIC_SUPABASE_URL: { type: 'plain_text', value: authOrigin },
-        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: {
-          type: 'plain_text',
-          value: 'sb_publishable_playground_fixture',
-        },
-      },
-      build: { bundle: false, processEntrypoint: false },
-      dev: {
-        remote: false,
-        watch: false,
-        persist: false,
-        inspector: false,
-        liveReload: false,
-        generateTypes: false,
-        enableContainers: false,
-        registry,
-        server: { hostname: '127.0.0.1', port: 0 },
-        inferOriginFromRoutes: false,
-        routeRequestsByRoutes: false,
-        auth: () => {
-          throw new Error('Provider access forbidden');
-        },
-        outboundService: (req) => {
-          const url = new URL(req.url);
-          egress.push(url.origin + url.pathname);
-          if (url.origin !== authOrigin || req.method !== 'GET')
-            return new Response(null, { status: 502 });
-          const id = url.pathname.match(
-            /^\/auth\/v1\/admin\/users\/([a-f0-9-]+)$/u
-          )?.[1];
-          if (id === error)
-            return Response.json({ message: 'unavailable' }, { status: 503 });
-          if (id === staff || id === outside) {
-            return Response.json({
-              id,
-              aud: 'authenticated',
-              email:
-                id === staff
-                  ? 'staff-fixture@tuturuuu.com'
-                  : 'outside@example.com',
-              email_confirmed_at: '2026-01-01T00:00:00Z',
-              identities: [{ provider: 'email' }],
-              app_metadata: {},
-              user_metadata: {},
-            });
-          }
-          if (
-            url.pathname === '/rest/v1/workspace_members' &&
-            url.searchParams.get('user_id') === 'eq.' + staff
-          )
-            return Response.json([{ type: 'MEMBER' }]);
-          return new Response(null, { status: 404 });
-        },
-      },
-    });
+      });
+    const worker = await launch();
     t.after(() => worker.dispose());
     await worker.ready;
     const origin = await worker.url;
-    const call = (path, headers = {}, method = 'GET') =>
+    const callAt = (at, path, headers = {}, method = 'GET') =>
       new Promise((resolve, reject) => {
         const req = request(
           {
-            hostname: origin.hostname,
-            port: origin.port,
+            hostname: at.hostname,
+            port: at.port,
             path,
             method,
             headers: {
@@ -198,6 +200,7 @@ test(
         req.on('error', reject);
         req.end();
       });
+    const call = (...args) => callAt(origin, ...args);
     for (const [name, headers, expected, lookups] of [
       ['signed-out refused', {}, 401, 0],
       ['non-staff refused', session(outside), 403, 1],
@@ -362,6 +365,109 @@ test(
       egress.length,
       beforeClosedIngress,
       'Closed routes and the build probe must never contact an upstream'
+    );
+
+    await t.test(
+      'an expired central session is refused without a refresh',
+      async () => {
+        const now = Math.floor(Date.now() / 1000);
+        const b64 = (value) =>
+          Buffer.from(JSON.stringify(value)).toString('base64url');
+        const access = [
+          b64({ alg: 'HS256' }),
+          b64({ sub: staff, exp: now - 60 }),
+          'x',
+        ].join('.');
+        const expired = b64({
+          access_token: access,
+          token_type: 'bearer',
+          expires_at: now - 60,
+          refresh_token: 'central-refresh-token',
+          user: { id: staff, aud: 'authenticated' },
+        });
+        const before = egress.length;
+        const response = await call('/playground', {
+          cookie: 'sb-playground-auth-auth-token=base64-' + expired,
+        });
+        assert.equal(response.status, 401);
+        assert.deepEqual(
+          egress.slice(before).filter((url) => url.includes('/auth/v1/token')),
+          []
+        );
+      }
+    );
+
+    for (const [name, patch] of [
+      ['missing', ({ ABUSE_GUARD_KEY_PEPPER: _, ...rest }) => rest],
+      [
+        'weak',
+        (bindings) => ({
+          ...bindings,
+          ABUSE_GUARD_KEY_PEPPER: {
+            type: 'secret_text',
+            value: 'short-pepper',
+          },
+        }),
+      ],
+    ])
+      await t.test(
+        `a ${name} guard pepper fails closed before any read`,
+        async () => {
+          const closed = await launch(patch);
+          t.after(() => closed.dispose());
+          await closed.ready;
+          const before = egress.length;
+          const response = await callAt(
+            await closed.url,
+            '/playground',
+            session(staff)
+          );
+          assert.equal(response.status, 503);
+          assert.equal(response.body, '');
+          assert.equal(egress.length, before);
+        }
+      );
+
+    await t.test(
+      'unverified cookie traffic cannot spend a staff budget',
+      async () => {
+        const staffIp = '203.0.113.9';
+        for (let i = 1; i <= 125; i++)
+          await call('/playground', {
+            cookie: 'spam=' + i,
+            'cf-connecting-ip': '198.51.100.' + i,
+          });
+        for (let i = 1; i <= 20; i++)
+          assert.equal(
+            (
+              await call('/playground', {
+                cookie: 'spam=' + i,
+                'cf-connecting-ip': staffIp,
+              })
+            ).status,
+            401
+          );
+        assert.equal(
+          (
+            await call('/playground', {
+              cookie: 'spam=21',
+              'cf-connecting-ip': staffIp,
+            })
+          ).status,
+          429
+        );
+        for (const ip of [staffIp, '203.0.113.10'])
+          assert.equal(
+            (
+              await call('/playground', {
+                ...session(staff),
+                'cf-connecting-ip': ip,
+              })
+            ).status,
+            200,
+            ip
+          );
+      }
     );
   }
 );
