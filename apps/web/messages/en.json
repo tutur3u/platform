@@ -17537,6 +17537,9 @@
       "workspaces": "Top Workspaces by Usage"
     }
   },
+  "research": {
+    "nav_title": "Research"
+  },
   "reset-password": {
     "check-spam": "If you don't receive an email within a few minutes, please check your spam or junk folder.",
     "confirm-password": "Confirm password",

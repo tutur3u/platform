@@ -17544,6 +17544,9 @@
       "workspaces": "Không Gian Sử Dụng Nhiều Nhất"
     }
   },
+  "research": {
+    "nav_title": "Nghiên cứu"
+  },
   "reset-password": {
     "check-spam": "Nếu bạn không nhận được email trong vòng vài phút, vui lòng kiểm tra thư mục spam hoặc thùng rác.",
     "confirm-password": "Xác nhận mật khẩu",

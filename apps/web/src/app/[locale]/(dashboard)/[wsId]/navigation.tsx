@@ -10,6 +10,7 @@ import {
 import { isExactTuturuuuDotComEmail } from '@tuturuuu/utils/email/client';
 import { notFound } from 'next/navigation';
 import { getFeedbackStaffIdentity } from '@/lib/product-feedback-staff';
+import { RESEARCH_ROUTING_ENABLED } from '@/lib/research-routing';
 import {
   createDashboardNavigationIcon,
   type DashboardNavigationLink,
@@ -334,6 +335,25 @@ export async function WorkspaceNavigationLinks({
             external: isAppMounted('wiki'),
             appSlug: 'wiki',
             icon: createDashboardNavigationIcon('BookOpenCheck', 'h-5 w-5'),
+            children: [],
+            experimental: 'beta',
+          } satisfies DashboardNavigationLink,
+        ]
+      : []),
+    // Research is staff and partner only: the link exists only where the
+    // workspace has `research_app` on, matching the app's own not-found gate,
+    // and only once Research routing is enabled.
+    ...(!ENABLE_AI_ONLY &&
+    RESEARCH_ROUTING_ENABLED &&
+    hasSecret('research_app', 'true')
+      ? [
+          {
+            id: 'research',
+            title: t('research.nav_title'),
+            href: `/research/${personalOrWsId}`,
+            aliases: [`/research/${personalOrWsId}/*`],
+            external: true,
+            icon: createDashboardNavigationIcon('FlaskConical', 'h-5 w-5'),
             children: [],
             experimental: 'beta',
           } satisfies DashboardNavigationLink,

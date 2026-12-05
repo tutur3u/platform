@@ -39,16 +39,9 @@ import { NextResponse } from 'next/server';
 import { BASE_URL, PUBLIC_PATHS } from './constants/common';
 import { defaultLocale, type Locale, supportedLocales } from './i18n/routing';
 import {
-  handleChatAppRedirectRoute,
-  handleContactsAppRedirectRoute,
-  handleDriveAppRedirectRoute,
-  handleFinanceAppRedirectRoute,
-  handleFormsAppRedirectRoute,
-  handleMailAppRedirectRoute,
-  handleMeetAppRedirectRoute,
-  handleSharedFormRedirectRoute,
-  handleTrackAppRedirectRoute,
+  handleResearchHostRedirect,
   redirectToToolsApp,
+  SATELLITE_REDIRECT_ROUTES,
 } from './lib/apex-app-redirects';
 import {
   calendarPreferenceGuardOptions,
@@ -784,6 +777,8 @@ async function guardGuestWorkspaceRoute({
 }
 
 async function webProxy(req: NextRequest): Promise<NextResponse> {
+  const researchHostResponse = handleResearchHostRedirect(req);
+  if (researchHostResponse) return researchHostResponse;
   const publicPageResponse = await proxyPublicPageRequest(req);
   if (publicPageResponse) return publicPageResponse;
 
@@ -846,20 +841,8 @@ async function webProxy(req: NextRequest): Promise<NextResponse> {
   const legacyRewiseResponse = legacyRewiseRedirect(req);
   if (legacyRewiseResponse) return legacyRewiseResponse;
 
-  // Routes owned by satellite apps redirect before the auth proxy runs, so
-  // anonymous shared-form respondents and social crawlers are never bounced
-  // to /login (Forms lives wholly on forms.tuturuuu.com).
-  for (const satelliteRedirect of [
-    handleMailAppRedirectRoute,
-    handleFinanceAppRedirectRoute,
-    handleDriveAppRedirectRoute,
-    handleChatAppRedirectRoute,
-    handleTrackAppRedirectRoute,
-    handleMeetAppRedirectRoute,
-    handleContactsAppRedirectRoute,
-    handleSharedFormRedirectRoute,
-    handleFormsAppRedirectRoute,
-  ]) {
+  // Routes owned by satellite apps redirect before the auth proxy runs.
+  for (const satelliteRedirect of SATELLITE_REDIRECT_ROUTES) {
     const response = satelliteRedirect(req);
     if (response) return response;
   }

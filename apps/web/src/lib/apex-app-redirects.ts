@@ -18,6 +18,7 @@ import { getFinanceAppOrigin } from './finance-app-url';
 import { getFormsAppOrigin } from './forms-app-url';
 import { getMailAppOrigin } from './mail-app-url';
 import { getMeetAppOrigin } from './meet-app-url';
+import { RESEARCH_ROUTING_ENABLED } from './research-routing';
 import { getToolsAppOrigin } from './tools-app-url';
 import { getTrackAppOrigin } from './track-app-url';
 
@@ -114,6 +115,52 @@ export function handleContactsAppRedirectRoute(
   return null;
 }
 
+/** The legacy Research host; the app lives only under the shared origin. */
+export const RESEARCH_LEGACY_HOST = 'research.tuturuuu.com';
+const RESEARCH_APP_URL = `${SHARED_APP_ORIGIN}/research`;
+
+interface ResearchRoutingOptions {
+  /** Defaults to the committed `RESEARCH_ROUTING_ENABLED` switch. */
+  enabled?: boolean;
+}
+
+/**
+ * With routing enabled, `research.tuturuuu.com/*` answers a permanent 308 to
+ * `tuturuuu.com/research/*`, keeping the path (locale prefix included) and
+ * the query. The fragment never reaches the server, so the browser keeps it
+ * on the target. With routing dormant it never answers.
+ */
+export function handleResearchHostRedirect(
+  req: NextRequest,
+  { enabled = RESEARCH_ROUTING_ENABLED }: ResearchRoutingOptions = {}
+): NextResponse | null {
+  if (!enabled) return null;
+  if (req.nextUrl.hostname.toLowerCase() !== RESEARCH_LEGACY_HOST) return null;
+  const redirectUrl = new URL(RESEARCH_APP_URL);
+  if (req.nextUrl.pathname !== '/') {
+    redirectUrl.pathname = `${redirectUrl.pathname}${req.nextUrl.pathname}`;
+  }
+  redirectUrl.search = req.nextUrl.search;
+  return NextResponse.redirect(redirectUrl, 308);
+}
+
+/**
+ * With routing enabled, `/<locale>/<ws>/research/*` moves to the Research
+ * app, locale first. With routing dormant it never answers.
+ */
+export function handleResearchAppRedirectRoute(
+  req: NextRequest,
+  { enabled = RESEARCH_ROUTING_ENABLED }: ResearchRoutingOptions = {}
+): NextResponse | null {
+  if (!enabled) return null;
+  return handleWorkspaceSatelliteRedirectRoute(req, {
+    appOrigin: RESEARCH_APP_URL,
+    routeSegment: 'research',
+    preserveLocale: true,
+    status: 308,
+  });
+}
+
 export function handleFormsAppRedirectRoute(
   req: NextRequest
 ): NextResponse | null {
@@ -167,13 +214,18 @@ function handleWorkspaceSatelliteRedirectRoute(
   req: NextRequest,
   {
     appOrigin,
+    preserveLocale = false,
     preserveRouteSegment = false,
     routeSegment,
+    status,
     workspacePrefix,
   }: {
     appOrigin: string;
+    /** Keep a leading locale segment in front of the workspace. */
+    preserveLocale?: boolean;
     preserveRouteSegment?: boolean;
     routeSegment: string;
+    status?: 307 | 308;
     workspacePrefix?: string;
   }
 ): NextResponse | null {
@@ -202,6 +254,7 @@ function handleWorkspaceSatelliteRedirectRoute(
   const redirectUrl = new URL(appOrigin);
   redirectUrl.pathname = [
     redirectUrl.pathname.replace(/\/$/u, ''),
+    ...(preserveLocale && hasLocale ? [pathSegments[0]] : []),
     ...(workspacePrefix ? [workspacePrefix] : []),
     workspaceSlug,
     ...(preserveRouteSegment ? [routeSegment] : []),
@@ -209,5 +262,23 @@ function handleWorkspaceSatelliteRedirectRoute(
   ].join('/');
   redirectUrl.search = req.nextUrl.search;
 
-  return NextResponse.redirect(redirectUrl);
+  return NextResponse.redirect(redirectUrl, status);
 }
+
+/**
+ * Routes owned by satellite apps, checked in order before the auth proxy so
+ * anonymous shared-form respondents and social crawlers are never bounced to
+ * /login.
+ */
+export const SATELLITE_REDIRECT_ROUTES = [
+  handleMailAppRedirectRoute,
+  handleFinanceAppRedirectRoute,
+  handleDriveAppRedirectRoute,
+  handleChatAppRedirectRoute,
+  handleTrackAppRedirectRoute,
+  handleMeetAppRedirectRoute,
+  handleContactsAppRedirectRoute,
+  handleSharedFormRedirectRoute,
+  handleFormsAppRedirectRoute,
+  handleResearchAppRedirectRoute,
+] as const satisfies readonly ((req: NextRequest) => NextResponse | null)[];

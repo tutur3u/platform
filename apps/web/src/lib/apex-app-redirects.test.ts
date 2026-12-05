@@ -33,3 +33,14 @@ it('keeps existing Web redirects before Apex activation', () => {
     'https://tools.tuturuuu.com/qr?value=hello'
   );
 });
+
+it('keeps locale-dropping redirects for existing satellites', () => {
+  vi.stubEnv('FINANCE_APP_URL', 'https://finance.tuturuuu.com');
+  const finance = handleFinanceAppRedirectRoute(
+    new NextRequest('https://tuturuuu.com/en/internal/finance')
+  );
+  expect(finance?.status).toBe(307);
+  expect(finance?.headers.get('location')).toBe(
+    'https://finance.tuturuuu.com/internal'
+  );
+});

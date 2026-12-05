@@ -47,6 +47,7 @@ vi.mock('@tuturuuu/icons/lucide', async () => {
     'Database',
     'FileEdit',
     'FileText',
+    'FlaskConical',
     'FolderSync',
     'GalleryVerticalEnd',
     'Gauge',

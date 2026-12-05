@@ -1264,7 +1264,10 @@
       "createdAt": "2026-12-05",
       "apps": ["web", "research"],
       "appsComplete": true,
-      "sources": ["packages/utils/src/feature-flags/data.ts"],
+      "sources": [
+        "packages/utils/src/feature-flags/data.ts",
+        "apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation.tsx"
+      ],
       "defaults": {
         "development": false,
         "staging": false,

@@ -41,6 +41,7 @@ const NAVIGATION_ICON_NAMES = [
   'Database',
   'FileEdit',
   'FileText',
+  'FlaskConical',
   'FolderSync',
   'GalleryVerticalEnd',
   'Gauge',
