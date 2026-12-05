@@ -1,3 +1,4 @@
+import { runtimeAppBase } from '@tuturuuu/start-bridge/app-url';
 import { createPageMetadata } from '@tuturuuu/utils/common/metadata';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -74,7 +75,10 @@ export async function generateMetadata({
 }: PageProps): Promise<Metadata> {
   const { locale, owner, repo, view = [] } = await params;
   return createPageMetadata({
-    baseUrl: 'https://git.tuturuuu.com',
+    baseUrl:
+      runtimeAppBase() === '/git'
+        ? 'https://tuturuuu.com/git'
+        : 'https://git.tuturuuu.com',
     description: `Browse ${owner}/${repo} on Tuturuuu Git`,
     locale,
     localePrefix: 'never',

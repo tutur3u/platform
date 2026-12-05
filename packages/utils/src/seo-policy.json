@@ -70,7 +70,8 @@
     "publicPatterns": ["f/[^/]+"]
   },
   "git": {
-    "origin": "https://git.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/git",
     "localePrefix": "never",
     "publicPaths": ["tutur3u/platform"],
     "publicPatterns": ["", "[^/]+/[^/]+(?:/.*)?"]

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { request } from 'node:http';
+import { request } from 'node:https';
 import { createRequire } from 'node:module';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { startNativeAbuseGuard } from '../../../scripts/ci/fixtures/native-abuse-guard.mjs';
+import { createLoopbackTlsFixture } from '../../../scripts/ci/fixtures/native-loopback-tls.mjs';
 import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 
 const app = 'git';
@@ -37,7 +38,9 @@ test(
     };
     const sdk = require('wrangler');
     const guardBindings = await startNativeAbuseGuard(t, sdk, registry);
-    const worker = await sdk.unstable_startWorker({
+    const { ca, httpsCertPath, httpsKeyPath } =
+      await createLoopbackTlsFixture(scratch);
+    const workerOptions = {
       config: configPath,
       envFiles: [envFile],
       sendMetrics: false,
@@ -60,7 +63,14 @@ test(
         generateTypes: false,
         enableContainers: false,
         registry,
-        server: { hostname: '127.0.0.1', port: 0 },
+        server: {
+          hostname: '127.0.0.1',
+          port: 0,
+          secure: true,
+          httpsCertPath,
+          httpsKeyPath,
+        },
+        origin: { secure: true },
         inferOriginFromRoutes: false,
         routeRequestsByRoutes: false,
         auth: () => {
@@ -72,18 +82,21 @@ test(
             headers: { 'content-type': 'application/json' },
           }),
       },
-    });
+    };
+    let worker = await sdk.unstable_startWorker(workerOptions);
     t.after(() => worker.dispose());
     await worker.ready;
-    const origin = await worker.url;
-    const get = (host, path = '/') =>
+    let origin = await worker.url;
+    const get = (host, path = '/', headers = {}) =>
       new Promise((resolveResponse, reject) => {
         request(
           {
             hostname: origin.hostname,
             port: origin.port,
             path,
-            headers: { host },
+            headers: { host, ...headers },
+            ca,
+            servername: '',
           },
           (response) => {
             const chunks = [];
@@ -118,6 +131,37 @@ test(
 
     const apex = 'tuturuuu.com';
     const assetProbe = '/tutur3u/platform';
+
+    await t.test(
+      'public SEO follows the serving origin and private paths stay private',
+      async () => {
+        for (const [host, base] of [
+          [canonical, ''],
+          ...(production ? [[apex, '/git']] : []),
+        ]) {
+          const path = `${base}${assetProbe}`;
+          const response = await get(host, path);
+          assert.equal(response.status, 200);
+          const canonicalTag = (
+            response.body.match(/<link\b[^>]*>/gu) ?? []
+          ).find((tag) => tag.includes('rel="canonical"'));
+          assert.equal(
+            canonicalTag?.match(/href="([^"]+)"/u)?.[1],
+            `https://${host}${path}`
+          );
+          if (config.vars.TUTURUUU_NOINDEX === '1' || host === apex) {
+            assert.match(response.headers['x-robots-tag'] ?? '', /noindex/u);
+          } else {
+            assert.doesNotMatch(
+              response.headers['x-robots-tag'] ?? '',
+              /noindex/u
+            );
+          }
+          const privatePage = await get(host, `${base}/verify-token`);
+          assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      }
+    );
     await t.test('every rendered resource loads from its page origin', (t) =>
       assertRenderedAssets(t, require, (path, host) => get(host, path), [
         { host: canonical, path: assetProbe },
@@ -132,6 +176,22 @@ test(
           : []),
       ])
     );
+    await t.test(
+      'legacy discovery assets keep their legacy URLs in shadow',
+      async () => {
+        const robots = await get(canonical, '/robots.txt');
+        const sitemap = await get(canonical, '/sitemap.xml');
+        assert.match(
+          robots.body,
+          /Sitemap: https:\/\/git\.tuturuuu\.com\/sitemap\.xml/u
+        );
+        assert.match(
+          sitemap.body,
+          /<loc>https:\/\/git\.tuturuuu\.com\/tutur3u\/platform<\/loc>/u
+        );
+      }
+    );
+
     if (!production) {
       assert.equal((await get(apex, '/git')).status, 404);
       return;
@@ -164,6 +224,44 @@ test(
       const build = JSON.parse(response.body);
       assert.equal(build.appName, 'git');
       assert.equal(build.commitHash, source);
+    }
+    if (production) {
+      await t.test(
+        'one emitted Worker makes the legacy 301 and apex canonical public together',
+        async () => {
+          // Boot a second immutable fixture. A settings patch can return
+          // while the first local runtime is still receiving requests.
+          await worker.dispose();
+          worker = await sdk.unstable_startWorker({
+            ...workerOptions,
+            bindings: {
+              ...workerOptions.bindings,
+              TTR_ONE_ORIGIN_GIT: { type: 'plain_text', value: 'on' },
+            },
+          });
+          await worker.ready;
+          origin = await worker.url;
+          const legacy = await get(canonical, assetProbe, {
+            Accept: 'text/html',
+          });
+          const mounted = await get(apex, `/git${assetProbe}`);
+          const target = `https://${apex}${`/git${assetProbe}`}`;
+          assert.equal(legacy.status, 301);
+          assert.equal(legacy.location, target);
+          assert.match(legacy.headers['x-robots-tag'] ?? '', /noindex/u);
+          assert.equal(mounted.status, 200);
+          assert.doesNotMatch(
+            mounted.headers['x-robots-tag'] ?? '',
+            /noindex/u
+          );
+          const canonicalTag = (
+            mounted.body.match(/<link\b[^>]*>/gu) ?? []
+          ).find((tag) => tag.includes('rel="canonical"'));
+          assert.equal(canonicalTag?.match(/href="([^"]+)"/u)?.[1], target);
+          const privatePage = await get(apex, '/git/verify-token');
+          assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      );
     }
   }
 );

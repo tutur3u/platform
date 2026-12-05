@@ -1,6 +1,7 @@
 /// <reference types="@vitejs/plugin-rsc/types" />
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
+import { withLegacySeoAsset } from '@tuturuuu/start-bridge/response-policy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
 import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
 import {
@@ -8,6 +9,7 @@ import {
   createBridgeHandler,
 } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
+import { applyOneOriginNoindex } from '@tuturuuu/utils/one-origin-routing';
 import { defaultLocale, supportedLocales } from '../src/i18n/routing';
 import {
   type EdgePageCacheStore,
@@ -28,6 +30,8 @@ export interface GitEnvironment {
   TUTURUUU_APP_COORDINATION_SECRET?: string;
   INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
+  TTR_ONE_ORIGIN_GIT?: string;
+  TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS?: string;
 }
 
 interface WorkerContext {
@@ -38,11 +42,17 @@ type WorkerCaches = { default?: EdgePageCacheStore };
 
 type ApiEntry = typeof import('../src/start-bridge/api-entry');
 
-const seoPolicy = {
+const legacySeoPolicy = {
   origin: 'https://git.tuturuuu.com',
   localePrefix: 'never',
   publicPaths: ['tutur3u/platform'],
   publicPatterns: ['', '[^/]+/[^/]+(?:/.*)?'],
+};
+
+const mountedSeoPolicy = {
+  ...legacySeoPolicy,
+  origin: 'https://tuturuuu.com',
+  basePath: '/git',
 };
 
 const mounts = {
@@ -77,11 +87,16 @@ const handler = () =>
     })
   );
 
+function cutoverMode(env: GitEnvironment) {
+  return env.TTR_ONE_ORIGIN_GIT ?? 'shadow';
+}
+
 async function render(
   request: Request,
   env: GitEnvironment,
   ctx: WorkerContext
 ) {
+  const mode = cutoverMode(env);
   let response: Response;
   try {
     if (process.env.NODE_ENV !== 'production')
@@ -97,11 +112,33 @@ async function render(
       throw new Error('Missing required Worker bindings');
     }
     configureGitAbuseGuard(env);
-    response = await (await handler())(request, env, ctx);
+    response = await (
+      await handler()
+    )(
+      request,
+      {
+        ...env,
+        TTR_ONE_ORIGIN_GIT: mode,
+        TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS:
+          env.TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS ?? '301',
+      },
+      ctx
+    );
+    if (
+      response.status === 301 &&
+      mode === 'on' &&
+      new URL(request.url).origin === legacySeoPolicy.origin
+    )
+      response = applyOneOriginNoindex(response);
   } catch (error) {
     console.error('[start-bridge] worker failed', error);
     response = bridgeErrorResponse();
   }
+  response = await withLegacySeoAsset(response, request, {
+    legacyOrigin: legacySeoPolicy.origin,
+    apexBase: mountedSeoPolicy.origin + mountedSeoPolicy.basePath,
+    passthrough: mode !== 'on',
+  });
   return appConfig.wrapResponse
     ? appConfig.wrapResponse(response, {
         request,
@@ -109,7 +146,10 @@ async function render(
         mounts,
         publicAssets,
         framablePaths: appConfig.framablePaths,
-        seoPolicy,
+        seoPolicy:
+          new URL(request.url).origin === mountedSeoPolicy.origin
+            ? mountedSeoPolicy
+            : legacySeoPolicy,
       })
     : response;
 }
@@ -117,7 +157,15 @@ async function render(
 export default {
   async fetch(request: Request, env: GitEnvironment, ctx: WorkerContext) {
     const store = (globalThis as { caches?: WorkerCaches }).caches?.default;
-    if (!store) return render(request, env, ctx);
+    const origin = new URL(request.url).origin;
+    // An old cached document must not beat a legacy 301 or a shadow-mode
+    // noindex response. Keep the existing edge cache for legacy passthrough.
+    if (
+      !store ||
+      origin === mountedSeoPolicy.origin ||
+      (origin === legacySeoPolicy.origin && cutoverMode(env) === 'on')
+    )
+      return render(request, env, ctx);
 
     return serveWithEdgePageCache({
       options: {

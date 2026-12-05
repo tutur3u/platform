@@ -49,8 +49,23 @@ describe('robots for a native Worker request', () => {
 });
 
 describe('encoded paths decode once before every check', () => {
-  const at = (app: 'git' | 'storefront', path: string) =>
-    robotsForUrl(policy[app], new URL(`${policy[app].origin}${path}`));
+  const at = (app: 'git' | 'storefront', path: string) => {
+    const config = policy[app];
+    const base = 'basePath' in config ? config.basePath : '';
+    return robotsForUrl(config, new URL(`${config.origin}${base}${path}`));
+  };
+
+  it('only indexes Git repository paths under the apex mount', () => {
+    expect(at('git', '/tutur3u/platform')).toBeNull();
+    for (const address of [
+      'https://git.tuturuuu.com/tutur3u/platform',
+      'https://tuturuuu.com/tutur3u/platform',
+    ]) {
+      expect(robotsForUrl(policy.git, new URL(address))).toBe(
+        PRIVATE_ROBOTS_HEADER
+      );
+    }
+  });
 
   it('keeps encoded reserved names private, with or without a locale', () => {
     // `[^/]+/[^/]+` would index these once decoded, so the reserved check
