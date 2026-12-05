@@ -25,6 +25,7 @@ export default defineConfig(({ command }) => {
   });
   return {
     base: bridge.base,
+    experimental: bridge.experimental,
     define: bridge.define,
     plugins: [
       startBridgeRscPlugin({

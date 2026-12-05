@@ -236,6 +236,18 @@ test(
         ])
     );
 
+    await t.test(
+      'the demo keeps its noindex policy on both hosts',
+      async () => {
+        const subdomain = await get('/demo');
+        assert.equal(subdomain.headers['x-robots-tag'], 'noindex, nofollow');
+        if (MOUNTED) {
+          const mounted = await call(`${BASE}/demo`, APEX);
+          assert.equal(mounted.headers['x-robots-tag'], 'noindex, nofollow');
+        }
+      }
+    );
+
     await t.test('build identity is the exact compiled source', async () => {
       // A public deploy-verification endpoint, read anonymously as production
       // smoke does (packages/utils/src/build-info-route.ts).

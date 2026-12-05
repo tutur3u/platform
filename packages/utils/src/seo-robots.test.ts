@@ -49,11 +49,11 @@ describe('robots for a native Worker request', () => {
 });
 
 describe('encoded paths decode once before every check', () => {
-  const at = (app: 'git' | 'storefront', path: string) => {
-    const config = policy[app];
-    const base = 'basePath' in config ? config.basePath : '';
-    return robotsForUrl(config, new URL(`${config.origin}${base}${path}`));
-  };
+  const at = (app: 'git' | 'storefront', path: string) =>
+    robotsForUrl(
+      policy[app],
+      new URL(`${policy[app].origin}${policy[app].basePath}${path}`)
+    );
 
   it('only indexes Git repository paths under the apex mount', () => {
     expect(at('git', '/tutur3u/platform')).toBeNull();

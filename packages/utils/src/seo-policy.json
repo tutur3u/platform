@@ -205,7 +205,8 @@
     "publicPatterns": []
   },
   "storefront": {
-    "origin": "https://storefront.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/storefront",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": ["[^/]+", "[^/]+/products/[^/]+"]
