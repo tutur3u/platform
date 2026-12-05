@@ -271,7 +271,7 @@ then verify the value with
 `gh variable get PROMOTION_PIN_SHAS -R tutur3u/platform`. To clear the last pin,
 use `gh variable delete PROMOTION_PIN_SHAS -R tutur3u/platform`.
 
-An already cancelled run needs an exact-SHA rerun or
+An already cancelled gating run needs an exact-SHA rerun or
 [release-candidate](/build/devops/release-candidates) dispatch. The workflow
 contract in `scripts/ci/main-supersession-workflows.test.js` covers protection
 for pins recorded before and after run creation.
@@ -447,6 +447,8 @@ PR verification can use a separately admitted runner pool. Routing follows trust
 The report-only Web browser workflow runs smoke or broader browser verification according to its trigger. It supplies browser evidence; it does not deploy the application. Its workflow-specific runtime exception does not resume other paused runtimes.
 
 The job runs on GitHub-hosted Ubuntu and installs Chromium with its Linux system dependencies. The scoped launcher admits only the trusted main workflow on GitHub-hosted Linux. The launcher carries only allowlisted nonsecret admission fields through the synthetic BuildKit `web_env`. The build entrypoint rechecks those fields before selecting Turbo Web `build:docker` with dependency builds at concurrency 1; missing context retains the paused root alias and invalid context is rejected. Keep fleet verification static; Docker and browser execution belong to the hosted job.
+
+Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `mail-e2e-report-only.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release.
 
 Inspect the Smoke or Nightly step and its reports for browser acceptance. A successful report-only workflow can contain a failed job, and a provisioning failure does not prove that browser tests ran. The dependency image must copy every workspace manifest and file-backed dependency before its frozen install; the focused CI dependency-context test checks that inventory.
 

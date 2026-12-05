@@ -2,8 +2,53 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import {
   evaluateRunState,
-  getRuns,
+  listCommitRuns,
 } from '../../plugins/tuturuuu/skills/tuturuuu-pr-merge-sync/scripts/watch_branch_runs.mjs';
+
+// Advisory workflows never gate promotion. They are matched by file path so a
+// new or renamed workflow stays required until it is listed here.
+export const ADVISORY_WORKFLOW_PATHS = new Set([
+  '.github/workflows/e2e-framework-report-only.yaml',
+  '.github/workflows/e2e-smoke-report-only.yaml',
+  '.github/workflows/mail-e2e-report-only.yaml',
+  '.github/workflows/mobile-e2e-framework-report-only.yaml',
+]);
+
+const WORKFLOW_ID = /^[1-9][0-9]*$/;
+
+export function isWorkflowId(value) {
+  return typeof value === 'string' && WORKFLOW_ID.test(value);
+}
+
+export function advisoryWorkflowIds(run, repository) {
+  const rows = run('gh', [
+    'api',
+    '--paginate',
+    `repos/${repository}/actions/workflows`,
+    '--jq',
+    '.workflows[] | [(.id | tostring), .path] | tojson',
+  ]);
+  // One JSON [id, path] row per line keeps ids and paths byte-exact. An id is
+  // advisory only when it is a decimal string listed exactly once with an
+  // allowlisted path; malformed, duplicated or conflicting rows stay required.
+  const pathsById = new Map();
+  for (const line of rows.split('\n').filter(Boolean)) {
+    const row = JSON.parse(line);
+    if (!Array.isArray(row) || !isWorkflowId(row[0])) continue;
+    const path = row.length === 2 ? row[1] : null;
+    pathsById.set(row[0], [...(pathsById.get(row[0]) ?? []), path]);
+  }
+  const ids = new Set();
+  for (const [id, paths] of pathsById) {
+    if (
+      paths.length === 1 &&
+      typeof paths[0] === 'string' &&
+      ADVISORY_WORKFLOW_PATHS.has(paths[0])
+    )
+      ids.add(id);
+  }
+  return ids;
+}
 
 export async function waitReleaseMain({
   repository,
@@ -19,6 +64,7 @@ export async function waitReleaseMain({
   const options = { repo: repository, branch: 'main', commit };
   const deadline = now() + timeoutMs;
   let previousReadyIds = '';
+  const advisoryIds = advisoryWorkflowIds(run, repository);
   while (now() < deadline) {
     const remote = run('git', ['ls-remote', 'origin', 'refs/heads/main']).split(
       /\s+/
@@ -28,20 +74,30 @@ export async function waitReleaseMain({
         'Main changed after release validation; production was not promoted'
       );
     // A retry/no-op can run on the same SHA it is checking. Waiting for this
-    // orchestration run itself would deadlock; all other runs remain required.
-    const runs = getRuns(run, options).filter(
-      (entry) => String(entry.databaseId) !== String(currentRun)
+    // orchestration run itself would deadlock. Allowlisted advisory workflows
+    // are skipped; every other run, including one with a missing or malformed
+    // workflow id, remains required.
+    const listing = listCommitRuns(run, options);
+    const runs = listing.runs.filter(
+      (entry) =>
+        String(entry.databaseId) !== String(currentRun) &&
+        !(
+          isWorkflowId(entry.workflowDatabaseId) &&
+          advisoryIds.has(entry.workflowDatabaseId)
+        )
     );
     const state = evaluateRunState(runs, options);
-    log(state.summary);
+    log(`${state.summary}${listing.complete ? '' : ' | listing=incomplete'}`);
     if (state.failures.length)
       throw new Error('Main CI failed; production was not promoted');
-    const ids = state.ready
-      ? runs
-          .map((entry) => entry.databaseId)
-          .sort()
-          .join(',')
-      : '';
+    // An incomplete listing can hide a required run, so it never settles.
+    const ids =
+      listing.complete && state.ready
+        ? runs
+            .map((entry) => entry.databaseId)
+            .sort()
+            .join(',')
+        : '';
     // Require a second settled observation so late push workflows can register.
     if (ids && ids === previousReadyIds) return commit;
     previousReadyIds = ids;

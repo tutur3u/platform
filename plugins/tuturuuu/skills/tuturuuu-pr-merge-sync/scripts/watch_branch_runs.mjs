@@ -86,23 +86,47 @@ export function createRunner(timeoutSeconds) {
     });
 }
 
-export function getRuns(run, { branch, commit, repo }) {
-  return JSON.parse(
+// One JSON object per page keeps ids as exact decimal strings and lets the
+// caller prove the listing is complete instead of trusting a capped view.
+const RUN_PAGE_JQ =
+  '{total: .total_count, runs: [.workflow_runs[] | {databaseId: (.id | tostring), workflowDatabaseId: (.workflow_id | tostring), workflowName: .name, status, conclusion, event, headSha: .head_sha, createdAt: .created_at, updatedAt: .updated_at, url: .html_url}]} | tojson';
+
+export function listCommitRuns(run, { branch, commit, repo }) {
+  const query = new URLSearchParams({
+    branch,
+    head_sha: commit,
+    per_page: '100',
+  });
+  const pages = String(
     run('gh', [
-      'run',
-      'list',
-      '--repo',
-      repo,
-      '--branch',
-      branch,
-      '--commit',
-      commit,
-      '--limit',
-      '100',
-      '--json',
-      'conclusion,createdAt,databaseId,event,headSha,status,updatedAt,url,workflowName',
+      'api',
+      '--paginate',
+      `repos/${repo}/actions/runs?${query}`,
+      '--jq',
+      RUN_PAGE_JQ,
     ])
-  );
+  )
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  if (pages.length === 0) throw new Error('GitHub returned no run pages.');
+  const runs = pages.flatMap((page) => page.runs);
+  const ids = new Set(runs.map((entry) => entry.databaseId));
+  // Runs registering mid-listing shift pages; a short, long or duplicated
+  // listing is incomplete and never counts as settled.
+  const complete =
+    pages.every((page) => page.total === pages[0].total) &&
+    Number.isSafeInteger(pages[0].total) &&
+    runs.length === pages[0].total &&
+    ids.size === runs.length &&
+    runs.every((entry) => entry.headSha === commit);
+  return { complete, runs };
+}
+
+export function getRuns(run, options) {
+  const { complete, runs } = listCommitRuns(run, options);
+  if (!complete) throw new Error('GitHub returned an incomplete run listing.');
+  return runs;
 }
 
 export function runState(run) {
@@ -156,8 +180,12 @@ export async function watchBranchRuns(options) {
   let lastSummary = '';
 
   for (;;) {
-    const runs = getRuns(run, options);
+    const { complete, runs } = listCommitRuns(run, options);
     const state = evaluateRunState(runs, options);
+    if (!complete) {
+      state.ready = false;
+      state.summary += ' | listing=incomplete';
+    }
 
     if (state.summary !== lastSummary) {
       console.log(`${new Date().toISOString()} ${state.summary}`);
