@@ -1,0 +1,18 @@
+# Cloudflare Tunnel connector for Research GPU node {{node_id}}, rendered by
+# `ttr research up --profile gpu-node`. It runs a locally managed tunnel from
+# the credentials file `cloudflared tunnel create` wrote; ttr never creates the
+# tunnel, logs in, or holds a token. See the node add provider packet.
+[Unit]
+Description=Tuturuuu Research Cloudflare Tunnel for node {{node_id}}
+After=network-online.target research-model-server.service
+Wants=network-online.target
+
+[Service]
+User=cloudflared
+ExecStart=/usr/bin/env cloudflared --no-autoupdate tunnel --config /etc/cloudflared/research-{{node_id}}.yml run
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

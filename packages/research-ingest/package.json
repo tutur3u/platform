@@ -15,6 +15,7 @@
     "@tuturuuu/research-bench": "workspace:*",
     "@tuturuuu/research-core": "workspace:*",
     "@tuturuuu/research-generator": "workspace:*",
+    "@tuturuuu/research-onprem": "workspace:*",
     "fflate": "0.8.3",
     "pdfjs-dist": "6.3.289",
     "postal-mime": "4.0.8"

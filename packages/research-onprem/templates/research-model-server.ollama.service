@@ -1,0 +1,19 @@
+# Research GPU node model server (Ollama), rendered by `ttr research up --profile gpu-node`.
+# Listens on loopback only; Cloudflare Tunnel behind Access is the only way in.
+# Pull each served model once as the research user: {{pull_commands}}
+[Unit]
+Description=Tuturuuu Research model server (Ollama) for node {{node_id}}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=research
+Environment=OLLAMA_HOST=127.0.0.1:{{port}}
+ExecStart=/usr/bin/env ollama serve
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

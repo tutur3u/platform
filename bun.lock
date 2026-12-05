@@ -4068,11 +4068,24 @@
         "@tuturuuu/research-bench": "workspace:*",
         "@tuturuuu/research-core": "workspace:*",
         "@tuturuuu/research-generator": "workspace:*",
+        "@tuturuuu/research-onprem": "workspace:*",
         "fflate": "0.8.3",
         "pdfjs-dist": "6.3.289",
         "postal-mime": "4.0.8",
       },
       "devDependencies": {
+        "@types/node": "^26.6.5",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/research-onprem": {
+      "name": "@tuturuuu/research-onprem",
+      "dependencies": {
+        "@tuturuuu/research-core": "workspace:*",
+      },
+      "devDependencies": {
+        "@electric-sql/pglite": "0.5.11",
+        "@tuturuuu/research-cloudflare": "workspace:*",
         "@types/node": "^26.6.5",
         "typescript": "7.0.2",
       },
@@ -7039,6 +7052,8 @@
     "@tuturuuu/research-generator": ["@tuturuuu/research-generator@workspace:packages/research-generator"],
 
     "@tuturuuu/research-ingest": ["@tuturuuu/research-ingest@workspace:packages/research-ingest"],
+
+    "@tuturuuu/research-onprem": ["@tuturuuu/research-onprem@workspace:packages/research-onprem"],
 
     "@tuturuuu/research-pipeline": ["@tuturuuu/research-pipeline@workspace:apps/research-pipeline"],
 

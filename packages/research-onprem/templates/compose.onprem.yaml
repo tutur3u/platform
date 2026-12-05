@@ -1,0 +1,38 @@
+# Tuturuuu Research on-prem services, rendered by `ttr research up --profile onprem`.
+# ttr research never starts this file. After review, an operator runs:
+#   docker compose --env-file research.env -f compose.yaml up -d
+# Every port binds to loopback only; put a reviewed reverse proxy in front for anything else.
+# Credentials come from research.env by variable name; this file holds no values.
+name: tuturuuu-research
+services:
+  # {{#postgres}}
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: research
+      POSTGRES_USER: research
+      POSTGRES_PASSWORD: ${RESEARCH_PG_PASSWORD:?set RESEARCH_PG_PASSWORD in research.env}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - research-postgres:/var/lib/postgresql/data
+  # {{/postgres}}
+  # {{#qdrant}}
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${{{qdrant_api_key_env}}:?set {{qdrant_api_key_env}} in research.env}
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - research-qdrant:/qdrant/storage
+  # {{/qdrant}}
+volumes:
+  # {{#postgres}}
+  research-postgres: {}
+  # {{/postgres}}
+  # {{#qdrant}}
+  research-qdrant: {}
+  # {{/qdrant}}

@@ -1,0 +1,17 @@
+# Research GPU node model server (llama.cpp), rendered by `ttr research up --profile gpu-node`.
+# Listens on loopback only; Cloudflare Tunnel behind Access is the only way in.
+[Unit]
+Description=Tuturuuu Research model server (llama.cpp) for node {{node_id}}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=research
+ExecStart=/usr/bin/env llama-server --hf-repo {{model}} --host 127.0.0.1 --port {{port}}
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

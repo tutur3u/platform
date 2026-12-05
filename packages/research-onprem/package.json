@@ -1,0 +1,22 @@
+{
+  "name": "@tuturuuu/research-onprem",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@tuturuuu/research-core": "workspace:*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.11",
+    "@tuturuuu/research-cloudflare": "workspace:*",
+    "@types/node": "^26.6.5",
+    "typescript": "7.0.2"
+  }
+}
