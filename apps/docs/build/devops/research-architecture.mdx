@@ -26,6 +26,17 @@ Each evidence span carries the file ID, one-based page, and inclusive start and 
 
 `Store.saveReview` atomically keeps an answer and its gold label, copying provenance from the reviewed fact or edge. It retains reviewer, time, uncertainty, and any corrected value. Overlap uses the latest answer from each distinct reviewer for the same project and item. An individual answer records that reviewer's judgment. A review surface owns the final item status and group decisions.
 
+## Ingestion
+
+`@tuturuuu/research-ingest` prepares documents for the pipeline. It detects the real format from content, reads it into normalized pages and segments, and stores everything through the same `Store` and `BlobStore` ports:
+
+- The original bytes go to `files/<sha256>`. Unknown formats keep an `unknown-type` flag, and recognized formats whose reader fails keep `unreadable`. The pipeline skips both.
+- The full reader output goes to `normalized/<documentId>/<readerVersion>.json`. Each segment's span (file ID, page, UTF-16 offsets, optional box) indexes its page text exactly.
+- The pipeline input is a content-addressed `prepared/<sha256>.json` of `SourcePage[]`, trimmed to the core input limits with page numbers unchanged, and saved as `Document.preparedBlobKey`.
+- Attachments and archive members are ingested as their own documents, named `<parent>!/<member>`, within shared run, depth, entry and decompression caps.
+
+OCR and transcription go through a separate `RecognitionRouter` port with explicit `ocr` and `transcribe` allowlist entries. `BoundedRecognizer` checks the model and host pair, a per-document page budget, a per-run call budget, a retry cap, and the project's `PipelineStore` fence before every call. A closed fence leaves pages pending. `@tuturuuu/research-generator` produces the synthetic files with ground truth, splits and the held-out guard. The [`ttr research` reference](/reference/packages/cli-research) covers the CLI, formats and limits.
+
 ## Cloudflare storage and shard capacity
 
 The D1 `research-control` database owns project records, policy, shard routing, audit, and the pipeline admission ledger. Each project maps to a configured D1 binding for documents, facts, entities, edges, reviews, gold, and pipeline scores. R2 stores original and prepared inputs in a separate area from pipeline artifacts. A shared 1,024-dimensional cosine Vectorize index uses a separate namespace and physical ID derivation per project.

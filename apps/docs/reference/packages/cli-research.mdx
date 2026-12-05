@@ -1,0 +1,137 @@
+---
+title: "ttr research"
+description: "Generate synthetic Research data with known ground truth and ingest any file tree into local adapters. Nothing is dropped, and no Cloudflare resource is written."
+updatedAt: "2026-12-06"
+audience: developers
+---
+
+`ttr research` runs the framework-free Research CLI from a platform checkout
+(`packages/research-ingest/src/cli/main.ts`). It finds the checkout by walking
+up from the current directory, or from `TTR_RESEARCH_ROOT`. Relative paths
+resolve from where you run it.
+
+```sh
+ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
+ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
+```
+
+`up --profile`, `node add`, `bench run` and `export` belong to later Research
+lanes. Until then they exit with code 2.
+
+## Generate
+
+`generate` builds a ground-truth graph first, then renders it into messy files.
+The default pack is `compliance-finance`, a fictional regulated domain
+(compliance and finance) with companies, officers, bank accounts, transfers,
+rules, filed reports and flagged transactions.
+
+| Output | Contents |
+| --- | --- |
+| `files/` | Text-layer PDFs, scanned PDFs and PNGs (rotated, skewed, speckled), EML and mbox with attachments, XLSX, CSV with `,` or `;`, DOCX, and ZIP archives. Some archives hold an unknown binary on purpose. Text mixes Vietnamese and English with varied number and date formats. |
+| `manifest.json` | Generator version, seed, size, each file's split and SHA-256, and the held-out commitment. |
+| `truth/tuning.json` | Train and dev cases, entities, facts, edges, and where each fact appears (file, page, verbatim evidence). |
+| `truth/held-out.json` | Held-out cases only, for final evaluation. |
+
+- `--size` is the number of top-level files. Each case renders up to five.
+- Output is a pure function of generator version, pack, seed and size, and is
+  byte-identical on every machine. A change that alters bytes for an existing
+  seed must bump `generatorVersion` (a pinned test enforces this).
+- Splits are assigned per case (14 train, 3 dev, 3 held-out in each block of
+  20), so a fact never spans splits. `selectSplits(..., 'tuning')` and
+  `tuningView` refuse held-out data with `HeldOutAccessError`. Bench and tuning
+  code reads only `truth/tuning.json`.
+- Names are synthesized from syllables. To keep generated names away from real
+  parties, set `RESEARCH_GENERATOR_DENYLIST_FILE` to a private file of tokens
+  (one per line, kept outside the repository). The generator re-rolls any name
+  that contains one.
+- The command refuses a non-empty output directory.
+
+## Ingest
+
+`ingest` reads a file or directory into in-memory Research stores with an
+immutable local blob store under `<out>/blobs`. It writes `<out>/report.json`
+(a per-file tree with status, detected format, pages, warnings and children)
+and `<out>/documents.json`. When the input directory has a generator
+`manifest.json`, each document keeps its split.
+
+Formats are detected from content, not the extension:
+
+| Format | Reader |
+| --- | --- |
+| PDF | Text layer per line with page-relative boxes. Pages without a text layer are scans: the largest image goes to OCR. |
+| Images | OCR, including handwriting, through the allowlisted OCR model. |
+| Email | EML and mbox (mboxrd unquoting) through `postal-mime`; Outlook MSG from its compound file. Attachments and forwarded messages become child files. |
+| Office | DOCX, XLSX, PPTX and OpenDocument from bounded zip extraction; DOC, XLS (BIFF8) and PPT from their compound streams. Embedded images become children. A damaged legacy file keeps lossy text and is marked `partial`. |
+| CSV/TSV | RFC 4180 rows with a detected delimiter, one segment per row. |
+| Audio | Transcript segments with timestamps through the allowlisted transcription model. |
+| Archives | ZIP, TAR and GZIP recurse; 7z and RAR are kept and flagged. |
+
+Every file is hashed and stored, including unknown and unreadable ones, which
+get `unknown-type` or `unreadable` flags. Only limits stop storage, and the
+report lists each refusal (`limit:<name>`). The exit code is 3 when a top-level
+file was refused.
+
+| Limit | Default |
+| --- | --- |
+| File size | 64 MiB |
+| Run total | 512 MiB and 10,000 files, members included |
+| Nesting depth (archives, attachments) | 4 |
+| Archive entries | 2,000 |
+| Decompressed entry | 64 MiB, and at most 200 times its compressed size |
+| Pages per document | 500 |
+| OCR pages per document | 24 |
+| Model calls per run | 500, at most 2 attempts each |
+
+Archive members are extracted in memory. Their names never become paths.
+Absolute, drive-relative and `..` names are kept as `_unsafe/<name>` with the
+original in the report. Links inside TAR files are recorded and never followed.
+No reader shells out or evaluates file content.
+
+### Models
+
+Without `--models`, scans and audio are stored and marked `needs-model`. To read
+them, pass a models file. It names every serving host, and secrets come from
+environment variables named in the file:
+
+```json
+{
+  "boundary": "our-machines",
+  "endpoints": [
+    {
+      "host": { "id": "lab-gpu-1", "displayName": "Tuturuuu GPU node lab-gpu-1", "kind": "our-gpu-node" },
+      "baseUrl": "http://127.0.0.1:8000/v1",
+      "headersFromEnv": { "authorization": "RESEARCH_GPU_AUTHORIZATION" },
+      "models": [
+        { "id": "qwen2.5-vl-7b-instruct", "purpose": "ocr" },
+        { "id": "whisper-large-v3", "purpose": "transcribe" }
+      ]
+    }
+  ],
+  "ocr": { "modelId": "qwen2.5-vl-7b-instruct", "hostId": "lab-gpu-1" },
+  "transcribe": { "modelId": "whisper-large-v3", "hostId": "lab-gpu-1" }
+}
+```
+
+Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
+for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
+or an AI Gateway HTTPS route. Plain `http:` is accepted only for loopback.
+Redirects are refused and responses are capped at 1 MiB. Each model call
+checks the project allowlist for that model on that host, then the run budget,
+then the stop fence.
+
+To stop model calls mid-run, create `<out>/STOP`. The next call sees a closed
+fence. Remaining pages stay `needs-model`, and every file is still stored.
+
+### Cloudflare target
+
+`--target cloudflare` prints the bindings a hosted run would use and exits
+without reading files. `ttr research` never creates or writes Cloudflare
+resources. Hosted ingest belongs to the Research pipeline Worker.
+
+## Library use
+
+The CLI wraps `@tuturuuu/research-ingest` and `@tuturuuu/research-generator`.
+Both portable entrypoints import no Node, Next.js, React or Cloudflare runtime
+modules. Local filesystem adapters live at `@tuturuuu/research-ingest/node`.
+See [Research architecture](/build/devops/research-architecture#ingestion) for
+how ingest output feeds the pipeline.
