@@ -162,9 +162,12 @@ Ingest never reads generated dataset metadata. The input root's own
 `manifest.json` and everything under its `truth/` are always skipped, whether
 or not the root is a dataset. Below the root, each dataset's `manifest.json`
 and `truth/` files are skipped at any depth, as is any `truth/held-out.json`,
-so ingesting a parent of datasets cannot read held-out truth, and a
-`truth/held-out.json` input is refused. Nested skips appear in the report's
-`skipped` list.
+so ingesting a parent of datasets cannot read held-out truth. An input that is
+or sits inside a `truth/` directory (by name or through a symlink), or a
+`truth/held-out.json` input, is refused. `truth` and `held-out.json` match in
+any letter case, because case-insensitive file systems open `Truth/` and
+`truth/` as the same directory. Nested skips appear in the report's `skipped`
+list.
 
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
@@ -197,9 +200,11 @@ ground truth.
   never opens held-out data, and a held-out run prints no tuning actions.
 - `--data` must be one dataset directory holding `manifest.json` and `truth/`;
   a parent of datasets is refused before any truth file is opened. Manifest
-  entries must be member files under `files/`. The manifest, the truth file
-  and each member are read only as regular files whose real path stays inside
-  the dataset, so symlinks cannot pull in files from elsewhere.
+  entries must be member files under `files/` whose path parts are plain
+  names (no `.`, `..`, empty part, backslash, or `truth` in any letter case).
+  The manifest, the truth file and each member are read only as regular files
+  whose real path stays inside the dataset (members inside `files/`), so
+  symlinks cannot pull in files from elsewhere.
 - `--config` is required and is the run's allowlist. Nothing is allowed by
   default. Each endpoint names its serving host with its real kind, and each
   remote model states its openness. Closed models are listed but never benched.

@@ -98,37 +98,72 @@ export async function assertDatasetRoot(root: string): Promise<void> {
   throw new TypeError(problem);
 }
 
+/**
+ * A path part naming a truth directory. Letter case never matters, because
+ * case-insensitive file systems (the macOS and Windows defaults) open
+ * `Truth/` or `TRUTH/` as the same directory as `truth/`.
+ */
+export function isTruthName(part: string): boolean {
+  return part.toLowerCase() === 'truth';
+}
+
+function isManifestName(part: string): boolean {
+  return part.toLowerCase() === 'manifest.json';
+}
+
+/** A path, with either separator, ending in truth/held-out.json in any letter case. */
+export function isHeldOutTruth(path: string): boolean {
+  return /(?:^|[\\/])truth[\\/]held-out\.json$/i.test(path);
+}
+
+/** Whether a path names or sits inside a truth directory, with either separator. */
+export function isInsideTruth(path: string): boolean {
+  return path.split(/[\\/]/).some(isTruthName);
+}
+
 /** Dataset member files live under files/; truth and the manifest never do. */
 export function isDatasetMember(path: string): boolean {
   const parts = path.split('/');
-  return parts.length > 1 && parts[0] === 'files' && !parts.some(unsafePart);
+  return (
+    parts.length > 1 &&
+    parts[0] === 'files' &&
+    !parts.some((part) => unsafePart(part) || isTruthName(part))
+  );
+}
+
+/** The ingest root's own metadata: its manifest.json and anything under its truth/. */
+export function isRootMetadata(name: string): boolean {
+  const [first = '', ...rest] = name.split('/');
+  return rest.length === 0 ? isManifestName(first) : isTruthName(first);
 }
 
 /**
  * Names, relative to an ingest root, of generated dataset metadata that is
  * never ingested: each dataset's manifest.json and truth/ files at any depth,
  * so pointing ingest at a parent of datasets cannot read held-out truth, and
- * any truth/held-out.json even without a manifest beside it.
+ * any truth/held-out.json even without a manifest beside it. Names match in
+ * any letter case.
  */
 export function datasetMetadata(names: readonly string[]): Set<string> {
-  const all = new Set(names);
-  const roots = names
-    .filter(
-      (name) => name === 'manifest.json' || name.endsWith('/manifest.json')
-    )
+  const lower = names.map((name) => name.toLowerCase());
+  const roots = lower
+    .filter((name) => isManifestName(name.split('/').at(-1) ?? ''))
     .map((name) => name.slice(0, -'manifest.json'.length))
     .filter((prefix) =>
-      names.some((name) => name.startsWith(`${prefix}truth/`))
+      lower.some((name) => name.startsWith(`${prefix}truth/`))
     );
   const metadata = new Set<string>();
-  for (const name of all) {
-    if (/(?:^|\/)truth\/held-out\.json$/.test(name)) metadata.add(name);
-    for (const prefix of roots)
-      if (
-        name === `${prefix}manifest.json` ||
-        name.startsWith(`${prefix}truth/`)
+  names.forEach((name, index) => {
+    const folded = lower[index] ?? '';
+    if (
+      isHeldOutTruth(name) ||
+      roots.some(
+        (prefix) =>
+          folded === `${prefix}manifest.json` ||
+          folded.startsWith(`${prefix}truth/`)
       )
-        metadata.add(name);
-  }
+    )
+      metadata.add(name);
+  });
   return metadata;
 }

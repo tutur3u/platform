@@ -1,4 +1,10 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { DatasetSplit, ProjectPolicy } from '@tuturuuu/research-core';
 import {
@@ -33,7 +39,12 @@ import {
 } from './models-config';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 import { inputDirectories, operatorConfigPath } from './bench-paths';
-import { datasetMetadata } from './dataset-files';
+import {
+  datasetMetadata,
+  isHeldOutTruth,
+  isInsideTruth,
+  isRootMetadata,
+} from './dataset-files';
 import { projectFlag } from './project-flag';
 
 export interface CliIo {
@@ -225,8 +236,14 @@ export async function runIngest(
   if (!input)
     throw new TypeError('ttr research ingest <path> needs a file or directory');
   const root = resolve(io.cwd, input);
-  if (/(?:^|[\\/])truth[\\/]held-out\.json$/.test(root))
+  const realRoot = await realpath(root).catch(() => root);
+  if (isHeldOutTruth(root) || isHeldOutTruth(realRoot))
     throw new TypeError('Held-out truth is never ingested');
+  // Inside truth/, generated names lose their truth/ prefix, so refuse the input itself.
+  if (isInsideTruth(root) || isInsideTruth(realRoot))
+    throw new TypeError(
+      `Dataset truth is never ingested: ${input} is inside a truth/ directory`
+    );
   const out = resolve(
     io.cwd,
     stringFlag(flags, '--out') ?? join('research-out', `ingest-${io.now()}`)
@@ -299,8 +316,7 @@ export async function runIngest(
   const metadata = datasetMetadata(files.map((file) => file.name));
   for (const file of files) {
     // The input root's own manifest.json and truth/ are never ingested, dataset or not.
-    if (file.name === 'manifest.json' || file.name.startsWith('truth/'))
-      continue;
+    if (isRootMetadata(file.name)) continue;
     if (metadata.has(file.name)) {
       skipped.push(`${file.name} (dataset truth or manifest, not ingested)`);
       continue;
