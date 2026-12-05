@@ -49,6 +49,7 @@ test('the fleet keeps the deliberate publication holds', () => {
     'lettin',
     'mind',
     'parley',
+    'research',
     'sheets',
     'slides',
     'track',

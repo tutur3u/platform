@@ -151,6 +151,16 @@ for (const app of apps) {
     });
     continue;
   }
+  if (app === 'research') {
+    // Research is an apex mount at tuturuuu.com/research with no root host.
+    // Its legacy host stays on Web, which answers it with a 308 once Research
+    // routing is enabled, as documented in
+    // apps/docs/platform/applications/research.mdx.
+    test('research keeps its legacy host on Web', () => {
+      assert.deepEqual(hosts, []);
+    });
+    continue;
+  }
   const production =
     PRODUCTION_HOST[app] ?? `${APP_KEY_BY_DIRECTORY[app] ?? app}.tuturuuu.com`;
   if (KNOWN_GAPS[app]) {

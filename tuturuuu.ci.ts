@@ -153,6 +153,7 @@ export const productionAppExclusions: Record<string, string> = {
   mind: 'held: Mind stays with its dedicated owner',
   worlds:
     'held: Worlds waits for the coordination signer rollout (TUTURUUU_APP_COORDINATION_SECRET)',
+  research: 'held: Research waits for its reviewed cutover',
 };
 
 // Publication only: native build and original/restored acceptance remain enabled.
@@ -432,6 +433,13 @@ export const productionPublicationExemptions = {
       'Office satellite held for its wave-2 cutover; no planner job calls sheets-cloudflare.yaml',
     owner: 'vhpx',
     approvedOn: '2026-11-29',
+    source: 'none',
+  },
+  research: {
+    reason:
+      'Research stays dormant until its reviewed cutover decision; it has no production publisher',
+    owner: 'vhpx',
+    approvedOn: '2026-12-06',
     source: 'none',
   },
   // The apps below are admitted or selected but have no automatic production

@@ -110,6 +110,7 @@ export const PRODUCTION_FLEET = {
   'docs-app': held('wave-2 cutover', 'Office program'),
   slides: held('wave-2 cutover', 'Office program'),
   sheets: held('wave-2 cutover', 'Office program'),
+  research: held('Research cutover', 'Research lead'),
 
   admin: manual('S1', S1),
   mail: manual('S2', S2, site('mail.tuturuuu.com'), 'mail-cloudflare.yaml'),
