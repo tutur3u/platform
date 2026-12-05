@@ -95,9 +95,12 @@ handling, local API authorization, or fallback forwarding changes.
 
 ## CI and deployment
 
-The production Teach Worker serves `teach.tuturuuu.com` and the apex
-`/teach` mount. Use the [Teach cutover packet](/build/devops/teach-start-void)
-for Worker qualification and rollback.
+The public Teach landing page is canonical at `tuturuuu.com/teach`. After the
+legacy attachment is approved and verified, navigation from `teach.tuturuuu.com`
+redirects there with HTTP 301. Legacy APIs, assets and the `/verify-token`
+session callback continue through Teach. The `/lms/teach` shell stays private
+to search. See `strict-legacy-redirect.test.ts` and the
+[Teach cutover packet](/build/devops/teach-start-void).
 
 ## Personal To do
 

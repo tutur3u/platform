@@ -1,4 +1,5 @@
 /// <reference types="@vitejs/plugin-rsc/types" />
+import { seoPolicyForLegacyOrigin } from '@tuturuuu/utils/seo-robots';
 import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
@@ -34,7 +35,8 @@ type ApiEntry = typeof import('../src/start-bridge/api-entry');
 
 // Robots policy: this app's entry in packages/utils/src/seo-policy.json.
 const seoPolicy = {
-  origin: 'https://teach.tuturuuu.com',
+  origin: 'https://tuturuuu.com',
+  basePath: '/teach',
   localePrefix: 'never',
   publicPaths: [''],
   publicPatterns: [],
@@ -125,7 +127,9 @@ export default {
                   origin: 'https://tuturuuu.com/lms/teach',
                   publicPaths: [],
                 }
-              : seoPolicy,
+              : seoPolicyForLegacyOrigin(seoPolicy, url, [
+                  'https://teach.tuturuuu.com',
+                ]),
           })
         : response;
     }

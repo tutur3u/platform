@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
+import { assertLegacyPublicDocument } from '../../../scripts/ci/fixtures/legacy-public-seo.mjs';
 import { startNativeAbuseGuard } from '../../../scripts/ci/fixtures/native-abuse-guard.mjs';
 import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 
@@ -20,12 +21,8 @@ const required = [
   'SUPABASE_SECRET_KEY',
   'TUTURUUU_APP_COORDINATION_SECRET',
 ];
-test(
-  'host, auth and asset contracts on the emitted Teach Worker',
-  {
-    timeout: 120000,
-  },
-  async (t) => {
+function probeWorker(publicSeo) {
+  return async (t) => {
     const { configPath, config } = readNativeRuntimeConfig(app);
     assert.equal(
       config.name,
@@ -83,6 +80,7 @@ test(
         enableContainers: false,
         registry,
         server: { hostname: '127.0.0.1', port: 0 },
+        ...(publicSeo ? { origin: { secure: true } } : {}),
         inferOriginFromRoutes: false,
         routeRequestsByRoutes: false,
         auth: () => {
@@ -105,6 +103,18 @@ test(
         body: await response.text(),
       };
     };
+    if (publicSeo) {
+      const init = { headers: { Accept: 'text/html' } };
+      assertLegacyPublicDocument(
+        await call('/', canonical, init),
+        'https://tuturuuu.com/teach'
+      );
+      assertLegacyPublicDocument(
+        await call('/teach', apex, init),
+        'https://tuturuuu.com/teach'
+      );
+      return;
+    }
     const profiles = [
       { host: canonical, base: '' },
       { host: apex, base: '/teach' },
@@ -178,5 +188,19 @@ test(
         }))
       )
     );
-  }
+  };
+}
+
+test(
+  'host, auth and asset contracts on the emitted Teach Worker',
+  {
+    timeout: 120000,
+  },
+  probeWorker(false)
+);
+
+test(
+  'legacy public SEO on the emitted Teach Worker',
+  { skip: !production, timeout: 120000 },
+  probeWorker(true)
 );

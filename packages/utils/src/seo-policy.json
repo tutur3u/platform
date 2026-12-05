@@ -221,7 +221,8 @@
     "publicPatterns": []
   },
   "teach": {
-    "origin": "https://teach.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/teach",
     "localePrefix": "never",
     "publicPaths": [""],
     "publicPatterns": []
