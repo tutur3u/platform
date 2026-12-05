@@ -1266,6 +1266,7 @@
       "appsComplete": true,
       "sources": [
         "packages/utils/src/feature-flags/data.ts",
+        "apps/research/src/lib/access.server.ts",
         "apps/web/src/app/[locale]/(dashboard)/[wsId]/navigation.tsx"
       ],
       "defaults": {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { COMPARISON_FEATURES } from './commercial-comparison';
 
 const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
+  'research', // Staff and partner research workspace, not sold.
   'research-pipeline', // Internal service, not sold.
 ]);
 

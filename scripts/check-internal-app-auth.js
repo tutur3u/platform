@@ -66,6 +66,11 @@ const REGISTERED_APP_TARGETS = {
   slides: 'slides',
   sheets: 'sheets',
 };
+// Native apps served only under tuturuuu.com/<app>. They resolve the actor
+// with getSatelliteAppSessionUser from the shared-origin central session, so
+// they mint no cross-app token and expose no local verifier, but every actor
+// rule below applies to their source.
+const SHARED_ORIGIN_SESSION_APPS = ['research'];
 const COMPATIBLE_SESSION_FALLBACK_FILES = new Set([
   'apps/calendar/src/lib/api-auth.ts',
   'apps/hive/src/lib/api-auth.ts',
@@ -152,7 +157,9 @@ function walkFiles(targetPath) {
 }
 
 const files = [
-  ...REGISTERED_APPS.flatMap((app) => walkFiles(`apps/${app}/src`)),
+  ...[...REGISTERED_APPS, ...SHARED_ORIGIN_SESSION_APPS].flatMap((app) =>
+    walkFiles(`apps/${app}/src`)
+  ),
   ...walkFiles('packages/satellite/src'),
 ].filter((filePath, index, all) => all.indexOf(filePath) === index);
 
@@ -167,7 +174,10 @@ const failures = [];
 // Registered satellites must keep the verified app-session actor through every
 // workspace lookup. Do not allow new per-app debt: all registered apps are
 // checked together after the actor-aware migration.
-const ACTORLESS_CHECK_APPS = new Set(REGISTERED_APPS);
+const ACTORLESS_CHECK_APPS = new Set([
+  ...REGISTERED_APPS,
+  ...SHARED_ORIGIN_SESSION_APPS,
+]);
 const ACTORLESS_WORKSPACE_CALL = /\bgetWorkspace\(\s*[\w.]+\s*\)/gu;
 const ACTORLESS_PERMISSIONS_CALL = /\bgetPermissions\(\s*\{([\s\S]*?)\}\s*\)/gu;
 const ACTORLESS_NORMALIZE_CALL = /\bnormalizeWorkspaceId\(\s*[^,()]+\s*\)/gu;

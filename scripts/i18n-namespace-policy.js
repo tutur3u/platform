@@ -112,6 +112,10 @@ const APP_SHARED_PACKAGE_SCOPES = new Map([
   // shell structure) and resolves copy through its own translator, so no shared
   // package namespaces apply.
   ['apps/mastermind', new Set()],
+  // apps/research renders only namespace-free primitives from packages/ui
+  // (button, badge, card, empty, progress, sheet and the mobile dock) and
+  // resolves copy through its own translator.
+  ['apps/research', new Set()],
   // apps/worlds renders only namespace-free primitives from packages/ui
   // (alert, badge, button, empty, input and the status page) and resolves copy
   // through its own translator, so no shared package namespaces apply.

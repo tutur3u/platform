@@ -1,0 +1,126 @@
+{
+  "add": {
+    "action": "Tải tệp lên",
+    "description": "Đưa vào tệp thuộc bất kỳ loại nào. Lumen giữ lại loại tệp chưa biết và đánh dấu chúng.",
+    "empty_description": "Tải tệp lên hoặc tạo dữ liệu mẫu để bắt đầu.",
+    "empty_title": "Chưa có tệp nào",
+    "title": "Thêm dữ liệu"
+  },
+  "app": {
+    "description": "Dự án nghiên cứu biến tệp thành dữ kiện đã kiểm tra và các mối liên kết.",
+    "title": "Nghiên cứu"
+  },
+  "explore": {
+    "action": "Thêm dữ liệu",
+    "description": "Đặt câu hỏi và lần theo bằng chứng đằng sau mỗi câu trả lời.",
+    "empty_description": "Các mối liên kết sẽ xuất hiện khi Lumen đọc xong tệp của bạn.",
+    "empty_title": "Chưa có gì để khám phá",
+    "title": "Khám phá"
+  },
+  "home": {
+    "details": "Chi tiết",
+    "facts_right": "Dữ kiện đúng",
+    "ideas_empty": "Ý tưởng mới sẽ xuất hiện khi Lumen đọc xong tệp của bạn.",
+    "ideas_title": "Ý tưởng mới",
+    "idea_strength": {
+      "gap": "Thiếu sót",
+      "possible": "Có thể",
+      "strong": "Chắc chắn"
+    },
+    "journey": {
+      "add_detail": "Đã thêm {count} tệp",
+      "add_detail_none": "Chưa có tệp nào",
+      "add_title": "Thêm dữ liệu",
+      "check_detail": "{count} mục đang chờ bạn",
+      "check_detail_none": "Không có gì cần kiểm tra",
+      "check_title": "Bạn kiểm tra",
+      "description": "Bốn bước. Bạn chỉ cần làm bước 3.",
+      "explore_detail": "Đã tìm thấy {count} ý tưởng mới",
+      "explore_detail_none": "Chưa có ý tưởng nào",
+      "explore_title": "Khám phá",
+      "read_detail": "Xong {percent}%, còn khoảng {minutes} phút",
+      "read_detail_done": "Đã đọc xong mọi tệp",
+      "read_detail_idle": "Đang chờ tệp",
+      "read_title": "Lumen đọc dữ liệu",
+      "state": {
+        "done": "Đã xong",
+        "now": "Đang chạy",
+        "todo": "Chưa bắt đầu",
+        "you": "Đến lượt bạn"
+      },
+      "title": "Lumen hoạt động thế nào"
+    },
+    "next_step": "Bước tiếp theo",
+    "next": {
+      "add_action": "Thêm dữ liệu",
+      "add_description": "Tải tệp lên hoặc tạo dữ liệu mẫu. Mất khoảng {minutes} phút.",
+      "add_title": "Thêm những tệp đầu tiên",
+      "explore_action": "Khám phá ý tưởng",
+      "explore_description": "Mọi thứ đã được kiểm tra. Khoảng {minutes} phút để xem những gì Lumen tìm thấy.",
+      "explore_title": "{count} ý tưởng mới để xem",
+      "review_action": "Bắt đầu kiểm tra",
+      "review_description": "Khoảng {minutes} phút. Mỗi lần kiểm tra giúp Lumen chính xác hơn.",
+      "review_title": "{count} dữ kiện cần kiểm tra nhanh",
+      "review_together": "Kiểm tra cùng nhau",
+      "wait_action": "Xem tiến độ",
+      "wait_description": "Còn khoảng {minutes} phút. Bạn có thể thêm tệp trong lúc chờ.",
+      "wait_title": "Lumen đang đọc tệp của bạn"
+    },
+    "per_100": "trên 100",
+    "quality_empty": "Điểm sẽ xuất hiện sau những lần kiểm tra đầu tiên.",
+    "quality_label": "Độ chính xác",
+    "quality_title": "Lumen tốt đến đâu?",
+    "see_all": "Xem cả {count}",
+    "this_week": "tuần này"
+  },
+  "nav": {
+    "add": "Thêm dữ liệu",
+    "all_projects": "Tất cả dự án",
+    "explore": "Khám phá",
+    "home": "Trang chủ",
+    "main": "Điều hướng Nghiên cứu",
+    "more": "Thêm",
+    "project_kind": "Dự án nghiên cứu",
+    "quality": "Chất lượng",
+    "review": "Kiểm tra",
+    "review_count": "Kiểm tra, {count} mục đang chờ",
+    "sessions": "Phiên làm việc",
+    "settings": "Cài đặt"
+  },
+  "projects": {
+    "description": "Chọn một dự án để tiếp tục từ chỗ bạn dừng lại.",
+    "empty_description": "Các dự án được chia sẻ với không gian làm việc này sẽ xuất hiện ở đây.",
+    "empty_title": "Chưa có dự án nghiên cứu nào",
+    "open": "Mở",
+    "title": "Tất cả dự án"
+  },
+  "quality": {
+    "action": "Bắt đầu kiểm tra",
+    "description": "Lumen đúng thường xuyên đến đâu và còn yếu ở chỗ nào.",
+    "empty_description": "Điểm sẽ xuất hiện sau những dữ kiện được kiểm tra đầu tiên.",
+    "empty_title": "Chưa có điểm",
+    "title": "Chất lượng"
+  },
+  "review": {
+    "action": "Thêm dữ liệu",
+    "description": "Kiểm tra từng dữ kiện một với nguồn của nó.",
+    "empty_description": "Dữ kiện cần kiểm tra sẽ xuất hiện khi Lumen đọc xong tệp của bạn.",
+    "empty_title": "Không có gì cần kiểm tra",
+    "title": "Kiểm tra"
+  },
+  "sessions": {
+    "action": "Kiểm tra cùng nhau",
+    "description": "Cùng nhóm kiểm tra dữ kiện trong Meet.",
+    "empty_description": "Bắt đầu một phiên để kiểm tra dữ kiện cùng người khác.",
+    "empty_title": "Chưa có phiên nào",
+    "title": "Phiên làm việc"
+  },
+  "settings": {
+    "action": "Quản lý quyền truy cập",
+    "description": "Dữ liệu được đi đâu, AI nào được đọc và ai có quyền truy cập.",
+    "empty_description": "Quy tắc của dự án sẽ xuất hiện khi dự án được thiết lập.",
+    "empty_title": "Chưa có quy tắc nào",
+    "read_only": "Chỉ quản trị viên không gian làm việc mới có thể thay đổi nơi dữ liệu được gửi đến và AI nào được đọc.",
+    "title": "Cài đặt"
+  }
+}

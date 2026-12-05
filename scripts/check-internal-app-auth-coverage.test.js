@@ -138,3 +138,23 @@ test('registered satellite request gates keep onboarding optional', () => {
     );
   }
 });
+
+test('shared-origin session apps are scanned and resolve their own app actor', () => {
+  const guardSource = read('scripts/check-internal-app-auth.js');
+  const match = guardSource.match(
+    /const SHARED_ORIGIN_SESSION_APPS = \[([^\]]*)\];/u
+  );
+  assert.ok(match, 'SHARED_ORIGIN_SESSION_APPS must remain discoverable');
+  const apps = [...match[1].matchAll(/'([^']+)'/gu)].map((entry) => entry[1]);
+  assert.ok(apps.includes('research'));
+  assert.match(
+    guardSource,
+    /\[\.\.\.REGISTERED_APPS, \.\.\.SHARED_ORIGIN_SESSION_APPS\]\.flatMap/u
+  );
+  for (const app of apps) {
+    assert.match(
+      read(`apps/${app}/src/lib/access.server.ts`),
+      new RegExp(`getSatelliteAppSessionUser\\('${app}'\\)`, 'u')
+    );
+  }
+});

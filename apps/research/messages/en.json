@@ -1,0 +1,126 @@
+{
+  "add": {
+    "action": "Upload files",
+    "description": "Bring in files of any type. Lumen keeps unknown types and flags them.",
+    "empty_description": "Upload files or generate sample data to start.",
+    "empty_title": "No files yet",
+    "title": "Add data"
+  },
+  "app": {
+    "description": "Research projects that turn files into checked facts and connections.",
+    "title": "Research"
+  },
+  "explore": {
+    "action": "Add data",
+    "description": "Ask a question and follow the evidence behind each answer.",
+    "empty_description": "Connections appear here once Lumen has read your files.",
+    "empty_title": "Nothing to explore yet",
+    "title": "Explore"
+  },
+  "home": {
+    "details": "Details",
+    "facts_right": "Facts it gets right",
+    "ideas_empty": "New ideas appear once Lumen has read your files.",
+    "ideas_title": "New ideas",
+    "idea_strength": {
+      "gap": "Gap",
+      "possible": "Possible",
+      "strong": "Strong"
+    },
+    "journey": {
+      "add_detail": "{count} files added",
+      "add_detail_none": "No files yet",
+      "add_title": "Add data",
+      "check_detail": "{count} waiting for you",
+      "check_detail_none": "Nothing to check",
+      "check_title": "You check it",
+      "description": "Four steps. You only do step 3.",
+      "explore_detail": "{count} new ideas found",
+      "explore_detail_none": "No ideas yet",
+      "explore_title": "Explore",
+      "read_detail": "{percent}% done, about {minutes} min left",
+      "read_detail_done": "All files read",
+      "read_detail_idle": "Waiting for files",
+      "read_title": "Lumen reads it",
+      "state": {
+        "done": "Done",
+        "now": "In progress",
+        "todo": "Not started",
+        "you": "Your turn"
+      },
+      "title": "How Lumen works"
+    },
+    "next_step": "Next step",
+    "next": {
+      "add_action": "Add data",
+      "add_description": "Upload files or generate sample data. It takes about {minutes} minutes.",
+      "add_title": "Add your first files",
+      "explore_action": "Explore ideas",
+      "explore_description": "Everything is checked. About {minutes} minutes to look through what Lumen found.",
+      "explore_title": "{count} new ideas to look at",
+      "review_action": "Start reviewing",
+      "review_description": "About {minutes} minutes. Each check makes Lumen more accurate.",
+      "review_title": "{count} facts need a quick check",
+      "review_together": "Review together",
+      "wait_action": "See progress",
+      "wait_description": "About {minutes} minutes left. You can add more files meanwhile.",
+      "wait_title": "Lumen is reading your files"
+    },
+    "per_100": "in 100",
+    "quality_empty": "A score appears after your first checks.",
+    "quality_label": "Accuracy",
+    "quality_title": "How good is Lumen?",
+    "see_all": "See all {count}",
+    "this_week": "this week"
+  },
+  "nav": {
+    "add": "Add data",
+    "all_projects": "All projects",
+    "explore": "Explore",
+    "home": "Home",
+    "main": "Research navigation",
+    "more": "More",
+    "project_kind": "Research project",
+    "quality": "Quality",
+    "review": "Review",
+    "review_count": "Review, {count} waiting",
+    "sessions": "Sessions",
+    "settings": "Settings"
+  },
+  "projects": {
+    "description": "Pick a project to continue where you left off.",
+    "empty_description": "Projects shared with this workspace appear here.",
+    "empty_title": "No research projects yet",
+    "open": "Open",
+    "title": "All projects"
+  },
+  "quality": {
+    "action": "Start reviewing",
+    "description": "How often Lumen is right, and where it struggles.",
+    "empty_description": "Scores appear after your first reviewed facts.",
+    "empty_title": "No scores yet",
+    "title": "Quality"
+  },
+  "review": {
+    "action": "Add data",
+    "description": "Check one fact at a time against its source.",
+    "empty_description": "Facts to check appear here once Lumen has read your files.",
+    "empty_title": "Nothing to review",
+    "title": "Review"
+  },
+  "sessions": {
+    "action": "Review together",
+    "description": "Check facts together with your team in Meet.",
+    "empty_description": "Start a session to review facts with others.",
+    "empty_title": "No sessions yet",
+    "title": "Sessions"
+  },
+  "settings": {
+    "action": "Manage access",
+    "description": "Where the data may go, which AI may read it, and who has access.",
+    "empty_description": "Project rules appear here once the project is set up.",
+    "empty_title": "No rules set yet",
+    "read_only": "Only workspace admins can change where the data goes and which AI may read it.",
+    "title": "Settings"
+  }
+}
