@@ -33,7 +33,7 @@ const PAUSED_JOB = /^(\$\{\{ )?false( \}\})?$/u;
 // The fifteen satellite Cloudflare workflows carry no packages/vercel path
 // filter; their other trigger inputs are unchanged.
 // Test gains workflow_dispatch so a release candidate can dispatch it.
-// CodeQL push and pull_request runs share one security-sensitive path list;
+// CodeQL starts on every protected push. Its PR path filter is independent;
 // the nightly security-checks.yaml schedule is the complete scan.
 const PROTECTED_TRIGGERS = {
   'docs-app-cloudflare.yaml': '1cc96032e78f36a5',
@@ -50,7 +50,7 @@ const PROTECTED_TRIGGERS = {
   'calendar-generation-contract.yaml': '0a3cc2c97958f5cd',
   'cms-cloudflare.yaml': '71315cfd789e4150',
   'cms-renderer.yaml': '94c592fa21fb7888',
-  'codeql.yml': 'dc0d15c31265e77b',
+  'codeql.yml': '78c7f5ff99020ac9',
   'colab-cloudflare.yaml': 'dce28d216351f5af',
   'connected-mail-accounts-contract.yaml': '36344b32dd7e88da',
   'contacts-cloudflare.yaml': 'b03cea743647b52d',

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Fails a pull request only for high/critical CodeQL results the diff
 // introduced. Pre-existing alerts are tracked by the findings register, so the
-// baseline is the latest default-branch analysis for the same category, matched
-// by rule and GitHub's primary location fingerprint.
+// baseline is the latest eligible default-branch analysis for the same category
+// at another SHA. Match results by rule and GitHub's primary location fingerprint.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -127,7 +127,7 @@ async function completedMainCodeql(api, repo, sha) {
   return false;
 }
 
-async function baselineSarif({ category, ref, repo }) {
+async function baselineSarif({ category, headSha, ref, repo }) {
   const api = (env.GITHUB_API_URL || 'https://api.github.com').replace(
     /\/$/u,
     ''
@@ -151,6 +151,8 @@ async function baselineSarif({ category, ref, repo }) {
     for (const candidate of analyses) {
       if (candidate.category !== category || candidate.error) continue;
       if (!/^[0-9a-f]{40}$/u.test(candidate.commit_sha ?? '')) continue;
+      // A finished attempt can upload SARIF for this SHA after a failed gate.
+      if (candidate.commit_sha === headSha) continue;
       if (!(await completedMainCodeql(api, repo, candidate.commit_sha)))
         continue;
       analysis = candidate;
@@ -210,6 +212,7 @@ async function main(argv = process.argv.slice(2)) {
   try {
     const base = await baselineSarif({
       category,
+      headSha: env.GITHUB_SHA,
       ref: env.BASELINE_REF,
       repo: env.GITHUB_REPOSITORY,
     });

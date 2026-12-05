@@ -168,6 +168,20 @@ const rejected = [
   ],
 ];
 
+test('a reported CodeQL coverage job is required control-plane evidence', () => {
+  assert.equal(
+    classifyPlannerJobs(jobs({ 'codeql-coverage': 'success' }), 'success').ok,
+    true
+  );
+  for (const conclusion of ['failure', 'skipped', 'neutral']) {
+    const blocked = jobs({
+      'codeql-coverage': conclusion,
+      'deploy-meet-cloudflare / deploy': 'failure',
+    });
+    assert.equal(classifyPlannerJobs(blocked, 'failure').ok, false);
+  }
+});
+
 test('every accepted planner shape is admitted', () => {
   for (const [label, conclusion, list] of accepted) {
     const result = classifyPlannerJobs(list, conclusion);
@@ -237,7 +251,10 @@ test('class table lists exactly the planner caller jobs', () => {
     .map((match) => match[1])
     .filter(
       (name) =>
-        name === 'plan' || name === 'verify-apps' || name.startsWith('deploy-')
+        name === 'codeql-coverage' ||
+        name === 'plan' ||
+        name === 'verify-apps' ||
+        name.startsWith('deploy-')
     );
   assert.deepEqual(Object.keys(PLANNER_JOB_CLASSES).sort(), callers.sort());
   assert.equal(

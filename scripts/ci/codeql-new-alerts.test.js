@@ -64,7 +64,7 @@ test('rules with unreadable severities count as high', () => {
   assert.deepEqual(actual, severityCases.blocking);
 });
 
-function harness(t, { analyses, baseline, head, runs }) {
+function harness(t, { analyses, baseline, baselines, head, headSha, runs }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeql-new-alerts-'));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
   fs.writeFileSync(
@@ -73,9 +73,18 @@ function harness(t, { analyses, baseline, head, runs }) {
       head ?? sarif([result('py/high', 'h1'), result('py/critical', 'h3')])
     )
   );
-  const saved = { ...process.env };
+  const keys = [
+    'BASELINE_REF',
+    'GITHUB_REPOSITORY',
+    'GITHUB_TOKEN',
+    'GITHUB_SHA',
+  ];
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   t.after(() => {
-    process.env = saved;
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     process.exitCode = undefined;
   });
   Object.assign(process.env, {
@@ -83,6 +92,8 @@ function harness(t, { analyses, baseline, head, runs }) {
     GITHUB_REPOSITORY: 'example/platform',
     GITHUB_TOKEN: 'synthetic',
   });
+  if (headSha) process.env.GITHUB_SHA = headSha;
+  else delete process.env.GITHUB_SHA;
   const requests = [];
   t.mock.method(global, 'fetch', async (url) => {
     requests.push(String(url));
@@ -114,7 +125,7 @@ function harness(t, { analyses, baseline, head, runs }) {
               commit_sha: 'a'.repeat(40),
               ...analysis,
             }))
-          : baseline,
+          : (baselines?.[parsed.pathname.split('/').at(-1)] ?? baseline),
       ok: true,
       status: 200,
     };
@@ -247,6 +258,39 @@ test('a cancelled-only analysis is skipped for the last completed main SHA', asy
   );
   assert.match(run.output(), new RegExp(`baseline \\(${completed}\\)`));
   assert.doesNotMatch(run.output(), /exploit detail/u);
+});
+
+test('a failed upload at the target SHA cannot hide findings on another attempt', async (t) => {
+  const target = 'b'.repeat(40);
+  const predecessor = 'c'.repeat(40);
+  const run = harness(t, {
+    headSha: target,
+    analyses: [
+      [
+        { category: '/language:python', commit_sha: target, id: 9 },
+        { category: '/language:python', commit_sha: predecessor, id: 4 },
+      ],
+    ],
+    baselines: {
+      9: sarif([result('py/high', 'h1'), result('py/critical', 'h3')]),
+      4: sarif([result('py/high', 'h1')]),
+    },
+    runs: {
+      [target]: [
+        {
+          conclusion: 'failure',
+          event: 'workflow_dispatch',
+          head_branch: 'main',
+          head_sha: target,
+        },
+      ],
+    },
+  });
+  await main([run.dir, '/language:python']);
+  assert.equal(process.exitCode, 1, run.output());
+  assert.match(run.output(), /1 new high\/critical CodeQL result/u);
+  assert.ok(run.requests.some((url) => url.endsWith('/analyses/4')));
+  assert.ok(!run.requests.some((url) => url.endsWith('/analyses/9')));
 });
 
 test('the nightly scan, listed under security-checks.yaml, is a baseline', async (t) => {

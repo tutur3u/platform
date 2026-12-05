@@ -4,6 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { repoRoot } = require('./workflow-config-test-helpers.js');
 const {
+  evaluateExpression,
+  renderTemplate,
+} = require('./github-expression-test-helper.js');
+const {
   context,
   queuedMainBaselines,
   render,
@@ -20,7 +24,10 @@ test('checked-in CodeQL is the only CodeQL configuration and scans every change'
   // scheduled scan (scheduled through security-checks.yaml, the only timer).
   assert.match(workflow, /\n {2}workflow_dispatch:\n/);
   assert.match(workflow, /\n {2}pull_request:\n/);
-  assert.match(workflow, /\n {2}push:\n {4}branches:\n {6}- main\n/);
+  assert.match(
+    workflow,
+    /\n {2}push:\n {4}branches:\n {6}- main\n {6}- production\n/
+  );
   assert.match(workflow, /\n {2}workflow_call:\n/);
   assert.doesNotMatch(workflow, /\n {2}schedule:/);
   assert.doesNotMatch(workflow, /pull_request_target:/);
@@ -73,4 +80,56 @@ test('CodeQL main pushes retain individual runs and pull requests still supersed
     workflow: 'CodeQL Manual Fallback',
   };
   assert.notEqual(render(policy.group, dispatch), render(policy.group, first));
+});
+
+test('every protected push and dispatch runs the new-high gate', () => {
+  const steps = workflows['codeql.yml'].jobs.analyze.steps;
+  const gate = steps.find(
+    ({ name }) => name === 'Fail on new high or critical results'
+  );
+  for (const event_name of ['push', 'workflow_dispatch']) {
+    for (const branch of ['main', 'production']) {
+      const github = { event_name, ref: 'refs/heads/' + branch };
+      assert.equal(evaluateExpression(gate.if, { github }), true, branch);
+    }
+  }
+  assert.equal(gate['continue-on-error'], undefined);
+  assert.match(
+    gate.run,
+    /EVENT_NAME" = workflow_dispatch[^\n]*\n\s*trusted="HEAD"/u
+  );
+});
+
+test('protected analysis keeps SARIF local until the gate has checked the baseline', () => {
+  const steps = workflows['codeql.yml'].jobs.analyze.steps;
+  const analysis = steps.find(({ name }) => name === 'Perform CodeQL analysis');
+  const gate = steps.find(
+    ({ name }) => name === 'Fail on new high or critical results'
+  );
+  const upload = steps.find(
+    ({ name }) => name === 'Upload main CodeQL results'
+  );
+  assert.ok(steps.indexOf(analysis) < steps.indexOf(gate));
+  assert.ok(steps.indexOf(gate) < steps.indexOf(upload));
+  assert.match(upload.if, /^\(success\(\) \|\| failure\(\)\) &&/u);
+  for (const event_name of ['push', 'workflow_dispatch']) {
+    for (const branch of ['main', 'production']) {
+      const github = { event_name, ref: 'refs/heads/' + branch };
+      assert.equal(
+        renderTemplate(analysis.with.upload, { github }),
+        'never',
+        branch
+      );
+      for (const config of ['', '{"paths":["scripts"]}']) {
+        assert.equal(
+          evaluateExpression(upload.if, {
+            github,
+            steps: { config: { outputs: { config } } },
+          }),
+          branch === 'main' && config === '',
+          branch + ' ' + event_name
+        );
+      }
+    }
+  }
 });

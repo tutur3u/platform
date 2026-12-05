@@ -55,6 +55,7 @@ test('the serialized production planner calls only Cloudflare production workflo
     ),
     []
   );
+  assert.equal(planner.jobs.plan.needs, 'codeql-coverage');
   for (const [id, job] of deployJobs) {
     assert.deepEqual(
       job.needs,
@@ -151,6 +152,18 @@ test('verify-apps runs for each selected control Worker even when app jobs skip 
     }),
     false
   );
+});
+
+test('verify-apps requires successful planning even with selected control Workers', () => {
+  for (const result of ['failure', 'skipped', 'cancelled']) {
+    const needs = needsFor(PRODUCTION_CONTROL_PLANE_WORKFLOWS);
+    needs.plan.result = result;
+    assert.equal(
+      evaluateExpression(appVerification.if, { needs }),
+      false,
+      result
+    );
+  }
 });
 
 test('verify-apps rejects a failed or cancelled app and accepts success and skipped', () => {

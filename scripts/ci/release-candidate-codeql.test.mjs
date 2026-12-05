@@ -24,6 +24,7 @@ import { createGitHub } from './release-candidate.mjs';
 // gated on new high or critical results, and never uploads.
 const require = createRequire(import.meta.url);
 const { workflows } = require('./protected-workflow-concurrency-helpers.js');
+const { evaluateExpression } = require('./github-expression-test-helper.js');
 const SHA = 'c'.repeat(40);
 const codeql = workflows['codeql.yml'];
 const security = workflows['security-checks.yaml'];
@@ -149,6 +150,7 @@ test('a candidate dispatch is diff-scoped like a main push; other runs keep thei
     'push-scope'
   );
   assert.equal(selectorFor('push', 'refs/heads/main'), 'push-scope');
+  assert.equal(selectorFor('push', 'refs/heads/production'), 'push-scope');
   assert.equal(
     selectorFor('workflow_dispatch', 'refs/heads/main'),
     'security-paths'
@@ -184,9 +186,15 @@ test('a candidate CodeQL run gates new high or critical results and never upload
     /if \[ "\$EVENT_NAME" = workflow_dispatch \]; then\n\s+trusted="HEAD"\n\s+fi/u
   );
   const upload = steps.find((s) => s.name === 'Upload main CodeQL results');
-  assert.match(
-    upload.if,
-    /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/u
+  assert.equal(
+    evaluateExpression(upload.if, {
+      github: {
+        event_name: 'workflow_dispatch',
+        ref: `refs/heads/${candidateBranch(SHA)}`,
+      },
+      steps: { config: { outputs: { config: '' } } },
+    }),
+    false
   );
 });
 

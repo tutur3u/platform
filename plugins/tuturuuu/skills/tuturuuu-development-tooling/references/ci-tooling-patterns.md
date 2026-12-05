@@ -894,17 +894,17 @@ Preserve primary errors; receipts or observed errors alone never establish closu
 - Reserve hosted runners for main, production and release work. Verify PRs
   primarily with exact-head local or remote-fleet runs, and batch pushes rather
   than pushing WIP. Path-filter heavy PR triggers only (append `'!**/*.md'` and
-  `'!**/*.mdx'` to PR `paths`, or use docs-only `paths-ignore`). Leave main push
-  filters unchanged for promotion gates. CodeQL is the exception: push and PR
-  runs share one security-sensitive path list and the nightly
-  `security-checks.yaml` run is the complete, uploaded baseline. Main push
-  scans are diff-scoped (`codeql-push-scope.js`: JavaScript/TypeScript extracts
-  touched workspaces plus direct dependents of touched packages within a
-  30-root ceiling, deferring wider dependents to the nightly scan; failed scan
-  history selects the full scan), fail on new high/critical results and never
-  upload a path-scoped analysis. The gate baseline accepts the nightly scan,
-  which lists under `security-checks.yaml`, not `codeql.yml`. Release admission never waits on CodeQL; app release
-  gates evaluate app-relevant checks (`release-relevant-ci.mjs`).
+  `'!**/*.mdx'` to PR `paths`, or use docs-only `paths-ignore`). CodeQL
+  starts on every push to `main` and `production`. The PR trigger retains
+  its security-sensitive path filter. The nightly `security-checks.yaml`
+  run publishes the full baseline. Protected push scans are diff-scoped
+  (`codeql-push-scope.js` scopes JavaScript/TypeScript to touched workspaces
+  and direct dependents within a 30-root ceiling). Unavailable scope history
+  selects the full scan. Protected pushes fail on new high/critical results.
+  Scoped analysis never uploads. The production planner checks successful
+  CodeQL analysis for the exact SHA before resolving publish targets.
+  A scope-only skip needs a full CodeQL Manual Fallback dispatch.
+  Independent app admission uses app-relevant checks (`release-relevant-ci.mjs`).
   Check rulesets first, because a trigger-filtered required check never reports.
   Required checks need a job-level `check-ci` skip instead. Moving PR CI to
   self-hosted fleet runners is a follow-up and is not adopted. See the
@@ -970,11 +970,11 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   cancellation. Any force phase needs explicit authorization, bounded remaining
   IDs and a bounded verification read, not polling or automatic batch expansion.
   Follow the [queue cleanup procedure](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#authorized-ci-queue-cleanup).
-- Use GitHub's organization-managed `dynamic/github-code-scanning/codeql`
-  workflow for automatic JavaScript/TypeScript and Python scans. Keep the
-  checked-in `codeql.yml` manual-only so it provides an explicit fallback and
-  satisfies the Security UI without duplicating push, pull-request, or cron
-  runs.
+- Use the repository-owned `codeql.yml` workflow for CodeQL scans. Protected
+  pushes start the workflow without path filtering. The PR admission and
+  scheduled full baseline use their own conditions. Keep GitHub default setup
+  disabled while the repository-owned workflow publishes the CodeQL baseline.
+  Review exact-SHA coverage before production publication.
 - E2E uses a `**` push-path catch-all so unknown runtime inputs reach the
   planner, with explicit exclusions for known non-runtime apps, docs, and agent
   tooling. Fingerprints cover runtime, specs, shared packages, database,

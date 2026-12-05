@@ -631,9 +631,9 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   inputs. A first-attempt diff limited to the Bun lockfile and known Node-only
   package manifests may omit the Flutter matrix. Mobile analysis and native/web
   parity still run. Other admitted changes and reruns require all eight shards.
-- **CodeQL Manual Fallback** is the display name of `codeql.yml`. It owns
-  security-sensitive push and PR scans. Security Checks calls it on scheduled
-  audits and eligible manual audits.
+- **CodeQL Manual Fallback** starts on every protected push and path-filtered PRs. Security Checks runs the nightly full baseline.
+  Exact-SHA promotion depends on reserved tag names in ruleset `25693984`. Changes to that ruleset require Security Desk approval.
+  If `CodeQLCoverageError` blocks promotion, dispatch CodeQL Manual Fallback on the protected ref at that exact SHA and wait for analysis before retrying.
 
 The `CI summary` check is one check run on the pull request head. `.github/workflows/ci-summary-poster.yml` computes it from the default branch. The workflow token is `contents: read`. It is not a `workflow_run` consumer. The dedicated CI admission App installation token posts the check. The job checks out the default branch only and does not run pull request code.
 

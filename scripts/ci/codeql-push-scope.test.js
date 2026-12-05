@@ -274,3 +274,20 @@ test('dependents beyond the scoped ceiling are deferred to the nightly scan', ()
   );
   assert.equal(selectScope(touched, { manifests }).full, true);
 });
+
+test('the protected-push scope includes operational scripts and skips inert prose and messages', () => {
+  const revert = selectScope([
+    'scripts/ci/ieeai-admin/publish-paths.mjs',
+    'apps/docs/build/devops/github-actions-runbook.mdx',
+    '.oxfmtrc.json',
+  ]);
+  assert.deepEqual(revert.languages, ['javascript-typescript']);
+  assert.deepEqual(revert.paths, ['scripts']);
+  const inert = selectScope([
+    'README.md',
+    'apps/docs/build/devops/github-actions-runbook.mdx',
+    'apps/web/messages/en.json',
+  ]);
+  assert.deepEqual(inert.languages, []);
+  assert.ok(outputs(inert).includes('codeql=false'));
+});

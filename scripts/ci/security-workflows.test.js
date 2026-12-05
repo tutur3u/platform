@@ -70,7 +70,7 @@ test('security review classifier never touches pull request content', () => {
   );
 });
 
-test('CodeQL runs on pull requests and main pushes with the extended suite', () => {
+test('CodeQL runs on pull requests and protected pushes with the extended suite', () => {
   const on = triggers(codeql);
   // merge_group: see scripts/ci/merge-group-workflow-policy.test.js.
   assert.deepEqual(Object.keys(on).sort(), [
@@ -80,13 +80,12 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
     'workflow_call',
     'workflow_dispatch',
   ]);
-  assert.deepEqual(on.push.branches, ['main']);
+  assert.deepEqual(on.push.branches, ['main', 'production']);
   // The only scan timer lives in security-checks.yaml (the review sweep is
   // a separate API-only backstop).
   assert.equal(on.schedule, undefined);
   assert.match(codeql.concurrency.group, /codeql-/u);
-  // An active main scan always completes (protected-workflow-main-queue.test.js
-  // renders the policy); only PR scans and non-main pushes may be cancelled.
+  // Protected pushes keep their scan attempts; pull requests can supersede.
   assert.match(
     String(codeql.concurrency['cancel-in-progress']),
     /github\.event_name == 'push' && github\.ref != 'refs\/heads\/main'/u
@@ -104,7 +103,7 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
   assert.equal(analyze.permissions['security-events'], 'write');
   const [checkout, config, init, run, gate] = analyze.steps;
   assert.equal(checkout.with['persist-credentials'], false);
-  // A diff-scoped main push passes the trusted scope job's workspace list to
+  // A diff-scoped protected push passes the trusted scope workspace list to
   // CodeQL as a paths filter, for JavaScript/TypeScript only.
   assert.equal(config.id, 'config');
   assert.equal(
@@ -120,17 +119,17 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
   assert.equal(init.with['build-mode'], 'none');
   assert.match(
     run.with.upload,
-    /github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/u
+    /github\.event_name == 'push' \|\| github\.event_name == 'workflow_dispatch'/u
   );
   assert.match(run.with.upload, /head\.repo\.full_name != github\.repository/u);
   assert.match(run.with.upload, /'never'/u);
   assert.match(run.with.upload, /'always'/u);
   assert.equal(
     gate.if,
-    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))"
+    "github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))"
   );
   // The PR merge commit's first parent, the merge group's queue base, or
-  // the pre-push SHA on a main push. A numeric fetch-depth of 0 is falsy in
+  // the pre-push SHA on a protected push. A numeric fetch-depth of 0 is falsy in
   // the expression, so full history has to be the string '0'.
   assert.match(String(checkout.with['fetch-depth']), /&& '0' \|\| 2/u);
   assert.match(gate.run, /trusted="HEAD\^1"/u);
@@ -139,7 +138,10 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
     gate.run,
     /git merge-base --is-ancestor "\$PUSH_BEFORE_SHA" HEAD/u
   );
-  assert.match(gate.run, /The main push base commit is missing or invalid/u);
+  assert.match(
+    gate.run,
+    /The protected push base commit is missing or invalid/u
+  );
   assert.equal(gate.env.PUSH_BEFORE_SHA, '${{ github.event.before }}');
   assert.match(
     gate.run,
@@ -157,7 +159,7 @@ test('CodeQL runs on pull requests and main pushes with the extended suite', () 
   // so only whole-language main analyses upload.
   assert.equal(
     upload.if,
-    "(success() || failure()) && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''"
+    "(success() || failure()) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''"
   );
   assert.equal(upload.with.sarif_file, '${{ runner.temp }}/codeql-sarif');
   assert.equal(upload.with.category, '/language:${{ matrix.language }}');

@@ -5,10 +5,8 @@ name: CodeQL Manual Fallback
 # default setup is on). The full scan runs nightly: security-checks.yaml calls
 # this workflow on its daily schedule (the only timer) with every language, and
 # its upload is the code-scanning baseline.
-# Pull requests and main pushes scan only when they touch security-sensitive
-# paths (auth, middleware/proxy, API routes, SQL and migrations, Supabase,
-# internal-api, workflows, crypto/secret/session/token handling), and then only
-# the languages their diff touches. A main push is diff-scoped: it covers every
+# Pull requests scan security-sensitive paths and require ready-for-ci.
+# Every main and production push starts this workflow. The push scan covers every
 # change since the last successful push scan, extracts JavaScript/TypeScript
 # only from the touched workspaces (scripts/ci/codeql-push-scope.js), fails on
 # new high or critical results, and never uploads a partial analysis.
@@ -54,33 +52,7 @@ on:
   push:
     branches:
       - main
-    # Keep identical to the pull_request paths above.
-    paths:
-      - 'apps/database/**'
-      - 'packages/auth*/**'
-      - 'packages/internal-api/**'
-      - 'packages/supabase/**'
-      - '**/middleware.ts'
-      - '**/proxy.ts'
-      - '**/app/api/**'
-      - '**/legacy-api-routes/**'
-      - 'apps/api/**'
-      - 'apps/gateway/**'
-      - '**/auth/**'
-      - '**/*auth*'
-      - '**/*crypto*'
-      - '**/*secret*'
-      - '**/*session*'
-      - '**/*token*'
-      - '**/*.sql'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - '.github/codeql/**'
-      - 'scripts/ci/codeql-*'
-      - 'scripts/ci/security-paths.js'
-      - '!apps/docs/**'
-      - '!**/*.md'
-      - '!**/*.mdx'
+      - production
   merge_group:
     types: [checks_requested]
   workflow_call:
@@ -88,7 +60,7 @@ on:
 
 # The codeql- prefix keeps the group distinct from security-checks.yaml when
 # this runs as its reusable workflow (github.workflow names the caller there).
-# Each main push retains its scan attempt and diffs from the last successful scan.
+# Each protected push retains its scan attempt and diffs from successful main scan history.
 concurrency:
   group: ${{ ((github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.run_attempt == 1 && github.workflow == 'CodeQL Manual Fallback') && format('{0}-pr-{1}', github.workflow, github.event.pull_request.number) || format('codeql-{0}-{1}-{2}{3}', github.event_name, github.event.pull_request.number || github.ref, (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest', github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '') }}
   # PR and feature-branch revisions can supersede. Protected pushes keep their runs.
@@ -107,7 +79,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # Reads the last successful push scan for the main push range.
+      # Reads successful main push history to scope protected pushes.
       actions: read
       contents: read
     outputs:
@@ -168,7 +140,7 @@ jobs:
 
       - name: Compute changed files
         id: changed_files
-        if: steps.trusted_scope.outputs.available == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref != 'refs/heads/main') || github.event_name == 'merge_group')
+        if: steps.trusted_scope.outputs.available == 'true' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TRUSTED_SCOPE: ${{ steps.trusted_scope.outputs.dir }}
@@ -189,12 +161,12 @@ jobs:
             printf '%s\n' 'codeql_languages=["actions","javascript-typescript","python"]' \
               codeql=true codeql_paths= dependencies=true workflows=true | tee -a "$GITHUB_OUTPUT"
           }
-          # A main push diffs from the last successful push scan, or runs the
-          # full scan, so a replaced pending commit is still covered.
+          # Protected pushes use main scan history or run every language
+          # when a trustworthy scope is unavailable.
           # Pull requests and merge groups stay narrow and unscoped by path.
           if [ "$AVAILABLE" != true ]; then
             full
-          elif { [ "${EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ]; } || \
+          elif { [ "${EVENT_NAME:-}" = push ] && { [ "${GITHUB_REF:-}" = refs/heads/main ] || [ "${GITHUB_REF:-}" = refs/heads/production ]; }; } || \
             { [ "${EVENT_NAME:-}" = workflow_dispatch ] && [[ "${GITHUB_REF:-}" == refs/heads/release-candidate/* ]]; }; then
             # A release-candidate dispatch scopes from the same push-scan
             # history; the candidate commit is already on main.
@@ -222,15 +194,15 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A merge group's base B, and a main push's pre-push commit, can sit
+          # A merge group's base B and a protected push's pre-push commit can sit
           # several commits below the tip. The new-alert gate loads from that
           # commit, so those runs fetch full history. The depth is the string
           # '0': a numeric 0 is falsy here, and the expression would stay at 2,
           # which keeps only HEAD^1 and hides every earlier ancestor.
-          fetch-depth: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '0' || 2 }}
+          fetch-depth: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && '0' || 2 }}
           persist-credentials: false
 
-      # A diff-scoped main push extracts JavaScript/TypeScript only from the
+      # A diff-scoped protected push extracts JavaScript/TypeScript from the
       # touched workspaces. The list is JSON from the trusted scope job; the
       # config goes inline because init rejects a config file outside the
       # workspace, and one inside it would be scanned.
@@ -260,20 +232,15 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: ${{ runner.temp }}/codeql-sarif
-          upload: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
+          upload: ${{ (((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || startsWith(github.ref, 'refs/heads/release-candidate/') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)) && 'never' || 'always' }}
 
-      # Pre-existing alerts are tracked by the findings register. A pull
-      # request, merge group, or push to main fails only for high or critical
-      # results absent from the latest default-branch analysis. The gate
-      # script loads from the base commit (the pull request merge commit's
-      # first parent, the queue base B, or the pre-push SHA), never from the
-      # candidate. A main push uploads only after this gate, so that baseline
-      # is still the previous analysis. Permissions are unchanged.
-      # A release-candidate dispatch gates the same way. Its candidate commit
-      # is already on main, so the gate script loads from that commit (HEAD),
-      # as scheduled runs trust main.
+      # This gate checks for new high or critical findings against the
+      # default-branch baseline. PRs, merge groups and protected pushes load
+      # the gate from the event's base commit. Protected-branch and release-
+      # candidate dispatches load it from the exact trusted checkout (HEAD).
+      # A full main scan uploads only after the gate has read its baseline.
       - name: Fail on new high or critical results
-        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group' || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production')) || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/release-candidate/'))
         env:
           BASELINE_REF: refs/heads/${{ github.event.repository.default_branch }}
           CATEGORY: /language:${{ matrix.language }}
@@ -295,18 +262,17 @@ jobs:
             trusted="$QUEUE_BASE_SHA"
           fi
           if [ "$EVENT_NAME" = push ]; then
-            # PUSH_BEFORE_SHA is the previous main tip. A multi-commit push
+            # PUSH_BEFORE_SHA is the previous protected tip. A multi-commit push
             # makes that tip older than HEAD^1. Load the gate from it only
             # when it is an ancestor of HEAD; otherwise refuse.
             if ! [[ "$PUSH_BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] || ! git cat-file -e "$PUSH_BEFORE_SHA^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$PUSH_BEFORE_SHA" HEAD; then
-              echo "::error::The main push base commit is missing or invalid; refusing to gate."
+              echo "::error::The protected push base commit is missing or invalid; refusing to gate."
               exit 1
             fi
             trusted="$PUSH_BEFORE_SHA"
           fi
-          # Never the checkout's copy: without the trusted gate (bootstrap)
-          # every high/critical result fails, and a result whose rule or rule
-          # severity is missing or not numeric counts as high.
+          # Without a trusted gate, any high/critical result fails. A
+          # missing or non-numeric rule severity counts as high.
           if git cat-file -e "$trusted:scripts/ci/codeql-new-alerts.js" 2>/dev/null; then
             gate="$RUNNER_TEMP/codeql-new-alerts.js"
             git show "$trusted:scripts/ci/codeql-new-alerts.js" > "$gate"
@@ -336,15 +302,15 @@ jobs:
             [ "$count" -eq 0 ]
           fi
 
-      # After the gate. Uploading first would make this push the baseline it
-      # is compared against, and a new high result would not fail the job.
+      # After the gate. Uploading first could make the target the baseline
+      # for its own comparison and hide new high results.
       # success() || failure() still uploads a red gate, and skips a
       # cancelled run so a partial SARIF cannot become the next baseline.
       # A path-scoped analysis is never uploaded: it would close every alert
       # outside the scanned workspaces until the nightly full scan.
       # The job permission security-events: write already covers this upload.
       - name: Upload main CodeQL results
-        if: (success() || failure()) && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''
+        if: (success() || failure()) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && steps.config.outputs.config == ''
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:
           sarif_file: ${{ runner.temp }}/codeql-sarif
