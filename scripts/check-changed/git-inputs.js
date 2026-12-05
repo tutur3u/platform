@@ -3,11 +3,17 @@ const path = require('node:path');
 const { isBranchNameValid } = require('./plan.js');
 
 const ROOT = path.resolve(__dirname, '../..');
+const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 const ZERO_SHA = /^0+$/;
 const OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
-function git(args, execFile = execFileSync) {
-  const output = execFile('git', args, { cwd: ROOT, encoding: 'utf8' });
+function git(args, execFile = execFileSync, options = {}) {
+  const output = execFile('git', args, {
+    cwd: ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...options,
+  });
   return args.includes('-z') ? output : output.trim();
 }
 
@@ -59,12 +65,21 @@ function parseNameStatus(output) {
 
 function collectChanges(base, committed, execFile, tip = 'HEAD') {
   const range = committed ? [base, tip] : [base];
-  const changes = parseNameStatus(
-    git(
+  let output;
+  try {
+    output = git(
       ['diff', '--name-status', '-z', '--no-renames', ...range, '--'],
-      execFile
-    )
-  );
+      execFile,
+      { maxBuffer: MAX_DIFF_BYTES }
+    );
+  } catch (error) {
+    if (error.code !== 'ENOBUFS') throw error;
+    throw new Error(
+      `Git diff output is too large (ENOBUFS). The limit is ${MAX_DIFF_BYTES / 1024 / 1024} MiB. Fetch the destination branch and retry with a smaller comparison range.`,
+      { cause: error }
+    );
+  }
+  const changes = parseNameStatus(output);
   if (!committed) {
     const untracked = git(
       ['ls-files', '--others', '--exclude-standard', '-z'],

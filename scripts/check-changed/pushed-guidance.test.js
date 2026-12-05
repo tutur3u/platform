@@ -1,10 +1,10 @@
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { main } = require('../check-changed.js');
+const { collectChanges, main } = require('../check-changed.js');
 
 test('hook checks other pushed commits even when the checked-out HEAD has no diff', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'check-hook-multi-tip-'));
@@ -131,7 +131,7 @@ function brokenTipFixture(t) {
       return { code: 1, output: error.message };
     }
   };
-  return { broken, repaired, git, push };
+  return { broken, repaired, git, push, root };
 }
 
 test('hook rejects a tag-only push that peels to a broken HEAD', (t) => {
@@ -267,4 +267,60 @@ test('still rejects a branch sharing its tip with a historical tag', (t) => {
   const result = push(`${tag}\n${branch}\n`);
   assert.equal(result.code, 1, result.output);
   assert.match(result.output, /wanted\.md/);
+});
+
+test('collects a pushed tip diff larger than the default subprocess buffer', () => {
+  const length = 40_000;
+  const source = `
+    for (let i = 0; i < ${length}; i++) {
+      process.stdout.write('M\\0apps/web/src/generated/path-' + i + '.tsx\\0');
+    }
+  `;
+  const changes = collectChanges(
+    'base',
+    true,
+    (_command, _args, options) =>
+      execFileSync(process.execPath, ['-e', source], options),
+    'pushed-tip'
+  );
+  assert.equal(changes.length, length);
+  assert.ok(changes.every(({ status }) => status === 'M'));
+});
+
+test('a diff that exceeds its buffer fails closed with an actionable error', () => {
+  assert.throws(
+    () =>
+      collectChanges(
+        'base',
+        true,
+        () => {
+          throw Object.assign(new Error('spawnSync git ENOBUFS'), {
+            code: 'ENOBUFS',
+          });
+        },
+        'pushed-tip'
+      ),
+    /git diff output is too large \(ENOBUFS\).*fetch.*retry/i
+  );
+});
+
+test('a missing origin main falls back to HEAD parent without printing Git stderr', (t) => {
+  const { broken, root } = brokenTipFixture(t);
+  const gitInputs = require.resolve('./git-inputs.js');
+  const run = spawnSync(
+    process.execPath,
+    [
+      '-e',
+      `
+    const { execFileSync } = require('node:child_process');
+    const { resolveBase } = require(${JSON.stringify(gitInputs)});
+    console.log(resolveBase(null, (command, args, options) =>
+      execFileSync(command, args, { ...options, cwd: process.cwd() })));
+  `,
+    ],
+    { cwd: root, encoding: 'utf8' }
+  );
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout.trim(), broken);
+  assert.equal(run.stderr, '');
 });
