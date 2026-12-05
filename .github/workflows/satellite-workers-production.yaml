@@ -104,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     # At least PUBLISH_FLOOR_MS (scripts/ci/serving-workers-deadline.mjs) plus
     # the 5-minute coordinator wait; serving-workers-workflow.test.mjs checks it.
-    timeout-minutes: 70
+    timeout-minutes: 75
     environment: satellite-${{ matrix.app }}-production
     concurrency:
       group: satellite-worker-publish-${{ matrix.app }}
