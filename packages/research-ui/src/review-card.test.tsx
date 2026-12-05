@@ -151,6 +151,25 @@ describe('ReviewCard', () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it('never answers from keys typed in another field on the page', () => {
+    const onDecide = vi.fn();
+    render(
+      <>
+        <input placeholder="Search" />
+        <div role="textbox" aria-label="Message" tabIndex={0} />
+        <ReviewCard item={item()} labels={labels} onDecide={onDecide} />
+      </>
+    );
+    const search = screen.getByPlaceholderText('Search');
+    const composer = screen.getByRole('textbox', { name: 'Message' });
+    for (const target of [search, composer])
+      for (const value of ['1', '2', '3', 'e', 'E']) key(value, target);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText(labels.fix.placeholder)).toBeNull();
+    key('3');
+    expect(onDecide).toHaveBeenCalledWith({ status: 'correct' });
+  });
+
   it('goes back on the Left arrow', () => {
     const onBack = vi.fn();
     render(
@@ -209,5 +228,30 @@ describe('ReviewCard', () => {
     expect(document.querySelector('script, img, b')).toBeNull();
     expect(screen.getByText('<b>bold</b> claim')).toBeTruthy();
     expect(document.querySelector('mark')?.textContent).toBe(page.slice(6, 35));
+  });
+
+  it('highlights a whole astral character when a span cuts it', () => {
+    const page = 'Ký hiệu 𡨸 trên trang';
+    const cut = page.indexOf('𡨸') + 1;
+    render(
+      <ReviewCard
+        item={{
+          ...item(),
+          source: {
+            ...item().source,
+            text: page,
+            spans: [{ start: cut, end: cut + 1 }],
+          },
+        }}
+        labels={labels}
+        onDecide={() => {}}
+      />
+    );
+    const mark = document.querySelector('mark');
+    expect(mark?.textContent).toBe('𡨸');
+    expect(mark?.getAttribute('data-start')).toBe(String(cut - 1));
+    expect(
+      document.querySelector('[data-slot="source-text"]')?.textContent
+    ).toBe(page);
   });
 });

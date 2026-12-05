@@ -64,6 +64,14 @@ describe('highlightSegments', () => {
     ).toEqual([{ start: 0, end: 5 }]);
   });
 
+  it('keeps a range ending at the last unit and drops one a unit past it', () => {
+    expect(normalizeSpans('abcdef', [{ start: 4, end: 6 }])).toEqual([
+      { start: 4, end: 6 },
+    ]);
+    expect(normalizeSpans('abcdef', [{ start: 4, end: 7 }])).toEqual([]);
+    expect(normalizeSpans('abcdef', [{ start: 6, end: 7 }])).toEqual([]);
+  });
+
   it('leaves plain text untouched when no range is valid', () => {
     expect(highlightSegments('plain', [{ start: 9, end: 12 }])).toEqual([
       { text: 'plain', start: 0, end: 5, highlight: null },
