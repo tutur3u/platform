@@ -45,10 +45,10 @@ export async function resolveAuthenticatedSessionUser(
 
   try {
     if (typeof supabase.auth.getClaims === 'function') {
-      const t0 = LogAuthTiming ? Date.now() : 0;
+      const t0 = LogAuthTiming ? performance.now() : 0;
       const { data: claimsData, error: claimsError } =
         await supabase.auth.getClaims();
-      const claimsMs = LogAuthTiming ? Date.now() - t0 : 0;
+      const claimsMs = LogAuthTiming ? Math.round(performance.now() - t0) : 0;
 
       if (!claimsError && typeof claimsData?.claims?.sub === 'string') {
         if (LogAuthTiming) {
@@ -65,12 +65,12 @@ export async function resolveAuthenticatedSessionUser(
   }
 
   // Auth server state is the source of truth for revocation and account status.
-  const t1 = LogAuthTiming ? Date.now() : 0;
+  const t1 = LogAuthTiming ? performance.now() : 0;
   const {
     data: { user },
     error: authError,
   } = await supabase.auth.getUser();
-  const userMs = LogAuthTiming ? Date.now() - t1 : 0;
+  const userMs = LogAuthTiming ? Math.round(performance.now() - t1) : 0;
 
   if (LogAuthTiming) {
     console.info(
