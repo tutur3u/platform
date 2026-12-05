@@ -1,0 +1,101 @@
+---
+updatedAt: "2026-12-06"
+title: 'Workspace resource grants'
+description: 'Share one resource with another workspace at a role, with expiry and an append-only audit.'
+audience: developers
+---
+
+A workspace resource grant lets the workspace that owns a resource share that one
+resource with another team workspace. Grants never copy data and never make the
+grantee a member of the owner workspace. Research projects (`research_project`)
+are the pilot; other apps adopt the primitive by registering their resource type.
+
+## Rules
+
+| Rule | Behavior |
+| --- | --- |
+| Resource identity | `(resource_type, owner_ws_id, resource_id)`. Every check takes the owner workspace the consumer read from its own record of the resource, never from the request. |
+| Roles | `owner` > `editor` > `reviewer` > `viewer`. A check for a role passes for that role or higher. What each role may do is decided by the consuming app. |
+| Who manages | Holders of `manage_workspace_members` in the owner workspace (workspace creators always). The database re-checks the named actor on every insert and update. |
+| Who reads | Owner-workspace managers see every grant of their resources and the audit. Members of a grantee workspace see only grants made to that workspace. Nobody else sees anything. |
+| Grantees | Team workspaces only: never the owner workspace itself and never a personal workspace. |
+| Expiry | Required for partner grants (every grantee except the internal Tuturuuu workspace), in the future and at most 366 days ahead. An expired grant authorizes nothing; managers extend it instead of creating a duplicate. |
+| Uniqueness | One unrevoked grant per resource and grantee. |
+| Revocation | Terminal. A revoked grant cannot change; share again to restore access. Rows are never deleted except when a workspace is deleted. |
+| Audit | Every create, role or expiry change, revocation and cascade deletion writes one event with the actor and old and new role and expiry. Events are append-only for every role, including the service role and the table owner. |
+| Feature flag | Each resource type has a workspace flag. `research_project` uses `research_app`: while it is off, the routes answer `404`. |
+
+## Data model
+
+The tables live in the `private` schema, so clients never reach them:
+
+- `private.workspace_resource_grants`: the grants.
+- `private.workspace_resource_grant_events`: the audit. It has no foreign keys,
+  so it outlives grants and workspaces.
+
+Writes go through the service role after the route authorizes the actor. Triggers
+then re-check the actor (`created_by` on insert, `updated_by` on update), stamp
+`updated_at`, `revoked_at` and `revoked_by` from the database clock, refuse changes
+to identity columns, and write the audit event. The service role may update only
+`role`, `expires_at`, `updated_by` and `revoked_at`, and holds no `DELETE`.
+Audit events can only be written from inside the grant trigger.
+
+The authenticated RLS policies repeat the read and write matrix, so the tables stay
+fenced if a client grant is ever added. No helper is `SECURITY DEFINER`.
+
+## Checking access
+
+Consumers call the checks with a service-role client:
+
+| Helper | Returns |
+| --- | --- |
+| `private.has_resource_grant(type, owner_ws_id, resource_id, grantee_ws_id, min_role)` | Whether the grantee workspace holds a live grant of at least `min_role`. |
+| `private.user_resource_grant_role(type, owner_ws_id, resource_id, user_id)` | The highest live role the user reaches through any team workspace they are a member of, or `null`. |
+
+From TypeScript, use `hasResourceGrant` and `readUserResourceGrantRole` in
+`@tuturuuu/internal-api/resource-grants-server`. Both answer "no access" while the
+migration is not applied.
+
+## API
+
+All routes live under `/api/v1/workspaces/{wsId}/resource-grants` in `apps/web`,
+resolve the actor with the shared workspace route access, and return
+`Cache-Control: private, no-store`.
+
+| Method and path | Who | Purpose |
+| --- | --- | --- |
+| `GET ?resourceType&resourceId` | Owner-workspace managers | Unrevoked grants of one resource, including expired ones. |
+| `POST` | Owner-workspace managers | Create a grant: `{ resourceType, resourceId, granteeWsId, role, expiresAt }`. |
+| `PATCH /{grantId}` | Owner-workspace managers | Change `role` or `expiresAt` of a live grant. |
+| `DELETE /{grantId}` | Owner-workspace managers | Revoke. |
+| `GET /received` | Grantee-workspace members | Live grants made to this workspace. |
+| `GET /share-targets?resourceType` | Owner-workspace managers | The manager's other team workspaces, offered in the dialog. Other workspaces are shared with by id; the platform directory is never listed. |
+
+A grant id is always read together with the owner workspace, so an id from
+another workspace answers `404`. Errors carry a stable `code` such as
+`RESOURCE_GRANT_EXPIRY_REQUIRED` or `RESOURCE_GRANT_CONFLICT`. Before the
+migration is applied, lists answer `available: false` and writes answer `503`
+with `RESOURCE_GRANTS_UNAVAILABLE`; the dialog then shows that sharing is not
+available yet.
+
+The client functions and the shared contract are in
+`@tuturuuu/internal-api/resource-grants`.
+
+## Adopting the primitive
+
+1. Add the resource type to the `resource_type` check constraint by migration and
+   to `RESOURCE_GRANT_TYPES`.
+2. Map its feature flag in `RESOURCE_GRANT_TYPE_FLAGS`
+   (`apps/web/src/lib/resource-grants/route-support.ts`).
+3. Authorize reads of the resource with `hasResourceGrant` or
+   `readUserResourceGrantRole`, passing the owner workspace from your own record.
+4. Render the shared "Share with workspace" dialog from `packages/ui`.
+
+## Regression coverage
+
+| Behavior | Test |
+| --- | --- |
+| Actor authorization, constraints, expiry, revocation, audit immutability, cascade audit, owner-bound identity | `apps/database/supabase/tests/workspace-resource-grants-lifecycle.sql` |
+| Client-role RLS matrix and cross-workspace isolation | `apps/database/supabase/tests/workspace-resource-grants-rls.sql` |
+| Route authorization, validation, flag gate and pre-migration fallback | `apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/**/route.test.ts` |
+| Contract helpers, schemas and store error mapping | `packages/internal-api/src/resource-grants.test.ts` |
