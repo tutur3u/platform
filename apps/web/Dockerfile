@@ -91,6 +91,7 @@ COPY packages/cms-blocks/package.json ./packages/cms-blocks/package.json
 COPY packages/docs-core/package.json ./packages/docs-core/package.json
 COPY packages/feature-flags/package.json ./packages/feature-flags/package.json
 COPY packages/marketing-shell/package.json ./packages/marketing-shell/package.json
+COPY packages/research-bench/package.json ./packages/research-bench/package.json
 COPY packages/research-cloudflare/package.json ./packages/research-cloudflare/package.json
 COPY packages/research-core/package.json ./packages/research-core/package.json
 COPY packages/research-generator/package.json ./packages/research-generator/package.json
