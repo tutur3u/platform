@@ -5361,7 +5361,10 @@ Learn uses the same workbench without the meeting-only controls.
   the language but cannot change it.
 - **One of each.** The pane header names the activity and carries its icon;
   the workbench toolbar shows only the project name and how many people are
-  editing, never a second icon or subtitle. The language shows in one place: the
+  here (**N here**: everyone in the code room, since the room's presence
+  carries no edit grant; the access bar's **N editing · N here** counts
+  editors), never a second icon or subtitle
+  ([toolbar tests](https://github.com/tutur3u/platform/blob/main/packages/programming-ui/src/workbench-chrome.test.tsx)). The language shows in one place: the
   toolbar control (a filled pill with a check, exposed as a checked radio; a
   read-only pill for participants who cannot switch it). The file tab and the
   editor footer do not repeat it, and the editor footer holds only problems and

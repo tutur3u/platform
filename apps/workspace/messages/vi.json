@@ -15687,6 +15687,7 @@
     "failureRetryIn": "{minutes, plural, other {Hãy thử lại sau # phút.}}",
     "fileExists": "Đã có tệp với đường dẫn này.",
     "files": "Tệp dự án",
+    "hereCount": "{count, plural, =0 {Chưa có ai} other {# người có mặt}}",
     "hideProblem": "Ẩn đề bài",
     "hideSetup": "Ẩn điều khiển tài nguyên",
     "invalidFile": "Chỉ dùng chữ, số, dấu chấm, gạch ngang và gạch chéo.",
@@ -15734,7 +15735,6 @@
     "catalogUnavailable": "Không tải được các mục đã lưu. Hãy thử lại sau giây lát.",
     "chooseProblem": "Chọn một bài tập",
     "cancel": "Hủy",
-    "editingCount": "{count, plural, =0 {Chưa có ai chỉnh sửa} other {# người đang chỉnh sửa}}",
     "emptyHint": "Mở một playground hoặc bài tập Learn để mọi người trong phòng cùng lập trình.",
     "failureReason": {
       "access": "Bạn không còn quyền chạy mã ở đây.",

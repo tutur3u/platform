@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../apps/meet/messages/en.json';
+import viMessages from '../../../apps/meet/messages/vi.json';
 import { MiraAskMenu, MiraEditorBar } from './mira-code-presence';
 import { WorkbenchFiles } from './workbench-files';
 import { WorkbenchMeetingOutput } from './workbench-meeting-output';
@@ -17,14 +18,18 @@ const intl = (node: React.ReactNode) => (
   </NextIntlClientProvider>
 );
 
-function toolbar(meeting = true, onRuntime?: () => void) {
+function toolbar(
+  meeting = true,
+  onRuntime?: () => void,
+  participants = ['Lan']
+) {
   return render(
     intl(
       <WorkbenchToolbar
         title="Java playground"
         language="java"
         status="open"
-        participants={['Lan']}
+        participants={participants}
         controls={{ kind: 'none' }}
         actions={[]}
         meeting={meeting ? { onRuntime } : undefined}
@@ -33,15 +38,25 @@ function toolbar(meeting = true, onRuntime?: () => void) {
   );
 }
 
-it('shows the activity name and editors once, without repeating the pane header', () => {
+it('shows the activity name and who is here once, without repeating the pane header', () => {
   const { container } = toolbar(true, vi.fn());
   expect(screen.getByText('Java playground')).toBeTruthy();
-  expect(screen.getByText('1 editing')).toBeTruthy();
+  expect(screen.getByText('1 here')).toBeTruthy();
   // The pane header already says Co-programming, with its icon.
   expect(screen.queryByText(t.coding)).toBeNull();
   expect(
     container.querySelector('.lucide-code-xml, [data-icon="code-xml"]')
   ).toBeNull();
+});
+
+it('counts a host editor and a read-only viewer as two here, not two editing', () => {
+  // Presence lists everyone in the code room; edit grants live in the room's access bar.
+  toolbar(true, vi.fn(), ['Host', 'Viewer']);
+  expect(screen.getByText('2 here')).toBeTruthy();
+  expect(screen.queryByText(/editing/)).toBeNull();
+  expect(viMessages.programmingPlayground.hereCount).toBe(
+    '{count, plural, =0 {Chưa có ai} other {# người có mặt}}'
+  );
 });
 
 it('puts Format in the toolbar for the open file', () => {

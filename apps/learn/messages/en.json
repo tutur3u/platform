@@ -1214,6 +1214,7 @@
     "failureRetryIn": "{minutes, plural, one {Try again in # min.} other {Try again in # min.}}",
     "fileExists": "A file with this path already exists.",
     "files": "Project files",
+    "hereCount": "{count, plural, =0 {No one here} other {# here}}",
     "hideProblem": "Hide problem statement",
     "hideSetup": "Hide resource controls",
     "invalidFile": "Use letters, numbers, dots, dashes and slashes.",
@@ -1260,7 +1261,6 @@
     "catalogUnavailable": "Your saved items could not be loaded. Try again in a moment.",
     "chooseProblem": "Choose a problem",
     "cancel": "Cancel",
-    "editingCount": "{count, plural, =0 {No one editing} one {# editing} other {# editing}}",
     "emptyHint": "Open a playground or a Learn problem so everyone here can code together.",
     "failureReason": {
       "access": "You no longer have access to run code here.",

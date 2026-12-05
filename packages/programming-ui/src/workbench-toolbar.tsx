@@ -112,7 +112,7 @@ export function WorkbenchToolbar({
                 title={participants.join(', ')}
               >
                 <Users className="size-3" aria-hidden="true" />
-                {t('editingCount', { count: participants.length })}
+                {t('hereCount', { count: participants.length })}
                 <span className="sr-only">{participants.join(', ')}</span>
               </span>
             )}
