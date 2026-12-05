@@ -39,8 +39,12 @@ stdout as the only receipt.
    Containment is decided by filesystem identity (device and inode)
    against every ancestor, so a differently cased spelling or a symlink of the
    checkout or its Git directories is still recognised. A linked worktree keeps
-   its Git directories outside the checkout, and they are protected too.
-   An initialized submodule also protects each enclosing superproject checkout.
+   its Git directories outside the checkout, and they are protected too. The
+   publisher checks the checkout's physical ancestors for repository
+   boundaries. Each enclosing checkout protects both its per-worktree Git
+   directory and its common Git directory. An enclosing bare repository is
+   also protected. An unreadable enclosing index or ambiguous repository
+   boundary returns `OUTPUT_INVALID` before any destination is validated.
    - The receipt and the out-dir must be new entries in an existing directory
      outside those protected roots. The parent must belong to the caller or
      root, as must every ancestor. Group- or other-writable ancestors require
@@ -139,7 +143,8 @@ provider steps, and record which steps ran. They cover:
 - main moving during the build;
 - credential ordering;
 - the output path rules, including case-insensitive aliases, linked worktree
-  Git directories and Git directory names that end in whitespace;
+  Git directories, nested submodules, unreadable enclosing indexes, invalid
+  Git markers, bare ancestors and Git directory names that end in whitespace;
 - receipt writes that go only to the validated destination;
 - out-dir and toolchain changes after validation;
 - a substitute `git` placed first on `PATH`.

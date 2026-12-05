@@ -98,58 +98,69 @@ export function decodeGitPath(buffer) {
   return path;
 }
 
-function gitDirectory(git, repo, flag) {
-  const output = execFileSync(
+function readGit(git, args, stdout = 'pipe') {
+  return execFileSync(
     git,
-    [
-      '-c',
-      'core.fsmonitor=false',
-      '-c',
-      'core.hooksPath=/dev/null',
-      '-C',
-      repo,
-      'rev-parse',
-      '--path-format=absolute',
-      flag,
-    ],
+    ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args],
     {
       env: { PATH: TRUSTED_PATH, ...GIT_ENV },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', stdout, 'pipe'],
       timeout: 30_000,
     }
   );
-  if (flag === '--show-superproject-working-tree' && output.length === 0)
-    return null;
-  return decodeGitPath(output);
 }
 
-// Identities of the checkout, its Git directory and the shared common directory.
-// A linked worktree keeps both Git directories outside the checkout.
+function gitDirectory(git, location, flag) {
+  return decodeGitPath(
+    readGit(git, [...location, 'rev-parse', '--path-format=absolute', flag])
+  );
+}
+
+function gitDirectories(git, location) {
+  return ['--git-dir', '--git-common-dir'].map((flag) =>
+    gitDirectory(git, location, flag)
+  );
+}
+
+function hasEntry(dir, name) {
+  return Boolean(lstatSync(join(dir, name), { throwIfNoEntry: false }));
+}
+
+// Bare repositories and linked Git administration directories have no .git entry.
+function hasGitDirectoryMarkers(dir) {
+  return (
+    hasEntry(dir, 'HEAD') &&
+    (hasEntry(dir, 'objects') ||
+      hasEntry(dir, 'refs') ||
+      hasEntry(dir, 'commondir'))
+  );
+}
+
 export function protectedRoots(repo, git) {
   try {
-    const top = gitDirectory(git, repo, '--show-toplevel');
+    const location = ['-C', repo];
+    const top = gitDirectory(git, location, '--show-toplevel');
     if (idOf(statSync(top)) !== idOf(statSync(repo)))
       throw new Refusal('OUTPUT_INVALID', '--repo must be the checkout root');
-    const paths = [
-      top,
-      gitDirectory(git, repo, '--absolute-git-dir'),
-      gitDirectory(git, repo, '--git-common-dir'),
-    ];
-    const seen = new Set([idOf(statSync(top))]);
-    let checkout = top;
-    for (;;) {
-      const enclosing = gitDirectory(
-        git,
-        checkout,
-        '--show-superproject-working-tree'
-      );
-      if (enclosing === null) break;
-      const id = idOf(statSync(enclosing));
-      if (seen.has(id))
-        throw new Refusal('OUTPUT_INVALID', 'cyclic superproject identity');
-      seen.add(id);
-      paths.push(enclosing);
-      checkout = enclosing;
+    const paths = [top, ...gitDirectories(git, location)];
+    // Git's superproject query can print nothing when the enclosing index is
+    // unreadable. Find boundaries by walking the checkout's physical ancestors.
+    for (let ancestor = realpathSync(top); dirname(ancestor) !== ancestor;) {
+      ancestor = dirname(ancestor);
+      const enclosing = ['-C', ancestor];
+      if (hasEntry(ancestor, '.git')) {
+        const enclosingTop = gitDirectory(git, enclosing, '--show-toplevel');
+        if (idOf(statSync(enclosingTop)) !== idOf(statSync(ancestor)))
+          throw new Error('ambiguous enclosing checkout');
+        readGit(git, [...enclosing, 'ls-files', '--cached'], 'ignore');
+        paths.push(enclosingTop, ...gitDirectories(git, enclosing));
+      }
+      if (hasGitDirectoryMarkers(ancestor)) {
+        paths.push(
+          ancestor,
+          ...gitDirectories(git, [...enclosing, '--git-dir=.'])
+        );
+      }
     }
     return paths.map((path) => {
       const st = statSync(path);

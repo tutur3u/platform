@@ -29,6 +29,7 @@ import {
 } from './strict-publish.mjs';
 
 import { runGuard } from './publish-ancestry-guard.mjs';
+import { protectedRoots } from './publish-paths.mjs';
 
 const GIT_ENV = {
   PATH: process.env.PATH,
@@ -455,10 +456,7 @@ test('r4 L3: the receipt binds the interpreter and installed distribution', () =
   assert.match(r.receipt.toolchain.distribution_sha256, /^[a-f0-9]{64}$/);
 });
 
-test('r5: an initialized submodule protects the superproject before any write', () => {
-  const outer = fresh('superproject');
-  mkdirSync(outer);
-  g(outer, 'init', '-q', '-b', 'main');
+function addComponent(outer, source = repo) {
   g(
     outer,
     '-c',
@@ -466,10 +464,22 @@ test('r5: an initialized submodule protects the superproject before any write', 
     'submodule',
     'add',
     '--',
-    repo,
+    source,
     'component'
   );
-  const sub = join(outer, 'component');
+  return join(outer, 'component');
+}
+
+function initRepo(name, ...flags) {
+  const path = fresh(name);
+  mkdirSync(path);
+  g(path, 'init', '-q', '-b', 'main', ...flags);
+  return path;
+}
+
+test('r5: an initialized submodule protects the superproject before any write', () => {
+  const outer = initRepo('superproject');
+  const sub = addComponent(outer);
   const destination = join(outer, 'receipt.json');
   const outDir = fresh('submodule-output');
   const argv = args({
@@ -486,6 +496,133 @@ test('r5: an initialized submodule protects the superproject before any write', 
   assert.deepEqual(d.calls, []);
   assert.equal(existsSync(destination), false);
   assert.equal(existsSync(outDir), false);
+});
+
+function assertEarlyOutputRefusal(repoPath, destination, detail) {
+  const outDir = fresh('refused-output');
+  const argv = args({ repoPath, receipt: destination, outDir });
+  rmSync(argv[argv.indexOf('--serving-readback') + 1]);
+  const d = deps({
+    guard: () => assert.fail('ancestry guard must not run'),
+  });
+  const result = runStrictPublish(argv, d);
+  assert.equal(result.exit, 2);
+  assert.equal(result.receipt.refusal?.code, 'OUTPUT_INVALID');
+  assert.match(result.receipt.refusal.detail, detail);
+  assert.equal(result.receiptDest, null);
+  const lines = [];
+  assert.equal(main(argv, d, { write: (line) => lines.push(line) }), 2);
+  assert.equal(lines.length, 1);
+  assert.equal(JSON.parse(lines[0]).refusal.code, 'OUTPUT_INVALID');
+  assert.deepEqual(d.calls, []);
+  assert.equal(existsSync(destination), false);
+  assert.equal(existsSync(outDir), false);
+}
+
+test('an enclosing linked worktree protects both of its Git directories before any write', () => {
+  const outer = initRepo('outer-main');
+  const head = commit(outer, 'outer fixture');
+  const linked = fresh('outer-linked');
+  g(outer, 'worktree', 'add', '-q', '--detach', linked, head);
+  const sub = addComponent(linked);
+  const roots = protectedRoots(sub, PATH_GIT);
+  for (const flag of ['--git-dir', '--git-common-dir']) {
+    const gitDir = g(linked, 'rev-parse', '--path-format=absolute', flag);
+    assertEarlyOutputRefusal(
+      sub,
+      join(gitDir, 'receipt.json'),
+      /outside the checkout and its Git directories/
+    );
+    const { dev, ino } = statSync(gitDir);
+    assert.ok(roots.includes(`${dev}:${ino}`), `${flag} identity is protected`);
+  }
+});
+
+test('an unreadable enclosing index refuses before preparing any destination', (t) => {
+  if (process.getuid() === 0) return t.skip('requires a non-root UID');
+  const outer = initRepo('unreadable-index');
+  const sub = addComponent(outer);
+  const index = join(outer, '.git', 'index');
+  const mode = statSync(index).mode & 0o777;
+  try {
+    chmodSync(index, 0o000);
+    assert.throws(() => readFileSync(index), { code: 'EACCES' });
+    assertEarlyOutputRefusal(
+      sub,
+      fresh('external-receipt'),
+      /cannot resolve the checkout and its Git directories/
+    );
+  } finally {
+    chmodSync(index, mode);
+  }
+});
+
+test('nested initialized submodules protect a separate outer Git directory despite caller Git variables', (t) => {
+  const gitDir = fresh('separate-git-dir');
+  const outer = initRepo('separate-outer', `--separate-git-dir=${gitDir}`);
+  const middle = initRepo('middle');
+  addComponent(middle);
+  g(middle, 'commit', '-qm', 'middle fixture');
+  const nested = addComponent(outer, middle);
+  g(
+    nested,
+    '-c',
+    'protocol.file.allow=always',
+    'submodule',
+    'update',
+    '--init'
+  );
+  const env = {
+    GIT_DIR: join(repo, '.git'),
+    GIT_COMMON_DIR: join(repo, '.git'),
+    GIT_INDEX_FILE: join(repo, '.git', 'index'),
+    GIT_WORK_TREE: repo,
+    GIT_CEILING_DIRECTORIES: outer,
+  };
+  const saved = Object.fromEntries(
+    Object.keys(env).map((key) => [key, process.env[key]])
+  );
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  assertEarlyOutputRefusal(
+    join(nested, 'component'),
+    join(gitDir, 'receipt.json'),
+    /outside the checkout and its Git directories/
+  );
+});
+
+test('a malformed enclosing Git marker refuses before preparing any destination', () => {
+  const parent = fresh('invalid-parent');
+  mkdirSync(parent);
+  writeFileSync(join(parent, '.git'), 'gitdir: missing\n');
+  const child = join(parent, 'child');
+  mkdirSync(child);
+  g(child, 'init', '-q', '-b', 'main');
+  assertEarlyOutputRefusal(
+    child,
+    fresh('external-receipt'),
+    /cannot resolve the checkout and its Git directories/
+  );
+});
+
+test('a bare repository is protected as an ancestor and cannot be the source checkout', () => {
+  const bare = initRepo('bare-parent', '--bare');
+  const child = join(bare, 'child');
+  mkdirSync(child);
+  g(child, 'init', '-q', '-b', 'main');
+  assertEarlyOutputRefusal(
+    child,
+    join(bare, 'receipt.json'),
+    /outside the checkout and its Git directories/
+  );
+  assert.throws(() => protectedRoots(bare, PATH_GIT), {
+    code: 'OUTPUT_INVALID',
+  });
 });
 
 test('r5: a mode-0755 ancestor owned by another UID refuses', (t) => {
