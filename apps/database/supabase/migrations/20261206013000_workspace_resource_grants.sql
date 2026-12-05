@@ -18,6 +18,11 @@
 -- The tables live in `private` (no client schema usage). The authenticated
 -- policies mirror the same matrix so the tables stay fenced if a client grant
 -- is ever added; pgTAP exercises them under a transaction-local grant.
+--
+-- Trigger inventory addendum (has_workspace_permission caller added here; it
+-- evaluates auth.uid() for end-user requests and the route-verified actor for
+-- trusted server writes):
+--   private.workspace_resource_grants_guard()
 
 -- Role order used by every check: owner > editor > reviewer > viewer.
 create function private.resource_grant_role_rank(p_role text)
@@ -116,9 +121,11 @@ create index workspace_resource_grant_events_owner_idx
 create index workspace_resource_grant_events_grant_idx
   on private.workspace_resource_grant_events (grant_id, occurred_at);
 
--- Validate and stamp a grant write. The actor is created_by on insert and
--- updated_by on update. A client role may only name itself; every actor must
--- hold manage_workspace_members in the owning workspace at write time.
+-- Validate and stamp a grant write. The named actor is created_by on insert
+-- and updated_by on update. End-user requests act as auth.uid() and may only
+-- name themselves; trusted server writes act as the actor the route verified.
+-- The acting user must hold manage_workspace_members in the owning workspace
+-- at write time.
 -- tuturuuu: no-grant (trigger)
 create function private.workspace_resource_grants_guard()
 returns trigger
@@ -126,6 +133,7 @@ language plpgsql
 set search_path = ''
 as $$
 declare
+  v_named uuid;
   v_actor uuid;
   -- JWT role of the current request; null outside PostgREST.
   v_role text := coalesce(
@@ -135,7 +143,7 @@ declare
   );
 begin
   if tg_op = 'INSERT' then
-    v_actor := new.created_by;
+    v_named := new.created_by;
     new.created_at := now();
     new.updated_by := null;
     new.updated_at := null;
@@ -144,7 +152,7 @@ begin
         using errcode = '22023';
     end if;
   else
-    v_actor := new.updated_by;
+    v_named := new.updated_by;
     if old.revoked_at is not null then
       raise exception 'A revoked grant cannot change'
         using errcode = '42501';
@@ -163,18 +171,20 @@ begin
     new.updated_at := now();
     if new.revoked_at is not null then
       new.revoked_at := now();
-      new.revoked_by := v_actor;
+      new.revoked_by := v_named;
     else
       new.revoked_by := null;
     end if;
   end if;
 
-  if v_actor is null then
+  if v_named is null then
     raise exception 'A grant change needs an actor' using errcode = '42501';
   end if;
-  if v_role in ('anon', 'authenticated')
-    and v_actor is distinct from auth.uid()
-  then
+  v_actor := case
+    when v_role in ('anon', 'authenticated') then auth.uid()
+    else v_named
+  end;
+  if v_actor is distinct from v_named then
     raise exception 'A client may only act as itself' using errcode = '42501';
   end if;
   if public.has_workspace_permission(
