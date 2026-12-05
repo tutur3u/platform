@@ -6,6 +6,7 @@ import {
   createResourceGrant,
   listResourceGrantShareTargets,
   listResourceGrants,
+  type ResourceGrantShareTargetResponse,
   type ResourceGrantType,
   resolveResourceGrantShareTarget,
   revokeResourceGrant,
@@ -62,8 +63,8 @@ export function useResolveShareTarget(
   wsId: string,
   resourceType: ResourceGrantType
 ) {
-  return useMutation({
-    mutationFn: (granteeWsId: string) =>
+  return useMutation<ResourceGrantShareTargetResponse, Error, string>({
+    mutationFn: (granteeWsId) =>
       resolveResourceGrantShareTarget(wsId, resourceType, granteeWsId),
   });
 }

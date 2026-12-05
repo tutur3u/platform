@@ -94,7 +94,10 @@ export function ShareGrantRow({ grant, mutations }: ShareGrantRowProps) {
               {t('expires_soon')}
             </Badge>
           ) : (
-            <Badge size="sm" variant={STATUS_BADGE[grant.status]}>
+            <Badge
+              size="sm"
+              variant={STATUS_BADGE[grant.status as keyof typeof STATUS_BADGE]}
+            >
               {statusLabel(t, grant.status)}
             </Badge>
           )}

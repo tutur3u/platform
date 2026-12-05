@@ -1,6 +1,7 @@
 'use client';
 
 import { Building2, Lock, RotateCcw } from '@tuturuuu/icons';
+import type { ResourceGrant } from '@tuturuuu/internal-api/resource-grants';
 import { useTranslations } from 'next-intl';
 import { Button } from '../../button';
 import { Empty } from '../../empty';
@@ -66,7 +67,7 @@ export function ShareGrantList({
         return <Empty compact icon={Building2} title={t('empty_title')} />;
       return (
         <ul className="divide-y" aria-label={t('who_has_access')}>
-          {view.grants.map((grant) => (
+          {view.grants.map((grant: ResourceGrant) => (
             <ShareGrantRow
               key={grant.id}
               grant={grant}

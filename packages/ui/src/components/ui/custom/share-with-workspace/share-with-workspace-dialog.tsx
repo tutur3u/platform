@@ -100,7 +100,7 @@ function ShareWithWorkspacePanel({
   const targets = useShareTargets(wsId, resourceType, canManage);
   const grantedWorkspaceIds = useMemo(
     () =>
-      new Set(
+      new Set<string>(
         view.kind === 'ready'
           ? view.grants
               .filter((grant) => grant.status !== 'revoked')
