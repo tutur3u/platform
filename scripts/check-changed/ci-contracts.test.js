@@ -521,6 +521,11 @@ for (const [id, triggers, unrelated = []] of guardCases) {
   });
 }
 
+test('a manifest-only UI scope change schedules the emoji guard', () => {
+  const steps = plan('packages/transactional/package.json');
+  assert.ok(steps.some(({ id }) => id === 'ui-emoji'));
+});
+
 test('catalog coverage runs a single named Vitest file', () => {
   const step = plan(catalogFile).find(
     ({ id }) => id === 'vitest:feature-flag-catalog'

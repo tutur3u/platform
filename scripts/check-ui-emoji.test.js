@@ -60,8 +60,9 @@ test('reports ordinary, tagged and escaped template or string literals', () => {
     'const label = `step ${count} 🎉`;',
     'const raw = String.raw`🎁`;',
     'const escaped = "\\u{1F680}";',
+    'const escapedTemplate = `ready \\u{1F525}`;',
   ].join('\n');
-  assert.deepEqual(match(source), ['🎉', '🎁', '🚀']);
+  assert.deepEqual(match(source), ['🎉', '🎁', '🚀', '🔥']);
 });
 
 test('honors standardized text variation for text-default symbols only', () => {
@@ -126,23 +127,28 @@ test('derives UI package scope from React dependencies and app imports', () => {
 
 test('covers every active app and every package with authored JSX', () => {
   const tree = uiSourceTree(root);
-  const appRoots = new Set();
-  const packageRoots = new Set();
+  const coveredFiles = new Map();
   for (const file of tree.files) {
-    const appMatch = /^(apps\/[^/]+)\/src\/.+\.[jt]sx?$/.exec(file);
-    if (
-      appMatch &&
-      !['apps/backend', 'apps/tanstack-web'].includes(appMatch[1])
-    )
-      appRoots.add(appMatch[1]);
-    const packageMatch = /^(packages\/[^/]+)\/src\/.+\.[jt]sx$/.exec(file);
-    const fixture =
-      /(?:\/(?:__tests__|__fixtures__|tests?|fixtures|mocks|e2e|stories)\/|[.-](?:test|spec|e2e|story|stories|mock)\.[jt]sx$)/.test(
+    const app = /^(apps\/[^/]+)\/src\/.+\.[jt]sx?$/.exec(file);
+    const pkg = /^(packages\/[^/]+)\/src\/.+\.[jt]sx$/.exec(file);
+    const excluded =
+      /(?:\/(?:__tests__|__fixtures__|__mocks__|__generated__|tests?|fixtures|mocks|e2e|stories|generated|vendor|vendored|node_modules|dist)\/|\.(?:test|spec|e2e|story|stories|mock|generated|gen)\.[jt]sx?$|-mock\.[jt]sx?$)/.test(
         file
       );
-    if (packageMatch && !fixture) packageRoots.add(packageMatch[1]);
+    const folder = (app ?? pkg)?.[1];
+    if (
+      folder &&
+      !excluded &&
+      !['apps/backend', 'apps/tanstack-web'].includes(folder) &&
+      !coveredFiles.has(folder)
+    ) {
+      coveredFiles.set(folder, file);
+    }
   }
-  assert.ok(appRoots.size > 25);
+  assert.ok(
+    [...coveredFiles.keys()].filter((file) => file.startsWith('apps/')).length >
+      25
+  );
   for (const name of [
     'meet-core',
     'tasks-ui',
@@ -151,16 +157,20 @@ test('covers every active app and every package with authored JSX', () => {
     'mind-ui',
     'roadmap-core',
     'users-ui',
-    'transactional',
-  ])
-    packageRoots.add(`packages/${name}`);
-  for (const folder of [...appRoots, ...packageRoots]) {
-    for (const extension of ['ts', 'tsx', 'js', 'jsx'])
-      assert.equal(
-        tree.includes(`${folder}/src/widget.${extension}`),
-        true,
-        folder
-      );
+  ]) {
+    assert.ok(coveredFiles.has(`packages/${name}`), name);
+  }
+  for (const file of [
+    ...coveredFiles.values(),
+    'apps/contacts/cloudflare/start/start.ts',
+    'apps/web/cloudflare/start/legal-page.tsx',
+    'apps/marketing/roadmap/routes.tsx',
+    'packages/transactional/emails/deadline-reminder.tsx',
+    'packages/transactional/emails/workspace-invite.tsx',
+    'packages/transactional/emails/notification-digest.tsx',
+  ]) {
+    assert.ok(tree.files.includes(file), file);
+    assert.equal(tree.includes(file), true, file);
   }
   for (const file of [
     'apps/backend/src/worker.ts',
@@ -203,6 +213,10 @@ test('the baseline rejects new and unused occurrences', () => {
   assert.deepEqual(checkBaseline(hits, current, current), []);
 });
 
+function baselineText(files = {}) {
+  return JSON.stringify({ $scope: 2, ...files });
+}
+
 function createRepo(t, { originMain, previousBaseline = true }) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ui-emoji-base-'));
   t.after(() => fs.rmSync(directory, { force: true, recursive: true }));
@@ -224,7 +238,7 @@ function createRepo(t, { originMain, previousBaseline = true }) {
     fs.writeFileSync(target, text);
   };
   git('init', '-q', '-b', 'main');
-  if (previousBaseline) write(baselinePath, '{}\n');
+  if (previousBaseline) write(baselinePath, baselineText());
   else write(probeFile, probeSource);
   git('add', '--', previousBaseline ? baselinePath : probeFile);
   git('commit', '-qm', 'test: establish emoji baseline control');
@@ -232,7 +246,7 @@ function createRepo(t, { originMain, previousBaseline = true }) {
   return { directory, git, write };
 }
 
-function runWithoutBase(directory) {
+function runWithoutBase(directory, env = { CI: 'true' }) {
   return spawnSync(
     process.execPath,
     [
@@ -241,7 +255,7 @@ function runWithoutBase(directory) {
       path.join(root, 'scripts/check-ui-emoji.js'),
       directory,
     ],
-    { encoding: 'utf8', env: { ...process.env, CI: 'true' } }
+    { encoding: 'utf8', env: { ...process.env, ...env } }
   );
 }
 
@@ -250,7 +264,7 @@ test('validation without --base refuses matching baseline growth', (t) => {
   write(probeFile, probeSource);
   write(
     baselinePath,
-    JSON.stringify({
+    baselineText({
       [probeFile]: literalCounts(findEmojiLiterals(probeSource)),
     })
   );
@@ -272,7 +286,7 @@ test('initial baseline can grandfather only emoji already in the base tree', (t)
   });
   write(
     baselinePath,
-    JSON.stringify({
+    baselineText({
       [probeFile]: literalCounts(findEmojiLiterals(probeSource)),
     })
   );
@@ -288,4 +302,53 @@ test('validation without an origin/main merge base fails closed in CI', (t) => {
     result.stderr,
     /Cannot compute the emoji baseline base for HEAD/
   );
+});
+
+test('an initial baseline cannot grandfather an occurrence absent from the base tree', (t) => {
+  const { directory, write } = createRepo(t, {
+    originMain: true,
+    previousBaseline: false,
+  });
+  const extra = 'apps/fixture/src/other.tsx';
+  write(extra, probeSource);
+  const counts = literalCounts(findEmojiLiterals(probeSource));
+  write(baselinePath, baselineText({ [probeFile]: counts, [extra]: counts }));
+  const result = runWithoutBase(directory);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /other\.tsx adds to the emoji baseline/);
+});
+
+test('expanding an existing baseline admits only previous occurrences in the new scope', (t) => {
+  const { directory, git, write } = createRepo(t, { originMain: true });
+  const oldScope = 'apps/fixture/cloudflare/start/existing.tsx';
+  const newFile = 'apps/fixture/cloudflare/start/new.tsx';
+  write(baselinePath, '{}');
+  write(oldScope, probeSource);
+  git('add', '--', baselinePath, oldScope);
+  git(
+    'commit',
+    '-qm',
+    'test: commit the old baseline and newly covered source'
+  );
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const counts = literalCounts(findEmojiLiterals(probeSource));
+  write(baselinePath, baselineText({ [oldScope]: counts }));
+  const grandfathered = runWithoutBase(directory);
+  assert.equal(grandfathered.status, 0, grandfathered.stderr);
+
+  write(newFile, probeSource);
+  write(baselinePath, baselineText({ [oldScope]: counts, [newFile]: counts }));
+  const enlarged = runWithoutBase(directory);
+  assert.equal(enlarged.status, 1, enlarged.stderr);
+  assert.match(enlarged.stderr, /new\.tsx adds to the emoji baseline/);
+});
+
+test('a local checkout without a merge base warns about the skipped growth check', (t) => {
+  const { directory } = createRepo(t, { originMain: false });
+  const result = runWithoutBase(directory, {
+    CI: 'false',
+    GITHUB_ACTIONS: 'false',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Skipping the baseline growth check/);
 });

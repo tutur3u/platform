@@ -4,6 +4,8 @@ const path = require('node:path');
 const { readGitTree } = require('../check-changed/committed-tree.js');
 
 const SOURCE = /^((apps|packages)\/[^/]+)\/src\//;
+const EXTRA_SOURCE =
+  /^(?:(apps\/[^/]+)\/cloudflare\/start\/|(apps\/marketing)\/roadmap\/|(packages\/transactional)\/emails\/)/;
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
@@ -19,8 +21,12 @@ function sourceRoot(file) {
   ) {
     return;
   }
-  const root = SOURCE.exec(file)?.[1];
+  const root = SOURCE.exec(file)?.[1] ?? extraSourceRoot(file);
   if (root && !INACTIVE.has(root)) return root;
+}
+
+function extraSourceRoot(file) {
+  return EXTRA_SOURCE.exec(file)?.slice(1).find(Boolean);
 }
 
 function isWorkspaceManifest(file) {
@@ -145,6 +151,7 @@ function uiSourceMatcher(root, commit) {
 }
 
 module.exports = {
+  extraSourceRoot,
   isWorkspaceManifest,
   readWorkingText,
   sourceRoot,

@@ -6,16 +6,21 @@ const { parseArgs } = require('node:util');
 const { readGitTree } = require('./check-changed/committed-tree.js');
 
 const { findEmojiLiterals } = require('./check-ui-emoji/extract.js');
-const { readWorkingText, uiSourceTree } = require('./check-ui-emoji/scope.js');
+const {
+  extraSourceRoot,
+  readWorkingText,
+  uiSourceTree,
+} = require('./check-ui-emoji/scope.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE = 'scripts/check-ui-emoji-baseline.json';
+const SCOPE = 2;
 
-function scanUiEmoji(root = ROOT, snapshot) {
+function scanUiEmoji(root = ROOT, snapshot, includes = () => true) {
   const tree = uiSourceTree(root, snapshot);
   const hits = {};
   for (const [file, source] of tree.readFiles(
-    tree.files.filter(tree.includes)
+    tree.files.filter((file) => tree.includes(file) && includes(file))
   )) {
     let literals;
     try {
@@ -89,20 +94,34 @@ function mergeBase(root, target, env) {
   const sha = result.stdout.trim();
   if (result.status === 0 && /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(sha))
     return sha;
-  if ((env.CI && env.CI !== 'false') || env.GITHUB_ACTIONS === 'true') {
-    throw new Error(
-      `Cannot compute the emoji baseline base for ${target}. Fetch origin/main and its history or pass --base.`
-    );
+  const message = `Cannot compute the emoji baseline base for ${target}. Fetch origin/main and its history or pass --base.`;
+  if ((env.CI && env.CI !== 'false') || env.GITHUB_ACTIONS === 'true')
+    throw new Error(message);
+  console.warn(`${message} Skipping the baseline growth check.`);
+}
+
+function readBaseline(text, { legacy = false } = {}) {
+  const { $scope, ...files } = JSON.parse(text);
+  if ($scope === SCOPE || (legacy && $scope === undefined)) {
+    return { files, version: $scope };
   }
+  throw new Error(`Expected ${BASELINE} to use scope version ${SCOPE}.`);
 }
 
 function previousBaseline(root, ref) {
   if (!ref) return;
   const snapshot = readGitTree(root, ref);
   const text = snapshot.readText(BASELINE);
-  if (text !== null) return JSON.parse(text);
   // On introduction, grandfather only occurrences in the selected base tree.
-  return baselineFor(scanUiEmoji(root, snapshot));
+  if (text === null) return baselineFor(scanUiEmoji(root, snapshot));
+  const { files, version } = readBaseline(text, { legacy: true });
+  if (version === SCOPE) return files;
+  // An older baseline never covered the new directories. Only the old tree
+  // can establish which occurrences already existed there.
+  return {
+    ...files,
+    ...baselineFor(scanUiEmoji(root, snapshot, extraSourceRoot)),
+  };
 }
 
 function main(args, root = ROOT, env = process.env) {
@@ -125,7 +144,7 @@ function main(args, root = ROOT, env = process.env) {
     if (text === null) throw new Error(`Missing baseline ${BASELINE}`);
     const errors = checkBaseline(
       scanUiEmoji(root, snapshot),
-      JSON.parse(text),
+      readBaseline(text).files,
       previous.get(ref)
     );
     if (!errors.length) continue;
