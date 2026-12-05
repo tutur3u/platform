@@ -327,7 +327,6 @@
                   "build/devops/mastermind-ship-collector",
                   "build/devops/edufest-oncall",
                   "build/devops/edufest-receivers",
-                  "build/devops/ieeai-admin-strict-publisher",
                   "build/devops/storage-egress-protection",
                   "build/devops/supabase-storage-to-r2",
                   "build/devops/meet-per-speaker-operations",
