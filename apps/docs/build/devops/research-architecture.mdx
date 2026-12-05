@@ -97,6 +97,8 @@ The checked-in Worker config uses placeholder resources and starts disabled. The
 
 ## Operation limits
 
+The pipeline admits up to 100 runs per manually opened project epoch. The D1 ledger atomically records each operation against an enabled project epoch and stage attempt. A stop also prevents delivery and later lease claims. Project, policy and shard-routing changes close admissions. Terminal runs schedule no more work, and a new epoch cannot revive prior work. Local operation-count and mutation tests exercise the per-step fences. Hosted gateway and stop readback are pending while the placeholder deployment configuration stays disabled.
+
 | Operation | Per run | Per activated project epoch |
 | --- | ---: | ---: |
 | Reserved jobs | 1 | At most 100 |

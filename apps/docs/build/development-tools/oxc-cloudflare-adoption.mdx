@@ -548,19 +548,7 @@ database stop and resume. Hosted stop readback, emitted-Worker execution
 and billed usage remain activation evidence. See the
 [Fleet consumer runbook](/build/devops/overview#fleet-dry-run-consumer).
 
-The Research pipeline admits up to 100 runs per manually opened project epoch.
-Each run has at most two queue sends, two requests to start the same Workflow
-ID, eight stage attempts, four AI Gateway HTTPS calls and two single-vector upserts.
-The D1 ledger atomically records each operation against an enabled project
-epoch and stage attempt. A stop also prevents delivery and later lease claims.
-Project, policy and shard-routing changes close admissions. Terminal runs
-schedule no more work, and a new epoch cannot revive prior work. Local
-operation-count and mutation tests exercise the per-step fences. The loopback
-Worker harness applies the D1 migrations, processes Queue and Workflow events,
-reads and writes R2, and restarts with the stopped epoch intact. Model inference
-and Vectorize are boundary fixtures. Hosted gateway and stop readback are pending
-while the placeholder deployment configuration stays disabled. See the
-[Research operation limits and verification](/build/devops/research-architecture#operation-limits).
+The Research pipeline's cost envelope, stop fence and evidence are in [Research operation limits](/build/devops/research-architecture#operation-limits).
 
 The Mastermind store Worker (`apps/mastermind-store`) has no alarms, crons,
 queues or in-Worker retries. It caps ops per request, value size and live
