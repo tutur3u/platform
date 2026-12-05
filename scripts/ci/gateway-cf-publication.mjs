@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -133,6 +135,42 @@ export function assertBuildOutputPresent(appRoot = GATEWAY) {
     'Gateway cf Build Output missing; run vp build first'
   );
   return tree;
+}
+
+/**
+ * Prepare a private prebuilt upload from a Desk-qualified rollback plan.
+ * This copies the existing build and updates its versioned bindings offline.
+ */
+export function stageGatewayMountRollback({ plan, output, appRoot = GATEWAY }) {
+  const raw = readFileSync(join(plan, 'deploy.json'), 'utf8');
+  const receipt = JSON.parse(readFileSync(join(plan, 'receipt.json'), 'utf8'));
+  const expected = createHash('sha256').update(raw).digest('hex');
+  assert.equal(
+    receipt.deployDigest,
+    expected,
+    'Rollback upload config digest mismatch'
+  );
+  assert.match(
+    receipt.digest,
+    /^[a-f0-9]{64}$/u,
+    'Missing admitted source config digest'
+  );
+  const deployment = JSON.parse(raw);
+  assert.equal(deployment.name, GATEWAY_WORKER);
+  assertBuildOutputPresent(appRoot);
+  mkdirSync(output, { mode: 0o700 });
+  try {
+    cpSync(
+      join(appRoot, '.cloudflare/output'),
+      join(output, '.cloudflare/output'),
+      { recursive: true }
+    );
+    injectMergedBindings(output, deployment);
+    return receipt;
+  } catch (error) {
+    rmSync(output, { recursive: true });
+    throw error;
+  }
 }
 
 /**
@@ -269,6 +307,13 @@ export function publishGatewayVersionOnly({
 
 async function main(argv) {
   const [command, settingsPath, ...rest] = argv;
+  if (command === 'stage-mount-rollback') {
+    assert.ok(
+      settingsPath && rest.length === 1,
+      'usage: stage-mount-rollback <plan-dir> <new-output-dir>'
+    );
+    return stageGatewayMountRollback({ plan: settingsPath, output: rest[0] });
+  }
   if (command === 'serve') {
     const [versionId, message] = [settingsPath, ...rest];
     assert.equal(rest.length, 1, 'usage: serve <version-id> <message>');

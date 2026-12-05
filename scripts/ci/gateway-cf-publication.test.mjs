@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   mkdirSync,
   mkdtempSync,
@@ -15,6 +16,7 @@ import {
   mergedBindings,
   publishGatewayVersionOnly,
   rehearseGatewayCfPublication,
+  stageGatewayMountRollback,
   writeMergedDeployConfig,
 } from './gateway-cf-publication.mjs';
 import { cfPrebuiltArgs } from './cf-build-output-publisher.mjs';
@@ -134,6 +136,38 @@ const merged = {
     },
   ],
 };
+
+test('stages only the qualified rollback bindings in a disposable prebuilt copy', () => {
+  const root = buildOutput({ GATEWAY_MODE: { type: 'text', value: 'active' } });
+  const output = join(root, 'rollback-output');
+  const deployJson = JSON.stringify(merged);
+  const receipt = {
+    digest: 'a'.repeat(64),
+    deployDigest: createHash('sha256').update(deployJson).digest('hex'),
+  };
+  const workerFile = '.cloudflare/output/v0/workers/default/worker.config.json';
+  try {
+    writeFileSync(join(root, 'deploy.json'), deployJson);
+    writeFileSync(join(root, 'receipt.json'), JSON.stringify(receipt));
+    assert.deepEqual(
+      stageGatewayMountRollback({ plan: root, output, appRoot: root }),
+      receipt
+    );
+    const readEnv = (path) =>
+      JSON.parse(readFileSync(join(path, workerFile), 'utf8')).env;
+    assert.deepEqual(readEnv(output), mergedBindings(merged));
+    assert.deepEqual(readEnv(root), {
+      GATEWAY_MODE: { type: 'text', value: 'active' },
+    });
+    writeFileSync(join(root, 'deploy.json'), '{}');
+    assert.throws(
+      () => stageGatewayMountRollback({ plan: root, output, appRoot: root }),
+      /digest mismatch/u
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('the cf upload carries the merged vars and service bindings', () => {
   const root = buildOutput({

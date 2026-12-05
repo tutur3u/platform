@@ -624,7 +624,7 @@ async function prepareGatewayRollback([settingsPath, app, decision, output]) {
         decision,
         serving,
         digest,
-        deployDigest: usageDigest(deployJson, true),
+        deployDigest: createHash('sha256').update(deployJson).digest('hex'),
       },
       null,
       2
