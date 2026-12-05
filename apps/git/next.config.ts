@@ -1,5 +1,6 @@
 import {
   createTuturuuuNextConfig,
+  createTuturuuuWebApiV1Rewrites,
   resolveTuturuuuWebAppUrl,
 } from '@tuturuuu/utils/next-config';
 import createNextIntlPlugin from 'next-intl/plugin';
@@ -39,7 +40,7 @@ const nextConfig = createTuturuuuNextConfig({
   },
   async rewrites() {
     return {
-      beforeFiles: [],
+      beforeFiles: createTuturuuuWebApiV1Rewrites(WEB_APP_URL),
       afterFiles: [],
       fallback: [
         {

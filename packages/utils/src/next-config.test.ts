@@ -1,7 +1,10 @@
+import { getPathMatch } from 'next/dist/shared/lib/router/utils/path-match';
+import { prepareDestination } from 'next/dist/shared/lib/router/utils/prepare-destination';
 import { tryToParsePath } from 'next/dist/lib/try-to-parse-path';
 import { describe, expect, it } from 'vitest';
 import {
   createTuturuuuNextConfig,
+  createTuturuuuWebApiV1Rewrites,
   createTuturuuuWebWorkspaceApiRewrites,
   getTuturuuuNextOptimizePackageImports,
   isTuturuuuNextCacheComponentsEnabled,
@@ -552,5 +555,75 @@ describe('trimTrailingSlashes', () => {
     });
 
     expect(config).not.toHaveProperty('framablePathPatterns');
+  });
+});
+
+function webRewriteDestination(
+  rewrite: { source: string; destination: string },
+  pathname: string
+) {
+  const params = getPathMatch(rewrite.source)(pathname);
+  if (!params) return null;
+  return prepareDestination({
+    destination: rewrite.destination,
+    params,
+    query: { mode: 'launcher' },
+    appendParamsToQuery: false,
+  }).parsedDestination;
+}
+
+describe('createTuturuuuWebApiV1Rewrites', () => {
+  it('matches workspace list and launcher paths without bypassing local handlers', () => {
+    const [rewrite] = createTuturuuuWebApiV1Rewrites('https://tuturuuu.com/', [
+      '/api/v1/workspaces/:wsId/ai/credits',
+      '/api/v1/workspaces/:wsId/avatar',
+      '/api/v1/workspaces/:wsId/avatar/upload-url',
+    ]);
+    const parsed = tryToParsePath(rewrite!.source);
+    expect(parsed.error).toBeUndefined();
+    const pattern = new RegExp(parsed.regexStr!);
+    expect(rewrite!.destination).toBe('https://tuturuuu.com/api/v1/:path');
+    for (const url of [
+      '/api/v1/workspaces',
+      '/api/v1/workspaces/example/launcher/apps',
+      '/api/v1/workspaces/example/settings/permissions',
+      '/api/v1/workspaces/example/avatar/history',
+      '/api/v1/users/me',
+    ]) {
+      expect(pattern.test(url), url).toBe(true);
+      expect(webRewriteDestination(rewrite!, url)).toMatchObject({
+        hostname: 'tuturuuu.com',
+        pathname: url,
+        query: { mode: 'launcher' },
+      });
+    }
+    for (const url of [
+      '/api/v1/workspaces/example/ai/credits',
+      '/api/v1/workspaces/example/avatar',
+      '/api/v1/workspaces/example/avatar/',
+      '/api/v1/workspaces/example/avatar/upload-url',
+      '/api/auth/logout',
+      '/api/auth/refresh-app-session',
+      '/api/build-info',
+    ]) {
+      expect(pattern.test(url), url).toBe(false);
+    }
+  });
+
+  it('routes the full v1 namespace when the app has no local v1 endpoints', () => {
+    const [rewrite] = createTuturuuuWebApiV1Rewrites('https://tuturuuu.com');
+    const parsed = tryToParsePath(rewrite!.source);
+    expect(parsed.error).toBeUndefined();
+    const pattern = new RegExp(parsed.regexStr!);
+    expect(pattern.test('/api/v1/workspaces')).toBe(true);
+    expect(pattern.test('/api/v1/workspaces/example/launcher')).toBe(true);
+    expect(
+      webRewriteDestination(rewrite!, '/api/v1/workspaces/example/launcher')
+    ).toMatchObject({
+      hostname: 'tuturuuu.com',
+      pathname: '/api/v1/workspaces/example/launcher',
+      query: { mode: 'launcher' },
+    });
+    expect(pattern.test('/api/auth/verify-app-token')).toBe(false);
   });
 });

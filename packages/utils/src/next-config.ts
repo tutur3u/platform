@@ -229,6 +229,43 @@ export function createTuturuuuWebWorkspaceApiRewrites(webAppUrl: string) {
   }));
 }
 
+/**
+ * Route Web-owned v1 requests before a satellite's dynamic pages. Keep exact
+ * app-owned endpoint patterns available to the satellite's route handlers.
+ */
+export function createTuturuuuWebApiV1Rewrites(
+  webAppUrl: string,
+  localRoutes: readonly string[] = []
+) {
+  const prefix = '/api/v1/';
+  const exclusions = localRoutes.map((route) => {
+    if (!route.startsWith(prefix)) {
+      throw new Error('Invalid local v1 API route: ' + route);
+    }
+    return route
+      .slice(prefix.length)
+      .split('/')
+      .map((segment) => {
+        if (/^:\w+$/.test(segment)) return '[^/]+';
+        if (/^[\w-]+$/.test(segment)) return segment;
+        throw new Error('Unsupported local v1 API segment: ' + segment);
+      })
+      .join('/');
+  });
+  const suffix = exclusions.length
+    ? ':path((?!(?:' + exclusions.join('|') + ')/?$).+)'
+    : ':path+';
+  return [
+    {
+      source: prefix + suffix,
+      destination:
+        trimTrailingSlashes(webAppUrl) +
+        prefix +
+        (exclusions.length ? ':path' : ':path+'),
+    },
+  ];
+}
+
 export function isTuturuuuNextDeployedEnvironment(
   env: Environment = process.env
 ) {
