@@ -93,6 +93,14 @@ const ALLOWLIST = new Map([
     'apps/contacts/src/app/[locale]/[wsId]/users/topic-announcements/topic-announcements-import.tsx',
     'Import template with one static sample row; no user data is written.',
   ],
+  [
+    'packages/research-ingest/src/sniff.ts',
+    'Content sniffer: names the detected media type of an incoming file and writes no CSV.',
+  ],
+  [
+    'packages/research-generator/src/render/documents.ts',
+    'Synthetic fixture renderer: cells are generated fictional values, never user text, and their exact bytes are the ground truth readers must recover.',
+  ],
 ]);
 
 /** Verbatim copies of the trigger in packages with no workspace dependencies. */
