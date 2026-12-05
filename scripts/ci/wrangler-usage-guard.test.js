@@ -8,8 +8,10 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const test = require('node:test');
+const { addedGatewayMounts } = require('./gateway-mount-admission.js');
 const {
   ALLOWLIST_PATH,
+  GATEWAY_MOUNT_CONFIG,
   REPO_ROOT,
   classify,
   countPublishCalls,
@@ -75,6 +77,10 @@ function baseAllowlist() {
     return {
       ref,
       allowlist: JSON.parse(git(['show', `${ref}:${ALLOWLIST_PATH}`])),
+      mountsAdded: addedGatewayMounts(
+        git(['show', `${ref}:${GATEWAY_MOUNT_CONFIG}`]),
+        fs.readFileSync(`${REPO_ROOT}/${GATEWAY_MOUNT_CONFIG}`, 'utf8')
+      ),
     };
   } catch {
     // The base predates the allowlist (its first landing).
@@ -383,7 +389,7 @@ test('allowlist transitions require structured, fresh admission for expansion or
 test('gateway mount admission accepts only the exact Iris ref for that app and digest', () => {
   const gatewayConfig = 'apps/gateway/wrangler.jsonc';
   const apps =
-    'forms chat git rewise cms ai inventory drive external playground storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
+    'forms chat git rewise cms ai inventory drive storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
       ' '
     );
   const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261128';
@@ -401,8 +407,10 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
     admitted: { decision, reason },
   });
   const allow = (files) => ({ gaps, files });
-  const problems = (files, previous = allow({})) =>
-    validateAllowlistTransition(previous, allow(files)).join('\n');
+  const problems = (files, previous = allow({}), mountsAdded = []) =>
+    validateAllowlistTransition(previous, allow(files), { mountsAdded }).join(
+      '\n'
+    );
   const pr = /repository PR or commit decision/;
   const reused = /cannot be reused across digests/;
   const reject = (files, pattern, previous) =>
@@ -417,12 +425,9 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
     [gatewayConfig]: { ...entry(admitted.decision, entryDigest), admitted },
   });
 
-  for (const app of apps) {
-    assert.equal(problems({ [gatewayConfig]: entry(ref(app)) }), '', app);
-    const local = { [`apps/${app}/wrangler.jsonc`]: entry(ref(app)) };
-    if (app === 'external' || app === 'playground') reject(local, pr);
-    else assert.equal(problems(local), '', app);
-  }
+  for (const app of apps)
+    for (const file of [gatewayConfig, `apps/${app}/wrangler.jsonc`])
+      assert.equal(problems({ [file]: entry(ref(app)) }), '', file);
 
   const forms = { [gatewayConfig]: entry() };
   const rollback = qualifyGatewayRollback(
@@ -439,23 +444,11 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   );
 
   // Pull and full-SHA commit URLs stay valid, including without a digest.
-  assert.equal(
-    problems({
-      'new.js': urlEntry('https://github.com/tutur3u/platform/pull/6485'),
-    }),
-    ''
-  );
+  const pull = 'https://github.com/tutur3u/platform/pull/6485';
+  assert.equal(problems({ 'new.js': urlEntry(pull) }), '');
   assert.equal(problems({ 'new.js': urlEntry(commitUrl) }), '');
-  assert.equal(
-    problems(
-      onGateway(
-        { decision: commitUrl, reason: 'direct-to-main change under D353' },
-        otherDigest
-      ),
-      allow(forms)
-    ),
-    ''
-  );
+  const direct = { decision: commitUrl, reason: 'direct-to-main under D353' };
+  assert.equal(problems(onGateway(direct, otherDigest), allow(forms)), '');
 
   const loose = [
     'https://github.com/tutur3u/platform/commit/PLAYGROUND_ADMISSION_SHA',
@@ -480,12 +473,18 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   ])
     reject({ [file]: entry(ref(app)) }, pr);
 
-  for (const app of ['forms', 'external', 'playground']) {
-    const missing = entry(ref(app));
-    delete missing.digest;
-    reject({ [gatewayConfig]: missing }, pr);
-    const approved = allow({ [gatewayConfig]: entry(ref(app)) });
-    reject({ [gatewayConfig]: entry(ref(app), otherDigest) }, reused, approved);
+  const missing = entry(ref('forms'));
+  delete missing.digest;
+  reject({ [gatewayConfig]: missing }, pr);
+  const formsElsewhere = { [gatewayConfig]: entry(ref('forms'), otherDigest) };
+  reject(formsElsewhere, reused, allow(forms));
+  // External and Playground: only a full landed admission commit URL.
+  for (const app of ['external', 'playground']) {
+    const add = (decision) =>
+      problems(onGateway({ decision, reason }), undefined, [app]);
+    assert.equal(add(commitUrl), '', app);
+    for (const bad of [ref(app), commitUrl.slice(0, -33), pull])
+      assert.match(add(bad), /landed admission commit URL/u, bad);
   }
   for (const bad of [
     '',
@@ -520,10 +519,7 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
     ''
   );
   assert.deepEqual(require('./wrangler-usage.js').GATEWAY_MOUNT_APPS, apps);
-  assert.equal(
-    require('./wrangler-usage.js').GATEWAY_MOUNT_CONFIG,
-    gatewayConfig
-  );
+  assert.equal(GATEWAY_MOUNT_CONFIG, gatewayConfig);
 });
 
 test('allowlist only shrinks relative to its base', (t) => {
@@ -533,7 +529,9 @@ test('allowlist only shrinks relative to its base', (t) => {
     return;
   }
   assert.deepEqual(
-    validateAllowlistTransition(base.allowlist, allowlist),
+    validateAllowlistTransition(base.allowlist, allowlist, {
+      mountsAdded: base.mountsAdded,
+    }),
     [],
     base.ref
   );

@@ -344,12 +344,14 @@ An `admitted` record must be `{ "decision": "<reference>",
 `https://github.com/tutur3u/platform/pull/<id>` URL, a full-SHA
 `https://github.com/tutur3u/platform/commit/<40-hex>` URL, or exactly
 `IRIS-GATEWAY-MOUNT-ADMISSION-20261128/<app>`. `<app>` is one of forms, chat,
-git, rewise, cms, ai, inventory, drive, external, playground, storefront, pay, workspace,
+git, rewise, cms, ai, inventory, drive, storefront, pay, workspace,
 worlds, lettin, shortener, mastermind, calendar, colab, track, contacts,
 finance, mail, and tasks. That ref is valid only on `apps/gateway/wrangler.jsonc` or on
-`apps/<app>/wrangler.jsonc` for the same app. External and Playground use the
-gateway configuration only. Their landing records use the full URL of the
-landed app admission commit. Each ref requires the entry's exact 64-character
+`apps/<app>/wrangler.jsonc` for the same app. External and Playground are
+outside the dated rule: a gateway change that adds `MOUNT_EXTERNAL` or
+`MOUNT_PLAYGROUND` must cite the full-SHA commit URL of that app's landed
+admission commit. A pull URL, dated ref, short SHA or placeholder fails
+([`gateway-mount-admission.js`](https://github.com/tutur3u/platform/blob/main/scripts/ci/gateway-mount-admission.js)). Each ref requires the entry's exact 64-character
 lowercase SHA-256 digest. The match is anchored and case-sensitive:
 no wildcard, prefix, suffix, or different date. The same ref does not authorize
 a different digest. New entries, growth, changed digests and changed gap scope

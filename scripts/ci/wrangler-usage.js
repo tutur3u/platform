@@ -8,6 +8,11 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
+const {
+  COMMIT_ONLY_MOUNT_APPS,
+  addedGatewayMounts,
+  commitOnlyMountProblems,
+} = require('./gateway-mount-admission.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const ALLOWLIST_PATH = 'scripts/ci/wrangler-usage-allowlist.json';
@@ -425,7 +430,8 @@ function readAllowlist(repoRoot = REPO_ROOT) {
 }
 
 // Standing rule IRIS-GATEWAY-MOUNT-ADMISSION-20261128. One ref per app,
-// bound to that mount's exact gateway Wrangler digest.
+// bound to that mount's exact gateway Wrangler digest. Commit-only mounts
+// are outside it; see gateway-mount-admission.js.
 const GATEWAY_MOUNT_ADMISSION_RULE = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261128';
 const GATEWAY_MOUNT_CONFIG = 'apps/gateway/wrangler.jsonc';
 const GATEWAY_MOUNT_APPS = Object.freeze([
@@ -437,8 +443,6 @@ const GATEWAY_MOUNT_APPS = Object.freeze([
   'ai',
   'inventory',
   'drive',
-  'external',
-  'playground',
   'storefront',
   'pay',
   'workspace',
@@ -480,12 +484,7 @@ function gatewayMountDecisionApp(decision) {
 }
 
 function gatewayMountEntryMatches(file, app) {
-  return (
-    file === GATEWAY_MOUNT_CONFIG ||
-    (app !== 'external' &&
-      app !== 'playground' &&
-      file === `apps/${app}/wrangler.jsonc`)
-  );
+  return file === GATEWAY_MOUNT_CONFIG || file === `apps/${app}/wrangler.jsonc`;
 }
 
 function exactMountDigest(digest) {
@@ -532,7 +531,7 @@ function gatewayMountReuseProblems(previous, current) {
 }
 
 /** Pure transition check; equal structured admissions never authorize growth. */
-function validateAllowlistTransition(previous, current) {
+function validateAllowlistTransition(previous, current, { mountsAdded } = {}) {
   const problems = [];
   for (const [file, entry] of Object.entries(current.files)) {
     const admissionValid = validAdmission(entry.admitted, file, entry);
@@ -566,7 +565,11 @@ function validateAllowlistTransition(previous, current) {
         `${file}: ${changes.join('; ')} needs a fresh admitted decision and reason`
       );
   }
-  return [...problems, ...gatewayMountReuseProblems(previous, current)];
+  return [
+    ...problems,
+    ...gatewayMountReuseProblems(previous, current),
+    ...commitOnlyMountProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
+  ];
 }
 
 function qualifyGatewayRollback(previous, sourceConfig, decision, app) {
@@ -667,9 +670,11 @@ function main() {
 
 module.exports = {
   ALLOWLIST_PATH,
+  COMMIT_ONLY_MOUNT_APPS,
   GATEWAY_MOUNT_APPS,
   GATEWAY_MOUNT_CONFIG,
   REPO_ROOT,
+  addedGatewayMounts,
   classify,
   countPublishCalls,
   countWranglerLines,
