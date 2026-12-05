@@ -236,7 +236,7 @@ plans keep those paths. Broad GitHub path triggers can still start the small
 affected-gate job, which skips build jobs when the app has no relevant change.
 Manual dispatch and production publication still use full app qualification.
 Rerun a failed validation run or dispatch the owning workflow for a fresh
-qualification of that app.
+qualification of that app. CodeQL runs follow the [CodeQL promotion rule](/build/devops/codeql-promotion-rule).
 
 ### Recover Security Checks with an audited base
 
@@ -292,7 +292,7 @@ then verify the value with
 use `gh variable delete PROMOTION_PIN_SHAS -R tutur3u/platform`.
 
 An already cancelled gating run needs an exact-SHA rerun or
-[release-candidate](/build/devops/release-candidates) dispatch. The workflow
+[release-candidate](/build/devops/release-candidates) dispatch; a CodeQL run follows the [CodeQL promotion rule](/build/devops/codeql-promotion-rule). The workflow
 contract in `scripts/ci/main-supersession-workflows.test.js` covers protection
 for pins recorded before and after run creation.
 
@@ -632,8 +632,8 @@ Workflow dependency installs use `bun install --frozen-lockfile`, and the retry 
   package manifests may omit the Flutter matrix. Mobile analysis and native/web
   parity still run. Other admitted changes and reruns require all eight shards.
 - **CodeQL Manual Fallback** starts on every protected push and path-filtered PRs. Security Checks runs the nightly full baseline.
-  Exact-SHA promotion depends on reserved tag names in ruleset `25693984`. Changes to that ruleset require Security Desk approval.
-  If `CodeQLCoverageError` blocks promotion, dispatch CodeQL Manual Fallback on the protected ref at that exact SHA and wait for analysis before retrying.
+  The production planner path (no other publisher) proves only that the exact SHA adds no high/critical result within the analyzed scope (diff-scoped languages and workspaces plus direct dependents, up to the root ceiling), compared with the full main analysis that was newest when its gate ran, which can be a later main commit. It depends on reserved tag names in ruleset `25693984`, whose changes need Security Desk approval.
+  Before any CodeQL Manual Fallback dispatch, CodeQL rerun or production promotion, apply the [CodeQL promotion rule](/build/devops/codeql-promotion-rule): wait for a run in flight and never replace it; never dispatch or rerun when main has an analysis newer than that SHA or any attempt at or after it failed its new high/critical step (a failed gate reports `unsuccessful-run`); check that every gate line's baseline is a strict ancestor. Otherwise revert or fix forward, and hold promotion. The error's dispatch hint is not authority to dispatch.
 
 The `CI summary` check is one check run on the pull request head. `.github/workflows/ci-summary-poster.yml` computes it from the default branch. The workflow token is `contents: read`. It is not a `workflow_run` consumer. The dedicated CI admission App installation token posts the check. The job checks out the default branch only and does not run pull request code.
 

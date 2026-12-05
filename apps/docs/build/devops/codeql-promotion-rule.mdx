@@ -1,0 +1,85 @@
+---
+title: CodeQL promotion rule
+description: When a CodeQL fallback dispatch or rerun is allowed, and what every production promotion checks before it proceeds.
+---
+
+The production planner's `codeql-coverage` job accepts a CodeQL run at the
+promoted SHA when its "Fail on new high or critical results" gate passed. That
+gate compares the SHA's results with the newest `refs/heads/main` analysis at
+another commit (`scripts/ci/codeql-new-alerts.js`). The baseline can be a later
+main commit that already holds the SHA's new result, for example an ungated
+nightly Security Checks upload, or a main push that failed its gate and still
+uploaded. A fallback, a rerun, or a promotion that relies on such a baseline
+would accept that result. The rules below close that path. They bind operators,
+the promotion executor and the release pump.
+
+## Definitions
+
+- **S** is the SHA proposed for promotion.
+- A **main analysis** is any code-scanning upload for `refs/heads/main`: the
+  nightly, a push run or a dispatch.
+- A main analysis is **newer than S** when its commit is not a strict ancestor
+  of S (`git merge-base --is-ancestor <commit> S` fails, or `<commit>` is S).
+- A **missing analysis** is a `CodeQLCoverageError` with reason `missing-run`
+  or `no-completed-analysis`. `unsuccessful-run` means a failed gate, an
+  infrastructure failure or a run that has not finished. Inspect the run before
+  doing anything else.
+- A **scope-only skip** is a push run whose scope job selected no language. It
+  counts as a missing analysis.
+
+## Rules
+
+1. **No fallback when the baseline may hold the result.** Do not dispatch
+   CodeQL Manual Fallback at S if main has any analysis newer than S. Do not
+   dispatch it if any run at S, or at a later main SHA, had a failed new
+   high/critical step in any attempt, whatever its conclusion or reason name.
+   Hold promotion, then revert or fix forward.
+2. **A rerun is a dispatch.** Re-running any CodeQL run or job at S ("re-run
+   failed jobs" or "re-run all jobs") follows rule 1. Every attempt of every
+   CodeQL run at S counts. A failed new high/critical step in any attempt holds
+   promotion.
+3. **Never overlap a run in flight.** If a CodeQL run at S is queued or in
+   progress, wait for it. Never dispatch to replace it. Do not dispatch or rerun
+   at S while any CodeQL run on main at a later SHA is queued or in progress,
+   including the nightly started by `security-checks.yaml`. Do not dispatch or
+   rerun in the 30 minutes before the nightly's scheduled time either.
+   Re-check immediately before dispatching.
+4. **Baseline ancestry before every promotion.** Read the gate line of every
+   language job in the CodeQL run that serves as S's evidence:
+   `<category>: N high/critical result(s) at head, M not in the <ref> baseline (<commit>)`.
+   - The printed commit must be a strict ancestor of S.
+   - A baseline of `none` passes only when the same line reports
+     `0 high/critical result(s) at head`.
+   - Hold promotion if the gate line is missing, if it lacks the commit, or if
+     a language job never reached the gate.
+5. **No new open High alerts in the promotion range.** Before every promotion,
+   read the open code-scanning alerts on `refs/heads/main` with severity `high`
+   or `critical`. Each alert must be fixed at S or carry an explicit Security
+   Desk ruling that names its number if either holds:
+   - its most recent instance's commit is in `(production SHA, S]`;
+   - it was created after the current production promotion.
+
+   Otherwise hold promotion. Read metadata only: number, rule ID, severity,
+   state, created time, the most recent instance's commit and path.
+
+When CodeQL is the only blocker and none of rules 1–3 forbid it, a missing
+analysis may be filled by dispatching CodeQL Manual Fallback on the protected
+ref at S, then waiting for it to finish. The `CodeQLCoverageError` message's
+dispatch hint is not authority to dispatch or rerun.
+
+## Promotion receipt
+
+Each promotion round records:
+
+- S, the production SHA, and every CodeQL run ID with all attempt numbers read;
+- each language job's verbatim gate line, its baseline commit and the
+  ancestry result;
+- the in-flight check and its read time;
+- the rule 5 alert list, or "none", with its read time;
+- the verdict, PROMOTE or HOLD, with the rule that holds it.
+
+## Retirement
+
+Rules 2–4 retire only after two changes land and pass a Security Desk review:
+a baseline limited to strict ancestors of the gated SHA, and no upload after a
+failed gate. Rule 1 and rule 5 stay.

@@ -901,9 +901,9 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   (`codeql-push-scope.js` scopes JavaScript/TypeScript to touched workspaces
   and direct dependents within a 30-root ceiling). Unavailable scope history
   selects the full scan. Protected pushes fail on new high/critical results.
-  Scoped analysis never uploads. The production planner checks successful
-  CodeQL analysis for the exact SHA before resolving publish targets.
-  A scope-only skip needs a full CodeQL Manual Fallback dispatch.
+  Scoped analysis never uploads. Only the production planner path requires a passed new-alert gate
+  for the exact SHA: nothing new in scope against the full main analysis newest at gate time (possibly a later main commit).
+  Dispatch, rerun or promote only under the CodeQL promotion rule (`apps/docs/build/devops/codeql-promotion-rule.mdx`): wait for an in-flight run and never replace it; no fallback or rerun with a newer main analysis or a failed new-high step in any attempt at or after the SHA (reported as `unsuccessful-run`); otherwise hold promotion.
   Independent app admission uses app-relevant checks (`release-relevant-ci.mjs`).
   Check rulesets first, because a trigger-filtered required check never reports.
   Required checks need a job-level `check-ci` skip instead. Moving PR CI to

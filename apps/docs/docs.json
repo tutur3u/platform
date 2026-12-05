@@ -349,6 +349,7 @@
                   "build/devops/observability-analytics",
                   "build/devops/fleet-blocker-recovery",
                   "build/devops/github-actions-runbook",
+                  "build/devops/codeql-promotion-rule",
                   "build/devops/ci-reconciler",
                   "build/devops/caching",
                   "build/devops/shell-performance",
