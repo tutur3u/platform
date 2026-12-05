@@ -61,7 +61,7 @@ describe('Add data screen', () => {
     await waitFor(() =>
       expect(
         screen.getByText(
-          'ttr research generate --project lumen --scenario compliance-finance --size medium'
+          'ttr research generate --scenario compliance-finance --size 300'
         )
       ).toBeTruthy()
     );

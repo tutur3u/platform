@@ -54,7 +54,7 @@ export function AddScreen({ params }: { params: Params }) {
   const command =
     source === 'upload'
       ? RESEARCH_CLI_COMMANDS.ingest(projectId)
-      : RESEARCH_CLI_COMMANDS.generate(projectId, scenario, size);
+      : RESEARCH_CLI_COMMANDS.generate(scenario, size);
 
   return (
     <ResearchPage
