@@ -867,7 +867,7 @@ Preserve primary errors; receipts or observed errors alone never establish closu
   pinned candidate lost a required check to supersession, restore that exact-SHA
   validation before promotion; do not credit a newer main SHA or weaken the gate.
   Use the runbook exact-run procedure (`gh run list --commit <sha>`, inspect,
-  then `gh run rerun <run-id>`); reruns retain the original SHA/ref and workflow
+  then `gh run rerun <run-id>`; a CodeQL run only under the CodeQL promotion rule); reruns retain the original SHA/ref and workflow
   revision. Older workflow revisions do not acquire this protection on rerun.
   Production deployment, migration and release workflows retain their locks.
 - Keep mutating jobs outside cancelling workflow parents. Oxc uses job-specific
