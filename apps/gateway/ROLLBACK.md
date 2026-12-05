@@ -90,3 +90,8 @@ selective rollback. Remove `/forms` and `/forms/*` with `MOUNT_FORMS`.
 
 Capture the prior version at the Git publish. Set `app=git` for the
 selective rollback. Remove `/git` and `/git/*` with `MOUNT_GIT`.
+
+## AI
+
+Capture the prior version at the AI publish. Set `app=ai` for the
+selective rollback. Remove `/ai` and `/ai/*` with `MOUNT_AI`.

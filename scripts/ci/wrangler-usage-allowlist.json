@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/git",
-        "reason": "Serve the /git mount and its subtree through the admitted git Worker service binding."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/ai",
+        "reason": "Serve the /ai mount and its subtree through the admitted ai Worker service binding."
       },
-      "digest": "4507870710b46f13f1bc47597963a01a3927d631e7c4cceec0889128a5eadd61"
+      "digest": "a4de9e1e9d486d232e34bd7ad5bdfa66d2a3f28996a2aad93b0f1a4db825d03c"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

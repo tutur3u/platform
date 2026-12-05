@@ -39,7 +39,7 @@
     // Each mount owns its bare path and optional subtree through its
     // MOUNT_<SEGMENT> service. Wave 4 mounts stay pending in Web until an
     // exact serving readback and signed-in acceptance. See ROLLBACK.md.
-    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*",
+    "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*",
     // Comma-separated apps/web route families (manifest `webFamilies`) served
     // by their own Worker through the binding WEB_FAMILY_<ID>. A family needs
     // both its id here and its binding; otherwise its paths go to the
@@ -76,6 +76,7 @@
     { "binding": "MOUNT_CMS", "service": "tuturuuu-cms" },
     { "binding": "MOUNT_FORMS", "service": "tuturuuu-forms" },
     { "binding": "MOUNT_GIT", "service": "tuturuuu-git" },
+    { "binding": "MOUNT_AI", "service": "tuturuuu-ai" },
   ],
   // One service binding per web family, added at that family's cutover. The
   // family Worker has no routes of its own:
