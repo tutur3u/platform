@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, verify } from 'node:crypto';
 import { verifyMountBindings } from '../active-app-mounts.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
@@ -7,6 +7,43 @@ const GATEWAY = 'tuturuuu-gateway';
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const WORKER = /^[a-z][a-z0-9-]{0,62}$/u;
 export const WEB_ACTIVE_MOUNTS_BINDING = 'TUTURUUU_WEB_ACTIVE_MOUNTS';
+
+/**
+ * SHA-256 (base64) of the signed-in acceptance runner's Ed25519 SPKI key.
+ * GitHub merges environment and repository variables into one `vars`
+ * context, so a job cannot prove which scope supplied
+ * VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY; this pin binds the key at the exact
+ * source SHA instead. Until a reviewed commit pins the minted key, the
+ * placeholder refuses every Web mount activation.
+ */
+export const ACCEPTANCE_KEY_FINGERPRINT = 'UNPINNED';
+const FINGERPRINT = /^sha256:[A-Za-z0-9+/]{43}=$/u;
+
+export function acceptanceKeyFingerprint(key) {
+  return `sha256:${createHash('sha256')
+    .update(key.export({ type: 'spki', format: 'der' }))
+    .digest('base64')}`;
+}
+
+function pinnedAcceptanceKey(publicKey, fingerprint) {
+  assert.match(
+    fingerprint ?? '',
+    FINGERPRINT,
+    'Acceptance key fingerprint is not pinned in source'
+  );
+  const key = createPublicKey(publicKey);
+  assert.equal(
+    key.asymmetricKeyType,
+    'ed25519',
+    'Expected the acceptance Ed25519 key'
+  );
+  assert.equal(
+    acceptanceKeyFingerprint(key),
+    fingerprint,
+    'Acceptance key does not match the pinned fingerprint'
+  );
+  return key;
+}
 
 export function cloudflareMountRead(token, fetcher = fetch) {
   assert.ok(token?.trim(), 'Missing protected Workers read credential');
@@ -103,6 +140,7 @@ export async function verifyWebMountActivation({
   publicKey,
   read,
   now = Date.now(),
+  keyFingerprint = ACCEPTANCE_KEY_FINGERPRINT,
 }) {
   const base = `/${app}`;
   const bindingName = `MOUNT_${app.toUpperCase()}`;
@@ -117,6 +155,7 @@ export async function verifyWebMountActivation({
     receipt && publicKey,
     `${base}: missing signed-in acceptance receipt or verification key`
   );
+  const key = pinnedAcceptanceKey(publicKey, keyFingerprint);
   const [gateway, satellite] = await Promise.all([
     readServingWorker(GATEWAY, read),
     readServingWorker(expected.service, read),
@@ -142,12 +181,6 @@ export async function verifyWebMountActivation({
       accepted >= Date.parse(gateway.serving.deployedAt) &&
       accepted >= Date.parse(satellite.serving.deployedAt),
     `${base}: acceptance receipt is stale`
-  );
-  const key = createPublicKey(publicKey);
-  assert.equal(
-    key.asymmetricKeyType,
-    'ed25519',
-    'Expected the acceptance Ed25519 key'
   );
   assert.ok(
     /^[A-Za-z0-9+/]{86}==$/u.test(receipt.signature ?? '') &&

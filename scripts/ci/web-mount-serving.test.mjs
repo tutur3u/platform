@@ -8,6 +8,7 @@ import {
   webMountPublicationCheck,
 } from './web-mount-publication.mjs';
 import {
+  acceptanceKeyFingerprint,
   mountAcceptancePayload,
   verifyWebMountActivation,
   WEB_ACTIVE_MOUNTS_BINDING,
@@ -26,6 +27,7 @@ const config = {
 };
 const keys = generateKeyPairSync('ed25519');
 const publicKey = keys.publicKey.export({ type: 'spki', format: 'pem' });
+const keyFingerprint = acceptanceKeyFingerprint(keys.publicKey);
 const plain = (name, text) => ({ type: 'plain_text', name, text });
 const status = (worker, deploymentId, versionId) => ({
   worker,
@@ -88,6 +90,7 @@ test('requires current 100%-serving app and gateway plus matching signed-in acce
     config,
     receipt: signed(),
     publicKey,
+    keyFingerprint,
     read,
     now,
   });
@@ -101,6 +104,7 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
       config,
       receipt: proof,
       publicKey,
+      keyFingerprint,
       read,
       now,
     });
