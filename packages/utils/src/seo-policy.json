@@ -1,6 +1,7 @@
 {
   "ai": {
-    "origin": "https://ai.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/ai",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []
