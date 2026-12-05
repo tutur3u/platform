@@ -6,13 +6,7 @@ import { useCopy } from '../i18n';
 import { TASK_ROUTES } from '../navigation';
 import { ResearchPage } from './shell/research-page';
 
-type TaskWithEmptyState =
-  | 'add'
-  | 'review'
-  | 'explore'
-  | 'quality'
-  | 'sessions'
-  | 'settings';
+type TaskWithEmptyState = 'quality' | 'sessions';
 
 /**
  * A task page whose data is not wired yet: the shell, the page title, and an

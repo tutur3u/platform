@@ -4,12 +4,26 @@ import { describe, expect, it } from 'vitest';
 
 // Research shares the tuturuuu.com origin and its central session, so a
 // script injected through ingested content would act as the signed-in user.
-// Research never renders markup it did not author: no raw HTML sinks and no
-// inline SVG. Icons come from @tuturuuu/icons components.
+// Research never renders markup it did not author: no raw HTML sinks, no
+// inline SVG outside the one React-built path map, no Markdown or HTML
+// renderer, and no link target from data that skips safeExternalHref.
+// The scan covers the app and the research-ui widgets it renders.
 const APP_ROOT = join(import.meta.dirname, '..');
-const SCANNED_DIRECTORIES = ['src', 'cloudflare'];
+const REPO_ROOT = join(APP_ROOT, '..', '..');
+const SCANNED_DIRECTORIES = [
+  'apps/research/src',
+  'apps/research/cloudflare',
+  'packages/research-ui/src',
+];
 const SOURCE_FILE = /\.(?:ts|tsx|js|jsx|mts|cts)$/u;
 const EXCLUDED_FILE = /(?:\.test\.[cm]?[jt]sx?|routeTree\.gen\.ts)$/u;
+
+/**
+ * The only file that may draw inline SVG. Its elements are React-built from
+ * computed numbers and its labels are text nodes; every other sink stays
+ * banned there too.
+ */
+const INLINE_SVG_ALLOWED = new Set(['packages/research-ui/src/path-map.tsx']);
 
 const FORBIDDEN_MARKUP_SINKS: ReadonlyArray<{
   name: string;
@@ -28,7 +42,23 @@ const FORBIDDEN_MARKUP_SINKS: ReadonlyArray<{
   { name: 'iframe srcDoc', pattern: /\bsrcDoc\b/iu },
   { name: 'inline <svg>', pattern: /<svg[\s>/]/iu },
   { name: 'SVG data URL', pattern: /data:image\/svg\+xml/iu },
+  // Ingested text renders as plain React text until the Security Desk has
+  // reviewed a sanitizer (Desk note L1-2).
+  {
+    name: 'Markdown or HTML renderer',
+    pattern:
+      /(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"](?:react-markdown|marked|markdown-it|micromark|showdown|remark(?:-[\w-]+)?|rehype(?:-[\w-]+)?|unified|mdast-util-[\w-]+|hast-util-[\w-]+|@mdx-js\/[\w-]+|html-react-parser|react-html-parser|htmr|dompurify|isomorphic-dompurify|sanitize-html|streamdown|@tuturuuu\/ui\/(?:markdown|codeblock))['"/]/u,
+  },
 ];
+
+/**
+ * A DOM element whose URL attribute comes from an expression must sit in a
+ * file that uses the helper. Components (capitalized, such as SafeLink or
+ * the router Link) are not DOM elements and are checked where they render.
+ */
+const RAW_TARGET =
+  /<(?:a|area|audio|embed|form|iframe|img|input|link|object|script|source|track|video)\b[^>]*\b(?:href|src|srcSet|action|formAction|poster|data)=\{/u;
+const USES_SAFE_HREF = /\bsafeExternalHref\b/u;
 
 function listSources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -40,31 +70,50 @@ function listSources(directory: string): string[] {
   });
 }
 
-function findMarkupSinks(source: string): string[] {
-  return FORBIDDEN_MARKUP_SINKS.filter(({ pattern }) =>
-    pattern.test(source)
+function findMarkupSinks(source: string, path = ''): string[] {
+  const sinks = FORBIDDEN_MARKUP_SINKS.filter(
+    ({ name, pattern }) =>
+      pattern.test(source) &&
+      !(name === 'inline <svg>' && INLINE_SVG_ALLOWED.has(path))
   ).map(({ name }) => name);
+  if (RAW_TARGET.test(source) && !USES_SAFE_HREF.test(source))
+    sinks.push('link target without safeExternalHref');
+  return sinks;
 }
 
 describe('Research markup safety', () => {
   const sources = SCANNED_DIRECTORIES.flatMap((directory) =>
-    listSources(join(APP_ROOT, directory))
+    listSources(join(REPO_ROOT, directory))
   );
+  const repoPath = (path: string) => relative(REPO_ROOT, path);
 
-  it('scans the app sources', () => {
-    expect(sources.length).toBeGreaterThan(20);
-    expect(
-      sources.some((path) => path.endsWith('home/next-step-hero.tsx'))
-    ).toBe(true);
+  it('scans the app and the research-ui widgets', () => {
+    expect(sources.length).toBeGreaterThan(40);
+    const scanned = new Set(sources.map(repoPath));
+    for (const expected of [
+      'apps/research/src/components/home/next-step-hero.tsx',
+      'apps/research/src/components/review/review-screen.tsx',
+      'packages/research-ui/src/review-card.tsx',
+      'packages/research-ui/src/source-snippet.tsx',
+      ...INLINE_SVG_ALLOWED,
+    ])
+      expect(scanned.has(expected), expected).toBe(true);
   });
 
-  it('renders no raw HTML and no inline SVG anywhere in the app', () => {
+  it('renders no raw HTML, renderer or unchecked link target anywhere', () => {
     const findings = sources.flatMap((path) =>
-      findMarkupSinks(readFileSync(path, 'utf8')).map(
-        (sink) => `${relative(APP_ROOT, path)}: ${sink}`
+      findMarkupSinks(readFileSync(path, 'utf8'), repoPath(path)).map(
+        (sink) => `${repoPath(path)}: ${sink}`
       )
     );
     expect(findings).toEqual([]);
+  });
+
+  it('allows inline SVG in the path map only', () => {
+    const svgFiles = sources
+      .filter((path) => /<svg[\s>/]/iu.test(readFileSync(path, 'utf8')))
+      .map(repoPath);
+    expect(svgFiles).toEqual([...INLINE_SVG_ALLOWED]);
   });
 
   it.each([
@@ -78,7 +127,38 @@ describe('Research markup safety', () => {
     ['<iframe srcDoc={body} />'],
     ['<svg viewBox="0 0 1 1">{shape}</svg>'],
     ['<img src={`data:image/svg+xml;utf8,${body}`} />'],
+    ["import ReactMarkdown from 'react-markdown';"],
+    ["import { marked } from 'marked';"],
+    ["import MarkdownIt from 'markdown-it';"],
+    ["import remarkGfm from 'remark-gfm';"],
+    ["import rehypeRaw from 'rehype-raw';"],
+    ["import parse from 'html-react-parser';"],
+    ["import DOMPurify from 'dompurify';"],
+    ["const { Streamdown } = await import('streamdown');"],
+    ["import { MemoizedReactMarkdown } from '@tuturuuu/ui/markdown';"],
+    ['<a href={document.link}>open</a>'],
+    ['<img src={attachment.url} />'],
+    ['<a\n  className="x"\n  href={email.link}\n>open</a>'],
+    ['<iframe src={preview.url} />'],
   ])('flags %s', (snippet) => {
     expect(findMarkupSinks(snippet)).not.toEqual([]);
+  });
+
+  it('accepts link targets that pass through the helper', () => {
+    expect(
+      findMarkupSinks(
+        'const safe = safeExternalHref(value); <a href={safe}>open</a>'
+      )
+    ).toEqual([]);
+    expect(findMarkupSinks('<Empty action={<Button />} />')).toEqual([]);
+    expect(
+      findMarkupSinks('<SafeLink href={hop.source.href}>x</SafeLink>')
+    ).toEqual([]);
+    expect(
+      findMarkupSinks('<svg />', 'packages/research-ui/src/path-map.tsx')
+    ).toEqual([]);
+    expect(
+      findMarkupSinks('<svg />', 'packages/research-ui/src/review-card.tsx')
+    ).toEqual(['inline <svg>']);
   });
 });

@@ -1,6 +1,7 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
 import { RESEARCH_BASE } from '../../../../../cloudflare/routing';
 import { ProjectShell } from '../../../../components/shell/project-shell';
+import { ResearchDataProvider } from '../../../../lib/ports/provider';
 import { loadProject, signInRedirect } from '../../../../lib/server-fns';
 
 export const Route = createFileRoute('/$locale/$wsId/$projectId')({
@@ -21,12 +22,14 @@ function ProjectLayout() {
   const { project, reviewCount } = Route.useLoaderData();
   const params = Route.useParams();
   return (
-    <ProjectShell
-      params={params}
-      projectName={project.name}
-      reviewCount={reviewCount}
-    >
-      <Outlet />
-    </ProjectShell>
+    <ResearchDataProvider key={params.projectId}>
+      <ProjectShell
+        params={params}
+        projectName={project.name}
+        reviewCount={reviewCount}
+      >
+        <Outlet />
+      </ProjectShell>
+    </ResearchDataProvider>
   );
 }

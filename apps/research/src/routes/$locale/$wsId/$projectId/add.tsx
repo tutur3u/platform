@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { Upload } from '@tuturuuu/icons';
-import { TaskEmptyPage } from '../../../../components/task-empty-page';
+import { AddScreen } from '../../../../components/add/add-screen';
 
 export const Route = createFileRoute('/$locale/$wsId/$projectId/add')({
   component: Page,
@@ -8,7 +7,5 @@ export const Route = createFileRoute('/$locale/$wsId/$projectId/add')({
 
 function Page() {
   const params = Route.useParams();
-  return (
-    <TaskEmptyPage task="add" icon={Upload} actionTask={null} params={params} />
-  );
+  return <AddScreen params={params} />;
 }

@@ -1,32 +1,149 @@
 {
   "add": {
-    "action": "Upload files",
-    "description": "Bring in files of any type. Lumen keeps unknown types and flags them.",
-    "empty_description": "Upload files or generate sample data to start.",
-    "empty_title": "No files yet",
-    "title": "Add data"
+    "cli": {
+      "copied": "Copied",
+      "copy": "Copy",
+      "copy_failed": "Copying didn't work. Select the command and copy it yourself.",
+      "description": "Works for whole folders and very large batches.",
+      "title": "From a terminal"
+    },
+    "description": "Bring in your own files, or generate realistic sample data to test with.",
+    "drop": {
+      "choose": "Choose files",
+      "cli": "Use ttr CLI",
+      "description": "Any type works: PDFs and scans, email, Office files, spreadsheets, images, audio and zip archives. Files Lumen can't read yet are kept and flagged, never dropped.",
+      "title": "Drop files here"
+    },
+    "kinds": {
+      "archive": "Archive",
+      "audio": "Audio",
+      "csv": "Spreadsheet",
+      "email": "Email",
+      "image": "Image",
+      "office": "Office file",
+      "pdf": "PDF",
+      "text": "Text",
+      "unknown": "Unknown type"
+    },
+    "next": {
+      "ask_detail": "Anything it isn't sure about comes to Review.",
+      "ask_title": "Ask you",
+      "boundary": {
+        "client-machines": "Stays on the client's machines",
+        "cloudflare-test": "Stays inside the Cloudflare test space",
+        "our-machines": "Stays on our own machines"
+      },
+      "boundary_change": "Change where data may go in Settings.",
+      "extract_detail": "It pulls out people, companies, dates, amounts and how they connect.",
+      "extract_title": "Extract",
+      "hosted_by": "open models hosted by {host}",
+      "read_by": "Read by {hosts}.",
+      "read_by_none": "No AI may read it yet. Choose one in Settings.",
+      "read_detail": "Lumen reads every page, image and recording, including handwriting.",
+      "read_title": "Read",
+      "step": "{number} · {title}",
+      "title": "What happens next"
+    },
+    "progress": {
+      "added": "Added",
+      "count": "{done} of {total} done",
+      "error": "Upload progress is unavailable right now.",
+      "file_progress": "Upload progress for {name}",
+      "flagged": "Kept, can't read yet",
+      "loading": "Checking upload progress",
+      "percent": "{percent}%",
+      "queued": "Waiting",
+      "title": "Uploading",
+      "title_done": "Added"
+    },
+    "sample": {
+      "description": "Realistic, made-up files with known answers, so you can measure how well Lumen reads them.",
+      "generate": "Generate",
+      "scenario": "Scenario",
+      "scenario_placeholder": "Choose a scenario",
+      "scenarios": {
+        "compliance-finance": "Regulated domain (compliance and finance)"
+      },
+      "size": "How much",
+      "size_placeholder": "Choose a size",
+      "sizes": {
+        "large": "Large, about 1,500 files",
+        "medium": "Medium, about 300 files",
+        "small": "Small, about 60 files"
+      },
+      "title": "Generate sample data"
+    },
+    "source_label": "Source",
+    "sources": {
+      "sample": "Generate sample data",
+      "upload": "Upload files"
+    },
+    "start_error": "The files could not be added. Try again.",
+    "title": "Add data",
+    "too_many": "Add up to {max} files at a time. For bigger folders, use the ttr CLI."
   },
   "app": {
     "description": "Research projects that turn files into checked facts and connections.",
     "title": "Research"
   },
+  "common": {
+    "sample_data": "Sample data"
+  },
   "explore": {
-    "action": "Add data",
-    "description": "Ask a question and follow the evidence behind each answer.",
-    "empty_description": "Connections appear here once Lumen has read your files.",
-    "empty_title": "Nothing to explore yet",
-    "title": "Explore"
+    "action_error": "That didn't save. Try again.",
+    "answer": "Answer",
+    "ask_label": "Ask",
+    "ask_placeholder": "Ask a question, or search for a name",
+    "ask_submit": "Ask",
+    "checked": "Checked",
+    "confirm": "Confirm link",
+    "confirmed": "Confirmed",
+    "description": "Ask anything about your data. Every answer shows where it came from.",
+    "discuss": "Discuss in Meet",
+    "evidence": "Evidence for each step",
+    "likely": "Likely",
+    "load_error": "The answer could not be loaded. Try again.",
+    "loading": "Finding an answer",
+    "no_answer_description": "Try a name, a case number or a company.",
+    "no_answer_title": "No answer yet",
+    "path_label": "Path: {path}",
+    "related": {
+      "columns": {
+        "finding": "Finding",
+        "kind": "Kind",
+        "why": "Why"
+      },
+      "kinds": {
+        "gap": "Gap",
+        "pattern": "Pattern",
+        "similar": "Looks similar"
+      },
+      "map_label": "Related findings around this answer",
+      "open": "Open",
+      "title": "Also worth a look",
+      "view": "View",
+      "views": {
+        "list": "List",
+        "map": "Map",
+        "table": "Table"
+      }
+    },
+    "save": "Save",
+    "saved": "Saved",
+    "title": "Explore",
+    "try": "Try:",
+    "unchecked_note": "{count} step not checked yet. Confirm it, or check it in Review."
   },
   "home": {
     "details": "Details",
     "facts_right": "Facts it gets right",
-    "ideas_empty": "New ideas appear once Lumen has read your files.",
-    "ideas_title": "New ideas",
     "idea_strength": {
       "gap": "Gap",
       "possible": "Possible",
       "strong": "Strong"
     },
+    "ideas_empty": "New ideas appear once Lumen has read your files.",
+    "ideas_title": "New ideas",
     "journey": {
       "add_detail": "{count} files added",
       "add_detail_none": "No files yet",
@@ -50,7 +167,6 @@
       },
       "title": "How Lumen works"
     },
-    "next_step": "Next step",
     "next": {
       "add_action": "Add data",
       "add_description": "Upload files or generate sample data. It takes about {minutes} minutes.",
@@ -66,6 +182,7 @@
       "wait_description": "About {minutes} minutes left. You can add more files meanwhile.",
       "wait_title": "Lumen is reading your files"
     },
+    "next_step": "Next step",
     "per_100": "in 100",
     "quality_empty": "A score appears after your first checks.",
     "quality_label": "Accuracy",
@@ -103,10 +220,57 @@
   },
   "review": {
     "action": "Add data",
+    "answer_group": "Your answer",
+    "answers": {
+      "correct": "Correct",
+      "fix": "Fix it",
+      "unsure": "Not sure",
+      "wrong": "Wrong"
+    },
+    "confidence": "Lumen is {percent}% sure",
     "description": "Check one fact at a time against its source.",
+    "done_action": "Explore",
+    "done_description": "You checked all {total}. New items appear as Lumen reads more.",
+    "done_title": "All checked",
     "empty_description": "Facts to check appear here once Lumen has read your files.",
     "empty_title": "Nothing to review",
-    "title": "Review"
+    "excerpt": "Source text",
+    "fix": {
+      "cancel": "Cancel",
+      "label": "Corrected fact",
+      "placeholder": "Write the fact as it should read",
+      "save": "Save fix"
+    },
+    "gold_note": "Every answer also becomes test data for Quality.",
+    "keyboard": "Keyboard: 1 wrong · 2 not sure · 3 correct · E fix · ← back",
+    "lanes": {
+      "facts": "Facts · {count}",
+      "ideas": "Ideas · {count}",
+      "label": "What to review"
+    },
+    "load_error": "Items to review could not be loaded.",
+    "loading": "Getting the next item",
+    "location": "{file} · page {page}",
+    "open_file": "Open file",
+    "position_fact": "Fact {position} of {total}",
+    "position_idea": "Idea {position} of {total}",
+    "progress": "{answered} of {total} · about {minutes} min left",
+    "progress_done": "{total} of {total} checked",
+    "progress_label": "Review progress",
+    "reasons": {
+      "ambiguous-date": "the date could be read as day/month or month/day.",
+      "blurry-scan": "the scan is blurry around these words.",
+      "conflicting-sources": "other files say something different.",
+      "handwriting": "it is handwritten.",
+      "name-variant": "the name is spelled differently in other files.",
+      "single-source": "only one file says this."
+    },
+    "retry": "Try again",
+    "revisit": "Changing an earlier answer",
+    "save_error": "Your answer was not saved. Try again.",
+    "title": "Review",
+    "together": "Review together",
+    "why": "Why unsure: {reason}"
   },
   "sessions": {
     "action": "Review together",
