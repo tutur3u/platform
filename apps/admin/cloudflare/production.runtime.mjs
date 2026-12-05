@@ -18,6 +18,26 @@ import { inspectServerArtifact } from './server-artifact.mjs';
 
 const require = createRequire(import.meta.url);
 const host = 'infrastructure.tuturuuu.com';
+const authOrigin = 'https://synthetic.supabase.invalid';
+const actor = '11111111-1111-4111-8111-000000000001';
+const encode = (value) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+const now = Math.floor(Date.now() / 1000);
+const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({
+  sub: actor,
+  aud: 'authenticated',
+  role: 'authenticated',
+  exp: now + 3600,
+  iat: now,
+  aal: 'aal2',
+})}.c3ludGhldGlj`;
+const cookie = `sb-synthetic-auth-token=base64-${encode({
+  access_token: token,
+  refresh_token: 'synthetic-unused-refresh',
+  token_type: 'bearer',
+  expires_at: now + 3600,
+  user: { id: actor, app_metadata: {} },
+})}`;
 
 test(
   'production Infrastructure preserves auth, assets, host isolation and the legacy redirect',
@@ -47,6 +67,7 @@ test(
     await cp(join(app, 'dist'), join(scratch, 'dist'), { recursive: true });
     await writeFile(join(scratch, 'empty.env'), '');
     const egress = [];
+    let authReads = 0;
     const registry = join(scratch, 'registry');
     const sdk = require('wrangler');
     const guardBindings = await startNativeAbuseGuard(t, sdk, registry);
@@ -58,7 +79,7 @@ test(
         ...guardBindings,
         ...Object.fromEntries(
           Object.entries({
-            NEXT_PUBLIC_SUPABASE_URL: 'https://synthetic.supabase.invalid',
+            NEXT_PUBLIC_SUPABASE_URL: authOrigin,
             NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
               'sb_publishable_synthetic_only',
             SUPABASE_SECRET_KEY: 'synthetic-server-key',
@@ -84,6 +105,24 @@ test(
           throw new Error('Provider authentication forbidden');
         },
         outboundService: (req) => {
+          if (
+            req.url === `${authOrigin}/auth/v1/user` &&
+            req.method === 'GET' &&
+            req.headers.get('authorization') === `Bearer ${token}`
+          ) {
+            assert.ok(
+              ++authReads <= 12,
+              'local session fixture request budget'
+            );
+            return Response.json({
+              id: actor,
+              aud: 'authenticated',
+              role: 'authenticated',
+              email: 'fixture@example.invalid',
+              app_metadata: { tuturuuu_required_mfa: { required: false } },
+              user_metadata: {},
+            });
+          }
           egress.push(req.url);
           return new Response('Denied', { status: 599 });
         },
@@ -91,8 +130,9 @@ test(
     });
     t.after(() => worker.dispose());
     await worker.ready;
-    const get = async (path, hostname = host) => {
+    const get = async (path, hostname = host, init = {}) => {
       const res = await worker.fetch(`https://${hostname}${path}`, {
+        ...init,
         redirect: 'manual',
       });
       return {
@@ -180,6 +220,25 @@ test(
       '/api/v1/mobile-deployment/bundle?platform=ios'
     );
     assert.ok(![301, 308].includes(legacyApi.status));
+    const aliasBuildInfo = await get('/api/build-info', 'admin.tuturuuu.com');
+    assert.equal(aliasBuildInfo.status, legacyBuildInfo.status);
+    const aliasCallback = await get('/verify-token', 'admin.tuturuuu.com');
+    assert.equal(aliasCallback.status, 307);
+    assert.match(aliasCallback.headers['x-robots-tag'] ?? '', /noindex/);
+    const restricted = '/00000000-0000-4000-8000-000000000001/email-blacklist';
+    for (const [path, hostname] of [
+      [restricted, 'admin.tuturuuu.com'],
+      [`/admin${restricted}`, 'tuturuuu.com'],
+    ]) {
+      const html = await get(path, hostname, {
+        headers: { Cookie: cookie, Accept: 'text/html' },
+      });
+      assert.equal(html.status, 404, `${hostname}${path}`);
+      assert.match(html.headers['content-type'] ?? '', /text\/html/u);
+      assert.match(html.body.toString(), /<html[\s>]/iu);
+      assert.match(html.headers['x-robots-tag'] ?? '', /\bnoindex\b/iu);
+    }
+    assert.ok(authReads > 0, 'the HTML probe used the local session verifier');
     const refused = await get(
       '/__native-smoke-missing__',
       'unknown-host.invalid'

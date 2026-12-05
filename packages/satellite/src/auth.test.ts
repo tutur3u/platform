@@ -104,4 +104,16 @@ describe('satellite auth helpers', () => {
       target_app: 'mail',
     });
   });
+
+  it('resolves the Admin alias against the Infrastructure session audience', async () => {
+    mocks.getAppSessionUserFromRequest.mockReturnValue(appSessionUser);
+    await expect(getSatelliteAppSessionUser('admin')).resolves.toBe(
+      appSessionUser
+    );
+    expect(mocks.getAppSessionUserFromRequest).toHaveBeenCalledExactlyOnceWith(
+      { headers: requestHeaders },
+      { targetApp: 'infra' }
+    );
+    expect(mocks.getSupabaseSessionUser).not.toHaveBeenCalled();
+  });
 });

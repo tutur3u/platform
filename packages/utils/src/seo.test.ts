@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { tryToParsePath } from 'next/dist/lib/try-to-parse-path';
 import { describe, expect, it } from 'vitest';
+import { getAppBasePath } from './app-mounts';
 import { PRODUCTION_INTERNAL_APP_DOMAINS } from './internal-domains';
 import { createTuturuuuNextConfig } from './next-config';
 import { APP_SEO_POLICY, createSeoHeaders, type SeoApp } from './seo';
@@ -31,7 +32,8 @@ describe('app indexing boundaries', () => {
       // An apex-mounted app is canonical at the platform origin under its own
       // mount; its legacy subdomain only answers with a redirect.
       const basePath = 'basePath' in config ? config.basePath : undefined;
-      if (basePath) expect(basePath, app).toBe(`/${app}`);
+      if (basePath)
+        expect(basePath, app).toBe(getAppBasePath(aliases[app] ?? app));
       const registered = PRODUCTION_INTERNAL_APP_DOMAINS.filter(
         (domain) =>
           domain.name === (basePath ? 'platform' : (aliases[app] ?? app))

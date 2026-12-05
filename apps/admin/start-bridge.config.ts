@@ -22,7 +22,7 @@ function trustedTypesReportOnly() {
 export default defineBridgeAppConfig({
   worker: { compatibilityFlags: ['enable_request_signal'] },
   mounts: {
-    rootHosts: ['infrastructure.tuturuuu.com'],
+    rootHosts: ['infrastructure.tuturuuu.com', 'admin.tuturuuu.com'],
     mountHosts: ['tuturuuu.com'],
     basePath: '/admin',
     unknownHost: 'reject',

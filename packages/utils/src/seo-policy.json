@@ -85,7 +85,8 @@
     "publicPatterns": []
   },
   "infrastructure": {
-    "origin": "https://infrastructure.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/admin",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

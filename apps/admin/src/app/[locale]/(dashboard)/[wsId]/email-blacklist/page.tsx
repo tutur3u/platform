@@ -1,7 +1,7 @@
+import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createClient } from '@tuturuuu/supabase/next/server';
 import FeatureSummary from '@tuturuuu/ui/custom/feature-summary';
 import { Separator } from '@tuturuuu/ui/separator';
-import { getCurrentUser } from '@tuturuuu/utils/user-helper';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -46,12 +46,15 @@ export default async function EmailBlacklistPage({
   params,
   searchParams,
 }: Props) {
+  const viewer = await getSatelliteAppSessionUser('admin');
+  if (!viewer) notFound();
+
   return (
     <WorkspaceWrapper params={params}>
       {async ({ wsId, locale }) => {
         const t = await getTranslations();
 
-        const permissions = await getPermissions({ wsId });
+        const permissions = await getPermissions({ wsId, user: viewer });
         if (!permissions) notFound();
         const { containsPermission } = permissions;
         const canViewInfrastructure = containsPermission('view_infrastructure');
@@ -61,13 +64,10 @@ export default async function EmailBlacklistPage({
 
         const sp = SearchParamsSchema.parse(await searchParams);
 
-        const [{ data: rows, count }, viewer] = await Promise.all([
-          getData(sp),
-          getCurrentUser(),
-        ]);
+        const { data: rows, count } = await getData(sp);
         const data = await withAddedByNames({
           rows,
-          viewerUserId: viewer?.id,
+          viewerUserId: viewer.id,
           wsId,
         });
 

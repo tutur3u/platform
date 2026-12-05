@@ -16,7 +16,8 @@ export async function getSatelliteSupabaseSessionUser() {
 async function requestOptions(targetApp?: AppSessionTargetApp) {
   return {
     request: { headers: await headers() },
-    targetApp,
+    // The Admin mount uses Infrastructure's existing session audience.
+    targetApp: targetApp === 'admin' ? 'infra' : targetApp,
     getSupabaseSessionUser: getSatelliteSupabaseSessionUser,
   };
 }

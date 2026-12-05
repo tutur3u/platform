@@ -36,7 +36,8 @@ type ApiEntry = typeof import('../src/start-bridge/api-entry');
 
 // Robots policy: this app's entry in packages/utils/src/seo-policy.json.
 const seoPolicy = {
-  origin: 'https://infrastructure.tuturuuu.com',
+  origin: 'https://tuturuuu.com',
+  basePath: '/admin',
   localePrefix: 'never',
   publicPaths: [],
   publicPatterns: [],
