@@ -1,0 +1,99 @@
+---
+title: ieeai-admin strict publisher
+description: The strict-mode publisher entry point for the ieeai-admin Worker, with its ancestry guard, readback inputs, refusal codes and held provider adapter.
+updatedAt: "2026-12-05"
+---
+
+`scripts/ci/ieeai-admin/strict-publish.mjs` is the repository-owned entry point
+for publishing the `ieeai-admin` Worker. It runs in **strict mode only**. The
+candidate must be canonical `main`, and `main` must contain the commit that is
+serving now. No flag can relax that rule.
+
+An off-main publish, such as a hotfix that is not yet on `main`, is never run
+through this tool. It goes through a separate, manual Security Desk procedure
+that needs its own acknowledgement.
+
+## Run order
+
+Each step aborts on any refusal or nonzero result. The tool always prints one
+JSON receipt line on stdout and also writes the receipt to `--receipt`.
+
+1. **Arguments.** The tool refuses exception and off-main requests before it
+   does any Git, network or provider work, with `EXCEPTION_UNSUPPORTED`. This
+   covers `--exception`, `--approval`, `--approval-sha256`, `--allow-off-main`,
+   `--off-main`, `--force`, `--skip-guard`, `--canonical-ref`, `--main-sha`,
+   `--now` and any `--mode` other than `strict`.
+2. **Serving readback.** It reads `--serving-readback`, a JSON file of at most
+   16 KiB, and checks the file's bytes against `--serving-readback-sha256`.
+   The schema is `ieeai-admin-serving-readback/v1` and has exactly these
+   fields: `schema`, `worker`, `captured_at`, `captured_by`, `deployment_id`,
+   `version_id`, `percentage`, `annotation` and `source_sha`. The readback is
+   refused when:
+   - it is older than 15 minutes or more than 60 seconds in the future;
+   - it does not give 100% of traffic to one version;
+   - the first word of the deployment annotation is not `source_sha`.
+3. **Fresh main.** It runs `git ls-remote` against the fixed remote
+   `https://github.com/tutur3u/ieeai-admin.git`. It never trusts the
+   checkout's own refs for this.
+4. **Ancestry guard.** It runs `publish-ancestry-guard.mjs`, a vendored copy
+   of the reviewed bytes. The result must be `PASS`, `NORMAL` mode, with no
+   exception, and it must name this candidate, the serving SHA and the fresh
+   main SHA. The guard also refuses when credentials can be reached through
+   `CLOUDFLARE_*`, `CF_*` or `WRANGLER_*` / `IEEAI_*` secret names, through a
+   Wrangler login file, or through `.dev.vars`.
+5. **Build.** It runs the pinned `--wrangler` binary with
+   `deploy --dry-run --outdir <out-dir>`, using an environment with no
+   credentials. Both the out-dir and the receipt must be new paths outside
+   the checkout. The binary must also live outside the checkout, because the
+   guard refuses any path that is not in the candidate tree.
+6. **Post-build re-check.** It reads fresh main again and fails with
+   `MAIN_MOVED` if main has moved. It then re-runs the guard, so a build that
+   wrote into the checkout fails with `TREE_DIRTY`.
+7. **Receipt binding.** The receipt records:
+   - host, platform and architecture;
+   - the Node, Git and Wrangler versions;
+   - the Wrangler binary's SHA-256;
+   - the SHA-256 of the publisher and the guard;
+   - the readback digest;
+   - both guard results;
+   - per-file and aggregate SHA-256 of the build output.
+8. **Provider.** The default adapter is held. It loads no credential, publishes
+   nothing and exits `3` with `READY_PROVIDER_HELD`. Credentials may be loaded
+   only inside a provider adapter, after both guard passes.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | published (only with a non-held provider adapter) |
+| 2 | refused: see `refusal.code` in the receipt |
+| 3 | verified and ready; the provider adapter is held |
+| 64 | usage error |
+
+The refusal codes are:
+
+- `EXCEPTION_UNSUPPORTED`
+- `SERVING_UNKNOWN`, `SERVING_NOT_BOUND`, `SERVING_STALE`, `SERVING_UNSUPPORTED`
+- `MAIN_UNKNOWN`, `MAIN_MOVED`
+- `GUARD_REFUSED`, with the guard's own code in `guard_preflight` or `guard_postbuild`
+- `OUTPUT_INVALID`, `TOOLCHAIN_UNKNOWN`
+- `BUILD_FAILED`
+- `INTERNAL_ERROR`
+
+## Tests
+
+`strict-publish.test.mjs` runs offline against synthetic Git repositories. It
+injects the ls-remote, build and provider steps, and it records which steps ran.
+It covers:
+
+- strict normal operation;
+- off-main refusal;
+- exception refusal, both through the API and through the CLI;
+- serving readback refusals;
+- refusals from the main readback;
+- build failures, including a build that dirties the checkout;
+- main moving during the build;
+- credential ordering;
+- the output path rules.
+
+Run it with `node --test scripts/ci/ieeai-admin/*.test.mjs` on Node 24.2 or later.
