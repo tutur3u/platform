@@ -438,6 +438,7 @@ const GATEWAY_MOUNT_APPS = Object.freeze([
   'inventory',
   'drive',
   'external',
+  'playground',
   'storefront',
   'pay',
   'workspace',
@@ -481,7 +482,9 @@ function gatewayMountDecisionApp(decision) {
 function gatewayMountEntryMatches(file, app) {
   return (
     file === GATEWAY_MOUNT_CONFIG ||
-    (app !== 'external' && file === `apps/${app}/wrangler.jsonc`)
+    (app !== 'external' &&
+      app !== 'playground' &&
+      file === `apps/${app}/wrangler.jsonc`)
   );
 }
 

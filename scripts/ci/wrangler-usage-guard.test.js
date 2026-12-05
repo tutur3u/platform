@@ -383,7 +383,7 @@ test('allowlist transitions require structured, fresh admission for expansion or
 test('gateway mount admission accepts only the exact Iris ref for that app and digest', () => {
   const gatewayConfig = 'apps/gateway/wrangler.jsonc';
   const apps =
-    'forms chat git rewise cms ai inventory drive external storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
+    'forms chat git rewise cms ai inventory drive external playground storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
       ' '
     );
   const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261128';
@@ -420,7 +420,7 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   for (const app of apps) {
     assert.equal(problems({ [gatewayConfig]: entry(ref(app)) }), '', app);
     const local = { [`apps/${app}/wrangler.jsonc`]: entry(ref(app)) };
-    if (app === 'external') reject(local, pr);
+    if (app === 'external' || app === 'playground') reject(local, pr);
     else assert.equal(problems(local), '', app);
   }
 
@@ -458,6 +458,7 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   );
 
   const loose = [
+    'https://github.com/tutur3u/platform/commit/PLAYGROUND_ADMISSION_SHA',
     ...['20261127', '20261129'].map(
       (date) => `IRIS-GATEWAY-MOUNT-ADMISSION-${date}/forms`
     ),
@@ -479,7 +480,7 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   ])
     reject({ [file]: entry(ref(app)) }, pr);
 
-  for (const app of ['forms', 'external']) {
+  for (const app of ['forms', 'external', 'playground']) {
     const missing = entry(ref(app));
     delete missing.digest;
     reject({ [gatewayConfig]: missing }, pr);
