@@ -5,13 +5,8 @@ const { test } = require('node:test');
 
 const workflowsDir = path.resolve(__dirname, '../../.github/workflows');
 
-// actions/checkout persists the job token in .git/config by default, where any
-// later step (dependency install scripts included) can read it. Jobs holding a
-// write-scoped token must opt out unless they push with it. Anonymous fetch and
-// ls-remote work for this public repository and need no exception.
-const persistedCredentialJobs = new Map([
-  ['release-please-auto-merge.yaml:merge', 'git push of the release merge'],
-]);
+// Write-scoped jobs disable checkout credential persistence. Public repository
+// fetches can use anonymous reads and push steps can take scoped credentials.
 // Blob-pinned producer contract for Supabase Production; the workflow_run
 // trust fix opts it out together with its allowlist update, so this entry is
 // tolerated without the stale-exception check.
@@ -128,21 +123,13 @@ function persistedCheckouts(all) {
   return [...found].sort();
 }
 
-const allowed = (key) =>
-  persistedCredentialJobs.has(key) || transitionalJobs.has(key);
+const allowed = (key) => transitionalJobs.has(key);
 
 test('write-token jobs do not persist checkout credentials', () => {
   assert.deepEqual(
     persistedCheckouts(workflows).filter((key) => !allowed(key)),
     []
   );
-});
-
-test('persisted-credential exceptions still exist and still need review', () => {
-  const persisted = new Set(persistedCheckouts(workflows));
-  for (const key of persistedCredentialJobs.keys()) {
-    assert.ok(persisted.has(key), `${key} no longer needs an exception`);
-  }
 });
 
 test('undeclared permissions count as the repository write default', () => {

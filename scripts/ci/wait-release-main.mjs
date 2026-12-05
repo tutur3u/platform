@@ -50,6 +50,7 @@ export function advisoryWorkflowIds(run, repository) {
 export async function waitReleaseMain({
   repository,
   currentRun,
+  expectedMain,
   run = (command, args) =>
     execFileSync(command, args, { encoding: 'utf8', timeout: 30_000 }).trim(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -57,7 +58,9 @@ export async function waitReleaseMain({
   log = console.log,
   timeoutMs = 90 * 60_000,
 }) {
-  const commit = run('git', ['rev-parse', 'HEAD']);
+  const commit = expectedMain ?? run('git', ['rev-parse', 'HEAD']);
+  if (!/^[a-f0-9]{40}$/u.test(commit))
+    throw new Error('Expected an exact main commit');
   const options = { repo: repository, branch: 'main', commit };
   const deadline = now() + timeoutMs;
   let previousReadyIds = '';
@@ -110,5 +113,6 @@ if (
   await waitReleaseMain({
     repository: process.env.GITHUB_REPOSITORY,
     currentRun: process.env.GITHUB_RUN_ID,
+    expectedMain: process.env.EXPECTED_MAIN_SHA,
   });
 }

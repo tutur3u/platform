@@ -1,14 +1,7 @@
 name: Release Please Auto Merge
 
-# Runs `bun git-release-please` and `bun git-sync` on a schedule — the same two
-# commands the release flow uses locally, rather than a YAML reimplementation of
-# them. Those scripts already own the merge rules (platform version sync,
-# conflict detection, `bun validate`, fast-forward safety) and are covered by
-# scripts/git-release-please.test.js and scripts/git-sync.test.js, so keeping
-# CI on top of them means the cloud path and the local path cannot drift.
-#
-# The end state this guarantees is that origin/main and origin/production point
-# at the same commit — the merge commit, when there was something to merge.
+# Release candidates are prepared and validated with read-only access. A
+# separate job checks the validated commit and advances protected refs.
 
 on:
   schedule:
@@ -33,44 +26,28 @@ concurrency:
 permissions: {}
 
 jobs:
-  merge:
-    name: Merge release-please and align production
+  plan:
+    name: Plan release and prepare the candidate
     runs-on: ubuntu-latest
-    # RELEASE_PLEASE_TOKEN is an admin PAT; only main and production may read it.
-    environment: release-please
-    # `bun git-release-please` runs the full repo check before committing, and
-    # every release bumps apps/mobile/pubspec.yaml, so the Flutter suite runs
-    # too.
-    timeout-minutes: 240
-    env:
-      TURBO_CONCURRENCY: "2"
-      VITEST_MAX_WORKERS: "2"
+    timeout-minutes: 15
     permissions:
-      contents: write
-      actions: read
-      # Readiness reads check runs, which a fine-grained PAT cannot be granted.
-      checks: read
-      pull-requests: read
-      statuses: read
+      contents: read
+    outputs:
+      branch: ${{ steps.plan.outputs.branch }}
+      should_merge: ${{ steps.plan.outputs.should_merge }}
+      needs_sync: ${{ steps.plan.outputs.needs_sync }}
+      main_sha: ${{ steps.plan.outputs.main_sha }}
+      release_sha: ${{ steps.plan.outputs.release_sha }}
+      candidate_sha: ${{ steps.candidate.outputs.sha }}
+      tree: ${{ steps.candidate.outputs.tree }}
+      artifact_id: ${{ steps.bundle.outputs.artifact-id }}
     steps:
       - name: Checkout main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          # The merge needs real history, and the push needs credentials that
-          # can write to protected branches.
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
-
-      - name: Setup Bun
-        uses: ./.github/actions/setup-bun-with-retry
-        with:
-          bun-version: 1.4.4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
+          persist-credentials: false
 
       - name: Resolve work to do
         id: plan
@@ -127,167 +104,241 @@ jobs:
             needs_sync=true
           fi
 
+          release_sha=""
+          if [ -n "${branch}" ]; then
+            release_sha="$(git rev-parse "${branch}")"
+          fi
+
           {
             echo "branch=${branch}"
             echo "should_merge=${should_merge}"
             echo "needs_sync=${needs_sync}"
+            echo "main_sha=${main_sha}"
+            echo "release_sha=${release_sha}"
           } >> "$GITHUB_OUTPUT"
 
-      # Checked before the ~40 minutes of install, build and `bun validate` that
-      # follow, because none of it can land without this. `main` and
-      # `production` are covered by a ruleset whose only bypass actor is
-      # OrganizationAdmin, so `github.token` is refused by the remote with
-      # `GH013: Changes must be made through a pull request`. Granting the
-      # Actions app a bypass instead would not work either: pushes made with
-      # `GITHUB_TOKEN` do not trigger `push` workflows, so the production push
-      # would skip the production deployment planner and the next Release Please
-      # run.
-      - name: Require a token that can push protected branches
-        if: (steps.plan.outputs.should_merge == 'true' || steps.plan.outputs.needs_sync == 'true') && inputs.dry_run != true
-        shell: bash
-        env:
-          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: |
-          set -euo pipefail
-
-          if [ -n "${RELEASE_PLEASE_TOKEN}" ]; then
-            echo "RELEASE_PLEASE_TOKEN is configured."
-            exit 0
-          fi
-
-          echo "::error::RELEASE_PLEASE_TOKEN is not configured, so this run fell back to GITHUB_TOKEN and its push to main would be rejected. Add an environment secret named RELEASE_PLEASE_TOKEN to the release-please environment, holding a personal access token (repo + workflow scopes) owned by an organization admin, then re-run this workflow."
-          exit 1
-
-      - name: Wait for generated release PR readiness
+      - name: Prepare the release merge candidate
+        id: candidate
         if: steps.plan.outputs.should_merge == 'true'
         env:
-          # Read-only gates use the job token; the admin PAT only writes.
-          GH_TOKEN: ${{ github.token }}
-          MERGED_BRANCH: ${{ steps.plan.outputs.branch }}
-        run: node scripts/ci/wait-release-pr.mjs
-
-      - name: Install dependencies
-        if: steps.plan.outputs.should_merge == 'true'
-        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
-
-      # `bun git-release-please` runs `bun validate`, and the turbo `test` task
-      # depends on `transit` (a no-op marker), not `^build`. Locally that is
-      # invisible because `bun setup` builds these five packages, but a fresh CI
-      # checkout has no `dist/**`, and @tuturuuu/types, @tuturuuu/supabase and
-      # @tuturuuu/internal-api expose only built entrypoints to Node resolution.
-      # Without this the suites fail with ERR_MODULE_NOT_FOUND. Keep the filter
-      # list derived from the canonical `setup` script in package.json.
-      - name: Build workspace setup
-        if: steps.plan.outputs.should_merge == 'true'
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        with:
-          command: node scripts/ci/build-release-setup.mjs --concurrency=4
-          token: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
-
-      # Release-please bumps apps/mobile/pubspec.yaml on every release, so
-      # `touchesMobile()` in scripts/git-release-please.js is always true and
-      # `bun validate` is followed by `bun check:mobile` — dart-format,
-      # flutter-analyze and flutter-test. Without a Flutter toolchain all three
-      # exit 127 and the merge never reaches the push. Keep the version pin in
-      # step with mobile.yaml.
-      - name: Setup Flutter
-        if: steps.plan.outputs.should_merge == 'true'
-        uses: ./.github/actions/setup-flutter-with-cache
-        with:
-          flutter-version: "3.50.0"
-          channel: stable
-
-      # `generate: true` in pubspec.yaml means this also runs gen-l10n, which
-      # flutter-analyze needs before it can resolve lib/l10n/gen.
-      - name: Install mobile dependencies
-        if: steps.plan.outputs.should_merge == 'true'
-        working-directory: apps/mobile
-        run: flutter pub get
-
-      - name: Configure git identity
-        if: steps.plan.outputs.should_merge == 'true'
-        shell: bash
+          MAIN_SHA: ${{ steps.plan.outputs.main_sha }}
+          RELEASE_SHA: ${{ steps.plan.outputs.release_sha }}
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          node scripts/ci/release-merge-candidate.mjs prepare
 
-      - name: Merge release-please branch into main
-        id: merge
+      - name: Upload the release merge candidate
+        id: bundle
         if: steps.plan.outputs.should_merge == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-merge-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-candidate.bundle
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  validate:
+    name: Validate the exact release merge candidate
+    needs: plan
+    if: needs.plan.outputs.should_merge == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    env:
+      TURBO_CONCURRENCY: "2"
+      VITEST_MAX_WORKERS: "2"
+    outputs:
+      sha: ${{ steps.candidate.outputs.sha }}
+      tree: ${{ steps.candidate.outputs.tree }}
+      main: ${{ steps.candidate.outputs.main }}
+      release: ${{ steps.candidate.outputs.release }}
+    steps:
+      - name: Checkout the planned main revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Download the release merge candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact_id }}
+          path: ${{ runner.temp }}
+          digest-mismatch: error
+
+      - name: Check out the immutable candidate
+        id: candidate
+        env:
+          MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+          RELEASE_SHA: ${{ needs.plan.outputs.release_sha }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+          CANDIDATE_TREE: ${{ needs.plan.outputs.tree }}
+        run: node scripts/ci/release-merge-candidate.mjs validate-checkout
+
+      - name: Setup Bun
+        uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+          cache-enabled: false
+
+      - name: Install candidate dependencies
+        run: bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
+
+      - name: Build candidate workspace setup
+        run: node scripts/ci/build-release-setup.mjs --concurrency=2
+
+      - name: Check for mobile changes
+        id: mobile
+        shell: bash
+        env:
+          MAIN_SHA: ${{ steps.candidate.outputs.main }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$(git diff --name-only "$MAIN_SHA" "$CANDIDATE_SHA" -- apps/mobile)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Flutter
+        if: steps.mobile.outputs.changed == 'true'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: "3.50.0"
+          channel: stable
+          cache: false
+          pub-cache: false
+
+      - name: Install mobile dependencies
+        if: steps.mobile.outputs.changed == 'true'
+        working-directory: apps/mobile
+        run: flutter pub get
+
+      - name: Validate the candidate
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          MOBILE_CHANGED: ${{ steps.mobile.outputs.changed }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          bun release:sync-platform-version
+          node scripts/ci/release-docs-inventory.js --integration
+          bun ff
+          git diff --exit-code
+          git diff --cached --exit-code
+          status="$(git status --porcelain --untracked-files=all)"
+          test -z "$status"
+          bun validate
+          if [[ "$MOBILE_CHANGED" == true ]]; then
+            bun check:mobile
+          fi
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git diff --exit-code
+          git diff --cached --exit-code
+          status="$(git status --porcelain --untracked-files=all)"
+          test -z "$status"
+
+  merge:
+    name: Gate and advance protected branches
+    needs: [plan, validate]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' &&
+      (needs.plan.outputs.should_merge != 'true' || needs.validate.result == 'success')
+    runs-on: ubuntu-latest
+    environment: release-please
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      statuses: read
+    steps:
+      - name: Checkout the planned main revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.main_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Download the release merge candidate
+        if: needs.plan.outputs.should_merge == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.artifact_id }}
+          path: ${{ runner.temp }}
+          digest-mismatch: error
+
+      - name: Verify the candidate without checking it out
+        id: merge
+        if: needs.plan.outputs.should_merge == 'true'
+        env:
+          MERGED_BRANCH: ${{ needs.plan.outputs.branch }}
+          MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+          RELEASE_SHA: ${{ needs.plan.outputs.release_sha }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+          CANDIDATE_TREE: ${{ needs.plan.outputs.tree }}
+        run: node scripts/ci/release-merge-candidate.mjs load
+
+      - name: Wait for generated release PR readiness
+        if: needs.plan.outputs.should_merge == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          MERGED_BRANCH: ${{ steps.plan.outputs.branch }}
-        run: |
-          node scripts/ci/wait-release-pr.mjs
-          bun git-release-please --skip-fetch
+          MERGED_BRANCH: ${{ needs.plan.outputs.branch }}
+          RELEASE_HEAD: ${{ needs.plan.outputs.release_sha }}
+        run: node scripts/ci/wait-release-pr.mjs
 
       - name: Push verified release merge to main
-        if: steps.plan.outputs.should_merge == 'true' && inputs.dry_run != true
-        uses: ./.github/actions/run-with-turbo-remote-cache
-        with:
-          command: |
-            set -euo pipefail
-
-            # Other PRs can land during the release checks. Bring their exact
-            # commits into this merge and recheck before attempting the push.
-            for attempt in 1 2 3 4; do
-              git fetch origin +refs/heads/main:refs/remotes/origin/main
-              if ! git merge-base --is-ancestor origin/main HEAD; then
-                mobile_changed=false
-                if [[ -n "$(git diff --name-only HEAD origin/main -- apps/mobile)" ]]; then
-                  mobile_changed=true
-                fi
-
-                git merge --no-ff --no-edit origin/main
-                # The new head can change dependencies and dist-only package
-                # sources. Revalidate its installed graph, not the old checkout.
-                bash scripts/ci/run-with-backoff.sh bun install --frozen-lockfile
-                node scripts/ci/build-release-setup.mjs --concurrency=2
-                if [[ "$mobile_changed" == true ]]; then
-                  (cd apps/mobile && flutter pub get)
-                fi
-                bun validate
-                if [[ "$mobile_changed" == true ]]; then
-                  bun check:mobile
-                fi
-                git diff --exit-code
-                git diff --cached --exit-code
-              fi
-
-              if git push origin HEAD:main; then
-                exit 0
-              fi
-
-              # A non-fast-forward race is retryable. Auth or branch protection
-              # errors must fail rather than repeatedly running checks.
-              git fetch origin +refs/heads/main:refs/remotes/origin/main
-              if git merge-base --is-ancestor origin/main HEAD; then
-                exit 1
-              fi
-              echo "Main advanced during release push (attempt $attempt); retrying."
-            done
-
-            echo "::error::Main kept advancing during release push."
-            exit 1
-          token: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && secrets.TURBO_TOKEN || '' }}
-          team: ${{ github.event_name != 'pull_request' && github.actor != 'dependabot[bot]' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/production') && (vars.TURBO_TEAM || secrets.TURBO_TEAM) || '' }}
+        if: needs.plan.outputs.should_merge == 'true' && needs.validate.result == 'success' && inputs.dry_run != true
+        env:
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          MERGED_BRANCH: ${{ needs.plan.outputs.branch }}
+          MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+          RELEASE_SHA: ${{ needs.plan.outputs.release_sha }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+          CANDIDATE_TREE: ${{ needs.plan.outputs.tree }}
+          VALIDATED_SHA: ${{ needs.validate.outputs.sha }}
+          VALIDATED_TREE: ${{ needs.validate.outputs.tree }}
+          VALIDATED_MAIN: ${{ needs.validate.outputs.main }}
+          VALIDATED_RELEASE: ${{ needs.validate.outputs.release }}
+        run: node scripts/ci/release-merge-candidate.mjs push-main
 
       - name: Wait for exact main CI before production
-        if: (steps.plan.outputs.should_merge == 'true' || steps.plan.outputs.needs_sync == 'true') && inputs.dry_run != true
+        if: (needs.plan.outputs.should_merge == 'true' || needs.plan.outputs.needs_sync == 'true') && inputs.dry_run != true
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ needs.plan.outputs.candidate_sha || needs.plan.outputs.main_sha }}
         run: node scripts/ci/wait-release-main.mjs
 
       - name: Sync main and production
         id: sync
-        if: (steps.plan.outputs.should_merge == 'true' || steps.plan.outputs.needs_sync == 'true') && inputs.dry_run != true
-        run: bun git-sync --current-branch --only-branch production
+        if: (needs.plan.outputs.should_merge == 'true' || needs.plan.outputs.needs_sync == 'true') && inputs.dry_run != true
+        env:
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          EXPECTED_MAIN_SHA: ${{ needs.plan.outputs.candidate_sha || needs.plan.outputs.main_sha }}
+        run: node scripts/ci/release-merge-candidate.mjs sync
 
       - name: Sync main and production (dry run)
-        if: (steps.plan.outputs.should_merge == 'true' || steps.plan.outputs.needs_sync == 'true') && inputs.dry_run == true
-        run: bun git-sync --current-branch --only-branch production --no-push
+        if: (needs.plan.outputs.should_merge == 'true' || needs.plan.outputs.needs_sync == 'true') && inputs.dry_run == true
+        env:
+          EXPECTED_MAIN_SHA: ${{ needs.plan.outputs.main_sha }}
+          CANDIDATE_SHA: ${{ needs.plan.outputs.candidate_sha }}
+        run: node scripts/ci/release-merge-candidate.mjs sync-check
 
       - name: Verify main and production point at the same commit
         if: inputs.dry_run != true
@@ -317,7 +368,8 @@ jobs:
         # Values reach the script through the environment rather than being
         # pasted into it, so a ref name can never be read as shell.
         env:
-          MERGED_BRANCH: ${{ steps.plan.outputs.branch }}
+          MERGED_BRANCH: ${{ needs.plan.outputs.branch }}
+          PUSH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -330,6 +382,19 @@ jobs:
             exit 0
           fi
 
+          case "$branch" in
+            release-please--branches--*--release-notes)
+              echo "::error::Refusing to delete a release-notes branch."
+              exit 1
+              ;;
+            release-please--branches--*) ;;
+            *)
+              echo "::error::Expected a generated release branch."
+              exit 1
+              ;;
+          esac
+          git check-ref-format "refs/heads/$branch"
+
           # Deleting a branch that is already gone is success, not failure.
           # Pushing production closes the release PR, and GitHub deletes the
           # head branch itself moments later — after the fetch below and
@@ -339,7 +404,10 @@ jobs:
           delete_remote_branch() {
             local target="$1"
 
-            if git push origin --delete "${target}" 2>&1; then
+            local retired
+            retired="$(git rev-parse "origin/${target}")"
+            if bash scripts/ci/github-token-push.sh \
+              "--force-with-lease=refs/heads/${target}:${retired}" ":refs/heads/${target}"; then
               echo "Deleted origin/${target}."
               return 0
             fi
@@ -371,8 +439,8 @@ jobs:
         # Values reach the script through the environment rather than being
         # pasted into it, so a ref name can never be read as shell.
         env:
-          MERGED_BRANCH: ${{ steps.plan.outputs.branch }}
-          SHOULD_MERGE: ${{ steps.plan.outputs.should_merge }}
+          MERGED_BRANCH: ${{ needs.plan.outputs.branch }}
+          SHOULD_MERGE: ${{ needs.plan.outputs.should_merge }}
           MERGE_OUTCOME: ${{ steps.merge.outcome }}
           SYNC_OUTCOME: ${{ steps.sync.outcome }}
           DRY_RUN: ${{ inputs.dry_run == true }}
@@ -383,7 +451,7 @@ jobs:
             echo "### Release Please Auto Merge"
             echo
             if [ "${MERGE_OUTCOME:-}" = success ]; then
-              echo "- Release branch \`${MERGED_BRANCH}\` merged and validated locally."
+              echo "- Release branch \`${MERGED_BRANCH}\` was validated."
             elif [ "${SHOULD_MERGE:-}" = "true" ]; then
               echo "- Release merge did not complete. Inspect the failed step before retrying."
             else

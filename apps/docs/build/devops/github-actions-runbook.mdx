@@ -536,6 +536,14 @@ The job runs on GitHub-hosted Ubuntu and installs Chromium with its Linux system
 
 Report-only workflows are advisory. The Release Please main gate (`scripts/ci/wait-release-main.mjs`) skips only the workflow file paths in its `ADVISORY_WORKFLOW_PATHS` allowlist (`e2e-smoke-report-only.yaml`, `e2e-framework-report-only.yaml`, `mail-e2e-report-only.yaml` and `mobile-e2e-framework-report-only.yaml`) and waits on every other run, so a new or renamed workflow stays required until it is listed. A workflow id is advisory only when the paginated workflow listing maps it exactly once to an allowlisted path; malformed, duplicated or conflicting ids stay required. The gate reads every run page for the SHA and only settles on a listing whose row count matches GitHub's `total_count`, so a run past the first page can never be skipped. Independent app releases and the release-candidate allowlist do not wait on report-only workflows either, so a red or still-running report-only run never blocks promotion of an otherwise green exact SHA. Triage a failure as a follow-up task for its owner and fix it forward; do not rerun it to unblock a release.
 
+The Release Please sync workflow prepares a clean merge candidate from the
+planned main and generated release heads, then validates its exact SHA in a
+read-only job. The protected job checks the validated SHA, tree and parents
+against that plan and recomputes the merge tree before pushing. If main
+advances, promotion refuses the stale candidate. The next plan builds and
+validates a candidate for the new tip. The generated release-merge hold
+continues to block that path.
+
 Inspect the Smoke or Nightly step and its reports for browser acceptance. A successful report-only workflow can contain a failed job, and a provisioning failure does not prove that browser tests ran. The dependency image must copy every workspace manifest and file-backed dependency before its frozen install; the focused CI dependency-context test checks that inventory.
 
 The E2E launcher and image bundle log the failed phase and any available
