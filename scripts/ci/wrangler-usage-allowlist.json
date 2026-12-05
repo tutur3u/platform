@@ -1805,10 +1805,10 @@
       "lines": 2,
       "uses": 2,
       "gap": "research-pipeline-bindings",
-      "digest": "76c4746636c0657fcb110697ccd09edc91f3b5748946d6246369e94c75feaeae",
+      "digest": "65256ff63f473ae1f0c82feb142f7e9b1a6bbc500400f99d71f6f310e27b51bf",
       "admitted": {
         "decision": "https://github.com/tutur3u/platform/commit/f74e249f9fe82b9791b3bd0162fc3703b484650f",
-        "reason": "The Research pipeline PoC needs a placeholder Worker configuration for its local runtime and retains activation hold until Cloudflare binding parity is proven."
+        "reason": "The Research pipeline PoC needs a placeholder Worker configuration for its local runtime and retains activation hold until Cloudflare binding parity is proven. Its queue consumer allows at most 3 deliveries per message (1 + max_retries 2): at most 2 Workflow start attempts and 1 retry of the terminal abandon and fence-trip audit."
       }
     },
     "apps/rewise/.gitignore": {
