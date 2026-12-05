@@ -402,3 +402,73 @@ test('models config names each serving host, reads secrets only from named env v
   ).rejects.toThrow('not configured');
   expect(BoundedRecognizer).toBeDefined();
 });
+
+test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credential headers', async () => {
+  const endpoint = {
+    host: gpuHost,
+    baseUrl: 'http://127.0.0.1:9000/v1',
+    models: [{ id: ocrModel.id, purpose: 'ocr' }],
+  };
+  const parse = (headersFromEnv: Record<string, string>) =>
+    parseModelsConfig({
+      boundary: 'our-machines',
+      endpoints: [{ ...endpoint, headersFromEnv }],
+      ocr: { modelId: ocrModel.id, hostId: gpuHost.id },
+    });
+  const refused: Record<string, string>[] = [
+    { authorization: 'GITHUB_TOKEN' },
+    { authorization: 'AWS_SECRET_ACCESS_KEY' },
+    { 'x-forwarded-for': 'RESEARCH_GPU_TOKEN' },
+    { cookie: 'RESEARCH_GPU_TOKEN' },
+  ];
+  for (const headersFromEnv of refused)
+    expect(() => parse(headersFromEnv)).toThrow('RESEARCH_*');
+  expect(
+    parse({ 'X-API-Key': 'RESEARCH_GPU_KEY' }).endpoints[0]?.headersFromEnv
+  ).toEqual({ 'X-API-Key': 'RESEARCH_GPU_KEY' });
+
+  const seen: RequestInit[] = [];
+  const router = new HostRoutedRecognitionRouter(
+    {
+      boundary: 'our-machines',
+      endpoints: [
+        {
+          ...endpoint,
+          models: [{ id: ocrModel.id, purpose: 'ocr' as const }],
+          headersFromEnv: {
+            authorization: 'GITHUB_TOKEN',
+            cookie: 'RESEARCH_GPU_TOKEN',
+            'X-API-Key': 'RESEARCH_GPU_KEY',
+          },
+        },
+      ],
+      ocr: { modelId: ocrModel.id, hostId: gpuHost.id },
+    },
+    {
+      GITHUB_TOKEN: 'forge-token',
+      RESEARCH_GPU_TOKEN: 'gpu-token',
+      RESEARCH_GPU_KEY: 'gpu-key',
+    },
+    async (_url, init) => {
+      seen.push(init);
+      return Response.json({
+        choices: [{ message: { content: '{"lines":[]}' } }],
+      });
+    }
+  );
+  const env = await setup();
+  await router.ocr(
+    {
+      policy: env.policy,
+      modelId: ocrModel.id,
+      hostId: gpuHost.id,
+      boundary: 'our-machines',
+    },
+    { bytes: png(), mediaType: 'image/png', filename: 'x' }
+  );
+  const headers = seen[0]!.headers as Record<string, string>;
+  expect(headers['x-api-key']).toBe('gpu-key');
+  expect(headers.authorization).toBeUndefined();
+  expect(headers.cookie).toBeUndefined();
+  expect(JSON.stringify(headers)).not.toContain('forge-token');
+});

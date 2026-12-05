@@ -31,6 +31,8 @@ import {
 } from './models-config';
 
 export interface CliIo {
+  /** Directory that relative path arguments resolve from (the caller's, not the checkout's). */
+  cwd: string;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
   env: Readonly<Record<string, string | undefined>>;
@@ -40,6 +42,8 @@ export interface CliIo {
 
 export const researchHelp = `ttr research <command>
 
+  link <checkout>
+      Record the trusted platform checkout ttr research runs from (or set TTR_RESEARCH_ROOT).
   generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
       Generate synthetic files with known ground truth (default pack: ${defaultScenario}).
       Writes files/, manifest.json, truth/tuning.json (train + dev) and truth/held-out.json.
@@ -106,10 +110,10 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
 }
 
-async function readDenylist(env: CliIo['env']): Promise<string[]> {
-  const file = env.RESEARCH_GENERATOR_DENYLIST_FILE;
+async function readDenylist(io: CliIo): Promise<string[]> {
+  const file = io.env.RESEARCH_GENERATOR_DENYLIST_FILE;
   if (!file) return [];
-  return (await readFile(file, 'utf8'))
+  return (await readFile(resolve(io.cwd, file), 'utf8'))
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith('#'));
@@ -128,6 +132,7 @@ export async function runGenerate(
     throw new TypeError('--size <n> is required');
   const seed = stringFlag(flags, '--seed') ?? '1';
   const out = resolve(
+    io.cwd,
     stringFlag(flags, '--out') ??
       join('research-data', `${scenario}-${seed}-${size}`)
   );
@@ -137,7 +142,7 @@ export async function runGenerate(
     scenario,
     size,
     seed,
-    denylist: await readDenylist(io.env),
+    denylist: await readDenylist(io),
   });
   for (const file of files) {
     const target = join(out, ...file.path.split('/'));
@@ -200,14 +205,17 @@ export async function runIngest(
   const input = positional[0];
   if (!input)
     throw new TypeError('ttr research ingest <path> needs a file or directory');
-  const root = resolve(input);
+  const root = resolve(io.cwd, input);
   const out = resolve(
+    io.cwd,
     stringFlag(flags, '--out') ?? join('research-out', `ingest-${io.now()}`)
   );
   const projectId = stringFlag(flags, '--project') ?? 'local';
   const modelsFile = stringFlag(flags, '--models');
   const models = modelsFile
-    ? parseModelsConfig(JSON.parse(await readFile(modelsFile, 'utf8')))
+    ? parseModelsConfig(
+        JSON.parse(await readFile(resolve(io.cwd, modelsFile), 'utf8'))
+      )
     : null;
 
   const store = new MemoryStore();

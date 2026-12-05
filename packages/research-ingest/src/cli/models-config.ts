@@ -82,8 +82,10 @@ export function parseModelsConfig(value: unknown): ModelsConfig {
     for (const [header, variable] of Object.entries(
       endpoint.headersFromEnv ?? {}
     )) {
-      if (!/^[a-z0-9-]+$/i.test(header) || !/^[A-Z][A-Z0-9_]*$/.test(variable))
-        fail('headersFromEnv maps header names to environment variable names');
+      if (!allowedHeader(header, variable))
+        fail(
+          `headersFromEnv maps one of ${recognitionHeaderNames.join(', ')} to a RESEARCH_* environment variable`
+        );
     }
   }
   for (const purpose of ['ocr', 'transcribe'] as const) {
@@ -101,6 +103,26 @@ export function parseModelsConfig(value: unknown): ModelsConfig {
   return config;
 }
 
+/** Credential headers a models config may set. Anything else stays unset. */
+export const recognitionHeaderNames = [
+  'authorization',
+  'x-api-key',
+  'api-key',
+  'cf-aig-authorization',
+] as const;
+
+/**
+ * Secrets come only from `RESEARCH_*` variables, so a models file cannot
+ * forward unrelated credentials (such as a forge token) to an endpoint.
+ */
+export function allowedHeader(header: string, variable: string): boolean {
+  return (
+    (recognitionHeaderNames as readonly string[]).includes(
+      header.toLowerCase()
+    ) && /^RESEARCH_[A-Z0-9_]+$/.test(variable)
+  );
+}
+
 /** Routes each call to the endpoint of its pinned host; an unknown host is refused before any request. */
 export class HostRoutedRecognitionRouter implements RecognitionRouter {
   private readonly routers: Map<string, OpenAiCompatibleRecognitionRouter>;
@@ -116,8 +138,9 @@ export class HostRoutedRecognitionRouter implements RecognitionRouter {
         for (const [header, variable] of Object.entries(
           endpoint.headersFromEnv ?? {}
         )) {
+          if (!allowedHeader(header, variable)) continue;
           const secret = env[variable];
-          if (secret) headers[header] = secret;
+          if (secret) headers[header.toLowerCase()] = secret;
         }
         return [
           endpoint.host.id,

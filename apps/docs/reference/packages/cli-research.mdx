@@ -5,15 +5,28 @@ updatedAt: "2026-12-06"
 audience: developers
 ---
 
-`ttr research` runs the framework-free Research CLI from a platform checkout
-(`packages/research-ingest/src/cli/main.ts`). It finds the checkout by walking
-up from the current directory, or from `TTR_RESEARCH_ROOT`. Relative paths
-resolve from where you run it.
+`ttr research` runs the framework-free Research CLI from a trusted platform
+checkout (`packages/research-ingest/src/cli/main.ts`). The checkout comes only
+from `TTR_RESEARCH_ROOT` (an absolute path) or from a link recorded once with
+`ttr research link <checkout>`. Without either, the command exits with code 2.
+It never searches the current directory, because a dataset under ingest can
+plant a checkout look-alike, a `bunfig.toml` preload or a `.env`.
 
 ```sh
+ttr research link <checkout>
 ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>]
 ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
 ```
+
+`link` checks that the path's `package.json` names the platform and that the
+CLI entry is a regular file inside it. It then records the real path in
+`research-checkout.json` (mode 0600) next to the `ttr` config file.
+
+Bun starts in the checkout root with `--no-env-file`, and the child gets only
+basic process variables (`PATH`, `HOME`, locale, temp directories) and
+`RESEARCH_*` settings. Relative path arguments (`<path>`, `--out`, `--models`,
+`RESEARCH_GENERATOR_DENYLIST_FILE`) still resolve from where you run the
+command.
 
 `up --profile`, `node add`, `bench run` and `export` belong to later Research
 lanes. Until then they exit with code 2.
@@ -111,6 +124,11 @@ environment variables named in the file:
   "transcribe": { "modelId": "whisper-large-v3", "hostId": "lab-gpu-1" }
 }
 ```
+
+`headersFromEnv` may set only `authorization`, `x-api-key`, `api-key` or
+`cf-aig-authorization`, and each value must come from a `RESEARCH_*`
+variable. Other credentials in the environment, such as forge or cloud tokens,
+are never sent.
 
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,

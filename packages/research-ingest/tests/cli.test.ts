@@ -34,6 +34,7 @@ function io(overrides: Partial<CliIo> = {}) {
     io: {
       stdout: (text: string) => out.push(text),
       stderr: (text: string) => err.push(text),
+      cwd: process.cwd(),
       env: {},
       now: () => 1_000,
       ...overrides,
@@ -218,4 +219,25 @@ test('the Cloudflare target is config only, and later-lane commands are not avai
     )
   ).toBe(1);
   expect(bad.err.join('')).toContain('Unknown scenario');
+});
+
+test('relative path arguments resolve from the caller directory, not the process directory', async () => {
+  const root = await temp();
+  const caller = join(root, 'caller');
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(caller);
+  expect(
+    await runResearch(
+      ['generate', '--size', '2', '--seed', 'rel', '--out', 'data'],
+      io({ cwd: caller }).io
+    )
+  ).toBe(0);
+  expect(
+    await runResearch(
+      ['ingest', 'data', '--out', 'out'],
+      io({ cwd: caller }).io
+    )
+  ).toBe(0);
+  expect(await readdir(join(caller, 'data'))).toContain('manifest.json');
+  expect(await readdir(join(caller, 'out'))).toContain('report.json');
 });
