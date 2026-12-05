@@ -353,22 +353,6 @@ jobs:
           if-no-files-found: error
           retention-days: 2
 
-  # Preserve historical coverage check contexts without executing suites again.
-  coverage-shards:
-    name: Coverage shard (${{ matrix.shard }})
-    needs: [changes, coverage-check-ci, test-shards, test-shards-pr]
-    if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.changes.outputs.code == 'true' && !cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    steps:
-      - name: Require shared test execution
-        env:
-          TEST_RESULT: ${{ needs.test-shards-pr.result == 'skipped' && needs.test-shards.result || needs.test-shards.result == 'skipped' && needs.test-shards-pr.result || 'invalid' }}
-        run: test "$TEST_RESULT" = success
-
   coverage-upload:
     needs: [changes, coverage-check-ci, test-shards, test-shards-pr]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((needs.changes.outputs.code == 'true' && !cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true' && ((needs.test-shards.result == 'success' && needs.test-shards-pr.result == 'skipped') || (needs.test-shards-pr.result == 'success' && needs.test-shards.result == 'skipped'))))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
@@ -378,7 +362,7 @@ jobs:
 
   coverage-result:
     name: Run tests and collect coverage
-    needs: [changes, coverage-check-ci, test-shards, test-shards-pr, coverage-shards, coverage-upload]
+    needs: [changes, coverage-check-ci, test-shards, test-shards-pr, coverage-upload]
     if: ${{ ((github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((!cancelled() && needs.coverage-check-ci.result == 'success' && needs.coverage-check-ci.outputs.should_run == 'true' && needs.coverage-check-ci.outputs.run_checks == 'true'))) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
     runs-on: ubuntu-latest
     steps:
@@ -392,23 +376,19 @@ jobs:
       - name: Documentation-only change; require skipped shards and upload
         if: needs.changes.outputs.code == 'false'
         env:
-          TEST_RESULT: ${{ needs.test-shards.result }}
+          TEST_RESULT: ${{ needs.test-shards.result == 'skipped' && needs.test-shards-pr.result == 'skipped' && 'skipped' || 'invalid' }}
           UPLOAD_RESULT: ${{ needs.coverage-upload.result }}
-          COVERAGE_RESULT: ${{ needs.coverage-shards.result }}
         run: |
           test "$TEST_RESULT" = skipped
           test "$UPLOAD_RESULT" = skipped
-          test "$COVERAGE_RESULT" = skipped
       - name: Require tests and coverage upload
         if: needs.changes.outputs.code != 'false'
         env:
           TEST_RESULT: ${{ needs.test-shards-pr.result == 'skipped' && needs.test-shards.result || needs.test-shards.result == 'skipped' && needs.test-shards-pr.result || 'invalid' }}
           UPLOAD_RESULT: ${{ needs.coverage-upload.result }}
-          COVERAGE_RESULT: ${{ needs.coverage-shards.result }}
         run: |
           test "$TEST_RESULT" = success
           test "$UPLOAD_RESULT" = success
-          test "$COVERAGE_RESULT" = success
 
   build:
     name: Unit Tests (24)
@@ -426,7 +406,7 @@ jobs:
       - name: Documentation-only change; require skipped shards
         if: needs.changes.outputs.code == 'false'
         env:
-          TEST_RESULT: ${{ needs.test-shards.result }}
+          TEST_RESULT: ${{ needs.test-shards.result == 'skipped' && needs.test-shards-pr.result == 'skipped' && 'skipped' || 'invalid' }}
         run: test "$TEST_RESULT" = skipped
       - name: Require root script tests
         env:

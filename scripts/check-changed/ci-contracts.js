@@ -17,10 +17,38 @@ const CI_CONFIG = /^tuturuuu(?:\.ci)?\.ts$/;
 const CATALOG = 'config/feature-flag-catalog.json';
 const INVENTORY_GUARD_SUPPORT =
   /^scripts\/(?:meet-inventory-scopes\.js|tracked-source-files(?:\.fixture)?\.mjs)$/;
+const UNIT_SHARD_INPUT =
+  /^(?:scripts\/ci\/(?:run-test-shard\.js|test-shards\.js|test-shard-durations\.json)|packages\/meet-core\/(?:ci-test-durations\.json|ci-test-sequencer\.mjs|vitest\.config\.ts))$/;
+const UNIT_WORKFLOW =
+  /^\.github\/workflows\/(?:turbo-unit-tests|codecov)\.yaml$/;
 
 // These tests read repository inputs through filesystem scans, JSON
 // registries or subprocesses, outside the colocated test discovery path.
 const CONTRACT_TESTS = [
+  {
+    file: 'scripts/ci/test-shards.test.js',
+    inputs: [
+      UNIT_SHARD_INPUT,
+      UNIT_WORKFLOW,
+      /^\.github\/workflows\/mobile\.yaml$/,
+    ],
+  },
+  {
+    file: 'scripts/ci/single-test-execution.test.js',
+    inputs: [UNIT_SHARD_INPUT, UNIT_WORKFLOW],
+  },
+  {
+    file: 'scripts/ci/check-completed-validation.test.js',
+    inputs: [UNIT_WORKFLOW, /^scripts\/ci\/check-completed-validation\.js$/],
+  },
+  {
+    file: 'scripts/ci/independent-release-ci.test.mjs',
+    inputs: [
+      UNIT_SHARD_INPUT,
+      UNIT_WORKFLOW,
+      /^scripts\/ci\/independent-release-ci\.mjs$/,
+    ],
+  },
   {
     file: 'scripts/ci/production-worker-origins.test.mjs',
     inputs: [

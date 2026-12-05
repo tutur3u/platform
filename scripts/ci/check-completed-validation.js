@@ -1,16 +1,11 @@
 #!/usr/bin/env node
 const { appendFileSync } = require('node:fs');
 
+const unitShardJobs = [0, 1, 2, 3].map((index) => `Unit test shard (${index})`);
 const VALIDATION_JOBS = {
   'oxc-check.yaml': ['Oxfmt Format Check', 'Oxlint Lint Check'],
-  'codecov.yaml': [
-    ...Array.from({ length: 4 }, (_, index) => `Coverage shard (${index})`),
-    'Run tests and collect coverage',
-  ],
-  'turbo-unit-tests.yaml': [
-    ...Array.from({ length: 4 }, (_, index) => `Unit test shard (${index})`),
-    'Unit Tests (24)',
-  ],
+  'codecov.yaml': [...unitShardJobs, 'Run tests and collect coverage'],
+  'turbo-unit-tests.yaml': [...unitShardJobs, 'Unit Tests (24)'],
 };
 
 function isCompletedValidation(run, { repository, sha }) {
@@ -57,9 +52,11 @@ async function completedValidationProof({
     return null;
 
   const prefix = `/repos/${repository}/actions`;
+  const producer =
+    workflow === 'codecov.yaml' ? 'turbo-unit-tests.yaml' : workflow;
   // Bounded query: omitted/overflow results simply cannot prove a duplicate.
   const result = await readApi(
-    `${prefix}/workflows/${workflow}/runs?head_sha=${sha}&event=push&per_page=100`
+    `${prefix}/workflows/${producer}/runs?head_sha=${sha}&event=push&per_page=100`
   );
   if (
     !Array.isArray(result?.workflow_runs) ||

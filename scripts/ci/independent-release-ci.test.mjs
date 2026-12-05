@@ -27,7 +27,8 @@ const run = {
   conclusion: 'success',
 };
 
-const job = (name) => ({ name, conclusion: 'success' });
+const coverage = 'Run tests and collect coverage';
+const job = (name) => ({ name, status: 'completed', conclusion: 'success' });
 const jobs = [
   {
     ...job('Type Check'),
@@ -35,6 +36,7 @@ const jobs = [
   },
   ...[
     'Root script tests (24)',
+    coverage,
     ...[0, 1, 2, 3].map((n) => `Unit test shard (${n})`),
     'Oxlint Lint Check',
     'Oxfmt Format Check',
@@ -55,6 +57,59 @@ test('app release uses source security and executed CI evidence', () => {
     'type-check.yaml',
   ]);
 });
+
+for (const state of ['missing', 'skipped', 'superseded']) {
+  test(`app release rejects ${state} coverage in the current Test attempt`, () => {
+    const testRun = { ...run, id: 2, run_attempt: 2 };
+    let testRunReads = 0;
+    assert.throws(
+      () =>
+        requireAppReleaseCi({
+          appDir: 'apps/web',
+          source,
+          gh: ([, path]) => {
+            if (path.includes('/runs/2/attempts/')) {
+              if (!path.includes('/attempts/2/')) return { jobs };
+              if (state === 'missing') {
+                return { jobs: jobs.filter(({ name }) => name !== coverage) };
+              }
+              if (state === 'skipped') {
+                return {
+                  jobs: jobs.map((entry) =>
+                    entry.name === coverage
+                      ? { ...entry, conclusion: 'skipped' }
+                      : entry
+                  ),
+                };
+              }
+              return { jobs };
+            }
+            if (path.endsWith('/jobs?per_page=100')) return { jobs };
+            if (!path.includes('turbo-unit-tests.yaml')) {
+              return { workflow_runs: [run] };
+            }
+            if (path.includes('status=success')) return { workflow_runs: [] };
+            testRunReads += 1;
+            return {
+              workflow_runs: [
+                state === 'superseded' && testRunReads > 1
+                  ? { ...testRun, run_attempt: 3, status: 'in_progress' }
+                  : testRun,
+              ],
+            };
+          },
+          git: ([command, flag]) => {
+            if (command === 'ls-tree' && flag === '--name-only') {
+              return 'apps/web\n';
+            }
+            if (command === 'show') return '{"name":"@tuturuuu/web"}';
+            return '';
+          },
+        }),
+      /No passing turbo-unit-tests.yaml evidence/u
+    );
+  });
+}
 
 test('a newer red security check defeats an older, successful run', () => {
   assert.throws(
@@ -166,6 +221,8 @@ test('shared CI changes are recognized across multiple real git diff paths', (t)
     'packages/unrelated/oxfmt.config.ts',
     'packages/unrelated/.oxfmtrc.json',
     'packages/unrelated/vitest.config.ts',
+    'packages/meet-core/ci-test-durations.json',
+    'packages/meet-core/ci-test-sequencer.mjs',
     'apps/meet/vitest.native-auth.config.ts',
     'apps/meet/vitest.browser.workspace.mts',
     'apps/meet/vitest.auth.setup.ts',

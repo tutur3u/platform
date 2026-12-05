@@ -216,7 +216,7 @@ test('Coverage and Oxc require their own actual successful jobs', async () => {
     [
       'codecov.yaml',
       [
-        ...Array.from({ length: 4 }, (_, i) => `Coverage shard (${i})`),
+        ...Array.from({ length: 4 }, (_, i) => `Unit test shard (${i})`),
         'Run tests and collect coverage',
       ],
     ],
@@ -226,21 +226,29 @@ test('Coverage and Oxc require their own actual successful jobs', async () => {
       await completedValidationProof({ ...input, workflow, ...fixture() }),
       null
     );
+    const jobs = names.map((name) => ({
+      name,
+      status: 'completed',
+      conclusion: 'success',
+    }));
+    const api = fixture({
+      candidate: { ...run, head_branch: 'production' },
+      jobs,
+    });
     assert.equal(
-      await completedValidationProof({
-        ...input,
-        workflow,
-        ...fixture({
-          candidate: { ...run, head_branch: 'production' },
-          jobs: names.map((name) => ({
-            name,
-            status: 'completed',
-            conclusion: 'success',
-          })),
-        }),
-      }),
+      await completedValidationProof({ ...input, workflow, ...api }),
       7
     );
+    const producer =
+      workflow === 'codecov.yaml' ? 'turbo-unit-tests.yaml' : workflow;
+    assert.ok(api.calls[0].includes(`/workflows/${producer}/runs?`));
+    for (const job of jobs) {
+      const missing = fixture({ jobs: jobs.filter((other) => other !== job) });
+      assert.equal(
+        await completedValidationProof({ ...input, workflow, ...missing }),
+        null
+      );
+    }
   }
 });
 

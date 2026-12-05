@@ -158,11 +158,7 @@ test('original check names fail closed on red, cancelled, missing or skipped res
   assert.equal(producer.name, 'Test');
   assert.equal(producer.jobs.build.name, 'Unit Tests (24)');
   assert.match(producer.jobs['test-shards'].name, /^Unit test shard/);
-  assert.match(producer.jobs['coverage-shards'].name, /^Coverage shard/);
-  assert.deepEqual(
-    producer.jobs['coverage-shards'].strategy.matrix.shard,
-    [0, 1, 2, 3]
-  );
+  assert.equal(producer.jobs['coverage-shards'], undefined);
   assert.equal(
     producer.jobs['coverage-result'].name,
     'Run tests and collect coverage'
@@ -181,10 +177,8 @@ test('original check names fail closed on red, cancelled, missing or skipped res
       {
         TEST_RESULT: 'success',
         UPLOAD_RESULT: 'success',
-        COVERAGE_RESULT: 'success',
       },
     ],
-    [producer.jobs['coverage-shards'], { TEST_RESULT: 'success' }],
   ];
   for (const [job, env] of jobs) {
     assert.equal(gate(job, env), 0);
@@ -272,7 +266,6 @@ test('shared preflight retains release relevance, least privilege and release-on
     for (const id of [
       'test-shards',
       'build',
-      'coverage-shards',
       'coverage-upload',
       'coverage-result',
     ]) {

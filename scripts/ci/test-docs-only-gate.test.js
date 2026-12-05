@@ -200,7 +200,7 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
     'production',
     'release-please--branches--**',
   ]);
-  for (const id of ['test-shards-pr', 'coverage-shards', 'coverage-upload']) {
+  for (const id of ['test-shards-pr', 'coverage-upload']) {
     const job = workflow.jobs[id];
     assert.ok(job.needs.includes('changes'));
     assert.equal(evaluateExpression(job.if, scope('false')), false, id);
@@ -232,6 +232,19 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
     );
     assert.equal(evaluateExpression(noop.if, scope('false')), true);
     assert.equal(evaluateExpression(noop.if, scope('true')), false);
+    assert.equal(
+      evaluateExpression(noop.env.TEST_RESULT, scope('false')),
+      'skipped'
+    );
+    for (const variant of ['test-shards', 'test-shards-pr']) {
+      assert.equal(
+        evaluateExpression(
+          noop.env.TEST_RESULT,
+          scope('false', { [variant]: { result: 'success' } })
+        ),
+        'invalid'
+      );
+    }
     const required = job.steps.find(
       (step) =>
         step.env?.TEST_RESULT && !step.name.startsWith('Documentation-only')
@@ -243,7 +256,6 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
       TEST_RESULT: 'success',
       ROOT_SCRIPT_RESULT: 'success',
       UPLOAD_RESULT: 'success',
-      COVERAGE_RESULT: 'success',
       RUST_QUALIFICATION_REQUIRED: 'false',
     };
     assert.equal(
@@ -252,7 +264,7 @@ test('heavy jobs skip docs-only PRs while code, admission and summary contexts s
     );
     for (const key of id === 'build'
       ? ['TEST_RESULT']
-      : ['TEST_RESULT', 'UPLOAD_RESULT', 'COVERAGE_RESULT']) {
+      : ['TEST_RESULT', 'UPLOAD_RESULT']) {
       for (const state of ['failure', 'cancelled', 'skipped', '']) {
         assert.notEqual(
           spawnSync('bash', ['-e', '-c', required.run], {
@@ -293,7 +305,6 @@ test('complete summaries accept only proven docs skips and always require fresh 
       ROOT_SCRIPT_RESULT: 'success',
       TEST_RESULT: 'skipped',
       UPLOAD_RESULT: 'skipped',
-      COVERAGE_RESULT: 'skipped',
       RUST_QUALIFICATION_REQUIRED: 'false',
     };
     assert.equal(runWorkflowGate(job, good).status, 0, id);
@@ -314,7 +325,7 @@ test('complete summaries accept only proven docs skips and always require fresh 
     }
     for (const key of id === 'build'
       ? ['TEST_RESULT']
-      : ['TEST_RESULT', 'UPLOAD_RESULT', 'COVERAGE_RESULT']) {
+      : ['TEST_RESULT', 'UPLOAD_RESULT']) {
       for (const result of ['success', 'failure', 'cancelled', '']) {
         assert.notEqual(
           runWorkflowGate(job, { ...good, [key]: result }).status,

@@ -21,6 +21,9 @@ const sharedCiInput = (file) =>
   file.startsWith('.github/') ||
   file.startsWith('scripts/') ||
   file.startsWith('packages/typescript-config/') ||
+  /^packages\/meet-core\/ci-test-(?:durations\.json|sequencer\.mjs)$/u.test(
+    file
+  ) ||
   /(^|\/)tsconfig[^/]*\.json$/u.test(file) ||
   /(^|\/)(?:\.?oxlint|\.?oxfmt|oxc|\.?biome)/u.test(file) ||
   /(^|\/)(?:vitest(?:\.[^/]+)?\.(?:config|workspace|setup)|vitest[-.]setup|setupTests|globalSetup|test-setup|(?:test|tests)\/setup(?:\.[^/]+)?)\.(?:[cm]?[jt]sx?|jsonc?)$/iu.test(
@@ -118,6 +121,26 @@ export function requireAppReleaseCi({
         `${api}/runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
       ]);
       if (!runExecuted(workflow, { jobs })) return false;
+      if (workflow === 'turbo-unit-tests.yaml') {
+        if (
+          !jobs.some(
+            (job) =>
+              job.name === 'Run tests and collect coverage' &&
+              job.status === 'completed' &&
+              job.conclusion === 'success'
+          )
+        ) {
+          return false;
+        }
+        const current = exact(workflow, sha);
+        if (
+          !succeeded(current) ||
+          current.id !== run.id ||
+          current.run_attempt !== run.run_attempt
+        ) {
+          return false;
+        }
+      }
       evidence[workflow] = { source: sha, id: run.id };
       return true;
     };
