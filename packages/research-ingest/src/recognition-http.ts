@@ -1,4 +1,5 @@
 import {
+  inferenceBaseUrl,
   PipelineInputError,
   type DataBoundary,
   type ModelCall,
@@ -31,24 +32,14 @@ type RecognitionFetch = (url: string, init: RequestInit) => Promise<Response>;
 const maxResponseBytes = 1024 * 1024;
 const timeoutMs = 60_000;
 
-/** Plain http is accepted only for loopback; any other host requires https. */
+/** https, or http on loopback only; no credentials, query or fragment (not even a bare `?` or `#`). */
 export function validateEndpointUrl(baseUrl: string): string {
-  const url = new URL(baseUrl);
-  const host = url.hostname.replace(/^\[|\]$/g, '');
-  const loopback =
-    host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host);
-  if (
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
+  const url = inferenceBaseUrl(baseUrl);
+  if (!url)
     throw new TypeError(
       'Recognition endpoints must use https, or http on loopback only'
     );
-  }
-  return url.href.replace(/\/$/, '');
+  return url;
 }
 
 async function readJson(response: Response): Promise<unknown> {

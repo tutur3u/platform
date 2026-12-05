@@ -1,4 +1,5 @@
 import {
+  inferenceBaseUrl,
   isModelAllowed,
   PipelineInputError,
   researchInputLimits,
@@ -62,16 +63,12 @@ export class OpenAiCompatibleModelRouter implements ModelRouter {
     private readonly endpoint: ModelEndpoint,
     private readonly request: ModelFetch = (url, options) => fetch(url, options)
   ) {
-    const url = new URL(endpoint.baseUrl);
-    if (
-      (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-      url.username ||
-      url.password ||
-      url.search ||
-      url.hash
-    )
-      throw new TypeError('Invalid Research inference endpoint');
-    this.baseUrl = url.href.replace(/\/$/, '');
+    const baseUrl = inferenceBaseUrl(endpoint.baseUrl);
+    if (!baseUrl)
+      throw new TypeError(
+        'Research inference endpoints must use https, or http on loopback only, with no credentials, query or fragment'
+      );
+    this.baseUrl = baseUrl;
   }
 
   private authorize(

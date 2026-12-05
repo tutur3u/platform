@@ -132,4 +132,6 @@ test('endpoints: https anywhere, plain http only on loopback', () => {
   expect(() => make('http://[::1]:8000/v1')).not.toThrow();
   expect(() => make('http://gpu.internal:8000/v1')).toThrow(/loopback/);
   expect(() => make('https://user:pw@gpu.example/v1')).toThrow();
+  expect(() => make('https://gpu.example/v1?')).toThrow(/loopback/);
+  expect(() => make('https://gpu.example/v1#')).toThrow(/loopback/);
 });

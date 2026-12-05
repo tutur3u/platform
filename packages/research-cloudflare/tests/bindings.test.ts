@@ -228,6 +228,24 @@ test('the GPU adapter sends only to its configured node with the matching projec
   expect(transport.mock.calls[0]?.[0]).toBe(
     'http://127.0.0.1:8080/v1/chat/completions'
   );
+  for (const baseUrl of [
+    'http://gpu.lan:8080/v1',
+    'http://10.0.0.5:8080/v1',
+    'http://127.0.0.1.example.invalid/v1',
+    'https://gpu.example.invalid/v1?',
+    'https://gpu.example.invalid/v1#',
+    'https://gpu.example.invalid/v1?key=1',
+    'https://user@gpu.example.invalid/v1',
+  ])
+    expect(
+      () =>
+        new OpenAiCompatibleModelRouter(
+          { host: node, baseUrl, boundary: 'our-machines', models: [model] },
+          transport
+        ),
+      baseUrl
+    ).toThrow('loopback');
+  expect(transport).toHaveBeenCalledTimes(1);
 });
 
 test('Vectorize namespaces and physical IDs are project scoped and writes have a finite batch limit', async () => {

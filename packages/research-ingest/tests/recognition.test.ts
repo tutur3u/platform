@@ -480,6 +480,9 @@ test('endpoint URLs carrying a username, password, query or fragment are refused
     'http://user@127.0.0.1:8000/v1',
     'https://gateway.example.invalid/v1#frag',
     'https://gateway.example.invalid/v1?token=1',
+    'https://gateway.example.invalid/v1?',
+    'https://gateway.example.invalid/v1#',
+    'http://127.0.0.1:8000/v1?',
   ])
     expect(() => validateEndpointUrl(url), url).toThrow('loopback');
 });
