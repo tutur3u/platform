@@ -45,7 +45,16 @@ test('AI Gateway rejects unknown, closed, unallowed, mismatched and non-cloud mo
     { ...call, policy: { ...policy, allowedModels: [] } },
     {
       ...call,
-      policy: { ...policy, dataBoundary: 'client-machines' as const },
+      policy: {
+        ...policy,
+        dataBoundary: 'client-machines' as const,
+        allowedModels: [
+          {
+            modelId: call.modelId,
+            host: { ...gatewayModelHost, kind: 'client-machines' as const },
+          },
+        ],
+      },
     },
     { ...call, hostId: 'different-host' },
   ];
