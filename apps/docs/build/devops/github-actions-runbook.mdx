@@ -493,24 +493,22 @@ bodies and subprocess exception text can contain credentials and stay out of
 these diagnostics.
 
 The Tasks satellite builds its workspace dependencies before Docker provisioning
-when the selected specs need Tasks. The fixture defaults to dev, including on
-CI. To qualify the production build, set `E2E_TASKS_SATELLITE_MODE=production`
-on the hosted Smoke or Nightly step. This builds the Tasks app once before
-Docker starts, using the same local service and `NEXT_PUBLIC_*` settings as
-the runtime, then serves it with `next start -p 7809` behind Portless HTTPS.
-Budget an estimated 3–8 extra minutes for the cold app build within the existing
-45-minute Smoke or Nightly step. Measure the first hosted run before relying
-on that estimate. To return to dev, set `E2E_TASKS_SATELLITE_MODE=dev`.
+when the selected specs need Tasks. The fixture serves a production build by
+default, locally and on CI. It builds the Tasks app once before Docker starts,
+using the same local service and `NEXT_PUBLIC_*` settings as the runtime, then
+serves it with `next start -p 7809` behind Portless HTTPS. Budget an estimated
+3–8 extra minutes for the cold app build within the existing 45-minute Smoke or
+Nightly step. Set `E2E_TASKS_SATELLITE_MODE=dev` to serve `next dev` instead,
+for example to bisect a fixture regression.
 
-The production default is blocked on cross-app sign-in. For a request forwarded
-over Portless HTTPS, Next constructs the proxy's request URL from its plain HTTP
-listener on port 7809. The production `/verify-token` handler uses that URL
-for its verification POST, which attempts HTTPS on the listener port. The dev
-flow uses the browser verifier instead. The production fixture trusts the
-Portless CA for HTTPS requests to public fixture origins. Qualify both shared
-session navigation and a fresh central sign-in through `/verify-token` on hosted
-main before switching the default. The other owned satellites keep their own
-dev fixtures.
+Behind Portless, Next derives the proxy request URL from its plain HTTP listener,
+so the production `/verify-token` POST cannot reach itself through that URL.
+The launcher sets `AUTH_INTERNAL_ORIGIN=http://127.0.0.1:7809` and the E2E local
+opt-in only on the production server spawn and strips both from build and dev
+environments. The auth proxy honors the override only with that opt-in, a
+validated loopback origin and a Node runtime, rejects redirects on the
+verification POST, and otherwise uses the unchanged request-derived URL. The
+other owned satellites keep their own dev fixtures.
 
 The admitted job restores E2E-owned Bun and Chromium download caches using exact
 lockfile, platform and dependency inputs without fallback keys. Bun also includes

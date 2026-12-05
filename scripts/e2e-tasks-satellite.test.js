@@ -100,9 +100,9 @@ test('discovers sharded Tasks lifecycle ownership without forcing every shard', 
   );
 });
 
-test('requires explicit opt-in for the Tasks production server', () => {
-  assert.equal(resolveTasksSatelliteMode({}), 'dev');
-  assert.equal(resolveTasksSatelliteMode({ CI: 'true' }), 'dev');
+test('serves the Tasks production build unless dev is selected', () => {
+  assert.equal(resolveTasksSatelliteMode({}), 'production');
+  assert.equal(resolveTasksSatelliteMode({ CI: 'true' }), 'production');
   assert.equal(
     resolveTasksSatelliteMode({
       CI: 'true',

@@ -68,8 +68,8 @@ function shouldDiscoverTasksSatelliteFromTestList(
 }
 
 function resolveTasksSatelliteMode(env = process.env) {
-  // Production token verification needs a reachable origin behind Portless.
-  const mode = env.E2E_TASKS_SATELLITE_MODE ?? 'dev';
+  // The fixture serves a production build; dev remains an explicit fallback.
+  const mode = env.E2E_TASKS_SATELLITE_MODE ?? 'production';
   if (mode === 'production' || mode === 'dev') return mode;
   throw new Error('E2E_TASKS_SATELLITE_MODE must be dev or production');
 }
