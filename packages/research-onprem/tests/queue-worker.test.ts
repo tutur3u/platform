@@ -233,3 +233,25 @@ test('the queue refuses malformed messages and batch sizes', async () => {
     RangeError
   );
 });
+
+test('a retry after the last delivery marks the message dead, never ready again', async () => {
+  const { pipeline, queue, sql, clock } = await setup();
+  const run = (await enqueuePipeline(pipeline, queue, request))!;
+  const first = await queue.receive(1);
+  await queue.retry(first[0]!, 0);
+  const state = async () =>
+    (
+      await sql.query<{ state: string; deliveries: number }>(
+        'SELECT state, deliveries FROM research_control.pipeline_queue WHERE run_id = $1',
+        [run.id]
+      )
+    ).rows[0];
+  expect(await state()).toEqual({ state: 'ready', deliveries: 1 });
+  const second = await queue.receive(1);
+  expect(second).toEqual([{ runId: run.id, deliveries: 2 }]);
+  await queue.retry(second[0]!, 0);
+  expect(await state()).toEqual({ state: 'dead', deliveries: 2 });
+  clock.time += queueLimits.visibilityMs;
+  expect(await queue.receive(10)).toEqual([]);
+  expect(await queue.reapExpired()).toEqual([]);
+});
