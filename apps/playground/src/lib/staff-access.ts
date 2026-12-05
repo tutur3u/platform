@@ -1,3 +1,6 @@
+import { resolveSupabaseSessionRequest } from '@tuturuuu/auth/supabase-session-user';
+import { getSatelliteAppSessionUserFromRequest } from '@tuturuuu/satellite/auth-request';
+import { createRequestClient } from '@tuturuuu/supabase/request/server';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getVerifiedAuthUser } from '@tuturuuu/supabase/next/user';
@@ -17,11 +20,24 @@ export type PlaygroundAccess =
  * current Auth identity is a verified staff account and that belongs to the
  * root workspace. Fails closed (403) when either check is not satisfied.
  */
-export async function getPlaygroundAccess(): Promise<PlaygroundAccess> {
-  const user = await getSatelliteAppSessionUser(PLAYGROUND_APP);
+export async function getPlaygroundAccess(
+  request?: Request,
+  fetch?: typeof globalThis.fetch
+): Promise<PlaygroundAccess> {
+  const user =
+    request && fetch
+      ? await getSatelliteAppSessionUserFromRequest({
+          request,
+          targetApp: PLAYGROUND_APP,
+          getSupabaseSessionUser: async () => {
+            const client = await createRequestClient(request, { fetch });
+            return (await resolveSupabaseSessionRequest(request, client)).user;
+          },
+        })
+      : await getSatelliteAppSessionUser(PLAYGROUND_APP);
   if (!user?.id) return { ok: false, status: 401 };
 
-  const admin = await createAdminClient({ noCookie: true });
+  const admin = await createAdminClient({ noCookie: true, fetch });
   const authUser = await getVerifiedAuthUser(admin, user.id);
   if (!isVerifiedTuturuuuStaffSession(authUser)) {
     return { ok: false, status: 403 };

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-const base = '/playground';
+const defaultBase = '/playground';
 
-function assertAssetUrl(value) {
+function assertAssetUrl(value, base = defaultBase) {
   assert.equal(typeof value, 'string', 'Asset URL must be a string');
   assert.ok(
     value.startsWith(`${base}/assets/`),
@@ -24,7 +24,7 @@ export function assertHtmlAssetMount(html) {
   return assets;
 }
 
-export function assertManifestAssetMount(manifest) {
+export function assertManifestAssetMount(manifest, base = defaultBase) {
   assert.ok(manifest && typeof manifest === 'object');
   const { cssLinkPrecedence, ...assetManifest } = manifest;
   assert.ok(
@@ -34,7 +34,7 @@ export function assertManifestAssetMount(manifest) {
   const assets = new Set();
   function visit(value) {
     if (typeof value === 'string') {
-      assets.add(assertAssetUrl(value));
+      assets.add(assertAssetUrl(value, base));
     } else if (Array.isArray(value)) {
       for (const item of value) visit(item);
     } else {

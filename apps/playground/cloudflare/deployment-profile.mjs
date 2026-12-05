@@ -1,3 +1,9 @@
+export const STAFF_GUARD_SERVICE = Object.freeze({
+  binding: 'ABUSE_GUARD',
+  service: 'tuturuuu-abuse-guard',
+  entrypoint: 'AbuseGuardEntrypoint',
+});
+
 export function deploymentProfile(
   value = 'staging',
   commit = process.env.PLATFORM_BUILD_COMMIT_HASH ??

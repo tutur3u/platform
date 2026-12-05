@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
+import { STAFF_GUARD_SERVICE } from './deployment-profile.mjs';
 
 const emptyNestedResources = {
   durable_objects: { bindings: [] },
@@ -61,4 +62,11 @@ export function assertNoPublicResources(config) {
       isDeepStrictEqual(value, emptyNestedResources[key]);
     assert.ok(empty || nestedDefault, 'Unexpected Playground resource: ' + key);
   }
+}
+
+/** Exactly one shared abuse-guard binding may accompany the static binding. */
+export function assertStaffWorkerResources(config) {
+  const { services, ...rest } = config;
+  assert.deepEqual(services, [STAFF_GUARD_SERVICE]);
+  assertNoPublicResources(rest);
 }

@@ -51,3 +51,16 @@ test('checks the RSC client entry and every nested JS/CSS reference', () => {
   );
   assert.throws(() => assertManifestAssetMount({}));
 });
+
+test('can validate an unprefixed request-scoped build manifest', () => {
+  assert.deepEqual(
+    assertManifestAssetMount({ clientEntryUrl: '/assets/main.js' }, ''),
+    new Set(['/assets/main.js'])
+  );
+  assert.throws(() =>
+    assertManifestAssetMount(
+      { clientEntryUrl: '/playground/assets/main.js' },
+      ''
+    )
+  );
+});

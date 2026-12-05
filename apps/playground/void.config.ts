@@ -1,6 +1,9 @@
-// Public showcase entry gates routes before the shared bridge dispatches.
+// Gate staff documents before the shared bridge dispatches.
 import { defineConfig } from 'void/config';
-import { deploymentProfile } from './cloudflare/deployment-profile.mjs';
+import {
+  deploymentProfile,
+  STAFF_GUARD_SERVICE,
+} from './cloudflare/deployment-profile.mjs';
 
 const profile = deploymentProfile(process.env.VITE_PLAYGROUND_NATIVE_PROFILE);
 
@@ -16,6 +19,8 @@ export default defineConfig({
     workers_dev: false,
     preview_urls: false,
     vars: profile.vars,
+    services: [{ ...STAFF_GUARD_SERVICE }],
+    limits: { cpu_ms: 50 },
     assets: {
       binding: 'ASSETS',
       directory: './dist/client',

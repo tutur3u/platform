@@ -14,12 +14,6 @@ import { voidPlugin } from 'void';
 const bridge = startBridgePreset({
   appRoot: import.meta.url,
   app: 'playground',
-  // The production Worker is mounted at this apex path; legacy hosts keep
-  // their current origin until the separately reviewed redirect cutover.
-  basePath:
-    process.env.VITE_PLAYGROUND_NATIVE_PROFILE === 'production'
-      ? '/playground'
-      : undefined,
   rsc: true,
   serverOnlySpecifiers: [
     '@tuturuuu/satellite/auth',
@@ -44,6 +38,7 @@ export default defineConfig(({ command }) => ({
           './src/start-bridge/api-entry.ts',
           import.meta.url
         ),
+        'staff-access': new URL('./src/lib/staff-access.ts', import.meta.url),
         'bridge-pages': new URL(
           './src/start-bridge/page-modules.bridge.gen.ts',
           import.meta.url

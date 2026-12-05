@@ -1,13 +1,102 @@
+/// <reference types="@vitejs/plugin-rsc/types" />
+import {
+  type AbuseGuardBinding,
+  createAbuseGuardClient,
+  createBindingGuardTransport,
+} from '@tuturuuu/utils/abuse-guard/client';
+import { isStrongGuardSecret } from '@tuturuuu/utils/abuse-guard/crypto';
+import { guardSourceBucket } from '@tuturuuu/utils/abuse-guard/source';
+import { hasAppLogoutFence } from '@tuturuuu/auth/app-session-core';
 import { withHstsResponsePolicy } from '@tuturuuu/start-bridge/response-policy';
 import type { PlaygroundEnvironment } from './worker';
 import bridge from './worker';
-import { mountRootUrl, publicBoundary } from './public-boundary.mjs';
+import { isPlaygroundDocument, publicBoundary } from './public-boundary.mjs';
 
 interface PublicEnvironment extends PlaygroundEnvironment {
   PLATFORM_BUILD_COMMIT_HASH: string;
+  ABUSE_GUARD?: AbuseGuardBinding;
+  ABUSE_GUARD_KEY_PEPPER?: string;
 }
 interface Context {
   waitUntil(work: Promise<unknown>): void;
+}
+
+const STAFF_CHECK_DEADLINE_MS = 1500;
+const STAFF_CHECK_MAX_REQUESTS = 4;
+type StaffModule = typeof import('../src/lib/staff-access');
+
+function deny(status: number) {
+  return new Response(null, {
+    status,
+    headers: {
+      'Cache-Control': 'private, no-store',
+      'X-Robots-Tag': 'noindex, nofollow, nosnippet',
+    },
+  });
+}
+
+async function staffOnly(request: Request, env: PublicEnvironment) {
+  if (
+    hasAppLogoutFence(request) ||
+    (!request.headers.has('cookie') && !request.headers.has('authorization'))
+  )
+    return deny(401);
+
+  const pepper = env.ABUSE_GUARD_KEY_PEPPER;
+  if (!env.ABUSE_GUARD || !pepper || !isStrongGuardSecret(pepper))
+    return deny(503);
+  try {
+    const guard = createAbuseGuardClient({
+      family: 'proxy',
+      pepper,
+      transport: createBindingGuardTransport(env.ABUSE_GUARD, 250),
+    });
+    const source = guardSourceBucket(request.headers.get('CF-Connecting-IP'));
+    const window = {
+      key: 'requests',
+      windowMs: 60_000,
+      algo: 'sliding' as const,
+    };
+    const admission = await guard.hitWindows([
+      {
+        partition: 'playground:staff:' + source,
+        windows: [{ ...window, limit: 20 }],
+      },
+      {
+        partition: 'playground:staff:all',
+        windows: [{ ...window, limit: 120 }],
+      },
+    ]);
+    if (!admission.ok) return deny(429);
+
+    const signal = AbortSignal.any([
+      request.signal,
+      AbortSignal.timeout(STAFF_CHECK_DEADLINE_MS),
+    ]);
+    let remaining = STAFF_CHECK_MAX_REQUESTS;
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      signal.throwIfAborted();
+      if (remaining-- <= 0)
+        throw new Error('Playground staff read budget exhausted');
+      const response = await globalThis.fetch(input, {
+        ...init,
+        redirect: 'manual',
+        signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal,
+      });
+      if (response.status >= 300 && response.status < 400)
+        throw new Error('Playground staff reads cannot follow redirects');
+      return response;
+    };
+    const staff = (await import.meta.viteRsc.loadModule(
+      'rsc',
+      'staff-access'
+    )) as StaffModule;
+    signal.throwIfAborted();
+    const result = await staff.getPlaygroundAccess(request, fetch);
+    return signal.aborted ? deny(503) : result.ok ? null : deny(result.status);
+  } catch {
+    return deny(503);
+  }
 }
 
 // HSTS wraps the public entry too, so boundary refusals carry it as well.
@@ -16,15 +105,15 @@ export default {
     async (request: Request, env: PublicEnvironment, ctx: Context) => {
       const refused = publicBoundary(request, env);
       if (refused) return refused;
+      if (isPlaygroundDocument(request)) {
+        const denied = await staffOnly(request, env);
+        if (denied) return denied;
+      }
       const headers = new Headers(request.headers);
       headers.delete('cookie');
       headers.delete('authorization');
-      const canonicalUrl = mountRootUrl(request);
-      const source = canonicalUrl
-        ? new Request(canonicalUrl, request)
-        : request;
       const response = await bridge.fetch(
-        new Request(source, { headers }),
+        new Request(request, { headers }),
         env,
         ctx
       );

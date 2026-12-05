@@ -7,7 +7,10 @@ import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
-import { assertNoPublicResources } from './public-resources.mjs';
+import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
+import { signAppSession } from '../../../scripts/ci/native-root-browser-core.mjs';
+import { startNativeAbuseGuard } from '../../../scripts/ci/fixtures/native-abuse-guard.mjs';
+import { assertStaffWorkerResources } from './public-resources.mjs';
 import {
   assertHtmlAssetMount,
   assertManifestAssetMount,
@@ -15,8 +18,15 @@ import {
 
 const app = fileURLToPath(new URL('../', import.meta.url));
 const require = createRequire(join(app, 'package.json'));
+
+async function startWorker(options) {
+  const worker = await require('wrangler').unstable_startWorker({
+    ...options,
+  });
+  return worker;
+}
 test(
-  'emitted guest Worker: pages, identity, CSP, no cookies or egress',
+  'emitted staff Worker: access policy, both hosts, CSP and read-only identity',
   { timeout: 120000 },
   async (t) => {
     assert.equal(process.env.CI, 'true', 'Requires an admitted emitted build');
@@ -26,16 +36,17 @@ test(
     assert.deepEqual(config.vars, { PLATFORM_BUILD_COMMIT_HASH: source });
     assert.equal(config.assets.binding, 'ASSETS');
     assert.equal(config.assets.run_worker_first, true);
-    assertNoPublicResources(config);
-    // JS asset URLs are runtime expressions (start-bridge renderBuiltUrl), so
-    // evaluate the emitted module. With no request-scoped app base they fall
-    // back to the build's base path, which the mount assertion checks.
+    assertStaffWorkerResources(config);
+    assert.equal(config.limits.cpu_ms, 50);
+    // The shared build manifest is rooted at the host. The Worker applies
+    // the request base when serving mounted HTML and assets.
     assert.equal(globalThis.__tuturuuuAppBase, undefined);
     const { default: manifest } = await import(
       pathToFileURL(join(app, 'dist/server/__vite_rsc_assets_manifest.js')).href
     );
-    const manifestAssets = assertManifestAssetMount(manifest);
-    const scratch = await mkdtemp(join(tmpdir(), 'playground-guest-runtime-'));
+    const manifestAssets = [...assertManifestAssetMount(manifest, '')];
+    const mountedAssets = manifestAssets.map((path) => `/playground${path}`);
+    const scratch = await mkdtemp(join(tmpdir(), 'playground-staff-runtime-'));
     t.after(() => rm(scratch, { recursive: true, force: true }));
     await cp(join(app, 'dist'), join(scratch, 'dist'), {
       recursive: true,
@@ -46,11 +57,47 @@ test(
     const registry = join(scratch, 'registry');
     await mkdir(registry, { mode: 0o700 });
     const egress = [];
-    const worker = await require('wrangler').unstable_startWorker({
+    const guardBindings = await startNativeAbuseGuard(
+      t,
+      { unstable_startWorker: startWorker },
+      registry
+    );
+    const authOrigin = 'https://playground-auth.invalid';
+    const syntheticSecret = 'playground-synthetic-coordination-secret';
+    const identity = (id) =>
+      '00000000-0000-4000-8000-' + String(id).padStart(12, '0');
+    const staff = identity(1);
+    const outside = identity(2);
+    const error = identity(3);
+    const session = (actorId) => ({
+      cookie:
+        'tuturuuu_app_session=' +
+        signAppSession({
+          targetApp: 'playground',
+          actorId,
+          secret: syntheticSecret,
+        }),
+    });
+    const worker = await startWorker({
       config: join(scratch, relative(app, configPath)),
       envFiles: [envFile],
       sendMetrics: false,
-      bindings: {},
+      bindings: {
+        ...guardBindings,
+        TUTURUUU_APP_COORDINATION_SECRET: {
+          type: 'secret_text',
+          value: syntheticSecret,
+        },
+        SUPABASE_SECRET_KEY: {
+          type: 'secret_text',
+          value: 'synthetic-only-admin',
+        },
+        NEXT_PUBLIC_SUPABASE_URL: { type: 'plain_text', value: authOrigin },
+        NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: {
+          type: 'plain_text',
+          value: 'sb_publishable_playground_fixture',
+        },
+      },
       build: { bundle: false, processEntrypoint: false },
       dev: {
         remote: false,
@@ -68,8 +115,35 @@ test(
           throw new Error('Provider access forbidden');
         },
         outboundService: (req) => {
-          egress.push(new URL(req.url).origin);
-          return new Response(null, { status: 502 });
+          const url = new URL(req.url);
+          egress.push(url.origin + url.pathname);
+          if (url.origin !== authOrigin || req.method !== 'GET')
+            return new Response(null, { status: 502 });
+          const id = url.pathname.match(
+            /^\/auth\/v1\/admin\/users\/([a-f0-9-]+)$/u
+          )?.[1];
+          if (id === error)
+            return Response.json({ message: 'unavailable' }, { status: 503 });
+          if (id === staff || id === outside) {
+            return Response.json({
+              id,
+              aud: 'authenticated',
+              email:
+                id === staff
+                  ? 'staff-fixture@tuturuuu.com'
+                  : 'outside@example.com',
+              email_confirmed_at: '2026-01-01T00:00:00Z',
+              identities: [{ provider: 'email' }],
+              app_metadata: {},
+              user_metadata: {},
+            });
+          }
+          if (
+            url.pathname === '/rest/v1/workspace_members' &&
+            url.searchParams.get('user_id') === 'eq.' + staff
+          )
+            return Response.json([{ type: 'MEMBER' }]);
+          return new Response(null, { status: 404 });
         },
       },
     });
@@ -84,7 +158,11 @@ test(
             port: origin.port,
             path,
             method,
-            headers: { host: 'tuturuuu.com', ...headers },
+            headers: {
+              host: 'tuturuuu.com',
+              'cf-connecting-ip': '192.0.2.4',
+              ...headers,
+            },
           },
           (response) => {
             const chunks = [];
@@ -120,13 +198,31 @@ test(
         req.on('error', reject);
         req.end();
       });
+    for (const [name, headers, expected, lookups] of [
+      ['signed-out refused', {}, 401, 0],
+      ['non-staff refused', session(outside), 403, 1],
+      ['staff served', session(staff), 200, 2],
+      ['staff-check error refused', session(error), 403, 1],
+    ]) {
+      await t.test(name, async () => {
+        const before = egress.length;
+        const response = await call('/playground', headers);
+        assert.equal(response.status, expected);
+        assert.equal(response.headers['cache-control'], 'private, no-store');
+        assert.match(response.headers['x-robots-tag'] ?? '', /noindex/u);
+        assert.equal(response.headers['set-cookie'], undefined);
+        assert.equal(egress.length - before, lookups);
+        if (expected !== 200) assert.equal(response.body, '');
+      });
+    }
+
     for (const suffix of [
       '',
       ...['tasks', 'calendar', 'track', 'finance', 'mail', 'mind'].map(
         (x) => '/demo/' + x
       ),
     ]) {
-      const res = await call('/playground' + suffix);
+      const res = await call('/playground' + suffix, session(staff));
       assert.equal(
         res.status,
         200,
@@ -169,13 +265,13 @@ test(
       );
       assert.match(res.body, /playground/i);
       const htmlAssets = assertHtmlAssetMount(res.body);
-      for (const asset of new Set([...manifestAssets, ...htmlAssets])) {
+      for (const asset of new Set([...mountedAssets, ...htmlAssets])) {
         const emitted = await call(asset);
         assert.equal(emitted.status, 200, asset);
         assert.ok(emitted.body.length > 0, asset);
       }
     }
-    const query = await call('/playground?x=1');
+    const query = await call('/playground?x=1', session(staff));
     assert.equal(
       query.status,
       200,
@@ -194,25 +290,51 @@ test(
       assert.equal(res.headers['cache-control'], 'private, no-store', path);
       assert.equal(res.headers['set-cookie'], undefined, path);
     }
-    for (const headers of [
-      {},
-      { cookie: 'sb-demo-auth-token=synthetic' },
-      {
-        authorization: 'Bearer synthetic',
-        'x-tuturuuu-app-session': 'forged',
-        'x-middleware-rewrite': 'https://tuturuuu.com/api/ai/object-generation',
-      },
+    const legacy = 'playground.tuturuuu.com';
+    await t.test(
+      'the staff demo serves its HTML and assets on both hosts',
+      (t) =>
+        assertRenderedAssets(
+          t,
+          require,
+          (path, host) => call(path, { host, ...session(staff) }),
+          [
+            { host: legacy, path: '/demo/tasks' },
+            {
+              host: 'tuturuuu.com',
+              path: '/playground/demo/tasks',
+              base: '/playground',
+            },
+          ]
+        )
+    );
+
+    const beforeClosedIngress = egress.length;
+    for (const [viewer, headers] of [
+      ['signed-out visitor', {}],
+      ['non-staff session fixture', session(outside)],
+      [
+        'untrusted staff claim',
+        {
+          authorization: 'Bearer synthetic',
+          'x-tuturuuu-app-session': 'forged',
+          'x-middleware-rewrite':
+            'https://tuturuuu.com/api/ai/object-generation',
+        },
+      ],
     ]) {
-      for (const suffix of [
-        '/api/ai/object-generation',
-        '/api/ai/tool-calling',
-        '/api/unknown',
-        '/_serverFn/unknown',
-      ]) {
-        const res = await call('/playground' + suffix, headers);
-        assert.equal(res.status, 404);
-        assert.equal(res.headers['set-cookie'], undefined);
-      }
+      await t.test(`privileged routes reject a ${viewer}`, async () => {
+        for (const suffix of [
+          '/api/ai/object-generation',
+          '/api/ai/tool-calling',
+          '/api/unknown',
+          '/_serverFn/unknown',
+        ]) {
+          const res = await call('/playground' + suffix, headers);
+          assert.equal(res.status, 404);
+          assert.equal(res.headers['set-cookie'], undefined);
+        }
+      });
     }
     const info = await call('/playground/api/build-info');
     assert.equal(info.status, 200);
@@ -237,9 +359,9 @@ test(
     ])
       assert.equal((await call(path)).status, 404, path);
     assert.deepEqual(
-      egress,
-      [],
-      'Guest requests must never contact Web, Supabase or AI'
+      egress.length,
+      beforeClosedIngress,
+      'Closed routes and the build probe must never contact an upstream'
     );
   }
 );
