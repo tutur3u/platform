@@ -226,10 +226,10 @@ Cloudflare app when the plan is certain. Pushes to `main` type-check the full
 tree and deploy every Cloudflare app. A failed plan runs the checks.
 Production and every other event stay run-true. Do not put concurrency on `.github/workflows/ci-plan.yaml`:
 a callee that cancels in progress would cancel its caller. Deploy jobs keep
-`cancel-in-progress: false`. Vercel selection stays in `vercel-production.yaml`.
-Superseded production-build skipping is a separate change. Merge-group and
-Cloudflare jobs keep an empty Turbo token; remote cache is already guarded on
-Type Check and unit tests. Measure expected skips with
+`cancel-in-progress: false`. `vercel-production.yaml` fences selected control Workers
+on successful or skipped app jobs. Use `"protocol-change": "control-plane-first"`
+in `.github/production-plan.json` for a control-only round before app publication.
+Merge-group and Cloudflare jobs keep an empty Turbo token. Measure expected skips with
 `node scripts/ci/ci-daily-sample.js --savings`. Counts of how each workflow
 decides to run live in [`scripts/ci/fixtures/workflow-run-decisions.json`](../../../../../scripts/ci/fixtures/workflow-run-decisions.json).
 

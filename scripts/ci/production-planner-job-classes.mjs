@@ -13,14 +13,14 @@ export const INDEPENDENT_APP = 'independent-app';
 
 const controlPlane = [
   'plan',
+  'verify-apps',
   'deploy-colab-cloudflare',
   'deploy-coordination-cloudflare',
   'deploy-cron-control-cloudflare',
   'deploy-devbox-control-cloudflare',
 ];
 const independentApps = [
-  // The deployment coordinator falls open in CI, so its publication never
-  // gates platform deploys or migrations.
+  // A failure within the coordinator publisher is independent for migration recovery.
   'deploy-deploy-coordinator-cloudflare',
   'deploy-lettin-cloudflare',
   'deploy-calendar-native',
@@ -61,7 +61,7 @@ export const REQUIRED_PLANNER_JOBS = Object.freeze([
 
 const heldConclusions = new Set(['failure', 'cancelled', 'timed_out']);
 const clearConclusions = new Set(['success', 'skipped', 'neutral']);
-const jobName = /^(plan|deploy-[a-z0-9-]+)(?: \/ (\S.*))?$/;
+const jobName = /^(plan|verify-apps|deploy-[a-z0-9-]+)(?: \/ (\S.*))?$/;
 
 function reject(reason) {
   return { ok: false, reason, held: [] };

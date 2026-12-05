@@ -1,4 +1,5 @@
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   cloudflareProductionTargets,
   type ExtraWorkspaceEdges,
@@ -58,6 +59,25 @@ const appPickerWorkflows = new Set([
   'parley-cloudflare.yaml',
   'tasks-cloudflare.yaml',
 ]);
+
+export const PRODUCTION_CONTROL_PLANE_WORKFLOWS: readonly string[] = [
+  'coordination-cloudflare.yaml',
+  'cron-control-cloudflare.yaml',
+  'deploy-coordinator-cloudflare.yaml',
+  'devbox-control-cloudflare.yaml',
+];
+
+function readProtocolChange(rootDir: string): unknown {
+  try {
+    const input = JSON.parse(
+      readFileSync(join(rootDir, '.github/production-plan.json'), 'utf8')
+    );
+    return input['protocol-change'];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
 
 function readProductionPush(
   input: Pick<
@@ -250,7 +270,28 @@ export async function resolveProductionTargets({
 export async function resolveProductionPlan(
   input: ResolveProductionTargetsInput
 ) {
+  const protocolChange = readProtocolChange(input.rootDir);
+  if (
+    protocolChange !== undefined &&
+    protocolChange !== 'control-plane-first'
+  ) {
+    throw new Error('Invalid protocol-change in .github/production-plan.json');
+  }
   const decisions = await resolveProductionTargets(input);
+  const selected = decisions.filter(({ shouldRun }) => shouldRun);
+  const controlPlane = selected.filter(({ workflowName }) =>
+    PRODUCTION_CONTROL_PLANE_WORKFLOWS.includes(workflowName)
+  );
+  // The Web job verifies the serving version and does not publish a Worker.
+  if (
+    protocolChange === 'control-plane-first' &&
+    controlPlane.length > 0 &&
+    controlPlane.length < selected.length
+  ) {
+    throw new Error(
+      'protocol-change: control-plane-first requires a control-plane-only production round before publishing apps'
+    );
+  }
   const event = input.eventName ?? process.env.GITHUB_EVENT_NAME;
   if (event !== 'push') return { decisions, verifyWeb: true };
 

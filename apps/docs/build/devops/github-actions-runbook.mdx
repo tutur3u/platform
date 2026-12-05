@@ -385,14 +385,14 @@ the release fails.
 
 ### Independent control Worker releases
 
-Cron Control, Coordination and Devbox Control accept `release=true` with
-`source_sha` at the main tip in their own Cloudflare workflows. Each
-requires the app's CI evidence, an enforced coordinator lease, an immutable
-same-run prebuilt artifact and the existing settings verification. The
-publisher checks the prior serving version for a fast-forward, then verifies
-the requested source label at 100% traffic. These Workers use provider version
-identity for rollout verification. Enable the main dispatch branch in each
-protected production environment after deploying the coordinator authorization.
+`verify-apps` requires Web verification and all app deploys to succeed or skip
+before Coordination, Cron Control, Deploy Coordinator and Devbox Control publish.
+Set `"protocol-change": "control-plane-first"` in `.github/production-plan.json`
+to reject mixed rounds. Verify the control-only round, then clear the marker and promote apps.
+Cron Control, Coordination and Devbox Control accept `release=true` and `source_sha`
+at main. Require CI evidence, an enforced lease, a same-run prebuilt artifact and settings
+verification. Enable main in the protected environments after coordinator authorization.
+Publishers check fast-forward and verify the source version at 100% traffic.
 
 ### Independent Wave 1 releases
 

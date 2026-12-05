@@ -107,6 +107,39 @@ jobs:
           PRODUCTION_EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: node --experimental-strip-types scripts/ci/resolve-production-targets.ts --package-resume "$PRODUCTION_PACKAGE_RESUME" --expected-sha "$PRODUCTION_EXPECTED_SHA" --step-summary "${GITHUB_STEP_SUMMARY}"
 
+  verify-apps:
+    needs:
+      - plan
+      - deploy-web-cloudflare
+      - deploy-colab-cloudflare
+      - deploy-lettin-cloudflare
+      - deploy-calendar-native
+      - deploy-mail-native
+      - deploy-apps-native
+      - deploy-meet-cloudflare
+      - deploy-parley-cloudflare
+      - deploy-tasks
+      - deploy-worlds-cloudflare
+      - deploy-mastermind-cloudflare
+    if: >-
+      always() && (
+        contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'coordination-cloudflare.yaml') ||
+        contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'cron-control-cloudflare.yaml') ||
+        contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'deploy-coordinator-cloudflare.yaml') ||
+        contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'devbox-control-cloudflare.yaml')
+      )
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Require successful or skipped app jobs
+        env:
+          APP_RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          jq -e 'type == "array" and length > 0 and all(.[]; . == "success" or . == "skipped")' <<< "$APP_RESULTS" >/dev/null || {
+            echo "::error::Control-plane publication requires successful or skipped app jobs. Results: $APP_RESULTS"
+            exit 1
+          }
+
   # Verify Web for releases that can affect its runtime, picker clients
   # and pending database migrations that require the exact-SHA Web marker.
   deploy-web-cloudflare:
@@ -133,8 +166,8 @@ jobs:
     secrets: inherit
 
   deploy-coordination-cloudflare:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.workflows_json), 'coordination-cloudflare.yaml')
+    needs: [plan, verify-apps]
+    if: needs.verify-apps.result == 'success' && contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'coordination-cloudflare.yaml')
     uses: ./.github/workflows/coordination-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
     permissions:
@@ -145,8 +178,8 @@ jobs:
     secrets: inherit
 
   deploy-cron-control-cloudflare:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.workflows_json), 'cron-control-cloudflare.yaml')
+    needs: [plan, verify-apps]
+    if: needs.verify-apps.result == 'success' && contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'cron-control-cloudflare.yaml')
     uses: ./.github/workflows/cron-control-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
     permissions:
@@ -157,14 +190,14 @@ jobs:
     secrets: inherit
 
   deploy-deploy-coordinator-cloudflare:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.workflows_json), 'deploy-coordinator-cloudflare.yaml')
+    needs: [plan, verify-apps]
+    if: needs.verify-apps.result == 'success' && contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'deploy-coordinator-cloudflare.yaml')
     uses: ./.github/workflows/deploy-coordinator-cloudflare.yaml
     secrets: inherit
 
   deploy-devbox-control-cloudflare:
-    needs: plan
-    if: contains(fromJSON(needs.plan.outputs.workflows_json), 'devbox-control-cloudflare.yaml')
+    needs: [plan, verify-apps]
+    if: needs.verify-apps.result == 'success' && contains(fromJSON(needs.plan.outputs.workflows_json || '[]'), 'devbox-control-cloudflare.yaml')
     uses: ./.github/workflows/devbox-control-cloudflare.yaml
     # Its deploy job reports to the deployment coordinator with GitHub OIDC.
     permissions:

@@ -41,6 +41,8 @@ function jobs(overrides = {}, remove = []) {
 
 const accepted = [
   ['all jobs succeed', 'success', jobs()],
+  ['app fence passed', 'success', jobs({ 'verify-apps': 'success' })],
+  ['app fence unselected', 'success', jobs({ 'verify-apps': 'skipped' })],
   [
     'one independent app failed',
     'failure',
@@ -75,6 +77,22 @@ const rejected = [
     jobs({ 'deploy-colab-cloudflare / deploy': 'failure' }),
   ],
   ['plan failed', 'failure', jobs({ plan: 'failure' })],
+  [
+    'app fence failed with an independent app failure',
+    'failure',
+    jobs({
+      'verify-apps': 'failure',
+      'deploy-meet-cloudflare / deploy': 'failure',
+    }),
+  ],
+  [
+    'app fence cancelled with an independent app failure',
+    'failure',
+    jobs({
+      'verify-apps': 'cancelled',
+      'deploy-meet-cloudflare / deploy': 'failure',
+    }),
+  ],
   [
     'superseded planner completed successfully without a platform deploy',
     'success',
@@ -217,13 +235,17 @@ test('caller ids parse bare skipped and nested job names', () => {
 test('class table lists exactly the planner caller jobs', () => {
   const callers = [...plannerSource.matchAll(/^ {2}([a-z0-9-]+):$/gm)]
     .map((match) => match[1])
-    .filter((name) => name === 'plan' || name.startsWith('deploy-'));
+    .filter(
+      (name) =>
+        name === 'plan' || name === 'verify-apps' || name.startsWith('deploy-')
+    );
   assert.deepEqual(Object.keys(PLANNER_JOB_CLASSES).sort(), callers.sort());
   assert.equal(
     PLANNER_JOB_CLASSES['deploy-web-cloudflare'],
     'platform-required'
   );
   assert.equal(PLANNER_JOB_CLASSES.plan, 'control-plane-required');
+  assert.equal(PLANNER_JOB_CLASSES['verify-apps'], 'control-plane-required');
 });
 
 // Deliberate mutation negatives: each variant removes one gate and must let at
