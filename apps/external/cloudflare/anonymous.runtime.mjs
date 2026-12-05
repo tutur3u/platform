@@ -8,6 +8,10 @@ import test from 'node:test';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
 import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html-asset-acceptance.mjs';
 import { deploymentProfile } from './deployment-profile.ts';
+import {
+  assertMountedCredentialIsolation,
+  syntheticOutbound,
+} from './mounted-credentials.fixture.mjs';
 
 const profile = deploymentProfile(process.env.VITE_EXTERNAL_NATIVE_PROFILE);
 const require = createRequire(import.meta.url);
@@ -26,6 +30,7 @@ test(
     await writeFile(envFile, '', { mode: 0o600 });
     const registry = join(scratch, 'registry');
     await mkdir(registry);
+    const outbound = [];
     const values = {
       NODE_ENV: 'development',
       NEXT_PUBLIC_SUPABASE_URL: 'https://synthetic.supabase.invalid',
@@ -60,24 +65,20 @@ test(
         auth: () => {
           throw new Error('Provider authentication forbidden');
         },
-        outboundService: () =>
-          new Response('{"error":"synthetic denial"}', {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          }),
+        outboundService: (outgoing) => syntheticOutbound(outgoing, outbound),
       },
     });
     t.after(() => worker.dispose());
     await worker.ready;
     const origin = await worker.url;
-    const get = (host, path = '/') =>
+    const get = (host, path = '/', headers = {}) =>
       new Promise((resolveResponse, reject) => {
         request(
           {
             hostname: origin.hostname,
             port: origin.port,
             path,
-            headers: { host },
+            headers: { host, ...headers },
           },
           (response) => {
             const chunks = [];
@@ -125,6 +126,16 @@ test(
       assert.match(process.env.CI_SOURCE_SHA ?? '', /^[a-f0-9]{40}$/u);
       assert.equal(build.commitHash, process.env.CI_SOURCE_SHA, host);
     }
+
+    await t.test(
+      'mounted requests reach app code without apex credentials',
+      () =>
+        assertMountedCredentialIsolation({
+          get,
+          outbound,
+          mounted: profile.mountHosts.includes(apex),
+        })
+    );
 
     await t.test('every rendered resource loads from its page origin', (t) =>
       assertRenderedAssets(

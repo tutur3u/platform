@@ -17,6 +17,10 @@ export default defineBridgeAppConfig({
   mounts: {
     rootHosts: ['external.tuturuuu.com'],
     mountHosts: profile.mountHosts,
+    // Sessionless on the apex: the Worker strips every cookie and the
+    // Authorization header before routing (cloudflare/mounted-boundary.ts),
+    // and isolation drops any Set-Cookie a mounted response carries.
+    isolation: { ownedCookies: [] },
     unknownHost: 'reject',
   },
   worker: { workersDev: false },

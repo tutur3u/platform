@@ -12,6 +12,7 @@ import { config as proxyConfig, proxy } from '../src/proxy';
 import appConfig from '../start-bridge.config';
 import { centralFirst } from '../src/start-bridge/central-first';
 import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
+import { mountedBoundary } from './mounted-boundary';
 
 export interface ExternalEnvironment {
   ASSETS: AssetsBinding;
@@ -84,7 +85,13 @@ export default {
       if (!env.ASSETS || required.some((name) => !env[name]?.trim())) {
         throw new Error('Missing required Worker bindings');
       }
-      response = await (await handler())(request, env, ctx);
+      const admitted = mountedBoundary(request, mounts);
+      response =
+        admitted instanceof Response
+          ? admitted
+          : await (
+              await handler()
+            )(admitted, env, ctx);
     } catch (error) {
       console.error('[start-bridge] worker failed', error);
       response = bridgeErrorResponse();
