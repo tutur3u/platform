@@ -9,10 +9,10 @@
     "dev:app": "node ../../scripts/portless-dev-banner.js -- next dev -p ${PORT:-7815} --turbopack",
     "devx": "bun sb:stop && bun sb:start && bun dev",
     "devrs": "bun sb:stop && bun sb:start && bun sb:reset && bun dev",
-    "build": "next build --turbopack",
-    "start": "next start",
+    "build": "vp build --configLoader runner",
+    "start": "vp preview --configLoader runner --host 127.0.0.1 --port ${PORT:-7815}",
     "test:e2e": "playwright test",
-    "preview": "next build --turbopack && next start -p 7815 --turbopack",
+    "preview": "vp build --configLoader runner && vp preview --configLoader runner --host 127.0.0.1 --port ${PORT:-7815}",
     "stop": "cd ../database && bun sb:stop",
     "sb:status": "cd ../database && bun sb:status",
     "sb:start": "cd ../database && bun sb:start",
@@ -31,7 +31,8 @@
     "routes:check": "bun ../../packages/start-bridge/src/codegen/cli.ts check .",
     "type-check:cloudflare": "tsc --noEmit -p tsconfig.cloudflare.json",
     "test:runtime": "node --test cloudflare/*.runtime.mjs",
-    "build:legacy": "next build --turbopack"
+    "build:legacy": "next build --turbopack",
+    "start:legacy": "next start -p 7815"
   },
   "packageManager": "bun@1.4.4",
   "portless": {

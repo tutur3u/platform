@@ -91,7 +91,8 @@
     "publicPatterns": []
   },
   "inventory": {
-    "origin": "https://inventory.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/inventory",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

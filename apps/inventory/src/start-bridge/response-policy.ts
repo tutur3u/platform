@@ -21,6 +21,8 @@ export function applyResponsePolicy(request: Request, response: Response) {
     (publicPaths.has(path) ||
       publicPatterns.some((pattern) => pattern.test(path)));
   const result = new Response(response.body, response);
+  // Route readback tells this Worker from the Next deployment it replaces.
+  result.headers.set('x-tuturuuu-runtime', 'native');
   result.headers.set(
     'X-Robots-Tag',
     isPublic ? 'index, follow' : PRIVATE_ROBOTS_HEADER

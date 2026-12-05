@@ -15,6 +15,13 @@ export default defineConfig({
         replacement: resolve(__dirname, '../../packages/internal-api/src'),
       },
       {
+        find: /^#secret-env$/u,
+        replacement: resolve(
+          __dirname,
+          '../../packages/supabase/src/next/secret-env.ts'
+        ),
+      },
+      {
         find: '@tuturuuu/supabase/next',
         replacement: resolve(__dirname, '../../packages/supabase/src/next'),
       },
