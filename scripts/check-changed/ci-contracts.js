@@ -182,6 +182,18 @@ const CONTRACT_TESTS = [
       /^scripts\/fixtures\/meet-transcript-readers\.json$/,
     ],
   },
+  {
+    file: 'scripts/tracked-source-files.test.mjs',
+    inputs: [/^scripts\/tracked-source-files\.fixture\.mjs$/],
+  },
+  // The planner selects with these guards' path rules, so a rule change must
+  // rerun the planner's own contract cases.
+  {
+    file: 'scripts/check-changed/ci-contracts.test.js',
+    inputs: [
+      /^scripts\/(?:meet-inventory-scopes|check-visible-loading-text)\.js$/,
+    ],
+  },
 ];
 
 function selectedContractTests(changes) {

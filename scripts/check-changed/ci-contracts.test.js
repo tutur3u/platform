@@ -280,6 +280,26 @@ const contractCases = [
       'packages/ui/src/__fixtures__/transcript.ts',
     ],
   ],
+  [
+    'scripts/tracked-source-files.test.mjs',
+    ['scripts/tracked-source-files.fixture.mjs'],
+    [
+      'scripts/fixtures/meet-erase-inventory.json',
+      'scripts/meet-inventory-scopes.js',
+    ],
+  ],
+  [
+    'scripts/check-changed/ci-contracts.test.js',
+    [
+      'scripts/meet-inventory-scopes.js',
+      'scripts/check-visible-loading-text.js',
+    ],
+    [
+      'scripts/tracked-source-files.fixture.mjs',
+      'scripts/fixtures/meet-transcript-readers.json',
+      'scripts/visible-loading-text-baseline.json',
+    ],
+  ],
 ];
 
 function plannedNodeTests(file, status) {
