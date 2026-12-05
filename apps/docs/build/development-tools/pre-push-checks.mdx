@@ -169,11 +169,13 @@ requests to Web. The guard also rejects all-dynamic workspace catch-alls on apps
 with an API fallback unless the app proxy rewrites the API branch.
 
 Use `beforeFiles` or the app proxy to dispatch Web-owned APIs before dynamic
-routes. Keep app-owned API handlers in the satellite. The guard checks the Worker
+routes. The Next check excludes paths matched by the satellite's own API route
+handlers. The guard checks the Worker
 fetch entry for satellites without a Next API fallback. Satellites with both
 runtimes are checked through their legacy Next configuration. The shared bridge
 has a separate API-before-render test. Existing collisions in VHP-374 have
-exact route exceptions that fail when their expiry is reached.
+exact route exceptions. Remove each exception when its collision is fixed. The
+check rejects stale exceptions and exceptions past their expiry.
 
 
 ## Type-checking without built declarations

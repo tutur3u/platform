@@ -26,9 +26,7 @@
       "/api/auth/dev-login",
       "/api/auth/dev-session",
       "/api/auth/generate-app-tokens",
-      "/api/auth/logout",
       "/api/auth/me",
-      "/api/auth/verify-app-token",
       "/api/cli/sessions",
       "/api/cron/process-immediate-notifications",
       "/api/cron/process-notification-batches",
@@ -41,8 +39,7 @@
       "/api/reports/upload-url",
       "/api/time-tracking/export",
       "/api/trpc/[trpc]",
-      "/api/users/search",
-      "/api/workspaces/[wsId]"
+      "/api/users/search"
     ]
   }
 }

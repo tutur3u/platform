@@ -25,15 +25,16 @@ const {
   rewriteCoversProbe,
 } = require('./check-satellite-api-catchall/next-config.js');
 const {
+  localApiRoutes,
   matchingWebApiPaths,
   rewriteMatches,
-  routeSegments,
   webApiRoutes,
   workspaceCatchall,
 } = require('./check-satellite-api-catchall/route-matches.js');
 const {
   EXCEPTIONS,
   readExceptions,
+  rejectStaleExceptions,
 } = require('./check-satellite-api-catchall/exceptions.js');
 const { readGitTree } = require('./check-changed/committed-tree.js');
 
@@ -102,19 +103,17 @@ function findApiFallbackApps() {
     .sort();
 }
 
+function v1RewritePaths(handlers) {
+  return handlers
+    .map(({ pathname }) => pathname)
+    .filter(
+      (pathname) => pathname === '/api/v1' || pathname.startsWith('/api/v1/')
+    )
+    .map((pathname) => pathname.replace(/\/\[(\w+)\](?=\/|$)/g, '/:$1'));
+}
+
 function localV1Routes(app, files) {
-  const route = /^(?:src\/)?app\/(.+)\/route\.[cm]?[jt]sx?$/;
-  return [...files].flatMap((file) => {
-    if (!file.startsWith(app + '/')) return [];
-    const match = route.exec(file.slice(app.length + 1));
-    if (!match) return [];
-    const logical = routeSegments(match[1]);
-    if (logical[0] !== 'api' || logical[1] !== 'v1') return [];
-    const segments = logical.map((segment) =>
-      segment.replace(/^\[(\w+)\]$/, ':$1')
-    );
-    return ['/' + segments.join('/')];
-  });
+  return v1RewritePaths(localApiRoutes(app, files));
 }
 
 function requireNativeApiBoundary(worker, readText) {
@@ -188,7 +187,10 @@ function findRouteViolations({
       );
       const rewrites =
         fallback && proxy && proxyRewritesApi(readText(proxy) ?? '', app);
-      const localV1 = localV1Routes(app, tracked);
+      const local = fallback
+        ? localApiRoutes(app, tracked, (file) => readText(file) != null)
+        : [];
+      const localV1 = v1RewritePaths(local);
       const workspacePaths = fallback ? readWorkspacePaths(readText) : [];
       const uncoveredProbes = new Map();
       const uncovered = (probe) => {
@@ -196,7 +198,7 @@ function findRouteViolations({
           uncoveredProbes.set(
             probe,
             fallsBack(probe) &&
-              !localV1.some((route) => rewriteMatches(route, [probe]).length) &&
+              !local.some(({ matches }) => matches.test(probe)) &&
               !configRewrites.every((rewrite) =>
                 rewriteCoversProbe(rewrite, probe, localV1, workspacePaths)
               )
@@ -223,12 +225,15 @@ function findRouteViolations({
         ({ probe }) =>
           (native && !nativeSafe) || (!rewrites && uncovered(probe))
       )
-      .map(({ route }) => route)
-      .filter((route) => !exceptions.get(file)?.has(route));
-    if (catchall && fallback && !rewrites) matches.push('workspace catch-all');
-    if (matches.length)
-      violations.push({ file, matches: [...new Set(matches)].sort() });
+      .map(({ route }) => route);
+    const remaining = [...new Set(matches)].filter(
+      (route) => !exceptions.get(file)?.delete(route)
+    );
+    if (catchall && fallback && !rewrites)
+      remaining.push('workspace catch-all');
+    if (remaining.length) violations.push({ file, matches: remaining.sort() });
   }
+  rejectStaleExceptions(exceptions);
   return violations.sort((left, right) => left.file.localeCompare(right.file));
 }
 

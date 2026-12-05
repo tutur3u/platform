@@ -12,11 +12,6 @@ function readExceptions(text, now) {
   ) {
     throw new Error(EXCEPTIONS + ' requires an owner, task and expiry.');
   }
-  if (now >= deadline) {
-    throw new Error(
-      EXCEPTIONS + ' expired at ' + expires + '. Resolve ' + task + '.'
-    );
-  }
   const entries = new Map();
   for (const [file, paths] of Object.entries(routes)) {
     if (
@@ -33,7 +28,28 @@ function readExceptions(text, now) {
     }
     entries.set(file, new Set(paths));
   }
+  if (entries.size && now >= deadline) {
+    throw new Error(
+      EXCEPTIONS + ' expired at ' + expires + '. Resolve ' + task + '.'
+    );
+  }
   return entries;
 }
 
-module.exports = { EXCEPTIONS, readExceptions };
+function rejectStaleExceptions(entries) {
+  const stale = [...entries]
+    .filter(([, routes]) => routes.size)
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(
+      ([file, routes]) => '  ' + file + ': ' + [...routes].sort().join(', ')
+    );
+  if (stale.length) {
+    throw new Error(
+      EXCEPTIONS +
+        ' contains stale route exceptions. Remove these entries:\n' +
+        stale.join('\n')
+    );
+  }
+}
+
+module.exports = { EXCEPTIONS, readExceptions, rejectStaleExceptions };

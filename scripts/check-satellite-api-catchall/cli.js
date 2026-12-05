@@ -12,7 +12,7 @@ function check(args, findRouteViolations) {
     failed = true;
     console.error(
       `These dynamic routes can match a Web API path before API dispatch in ${commit ?? 'the working tree'}. Add a static segment before the resource or route the API before rendering:\n${violations
-        .map((file) => `  ${file}`)
+        .map(({ file, matches }) => `  ${file}: ${matches.join(', ')}`)
         .join('\n')}`
     );
   }

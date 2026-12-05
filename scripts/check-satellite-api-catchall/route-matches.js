@@ -37,6 +37,25 @@ function workspaceCatchall(routePath) {
   );
 }
 
+function localApiRoutes(app, files, exists = () => true) {
+  const handler = /^(?:src\/)?app\/(.+)\/route\.[cm]?[jt]sx?$/;
+  return [...files].flatMap((file) => {
+    if (!file.startsWith(app + '/')) return [];
+    const match = handler.exec(file.slice(app.length + 1));
+    if (!match) return [];
+    const parts = routeSegments(match[1]);
+    if (
+      parts[0] !== 'api' ||
+      parts.some((part) => INTERCEPT.test(part)) ||
+      !exists(file)
+    ) {
+      return [];
+    }
+    const pathname = '/' + parts.join('/');
+    return [{ pathname, matches: getRouteRegex(pathname).re }];
+  });
+}
+
 function webApiRoutes(files, exists = () => true) {
   const routes = new Map();
   for (const file of files) {
@@ -98,6 +117,7 @@ function sameRewritePath(source, destination) {
 }
 
 module.exports = {
+  localApiRoutes,
   matchingWebApiPaths,
   rewriteMatches,
   sameRewritePath,
