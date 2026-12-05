@@ -102,7 +102,7 @@ describe('renamed Rewise host', () => {
     expect(response.status).toBe(404);
   });
 
-  it('keeps other apps behind their own binding', async () => {
+  it('uses the normal fallback for another app with an unavailable binding', async () => {
     const response = await handleSubdomainRedirect(
       new Request('https://tasks.tuturuuu.com/personal', {
         headers: navigation,
@@ -110,7 +110,10 @@ describe('renamed Rewise host', () => {
       { SUBDOMAIN_REDIRECT_APPS: 'tasks' }
     );
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe(
+      'https://tuturuuu.com/tasks/personal'
+    );
   });
 
   it('has no shared-origin mount, and its handle stays reserved', () => {

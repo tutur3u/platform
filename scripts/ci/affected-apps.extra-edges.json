@@ -53,6 +53,7 @@
   "apps/inventory/src/app/api/v1/workspaces/[wsId]/user-groups/[groupId]/linked-products/": [
     "packages/users-core"
   ],
+  "apps/learn/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/lms/cloudflare/worker": ["packages/start-bridge"],
   "apps/mail/src/app/[locale]/(dashboard)/[wsId]/": ["packages/ui"],
   "apps/marketing/": ["apps/gateway"],
@@ -67,6 +68,7 @@
   "apps/mobile/lib/core/feature_flags/": ["packages/feature-flags"],
   "apps/mobile/store/": ["packages/roadmap-core"],
   "apps/nova/src/lib/": ["apps/web"],
+  "apps/nova/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/nova/start-bridge.config": ["apps/learn"],
   "apps/parley/messages/": ["packages/meet-core"],
   "apps/rewise/src/lib/": ["apps/web"],
@@ -78,6 +80,7 @@
   "apps/teach/src/app/api/v1/workspaces/[wsId]/teach/courses/[courseId]/members/": [
     "apps/web"
   ],
+  "apps/teach/src/start-bridge/public-assets.bridge.gen": ["apps/gateway"],
   "apps/teach/start-bridge.config": ["apps/learn"],
   "apps/tools/": ["apps/gateway"],
   "apps/tools/start-bridge.config": ["apps/learn"],

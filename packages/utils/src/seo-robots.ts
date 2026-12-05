@@ -25,6 +25,17 @@ export interface AppSeoPolicy {
   publicPatterns: readonly string[];
 }
 
+/** Apply the same public-path allowlist at an exact legacy origin's root. */
+export function seoPolicyForLegacyOrigin(
+  policy: AppSeoPolicy,
+  url: URL,
+  legacyOrigins: readonly string[]
+): AppSeoPolicy {
+  return legacyOrigins.includes(url.origin)
+    ? { ...policy, origin: url.origin, basePath: undefined }
+    : policy;
+}
+
 export function escapeSeoRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

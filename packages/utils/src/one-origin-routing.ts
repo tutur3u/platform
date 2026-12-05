@@ -45,8 +45,9 @@ export interface OneOriginConfig {
   /** Match the downstream Worker's path handling without changing the URL. */
   normalizeMachinePath?: (path: string) => string;
   /** Require document navigation and honor media preferences before redirecting. */
-  requireDocumentNavigation?: boolean;
+  requireDocumentNavigation?: boolean | 'strict';
   preserveTrailingSlash?: boolean;
+  preserveRequestPath?: boolean;
 }
 
 export type OneOriginDecision =
@@ -198,14 +199,17 @@ function representationQuality(
 }
 
 /** A page request whose Accept header permits and prefers HTML. */
-export function isOneOriginDocumentNavigation(request: Request) {
+export function isOneOriginDocumentNavigation(
+  request: Request,
+  strict = false
+) {
   const { headers, method } = request;
   const mode = headers.get('sec-fetch-mode');
   const dest = headers.get('sec-fetch-dest');
   if (
     (method !== 'GET' && method !== 'HEAD') ||
     headers.has('upgrade') ||
-    (mode !== null && mode !== 'navigate') ||
+    ((strict || mode !== null) && mode !== 'navigate') ||
     (dest !== null && dest !== 'document')
   ) {
     return false;
@@ -216,9 +220,23 @@ export function isOneOriginDocumentNavigation(request: Request) {
   const ranges = parseAccept(accept);
   if (!ranges) return false;
   // Start declares the HTML charset. Workerd's Response.json has no parameter.
-  const html = representationQuality(ranges, 'text/html', 'utf-8');
+  const html = representationQuality(
+    strict ? ranges.filter((range) => range.type === 'text/html') : ranges,
+    'text/html',
+    'utf-8'
+  );
   const json = representationQuality(ranges, 'application/json');
-  return html !== undefined && json !== undefined && html > 0 && html > json;
+  return (
+    html !== undefined &&
+    json !== undefined &&
+    html > 0 &&
+    html > json &&
+    (!strict ||
+      ranges.every(
+        ({ type, quality }) =>
+          type === 'text/html' || type.includes('*') || quality <= html
+      ))
+  );
 }
 
 function refuse() {
@@ -258,17 +276,24 @@ export function decideOneOriginRequest(
     ) || config.machinePaths?.has(machinePath);
 
   if (config.mode === 'on' && config.basePathReady && !machine) {
-    const isNavigation = config.requireDocumentNavigation
-      ? isOneOriginDocumentNavigation
-      : isOneOriginNavigation;
-    if (isNavigation(request)) {
+    const navigation = config.requireDocumentNavigation
+      ? isOneOriginDocumentNavigation(
+          request,
+          config.requireDocumentNavigation === 'strict'
+        )
+      : isOneOriginNavigation(request);
+    if (navigation) {
       // The subdomain root maps to the bare mount in one hop. Apps may retain
       // the spelling of nested paths for existing links.
       const suffix =
-        config.preserveTrailingSlash && appPath !== '/'
+        (config.preserveRequestPath || config.preserveTrailingSlash) &&
+        appPath !== '/'
           ? appPath
           : appPath.replace(/\/+$/u, '');
-      const location = `${new URL(config.sharedOrigin).origin}${basePath}${suffix}${url.search}`;
+      const query = config.preserveRequestPath
+        ? (url.href.split('#', 1)[0]?.match(/\?.*$/u)?.[0] ?? '')
+        : url.search;
+      const location = `${new URL(config.sharedOrigin).origin}${basePath}${suffix}${query}`;
       return {
         action: 'redirect',
         response: new Response(null, {

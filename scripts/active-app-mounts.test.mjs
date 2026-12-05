@@ -216,9 +216,9 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
     gateway.vars.GATEWAY_MOUNTED_PATHS,
     '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*'
   );
-  assert.equal(
-    redirect.vars.SUBDOMAIN_REDIRECT_APPS,
-    'apps,mail,calendar,meet,tasks,finance,tools'
+  assert.deepEqual(
+    redirect.vars.SUBDOMAIN_REDIRECT_APPS.split(',').slice(0, 7),
+    ['apps', 'mail', 'calendar', 'meet', 'tasks', 'finance', 'tools']
   );
   assert.deepEqual(
     resolveActiveMounts(

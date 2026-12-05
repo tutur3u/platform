@@ -25,11 +25,12 @@ import { APEX_MIGRATION } from './apex-migration.mjs';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CONFIG = `${ROOT}apps/gateway/wrangler.jsonc`;
 export const gatewayConfigPath = CONFIG.slice(ROOT.length);
-const REDIRECT_CONFIG = CONFIG.replace(
+export const REDIRECT_CONFIG = CONFIG.replace(
   /\.jsonc$/u,
   '.subdomain-redirect.jsonc'
 );
 const LIVE_REDIRECT_APPS = 'apps,mail,calendar,meet,tasks,finance,tools';
+const WAVE_THREE_REDIRECT_APPS = ['learn', 'teach', 'nova', 'admin'];
 const REGISTRY = `${ROOT}packages/utils/src/app-mounts.ts`;
 
 // This CLI also runs from CommonJS-oriented checkouts. Read the one literal
@@ -259,15 +260,50 @@ export function readCommittedConfig(active = apexMigrationActive) {
 /** Legacy Worker config after applying the same activation switch. */
 export function readRedirectConfig(active = apexMigrationActive) {
   const config = parseJsonc(readFileSync(REDIRECT_CONFIG, 'utf8'));
-  config.vars.SUBDOMAIN_REDIRECT_APPS = LIVE_REDIRECT_APPS;
-  return active
+  const apps = LIVE_REDIRECT_APPS.split(',');
+  for (const app of WAVE_THREE_REDIRECT_APPS) {
+    const path = `${ROOT}apps/gateway/redirect-apps/${app}.json`;
+    let declaration;
+    try {
+      declaration = JSON.parse(readFileSync(path, 'utf8'));
+    } catch (error) {
+      if (error?.code === 'ENOENT') continue;
+      throw error;
+    }
+    const binding = legacyBindingName(app);
+    if (typeof declaration?.service !== 'string' || !declaration.service.trim())
+      throw new Error(`Missing ${binding} legacy redirect binding in ${path}`);
+    apps.push(app);
+    config.services.push({ ...declaration, binding });
+  }
+  config.vars.SUBDOMAIN_REDIRECT_APPS = apps.join(',');
+  const rendered = active
     ? addRouting(config, {
         flag: 'SUBDOMAIN_REDIRECT_APPS',
-        entries: APEX_MIGRATION.legacyHosts,
+        entries: Object.fromEntries(
+          Object.entries(APEX_MIGRATION.legacyHosts).filter(
+            ([app]) => !WAVE_THREE_REDIRECT_APPS.includes(app)
+          )
+        ),
         prefix: 'APP',
         values: (app) => [app],
       })
     : config;
+  for (const app of rendered.vars.SUBDOMAIN_REDIRECT_APPS.split(',')) {
+    const binding = legacyBindingName(app);
+    const matches = rendered.services.filter(
+      (entry) => entry.binding === binding
+    );
+    if (matches.length !== 1 || !matches[0]?.service?.trim())
+      throw new Error(
+        `Missing or ambiguous ${binding} legacy redirect binding`
+      );
+  }
+  return rendered;
+}
+
+function legacyBindingName(app) {
+  return `APP_${app.replace(/-/gu, '_').toUpperCase()}`;
 }
 
 /** Render the Tasks redirect Worker without attaching any hostname. */

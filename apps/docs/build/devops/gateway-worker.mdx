@@ -489,8 +489,12 @@ Once `tuturuuu.com/<app>` passes signed-in acceptance, the app's legacy hostname
 holds it: reassign its zone route `<app>.tuturuuu.com/*`, or update its Worker
 custom domain to the redirect Worker. Capture the prior attachment first.
 
-- Bind the app Worker as `APP_<APP>` (`APP_TASKS`). A hostname without a
-  binding answers `404`. The legacy label selects the binding. The mount
+- Bind the app Worker as `APP_<APP>` (`APP_TASKS`). Rendering the Worker
+  configuration checks the binding for every enabled hostname. If an enabled
+  host arrives without its binding, document navigations receive an uncached
+  `302` to the apex and other traffic receives an uncached `503`. Roll back its
+  captured route on either result. An origin fetch could re-enter this Worker.
+  The legacy label selects the binding. The mount
   registry selects the destination, including `infrastructure` for
   `/admin` and `store` for `/storefront`.
 - `SUBDOMAIN_REDIRECT_APPS` selects navigations, meaning GET or HEAD with
@@ -503,6 +507,12 @@ custom domain to the redirect Worker. Capture the prior attachment first.
   own on mode enables the legacy 301 and the apex SEO policy together.
 - The [Tasks legacy hostname cutover](/build/devops/tasks-legacy-host-cutover)
   uses the same handler in a dedicated deployment and starts at `307`.
+- Learn, Teach, Nova and Admin each declare their binding in
+  `apps/gateway/redirect-apps/`. These hosts require both
+  `Sec-Fetch-Mode: navigate` and an Accept header that prefers `text/html`.
+  The root targets the bare mount. The first hop preserves nested paths and
+  queries, including explicit locales and trailing slashes. Nova's binding calls its named passthrough
+  entrypoint. Publish that app artifact before enabling the binding.
 - Everything else reaches the app Worker unchanged through its binding:
   fetches, mutations, API paths (including Calendar OAuth and Mail webhooks),
   app-session `verify-token` URLs, client assets, service workers and app

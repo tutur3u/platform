@@ -3,7 +3,10 @@ import {
   decideOneOriginRequest,
   parseOneOriginRedirectStatus,
 } from '../../../packages/utils/src/one-origin-routing';
+import { publicAssets as LEARN_PUBLIC_ASSETS } from '../../learn/src/start-bridge/public-assets.bridge.gen';
+import { publicAssets as NOVA_PUBLIC_ASSETS } from '../../nova/src/start-bridge/public-assets.bridge.gen';
 import { PUBLIC_ASSETS as TASKS_PUBLIC_ASSETS } from '../../tasks/src/runtime/public-assets';
+import { publicAssets as TEACH_PUBLIC_ASSETS } from '../../teach/src/start-bridge/public-assets.bridge.gen';
 import {
   handleRenamedAppRequest,
   RENAMED_APP_DESTINATIONS,
@@ -50,6 +53,7 @@ const CONSOLIDATED_WORLDS_BASE_PATHS = new Map([
 const APP_OWNED_SEO_CUTOVERS = new Set(['forms', 'git']);
 
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
+const STRICT_REDIRECT_APPS = new Set(['learn', 'teach', 'nova', 'admin']);
 
 const MACHINE_PATH_PREFIXES = [
   '/api',
@@ -79,6 +83,7 @@ const APP_MACHINE_PATHS = new Map([
   ['ai', localizedPrefixes(['/v1'])],
   ['calendar', localizedPrefixes(['/_calendar/functions'])],
   ['mail', localizedPrefixes(['/_mail'])],
+  ['nova', localizedPrefixes(['/monitoring'])],
   ['tasks', localizedPrefixes(['/webhooks'])],
   [
     'meet',
@@ -89,6 +94,12 @@ const APP_MACHINE_PATHS = new Map([
       '/native-collaboration',
     ]),
   ],
+]);
+const APP_PUBLIC_ASSETS = new Map([
+  ['learn', LEARN_PUBLIC_ASSETS],
+  ['nova', NOVA_PUBLIC_ASSETS],
+  ['tasks', TASKS_PUBLIC_ASSETS],
+  ['teach', TEACH_PUBLIC_ASSETS],
 ]);
 
 function plain(status: number, body: string) {
@@ -105,6 +116,9 @@ export function subdomainApp(url: URL, env: SubdomainRedirectEnv) {
   if (!host.endsWith(`.${shared}`)) return null;
   const app = host.slice(0, -(shared.length + 1));
   if (!APP_LABEL.test(app)) return null;
+  const listed = (env.SUBDOMAIN_REDIRECT_APPS ?? '')
+    .split(',')
+    .some((entry) => entry.trim().toLowerCase() === app);
   const candidate = env[`APP_${app.replace(/-/gu, '_').toUpperCase()}`];
   const binding =
     candidate &&
@@ -113,8 +127,8 @@ export function subdomainApp(url: URL, env: SubdomainRedirectEnv) {
       ? candidate
       : null;
   // A renamed app's host stays served after its Worker is retired.
-  if (!binding && !RENAMED_APP_DESTINATIONS.has(app)) return null;
-  return { app, shared, binding };
+  if (!binding && !listed && !RENAMED_APP_DESTINATIONS.has(app)) return null;
+  return { app, shared, binding, listed };
 }
 
 /**
@@ -130,10 +144,7 @@ export async function handleSubdomainRedirect(
   const url = new URL(request.url);
   const target = subdomainApp(url, env);
   if (!target) return plain(404, 'Not Found');
-  const listed = (env.SUBDOMAIN_REDIRECT_APPS ?? '')
-    .split(',')
-    .map((entry) => entry.trim().toLowerCase())
-    .includes(target.app);
+  const { listed } = target;
   const renamedDestination = RENAMED_APP_DESTINATIONS.get(target.app);
   if (listed && renamedDestination) {
     return handleRenamedAppRequest(request, {
@@ -152,6 +163,7 @@ export async function handleSubdomainRedirect(
     !APP_OWNED_SEO_CUTOVERS.has(target.app)
   ) {
     const isTasks = target.app === 'tasks';
+    const strict = STRICT_REDIRECT_APPS.has(target.app) || !target.binding;
     const path = isTasks ? url.pathname.replace(/^\/{2,}/u, '/') : url.pathname;
     const decisionRequest =
       path === url.pathname
@@ -171,24 +183,28 @@ export async function handleSubdomainRedirect(
       sharedOrigin,
       subdomainOrigin: `https://${url.host.toLowerCase()}`,
       mode: 'on',
-      redirectStatus: isTasks
-        ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
-        : 301,
+      redirectStatus: target.binding
+        ? isTasks
+          ? parseOneOriginRedirectStatus(env.TASKS_LEGACY_REDIRECT_STATUS)
+          : 301
+        : 302,
       basePathReady: true,
-      requireDocumentNavigation: isTasks,
+      requireDocumentNavigation: strict ? 'strict' : isTasks,
       preserveTrailingSlash: isTasks,
-      machinePaths: isTasks ? TASKS_PUBLIC_ASSETS : undefined,
+      preserveRequestPath: strict,
+      machinePaths: APP_PUBLIC_ASSETS.get(target.app),
       normalizeMachinePath: isTasks
         ? (pathname) => pathname.replace(/\/{2,}/gu, '/')
         : undefined,
       machinePathPrefixes: [
         ...MACHINE_PATHS,
+        ...(strict ? localizedPrefixes(['/sitemap.xml']) : []),
         ...(APP_MACHINE_PATHS.get(target.app) ?? []),
       ],
     });
     if (decision.action === 'redirect') {
       const { response } = decision;
-      if (!isTasks && /^\/en(?:\/|$)/u.test(url.pathname)) {
+      if (!strict && !isTasks && /^\/en(?:\/|$)/u.test(url.pathname)) {
         const mount = `${new URL(sharedOrigin).origin}${basePath}`;
         const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
         response.headers.set('Location', `${mount}${path}${url.search}`);
@@ -196,7 +212,8 @@ export async function handleSubdomainRedirect(
       return response;
     }
   }
-  return target.binding
-    ? target.binding.fetch(request)
+  if (target.binding) return target.binding.fetch(request);
+  return listed
+    ? plain(503, 'Legacy service unavailable')
     : plain(404, 'Not Found');
 }
