@@ -338,7 +338,11 @@ test(
             })
           : undefined,
     });
-    await assert.rejects(history.run({ capMs: 50 }), { name: 'TimeoutError' });
+    await assert.rejects(history.run({ capMs: 50 }), {
+      name: 'PublicationHistoryBudgetError',
+      kind: 'time',
+      limit: 50,
+    });
     assert.equal(history.requests.filter(isEarlierJobs).length, 1);
     assert.equal(history.receiptReads(), 0);
   }
@@ -356,7 +360,9 @@ test('an unknown or unbounded attempt count fails closed without reading jobs', 
           return { total_count: 0, jobs: [] };
         },
       }),
-      /Unknown earlier upload status; never replay/u
+      runAttempt > maxRunAttempts
+        ? { name: 'PublicationHistoryBudgetError', kind: 'run-attempts' }
+        : /Unknown earlier upload status; never replay/u
     );
     assert.equal(reads, 0);
   }

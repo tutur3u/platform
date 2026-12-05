@@ -14,6 +14,7 @@ import {
   classifyMatchingVersions,
 } from './wave1-native-candidate.mjs';
 import { isHistoricalVersionNotFound } from './wave1-native-historical-version.mjs';
+import { noPriorPublicationHistory } from './wave1-native-history-outcomes.mjs';
 import { assertNoEarlierUpload } from './wave1-native-production-history.mjs';
 import {
   assertActiveVersionsPresent,
@@ -80,11 +81,12 @@ export async function main(options = {}) {
 async function publish({
   argv,
   env,
-  diagnostics: { mark, read },
+  diagnostics: { mark, read, recordHistoryOutcome },
   fetcher = fetch,
   exec,
   appRoot,
   preflightTimeoutMs = 150_000,
+  historyReadOptions,
   settingsTiming,
   readWorkerConfig,
   servingTopology,
@@ -337,7 +339,7 @@ async function publish({
         'GitHub publication history replay fence',
         'recognized current attempt and no unresolved earlier upload'
       );
-      const baseline = await assertNoEarlierUpload({
+      const history = await assertNoEarlierUpload({
         env,
         sha,
         app,
@@ -345,10 +347,19 @@ async function publish({
         rollback,
         fetcher: boundedFetch,
         observeRead: read,
+        readOptions: historyReadOptions,
+        preflightDeadline: deadline,
+        preflightLimitMs: preflightTimeoutMs,
         onRestoredReceipt: (receipt, context) => {
           restoredContext = { receipt, ...context };
         },
       });
+      const baseline =
+        history === noPriorPublicationHistory ? undefined : history;
+      if (history === noPriorPublicationHistory) {
+        record.historyOutcome = history.kind;
+        recordHistoryOutcome(history.kind);
+      }
       // A newer production push may already serve: an older SHA never
       // downgrades it and stops here as superseded, before any write. An
       // in-flight upload is never cancelled; the per-app upload queue runs
@@ -378,6 +389,9 @@ async function publish({
           digest,
           worker: p.name,
           state: 'superseded',
+          ...(record.historyOutcome
+            ? { historyOutcome: record.historyOutcome }
+            : {}),
           liveSha: newer,
           runId: env.GITHUB_RUN_ID,
           runAttempt: env.GITHUB_RUN_ATTEMPT,

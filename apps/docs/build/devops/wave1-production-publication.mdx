@@ -34,12 +34,22 @@ every Cloudflare write.
 
 1. **Read-only preflight.** Exact production SHA, topology, secrets, rollback
    deployment and upload history. The history walks manual dispatches and
-   planner runs newest first. It skips attempts that provably never started an
-   upload, receipts whose serving deployment was restored and confirmed, and
-   superseded attempts. An `uncertain` or unknown attempt blocks. The serving
-   SHA must be proven, from the serving version's annotation or from the
-   accepted receipt that wrote it. When it is newer than the candidate, the
-   attempt records `superseded` and uploads nothing.
+   planner runs newest first. Direct dispatch titles identify the app.
+   Older direct dispatches can prove their app with an exact-source artifact
+   name. Ambiguous ownership, including planner runs that can publish
+   multiple apps, keeps the run in scope. The walk skips attempts that
+   provably never started an upload and stops at the first accepted
+   publication or confirmed restore. An uncertain or unknown attempt blocks.
+
+   A complete walk without a prior publication records
+   `no-prior-publication-history` in the receipt and job summary. Manual
+   admission still requires a captured rollback deployment and proof of
+   the source serving on the Worker. An owner must establish that baseline
+   explicitly if the serving version cannot prove its source. When the
+   serving source is newer than the candidate, the attempt records
+   `superseded` and uploads nothing. Reaching a time, run, page, or attempt
+   limit refuses preflight with `publication-history-budget-exhausted`
+   and the last read's safe coordinates in the failure receipt.
 
    A `failed-no-write` receipt the release owner resolved is admitted only by a
    reviewed split-baseline record: exact run, attempt, SHA and digest, the

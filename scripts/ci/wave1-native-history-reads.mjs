@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+import { PublicationHistoryBudgetError } from './wave1-native-history-outcomes.mjs';
 import { boundedJson } from './wave1-native-publish.mjs';
 
 // GitHub answers a run's `jobs?filter=all&per_page=100` listing with a 502
@@ -29,7 +31,7 @@ function transient(error) {
   );
 }
 
-const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms, signal) => delay(ms, undefined, { signal });
 
 /**
  * A GitHub GET that retries only 5xx answers, timeouts and dropped
@@ -40,9 +42,9 @@ export function historyReader({
   fetcher,
   sleep = pause,
   capMs = historyReadCapMs,
+  cap = AbortSignal.timeout(capMs),
   observeRead = (_url, operation) => operation(),
 }) {
-  const cap = AbortSignal.timeout(capMs);
   return (url) =>
     observeRead(url, async () => {
       for (let attempt = 1; ; attempt += 1) {
@@ -58,7 +60,10 @@ export function historyReader({
         } catch (error) {
           if (attempt >= readTries || cap.aborted || !transient(error))
             throw error;
-          await sleep(retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1));
+          await sleep(
+            retryBackoffMs[attempt - 1] ?? retryBackoffMs.at(-1),
+            cap
+          );
         }
       }
     });
@@ -84,22 +89,34 @@ async function attemptJobs({ base, run, attempt, read, observeRead }) {
         assert.ok(
           Array.isArray(response?.jobs) &&
             Number.isSafeInteger(response.total_count) &&
-            response.total_count <= maxAttemptJobPages * jobPageSize,
+            response.total_count >= 0,
           incompleteJobs
         );
+        if (response.total_count > maxAttemptJobPages * jobPageSize)
+          throw new PublicationHistoryBudgetError(
+            'attempt-job-pages',
+            maxAttemptJobPages
+          );
         jobs.push(...response.jobs);
         if (jobs.length >= response.total_count || !response.jobs.length) {
           assert.equal(jobs.length, response.total_count, incompleteJobs);
           return true;
         }
-        assert.ok(page < maxAttemptJobPages, incompleteJobs);
+        if (page === maxAttemptJobPages)
+          throw new PublicationHistoryBudgetError(
+            'attempt-job-pages',
+            maxAttemptJobPages
+          );
         return false;
       },
       'valid GitHub attempt jobs page with consistent pagination'
     );
     if (complete) return jobs;
   }
-  assert.fail(incompleteJobs);
+  throw new PublicationHistoryBudgetError(
+    'attempt-job-pages',
+    maxAttemptJobPages
+  );
 }
 
 /** Every job of every attempt of one run, newest attempt first. */
@@ -110,11 +127,11 @@ export async function runJobs({
   observeRead = (_url, operation) => operation(),
 }) {
   assert.ok(
-    Number.isSafeInteger(run.run_attempt) &&
-      run.run_attempt > 0 &&
-      run.run_attempt <= maxRunAttempts,
+    Number.isSafeInteger(run.run_attempt) && run.run_attempt > 0,
     incompleteJobs
   );
+  if (run.run_attempt > maxRunAttempts)
+    throw new PublicationHistoryBudgetError('run-attempts', maxRunAttempts);
   const attempts = Array.from(
     { length: run.run_attempt },
     (_, index) => run.run_attempt - index

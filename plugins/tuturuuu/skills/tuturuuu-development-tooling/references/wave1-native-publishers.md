@@ -154,6 +154,13 @@ Retain only reviewed resource names, bounded status and count metadata,
 and allowlisted child metadata. See the
 [Wave-1 publisher runbook](../../../../../apps/docs/build/devops/github-actions-runbook.mdx#independent-wave-1-releases).
 
+Prefilter direct dispatches with their app-bound run title or exact-source
+artifact evidence. Keep planner runs and ambiguous legacy dispatches in
+the replay walk. Verify the current job and stop on the first accepted
+publication or confirmed restore. A complete empty walk still requires
+the serving-source and rollback proofs. An exhausted budget refuses and
+records the last safe read coordinates.
+
 A matching version needs a distinct earlier rollback. Bound all preflight reads
 under one deadline, filter attachments to the Worker across all account zones,
 and pass only the CLI environment it needs. Dry-run output belongs outside the

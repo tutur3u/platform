@@ -1,5 +1,9 @@
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  noPriorPublicationHistory,
+  PublicationHistoryBudgetError,
+} from './wave1-native-history-outcomes.mjs';
 import { NativeUploadError } from './wave1-native-upload-error.mjs';
 
 const step = 'Read-only production preflight';
@@ -34,8 +38,8 @@ const sourceFiles = new Set([
 ]);
 
 // Only fixed operations and known names cross the diagnostic boundary. Numeric
-// pagination coordinates are safe to retain. URLs, cursors and IDs stay out.
-function readTarget(url, worker, scope) {
+// run and page coordinates are safe to retain. URLs, cursors and Cloudflare IDs stay out.
+function readTarget(url, worker, scope, receiptCoordinates) {
   const { hostname, pathname, searchParams } = new URL(url);
   const page = searchParams.get('page');
   const position =
@@ -68,17 +72,55 @@ function readTarget(url, worker, scope) {
           : worker + position,
       ];
     }
-    if (resource === 'artifacts' || resource === 'zip')
+    if (resource === 'artifacts') {
+      const run = /\/actions\/runs\/(\d{1,16})\/artifacts$/u.exec(pathname);
+      const attempt = /-(\d{1,3})$/u.exec(searchParams.get('name') ?? '');
+      const target = run
+        ? worker +
+          ' (run ' +
+          run[1] +
+          (attempt ? ', attempt ' + attempt[1] : '') +
+          ')'
+        : worker;
       return [
-        'GitHub publication receipt ' +
-          (resource === 'zip' ? 'download' : 'inventory'),
-        worker,
+        searchParams.has('name')
+          ? 'GitHub publication receipt inventory'
+          : 'GitHub publication run ownership artifacts',
+        target,
+      ];
+    }
+    if (resource === 'zip')
+      return [
+        'GitHub publication receipt download',
+        receiptTarget(worker, receiptCoordinates),
       ];
     if (segments.at(-2) === 'compare')
       return ['GitHub publication source comparison', worker];
     return ['GitHub control-plane read', worker];
   }
-  return ['GitHub publication receipt storage', worker];
+  return [
+    'GitHub publication receipt storage',
+    receiptTarget(worker, receiptCoordinates),
+  ];
+}
+
+function receiptTarget(worker, coordinates) {
+  if (
+    !Number.isSafeInteger(coordinates?.run) ||
+    coordinates.run < 1 ||
+    !Number.isSafeInteger(coordinates.attempt) ||
+    coordinates.attempt < 1 ||
+    coordinates.attempt > 999
+  )
+    return worker;
+  return (
+    worker +
+    ' (run ' +
+    coordinates.run +
+    ', attempt ' +
+    coordinates.attempt +
+    ')'
+  );
 }
 
 function assertionSource(error) {
@@ -124,6 +166,14 @@ function observedFailure(error, check) {
   if (status) return status;
   if (error?.code === 'ERR_WAVE1_RECEIPT_DECODE')
     return 'publication receipt archive decode failed';
+  if (error instanceof PublicationHistoryBudgetError)
+    return (
+      'publication history budget exhausted (' +
+      error.kind +
+      ', limit ' +
+      error.limit +
+      ')'
+    );
   if (error?.name === 'TimeoutError') return 'timed out';
   if (error?.name === 'AbortError') return 'aborted';
   if (error?.name === 'UploadLimitsError') return 'upload limits exceeded';
@@ -163,17 +213,47 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
     expected: 'known app, full source SHA and preflight mode',
   };
   const reads = new WeakMap();
+  let historyOutcome;
+  const appendSummary = (title, detail) => {
+    if (!env.GITHUB_STEP_SUMMARY) return;
+    try {
+      appendFileSync(
+        env.GITHUB_STEP_SUMMARY,
+        '\n### ' + title + '\n\n' + detail + '\n'
+      );
+    } catch {
+      console.error('Unable to write the production preflight step summary');
+    }
+  };
   return {
+    recordHistoryOutcome(outcome) {
+      if (!enabled || outcome !== noPriorPublicationHistory.kind) return;
+      historyOutcome = outcome;
+      appendSummary(
+        'Wave-1 publication history',
+        app + ' has no prior publication history.'
+      );
+    },
     mark(check, expected, target = worker ?? app, actual) {
       if (enabled) current = { check, target, expected, actual };
     },
-    async read(url, operation, expected = 'HTTP 2xx with JSON') {
+    async read(
+      url,
+      operation,
+      expected = 'HTTP 2xx with JSON',
+      receiptCoordinates
+    ) {
       if (!enabled) return operation();
       try {
         return await operation();
       } catch (error) {
         if (enabled && error instanceof Error && !reads.has(error)) {
-          const [check, target] = readTarget(url, worker, current.target);
+          const [check, target] = readTarget(
+            url,
+            worker,
+            current.target,
+            receiptCoordinates
+          );
           reads.set(error, { check, target, expected });
         }
         throw error;
@@ -196,6 +276,15 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
         elapsedMs: Date.now() - startedAt,
         source: assertionSource(error),
       };
+      if (historyOutcome) failure.historyOutcome = historyOutcome;
+      if (error instanceof PublicationHistoryBudgetError) {
+        failure.historyOutcome = 'publication-history-budget-exhausted';
+        failure.historyBudget = { kind: error.kind, limit: error.limit };
+        failure.lastHistoryRead = {
+          check: context.check,
+          target: context.target,
+        };
+      }
       if (error?.code === 'ERR_ASSERTION' && !reads.has(error)) {
         failure.assertion = {
           expected: assertionType(error.expected),
@@ -231,18 +320,7 @@ export function preflightDiagnostics({ app, worker, sha, env, enabled }) {
           );
         }
       }
-      if (env.GITHUB_STEP_SUMMARY) {
-        try {
-          appendFileSync(
-            env.GITHUB_STEP_SUMMARY,
-            `\n### Wave-1 preflight failed\n\n${line}\n`
-          );
-        } catch {
-          console.error(
-            'Unable to write the production preflight step summary'
-          );
-        }
-      }
+      appendSummary('Wave-1 preflight failed', line);
     },
   };
 }

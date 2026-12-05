@@ -6,10 +6,19 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import {
+  historyReadCapMs,
   historyReader,
   originalExecutions,
   runJobs,
 } from './wave1-native-history-reads.mjs';
+import {
+  canPublishApp,
+  dispatchWorkflow,
+} from './wave1-native-history-app.mjs';
+import {
+  noPriorPublicationHistory,
+  PublicationHistoryBudgetError,
+} from './wave1-native-history-outcomes.mjs';
 import { isResolvedFailedNoWrite } from './wave1-native-production-resolution.mjs';
 
 export const uploadStepName = 'Upload once without attaching serving topology';
@@ -20,9 +29,11 @@ export async function publicationReceipt({
   env,
   fetcher,
   app,
+  deadline,
   observeRead = (_url, operation) => operation(),
 }) {
-  const signal = AbortSignal.timeout(15_000);
+  const timeout = AbortSignal.timeout(15_000);
+  const signal = deadline ? AbortSignal.any([deadline, timeout]) : timeout;
   const location = await observeRead(
     url,
     async () => {
@@ -115,7 +126,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
 export const plannerPublicationSince = '2026-11-25T00:00:00Z';
 export const publicationRunSources = [
   {
-    workflow: 'wave1-native-production.yaml',
+    workflow: dispatchWorkflow,
     filter: 'event=workflow_dispatch',
   },
   {
@@ -131,6 +142,8 @@ export const publicationRunSources = [
 export const runPageSize = 25;
 // 40 pages of 25 runs bound each source at 1,000 runs.
 export const maxRunPages = 40;
+// GitHub caps each filtered workflow-run search at 1,000 results.
+const filteredRunLimit = 1_000;
 // The walk ends at the newest proven upload. Reaching this many runs without
 // one means the history cannot be proven, so it fails closed.
 export const maxRunsWalked = 100;
@@ -153,6 +166,7 @@ function runReader({ base, source, read }) {
     assert.ok(
       Array.isArray(runs.workflow_runs) &&
         Number.isSafeInteger(runs.total_count) &&
+        runs.total_count >= 0 &&
         runs.workflow_runs.length <= runPageSize,
       incompleteHistory
     );
@@ -179,9 +193,21 @@ function runReader({ base, source, read }) {
   };
   return async function next() {
     if (!buffer.length) {
-      if (total !== undefined && listed.size >= total) return undefined;
+      if (total !== undefined && listed.size >= total) {
+        // A saturated search cannot prove that older runs are absent.
+        if (listed.size >= filteredRunLimit)
+          throw new PublicationHistoryBudgetError(
+            'workflow-search-results',
+            filteredRunLimit
+          );
+        return undefined;
+      }
       page += 1;
-      assert.ok(page <= maxRunPages, incompleteHistory);
+      if (page > maxRunPages)
+        throw new PublicationHistoryBudgetError(
+          'workflow-run-pages',
+          maxRunPages
+        );
       const runs = await readPage(page);
       await assertUnchanged(runs);
       assert.ok(
@@ -193,6 +219,7 @@ function runReader({ base, source, read }) {
       // A page served twice adds no new run, so it never completes the
       // history.
       for (const run of runs.workflow_runs) listed.add(run.id);
+      assert.ok(listed.size <= total, incompleteHistory);
       buffer = [...runs.workflow_runs].sort((a, b) => b.id - a.id);
       if (!buffer.length) return undefined;
     }
@@ -214,18 +241,20 @@ async function* productionRuns(context) {
       if (run && (index < 0 || run.id > heads[index].id)) index = candidate;
     if (index < 0) return;
     const run = heads[index];
-    heads[index] = await readers[index]();
     assert.ok(
       Number.isSafeInteger(run.id) && run.id > 0,
       'Malformed prior run identity'
     );
     // A run listed twice is read once; any other run newer than the last one
     // means the listing is out of order.
-    if (seen.has(run.id)) continue;
-    assert.ok(run.id < last, 'Publication history is out of order');
-    seen.add(run.id);
-    last = run.id;
-    yield run;
+    if (!seen.has(run.id)) {
+      assert.ok(run.id < last, 'Publication history is out of order');
+      seen.add(run.id);
+      last = run.id;
+      yield { run, source: publicationRunSources[index].workflow };
+    }
+    // Pull the next page only if the current run did not settle the walk.
+    heads[index] = await readers[index]();
   }
 }
 
@@ -281,27 +310,102 @@ export function isPublicationJob(name, app) {
 }
 
 export async function assertNoEarlierUpload({
+  fetcher,
+  readOptions,
+  preflightDeadline,
+  preflightLimitMs,
+  observeRead = (_url, operation) => operation(),
+  ...options
+}) {
+  const capMs = readOptions?.capMs ?? historyReadCapMs;
+  const started = performance.now();
+  const historyDeadline = AbortSignal.timeout(capMs);
+  const deadline = preflightDeadline
+    ? AbortSignal.any([historyDeadline, preflightDeadline])
+    : historyDeadline;
+  const requireTimeBudget = () => {
+    if (preflightDeadline?.aborted)
+      throw new PublicationHistoryBudgetError(
+        'preflight-time',
+        preflightLimitMs
+      );
+    if (historyDeadline.aborted || performance.now() - started >= capMs)
+      throw new PublicationHistoryBudgetError('time', capMs);
+  };
+  let lastRead;
+  const observe = (url, operation, expected, coordinates) => {
+    lastRead = { url, expected, coordinates };
+    return observeRead(
+      url,
+      async () => {
+        try {
+          requireTimeBudget();
+          const value = await operation();
+          requireTimeBudget();
+          return value;
+        } catch (error) {
+          if (!(error instanceof PublicationHistoryBudgetError))
+            requireTimeBudget();
+          throw error;
+        }
+      },
+      expected,
+      coordinates
+    );
+  };
+  const read = historyReader({
+    ...readOptions,
+    env: options.env,
+    fetcher,
+    cap: deadline,
+    observeRead: observe,
+  });
+  try {
+    const result = await walkPublicationHistory({
+      ...options,
+      fetcher,
+      read,
+      deadline,
+      observeRead: observe,
+    });
+    requireTimeBudget();
+    return result;
+  } catch (error) {
+    if (error instanceof PublicationHistoryBudgetError && lastRead)
+      await observeRead(
+        lastRead.url,
+        () => {
+          throw error;
+        },
+        lastRead.expected,
+        lastRead.coordinates
+      );
+    throw error;
+  }
+}
+
+async function walkPublicationHistory({
   env,
   sha,
   app,
   worker,
   rollback,
   fetcher,
+  read,
+  deadline,
   readReceipt = publicationReceipt,
-  readOptions,
   observeRead,
   onRestoredReceipt,
 }) {
-  const base = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/actions`;
-  const read = historyReader({ ...readOptions, env, fetcher, observeRead });
+  const base =
+    'https://api.github.com/repos/' + env.GITHUB_REPOSITORY + '/actions';
   let walked = 0;
   let sawCurrent = false;
   const assertCurrentSeen = () =>
     assert.ok(sawCurrent, 'Current production run missing from history');
-  for await (const run of productionRuns({ base, read })) {
-    walked += 1;
-    assert.ok(walked <= maxRunsWalked, incompleteHistory);
-    if (String(run.id) === env.GITHUB_RUN_ID) {
+  for await (const { run, source } of productionRuns({ base, read })) {
+    const currentRun = String(run.id) === env.GITHUB_RUN_ID;
+    if (currentRun) {
       assert.ok(
         run.head_sha === sha &&
           run.head_branch ===
@@ -311,12 +415,17 @@ export async function assertNoEarlierUpload({
       sawCurrent = true;
     }
     if (!['main', 'production'].includes(run.head_branch)) continue;
+    if (!currentRun && !(await canPublishApp({ app, source, run, base, read })))
+      continue;
+    walked += 1;
+    if (walked > maxRunsWalked)
+      throw new PublicationHistoryBudgetError('candidate-runs', maxRunsWalked);
     const jobs = await runJobs({ base, run, read, observeRead });
     const publishers = jobs.filter((job) => isPublicationJob(job.name, app));
     // The walk trusts job names only after it recognizes this attempt's own
     // publish job: a renamed caller or job would otherwise hide every
     // earlier upload.
-    if (String(run.id) === env.GITHUB_RUN_ID)
+    if (currentRun)
       assert.ok(
         publishers.some(
           (job) => String(job.run_attempt) === env.GITHUB_RUN_ATTEMPT
@@ -360,7 +469,12 @@ export async function assertNoEarlierUpload({
         env,
         fetcher,
         app,
-        observeRead,
+        deadline,
+        observeRead: (url, operation, expected) =>
+          observeRead(url, operation, expected, {
+            run: run.id,
+            attempt: job.run_attempt,
+          }),
       });
       // A superseded attempt stopped in its read-only preflight because a
       // newer production SHA already served; it never reached the upload.
@@ -428,4 +542,5 @@ export async function assertNoEarlierUpload({
     }
   }
   assertCurrentSeen();
+  return noPriorPublicationHistory;
 }
