@@ -32,6 +32,7 @@
   "playground-cloudflare.yaml",
   "report-review-receipts-contract.yaml",
   "required-account-mfa-contract.yaml",
+  "research-cloudflare.yaml",
   "rewise-cloudflare.yaml",
   "security-checks.yaml",
   "shortener-cloudflare.yaml",

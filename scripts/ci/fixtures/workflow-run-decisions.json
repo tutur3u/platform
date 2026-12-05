@@ -143,6 +143,7 @@
   "release-utils-package.yaml": ["path-filters"],
   "report-review-receipts-contract.yaml": ["path-filters"],
   "required-account-mfa-contract.yaml": ["path-filters"],
+  "research-cloudflare.yaml": ["path-filters"],
   "rewise-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "roadmap-cloudflare.yaml": ["path-filters", "planner-affected-gate"],
   "rust-backend.yml": ["path-filters"],

@@ -131,6 +131,7 @@ const PROTECTED_TRIGGERS = {
   'infrastructure-cloudflare.yaml': 'd95a9dfc1ca804ed',
   'learn-cloudflare.yaml': '2fdf149abff044ee',
   'lms-cloudflare.yaml': 'b9ba68aec8c08d78',
+  'research-cloudflare.yaml': '99b3a33969ab3f06',
   'marketing-cloudflare.yaml': '975602b8f7271cbc',
   'mind-cloudflare.yaml': '72e9629135c6a13c',
   'teach-cloudflare.yaml': 'b37341dc49021b0b',

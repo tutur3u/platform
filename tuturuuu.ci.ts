@@ -127,6 +127,7 @@ export const ci = {
   'chat-cloudflare.yaml': true,
   'learn-cloudflare.yaml': true,
   'lms-cloudflare.yaml': true,
+  'research-cloudflare.yaml': true,
   'infrastructure-cloudflare.yaml': true,
   'mind-cloudflare.yaml': true,
   'teach-cloudflare.yaml': true,

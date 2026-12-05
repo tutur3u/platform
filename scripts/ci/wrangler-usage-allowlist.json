@@ -3567,6 +3567,16 @@
       },
       "digest": "aba0d9cb39738a5d38ae942061604adfe84a0f6266913037cdf9d4b47a5ae757"
     },
+    "scripts/ci/research-native-artifact.test.py": {
+      "lines": 1,
+      "uses": 1,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/pull/8051",
+        "reason": "The Research seal test fixture names the Void producer metadata file (.void-wrangler.jsonc) that the shared sealer requires. It invokes no deployment tool; the void-wave1 publication gap and its removal condition remain."
+      },
+      "digest": "3158808bfeafb55ca5a445a88412a7d8cd261f3883c394f48d07be55bd55cb92"
+    },
     "scripts/ci/rewise-native-artifact.test.py": {
       "lines": 5,
       "uses": 5,

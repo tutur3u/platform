@@ -98,6 +98,7 @@ const HEAVY_PR_WORKFLOWS = [
   'public-schema-guard.yaml',
   'report-review-receipts-contract.yaml',
   'required-account-mfa-contract.yaml',
+  'research-cloudflare.yaml',
   'rewise-cloudflare.yaml',
   'roadmap-cloudflare.yaml',
   'sdk-package-qualification.yaml',

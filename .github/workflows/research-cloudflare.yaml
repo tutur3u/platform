@@ -1,0 +1,84 @@
+name: Research Cloudflare Artifact
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    paths: &research-paths
+      - 'apps/research/**'
+      - 'packages/research-core/**'
+      - 'packages/research-ui/**'
+      - 'packages/start-bridge/**'
+      - 'packages/satellite/**'
+      - 'packages/auth/**'
+      - 'packages/supabase/**'
+      - 'packages/ui/**'
+      - 'packages/utils/**'
+      - 'packages/icons/**'
+      - 'scripts/ci/*native-artifact.py'
+      - 'scripts/ci/research-native-artifact.test.py'
+      - '.github/workflows/research-cloudflare.yaml'
+      - 'bun.lock'
+  push:
+    branches: [main]
+    paths: *research-paths
+permissions:
+  actions: read
+  contents: read
+  deployments: read
+concurrency:
+  group: research-cloudflare-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ (github.run_attempt > 1 || (github.event_name != 'pull_request' && github.event_name != 'pull_request_target' && (github.event_name != 'push' || (github.ref == 'refs/heads/main' && (vars.PROMOTION_PIN_SHAS != '' || !endsWith(github.workflow_ref, '/.github/workflows/research-cloudflare.yaml@refs/heads/main'))) || github.ref == 'refs/heads/production' || startsWith(github.ref, 'refs/heads/release-please--branches--')))) && format('{0}-{1}-{2}', github.sha, github.run_id, github.run_attempt) || 'latest' }}${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ready-for-ci') && '-unadmitted' || '' }}
+  cancel-in-progress: ${{ !(github.run_attempt > 1) && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || (github.event_name == 'push' && (github.ref != 'refs/heads/main' || (vars.PROMOTION_PIN_SHAS == '' && endsWith(github.workflow_ref, '/.github/workflows/research-cloudflare.yaml@refs/heads/main'))) && github.ref != 'refs/heads/production' && !startsWith(github.ref, 'refs/heads/release-please--branches--'))) }}
+jobs:
+  check-ci:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')
+    uses: ./.github/workflows/ci-check.yml
+    with:
+      workflow_name: research-cloudflare.yaml
+  artifact:
+    needs: check-ci
+    if: ${{ ((needs.check-ci.outputs.should_run == 'true' || github.ref == 'refs/heads/production')) && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ready-for-ci')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RESEARCH_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ env.RESEARCH_SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24.22.3
+      - uses: ./.github/actions/setup-bun-with-retry
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Record source metadata
+        env:
+          PLATFORM_BUILD_COMMIT_HASH: ${{ env.RESEARCH_SOURCE_SHA }}
+          PLATFORM_BUILD_REF_NAME: ${{ github.head_ref || github.ref_name }}
+          PLATFORM_BUILD_ENVIRONMENT: production
+        run: bun scripts/ci/generate-build-metadata.ts
+      - run: bun turbo:local run build --filter="@tuturuuu/research^..." --concurrency=2
+      - run: bun run --cwd apps/research type-check
+      - run: bun run --cwd apps/research test
+      - run: python3 scripts/ci/research-native-artifact.test.py
+      - run: bun run --cwd apps/research build:cloudflare
+      - name: Seal and exercise the emitted Worker
+        run: |
+          python3 scripts/ci/research-native-artifact.py seal apps/research --receipt "$RUNNER_TEMP/research-native-artifact.json"
+          bun run --cwd apps/research test:runtime
+          python3 scripts/ci/research-native-artifact.py verify apps/research --receipt "$RUNNER_TEMP/research-native-artifact.json"
+          python3 scripts/ci/research-native-artifact.py pack apps/research --receipt "$RUNNER_TEMP/research-native-artifact.json" --archive "$RUNNER_TEMP/research-native-artifact.tar.gz"
+          mkdir "$RUNNER_TEMP/restored-research"
+          python3 scripts/ci/research-native-artifact.py restore "$RUNNER_TEMP/restored-research" --receipt "$RUNNER_TEMP/research-restored.json" --archive "$RUNNER_TEMP/research-native-artifact.tar.gz"
+          RESEARCH_ARTIFACT_DIR="$RUNNER_TEMP/restored-research" bun run --cwd apps/research test:runtime
+          cd "$RUNNER_TEMP"
+          sha256sum research-native-artifact.json research-native-artifact.tar.gz > research-native-artifact.sha256
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: research-worker-${{ env.RESEARCH_SOURCE_SHA }}
+          path: ${{ runner.temp }}/research-native-artifact.*
+          retention-days: 7
+          if-no-files-found: error
