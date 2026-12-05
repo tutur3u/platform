@@ -36,7 +36,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Exact 40-hex commit on main or production to build.
+        description: Exact 40-hex SHA of this main dispatch (must equal github.sha).
         required: true
         type: string
       families:
@@ -70,10 +70,17 @@ jobs:
             echo "::error::sha must be an exact 40-character lowercase commit" >&2
             exit 1
           fi
+          # Jobs check out github.sha, the commit this run was triggered from,
+          # never an input-chosen commit: code from an arbitrary pin must not
+          # run with main's cache scope.
+          if [[ "$INPUT_SHA" != "$GITHUB_SHA" ]]; then
+            echo "::error::sha must equal the dispatched head $GITHUB_SHA" >&2
+            exit 1
+          fi
           echo "sha=$INPUT_SHA" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.pin.outputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
@@ -140,7 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Confirm the checkout is the pin
         run: test "$(git rev-parse HEAD)" = "$SHA"
@@ -204,7 +211,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.plan.outputs.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
             /.node-version

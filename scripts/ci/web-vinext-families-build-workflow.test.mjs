@@ -151,6 +151,14 @@ test('the pin is validated and checked out exactly', () => {
     /git merge-base --is-ancestor "\$SHA" origin\/production/u
   );
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$SHA"/u);
+  // The pin is the run's own commit, and every checkout takes github.sha, so
+  // no job runs input-chosen code with main's cache scope.
+  assert.match(workflow, /if \[\[ "\$INPUT_SHA" != "\$GITHUB_SHA" \]\]; then/u);
+  const refs = [...workflow.matchAll(/^ {10}ref: (.+)$/gmu)].map(
+    (match) => match[1]
+  );
+  assert.equal(refs.length, 3);
+  for (const ref of refs) assert.equal(ref, '${{ github.sha }}');
   // Inputs reach shell through env, never by expression interpolation.
   for (const line of lines.filter((line) =>
     /^\s+(?:run: |[^:]*\$\(|echo)/u.test(line)

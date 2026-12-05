@@ -136,7 +136,8 @@ rejects an upload whose source maps exceed 60 MiB (error 10021), and the
 
 `.github/workflows/web-vinext-families-build.yaml` builds and seals families
 in GitHub Actions instead of on an operator machine. It runs on
-`workflow_dispatch` only, with inputs `sha` (an exact 40-hex commit) and
+`workflow_dispatch` only, with inputs `sha` (the exact 40-hex commit the
+dispatch runs from, so the current `main` tip) and
 `families` (a comma list; empty builds every enabled family in
 `families.json`). It never publishes: the token is `contents: read`, it reads
 no secret and holds no Cloudflare credential. The `cf deploy --dry-run` inside
@@ -145,8 +146,12 @@ no secret and holds no Cloudflare credential. The `cf deploy --dry-run` inside
 The workflow:
 
 1. Runs only for `tutur3u/platform` dispatched from `main`. It refuses a `sha`
-   that is not 40 lowercase hex or not an ancestor of `origin/main` or
-   `origin/production`, and checks that `HEAD` is that commit.
+   that is not 40 lowercase hex, differs from the run's `github.sha`, or is
+   not an ancestor of `origin/main` or `origin/production`, and checks that
+   `HEAD` is that commit. Every job checks out `github.sha`, never an
+   input-chosen commit, so no code outside the dispatched head runs with the
+   default branch's Actions cache scope (CodeQL
+   `actions/cache-poisoning/poisonable-step`).
 2. Builds each family in its own job (Node from `.node-version`, Bun 1.4.4,
    frozen install, no caches, extra swap). It generates the build metadata
    with `PLATFORM_BUILD_ENVIRONMENT=production` and runs `build-family.sh`.

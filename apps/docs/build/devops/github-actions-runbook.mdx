@@ -327,7 +327,8 @@ Test must pass on the selected SHA whenever Vitest setup dependencies
 cannot be resolved statically.
 
 - For a Web Vinext family, dispatch `web-vinext-families-build.yaml` on
-  `main` with `sha` and the desired `families`. Use the successful seal run
+  `main` with `sha` set to the current `main` tip and the desired
+  `families`; the workflow refuses any other `sha`. Use the successful seal run
   ID and the same explicit family list in
   `web-vinext-families-publish.yaml`. The publisher verifies the sealed
   artifact, stages it, and verifies public build identity and traffic
