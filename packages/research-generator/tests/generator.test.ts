@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import {
   assertNoHeldOut,
+  assertSplitAccess,
   generateDataset,
   generatorVersion,
   HeldOutAccessError,
@@ -98,6 +99,11 @@ test('held-out data can never be selected for tuning', async () => {
   expect(() => selectSplits(truth, ['train', 'held-out'], 'tuning')).toThrow(
     HeldOutAccessError
   );
+  expect(() => assertSplitAccess(['held-out'], 'tuning')).toThrow(
+    HeldOutAccessError
+  );
+  expect(() => assertSplitAccess(['train', 'dev'], 'tuning')).not.toThrow();
+  expect(() => assertSplitAccess(['held-out'], 'evaluation')).not.toThrow();
   const tuning = tuningView(truth);
   expect(tuning.cases.length).toBeGreaterThan(0);
   expect(tuning.cases.every((entry) => entry.split !== 'held-out')).toBe(true);

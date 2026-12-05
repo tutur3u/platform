@@ -19,9 +19,16 @@ async function sources(directory: string): Promise<string[]> {
 }
 
 const forbidden =
-  /from\s+['"](node:[^'"]+|fs|path|os|child_process|next(\/[^'"]*)?|react(-dom)?(\/[^'"]*)?|cloudflare:[^'"]+|@cloudflare\/[^'"]+|@tuturuuu\/research-cloudflare)['"]/;
+  /(?:\bfrom\s+|\bimport\s*\(?\s*)['"](node:[^'"]+|fs|path|os|child_process|next(\/[^'"]*)?|react(-dom)?(\/[^'"]*)?|cloudflare:[^'"]+|@cloudflare\/[^'"]+|@tuturuuu\/research-cloudflare)['"]/;
 
 test('portable ingest and generator sources import no Node, Next, React or Cloudflare runtime', async () => {
+  for (const sample of [
+    "import { readFile } from 'node:fs';",
+    "import 'node:fs';",
+    "await import('node:fs')",
+    "export { x } from 'react';",
+  ])
+    expect(forbidden.test(sample), sample).toBe(true);
   const files = [
     ...(await sources(join(packages, 'research-ingest', 'src'))),
     ...(await sources(join(packages, 'research-generator', 'src'))),
