@@ -544,3 +544,85 @@ test('a symlink may bring a lexically outside citation inside the repo', (t) => 
     );
   }
 });
+
+test('skips only exact root mirrors and node_modules directory segments', () => {
+  const cases = [
+    ['node_modules/pkg/AGENTS.md', false],
+    ['apps/web/node_modules/pkg/AGENTS.md', false],
+    ['apps/web/x_node_modules/pkg/AGENTS.md', true],
+    ['apps/web/node_modules_suffix/pkg/AGENTS.md', true],
+    ['.agent/AGENTS.md', false],
+    ['.agents/AGENTS.md', false],
+    ['skills/foo/SKILL.md', false],
+    ['plugins/tuturuuu/skills/foo/SKILL.md', true],
+    ['.claude/AGENTS.md', false],
+    ['apps/web/.claude/AGENTS.md', true],
+    ['apps/web/AGENTS.md', true],
+  ];
+  for (const [file, expected] of cases) {
+    assert.equal(isGuidanceFile(file), expected, file);
+  }
+  const file = 'apps/web/x_node_modules/pkg/AGENTS.md';
+  assert.deepEqual(scan({ [file]: '[broken](missing.md)' }), [
+    { file, line: 1, cited: 'missing.md' },
+  ]);
+});
+
+test('a missing file, a non-directory ancestor and a directory are harmless', (t) => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-read-'));
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(rootDir, 'not-a-dir'), '');
+  fs.mkdirSync(path.join(rootDir, 'AGENTS.md'));
+  assert.deepEqual(
+    findDeadGuidancePaths({
+      rootDir,
+      files: ['CLAUDE.md', 'not-a-dir/CLAUDE.md', 'AGENTS.md'],
+    }),
+    []
+  );
+});
+
+function changeAfterMeasurement(t, target, change) {
+  const { statSync, fstatSync } = fs;
+  const { ino, dev } = statSync(target);
+  let changed = false;
+  const measure = (stat) => {
+    if (!changed && stat.ino === ino && stat.dev === dev) {
+      changed = true;
+      change();
+    }
+    return stat;
+  };
+  t.mock.method(fs, 'statSync', (...args) => measure(statSync(...args)));
+  t.mock.method(fs, 'fstatSync', (...args) => measure(fstatSync(...args)));
+}
+
+test('reads the same guidance file it measured when the name is replaced', (t) => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-replace-'));
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const target = path.join(rootDir, 'AGENTS.md');
+  const replacement = path.join(rootDir, 'replacement');
+  fs.writeFileSync(target, '[existing](README.md)');
+  fs.writeFileSync(replacement, '[new](missing.md)');
+  fs.writeFileSync(path.join(rootDir, 'README.md'), '');
+  changeAfterMeasurement(t, target, () => fs.renameSync(replacement, target));
+  assert.deepEqual(
+    findDeadGuidancePaths({ rootDir, files: ['AGENTS.md'] }),
+    []
+  );
+  assert.equal(fs.readFileSync(target, 'utf8'), '[new](missing.md)');
+});
+
+test('rejects growth past the 1 MiB limit after measuring the same file', (t) => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'guidance-grow-'));
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const target = path.join(rootDir, 'AGENTS.md');
+  fs.writeFileSync(target, '');
+  changeAfterMeasurement(t, target, () =>
+    fs.truncateSync(target, 1024 * 1024 + 1)
+  );
+  assert.throws(
+    () => findDeadGuidancePaths({ rootDir, files: ['AGENTS.md'] }),
+    /AGENTS.md exceeds the 1048576-byte agent guidance limit/
+  );
+});

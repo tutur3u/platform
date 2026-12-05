@@ -34,8 +34,20 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const MAX_GUIDANCE_BYTES = 1024 * 1024;
 const PRIVATE_DOCS_INDEX = 'docs-internal/README.md';
 const ALLOWLIST = 'scripts/check-agent-guidance-paths/allowlist.json';
-const VENDORED =
-  /^(?:\.agents?|\.claude|\.codex|\.continue|\.cursor|\.gemini|\.junie|\.opencode|\.trae|\.windsurf|skills|node_modules)\/|\/node_modules\//;
+const ROOT_GUIDANCE_MIRRORS = new Set([
+  '.agent',
+  '.agents',
+  '.claude',
+  '.codex',
+  '.continue',
+  '.cursor',
+  '.gemini',
+  '.junie',
+  '.opencode',
+  '.trae',
+  '.windsurf',
+  'skills',
+]);
 const ROOTS =
   /^(?:apps|packages|scripts|plugins|docs-internal|docs|supabase|tests|\.github)\//;
 const SKILL_RELATIVE = /^(?:references|scripts|assets|agents)\//;
@@ -51,7 +63,12 @@ function isAgentInstructionFile(file) {
 
 function isGuidanceFile(file) {
   const normalized = file.replaceAll('\\', '/');
-  if (VENDORED.test(normalized)) return false;
+  const directories = normalized.split('/').slice(0, -1);
+  if (
+    ROOT_GUIDANCE_MIRRORS.has(directories[0]) ||
+    directories.includes('node_modules')
+  )
+    return false;
   if (isAgentInstructionFile(normalized)) return true;
   return /^plugins\/tuturuuu\/skills\/.+\.md$/.test(normalized);
 }
@@ -247,17 +264,37 @@ function readAllowlist(readText) {
 
 function readWorkingTreeText(rootDir, file) {
   const target = path.join(rootDir, file);
+  const tooLarge = () =>
+    new Error(
+      file + ' exceeds the ' + MAX_GUIDANCE_BYTES + '-byte agent guidance limit'
+    );
+  let fd;
   try {
-    const stat = fs.statSync(target);
-    if (!stat.isFile()) return null;
-    if (stat.size > MAX_GUIDANCE_BYTES)
-      throw new Error(
-        `${file} exceeds the ${MAX_GUIDANCE_BYTES}-byte agent guidance limit`
-      );
-    return fs.readFileSync(target, 'utf8');
+    fd = fs.openSync(target, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
   } catch (error) {
-    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
-    return null;
+    if (
+      ['ENOENT', 'ENOTDIR', 'EISDIR', 'ENXIO', 'ENOTSUP'].includes(error.code)
+    )
+      return null;
+    throw error;
+  }
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return null;
+    if (stat.size > MAX_GUIDANCE_BYTES) throw tooLarge();
+
+    // Read one extra byte to detect growth after fstat without an unbounded read.
+    const bytes = Buffer.allocUnsafe(MAX_GUIDANCE_BYTES + 1);
+    let size = 0;
+    while (size < bytes.length) {
+      const count = fs.readSync(fd, bytes, size, bytes.length - size, null);
+      if (!count) break;
+      size += count;
+    }
+    if (size > MAX_GUIDANCE_BYTES) throw tooLarge();
+    return bytes.toString('utf8', 0, size);
+  } finally {
+    fs.closeSync(fd);
   }
 }
 
