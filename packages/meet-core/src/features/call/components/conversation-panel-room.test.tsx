@@ -13,6 +13,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import vi_messages from '../../../../../../apps/meet/messages/vi.json';
 import { useMeetCallUx } from '../prejoin/use-meet-call-ux';
+import { roomHidesEarlierChat } from '../lib/room-chat-visibility';
 import { ConversationPanel } from './conversation-panel';
 
 const f = vi.hoisted(() => ({ ask: vi.fn() }));
@@ -54,7 +55,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function show(meetUxV2 = false) {
+function show(meetUxV2 = false, earlierChatHidden?: boolean) {
   vi.mocked(useMeetCallUx).mockReturnValue(meetUxV2);
   const onSendChat = vi.fn(async () => ({ id: 'sent' }));
   render(
@@ -71,6 +72,7 @@ function show(meetUxV2 = false) {
           accountId="synthetic-account"
           selfUserId="me"
           onSendChat={onSendChat}
+          earlierChatHidden={earlierChatHidden}
         />
       </NextIntlClientProvider>
     </QueryClientProvider>
@@ -93,6 +95,43 @@ it('keeps the room audience note in the empty state only', () => {
   expect(screen.getAllByText(call.room_chat_audience)).toHaveLength(1);
   const empty = screen.getByText(call.chat_empty).parentElement;
   expect(empty?.textContent).toContain(call.room_chat_audience);
+});
+
+it('tells a first-time guest that later arrivals miss earlier chat while the room hides it', () => {
+  // A host left hide-earlier-chat at its default, so the guest's chat is empty.
+  const hidden = roomHidesEarlierChat({
+    settings: {},
+    settingsFeatures: ['chatHistory'],
+  });
+  expect(hidden).toBe(true);
+  show(false, hidden);
+  const empty = screen.getByText(call.chat_empty).parentElement;
+  expect(empty?.textContent).toContain(
+    "Messages are visible to people in the room now; people who join later won't see earlier messages."
+  );
+  expect(empty?.textContent).not.toContain(call.room_chat_audience);
+  expect(vi_messages.meet.call.room_chat_audience_from_join).toBeTruthy();
+  expect(vi_messages.meet.call.room_chat_audience_from_join).not.toBe(
+    call.room_chat_audience_from_join
+  );
+});
+
+it('keeps the join-later wording when the host shows earlier chat or the room cannot hide it', () => {
+  for (const state of [
+    { settings: { hideEarlierChat: false }, settingsFeatures: ['chatHistory'] },
+    { settings: {}, settingsFeatures: [] },
+    { settings: {} },
+  ]) {
+    const hidden = roomHidesEarlierChat(state);
+    expect(hidden).toBe(false);
+    show(false, hidden);
+    const empty = screen.getByText(call.chat_empty).parentElement;
+    expect(empty?.textContent).toContain(
+      'Everyone in the room can see these, including people who join later.'
+    );
+    expect(empty?.textContent).not.toContain(call.room_chat_audience_from_join);
+    cleanup();
+  }
 });
 
 it('keeps one short audience line in the empty state, with no @mira hint', () => {

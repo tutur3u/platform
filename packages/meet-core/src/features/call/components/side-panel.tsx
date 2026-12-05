@@ -50,6 +50,7 @@ export function SidePanel({
   accountId,
   wsId,
   waiting,
+  earlierChatHidden,
 }: {
   roomFeedback?: boolean;
   pendingMiraAsks?: ContextType<typeof RoomMiraAskQueue>;
@@ -80,6 +81,8 @@ export function SidePanel({
   accountId: string;
   wsId?: string;
   waiting: MeetRealtimeWaitingParticipant[];
+  /** The room hides chat sent before someone joins. */
+  earlierChatHidden?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const controls = useSyncExternalStore(
@@ -127,6 +130,7 @@ export function SidePanel({
               selfUserId={selfUserId}
               accountId={accountId}
               wsId={wsId}
+              earlierChatHidden={earlierChatHidden}
             />
           </RoomMiraAskQueue.Provider>
         ) : (

@@ -5125,6 +5125,7 @@
       "review_requests": "Review requests",
       "room_chat": "Everyone",
       "room_chat_audience": "Everyone in the room can see these, including people who join later.",
+      "room_chat_audience_from_join": "Messages are visible to people in the room now; people who join later won't see earlier messages.",
       "room_deadline": "This meeting ends at {time}.",
       "room_time_action": "Meeting ends in",
       "room_time_expired": "Meeting time limit reached",

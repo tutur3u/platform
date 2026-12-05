@@ -54,6 +54,7 @@ import { CallPanelOwnerContext } from './resizable-call-panel';
 import { CallHeaderControls } from './call-header-controls';
 import type { CallShellContentProps } from './call-shell-props';
 import { SidePanel } from './side-panel';
+import { roomHidesEarlierChat } from '../lib/room-chat-visibility';
 import { CallStageOverlays, StageScreenAudio } from './call-stage-overlays';
 import { useStageJoinQr } from '../hooks/use-stage-join-qr';
 import { runsRoomActivities } from '../tools/live-activities/activity-manager';
@@ -592,6 +593,7 @@ function CallShellContent({
             qaLive={stage.isOpen(toolActivityId('live-qa'))}
             canManage={canManage}
             chat={state.chat}
+            earlierChatHidden={roomHidesEarlierChat(state)}
             onClose={() => setDrawer(null)}
             onDecideAdmission={room.decideAdmission}
             onMute={(userId) => room.muteParticipant(userId, ['audio'])}

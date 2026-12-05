@@ -6421,6 +6421,7 @@
       "room_admin_workspace_required": "Tính năng này dành cho quản trị viên phòng thuộc không gian làm việc của cuộc họp.",
       "room_chat": "Mọi người",
       "room_chat_audience": "Cả phòng đều xem được tin nhắn này, kể cả người tham gia sau.",
+      "room_chat_audience_from_join": "Người đang ở trong phòng xem được tin nhắn; người tham gia sau sẽ không thấy tin nhắn trước đó.",
       "room_deadline": "Cuộc họp kết thúc lúc {time}.",
       "room_ends": "Phòng kết thúc",
       "room_maximum": "Số người tối đa trong phòng",

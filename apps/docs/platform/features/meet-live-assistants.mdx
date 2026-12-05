@@ -239,8 +239,13 @@ dismissable **Mira is on** line per acceptance revision.
 The Meeting Room composer reads **Message everyone**. In Meet with
 `MEET_UX_V2` on, **Ask Mira** is an icon button with a tooltip. With the flag off
 and in Parley, it shows a text label when the composer has room. The empty
-room chat shows one audience line (everyone in the room can see
-messages, including people who join later) and no @mira hint. While anyone is
+room chat shows one audience line and no @mira hint. The line follows the
+room's effective **Hide earlier chat** setting: while the room hides earlier
+chat (the default in rooms that list the `chatHistory` settings feature), it
+says people in the room now can see messages and people who join later will
+not see earlier ones; otherwise it says everyone in the room can see messages,
+including people who join later
+([audience line tests](https://github.com/tutur3u/platform/blob/main/packages/meet-core/src/features/call/components/conversation-panel-room.test.tsx)). While anyone is
 using Mira privately, the closed control also announces how many people are. The host or a co-host who is present sees **Turn on Mira**,
 which asks them to accept the Terms of Service and AI use and to confirm that
 everyone in the meeting is 18 or older.

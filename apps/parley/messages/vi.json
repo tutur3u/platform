@@ -5125,6 +5125,7 @@
       "review_requests": "Xem yêu cầu",
       "room_chat": "Mọi người",
       "room_chat_audience": "Cả phòng đều xem được tin nhắn này, kể cả người tham gia sau.",
+      "room_chat_audience_from_join": "Người đang ở trong phòng xem được tin nhắn; người tham gia sau sẽ không thấy tin nhắn trước đó.",
       "room_deadline": "Cuộc họp kết thúc lúc {time}.",
       "room_time_action": "Cuộc họp kết thúc sau",
       "room_time_expired": "Cuộc họp đã hết thời gian",

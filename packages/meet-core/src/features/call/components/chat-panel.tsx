@@ -165,6 +165,7 @@ export function ChatPanel({
   mira,
   qaLive = false,
   participants,
+  earlierChatHidden = false,
 }: {
   mentionRequest?: number;
   onMentionHandled?: () => void;
@@ -181,6 +182,8 @@ export function ChatPanel({
   qaLive?: boolean;
   /** In-call people; chat authors show the same identity badge as the roster. */
   participants?: (MeetParticipantIdentityFlags & { userId: string })[];
+  /** People who join later will not see messages sent before they arrived. */
+  earlierChatHidden?: boolean;
 }) {
   const t = useTranslations('meet.call');
   const tm = useTranslations('meet.call.miraEverywhere');
@@ -446,7 +449,11 @@ export function ChatPanel({
             </div>
             <p className="text-muted-foreground text-sm">{t('chat_empty')}</p>
             <p className="text-muted-foreground text-xs">
-              {t('room_chat_audience')}
+              {t(
+                earlierChatHidden
+                  ? 'room_chat_audience_from_join'
+                  : 'room_chat_audience'
+              )}
             </p>
           </div>
         )}

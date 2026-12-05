@@ -4514,7 +4514,9 @@ Room chat supports Markdown, avatars, and up to five 25 MiB attachments per mess
   by the file's `sharedAt`, so it holds after the message leaves the retained
   chat). A published chat file with no `sharedAt` whose message is gone stays
   hidden from everyone but room admins while earlier chat is hidden or after
-  a clear. Live messages only reach people already in the room.
+  a clear. Live messages only reach people already in the room. The empty
+  room chat's audience line states the same rule (see
+  [Meet live assistants](/platform/features/meet-live-assistants)).
 - Room Mira answers with the asker's view: a mention (the recent 40 messages)
   and Live context use only the chat the asker may see, after the last clear.
   The answer is posted to the whole room. This is an accepted product decision:
