@@ -12,9 +12,9 @@
   },
   "crons": [],
   "summary": {
-    "total": 1010,
+    "total": 1015,
     "categories": {
-      "api": 789,
+      "api": 794,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 998 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 1003 }
   },
   "routes": [
     {
@@ -6448,6 +6448,46 @@
     {
       "pattern": "/api/v1/workspaces/[wsId]/programming/problems",
       "source": "apps/web/src/app/api/v1/workspaces/[wsId]/programming/problems/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/resource-grants/[grantId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/[grantId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/resource-grants/received",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/received/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/resource-grants",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/resource-grants/share-targets/[granteeWsId]",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/share-targets/[granteeWsId]/route.ts",
+      "category": "api",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/[wsId]/resource-grants/share-targets",
+      "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/share-targets/route.ts",
       "category": "api",
       "owner": "web-next",
       "disposition": "Next-fallback",

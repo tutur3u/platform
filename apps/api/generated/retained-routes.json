@@ -6060,6 +6060,56 @@
     "reason": "Unflipped; preserve existing Next handler and proxy guards"
   },
   {
+    "path": "/api/v1/workspaces/{wsId}/resource-grants/{grantId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/[grantId]/route.ts",
+    "sourceSha256": "d01dd8bd3c6a7e14c3be55a4e6758c33f7ab4b9a494e78dc62b2cd32e60fde70",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/resource-grants/received",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/received/route.ts",
+    "sourceSha256": "bf390a2eb3d7b4b74dbeabd28a2bd51ca0194c9285506a5dc82a06dcff721291",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/resource-grants",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/route.ts",
+    "sourceSha256": "e6a63526c7bdca5d96a995d3535c76cf2be30b7c7ac66710983b6d324769da33",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/resource-grants/share-targets/{granteeWsId}",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/share-targets/[granteeWsId]/route.ts",
+    "sourceSha256": "861961b2f27efa13cd6cf8eccf30974a1b16812acc4a1d393089339198e2fc56",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
+    "path": "/api/v1/workspaces/{wsId}/resource-grants/share-targets",
+    "sideEffects": "unknown",
+    "shadow": "never",
+    "source": "apps/web/src/app/api/v1/workspaces/[wsId]/resource-grants/share-targets/route.ts",
+    "sourceSha256": "b2f6ee5457fa8934f8394b2d7a49daac311833caead724f58a629832bb059302",
+    "runtime": "retained-next",
+    "policy": "retained-next-proxy",
+    "reason": "Unflipped; preserve existing Next handler and proxy guards"
+  },
+  {
     "path": "/api/v1/workspaces/{wsId}/roles/{...segments?}",
     "sideEffects": "unknown",
     "shadow": "never",
