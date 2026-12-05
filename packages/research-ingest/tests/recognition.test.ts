@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { encodePng, writePdf } from '@tuturuuu/research-generator';
 import {
   BoundedRecognizer,
@@ -471,4 +471,52 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
   expect(headers.authorization).toBeUndefined();
   expect(headers.cookie).toBeUndefined();
   expect(JSON.stringify(headers)).not.toContain('forge-token');
+});
+
+test('endpoint URLs carrying a username, password, query or fragment are refused', () => {
+  for (const url of [
+    'https://user@gateway.example.invalid/v1',
+    'https://:secret@gateway.example.invalid/v1',
+    'http://user@127.0.0.1:8000/v1',
+    'https://gateway.example.invalid/v1#frag',
+    'https://gateway.example.invalid/v1?token=1',
+  ])
+    expect(() => validateEndpointUrl(url), url).toThrow('loopback');
+});
+
+test('every recognition request carries a 60 second timeout signal', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout');
+  try {
+    const env = await setup();
+    const seen: { url: string; init: RequestInit }[] = [];
+    const router = endpoint(
+      [
+        Response.json({ choices: [{ message: { content: '{"lines":[]}' } }] }),
+        Response.json({ segments: [] }),
+      ],
+      seen
+    );
+    const call = {
+      policy: env.policy,
+      hostId: gpuHost.id,
+      boundary: 'our-machines' as const,
+    };
+    await router.ocr(
+      { ...call, modelId: ocrModel.id },
+      { bytes: png(), mediaType: 'image/png', filename: 'scan.png' }
+    );
+    await router
+      .transcribe(
+        { ...call, modelId: audioModel.id },
+        { bytes: new Uint8Array(8), mediaType: 'audio/wav', filename: 'a.wav' }
+      )
+      .catch(() => undefined);
+    expect(seen.length).toBe(2);
+    expect(timeout.mock.calls.map(([ms]) => ms)).toEqual([60_000, 60_000]);
+    const signals = timeout.mock.results.map((result) => result.value);
+    expect(seen.map(({ init }) => init.signal)).toEqual(signals);
+    expect(signals.every((signal) => signal instanceof AbortSignal)).toBe(true);
+  } finally {
+    timeout.mockRestore();
+  }
 });

@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gzipSync, zipSync } from 'fflate';
 import { expect, test } from 'vitest';
 import { zip } from '@tuturuuu/research-generator';
@@ -10,6 +13,7 @@ import {
   readZipEntry,
   safeMemberName,
 } from '../src';
+import { walkFiles } from '../src/node';
 import { setup } from './helpers';
 
 const text = (value: string) => new TextEncoder().encode(value);
@@ -220,4 +224,96 @@ test('encrypted zip members are skipped and the archive is kept', async () => {
   );
   expect(result).toMatchObject({ status: 'partial', children: [] });
   expect(result.documentId).toBeDefined();
+});
+
+test('control characters in member names are flagged and replaced', () => {
+  expect(safeMemberName('docs/re\u0007port\u001b.txt')).toEqual({
+    name: '_unsafe/re_port_.txt',
+    unsafe: true,
+  });
+  expect(safeMemberName('a\u0000b/c\nd.txt')).toEqual({
+    name: '_unsafe/c_d.txt',
+    unsafe: true,
+  });
+  expect(safeMemberName('plain/tab-free name.txt').unsafe).toBe(false);
+});
+
+test('an archive whose members together expand past four entry caps stops the archive', async () => {
+  const members: Record<string, Uint8Array> = {};
+  for (let index = 0; index < 5; index++)
+    members[`part-${index}.bin`] = new Uint8Array(900).fill(65 + index);
+  const env = await setup();
+  const result = await ingestFile(
+    {
+      projectId: 'p',
+      name: 'parts.zip',
+      bytes: zipSync(members, { level: 0 }),
+    },
+    env,
+    { limits: { maxEntryBytes: 1000 } }
+  );
+  expect(result.status).toBe('unreadable');
+  expect(result.warnings).toContain('limit:maxRunBytes');
+  expect(result.children).toEqual([]);
+
+  const fits = await ingestFile(
+    {
+      projectId: 'p',
+      name: 'fits.zip',
+      bytes: zipSync(
+        { 'a.bin': members['part-0.bin']!, 'b.bin': members['part-1.bin']! },
+        { level: 0 }
+      ),
+    },
+    env,
+    { limits: { maxEntryBytes: 1000 } }
+  );
+  expect(fits.children).toHaveLength(2);
+});
+
+test('a tar member larger than the entry cap is refused before it is read', async () => {
+  const env = await setup();
+  const result = await ingestFile(
+    {
+      projectId: 'p',
+      name: 'big.tar',
+      bytes: tar([
+        { name: 'small.txt', data: text('ok') },
+        { name: 'huge.bin', data: new Uint8Array(2048).fill(66) },
+      ]),
+    },
+    env,
+    { limits: { maxEntryBytes: 1024 } }
+  );
+  expect(result.status).toBe('unreadable');
+  expect(result.warnings).toContain('limit:maxEntryBytes');
+  expect(result.children).toEqual([]);
+});
+
+test('walking an ingest directory reports symlinks and never follows them', async () => {
+  const base = await mkdtemp(join(tmpdir(), 'research-walk-'));
+  try {
+    const root = join(base, 'input');
+    const outside = join(base, 'outside');
+    await mkdir(join(root, 'docs'), { recursive: true });
+    await mkdir(outside);
+    await writeFile(join(root, 'docs', 'a.txt'), 'alpha');
+    await writeFile(join(outside, 'secret.txt'), 'never read');
+    await symlink(
+      join(outside, 'secret.txt'),
+      join(root, 'docs', 'secret.txt')
+    );
+    await symlink(outside, join(root, 'linked-dir'));
+    const walked = await walkFiles(root, 100);
+    expect(walked.files.map((file) => file.name)).toEqual(['docs/a.txt']);
+    expect(walked.skipped.sort()).toEqual([
+      'docs/secret.txt (symlink)',
+      'linked-dir (symlink)',
+    ]);
+    await expect(
+      walkFiles(join(root, 'docs', 'secret.txt'), 100)
+    ).rejects.toThrow();
+  } finally {
+    await rm(base, { recursive: true, force: true });
+  }
 });
