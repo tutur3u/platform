@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { selectorOutput } from './ci-plan.mjs';
 import { EQUIVALENT_WORKFLOWS } from './release-relevant-ci.mjs';
+import { readWorkflowJobBlock } from './workflow-config-test-helpers.js';
 
 const workflow = (file) =>
   readFileSync(
@@ -63,11 +64,15 @@ test('unit shards and Oxc take no planner filter', () => {
     shardRunner,
     /planShards\(discoverPackages\(root\), Number\(total\)\)/u
   );
-  const oxc = workflow('oxc-check.yaml');
-  assert.match(oxc, /oxfmt@[\d.]+ --check \. 2>&1/u);
+  const format = readWorkflowJobBlock('oxc-check.yaml', 'format');
+  const lint = readWorkflowJobBlock('oxc-check.yaml', 'lint');
   assert.match(
-    oxc,
-    /oxlint@[\d.]+ --deny-warnings (?:--threads \d+ )?\. 2>&1/u
+    format,
+    /^ +"\$tool_dir\/node_modules\/\.bin\/oxfmt" --check \.\n +\} 2>&1$/mu
+  );
+  assert.match(
+    lint,
+    /^ +"\$tool_dir\/node_modules\/\.bin\/oxlint" --deny-warnings (?:--threads \d+ )?\.\n +\} 2>&1$/mu
   );
 });
 
