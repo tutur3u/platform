@@ -57,11 +57,12 @@ On every push to `production`:
    and rejects any binding that differs from the serving version.
 6. The candidate is staged at 0% beside the serving version and smoked through
    the `Cloudflare-Workers-Version-Overrides` header, including through the
-   apex gateway mount, once the override reaches the candidate (deployment
-   writes take a few seconds to propagate). Build-info must report the SHA on every origin, each
-   probe must match the serving status and redirect, and the page's scripts and
-   stylesheets must return 200. Afterwards the serving version is restored
-   alone and must read back steadily, so nothing changes for readers yet.
+   apex gateway mount, once the override reaches the candidate steadily: three
+   consecutive override build-info reads must report the SHA. Build-info must
+   report the SHA on every origin, each probe must match the serving status and
+   redirect, and the page's scripts and stylesheets must return 200. Afterwards
+   the serving version is restored alone and must read back steadily, so
+   nothing changes for readers yet. `serving-workers-smoke.mjs` owns the smoke.
 7. `void-cf-publisher.mjs assign --expect-current <serving>` moves 100% of
    traffic only while the captured version still serves, then waits for the
    public build-info to report the SHA. On failure the captured version is
@@ -179,6 +180,22 @@ stop setting to `disabled` and record the run and receipt for the release owner.
   dispatches with `supersede` set to that exact live SHA; the receipt records
   the superseded build. A live build that already contains the source (a newer
   build) is never replaced.
+- **Asset 404s at 0%.** A deployment write reaches the edge machine by
+  machine, and a machine that does not know the staged deployment ignores the
+  override header and answers with the serving version. A page read that way
+  references the serving build's hashed assets, which the candidate does not
+  have, so they return 404 under the override. The smoke attributes each
+  override page to the candidate: every script and stylesheet it references
+  must be a file of the sealed build output
+  (`.cloudflare/output/v0/workers/default/assets`), matched by file name. It
+  re-probes a page that references anything else (up to 6 reads, 5 s apart)
+  and re-checks a non-200 asset (up to 3 reads, 3 s apart). The receipt's
+  `smoke` step lists the re-probes the edge needed under `reprobes`. A failure
+  marked `not in the sealed assets; the page came from another version` means
+  the override never reached the candidate for that page; one without the mark
+  means the candidate really lacks a sealed asset. The first kind is edge
+  propagation and is safe to retry; the second points at the uploaded asset
+  set.
 - **Roll back.** Read `rollbackVersion` from the receipt and run
   `cf workers deployments create --worker <worker> --strategy percentage --versions '[{"version_id":"<rollbackVersion>","percentage":100}]'`.
   Routes, custom domains, schedules and the gateway are never changed by this

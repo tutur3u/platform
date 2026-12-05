@@ -32,8 +32,15 @@ import {
   uncertainPublication,
 } from './satellite-worker-writes.mjs';
 import { restore, run, SCHEDULES } from './serving-workers-restore.mjs';
+import {
+  buildCommit,
+  compareProbe,
+  htmlAssets,
+  sealedAssetNames,
+  smokeCandidate,
+} from './serving-workers-smoke.mjs';
 
-export { restore, SERVING_WORKERS };
+export { buildCommit, compareProbe, htmlAssets, restore, SERVING_WORKERS };
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -86,32 +93,6 @@ export function buildIdentityProblem(body) {
   )
     return `build-info refName is ${info.refName}`;
   return undefined;
-}
-
-/** Same-origin script and stylesheet references a page's HTML loads. */
-export function htmlAssets(html, limit = 4) {
-  const found = [
-    ...html.matchAll(/(?:src|href)="(\/[^"?#]+\.(?:js|css))"/g),
-  ].map((m) => m[1]);
-  return [...new Set(found)].slice(0, limit);
-}
-
-export function compareProbe(candidate, serving) {
-  if (candidate.status >= 500) return `candidate ${candidate.status}`;
-  if (candidate.status !== serving.status)
-    return `status ${candidate.status} differs from serving ${serving.status}`;
-  if ((candidate.location ?? '') !== (serving.location ?? ''))
-    return `redirect ${candidate.location} differs from serving ${serving.location}`;
-  return undefined;
-}
-
-export function buildCommit(body) {
-  try {
-    const info = JSON.parse(body);
-    return info.commitHash ?? info.commit ?? null;
-  } catch {
-    return null;
-  }
 }
 
 export function sameVersions(actual, expected) {
@@ -492,43 +473,28 @@ export async function publish(
       record('stage', { deployment: staged.id });
       if (!sameVersions(staged.versions, stage))
         throw new Error('staged deployment does not match');
-      const override = `${config.worker}="${version}"`;
-      await withRetry(
-        async () => {
-          const info = await get(`${primary}/api/build-info`, override);
-          if (buildCommit(info.body) !== sha)
-            throw new Error(`override does not reach ${version} yet`);
-          receipt.buildIdentity = info.body;
-        },
-        { attempts: 12, delayMs: 5000, sleep, linear: true }
-      );
+      const smoke = await smokeCandidate({
+        origins: config.origins,
+        probes: config.probes,
+        sha,
+        version,
+        override: `${config.worker}="${version}"`,
+        get,
+        sleep,
+        sealed: sealedAssetNames(outDir),
+      });
+      receipt.buildIdentity = smoke.buildIdentity;
       const failures = [];
       const identity = buildIdentityProblem(receipt.buildIdentity);
       if (identity) failures.push(identity);
       try {
         receipt.buildIdentity = JSON.parse(receipt.buildIdentity);
       } catch {}
-      for (const origin of config.origins) {
-        const info = await get(`${origin}/api/build-info`, override);
-        if (buildCommit(info.body) !== sha)
-          failures.push(`${origin} build-info is not ${sha}`);
-        for (const route of config.probes) {
-          const candidate = await get(`${origin}${route}`, override);
-          const difference = compareProbe(
-            candidate,
-            await get(`${origin}${route}`)
-          );
-          if (difference) failures.push(`${origin}${route}: ${difference}`);
-          for (const asset of htmlAssets(candidate.body)) {
-            const { status } = await get(
-              `${new URL(origin).origin}${asset}`,
-              override
-            );
-            if (status !== 200) failures.push(`${asset}: ${status}`);
-          }
-        }
-      }
-      record('smoke', { failures });
+      failures.push(...smoke.failures);
+      record('smoke', {
+        failures,
+        ...(smoke.reprobes.length && { reprobes: smoke.reprobes }),
+      });
       if (failures.length)
         throw new Error(`smoke failed: ${failures.join('; ')}`);
     } catch (error) {
