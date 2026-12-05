@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/chat",
-        "reason": "Serve the /chat mount and its subtree through the admitted chat Worker service binding."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/cms",
+        "reason": "Serve the /cms mount and its subtree through the admitted cms Worker service binding."
       },
-      "digest": "765b4b563e4554239f55a205354d633cca521e38d0b5c010ca1dbcc43386e44f"
+      "digest": "5e782357c5b0168cf282e5f4b32f605aa98f53627054328307deb9ccd71d69e4"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

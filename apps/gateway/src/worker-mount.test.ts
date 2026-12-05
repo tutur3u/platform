@@ -280,7 +280,7 @@ describe('mounted app ingress', () => {
   });
 });
 
-it.each(['tools', 'drive', 'chat'])(
+it.each(['tools', 'drive', 'chat', 'cms'])(
   'switches the %s apex mount through a single gateway version',
   async (app) => {
     const web = vi.fn(async () => new Response('web'));

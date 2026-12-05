@@ -75,3 +75,8 @@ selective rollback. Remove `/drive` and `/drive/*` with `MOUNT_DRIVE`.
 
 Capture the prior version at the Chat publish. Set `app=chat` for the
 selective rollback. Remove `/chat` and `/chat/*` with `MOUNT_CHAT`.
+
+## CMS
+
+Capture the prior version at the CMS publish. Set `app=cms` for the
+selective rollback. Remove `/cms` and `/cms/*` with `MOUNT_CMS`.
