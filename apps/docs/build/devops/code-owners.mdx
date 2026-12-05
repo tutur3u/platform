@@ -9,7 +9,9 @@ The `main` ruleset requires code-owner review. `.github/CODEOWNERS` assigns the
 security reviewer (`@vhpx`) to the paths where a mistake has the widest blast
 radius:
 
-- CI, workflows and repository automation (`.github/`, `scripts/ci/`)
+- CI, workflows and repository automation (`.github/`, `scripts/ci/`). The
+  Wave-1 baseline pin file is owned by `@vhpx` alone, so the release bot cannot
+  approve a pin change.
 - authentication, sessions, SSO and request guards (`packages/auth`,
   `packages/sso`, `packages/cloudflare`, `packages/supabase`, the satellite session
   validator, web's auth and SSO API routes, every app's `proxy.ts`, and the API

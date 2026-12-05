@@ -7,6 +7,8 @@
 # CI, workflow and repository automation
 /.github/                          @vhpx @tuturuuu-release-bot
 /scripts/ci/                       @vhpx @tuturuuu-release-bot
+# Wave-1 publication baseline pins authorize history cutoffs; the release bot cannot approve them
+/scripts/ci/wave1-native-history-baseline-pins.json @vhpx
 # Owns the reviewed out-of-order migration exemption list read by both order checks
 /scripts/check-migration-timestamps.js @vhpx
 
