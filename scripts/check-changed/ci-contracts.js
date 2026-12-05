@@ -144,6 +144,30 @@ const CONTRACT_TESTS = [
       /^\.github\/workflows\/workspace-permission-scope-contract\.yaml$/,
     ],
   },
+  // Repository-wide inventories: each scans every source under its roots, so
+  // any edit there can change its pinned baseline.
+  {
+    file: 'scripts/check-visible-loading-text.test.js',
+    inputs: [
+      /^(?:apps|packages)\/.+\.[cm]?[jt]sx?$/,
+      /^scripts\/visible-loading-text-baseline\.json$/,
+    ],
+  },
+  {
+    file: 'scripts/meet-erase-inventory.test.mjs',
+    inputs: [
+      /^(?:apps\/web|packages)\/.+\.[cm]?[jt]sx?$/,
+      /^apps\/database\/supabase\/migrations\/[^/]+\.sql$/,
+      /^scripts\/fixtures\/meet-erase-inventory\.json$/,
+    ],
+  },
+  {
+    file: 'scripts/meet-transcript-readers.test.mjs',
+    inputs: [
+      /^(?:apps|packages|scripts)\/.+\.(?:[cm]?[jt]sx?|sql)$/,
+      /^scripts\/fixtures\/meet-transcript-readers\.json$/,
+    ],
+  },
 ];
 
 function selectedContractTests(changes) {

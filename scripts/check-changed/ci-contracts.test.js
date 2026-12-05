@@ -207,6 +207,49 @@ const contractCases = [
     'scripts/ci/turbo-cache-workflow.test.js',
     ['.github/workflows/turbo-cache-cloudflare.yaml', 'tuturuuu.ci.ts'],
   ],
+  [
+    'scripts/check-visible-loading-text.test.js',
+    [
+      'apps/meet/src/runtime/page-view.tsx',
+      'packages/ui/src/components/ui/button.tsx',
+      'scripts/visible-loading-text-baseline.json',
+      'scripts/check-visible-loading-text.js',
+    ],
+    [
+      'apps/docs/platform/features/meet-calls.mdx',
+      'apps/mobile/lib/main.dart',
+      'scripts/fixtures/meet-transcript-readers.json',
+    ],
+  ],
+  [
+    'scripts/meet-erase-inventory.test.mjs',
+    [
+      'apps/web/src/app/api/v1/workspaces/route.ts',
+      'packages/ai/src/meetings/usage.ts',
+      'apps/database/supabase/migrations/20261205000000_example.sql',
+      'scripts/fixtures/meet-erase-inventory.json',
+    ],
+    [
+      'apps/meet/src/runtime/page-loader.ts',
+      'apps/database/supabase/seed.sql',
+      'apps/docs/platform/features/meet-calls.mdx',
+    ],
+  ],
+  [
+    'scripts/meet-transcript-readers.test.mjs',
+    [
+      'apps/meet-realtime/src/room-service.ts',
+      'packages/meet-core/src/features/call/server/transcript.ts',
+      'apps/database/supabase/migrations/20261205000000_example.sql',
+      'scripts/ci/meet-build-metadata.js',
+      'scripts/fixtures/meet-transcript-readers.json',
+    ],
+    [
+      'apps/docs/platform/features/meet-calls.mdx',
+      '.github/workflows/meet-cloudflare.yaml',
+      'apps/mobile/lib/main.dart',
+    ],
+  ],
 ];
 
 function plannedNodeTests(file, status) {
