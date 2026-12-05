@@ -33,6 +33,7 @@ import {
 } from './models-config';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 import { operatorConfigPath } from './bench-paths';
+import { datasetMetadata } from './dataset-files';
 import { projectFlag } from './project-flag';
 
 export interface CliIo {
@@ -224,6 +225,8 @@ export async function runIngest(
   if (!input)
     throw new TypeError('ttr research ingest <path> needs a file or directory');
   const root = resolve(io.cwd, input);
+  if (/(?:^|[\\/])truth[\\/]held-out\.json$/.test(root))
+    throw new TypeError('Held-out truth is never ingested');
   const out = resolve(
     io.cwd,
     stringFlag(flags, '--out') ?? join('research-out', `ingest-${io.now()}`)
@@ -293,9 +296,14 @@ export async function runIngest(
     { actorId: 'ttr-research-cli' }
   );
   const results: IngestedFile[] = [];
+  const metadata = datasetMetadata(files.map((file) => file.name));
   for (const file of files) {
-    if (file.name === 'manifest.json' || file.name.startsWith('truth/'))
+    if (metadata.has(file.name)) {
+      // A root-level dataset's own metadata is expected; anything deeper is reported.
+      if (file.name !== 'manifest.json' && !file.name.startsWith('truth/'))
+        skipped.push(`${file.name} (dataset truth or manifest, not ingested)`);
       continue;
+    }
     if (file.size > defaultIngestLimits.maxFileBytes) {
       results.push({
         path: file.name,

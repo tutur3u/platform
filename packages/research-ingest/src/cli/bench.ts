@@ -34,6 +34,11 @@ import {
   parseBenchConfig,
 } from './bench-config';
 import { operatorConfigPath } from './bench-paths';
+import {
+  assertDatasetRoot,
+  isDatasetMember,
+  readDatasetFile,
+} from './dataset-files';
 import { projectFlag } from './project-flag';
 import type { CliIo, parseArgs as ParseArgs } from './commands';
 
@@ -77,6 +82,12 @@ async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, 'utf8')) as unknown;
 }
 
+async function readDatasetJson(root: string, path: string): Promise<unknown> {
+  return JSON.parse(
+    (await readDatasetFile(root, path)).toString('utf8')
+  ) as unknown;
+}
+
 /** Reads the requested split's files through the local ingest readers, in memory. */
 async function readSplit(
   root: string,
@@ -100,10 +111,11 @@ async function readSplit(
   const documents: BenchDocument[] = [];
   for (const file of manifest.files) {
     if (file.split !== split) continue;
-    const target = resolve(root, ...file.path.split('/'));
-    if (!target.startsWith(`${root}/`))
-      throw new TypeError(`Manifest path escapes the dataset: ${file.path}`);
-    const bytes = new Uint8Array(await readFile(target));
+    if (typeof file.path !== 'string' || !isDatasetMember(file.path))
+      throw new TypeError(
+        `Manifest path is not a dataset file under files/: ${String(file.path)}`
+      );
+    const bytes = new Uint8Array(await readDatasetFile(root, file.path));
     const result = await run.ingest({
       projectId,
       name: file.path,
@@ -167,15 +179,17 @@ export async function runBenchCommand(
   );
   const configs = benchConfigs(config, flag(flags, '--models'));
 
-  const manifest = (await readJson(
-    join(root, 'manifest.json')
+  await assertDatasetRoot(root);
+  const manifest = (await readDatasetJson(
+    root,
+    'manifest.json'
   )) as DatasetManifest;
   if (!Array.isArray(manifest.files))
     throw new TypeError('Invalid manifest.json');
   // Dev never opens the held-out truth file, so tuning cannot see it.
   const truthFile = split === 'dev' ? 'tuning.json' : 'held-out.json';
   const truth = benchTruth(
-    (await readJson(join(root, 'truth', truthFile))) as TruthView,
+    (await readDatasetJson(root, `truth/${truthFile}`)) as TruthView,
     split
   );
   const documents = await readSplit(root, manifest, split, projectId, io);
