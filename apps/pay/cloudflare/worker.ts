@@ -13,9 +13,10 @@ import { proxy, config as proxyConfig } from '../src/proxy';
 import { centralFirst } from '../src/start-bridge/central-first';
 import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
 import appConfig from '../start-bridge.config';
+import { configurePayAbuseGuard, type PayAbuseGuardEnv } from './abuse-guard';
 import { stagingCookieRequest, stagingCookieResponse } from './staging-cookies';
 
-export interface PayEnvironment {
+export interface PayEnvironment extends PayAbuseGuardEnv {
   ASSETS: AssetsBinding;
   INTERNAL_WEB_API_ORIGIN?: string;
   TUTURUUU_NOINDEX?: string;
@@ -62,6 +63,7 @@ const handler = (
 export default {
   fetch: withHstsResponsePolicy(
     async (request: Request, env: PayEnvironment, ctx: WorkerContext) => {
+      configurePayAbuseGuard(env);
       const response = await (
         await handler
       )(stagingCookieRequest(request), env, ctx);

@@ -71,6 +71,19 @@ class PayArtifactTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "contract drift: vars"):
                     artifact.validate_output(app)
 
+    def test_abuse_guard_binding_is_reviewed_exactly(self):
+        for change in ("missing", "retargeted"):
+            with self.subTest(change=change):
+                app, config = self.fixture()
+                if change == "missing":
+                    config.pop("services")
+                else:
+                    config["services"] = [{**config["services"][0], "service": "other-worker"}]
+                (emitted,) = (app / "dist/native").glob("*.json")
+                emitted.write_text(json.dumps(config))
+                with self.assertRaisesRegex(ValueError, "missing normalized output field|contract drift"):
+                    artifact.validate_output(app)
+
     def test_identity_is_pay_and_base_module_is_untouched(self):
         self.assertIn("robots.txt", wrapper.PUBLIC_FILES)
         self.assertEqual(artifact.IDENTITY["name"], WORKER)

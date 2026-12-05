@@ -89,7 +89,15 @@ def load():
         "compatibility_date": "2026-10-12",
         "compatibility_flags": ["nodejs_compat","global_fetch_strictly_public"],
     }
-    module.NORMALIZED_DEFAULTS = {**module.NORMALIZED_DEFAULTS, "topLevelName": WORKER}
+    module.NORMALIZED_DEFAULTS = {
+        **module.NORMALIZED_DEFAULTS,
+        "topLevelName": WORKER,
+        "services": [{
+            "binding": "ABUSE_GUARD",
+            "service": "tuturuuu-abuse-guard",
+            "entrypoint": "AbuseGuardEntrypoint",
+        }],
+    }
     if PRODUCTION:
         module.IDENTITY["vars"] = {
             "TUTURUUU_NOINDEX": "0", "NODE_ENV": "production",

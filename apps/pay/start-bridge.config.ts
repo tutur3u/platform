@@ -18,10 +18,16 @@ export default defineBridgeAppConfig<PayEnvironment>({
     rootHosts: rootHost ? [rootHost] : [],
     mountHosts: rootHost === 'pay.tuturuuu.com' ? ['tuturuuu.com'] : [],
     basePath: '/pay',
+    // On tuturuuu.com/pay the app sees only its locale cookie, the logout
+    // fence and an access-token-only Supabase session, and writes only its
+    // locale, host-only at `Path=/pay`. Web owns every session cookie.
+    isolation: { ownedCookies: ['NEXT_LOCALE'] },
     unknownHost: 'reject',
   },
   wrapResponse(response, { request }) {
     const secured = new Response(response.body, response);
+    // Route readback tells this Worker from the Next deployment it replaces.
+    secured.headers.set('x-tuturuuu-runtime', 'native');
     secured.headers.set('X-Robots-Tag', 'noindex, nofollow, nosnippet');
     const pathname = new URL(request.url).pathname;
     if (framablePaths.some((pattern) => pattern.test(pathname))) {

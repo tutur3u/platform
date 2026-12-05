@@ -1,14 +1,15 @@
 ---
 title: "Pay Start cutover packet"
 description: "Source and operator checklist for a future Pay Worker cutover."
-updatedAt: "2026-11-09"
+updatedAt: "2026-12-05"
 audience: developers
 ---
 
-Pay has a TanStack Start/Void candidate. Production publication and routing are
-held; this packet records the source target and checks required before Rex
-authorizes a cutover. It does not authorize deployment, payment activity,
-provider changes or data writes.
+Pay runs on TanStack Start, Vite+ and Void. `build` is the native `vp build`;
+`build:legacy` keeps the Next build only until the Next retirement wave.
+`satellite-workers-production.yaml` republishes the production Worker from the
+exact main SHA. This packet does not authorize payment activity, provider
+changes or data writes.
 
 ## Worker and configuration
 
@@ -19,6 +20,11 @@ provider changes or data writes.
 - Build: `cd apps/pay && bun run build:cloudflare`.
 - Static asset binding: `ASSETS`. Optional internal API origin variable:
   `INTERNAL_WEB_API_ORIGIN`.
+- Abuse guard: the `ABUSE_GUARD` service binding (`AbuseGuardEntrypoint` on
+  `tuturuuu-abuse-guard`). It stays inert, and rate limits keep their current
+  store, until `ABUSE_GUARD_KEY_PEPPER` is provisioned and
+  `ABUSE_GUARD_FAMILIES` assigns a family. Assign both together; a family
+  without the pepper turns that guard off.
 - Staging profile variable names: `TUTURUUU_NOINDEX`,
   `INTERNAL_WEB_API_ORIGIN`, `NEXT_PUBLIC_WEB_APP_URL`,
   `NEXT_PUBLIC_APP_URL`, `PAY_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and
@@ -39,16 +45,49 @@ curl -fsS -D - https://pay.tuturuuu.com/api/build-info
 curl -fsSI https://tuturuuu.com/pay/api/build-info
 ```
 
+Every response carries `x-tuturuuu-runtime: native`.
+
 The release operator must also run the signed-in billing and sandbox checkout
 smokes in [Pay staging acceptance](./pay-start), including webhook signature
 rejection, then watch authentication and 5xx behavior. Do not invoke billing,
 webhook, cron or migration endpoints as a smoke substitute.
 
+The read-only signed-in acceptance uses a `ttr` QA session and the 0% staged
+version, and starts nothing:
+
+```sh
+ttr qa session --product tuturuuu --role member --out /tmp/pay-qa.json
+PAY_LIVE_BASE_URL=https://tuturuuu.com/pay PAY_LIVE_STATE=/tmp/pay-qa.json \
+PAY_LIVE_VERSION=<staged version id> \
+  node --test apps/pay/e2e/signed-in-acceptance.live.mjs
+```
+
+It covers build info, a signed-out deep link with duplicate query keys through
+central login, English and Vietnamese rendering and hydration, an emitted asset,
+and that the mount writes no session cookie. It never opens checkout.
+
+## Apex mount cookies
+
+On `tuturuuu.com/pay` the bridge isolates the mount (`mounts.isolation` in
+`start-bridge.config.ts`). App code receives only `NEXT_LOCALE`, the logout
+fence and an access-token-only Supabase session, and may write only
+`NEXT_LOCALE`, which the bridge rewrites host-only at `Path=/pay` with
+`Secure`. Every other `Set-Cookie`, including Supabase and per-app session
+writes or deletions, is dropped, so the mount never writes or clears the
+central session or a `Domain=.tuturuuu.com` locale. The subdomain keeps its
+host-root cookies unchanged. `src/start-bridge/apex-mount.test.ts` drives the
+real proxy through the bridge.
+
 ## Rollback
 
-Before routing changes, Rex records the immutable Vercel deployment ID and the
-exact routes, custom domains and DNS records being replaced, plus the one-step
-restore command and rollback owner. No deployment ID is recorded in this
-repository, so Rex must capture it. Restore that routing to the prior deployment
-immediately if smoke or the post-cutover watch regresses. Keep the deployment
-available for the full release cycle.
+The satellite publisher stages each version at 0% beside the serving version,
+compares the probes, and records the serving version as `rollbackVersion` in
+its receipt before it moves traffic. On any regression during the 30–60 minute
+watch, restore it in one step and keep the captured routing:
+
+```sh
+wrangler versions deploy <rollbackVersion>@100% --name tuturuuu-pay --yes
+```
+
+A Vercel deployment is never a rollback target. Keep the prior version until
+the native release has served a full release cycle.

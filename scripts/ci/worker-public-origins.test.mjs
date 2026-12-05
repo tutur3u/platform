@@ -44,7 +44,6 @@ const PENDING = new Map([
   ['apps/learn/void.config.ts', 'workers_dev enabled'],
   ['apps/marketing/void.config.ts', 'workers_dev enabled'],
   ['apps/ops-hub/cloudflare.config.ts', 'workers_dev enabled'],
-  ['apps/pay/void.config.ts', 'preview_urls unset'],
   ['apps/teach/void.config.ts', 'workers_dev enabled'],
   ['apps/turbo-cache/cloudflare.config.ts', 'preview_urls unset'],
 ]);

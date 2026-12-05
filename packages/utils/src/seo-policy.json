@@ -176,7 +176,8 @@
     "publicPatterns": []
   },
   "pay": {
-    "origin": "https://pay.tuturuuu.com",
+    "origin": "https://tuturuuu.com",
+    "basePath": "/pay",
     "localePrefix": "never",
     "publicPaths": [],
     "publicPatterns": []

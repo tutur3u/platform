@@ -144,6 +144,11 @@ test(
           type: 'plain_text',
           value: 'https://central.invalid',
         },
+        // The shared guard Worker is never reachable from this smoke test.
+        ABUSE_GUARD: {
+          type: 'fetcher',
+          fetcher: async () => new Response(null, { status: 503 }),
+        },
       },
       build: { bundle: false, processEntrypoint: false },
       dev: {
@@ -176,11 +181,16 @@ test(
     // Every probe sends a raw Host header (node:http; fetch() drops it), so no
     // dev origin or canonical-host default can turn an apex or unknown-host
     // probe into a canonical-root request.
-    const call = (path, host) =>
+    const call = (path, host, headers = {}) =>
       new Promise((resolve, reject) => {
         const target = new URL(origin);
         httpRequest(
-          { host: target.hostname, port: target.port, path, headers: { host } },
+          {
+            host: target.hostname,
+            port: target.port,
+            path,
+            headers: { ...headers, host },
+          },
           (response) => {
             const chunks = [];
             response.on('data', (chunk) => chunks.push(chunk));
@@ -202,6 +212,8 @@ test(
               resolve({
                 status: response.statusCode ?? 0,
                 location: response.headers.location ?? null,
+                runtime: response.headers['x-tuturuuu-runtime'] ?? null,
+                setCookies: response.headers['set-cookie'] ?? [],
                 body: Buffer.concat(chunks).toString('utf8'),
               });
             });
@@ -309,6 +321,50 @@ test(
               `${host}${path}: app content`
             );
             assert.equal(egress.length, before, `${host}${path}: egress`);
+          }
+        }
+      );
+    }
+
+    await t.test('every response is tagged as the native runtime', async () => {
+      const probes = [
+        [ROOT_HOST, '/api/build-info'],
+        [ROOT_HOST, '/'],
+        [ROOT_HOST, '/__native-smoke-missing__'],
+        ...PUBLIC_FILES.map((file) => [ROOT_HOST, `/${file}`]),
+        ...(MOUNTED
+          ? [
+              [APEX, BASE],
+              [APEX, `${BASE}/dashboard`],
+            ]
+          : []),
+      ];
+      for (const [host, path] of probes) {
+        const response = await call(path, host);
+        assert.equal(response.runtime, 'native', `${host}${path}`);
+      }
+    });
+
+    if (MOUNTED) {
+      await t.test(
+        'the apex mount writes only its own cookies inside its base',
+        async () => {
+          const response = await call(`${BASE}/vi/dashboard`, APEX, {
+            cookie:
+              'sb-runtime-auth-token=withheld; tuturuuu_app_session=withheld; NEXT_LOCALE=en',
+          });
+          assert.equal(response.status, 307, String(response.status));
+          assert.equal(
+            new URL(response.location ?? '', `https://${APEX}`).pathname,
+            `${BASE}/dashboard`
+          );
+          assert.ok(response.setCookies.length > 0, 'locale cookie expected');
+          for (const cookie of response.setCookies) {
+            const name = cookie.slice(0, cookie.indexOf('=')).trim();
+            assert.equal(name, 'NEXT_LOCALE', `unowned cookie ${name}`);
+            assert.match(cookie, new RegExp(`Path=${BASE}(?:;|$)`, 'u'));
+            assert.doesNotMatch(cookie, /domain=/iu);
+            assert.match(cookie, /Secure/u);
           }
         }
       );

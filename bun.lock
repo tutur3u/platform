@@ -1836,6 +1836,7 @@
       },
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261022.1",
+        "@playwright/test": "^1.64.1",
         "@tailwindcss/postcss": "^4.3.3",
         "@tailwindcss/vite": "4.3.3",
         "@testing-library/react": "^16.3.3",

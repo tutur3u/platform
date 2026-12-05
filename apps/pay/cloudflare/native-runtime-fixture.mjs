@@ -85,6 +85,11 @@ export async function payRuntime(t, options = {}) {
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: plain('fixture-public-key'),
       SUPABASE_SECRET_KEY: { type: 'secret_text', value: secret },
       TUTURUUU_APP_COORDINATION_SECRET: { type: 'secret_text', value: secret },
+      // The shared guard Worker is never reachable from this fixture.
+      ABUSE_GUARD: {
+        type: 'fetcher',
+        fetcher: async () => new Response(null, { status: 503 }),
+      },
     },
     build: { bundle: false, processEntrypoint: false },
     dev: {
