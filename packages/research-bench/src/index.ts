@@ -6,6 +6,7 @@ export * from './cost';
 export * from './export';
 export * from './metrics';
 export * from './normalize';
+export * from './quality-view';
 export * from './runner';
 export * from './score';
 export * from './splits';
