@@ -83,9 +83,16 @@ function getTasksSatelliteUrl(env = process.env) {
   return getPortlessSatelliteUrl(TASKS_ROUTE_NAME, env);
 }
 
+function withoutLocalAuthOverride(env) {
+  const childEnv = { ...env };
+  delete childEnv.AUTH_INTERNAL_ORIGIN;
+  delete childEnv.TUTURUUU_E2E_LOCAL;
+  return childEnv;
+}
+
 function getTasksSatellitePortlessEnv(env = process.env) {
   return {
-    ...env,
+    ...withoutLocalAuthOverride(env),
     DOCKER_WEB_FRONTEND: 'next',
     DOCKER_WEB_PROXY_HOST_PORT: TASKS_PORT,
     PORTLESS_ROUTE_NAME: TASKS_ROUTE_NAME,
@@ -94,7 +101,7 @@ function getTasksSatellitePortlessEnv(env = process.env) {
 
 function getTasksSatellitePlaywrightEnv(env = process.env) {
   return {
-    ...env,
+    ...withoutLocalAuthOverride(env),
     TASKS_BASE_URL: getTasksSatelliteUrl(env),
   };
 }
@@ -107,7 +114,7 @@ function createTasksSatelliteEnv(env = process.env) {
   const webProxyPort = env.DOCKER_WEB_PROXY_HOST_PORT || '7803';
 
   return {
-    ...env,
+    ...withoutLocalAuthOverride(env),
     BASE_URL: tasksUrl,
     ...(production && {
       CALENDAR_APP_URL:
@@ -144,7 +151,7 @@ async function buildTasksSatellite({
   await runCommand(
     'bun',
     ['turbo:local', 'run', 'build', '--filter=@tuturuuu/tasks^...'],
-    { cwd: rootDir, env }
+    { cwd: rootDir, env: withoutLocalAuthOverride(env) }
   );
   if (tasksEnv.NODE_ENV === 'production') {
     await runCommand('bun', ['run', 'build'], {
@@ -168,6 +175,8 @@ function startTasksSatellite(options = {}) {
     : ['run', 'dev:app'];
 
   if (production) {
+    tasksEnv.AUTH_INTERNAL_ORIGIN = `http://127.0.0.1:${TASKS_PORT}`;
+    tasksEnv.TUTURUUU_E2E_LOCAL = '1';
     // The central Web route starts Portless before this fixture launches.
     const stateDir =
       env.PORTLESS_STATE_DIR || path.join(os.homedir(), '.portless');

@@ -125,6 +125,50 @@ test('keeps latest-version vars the config does not set; config values win', () 
   assert.throws(() => keptVars({}, undefined), /latest version bindings/);
 });
 
+for (const name of ['AUTH_INTERNAL_ORIGIN', 'TUTURUUU_E2E_LOCAL']) {
+  const refused = { message: `${name}: local Tasks E2E only` };
+
+  test(`refuses ${name} from sealed Tasks vars`, () => {
+    assert.throws(() => keptVars({ [name]: 'fixture' }, []), refused);
+  });
+
+  test(`refuses ${name} from carried Tasks vars`, () => {
+    assert.throws(
+      () => keptVars({}, [{ name, type: 'plain_text', text: 'fixture' }]),
+      refused
+    );
+  });
+
+  test(`refuses an inherited ${name} binding before the Tasks upload`, async () => {
+    const { root, configPath } = tasksArtifact();
+    try {
+      let uploads = 0;
+      await assert.rejects(
+        uploadTasksVersion(
+          {
+            configPath,
+            destination: join(root, 'cf-output'),
+            servingVersion: V1,
+            latestBindings: [{ name, type: 'secret_text' }],
+            varBindings: [],
+            sourceSha: SHA,
+          },
+          {
+            async publishOutput() {
+              uploads += 1;
+              return { previousVersionId: V1, versionId: V2 };
+            },
+          }
+        ),
+        refused
+      );
+      assert.equal(uploads, 0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 test('uploads the sealed artifact through cf without moving traffic', async () => {
   const { root, configPath } = tasksArtifact();
   try {

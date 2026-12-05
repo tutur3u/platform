@@ -13,6 +13,16 @@ import { cfCommand, publish } from './void-cf-publisher.mjs';
 export const TASKS_WORKER = 'tuturuuu-tasks';
 export const TASKS_CONFIG = 'apps/tasks/dist/server/wrangler.json';
 
+const LOCAL_AUTH_SETTINGS = new Set([
+  'AUTH_INTERNAL_ORIGIN',
+  'TUTURUUU_E2E_LOCAL',
+]);
+
+function assertNoLocalAuthSettings(names) {
+  for (const name of names)
+    assert.ok(!LOCAL_AUTH_SETTINGS.has(name), `${name}: local Tasks E2E only`);
+}
+
 /**
  * Plain-text variables of the latest uploaded version that the sealed config
  * does not set. A keep-vars version upload keeps them from that
@@ -22,6 +32,8 @@ export const TASKS_CONFIG = 'apps/tasks/dist/server/wrangler.json';
  */
 export function keptVars(configVars, latestBindings) {
   assert.ok(Array.isArray(latestBindings), 'latest version bindings required');
+  assertNoLocalAuthSettings(Object.keys(configVars ?? {}));
+  assertNoLocalAuthSettings(latestBindings.map(({ name }) => name));
   const kept = {};
   for (const binding of latestBindings) {
     if (Object.hasOwn(configVars ?? {}, binding.name)) continue;
@@ -81,6 +93,9 @@ export async function uploadTasksVersion(
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
   assert.equal(config.name, TASKS_WORKER, 'sealed config names another Worker');
   const vars = { ...keptVars(config.vars, varBindings), ...config.vars };
+  // Cloudflare inherits secrets from the latest version, even when vars come
+  // from the serving version.
+  assertNoLocalAuthSettings(latestBindings.map(({ name }) => name));
   assertEsmOnly(
     await emitVoidCfOutput({ configPath, destination, vars, sourceSha }),
     configPath

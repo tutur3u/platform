@@ -10,6 +10,7 @@ import {
   normalizeIpLiteral,
   type PrivateIpPolicyOptions,
 } from '../public-url-policy';
+import { getServerRuntime } from '../server-runtime';
 import { withPublicFetchSignal } from './deadline';
 import {
   resolveWorkerHost as defaultWorkerResolver,
@@ -133,8 +134,7 @@ function validateIpv4Records(
 }
 
 export function usesNativeWorkerFetch() {
-  // Workerd exposes this runtime-owned user agent with nodejs_compat enabled.
-  return globalThis.navigator?.userAgent === 'Cloudflare-Workers';
+  return getServerRuntime() === 'cloudflare-worker';
 }
 
 export async function resolvePublicFetchDestination(

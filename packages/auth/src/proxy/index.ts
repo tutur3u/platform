@@ -26,6 +26,7 @@ import {
   MFA_MOBILE_APPROVAL_KIND,
   parseMfaMobileApprovalCookie,
 } from '../mfa-mobile-approval';
+import { readLocalE2EAuthInternalOrigin } from './auth-internal-origin';
 import {
   extractForwardedHeaderValue,
   isLoopbackBrowserHostname,
@@ -225,7 +226,6 @@ export async function consumeVerifyTokenRequest(
   }
 
   const token = req.nextUrl.searchParams.get('token');
-
   if (!token) {
     return clearSupabaseAuthCookies(
       req,
@@ -233,10 +233,9 @@ export async function consumeVerifyTokenRequest(
     );
   }
 
-  const verifyUrl = getAuthApiUrl(
-    req,
-    options.verifyApiPath ?? '/api/auth/verify-app-token'
-  );
+  const path = options.verifyApiPath ?? '/api/auth/verify-app-token';
+  const origin = readLocalE2EAuthInternalOrigin();
+  const verifyUrl = origin ? new URL(path, origin) : getAuthApiUrl(req, path);
   const verifyResponse = await fetch(verifyUrl, {
     body: JSON.stringify({ token }),
     cache: 'no-store',
@@ -245,6 +244,7 @@ export async function consumeVerifyTokenRequest(
       cookie: req.headers.get('cookie') ?? '',
     },
     method: 'POST',
+    ...(origin && { redirect: 'manual' as const }),
   }).catch(() => null);
 
   if (!verifyResponse?.ok) {
