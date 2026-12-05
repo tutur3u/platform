@@ -383,7 +383,7 @@ test('allowlist transitions require structured, fresh admission for expansion or
 test('gateway mount admission accepts only the exact Iris ref for that app and digest', () => {
   const gatewayConfig = 'apps/gateway/wrangler.jsonc';
   const apps =
-    'forms chat git rewise cms ai inventory drive storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
+    'forms chat git rewise cms ai inventory drive external storefront pay workspace worlds lettin shortener mastermind calendar colab track contacts finance mail tasks'.split(
       ' '
     );
   const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261128';
@@ -417,9 +417,12 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
     [gatewayConfig]: { ...entry(admitted.decision, entryDigest), admitted },
   });
 
-  for (const app of apps)
-    for (const file of [gatewayConfig, `apps/${app}/wrangler.jsonc`])
-      assert.equal(problems({ [file]: entry(ref(app)) }), '', file);
+  for (const app of apps) {
+    assert.equal(problems({ [gatewayConfig]: entry(ref(app)) }), '', app);
+    const local = { [`apps/${app}/wrangler.jsonc`]: entry(ref(app)) };
+    if (app === 'external') reject(local, pr);
+    else assert.equal(problems(local), '', app);
+  }
 
   const forms = { [gatewayConfig]: entry() };
   const rollback = qualifyGatewayRollback(
@@ -476,9 +479,13 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   ])
     reject({ [file]: entry(ref(app)) }, pr);
 
-  const missing = entry();
-  delete missing.digest;
-  reject({ [gatewayConfig]: missing }, pr);
+  for (const app of ['forms', 'external']) {
+    const missing = entry(ref(app));
+    delete missing.digest;
+    reject({ [gatewayConfig]: missing }, pr);
+    const approved = allow({ [gatewayConfig]: entry(ref(app)) });
+    reject({ [gatewayConfig]: entry(ref(app), otherDigest) }, reused, approved);
+  }
   for (const bad of [
     '',
     digest.slice(1),
@@ -490,11 +497,6 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
     reject({ [gatewayConfig]: entry(ref('forms'), bad) }, pr);
   reject(onGateway({ decision: ref('forms'), reason: '  ' }), pr);
   reject(onGateway({ decision: ref('forms'), reason, extra: true }), pr);
-  reject(
-    onGateway({ decision: ref('forms'), reason: 'a new reason' }, otherDigest),
-    reused,
-    allow(forms)
-  );
   reject(
     {
       [gatewayConfig]: entry(),
