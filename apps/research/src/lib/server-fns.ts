@@ -120,11 +120,7 @@ export const loadProject = createServerFn({ method: 'GET' })
       data.projectId
     );
     if (!snapshot) throw notFound();
-    return {
-      kind: 'ok' as const,
-      project: snapshot.project,
-      reviewCount: Math.max(0, Math.floor(snapshot.factsWaiting)),
-    };
+    return { kind: 'ok' as const, project: snapshot.project };
   });
 
 export const loadProjectHome = createServerFn({ method: 'GET' })
