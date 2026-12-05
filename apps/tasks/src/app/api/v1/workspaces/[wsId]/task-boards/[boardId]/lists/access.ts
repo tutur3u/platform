@@ -37,12 +37,16 @@ export async function requireBoardAccess(
   _request: Request | null,
   rawParams: unknown,
   auth: SessionAuthContext,
-  options: { requiredPermission?: TaskBoardGuestPermission } = {}
+  options: {
+    requiredPermission?: TaskBoardGuestPermission;
+    readFetch?: typeof globalThis.fetch;
+  } = {}
 ): Promise<BoardAccessResult> {
   const { wsId: rawWsId, boardId, listId } = paramsSchema.parse(rawParams);
   const { supabase, user } = auth;
   const sbAdmin = (await createAdminClient({
     noCookie: true,
+    ...(options.readFetch && { fetch: options.readFetch }),
   })) as TypedSupabaseClient;
   const normalizedWsId = await normalizeWorkspaceId(rawWsId, supabase);
 
@@ -50,6 +54,7 @@ export async function requireBoardAccess(
     boardId,
     listId,
     requiredPermission: options.requiredPermission ?? 'view',
+    ...(options.readFetch && { readFetch: options.readFetch }),
     sbAdmin,
     supabase,
     user,

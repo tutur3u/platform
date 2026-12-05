@@ -30,8 +30,15 @@ The Tasks entry route opens the user's preferred active board or the first
 active board. If no active board exists, it prepares a default board. When an
 archived board reserves the localized default name, the new board gets an
 available numbered name, such as **Tasks (2)**. The archived board stays
-archived. The Tasks route regression is covered in
-`apps/tasks/src/__tests__/task-pages.test.tsx`.
+archived. If an authorized workspace has no board after provisioning, Tasks
+shows **No boards found** and **Create board**. If loading or provisioning
+fails, Tasks offers a retry. The automatic board's id derives from the
+workspace, not the locale or name, so concurrent or retried provisioning in
+any locale opens one board and keeps the list names of the request that
+created it. The entrypoint checks for a board created by a concurrent request
+before reporting a provisioning failure. The route and
+empty state are covered by `apps/tasks/src/__tests__/task-pages.test.tsx` and
+`apps/tasks/src/runtime/workspace-model.test.ts`.
 
 The shared sidebar retains locale and personal/internal workspace aliases,
 including on mobile. Calendar also serves `/tasks/boards`,
@@ -93,7 +100,7 @@ person or project selection is dropped once its catalog confirms it is unavailab
 
 ### Kanban first paint
 
-The native Tasks board page reads everything the kanban waits for in the same
+The native Tasks board page reads the initial kanban snapshot in the same
 server request, in-process, as the verified actor, after the same request
 decisions for a suspended actor or an IP block from either the edge or
 persistent store. A matching temporary appeal lets the verified session read
@@ -101,7 +108,16 @@ through an `api_abuse` block. The snapshot contains the board, the first
 50-task page of every list, and the actor's list preferences (persist
 collapsed, hide empty, auto-collapse, pinned special lists). The browser seeds
 these into its query cache before the first render, so columns skip their
-first request and the board shows tasks as soon as it hydrates. The browser
+first request. The server-rendered snapshot includes the board header, lists
+and tasks. The initial document and hydration render use absolute UTC dates
+and stable drag description IDs. The browser applies its local time zone and
+relative date labels after hydration. The completion checkbox follows the
+same clock for overdue styling. An already-painted board skips the
+initial entrance animation, while in-app board switches retain it. Browser-only
+layout restoration and optional preference reads can finish while the board is
+visible. An uncached browser board read has a six-second deadline and shows
+**Retry** on failure. The retry reads the same board, and a background refresh
+keeps the loaded view visible. The browser
 records when it starts a snapshot request, using hydration time for the
 initial server-rendered snapshot. A cached query is replaced only when it
 was last written no later than that time, so a preloaded or
@@ -112,9 +128,30 @@ newer cache, triggers one background revalidation of the loaded lists. The
 older browser copy (`readTaskBoardCache`) is not used when server pages were
 supplied. The snapshot starts
 alongside the workspace guard and is used only after the guard admits the same
-actor. A list whose page cannot be read loads in the browser as before. The
-shell profile (user menu) is one direct database read for the verified actor
-rather than a call to Web.
+actor. The snapshot has a six-second request-aware read budget. If authorization
+fails or reaches the deadline, the loader cannot return a board. After
+authorization, the loader keeps the board, its list definitions, and any
+first pages, preferences, and guest-share metadata that finished. An unknown
+share count stays absent. Guest admission still requires an authorized share.
+Missing pages and preferences load in the browser. The Workers profile opts
+into incoming request abort events so disconnects cancel scoped database reads.
+
+Board entry uses the same six-second budget for selection and provisioning.
+A slow default-board preference falls back to the first authorized active
+board. When a board has been created, a delayed default-list lookup or
+localization write leaves that board available. An entry retry checks active
+boards before it attempts creation. The shell profile (user menu)
+is one direct database read for the verified actor.
+
+The workspace shell and the app root use the same request-aware deadline.
+Session and workspace admission fail closed: a stalled guard reaches the
+route's error state and never admits. After admission, a stalled profile read
+renders the verified actor's minimal profile and stalled permissions omit the
+permission-gated controls. A stalled root workspace preference opens the
+personal workspace. The HTTP board detail gives the optional guest-share count
+its own two-second deadline and returns the authorized board without the
+share field when the count stalls. The task list route reads workspace
+metadata and member-only permissions only after access is established.
 
 Sidebar links preload their destination's page model on hover, focus or touch
 in every native app whose router sets `defaultPreload: 'intent'`, so a tab
@@ -128,7 +165,11 @@ idle so the first opened task does not wait on it.
 
 | Budget | Limit | Regression coverage |
 | --- | --- | --- |
-| Browser requests before kanban tasks show | 0 (board, first pages and preferences ship with the page) | `packages/tasks-ui/src/tu-do/shared/__tests__/board-client.test.tsx` |
+| Browser requests before kanban tasks show | 0 (board, first pages and preferences ship with the page) | `packages/tasks-ui/src/tu-do/boards/boardId/kanban-hydration.test.tsx`, `packages/tasks-ui/src/tu-do/shared/kanban-presentation.test.tsx`, `packages/tasks-ui/src/tu-do/shared/__tests__/board-client.test.tsx` |
+| Native board snapshot deadline | 6 seconds, partial data after authorization | `apps/tasks/src/runtime/board-snapshot.test.ts`, `apps/tasks/src/runtime/board-detail-budget.test.ts` |
+| Board entry and provisioning deadline | 6 seconds, keep a successfully created board, one automatic board per workspace | `apps/tasks/src/lib/tasks/task-board-entrypoint.test.ts`, `apps/tasks/src/app/api/v1/workspaces/[wsId]/task-boards/route-entry-board.test.ts` |
+| Workspace shell and app root deadline | 6 seconds, admission fails closed | `apps/tasks/src/runtime/workspace-model.test.ts`, `apps/tasks/src/lib/tasks/root-entry.test.ts` |
+| HTTP board guest-share count | 2 seconds, field omitted on a stall | `apps/tasks/src/app/api/v1/workspaces/[wsId]/task-boards/[boardId]/route.test.ts` |
 | Cross-app requests in the board page model | 0 | `apps/tasks/src/runtime/workspace-model.test.ts` |
 | Intent preload delay on sidebar links | 50 ms hover, immediate on touch | `packages/start-bridge/src/next/link.test.tsx` |
 

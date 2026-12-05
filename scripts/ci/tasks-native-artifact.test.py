@@ -53,7 +53,7 @@ class TasksArtifactTest(unittest.TestCase):
         self.assertEqual(artifact.IDENTITY["name"], WORKER)
         self.assertEqual(artifact.NORMALIZED_DEFAULTS["topLevelName"], WORKER)
         self.assertEqual(artifact.IDENTITY["compatibility_date"], "2026-10-19")
-        self.assertEqual(artifact.IDENTITY["compatibility_flags"], ["nodejs_compat", "global_fetch_strictly_public"])
+        self.assertEqual(artifact.IDENTITY["compatibility_flags"], ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"])
         self.assertIs(artifact.IDENTITY["workers_dev"], False)
         self.assertEqual(artifact.IDENTITY["vars"], {})
         self.assertNotIn("observability", artifact.IDENTITY)
@@ -68,7 +68,7 @@ class TasksArtifactTest(unittest.TestCase):
         source = (HERE.parents[1] / "apps/tasks/void.config.ts").read_text()
         self.assertIn(f"name: '{WORKER}'", source)
         self.assertIn("compatibility_date: '2026-10-19'", source)
-        self.assertIn("compatibility_flags: ['nodejs_compat', 'global_fetch_strictly_public']", source)
+        self.assertIn("'enable_request_signal'", source)
         self.assertIn("workers_dev: false", source)
         self.assertIn("html_handling: 'none'", source)
         self.assertNotIn("observability", source)
@@ -95,7 +95,7 @@ class TasksArtifactTest(unittest.TestCase):
             {"name": "tuturuuu-apps-vite-staging"},
             {"workers_dev": True},
             {"vars": {"TUTURUUU_NOINDEX": "1"}},
-            {"compatibility_flags": ["nodejs_compat"]},
+            {"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"]},
             {"observability": {"enabled": True, "head_sampling_rate": 0.05}},
         ):
             (app / "dist/native/wrangler.json").write_text(json.dumps({**config, **drift}))

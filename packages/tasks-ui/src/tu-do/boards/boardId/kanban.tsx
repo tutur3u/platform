@@ -24,6 +24,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -124,6 +125,7 @@ export function KanbanBoard({
   searchEmptyAction,
   pagesCovered,
 }: Props) {
+  const dragContextId = useId();
   const tLayout = useTranslations('ws-task-boards.layout_settings');
   const tTasks = useTranslations('ws-tasks');
   const invalidColumnMoveMessage = tLayout.has('cannot_reorder_across_statuses')
@@ -498,6 +500,7 @@ export function KanbanBoard({
 
       <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden">
         <DndContext
+          id={dragContextId}
           sensors={readOnly ? [] : sensors}
           collisionDetection={kanbanCollisionDetection}
           onDragStart={onDragStart}

@@ -8,30 +8,70 @@ import {
 } from '@tuturuuu/satellite/workspace-layout-helpers';
 import { cookies, headers } from '@tuturuuu/start-bridge/next/headers';
 import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
 import { getRequestWorkspace } from '@tuturuuu/utils/request-workspace';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
-import { readShellProfile } from './shell-profile.server';
+import {
+  readWithinBoardBudget,
+  withBoardReadBudget,
+} from '../lib/tasks/board-read-budget';
+import { minimalShellProfile, readShellProfile } from './shell-profile.server';
+
+/** A permission read that did not settle before the deadline. */
+const STALLED: unique symbol = Symbol('stalled');
+type WorkspacePermissions = Awaited<ReturnType<typeof getPermissions>>;
 
 /**
  * The `[wsId]` layout's guards as data: an app session, then membership or a
  * pending invitation, then the sidebar state the shell renders with.
+ *
+ * Every read runs on the request's board-read deadline. Session and admission
+ * fail closed: a stalled guard rejects to the route's error state and never
+ * admits. Optional shell data does not hold an admitted actor: the profile
+ * falls back to the verified actor's minimal profile and stalled permissions
+ * omit the permission-gated controls.
  */
-export async function workspaceModel(id: string) {
-  const user = await getSatelliteAppSessionUser('tasks');
+export function workspaceModel(id: string) {
+  const requestSignal = maybeBridgeRequest()?.request.signal;
+  return withBoardReadBudget(
+    (signal) => readWorkspaceModel(id, signal),
+    requestSignal
+  );
+}
+
+async function readWorkspaceModel(id: string, signal: AbortSignal) {
+  const user = await readWithinBoardBudget(signal, () =>
+    getSatelliteAppSessionUser('tasks')
+  );
   if (!user?.id) redirect('/login');
   // The profile read does not depend on the workspace guards, so it overlaps
   // them instead of running after them. A guard that redirects leaves it
   // settled and unused.
-  const profilePromise = readShellProfile(user);
-  profilePromise.catch(() => {});
+  const profilePromise = readWithinBoardBudget(signal, () =>
+    readShellProfile(user, signal)
+  ).catch(() => minimalShellProfile(user));
   // Permissions resolve the route id and authorize the actor on their own, so
   // they overlap the workspace guard too and are read only once it passes.
-  const permissionsPromise = getPermissions({ user, wsId: id });
+  const readPermissions = (
+    wsId: string
+  ): Promise<WorkspacePermissions | typeof STALLED> =>
+    readWithinBoardBudget(signal, () => getPermissions({ user, wsId })).catch(
+      (error: unknown) => {
+        if (signal.aborted) return STALLED;
+        throw error;
+      }
+    );
+  const permissionsPromise = readPermissions(id);
   permissionsPromise.catch(() => {});
-  const workspace = await getRequestWorkspace(id, { useAdmin: true, user });
+  const workspace = await readWithinBoardBudget(signal, () =>
+    getRequestWorkspace(id, { useAdmin: true, user })
+  );
   if (!workspace?.joined) {
-    const invitation = await getPendingWorkspaceInvitation(id, await headers());
+    const requestHeaders = await headers();
+    const invitation = await readWithinBoardBudget(signal, () =>
+      getPendingWorkspaceInvitation(id, requestHeaders)
+    );
     if (invitation) return { kind: 'invitation' as const, invitation };
   }
   if (!workspace) notFound();
@@ -45,11 +85,13 @@ export async function workspaceModel(id: string) {
   // A route id the permission resolver does not know falls back to the
   // workspace id the guard resolved.
   const permissions =
-    routePermissions?.wsId === workspace.id
-      ? routePermissions
-      : id === workspace.id && !routePermissions
-        ? null
-        : await getPermissions({ user, wsId: workspace.id });
+    routePermissions === STALLED
+      ? null
+      : routePermissions?.wsId === workspace.id
+        ? routePermissions
+        : id === workspace.id && !routePermissions
+          ? null
+          : await readPermissions(workspace.id);
   return {
     kind: 'workspace' as const,
     workspace,
@@ -59,7 +101,9 @@ export async function workspaceModel(id: string) {
     behavior,
     behaviorUpdatedAt: getSidebarBehaviorUpdatedAt(cookieStore),
     defaultCollapsed: getSidebarCollapsedState(cookieStore, behavior),
-    canManageCycles: !!permissions?.containsPermission('manage_projects'),
+    canManageCycles:
+      permissions !== STALLED &&
+      !!permissions?.containsPermission('manage_projects'),
   };
 }
 

@@ -40,7 +40,7 @@ import {
 } from '@tuturuuu/ui/dropdown-menu';
 import { DEV_MODE } from '@tuturuuu/utils/constants';
 import { cn } from '@tuturuuu/utils/format';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTaskDialog } from '../../hooks/useTaskDialog';
@@ -50,6 +50,7 @@ import {
 } from '../../shared/progressive-loader-context';
 import { getListTextColorClass } from '../../utils/taskColorUtils';
 import { normalizeBoardText } from './board-text-utils';
+import { sortExternalTasks } from './external-task-sort';
 import { useExpandDragTarget } from './kanban/dnd/use-expand-drag-target';
 import type { DragPreviewPosition } from './kanban/dnd/use-kanban-dnd';
 import { isKanbanColumnCollapsed } from './kanban/kanban-column-collapse';
@@ -66,7 +67,6 @@ import { VirtualizedTaskList } from './task-list';
 import { TaskListLoadingSkeleton } from './task-list-loading-skeleton';
 import { useTaskColumnRecovery } from './use-task-column-recovery';
 
-// Color mappings for visual consistency
 const colorClasses: Record<SupportedColor, string> = {
   GRAY: 'border-l-dynamic-gray/50 bg-dynamic-gray/5',
   RED: 'border-l-dynamic-red/50 bg-dynamic-red/5',
@@ -82,77 +82,6 @@ const colorClasses: Record<SupportedColor, string> = {
 
 const DEFAULT_EXTERNAL_TASK_SORT_BY: ExternalTaskSortBy = 'created-desc';
 const TERMINAL_EXTERNAL_SOURCE_STATUSES = new Set(['done', 'closed']);
-
-function getTaskTime(value: string | null | undefined) {
-  if (!value) return null;
-  const time = new Date(value).getTime();
-  return Number.isFinite(time) ? time : null;
-}
-
-function compareNullableTaskTime(
-  a: string | null | undefined,
-  b: string | null | undefined,
-  ascending: boolean
-) {
-  const aTime = getTaskTime(a);
-  const bTime = getTaskTime(b);
-
-  if (aTime === null && bTime === null) return 0;
-  if (aTime === null) return 1;
-  if (bTime === null) return -1;
-
-  return ascending ? aTime - bTime : bTime - aTime;
-}
-
-function getExternalSourceSortText(task: Task) {
-  return [
-    task.source_workspace_name,
-    task.source_board_name,
-    task.source_list_name,
-    task.name,
-  ]
-    .filter(Boolean)
-    .join(' / ')
-    .toLowerCase();
-}
-
-function sortExternalTasks(tasks: Task[], sortBy: ExternalTaskSortBy) {
-  const sorted = [...tasks];
-
-  sorted.sort((a, b) => {
-    switch (sortBy) {
-      case 'created-asc':
-        return (
-          compareNullableTaskTime(a.created_at, b.created_at, true) ||
-          a.name.localeCompare(b.name)
-        );
-      case 'due-asc':
-        return (
-          compareNullableTaskTime(a.end_date, b.end_date, true) ||
-          compareNullableTaskTime(a.created_at, b.created_at, false) ||
-          a.name.localeCompare(b.name)
-        );
-      case 'name-asc':
-        return (
-          a.name.localeCompare(b.name) ||
-          compareNullableTaskTime(a.created_at, b.created_at, false)
-        );
-      case 'source-asc':
-        return (
-          getExternalSourceSortText(a).localeCompare(
-            getExternalSourceSortText(b)
-          ) || compareNullableTaskTime(a.created_at, b.created_at, false)
-        );
-      default:
-        return (
-          compareNullableTaskTime(a.created_at, b.created_at, false) ||
-          a.name.localeCompare(b.name)
-        );
-    }
-  });
-
-  return sorted;
-}
 
 export function shouldStartInitialColumnLoad({
   hasElement,
@@ -233,6 +162,7 @@ export function BoardColumn({
   pagesCovered = false,
   hasUnloadedTasks = false,
 }: BoardColumnProps) {
+  const locale = useLocale();
   const t = useTranslations('common');
   const tTasks = useTranslations('ws-tasks');
   const { createTask } = useTaskDialog();
@@ -477,12 +407,13 @@ export function BoardColumn({
       return true;
     });
 
-    return sortExternalTasks(filteredTasks, externalSortBy);
+    return sortExternalTasks(filteredTasks, externalSortBy, locale);
   }, [
     externalIncludeDocuments,
     externalIncludeDoneClosed,
     externalSortBy,
     isExternalStaging,
+    locale,
     tasks,
   ]);
 

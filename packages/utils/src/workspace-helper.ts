@@ -552,6 +552,13 @@ export async function resolveWorkspaceIdForPrincipal({
   return memberWorkspace.id;
 }
 
+interface WorkspacePermissionsOptions {
+  adminFetch?: typeof globalThis.fetch;
+  user?: AuthenticatedWorkspacePrincipal | null;
+  wsId: string;
+  request?: Request;
+}
+
 /**
  * Resolve the caller's workspace permissions.
  *
@@ -562,15 +569,12 @@ export async function resolveWorkspaceIdForPrincipal({
  * queries. Flows that pass an explicit `user` or `request` bypass the cache to
  * avoid any cross-request contamination.
  */
-export async function getPermissions(args: {
-  user?: AuthenticatedWorkspacePrincipal | null;
-  wsId: string;
-  request?: Request;
-}): Promise<PermissionsResult | null> {
-  if (!args.user && !args.request) {
-    return getPermissionsByWsId(args.wsId);
-  }
-  return getPermissionsImpl(args);
+export async function getPermissions(
+  args: WorkspacePermissionsOptions
+): Promise<PermissionsResult | null> {
+  return args.user || args.request
+    ? getPermissionsImpl(args)
+    : getPermissionsByWsId(args.wsId);
 }
 
 const getPermissionsByWsId = cache(
@@ -579,14 +583,11 @@ const getPermissionsByWsId = cache(
 );
 
 async function getPermissionsImpl({
+  adminFetch,
   user,
   wsId,
   request,
-}: {
-  user?: AuthenticatedWorkspacePrincipal | null;
-  wsId: string;
-  request?: Request;
-}): Promise<PermissionsResult | null> {
+}: WorkspacePermissionsOptions): Promise<PermissionsResult | null> {
   const supabase = user
     ? null
     : await (request ? createClient(request) : createClient());
@@ -601,11 +602,10 @@ async function getPermissionsImpl({
   }
 
   const userId = principal.id;
-
-  const sbAdmin = await createAdminClient({ noCookie: Boolean(user) });
-  const authorizationClient = user ? sbAdmin : supabase;
-
-  // Handle "personal" workspace slug by looking up the user's personal workspace
+  const sbAdmin = await createAdminClient({
+    noCookie: Boolean(user),
+    ...(user && adminFetch && { fetch: adminFetch }),
+  });
   let resolvedWorkspaceId: string;
   try {
     resolvedWorkspaceId = await resolveWorkspaceIdForPrincipal({
@@ -621,7 +621,7 @@ async function getPermissionsImpl({
     verifyWorkspaceMembershipType({
       wsId: resolvedWorkspaceId,
       userId,
-      supabase: authorizationClient as TypedSupabaseClient,
+      supabase: (user ? sbAdmin : supabase) as TypedSupabaseClient,
       requiredType: 'ANY',
     }),
     sbAdmin

@@ -89,6 +89,31 @@ describe('task board direct share access', () => {
     expect(strongestTaskBoardGuestPermission([null, undefined])).toBeNull();
   });
 
+  it('uses the request-scoped transport for the permission lookup', async () => {
+    verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
+    const sbAdmin = createSupabaseMock({
+      workspace_boards: [
+        { data: { id: 'board-1', ws_id: 'workspace-1' }, error: null },
+      ],
+    });
+    const readFetch = vi.fn<typeof fetch>();
+
+    await resolveTaskBoardAccess({
+      boardId: 'board-1',
+      readFetch,
+      sbAdmin,
+      supabase: sbAdmin,
+      user,
+      wsId: 'workspace-1',
+    });
+
+    expect(getPermissionsMock).toHaveBeenCalledWith({
+      wsId: 'workspace-1',
+      user,
+      adminFetch: readFetch,
+    });
+  });
+
   it('returns member edit access before checking direct shares', async () => {
     verifyWorkspaceMembershipTypeMock.mockResolvedValue({ ok: true });
     const supabase = createSupabaseMock({});
@@ -357,7 +382,7 @@ describe('task board direct share access', () => {
     });
   });
 
-  it('loads permissions while membership is still resolving', async () => {
+  it('starts the permission lookup only after membership is confirmed', async () => {
     let resolveMembership!: (value: { ok: boolean }) => void;
     verifyWorkspaceMembershipTypeMock.mockReturnValue(
       new Promise((resolve) => {
@@ -385,15 +410,50 @@ describe('task board direct share access', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(getPermissionsMock).toHaveBeenCalledWith({
-      wsId: '00000000-0000-4000-8000-000000000020',
-      user,
-    });
+    expect(getPermissionsMock).not.toHaveBeenCalled();
 
     resolveMembership({ ok: true });
     await expect(pending).resolves.toMatchObject({
       access: { mode: 'member', permission: 'edit' },
     });
+    expect(getPermissionsMock).toHaveBeenCalledOnce();
+  });
+
+  it('starts no permission lookup for a guest whose scoped read was aborted', async () => {
+    const controller = new AbortController();
+    const readFetch = vi.fn<typeof fetch>(async () => {
+      controller.signal.throwIfAborted();
+      return new Response('[]');
+    });
+    verifyWorkspaceMembershipTypeMock.mockImplementation(async () => {
+      controller.abort(new DOMException('deadline', 'TimeoutError'));
+      return { error: 'membership_missing', ok: false };
+    });
+    const sbAdmin = createSupabaseMock({
+      workspace_boards: [
+        {
+          data: {
+            id: '00000000-0000-4000-8000-000000000010',
+            ws_id: '00000000-0000-4000-8000-000000000020',
+          },
+          error: null,
+        },
+      ],
+      task_board_shares: [{ data: [], error: null }],
+    });
+
+    await resolveTaskBoardAccess({
+      boardId: '00000000-0000-4000-8000-000000000010',
+      readFetch,
+      sbAdmin,
+      supabase: createSupabaseMock({}),
+      user,
+      wsId: '00000000-0000-4000-8000-000000000020',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(controller.signal.aborted).toBe(true);
+    expect(getPermissionsMock).not.toHaveBeenCalled();
   });
 
   it('ignores a failed permissions lookup for a non-member', async () => {

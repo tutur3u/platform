@@ -109,6 +109,7 @@ vi.mock('next/server', () => ({
     mocks.connection(...args),
 }));
 
+const forwardedAuth = expect.objectContaining({ auth: 'forwarded' });
 describe('tasks app task pages', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -185,7 +186,7 @@ describe('tasks app task pages', () => {
     expect(mocks.getUserWorkspaceConfig).toHaveBeenCalledWith(
       'workspace-1',
       'TASK_DEFAULT_BOARD_ID',
-      { auth: 'forwarded' }
+      forwardedAuth
     );
   });
 
@@ -215,22 +216,22 @@ describe('tasks app task pages', () => {
     });
     expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledWith(
       'workspace-1',
-      { name: 'ws-tasks.default_board_name' },
-      { auth: 'forwarded' }
+      { name: 'ws-tasks.default_board_name', entry: true },
+      forwardedAuth
     );
     expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
       'workspace-1',
       'board-created',
       'list-todo',
       { name: 'ws-tasks.default_list_todo' },
-      { auth: 'forwarded' }
+      forwardedAuth
     );
     expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
       'workspace-1',
       'board-created',
       'list-closed',
       { name: 'ws-tasks.default_list_closed' },
-      { auth: 'forwarded' }
+      forwardedAuth
     );
   });
 
@@ -263,15 +264,15 @@ describe('tasks app task pages', () => {
       href: '/workspace-1/boards/board-created',
     });
     expect(mocks.createWorkspaceTaskBoard.mock.calls).toEqual([
-      ['workspace-1', { name: 'Tasks' }, { auth: 'forwarded' }],
-      ['workspace-1', { name: 'Tasks (3)' }, { auth: 'forwarded' }],
+      ['workspace-1', { name: 'Tasks', entry: true }, forwardedAuth],
+      ['workspace-1', { name: 'Tasks (3)', entry: true }, forwardedAuth],
     ]);
     expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
       'workspace-1',
       'board-created',
       'list-todo',
       { name: 'ws-tasks.default_list_todo' },
-      { auth: 'forwarded' }
+      forwardedAuth
     );
   });
 
@@ -480,7 +481,7 @@ describe('tasks app task pages', () => {
     expect(mocks.listWorkspaceTaskBoards).toHaveBeenCalledWith(
       'personal-workspace',
       { status: 'active' },
-      { auth: 'forwarded' }
+      forwardedAuth
     );
     expect(mocks.createWorkspaceTaskBoard).not.toHaveBeenCalled();
   });

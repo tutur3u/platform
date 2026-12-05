@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   USER_ID,
@@ -24,7 +24,7 @@ async function loadGetTasks() {
 describe('workspace task route access overlap', () => {
   beforeEach(resetTaskRouteFixtures);
 
-  it('loads the workspace row while membership is still resolving', async () => {
+  it('reads the workspace row only after membership resolves', async () => {
     let resolveMembership!: (value: { ok: boolean }) => void;
     mocks.verifyWorkspaceMembershipType.mockReturnValue(
       new Promise((resolve) => {
@@ -45,11 +45,49 @@ describe('workspace task route access overlap', () => {
     const pending = getTasks();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(mocks.adminClient.from).toHaveBeenCalledWith('workspaces');
-    expect(mocks.adminClient.from).not.toHaveBeenCalledWith('tasks');
+    expect(mocks.adminClient.from).not.toHaveBeenCalledWith('workspaces');
 
     resolveMembership({ ok: true });
     expect((await pending).status).toBe(200);
+    expect(mocks.adminClient.from).toHaveBeenCalledWith('workspaces');
+  });
+
+  it('forwards the scoped transport to the board access permission lookup', async () => {
+    const boardId = '00000000-0000-4000-8000-000000000010';
+    // The session client misses the membership the admin lookup confirms.
+    mocks.verifyWorkspaceMembershipType
+      .mockResolvedValueOnce({ error: 'membership_missing', ok: false })
+      .mockResolvedValueOnce({ ok: true });
+    mocks.getPermissions.mockResolvedValue({
+      containsPermission: () => false,
+    });
+    queueResult(mocks.adminQueues, 'workspace_boards', {
+      data: { id: boardId, ws_id: 'ws-1' },
+      error: null,
+    });
+    queueResult(mocks.adminQueues, 'workspaces', {
+      data: { personal: false },
+      error: null,
+    });
+    const readFetch = vi.fn<typeof fetch>();
+    const { handleTaskRouteGET } = await import('./route.js');
+
+    await handleTaskRouteGET(
+      new NextRequest(
+        `http://localhost/api/v1/workspaces/ws-1/tasks?boardId=${boardId}`
+      ),
+      { params: Promise.resolve({ wsId: 'ws-1' }) },
+      {
+        supabase: mocks.memberClient as never,
+        user: { email: 'member@example.com', id: USER_ID } as never,
+      },
+      true,
+      readFetch
+    );
+
+    expect(mocks.getPermissions).toHaveBeenCalledWith(
+      expect.objectContaining({ adminFetch: readFetch })
+    );
   });
 
   it('still denies a non-member before the workspace row is read', async () => {

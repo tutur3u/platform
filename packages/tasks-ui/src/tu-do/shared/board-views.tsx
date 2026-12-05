@@ -30,25 +30,21 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { KanbanBoard } from '../boards/boardId/kanban';
-import type { TaskFilters } from '../boards/boardId/task-filter';
 import { TimelineBoard } from '../boards/boardId/timeline-board';
 import { DraftsPage } from '../drafts/drafts-page';
 import { FleetBoardView } from '../fleet/fleet-board-view';
 import { useTaskDialog } from '../hooks/useTaskDialog';
-import { BoardHeader, type ListStatusFilter } from '../shared/board-header';
+import { BoardHeader } from '../shared/board-header';
 import { ListView } from '../shared/list-view';
 import { RecycleBinContent } from '../shared/recycle-bin-panel';
-import { resolveBoardViewConfig } from './board-config-storage';
 import { boardHasFleetTasks, resolveEnabledViews } from './board-enabled-views';
 import {
   clearBoardFilters,
-  DEFAULT_BOARD_FILTERS,
   hasActiveBoardFilters,
   listMatchesStatusFilter,
 } from './board-header/board-filter-state';
@@ -70,6 +66,7 @@ import {
 } from './task-quick-create-target-list';
 import { useAutoCollapseEmptyTaskLists } from './use-auto-collapse-empty-task-lists';
 import { useBoardTaskSource } from './use-board-task-source';
+import { useBoardViewConfig } from './use-board-view-config';
 import { useBoardViewHotkeys } from './use-board-view-hotkeys';
 import { useKanbanLayoutState } from './use-kanban-layout-state';
 import { useRecycleBinTranslations } from './use-recycle-bin-translations';
@@ -103,6 +100,7 @@ interface Props {
   publicHeaderPrefix?: ReactNode;
   publicView?: boolean;
   readOnly?: boolean;
+  renderServerSnapshot?: boolean;
 }
 
 export function BoardViews({
@@ -119,15 +117,11 @@ export function BoardViews({
   publicHeaderPrefix,
   publicView = false,
   readOnly = false,
+  renderServerSnapshot,
 }: Props) {
   const tTasks = useTranslations('ws-tasks');
   const queryClient = useQueryClient();
   const effectiveWorkspaceId = board.ws_id ?? workspace.id;
-  const [currentView, setCurrentView] = useState<ViewType>('kanban');
-  const [filters, setFilters] = useState<TaskFilters>(DEFAULT_BOARD_FILTERS);
-  const [restoredFilters, setRestoredFilters] = useState<TaskFilters>();
-  const [listStatusFilter, setListStatusFilter] =
-    useState<ListStatusFilter>('all');
   const [taskOverrides, setTaskOverrides] = useState<
     Record<string, Partial<Task>>
   >({});
@@ -137,7 +131,6 @@ export function BoardViews({
   const [hoveredTaskListId, setHoveredTaskListId] = useState<string | null>(
     null
   );
-  const previousHideEmptyPreferenceRef = useRef<boolean | null>(null);
   const manualCollapseChangeRef = useRef<
     (listId: string, collapsed: boolean) => void
   >(() => undefined);
@@ -162,7 +155,6 @@ export function BoardViews({
     persistCollapsedTaskLists,
     hideEmptyTaskListsByDefault,
     autoCollapseEmptyTaskLists,
-    taskBoardListPreferencesReady,
   } = useTaskBoardListPreferences(localTaskState);
   const boardAssigneesEnabled =
     !workspace.personal ||
@@ -176,13 +168,12 @@ export function BoardViews({
           ? 'board'
           : 'workspace-and-board'
         : 'workspace';
-  const { data: pinnedSpecialListsRaw, isPending: pinnedSpecialListsPending } =
-    useUserWorkspaceConfig(
-      effectiveWorkspaceId,
-      TASK_BOARD_PINNED_SPECIAL_LISTS_CONFIG_ID,
-      null,
-      { enabled: !localTaskState }
-    );
+  const { data: pinnedSpecialListsRaw } = useUserWorkspaceConfig(
+    effectiveWorkspaceId,
+    TASK_BOARD_PINNED_SPECIAL_LISTS_CONFIG_ID,
+    null,
+    { enabled: !localTaskState }
+  );
   const updateUserWorkspaceConfig = useUpdateUserWorkspaceConfig();
   const specialTaskListPins = useMemo(
     () => parseSpecialTaskListPins(pinnedSpecialListsRaw),
@@ -216,10 +207,21 @@ export function BoardViews({
       }),
     [availableViews, hasFleetTasks, publicView, readOnly]
   );
-  const viewIsEnabled = useCallback(
-    (view: ViewType) => !enabledViews || enabledViews.includes(view),
-    [enabledViews]
-  );
+  const {
+    currentView,
+    filters,
+    listStatusFilter,
+    restoredFilters,
+    changeView,
+    setFilters,
+    setListStatusFilter,
+    viewIsEnabled,
+  } = useBoardViewConfig({
+    boardId: board.id,
+    defaultView,
+    enabledViews,
+    hideEmptyTaskListsByDefault,
+  });
   const {
     baseComplete,
     baseTasks,
@@ -253,7 +255,7 @@ export function BoardViews({
   const handleViewChange = useCallback(
     (nextView: ViewType) => {
       if (!viewIsEnabled(nextView)) return;
-      setCurrentView(nextView);
+      changeView(nextView);
       if (!localTaskState) {
         updateUserWorkspaceConfig.mutate({
           configId: TASK_LAST_BOARD_VIEW_CONFIG_ID,
@@ -261,29 +263,12 @@ export function BoardViews({
           workspaceId: effectiveWorkspaceId,
         });
       }
-
-      if (typeof window !== 'undefined') {
-        const currentUrl = new URL(window.location.href);
-        if (!currentUrl.pathname.includes('/tasks/boards/')) return;
-
-        const params = currentUrl.searchParams;
-        if (nextView === 'kanban') {
-          params.delete('view');
-        } else {
-          params.set('view', nextView);
-        }
-        const nextQuery = params.toString();
-        window.history.replaceState(
-          window.history.state,
-          '',
-          `${currentUrl.pathname}${nextQuery ? `?${nextQuery}` : ''}${currentUrl.hash}`
-        );
-      }
     },
     [
       effectiveWorkspaceId,
       localTaskState,
       updateUserWorkspaceConfig,
+      changeView,
       viewIsEnabled,
     ]
   );
@@ -316,44 +301,6 @@ export function BoardViews({
   useEffect(() => {
     queryClient.setQueryData(['task_lists', board.id], initialTaskLists);
   }, [board.id, initialTaskLists, queryClient]);
-  useLayoutEffect(() => {
-    const initial = resolveBoardViewConfig({
-      boardId: board.id,
-      defaultView,
-      enabledViews,
-      hideEmptyTaskListsByDefault,
-      viewIsEnabled,
-    });
-    setCurrentView(initial.currentView);
-    setFilters(initial.filters);
-    setRestoredFilters(initial.filters);
-    setListStatusFilter(initial.listStatusFilter);
-  }, [
-    board.id,
-    defaultView,
-    enabledViews,
-    hideEmptyTaskListsByDefault,
-    viewIsEnabled,
-  ]);
-  useEffect(() => {
-    const previousPreference = previousHideEmptyPreferenceRef.current;
-    previousHideEmptyPreferenceRef.current = hideEmptyTaskListsByDefault;
-
-    if (
-      previousPreference === null ||
-      previousPreference === hideEmptyTaskListsByDefault
-    ) {
-      return;
-    }
-
-    setFilters((current) => {
-      const { hideEmptyTaskLists: _hidden, ...rest } = current;
-      return hideEmptyTaskListsByDefault
-        ? { ...rest, hideEmptyTaskLists: true }
-        : rest;
-    });
-  }, [hideEmptyTaskListsByDefault]);
-
   const externalStagingList = useMemo<TaskList | null>(() => {
     if (!workspace.personal) return null;
 
@@ -399,12 +346,6 @@ export function BoardViews({
       ? [externalStagingList, ...realLists]
       : realLists;
   }, [boardLists, externalStagingList, taskListsCollapsed]);
-
-  const initialKanbanLayoutReady =
-    kanbanLayoutRestored &&
-    taskBoardListPreferencesReady &&
-    (localTaskState || !pinnedSpecialListsPending) &&
-    (localTaskState || taskSourceReady);
 
   const recordManualCollapseChange = useAutoCollapseEmptyTaskLists({
     collapsed: taskListsCollapsed,
@@ -718,7 +659,8 @@ export function BoardViews({
             sprintSlot={sprintSurface.sprintSlot}
           />
         }
-        initialLayoutReady={initialKanbanLayoutReady}
+        initialLayoutReady={kanbanLayoutRestored}
+        renderServerSnapshot={renderServerSnapshot}
       >
         {sprintSurface.planView ?? (
           <BoardTaskPageFrame

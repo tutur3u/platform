@@ -15255,6 +15255,7 @@
       "title": "Board Layout Settings",
       "yellow": "Yellow"
     },
+    "load_error": "Could not load this task board.",
     "manual_ordering_disabled": {
       "description": "Tasks are sorted by a criterion, so dragging cannot change their manual order. Switch to manual ordering to arrange them.",
       "keep_sorting": "Keep current sorting",

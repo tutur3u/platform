@@ -15,11 +15,14 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { type SessionAuthContext, withSessionAuth } from '@/lib/api-auth';
 import { ensureDefaultPersonalTaskBoard } from '@/lib/tasks/default-personal-task-board';
+import { provisionEntryTaskBoard } from '@/lib/tasks/entry-task-board';
 
 const createBoardSchema = z.object({
   name: z.string().trim().min(1).max(255).optional(),
   icon: z.string().nullable().optional(),
   template_id: z.guid().optional(),
+  /** Provision the workspace's automatic entry board idempotently. */
+  entry: z.literal(true).optional(),
 });
 
 const TASK_BOARD_NAME_EXISTS_CODE = 'TASK_BOARD_NAME_EXISTS';
@@ -324,6 +327,27 @@ export const POST = withSessionAuth<TaskBoardRouteParams>(
 
       const sbAdmin = await createTaskBoardAdminClient();
 
+      if (parsedBody.entry) {
+        try {
+          const entry = await provisionEntryTaskBoard(sbAdmin, {
+            ...insertPayload,
+            ws_id: wsId,
+          });
+          if (entry) {
+            return NextResponse.json(
+              { board: entry.board, created: entry.created },
+              { status: entry.created ? 201 : 200 }
+            );
+          }
+        } catch (error) {
+          if (isUniqueViolation(error)) return taskBoardNameExistsResponse();
+          return NextResponse.json(
+            { error: 'Failed to create workspace board' },
+            { status: 500 }
+          );
+        }
+      }
+
       const { data, error } = await sbAdmin
         .from('workspace_boards')
         .insert(insertPayload)
@@ -341,7 +365,7 @@ export const POST = withSessionAuth<TaskBoardRouteParams>(
         );
       }
 
-      return NextResponse.json({ board: data }, { status: 201 });
+      return NextResponse.json({ board: data, created: true }, { status: 201 });
     } catch (error) {
       if (error instanceof z.ZodError || error instanceof SyntaxError) {
         return NextResponse.json(

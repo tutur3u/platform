@@ -45,6 +45,7 @@ describe('TaskCardCheckbox', () => {
   it('renders the completion control as a circle', () => {
     render(
       <TaskCardCheckbox
+        nowMs={null}
         task={task}
         taskList={taskList}
         isLoading={false}
@@ -64,6 +65,7 @@ describe('TaskCardCheckbox', () => {
   it('uses personal list status for an external task with a completed source', () => {
     render(
       <TaskCardCheckbox
+        nowMs={null}
         task={{
           ...task,
           closed_at: '2026-08-13T00:00:00.000Z',
@@ -89,6 +91,7 @@ describe('TaskCardCheckbox', () => {
   it('uses current list status when an internal task has stale completion metadata', () => {
     render(
       <TaskCardCheckbox
+        nowMs={null}
         task={{
           ...task,
           closed_at: '2026-08-13T00:00:00.000Z',
@@ -109,6 +112,7 @@ describe('TaskCardCheckbox', () => {
   it('renders unchecked when the task is in a review list', () => {
     render(
       <TaskCardCheckbox
+        nowMs={null}
         task={task}
         taskList={{ ...taskList, status: 'review' }}
         isLoading={false}
@@ -125,6 +129,7 @@ describe('TaskCardCheckbox', () => {
   it('renders checked when the task is actually in a terminal list', () => {
     render(
       <TaskCardCheckbox
+        nowMs={null}
         task={task}
         taskList={{ ...taskList, status: 'done' }}
         isLoading={false}

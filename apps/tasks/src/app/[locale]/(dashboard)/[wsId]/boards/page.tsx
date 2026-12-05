@@ -5,6 +5,7 @@ import { getWorkspace } from '@tuturuuu/utils/workspace-helper';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { connection } from 'next/server';
+import { TasksBoardEmpty } from '@/components/tasks-board-empty';
 import { resolveTaskBoardEntrypoint } from '@/lib/tasks/task-board-entrypoint';
 
 interface Props {
@@ -34,9 +35,7 @@ export default async function ProjectsPage({ params }: Props) {
     { locale }
   );
 
-  if (!boardId) {
-    throw new Error('Unable to prepare a task board for this workspace');
-  }
+  if (!boardId) return <TasksBoardEmpty wsId={workspace.id} />;
 
   const workspaceSlug = toWorkspaceSlug(workspace.id, {
     personal: workspace.personal,

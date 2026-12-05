@@ -6,8 +6,7 @@ import {
 } from './task-board-preferences';
 
 /**
- * User configs the kanban waits for before its first paint, with the value
- * each one takes when the user has not stored it.
+ * Kanban layout preferences and their unset values.
  */
 export const BOARD_USER_CONFIG_DEFAULTS = {
   [TASK_PERSIST_COLLAPSED_LISTS_CONFIG_ID]: 'true',
@@ -15,7 +14,7 @@ export const BOARD_USER_CONFIG_DEFAULTS = {
   [TASK_AUTO_COLLAPSE_EMPTY_LISTS_CONFIG_ID]: 'false',
 } as const;
 
-/** Per-workspace user configs the kanban waits for (default: no value). */
+/** Per-workspace layout preferences (default: no value). */
 export const BOARD_WORKSPACE_CONFIG_IDS = [
   TASK_BOARD_PINNED_SPECIAL_LISTS_CONFIG_ID,
 ] as const;

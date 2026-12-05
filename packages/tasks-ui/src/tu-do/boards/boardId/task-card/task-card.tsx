@@ -12,7 +12,6 @@ import {
   Calendar,
   CheckCircle2,
   CircleSlash,
-  Clock,
   Copy,
   ExternalLink,
   FileText,
@@ -74,8 +73,7 @@ import {
 } from '@tuturuuu/utils/task-helper';
 import { isTaskBoardResolvedStatus } from '@tuturuuu/utils/task-list-status';
 import { getDescriptionMetadata } from '@tuturuuu/utils/text-helper';
-import { getTimeFormatPattern } from '@tuturuuu/utils/time-helper';
-import { format, formatDistance } from 'date-fns';
+import { format } from 'date-fns';
 import { enUS, vi } from 'date-fns/locale';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -104,7 +102,6 @@ import { isTaskMutationPending } from '../../../shared/task-cache-patches';
 import type { TaskCardHotkeyAction } from '../../../shared/task-card-hotkeys';
 import {
   shouldShowTaskDueDate,
-  shouldShowTaskStartDate,
   TASKS_SHOW_REVIEW_DUE_DATES_CONFIG_ID,
 } from '../../../shared/task-due-date-visibility';
 import { TaskEstimationDisplay } from '../../../shared/task-estimation-display';
@@ -114,15 +111,11 @@ import { useCachedBoardTasks } from '../../../shared/use-cached-board-tasks';
 import { useTaskCardBulkDisplay } from './use-task-card-bulk-display';
 import { TaskViewerAvatarsComponent } from '../../../shared/user-presence-avatars';
 import { useTasksHref } from '../../../tasks-route-context';
-import {
-  getCardColorClasses as cardClasses,
-  getListTextColorClass,
-} from '../../../utils/taskColorUtils';
+import { getCardColorClasses as cardClasses } from '../../../utils/taskColorUtils';
 import {
   DESTINATION_TONE_COLORS,
   getRandomNewLabelColor,
 } from '../../../utils/taskConstants';
-import { formatSmartDate } from '../../../utils/taskDateUtils';
 import { getPriorityIndicator } from '../../../utils/taskPriorityUtils';
 import { sortByDisplayName } from '../board-text-utils';
 import {
@@ -146,6 +139,11 @@ import { TaskNewLabelDialog } from '../task-dialogs/TaskNewLabelDialog';
 import { TaskNewProjectDialog } from '../task-dialogs/TaskNewProjectDialog';
 import { getTaskCardParentBadgeState } from '../task-parent-badge-state';
 import { TaskCardCheckbox } from './TaskCardCheckbox';
+import {
+  formatTaskCardUtcDate,
+  TaskCardDates,
+  TaskCardResolvedDate,
+} from './TaskCardDates';
 import { shouldRenderTaskCardQuickArchive } from './task-card-archive-visibility';
 import {
   getTaskCardSelectedStateToneClasses,
@@ -214,8 +212,11 @@ function ReadOnlyTaskCard({ task, taskList }: TaskCardProps) {
   const dateLocale = locale === 'vi' ? vi : enUS;
   const ticketLabels = getTaskCardTicketLabels(task, taskList?.status);
   const ticketIdentifier = ticketLabels[0] ?? null;
+  const now = useMinuteClock(false);
   const dueDate = task.end_date
-    ? format(new Date(task.end_date), 'MMM d, yyyy', { locale: dateLocale })
+    ? now === null
+      ? formatTaskCardUtcDate(new Date(task.end_date), locale)
+      : format(new Date(task.end_date), 'MMM d, yyyy', { locale: dateLocale })
     : null;
 
   return (
@@ -354,13 +355,11 @@ function TaskCardInner({
   const taskBoardT = useTranslations();
   const tasksHref = useTasksHref();
   const locale = useLocale();
-  const dateLocale = locale === 'vi' ? vi : enUS;
-  const { weekStartsOn, timeFormat } = useCalendarPreferences();
+  const { weekStartsOn } = useCalendarPreferences();
   const { value: showReviewDueDates } = useUserBooleanConfig(
     TASKS_SHOW_REVIEW_DUE_DATES_CONFIG_ID,
     false
   );
-  const timePattern = getTimeFormatPattern(timeFormat);
 
   const [isLoading, setIsLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -749,10 +748,10 @@ function TaskCardInner({
           return leftCompleted - rightCompleted;
         }
 
-        return left.name.localeCompare(right.name);
+        return left.name.localeCompare(right.name, locale);
       })
       .slice(0, 1);
-  }, [blockedByTasks, hasLoadedRelationships]);
+  }, [blockedByTasks, hasLoadedRelationships, locale]);
   const primaryBlockedByTask = blockedByPreviewTasks[0] ?? null;
   const primaryBlockedByTaskIdentifier = primaryBlockedByTask
     ? formatRelationshipTaskIdentifier(primaryBlockedByTask)
@@ -1033,9 +1032,11 @@ function TaskCardInner({
   };
 
   const nowMs = useMinuteClock(
-    Boolean(task.end_date) && !task.completed_at && !task.closed_at
+    Boolean(task.start_date || task.end_date) &&
+      !task.completed_at &&
+      !task.closed_at
   );
-  const now = useMemo(() => new Date(nowMs), [nowMs]);
+  const now = useMemo(() => (nowMs === null ? null : new Date(nowMs)), [nowMs]);
   const shouldRenderDueDate = shouldShowTaskDueDate({
     completedAt: task.completed_at,
     closedAt: task.closed_at,
@@ -1043,23 +1044,14 @@ function TaskCardInner({
     listStatus: taskList?.status,
     showReviewDueDates,
   });
-  const shouldRenderStartDate = shouldShowTaskStartDate({
-    completedAt: task.completed_at,
-    closedAt: task.closed_at,
-    listStatus: taskList?.status,
-    startDate: task.start_date,
-  });
   const isOverdue = Boolean(
-    shouldRenderDueDate && task.end_date && new Date(task.end_date) < now
+    now &&
+    !task.closed_at &&
+    shouldRenderDueDate &&
+    task.end_date &&
+    new Date(task.end_date) < now
   );
   const isResolvedListStatus = isTaskBoardResolvedStatus(taskList?.status);
-  const startDate = task.start_date ? new Date(task.start_date) : null;
-  const endDate = task.end_date ? new Date(task.end_date) : null;
-  const exactDueDate = endDate
-    ? format(endDate, `MMM dd '${t('at')}' ${timePattern}`, {
-        locale: dateLocale,
-      })
-    : null;
   const selectionCheckboxClassName = getTaskCardSelectionIconToneClasses(
     taskList?.color as SupportedColor
   );
@@ -1526,7 +1518,7 @@ function TaskCardInner({
             }}
           >
             <TaskLabelsDisplay
-              labels={sortByDisplayName(task.labels)}
+              labels={sortByDisplayName(task.labels, locale)}
               size="sm"
               hiddenLabelsLabel={t('hidden_labels')}
             />
@@ -2436,119 +2428,17 @@ function TaskCardInner({
             </div>
           )}
         </div>
-        {/* Dates Section (improved layout & conditional rendering) */}
-        {(shouldRenderStartDate || shouldRenderDueDate) && (
-          <div className="mb-1 space-y-0.5 text-[10px] leading-snug">
-            {/* Show start only if in the future (hide historical start for visual simplicity) */}
-            {shouldRenderStartDate && startDate && startDate > now && (
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <Clock className="h-2.5 w-2.5 shrink-0" />
-                <span className="truncate">
-                  {t('starts_at', {
-                    date: formatSmartDate(
-                      startDate,
-                      {
-                        today: t('today'),
-                        tomorrow: t('tomorrow'),
-                        yesterday: t('yesterday'),
-                      },
-                      dateLocale
-                    ),
-                  })}
-                </span>
-              </div>
-            )}
-            {shouldRenderDueDate && endDate && (
-              <div
-                className={cn(
-                  'flex items-center gap-1',
-                  isOverdue && !task.closed_at
-                    ? 'font-medium text-dynamic-red'
-                    : 'text-muted-foreground'
-                )}
-              >
-                <Calendar className="h-2.5 w-2.5 shrink-0" />
-                <span className="truncate">
-                  {t('due_at', {
-                    date: formatSmartDate(
-                      endDate,
-                      {
-                        today: t('today'),
-                        tomorrow: t('tomorrow'),
-                        yesterday: t('yesterday'),
-                      },
-                      dateLocale
-                    ),
-                  })}
-                </span>
-                {isOverdue && !task.closed_at ? (
-                  <Badge className="ml-1 h-4 bg-dynamic-red px-1 font-semibold text-[9px] text-white tracking-wide">
-                    {t('overdue')}
-                  </Badge>
-                ) : (
-                  <span className="ml-1 hidden text-[10px] text-muted-foreground md:inline">
-                    {exactDueDate}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        <TaskCardDates
+          task={task}
+          taskList={taskList}
+          now={now}
+          showDueDate={shouldRenderDueDate}
+          overdue={isOverdue}
+        />
         {taskList?.status === 'done' || taskList?.status === 'closed' ? (
-          /*
-            Completion and Closed Dates Section
-            Show completed_at when in done list, closed_at when in closed list
-          */
           <div className="mb-1 flex min-h-5 items-center justify-between gap-2 text-[10px] leading-snug sm:min-h-6">
             <div className="min-w-0 space-y-0.5">
-              {taskList?.status === 'done' && task.completed_at && (
-                <div
-                  className={cn(
-                    'flex min-w-0 items-center gap-1',
-                    getListTextColorClass(taskList?.color)
-                  )}
-                >
-                  <CheckCircle2 className="h-2.5 w-2.5 shrink-0" />
-                  <span className="truncate">
-                    {t('completed')}{' '}
-                    {formatDistance(new Date(task.completed_at), now, {
-                      addSuffix: true,
-                      locale: dateLocale,
-                    })}
-                  </span>
-                  <span className="ml-1 hidden shrink-0 text-[10px] text-muted-foreground md:inline">
-                    {format(
-                      new Date(task.completed_at),
-                      `MMM dd '${t('at')}' ${timePattern}`,
-                      { locale: dateLocale }
-                    )}
-                  </span>
-                </div>
-              )}
-              {taskList?.status === 'closed' && task.closed_at && (
-                <div
-                  className={cn(
-                    'flex min-w-0 items-center gap-1',
-                    getListTextColorClass(taskList?.color)
-                  )}
-                >
-                  <CircleSlash className="h-2.5 w-2.5 shrink-0" />
-                  <span className="truncate">
-                    {t('closed')}{' '}
-                    {formatDistance(new Date(task.closed_at), now, {
-                      addSuffix: true,
-                      locale: dateLocale,
-                    })}
-                  </span>
-                  <span className="ml-1 hidden shrink-0 text-[10px] text-muted-foreground md:inline">
-                    {format(
-                      new Date(task.closed_at),
-                      `MMM dd '${t('at')}' ${timePattern}`,
-                      { locale: dateLocale }
-                    )}
-                  </span>
-                </div>
-              )}
+              <TaskCardResolvedDate task={task} taskList={taskList} now={now} />
             </div>
             {quickArchiveButton}
           </div>
@@ -2671,12 +2561,12 @@ function TaskCardInner({
                 <TaskViewerAvatarsComponent taskId={task.id} />
               )}
 
-              {/* Checkbox: hidden for documents lists */}
               {shouldRenderTaskCardCompletionCheckbox({
                 isMultiSelectMode,
                 taskListStatus: taskList?.status,
               }) && (
                 <TaskCardCheckbox
+                  nowMs={nowMs}
                   task={task}
                   taskList={taskList}
                   isLoading={isLoading}

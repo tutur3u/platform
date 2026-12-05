@@ -42,6 +42,7 @@ export type InternalApiClientOptions = {
   crossAppBaseUrl?: string;
   defaultHeaders?: HeadersInit;
   fetch?: typeof fetch;
+  signal?: AbortSignal;
 };
 
 type HeaderAccessor = Pick<Headers, 'get'>;
@@ -555,20 +556,18 @@ export function createInternalApiClient(
         options.crossAppBaseUrl
       );
       const headers = mergeHeaders(options.defaultHeaders, requestHeaders);
-
       return recordWorkspaceFailure(
         await fetchImpl(url, { ...requestInit, headers }),
         url
       );
-    }
+    },
+    { defaultSignal: options.signal }
   );
 
   return {
     fetch: doFetch,
-
     async json<T>(path: string, init: InternalApiFetchInit = {}): Promise<T> {
       const response = await doFetch(path, init);
-
       if (!response.ok) throw await parseInternalApiError(response);
 
       if (response.status === 204) {

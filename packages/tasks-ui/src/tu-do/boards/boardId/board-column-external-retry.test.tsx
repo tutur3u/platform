@@ -48,6 +48,7 @@ vi.mock('@dnd-kit/utilities', () => ({
 }));
 
 vi.mock('next-intl', () => ({
+  useLocale: () => 'en',
   useTranslations: () => (key: string, values?: Record<string, string>) =>
     values?.name ? `${key}:${values.name}` : key,
 }));

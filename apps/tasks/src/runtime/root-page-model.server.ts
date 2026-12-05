@@ -2,6 +2,7 @@ import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { headers } from '@tuturuuu/start-bridge/next/headers';
 import { notFound, redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import {
   isRootRedirectExcluded,
   resolveTasksRootEntry,
@@ -25,10 +26,12 @@ export async function rootEntry({
   if (isRootRedirectExcluded(new URLSearchParams(search))) notFound();
   const user = await getSatelliteAppSessionUser('tasks');
   if (!user?.id) redirect('/login');
+  const requestSignal = maybeBridgeRequest()?.request.signal;
   return resolveTasksRootEntry({
     auth: withForwardedInternalApiAuth(await headers()),
     locale,
     localePrefixed,
     search,
+    ...(requestSignal && { requestSignal }),
   });
 }

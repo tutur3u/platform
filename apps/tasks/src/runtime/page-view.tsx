@@ -4,6 +4,7 @@ import { BoardClient } from '@tuturuuu/tasks-ui/tu-do/shared/board-client';
 import { SkeletonCard, SkeletonList } from '@tuturuuu/ui/skeleton';
 import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, Suspense } from 'react';
+import { TasksBoardEmpty } from '../components/tasks-board-empty';
 import {
   CyclePlanningView,
   PublicTaskBoardContent,
@@ -60,7 +61,9 @@ function WorkspacePageView({
   page: WorkspacePage;
   snapshotAt: number;
 }) {
-  return page.kind === 'board' || page.kind === 'new-task' ? (
+  return page.kind === 'board' ||
+    page.kind === 'board-empty' ||
+    page.kind === 'new-task' ? (
     <WorkspacePageContent page={page} snapshotAt={snapshotAt} />
   ) : (
     <PageChunk>
@@ -86,6 +89,8 @@ function WorkspacePageContent({
           wsId={page.routeWsId}
         />
       );
+    case 'board-empty':
+      return <TasksBoardEmpty wsId={page.wsId} />;
     case 'board':
       return (
         <BoardClient

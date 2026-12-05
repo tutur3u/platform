@@ -390,7 +390,7 @@ describe('Tasks proxy auth mode', () => {
       {
         defaultHeaders: { authorization: 'Bearer satellite-session' },
       },
-      { locale: 'en' }
+      { locale: 'en', requestSignal: expect.any(AbortSignal) }
     );
     expect(mocks.propagateAuthCookies).toHaveBeenCalledWith(
       expect.any(NextResponse),
@@ -437,7 +437,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'workspace-1',
       expect.any(Object),
-      { locale: 'en' }
+      { locale: 'en', requestSignal: expect.any(AbortSignal) }
     );
   });
 
@@ -458,7 +458,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'internal',
       expect.any(Object),
-      { locale: 'en' }
+      { locale: 'en', requestSignal: expect.any(AbortSignal) }
     );
   });
 
@@ -477,7 +477,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'personal',
       expect.any(Object),
-      { locale: 'vi' }
+      { locale: 'vi', requestSignal: expect.any(AbortSignal) }
     );
   });
 

@@ -127,8 +127,11 @@ describe('zero-board task entrypoints', () => {
       });
       expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledWith(
         'workspace-1',
-        { name: 'ws-tasks.default_board_name' },
-        { auth: 'forwarded' }
+        { name: 'ws-tasks.default_board_name', entry: true },
+        expect.objectContaining({
+          auth: 'forwarded',
+          signal: expect.any(AbortSignal),
+        })
       );
     }
   );

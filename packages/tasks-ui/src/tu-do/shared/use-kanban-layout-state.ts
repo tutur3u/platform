@@ -46,7 +46,8 @@ export function useKanbanLayoutState({
   persistCollapsedTaskLists,
   personalWorkspace,
 }: UseKanbanLayoutStateOptions) {
-  const [externalTasksCollapsed, setExternalTasksCollapsed] = useState(false);
+  const [externalTasksCollapsed, setExternalTasksCollapsed] =
+    useState(personalWorkspace);
   const [taskListsCollapsed, setTaskListsCollapsed] = useState<
     Record<string, boolean>
   >({});

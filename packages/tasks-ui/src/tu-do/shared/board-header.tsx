@@ -477,14 +477,14 @@ export function BoardHeader({
           ) : null}
           {interactiveControlsVisible && onCreateTask ? (
             <Button
-              aria-label={t('ws-task-boards.header.new_task')}
+              aria-label={t('common.add_task')}
               className="h-8 min-w-8 px-2 @lg/board-header:px-3"
               onClick={onCreateTask}
               size="sm"
             >
               <Plus />
               <span className="@lg/board-header:inline hidden">
-                {t('ws-task-boards.header.new_task')}
+                {t('common.add_task')}
               </span>
             </Button>
           ) : null}

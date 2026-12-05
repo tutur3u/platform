@@ -22,7 +22,8 @@ function isAppSessionRequest(request: Request) {
 }
 
 export const GET = withSessionAuth<Params>(
-  (_request, auth, params) => readTaskBoardDetail(params, auth),
+  (request, auth, params) =>
+    readTaskBoardDetail(params, auth, { requestSignal: request.signal }),
   { allowAppSessionAuth: TASK_BOARD_ROUTE_APP_SESSION_AUTH }
 );
 

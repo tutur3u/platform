@@ -6,7 +6,11 @@ import { useMinuteClock } from './use-minute-clock';
 
 function DueProbe({ due, enabled }: { due: string; enabled: boolean }) {
   const now = useMinuteClock(enabled);
-  return <span>{new Date(due).getTime() < now ? 'overdue' : 'on time'}</span>;
+  return (
+    <span>
+      {now !== null && new Date(due).getTime() < now ? 'overdue' : 'on time'}
+    </span>
+  );
 }
 
 describe('useMinuteClock', () => {

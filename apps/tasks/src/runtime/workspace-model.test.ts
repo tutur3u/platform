@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   cookies: vi.fn(),
@@ -20,6 +20,10 @@ vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
 }));
 vi.mock('./shell-profile.server', () => ({
+  minimalShellProfile: (actor: { id: string; email?: string | null }) => ({
+    id: actor.id,
+    email: actor.email ?? undefined,
+  }),
   readShellProfile: mocks.readShellProfile,
 }));
 vi.mock('./board-snapshot.server', () => ({
@@ -119,7 +123,10 @@ describe('workspaceModel', () => {
     const model = workspaceModel('personal');
 
     await vi.waitFor(() =>
-      expect(mocks.readShellProfile).toHaveBeenCalledWith(user)
+      expect(mocks.readShellProfile).toHaveBeenCalledWith(
+        user,
+        expect.any(AbortSignal)
+      )
     );
     expect(mocks.getPermissions).toHaveBeenCalledWith({
       user,
@@ -162,6 +169,22 @@ describe('workspaceModel', () => {
     }
   );
 
+  it('returns an empty board view when provisioning leaves no board to open', async () => {
+    const scope = await workspaceModel('personal');
+    if (scope.kind !== 'workspace')
+      throw new Error('Expected workspace access');
+    mocks.resolveTaskBoardEntrypoint.mockResolvedValueOnce(null);
+
+    await expect(
+      entrypointRedirect(scope, {
+        locale: 'en',
+        localePrefixed: false,
+        search: '',
+      })
+    ).resolves.toEqual({ kind: 'board-empty', wsId: 'ws-1' });
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
   it('falls back to the resolved workspace id for permissions', async () => {
     mocks.getPermissions
       .mockResolvedValueOnce({
@@ -194,6 +217,76 @@ describe('workspaceModel', () => {
     });
 
     await expect(workspaceModel('ws-1')).rejects.toThrow('REDIRECT');
+  });
+
+  describe('within the request deadline', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    function settle(model: Promise<unknown>) {
+      const state: { value?: unknown; error?: unknown; done: boolean } = {
+        done: false,
+      };
+      void model.then(
+        (value) => Object.assign(state, { value, done: true }),
+        (error: unknown) => Object.assign(state, { error, done: true })
+      );
+      return state;
+    }
+
+    const stall = () => new Promise<never>(() => {});
+
+    it('renders the verified actor with a minimal profile when the profile stalls', async () => {
+      mocks.readShellProfile.mockImplementationOnce(stall);
+      const state = settle(workspaceModel('personal'));
+
+      await vi.advanceTimersByTimeAsync(6_001);
+
+      expect(state.done).toBe(true);
+      expect(state.value).toMatchObject({
+        kind: 'workspace',
+        user,
+        profile: { id: user.id, email: user.email },
+        canManageCycles: true,
+      });
+    });
+
+    it('omits permission-gated controls when permissions stall', async () => {
+      mocks.getPermissions.mockImplementationOnce(stall);
+      const state = settle(workspaceModel('personal'));
+
+      await vi.advanceTimersByTimeAsync(6_001);
+
+      expect(state.value).toMatchObject({
+        kind: 'workspace',
+        canManageCycles: false,
+      });
+    });
+
+    it.each([
+      ['workspace admission', () => mocks.getRequestWorkspace],
+      ['invitation lookup', () => mocks.getPendingWorkspaceInvitation],
+      ['session', () => mocks.getSatelliteAppSessionUser],
+    ])('denies when the %s stalls', async (_name, stalledMock) => {
+      if (stalledMock() === mocks.getPendingWorkspaceInvitation) {
+        mocks.getRequestWorkspace.mockResolvedValueOnce({
+          ...workspace,
+          joined: false,
+        });
+      }
+      stalledMock().mockImplementationOnce(stall);
+      const state = settle(workspaceModel('ws-1'));
+
+      await vi.advanceTimersByTimeAsync(6_001);
+
+      expect(state.done).toBe(true);
+      expect(state.value).toBeUndefined();
+      expect(state.error).toMatchObject({ name: 'TimeoutError' });
+    });
   });
 
   it('keeps the guard decision when the early profile read fails', async () => {

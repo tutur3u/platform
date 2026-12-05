@@ -11,7 +11,6 @@ import type {
 import type { Task } from '@tuturuuu/types/primitives/Task';
 import type { TaskList } from '@tuturuuu/types/primitives/TaskList';
 import { useWorkspaceLabels } from '@tuturuuu/utils/task-helper';
-import { useRouter } from 'next/navigation';
 import {
   lazy,
   type ReactNode,
@@ -42,6 +41,7 @@ import {
   flushTaskBoardCacheWrite,
   scheduleTaskBoardCacheWrite,
 } from './task-board-cache-scheduler';
+import { TaskBoardLoadError } from './task-board-load-error';
 import { TaskBoardLoadingState } from './task-board-loading-state';
 import { TaskCardHotkeysProvider } from './task-card-hotkeys-provider';
 import { useBoardServerSeed } from './use-board-server-seed';
@@ -57,6 +57,7 @@ const InstantBoardViews = lazy(
 // Coalesce paired focus/visibility events without suppressing the next tab visit.
 const BOARD_REVALIDATE_COOLDOWN_MS = 1_000;
 const RELATION_REVALIDATE_DELAY_MS = 5_000;
+const BOARD_LOAD_TIMEOUT_MS = 6_000;
 
 interface Props {
   boardId: string;
@@ -103,11 +104,9 @@ function BoardClientBody({
   workspace,
   workspaceTier,
   currentUserId,
-  routePrefix = '/tasks',
   rootLoading = false,
   instantSyncEnabled = false,
 }: Props) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const relationRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
@@ -169,14 +168,21 @@ function BoardClientBody({
 
   const {
     data: board,
-    error: boardError,
-    isLoading: boardLoading,
+    isFetching: boardLoading,
+    refetch: refetchBoard,
   } = useQuery({
     queryKey: boardQueryKey,
-    queryFn: async () => {
-      const result = await getWorkspaceTaskBoard(workspace.id, boardId);
+    queryFn: async ({ signal }) => {
+      const result = await getWorkspaceTaskBoard(workspace.id, boardId, {
+        signal: AbortSignal.any([
+          signal,
+          AbortSignal.timeout(BOARD_LOAD_TIMEOUT_MS),
+        ]),
+      });
       return result.board as WorkspaceTaskBoard;
     },
+    networkMode: 'always',
+    retry: false,
     // The server already authorized this exact board for the current request.
     // Reuse it through hydration instead of paying for the same API read twice.
     initialData: initialBoardForQuery,
@@ -419,11 +425,6 @@ function BoardClientBody({
   }, [boardId, lists, queryClient]);
 
   useEffect(() => {
-    if (!boardError || board?.id) return;
-    router.replace(`/${workspace.id}${routePrefix}/boards`);
-  }, [board?.id, boardError, routePrefix, router, workspace.id]);
-
-  useEffect(() => {
     if (typeof window === 'undefined' || !board?.id) return;
 
     const badges = [];
@@ -456,20 +457,14 @@ function BoardClientBody({
     workspace.id,
   ]);
 
-  if (boardLoading && !board) {
+  if (boardLoading && !board?.id) {
     return (
       <TaskBoardLoadingState root={rootLoading} showHeader={rootLoading} />
     );
   }
 
   if (!board?.id) {
-    return (
-      <div className="flex flex-col">
-        <div className="p-4 text-center text-muted-foreground">
-          Board not found
-        </div>
-      </div>
-    );
+    return <TaskBoardLoadError onRetry={() => void refetchBoard()} />;
   }
 
   const boardViewsProps = {
@@ -482,6 +477,7 @@ function BoardClientBody({
     defaultView,
     canManageBoard,
     idleBottomIsland,
+    renderServerSnapshot: Boolean(initialBoardForQuery && initialPreferences),
   };
 
   return (

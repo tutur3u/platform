@@ -2,6 +2,7 @@ import {
   type ErrorComponentProps,
   HeadContent,
   Scripts,
+  useRouter,
   useRouterState,
 } from '@tanstack/react-router';
 import { withAppBase } from '@tuturuuu/start-bridge/start/base-path';
@@ -48,6 +49,7 @@ export function TasksError({
 }: ErrorComponentProps): ReactElement {
   if (import.meta.env.SSR) console.error('Tasks render failed');
   const locale = useRootLocale();
+  const router = useRouter();
   return (
     <AppProviders locale={locale} params={{}}>
       <AppErrorBoundary
@@ -60,7 +62,9 @@ export function TasksError({
             ? error
             : new Error('Tasks page failed', { cause: error })
         }
-        reset={reset}
+        reset={() => {
+          void router.invalidate({ sync: true }).then(() => reset?.());
+        }}
       />
     </AppProviders>
   );

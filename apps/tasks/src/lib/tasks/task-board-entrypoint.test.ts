@@ -35,7 +35,7 @@ const auth = { defaultHeaders: { authorization: 'Bearer member' } };
 
 describe('resolveTaskBoardEntrypoint', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   it('reads the preferred board while the board list loads', async () => {
@@ -56,7 +56,7 @@ describe('resolveTaskBoardEntrypoint', () => {
       expect(mocks.getUserWorkspaceConfig).toHaveBeenCalledWith(
         'ws-1',
         'TASK_DEFAULT_BOARD_ID',
-        auth
+        expect.objectContaining(auth)
       )
     );
     finishBoards?.({
@@ -84,6 +84,99 @@ describe('resolveTaskBoardEntrypoint', () => {
     );
   });
 
+  it('uses the first authorized board when the saved preference stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.getUserWorkspaceConfig.mockImplementationOnce(
+        () => new Promise(() => {})
+      );
+      mocks.listWorkspaceTaskBoards.mockResolvedValueOnce({
+        boards: [{ id: 'board-1' }],
+        count: 1,
+      });
+      let selected: string | null | undefined;
+      void resolveTaskBoardEntrypoint('ws-1', auth).then((board) => {
+        selected = board;
+      });
+      await vi.advanceTimersByTimeAsync(6_001);
+      expect(selected).toBe('board-1');
+      expect(mocks.createWorkspaceTaskBoard).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['default list read', 'default list rename'])(
+    'keeps a successfully created board when its %s stalls',
+    async (stalledStep) => {
+      vi.useFakeTimers();
+      try {
+        mocks.listWorkspaceTaskBoards
+          .mockResolvedValueOnce({ boards: [], count: 0 })
+          .mockResolvedValueOnce({ boards: [{ id: 'board-new' }], count: 1 });
+        mocks.getUserWorkspaceConfig.mockResolvedValue(null);
+        mocks.createWorkspaceTaskBoard.mockResolvedValue({
+          board: { id: 'board-new' },
+        });
+        mocks.listWorkspaceTaskLists.mockImplementationOnce(() =>
+          stalledStep === 'default list read'
+            ? new Promise(() => {})
+            : Promise.resolve({ lists: [{ id: 'list-1', name: 'To Do' }] })
+        );
+        if (stalledStep === 'default list rename') {
+          mocks.updateWorkspaceTaskList.mockImplementationOnce(
+            () => new Promise(() => {})
+          );
+        }
+        let selected: string | null | undefined;
+        void resolveTaskBoardEntrypoint('ws-1', auth, { locale: 'en' }).then(
+          (board) => {
+            selected = board;
+          }
+        );
+        await vi.advanceTimersByTimeAsync(6_001);
+        expect(selected).toBe('board-new');
+        await expect(
+          resolveTaskBoardEntrypoint('ws-1', auth, { locale: 'en' })
+        ).resolves.toBe('board-new');
+        expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledOnce();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('bounds the archived-name lookup and avoids an unverified replacement create', async () => {
+    vi.useFakeTimers();
+    try {
+      const { InternalApiError } = await import('@tuturuuu/internal-api');
+      mocks.getUserWorkspaceConfig.mockResolvedValue(null);
+      mocks.listWorkspaceTaskBoards.mockImplementation((_id, query) =>
+        query.status === 'archived'
+          ? new Promise(() => {})
+          : Promise.resolve({ boards: [], count: 0 })
+      );
+      mocks.createWorkspaceTaskBoard.mockRejectedValueOnce(
+        new InternalApiError(
+          'Name already exists',
+          409,
+          'TASK_BOARD_NAME_EXISTS'
+        )
+      );
+      let failure: unknown;
+      void resolveTaskBoardEntrypoint('ws-1', auth, { locale: 'en' }).catch(
+        (error: unknown) => {
+          failure = error;
+        }
+      );
+      await vi.advanceTimersByTimeAsync(6_001);
+      expect(failure).toMatchObject({ name: 'TimeoutError' });
+      expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('bootstraps a first board for a workspace with none when given a locale', async () => {
     mocks.listWorkspaceTaskBoards.mockResolvedValue({ boards: [], count: 0 });
     mocks.getUserWorkspaceConfig.mockResolvedValue(null);
@@ -100,15 +193,30 @@ describe('resolveTaskBoardEntrypoint', () => {
     expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledTimes(1);
     expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledWith(
       'ws-1',
-      { name: 'ws-tasks.default_board_name' },
-      auth
+      { name: 'ws-tasks.default_board_name', entry: true },
+      expect.objectContaining(auth)
     );
     expect(mocks.updateWorkspaceTaskList).toHaveBeenCalledWith(
       'ws-1',
       'board-new',
       'list-1',
       { name: 'ws-tasks.default_list_todo' },
-      auth
+      expect.objectContaining(auth)
     );
+  });
+  it('opens the board an earlier create inserted and keeps its list names', async () => {
+    mocks.listWorkspaceTaskBoards.mockResolvedValue({ boards: [], count: 0 });
+    mocks.getUserWorkspaceConfig.mockResolvedValue(null);
+    mocks.createWorkspaceTaskBoard.mockResolvedValue({
+      board: { id: 'board-from-earlier-create' },
+      created: false,
+    });
+
+    await expect(
+      resolveTaskBoardEntrypoint('ws-1', auth, { locale: 'vi' })
+    ).resolves.toBe('board-from-earlier-create');
+    expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledOnce();
+    expect(mocks.listWorkspaceTaskLists).not.toHaveBeenCalled();
+    expect(mocks.updateWorkspaceTaskList).not.toHaveBeenCalled();
   });
 });

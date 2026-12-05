@@ -166,6 +166,31 @@ describe('Retry-After retries', () => {
 });
 
 describe('internal API client retries', () => {
+  it('cancels Retry-After waits with the client-scoped signal', async () => {
+    vi.useFakeTimers();
+    const scope = new AbortController();
+    const request = new AbortController();
+    const fetchMock = vi.fn<typeof fetch>(async () => limited(503, '5'));
+    const client = createInternalApiClient({
+      baseUrl: 'https://tuturuuu.com',
+      fetch: fetchMock,
+      signal: scope.signal,
+    });
+
+    let failure: unknown;
+    void client
+      .fetch('/api/v1/x', { signal: request.signal })
+      .catch((error: unknown) => {
+        failure = error;
+      });
+    await vi.advanceTimersByTimeAsync(1);
+    scope.abort();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(failure).toMatchObject({ name: 'AbortError' });
+    expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it('retries a limited GET through json()', async () => {
     vi.useFakeTimers();
     const fetchMock = vi

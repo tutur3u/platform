@@ -32,6 +32,7 @@ export type RetryAfterInit = {
 };
 
 export type RetryAfterDependencies = {
+  defaultSignal?: AbortSignal | undefined;
   /** Defaults to the server or browser total cap for this runtime. */
   maxTotalDelayMs?: number;
   random?: () => number;
@@ -99,13 +100,19 @@ export function withRetryAfter<Init extends RetryAfterInit>(
     maxTotalDelayMs = typeof window === 'undefined'
       ? RETRY_AFTER_POLICY.serverMaxTotalDelayMs
       : RETRY_AFTER_POLICY.maxTotalDelayMs,
+    defaultSignal,
     random = Math.random,
     sleep = abortableSleep,
   }: RetryAfterDependencies = {}
 ) {
   return async (path: string, init: Init = {} as Init) => {
     const { retrySafe, ...rest } = init;
-    const request = rest as Init;
+    const signal =
+      defaultSignal && init.signal && defaultSignal !== init.signal
+        ? AbortSignal.any([defaultSignal, init.signal])
+        : (defaultSignal ?? init.signal);
+    const request = (defaultSignal ? { ...rest, signal } : rest) as Init;
+    signal?.throwIfAborted();
     if (!isRetrySafeRequest(init.method, retrySafe)) {
       return send(path, request);
     }
@@ -129,7 +136,7 @@ export function withRetryAfter<Init extends RetryAfterInit>(
       const delayMs = retryAfterDelayMs(seconds, random);
       if (waitedMs + delayMs > maxTotalDelayMs) return response;
       await response.body?.cancel().catch(() => undefined);
-      await sleep(delayMs, init.signal);
+      await sleep(delayMs, signal);
       waitedMs += delayMs;
     }
   };

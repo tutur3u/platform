@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getActiveBoardRefresh,
@@ -9,6 +15,7 @@ import {
 import { BoardClient } from '../board-client';
 import { writeTaskBoardCache } from '../task-board-cache';
 
+const replaceMock = vi.fn();
 const useWorkspaceLabelsMock = vi.fn();
 const getWorkspaceTaskBoardMock = vi.fn();
 const listWorkspaceTasksMock = vi.fn();
@@ -33,8 +40,12 @@ vi.mock('@tuturuuu/tasks-ui/hooks/useBoardRealtime', () => ({
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    replace: vi.fn(),
+    replace: replaceMock,
   }),
+}));
+
+vi.mock('next-intl', () => ({
+  useTranslations: () => (key: string) => key,
 }));
 
 vi.mock('../use-progressive-board-loader', async (importOriginal) => ({
@@ -60,6 +71,7 @@ vi.mock('../board-views', () => ({
 describe('BoardClient', () => {
   beforeEach(() => {
     localStorage.clear();
+    replaceMock.mockClear();
     useWorkspaceLabelsMock.mockReset();
     useWorkspaceLabelsMock.mockReturnValue({ data: [] });
     getWorkspaceTaskBoardMock.mockReset();
@@ -88,6 +100,68 @@ describe('BoardClient', () => {
     revalidateLoadedListsMock.mockReset();
     revalidateLoadedListsMock.mockResolvedValue(undefined);
     setActiveBoardRefresh(null);
+  });
+
+  it('shows a rejected board load in place and retries the same board', async () => {
+    getWorkspaceTaskBoardMock.mockRejectedValueOnce(
+      new Error('Board request failed')
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BoardClient
+          boardId="board-1"
+          workspace={{ id: 'board-ws-uuid', personal: false }}
+          rootLoading
+        />
+      </QueryClientProvider>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('load_error');
+    expect(
+      screen.queryByTestId('task-board-loading-state')
+    ).not.toBeInTheDocument();
+    expect(replaceMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'retry' }));
+    expect(await screen.findByTestId('board-views')).toBeInTheDocument();
+    expect(getWorkspaceTaskBoardMock).toHaveBeenCalledTimes(2);
+    queryClient.clear();
+  });
+
+  it('aborts a stalled board read and replaces its skeleton with the retry state', async () => {
+    const deadline = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockReturnValue(deadline.signal);
+    getWorkspaceTaskBoardMock.mockImplementationOnce(
+      (_workspace, _board, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        })
+    );
+    const queryClient = new QueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <BoardClient
+          boardId="board-1"
+          workspace={{ id: 'board-ws-uuid', personal: false }}
+          rootLoading
+        />
+      </QueryClientProvider>
+    );
+
+    expect(screen.getByTestId('task-board-loading-state')).toBeInTheDocument();
+    expect(timeout).toHaveBeenCalledWith(6_000);
+    act(() =>
+      deadline.abort(new DOMException('Deadline elapsed', 'TimeoutError'))
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('load_error');
+    expect(getWorkspaceTaskBoardMock).toHaveBeenCalledTimes(1);
+    queryClient.clear();
   });
 
   it('renders an authorized server board without a second startup request, then refreshes on focus', async () => {

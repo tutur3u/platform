@@ -1,5 +1,7 @@
 import '@testing-library/jest-dom';
 import { act, render, renderHook, screen } from '@testing-library/react';
+import { hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { announceTaskBoardSwitch } from './board-switch-transition';
 import { BoardPanelFrame, KanbanPresentation } from './kanban-presentation';
@@ -10,6 +12,71 @@ import {
 
 describe('KanbanPresentation', () => {
   afterEach(() => vi.useRealTimers());
+
+  it('renders an authorized server snapshot before the browser restores preferences', () => {
+    const html = renderToString(
+      <KanbanPresentation
+        boardId="board-1"
+        currentView="kanban"
+        header={<button type="button">Add task</button>}
+        initialLayoutReady={false}
+        renderServerSnapshot
+      >
+        <p>To Do</p>
+      </KanbanPresentation>
+    );
+
+    expect(html).toContain('Add task');
+    expect(html).toContain('To Do');
+    expect(html).not.toContain('kanban-skeleton');
+  });
+
+  it('keeps an already painted snapshot visible through hydration and animates a targeted switch', async () => {
+    const snapshot = (initialLayoutReady: boolean) => (
+      <KanbanPresentation
+        boardId="painted-board"
+        currentView="kanban"
+        header={<button type="button">Add task</button>}
+        initialLayoutReady={initialLayoutReady}
+        renderServerSnapshot
+      >
+        <p>To Do</p>
+      </KanbanPresentation>
+    );
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(snapshot(false));
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, snapshot(false));
+    });
+    try {
+      act(() => root.render(snapshot(true)));
+      expect(container.querySelector('[data-kanban-entrance]')).toBeNull();
+      act(() => announceTaskBoardSwitch('painted-board'));
+      expect(
+        container.querySelector('[data-kanban-entrance="active"]')
+      ).not.toBeNull();
+    } finally {
+      act(() => root.unmount());
+    }
+  });
+
+  it('animates a snapshot on a client-only board mount', () => {
+    const { container } = render(
+      <KanbanPresentation
+        boardId="client-board"
+        currentView="kanban"
+        header={<button type="button">Add task</button>}
+        initialLayoutReady
+        renderServerSnapshot
+      >
+        <p>To Do</p>
+      </KanbanPresentation>
+    );
+    expect(
+      container.querySelector('[data-kanban-entrance="active"]')
+    ).not.toBeNull();
+  });
 
   it('shows one skeleton until the finalized layout is ready', () => {
     const { rerender } = render(

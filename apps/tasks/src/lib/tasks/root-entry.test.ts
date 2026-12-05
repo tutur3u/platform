@@ -131,4 +131,42 @@ describe('resolveTasksRootEntry', () => {
       path: '/en/personal/tasks',
     });
   });
+  it.each([
+    ['the redirect preference', false],
+    ['the default workspace', true],
+  ])('opens the personal board when %s stalls', async (_name, forced) => {
+    vi.useFakeTimers();
+    try {
+      const stall = () => new Promise<never>(() => {});
+      if (forced) {
+        mocks.getUserConfig.mockResolvedValueOnce({ value: 'true' });
+        mocks.getCurrentUserDefaultWorkspace.mockImplementationOnce(stall);
+      } else {
+        mocks.getUserConfig.mockImplementationOnce(stall);
+      }
+      let entry: unknown;
+      void resolveTasksRootEntry({
+        auth,
+        locale: 'en',
+        localePrefixed: false,
+        search: '',
+      }).then((value) => {
+        entry = value;
+      });
+
+      await vi.advanceTimersByTimeAsync(6_001);
+
+      expect(entry).toEqual({
+        kind: 'board',
+        target: 'personal',
+        path: '/personal/boards/personal-board',
+      });
+      const preferenceOptions = forced
+        ? mocks.getCurrentUserDefaultWorkspace.mock.calls[0]?.[0]
+        : mocks.getUserConfig.mock.calls[0]?.[1];
+      expect(preferenceOptions?.signal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -33,7 +33,7 @@ def load(profile="staging"):
         **identity,
         "name": WORKER,
         "compatibility_date": "2026-10-19",
-        "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+        "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public", "enable_request_signal"],
         "workers_dev": False,
         "vars": {},
     }

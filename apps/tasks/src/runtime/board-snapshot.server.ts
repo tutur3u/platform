@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only';
 import { attachSupabaseAuthUser } from '@tuturuuu/auth/app-session';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { headers } from '@tuturuuu/start-bridge/next/headers';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import type {
   WorkspaceTaskBoardDetail,
   WorkspaceTasksResponse,
@@ -23,7 +24,15 @@ import { hasCachedIpBlockAppealRelief } from '@tuturuuu/utils/abuse-protection/e
 import { isIPBlockedReusingRecentClear } from '@tuturuuu/utils/abuse-protection/recent-ip-block';
 import { getProxySessionSubjectKeyFromCookieHeader } from '@tuturuuu/utils/api-proxy-guard';
 import { NextRequest } from '@tuturuuu/start-bridge/next/server';
-import { readTaskBoardDetail } from '../app/api/v1/workspaces/[wsId]/task-boards/[boardId]/board-detail';
+import {
+  readTaskBoardDetail,
+  readTaskBoardGuestShareStatus,
+} from '../app/api/v1/workspaces/[wsId]/task-boards/[boardId]/board-detail';
+import {
+  readWithinBoardBudget,
+  withBoardReadBudget,
+  withBoardReadSignal,
+} from '../lib/tasks/board-read-budget';
 import { readUserSuspension } from '../lib/session-security-lookups';
 
 export type BoardSnapshotBoard = WorkspaceTaskBoardDetail;
@@ -46,7 +55,9 @@ async function readFirstListPage(
   auth: { supabase: TypedSupabaseClient; user: SupabaseUser },
   wsId: string,
   boardId: string,
-  listId: string
+  listId: string,
+  signal: AbortSignal,
+  readFetch: typeof globalThis.fetch
 ): Promise<BoardSnapshotListPage | null> {
   const url = new URL(
     `/api/v1/workspaces/${encodeURIComponent(wsId)}/tasks`,
@@ -59,20 +70,25 @@ async function readFirstListPage(
   url.searchParams.set('includeCount', 'true');
   url.searchParams.set('includeRelationshipSummary', 'false');
   try {
-    const response = await handleTaskRouteGET(
-      new NextRequest(url),
-      { params: Promise.resolve({ wsId }) },
-      { ...auth, appSession: true }
-    );
-    if (!response.ok) return null;
-    const payload = (await response.json()) as WorkspaceTasksResponse;
-    return {
-      tasks: payload.tasks ?? [],
-      count: typeof payload.count === 'number' ? payload.count : null,
-    };
+    return await readWithinBoardBudget(signal, async () => {
+      const response = await handleTaskRouteGET(
+        new NextRequest(url, { signal }),
+        { params: Promise.resolve({ wsId }) },
+        { ...auth, appSession: true },
+        true,
+        readFetch
+      );
+      if (!response.ok) return null;
+      const payload = (await response.json()) as WorkspaceTasksResponse;
+      return {
+        tasks: payload.tasks ?? [],
+        count: typeof payload.count === 'number' ? payload.count : null,
+      };
+    });
   } catch (error) {
     // A column without a snapshot loads its first page in the browser.
-    console.warn('Board snapshot list page failed', { listId, error });
+    if (!signal.aborted)
+      console.warn('Board snapshot list page failed', { listId, error });
     return null;
   }
 }
@@ -117,13 +133,14 @@ async function isDeniedBeforeRead(userId: string) {
 /** Stored values by id, with `null` for ids the user never stored. */
 async function readConfigValues(
   ids: readonly string[],
-  query: PromiseLike<{
+  signal: AbortSignal,
+  query: () => PromiseLike<{
     data: { id: string; value: string | null }[] | null;
     error: unknown;
   }>
 ): Promise<Record<string, string | null>> {
   try {
-    const { data, error } = await query;
+    const { data, error } = await readWithinBoardBudget(signal, query);
     // Unread preferences load in the browser instead.
     if (error || !data) return {};
     const stored = new Map(data.map((row) => [row.id, row.value] as const));
@@ -134,18 +151,18 @@ async function readConfigValues(
 }
 
 /**
- * The actor's own board preferences the kanban waits for. Workspace-scoped
+ * The actor's own board preferences for first paint. Workspace-scoped
  * values are read only for members, as the config route requires.
  */
 async function readBoardPreferences(
   admin: TypedSupabaseClient,
   userId: string,
-  board: BoardSnapshotBoard
+  board: BoardSnapshotBoard,
+  signal: AbortSignal
 ): Promise<BoardPreferenceSeed> {
   const userConfigIds = Object.keys(BOARD_USER_CONFIG_DEFAULTS);
   const [userConfigs, workspaceConfigs] = await Promise.all([
-    readConfigValues(
-      userConfigIds,
+    readConfigValues(userConfigIds, signal, () =>
       admin
         .from('user_configs')
         .select('id, value')
@@ -153,8 +170,7 @@ async function readBoardPreferences(
         .in('id', userConfigIds)
     ),
     board.access_type === 'member'
-      ? readConfigValues(
-          BOARD_WORKSPACE_CONFIG_IDS,
+      ? readConfigValues(BOARD_WORKSPACE_CONFIG_IDS, signal, () =>
           admin
             .from('user_workspace_configs')
             .select('id, value')
@@ -181,38 +197,76 @@ export async function loadBoardSnapshot({
   user,
   wsId,
   boardId,
+  requestSignal = maybeBridgeRequest()?.request.signal,
 }: {
   user: SupabaseUser;
   wsId: string;
   boardId: string;
+  requestSignal?: AbortSignal;
 }): Promise<BoardSnapshot | null> {
+  return withBoardReadBudget(
+    (signal) =>
+      readAuthorizedSnapshot(user, wsId, boardId, signal, requestSignal),
+    requestSignal
+  );
+}
+
+async function readAuthorizedSnapshot(
+  user: SupabaseUser,
+  wsId: string,
+  boardId: string,
+  signal: AbortSignal,
+  requestSignal?: AbortSignal
+): Promise<BoardSnapshot | null> {
   // The same request-level decisions the API wrapper makes come first: no
   // board data is read for a blocked IP or a suspended actor.
-  if (await isDeniedBeforeRead(user.id)) return null;
-  const admin = (await createAdminClient({
-    noCookie: true,
-  })) as TypedSupabaseClient;
-  const auth = { supabase: attachSupabaseAuthUser(admin, user), user };
-
-  const boardResponse = await readTaskBoardDetail({ wsId, boardId }, auth);
-  if (!boardResponse.ok) {
-    if (DENIED_STATUSES.has(boardResponse.status)) return null;
-    throw new Error(`Failed to load task board (${boardResponse.status})`);
+  if (await readWithinBoardBudget(signal, () => isDeniedBeforeRead(user.id))) {
+    return null;
   }
-  const { board } = (await boardResponse.json()) as {
-    board: BoardSnapshotBoard;
-  };
+  const readFetch = withBoardReadSignal(globalThis.fetch, signal);
+  const admin = (await readWithinBoardBudget(signal, async () =>
+    createAdminClient({
+      noCookie: true,
+      fetch: readFetch,
+    })
+  )) as TypedSupabaseClient;
+  const auth = { supabase: attachSupabaseAuthUser(admin, user), user };
+  const board = await readWithinBoardBudget(signal, async () => {
+    const response = await readTaskBoardDetail({ wsId, boardId }, auth, {
+      includeGuestShareCount: false,
+      readFetch,
+    });
+    if (!response.ok) {
+      if (DENIED_STATUSES.has(response.status)) return null;
+      throw new Error(`Failed to load task board (${response.status})`);
+    }
+    return ((await response.json()) as { board: BoardSnapshotBoard }).board;
+  });
+  if (!board) return null;
 
   const lists = (board.task_lists ?? []).filter((list) => !list.deleted);
-  const [pages, preferences] = await Promise.all([
+  const [pages, preferences, hasGuestAccess] = await Promise.all([
     Promise.all(
       lists.map((list) =>
-        readFirstListPage(auth, board.ws_id, board.id, list.id)
+        readFirstListPage(
+          auth,
+          board.ws_id,
+          board.id,
+          list.id,
+          signal,
+          readFetch
+        )
       )
     ),
-    readBoardPreferences(admin, user.id, board),
+    readBoardPreferences(admin, user.id, board, signal),
+    board.access_type === 'member'
+      ? readWithinBoardBudget(signal, () =>
+          readTaskBoardGuestShareStatus(board.id, admin)
+        ).catch(() => undefined)
+      : board.has_guest_access,
   ]);
 
+  requestSignal?.throwIfAborted();
   const listPages: Record<string, BoardSnapshotListPage> = {};
   lists.forEach((list, index) => {
     const page = pages[index];
@@ -222,7 +276,10 @@ export async function loadBoardSnapshot({
   // copy and the columns load their own, instead of seeding an empty board.
   const anyPageRead = lists.length === 0 || Object.keys(listPages).length > 0;
   return {
-    board,
+    board:
+      hasGuestAccess === undefined
+        ? board
+        : { ...board, has_guest_access: hasGuestAccess },
     listPages: anyPageRead ? listPages : undefined,
     preferences,
   };
@@ -235,14 +292,23 @@ export async function loadBoardSnapshot({
  * that actor.
  */
 export function startBoardSnapshot(wsId: string, boardId: string) {
-  const started = (async () => {
-    const user = await getSatelliteAppSessionUser('tasks');
+  const requestSignal = maybeBridgeRequest()?.request.signal;
+  const started = withBoardReadBudget(async (signal) => {
+    const user = await readWithinBoardBudget(signal, () =>
+      getSatelliteAppSessionUser('tasks')
+    );
     if (!user?.id) return null;
     return {
       actorId: user.id,
-      snapshot: await loadBoardSnapshot({ user, wsId, boardId }),
+      snapshot: await readAuthorizedSnapshot(
+        user,
+        wsId,
+        boardId,
+        signal,
+        requestSignal
+      ),
     };
-  })();
+  }, requestSignal);
   // A guard redirect can settle the page before this read is awaited.
   started.catch(() => {});
   return {

@@ -4,6 +4,10 @@ import {
   type withForwardedInternalApiAuth,
 } from '@tuturuuu/internal-api';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import {
+  readWithinBoardBudget,
+  withBoardReadBudget,
+} from './board-read-budget';
 import { resolveTaskBoardEntrypoint } from './task-board-entrypoint';
 
 /** Query flags that keep a root request from opening a board. */
@@ -11,6 +15,40 @@ const ROOT_REDIRECT_EXCLUSIONS = ['no-redirect', 'hash-nav', 'multiAccount'];
 
 export function isRootRedirectExcluded(search: URLSearchParams) {
   return ROOT_REDIRECT_EXCLUSIONS.some((flag) => search.has(flag));
+}
+
+/**
+ * The workspace the root opens: `TASKS_FORCE_DEFAULT_WORKSPACE_REDIRECT`
+ * picks the user's default workspace, else personal. The preference is
+ * optional, so a failed or stalled read falls back to personal at the
+ * board-read deadline instead of holding the redirect.
+ */
+async function readPreferredTarget(
+  auth: ReturnType<typeof withForwardedInternalApiAuth>,
+  requestSignal?: AbortSignal
+) {
+  try {
+    return await withBoardReadBudget(async (signal) => {
+      const api = { ...auth, signal };
+      const config = await readWithinBoardBudget(signal, () =>
+        getUserConfig('TASKS_FORCE_DEFAULT_WORKSPACE_REDIRECT', api)
+      );
+      if (config?.value !== 'true') return 'personal';
+
+      const defaultWorkspace = await readWithinBoardBudget(signal, () =>
+        getCurrentUserDefaultWorkspace(api)
+      );
+      if (!defaultWorkspace || defaultWorkspace.personal) return 'personal';
+      return defaultWorkspace.id === ROOT_WORKSPACE_ID
+        ? 'internal'
+        : defaultWorkspace.id;
+    }, requestSignal);
+  } catch {
+    console.warn(
+      'Could not resolve the preferred Tasks workspace; using personal'
+    );
+    return 'personal';
+  }
 }
 
 /**
@@ -26,6 +64,7 @@ export async function resolveTasksRootEntry({
   locale,
   localePrefixed,
   search,
+  requestSignal,
 }: {
   auth: ReturnType<typeof withForwardedInternalApiAuth>;
   locale: string;
@@ -33,46 +72,28 @@ export async function resolveTasksRootEntry({
   localePrefixed: boolean;
   /** Including the leading `?`, or empty. */
   search: string;
+  /** Cancels the reads when the client disconnects. */
+  requestSignal?: AbortSignal;
 }): Promise<
   | { kind: 'board'; target: string; path: string }
   | { kind: 'entrypoint'; target: string; path: string }
 > {
+  const boardOptions = { locale, ...(requestSignal && { requestSignal }) };
   // Personal is the destination unless the user forces another default
   // workspace, so its board resolves while that preference loads instead of
   // after it. When another workspace wins, the personal result is unused.
-  const personalBoard = resolveTaskBoardEntrypoint('personal', auth, {
-    locale,
-  });
+  const personalBoard = resolveTaskBoardEntrypoint(
+    'personal',
+    auth,
+    boardOptions
+  );
   personalBoard.catch(() => {});
-  let target = 'personal';
-
-  try {
-    const config = await getUserConfig(
-      'TASKS_FORCE_DEFAULT_WORKSPACE_REDIRECT',
-      auth
-    );
-
-    if (config?.value === 'true') {
-      const defaultWorkspace = await getCurrentUserDefaultWorkspace(auth);
-
-      if (defaultWorkspace) {
-        target = defaultWorkspace.personal
-          ? 'personal'
-          : defaultWorkspace.id === ROOT_WORKSPACE_ID
-            ? 'internal'
-            : defaultWorkspace.id;
-      }
-    }
-  } catch {
-    console.warn(
-      'Could not resolve the preferred Tasks workspace; using personal'
-    );
-  }
+  const target = await readPreferredTarget(auth, requestSignal);
 
   try {
     const boardId = await (target === 'personal'
       ? personalBoard
-      : resolveTaskBoardEntrypoint(target, auth, { locale }));
+      : resolveTaskBoardEntrypoint(target, auth, boardOptions));
 
     if (boardId) {
       const localePrefix = localePrefixed ? `/${locale}` : '';

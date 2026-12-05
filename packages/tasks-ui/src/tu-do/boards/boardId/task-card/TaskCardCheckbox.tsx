@@ -6,7 +6,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@tuturuuu/ui/tooltip';
 import { cn } from '@tuturuuu/utils/format';
 import { isTaskBoardTerminalStatus } from '@tuturuuu/utils/task-list-status';
 import { type MouseEvent, memo } from 'react';
-import { isOverdue } from '../../../utils/taskDateUtils';
 import {
   getTaskCardCheckboxToneClasses,
   TASK_CARD_OVERDUE_CHECKBOX_TONE_CLASSES,
@@ -16,6 +15,7 @@ interface TaskCardCheckboxProps {
   task: Task;
   taskList?: TaskList;
   isLoading: boolean;
+  nowMs: number | null;
   onToggle: (checked: boolean) => void;
   tooltipLabel: string;
 }
@@ -24,10 +24,14 @@ export const TaskCardCheckbox = memo(function TaskCardCheckbox({
   task,
   taskList,
   isLoading,
+  nowMs,
   onToggle,
   tooltipLabel,
 }: TaskCardCheckboxProps) {
-  const taskIsOverdue = isOverdue(task.end_date);
+  const taskIsOverdue =
+    nowMs !== null &&
+    !!task.end_date &&
+    new Date(task.end_date).getTime() < nowMs;
   const isInTerminalList = isTaskBoardTerminalStatus(taskList?.status);
 
   return (

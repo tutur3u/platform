@@ -18,6 +18,20 @@ shared-package changes.
   [Sorbet mobile shell](../../../../../apps/docs/platform/personalization/themes.mdx)
   and root `AGENTS.md` Mandatory Actions.
 
+- Render an authorized native Tasks board snapshot in the initial HTML. Let
+  browser persistence and optional preferences settle while the board is
+  visible. Keep date text, overdue styling and drag description IDs stable
+  through hydration and skip the entrance animation for an already-painted board.
+  Bound server reads and keep completed optional reads only after board
+  authorization. Unknown guest-share metadata grants no access. Use the same
+  deadline for board entry and preserve a successful create when list cleanup
+  stalls. Derive the automatic entry board's id from the workspace so
+  cross-locale retries create one board. Bound the shell and app-root reads
+  too: admission fails closed, optional profile and preference reads fall
+  back. An uncached browser board read retries in place on demand.
+  Keep the entrypoint's empty state distinct from an API failure.
+  See [Kanban first paint](../../../../../apps/docs/platform/applications/tasks.mdx#kanban-first-paint).
+
 - Meet-to-Mail handoff is untrusted fragment draft data, with explicit Mail preview
   before composer initialization. Managed drafts can autosave after confirmation.
   Keep normal mailbox/account permissions and retained composers intact. Inspect

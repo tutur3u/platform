@@ -15255,6 +15255,7 @@
       "title": "Cài đặt bố cục bảng",
       "yellow": "Vàng"
     },
+    "load_error": "Không tải được bảng công việc này.",
     "manual_ordering_disabled": {
       "description": "Công việc đang được sắp xếp theo một tiêu chí nên thao tác kéo không thể thay đổi thứ tự thủ công. Hãy chuyển sang sắp xếp thủ công để sắp xếp lại.",
       "keep_sorting": "Giữ cách sắp xếp hiện tại",

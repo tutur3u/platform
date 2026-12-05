@@ -9,6 +9,10 @@ import {
   updateWorkspaceTaskList,
 } from '@tuturuuu/internal-api';
 import { getTranslations } from 'next-intl/server';
+import {
+  readWithinBoardBudget,
+  withBoardReadBudget,
+} from './board-read-budget';
 
 const DEFAULT_LIST_NAME_KEYS: Record<string, string> = {
   'To Do': 'ws-tasks.default_list_todo',
@@ -19,35 +23,36 @@ const DEFAULT_LIST_NAME_KEYS: Record<string, string> = {
 
 interface ResolveTaskBoardEntrypointOptions {
   locale?: string;
+  requestSignal?: AbortSignal;
+}
+
+interface BoardEntryScope {
+  workspaceId: string;
+  api: InternalApiClientOptions;
+  signal: AbortSignal;
+  locale?: string;
 }
 
 function getTaskTranslations(locale?: string) {
   return locale ? getTranslations({ locale }) : getTranslations();
 }
 
-async function resolveExistingBoardId(
-  workspaceId: string,
-  internalApiOptions: InternalApiClientOptions
-) {
-  // The preferred-board read does not depend on the board list, so both run
-  // together. An unreadable preference falls back to the first board.
-  const preferredBoardId = getUserWorkspaceConfig(
-    workspaceId,
-    TASK_DEFAULT_BOARD_ID_CONFIG_ID,
-    internalApiOptions
+async function resolveExistingBoardId({
+  workspaceId,
+  api,
+  signal,
+}: BoardEntryScope) {
+  const preferredBoardId = readWithinBoardBudget(signal, () =>
+    getUserWorkspaceConfig(workspaceId, TASK_DEFAULT_BOARD_ID_CONFIG_ID, api)
   )
     .then((config) => config?.value ?? null)
     .catch(() => null);
-  // The task-boards endpoint repairs a missing personal default board before
-  // returning. New accounts therefore get a usable board in the same request
-  // instead of bouncing between `/personal/tasks` and the app root.
-  const { boards } = await listWorkspaceTaskBoards(
-    workspaceId,
-    { status: 'active' },
-    internalApiOptions
+
+  // The listing also repairs a missing personal default board.
+  const { boards } = await readWithinBoardBudget(signal, () =>
+    listWorkspaceTaskBoards(workspaceId, { status: 'active' }, api)
   );
   const firstBoardId = boards[0]?.id ?? null;
-
   if (!firstBoardId) return null;
 
   const value = await preferredBoardId;
@@ -56,19 +61,16 @@ async function resolveExistingBoardId(
     : firstBoardId;
 }
 
-async function resolveBoardAfterCreateRace(
-  workspaceId: string,
-  internalApiOptions: InternalApiClientOptions
-) {
+async function resolveBoardAfterCreateRace(scope: BoardEntryScope) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const boardId = await resolveExistingBoardId(
-      workspaceId,
-      internalApiOptions
-    );
+    const boardId = await resolveExistingBoardId(scope);
     if (boardId) return boardId;
 
     if (attempt < 3) {
-      await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt));
+      await readWithinBoardBudget(
+        scope.signal,
+        () => new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt))
+      );
     }
   }
 
@@ -76,156 +78,141 @@ async function resolveBoardAfterCreateRace(
 }
 
 async function renameDefaultLists(
-  workspaceId: string,
-  boardId: string,
-  internalApiOptions: InternalApiClientOptions,
-  locale?: string
+  { workspaceId, api, signal, locale }: BoardEntryScope,
+  boardId: string
 ) {
-  const t = await getTaskTranslations(locale);
-  const { lists } = await listWorkspaceTaskLists(
-    workspaceId,
-    boardId,
-    internalApiOptions
+  const t = await readWithinBoardBudget(signal, () =>
+    getTaskTranslations(locale)
   );
-
-  await Promise.all(
-    (lists ?? [])
-      .filter((list) => list.name && DEFAULT_LIST_NAME_KEYS[list.name])
-      .map((list) =>
-        updateWorkspaceTaskList(
-          workspaceId,
-          boardId,
-          list.id,
-          {
-            name: t(DEFAULT_LIST_NAME_KEYS[list.name!]!),
-          },
-          internalApiOptions
+  const { lists } = await readWithinBoardBudget(signal, () =>
+    listWorkspaceTaskLists(workspaceId, boardId, api)
+  );
+  await readWithinBoardBudget(signal, () =>
+    Promise.all(
+      (lists ?? [])
+        .filter((list) => list.name && DEFAULT_LIST_NAME_KEYS[list.name])
+        .map((list) =>
+          updateWorkspaceTaskList(
+            workspaceId,
+            boardId,
+            list.id,
+            { name: t(DEFAULT_LIST_NAME_KEYS[list.name!]!) },
+            api
+          )
         )
-      )
+    )
   );
 }
 
-async function createEntryBoard(
-  workspaceId: string,
-  name: string,
-  internalApiOptions: InternalApiClientOptions,
-  locale?: string
-) {
-  const { board } = await createWorkspaceTaskBoard(
-    workspaceId,
-    { name },
-    internalApiOptions
+async function createEntryBoard(scope: BoardEntryScope, name: string) {
+  const { workspaceId, api, signal } = scope;
+  // The entry board's identity is the workspace, not this locale's name, so
+  // a retry after a timed-out create reuses the board that create inserted.
+  const { board, created } = await readWithinBoardBudget(signal, () =>
+    createWorkspaceTaskBoard(workspaceId, { name, entry: true }, api)
   );
   if (!board?.id) return null;
-  await renameDefaultLists(workspaceId, board.id, internalApiOptions, locale);
+  // Lists of a board another request created keep that request's names.
+  if (created === false) return board.id;
+
+  try {
+    await renameDefaultLists(scope, board.id);
+  } catch (error) {
+    if (!signal.aborted) {
+      console.warn('Failed to localize default task board lists', {
+        boardId: board.id,
+        error,
+      });
+    }
+  }
   return board.id;
 }
 
 async function recoverArchivedNameConflict(
-  workspaceId: string,
-  name: string,
-  internalApiOptions: InternalApiClientOptions,
-  locale?: string
+  scope: BoardEntryScope,
+  name: string
 ) {
-  const existingBoardId = await resolveExistingBoardId(
-    workspaceId,
-    internalApiOptions
-  );
+  const existingBoardId = await resolveExistingBoardId(scope);
   if (existingBoardId) return existingBoardId;
 
+  const { workspaceId, api, signal } = scope;
   const archiveQuery = { status: 'archived' as const, q: name, pageSize: 200 };
-  const { boards, count } = await listWorkspaceTaskBoards(
-    workspaceId,
-    { ...archiveQuery, page: 1 },
-    internalApiOptions
-  );
+  const readArchivePage = (page: number) =>
+    readWithinBoardBudget(signal, () =>
+      listWorkspaceTaskBoards(workspaceId, { ...archiveQuery, page }, api)
+    );
+  const { boards, count } = await readArchivePage(1);
   const normalize = (value: string | null) => value?.trim().toLowerCase();
   const occupiedNames = new Set(boards.map((board) => normalize(board.name)));
   const pages = Math.ceil(count / archiveQuery.pageSize);
   for (let page = 2; page <= pages; page += 1) {
-    const result = await listWorkspaceTaskBoards(
-      workspaceId,
-      { ...archiveQuery, page },
-      internalApiOptions
-    );
+    const result = await readArchivePage(page);
     for (const board of result.boards) occupiedNames.add(normalize(board.name));
   }
   if (!occupiedNames.has(normalize(name))) return null;
 
   // Archived names still participate in the workspace's unique-name index.
-  // The same archive snapshot gives concurrent requests the same next name.
   let suffix = 2;
   while (occupiedNames.has(normalize(`${name} (${suffix})`))) suffix += 1;
-  return createEntryBoard(
-    workspaceId,
-    `${name} (${suffix})`,
-    internalApiOptions,
-    locale
-  );
+  return createEntryBoard(scope, `${name} (${suffix})`);
 }
 
-async function resolveTaskBoardEntrypointOnce(
-  workspaceId: string,
-  internalApiOptions: InternalApiClientOptions,
-  options: ResolveTaskBoardEntrypointOptions
-) {
-  const existingBoardId = await resolveExistingBoardId(
-    workspaceId,
-    internalApiOptions
-  );
-
+async function resolveTaskBoardEntrypointOnce(scope: BoardEntryScope) {
+  const existingBoardId = await resolveExistingBoardId(scope);
   if (existingBoardId) return existingBoardId;
 
   let name: string | undefined;
   let boardId: string | null = null;
   try {
-    const t = await getTaskTranslations(options.locale);
-    name = t('ws-tasks.default_board_name');
-    boardId = await createEntryBoard(
-      workspaceId,
-      name,
-      internalApiOptions,
-      options.locale
+    const t = await readWithinBoardBudget(scope.signal, () =>
+      getTaskTranslations(scope.locale)
     );
+    name = t('ws-tasks.default_board_name');
+    boardId = await createEntryBoard(scope, name);
   } catch (error) {
+    scope.signal.throwIfAborted();
     if (
       name !== undefined &&
       error instanceof InternalApiError &&
       error.status === 409 &&
       error.code === 'TASK_BOARD_NAME_EXISTS'
     ) {
-      // A collision can come from a concurrent create or an archived board.
-      // Recover from another race on the replacement name in the same way.
-      boardId = await recoverArchivedNameConflict(
-        workspaceId,
-        name,
-        internalApiOptions,
-        options.locale
-      ).catch(() => null);
+      boardId = await recoverArchivedNameConflict(scope, name).catch(
+        () => null
+      );
+    }
+    if (!boardId) {
+      const recovered = await resolveBoardAfterCreateRace(scope);
+      if (!recovered) throw error;
+      return recovered;
     }
   }
-  return (
-    boardId ?? resolveBoardAfterCreateRace(workspaceId, internalApiOptions)
-  );
+  return boardId ?? resolveBoardAfterCreateRace(scope);
 }
 
 /**
- * Resolves the board a Tasks entry route should open for the calling user.
- *
- * Every step is scoped to the caller: the forwarded credentials, the user's
- * default-board preference and the locale used to name a new default board.
- * Resolutions are therefore never shared between concurrent requests. When
- * two requests race to create an entry board, the per-workspace unique board
- * name lets one create win and the other recovers it.
+ * Resolves the entry board on the caller's own request budget. Provisioning
+ * is idempotent per workspace, so concurrent or retried creates in any locale
+ * open the same board.
  */
 export function resolveTaskBoardEntrypoint(
   workspaceId: string,
   internalApiOptions: InternalApiClientOptions,
-  options: ResolveTaskBoardEntrypointOptions = {}
+  { locale, requestSignal }: ResolveTaskBoardEntrypointOptions = {}
 ) {
-  return resolveTaskBoardEntrypointOnce(
-    workspaceId,
-    internalApiOptions,
-    options
-  );
+  const callerSignal =
+    requestSignal && internalApiOptions.signal
+      ? AbortSignal.any([requestSignal, internalApiOptions.signal])
+      : (requestSignal ?? internalApiOptions.signal);
+  return withBoardReadBudget(async (signal) => {
+    const api = { ...internalApiOptions, signal };
+    const boardId = await resolveTaskBoardEntrypointOnce({
+      workspaceId,
+      api,
+      signal,
+      ...(locale && { locale }),
+    });
+    callerSignal?.throwIfAborted();
+    return boardId;
+  }, callerSignal);
 }

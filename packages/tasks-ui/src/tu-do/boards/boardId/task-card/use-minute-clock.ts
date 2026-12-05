@@ -26,19 +26,19 @@ function subscribe(listener: () => void) {
 
 const subscribeNever = () => () => undefined;
 const getCurrentMinute = () => currentMinute;
+const getServerMinute = () => null;
 
 /**
  * One shared clock that ticks every minute, so a card's overdue state follows
  * the time while the board stays open. Only enabled callers subscribe, which
- * keeps cards without an open due date from re-rendering; they read the time
- * they mounted at, since the shared value goes stale while nothing subscribes.
+ * keeps cards without an open due date from re-rendering. A null snapshot
+ * gives SSR and hydration the same clock-independent presentation.
  */
-export function useMinuteClock(enabled: boolean): number {
+export function useMinuteClock(enabled: boolean): number | null {
   const [mountedAt] = useState(() => Date.now());
-  const shared = useSyncExternalStore(
+  return useSyncExternalStore<number | null>(
     enabled ? subscribe : subscribeNever,
-    getCurrentMinute,
-    getCurrentMinute
+    enabled ? getCurrentMinute : () => mountedAt,
+    getServerMinute
   );
-  return enabled ? shared : mountedAt;
 }

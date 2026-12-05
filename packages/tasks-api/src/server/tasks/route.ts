@@ -620,10 +620,11 @@ export async function handleTaskRouteGET(
   request: NextRequest,
   { params }: { params: Promise<{ wsId: string }> },
   auth: TaskRouteAuthContext,
-  includeFleetFields = true
+  includeFleetFields = true,
+  readFetch?: typeof globalThis.fetch
 ): Promise<NextResponse> {
   const withoutFleetFields = () =>
-    handleTaskRouteGET(request, { params }, auth, false);
+    handleTaskRouteGET(request, { params }, auth, false, readFetch);
   try {
     const { wsId } = await params;
     const { supabase, user } = auth;
@@ -633,13 +634,12 @@ export async function handleTaskRouteGET(
       userId: user.id,
       wsId,
     });
-    const sbAdmin = await createAdminClient();
+    const sbAdmin = await createAdminClient(
+      readFetch && { noCookie: true, fetch: readFetch }
+    );
     const url = new URL(request.url);
     const boardId = url.searchParams.get('boardId');
     const listId = url.searchParams.get('listId');
-    // Loads alongside the access checks; read only once access is granted.
-    const wsLookup = lookupWorkspacePersonal(sbAdmin, normalizedWorkspaceId);
-
     const memberCheck = await verifyWorkspaceMembershipType({
       wsId: normalizedWorkspaceId,
       userId: user.id,
@@ -654,7 +654,6 @@ export async function handleTaskRouteGET(
     }
 
     let isGuestBoardAccess = false;
-
     if (!memberCheck.ok) {
       if (!boardId && !listId) {
         return NextResponse.json(
@@ -666,6 +665,7 @@ export async function handleTaskRouteGET(
       const boardAccess = await resolveTaskBoardAccess({
         boardId,
         listId,
+        ...(readFetch && { readFetch }),
         sbAdmin,
         supabase,
         user,
@@ -675,7 +675,7 @@ export async function handleTaskRouteGET(
       if ('error' in boardAccess) return boardAccess.error;
       isGuestBoardAccess = boardAccess.access.mode === 'guest';
     }
-
+    const wsLookup = lookupWorkspacePersonal(sbAdmin, normalizedWorkspaceId);
     const limitParam = url.searchParams.get('limit');
     const parsedLimit = Number.parseInt(limitParam ?? '', 10);
     let limit =

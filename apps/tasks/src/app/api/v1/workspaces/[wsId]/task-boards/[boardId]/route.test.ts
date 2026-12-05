@@ -62,6 +62,7 @@ function routeContext() {
 
 function mockBoardAccess(maybeSingle: ReturnType<typeof vi.fn>) {
   const query = {
+    abortSignal: vi.fn(() => query),
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
     maybeSingle,
@@ -189,6 +190,58 @@ describe('task board GET', () => {
     expect(boardSelects[1]).not.toContain('default_list_id');
     expect(boardSelects[1]).toContain('count_unestimated_issues');
     expect(boardSelects[2]).not.toContain('count_unestimated_issues');
+  });
+
+  it('returns the authorized board without share metadata when the share count stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      let shareSignal: AbortSignal | undefined;
+      const shareCount = {
+        select: vi.fn(() => shareCount),
+        eq: vi.fn(() => shareCount),
+        abortSignal: vi.fn((signal: AbortSignal) => {
+          shareSignal = signal;
+          return new Promise<never>(() => {});
+        }),
+      };
+      const boardQuery = {
+        select: vi.fn(() => boardQuery),
+        eq: vi.fn(() => boardQuery),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: BOARD_ID,
+            ws_id: 'ws-1',
+            name: 'Roadmap',
+            task_lists: [{ id: 'list-1', position: 0, created_at: null }],
+          },
+          error: null,
+        }),
+      };
+      requireBoardAccessMock.mockResolvedValue({
+        boardId: BOARD_ID,
+        sbAdmin: {
+          from: vi.fn((table: string) =>
+            table === 'task_board_shares' ? shareCount : boardQuery
+          ),
+        },
+        access: { mode: 'member', permission: 'edit' },
+      });
+
+      let response: Response | undefined;
+      void GET(buildRequest(), routeContext()).then((value) => {
+        response = value;
+      });
+      await vi.advanceTimersByTimeAsync(2_001);
+
+      expect(response?.status).toBe(200);
+      const body = await response?.json();
+      expect(body.board.id).toBe(BOARD_ID);
+      expect(body.board.task_lists).toHaveLength(1);
+      expect(body.board).not.toHaveProperty('has_guest_access');
+      expect(shareSignal?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns 500 when the query fails for an unrelated reason', async () => {

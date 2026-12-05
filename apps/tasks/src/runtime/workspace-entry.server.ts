@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only';
 import { withForwardedInternalApiAuth } from '@tuturuuu/internal-api';
 import { headers } from '@tuturuuu/start-bridge/next/headers';
 import { redirect } from '@tuturuuu/start-bridge/next/navigation';
+import { maybeBridgeRequest } from '@tuturuuu/start-bridge/request-context/reader';
 import { resolveTaskBoardEntrypoint } from '../lib/tasks/task-board-entrypoint';
 import type { TasksWorkspaceModel } from './workspace-model.server';
 
@@ -17,14 +18,15 @@ export async function entrypointRedirect(
     localePrefixed,
     search,
   }: { locale: 'en' | 'vi'; localePrefixed: boolean; search: string }
-): Promise<never> {
+) {
+  const requestSignal = maybeBridgeRequest()?.request.signal;
   const boardId = await resolveTaskBoardEntrypoint(
     scope.workspace.id,
     withForwardedInternalApiAuth(await headers()),
-    { locale }
+    { locale, ...(requestSignal && { requestSignal }) }
   );
   if (!boardId)
-    throw new Error('Unable to prepare a task board for this workspace');
+    return { kind: 'board-empty' as const, wsId: scope.workspace.id };
   const localePrefix = localePrefixed ? `/${locale}` : '';
   redirect(`${localePrefix}/${scope.slug}/boards/${boardId}${search}`);
 }

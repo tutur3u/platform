@@ -3,9 +3,10 @@ export function normalizeBoardText(value: string | null | undefined): string {
 }
 
 export function sortByDisplayName<T extends { name?: string | null }>(
-  items: readonly T[]
+  items: readonly T[],
+  locale?: string
 ): T[] {
   return [...items].sort((a, b) =>
-    normalizeBoardText(a.name).localeCompare(normalizeBoardText(b.name))
+    normalizeBoardText(a.name).localeCompare(normalizeBoardText(b.name), locale)
   );
 }

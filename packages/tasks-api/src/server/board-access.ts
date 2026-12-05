@@ -451,6 +451,7 @@ export async function resolveTaskBoardAccess({
   boardId,
   listId,
   requiredPermission = 'view',
+  readFetch,
   sbAdmin,
   supabase,
   taskId,
@@ -460,6 +461,7 @@ export async function resolveTaskBoardAccess({
   boardId?: string | null;
   listId?: string | null;
   requiredPermission?: TaskBoardGuestPermission;
+  readFetch?: typeof globalThis.fetch;
   sbAdmin: TypedSupabaseClient;
   supabase: TypedSupabaseClient;
   taskId?: string | null;
@@ -482,11 +484,8 @@ export async function resolveTaskBoardAccess({
   // `membership_missing`. Production proved it: this check reported
   // membership_missing for the same user the admin-side RPC reports as
   // is_creator with type MEMBER.
-  // Permissions load alongside it and are read only for a confirmed member.
-  const permissionsLookup = Promise.resolve().then(() =>
-    getPermissions({ wsId: context.wsId, user })
-  );
-  permissionsLookup.catch(() => {});
+  // Permissions are member-only, so they load only after membership is
+  // confirmed; a guest or a cancelled read starts no permission lookup.
   const memberCheck = await verifyWorkspaceMembershipType({
     wsId: context.wsId,
     userId: user.id,
@@ -506,7 +505,11 @@ export async function resolveTaskBoardAccess({
   let manageProjectsGranted: boolean | null = null;
 
   if (memberCheck.ok) {
-    const permissions = await permissionsLookup;
+    const permissions = await getPermissions({
+      wsId: context.wsId,
+      user,
+      ...(readFetch && { adminFetch: readFetch }),
+    });
     const canManageProjects =
       permissions?.containsPermission('manage_projects') === true;
     permissionsResolved = permissions !== null;

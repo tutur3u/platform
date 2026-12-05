@@ -26,9 +26,13 @@ interface KanbanPresentationProps {
   currentView: ViewType;
   header: ReactNode;
   initialLayoutReady: boolean;
+  renderServerSnapshot?: boolean;
 }
 
 const KANBAN_ENTRANCE_WINDOW_MS = 1900;
+const subscribeToHydration = () => () => {};
+const getHydrationSnapshot = () => false;
+const getServerHydrationSnapshot = () => true;
 
 type EntranceRun = {
   boardId: string;
@@ -41,9 +45,16 @@ export function KanbanPresentation({
   currentView,
   header,
   initialLayoutReady,
+  renderServerSnapshot = false,
 }: KanbanPresentationProps) {
   const [readyBoardId, setReadyBoardId] = useState<string | null>(null);
   const [entranceRun, setEntranceRun] = useState<EntranceRun | null>(null);
+  const hydrating = useSyncExternalStore(
+    subscribeToHydration,
+    getHydrationSnapshot,
+    getServerHydrationSnapshot
+  );
+  const paintedSnapshotOnServer = useRef(renderServerSnapshot && hydrating);
   const entranceRunRef = useRef(0);
   const handledSwitchSequenceRef = useRef(0);
   const boardSwitchTransition = useSyncExternalStore(
@@ -62,6 +73,12 @@ export function KanbanPresentation({
     if (!isNewBoard && !isTargetedSwitch) return;
 
     if (isNewBoard) setReadyBoardId(boardId);
+    if (
+      paintedSnapshotOnServer.current &&
+      readyBoardId === null &&
+      !isTargetedSwitch
+    )
+      return;
     if (isTargetedSwitch) {
       handledSwitchSequenceRef.current = boardSwitchTransition.sequence;
     }
@@ -80,7 +97,10 @@ export function KanbanPresentation({
   }, [boardId, entranceRun]);
 
   const ready = readyBoardId === boardId;
-  const showSkeleton = currentView === 'kanban' && !ready;
+  // A server-authorized snapshot can be painted while the browser restores
+  // its own layout. Restoration only controls the entrance animation.
+  const showSkeleton =
+    currentView === 'kanban' && !ready && !renderServerSnapshot;
   const entering = currentView === 'kanban' && entranceRun?.boardId === boardId;
 
   return (

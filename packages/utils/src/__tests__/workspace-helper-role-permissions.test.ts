@@ -20,6 +20,58 @@ describe('getPermissions role permission scoping', () => {
     vi.clearAllMocks();
   });
 
+  it('cancels the service-role permission read through the scoped transport', async () => {
+    const controller = new AbortController();
+    const observed = vi.fn();
+    const readFetch = vi.fn<typeof fetch>(
+      () =>
+        new Promise((resolve) => {
+          controller.signal.addEventListener(
+            'abort',
+            () => {
+              observed();
+              resolve(Response.json({}, { status: 503 }));
+            },
+            { once: true }
+          );
+        })
+    );
+    mockCreateAdminClient.mockImplementationOnce(async (options) => ({
+      from: (table: string) => ({
+        select: () => ({
+          eq: () =>
+            table === 'workspace_members'
+              ? {
+                  eq: () => ({
+                    maybeSingle: async () => ({
+                      data: { type: 'MEMBER' },
+                      error: null,
+                    }),
+                  }),
+                }
+              : {
+                  single: async () => {
+                    const response = await options.fetch?.(
+                      'https://database.invalid/workspace'
+                    );
+                    return { data: null, error: { status: response?.status } };
+                  },
+                },
+        }),
+      }),
+    }));
+
+    const pending = getPermissions({
+      user: { id: 'user-1' },
+      wsId: '11111111-1111-4111-8111-111111111111',
+      adminFetch: readFetch,
+    });
+    await vi.waitFor(() => expect(readFetch).toHaveBeenCalledOnce());
+    controller.abort();
+    await expect(pending).resolves.toBeNull();
+    expect(observed).toHaveBeenCalledOnce();
+  });
+
   it('only reads role permission rows scoped to the resolved workspace', async () => {
     const workspaceId = '11111111-1111-4111-8111-111111111111';
     const membershipQuery = {

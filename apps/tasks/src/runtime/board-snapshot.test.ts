@@ -56,7 +56,10 @@ vi.mock('../lib/session-security-lookups', () => ({
 }));
 vi.mock(
   '../app/api/v1/workspaces/[wsId]/task-boards/[boardId]/board-detail',
-  () => ({ readTaskBoardDetail: mocks.readTaskBoardDetail })
+  () => ({
+    readTaskBoardDetail: mocks.readTaskBoardDetail,
+    readTaskBoardGuestShareStatus: vi.fn().mockResolvedValue(false),
+  })
 );
 
 const { loadBoardSnapshot } = await import('./board-snapshot.server');
@@ -103,6 +106,75 @@ describe('loadBoardSnapshot request decisions', () => {
         },
       })
     );
+  });
+
+  it('keeps the board and completed list page when a preference and another list stall', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = new Promise<never>(() => {});
+      const stalledQuery = {
+        eq: () => stalledQuery,
+        in: () => stalledQuery,
+        abortSignal: vi.fn(() => pending),
+        then: pending.then.bind(pending),
+      };
+      mocks.createAdminClient.mockResolvedValue({
+        from: () => ({ select: () => stalledQuery }),
+      });
+      mocks.readTaskBoardDetail.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          board: {
+            id: 'board-1',
+            ws_id: 'ws-1',
+            access_type: 'member',
+            task_lists: [{ id: 'ready' }, { id: 'stalled' }],
+          },
+        }),
+      });
+      mocks.handleTaskRouteGET.mockImplementation(async ({ url }) => {
+        if (url.searchParams.get('listId') === 'stalled') return pending;
+        return {
+          ok: true,
+          json: async () => ({ tasks: [{ id: 'task-1' }], count: 1 }),
+        };
+      });
+
+      let snapshot: Awaited<ReturnType<typeof loadBoardSnapshot>> | undefined;
+      void load().then((result) => {
+        snapshot = result;
+      });
+      await vi.advanceTimersByTimeAsync(6_001);
+      expect(snapshot).toMatchObject({
+        board: {
+          id: 'board-1',
+          task_lists: [{ id: 'ready' }, { id: 'stalled' }],
+        },
+        listPages: { ready: { tasks: [{ id: 'task-1' }], count: 1 } },
+        preferences: { userConfigs: {}, workspaceConfigs: {} },
+      });
+      expect(snapshot?.listPages).not.toHaveProperty('stalled');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails closed at the deadline when the suspension check stalls', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.readUserSuspension.mockReturnValueOnce(new Promise(() => {}));
+
+      let failure: unknown;
+      void load().catch((error: unknown) => {
+        failure = error;
+      });
+      await vi.advanceTimersByTimeAsync(6_001);
+      expect(failure).toMatchObject({ name: 'TimeoutError' });
+      expect(mocks.createAdminClient).not.toHaveBeenCalled();
+      expect(mocks.readTaskBoardDetail).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reads nothing for a blocked IP', async () => {

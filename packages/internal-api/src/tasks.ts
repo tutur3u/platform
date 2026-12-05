@@ -548,7 +548,7 @@ export interface ListWorkspaceBoardsResponse {
 export type CreateWorkspaceTaskBoardPayload = Pick<
   Database['public']['Tables']['workspace_boards']['Insert'],
   'name' | 'icon' | 'template_id'
->;
+> & { entry?: true };
 
 export type UpdateWorkspaceTaskBoardPayload = Pick<
   Database['public']['Tables']['workspace_boards']['Update'],
@@ -1222,7 +1222,7 @@ export async function createWorkspaceTaskBoard(
   options?: InternalApiClientOptions
 ) {
   const client = getTaskApiClient(options);
-  return client.json<{ board: WorkspaceTaskBoardDetail }>(
+  return client.json<{ board: WorkspaceTaskBoardDetail; created?: boolean }>(
     `/api/v1/workspaces/${encodePathSegment(workspaceId)}/task-boards`,
     {
       method: 'POST',
@@ -1238,14 +1238,12 @@ export async function createWorkspaceTaskBoard(
 export async function getWorkspaceTaskBoard(
   workspaceId: string,
   boardId: string,
-  options?: InternalApiClientOptions
+  options?: InternalApiClientOptions & { signal?: AbortSignal }
 ) {
   const client = getTaskApiClient(options);
   return client.json<{ board: WorkspaceTaskBoardDetail }>(
     `/api/v1/workspaces/${encodePathSegment(workspaceId)}/task-boards/${encodePathSegment(boardId)}`,
-    {
-      cache: 'no-store',
-    }
+    { cache: 'no-store', signal: options?.signal }
   );
 }
 

@@ -2,6 +2,10 @@ import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import type { SessionAuthContext } from '@/lib/api-auth';
+import {
+  readWithinBoardBudget,
+  withBoardReadBudget,
+} from '@/lib/tasks/board-read-budget';
 import { requireBoardAccess } from './lists/access';
 
 const paramsSchema = z.object({
@@ -89,17 +93,20 @@ type BoardQueryResult = {
   error: BoardQueryError | null;
 };
 
-async function boardHasGuestAccess({
-  boardId,
-  sbAdmin,
-}: {
-  boardId: string;
-  sbAdmin: TypedSupabaseClient;
-}) {
-  const { count, error } = await sbAdmin
+// The guest share count only labels the board as shared, so it gets a short
+// deadline of its own and never holds the authorized board past it.
+const GUEST_SHARE_COUNT_BUDGET_MS = 2_000;
+
+export async function readTaskBoardGuestShareStatus(
+  boardId: string,
+  sbAdmin: TypedSupabaseClient,
+  signal?: AbortSignal
+) {
+  const query = sbAdmin
     .from('task_board_shares')
     .select('id', { count: 'exact', head: true })
     .eq('board_id', boardId);
+  const { count, error } = await (signal ? query.abortSignal(signal) : query);
 
   if (error) {
     console.warn('Failed to load task board guest share count', {
@@ -110,6 +117,25 @@ async function boardHasGuestAccess({
   }
 
   return (count ?? 0) > 0;
+}
+
+/**
+ * The share status, or undefined when it does not settle within its deadline.
+ * Unknown share metadata leaves the field absent and grants nothing.
+ */
+function readOptionalGuestShareStatus(
+  boardId: string,
+  sbAdmin: TypedSupabaseClient,
+  requestSignal?: AbortSignal
+) {
+  return withBoardReadBudget(
+    (signal) =>
+      readWithinBoardBudget(signal, () =>
+        readTaskBoardGuestShareStatus(boardId, sbAdmin, signal)
+      ),
+    requestSignal,
+    GUEST_SHARE_COUNT_BUDGET_MS
+  ).catch(() => undefined);
 }
 
 function buildBoardSelect(columns: Iterable<BoardOptionalColumn>) {
@@ -186,21 +212,32 @@ async function loadBoardWithRolloutFallback({
  */
 export async function readTaskBoardDetail(
   params: unknown,
-  auth: SessionAuthContext
+  auth: SessionAuthContext,
+  {
+    includeGuestShareCount = true,
+    readFetch,
+    requestSignal,
+  }: {
+    includeGuestShareCount?: boolean;
+    readFetch?: typeof globalThis.fetch;
+    requestSignal?: AbortSignal;
+  } = {}
 ): Promise<NextResponse> {
   try {
     const parsedParams = paramsSchema.parse(params);
-    const access = await requireBoardAccess(null, parsedParams, auth);
+    const access = await requireBoardAccess(null, parsedParams, auth, {
+      ...(readFetch && { readFetch }),
+    });
     if ('error' in access) return access.error;
 
     const { boardId, sbAdmin } = access;
 
-    // The share count does not depend on the board row; a guest already has
-    // guest access, so only members read it.
     const guestAccess =
       access.access.mode === 'guest'
         ? Promise.resolve(true)
-        : boardHasGuestAccess({ boardId, sbAdmin });
+        : includeGuestShareCount
+          ? readOptionalGuestShareStatus(boardId, sbAdmin, requestSignal)
+          : undefined;
     const [{ data: board, error }, hasGuestAccess] = await Promise.all([
       loadBoardWithRolloutFallback({ boardId, sbAdmin }),
       guestAccess,

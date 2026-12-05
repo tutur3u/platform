@@ -19,7 +19,9 @@ const internalApiMocks = vi.hoisted(() => ({
 vi.mock('next-intl', () => ({
   useLocale: () => 'en',
   useTranslations: () => (key: string, values?: Record<string, unknown>) =>
-    values && 'name' in values ? `${key}:${values.name}` : key,
+    values && 'name' in values
+      ? `${key}:${values.name}`
+      : key.replace(/^common\.add_task$/, 'Add task'),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -269,7 +271,9 @@ describe('BoardHeader', () => {
     expect(row).toContainElement(
       screen.getByRole('button', { name: /^common\.view:/ })
     );
-    for (const action of ['share', 'new_task', 'more']) {
+    const addTask = screen.getByRole('button', { name: /^Add task$/ });
+    expect(row).toContainElement(addTask);
+    for (const action of ['share', 'more']) {
       expect(row).toContainElement(
         screen.getByRole('button', { name: `ws-task-boards.header.${action}` })
       );
@@ -278,10 +282,7 @@ describe('BoardHeader', () => {
       screen.getByRole('button', { name: 'ws-task-boards.header.share' })
     );
     expect(screen.getByRole('dialog')).toHaveTextContent('share-dialog');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: 'ws-task-boards.header.new_task' })
-    );
+    fireEvent.click(addTask);
     expect(onCreateTask).toHaveBeenCalledTimes(1);
   });
 
@@ -444,9 +445,7 @@ describe('BoardHeader', () => {
     expect(
       screen.queryByRole('button', { name: 'ws-task-boards.header.more' })
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'ws-task-boards.header.new_task' })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add task' })).toBeNull();
     openFilters();
     expect(screen.getByLabelText('common.search_tasks')).toBeInTheDocument();
     expect(screen.queryByText('Linh')).not.toBeInTheDocument();

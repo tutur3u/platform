@@ -154,6 +154,7 @@ const mocks = vi.hoisted(() => {
     memberClient,
     memberQueues,
     memberRpcQueues,
+    getPermissions: vi.fn(),
     normalizeWorkspaceId: vi.fn(),
     resolveAuthenticatedSessionUser: vi.fn(),
     verifyWorkspaceMembershipType: vi.fn(),
@@ -170,6 +171,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getPermissions: mocks.getPermissions,
   normalizeWorkspaceId: mocks.normalizeWorkspaceId,
   verifyWorkspaceMembershipType: mocks.verifyWorkspaceMembershipType,
 }));
@@ -361,6 +363,7 @@ export function resetTaskRouteFixtures() {
   });
   mocks.verifyWorkspaceMembershipType.mockClear();
   mocks.verifyWorkspaceMembershipType.mockResolvedValue({ ok: true });
+  mocks.getPermissions.mockReset();
 }
 
 export {
