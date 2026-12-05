@@ -1,7 +1,6 @@
 export const APEX_MIGRATION = {
   mounts: {
     ai: 'tuturuuu-ai',
-    forms: 'tuturuuu-forms',
     git: 'tuturuuu-git',
     mind: 'tuturuuu-mind',
     storefront: 'tuturuuu-storefront-wave1',

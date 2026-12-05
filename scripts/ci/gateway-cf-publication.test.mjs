@@ -46,6 +46,7 @@ const wave4Mounts = [
   ['/drive', 'MOUNT_DRIVE', 'tuturuuu-drive'],
   ['/chat', 'MOUNT_CHAT', 'tuturuuu-chat'],
   ['/cms', 'MOUNT_CMS', 'tuturuuu-cms'],
+  ['/forms', 'MOUNT_FORMS', 'tuturuuu-forms'],
 ];
 
 test('merged deploy config preserves gateway merge parity', () => {

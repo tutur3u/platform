@@ -80,3 +80,8 @@ selective rollback. Remove `/chat` and `/chat/*` with `MOUNT_CHAT`.
 
 Capture the prior version at the CMS publish. Set `app=cms` for the
 selective rollback. Remove `/cms` and `/cms/*` with `MOUNT_CMS`.
+
+## Forms
+
+Capture the prior version at the Forms publish. Set `app=forms` for the
+selective rollback. Remove `/forms` and `/forms/*` with `MOUNT_FORMS`.
