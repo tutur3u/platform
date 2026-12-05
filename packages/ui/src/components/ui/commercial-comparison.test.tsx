@@ -6,6 +6,26 @@ import vi from '../../../../../apps/web/messages/vi.json';
 import { CommercialComparison } from './commercial-comparison';
 
 describe('commercial comparison', () => {
+  it('keeps the research pipeline out of the comparison with internal rows enabled', () => {
+    const app = 'research-pipeline';
+    const label = 'Unlisted internal service';
+    const copy = {
+      ...en.commercialComparison,
+      apps: { ...en.commercialComparison.apps, [app]: label },
+    };
+    render(<CommercialComparison copy={copy} />);
+    const internal = screen.getByRole('checkbox', { name: copy.internal });
+    fireEvent.click(internal);
+    expect(internal).toBeChecked();
+    expect(COMPARISON_FEATURES.map((row) => row.app)).not.toContain(app);
+    expect(within(screen.getByRole('table')).queryByText(label)).toBeNull();
+    expect(
+      within(screen.getByLabelText(copy.app)).queryByRole('option', {
+        name: label,
+      })
+    ).toBeNull();
+  });
+
   it('filters by app and resets an empty search', () => {
     render(<CommercialComparison copy={en.commercialComparison} />);
     fireEvent.change(screen.getByLabelText('App'), {

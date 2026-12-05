@@ -3,6 +3,10 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { COMPARISON_FEATURES } from './commercial-comparison';
 
+const INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES = new Set([
+  'research-pipeline', // Internal service, not sold.
+]);
+
 const appKeyByDirectory: Record<string, string> = Object.fromEntries(
   Object.entries(
     JSON.parse(
@@ -16,23 +20,36 @@ const appKeyByDirectory: Record<string, string> = Object.fromEntries(
     .map(([key, directory]) => [directory, key])
 );
 
+function unclassifiedAppDirectories(directories: readonly string[]) {
+  const represented = new Set(COMPARISON_FEATURES.map((row) => row.app));
+  return directories.filter((directory) => {
+    if (INTERNAL_NON_COMMERCIAL_APP_DIRECTORIES.has(directory)) return false;
+    // Rows use app keys; apps/admin holds the infrastructure key.
+    const app =
+      directory === 'web'
+        ? 'platform'
+        : (appKeyByDirectory[directory] ?? directory);
+    return !represented.has(app);
+  });
+}
+
 describe('commercial inventory coverage', () => {
-  it('represents every app directory and avoids duplicate feature identifiers', () => {
+  it('classifies every app directory and avoids duplicate feature identifiers', () => {
     const apps = readdirSync(resolve(__dirname, '../../../apps'), {
       withFileTypes: true,
     })
       .filter((item) => item.isDirectory() && !item.name.startsWith('.'))
-      // Rows use app keys; apps/admin holds the infrastructure key.
-      .map((item) =>
-        item.name === 'web'
-          ? 'platform'
-          : (appKeyByDirectory[item.name] ?? item.name)
-      );
-    const represented = new Set(COMPARISON_FEATURES.map((row) => row.app));
-    expect(apps.filter((app) => !represented.has(app))).toEqual([]);
+      .map((item) => item.name);
+    expect(unclassifiedAppDirectories(apps)).toEqual([]);
     expect(new Set(COMPARISON_FEATURES.map((row) => row.id)).size).toBe(
       COMPARISON_FEATURES.length
     );
+  });
+  it('reports an unknown directory even when an internal service is excluded', () => {
+    const unknownDirectory = 'unknown-commercial-inventory-fixture';
+    expect(
+      unclassifiedAppDirectories(['web', 'research-pipeline', unknownDirectory])
+    ).toEqual([unknownDirectory]);
   });
   it('keeps the public roadmap pending without selling a tier entitlement', () => {
     const roadmap = COMPARISON_FEATURES.filter((row) => row.app === 'roadmap');
