@@ -65,19 +65,23 @@ class Client {
   send(message: object) {
     this.socket!.send(JSON.stringify(message));
   }
-  async wait(predicate: (message: MeetRealtimeServerMessage) => boolean) {
+  async wait(
+    expected: string,
+    predicate: (message: MeetRealtimeServerMessage) => boolean
+  ) {
     const deadline = Date.now() + 10000;
     while (Date.now() < deadline) {
       const found = this.messages.find(predicate);
       if (found) return found;
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
-    throw new Error('Expected room event did not arrive');
+    throw new Error(`Expected room event did not arrive: ${expected}`);
   }
   async command(message: object) {
     const requestId = crypto.randomUUID();
     this.send({ ...message, requestId });
     return this.wait(
+      `reply to ${String(message.type)}`,
       (event) => 'requestId' in event && event.requestId === requestId
     );
   }
@@ -105,6 +109,7 @@ try {
   await other.connect(token(otherDevice, ownerAccount, 'host'));
   await guest.connect(token(guestDevice, guestAccount, 'speaker'));
   await host.wait(
+    'guest enters the waiting room',
     (event) =>
       event.type === 'admission.pending' &&
       event.participants.some((p) => p.userId === guestDevice)
@@ -113,20 +118,46 @@ try {
     type: 'chat.message',
     body: 'Synthetic room check',
   });
-  assert.equal(sent.type, 'chat.message');
-  await other.wait((event) => event.type === 'chat.message');
+  assert(sent.type === 'chat.message');
+  await other.wait(
+    'second host receives the pre-admission message',
+    (event) => event.type === 'chat.message' && event.id === sent.id
+  );
   assert.equal(
     guest.messages.filter((event) => event.type === 'chat.message').length,
     0
   );
   pass('waiting device cannot read room chat');
+  // Use distinct server timestamps for the message and admission cutoff.
+  await Bun.sleep(5);
   host.send({ type: 'admission.decide', userId: guestDevice, admit: true });
-  await guest.wait((event) => event.type === 'chat.message');
+  await guest.wait(
+    'guest admission acknowledgement',
+    (event) => event.type === 'admission.result' && event.admitted
+  );
+  const afterAdmission = await host.command({
+    type: 'chat.message',
+    body: 'Synthetic message after admission',
+  });
+  assert(afterAdmission.type === 'chat.message');
+  await guest.wait(
+    'guest receives the new message after admission',
+    (event) => event.type === 'chat.message' && event.id === afterAdmission.id
+  );
   assert.equal(
-    host.messages.filter((event) => event.type === 'chat.message').length,
+    guest.messages.some(
+      (event) => event.type === 'chat.message' && event.id === sent.id
+    ),
+    false,
+    'late joiners cannot receive the earlier chat by default'
+  );
+  assert.equal(
+    host.messages.filter(
+      (event) => event.type === 'chat.message' && event.id === sent.id
+    ).length,
     1
   );
-  pass('admission delivers history and the sender receives one message');
+  pass('admission hides earlier chat and delivers new messages');
 
   const recordingSessionId = crypto.randomUUID();
   assert.equal(
@@ -246,18 +277,20 @@ try {
   assert.equal(devices.status, 200);
   assert.equal((await devices.json()).otherDeviceCount, 1);
   await host.wait(
+    'previous host device receives removal',
     (event) =>
       event.type === 'participant.removed' && event.userId === hostDevice
   );
   pass('switching devices removes only the account’s previous device');
   other.send({ type: 'participant.remove', userId: guestDevice });
   await guest.wait(
+    'removed guest receives terminal removal',
     (event) =>
       event.type === 'participant.removed' && event.userId === guestDevice
   );
   pass('removed participants receive a terminal removal event');
   other.send({ type: 'room.end' });
-  await other.wait((event) => event.type === 'room.ended');
+  await other.wait('room end event', (event) => event.type === 'room.ended');
   pass('ending the synthetic room disconnects its participants');
 } finally {
   host.socket?.close();
