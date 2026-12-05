@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/drive",
-        "reason": "Serve the /drive mount and its subtree through the admitted drive Worker service binding."
+        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/chat",
+        "reason": "Serve the /chat mount and its subtree through the admitted chat Worker service binding."
       },
-      "digest": "cffef2ffbf8f7aba739164a486d5f658b4baad30dd6987ef0e3f388d548bf831"
+      "digest": "765b4b563e4554239f55a205354d633cca521e38d0b5c010ca1dbcc43386e44f"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,

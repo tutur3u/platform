@@ -42,7 +42,10 @@ test('version-only cf args match M4 gateway publication contract', () => {
   assert.equal(args.includes('deploy'), false);
 });
 
-const wave4Mounts = [['/drive', 'MOUNT_DRIVE', 'tuturuuu-drive']];
+const wave4Mounts = [
+  ['/drive', 'MOUNT_DRIVE', 'tuturuuu-drive'],
+  ['/chat', 'MOUNT_CHAT', 'tuturuuu-chat'],
+];
 
 test('merged deploy config preserves gateway merge parity', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gateway-cf-'));

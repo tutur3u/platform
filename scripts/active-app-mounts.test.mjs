@@ -214,7 +214,7 @@ test('keeps gateway and legacy redirect routing at the baseline while off', () =
   const redirect = readRedirectConfig(false);
   assert.equal(
     gateway.vars.GATEWAY_MOUNTED_PATHS,
-    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*'
+    '/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*'
   );
   assert.equal(
     redirect.vars.SUBDOMAIN_REDIRECT_APPS,

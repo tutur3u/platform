@@ -70,3 +70,8 @@ serving version and routes after the rollback.
 
 Capture the prior version at the Drive publish. Set `app=drive` for the
 selective rollback. Remove `/drive` and `/drive/*` with `MOUNT_DRIVE`.
+
+## Chat
+
+Capture the prior version at the Chat publish. Set `app=chat` for the
+selective rollback. Remove `/chat` and `/chat/*` with `MOUNT_CHAT`.

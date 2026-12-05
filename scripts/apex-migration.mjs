@@ -1,6 +1,5 @@
 export const APEX_MIGRATION = {
   mounts: {
-    chat: 'tuturuuu-chat',
     ai: 'tuturuuu-ai',
     cms: 'tuturuuu-cms',
     forms: 'tuturuuu-forms',
