@@ -1,0 +1,10 @@
+{
+  "extends": "@tuturuuu/typescript-config/typecheck.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "incremental": false,
+    "types": ["node"]
+  },
+  "include": ["src", "vitest.config.ts", "vitest.setup.ts"]
+}
