@@ -184,6 +184,43 @@ describe('ReviewCard', () => {
     expect(onBack).toHaveBeenCalledOnce();
   });
 
+  it('shows an earlier answer read-only until it is changed', () => {
+    const onDecide = vi.fn();
+    const onForward = vi.fn();
+    const onBack = vi.fn();
+    render(
+      <ReviewCard
+        item={item()}
+        labels={{
+          ...labels,
+          prior: {
+            answer: 'You answered: Wrong',
+            change: 'Change answer',
+            forward: 'Next',
+          },
+        }}
+        prior
+        onDecide={onDecide}
+        onBack={onBack}
+        onForward={onForward}
+      />
+    );
+    expect(screen.getByText('You answered: Wrong')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Your answer' })).toBeNull();
+    for (const value of ['1', '2', '3', 'e', 'E']) key(value);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(screen.queryByPlaceholderText(labels.fix.placeholder)).toBeNull();
+    key('ArrowRight');
+    expect(onForward).toHaveBeenCalledOnce();
+    key('ArrowLeft');
+    expect(onBack).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Change answer' }));
+    key('ArrowRight');
+    expect(onForward).toHaveBeenCalledOnce();
+    key('3');
+    expect(onDecide).toHaveBeenCalledWith({ status: 'correct' });
+  });
+
   it('links the source file only for http and https targets', () => {
     const { rerender } = render(
       <ReviewCard

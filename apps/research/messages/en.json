@@ -227,6 +227,8 @@
       "unsure": "Not sure",
       "wrong": "Wrong"
     },
+    "back": "Back",
+    "change": "Change answer",
     "confidence": "Lumen is {percent}% sure",
     "description": "Check one fact at a time against its source.",
     "done_action": "Explore",
@@ -241,8 +243,9 @@
       "placeholder": "Write the fact as it should read",
       "save": "Save fix"
     },
+    "forward": "Next",
     "gold_note": "Every answer also becomes test data for Quality.",
-    "keyboard": "Keyboard: 1 wrong · 2 not sure · 3 correct · E fix · ← back",
+    "keyboard": "Keyboard: 1 wrong · 2 not sure · 3 correct · E fix · ← back · → next",
     "lanes": {
       "facts": "Facts · {count}",
       "ideas": "Ideas · {count}",
@@ -254,6 +257,8 @@
     "open_file": "Open file",
     "position_fact": "Fact {position} of {total}",
     "position_idea": "Idea {position} of {total}",
+    "prior": "You answered: {answer}",
+    "prior_fixed": "You fixed it to: {value}",
     "progress": "{answered} of {total} · about {minutes} min left",
     "progress_done": "{total} of {total} checked",
     "progress_label": "Review progress",
@@ -266,7 +271,7 @@
       "single-source": "only one file says this."
     },
     "retry": "Try again",
-    "revisit": "Changing an earlier answer",
+    "revisit": "Earlier answer",
     "save_error": "Your answer was not saved. Try again.",
     "title": "Review",
     "together": "Review together",

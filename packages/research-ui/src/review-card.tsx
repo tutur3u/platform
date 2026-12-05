@@ -6,6 +6,10 @@ import { Kbd } from '@tuturuuu/ui/kbd';
 import { useState } from 'react';
 import { type ReviewFixLabels, ReviewFixForm } from './review-fix-form';
 import {
+  type ReviewPriorLabels,
+  ReviewPriorAnswer,
+} from './review-prior-answer';
+import {
   ANSWER_STATUS,
   REVIEW_ANSWERS,
   REVIEW_SHORTCUT_KEYS,
@@ -39,6 +43,8 @@ export interface ReviewCardLabels {
   /** Accessible name of the answer group. */
   answerGroup: string;
   fix: ReviewFixLabels;
+  /** Words for a revisited card's earlier answer; set together with `prior`. */
+  prior?: ReviewPriorLabels;
 }
 
 /** Confidence under this shows as a warning. */
@@ -55,33 +61,47 @@ const ANSWER_VARIANT: Record<ReviewAnswer, 'outline' | 'default'> = {
  * One fact or idea at a time: the claim, its highlighted source, why the
  * model is unsure, and four answers with keyboard shortcuts. Render it with
  * `key={item.id}` so a new item starts with a closed correction form.
+ *
+ * With `prior`, the card is a revisited one: it shows the earlier answer
+ * read-only, and the answers (buttons and keys) stay off until the reviewer
+ * chooses Change answer. Back and forward never record a decision.
  */
 export function ReviewCard({
   item,
   labels,
   pending = false,
   shortcuts = true,
+  prior = false,
   onDecide,
   onBack,
+  onForward,
 }: {
   item: ReviewCardItem;
   labels: ReviewCardLabels;
   pending?: boolean;
   /** Off when another surface owns the keyboard, such as a shared session. */
   shortcuts?: boolean;
+  /** True when this card was answered before; see `labels.prior`. */
+  prior?: boolean;
   onDecide: (decision: ReviewDecision) => void;
   onBack?: () => void;
+  /** Leaves a revisited card without answering it again. */
+  onForward?: () => void;
 }) {
   const [fixing, setFixing] = useState(false);
+  const [changing, setChanging] = useState(false);
+  const locked = prior && !changing;
   const answer = (choice: ReviewAnswer) => {
-    if (pending) return;
+    if (pending || locked) return;
     if (choice === 'fix') setFixing(true);
     else onDecide({ status: ANSWER_STATUS[choice] });
   };
 
   useReviewShortcuts(shortcuts && !pending && !fixing, (shortcut) => {
     if (shortcut === 'back') onBack?.();
-    else answer(shortcut);
+    else if (shortcut === 'forward') {
+      if (locked) onForward?.();
+    } else answer(shortcut);
   });
 
   return (
@@ -107,7 +127,16 @@ export function ReviewCard({
       {labels.whyUnsure ? (
         <p className="m-0 text-muted-foreground text-sm">{labels.whyUnsure}</p>
       ) : null}
-      {fixing ? (
+      {locked ? (
+        labels.prior ? (
+          <ReviewPriorAnswer
+            labels={labels.prior}
+            pending={pending}
+            onChange={() => setChanging(true)}
+            onForward={onForward}
+          />
+        ) : null
+      ) : fixing ? (
         <ReviewFixForm
           initialValue={item.claim}
           labels={labels.fix}

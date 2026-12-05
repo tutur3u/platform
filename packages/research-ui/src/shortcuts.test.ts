@@ -25,13 +25,14 @@ const element = (html: string, selector: string) => {
 };
 
 describe('reviewShortcutFor', () => {
-  it('maps 1, 2, E and 3 to the four answers, and Left to back', () => {
+  it('maps 1, 2, E and 3 to the four answers, Left to back and Right to forward', () => {
     expect(press('1')).toBe('wrong');
     expect(press('2')).toBe('unsure');
     expect(press('e')).toBe('fix');
     expect(press('E')).toBe('fix');
     expect(press('3')).toBe('correct');
     expect(press('ArrowLeft')).toBe('back');
+    expect(press('ArrowRight')).toBe('forward');
     expect(press('4')).toBeNull();
     expect(press('Enter')).toBeNull();
   });
@@ -46,11 +47,21 @@ describe('reviewShortcutFor', () => {
     ['<div role="combobox"></div>', 'div'],
     ['<div role="dialog"><button>x</button></div>', 'button'],
     ['<div role="menu"><div role="menuitem">x</div></div>', '[role=menuitem]'],
+    ['<div role="listbox"><div role="option">x</div></div>', '[role=option]'],
+    ['<div role="slider" tabindex="0"></div>', 'div'],
+    ['<div role="radiogroup"><button role="radio">x</button></div>', 'button'],
+    ['<div role="tablist"><button role="tab">x</button></div>', 'button'],
+    [
+      '<div role="menubar"><div role="menuitem">x</div></div>',
+      '[role=menuitem]',
+    ],
+    ['<div role="grid"><div role="gridcell">x</div></div>', '[role=gridcell]'],
+    ['<div role="tree"><div role="treeitem">x</div></div>', '[role=treeitem]'],
   ])('never fires while typing or in an overlay: %s', (html, selector) => {
     const target = element(html, selector);
     expect(target).not.toBeNull();
     expect(isTypingTarget(target)).toBe(true);
-    for (const key of ['1', '2', '3', 'e', 'E', 'ArrowLeft'])
+    for (const key of ['1', '2', '3', 'e', 'E', 'ArrowLeft', 'ArrowRight'])
       expect(press(key, { target })).toBeNull();
   });
 

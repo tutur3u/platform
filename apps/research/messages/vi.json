@@ -227,6 +227,8 @@
       "unsure": "Chưa chắc",
       "wrong": "Sai"
     },
+    "back": "Quay lại",
+    "change": "Đổi câu trả lời",
     "confidence": "Lumen chắc {percent}%",
     "description": "Kiểm tra từng dữ kiện một với nguồn của nó.",
     "done_action": "Khám phá",
@@ -241,8 +243,9 @@
       "placeholder": "Viết lại dữ kiện cho đúng",
       "save": "Lưu bản sửa"
     },
+    "forward": "Tiếp",
     "gold_note": "Mỗi câu trả lời cũng thành dữ liệu kiểm thử cho Chất lượng.",
-    "keyboard": "Phím tắt: 1 sai · 2 chưa chắc · 3 đúng · E sửa · ← quay lại",
+    "keyboard": "Phím tắt: 1 sai · 2 chưa chắc · 3 đúng · E sửa · ← quay lại · → tiếp",
     "lanes": {
       "facts": "Dữ kiện · {count}",
       "ideas": "Ý tưởng · {count}",
@@ -254,6 +257,8 @@
     "open_file": "Mở tệp",
     "position_fact": "Dữ kiện {position}/{total}",
     "position_idea": "Ý tưởng {position}/{total}",
+    "prior": "Bạn đã chọn: {answer}",
+    "prior_fixed": "Bạn đã sửa thành: {value}",
     "progress": "{answered}/{total} · còn khoảng {minutes} phút",
     "progress_done": "Đã kiểm tra {total}/{total}",
     "progress_label": "Tiến độ kiểm tra",
@@ -266,7 +271,7 @@
       "single-source": "chỉ một tệp nói điều này."
     },
     "retry": "Thử lại",
-    "revisit": "Đang sửa câu trả lời trước",
+    "revisit": "Câu trả lời trước",
     "save_error": "Câu trả lời chưa được lưu. Hãy thử lại.",
     "title": "Kiểm tra",
     "together": "Kiểm tra cùng nhau",

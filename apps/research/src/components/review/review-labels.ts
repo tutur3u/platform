@@ -1,4 +1,5 @@
 import type { ReviewCardItem, ReviewCardLabels } from '@tuturuuu/research-ui';
+import type { ReviewDecision } from '@tuturuuu/research-core';
 import type { ResearchMessages } from '../../i18n';
 import type { ReviewLane, ReviewQueueItem } from '../../lib/ports/types';
 import { confidencePercent } from '../../lib/review-model';
@@ -14,10 +15,22 @@ export function reviewCardLabels(
   f: Format,
   item: ReviewQueueItem,
   lane: ReviewLane,
-  place: { position: number; total: number; revisiting: boolean }
+  place: {
+    position: number;
+    total: number;
+    revisiting: boolean;
+    prior: ReviewDecision | null;
+  }
 ): ReviewCardLabels {
   const copy = m.review;
   return {
+    ...(place.prior && {
+      prior: {
+        answer: priorAnswerText(m, f, place.prior),
+        change: copy.change,
+        forward: copy.forward,
+      },
+    }),
     position: place.revisiting
       ? copy.revisit
       : f(lane === 'facts' ? copy.position_fact : copy.position_idea, {
@@ -62,4 +75,16 @@ export function reviewCardItem(item: ReviewQueueItem): ReviewCardItem {
       href: excerpt.href,
     },
   };
+}
+
+/** The earlier answer in words, for a revisited card. */
+export function priorAnswerText(
+  m: ResearchMessages,
+  f: Format,
+  decision: ReviewDecision
+): string {
+  const copy = m.review;
+  if (decision.status === 'corrected')
+    return f(copy.prior_fixed, { value: decision.correctedValue });
+  return f(copy.prior, { answer: copy.answers[decision.status] });
 }

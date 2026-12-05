@@ -6,7 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PARAMS, renderScreen } from '../screen-harness';
 import { ReviewScreen } from './review-screen';
 
@@ -55,10 +55,59 @@ describe('Review screen', () => {
         .answered
     ).toBe(1);
     key('ArrowLeft');
-    expect(await screen.findByText('Changing an earlier answer')).toBeTruthy();
+    expect(await screen.findByText('Earlier answer')).toBeTruthy();
     expect(
       screen.getByText('Harbor Logistics was registered on 14 March 2019.')
     ).toBeTruthy();
+    expect(screen.getByText('You answered: Correct')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Your answer' })).toBeNull();
+  });
+
+  it('keeps an earlier answer when going back and forward again', async () => {
+    const { ports } = renderScreen(<ReviewScreen params={PARAMS} />);
+    const submit = vi.spyOn(ports.reviewAnswers, 'submit');
+    await screen.findByText('Fact 1 of 8');
+    key('3');
+    await screen.findByText('Fact 2 of 8');
+    key('1');
+    await screen.findByText('Fact 3 of 8');
+    key('ArrowLeft');
+    expect(await screen.findByText('You answered: Wrong')).toBeTruthy();
+    for (const value of ['1', '2', '3', 'e']) key(value);
+    expect(
+      screen.queryByPlaceholderText('Write the fact as it should read')
+    ).toBeNull();
+    key('ArrowLeft');
+    expect(await screen.findByText('You answered: Correct')).toBeTruthy();
+    key('ArrowRight');
+    expect(await screen.findByText('You answered: Wrong')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }));
+    expect(await screen.findByText('Fact 3 of 8')).toBeTruthy();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls.map(([call]) => call.decision.status)).toEqual([
+      'correct',
+      'wrong',
+    ]);
+  });
+
+  it('replaces an earlier answer only on an explicit change', async () => {
+    const { ports } = renderScreen(<ReviewScreen params={PARAMS} />);
+    const submit = vi.spyOn(ports.reviewAnswers, 'submit');
+    await screen.findByText('Fact 1 of 8');
+    key('3');
+    await screen.findByText('Fact 2 of 8');
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(await screen.findByText('You answered: Correct')).toBeTruthy();
+    expect(submit).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Change answer' }));
+    key('1');
+    expect(await screen.findByText('Fact 2 of 8')).toBeTruthy();
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[1]?.[0]).toMatchObject({
+      target: { id: 'fact-harbor-registered' },
+      decision: { status: 'wrong' },
+    });
+    expect(screen.getByText('1 of 8 · about 1 min left')).toBeTruthy();
   });
 
   it('does not answer while typing a correction', async () => {
@@ -104,6 +153,11 @@ describe('Review screen', () => {
       });
     key('1');
     expect(await screen.findByText('All checked')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Back/ }));
+    expect(await screen.findByText('You answered: Wrong')).toBeTruthy();
+    expect(
+      screen.getByText('Harbor Logistics was registered on 14 March 2019.')
+    ).toBeTruthy();
   });
 
   it('renders every visible string in Vietnamese', async () => {

@@ -22,6 +22,7 @@ export {
   type ReviewCardLabels,
 } from './review-card';
 export type { ReviewFixLabels } from './review-fix-form';
+export type { ReviewPriorLabels } from './review-prior-answer';
 export { safeExternalHref } from './safe-href';
 export { SafeLink } from './safe-link';
 export {

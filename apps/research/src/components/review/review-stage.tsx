@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import {
+  ArrowLeft,
   CircleCheckBig,
   Sparkles,
   TriangleAlert,
@@ -25,16 +26,21 @@ export function ReviewStage({
   lane,
   params,
   pending,
+  canGoBack,
   onDecide,
   onBack,
+  onForward,
   onRetry,
 }: {
   state: ReviewViewState;
   lane: ReviewLane;
   params: Params;
   pending: boolean;
+  /** Whether an answer from this visit can be opened again. */
+  canGoBack: boolean;
   onDecide: (decision: ReviewDecision) => void;
   onBack: () => void;
+  onForward: () => void;
   onRetry: () => void;
 }) {
   const { m, f } = useCopy();
@@ -92,12 +98,20 @@ export function ReviewStage({
           title={copy.done_title}
           description={f(copy.done_description, { total: state.total })}
           action={
-            <Button asChild>
-              <Link to={TASK_ROUTES.explore} params={params}>
-                <Sparkles aria-hidden />
-                {copy.done_action}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {canGoBack ? (
+                <Button variant="outline" onClick={onBack}>
+                  <ArrowLeft aria-hidden />
+                  {copy.back}
+                </Button>
+              ) : null}
+              <Button asChild>
+                <Link to={TASK_ROUTES.explore} params={params}>
+                  <Sparkles aria-hidden />
+                  {copy.done_action}
+                </Link>
+              </Button>
+            </div>
           }
         />
       );
@@ -108,8 +122,10 @@ export function ReviewStage({
           item={reviewCardItem(state.item)}
           labels={reviewCardLabels(m, f, state.item, lane, state)}
           pending={pending}
+          prior={state.prior !== null}
           onDecide={onDecide}
           onBack={onBack}
+          onForward={onForward}
         />
       );
     default: {

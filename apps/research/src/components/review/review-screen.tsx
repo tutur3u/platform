@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { TriangleAlert, Video } from '@tuturuuu/icons';
+import { ArrowLeft, TriangleAlert, Video } from '@tuturuuu/icons';
 import type { ReviewDecision } from '@tuturuuu/research-core';
 import { Alert, AlertDescription } from '@tuturuuu/ui/alert';
 import { Button } from '@tuturuuu/ui/button';
@@ -10,7 +10,16 @@ import { useState } from 'react';
 import { useCopy } from '../../i18n';
 import { researchKeys, useResearchPorts } from '../../lib/ports/provider';
 import type { ReviewLane, ReviewQueueItem } from '../../lib/ports/types';
-import { reviewProgress, reviewViewState } from '../../lib/review-model';
+import {
+  canGoBack,
+  EMPTY_VISIT,
+  recordAnswer,
+  reviewProgress,
+  reviewViewState,
+  revisitedEntry,
+  visitBack,
+  visitForward,
+} from '../../lib/review-model';
 import { TASK_ROUTES } from '../../navigation';
 import { ResearchPage } from '../shell/research-page';
 import { ReviewStage } from './review-stage';
@@ -27,9 +36,8 @@ export function ReviewScreen({ params }: { params: Params }) {
   const queryClient = useQueryClient();
   const { projectId } = params;
   const [lane, setLane] = useState<ReviewLane>('facts');
-  // Answered this visit, newest last, so Back can reopen the previous card.
-  const [history, setHistory] = useState<ReviewQueueItem[]>([]);
-  const [revisit, setRevisit] = useState<ReviewQueueItem | null>(null);
+  // Answered this visit, so Back can reopen an earlier card read-only.
+  const [visit, setVisit] = useState(EMPTY_VISIT);
 
   const counts = useQuery({
     queryKey: researchKeys.reviewCounts(projectId),
@@ -48,12 +56,8 @@ export function ReviewScreen({ params }: { params: Params }) {
       decision: ReviewDecision;
     }) =>
       ports.reviewAnswers.submit({ projectId, target: item.target, decision }),
-    onSuccess: async (_result, { item }) => {
-      setRevisit(null);
-      setHistory((previous) => [
-        ...previous.filter((entry) => entry.target.id !== item.target.id),
-        item,
-      ]);
+    onSuccess: async (_result, { item, decision }) => {
+      setVisit((previous) => recordAnswer(previous, { item, decision }));
       await queryClient.invalidateQueries({
         queryKey: researchKeys.all(projectId),
       });
@@ -63,16 +67,20 @@ export function ReviewScreen({ params }: { params: Params }) {
   const state = reviewViewState({
     status: queue.status,
     queue: queue.data,
-    revisit,
+    revisit: revisitedEntry(visit),
   });
   const progress = reviewProgress(queue.data);
 
   const switchLane = (next: string) => {
     if (next !== 'facts' && next !== 'ideas') return;
     setLane(next);
-    setHistory([]);
-    setRevisit(null);
+    setVisit(EMPTY_VISIT);
     answer.reset();
+  };
+
+  const goBack = () => {
+    answer.reset();
+    setVisit(visitBack);
   };
 
   const together = (
@@ -133,20 +141,28 @@ export function ReviewScreen({ params }: { params: Params }) {
         lane={lane}
         params={params}
         pending={answer.isPending}
+        canGoBack={canGoBack(visit)}
         onRetry={() => void queue.refetch()}
         onDecide={(decision) => {
           if (state.kind === 'reviewing')
             answer.mutate({ item: state.item, decision });
         }}
-        onBack={() => {
-          const previous = history.at(-1);
-          if (!previous) return;
-          setHistory(history.slice(0, -1));
-          setRevisit(previous);
-        }}
+        onBack={goBack}
+        onForward={() => setVisit(visitForward)}
       />
       {state.kind === 'reviewing' ? (
-        <div className="flex flex-wrap justify-between gap-2 text-muted-foreground text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground text-sm">
+          {canGoBack(visit) ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-keyshortcuts="ArrowLeft"
+              onClick={goBack}
+            >
+              <ArrowLeft aria-hidden />
+              {copy.back}
+            </Button>
+          ) : null}
           <p className="m-0 hidden md:block">{copy.keyboard}</p>
           <p className="m-0">{copy.gold_note}</p>
         </div>

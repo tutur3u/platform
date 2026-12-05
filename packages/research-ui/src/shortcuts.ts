@@ -2,7 +2,7 @@ import type { ReviewDecision } from '@tuturuuu/research-core';
 
 /** The four answers on a Review card. */
 export type ReviewAnswer = 'wrong' | 'unsure' | 'fix' | 'correct';
-export type ReviewShortcut = ReviewAnswer | 'back';
+export type ReviewShortcut = ReviewAnswer | 'back' | 'forward';
 
 export const REVIEW_ANSWERS: readonly ReviewAnswer[] = [
   'wrong',
@@ -18,6 +18,7 @@ export const REVIEW_SHORTCUT_KEYS: Record<ReviewShortcut, string> = {
   fix: 'E',
   correct: '3',
   back: 'ArrowLeft',
+  forward: 'ArrowRight',
 };
 
 /** The decision each one-step answer records; Fix it needs the corrected value. */
@@ -37,12 +38,38 @@ interface ElementLike {
 }
 
 const TEXT_ENTRY_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-const TEXT_ENTRY_ANCESTOR =
-  '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"],[role="textbox"],[role="combobox"],[role="searchbox"],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]';
+/**
+ * Widgets that own the keyboard themselves: text entry, overlays, and
+ * composite widgets that move with arrow keys (WAI-ARIA keyboard patterns).
+ */
+const KEYBOARD_OWNER_ROLES = [
+  'textbox',
+  'searchbox',
+  'combobox',
+  'dialog',
+  'alertdialog',
+  'menu',
+  'menubar',
+  'listbox',
+  'slider',
+  'spinbutton',
+  'radiogroup',
+  'tablist',
+  'grid',
+  'treegrid',
+  'tree',
+] as const;
+const TEXT_ENTRY_ANCESTOR = [
+  '[contenteditable=""]',
+  '[contenteditable="true"]',
+  '[contenteditable="plaintext-only"]',
+  ...KEYBOARD_OWNER_ROLES.map((role) => `[role="${role}"]`),
+].join(',');
 
 /**
- * True when a key press belongs to something the person is typing in or a
- * dialog or menu they are using, so card shortcuts must stay quiet.
+ * True when a key press belongs to something the person is typing in, a
+ * dialog or menu they are using, or a widget that moves with arrow keys, so
+ * card shortcuts must stay quiet.
  */
 export function isTypingTarget(target: unknown): boolean {
   if (!target || typeof target !== 'object') return false;
@@ -95,6 +122,8 @@ export function reviewShortcutFor(
       return 'fix';
     case 'ArrowLeft':
       return 'back';
+    case 'ArrowRight':
+      return 'forward';
     default:
       return null;
   }
