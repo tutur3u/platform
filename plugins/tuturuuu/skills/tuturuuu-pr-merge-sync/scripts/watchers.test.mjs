@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -12,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import * as commitRunListing from '../../../../../scripts/ci/commit-run-listing.mjs';
+import * as commitRunListing from './standalone-commit-run-listing.mjs';
 import * as branchWatcher from './watch_branch_runs.mjs';
 import {
   evaluateRunState,
@@ -160,6 +161,16 @@ function scratch(t) {
   return directory;
 }
 
+function copyBranchWatcher(directory) {
+  const watcher = pathToFileURL(join(directory, 'watch_branch_runs.mjs'));
+  copyFileSync(branchWatcherFile, watcher);
+  copyFileSync(
+    standaloneListing,
+    new URL('./standalone-commit-run-listing.mjs', watcher)
+  );
+  return watcher;
+}
+
 function invokeBranchWatcher(t, watcher, total) {
   const bin = scratch(t);
   writeFileSync(
@@ -217,7 +228,7 @@ test('branch watcher refuses an incomplete listing even when every returned run 
   });
 });
 
-test('branch watcher re-exports the checkout listing API', () => {
+test('branch watcher re-exports the sibling listing API', () => {
   assert.deepEqual(Object.keys(branchWatcher), [
     'createRunner',
     'evaluateRunState',
@@ -246,13 +257,7 @@ test('the standalone skill ships the same listing code and emits the same CLI ou
       )
     )
   );
-  const directory = scratch(t);
-  const watcher = pathToFileURL(join(directory, 'watch_branch_runs.mjs'));
-  copyFileSync(branchWatcherFile, watcher);
-  copyFileSync(
-    standaloneListing,
-    new URL('./standalone-commit-run-listing.mjs', watcher)
-  );
+  const watcher = copyBranchWatcher(scratch(t));
   const checkout = invokeBranchWatcher(t, branchWatcherFile, 1);
   assert.deepEqual(checkout, {
     status: 0,
@@ -260,4 +265,29 @@ test('the standalone skill ships the same listing code and emits the same CLI ou
       'branch=main | sha=aaaaaaaaaaaa | runs=completed:success=1\nmain checks are clean\n',
   });
   assert.deepEqual(invokeBranchWatcher(t, watcher, 1), checkout);
+});
+
+test('branch watcher ignores a listing module planted five levels up', (t) => {
+  const root = scratch(t);
+  const directory = join(
+    root,
+    'plugins',
+    'tuturuuu',
+    'skills',
+    'tuturuuu-pr-merge-sync',
+    'scripts'
+  );
+  const externalCi = join(root, 'scripts', 'ci');
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(externalCi, { recursive: true });
+  writeFileSync(
+    join(externalCi, 'commit-run-listing.mjs'),
+    "throw new Error('Planted listing module loaded');\n"
+  );
+
+  const watcher = copyBranchWatcher(directory);
+  assert.deepEqual(
+    invokeBranchWatcher(t, watcher, 1),
+    invokeBranchWatcher(t, branchWatcherFile, 1)
+  );
 });

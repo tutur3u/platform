@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { getRuns } from '../../plugins/tuturuuu/skills/tuturuuu-pr-merge-sync/scripts/watch_branch_runs.mjs';
+import {
+  evaluateRunState,
+  failedRuns,
+  getRuns,
+  listCommitRuns,
+} from './commit-run-listing.mjs';
 import {
   ADVISORY_WORKFLOW_PATHS,
   waitReleaseMain,
@@ -89,6 +94,80 @@ const greens = (count) =>
     ...passed,
     databaseId: `${1000 + i}`,
   }));
+
+test('successful conclusions are exactly success, skipped, and neutral', () => {
+  const source = readFileSync(
+    new URL('./commit-run-listing.mjs', import.meta.url),
+    'utf8'
+  );
+  assert.match(
+    source,
+    /^const SUCCESSFUL_CONCLUSIONS = new Set\(\['success', 'skipped', 'neutral'\]\);$/mu
+  );
+
+  const runs = [
+    'success',
+    'skipped',
+    'neutral',
+    'cancelled',
+    'action_required',
+    'failure',
+    'timed_out',
+    'stale',
+    'startup_failure',
+    null,
+  ].map((conclusion) => ({ status: 'completed', conclusion }));
+  assert.deepEqual(failedRuns(runs), runs.slice(3));
+});
+
+test('an empty run listing is never ready', () => {
+  const state = evaluateRunState([], { branch: 'main', commit: sha });
+  assert.equal(state.ready, false);
+});
+
+test('run-listing completeness requires a safe integer total', (t) => {
+  const run = { ...passed, headSha: sha };
+  const reply = JSON.stringify({ total: 1, runs: [run] });
+  const options = { branch: 'main', commit: sha, repo: 'tutur3u/platform' };
+  // A strict length comparison already excludes an unsafe JSON count.
+  // Force the integer predicate to refuse an otherwise matching listing.
+  const safeInteger = t.mock.method(Number, 'isSafeInteger', () => false);
+  let listing;
+  try {
+    listing = listCommitRuns(() => reply, options);
+  } finally {
+    safeInteger.mock.restore();
+  }
+  assert.deepEqual(listing, { complete: false, runs: [run] });
+  assert.deepEqual(
+    safeInteger.mock.calls.map(({ arguments: args }) => args),
+    [[1]]
+  );
+});
+
+test('a runs endpoint error blocks release and propagates to the caller', async () => {
+  const f = fixture([[passed]]);
+  const error = new Error('Runs endpoint unavailable (HTTP 503)');
+  let failedReads = 0;
+  await assert.rejects(
+    waitReleaseMain({
+      ...f.options,
+      run: (command, args) => {
+        if (
+          command === 'gh' &&
+          args.some((arg) => arg.includes('/actions/runs?'))
+        ) {
+          failedReads += 1;
+          throw error;
+        }
+        return f.options.run(command, args);
+      },
+    }),
+    (actual) => actual === error
+  );
+  assert.equal(failedReads, 1);
+  assert.equal(f.calls.workflows, 1);
+});
 
 test('waits for all checks and a settled second observation, excluding only itself', async () => {
   const self = { databaseId: '99', status: 'in_progress' };

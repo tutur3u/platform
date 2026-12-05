@@ -156,12 +156,11 @@ override a no-polling instruction. Their success does not prove every review
 clock: independently enforce the requested quiet period from PR creation/latest
 push and inline activity, even when there are no comments.
 
-The branch watcher shares the owned
-[commit run listing](../../../../../scripts/ci/commit-run-listing.mjs)
-module with the main release gate. The standalone skill includes a byte-identical
-copy so it runs outside a checkout. Keep
-`scripts/standalone-commit-run-listing.mjs` in this skill synchronized with the
-owned module. The watcher tests check both the copy and the CLI output.
+The branch watcher loads `scripts/standalone-commit-run-listing.mjs` from
+its own skill package. Keep that copy byte-identical to the main release
+gate's owned
+[commit run listing](../../../../../scripts/ci/commit-run-listing.mjs).
+The watcher tests check the copy, the import boundary, and the CLI output.
 
 Preserve the PR, worktree and branch while gates remain open. Record the exact
 SHA, run IDs, review state, owner, blockers and resume event using the private

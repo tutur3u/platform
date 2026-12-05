@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import {
+  evaluateRunState,
+  listCommitRuns,
+} from './standalone-commit-run-listing.mjs';
 
-// The standalone skill package carries the same module without the checkout.
-const checkoutListing = new URL(
-  '../../../../../scripts/ci/commit-run-listing.mjs',
-  import.meta.url
-);
-export const {
+export {
   evaluateRunState,
   failedRuns,
   getRuns,
@@ -16,11 +14,7 @@ export const {
   pendingRuns,
   runState,
   summarizeRuns,
-} = await import(
-  existsSync(checkoutListing)
-    ? checkoutListing.href
-    : './standalone-commit-run-listing.mjs'
-);
+} from './standalone-commit-run-listing.mjs';
 
 const DEFAULT_INTERVAL_SECONDS = 120;
 const DEFAULT_TIMEOUT_SECONDS = 30;
