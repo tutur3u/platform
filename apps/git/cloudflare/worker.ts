@@ -9,7 +9,11 @@ import {
   createBridgeHandler,
 } from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
-import { applyOneOriginNoindex } from '@tuturuuu/utils/one-origin-routing';
+import {
+  applyLegacyCanonicalRedirect,
+  permanentOneOriginMode,
+  type OneOriginMode,
+} from '@tuturuuu/utils/one-origin-routing';
 import { defaultLocale, supportedLocales } from '../src/i18n/routing';
 import {
   type EdgePageCacheStore,
@@ -88,15 +92,19 @@ const handler = () =>
   );
 
 function cutoverMode(env: GitEnvironment) {
-  return env.TTR_ONE_ORIGIN_GIT ?? 'shadow';
+  return permanentOneOriginMode({
+    mode: env.TTR_ONE_ORIGIN_GIT,
+    redirectStatus: env.TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS,
+    noindex: env.TUTURUUU_NOINDEX,
+  });
 }
 
 async function render(
   request: Request,
   env: GitEnvironment,
-  ctx: WorkerContext
+  ctx: WorkerContext,
+  mode: OneOriginMode
 ) {
-  const mode = cutoverMode(env);
   let response: Response;
   try {
     if (process.env.NODE_ENV !== 'production')
@@ -119,8 +127,7 @@ async function render(
       {
         ...env,
         TTR_ONE_ORIGIN_GIT: mode,
-        TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS:
-          env.TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS ?? '301',
+        TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS: '301',
       },
       ctx
     );
@@ -129,7 +136,10 @@ async function render(
       mode === 'on' &&
       new URL(request.url).origin === legacySeoPolicy.origin
     )
-      response = applyOneOriginNoindex(response);
+      response = applyLegacyCanonicalRedirect(
+        response,
+        mountedSeoPolicy.origin + mountedSeoPolicy.basePath
+      );
   } catch (error) {
     console.error('[start-bridge] worker failed', error);
     response = bridgeErrorResponse();
@@ -157,24 +167,30 @@ async function render(
 export default {
   async fetch(request: Request, env: GitEnvironment, ctx: WorkerContext) {
     const store = (globalThis as { caches?: WorkerCaches }).caches?.default;
-    const origin = new URL(request.url).origin;
-    // An old cached document must not beat a legacy 301 or a shadow-mode
-    // noindex response. Keep the existing edge cache for legacy passthrough.
-    if (
-      !store ||
-      origin === mountedSeoPolicy.origin ||
-      (origin === legacySeoPolicy.origin && cutoverMode(env) === 'on')
-    )
-      return render(request, env, ctx);
+    const { origin } = new URL(request.url);
+    let mode: OneOriginMode;
+    try {
+      mode = cutoverMode(env);
+    } catch (error) {
+      console.error('[start-bridge] invalid Git cutover configuration', error);
+      return bridgeErrorResponse();
+    }
+    const renderPage = () => render(request, env, ctx, mode);
+    if (!store || (origin === legacySeoPolicy.origin && mode === 'on'))
+      return renderPage();
+    const mounted = origin === mountedSeoPolicy.origin;
+    if (mounted && mode === 'off') return renderPage();
 
     return serveWithEdgePageCache({
       options: {
         defaultLocale,
         locales: supportedLocales,
+        mountBase: mounted ? mountedSeoPolicy.basePath : undefined,
+        cutoverState: `${mode}:${env.TUTURUUU_NOINDEX === '1' ? 'private' : 'public'}`,
         store,
         waitUntil: (work) => ctx.waitUntil(work),
       },
-      render: () => render(request, env, ctx),
+      render: renderPage,
       request,
     });
   },

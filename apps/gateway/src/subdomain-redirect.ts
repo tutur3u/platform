@@ -1,6 +1,5 @@
 import { getAppBasePath } from '../../../packages/utils/src/app-mounts';
 import {
-  applyOneOriginNoindex,
   decideOneOriginRequest,
   parseOneOriginRedirectStatus,
 } from '../../../packages/utils/src/one-origin-routing';
@@ -48,7 +47,7 @@ const CONSOLIDATED_WORLDS_BASE_PATHS = new Map([
   ['hive', '/worlds/labs'],
 ]);
 
-const PUBLIC_SEO_CUTOVERS = new Set(['forms', 'git']);
+const APP_OWNED_SEO_CUTOVERS = new Set(['forms', 'git']);
 
 const APP_LABEL = /^[a-z][a-z0-9-]*$/u;
 
@@ -147,7 +146,11 @@ export async function handleSubdomainRedirect(
       ],
     });
   }
-  if (listed && target.app !== 'mastermind') {
+  if (
+    listed &&
+    target.app !== 'mastermind' &&
+    !APP_OWNED_SEO_CUTOVERS.has(target.app)
+  ) {
     const isTasks = target.app === 'tasks';
     const path = isTasks ? url.pathname.replace(/^\/{2,}/u, '/') : url.pathname;
     const decisionRequest =
@@ -189,13 +192,6 @@ export async function handleSubdomainRedirect(
         const mount = `${new URL(sharedOrigin).origin}${basePath}`;
         const path = url.pathname.slice('/en'.length).replace(/\/+$/u, '');
         response.headers.set('Location', `${mount}${path}${url.search}`);
-      }
-      // Keep legacy public pages crawlable through passthrough. The permanent
-      // navigation and its robots directive start in the same serving version.
-      if (response.status === 301 && PUBLIC_SEO_CUTOVERS.has(target.app)) {
-        const canonical = response.headers.get('Location');
-        response.headers.set('Link', `<${canonical}>; rel="canonical"`);
-        return applyOneOriginNoindex(response);
       }
       return response;
     }

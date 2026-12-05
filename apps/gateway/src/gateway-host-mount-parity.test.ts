@@ -33,17 +33,26 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
     const legacy = `https://${app}.tuturuuu.com/${query}`;
     const canonical = `https://tuturuuu.com${basePath}${query}`;
 
-    const redirect = await redirectWorker.fetch(
-      new Request(`${legacy}#local-fragment`, { headers: navigation }),
-      legacyEnv
-    );
-    expect(redirect.status).toBe(app === 'tasks' ? 307 : 301);
-    expect(redirect.headers.get('location')).toBe(
-      `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
-    );
-    expect(redirect.headers.get('cache-control')).toBe('no-store');
-    expect(await redirect.text()).toBe('');
-    expect(fetch).toHaveBeenCalledTimes(0);
+    const navigationRequest = new Request(`${legacy}#local-fragment`, {
+      headers: navigation,
+    });
+    const redirect = await redirectWorker.fetch(navigationRequest, legacyEnv);
+    const appOwnsRedirect = app === 'forms' || app === 'git';
+    const navigationCalls = Number(appOwnsRedirect);
+    if (appOwnsRedirect) {
+      expect(redirect.status).toBe(200);
+      expect(redirect.headers.get('location')).toBeNull();
+      expect(await redirect.text()).toBe(app);
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(navigationRequest);
+    } else {
+      expect(redirect.status).toBe(app === 'tasks' ? 307 : 301);
+      expect(redirect.headers.get('location')).toBe(
+        `https://tuturuuu.com${worldsRedirectPaths[app] ?? basePath}${query}`
+      );
+      expect(redirect.headers.get('cache-control')).toBe('no-store');
+      expect(await redirect.text()).toBe('');
+      expect(fetch).not.toHaveBeenCalled();
+    }
 
     // POST still reaches the legacy service during a navigation cutover.
     const legacyRequest = new Request(legacy, {
@@ -54,15 +63,15 @@ it.each([...Object.entries(ONE_ORIGIN_APP_BASE_PATHS), ['lms', '/lms']])(
     const legacyResponse = await redirectWorker.fetch(legacyRequest, legacyEnv);
     expect(legacyResponse.status).toBe(200);
     expect(await legacyResponse.text()).toBe(app);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith(legacyRequest);
+    expect(fetch).toHaveBeenNthCalledWith(navigationCalls + 1, legacyRequest);
 
     const apexRequest = new Request(canonical, { headers: navigation });
     const apexResponse = await gatewayWorker.fetch(apexRequest, apexEnv, ctx);
     expect(apexResponse.status).toBe(200);
     expect(await apexResponse.text()).toBe(app);
     expect(apexResponse.headers.get('x-gateway-cache')).toBe('MOUNT');
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(fetch).toHaveBeenNthCalledWith(2, apexRequest);
+    expect(fetch).toHaveBeenCalledTimes(navigationCalls + 2);
+    expect(fetch).toHaveBeenNthCalledWith(navigationCalls + 2, apexRequest);
     expect(unexpected).toHaveBeenCalledTimes(0);
     expect(ctx.waitUntil).toHaveBeenCalledTimes(0);
   }

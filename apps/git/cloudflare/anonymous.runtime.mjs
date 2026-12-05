@@ -13,6 +13,48 @@ import { assertRenderedAssets } from '../../../scripts/start-bridge-codemod/html
 const app = 'git';
 const production = process.env.VITE_GIT_NATIVE_PROFILE === 'production';
 const require = createRequire(import.meta.url);
+const repositoryPath = '/repos/tutur3u/platform';
+const repositoryResponses = {
+  [repositoryPath]: {
+    archived: false,
+    default_branch: 'main',
+    description: 'Anonymous cache fixture',
+    forks_count: 0,
+    full_name: 'tutur3u/platform',
+    homepage: null,
+    html_url: 'https://github.com/tutur3u/platform',
+    language: 'TypeScript',
+    license: null,
+    name: 'platform',
+    open_issues_count: 0,
+    owner: {
+      avatar_url: 'https://avatars.githubusercontent.com/u/1',
+      html_url: 'https://github.com/tutur3u',
+      login: 'tutur3u',
+    },
+    pushed_at: '2026-01-01T00:00:00Z',
+    size: 1,
+    stargazers_count: 0,
+    subscribers_count: 0,
+    topics: [],
+    visibility: 'public',
+  },
+  [`${repositoryPath}/languages`]: { TypeScript: 100 },
+  [`${repositoryPath}/contents`]: [],
+};
+
+function fixtureEgress(request) {
+  const url = new URL(request.url);
+  if (
+    request.method === 'GET' &&
+    url.origin === 'https://api.github.com' &&
+    Object.hasOwn(repositoryResponses, url.pathname)
+  ) {
+    return Response.json(repositoryResponses[url.pathname]);
+  }
+  return Response.json({ error: 'synthetic denial' }, { status: 401 });
+}
+
 test(
   'anonymous root and closed public ingress on the emitted Worker',
   { timeout: 120000 },
@@ -76,11 +118,7 @@ test(
         auth: () => {
           throw new Error('Provider authentication forbidden');
         },
-        outboundService: () =>
-          new Response('{"error":"synthetic denial"}', {
-            status: 401,
-            headers: { 'content-type': 'application/json' },
-          }),
+        outboundService: fixtureEgress,
       },
     };
     let worker = await sdk.unstable_startWorker(workerOptions);
@@ -197,6 +235,34 @@ test(
       return;
     }
 
+    await t.test(
+      'anonymous apex pages hit the cache and signed-in traffic bypasses it',
+      async () => {
+        const path = `/git${assetProbe}`;
+        const anonymous = { 'Accept-Language': 'vi' };
+        const first = await get(apex, path, anonymous);
+        assert.match(first.body, /Anonymous cache fixture/u);
+        assert.doesNotMatch(first.body, /data-git-degraded/u);
+        assert.equal(first.headers['x-git-edge-cache'], 'MISS');
+        let hit;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          hit = await get(apex, path, anonymous);
+          if (hit.headers['x-git-edge-cache'] === 'HIT') break;
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        assert.equal(hit.headers['x-git-edge-cache'], 'HIT');
+        for (const headers of [
+          { ...anonymous, Cookie: 'sb-fixture-auth-token=private' },
+          { ...anonymous, Authorization: 'Bearer synthetic' },
+        ]) {
+          for (let repeat = 0; repeat < 2; repeat++) {
+            const response = await get(apex, path, headers);
+            assert.equal(response.headers['x-git-edge-cache'], undefined);
+          }
+        }
+      }
+    );
+
     assertRedirect(
       await get(apex, '/git?source=smoke'),
       apex,
@@ -248,6 +314,7 @@ test(
           const target = `https://${apex}${`/git${assetProbe}`}`;
           assert.equal(legacy.status, 301);
           assert.equal(legacy.location, target);
+          assert.equal(legacy.headers.link, `<${target}>; rel="canonical"`);
           assert.match(legacy.headers['x-robots-tag'] ?? '', /noindex/u);
           assert.equal(mounted.status, 200);
           assert.doesNotMatch(
@@ -260,6 +327,31 @@ test(
           assert.equal(canonicalTag?.match(/href="([^"]+)"/u)?.[1], target);
           const privatePage = await get(apex, '/git/verify-token');
           assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      );
+
+      await t.test(
+        'conflicting permanent mode and 307 refuse both hosts',
+        async () => {
+          await worker.dispose();
+          worker = await sdk.unstable_startWorker({
+            ...workerOptions,
+            bindings: {
+              ...workerOptions.bindings,
+              TTR_ONE_ORIGIN_GIT: { type: 'plain_text', value: 'on' },
+              TTR_ONE_ORIGIN_GIT_REDIRECT_STATUS: {
+                type: 'plain_text',
+                value: '307',
+              },
+            },
+          });
+          await worker.ready;
+          origin = await worker.url;
+          assert.equal(
+            (await get(canonical, assetProbe, { Accept: 'text/html' })).status,
+            500
+          );
+          assert.equal((await get(apex, `/git${assetProbe}`)).status, 500);
         }
       );
     }

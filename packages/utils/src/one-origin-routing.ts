@@ -315,3 +315,41 @@ export function readOneOriginEnv(
     ),
   };
 }
+
+/** Public SEO moves only in the same mode that issues a permanent redirect. */
+export function permanentOneOriginMode({
+  mode = 'shadow',
+  redirectStatus,
+  noindex,
+}: {
+  mode?: string;
+  redirectStatus?: string;
+  noindex?: string;
+}): OneOriginMode {
+  if (
+    !['off', 'shadow', 'on'].includes(mode) ||
+    (redirectStatus !== undefined && redirectStatus !== '301') ||
+    (mode === 'on' && noindex === '1')
+  ) {
+    throw new Error('Conflicting permanent one-origin cutover bindings');
+  }
+  return parseOneOriginMode(mode);
+}
+
+export function applyLegacyCanonicalRedirect(
+  response: Response,
+  apexBase: string
+): Response {
+  const canonical = response.headers.get('Location');
+  if (response.status !== 301 || !canonical || !URL.canParse(canonical))
+    return response;
+  const url = new URL(canonical);
+  const mount = new URL(apexBase);
+  if (url.origin !== mount.origin || !hasPrefix(url.pathname, mount.pathname))
+    return response;
+  const redirected = applyOneOriginNoindex(response);
+  url.search = '';
+  url.hash = '';
+  redirected.headers.set('Link', `<${url.href}>; rel="canonical"`);
+  return redirected;
+}

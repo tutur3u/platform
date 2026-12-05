@@ -311,3 +311,47 @@ describe('serveWithEdgePageCache', () => {
     expect(await response.text()).toBe('<main>ok</main>');
   });
 });
+
+it('caches anonymous apex pages per origin and state and never caches signed-in pages', async () => {
+  const { entries, store } = memoryStore();
+  const render = vi.fn(async () => html());
+  const url = 'https://tuturuuu.com/git/tutur3u/platform';
+  const call = (
+    request: Request,
+    cutoverState: string,
+    mountBase: string | undefined = '/git'
+  ) =>
+    serveWithEdgePageCache({
+      options: options(store, { cutoverState, mountBase }),
+      render,
+      request,
+    });
+  const shadow = new Request(url);
+  expect((await call(shadow, 'shadow')).headers.get(EDGE_CACHE_HEADER)).toBe(
+    'MISS'
+  );
+  expect((await call(shadow, 'shadow')).headers.get(EDGE_CACHE_HEADER)).toBe(
+    'HIT'
+  );
+  expect((await call(shadow, 'on')).headers.get(EDGE_CACHE_HEADER)).toBe(
+    'MISS'
+  );
+  const legacy = page('/tutur3u/platform');
+  expect(
+    (await call(legacy, 'shadow', '')).headers.get(EDGE_CACHE_HEADER)
+  ).toBe('MISS');
+
+  for (const headers of [
+    { cookie: 'sb-access-token=fixture' },
+    { authorization: 'Bearer fixture' },
+  ] as HeadersInit[]) {
+    const signedIn = new Request(url, { headers });
+    for (let repeat = 0; repeat < 2; repeat++) {
+      expect(
+        (await call(signedIn, 'on')).headers.get(EDGE_CACHE_HEADER)
+      ).toBeNull();
+    }
+  }
+  expect(render).toHaveBeenCalledTimes(7);
+  expect(entries.size).toBe(3);
+});

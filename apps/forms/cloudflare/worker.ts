@@ -8,12 +8,19 @@ import type { AssetsBinding } from '@tuturuuu/start-bridge/assets';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { defaultProxyMatches } from '@tuturuuu/start-bridge/proxy-bridge';
 import { createProxyMatcher } from '@tuturuuu/start-bridge/proxy-matcher';
-import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
+import {
+  bridgeErrorResponse,
+  createBridgeHandler,
+} from '@tuturuuu/start-bridge/start/handler';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { proxy, config as proxyConfig } from '../src/proxy';
 import { centralFirst } from '../src/start-bridge/central-first';
 import { publicAssets } from '../src/start-bridge/public-assets.bridge.gen';
-import { applyOneOriginNoindex } from '@tuturuuu/utils/one-origin-routing';
+import {
+  applyLegacyCanonicalRedirect,
+  permanentOneOriginMode,
+  type OneOriginMode,
+} from '@tuturuuu/utils/one-origin-routing';
 import appConfig from '../start-bridge.config';
 
 import {
@@ -72,7 +79,20 @@ export default {
   fetch: withHstsResponsePolicy(
     async (request: Request, env: FormsEnvironment, ctx: WorkerContext) => {
       assertRuntimeEnvironment(env);
-      const mode = env.TTR_ONE_ORIGIN_FORMS ?? 'shadow';
+      let mode: OneOriginMode;
+      try {
+        mode = permanentOneOriginMode({
+          mode: env.TTR_ONE_ORIGIN_FORMS,
+          redirectStatus: env.TTR_ONE_ORIGIN_FORMS_REDIRECT_STATUS,
+          noindex: env.TUTURUUU_NOINDEX,
+        });
+      } catch (error) {
+        console.error(
+          '[start-bridge] invalid Forms cutover configuration',
+          error
+        );
+        return bridgeErrorResponse();
+      }
       const upstream = await (
         await handler
       )(
@@ -80,8 +100,7 @@ export default {
         {
           ...env,
           TTR_ONE_ORIGIN_FORMS: mode,
-          TTR_ONE_ORIGIN_FORMS_REDIRECT_STATUS:
-            env.TTR_ONE_ORIGIN_FORMS_REDIRECT_STATUS ?? '301',
+          TTR_ONE_ORIGIN_FORMS_REDIRECT_STATUS: '301',
         },
         ctx
       );
@@ -94,7 +113,10 @@ export default {
         upstream.status === 301 &&
         mode === 'on' &&
         new URL(request.url).origin === 'https://forms.tuturuuu.com'
-          ? applyOneOriginNoindex(normalized)
+          ? applyLegacyCanonicalRedirect(
+              normalized,
+              'https://tuturuuu.com/forms'
+            )
           : normalized;
       return appConfig.wrapResponse
         ? appConfig.wrapResponse(response, { request, env, mounts })

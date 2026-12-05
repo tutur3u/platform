@@ -472,6 +472,7 @@ test(
           const target = `https://${APEX}${BASE}`;
           assert.equal(legacy.status, 301);
           assert.equal(legacy.location, target);
+          assert.equal(legacy.headers.link, `<${target}>; rel="canonical"`);
           assert.match(legacy.headers['x-robots-tag'] ?? '', /noindex/u);
           assert.equal(mounted.status, 200);
           assert.doesNotMatch(
@@ -484,6 +485,31 @@ test(
           assert.equal(canonicalTag?.match(/href="([^"]+)"/u)?.[1], target);
           const privatePage = await call('/forms/verify-token', APEX);
           assert.match(privatePage.headers['x-robots-tag'] ?? '', /noindex/u);
+        }
+      );
+
+      await t.test(
+        'conflicting permanent mode and 307 refuse both hosts',
+        async () => {
+          await worker.dispose();
+          worker = await sdk.unstable_startWorker({
+            ...workerOptions,
+            bindings: {
+              ...workerOptions.bindings,
+              TTR_ONE_ORIGIN_FORMS: { type: 'plain_text', value: 'on' },
+              TTR_ONE_ORIGIN_FORMS_REDIRECT_STATUS: {
+                type: 'plain_text',
+                value: '307',
+              },
+            },
+          });
+          await worker.ready;
+          origin = (await worker.url).origin;
+          assert.equal(
+            (await call('/', ROOT_HOST, { Accept: 'text/html' })).status,
+            500
+          );
+          assert.equal((await call(BASE, APEX)).status, 500);
         }
       );
     }

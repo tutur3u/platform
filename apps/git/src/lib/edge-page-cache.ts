@@ -20,7 +20,7 @@ export const EDGE_CACHE_TTL_SECONDS = {
 } as const;
 
 const CACHE_ORIGIN = 'https://git-edge-page-cache.invalid';
-const CACHE_KEY_VERSION = 'v1';
+const CACHE_KEY_VERSION = 'v2';
 const EXPIRES_HEADER = 'x-git-edge-expires';
 const COMMIT_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
 const OWNER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]*$/u;
@@ -46,6 +46,8 @@ export interface EdgePageCacheStore {
 export interface EdgePageCacheOptions {
   defaultLocale: string;
   locales: readonly string[];
+  mountBase?: string;
+  cutoverState?: string;
   now?: () => number;
   store: EdgePageCacheStore;
   waitUntil?: (work: Promise<unknown>) => void;
@@ -104,7 +106,12 @@ export function anonymousPagePolicy(
   {
     defaultLocale,
     locales,
-  }: Pick<EdgePageCacheOptions, 'defaultLocale' | 'locales'>
+    mountBase,
+    cutoverState = 'legacy',
+  }: Pick<
+    EdgePageCacheOptions,
+    'defaultLocale' | 'locales' | 'mountBase' | 'cutoverState'
+  >
 ): AnonymousPagePolicy | null {
   const method = request.method.toUpperCase();
   if (method !== 'GET' && method !== 'HEAD') return null;
@@ -113,7 +120,9 @@ export function anonymousPagePolicy(
   const url = new URL(request.url);
   if (url.search) return null;
 
-  const segments = url.pathname.split('/').filter(Boolean);
+  if (mountBase && !url.pathname.startsWith(`${mountBase}/`)) return null;
+  const path = mountBase ? url.pathname.slice(mountBase.length) : url.pathname;
+  const segments = path.split('/').filter(Boolean);
   const [owner, repo, view, ...rest] = segments;
   if (
     !owner ||
@@ -141,7 +150,8 @@ export function anonymousPagePolicy(
       CACHE_ORIGIN,
       CACHE_KEY_VERSION,
       encodeURIComponent(locale),
-      encodeURIComponent(url.host.toLowerCase()),
+      encodeURIComponent(url.origin),
+      encodeURIComponent(cutoverState),
       encodeURIComponent(url.pathname),
     ].join('/'),
     { method: 'GET' }

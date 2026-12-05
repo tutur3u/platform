@@ -4,6 +4,8 @@ import {
   decideOneOriginRequest,
   type OneOriginConfig,
   parseOneOriginMode,
+  permanentOneOriginMode,
+  applyLegacyCanonicalRedirect,
   parseOneOriginRedirectStatus,
   readOneOriginEnv,
 } from '../one-origin-routing';
@@ -218,5 +220,46 @@ describe('applyOneOriginNoindex', () => {
     ).toBe('noindex, nofollow');
     const upgrade = { status: 101 } as Response;
     expect(applyOneOriginNoindex(upgrade)).toBe(upgrade);
+  });
+});
+
+describe('permanent public SEO cutover', () => {
+  it.each(
+    [undefined, 'off', 'shadow', 'on', 'unknown'].flatMap((mode) =>
+      [undefined, '301', '307', '302'].flatMap((redirectStatus) =>
+        [undefined, '0', '1'].map((noindex) => ({
+          mode,
+          redirectStatus,
+          noindex,
+        }))
+      )
+    )
+  )('validates $mode / $redirectStatus / $noindex', (bindings) => {
+    const { mode, redirectStatus, noindex } = bindings;
+    if (
+      mode === 'unknown' ||
+      (redirectStatus !== undefined && redirectStatus !== '301') ||
+      (mode === 'on' && noindex === '1')
+    ) {
+      expect(() => permanentOneOriginMode(bindings)).toThrow(/conflicting/i);
+    } else {
+      expect(permanentOneOriginMode(bindings)).toBe(mode ?? 'shadow');
+    }
+  });
+
+  it('marks a permanent legacy redirect private and canonicalizes its target', () => {
+    const target = 'https://tuturuuu.com/forms/f/sample';
+    const response = applyLegacyCanonicalRedirect(
+      new Response(null, {
+        status: 301,
+        headers: { Location: target + '?utm_source=legacy' },
+      }),
+      'https://tuturuuu.com/forms'
+    );
+    expect(response.headers.get('Link')).toBe(`<${target}>; rel="canonical"`);
+    expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(response.headers.get('Location')).toBe(
+      target + '?utm_source=legacy'
+    );
   });
 });

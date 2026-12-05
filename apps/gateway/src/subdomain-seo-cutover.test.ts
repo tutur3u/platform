@@ -2,37 +2,40 @@ import { expect, it, vi } from 'vitest';
 import redirectWorker from './subdomain-redirect-worker';
 
 it.each([
-  ['forms', '/f/public', '/forms/f/public'],
-  ['git', '/tutur3u/platform', '/git/tutur3u/platform'],
+  ['forms', '/f/public'],
+  ['git', '/tutur3u/platform'],
 ])(
-  'switches the %s legacy canonical and robots together with the 301',
-  async (app, path, apexPath) => {
-    const host = `${app}.tuturuuu.com`;
-    const legacy = `https://${host}${path}`;
-    const binding = vi.fn(() =>
-      Promise.resolve(
-        new Response(`<link rel="canonical" href="${legacy}">`, {
-          headers: { 'Content-Type': 'text/html' },
-        })
-      )
-    );
-    const env = { [`APP_${app.toUpperCase()}`]: { fetch: binding } };
-    const navigation = new Request(legacy, {
-      headers: { Accept: 'text/html' },
-    });
-    const passthrough = await redirectWorker.fetch(navigation, env);
-    expect(passthrough.status).toBe(200);
-    expect(passthrough.headers.get('X-Robots-Tag')).toBeNull();
-    expect(await passthrough.text()).toContain(legacy);
-    expect(binding).toHaveBeenCalledExactlyOnceWith(navigation);
-
-    const activated = { ...env, SUBDOMAIN_REDIRECT_APPS: app };
-    const redirect = await redirectWorker.fetch(navigation, activated);
-    const apex = `https://tuturuuu.com${apexPath}`;
-    expect(redirect.status).toBe(301);
-    expect(redirect.headers.get('Location')).toBe(apex);
-    expect(redirect.headers.get('Link')).toBe(`<${apex}>; rel="canonical"`);
-    expect(redirect.headers.get('X-Robots-Tag')).toContain('noindex');
-    expect(binding).toHaveBeenCalledTimes(1);
+  'defers %s legacy navigation to its app cutover state',
+  async (app, path) => {
+    const legacy = `https://${app}.tuturuuu.com${path}`;
+    const apex = `https://tuturuuu.com/${app}${path}`;
+    for (const listed of [false, true]) {
+      for (const active of [false, true]) {
+        const appResponse = active
+          ? new Response(null, {
+              status: 301,
+              headers: {
+                Location: apex,
+                Link: `<${apex}>; rel="canonical"`,
+                'X-Robots-Tag': 'noindex, nofollow',
+              },
+            })
+          : new Response(`<link rel="canonical" href="${legacy}">`);
+        const binding = vi.fn(async () => appResponse);
+        const request = new Request(legacy, {
+          headers: { Accept: 'text/html' },
+        });
+        const reply = await redirectWorker.fetch(request, {
+          [`APP_${app.toUpperCase()}`]: { fetch: binding },
+          SUBDOMAIN_REDIRECT_APPS: listed ? app : '',
+        });
+        expect(binding).toHaveBeenCalledExactlyOnceWith(request);
+        expect(reply.status).toBe(active ? 301 : 200);
+        expect(reply.headers.get('Link')).toBe(appResponse.headers.get('Link'));
+        expect(reply.headers.get('X-Robots-Tag')).toBe(
+          appResponse.headers.get('X-Robots-Tag')
+        );
+      }
+    }
   }
 );
