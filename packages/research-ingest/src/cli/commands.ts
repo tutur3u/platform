@@ -33,6 +33,7 @@ import {
 } from './models-config';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 import { operatorConfigPath } from './bench-paths';
+import { projectFlag } from './project-flag';
 
 export interface CliIo {
   /** Directory that relative path arguments resolve from (the caller's, not the checkout's). */
@@ -227,7 +228,7 @@ export async function runIngest(
     io.cwd,
     stringFlag(flags, '--out') ?? join('research-out', `ingest-${io.now()}`)
   );
-  const projectId = stringFlag(flags, '--project') ?? 'local';
+  const projectId = projectFlag(stringFlag(flags, '--project'));
   const modelsFile = stringFlag(flags, '--models');
   const models = modelsFile
     ? parseModelsConfig(

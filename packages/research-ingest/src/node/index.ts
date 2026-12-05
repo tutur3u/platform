@@ -9,7 +9,7 @@ import {
   rename,
   stat,
 } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type {
   BlobStore,
   Identity,
@@ -18,7 +18,13 @@ import type {
 } from '@tuturuuu/research-core';
 
 const keyPattern = /^[a-z]+(?:\/[A-Za-z0-9._-]+)+$/;
-const projectPattern = /^[A-Za-z0-9._-]{1,64}$/;
+const projectPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+/** True when `path` is strictly below `directory`. */
+function isBelow(path: string, directory: string): boolean {
+  const rel = relative(directory, path);
+  return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
+}
 
 /** Local immutable blob store for `ttr research` runs. Keys are validated; names from files never become paths. */
 export class FileBlobStore implements BlobStore {
@@ -32,7 +38,10 @@ export class FileBlobStore implements BlobStore {
     ) {
       throw new TypeError('Invalid local blob key');
     }
-    return join(this.root, projectId, ...key.split('/'));
+    const target = join(this.root, projectId, ...key.split('/'));
+    if (!isBelow(target, join(this.root, projectId)))
+      throw new TypeError('Invalid local blob key');
+    return target;
   }
 
   async put(projectId: string, key: string, bytes: Uint8Array): Promise<void> {
