@@ -176,8 +176,16 @@ test('a closed fence stops a failing stage unconditionally and audits the trip o
     await store.setFence('project', 1, 0);
     throw new Error('provider timeout after the stop');
   };
+  const finish = vi.spyOn(store, 'finish');
   // Resolves instead of throwing PipelineRetry: no retry past the fence.
   await executePipelineStage(store, clock, run.id, 'read', handler, audit);
+  expect(finish).toHaveBeenCalledOnce();
+  expect(finish.mock.calls[0]?.[1]).toEqual({
+    status: 'stopped',
+    reason: 'fence-closed',
+  });
+  // The attempt that saw the stop records it itself.
+  expect(audit).toHaveBeenCalledOnce();
   expect(await store.getRun(run.id)).toMatchObject({
     status: 'stopped',
     reason: 'fence-closed',

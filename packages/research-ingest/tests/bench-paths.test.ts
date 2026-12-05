@@ -213,7 +213,8 @@ test('a --models file beside a single ingested file is refused', async () => {
   expect(besideRun.requests).toEqual([]);
 
   // A single input given through a link is contained by its real directory too.
-  const link = join(root, 'linked-scan.txt');
+  await mkdir(join(root, 'links'));
+  const link = join(root, 'links', 'scan.txt');
   await symlink(input, link);
   const linked = await ingest(
     [link, '--out', join(root, 'linked-out'), '--models', beside],

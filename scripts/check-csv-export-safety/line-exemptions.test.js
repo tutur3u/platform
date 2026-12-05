@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
+const { maskExemptLines } = require('./line-exemptions.js');
 const { LINE_EXEMPTIONS, rules } = require('./test-fixture.js');
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -72,4 +73,20 @@ test('a line-exempt file that no longer exists is stale', () => {
     findCsvExportViolations(files).map(({ file, rule }) => `${file}:${rule}`),
     [`${RENDER}:stale-entry`]
   );
+});
+
+test('an exempt line that is no longer an export signal is stale and stays unmasked', () => {
+  const masked = maskExemptLines(
+    'a\nkind: plain\nb',
+    ['kind: plain'],
+    () => []
+  );
+  assert.equal(masked.source, 'a\nkind: plain\nb');
+  assert.deepEqual(
+    masked.problems.map(({ line, rule }) => `${line}:${rule}`),
+    ['2:stale-entry']
+  );
+  const kept = maskExemptLines('a\nkind: csv\nb', ['kind: csv'], () => [1]);
+  assert.equal(kept.source, 'a\n         \nb');
+  assert.deepEqual(kept.problems, []);
 });
