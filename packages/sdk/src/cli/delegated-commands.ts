@@ -14,6 +14,7 @@ export function isDelegatedCommand(command: string | undefined) {
     command === 'db' ||
     command === 'wiki' ||
     command === 'drive' ||
+    command === 'research' ||
     command === 'completions'
   );
 }
@@ -45,6 +46,13 @@ export async function runDelegatedCommand(argv: string[]) {
     );
   if (argv[0] === 'git')
     return (await import('./git-guard.js')).runGitCommand(argv.slice(1));
+  if (argv[0] === 'research') {
+    const code = await (
+      await import('./research-command.js')
+    ).runResearchCommand(argv.slice(1));
+    if (code !== 0) process.exitCode = code;
+    return;
+  }
   if (argv[0] === 'check') {
     const code = await (
       await import('./check-command.js')
