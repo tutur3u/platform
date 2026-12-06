@@ -6,6 +6,7 @@ import {
   eventRoomTokenPolicy,
 } from '@tuturuuu/utils/meet-event-room-contract';
 import { readMeetEventRoomForCall } from '@tuturuuu/utils/meet-event-rooms-server';
+import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
   getMeetRoomCapacityLimits,
@@ -232,11 +233,36 @@ export async function POST(request: Request, { params }: Params) {
     const deviceUserId = body.deviceId
       ? await meetDeviceIdentity(auth.user.id, body.deviceId)
       : await meetAccountDeviceIdentity(auth.user.id, wsId, meetingId);
-    const classification = await isParleySession(meetingId).catch(() => {
-      console.warn('Meet room capacity classification unavailable');
-      return undefined;
-    });
-    if (classification !== true) {
+    let classification: boolean;
+    try {
+      classification = await isParleySession(meetingId);
+    } catch {
+      console.warn('Meet room Parley classification unavailable');
+      return NextResponse.json(
+        { error: 'Scenario access unavailable' },
+        { status: 503 }
+      );
+    }
+    if (classification) {
+      let allowed: boolean;
+      try {
+        allowed = await hasParleyAccess(auth.user.id);
+      } catch {
+        console.warn('Parley access lookup unavailable');
+        return NextResponse.json(
+          { error: 'Scenario access unavailable' },
+          { status: 503 }
+        );
+      }
+      if (!allowed)
+        return NextResponse.json(
+          {
+            code: 'MEET_PARLEY_ACCESS_REQUIRED',
+            error: 'Parley access required',
+          },
+          { status: 403 }
+        );
+    } else {
       const entitlement = await checkMeetQaEntitlement(meetingId);
       if (entitlement !== 'allowed') {
         return NextResponse.json(
@@ -250,7 +276,7 @@ export async function POST(request: Request, { params }: Params) {
         );
       }
     }
-    const parley = classification !== false;
+    const parley = classification;
     const capacity = await getMeetRoomCapacityLimits({
       meetingId,
       wsId,
@@ -265,8 +291,7 @@ export async function POST(request: Request, { params }: Params) {
       ...capacity,
       maxRoomDurationSeconds,
       displayName: getDisplayName(auth.user),
-      meetingApp:
-        classification === undefined ? undefined : parley ? 'parley' : 'meet',
+      meetingApp: parley ? 'parley' : 'meet',
       meetingId,
       mode,
       role,

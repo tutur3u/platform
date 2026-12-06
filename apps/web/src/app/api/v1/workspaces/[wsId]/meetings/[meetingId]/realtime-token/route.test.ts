@@ -31,6 +31,7 @@ function createRouteMocks() {
     eventRoomMarker: vi.fn(),
     entitlement: vi.fn().mockResolvedValue('allowed'),
     parley: vi.fn().mockResolvedValue(false),
+    parleyAccess: vi.fn().mockResolvedValue(true),
     normalizeWorkspaceId: vi.fn(),
     resolveSessionAuthContext: vi.fn(),
     serverLogger: {
@@ -63,6 +64,10 @@ vi.mock('@tuturuuu/utils/meet-event-rooms-server', () => ({
 
 vi.mock('@tuturuuu/utils/meet-qa-entitlement', () => ({
   checkMeetQaEntitlement: (id: string) => mocks.entitlement(id),
+}));
+
+vi.mock('@tuturuuu/meet-core/parley-access', () => ({
+  hasParleyAccess: (id: string) => mocks.parleyAccess(id),
 }));
 
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
@@ -279,17 +284,66 @@ describe('Meet realtime token route', () => {
     }
   );
 
-  it('uses conservative limits without signing an app claim when classification is unavailable', async () => {
+  it('fails closed with 503 when Parley classification is unavailable', async () => {
     mocks.parley.mockRejectedValueOnce(new Error('classification unavailable'));
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toEqual({ error: 'Scenario access unavailable' });
+    expect(body).not.toHaveProperty('token');
+    expect(mocks.entitlement).not.toHaveBeenCalled();
+    expect(mocks.parleyAccess).not.toHaveBeenCalled();
+    expect(mocks.capacity).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Parley room to an account without Parley access', async () => {
+    mocks.parley.mockResolvedValueOnce(true);
+    mocks.parleyAccess.mockResolvedValueOnce(false);
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(403);
+    const body = await response.json();
+    expect(body).toEqual({
+      code: 'MEET_PARLEY_ACCESS_REQUIRED',
+      error: 'Parley access required',
+    });
+    expect(body).not.toHaveProperty('token');
+    expect(mocks.parleyAccess).toHaveBeenCalledWith(MEMBER_ID);
+    expect(mocks.capacity).not.toHaveBeenCalled();
+  });
+
+  it('fails closed with 503 when the Parley access lookup throws', async () => {
+    mocks.parley.mockResolvedValueOnce(true);
+    mocks.parleyAccess.mockRejectedValueOnce(new Error('lookup failed'));
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toEqual({ error: 'Scenario access unavailable' });
+    expect(body).not.toHaveProperty('token');
+  });
+
+  it('signs a two-hour Parley token for an account with Parley access', async () => {
+    mocks.parley.mockResolvedValueOnce(true);
+    mocks.parleyAccess.mockResolvedValueOnce(true);
     const response = await requestToken({ mode: 'call' });
     expect(response.status).toBe(200);
     const payload = verifyMeetRealtimeToken(
       (await response.json()).token,
       TOKEN_SECRET
     );
-    expect(payload).toBeTruthy();
-    expect(payload?.meetingApp).toBeUndefined();
-    expect(payload?.limits).toMatchObject({ maxPublishers: 8, maxViewers: 96 });
+    expect(payload?.meetingApp).toBe('parley');
+    expect(payload?.limits.maxRoomDurationSeconds).toBe(7200);
+    expect(mocks.entitlement).not.toHaveBeenCalled();
+  });
+
+  it('keeps an ordinary Meet room off the Parley access check', async () => {
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(200);
+    const payload = verifyMeetRealtimeToken(
+      (await response.json()).token,
+      TOKEN_SECRET
+    );
+    expect(payload?.meetingApp).toBe('meet');
+    expect(mocks.parleyAccess).not.toHaveBeenCalled();
   });
 
   it.each([
