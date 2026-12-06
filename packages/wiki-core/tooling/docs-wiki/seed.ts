@@ -1,4 +1,5 @@
 import { parseSource } from '../../src/markdown-format';
+import { parseWikiMarkdown } from '../../src/markdown-import';
 import { scanPublicSafety } from '../../src/safety';
 import {
   parseWikiMarkdownFile,
@@ -23,16 +24,23 @@ export type SeedFile = {
   anchors: Set<string>;
 };
 
-function formatPage(page: {
-  space: Space;
-  path: string;
-  position: number;
-  title: string;
-  body: string;
-  sourcePath?: string;
-}): SeedFile {
+function formatPage(
+  page: {
+    space: Space;
+    path: string;
+    position: number;
+    title: string;
+    body: string;
+    sourcePath?: string;
+  },
+  publicWikiPaths?: ReadonlySet<string>
+): SeedFile {
   const title = page.title.trim();
-  const content = stringifyWikiMarkdownFile({ ...page, title });
+  const baseContent = stringifyWikiMarkdownFile({ ...page, title });
+  const content =
+    page.space === 'public-docs'
+      ? baseContent.replace(/\n---\n/, '\naudience: public\n---\n')
+      : baseContent;
   const parsed = parseWikiMarkdownFile(content);
   const label = page.sourcePath ?? page.path;
   if (
@@ -40,7 +48,8 @@ function formatPage(page: {
     parsed.title !== title ||
     !title ||
     parsed.position !== page.position ||
-    parsed.body !== page.body
+    parsed.body !== page.body ||
+    (page.space === 'public-docs' && parsed.frontmatter.audience !== 'public')
   )
     throw new Error('Wiki front matter did not round-trip');
 
@@ -54,24 +63,41 @@ function formatPage(page: {
       },
     ],
   });
-  const rendered = rewriteWikiLinks(parsed.body, () => 'https://example.com');
+  const rendered = rewriteWikiLinks(parsed.body, ({ path }) =>
+    page.space === 'public-docs'
+      ? `https://tuturuuu.com/wiki/tuturuuu/${path}`
+      : 'https://example.com'
+  );
   const visible = nodeText(parseSource(rendered, 'markdown'));
   const errors = [
     ...docsSafetyErrors(content, label),
     ...docsSafetyErrors(visible, label),
   ];
-  const safety = scanPublicSafety(
-    {
-      type: 'doc',
-      ...(visible && {
-        content: [
-          { type: 'paragraph', content: [{ type: 'text', text: visible }] },
-        ],
-      }),
-    },
-    undefined,
-    { title }
-  );
+  const safety = [
+    ...scanPublicSafety(
+      {
+        type: 'doc',
+        ...(visible && {
+          content: [
+            { type: 'paragraph', content: [{ type: 'text', text: visible }] },
+          ],
+        }),
+      },
+      undefined,
+      { title }
+    ),
+    ...(page.space === 'public-docs'
+      ? scanPublicSafety(
+          parseWikiMarkdown(rendered, { format: 'markdown' }).body,
+          new Map(
+            [...(publicWikiPaths ?? [])].map(
+              (wikiPath) => [`/wiki/tuturuuu/${wikiPath}`, 'public'] as const
+            )
+          ),
+          { title }
+        )
+      : []),
+  ];
   errors.push(...safety.map(({ rule }) => `Wiki safety (${rule}): ${label}`));
   if (errors.length) throw new Error([...new Set(errors)].join('\n'));
   return {
@@ -115,7 +141,7 @@ export function generateSeed(inventory: Inventory, allowPlainText: boolean) {
       page,
       available,
       anchors,
-      allowPlainText,
+      allowPlainText || page.allowUnimportedLinkText === true,
       cachedAsset
     );
     try {
@@ -125,7 +151,19 @@ export function generateSeed(inventory: Inventory, allowPlainText: boolean) {
         links.resolve
       );
       if (!body.trim()) throw new Error('Page has no static body');
-      const file = formatPage({ ...page, body });
+      const publicWikiPaths =
+        page.space === 'public-docs'
+          ? new Set(
+              [...available]
+                .map((route) => inventory.pages.get(route))
+                .filter(
+                  (candidate): candidate is DocsPage =>
+                    candidate?.space === 'public-docs'
+                )
+                .map((candidate) => candidate.path)
+            )
+          : undefined;
+      const file = formatPage({ ...page, body }, publicWikiPaths);
       const written = extractWikiLinks(body);
       const expected = new Set(
         links.edges.map(
@@ -257,6 +295,7 @@ export function validateGraph(files: readonly SeedFile[]) {
       if (
         !target ||
         (file.space === 'platform-docs' && targetSpace === 'developer-docs') ||
+        (file.space === 'public-docs' && targetSpace !== 'public-docs') ||
         (link.fragment && !target.anchors.has(`wiki-heading-${link.fragment}`))
       )
         throw new Error(

@@ -9,13 +9,16 @@ import {
 import { splitWikiFrontmatter } from '../../src/source/files';
 import { wikiSourcePathSchema } from '../../src/source/schemas';
 import { normalizeWikiPath } from '../../src/source/wikilinks';
+import type { PublicApproval } from './public-approval';
 
 export const spaces = {
   'platform-docs': 'workspace',
   'developer-docs': 'restricted',
+  'public-docs': 'public',
 } as const;
 
 export type Space = keyof typeof spaces;
+export type ConverterMode = 'internal' | 'public';
 type Classification = 'A' | 'B' | 'C';
 
 export type DocsPage = {
@@ -25,6 +28,8 @@ export type DocsPage = {
   position: number;
   hash: string;
   classification?: Classification;
+  audience?: string;
+  allowUnimportedLinkText?: boolean;
   space?: Space;
   source: string;
   title: string;
@@ -44,11 +49,26 @@ export function sha256(value: string | Uint8Array) {
   return createHash('sha256').update(value).digest('hex');
 }
 
+export interface ReadInventoryOptions {
+  mode?: ConverterMode;
+  approval?: PublicApproval;
+  requireSourceAudiencePublic?: boolean;
+}
+
 export function readInventory(
   root: string,
   sourceCommit: string,
-  classificationFile: string
+  classificationFile: string,
+  options: ReadInventoryOptions = {}
 ) {
+  const mode = options.mode ?? 'internal';
+  const approval = options.approval;
+  if (mode === 'public' && !approval) {
+    throw new Error('Public mode requires an --approved file');
+  }
+  if (mode === 'internal' && approval) {
+    throw new Error('Internal mode does not accept an --approved file');
+  }
   function git(...args: string[]) {
     return execFileSync('git', ['-C', root, ...args], {
       encoding: 'utf8',
@@ -176,6 +196,20 @@ export function readInventory(
       prefix
     ).split('\0')
   );
+  const classificationSha256 = sha256(classificationText);
+  if (approval) {
+    if (approval.sourceCommit !== sourceCommit) {
+      throw new Error(
+        `Public approval sourceCommit (${approval.sourceCommit}) does not match pinned --source (${sourceCommit})`
+      );
+    }
+    if (approval.classificationSha256 !== classificationSha256) {
+      throw new Error(
+        'Public approval classificationSha256 does not match the classification file'
+      );
+    }
+  }
+  const matchedApproved = new Set<string>();
   const pages = new Map<string, DocsPage>();
   for (const path of files.keys()) {
     if (!path.startsWith(prefix) || !/\.mdx?$/.test(path)) continue;
@@ -192,6 +226,8 @@ export function readInventory(
     const wikiPath = normalizeWikiPath(route);
     const row = classification.get(sourcePath);
     const { data } = splitWikiFrontmatter(source);
+    const audience =
+      typeof data.audience === 'string' ? data.audience.trim() : undefined;
     const page: DocsPage = {
       sourcePath,
       route,
@@ -201,12 +237,47 @@ export function readInventory(
       title: typeof data.title === 'string' ? data.title : basename(route),
       position: navigation.get(route) ?? navigation.size,
       classification: row?.section,
+      audience,
     };
     const held =
       row?.held ||
       row?.section === 'C' ||
       /^build\/(?:devops|development-tools)(?:\/|$)/.test(route);
-    if (!row) page.reason = 'Missing classification';
+    if (mode === 'public' && approval) {
+      const approved = approval.pagesByPath.get(sourcePath);
+      if (approved) {
+        if (!row) {
+          throw new Error(
+            `Approved public page is missing from classification: ${sourcePath}`
+          );
+        }
+        if (held || row.section !== 'A') {
+          throw new Error(
+            `Approved public page is not an eligible Section A entry: ${sourcePath}`
+          );
+        }
+        if (changes.has(path)) {
+          throw new Error(
+            `Approved public page differs from classification base: ${sourcePath}`
+          );
+        }
+        if (page.hash !== approved.sourceSha256) {
+          throw new Error(
+            `Approved public page digest mismatch at pinned source: ${sourcePath}`
+          );
+        }
+        if (options.requireSourceAudiencePublic && audience !== 'public') {
+          throw new Error(
+            `Approved public page is missing source audience: public tag: ${sourcePath}`
+          );
+        }
+        page.space = 'public-docs';
+        page.allowUnimportedLinkText = approved.allowUnimportedLinkText;
+        matchedApproved.add(sourcePath);
+      } else if (!row) page.reason = 'Missing classification';
+      else if (held) page.reason = 'Held by classification';
+      else page.reason = 'Not approved for public-docs';
+    } else if (!row) page.reason = 'Missing classification';
     else if (held) page.reason = 'Held by classification';
     else if (changes.has(path))
       page.reason = 'Source differs from classification base';
@@ -225,11 +296,20 @@ export function readInventory(
       );
     pages.set(route, page);
   }
+  if (approval) {
+    for (const approvedPath of approval.pagesByPath.keys()) {
+      if (!matchedApproved.has(approvedPath)) {
+        throw new Error(
+          `Approved public page is absent from source commit: ${approvedPath}`
+        );
+      }
+    }
+  }
   return {
     pages,
     redirects,
     classificationBase,
-    classificationSha256: sha256(classificationText),
+    classificationSha256,
     absent: [...classification.keys()].filter(
       (source) => !files.has(prefix + source)
     ),

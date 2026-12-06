@@ -67,6 +67,18 @@ test('resolves references, turns images into links, and omits source tags', () =
   expect(body).not.toContain('[ref]:');
 });
 
+test('maps single-line callout paragraphs without dropping meaning', () => {
+  const single = convertDocsMarkdown(
+    '<Warning>This page is under construction.</Warning>\n\n<Info>See **details**.</Info>\n',
+    'mdx',
+    () => null
+  );
+  expect(single).toContain(
+    '> [!WARNING]\n>\n> This page is under construction.'
+  );
+  expect(single).toContain('> [!NOTE]\n>\n> See **details**.');
+});
+
 test('holds executable expressions and unreviewed components', () => {
   const resolve = () => null;
   expect(() =>
@@ -78,4 +90,7 @@ test('holds executable expressions and unreviewed components', () => {
   expect(() => convertDocsMarkdown('<Unknown />', 'mdx', resolve)).toThrow(
     'Unsupported MDX component'
   );
+  expect(() =>
+    convertDocsMarkdown('Inline <Warning>text</Warning> fails.', 'mdx', resolve)
+  ).toThrow('Unsupported inline MDX component');
 });

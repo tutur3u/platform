@@ -137,9 +137,18 @@ export function createLinkResolver(
       return missing(`Unresolved docs route: ${repoDocsRoute ?? path}`, true);
     if (target.reason === 'Held by classification')
       return missing(`Held docs destination: ${target.sourcePath}`, true);
+    if (
+      page.space === 'public-docs' &&
+      (target.classification !== 'A' || /^build(?:\/|$)/.test(target.route))
+    )
+      return missing(`Held docs destination: ${target.sourcePath}`, true);
     if (page.space === 'platform-docs' && target.space === 'developer-docs')
       return missing(`Restricted docs destination: ${target.sourcePath}`, true);
-    if (!target.space || !available.has(target.route))
+    if (
+      !target.space ||
+      (page.space === 'public-docs' && target.space !== 'public-docs') ||
+      !available.has(target.route)
+    )
       return missing(`Unavailable docs destination: ${target.sourcePath}`);
     if (url.search)
       return missing(`Docs query requires review: ${target.sourcePath}`);

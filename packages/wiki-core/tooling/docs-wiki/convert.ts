@@ -241,6 +241,31 @@ function staticComponents(tree: Root) {
       case 'mdxJsxTextElement':
         if (node.name === 'img') return component(node);
         return issue(node, 'Unsupported inline MDX component');
+      case 'paragraph': {
+        if (node.children.length === 1) {
+          const sole = node.children[0];
+          if (
+            sole?.type === 'mdxJsxTextElement' &&
+            tones.has(sole.name ?? '')
+          ) {
+            const tone = tones.get(sole.name ?? '')!;
+            attributes(sole, []);
+            return [
+              {
+                type: 'blockquote',
+                children: [
+                  { type: 'html', value: `[!${tone}]` },
+                  {
+                    type: 'paragraph',
+                    children: blocks(sole.children) as Paragraph['children'],
+                  },
+                ],
+              },
+            ];
+          }
+        }
+        return [{ ...node, children: blocks(node.children) } as Nodes];
+      }
       default:
         if ('children' in node)
           return [{ ...node, children: blocks(node.children) } as Nodes];
