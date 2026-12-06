@@ -108,31 +108,65 @@ describe('API Key Validation with Permissions', () => {
     expect(result).toBeNull();
   });
 
+  function mockSingleKeyLookup(expiresAt: string | null, keyHash: string) {
+    const or = vi.fn().mockResolvedValue({
+      data: [
+        {
+          id: 'key-123',
+          ws_id: 'ws-123',
+          key_hash: keyHash,
+          role_id: null,
+          expires_at: expiresAt,
+        },
+      ],
+      error: null,
+    });
+    const defaultPermissions = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn(),
+    };
+    defaultPermissions.eq.mockImplementation((field: string) =>
+      field === 'enabled'
+        ? Promise.resolve({ data: [], error: null })
+        : defaultPermissions
+    );
+    mockSupabase.from.mockImplementation((tableName: string) => {
+      if (tableName === 'workspace_api_keys') {
+        return { select: () => ({ eq: () => ({ or }) }) };
+      }
+      if (tableName === 'workspace_default_permissions') {
+        return defaultPermissions;
+      }
+      throw new Error(`Unexpected table: ${tableName}`);
+    });
+    return or;
+  }
+
   it('should return null for expired key', async () => {
     const { key } = generateApiKey();
-    const hash = await hashApiKey(key);
-
-    const expiredKey = {
-      id: 'key-123',
-      ws_id: 'ws-123',
-      key_hash: hash,
-      role_id: null,
-      expires_at: new Date(Date.now() - 1000).toISOString(),
-    };
-
-    mockSupabase.from.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          or: vi.fn().mockResolvedValue({
-            data: [expiredKey],
-            error: null,
-          }),
-        }),
-      }),
-    });
+    const or = mockSingleKeyLookup(
+      new Date(Date.now() - 1000).toISOString(),
+      await hashApiKey(key)
+    );
 
     const result = await validateApiKey(key);
     expect(result).toBeNull();
+    expect(or).toHaveBeenCalledWith('expires_at.is.null,expires_at.gt.now()');
+  });
+
+  it('should accept the same key before it expires', async () => {
+    const { key } = generateApiKey();
+    mockSingleKeyLookup(
+      new Date(Date.now() + 60_000).toISOString(),
+      await hashApiKey(key)
+    );
+
+    await expect(validateApiKey(key)).resolves.toEqual({
+      wsId: 'ws-123',
+      keyId: 'key-123',
+      roleId: null,
+      permissions: [],
+    });
   });
 
   it('should hash-check colliding prefix candidates until one matches', async () => {

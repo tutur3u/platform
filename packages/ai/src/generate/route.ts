@@ -12,7 +12,6 @@ import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { type FinishReason, streamText } from 'ai';
 import { type NextRequest, NextResponse } from 'next/server';
-import { validateApiKeyHash } from '../api-key-hash';
 import {
   normalizeAiTokenUsage,
   toLegacyTokenPricing,
@@ -24,6 +23,7 @@ import {
 } from '../request-error-metadata';
 import { legacyGoogleModel } from '../routing/legacy-provider';
 import { legacyAiProviderRefusal } from '../routing/legacy-provider-policy';
+import { validateWorkspaceAccessKey } from '../workspace-access-key';
 
 const ALLOWED_MODELS = [
   {
@@ -141,26 +141,22 @@ export function createPOST(
         return new Response('Missing prompt', { status: 400 });
       }
 
-      const { data: apiKeyData, error: apiKeyError } = await sbAdmin
-        .from('workspace_api_keys')
-        .select('id, created_by, scopes, key_hash')
-        .eq('ws_id', configs.wsId)
-        .eq('id', accessKey.id)
-        .single();
+      const access = await validateWorkspaceAccessKey(sbAdmin, {
+        wsId: configs.wsId,
+        keyId: accessKey.id,
+        secret: accessKey.value,
+      });
 
-      const isValidAccessKey =
-        !apiKeyError &&
-        !!apiKeyData?.key_hash &&
-        (await validateApiKeyHash(accessKey.value, apiKeyData.key_hash));
-
-      if (!isValidAccessKey || !apiKeyData) {
+      if (!access.ok) {
         // A Postgres error can echo the request's ids, so only its code is logged.
         console.error('Invalid accessId or accessKey', {
-          code: databaseErrorCode(apiKeyError?.code),
+          code: databaseErrorCode(access.error?.code),
           requestId,
         });
         return new Response('Invalid accessId or accessKey', { status: 400 });
       }
+
+      const apiKeyData = access.key;
 
       let effectiveModel = configs.model;
       try {

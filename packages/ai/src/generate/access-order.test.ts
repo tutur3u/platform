@@ -10,7 +10,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: async () => ({
     from: () => ({
-      select: () => ({ eq: () => ({ eq: () => ({ single: mocks.lookup }) }) }),
+      select: () => ({
+        eq: () => ({ eq: () => ({ or: () => ({ single: mocks.lookup }) }) }),
+      }),
     }),
   }),
 }));

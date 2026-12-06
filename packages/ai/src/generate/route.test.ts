@@ -34,6 +34,7 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
         const query = {
           select: () => query,
           eq: () => query,
+          or: () => query,
           single: async () =>
             mocks.keyLookup ?? {
               data: {

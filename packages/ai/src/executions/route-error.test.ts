@@ -8,9 +8,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
       select: () => ({
         eq: () => ({
           eq: () => ({
-            single: async () => ({
-              data: { id: 'key', key_hash: 'fixture-hash', scopes: [] },
-              error: null,
+            or: () => ({
+              single: async () => ({
+                data: { id: 'key', key_hash: 'fixture-hash', scopes: [] },
+                error: null,
+              }),
             }),
           }),
         }),

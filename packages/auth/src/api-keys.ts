@@ -10,6 +10,7 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { PermissionId } from '@tuturuuu/types';
+import { ACTIVE_WORKSPACE_API_KEY_FILTER } from '@tuturuuu/utils/api-key-expiry';
 import { isAdminImpliedPermission } from '@tuturuuu/utils/creator-grant-permissions';
 import { isExplicitGrantPermission } from '@tuturuuu/utils/explicit-grant-permissions';
 
@@ -140,7 +141,7 @@ export async function validateApiKey(
       .from('workspace_api_keys')
       .select('id, ws_id, key_hash, role_id, expires_at')
       .eq('key_prefix', keyPrefix)
-      .or('expires_at.is.null,expires_at.gt.now()');
+      .or(ACTIVE_WORKSPACE_API_KEY_FILTER);
 
     if (error || !keys || keys.length === 0) {
       return null;
