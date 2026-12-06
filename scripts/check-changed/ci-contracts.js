@@ -237,7 +237,10 @@ const CONTRACT_TESTS = [
   },
   {
     file: 'scripts/check-ui-emoji.test.js',
-    inputs: [/^scripts\/check-ui-emoji(?:-baseline\.json|\/[^/]+\.js(?:on)?)$/],
+    inputs: [
+      /^scripts\/check-ui-emoji(?:-baseline\.json|\/[^/]+\.js(?:on)?)$/,
+      /^scripts\/check-changed\/committed-tree\.js$/,
+    ],
   },
   {
     file: 'scripts/meet-erase-inventory.test.mjs',

@@ -133,9 +133,14 @@ or a `.`, `_` or `-` part of a later folder or of the file name, is `en` or
 Native iOS `.strings` files (`ios/*/<locale>.lproj/`) and Android string
 resources (`android/app/src/main/res/values*/`) are not scanned.
 
-Catalogs under test folders and in inactive runtimes are excluded. A root-suite
+Catalogs under test folders (including `__snapshots__`) and in inactive
+runtimes are excluded. `package.json`, `tsconfig*.json` and `jsconfig*.json`
+are project files, not catalogs. A path whose parts name both `en` and `vi`,
+such as `vi.en.json` or `messages/en/vi.json`, is ambiguous and is not
+scanned, so the canary below fails until it is renamed. A root-suite
 canary in `scripts/check-ui-emoji-scope.test.js` does not reuse that matcher or
-its file listing. It lists the files itself and selects every JSON or ARB file
+its file listing. It lists the files itself (with `git ls-tree` for a commit)
+and selects every JSON or ARB file
 in an active app or package that has an `en` or `vi` folder or file-name part,
 in any letter case, outside test folders. A Next.js route folder named `test`
 or `tests` under `src/app/` is a page, so its catalogs stay selected. It fails
@@ -149,8 +154,9 @@ ARB catalog. In `check:changed --committed` and `--hook` runs it reads the
 commit being pushed, not the working tree. `check:changed` runs it when a
 locale-named JSON or ARB file, a workspace manifest,
 `scripts/check-ui-emoji/scope.js` or `scripts/check-changed/committed-tree.js`
-changes, and runs `scripts/check-ui-emoji.test.js` when the guard's modules or
-baselines change; the root suite runs both on every push.
+changes, and runs `scripts/check-ui-emoji.test.js` when the guard's modules,
+baselines or `scripts/check-changed/committed-tree.js` change; the root suite
+runs both on every push.
 Existing occurrences are recorded by file in the
 per-locale baselines. Removing an emoji also removes its baseline
 entry, so adding it back fails validation.

@@ -13,15 +13,19 @@ const EXTRA_SOURCE =
 // src/portable/messages/vi.json, messages/edufest-2026.en.json,
 // src/i18n/shell-messages/en.nav.dock.json, messages/en/common.json,
 // messages/en-US/common.json, src/i18n/translations/vi.json and
-// lib/l10n/arb/app_en.arb.
+// lib/l10n/arb/app_en.arb. A path whose parts name both en and vi is
+// ambiguous and is not a catalog, so the canary reports it until it is renamed.
+// Package and TypeScript or JavaScript project files are not catalogs.
 const CATALOG_FILE = /^((?:apps|packages)\/[^/]+)\/(.+)\.(?:json|arb)$/;
 const CATALOG_FOLDER =
   /^(?:[\w-]*messages|locales?|translations?|l10n|i18n|langs?)$/;
 const CATALOG_LOCALES = new Set(['en', 'vi']);
+const NON_CATALOG_FILE =
+  /(?:^|\/)(?:package|[jt]sconfig(?:[._-][\w.-]*)?)\.json$/;
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
-  /(?:^|\/)(?:__tests__|__fixtures__|__mocks__|__generated__|tests?|fixtures|mocks|e2e|stories|generated|vendor|vendored|node_modules|dist)\//;
+  /(?:^|\/)(?:__tests__|__fixtures__|__mocks__|__generated__|__snapshots__|tests?|fixtures|mocks|e2e|stories|generated|vendor|vendored|node_modules|dist)\//;
 const EXCLUDED_FILE =
   /(?:\.(?:test|spec|stories|story|e2e|mock|generated|gen)|-mock)\.[jt]sx?$/;
 
@@ -45,15 +49,17 @@ function excludedDirectory(file) {
 
 function localeCatalog(file) {
   const match = CATALOG_FILE.exec(file);
-  if (!match) return null;
+  if (!match || NON_CATALOG_FILE.test(file)) return null;
   const segments = match[2].split('/');
   const folder = segments.findIndex((segment) => CATALOG_FOLDER.test(segment));
   if (folder === -1) return null;
-  const locale = segments
-    .slice(folder + 1)
-    .flatMap((segment) => segment.toLowerCase().split(/[._-]/))
-    .find((token) => CATALOG_LOCALES.has(token));
-  return locale ? [file, match[1], locale] : null;
+  const locales = new Set(
+    segments
+      .slice(folder + 1)
+      .flatMap((segment) => segment.toLowerCase().split(/[._-]/))
+      .filter((token) => CATALOG_LOCALES.has(token))
+  );
+  return locales.size === 1 ? [file, match[1], ...locales] : null;
 }
 
 function catalogMatch(file) {
