@@ -142,3 +142,52 @@ test('the binding-line pattern matches the binding name literally', () => {
   assert.doesNotMatch(line('MOUNT_A_B'), serviceLinePattern('MOUNT_A-B'));
   assert.doesNotMatch(line('MOUNT_AB'), serviceLinePattern('MOUNT_A-B'));
 });
+
+const SWITCH = 'RESEARCH_ROUTING_ENABLED';
+const rollbackWithSwitch = ({ committedValue, liveValue }) =>
+  rollbackGatewayMount({
+    ...input,
+    source:
+      committedValue === undefined
+        ? source
+        : source.replace(
+            '"GATEWAY_MOUNTED_PATHS": "/drive,/drive/*,/chat,/chat/*,/cms,/cms/*"',
+            `"GATEWAY_MOUNTED_PATHS": "/drive,/drive/*,/chat,/chat/*,/cms,/cms/*",\n    "${SWITCH}": "${committedValue}"`
+          ),
+    snapshot: {
+      ...snapshot,
+      result: {
+        ...snapshot.result,
+        bindings: [
+          ...snapshot.result.bindings,
+          ...(liveValue === undefined ? [] : [text(SWITCH, liveValue)]),
+        ],
+      },
+    },
+  });
+
+test('rollback keeps a committed routing switch that matches the serving value', () => {
+  const result = rollbackWithSwitch({
+    committedValue: 'false',
+    liveValue: 'false',
+  });
+  assert.equal(parseJsonc(result.sourceConfig).vars[SWITCH], 'false');
+  assert.equal(result.deployConfig.vars[SWITCH], 'false');
+  assert.equal(result.deployConfig.vars.LIVE_ONLY, 'preserve-me');
+  assert.equal(result.deployConfig.vars.GATEWAY_MOUNTED_PATHS, '/chat,/chat/*');
+});
+
+test('rollback deploys the committed routing switch over a serving override', () => {
+  const result = rollbackWithSwitch({
+    committedValue: 'false',
+    liveValue: 'true',
+  });
+  assert.equal(result.deployConfig.vars[SWITCH], 'false');
+  assert.equal(result.deployConfig.vars.LIVE_ONLY, 'preserve-me');
+});
+
+test('rollback drops a serving routing switch that is not committed', () => {
+  const result = rollbackWithSwitch({ liveValue: 'true' });
+  assert.equal(Object.hasOwn(result.deployConfig.vars, SWITCH), false);
+  assert.equal(result.deployConfig.vars.LIVE_ONLY, 'preserve-me');
+});

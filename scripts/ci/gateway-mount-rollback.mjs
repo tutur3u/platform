@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { verifyMountBindings } from '../active-app-mounts.mjs';
 import {
+  COMMITTED_SWITCHES,
   deployConfig,
   parseFlagged,
   stripJsonComments,
@@ -120,10 +121,23 @@ export function rollbackGatewayMount({ source, snapshot, app, families }) {
       ...(environment && environment !== 'production' ? { environment } : {}),
       ...(entrypoint === undefined ? {} : { entrypoint }),
     }));
+  // Routing switches deploy only their committed value, so the rollback base
+  // carries it and the serving value is replaced by it (or dropped).
+  const committedVars = committed.vars ?? {};
+  const switches = Object.fromEntries(
+    COMMITTED_SWITCHES.filter((key) => Object.hasOwn(committedVars, key)).map(
+      (key) => [key, committedVars[key]]
+    )
+  );
+  const expectedVars = { ...learnedVars, [PATHS]: nextPaths };
+  for (const key of COMMITTED_SWITCHES) {
+    if (Object.hasOwn(switches, key)) expectedVars[key] = switches[key];
+    else delete expectedVars[key];
+  }
   const merged = deployConfig(
     {
       ...committed,
-      vars: { [PATHS]: nextPaths },
+      vars: { [PATHS]: nextPaths, ...switches },
       services: remainingServices,
     },
     remainingBindings,
@@ -132,7 +146,7 @@ export function rollbackGatewayMount({ source, snapshot, app, families }) {
   );
   assert.deepEqual(
     merged.vars,
-    { ...learnedVars, [PATHS]: nextPaths },
+    expectedVars,
     'Rollback must preserve serving variables'
   );
   assert.deepEqual(

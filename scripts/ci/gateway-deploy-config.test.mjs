@@ -577,3 +577,17 @@ test('keeps the committed Research routing switch over a live override', () => {
     /RESEARCH_ROUTING_ENABLED is a live gateway secret/u
   );
 });
+
+test('ignores a process environment value for the Research routing switch', () => {
+  const off = {
+    ...base,
+    vars: { ...base.vars, RESEARCH_ROUTING_ENABLED: 'false' },
+  };
+  assert.equal(
+    deployConfig(off, live, activatedFamilies, {
+      ...env,
+      RESEARCH_ROUTING_ENABLED: 'true',
+    }).vars.RESEARCH_ROUTING_ENABLED,
+    'false'
+  );
+});

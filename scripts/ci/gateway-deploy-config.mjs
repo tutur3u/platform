@@ -24,7 +24,7 @@ const ORIGIN_NAMES = ['WEB_ORIGIN', 'MARKETING_ORIGIN'];
 const MOUNT_PATHS = 'GATEWAY_MOUNTED_PATHS';
 const MOUNT_PATH_PATTERN = /^\/([a-z][a-z0-9-]*)(?:\/\*)?$/u;
 const FORBIDDEN_NAMES = ['GATEWAY_ACCEPTANCE_HOST', 'VERCEL_PROTECTION_BYPASS'];
-const COMMITTED_SWITCHES = ['RESEARCH_ROUTING_ENABLED'];
+export const COMMITTED_SWITCHES = ['RESEARCH_ROUTING_ENABLED'];
 const KEPT_TYPES = new Set(['plain_text', 'secret_text', 'service']);
 const VERSION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
