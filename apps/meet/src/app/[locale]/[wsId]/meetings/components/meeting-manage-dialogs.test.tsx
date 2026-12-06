@@ -33,6 +33,7 @@ vi.mock('next-intl', async () => {
         messages
       );
   return {
+    useLocale: () => 'en',
     useTranslations: (namespace: string) => (key: string) =>
       String(lookup(`${namespace}.${key}`) ?? `${namespace}.${key}`),
   };

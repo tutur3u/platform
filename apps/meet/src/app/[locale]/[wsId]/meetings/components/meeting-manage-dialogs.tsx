@@ -20,6 +20,7 @@ import {
   AlertDialogTitle,
 } from '@tuturuuu/ui/alert-dialog';
 import { Button } from '@tuturuuu/ui/button';
+import { DateTimeField } from '@tuturuuu/ui/custom/date-time-field';
 import { LocalizedDialogContent } from '@tuturuuu/ui/custom/localized-dialog-content';
 import {
   Dialog,
@@ -31,9 +32,8 @@ import {
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
 import { toast } from '@tuturuuu/ui/sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useState } from 'react';
-import { normalizeMeetingTime } from '@/features/call/lib/meeting-time';
 import type { ScheduledMeeting } from './types';
 
 /** The open management dialog; the server enforces creator or admin rights. */
@@ -52,15 +52,13 @@ function editableName(name: string) {
   return isStoredDefaultMeetingName(name) ? '' : name;
 }
 
-/** datetime-local value in the browser's wall-clock time. */
-function toLocalInput(value: string | null) {
-  if (!value) return '';
+function storedTime(value: string | null) {
+  if (!value) return undefined;
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return '';
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-    .toISOString()
-    .slice(0, 16);
+  return Number.isFinite(date.getTime()) ? date : undefined;
 }
+
+type EditValues = { name: string; time: Date | undefined };
 
 export function MeetingManageDialogs({
   wsId,
@@ -82,16 +80,14 @@ export function MeetingManageDialogs({
     onClose();
   };
 
-  const submitEdit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitEdit = async (values: EditValues) => {
     if (target.kind !== 'edit' || pending) return;
     const { meeting } = target;
-    const form = new FormData(event.currentTarget);
     // An untitled meeting may stay untitled while its time changes.
     const name =
-      String(form.get('name') ?? '').trim() ||
+      values.name.trim() ||
       (isStoredDefaultMeetingName(meeting.name) ? meeting.name : '');
-    const time = String(form.get('time') ?? '');
+    const time = values.time;
     if (!name) {
       setSubmission({ kind: 'error', message: t('name_required') });
       return;
@@ -99,12 +95,12 @@ export function MeetingManageDialogs({
     setSubmission({ kind: 'pending' });
     try {
       // A rename goes through the Meet title route, which announces it to the
-      // live room. A blank time field keeps the stored time.
+      // live room. An unset time keeps the stored time.
       if (name !== meeting.name) await updateMeetCallTitle(meeting.id, name);
-      if (time && time !== toLocalInput(meeting.time))
+      if (time && time.getTime() !== storedTime(meeting.time)?.getTime())
         await updateWorkspaceMeeting(wsId, meeting.id, {
           name,
-          time: normalizeMeetingTime(time),
+          time: time.toISOString(),
         });
       setSubmission({ kind: 'idle' });
       onClose();
@@ -151,47 +147,12 @@ export function MeetingManageDialogs({
             <DialogTitle>{t('edit_title')}</DialogTitle>
           </DialogHeader>
           {target.kind === 'edit' && (
-            <form
-              className="space-y-4"
+            <EditMeetingForm
               key={target.meeting.id}
-              onSubmit={submitEdit}
-            >
-              <div className="space-y-2">
-                <Label htmlFor="edit-meeting-name">{t('name')}</Label>
-                <Input
-                  defaultValue={editableName(target.meeting.name)}
-                  id="edit-meeting-name"
-                  maxLength={MEETING_NAME_MAX_LENGTH}
-                  name="name"
-                  placeholder={t('name_placeholder')}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="edit-meeting-time">{t('time')}</Label>
-                <Input
-                  defaultValue={toLocalInput(target.meeting.time)}
-                  id="edit-meeting-time"
-                  name="time"
-                  placeholder={t('time')}
-                  type="datetime-local"
-                />
-              </div>
-              {submission.kind === 'error' && (
-                <p className="text-destructive text-sm" role="alert">
-                  {submission.message}
-                </p>
-              )}
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button disabled={pending} type="button" variant="outline">
-                    {t('cancel')}
-                  </Button>
-                </DialogClose>
-                <Button disabled={pending} type="submit">
-                  {pending ? t('saving') : t('save')}
-                </Button>
-              </DialogFooter>
-            </form>
+              meeting={target.meeting}
+              onSubmit={(values) => void submitEdit(values)}
+              submission={submission}
+            />
           )}
         </LocalizedDialogContent>
       </Dialog>
@@ -223,5 +184,72 @@ export function MeetingManageDialogs({
         </AlertDialogContent>
       </AlertDialog>
     </>
+  );
+}
+
+function EditMeetingForm({
+  meeting,
+  onSubmit,
+  submission,
+}: {
+  meeting: ScheduledMeeting;
+  onSubmit: (values: EditValues) => void;
+  submission: Submission;
+}) {
+  const t = useTranslations('meet.meetings');
+  const locale = useLocale();
+  const [name, setName] = useState(() => editableName(meeting.name));
+  const [time, setTime] = useState(() => storedTime(meeting.time));
+  const pending = submission.kind === 'pending';
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        onSubmit({ name, time });
+      }}
+    >
+      <div className="space-y-2">
+        <Label htmlFor="edit-meeting-name">{t('name')}</Label>
+        <Input
+          id="edit-meeting-name"
+          maxLength={MEETING_NAME_MAX_LENGTH}
+          onChange={(event) => setName(event.target.value)}
+          placeholder={t('name_placeholder')}
+          value={name}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="edit-meeting-date">{t('time')}</Label>
+        <DateTimeField
+          disabled={pending}
+          id="edit-meeting-date"
+          labels={{
+            datePlaceholder: t('date_placeholder'),
+            timeLabel: t('start_time'),
+            timePlaceholder: t('time_placeholder'),
+          }}
+          locale={locale}
+          onChange={setTime}
+          value={time}
+        />
+      </div>
+      {submission.kind === 'error' && (
+        <p className="text-destructive text-sm" role="alert">
+          {submission.message}
+        </p>
+      )}
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button disabled={pending} type="button" variant="outline">
+            {t('cancel')}
+          </Button>
+        </DialogClose>
+        <Button disabled={pending} type="submit">
+          {pending ? t('saving') : t('save')}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
