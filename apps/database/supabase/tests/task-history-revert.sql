@@ -16,12 +16,12 @@ select ok(
 select ok(
   (
     select coalesce(p.proconfig, array[]::text[])
-      @> array['search_path=public, pg_temp']
+      = array['search_path=pg_catalog, pg_temp']
     from pg_proc p
     where p.oid =
       'public.get_task_relationships_at_snapshot(uuid,uuid,uuid)'::regprocedure
   ),
-  'task relationship snapshot lookup resolves public task tables during restore'
+  'task relationship snapshot lookup pins a fixed search path'
 );
 
 select ok(

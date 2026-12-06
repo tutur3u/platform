@@ -1,0 +1,310 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path = public, extensions;
+select no_plan();
+
+create function pg_temp.fid(n integer) returns uuid language sql as $$
+  select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
+$$;
+create function pg_temp.personal(actor uuid) returns uuid language sql as $$
+  select w.id from public.workspaces w
+  where w.personal and w.creator_id = actor;
+$$;
+create function pg_temp.act_as(role_name text, actor uuid) returns void
+language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims',
+    jsonb_build_object('role', role_name, 'sub', actor)::text, true);
+  execute format('set local role %I', role_name);
+end;
+$$;
+-- Returns the sorted task ids of a reader call, or NULL when the call raises,
+-- so a denied caller fails a named assertion instead of aborting the test.
+create function pg_temp.task_ids(statement text) returns uuid[]
+language plpgsql as $$
+declare
+  result uuid[];
+begin
+  execute format('select array_agg(task_id order by task_id) from (%s) rows', statement)
+    into result;
+  return result;
+exception when others then
+  return null;
+end;
+$$;
+create function pg_temp.reset_actor() returns void language plpgsql as $$
+begin
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+end;
+$$;
+
+-- Owner 91001 owns a personal workspace and a team workspace. Member 91003
+-- and guest 91004 belong to the team workspace. Outsider 91002 owns a
+-- personal workspace and a separate team workspace.
+insert into auth.users (id) values
+  (pg_temp.fid(91001)), (pg_temp.fid(91002)), (pg_temp.fid(91003)), (pg_temp.fid(91004));
+insert into public.users (id) values
+  (pg_temp.fid(91001)), (pg_temp.fid(91002)), (pg_temp.fid(91003)), (pg_temp.fid(91004))
+  on conflict do nothing;
+insert into public.workspaces (id, name, creator_id) values
+  (pg_temp.fid(91011), 'Synthetic team', pg_temp.fid(91001)),
+  (pg_temp.fid(91012), 'Synthetic foreign team', pg_temp.fid(91002));
+insert into public.workspace_members (ws_id, user_id, type) values
+  (pg_temp.fid(91011), pg_temp.fid(91003), 'MEMBER'),
+  (pg_temp.fid(91011), pg_temp.fid(91004), 'GUEST')
+  on conflict do nothing;
+
+select ok(pg_temp.personal(pg_temp.fid(91001)) is not null
+  and pg_temp.personal(pg_temp.fid(91002)) is not null,
+  'personal workspace fixtures exist');
+select is((select type::text from public.workspace_members
+  where ws_id = pg_temp.fid(91011) and user_id = pg_temp.fid(91004)), 'GUEST',
+  'guest fixture keeps its guest membership type');
+
+insert into public.workspace_boards (id, ws_id, name, creator_id) values
+  (pg_temp.fid(91021), pg_temp.personal(pg_temp.fid(91001)), 'Synthetic owner personal board', pg_temp.fid(91001)),
+  (pg_temp.fid(91022), pg_temp.fid(91011), 'Synthetic team board', pg_temp.fid(91001)),
+  (pg_temp.fid(91023), pg_temp.fid(91012), 'Synthetic foreign board', pg_temp.fid(91002)),
+  (pg_temp.fid(91024), pg_temp.personal(pg_temp.fid(91002)), 'Synthetic outsider personal board', pg_temp.fid(91002));
+insert into public.task_lists (id, board_id, name, status) values
+  (pg_temp.fid(91031), pg_temp.fid(91021), 'Synthetic owner personal list', 'active'),
+  (pg_temp.fid(91032), pg_temp.fid(91022), 'Synthetic team list', 'active'),
+  (pg_temp.fid(91033), pg_temp.fid(91023), 'Synthetic foreign list', 'active'),
+  (pg_temp.fid(91034), pg_temp.fid(91024), 'Synthetic outsider personal list', 'active'),
+  (pg_temp.fid(91035), pg_temp.fid(91021), 'Synthetic owner done list', 'done');
+insert into public.tasks (id, list_id, name, creator_id) values
+  (pg_temp.fid(91041), pg_temp.fid(91031), 'Synthetic owner personal task', pg_temp.fid(91001)),
+  (pg_temp.fid(91042), pg_temp.fid(91032), 'Synthetic team task', pg_temp.fid(91001)),
+  (pg_temp.fid(91043), pg_temp.fid(91033), 'Synthetic foreign task', pg_temp.fid(91002)),
+  (pg_temp.fid(91044), pg_temp.fid(91034), 'Synthetic outsider personal task', pg_temp.fid(91002)),
+  (pg_temp.fid(91045), pg_temp.fid(91032), 'Synthetic unassigned team task', pg_temp.fid(91001)),
+  (pg_temp.fid(91046), pg_temp.fid(91035), 'Synthetic owner done task', pg_temp.fid(91001));
+insert into public.task_assignees (task_id, user_id) values
+  (pg_temp.fid(91042), pg_temp.fid(91001)),
+  (pg_temp.fid(91042), pg_temp.fid(91003)),
+  (pg_temp.fid(91042), pg_temp.fid(91004)),
+  (pg_temp.fid(91043), pg_temp.fid(91002));
+insert into public.task_history (id, task_id, change_type, field_name, changed_at) values
+  (pg_temp.fid(91052), pg_temp.fid(91042), 'field_updated', 'name', now()),
+  (pg_temp.fid(91053), pg_temp.fid(91043), 'field_updated', 'name', now());
+
+-- Legacy rows the personal-workspace guards now reject: the outsider holds a
+-- member row in the owner's personal workspace and none in their own. The
+-- RPCs must still bind personal workspaces to their creator.
+alter table public.workspace_members disable trigger user;
+insert into public.workspace_members (ws_id, user_id, type)
+  values (pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91002), 'MEMBER');
+delete from public.workspace_members
+  where ws_id = pg_temp.personal(pg_temp.fid(91002)) and user_id = pg_temp.fid(91002);
+alter table public.workspace_members enable trigger user;
+select ok(exists (select 1 from public.workspace_members
+  where ws_id = pg_temp.personal(pg_temp.fid(91001)) and user_id = pg_temp.fid(91002))
+  and not exists (select 1 from public.workspace_members
+  where ws_id = pg_temp.personal(pg_temp.fid(91002)) and user_id = pg_temp.fid(91002)),
+  'legacy foreign personal membership fixture is in place');
+
+-- Definitions and grants -------------------------------------------------------
+create temporary table bound_rpcs(name text, signature text);
+insert into bound_rpcs values
+  ('get_task_relationships_at_snapshot',
+   'public.get_task_relationships_at_snapshot(uuid,uuid,uuid)'),
+  ('get_user_accessible_tasks',
+   'public.get_user_accessible_tasks(uuid,uuid,boolean,public.task_board_status[],boolean,boolean)'),
+  ('get_user_tasks_with_relations',
+   'public.get_user_tasks_with_relations(uuid,uuid,boolean,public.task_board_status[],boolean,boolean,uuid[],uuid[],uuid[],uuid[],boolean)');
+select ok((select prosecdef and proconfig = array['search_path=pg_catalog, pg_temp']
+  from pg_proc where oid = signature::regprocedure),
+  'definer with pinned path: ' || name) from bound_rpcs;
+select ok(not has_function_privilege('anon', signature, 'EXECUTE'),
+  'anon denied ' || name) from bound_rpcs;
+select ok(not exists (select 1 from pg_proc p, aclexplode(p.proacl) a
+  where p.oid = signature::regprocedure and a.grantee = 0),
+  'PUBLIC denied ' || name) from bound_rpcs;
+select ok(has_function_privilege(role_name, signature, 'EXECUTE'),
+  role_name || ' retained ' || name)
+  from bound_rpcs cross join unnest(array['authenticated', 'service_role']) role_name;
+select ok(pg_get_function_arguments(signature::regprocedure)
+  like '%p_list_statuses task_board_status[] DEFAULT ''{not_started,active}''::task_board_status[]%',
+  'list status default is the not_started, active array: ' || name)
+  from bound_rpcs where name <> 'get_task_relationships_at_snapshot';
+select is('{not_started,active}'::public.task_board_status[],
+  array['not_started'::public.task_board_status, 'active'::public.task_board_status],
+  'the default literal equals the previous ARRAY default');
+
+-- Snapshot relationships bind the task to the authorized workspace ------------
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select array_agg(value->>'user_id' order by value->>'user_id')
+   from jsonb_array_elements(public.get_task_relationships_at_snapshot(
+     pg_temp.fid(91011), pg_temp.fid(91042), pg_temp.fid(91052))->'assignees')),
+  array[pg_temp.fid(91001)::text, pg_temp.fid(91003)::text, pg_temp.fid(91004)::text],
+  'member reads relationships of a task in the workspace');
+select throws_ok(
+  format('select public.get_task_relationships_at_snapshot(%L, %L, %L)',
+    pg_temp.fid(91011), pg_temp.fid(91043), pg_temp.fid(91053)),
+  'P0002', 'Task not found',
+  'member cannot read a foreign task through their own workspace');
+select throws_ok(
+  format('select public.get_task_relationships_at_snapshot(%L, %L, %L)',
+    pg_temp.fid(91011), pg_temp.fid(91099), pg_temp.fid(91053)),
+  'P0002', 'Task not found',
+  'a missing task returns the same error as a foreign task');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91002));
+select throws_ok(
+  format('select public.get_task_relationships_at_snapshot(%L, %L, %L)',
+    pg_temp.fid(91011), pg_temp.fid(91042), pg_temp.fid(91052)),
+  'P0001', 'Access denied to workspace',
+  'non-member cannot read a workspace task snapshot');
+select is(
+  (select array_agg(value->>'user_id')
+   from jsonb_array_elements(public.get_task_relationships_at_snapshot(
+     pg_temp.fid(91012), pg_temp.fid(91043), pg_temp.fid(91053))->'assignees')),
+  array[pg_temp.fid(91002)::text],
+  'owner reads relationships of their own workspace task');
+select pg_temp.reset_actor();
+
+-- User task readers bind an explicit workspace to the caller ------------------
+create temporary table denied_ws(label text, ws_id uuid);
+insert into denied_ws values
+  ('another user''s personal workspace despite a member row', pg_temp.personal(pg_temp.fid(91001))),
+  ('a team workspace without membership', pg_temp.fid(91011)),
+  ('a missing workspace', pg_temp.fid(91098));
+grant select on denied_ws to authenticated;
+select pg_temp.act_as('authenticated', pg_temp.fid(91002));
+select throws_ok(
+  format('select * from public.get_user_accessible_tasks(%L, %L)',
+    pg_temp.fid(91002), ws_id),
+  '42501', 'Workspace access denied',
+  'get_user_accessible_tasks denies ' || label) from denied_ws;
+select throws_ok(
+  format('select * from public.get_user_tasks_with_relations(%L, %L)',
+    pg_temp.fid(91002), ws_id),
+  '42501', 'Workspace access denied',
+  'get_user_tasks_with_relations denies ' || label) from denied_ws;
+
+-- An omitted workspace resolves the caller's own personal workspace, not a
+-- personal workspace in which they hold a member row.
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_accessible_tasks(
+    pg_temp.fid(91002))),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'accessible tasks without a workspace read the caller''s own personal workspace');
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91002))),
+  array[pg_temp.fid(91043), pg_temp.fid(91044)],
+  'task relations without a workspace read the caller''s own personal workspace');
+select is(
+  (select count(*) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91002), null,
+    p_filter_ws_ids => array[pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91011)])),
+  0::bigint,
+  'workspace filters never add another user''s tasks');
+select is(
+  (select count(*) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91002), null,
+    p_filter_board_ids => array[pg_temp.fid(91021), pg_temp.fid(91022)])),
+  0::bigint,
+  'board filters never add another user''s tasks');
+select pg_temp.reset_actor();
+
+-- Owner, member, guest and service callers keep their results -----------------
+select pg_temp.act_as('authenticated', pg_temp.fid(91001));
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_accessible_tasks(
+    pg_temp.fid(91001), pg_temp.personal(pg_temp.fid(91001)))),
+  array[pg_temp.fid(91041), pg_temp.fid(91042)],
+  'owner reads personal and assigned tasks through their personal workspace');
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001), pg_temp.personal(pg_temp.fid(91001)))),
+  array[pg_temp.fid(91041), pg_temp.fid(91042)],
+  'owner reads personal and assigned task relations');
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001), null)),
+  array[pg_temp.fid(91041), pg_temp.fid(91042)],
+  'an omitted workspace resolves the owner''s personal workspace');
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_accessible_tasks(
+    pg_temp.fid(91001), null, false, '{not_started,active}'::public.task_board_status[])),
+  (select array_agg(task_id order by task_id) from public.get_user_accessible_tasks(
+    pg_temp.fid(91001))),
+  'omitting list statuses equals passing not_started and active (accessible)');
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001), null, false,
+    array['not_started'::public.task_board_status, 'active'::public.task_board_status])),
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001))),
+  'omitting list statuses equals passing not_started and active (relations)');
+select ok(
+  pg_temp.fid(91046) = any(array(select task_id from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001), null, false, null))),
+  'the done-list fixture is visible when statuses are not filtered');
+create temporary table owner_unfiltered as
+  select task_id from public.get_user_tasks_with_relations(pg_temp.fid(91001), null);
+select is(
+  (select array_agg(task_id order by task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91001), null, p_filter_ws_ids => array[pg_temp.fid(91011), pg_temp.fid(91012)])),
+  array[pg_temp.fid(91042)],
+  'a workspace filter narrows the owner''s tasks');
+select is(
+  (select count(*) from (
+    select task_id from public.get_user_tasks_with_relations(pg_temp.fid(91001), null,
+      p_filter_ws_ids => array[pg_temp.fid(91012)])
+    union all
+    select task_id from public.get_user_tasks_with_relations(pg_temp.fid(91001), null,
+      p_filter_board_ids => array[pg_temp.fid(91023)])
+    except select task_id from owner_unfiltered) widened),
+  0::bigint,
+  'filters return only a subset of the unfiltered result');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select is(
+  (select array_agg(task_id) from public.get_user_accessible_tasks(
+    pg_temp.fid(91003), pg_temp.fid(91011))),
+  array[pg_temp.fid(91042)],
+  'member reads assigned tasks in a team workspace');
+select is(
+  (select array_agg(task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91003), pg_temp.fid(91011))),
+  array[pg_temp.fid(91042)],
+  'member reads assigned task relations in a team workspace');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91004));
+select is(
+  pg_temp.task_ids(format('select * from public.get_user_accessible_tasks(%L, %L)',
+    pg_temp.fid(91004), pg_temp.fid(91011))),
+  array[pg_temp.fid(91042)],
+  'guest reads exactly their assigned tasks in a team workspace');
+select is(
+  pg_temp.task_ids(format('select * from public.get_user_tasks_with_relations(%L, %L)',
+    pg_temp.fid(91004), pg_temp.fid(91011))),
+  array[pg_temp.fid(91042)],
+  'guest reads exactly their assigned task relations in a team workspace');
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('service_role', null);
+select lives_ok(
+  format('select * from public.get_user_accessible_tasks(%L, %L)',
+    pg_temp.fid(91003), pg_temp.fid(91012)),
+  'service role keeps its workspace bypass for accessible tasks');
+select lives_ok(
+  format('select * from public.get_user_tasks_with_relations(%L, %L)',
+    pg_temp.fid(91003), pg_temp.fid(91012)),
+  'service role keeps its workspace bypass for task relations');
+select is(
+  (select array_agg(task_id) from public.get_user_tasks_with_relations(
+    pg_temp.fid(91003), pg_temp.fid(91011))),
+  array[pg_temp.fid(91042)],
+  'service role reads a member''s workspace tasks');
+select pg_temp.reset_actor();
+
+select * from finish();
+rollback;

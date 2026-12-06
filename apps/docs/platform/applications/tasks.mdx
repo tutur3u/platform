@@ -296,6 +296,19 @@ results remain unchanged across Tasks, Calendar, retained Web planning views
 and AI task tools. The database regression packet is
 `apps/database/supabase/tests/time-task-rpc-scoping.sql`.
 
+An explicit `p_ws_id` is bound to the authenticated caller. A personal
+workspace admits only its creator, even when a legacy membership row exists.
+Any other workspace admits a membership row of any type, so guests keep reading
+the tasks assigned to them. Every other workspace, including a missing one,
+returns the same `42501` error. Without `p_ws_id`, both RPCs read the personal
+workspace the task user created. The service role keeps its existing bypass,
+and workspace or board filters only narrow the result. The Tasks
+`/api/v1/users/me/tasks` and `/api/v1/mira/tasks` routes answer a `42501` with
+a generic 403. `get_task_relationships_at_snapshot` requires the task to be on
+a board in the authorized workspace and reports a missing or foreign task with
+one `P0002` error. Regression coverage:
+`apps/database/supabase/tests/task-rpc-workspace-binding.sql`.
+
 ## Personal placement and template backgrounds
 
 Personal placement in Tasks requires current source-task access, including a
