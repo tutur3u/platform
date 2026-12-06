@@ -4,6 +4,7 @@ import {
   meetRealtimeClientMessageSchema,
 } from './messages';
 import { getMeetRealtimeScopesForRole } from './permissions';
+import { MEET_CLASS_COHOST_SCOPE } from './room-admins';
 import { meetRealtimeTokenPayloadSchema } from './primitives';
 import {
   admitOrHold,
@@ -64,7 +65,7 @@ describe('persistent room controls', () => {
     } satisfies MeetRealtimeClientMessage;
     const cohost = {
       ...guest,
-      scopes: [...guest.scopes, 'participants:manage'],
+      scopes: [...guest.scopes, MEET_CLASS_COHOST_SCOPE],
     };
     expect(
       run(state, patch, guest).state.settings?.navigationAutoAccept
@@ -107,7 +108,7 @@ describe('persistent room controls', () => {
     } satisfies MeetRealtimeClientMessage;
     const cohost = {
       ...guest,
-      scopes: [...guest.scopes, 'participants:manage'],
+      scopes: [...guest.scopes, MEET_CLASS_COHOST_SCOPE],
     };
     expect(
       run(state, patch, guest).state.settings?.advancedTools

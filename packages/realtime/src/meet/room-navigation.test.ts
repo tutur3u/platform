@@ -4,6 +4,7 @@ import {
   meetRealtimeClientMessageSchema,
 } from './messages';
 import { getMeetRealtimeScopesForRole } from './permissions';
+import { MEET_CLASS_COHOST_SCOPE } from './room-admins';
 import {
   type MeetRealtimeTokenPayload,
   meetRealtimeTokenPayloadSchema,
@@ -350,7 +351,7 @@ describe('applyRoomNavigation', () => {
   it('lets a co-host summon and lead the room', () => {
     const coHost = meetRealtimeTokenPayloadSchema.parse({
       ...alice,
-      scopes: [...alice.scopes, 'participants:manage'],
+      scopes: [...alice.scopes, MEET_CLASS_COHOST_SCOPE],
     });
     const result = applyRoomNavigation(
       room(host, coHost, bob),
