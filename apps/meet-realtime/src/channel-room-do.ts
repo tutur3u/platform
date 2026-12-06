@@ -34,6 +34,15 @@ export const FINAL_SAVE_ATTEMPTS = 5;
 export const FINAL_SAVE_DELAYS_MS = [30_000, 120_000, 600_000, 1_800_000];
 /** No final attempt starts later than this after the first one. */
 export const FINAL_SAVE_WINDOW_MS = 3_600_000;
+/**
+ * Minimum time between end saves, which skip the editing-time throttle. The
+ * last one is stored with its reservation, so eviction and restarts keep it.
+ */
+export const END_SAVE_GAP_MS = 2_000;
+/** Longest an editor back in the room waits after the last end save. */
+const EDITOR_RETURN_WAIT_MS = 60_000;
+const endSaveReadyAt = (metadata: { endSaveAt?: number }) =>
+  (metadata.endSaveAt ?? -Infinity) + END_SAVE_GAP_MS;
 const finalSaveStopped = (metadata: {
   checkpointRetry?: { attempts: number; expiresAt: number };
 }) =>
@@ -68,6 +77,7 @@ export class ChannelRoomDurableObject implements DurableObject {
     checkpointFailures?: number;
     checkpointRetry?: { attempts: number; expiresAt: number };
     checkpointStatus?: DocumentCheckpointStatus;
+    endSaveAt?: number;
   } | null = null;
   private ready: Promise<void>;
   private alarmInFlight: Promise<void> | null = null;
@@ -161,15 +171,16 @@ export class ChannelRoomDurableObject implements DurableObject {
     };
     socket.serializeAttachment(attachment);
     this.state.acceptWebSocket(socket);
+    // An editor back during or after a failing final save saves on the editing
+    // schedule, at most a minute after the last end save. Its attempt budget
+    // is kept: only a successful save resets it.
+    const returnAt = (this.metadata?.endSaveAt ?? 0) + EDITOR_RETURN_WAIT_MS;
     if (
-      this.metadata &&
+      this.metadata?.checkpointRetry &&
       ticket.role === 'editor' &&
-      ((this.metadata.checkpointFailures ?? 0) >= 3 ||
-        this.metadata.checkpointRetry)
+      this.metadata.checkpointAt > returnAt
     ) {
-      this.metadata.checkpointFailures = 0;
-      delete this.metadata.checkpointRetry;
-      this.metadata.checkpointAt = Date.now();
+      this.metadata.checkpointAt = returnAt;
       this.dirty = true;
       this.state.waitUntil(this.schedulePersistence());
     }
@@ -390,6 +401,7 @@ export class ChannelRoomDurableObject implements DurableObject {
     // workspace Document shows the final state without waiting out throttling.
     if (
       this.metadata &&
+      attachment.ticket.role === 'editor' &&
       !MEETING_DOCUMENT_TAB.test(this.metadata.topic) &&
       !this.hasActiveEditor(socket)
     )
@@ -443,8 +455,12 @@ export class ChannelRoomDurableObject implements DurableObject {
     // would spend a refused request on every retry.
     if (!metadata || MEETING_DOCUMENT_TAB.test(metadata.topic)) return Infinity;
     // Failures while people were still editing never use up the final save:
-    // only attempts made with no editor left count against its budget.
-    if (finalSaveStopped(metadata)) return Infinity;
+    // only attempts made with no editor left count against its budget. Only a
+    // successful save resets it; reconnecting does not, so leave and rejoin
+    // cycles cannot buy more attempts. A connected editor keeps the editing
+    // schedule even after the budget is spent.
+    const ending = !this.hasActiveEditor();
+    if (ending && finalSaveStopped(metadata)) return Infinity;
     const update = Y.encodeStateAsUpdate(this.doc);
     const version = metadata.version;
     const hash = Array.from(
@@ -456,13 +472,12 @@ export class ChannelRoomDurableObject implements DurableObject {
     if (hash === metadata.savedHash) return Infinity;
     // The first final attempt runs as soon as no editor is left: throttling
     // and backoff from editing-time failures never delay the end-of-meeting
-    // save. Later attempts follow the reserved final-save schedule.
-    const ending = !this.hasActiveEditor();
-    if (
-      (!ending || metadata.checkpointRetry) &&
-      Date.now() < metadata.checkpointAt
-    )
-      return metadata.checkpointAt;
+    // save, but end saves stay END_SAVE_GAP_MS apart. Later attempts follow
+    // the reserved final-save schedule.
+    if (!ending || metadata.checkpointRetry) {
+      if (Date.now() < metadata.checkpointAt) return metadata.checkpointAt;
+    } else if (Date.now() < endSaveReadyAt(metadata))
+      return endSaveReadyAt(metadata);
     if (ending) {
       const retry = metadata.checkpointRetry ?? {
         attempts: 0,
@@ -474,6 +489,7 @@ export class ChannelRoomDurableObject implements DurableObject {
           Date.now() +
           (FINAL_SAVE_DELAYS_MS[retry.attempts] ?? FINAL_SAVE_WINDOW_MS),
         checkpointRetry: { ...retry, attempts: retry.attempts + 1 },
+        endSaveAt: Date.now(),
       };
       // Failed persistence must not spend provider work or replenish attempts.
       await this.state.storage.put('metadata', reserved);
@@ -568,22 +584,27 @@ export class ChannelRoomDurableObject implements DurableObject {
       metadata,
       document: Y.encodeStateAsUpdate(this.doc),
     });
-    if (finalSaveStopped(metadata)) return Infinity;
+    const left = !this.hasActiveEditor();
+    if (left && finalSaveStopped(metadata)) return Infinity;
     const unsaved = version !== metadata.version || metadata.savedHash !== hash;
+    if (!unsaved) return Infinity;
     // The last editor left while this save ran: start the final save now.
-    if (unsaved && !metadata.checkpointRetry && !this.hasActiveEditor())
-      return Date.now();
-    return unsaved
+    if (left && !metadata.checkpointRetry)
+      return Math.max(Date.now(), endSaveReadyAt(metadata));
+    return left
       ? Math.min(
           metadata.checkpointAt,
           metadata.checkpointRetry?.expiresAt ?? Infinity
         )
-      : Infinity;
+      : metadata.checkpointAt;
   }
 
+  /** Editors with an open socket and a live ticket; closing sockets do not count. */
   private hasActiveEditor(exclude?: WebSocket) {
     return this.state.getWebSockets().some((socket) => {
       if (socket === exclude) return false;
+      if (socket.readyState !== undefined && socket.readyState !== 1)
+        return false;
       const { ticket } = socket.deserializeAttachment() as Attachment;
       return ticket.role === 'editor' && ticket.exp * 1000 > Date.now();
     });

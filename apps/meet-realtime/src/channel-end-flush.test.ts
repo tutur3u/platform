@@ -3,11 +3,18 @@ import { test } from 'node:test';
 import { Y } from '../../../packages/realtime/src/collaboration/index';
 import { verifyRealtimePayload } from '../../../packages/realtime/src/core/token';
 import { richTextDocumentContent } from '../../../packages/realtime/src/documents/server';
-import { ChannelRoomDurableObject } from './channel-room-do';
+import {
+  ChannelRoomDurableObject,
+  FINAL_SAVE_ATTEMPTS,
+  FINAL_SAVE_WINDOW_MS,
+} from './channel-room-do';
 
 const SECRET = 'disposable-end-flush-secret';
 const TOPIC = 'meeting-document-end-flush-fixture';
+const TAB_TOPIC = `meeting-document-${crypto.randomUUID()}-${crypto.randomUUID()}`;
 const START = 1_900_000_000_000;
+/** End saves skip the editing throttle, so the room keeps them this far apart. */
+const END_SAVE_GAP = 2_000;
 
 type Content = { content?: { content?: { text?: string }[] }[] };
 const textOf = (content: Content | null) =>
@@ -33,12 +40,15 @@ function workspaceDocument(initial: Uint8Array) {
   return {
     db,
     requests: 0,
+    /** When each checkpoint request arrived. */
+    times: [] as number[],
     conflicts: 0,
     down: false,
     /** Runs while a checkpoint request is in flight. */
     during: null as null | (() => void | Promise<void>),
     async checkpoint(init?: RequestInit) {
       this.requests++;
+      this.times.push(Date.now());
       const during = this.during;
       this.during = null;
       await during?.();
@@ -91,7 +101,7 @@ function workspaceDocument(initial: Uint8Array) {
   };
 }
 
-function fixture() {
+function fixture(topic = TOPIC) {
   let now = START;
   const values = new Map<string, any>();
   const client = new Y.Doc();
@@ -101,7 +111,7 @@ function fixture() {
   const initial = Y.encodeStateAsUpdate(client);
   values.set('document', initial);
   values.set('metadata', {
-    topic: TOPIC,
+    topic,
     ownerId: 'owner',
     documentId: 'document',
     checkpointAt: 0,
@@ -109,6 +119,7 @@ function fixture() {
   });
   const platform = workspaceDocument(initial);
   let alarmAt: number | null = null;
+  let setAlarms = 0;
   const sockets: any[] = [];
   const pending: Promise<unknown>[] = [];
   const state = {
@@ -126,6 +137,7 @@ function fixture() {
         return alarmAt;
       },
       async setAlarm(at: number) {
+        setAlarms++;
         alarmAt = at;
       },
     },
@@ -139,46 +151,101 @@ function fixture() {
   Date.now = () => now;
   globalThis.fetch = ((_url: unknown, init?: RequestInit) =>
     platform.checkpoint(init)) as typeof fetch;
-  const room = new ChannelRoomDurableObject(
-    state as never,
-    { MEET_REALTIME_TOKEN_SECRET: SECRET } as never
-  );
+  const start = () =>
+    new ChannelRoomDurableObject(
+      state as never,
+      { MEET_REALTIME_TOKEN_SECRET: SECRET } as never
+    );
+  let room = start();
+  /** A hibernatable socket as the runtime lists it; closing it marks it CLOSED. */
+  const socketWith = (initial: unknown) => {
+    let attachment = initial;
+    return {
+      readyState: 1,
+      serializeAttachment: (value: unknown) => {
+        attachment = value;
+      },
+      deserializeAttachment: () => attachment,
+      send() {},
+      close() {
+        this.readyState = 3;
+      },
+    };
+  };
+  const ticket = (role: string, ttlSeconds: number) => ({
+    kind: 'join',
+    topic,
+    userId: 'owner',
+    ownerId: 'owner',
+    documentId: 'document',
+    role,
+    exp: Math.floor(now / 1000) + ttlSeconds,
+  });
   return {
-    room,
+    get room() {
+      return room;
+    },
     platform,
     values,
     sockets,
     alarmAt: () => alarmAt,
+    setAlarms: () => setAlarms,
     advance(ms: number) {
       now += ms;
     },
-    editor(ttlSeconds = 60) {
-      let attachment: any = {
-        ticket: {
-          kind: 'join',
-          topic: TOPIC,
-          userId: crypto.randomUUID(),
-          ownerId: 'owner',
-          documentId: 'document',
-          role: 'editor',
-          exp: Math.floor(now / 1000) + ttlSeconds,
-        },
+    /** Settles work the room handed to `waitUntil`. */
+    async flush() {
+      await Promise.all(pending.splice(0));
+    },
+    /** The runtime evicts the room; a new instance starts from storage. */
+    async restart() {
+      room = start();
+      await Promise.all(pending.splice(0));
+    },
+    editor(ttlSeconds = 60, role = 'editor') {
+      const socket = socketWith({
+        ticket: { ...ticket(role, ttlSeconds), userId: crypto.randomUUID() },
         id: crypto.randomUUID(),
         self: false,
         presence: null,
         windowAt: now,
         count: 0,
-      };
-      const socket = {
-        serializeAttachment: (value: unknown) => {
-          attachment = value;
-        },
-        deserializeAttachment: () => attachment,
-        send() {},
-        close() {},
-      };
+      });
       sockets.push(socket);
       return socket;
+    },
+    /** A browser connecting through the Worker with a fresh join ticket. */
+    async join(role = 'editor', ttlSeconds = 300) {
+      const nativePair = (globalThis as any).WebSocketPair;
+      const NativeResponse = globalThis.Response;
+      (globalThis as any).WebSocketPair = class {
+        0 = {};
+        1 = socketWith(null);
+      };
+      globalThis.Response = class extends NativeResponse {
+        constructor(body?: BodyInit | null, init?: ResponseInit) {
+          super(body, {
+            ...init,
+            status: init?.status === 101 ? 200 : init?.status,
+          });
+        }
+      } as typeof Response;
+      try {
+        const response = await room.fetch(
+          new Request('https://fixture.invalid', {
+            headers: {
+              Upgrade: 'websocket',
+              'x-channel-ticket': JSON.stringify(ticket(role, ttlSeconds)),
+            },
+          })
+        );
+        assert.equal(response.status, 200);
+        await Promise.all(pending.splice(0));
+      } finally {
+        (globalThis as any).WebSocketPair = nativePair;
+        globalThis.Response = NativeResponse;
+      }
+      return sockets.at(-1);
     },
     /** Text typed by `socket`, sent as the browser provider sends it. */
     type(socket: unknown, text: string) {
@@ -346,6 +413,163 @@ test('editors joining and leaving without new content spend no saves', async () 
     }
     assert.equal(f.platform.requests, requests);
     assert.equal(f.alarmAt(), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('twenty leave and rejoin cycles with new content keep end saves apart and end with no alarm', async () => {
+  const f = fixture();
+  try {
+    const closes: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      const socket = await f.join();
+      f.type(socket, ` ${i}`);
+      await f.flush();
+      const before = f.setAlarms();
+      f.leave(socket);
+      await f.flush();
+      closes.push(f.setAlarms() - before);
+      await f.runFor(500);
+    }
+    await f.runFor(10_000);
+    assert.ok(closes.every((count) => count <= 1));
+    const { times } = f.platform;
+    assert.ok(times.length <= 20);
+    for (let i = 1; i < times.length; i++)
+      assert.ok(times[i]! - times[i - 1]! >= END_SAVE_GAP);
+    assert.match(f.platform.docsRead(), / 0 1 2 .* 18 19$/);
+    assert.equal(f.values.get('metadata').checkpointStatus, 'saved');
+    assert.equal(f.values.get('metadata').checkpointRetry, undefined);
+    assert.equal(f.alarmAt(), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('while the platform fails, twenty rejoins cannot add final-save attempts', async () => {
+  const f = fixture();
+  try {
+    f.platform.down = true;
+    for (let i = 0; i < 20; i++) {
+      const socket = await f.join();
+      f.type(socket, ` ${i}`);
+      f.leave(socket);
+      await f.runFor(500);
+    }
+    await f.runFor(FINAL_SAVE_WINDOW_MS + 60_000);
+    assert.equal(f.platform.requests, FINAL_SAVE_ATTEMPTS);
+    assert.equal(f.values.get('metadata').checkpointStatus, 'unsaved');
+    assert.equal(f.alarmAt(), null);
+    // The room keeps the content; an editor back in the room saves it.
+    f.platform.down = false;
+    const socket = await f.join();
+    f.type(socket, ' back');
+    await f.runFor(120_000);
+    assert.match(f.platform.docsRead(), / 19 back$/);
+    assert.equal(f.values.get('metadata').checkpointRetry, undefined);
+  } finally {
+    f.close();
+  }
+});
+
+test('the end-save gap holds across an eviction', async () => {
+  const f = fixture();
+  try {
+    let stored: number | undefined;
+    // The runtime may evict the room while the request is in flight.
+    f.platform.during = () => {
+      stored = f.values.get('metadata').endSaveAt;
+    };
+    const first = await f.join();
+    f.type(first, ' one');
+    f.leave(first);
+    await f.runFor(100);
+    assert.equal(f.platform.requests, 1);
+    assert.equal(stored, f.platform.times[0]);
+    await f.restart();
+    const second = await f.join();
+    f.type(second, ' two');
+    f.leave(second);
+    await f.runFor(END_SAVE_GAP - 200);
+    assert.equal(f.platform.requests, 1);
+    await f.runFor(1_000);
+    assert.equal(f.platform.requests, 2);
+    assert.equal(f.platform.docsRead(), 'Agenda one two');
+  } finally {
+    f.close();
+  }
+});
+
+test('a viewer leaving after the end save arms no alarm and spends no save', async () => {
+  const f = fixture();
+  try {
+    const socket = f.editor();
+    f.type(socket, ' saved');
+    f.leave(socket);
+    await f.runFor(2_000);
+    const requests = f.platform.requests;
+    const viewer = f.editor(60, 'viewer');
+    const alarms = f.setAlarms();
+    f.leave(viewer);
+    await f.runFor(60_000);
+    assert.equal(f.setAlarms(), alarms);
+    assert.equal(f.platform.requests, requests);
+    assert.equal(f.alarmAt(), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('a closed editor socket the runtime still lists does not hold back the end save', async () => {
+  const f = fixture();
+  try {
+    const socket = f.editor();
+    f.type(socket, ' saved');
+    await f.runFor(1_500);
+    assert.equal(f.platform.requests, 1);
+    f.type(socket, ' and closed');
+    f.leave(socket, true);
+    await f.runFor(END_SAVE_GAP);
+    assert.equal(f.platform.docsRead(), 'Agenda saved and closed');
+    await f.runFor(120_000);
+    assert.equal(f.platform.requests, 2);
+    assert.equal(f.alarmAt(), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('an editor rejoining after the end save spends no save without new content', async () => {
+  const f = fixture();
+  try {
+    const socket = f.editor();
+    f.type(socket, ' saved');
+    f.leave(socket);
+    await f.runFor(2_000);
+    for (let i = 0; i < 5; i++) {
+      f.leave(await f.join());
+      await f.runFor(1_000);
+    }
+    assert.equal(f.platform.requests, 1);
+    assert.equal(f.alarmAt(), null);
+  } finally {
+    f.close();
+  }
+});
+
+test('a tab room arms no alarm when its last editor leaves', async () => {
+  const f = fixture(TAB_TOPIC);
+  try {
+    const socket = f.editor();
+    f.type(socket, ' tab notes');
+    await f.flush();
+    const alarms = f.setAlarms();
+    f.leave(socket);
+    await f.flush();
+    assert.equal(f.setAlarms(), alarms);
+    await f.runFor(120_000);
+    assert.equal(f.platform.requests, 0);
   } finally {
     f.close();
   }
