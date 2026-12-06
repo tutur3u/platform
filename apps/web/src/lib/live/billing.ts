@@ -139,6 +139,59 @@ export async function settleLiveBillingSession({
   };
 }
 
+type PrivateScalarRpc<T> = {
+  data: T | null;
+  error: { code?: string; message?: string } | null;
+};
+
+// PostgREST reports a function that does not exist yet (the app deployed
+// before the migration) as PGRST202; Postgres reports 42883.
+function isMissingRpc(error: { code?: string } | null) {
+  return error?.code === 'PGRST202' || error?.code === '42883';
+}
+
+/**
+ * Records that a provider token exists for the session. Call it after the
+ * token is created and before the token leaves the server. A session with no
+ * record can be aborted for free; one with a record cannot.
+ */
+export async function markLiveTokenIssued({
+  liveSessionId,
+  userId,
+}: {
+  liveSessionId: string;
+  userId: string;
+}) {
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const privateClient = sbAdmin.schema('private') as unknown as {
+    rpc: (
+      fn: 'mark_ai_live_token_issued',
+      args: Record<string, unknown>
+    ) => Promise<PrivateScalarRpc<boolean>>;
+  };
+  const { data, error } = await privateClient.rpc('mark_ai_live_token_issued', {
+    p_live_session_id: liveSessionId,
+    p_user_id: userId,
+  });
+  if (isMissingRpc(error)) return;
+  if (error || data !== true) {
+    console.error('Failed to record Live token issuance', {
+      code: error?.code ?? null,
+      liveSessionId,
+    });
+    throw new LiveBillingError(
+      'Unable to record Live token issuance.',
+      'LIVE_TOKEN_MARK_FAILED',
+      500
+    );
+  }
+}
+
+/**
+ * Releases the reservation of a session whose token was never issued (a mint
+ * that failed on the server). The database refuses once a token was issued,
+ * so a client cannot use this path to close a session for free.
+ */
 export async function abortLiveBillingSession({
   liveSessionId,
   userId,
@@ -146,20 +199,69 @@ export async function abortLiveBillingSession({
   liveSessionId: string;
   userId: string;
 }) {
-  return settleLiveBillingSession({
-    close: true,
-    liveSessionId,
-    sequence: 0,
-    usage: {
-      inputAudioTokens: 0,
-      inputImageTokens: 0,
-      inputTextTokens: 0,
-      inputVideoTokens: 0,
-      outputAudioTokens: 0,
-      outputTextTokens: 0,
-      searchQueries: 0,
-      thinkingTokens: 0,
-    },
-    userId,
+  const sbAdmin = await createAdminClient({ noCookie: true });
+  const privateClient = sbAdmin.schema('private') as unknown as {
+    rpc: (
+      fn: 'abort_ai_live_session',
+      args: Record<string, unknown>
+    ) => Promise<
+      PrivateRpcResult<{
+        billed_credits?: number | string;
+        closed?: boolean;
+        error_code?: string | null;
+        success?: boolean;
+      }>
+    >;
+  };
+  const { data, error } = await privateClient.rpc('abort_ai_live_session', {
+    p_live_session_id: liveSessionId,
+    p_user_id: userId,
   });
+
+  if (isMissingRpc(error)) {
+    // Schema without the abort function: no floor exists either, so the
+    // zero-usage close releases the hold as it always did.
+    return settleLiveBillingSession({
+      close: true,
+      liveSessionId,
+      sequence: 0,
+      usage: {
+        inputAudioTokens: 0,
+        inputImageTokens: 0,
+        inputTextTokens: 0,
+        inputVideoTokens: 0,
+        outputAudioTokens: 0,
+        outputTextTokens: 0,
+        searchQueries: 0,
+        thinkingTokens: 0,
+      },
+      userId,
+    });
+  }
+
+  const row = data?.[0];
+  if (error || !row?.success) {
+    const code = row?.error_code ?? 'LIVE_ABORT_FAILED';
+    console.error('Failed to abort Live billing session', {
+      code: error?.code ?? null,
+      errorCode: row?.error_code ?? null,
+      liveSessionId,
+    });
+    throw new LiveBillingError(
+      'Unable to release Live billing session.',
+      code,
+      code === 'LIVE_SESSION_NOT_FOUND'
+        ? 404
+        : code === 'TOKEN_ISSUED'
+          ? 409
+          : 400
+    );
+  }
+
+  return {
+    billedCredits: 0,
+    closed: row.closed ?? true,
+    providerCostUsd: 0,
+    remainingReservedCredits: 0,
+  };
 }

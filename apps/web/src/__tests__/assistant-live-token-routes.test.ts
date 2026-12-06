@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   assistantChatScopeKey: vi.fn((chatId: string) => `assistant:${chatId}`),
   abortLiveBillingSession: vi.fn(),
   beginLiveBillingSession: vi.fn(),
+  markLiveTokenIssued: vi.fn(),
   buildLiveMiraPrompt: vi.fn(),
   createAdminClient: vi.fn(),
   createClient: vi.fn(),
@@ -94,6 +95,9 @@ vi.mock('@/lib/live/billing', () => ({
   beginLiveBillingSession: (
     ...args: Parameters<typeof mocks.beginLiveBillingSession>
   ) => mocks.beginLiveBillingSession(...args),
+  markLiveTokenIssued: (
+    ...args: Parameters<typeof mocks.markLiveTokenIssued>
+  ) => mocks.markLiveTokenIssued(...args),
   settleLiveBillingSession: (
     ...args: Parameters<typeof mocks.settleLiveBillingSession>
   ) => mocks.settleLiveBillingSession(...args),

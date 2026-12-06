@@ -155,19 +155,23 @@ describe('mobile Live token shared-allowance admission', () => {
     mocks.ensureAssistantLiveChat.mockResolvedValue({ id: chatId });
     mocks.loadAssistantLiveSeedHistory.mockResolvedValue([]);
     mocks.buildLiveMiraPrompt.mockResolvedValue('Live system instructions');
-    mocks.rpc.mockImplementation(async (name: string) => ({
-      data: [
-        name === 'begin_ai_live_session'
-          ? {
-              success: true,
-              live_session_id: liveSessionId,
-              reservation_id: '00000000-0000-4000-8000-000000000006',
-              reserved_credits: 2000,
-            }
-          : { success: true, closed: true },
-      ],
-      error: null,
-    }));
+    mocks.rpc.mockImplementation(async (name: string) =>
+      name === 'mark_ai_live_token_issued'
+        ? { data: true, error: null }
+        : {
+            data: [
+              name === 'begin_ai_live_session'
+                ? {
+                    success: true,
+                    live_session_id: liveSessionId,
+                    reservation_id: '00000000-0000-4000-8000-000000000006',
+                    reserved_credits: 2000,
+                  }
+                : { success: true, closed: true },
+            ],
+            error: null,
+          }
+    );
     mocks.createConstrainedLiveToken.mockImplementation(async () => {
       expect(mocks.rpc).toHaveBeenCalledWith(
         'begin_ai_live_session',
@@ -291,7 +295,10 @@ describe('mobile Live token shared-allowance admission', () => {
       scopeKey: expect.any(String),
       expiresAt: expect.any(String),
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'begin_ai_live_session',
+      'mark_ai_live_token_issued',
+    ]);
   });
 
   it('refuses to mint a Gemini Live token without AI data consent', async () => {
@@ -402,18 +409,13 @@ describe('mobile Live token shared-allowance admission', () => {
       new Error('Unavailable')
     );
     expect((await POST(request())).status).toBe(502);
-    expect(mocks.rpc).toHaveBeenLastCalledWith(
-      'settle_ai_live_session',
-      expect.objectContaining({
-        p_user_id: actor,
-        p_live_session_id: liveSessionId,
-        p_close: true,
-        p_sequence: 0,
-        p_usage: expect.objectContaining({
-          inputAudioTokens: 0,
-          outputAudioTokens: 0,
-        }),
-      })
+    expect(mocks.rpc).toHaveBeenLastCalledWith('abort_ai_live_session', {
+      p_user_id: actor,
+      p_live_session_id: liveSessionId,
+    });
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      'mark_ai_live_token_issued',
+      expect.anything()
     );
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
@@ -465,7 +467,10 @@ describe('mobile Live token shared-allowance admission', () => {
       sessionHandle: 'synthetic-resumption-context',
       liveSessionId,
     });
-    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual([
+      'begin_ai_live_session',
+      'mark_ai_live_token_issued',
+    ]);
     expect(mocks.loadAssistantLiveSeedHistory).not.toHaveBeenCalled();
   });
 
@@ -547,8 +552,8 @@ describe('mobile Live token shared-allowance admission', () => {
     expect(mocks.releaseMint).toHaveBeenCalledOnce();
     expect(mocks.reserveLiveMint).toHaveBeenCalledTimes(1);
     expect(mocks.rpc).toHaveBeenLastCalledWith(
-      'settle_ai_live_session',
-      expect.objectContaining({ p_close: true })
+      'abort_ai_live_session',
+      expect.objectContaining({ p_live_session_id: liveSessionId })
     );
   });
 });

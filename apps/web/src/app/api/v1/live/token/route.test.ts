@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   createDashboardLiveRelay: vi.fn(),
   beginLiveBillingSession: vi.fn(),
   abortLiveBillingSession: vi.fn(),
+  markLiveTokenIssued: vi.fn(),
   createConstrainedLiveToken: vi.fn(),
   readLiveMintConfig: vi.fn(),
   reserveLiveMint: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@/lib/live/billing', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/live/billing')>()),
   beginLiveBillingSession: mocks.beginLiveBillingSession,
   abortLiveBillingSession: mocks.abortLiveBillingSession,
+  markLiveTokenIssued: mocks.markLiveTokenIssued,
 }));
 vi.mock('@/lib/live/token-builder', () => mocks);
 // Route tests run the real eligibility decision over the mocked tier and
@@ -145,6 +147,7 @@ describe('web Live mint cap integration', () => {
       reservedCredits: 2000,
     });
     mocks.abortLiveBillingSession.mockResolvedValue({ closed: true });
+    mocks.markLiveTokenIssued.mockResolvedValue(undefined);
     mocks.createConstrainedLiveToken.mockResolvedValue('fixture-token');
   });
   afterEach(() => {

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   abort: vi.fn(),
   begin: vi.fn(),
+  mark: vi.fn(),
   mint: vi.fn(),
 }));
 
@@ -12,6 +13,7 @@ vi.mock('./billing', async (original) => ({
   ...(await original<typeof import('./billing')>()),
   abortLiveBillingSession: mocks.abort,
   beginLiveBillingSession: mocks.begin,
+  markLiveTokenIssued: mocks.mark,
 }));
 vi.mock('./token-builder', () => ({ createConstrainedLiveToken: mocks.mint }));
 
@@ -142,4 +144,44 @@ it('releases the hold after a verified empty failure without another mint', asyn
     userId: 'actor',
   });
   expect(mocks.begin).toHaveBeenCalledOnce();
+});
+
+it('records the token as issued only after the provider setup succeeded', async () => {
+  mocks.begin.mockResolvedValue({ liveSessionId: 'session-1' });
+  mocks.mint.mockResolvedValue('auth_tokens/one');
+  const prepareRelay = vi
+    .fn()
+    .mockResolvedValue({ status: 'ready', token: 'relay-ticket' });
+  await expect(
+    mintDashboardLiveToken({ ...request, prepareRelay })
+  ).resolves.toMatchObject({ token: 'relay-ticket' });
+  expect(mocks.mark).toHaveBeenCalledExactlyOnceWith({
+    liveSessionId: 'session-1',
+    userId: 'actor',
+  });
+  expect(prepareRelay.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.mark.mock.invocationCallOrder[0]!
+  );
+});
+
+it('never records a token that setup refused, so the abort releases the hold', async () => {
+  mocks.begin.mockResolvedValue({ liveSessionId: 'session-1' });
+  mocks.mint.mockResolvedValue('auth_tokens/one');
+  const prepareRelay = vi.fn().mockResolvedValue({ status: 'empty_failure' });
+  await expect(
+    mintDashboardLiveToken({ ...request, prepareRelay })
+  ).rejects.toThrow('Live provider setup failed');
+  expect(mocks.mark).not.toHaveBeenCalled();
+  expect(mocks.abort).toHaveBeenCalledExactlyOnceWith({
+    liveSessionId: 'session-1',
+    userId: 'actor',
+  });
+});
+
+it('does not hand out a token whose issuance could not be recorded', async () => {
+  mocks.begin.mockResolvedValue({ liveSessionId: 'session-1' });
+  mocks.mint.mockResolvedValue('auth_tokens/one');
+  mocks.mark.mockRejectedValue(new Error('unavailable'));
+  await expect(mintDashboardLiveToken(request)).rejects.toThrow('unavailable');
+  expect(mocks.abort).toHaveBeenCalledOnce();
 });

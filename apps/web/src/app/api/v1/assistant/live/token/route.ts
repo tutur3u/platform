@@ -35,6 +35,7 @@ import {
   abortLiveBillingSession,
   beginLiveBillingSession,
   LiveBillingError,
+  markLiveTokenIssued,
 } from '@/lib/live/billing';
 import {
   type LiveEligibility,
@@ -352,6 +353,13 @@ export async function POST(request: Request) {
         thinkingLevel: ThinkingLevel.MINIMAL,
       })
     );
+
+    // The token is only handed out once the server has recorded it; a failure
+    // here aborts a session that never had a usable token.
+    await markLiveTokenIssued({
+      liveSessionId: billing.liveSessionId,
+      userId: user.id,
+    });
 
     const response = Response.json(
       {

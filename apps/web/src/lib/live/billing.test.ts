@@ -9,8 +9,10 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
 }));
 
 import {
+  abortLiveBillingSession,
   beginLiveBillingSession,
   type LiveBillingError,
+  markLiveTokenIssued,
   settleLiveBillingSession,
 } from './billing';
 
@@ -124,6 +126,106 @@ describe('Live billing service', () => {
       p_sequence: 3,
       p_usage: usage,
       p_user_id: 'user-1',
+    });
+  });
+
+  describe('server abort after a failed mint', () => {
+    it('releases the hold through the abort function and sends no client usage', async () => {
+      rpc.mockResolvedValue({
+        data: [{ billed_credits: 0, closed: true, success: true }],
+        error: null,
+      });
+
+      await expect(
+        abortLiveBillingSession({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).resolves.toEqual({
+        billedCredits: 0,
+        closed: true,
+        providerCostUsd: 0,
+        remainingReservedCredits: 0,
+      });
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('abort_ai_live_session', {
+        p_live_session_id: 'live-1',
+        p_user_id: 'user-1',
+      });
+    });
+
+    it('is refused once a token was issued and never falls back to a free close', async () => {
+      rpc.mockResolvedValue({
+        data: [{ error_code: 'TOKEN_ISSUED', success: false }],
+        error: null,
+      });
+
+      await expect(
+        abortLiveBillingSession({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).rejects.toMatchObject({ code: 'TOKEN_ISSUED', status: 409 });
+      expect(rpc).toHaveBeenCalledTimes(1);
+      expect(rpc).not.toHaveBeenCalledWith(
+        'settle_ai_live_session',
+        expect.anything()
+      );
+    });
+
+    it('does not treat a database error as a released hold', async () => {
+      rpc.mockResolvedValue({ data: null, error: { code: '57014' } });
+
+      await expect(
+        abortLiveBillingSession({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).rejects.toMatchObject({ code: 'LIVE_ABORT_FAILED' });
+      expect(rpc).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses the zero-usage close only when the abort function does not exist yet', async () => {
+      rpc
+        .mockResolvedValueOnce({ data: null, error: { code: 'PGRST202' } })
+        .mockResolvedValueOnce({
+          data: [{ billed_credits: 0, closed: true, success: true }],
+          error: null,
+        });
+
+      await expect(
+        abortLiveBillingSession({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).resolves.toMatchObject({ closed: true });
+      expect(rpc).toHaveBeenNthCalledWith(2, 'settle_ai_live_session', {
+        p_close: true,
+        p_live_session_id: 'live-1',
+        p_sequence: 0,
+        p_usage: expect.objectContaining({ inputAudioTokens: 0 }),
+        p_user_id: 'user-1',
+      });
+    });
+  });
+
+  describe('token issuance record', () => {
+    it('records the session and user through the mark function', async () => {
+      rpc.mockResolvedValue({ data: true, error: null });
+
+      await expect(
+        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).resolves.toBeUndefined();
+      expect(rpc).toHaveBeenCalledExactlyOnceWith('mark_ai_live_token_issued', {
+        p_live_session_id: 'live-1',
+        p_user_id: 'user-1',
+      });
+    });
+
+    it('fails when the record was not written, so the token is not handed out', async () => {
+      rpc.mockResolvedValue({ data: false, error: null });
+      await expect(
+        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).rejects.toMatchObject({ code: 'LIVE_TOKEN_MARK_FAILED' });
+
+      rpc.mockResolvedValue({ data: null, error: { code: '57014' } });
+      await expect(
+        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).rejects.toMatchObject({ code: 'LIVE_TOKEN_MARK_FAILED' });
+    });
+
+    it('tolerates a schema that does not have the mark function yet', async () => {
+      rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } });
+      await expect(
+        markLiveTokenIssued({ liveSessionId: 'live-1', userId: 'user-1' })
+      ).resolves.toBeUndefined();
     });
   });
 });

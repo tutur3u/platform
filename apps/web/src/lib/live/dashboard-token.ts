@@ -4,6 +4,7 @@ import {
   abortLiveBillingSession,
   beginLiveBillingSession,
   LiveBillingError,
+  markLiveTokenIssued,
 } from './billing';
 import { LIVE_MODELS, PREFERRED_FLASH_LIVE_MODEL } from './models';
 import { createConstrainedLiveToken } from './token-builder';
@@ -114,7 +115,12 @@ export async function mintDashboardLiveToken({
     });
     try {
       const token = await createConstrainedLiveToken({ ...tokenConfig, model });
-      if (!prepareRelay) return { billing, model, token };
+      const recordIssued = () =>
+        markLiveTokenIssued({ liveSessionId: billing.liveSessionId, userId });
+      if (!prepareRelay) {
+        await recordIssued();
+        return { billing, model, token };
+      }
       const prepared = await prepareRelay({ model, token }).catch(() => ({
         status: 'failed' as const,
       }));
@@ -124,6 +130,7 @@ export async function mintDashboardLiveToken({
         throw new DashboardLiveStartUnreconciled();
       if (prepared.status === 'empty_failure')
         throw new Error('Live provider setup failed');
+      await recordIssued();
       return { billing, model, token: prepared.token };
     } catch (error) {
       if (error instanceof DashboardLiveStartUnreconciled) throw error;

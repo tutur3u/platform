@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveMobileLiveBillingWorkspace: vi.fn(),
   beginLiveBillingSession: vi.fn(),
   abortLiveBillingSession: vi.fn(),
+  markLiveTokenIssued: vi.fn(),
   createAdminClient: vi.fn(),
   createClient: vi.fn(),
   createConstrainedLiveToken: vi.fn(),
@@ -92,6 +93,8 @@ vi.mock('@/lib/live/billing', async (importOriginal) => ({
     mocks.beginLiveBillingSession(...args),
   abortLiveBillingSession: (...args: unknown[]) =>
     mocks.abortLiveBillingSession(...args),
+  markLiveTokenIssued: (...args: unknown[]) =>
+    mocks.markLiveTokenIssued(...args),
 }));
 vi.mock('@/lib/live/mira-prompt', () => ({
   buildLiveMiraPrompt: async () => 'prompt',

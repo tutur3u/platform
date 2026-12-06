@@ -464,9 +464,16 @@ The Web Live eligibility and token route tests cover each case.
   close and late usage with `RESERVATION_NOT_ACTIVE`; replaying an accepted
   sequence on an active session stays idempotent. Residual loss: a client
   that under-reports still pays at least the elapsed audio-input time, with a
-  30 second minimum, and a server-side release of a mint that never reached
-  the client bills that minimum as well. Regression coverage:
-  `apps/database/supabase/tests/mira-live-never-settled.sql`.
+  30 second minimum. A mint that fails before a token reaches the client is
+  released at 0 credits only when server state proves no token was issued:
+  after the provider token exists and before it is returned, the server
+  records `private.ai_live_sessions.token_issued_at` through
+  `private.mark_ai_live_token_issued`, and `private.abort_ai_live_session`
+  refuses with `TOKEN_ISSUED` once that is set (the session then settles
+  through the floor). Both functions are `service_role` only; no client flag
+  decides the abort. Regression coverage:
+  `apps/database/supabase/tests/mira-live-never-settled.sql` and
+  `apps/database/supabase/tests/mira-live-failed-mint-abort.sql`.
 - Polar credit-pack webhooks project through `private.sync_credit_pack_purchase`,
   one locked, relative update ordered by the subscription period: an event
   from a period before the stored grant is ignored, the same grant keeps its
