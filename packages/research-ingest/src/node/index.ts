@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
+  type FileHandle,
   lstat,
   mkdir,
   open,
   readdir,
-  readFile,
   rename,
   stat,
 } from 'node:fs/promises';
@@ -73,13 +73,42 @@ export class FileBlobStore implements BlobStore {
     maxBytes: number
   ): Promise<Uint8Array | null> {
     const target = this.path(projectId, key);
+    let handle: FileHandle;
     try {
-      const info = await stat(target);
-      if (info.size > maxBytes) throw new RangeError('Blob exceeds read limit');
-      return new Uint8Array(await readFile(target));
+      handle = await open(target, constants.O_RDONLY);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
+    }
+    // The size check and the read use one handle, and the read continues to
+    // one byte past the limit, so a blob that grows after the check is
+    // refused instead of being returned truncated or read beyond `maxBytes`.
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) throw new TypeError('Invalid local blob');
+      if (info.size > maxBytes) throw new RangeError('Blob exceeds read limit');
+      const limit = maxBytes + 1;
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      while (length < limit) {
+        const chunk = new Uint8Array(
+          Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
+        );
+        const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
+        if (bytesRead === 0) break;
+        chunks.push(chunk.subarray(0, bytesRead));
+        length += bytesRead;
+      }
+      if (length > maxBytes) throw new RangeError('Blob exceeds read limit');
+      const bytes = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return bytes;
+    } finally {
+      await handle.close();
     }
   }
 }

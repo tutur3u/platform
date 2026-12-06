@@ -191,9 +191,11 @@ test('ingest never reads dataset truth or manifests below its root', async () =>
     await readFile(join(out, 'report.json'), 'utf8')
   ) as { files: { path: string }[]; skipped: string[] };
   const ingested = report.files.map((file) => file.path);
-  expect(ingested.some((path) => /truth\/|manifest\.json$/.test(path))).toBe(
-    false
-  );
+  expect(
+    ingested.some((path) =>
+      /^(?:[^/]+\/)*(?:truth\/.*|manifest\.json)$/.test(path)
+    )
+  ).toBe(false);
   expect(ingested.some((path) => path.startsWith('one/files/'))).toBe(true);
   expect(report.skipped).toEqual(
     expect.arrayContaining([

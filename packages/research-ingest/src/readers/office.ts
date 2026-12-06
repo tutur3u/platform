@@ -10,6 +10,7 @@ import {
   type Reader,
   type ReaderContext,
 } from '../types';
+import { stripTags } from './markup';
 
 /** Decodes the five XML entities and numeric references. No DTD is ever expanded. */
 export function decodeXml(text: string): string {
@@ -99,8 +100,7 @@ function paragraphs(
   for (const match of xml.matchAll(paragraph)) {
     let text = '';
     for (const part of match[0].matchAll(run)) {
-      if (part[1] !== undefined)
-        text += decodeXml(part[1].replace(/<[^>]+>/g, ''));
+      if (part[1] !== undefined) text += decodeXml(stripTags(part[1]));
       else text += part[0].includes('tab') ? '\t' : '\n';
     }
     out.push(text);
@@ -204,13 +204,7 @@ function readOdf(pkg: Package, builder: PageBuilder): ChildFile[] {
   for (const match of tabs.matchAll(
     /<text:(p|h)\b[^>]*>([\s\S]*?)<\/text:\1>/g
   )) {
-    if (
-      !builder.add(
-        decodeXml((match[2] ?? '').replace(/<[^>]+>/g, '')),
-        'paragraph'
-      )
-    )
-      break;
+    if (!builder.add(decodeXml(stripTags(match[2] ?? '')), 'paragraph')) break;
   }
   return pkg.media('Pictures/');
 }

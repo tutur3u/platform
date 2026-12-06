@@ -8,6 +8,12 @@ import {
   type Reader,
   type ReaderContext,
 } from '../types';
+import {
+  decodeBasicEntities,
+  dropRawTextElements,
+  stripTags,
+  trimTrailingNul,
+} from './markup';
 import { decodeText } from './text';
 
 interface MailParts {
@@ -18,19 +24,15 @@ interface MailParts {
 
 /** Strips markup from an HTML-only body; good enough for retrieval, never rendered. */
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|tr|li|h\d)>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n\s*\n+/g, '\n\n')
+  const text = stripTags(
+    dropRawTextElements(html)
+      .replace(/<br\s*\/?>/giu, '\n')
+      .replace(/<\/(?:p|div|tr|li|h\d)>/giu, '\n'),
+    () => ' '
+  );
+  return decodeBasicEntities(text)
+    .replace(/[ \t]+/gu, ' ')
+    .replace(/\n(?:[^\S\n]*\n)+/gu, '\n\n')
     .trim();
 }
 
@@ -194,9 +196,9 @@ function msgString(
 ): string | undefined {
   const unicode = file.read(`${prefix}__substg1.0_${property}001F`);
   if (unicode)
-    return new TextDecoder('utf-16le').decode(unicode).replace(/\u0000+$/, '');
+    return trimTrailingNul(new TextDecoder('utf-16le').decode(unicode));
   const ansi = file.read(`${prefix}__substg1.0_${property}001E`);
-  if (ansi) return decodeText(ansi).text.replace(/\u0000+$/, '');
+  if (ansi) return trimTrailingNul(decodeText(ansi).text);
   return undefined;
 }
 
