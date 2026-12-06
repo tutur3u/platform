@@ -42,9 +42,9 @@ export function DurationSelect({
       onValueChange={(next) => onChange(Number(next))}
       value={value === undefined ? undefined : String(value)}
     >
-      <SelectTrigger className="w-full gap-2" id={id}>
-        <Timer className="size-4 shrink-0 opacity-70" />
-        <SelectValue placeholder={placeholder} />
+      <SelectTrigger className="w-full" id={id}>
+        <Timer className="me-2 size-4 shrink-0 opacity-70" />
+        <SelectValue className="me-2" placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
         {choices.map((minutes) => (

@@ -72,6 +72,12 @@ export function DateTimeField({
     [locale, minDate, stepMinutes, value]
   );
   const calendarLocale = locale?.toLowerCase().startsWith('vi') ? vi : enUS;
+  // The outline Button's own hover colour and colour motion, kept on the
+  // placeholder's parts. The named group keeps an outer `group` from
+  // triggering it.
+  const placeholderTone =
+    !dateText &&
+    'text-muted-foreground transition-colors duration-(--control-duration) ease-(--control-ease) group-hover/date-trigger:text-accent-foreground';
   const minDay = minDate
     ? new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate())
     : undefined;
@@ -86,17 +92,16 @@ export function DateTimeField({
       <Popover onOpenChange={setOpen} open={open}>
         <PopoverTrigger asChild>
           <Button
-            className={cn(
-              'w-full justify-start gap-2 font-normal',
-              !dateText && 'text-muted-foreground'
-            )}
+            className="group/date-trigger w-full justify-start"
             disabled={disabled}
             id={id}
             type="button"
             variant="outline"
           >
-            <CalendarIcon className="size-4 shrink-0 opacity-70" />
-            <span className="truncate">
+            <CalendarIcon
+              className={cn('size-4 shrink-0 opacity-70', placeholderTone)}
+            />
+            <span className={cn('truncate font-normal', placeholderTone)}>
               {dateText ?? labels.datePlaceholder}
             </span>
           </Button>
@@ -123,9 +128,9 @@ export function DateTimeField({
         }}
         value={value ? timeOfDay(value) : undefined}
       >
-        <SelectTrigger aria-label={labels.timeLabel} className="w-full gap-2">
-          <Clock className="size-4 shrink-0 opacity-70" />
-          <SelectValue placeholder={labels.timePlaceholder} />
+        <SelectTrigger aria-label={labels.timeLabel} className="w-full">
+          <Clock className="me-2 size-4 shrink-0 opacity-70" />
+          <SelectValue className="me-2" placeholder={labels.timePlaceholder} />
         </SelectTrigger>
         <SelectContent className="max-h-64">
           {options.map((option) => (
