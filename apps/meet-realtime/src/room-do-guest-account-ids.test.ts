@@ -8,7 +8,13 @@ import {
 } from '../../../packages/realtime/src/meet';
 import { meetRoomAccountAlias } from '../../../packages/realtime/src/meet/room-account-alias';
 import { MeetRoomDurableObject, type MeetRoomEnv } from './room-do';
-import { type MeetWebSocket, send as sendLocal } from './room-state';
+import { MEET_CLASS_COHOST_SCOPE } from '../../../packages/realtime/src/meet/room-admins';
+import {
+  getRoom,
+  type MeetWebSocket,
+  rooms,
+  send as sendLocal,
+} from './room-state';
 
 globalThis.WebSocketRequestResponsePair =
   class {} as typeof WebSocketRequestResponsePair;
@@ -335,6 +341,73 @@ test('the local Bun server projects frames for a guest the same way', () => {
       wires[0]!.includes(meetRoomAccountAlias(SECRET, ROOM, account.host))
     );
   } finally {
+    if (previous === undefined) delete process.env.MEET_REALTIME_TOKEN_SECRET;
+    else process.env.MEET_REALTIME_TOKEN_SECRET = previous;
+  }
+});
+
+test('the local Bun server projects the full Q&A view for an outside co-host', () => {
+  const previous = process.env.MEET_REALTIME_TOKEN_SECRET;
+  process.env.MEET_REALTIME_TOKEN_SECRET = SECRET;
+  try {
+    const external = {
+      ...tokenFor('external'),
+      scopes: [
+        ...getMeetRealtimeScopesForRole('speaker'),
+        MEET_CLASS_COHOST_SCOPE,
+      ],
+    };
+    const room = getRoom(ROOM);
+    room.snapshot = {
+      ...room.snapshot,
+      roomAdmins: [account.external],
+      presence: {
+        [external.userId]: {
+          userId: external.userId,
+          accountId: account.external,
+          displayName: 'External co-host',
+          role: 'speaker',
+          roomAdmin: true,
+          joinedAt: new Date().toISOString(),
+          lastSeenAt: new Date().toISOString(),
+          media: {
+            audioEnabled: false,
+            screenEnabled: false,
+            videoEnabled: false,
+          },
+        },
+      },
+    } as MeetRoomSnapshot;
+    const wires: string[] = [];
+    const socket = {
+      data: { token: external },
+      readyState: 1,
+      send: (wire: string) => void wires.push(wire),
+    } as unknown as MeetWebSocket;
+    sendLocal(socket, {
+      type: 'qa.host',
+      snapshot: {
+        questions: [
+          {
+            id: 'q',
+            participantId: 'p',
+            text: 'Who voted?',
+            upvotes: [account.member, account.external],
+            answered: false,
+            hidden: false,
+          },
+        ],
+      },
+    });
+    assert.equal(wires.length, 1);
+    assert.ok(!wires[0]!.includes(account.member));
+    assert.ok(wires[0]!.includes(account.external));
+    assert.ok(
+      wires[0]!.includes(meetRoomAccountAlias(SECRET, ROOM, account.member))
+    );
+    assert.ok(wires[0]!.includes('"upvoteCount":2'));
+  } finally {
+    rooms.delete(ROOM);
     if (previous === undefined) delete process.env.MEET_REALTIME_TOKEN_SECRET;
     else process.env.MEET_REALTIME_TOKEN_SECRET = previous;
   }

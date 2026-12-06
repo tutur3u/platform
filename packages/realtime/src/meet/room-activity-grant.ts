@@ -81,7 +81,8 @@ export function canStartLiveActivity(
 
 /**
  * Who may invite people to, or Close for everyone, a live entry: a host or
- * co-host, or the signed-in participant who started that entry.
+ * co-host, or the signed-in participant who started that entry. Inviting
+ * also needs `canStartLiveActivity`, so a revoked starter only closes.
  */
 export function canRunLiveActivity(
   actor: Actor,

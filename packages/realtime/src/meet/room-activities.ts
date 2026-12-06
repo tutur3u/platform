@@ -117,6 +117,28 @@ export function roomJoinSettingsDirect(
   return roomJoinSettings(state, now).map((message) => ({ userId, message }));
 }
 
+/**
+ * Whether a presence update opens an activity just for its sender while the
+ * room keeps people to its live activities (`personalActivities: false`).
+ * Hosts and co-hosts open anything; leaving an activity is always allowed.
+ */
+export function refusesPersonalActivity(
+  state: Pick<
+    MeetRoomSnapshot,
+    'roomActivitiesEnabled' | 'roomActivities' | 'settings'
+  >,
+  token: MeetRealtimeTokenPayload,
+  activeActivityId: string | null | undefined
+) {
+  return (
+    !!state.roomActivitiesEnabled &&
+    state.settings?.personalActivities === false &&
+    !!activeActivityId &&
+    !canMeetRealtimeRunActivities(token) &&
+    !(state.roomActivities ?? []).some(({ id }) => id === activeActivityId)
+  );
+}
+
 /** The view older clients open for a live activity. */
 export function liveRoomActivityView(id: string): MeetRoomView {
   if (id.startsWith('tool:'))
@@ -199,7 +221,8 @@ function inviteTargets(
  * Start, invite, Close for everyone and the start grant, only in a room with
  * live activities on. A host or room admin (never a guest, whatever its
  * token claims) runs all of them and alone sets the grant. A participant the
- * grant covers may start, then invite to and close what they started.
+ * grant covers may start and, while the grant holds, invite to what they
+ * started; they may close it after a revoke.
  * Opening a live activity needs no frame: any admitted participant sets
  * their own presence `activeActivityId`, as today.
  */
@@ -245,10 +268,15 @@ export function applyLiveRoomActivity(
   const { activityId } = message;
   const live = state.roomActivities ?? [];
   const current = live.find((activity) => activity.id === activityId);
+  // Starting and inviting need a current grant (a host or co-host always
+  // has one), so a revoked starter can no longer summon the room. Closing
+  // their own entry stays theirs.
   const allowed =
-    message.type === 'activity.live.start'
-      ? canStartLiveActivity(state, token, activityId)
-      : canRunLiveActivity(token, current);
+    message.type === 'activity.live.close'
+      ? canRunLiveActivity(token, current)
+      : canStartLiveActivity(state, token, activityId) &&
+        (message.type === 'activity.live.start' ||
+          canRunLiveActivity(token, current));
   if (!allowed) return denied(state, 'permission_denied', requestId);
 
   if (message.type === 'activity.live.invite') {

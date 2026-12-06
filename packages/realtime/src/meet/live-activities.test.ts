@@ -419,11 +419,13 @@ it('rechecks manager and actor admission at socket delivery', () => {
   expect(manager.send).toHaveBeenCalledTimes(1);
   expect(participant.send).not.toHaveBeenCalled();
   expect(absent.send).not.toHaveBeenCalled();
-  // A workspace co-host gets the activity view and no other manager notice.
+  // A co-host gets every manager notice the host gets.
   delivery.sendToManagers([
     { type: 'room.title.changed', title: 'Managers only' },
   ]);
-  expect(manager.send).toHaveBeenCalledTimes(1);
+  expect(manager.send).toHaveBeenCalledTimes(2);
+  expect(participant.send).not.toHaveBeenCalled();
+  expect(absent.send).not.toHaveBeenCalled();
   delivery.sendToUser(
     absent.deserializeAttachment().token.userId,
     managerRead.filter(({ type }) => type === 'activity.mine')
@@ -511,9 +513,9 @@ it('delivers manager messages by one rule on every transport', () => {
   // Hosts manage participants: everything for managers reaches them.
   expect(receivesMeetManagerMessage(host, view)).toBe(true);
   expect(receivesMeetManagerMessage(host, notice)).toBe(true);
-  // A workspace co-host gets the activity view and nothing else.
+  // A co-host gets everything for managers, like the host.
   expect(receivesMeetManagerMessage(cohost, view)).toBe(true);
-  expect(receivesMeetManagerMessage(cohost, notice)).toBe(false);
+  expect(receivesMeetManagerMessage(cohost, notice)).toBe(true);
   expect(receivesMeetManagerMessage(guest, view)).toBe(false);
   expect(receivesMeetManagerMessage(guest, notice)).toBe(false);
 });

@@ -28,7 +28,10 @@ const attachmentIds = z
   .optional();
 
 export const liveQaSettingsSchema = z.object({
-  /** Whether people may ask without their name. Hosts still see the author. */
+  /**
+   * Whether people may ask without their name. The host and co-hosts still
+   * see the author.
+   */
   anonymous: z.boolean(),
   /** Who may answer: everyone admitted, or hosts only. */
   answers: z.enum(['everyone', 'hosts']),

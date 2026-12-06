@@ -6,7 +6,11 @@ import {
   meetRealtimeTokenPayloadSchema,
 } from './primitives';
 import { createMeetRoomSnapshot } from './room';
-import { isMeetRoomAdmin, withMeetRoomAdmin } from './room-admins';
+import {
+  isMeetRoomAdmin,
+  MEET_CLASS_COHOST_SCOPE,
+  withMeetRoomAdmin,
+} from './room-admins';
 import { admitOrHold, decideRoomAdmission } from './room-admission';
 import { applyMeetRoomCommand } from './room-commands';
 
@@ -93,34 +97,33 @@ describe('room admins', () => {
     }
   });
 
-  it('lets room admins promote but reserves removal for the creator', () => {
+  it('reserves appointing and removing room admins for the host', () => {
     let state = room();
     expect(assign(state, member, other, true).reply[0]).toMatchObject({
       error: 'permission_denied',
     });
     state = assign(state, creator, member, true).state;
-    const delegated = assign(state, member, other, true);
-    expect(delegated.reply[0]).toMatchObject({
+    for (const [target, admin] of [
+      [other, true],
+      [member, false],
+      [guest, true],
+    ] as const)
+      expect(assign(state, member, target, admin).reply[0]).toMatchObject({
+        requestId: 'role',
+        error: 'permission_denied',
+      });
+    expect(assign(state, member, other, true).state.roomAdmins).toEqual([
+      member.accountId,
+    ]);
+    const appointed = assign(state, creator, other, true);
+    expect(appointed.reply[0]).toMatchObject({
       requestId: 'role',
       admin: true,
     });
-    expect(delegated.reply[0]).not.toHaveProperty('key');
-    expect(delegated.state.roomAdmins).toEqual([
+    expect(appointed.state.roomAdmins).toEqual([
       member.accountId,
       other.accountId,
     ]);
-    expect(
-      assign(delegated.state, member, other, false).reply[0]
-    ).toMatchObject({
-      requestId: 'role',
-      error: 'permission_denied',
-    });
-    expect(assign(delegated.state, member, guest, true).reply[0]).toMatchObject(
-      {
-        requestId: 'role',
-        error: 'permission_denied',
-      }
-    );
   });
 
   it('lets an assigned admin bypass locks and run activities, and removes both at once', () => {
@@ -220,5 +223,31 @@ describe('room admins', () => {
     expect(assign(state, manager, other, true).reply[0]).toMatchObject({
       error: 'permission_denied',
     });
+  });
+
+  it('never lets a guest token act as the host', () => {
+    const state = room();
+    // The meeting creator, a workspace member, keeps the host token as signed.
+    expect(withMeetRoomAdmin(state, creator)).toBe(creator);
+    const claims: MeetRealtimeTokenPayload[] = [
+      { ...token(6, 'host', true) },
+      { ...token(7, 'host'), participantKind: 'guest' },
+    ];
+    for (const claim of claims) {
+      expect(claim.scopes).toContain('participants:manage');
+      const acting = withMeetRoomAdmin(state, claim);
+      expect(acting.role).toBe('speaker');
+      expect(acting.scopes).not.toContain('participants:manage');
+      expect(acting.scopes).not.toContain(MEET_CLASS_COHOST_SCOPE);
+      expect(isMeetRoomAdmin(acting)).toBe(false);
+    }
+    // Any guest token drops participant management, whatever its role.
+    const guestManager = {
+      ...guest,
+      scopes: [...guest.scopes, 'participants:manage'],
+    };
+    const acting = withMeetRoomAdmin(state, guestManager);
+    expect(acting.role).toBe('speaker');
+    expect(acting.scopes).not.toContain('participants:manage');
   });
 });

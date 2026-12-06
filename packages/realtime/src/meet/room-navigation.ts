@@ -11,6 +11,7 @@ import {
   type MeetRoomSnapshot,
   meetPresenceMessage,
 } from './room';
+import { targetsHostFromCoHost } from './room-admins';
 import { denied, outcome } from './room-outcome';
 
 /**
@@ -134,6 +135,13 @@ export function applyRoomNavigation(
           },
         ]
       : undefined;
+  // A co-host's Summon or Follow never moves the host, on any of the host's
+  // devices: the host is asked, whatever the room's auto-accept policy.
+  const invitesHost = message.mode === 'summon' || message.mode === 'follow';
+  const eventFor = (userId: string): MeetRealtimeServerMessage =>
+    invitesHost && targetsHostFromCoHost(state, token, userId)
+      ? { ...event, ask: true }
+      : event;
   return outcome(
     {
       ...state,
@@ -141,7 +149,7 @@ export function applyRoomNavigation(
       lastNavigationStopAt: paced(state.lastNavigationStopAt, stop),
     },
     {
-      direct: targets.map((userId) => ({ userId, message: event })),
+      direct: targets.map((userId) => ({ userId, message: eventFor(userId) })),
       ...(reply ? { reply } : {}),
     }
   );

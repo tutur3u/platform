@@ -156,6 +156,18 @@ describe('live activity start grant', () => {
     }
   });
 
+  it('refuses a workspace admin who is not a co-host', () => {
+    // Workspace roles grant nothing in a call: the token is a member speaker.
+    const admin = token(40, 'speaker', { participantKind: 'member' });
+    const result = send(
+      room(...people, admin),
+      admin,
+      grant(polls, { all: true })
+    );
+    expect(errors(result)).toEqual(['permission_denied']);
+    expect(result.state.activityStartGrant).toBeUndefined();
+  });
+
   it('refuses a co-host on the next frame after the room revokes the role', () => {
     const revoked = { ...room(...people), roomAdmins: [] };
     expect(
@@ -219,6 +231,14 @@ describe('live activity start grant', () => {
     const state = granting({ userIds: [alice.userId] });
     const started = send(state, alice, start(polls), at(1000));
     expect(errors(started)).toEqual([]);
+    const invitedWhileGranted = send(
+      started.state,
+      alice,
+      invite(polls),
+      at(2000)
+    );
+    expect(errors(invitedWhileGranted)).toEqual([]);
+    expect(invitedWhileGranted.direct.length).toBeGreaterThan(0);
     const revoked = send(started.state, host, grant(polls, {}), at(2000));
     expect(errors(revoked)).toEqual([]);
     expect(liveIds(revoked.state)).toEqual([polls]);
@@ -226,10 +246,15 @@ describe('live activity start grant', () => {
     expect(
       errors(send(closedByHost.state, alice, start(polls), at(3000)))
     ).toEqual(['permission_denied']);
-    // What she started stays hers to invite to and close.
+    // A revoked starter can no longer summon the room to what she started.
     const invited = send(revoked.state, alice, invite(polls), at(3000));
-    expect(errors(invited)).toEqual([]);
-    const closed = send(invited.state, alice, close(polls), at(3000));
+    expect(errors(invited)).toEqual(['permission_denied']);
+    expect(invited.direct).toEqual([]);
+    expect(invited.state.roomActivityPace).toEqual(
+      revoked.state.roomActivityPace
+    );
+    // Closing it stays hers.
+    const closed = send(revoked.state, alice, close(polls), at(3000));
     expect(errors(closed)).toEqual([]);
     expect(liveIds(closed.state)).toEqual([]);
   });

@@ -7,6 +7,12 @@ import type { MeetRealtimeTokenPayload } from './primitives';
  */
 export const MEET_CLASS_COHOST_SCOPE = 'class:cohost';
 
+/**
+ * `MEET_REALTIME_SCOPES.participantsManage`, repeated here because
+ * `permissions.ts` imports this module.
+ */
+const MEET_PARTICIPANTS_MANAGE_SCOPE = 'participants:manage';
+
 /** Most room admins one meeting keeps. */
 export const MEET_ROOM_ADMIN_LIMIT = 64;
 
@@ -75,8 +81,9 @@ export function meetRoomAdminFlag(
  */
 export function withMeetRoomAdmin<Token extends MeetRealtimeTokenPayload>(
   state: { roomAdmins?: readonly string[] },
-  token: Token
+  signedToken: Token
 ): Token {
+  const token = withoutGuestHostClaim(signedToken);
   if (token.role === 'host') return token;
   const signed = token.scopes.includes(MEET_CLASS_COHOST_SCOPE);
   const granted =
@@ -93,10 +100,61 @@ export function withMeetRoomAdmin<Token extends MeetRealtimeTokenPayload>(
   };
 }
 
+/**
+ * The host is the meeting creator, a workspace member, so a guest token (an
+ * anonymous guest or an attendee outside the workspace) is never the host,
+ * whatever role it claims. Such a token acts as a speaker and drops the
+ * host-only participant-management scope.
+ */
+function withoutGuestHostClaim<Token extends MeetRealtimeTokenPayload>(
+  token: Token
+): Token {
+  if (!token.guest && token.participantKind !== 'guest') return token;
+  const manages = token.scopes.includes(MEET_PARTICIPANTS_MANAGE_SCOPE);
+  if (token.role !== 'host' && !manages) return token;
+  return {
+    ...token,
+    role: token.role === 'host' ? 'speaker' : token.role,
+    scopes: token.scopes.filter(
+      (scope) => scope !== MEET_PARTICIPANTS_MANAGE_SCOPE
+    ),
+  };
+}
+
 /** Whether the room currently grants an account the room-admin role. */
 export function isMeetRoomAdminGranted(
   state: { roomAdmins?: readonly string[] },
   accountId: string | undefined
 ) {
   return !!accountId && !!state.roomAdmins?.includes(accountId);
+}
+
+/**
+ * Whether a co-host is acting on the host. Muting, removing, overriding media
+ * for, or forgetting the admission of the host, or of any device on a host's
+ * account or the room owner's account, stays with the host. Read from the
+ * room's presence and lifecycle, so a token cannot claim the target's role.
+ */
+export function targetsHostFromCoHost(
+  state: {
+    presence: Readonly<
+      Record<string, { role: string; accountId?: string } | undefined>
+    >;
+    waiting?: Readonly<Record<string, { accountId?: string } | undefined>>;
+    lifecycle?: { ownerAccountId?: string };
+  },
+  token: Pick<MeetRealtimeTokenPayload, 'role'>,
+  targetUserId: string
+) {
+  if (token.role === 'host') return false;
+  const target = state.presence[targetUserId] ?? state.waiting?.[targetUserId];
+  if (state.presence[targetUserId]?.role === 'host') return true;
+  const account = target?.accountId;
+  if (!account) return false;
+  return (
+    account === state.lifecycle?.ownerAccountId ||
+    Object.values(state.presence).some(
+      (person) => person?.role === 'host' && person.accountId === account
+    )
+  );
 }

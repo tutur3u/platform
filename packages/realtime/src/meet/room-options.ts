@@ -43,6 +43,12 @@ const defaultActivity = z
   .regex(/^tool:[a-z0-9-]{1,64}$/)
   .nullable()
   .optional();
+/**
+ * Whether people may open an activity just for themselves while the room runs
+ * live activities. Unset or on lets them; off keeps everyone except hosts and
+ * co-hosts to the room's live activities. Hosts and co-hosts set it.
+ */
+const personalActivities = z.boolean().optional();
 export const meetRoomSettingsPatchSchema = z.object({
   /** Mira's meeting language; hosts and co-hosts set it. */
   assistantLanguage: meetAssistantLanguageSchema.optional(),
@@ -53,6 +59,7 @@ export const meetRoomSettingsPatchSchema = z.object({
   advancedTools,
   navigationAutoAccept,
   defaultActivity,
+  personalActivities,
   ...meetJoinQrPatchSettings,
   eventMode: z
     .union([
@@ -87,6 +94,7 @@ export const meetRoomSettingsSchema = z.object({
   advancedTools,
   navigationAutoAccept,
   defaultActivity,
+  personalActivities,
   ...meetJoinQrSettings,
   eventModeExpiresAt: z.number().int().positive().optional(),
   skipLobby: z.boolean().optional(),

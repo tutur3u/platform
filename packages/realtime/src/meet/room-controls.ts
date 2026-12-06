@@ -13,6 +13,7 @@ import {
   isMeetMediaLocked,
   meetTrackKind,
 } from './permissions';
+import { targetsHostFromCoHost } from './room-admins';
 import type {
   MeetRealtimePresence,
   MeetRealtimeTrackKind,
@@ -47,14 +48,16 @@ import { denied, outcome } from './room-outcome';
 import { applyTranscription } from './transcription';
 
 /**
- * Room settings the activity lead (the host and the room admins) may write:
+ * Room settings the activity lead (the host and the co-hosts) may write:
  * who may open the room's tools, whether Follow & Summon move people at once,
- * and the activity that opens for everyone who joins.
+ * the activity that opens for everyone who joins, and whether people may open
+ * an activity just for themselves.
  */
 export const MEET_ACTIVITY_SETTING_KEYS: readonly string[] = [
   'advancedTools',
   'navigationAutoAccept',
   'defaultActivity',
+  'personalActivities',
 ];
 
 export function approvedParticipantsMessage(
@@ -236,12 +239,26 @@ export function applyRoomControl(
     message.type === 'room.title.update' &&
     !!state.presence[token.userId] &&
     canRenameMeetRoom(token);
+  // Every other control is the host's or a present co-host's, except ending
+  // the meeting for everyone, which stays with the host. Renaming keeps its
+  // own rename check above.
+  const coHostControl =
+    message.type !== 'room.end' &&
+    message.type !== 'room.title.update' &&
+    !!state.presence[token.userId] &&
+    canMeetRealtimeLeadActivities(token);
+  const target =
+    message.type === 'room.mediaOverride' || message.type === 'admission.forget'
+      ? message.userId
+      : undefined;
   if (
     (requiresPresence && (!state.presence[token.userId] || lacksCapability)) ||
     (!requiresPresence &&
       token.role !== 'host' &&
+      !coHostControl &&
       !renamesAsCoHost &&
-      !setsAssistantLanguage)
+      !setsAssistantLanguage) ||
+    (target !== undefined && targetsHostFromCoHost(state, token, target))
   )
     return denied(
       state,

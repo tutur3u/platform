@@ -6,7 +6,6 @@ import {
 } from './room';
 import {
   canReceiveMeetRoomAdmin,
-  isMeetRoomAdminGranted,
   MEET_ROOM_ADMIN_LIMIT,
   meetRoomAdminKey,
 } from './room-admins';
@@ -14,8 +13,8 @@ import { applyMeetRoomSettings } from './room-controls';
 import { denied, outcome } from './room-outcome';
 
 /**
- * The host and room admins can grant this meeting-scoped role to signed-in
- * attendees. The host revokes grants, restoring media locks immediately.
+ * Only the host appoints or removes co-hosts (this meeting-scoped role) for
+ * signed-in attendees. Removal restores media locks immediately.
  */
 export function applyRoomAdminCommand(
   state: MeetRoomSnapshot,
@@ -29,12 +28,11 @@ export function applyRoomAdminCommand(
   now: string
 ): MeetRoomOutcome {
   const { requestId, admin } = message;
-  const host = token.role === 'host';
   // Event rooms take their co-hosts from the room record (`co_host_ids`).
   if (
     state.ended ||
     token.guest ||
-    (!host && (!admin || !isMeetRoomAdminGranted(state, token.accountId))) ||
+    token.role !== 'host' ||
     token.eventRoom ||
     !state.presence[token.userId]
   )
@@ -58,10 +56,8 @@ export function applyRoomAdminCommand(
     ...(person ? { userId: person.userId } : {}),
     admin,
   };
-  // Only the host receives the key needed to revoke an offline grant.
-  const reply = [
-    { ...event, ...(host ? { key } : {}), ...(requestId ? { requestId } : {}) },
-  ];
+  // The host receives the key needed to revoke an offline grant.
+  const reply = [{ ...event, key, ...(requestId ? { requestId } : {}) }];
   if (listed === admin && (!person || !!person.roomAdmin === admin))
     return outcome(state, { reply });
   const roomAdmins = admin

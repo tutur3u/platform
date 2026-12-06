@@ -100,7 +100,7 @@ describe('persistent room controls', () => {
     ).toBe(false);
   });
 
-  it('limits activity visibility changes to admitted room managers', () => {
+  it('limits room settings changes to admitted hosts and co-hosts', () => {
     const state = admitted();
     const patch = {
       type: 'room.settings.update',
@@ -130,7 +130,7 @@ describe('persistent room controls', () => {
       },
       cohost
     );
-    expect(mixed.state.settings?.saveChat).toBeUndefined();
+    expect(mixed.state.settings?.saveChat).toBe(true);
   });
   it('remembers an admitted identity across leaving and permits host revocation', () => {
     const state = admitted();

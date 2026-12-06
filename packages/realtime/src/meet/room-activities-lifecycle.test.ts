@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { meetRealtimeClientMessageSchema } from './messages';
 import { createMeetPresence, releaseParticipant } from './room';
 import { gateRoomActivities } from './room-activities';
 import { admitOrHold } from './room-admission';
@@ -229,6 +230,28 @@ describe('live activity lifecycle', () => {
     expect(liveIds(closed.state)).toEqual(['tool:polls']);
     // Pacing keeps only people still in the room.
     expect(closed.state.roomActivityPace?.[host.userId]).toBeUndefined();
+  });
+
+  it('accepts only a UUID board id, and only on the board activity', () => {
+    const board = '3f1c6a52-9b1d-4e0a-8f7e-2d3c4b5a6978';
+    const parse = (activityId: string, boardId: unknown) =>
+      meetRealtimeClientMessageSchema.safeParse({
+        type: 'activity.live.start',
+        activityId,
+        boardId,
+      }).success;
+    expect(parse('board', board)).toBe(true);
+    for (const boardId of [
+      '',
+      'board-1',
+      `${board}x`,
+      `${board}${'0'.repeat(4096)}`,
+      '<img src=x onerror=alert(1)>',
+      board.replaceAll('-', ''),
+      42,
+    ])
+      expect(parse('board', boardId)).toBe(false);
+    expect(parse('tool:polls', board)).toBe(false);
   });
 
   it('clears the list when the call ends', () => {

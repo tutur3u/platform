@@ -203,16 +203,19 @@ describe('roomService activities.assessment.analysis', () => {
     expect(res.status).toBe(409);
   });
 
-  it('refuses a present co-host without participant-management scope', () => {
+  it('answers a present co-host like the host', () => {
     const state = answered([guest.userId]);
     for (const action of [
       'activities.assessment.analysis.authorize',
       'activities.assessment.analysis',
     ]) {
       const result = roomService(state, server(cohost), { action });
-      expect(result.status).toBe(403);
-      expect(result.state.assessmentAnalysis).toBeUndefined();
+      expect(result.status).toBeUndefined();
     }
+    const reserved = roomService(state, server(cohost), {
+      action: 'activities.assessment.analysis',
+    });
+    expect(reserved.body).toEqual({ requestId: expect.any(String) });
   });
 
   it('refuses an approved but absent co-host with participant-management scope', () => {

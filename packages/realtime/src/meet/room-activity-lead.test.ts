@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   canMeetRealtimeLeadActivities,
-  canMeetRealtimeManageParticipants,
-  getMeetRealtimeScopesForRole,
-  MEET_REALTIME_SCOPES,
   receivesMeetToolFrame,
 } from './permissions';
 import { MEET_CLASS_COHOST_SCOPE, withMeetRoomAdmin } from './room-admins';
@@ -16,7 +13,6 @@ import {
   frame,
   host,
   leads,
-  lobbyMember,
   member,
   nonLeads,
   questionId,
@@ -177,89 +173,6 @@ describe('people who do not lead activities stay refused', () => {
     expect(errorOf(await frame(state, forgedCohost, summon))).toBe(
       'permission_denied'
     );
-  });
-});
-
-describe('leading activities grants no participant management', () => {
-  const managed = [
-    {
-      type: 'admission.decide',
-      userId: lobbyMember.userId,
-      admit: true,
-      requestId: 'admit',
-    },
-    {
-      type: 'participant.mute',
-      userId: member.userId,
-      kinds: ['audio'],
-      requestId: 'mute',
-    },
-    { type: 'participant.remove', userId: member.userId, requestId: 'remove' },
-    { type: 'admission.decideAll', admit: true, requestId: 'admit-all' },
-  ];
-
-  for (const [name, lead] of Object.entries({
-    cohost: leads.cohost,
-    eventCohost: leads.eventCohost,
-  }))
-    it(`still refuses the ${name} admitting, force-muting and removing`, async () => {
-      const state = await room();
-      expect(
-        canMeetRealtimeManageParticipants(withMeetRoomAdmin(state, lead))
-      ).toBe(false);
-      for (const message of managed) {
-        const result = await frame(state, lead, message);
-        expect(errorOf(result)).toBe('permission_denied');
-        expect(result.state.waiting[lobbyMember.userId]).toBeDefined();
-        expect(result.state.presence[member.userId]).toBeDefined();
-        expect(result.disconnect).toEqual([]);
-      }
-    });
-
-  it('keeps join-QR settings with participant management and refuses a mixed patch from a co-host', async () => {
-    const state = await room();
-    for (const settings of [
-      { joinQrHidden: true },
-      { advancedTools: 'everyone', joinQrHidden: true },
-      { defaultActivity: 'tool:polls', joinQrPinned: true },
-    ]) {
-      const refused = await frame(state, cohost, settingsFrame(settings));
-      expect(errorOf(refused)).toBe('permission_denied');
-      expect(refused.state.settings).toEqual(state.settings);
-    }
-    const mixed = await frame(
-      state,
-      host,
-      settingsFrame({ advancedTools: 'everyone', joinQrHidden: true })
-    );
-    expect(errorOf(mixed)).toBeUndefined();
-    expect(mixed.state.settings).toMatchObject({
-      advancedTools: 'everyone',
-      joinQrHidden: true,
-    });
-  });
-
-  it('keeps media locks and other room settings off the co-host', async () => {
-    const state = await room();
-    for (const settings of [
-      { micsLocked: true },
-      { advancedTools: 'everyone', micsLocked: true },
-      { advancedTools: 'everyone', transport: 'presence' },
-      { transport: 'presence' },
-    ]) {
-      const result = await frame(state, cohost, settingsFrame(settings));
-      expect(errorOf(result)).toBe('permission_denied');
-    }
-  });
-
-  it('mints participants:manage for the host role only', () => {
-    expect(getMeetRealtimeScopesForRole('host')).toContain(
-      MEET_REALTIME_SCOPES.participantsManage
-    );
-    for (const role of ['speaker', 'viewer'] as const)
-      expect(getMeetRealtimeScopesForRole(role)).not.toContain(
-        MEET_REALTIME_SCOPES.participantsManage
-      );
   });
 });
 

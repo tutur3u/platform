@@ -65,11 +65,21 @@ export function canMeetRealtimeUpdateStage(
   return hasMeetRealtimeScope(token, MEET_REALTIME_SCOPES.stageWrite);
 }
 
-/** Admitting from the lobby, force-muting and removing are one capability. */
+/**
+ * Admitting from the lobby, force-muting and removing are one capability: the
+ * host (`participants:manage`) and co-hosts (the room admins). Actions that
+ * target the host stay with the host (`targetsHostFromCoHost`).
+ */
 export function canMeetRealtimeManageParticipants(
-  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'>
+  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'> &
+    Partial<
+      Pick<MeetRealtimeTokenPayload, 'guest' | 'participantKind' | 'accountId'>
+    >
 ) {
-  return hasMeetRealtimeScope(token, MEET_REALTIME_SCOPES.participantsManage);
+  return (
+    hasMeetRealtimeScope(token, MEET_REALTIME_SCOPES.participantsManage) ||
+    isMeetRoomAdmin(token)
+  );
 }
 
 /**
@@ -85,9 +95,8 @@ export function canMeetRealtimeRunActivities(
 /**
  * Who leads the activities they run: Follow & Summon, closing an activity for
  * the room, the activity settings (`advancedTools`, `navigationAutoAccept`,
- * `defaultActivity`) and Q&A moderation. The same people who run activities:
- * the host and the room admins. It never grants participant management;
- * admitting, force-muting and removing stay with `participants:manage`.
+ * `defaultActivity`, `personalActivities`) and Q&A moderation. The same
+ * people who run activities: the host and the room admins.
  */
 export function canMeetRealtimeLeadActivities(
   token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'> &
@@ -252,9 +261,9 @@ const MANAGER_ACTIVITY_FRAMES = new Set([
 
 /**
  * Whether a message for the room's managers reaches this token. Participant
- * managers get all of them. The activity view and manager-only poll changes
- * also go to workspace co-hosts, who run activities and polls without managing
- * participants; nothing else reaches them.
+ * managers (the host and co-hosts) get all of them. The activity view and
+ * manager-only poll changes also go to anyone who runs activities; nothing
+ * else reaches them.
  * Every transport delivers manager messages through this one rule.
  */
 export function receivesMeetManagerMessage(

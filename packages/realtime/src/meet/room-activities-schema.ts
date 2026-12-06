@@ -42,7 +42,11 @@ export type MeetLiveRoomActivity = {
   startedBy: string;
   /** Room time it started, epoch ms. */
   startedAt: number;
-  /** The saved Tuturuuu Whiteboard board, for a board activity. */
+  /**
+   * The saved Tuturuuu Whiteboard board the starter named, for a board
+   * activity. Untrusted: the room checks only its shape, and it grants no
+   * access. Each viewer opens the board through their own signed board claim.
+   */
   boardId?: string;
 };
 

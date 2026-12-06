@@ -37,7 +37,11 @@ import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import { recordWorkspaceMember } from './room-workspace-members';
 import { applyRoomNavigation } from './room-navigation';
-import { applyLiveRoomActivity, gateRoomActivities } from './room-activities';
+import {
+  applyLiveRoomActivity,
+  gateRoomActivities,
+  refusesPersonalActivity,
+} from './room-activities';
 import { applySameRoomAudioCommand } from './room-same-room-audio';
 import { applySameRoomTelemetryCommand } from './room-same-room-telemetry';
 import {
@@ -47,6 +51,7 @@ import {
 } from './room-media-role';
 import { retireIdlePublication } from './room-idle';
 import { applyRoomAdminCommand } from './room-admin-command';
+import { targetsHostFromCoHost } from './room-admins';
 import {
   applyBoardClaim,
   dropExpiredBoardKeys,
@@ -287,6 +292,8 @@ function dispatchMeetRoomCommand(
     case 'presence.update': {
       const capacityError = roomCapacityError(state, token);
       if (capacityError) return denied(state, capacityError);
+      if (refusesPersonalActivity(state, token, message.activeActivityId))
+        return denied(state, 'personal_activities_off');
       const existing = state.presence[userId] ?? createMeetPresence(token, now);
       const updated: MeetRealtimePresence = {
         ...existing,
@@ -445,7 +452,10 @@ function dispatchMeetRoomCommand(
         : denied(state, 'awaiting_admission');
 
     case 'participant.mute': {
-      if (!canMeetRealtimeManageParticipants(token)) {
+      if (
+        !canMeetRealtimeManageParticipants(token) ||
+        targetsHostFromCoHost(state, token, message.userId)
+      ) {
         return denied(state, 'permission_denied', message.requestId);
       }
 
@@ -484,7 +494,10 @@ function dispatchMeetRoomCommand(
     }
 
     case 'participant.remove': {
-      if (!canMeetRealtimeManageParticipants(token)) {
+      if (
+        !canMeetRealtimeManageParticipants(token) ||
+        targetsHostFromCoHost(state, token, message.userId)
+      ) {
         return denied(state, 'permission_denied', message.requestId);
       }
       if (message.userId === userId) {
