@@ -11,7 +11,7 @@ import {
   getClientMessages,
   WIKI_READER_CLIENT_MESSAGE_PATHS,
 } from '@/i18n/client-messages';
-import { supportedLocales } from '@/i18n/routing';
+import { type Locale, supportedLocales } from '@/i18n/routing';
 import { getWikiPage, listWikiPages } from '@/lib/wiki/pages';
 import {
   authorizePublicWikiReader,
@@ -35,7 +35,7 @@ async function renderPublicWikiSpace({
   path,
   space,
 }: {
-  locale: string;
+  locale: Locale;
   base: string;
   path: string;
   space: PublicWikiSpace;
