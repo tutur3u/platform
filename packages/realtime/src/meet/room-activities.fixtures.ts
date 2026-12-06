@@ -151,6 +151,15 @@ export const invite = (
   ...(targets ? { targets } : {}),
 });
 
+export const grant = (
+  value: { all?: boolean; userIds?: string[] },
+  requestId = 'grant'
+): MeetRealtimeClientMessage => ({
+  type: 'activity.live.grant',
+  requestId,
+  ...value,
+});
+
 export const errors = (result: MeetRoomOutcome) =>
   result.reply.flatMap((message) =>
     message.type === 'error' ? [message.error] : []

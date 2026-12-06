@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMeetPresence, releaseParticipant } from './room';
+import { gateRoomActivities } from './room-activities';
 import { admitOrHold } from './room-admission';
 import {
   alice,
@@ -63,6 +64,7 @@ describe('live activity lifecycle', () => {
           startedAt: Date.parse(now),
         },
       ],
+      grant: { all: false, userIds: [] },
       serverNow: now,
     });
     expect(ofType(polls.reply, 'room.activities')[0]?.requestId).toBe(
@@ -79,18 +81,37 @@ describe('live activity lifecycle', () => {
     ]);
   });
 
-  it('scenario A: a late joiner gets both live activities right after room.settings', () => {
+  it('scenario A: a late joiner gets both live activities right after room.settings, then one Summon for the newest', () => {
     const { state } = scenarioA();
     const late = token(20, 'speaker');
     const joined = admitOrHold(state, late, at(2000), on);
     const [settings] = ofType(joined.reply, 'room.settings');
     expect(settings?.features).toContain(MEET_LIVE_ACTIVITIES_FEATURE);
-    const [next] = afterSettings(joined.reply);
-    expect(next).toMatchObject({
+    const [list, invited] = afterSettings(joined.reply);
+    expect(list).toMatchObject({
       type: 'room.activities',
       live: [{ id: 'tool:polls' }, { id: 'board' }],
       serverNow: at(2000),
     });
+    // Older clients show Join / Not now for the newest entry only.
+    expect(invited).toEqual({
+      type: 'navigation',
+      mode: 'summon',
+      from: host.userId,
+      view: { surface: 'board' },
+      forced: true,
+      ask: true,
+      createdAt: at(2000),
+    });
+    expect(ofType(joined.reply, 'navigation')).toEqual([invited]);
+  });
+
+  it('sends a joiner no Summon while nothing is live', () => {
+    const joiner = token(22, 'speaker');
+    const gated = gateRoomActivities(room(host), joiner, on);
+    const joined = admitOrHold(gated, joiner, now, on);
+    expect(ofType(joined.reply, 'room.activities')[0]?.live).toEqual([]);
+    expect(ofType(joined.reply, 'navigation')).toEqual([]);
   });
 
   it('scenario A: a joiner admitted from the lobby gets the list right after room.settings', () => {
@@ -107,10 +128,18 @@ describe('live activity lifecycle', () => {
     const toJoiner = admitted.direct
       .filter((entry) => entry.userId === waiting.userId)
       .map((entry) => entry.message);
-    expect(afterSettings(toJoiner)[0]).toMatchObject({
+    const [list, invited] = afterSettings(toJoiner);
+    expect(list).toMatchObject({
       type: 'room.activities',
       live: [{ id: 'tool:polls' }, { id: 'board' }],
     });
+    expect(invited).toMatchObject({
+      type: 'navigation',
+      mode: 'summon',
+      view: { surface: 'board' },
+      ask: true,
+    });
+    expect(ofType(toJoiner, 'navigation')).toHaveLength(1);
   });
 
   it('D-Q1: a declined invite changes nothing and the activity stays open to reopen until Close for everyone', () => {

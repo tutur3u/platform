@@ -128,11 +128,19 @@ export {
   MEET_LIVE_ACTIVITIES_ENV,
   MEET_LIVE_ACTIVITIES_FEATURE,
   MEET_LIVE_ACTIVITIES_ROOMS_ENV,
+  MEET_LIVE_ACTIVITY_GRANT_LIMIT,
   MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS,
   MEET_LIVE_ACTIVITY_LIMIT,
+  MEET_LIVE_ACTIVITY_NO_GRANT,
+  type MeetLiveActivityStartGrant,
   type MeetLiveRoomActivity,
   meetLiveActivityIdSchema,
 } from './room-activities-schema';
+export {
+  activityStartGrant,
+  canRunLiveActivity,
+  canStartLiveActivity,
+} from './room-activity-grant';
 export {
   applyRoomNavigation,
   MEET_NAVIGATION_REQUEST_INTERVAL_MS,

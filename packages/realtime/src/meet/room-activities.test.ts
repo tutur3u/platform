@@ -12,6 +12,7 @@ import {
   elsewhere,
   errors,
   eventCohost,
+  grant,
   granted,
   guest,
   guestClaimingCohost,
@@ -22,7 +23,6 @@ import {
   now,
   off,
   ofType,
-  on,
   room,
   send,
   start,
@@ -250,8 +250,15 @@ describe('live activities feature gate', () => {
     }
   );
 
-  it('advertises the feature only while the room is on, and drops the list when it turns off', () => {
+  it('advertises the feature only while the room is on, and drops the list and grant when it turns off', () => {
     const started = send(room(host, alice), host, start('tool:polls'));
+    const withGrant = send(
+      started.state,
+      host,
+      grant({ userIds: [alice.userId] }),
+      at(500)
+    );
+    expect(withGrant.state.activityStartGrant?.userIds).toEqual([alice.userId]);
     expect(started.state.roomActivitiesEnabled).toBe(true);
     const settings = send(
       started.state,
@@ -263,7 +270,7 @@ describe('live activities feature gate', () => {
       MEET_LIVE_ACTIVITIES_FEATURE
     );
     const turnedOff = send(
-      started.state,
+      withGrant.state,
       alice,
       { type: 'presence.resync' },
       at(1000),
@@ -271,6 +278,7 @@ describe('live activities feature gate', () => {
     );
     expect(turnedOff.state.roomActivitiesEnabled).toBeUndefined();
     expect(turnedOff.state.roomActivities).toBeUndefined();
+    expect(turnedOff.state.activityStartGrant).toBeUndefined();
     const offSettings = send(
       turnedOff.state,
       host,

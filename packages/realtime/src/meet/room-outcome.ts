@@ -32,6 +32,7 @@ export const ENDED_ROOM_TOOLS = {
   roomAdmins: undefined,
   roomActivities: undefined,
   roomActivityPace: undefined,
+  activityStartGrant: undefined,
   liveActivities: undefined,
   liveActivityLimits: undefined,
   penboard: undefined,

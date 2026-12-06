@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 /**
- * Room-owned live activities: a host or room admin starts one for everyone,
- * people are invited rather than moved, and every admitted participant may
- * open it until someone runs Close for everyone or the call ends.
+ * Room-owned live activities: a host or room admin, or a participant they
+ * grant, starts one for everyone. People are invited rather than moved, and
+ * every admitted participant may open it until someone runs Close for
+ * everyone or the call ends.
  */
 
 /** The `room.settings` feature a room lists while live activities are on. */
@@ -24,6 +25,8 @@ export const MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS = 1000;
 /** Starts and closes per sender are spaced by at least this much. */
 export const MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS = 200;
 export const MEET_LIVE_ACTIVITY_MAX_TARGETS = 200;
+/** Most participants the start grant lists by id. */
+export const MEET_LIVE_ACTIVITY_GRANT_LIMIT = 200;
 
 /** A stage id with the presence and view length limit. */
 export const meetLiveActivityIdSchema = z
@@ -39,6 +42,22 @@ export type MeetLiveRoomActivity = {
   startedAt: number;
   /** The saved Tuturuuu Whiteboard board, for a board activity. */
   boardId?: string;
+};
+
+/**
+ * Who besides a host or room admin may start a live activity, for the rest
+ * of this call. Never covers a guest, even with `all`.
+ */
+export type MeetLiveActivityStartGrant = {
+  /** Every admitted signed-in participant. */
+  all: boolean;
+  /** Participant ids granted one by one. */
+  userIds: string[];
+};
+
+export const MEET_LIVE_ACTIVITY_NO_GRANT: MeetLiveActivityStartGrant = {
+  all: false,
+  userIds: [],
 };
 
 const requestId = z.string().trim().min(1).max(120).optional();
@@ -76,6 +95,15 @@ export const liveRoomActivityClientMessages = [
       requestId,
     })
     .strict(),
+  // Replaces the whole grant; omitted fields reset to no one.
+  z
+    .object({
+      type: z.literal('activity.live.grant'),
+      all: z.boolean().optional(),
+      userIds: z.array(z.uuid()).max(MEET_LIVE_ACTIVITY_GRANT_LIMIT).optional(),
+      requestId,
+    })
+    .strict(),
 ] as const;
 
 export type LiveRoomActivityClientMessage = z.infer<
@@ -85,8 +113,10 @@ export type LiveRoomActivityClientMessage = z.infer<
 export type LiveRoomActivitiesServerMessage = {
   type: 'room.activities';
   live: MeetLiveRoomActivity[];
+  /** Who besides hosts and room admins may start one. */
+  grant: MeetLiveActivityStartGrant;
   /** The room's clock when it sent the list. */
   serverNow: string;
-  /** Set on the reply to the sender's start, close or invite. */
+  /** Set on the reply to the sender's start, close, invite or grant. */
   requestId?: string;
 };

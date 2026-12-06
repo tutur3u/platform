@@ -125,6 +125,8 @@ export interface MeetRoomSnapshot
   roomActivitiesEnabled?: true;
   /** Sender user id -> last live activity change and invite (epoch ms). */
   roomActivityPace?: Record<string, { change?: number; invite?: number }>;
+  /** Who besides room admins may start one; cleared when the call ends. */
+  activityStartGrant?: import('./room-activities-schema').MeetLiveActivityStartGrant;
   /** Opt-in same-room audio groups (behind MEET_SAME_ROOM_AUDIO_ENABLED). */
   sameRoomAudioGroups?: MeetSameRoomAudioGroup[];
   /** Sender user id -> last accepted same-room audio command (epoch ms). */

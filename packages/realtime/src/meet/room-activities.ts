@@ -17,13 +17,22 @@ import {
   MEET_LIVE_ACTIVITY_LIMIT,
   type MeetLiveRoomActivity,
 } from './room-activities-schema';
+import {
+  activityStartGrant,
+  canRunLiveActivity,
+  canStartLiveActivity,
+  replacedStartGrant,
+} from './room-activity-grant';
 import { roomSettingsMessage } from './room-controls';
 import { denied, outcome } from './room-outcome';
 
 type GateToken = Pick<MeetRealtimeTokenPayload, 'roomId' | 'meetingId'>;
 type GatedState = Pick<
   MeetRoomSnapshot,
-  'roomActivities' | 'roomActivitiesEnabled' | 'roomActivityPace'
+  | 'roomActivities'
+  | 'roomActivitiesEnabled'
+  | 'roomActivityPace'
+  | 'activityStartGrant'
 >;
 
 /**
@@ -43,7 +52,8 @@ export function liveRoomActivitiesEnabled(
 /**
  * Records the gate on the room, so every `room.settings` the room sends
  * lists the feature exactly while it is on. A room that turns it off drops
- * its live list, so turning it back on later starts empty. Unchanged rooms
+ * its live list and grant, so turning it back on later starts empty and
+ * grants no one. Unchanged rooms
  * keep their state object.
  */
 export function gateRoomActivities<State extends GatedState>(
@@ -59,6 +69,7 @@ export function gateRoomActivities<State extends GatedState>(
     roomActivitiesEnabled: undefined,
     roomActivities: undefined,
     roomActivityPace: undefined,
+    activityStartGrant: undefined,
   };
 }
 
@@ -70,6 +81,7 @@ export function roomActivitiesMessage(
   return {
     type: 'room.activities',
     live: state.roomActivities ?? [],
+    grant: activityStartGrant(state),
     serverNow: now,
     ...(requestId ? { requestId } : {}),
   };
@@ -77,15 +89,22 @@ export function roomActivitiesMessage(
 
 /**
  * What an admitted joiner receives in place of a bare `room.settings`: the
- * settings, then the live list while the room runs live activities.
+ * settings, then, while the room runs live activities, the live list and one
+ * Summon for the newest live entry. Clients without live activities show
+ * that Summon as their Join / Not now prompt; newer clients invite from the
+ * list instead.
  */
 export function roomJoinSettings(
   state: MeetRoomSnapshot,
   now: string
 ): MeetRealtimeServerMessage[] {
+  const settings = roomSettingsMessage(state, now);
+  if (!state.roomActivitiesEnabled) return [settings];
+  const newest = state.roomActivities?.at(-1);
   return [
-    roomSettingsMessage(state, now),
-    ...(state.roomActivitiesEnabled ? [roomActivitiesMessage(state, now)] : []),
+    settings,
+    roomActivitiesMessage(state, now),
+    ...(newest ? [summonMessage(newest.startedBy, newest.id, now)] : []),
   ];
 }
 
@@ -111,7 +130,8 @@ function isLiveRoomActivityMessage(
   return (
     message.type === 'activity.live.start' ||
     message.type === 'activity.live.close' ||
-    message.type === 'activity.live.invite'
+    message.type === 'activity.live.invite' ||
+    message.type === 'activity.live.grant'
   );
 }
 
@@ -137,13 +157,12 @@ function tooSoon(last: number | undefined, time: number, interval: number) {
  * Join / Not now prompt. Accepting or declining changes nothing here: the
  * activity stays open to everyone until Close for everyone.
  */
-function summon(
+function summonMessage(
   sender: string,
   activityId: string,
-  targets: string[],
   now: string
-): MeetRoomOutcome['direct'] {
-  const message: MeetRealtimeServerMessage = {
+): MeetRealtimeServerMessage {
+  return {
     type: 'navigation',
     mode: 'summon',
     from: sender,
@@ -152,6 +171,15 @@ function summon(
     ask: true,
     createdAt: now,
   };
+}
+
+function summon(
+  sender: string,
+  activityId: string,
+  targets: string[],
+  now: string
+): MeetRoomOutcome['direct'] {
+  const message = summonMessage(sender, activityId, now);
   return targets.map((userId) => ({ userId, message }));
 }
 
@@ -168,10 +196,12 @@ function inviteTargets(
 }
 
 /**
- * Start, invite and Close for everyone. Only a host or room admin (never a
- * guest, whatever its token claims) runs them, and only in a room with live
- * activities on. Opening a live activity needs no frame: any admitted
- * participant sets their own presence `activeActivityId`, as today.
+ * Start, invite, Close for everyone and the start grant, only in a room with
+ * live activities on. A host or room admin (never a guest, whatever its
+ * token claims) runs all of them and alone sets the grant. A participant the
+ * grant covers may start, then invite to and close what they started.
+ * Opening a live activity needs no frame: any admitted participant sets
+ * their own presence `activeActivityId`, as today.
  */
 export function applyLiveRoomActivity(
   state: MeetRoomSnapshot,
@@ -181,21 +211,43 @@ export function applyLiveRoomActivity(
   features: Pick<MeetClassFeatures, 'liveActivityRooms'>
 ): MeetRoomOutcome | null {
   if (!isLiveRoomActivityMessage(message)) return null;
-  const { requestId, activityId } = message;
+  const { requestId } = message;
   if (!liveRoomActivitiesEnabled(features, token))
     return denied(state, 'live_activities_unavailable', requestId);
   const sender = token.userId;
   if (!state.presence[sender])
     return denied(state, 'awaiting_admission', requestId);
-  if (!canMeetRealtimeRunActivities(token))
-    return denied(state, 'permission_denied', requestId);
 
   const time = Date.parse(now);
-  const live = state.roomActivities ?? [];
-  const current = live.find((activity) => activity.id === activityId);
   const pace = state.roomActivityPace?.[sender];
   const ack = (next: MeetRoomSnapshot) =>
     requestId ? [roomActivitiesMessage(next, now, requestId)] : [];
+
+  if (message.type === 'activity.live.grant') {
+    // Room admins only: a granted participant cannot grant others.
+    if (!canMeetRealtimeRunActivities(token))
+      return denied(state, 'permission_denied', requestId);
+    if (tooSoon(pace?.change, time, MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS))
+      return denied(state, 'activity_live_rate_limited', requestId);
+    const next = {
+      ...state,
+      activityStartGrant: replacedStartGrant(message),
+      roomActivityPace: paced(state, sender, { change: time }),
+    };
+    return outcome(next, {
+      broadcast: [roomActivitiesMessage(next, now)],
+      reply: ack(next),
+    });
+  }
+
+  const { activityId } = message;
+  const live = state.roomActivities ?? [];
+  const current = live.find((activity) => activity.id === activityId);
+  const allowed =
+    message.type === 'activity.live.start'
+      ? canStartLiveActivity(state, token)
+      : canRunLiveActivity(token, current);
+  if (!allowed) return denied(state, 'permission_denied', requestId);
 
   if (message.type === 'activity.live.invite') {
     if (!current) return denied(state, 'activity_not_live', requestId);
