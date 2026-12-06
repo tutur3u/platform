@@ -190,6 +190,7 @@ test('TypeScript changes map to oxc, oxlint, guards, vitest and type-check', () 
     'oxlint',
     'server-console',
     'fetch-receiver',
+    'crypto-update-encoding',
     'internal-app-auth',
     'satellite-cookie-auth',
     'browser-session-surface',

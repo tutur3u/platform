@@ -23,6 +23,11 @@ const AUTH_GUARDS = [
     summary: 'Worker route and SDK fetch dependencies keep their receiver',
   },
   {
+    name: 'crypto-update-encoding',
+    script: 'scripts/check-crypto-update-encoding.js',
+    summary: 'Cipher input is a Buffer or names its encoding for workerd',
+  },
+  {
     name: 'internal-app-auth',
     script: 'scripts/check-internal-app-auth.js',
     summary: 'Registered app auth surfaces use app sessions',

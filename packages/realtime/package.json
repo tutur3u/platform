@@ -71,7 +71,9 @@
   "devDependencies": {
     "@tuturuuu/typescript-config": "workspace:*",
     "@types/node": "^26.6.5",
+    "esbuild": "0.28.2",
     "fast-check": "^4.10.2",
+    "miniflare": "5.20261127.0-beta",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
   }

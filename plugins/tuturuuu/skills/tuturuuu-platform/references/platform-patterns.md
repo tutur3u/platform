@@ -401,6 +401,10 @@ protocol and its explicitly in-memory regression boundary.
   dependency or client method. Workerd rejects a call with the dependency
   object as its receiver, even when Node-based mocks accept it. Use the
   receiver-sensitive tests and the `fetch-receiver` gate to check the adapter.
+- Pass a `Buffer` or typed array, or an explicit input encoding, to cipher and
+  decipher `update()`. Workerd rejects a bare string that Node and Bun accept,
+  so crypto that runs on Workers needs a workerd test; the
+  `crypto-update-encoding` gate checks apps and packages.
 - Serialize every CSV export with `objectRowsToSafeCsv` / `matrixToSafeCsv`
   from `@tuturuuu/utils/csv-safe`, and pass XLSX rows through
   `escapeSpreadsheetRows` / `escapeSpreadsheetMatrix` before `json_to_sheet` /
