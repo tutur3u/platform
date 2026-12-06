@@ -1,3 +1,5 @@
+const { execFileSync } = require('node:child_process');
+
 // Gateway mounts that the dated standing rule never admits. Each one needs
 // its own landed admission commit, cited by full URL on the gateway config's
 // usage-allowlist entry in the change that adds its MOUNT_<APP> binding. A
@@ -5,6 +7,55 @@
 const COMMIT_ONLY_MOUNT_APPS = Object.freeze(['external', 'playground']);
 const LANDED_COMMIT_URL =
   /^https:\/\/github\.com\/tutur3u\/platform\/commit\/[0-9a-f]{40}$/;
+
+// Dated standing rules for gateway mounts. A ref is `<rule>/<app>` and admits
+// only an app that its own rule lists, bound to that mount's exact gateway
+// config digest, so IRIS-GATEWAY-MOUNT-ADMISSION-20261128/research and
+// IRIS-GATEWAY-MOUNT-ADMISSION-20261206/forms both fail.
+const GATEWAY_MOUNT_APPS = Object.freeze([
+  'forms',
+  'chat',
+  'git',
+  'rewise',
+  'cms',
+  'ai',
+  'inventory',
+  'drive',
+  'storefront',
+  'pay',
+  'workspace',
+  'worlds',
+  'lettin',
+  'shortener',
+  'mastermind',
+  'calendar',
+  'colab',
+  'track',
+  'contacts',
+  'finance',
+  'mail',
+  'tasks',
+]);
+const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,
+  'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']),
+});
+const GATEWAY_MOUNT_DECISIONS = Object.entries(
+  GATEWAY_MOUNT_ADMISSION_RULES
+).map(([rule, apps]) => ({
+  apps: new Set(apps),
+  pattern: new RegExp(`^${rule}/(${apps.join('|')})$`),
+}));
+
+/** The app a dated standing-rule ref admits, or null for any other text. */
+function gatewayMountDecisionApp(decision) {
+  if (typeof decision !== 'string') return null;
+  for (const { apps, pattern } of GATEWAY_MOUNT_DECISIONS) {
+    const match = pattern.exec(decision);
+    if (match && apps.has(match[1])) return match[1];
+  }
+  return null;
+}
 
 /** JSONC without comments or trailing commas; string contents are kept. */
 function stripJsonc(source) {
@@ -122,11 +173,77 @@ function commitOnlyMountProblems(configPath, allowlist, mountsAdded = []) {
     .concat(unsafe);
 }
 
+/** The file whose history holds the dated gateway mount rules. */
+const ADMISSION_SOURCE = 'scripts/ci/gateway-mount-admission.js';
+const RULE_LINE = /^\+\s*'(IRIS-GATEWAY-MOUNT-ADMISSION-\d{8})'\s*:(.*)$/u;
+
+/**
+ * Problems for added mounts outside the commit-only list whose gateway
+ * decision is a commit URL: the cited commit must add, in ADMISSION_SOURCE, a
+ * dated rule line that names the app. `readCommitPatch(sha)` returns that
+ * commit's patch for ADMISSION_SOURCE and throws when the commit is missing,
+ * so an unreadable commit fails rather than passing.
+ */
+function admissionCommitProblems(
+  configPath,
+  allowlist,
+  mountsAdded = [],
+  readCommitPatch
+) {
+  const decision = allowlist.files?.[configPath]?.admitted?.decision ?? '';
+  if (!LANDED_COMMIT_URL.test(decision)) return [];
+  const sha = decision.slice(-40);
+  const problems = [];
+  for (const app of mountsAdded) {
+    // The unsafe-config marker is not an app; commitOnlyMountProblems reports it.
+    if (typeof app !== 'string' || COMMIT_ONLY_MOUNT_APPS.includes(app))
+      continue;
+    let patch;
+    try {
+      patch = String(readCommitPatch(sha));
+    } catch {
+      problems.push(
+        `${configPath}: cannot read admission commit ${sha} for the /${app} mount`
+      );
+      continue;
+    }
+    const named = patch.split('\n').some((line) => {
+      const match = RULE_LINE.exec(line);
+      return (
+        match !== null &&
+        GATEWAY_MOUNT_ADMISSION_RULES[match[1]]?.includes(app) === true &&
+        match[2].includes(`'${app}'`)
+      );
+    });
+    if (!named)
+      problems.push(
+        `${configPath}: commit ${sha} does not add a dated rule naming ${app}`
+      );
+  }
+  return problems;
+}
+
+/** Reads a commit's ADMISSION_SOURCE patch from the repository at `repoRoot`. */
+function gitCommitPatch(repoRoot) {
+  return (sha) =>
+    execFileSync('git', ['show', '--format=', sha, '--', ADMISSION_SOURCE], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+}
+
 module.exports = {
+  ADMISSION_SOURCE,
   COMMIT_ONLY_MOUNT_APPS,
   UNSAFE_GATEWAY_CONFIG,
+  GATEWAY_MOUNT_ADMISSION_RULES,
+  GATEWAY_MOUNT_APPS,
   addedGatewayMounts,
+  admissionCommitProblems,
   commitOnlyMountProblems,
   gatewayMountBindings,
   hasUnsafeConfigKey,
+  gatewayMountDecisionApp,
+  gitCommitPatch,
 };

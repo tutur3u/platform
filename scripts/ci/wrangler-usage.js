@@ -10,8 +10,12 @@ const path = require('node:path');
 const { isDeepStrictEqual } = require('node:util');
 const {
   COMMIT_ONLY_MOUNT_APPS,
+  GATEWAY_MOUNT_APPS,
   addedGatewayMounts,
+  admissionCommitProblems,
   commitOnlyMountProblems,
+  gatewayMountDecisionApp,
+  gitCommitPatch,
 } = require('./gateway-mount-admission.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
@@ -429,39 +433,7 @@ function readAllowlist(repoRoot = REPO_ROOT) {
   );
 }
 
-// Standing rule IRIS-GATEWAY-MOUNT-ADMISSION-20261128. One ref per app,
-// bound to that mount's exact gateway Wrangler digest. Commit-only mounts
-// are outside it; see gateway-mount-admission.js.
-const GATEWAY_MOUNT_ADMISSION_RULE = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261128';
 const GATEWAY_MOUNT_CONFIG = 'apps/gateway/wrangler.jsonc';
-const GATEWAY_MOUNT_APPS = Object.freeze([
-  'forms',
-  'chat',
-  'git',
-  'rewise',
-  'cms',
-  'ai',
-  'inventory',
-  'drive',
-  'storefront',
-  'pay',
-  'workspace',
-  'worlds',
-  'lettin',
-  'shortener',
-  'mastermind',
-  'calendar',
-  'colab',
-  'track',
-  'contacts',
-  'finance',
-  'mail',
-  'tasks',
-]);
-const GATEWAY_MOUNT_APP_SET = new Set(GATEWAY_MOUNT_APPS);
-const GATEWAY_MOUNT_DECISION = new RegExp(
-  `^${GATEWAY_MOUNT_ADMISSION_RULE}/(${GATEWAY_MOUNT_APPS.join('|')})$`
-);
 
 function validDecisionUrl(decision) {
   // D353: direct ff-only main pushes have no PR, so a full 40-hex commit URL
@@ -474,13 +446,6 @@ function validDecisionUrl(decision) {
       decision
     )
   );
-}
-
-function gatewayMountDecisionApp(decision) {
-  if (typeof decision !== 'string') return null;
-  const match = GATEWAY_MOUNT_DECISION.exec(decision);
-  if (!match || !GATEWAY_MOUNT_APP_SET.has(match[1])) return null;
-  return match[1];
 }
 
 function gatewayMountEntryMatches(file, app) {
@@ -531,7 +496,11 @@ function gatewayMountReuseProblems(previous, current) {
 }
 
 /** Pure transition check; equal structured admissions never authorize growth. */
-function validateAllowlistTransition(previous, current, { mountsAdded } = {}) {
+function validateAllowlistTransition(
+  previous,
+  current,
+  { mountsAdded, readCommitPatch = gitCommitPatch(REPO_ROOT) } = {}
+) {
   const problems = [];
   for (const [file, entry] of Object.entries(current.files)) {
     const admissionValid = validAdmission(entry.admitted, file, entry);
@@ -569,6 +538,12 @@ function validateAllowlistTransition(previous, current, { mountsAdded } = {}) {
     ...problems,
     ...gatewayMountReuseProblems(previous, current),
     ...commitOnlyMountProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
+    ...admissionCommitProblems(
+      GATEWAY_MOUNT_CONFIG,
+      current,
+      mountsAdded,
+      readCommitPatch
+    ),
   ];
 }
 
@@ -675,6 +650,7 @@ module.exports = {
   GATEWAY_MOUNT_CONFIG,
   REPO_ROOT,
   addedGatewayMounts,
+  admissionCommitProblems,
   classify,
   countPublishCalls,
   countWranglerLines,

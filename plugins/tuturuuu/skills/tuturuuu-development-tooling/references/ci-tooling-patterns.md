@@ -39,14 +39,14 @@ that removes usage. Count executable occurrences separately from mention lines,
 including multiple invocations per line. Changed Wrangler-line hashes, growth and
 changed gap scope need a fresh structured `admitted` decision and reason. A
 decision is a `tutur3u/platform` pull URL, a full-SHA commit URL, or exactly
-`IRIS-GATEWAY-MOUNT-ADMISSION-20261128/<app>` on `apps/gateway/wrangler.jsonc`
-or `apps/<app>/wrangler.jsonc` for that same app (forms, chat, git, rewise, cms,
-ai, inventory, drive, storefront, pay, workspace, worlds, lettin,
-shortener, mastermind, calendar, colab, track, contacts, finance, mail, tasks),
-bound to that entry's exact digest. The same decision cannot cover another
-digest. A gateway change adding `MOUNT_EXTERNAL` or `MOUNT_PLAYGROUND` must cite
-the full-SHA commit URL of that app's landed admission commit; a pull URL, dated
-ref or placeholder fails ([`scripts/ci/gateway-mount-admission.js`](../../../../../scripts/ci/gateway-mount-admission.js)). Native Workers
+`IRIS-GATEWAY-MOUNT-ADMISSION-<date>/<app>` for an app that rule lists, on
+`apps/gateway/wrangler.jsonc` or `apps/<app>/wrangler.jsonc` for that app,
+bound to that entry's exact digest; a commit URL admitting an added dated-rule
+mount must point at the commit that adds the rule line naming the app. The same
+decision cannot cover another digest. Adding `MOUNT_EXTERNAL` or
+`MOUNT_PLAYGROUND` must cite the full-SHA commit URL of that app's landed
+admission commit; a pull URL, dated ref or placeholder fails
+([`scripts/ci/gateway-mount-admission.js`](../../../../../scripts/ci/gateway-mount-admission.js)). Native Workers
 use `cloudflare.config.ts` + `@cloudflare/vite-plugin` `newConfig.cfBuildOutput`,
 Build Output identity parity ([`scripts/ci/cf-worker-parity.mjs`](../../../../../scripts/ci/cf-worker-parity.mjs)), runtime checks via
 [`scripts/ci/cf-vite-worker.mjs`](../../../../../scripts/ci/cf-vite-worker.mjs), and `cf deploy --prebuilt --no-provision`

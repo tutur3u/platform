@@ -473,6 +473,11 @@ test('gateway mount admission accepts only the exact Iris ref for that app and d
   ])
     reject({ [file]: entry(ref(app)) }, pr);
 
+  const research = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261206/research';
+  assert.equal(problems({ [gatewayConfig]: entry(research) }), '');
+  reject({ [gatewayConfig]: entry(`${rule}/research`) }, pr);
+  const viaCommit = onGateway({ decision: commitUrl, reason });
+  assert.match(problems(viaCommit, undefined, ['research']), /cannot read/u);
   const missing = entry(ref('forms'));
   delete missing.digest;
   reject({ [gatewayConfig]: missing }, pr);

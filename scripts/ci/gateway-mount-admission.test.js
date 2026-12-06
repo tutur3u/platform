@@ -6,10 +6,13 @@ const test = require('node:test');
 const {
   COMMIT_ONLY_MOUNT_APPS,
   UNSAFE_GATEWAY_CONFIG,
+  GATEWAY_MOUNT_ADMISSION_RULES,
   addedGatewayMounts,
+  admissionCommitProblems,
   commitOnlyMountProblems,
   gatewayMountBindings,
   hasUnsafeConfigKey,
+  gatewayMountDecisionApp,
 } = require('./gateway-mount-admission.js');
 const parityCases = require('./fixtures/gateway-mount-parity/cases.js');
 
@@ -263,3 +266,152 @@ for (const { name, source, bound, unsafe } of parityCases)
     assert.deepEqual([...gatewayMountBindings(source)].sort(), bound);
     assert.deepEqual([...added].sort(), bound);
   });
+
+test('each dated mount rule admits only the apps it lists', () => {
+  const [first, research] = [
+    'IRIS-GATEWAY-MOUNT-ADMISSION-20261128',
+    'IRIS-GATEWAY-MOUNT-ADMISSION-20261206',
+  ];
+  assert.deepEqual(Object.keys(GATEWAY_MOUNT_ADMISSION_RULES), [
+    first,
+    research,
+  ]);
+  assert.deepEqual(GATEWAY_MOUNT_ADMISSION_RULES[research], ['research']);
+  assert.equal(gatewayMountDecisionApp(`${research}/research`), 'research');
+  assert.equal(gatewayMountDecisionApp(`${first}/forms`), 'forms');
+  for (const decision of [
+    `${first}/research`,
+    `${research}/forms`,
+    `${research}/external`,
+    `${research}/research/*`,
+    `${research}/Research`,
+    `${research}/research `,
+    'IRIS-GATEWAY-MOUNT-ADMISSION-20261207/research',
+    undefined,
+  ])
+    assert.equal(gatewayMountDecisionApp(decision), null, String(decision));
+});
+
+const ruleLine = (rule, apps) =>
+  `+  '${rule}': Object.freeze([${apps.map((app) => `'${app}'`).join(', ')}]),`;
+const admissionProblems = (sha, patches, mountsAdded = ['research']) =>
+  admissionCommitProblems(
+    configPath,
+    allowlist(`https://github.com/tutur3u/platform/commit/${sha}`),
+    mountsAdded,
+    (commit) => {
+      if (!Object.hasOwn(patches, commit)) throw new Error('unknown commit');
+      return patches[commit];
+    }
+  );
+
+test('a commit decision admits an added mount only from the commit adding its dated rule', () => {
+  const sha = 'a'.repeat(40);
+  const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261206';
+  assert.deepEqual(
+    admissionProblems(sha, { [sha]: ruleLine(rule, ['research']) }),
+    []
+  );
+  for (const patch of [
+    '',
+    ` ${ruleLine(rule, ['research']).slice(1)}`,
+    `-${ruleLine(rule, ['research']).slice(1)}`,
+    ruleLine(rule, ['forms']),
+    ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261128', ['research']),
+    ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20990101', ['research']),
+    `+// ${rule} research`,
+  ])
+    assert.match(
+      admissionProblems(sha, { [sha]: patch }).join('\n'),
+      /does not add a dated rule naming research/u,
+      JSON.stringify(patch)
+    );
+  assert.match(
+    admissionProblems(sha, {}).join('\n'),
+    /cannot read admission commit a{40} for the \/research mount/u
+  );
+});
+
+test('a landed commit that does not add the Research rule is rejected', () => {
+  const unrelated = '97af26dd4e763220867d4501d651498f62e45dac';
+  assert.deepEqual(admissionProblems(unrelated, { [unrelated]: '' }), [
+    `${configPath}: commit ${unrelated} does not add a dated rule naming research`,
+  ]);
+});
+
+test('commit-only mounts, refs and unchanged mounts skip the rule-commit check', () => {
+  const sha = 'b'.repeat(40);
+  assert.deepEqual(admissionProblems(sha, {}, ['external']), []);
+  assert.deepEqual(admissionProblems(sha, {}, []), []);
+  assert.deepEqual(
+    admissionCommitProblems(
+      configPath,
+      allowlist('IRIS-GATEWAY-MOUNT-ADMISSION-20261206/research'),
+      ['research'],
+      () => {
+        throw new Error('not read');
+      }
+    ),
+    []
+  );
+});
+
+test('the Research rule admits a clean Research mount and never a config with an unsafe key', () => {
+  const sha = 'd'.repeat(40);
+  const decision = `https://github.com/tutur3u/platform/commit/${sha}`;
+  const patches = {
+    [sha]: ruleLine('IRIS-GATEWAY-MOUNT-ADMISSION-20261206', ['research']),
+  };
+  const clean = addedGatewayMounts(config('ai'), config('ai', 'research'));
+  assert.deepEqual(clean, ['research']);
+  assert.deepEqual(problems(decision, clean), []);
+  assert.deepEqual(admissionProblems(sha, patches, clean), []);
+
+  for (const current of [
+    `{ "services": [ ${ai}, ${binding('research')} ], "vars": { "__proto__": {} } }`,
+    `{ "services": [ ${ai} ], "__proto__": { "services": [ ${binding('research')} ] } }`,
+  ]) {
+    const added = addedGatewayMounts(config('ai'), current);
+    assert.ok(added.includes(UNSAFE_GATEWAY_CONFIG), current);
+    assert.deepEqual(problems(decision, added), [unsafeProblem], current);
+    assert.deepEqual(admissionProblems(sha, patches, added), [], current);
+  }
+});
+
+test('the Research rule never admits a gateway config with an unsafe key', () => {
+  // The same two checks the allowlist transition concatenates for the gateway.
+  const rule = 'IRIS-GATEWAY-MOUNT-ADMISSION-20261206';
+  const sha = 'e'.repeat(40);
+  const readCommitPatch = (commit) => {
+    if (commit !== sha) throw new Error(`unknown commit ${commit}`);
+    return `+  '${rule}': Object.freeze(['research']),\n`;
+  };
+  const research = binding('research');
+  const base = '{ "services": [] }';
+  const refused = `${configPath}: __proto__, constructor and prototype keys are refused; the deploy CLI reads bindings through them`;
+  for (const decision of [
+    `${rule}/research`,
+    `https://github.com/tutur3u/platform/commit/${sha}`,
+  ]) {
+    const check = (current) => {
+      const added = addedGatewayMounts(base, current);
+      return [
+        ...commitOnlyMountProblems(configPath, allowlist(decision), added),
+        ...admissionCommitProblems(
+          configPath,
+          allowlist(decision),
+          added,
+          readCommitPatch
+        ),
+      ];
+    };
+    assert.deepEqual(check(`{ "services": [ ${research} ] }`), [], decision);
+    for (const current of [
+      `{ "services": [ ${research} ], "vars": { "__proto__": {} } }`,
+      `{ "services": [], "__proto__": { "services": [ ${research} ] } }`,
+      `{ "services": [ ${research} ], "constructor": {} }`,
+      `{ "services": [ ${research} ], "env": { "x": { "prototype": {} } } }`,
+    ])
+      assert.deepEqual(check(current), [refused], `${decision} ${current}`);
+  }
+});
