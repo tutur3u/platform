@@ -394,7 +394,7 @@ test('the Research rule never admits a gateway config with an unsafe key', () =>
   };
   const research = binding('research');
   const base = '{ "services": [] }';
-  const refused = `${configPath}: __proto__, constructor and prototype keys are refused; the deploy CLI reads bindings through them`;
+  const refused = unsafeProblem;
   for (const decision of [
     `${rule}/research`,
     `https://github.com/tutur3u/platform/commit/${sha}`,
