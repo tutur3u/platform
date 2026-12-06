@@ -86,7 +86,7 @@ function check(
 const signed = (fields = {}, payload) =>
   signReceipt({ ...genuine(), ...fields }, keys.privateKey, payload);
 
-test('a genuine v2 receipt is accepted', async () => {
+test('a genuine v3 receipt is accepted', async () => {
   await check(signed());
 });
 
@@ -149,10 +149,33 @@ const REFUSALS = [
   [
     'verifiedAt before the deployment',
     {
+      qaStartedAt: '2026-12-01T09:58:30.000Z',
       verifiedAt: '2026-12-01T09:59:00.000Z',
       expiresAt: '2026-12-01T10:59:00.000Z',
     },
     /stale/u,
+  ],
+  [
+    'qaStartedAt before the deployment even when verifiedAt is after',
+    {
+      qaStartedAt: '2026-12-01T09:59:30.000Z',
+      verifiedAt: '2026-12-01T10:01:00.000Z',
+      expiresAt: '2026-12-01T11:01:00.000Z',
+    },
+    /stale/u,
+  ],
+  [
+    'qaStartedAt after verifiedAt',
+    {
+      qaStartedAt: '2026-12-01T10:02:00.000Z',
+      verifiedAt: '2026-12-01T10:01:00.000Z',
+    },
+    /QA pass window/u,
+  ],
+  [
+    'qaStartedAt format',
+    { qaStartedAt: '2026-12-01 10:00:30' },
+    /qaStartedAt/u,
   ],
   ['verifiedAt format', { verifiedAt: '2026-12-01 10:01:00' }, /verifiedAt/u],
   ['expired', { expiresAt: '2026-12-01T10:09:59.000Z' }, /expired/u],
@@ -171,6 +194,11 @@ const REFUSALS = [
     { format: 'tuturuuu.web-mount.signed-in-acceptance/v1' },
     /retired/u,
   ],
+  [
+    'format /v2',
+    { format: 'tuturuuu.web-mount.signed-in-acceptance/v2' },
+    /retired/u,
+  ],
   ['unknown format', { format: 'other/v9' }, /unsupported/u],
 ];
 for (const [name, change, pattern] of REFUSALS) {
@@ -186,12 +214,12 @@ test('refuses a receipt older than either live deployment, whichever is newer', 
       receipt,
       undefined,
       {},
-      { 'tuturuuu-gateway': '2026-12-01T10:03:00Z' }
+      { 'tuturuuu-gateway': '2026-12-01T10:00:45Z' }
     ),
     /stale/u
   );
   await assert.rejects(
-    check(receipt, undefined, {}, { 'tuturuuu-drive': '2026-12-01T10:03:00Z' }),
+    check(receipt, undefined, {}, { 'tuturuuu-drive': '2026-12-01T10:00:45Z' }),
     /stale/u
   );
   await check(
@@ -199,8 +227,8 @@ test('refuses a receipt older than either live deployment, whichever is newer', 
     undefined,
     {},
     {
-      'tuturuuu-gateway': '2026-12-01T10:01:00Z',
-      'tuturuuu-drive': '2026-12-01T10:01:00Z',
+      'tuturuuu-gateway': '2026-12-01T10:00:30Z',
+      'tuturuuu-drive': '2026-12-01T10:00:30Z',
     }
   );
 });
@@ -277,6 +305,7 @@ const EDITS = [
   ],
   ['QA run id', { qaRunId: 'qa-run-000002' }],
   ['QA evidence digest', { qaEvidenceSha256: 'f'.repeat(64) }],
+  ['qaStartedAt', { qaStartedAt: '2026-12-01T10:00:45.000Z' }],
   ['verifiedAt', { verifiedAt: '2026-12-01T10:02:00.000Z' }],
   ['expiresAt', { expiresAt: '2026-12-01T11:00:00.000Z' }],
   ['nonce', { nonce: 'BBBBBBBBBBBBBBBBBBBBBB' }],
@@ -314,11 +343,12 @@ const PAYLOAD_FIELDS = [
   'git SHA',
   'QA run id',
   'QA evidence digest',
+  'qaStartedAt',
   'verifiedAt',
   'expiresAt',
   'nonce',
 ];
-test('the payload binds exactly the fifteen fields', () => {
+test('the payload binds exactly the sixteen fields', () => {
   const array = JSON.parse(mountAcceptancePayload(genuine()));
   assert.equal(array.length, PAYLOAD_FIELDS.length);
   assert.equal(array[0], MOUNT_ACCEPTANCE_DOMAIN);

@@ -28,21 +28,30 @@ export function throwawayKey() {
   };
 }
 
+export const DEPLOYED = '2026-12-01T10:00:00.000Z';
+
 export function requestFor(app = 'drive', overrides = {}): SignRequest {
   const satelliteWorker =
     app === 'storefront' ? 'tuturuuu-storefront-wave1' : `tuturuuu-${app}`;
+  const gatewayId = {
+    worker: 'tuturuuu-gateway',
+    deploymentId: uuid(1),
+    versionId: uuid(2),
+  };
+  const satelliteId = {
+    worker: satelliteWorker,
+    deploymentId: uuid(3),
+    versionId: uuid(4),
+  };
   return {
     app,
-    gateway: {
-      worker: 'tuturuuu-gateway',
-      deploymentId: uuid(1),
-      versionId: uuid(2),
+    captured: {
+      qaStartedAt: new Date(NOW - 120_000).toISOString(),
+      gateway: gatewayId,
+      satellite: satelliteId,
     },
-    satellite: {
-      worker: satelliteWorker,
-      deploymentId: uuid(3),
-      versionId: uuid(4),
-    },
+    gateway: { ...gatewayId, deployedAt: DEPLOYED },
+    satellite: { ...satelliteId, deployedAt: DEPLOYED },
     gitSha: SHA,
     qaRunId: 'qa-run-000001',
     qaEvidenceSha256: 'b'.repeat(64),

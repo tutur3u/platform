@@ -105,11 +105,20 @@ function runtime(bindings: Record<string, string> = {}) {
   return { mf, send, stdout };
 }
 
-const fresh = (n: number, app = 'drive') =>
-  requestFor(app, {
+const fresh = (n: number, app = 'drive') => {
+  const now = Date.now();
+  const base = requestFor(app, {
     qaRunId: `qa-runtime-${String(n).padStart(6, '0')}`,
-    verifiedAt: new Date(Date.now() - 20_000).toISOString(),
+    verifiedAt: new Date(now - 20_000).toISOString(),
   });
+  return {
+    ...base,
+    captured: {
+      ...base.captured,
+      qaStartedAt: new Date(now - 120_000).toISOString(),
+    },
+  };
+};
 
 describe('signer Worker in workerd (built bundle)', () => {
   it('answers 404 on the default entry', async () => {
@@ -144,9 +153,21 @@ describe('signer Worker in workerd (built bundle)', () => {
     );
     expect(twins.sort()).toEqual([200, 409]);
 
-    // A stranger's credential, an unknown app and a stale pass are refused.
+    // A stranger's credential, an unknown app, deployment drift and a stale pass are refused.
     expect((await send(fresh(3), randomKey().bytes)).status).toBe(401);
     expect((await send({ ...fresh(4), app: 'tasks' })).status).toBe(422);
+    const drifted = fresh(41);
+    expect(
+      (
+        await send({
+          ...drifted,
+          satellite: {
+            ...drifted.satellite,
+            versionId: '00000009-0000-4000-8000-000000000000',
+          },
+        })
+      ).status
+    ).toBe(409);
     expect(
       (
         await send({
@@ -255,7 +276,8 @@ describe('signer Worker bundle', () => {
     ]) {
       expect(text, marker).not.toContain(marker);
     }
-    expect(text).toContain('tuturuuu.web-mount.signed-in-acceptance/v2');
+    expect(text).toContain('tuturuuu.web-mount.signed-in-acceptance/v3');
     expect(text).not.toContain('tuturuuu.web-mount.signed-in-acceptance/v1');
+    expect(text).not.toContain('tuturuuu.web-mount.signed-in-acceptance/v2');
   });
 });

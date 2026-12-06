@@ -118,6 +118,7 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
     verify(
       signed({
         ...receipt,
+        qaStartedAt: '2026-11-30T10:00:30.000Z',
         verifiedAt: '2026-11-30T10:01:00.000Z',
         expiresAt: '2026-11-30T11:01:00.000Z',
       })
