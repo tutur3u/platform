@@ -141,7 +141,13 @@ export async function performCreditPreflight({
     pricePromise,
   ]);
 
-  if (creditCheck && !creditCheck.allowed) {
+  if (!creditCheck) {
+    return {
+      error: createSafeCreditDenialResponse('CREDIT_CHECK_FAILED'),
+    };
+  }
+
+  if (!creditCheck.allowed) {
     return {
       error: createSafeCreditDenialResponse(creditCheck.errorCode),
     };
@@ -191,33 +197,36 @@ export async function performCreditPreflight({
       wsId,
       userId,
       tier: creditCheck.tier,
-    });
-    if (dailySnapshot) {
-      if (
-        planPolicy.maxRequestsPerDay !== null &&
-        dailySnapshot.requestCount + 1 > planPolicy.maxRequestsPerDay
-      ) {
+    }).catch(() => null);
+    if (!dailySnapshot) {
+      return {
+        error: createSafeCreditDenialResponse('CREDIT_CHECK_FAILED'),
+      };
+    }
+    if (
+      planPolicy.maxRequestsPerDay !== null &&
+      dailySnapshot.requestCount + 1 > planPolicy.maxRequestsPerDay
+    ) {
+      return {
+        error: createSafeCreditDenialResponse('DAILY_REQUEST_LIMIT_REACHED'),
+      };
+    }
+    if (planPolicy.dailyLimit !== null) {
+      const remainingDaily = Math.max(
+        0,
+        planPolicy.dailyLimit -
+          dailySnapshot.settledCredits -
+          dailySnapshot.heldCredits
+      );
+      if (remainingDaily <= 0) {
         return {
-          error: createSafeCreditDenialResponse('DAILY_REQUEST_LIMIT_REACHED'),
+          error: createSafeCreditDenialResponse('DAILY_LIMIT_REACHED'),
         };
       }
-      if (planPolicy.dailyLimit !== null) {
-        const remainingDaily = Math.max(
-          0,
-          planPolicy.dailyLimit -
-            dailySnapshot.settledCredits -
-            dailySnapshot.heldCredits
-        );
-        if (remainingDaily <= 0) {
-          return {
-            error: createSafeCreditDenialResponse('DAILY_LIMIT_REACHED'),
-          };
-        }
-        effectiveRemainingCredits = Math.min(
-          effectiveRemainingCredits,
-          remainingDaily
-        );
-      }
+      effectiveRemainingCredits = Math.min(
+        effectiveRemainingCredits,
+        remainingDaily
+      );
     }
   }
 

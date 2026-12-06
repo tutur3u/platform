@@ -414,4 +414,60 @@ describe('reserveNestedModelBudget', () => {
       status: 403,
     });
   });
+
+  it('fails closed with 503 CREDIT_CHECK_FAILED when daily limits exist and daily capacity snapshot is null', async () => {
+    mocks.readPlanBudgetPolicy.mockResolvedValueOnce({
+      markupMultiplier: 1.0,
+      dailyLimit: 50,
+      maxRequestsPerDay: 5,
+    });
+    const sbAdminNullSnapshot = {
+      from: vi.fn((table: string) => {
+        if (table === 'workspace_ai_credit_balances') {
+          const chain = {
+            select: vi.fn(() => chain),
+            gt: vi.fn(() => chain),
+            order: vi.fn(() => chain),
+            limit: vi.fn(() => chain),
+            is: vi.fn(() => chain),
+            eq: vi.fn(() => chain),
+            maybeSingle: vi.fn(async () => ({
+              data: null,
+              error: { message: 'balance query failed' },
+            })),
+          };
+          return chain;
+        }
+        throw new Error(`Unexpected public table ${table}`);
+      }),
+      schema: vi.fn(() => ({
+        from: vi.fn(() => ({
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: null,
+                error: { message: 'balance lookup failed' },
+              })),
+            })),
+          })),
+        })),
+      })),
+    } as unknown as SupabaseClient;
+
+    const denied = await reserveNestedModelBudget({
+      sbAdmin: sbAdminNullSnapshot,
+      wsId: 'ws-synthetic-1',
+      userId: 'user-synthetic-1',
+      modelId: 'google/gemini-3.1-flash-lite',
+      estimatedInputTokens: 100,
+      maxReserveCredits: 15,
+    });
+
+    expect(denied).toEqual({
+      ok: false,
+      code: 'CREDIT_CHECK_FAILED',
+      status: 503,
+    });
+    expect(mocks.reserveFixedAiCredits).not.toHaveBeenCalled();
+  });
 });

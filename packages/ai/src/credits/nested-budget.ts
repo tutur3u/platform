@@ -205,29 +205,30 @@ export async function reserveNestedModelBudget({
       wsId,
       userId,
       tier: creditCheck.tier,
-    });
-    if (dailySnapshot) {
-      if (
-        planPolicy.maxRequestsPerDay !== null &&
-        dailySnapshot.requestCount + 1 > planPolicy.maxRequestsPerDay
-      ) {
+    }).catch(() => null);
+    if (!dailySnapshot) {
+      return { ok: false, code: 'CREDIT_CHECK_FAILED', status: 503 };
+    }
+    if (
+      planPolicy.maxRequestsPerDay !== null &&
+      dailySnapshot.requestCount + 1 > planPolicy.maxRequestsPerDay
+    ) {
+      return { ok: false, code: 'DAILY_LIMIT_REACHED', status: 403 };
+    }
+    if (planPolicy.dailyLimit !== null) {
+      const remainingDaily = Math.max(
+        0,
+        planPolicy.dailyLimit -
+          dailySnapshot.settledCredits -
+          dailySnapshot.heldCredits
+      );
+      if (remainingDaily <= 0) {
         return { ok: false, code: 'DAILY_LIMIT_REACHED', status: 403 };
       }
-      if (planPolicy.dailyLimit !== null) {
-        const remainingDaily = Math.max(
-          0,
-          planPolicy.dailyLimit -
-            dailySnapshot.settledCredits -
-            dailySnapshot.heldCredits
-        );
-        if (remainingDaily <= 0) {
-          return { ok: false, code: 'DAILY_LIMIT_REACHED', status: 403 };
-        }
-        effectiveRemainingCredits = Math.min(
-          effectiveRemainingCredits,
-          remainingDaily
-        );
-      }
+      effectiveRemainingCredits = Math.min(
+        effectiveRemainingCredits,
+        remainingDaily
+      );
     }
   }
 

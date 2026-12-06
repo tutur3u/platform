@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   begin: vi.fn(),
   capacity: vi.fn(),
   cost: vi.fn(),
+  dailySnapshot: vi.fn(),
   resolvePlanModel: vi.fn(),
   settle: vi.fn(),
   step: vi.fn(),
@@ -49,11 +50,7 @@ vi.mock('@tuturuuu/ai/credits/cap-output-tokens', async (importOriginal) => ({
   }),
 }));
 vi.mock('@tuturuuu/ai/credits/daily-capacity', () => ({
-  readDailyCapacitySnapshot: async () => ({
-    settledCredits: 0,
-    heldCredits: 0,
-    requestCount: 0,
-  }),
+  readDailyCapacitySnapshot: mocks.dailySnapshot,
   verifyDailyCapacityWithActiveHolds: mocks.capacity,
 }));
 vi.mock('@tuturuuu/ai/studio/metering', () => ({
@@ -77,6 +74,11 @@ beforeEach(() => {
   vi.stubEnv('GOOGLE_GENERATIVE_AI_API_KEY', 'local-transport-test');
   mocks.begin.mockResolvedValue({ runId: 'run', reservationId: 'hold' });
   mocks.capacity.mockResolvedValue('ok');
+  mocks.dailySnapshot.mockResolvedValue({
+    settledCredits: 0,
+    heldCredits: 0,
+    requestCount: 0,
+  });
   mocks.resolvePlanModel.mockResolvedValue({
     modelId: 'google/gemini-3.5-flash-lite',
   });
@@ -341,4 +343,15 @@ test('uses the supported fallback when the plan defaults to a different provider
   expect(mocks.begin).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ modelId: 'google/gemini-3.1-flash-lite' })
   );
+});
+
+test('fails closed with unavailable when daily limits exist and the daily capacity snapshot is null', async () => {
+  mocks.dailySnapshot.mockResolvedValueOnce(null);
+
+  await expect(
+    generateWorldDraft(scope, request, new AbortController().signal)
+  ).resolves.toEqual({ status: 'unavailable' });
+
+  expect(mocks.begin).not.toHaveBeenCalled();
+  expect(mocks.stream).not.toHaveBeenCalled();
 });

@@ -225,9 +225,9 @@ export async function generateWorldDraft(
       wsId,
       userId,
       tier: allowance.tier,
-    });
+    }).catch(() => null);
+    if (!capacity) return { status: 'unavailable' } as const;
     if (
-      capacity &&
       policy.maxRequestsPerDay !== null &&
       capacity.requestCount >= policy.maxRequestsPerDay
     )
@@ -235,9 +235,7 @@ export async function generateWorldDraft(
     if (policy.dailyLimit !== null)
       availableCredits = Math.min(
         availableCredits,
-        policy.dailyLimit -
-          (capacity?.settledCredits ?? 0) -
-          (capacity?.heldCredits ?? 0)
+        policy.dailyLimit - capacity.settledCredits - capacity.heldCredits
       );
   }
 
