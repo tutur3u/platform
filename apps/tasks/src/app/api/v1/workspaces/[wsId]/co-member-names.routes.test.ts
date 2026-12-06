@@ -267,6 +267,8 @@ describe('my tasks assignees', () => {
   async function assigneesFor(scenario: FakeTables) {
     useTables(scenario, {
       users: [{ id: NAMELESS, handle: 'nameless-handle' }],
+      // The route authorizes the team workspace before the task RPC.
+      workspaces: [{ id: WS_ID, personal: false, creator_id: NAMED }],
     });
     const overrides = {
       select: () => ({ eq: async () => ({ data: [], error: null }) }),

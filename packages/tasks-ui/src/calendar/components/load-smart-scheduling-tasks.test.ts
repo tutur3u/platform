@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSmartSchedulingTasks } from './load-smart-scheduling-tasks';
 
-const mocks = vi.hoisted(() => ({ createAdminClient: vi.fn() }));
-vi.mock('@tuturuuu/supabase/next/server', () => mocks);
+const mocks = vi.hoisted(() => ({
+  createAdminClient: vi.fn(),
+  canReadWorkspaceTasks: vi.fn(),
+}));
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: mocks.createAdminClient,
+}));
+vi.mock('@tuturuuu/utils/workspace-task-read-access', () => ({
+  canReadWorkspaceTasks: mocks.canReadWorkspaceTasks,
+}));
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -43,7 +51,42 @@ function harness() {
   mocks.createAdminClient.mockResolvedValue(client);
   return { client, lists, settings, rpcRead, listRead, settingsRead };
 }
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.canReadWorkspaceTasks.mockResolvedValue(true);
+});
+describe('smart-scheduling workspace scope', () => {
+  it('reads no tasks from a workspace the actor may not read', async () => {
+    const h = harness();
+    mocks.canReadWorkspaceTasks.mockResolvedValue(false);
+    expect(
+      await loadSmartSchedulingTasks({
+        resolvedWsId: 'victim-personal-workspace',
+        userId: 'actor',
+      })
+    ).toEqual([]);
+    expect(mocks.canReadWorkspaceTasks).toHaveBeenCalledWith(
+      h.client,
+      'actor',
+      'victim-personal-workspace'
+    );
+    expect(h.client.rpc).not.toHaveBeenCalled();
+    expect(h.client.from).not.toHaveBeenCalled();
+  });
+  it('propagates a failed scope lookup without reading tasks', async () => {
+    const h = harness();
+    mocks.canReadWorkspaceTasks.mockRejectedValue(new Error('scope lookup'));
+    const failure = await loadSmartSchedulingTasks({
+      resolvedWsId: 'workspace',
+      userId: 'actor',
+    }).then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(failure).toMatchObject({ message: 'scope lookup' });
+    expect(h.client.rpc).not.toHaveBeenCalled();
+  });
+});
 describe('smart-scheduling server startup reads', () => {
   it('starts both enrichment reads after accessible IDs arrive, while list metadata is still unresolved', async () => {
     const h = harness();

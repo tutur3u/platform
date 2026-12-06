@@ -1,14 +1,26 @@
 -- Task snapshot and user task RPCs run as SECURITY DEFINER, so each one must
 -- bind its workspace argument to the caller before reading task rows.
 --
--- get_task_relationships_at_snapshot checks workspace membership and then
--- requires the task to sit on a board in that workspace.
+-- get_task_relationships_at_snapshot admits a personal workspace only for its
+-- creator and any other workspace for a member or role member, then requires
+-- the task to sit on a board in that workspace.
 -- get_user_accessible_tasks and get_user_tasks_with_relations admit an
 -- explicit p_ws_id only for its creator when it is personal, or for any
 -- member or guest otherwise. Without p_ws_id they read the personal
 -- workspace the task user created.
 -- Signatures, return types and grants are unchanged. The snapshot RPC pins
 -- search_path to pg_catalog, pg_temp and qualifies every relation.
+--
+-- Rollback: re-create each function from its prior migration, then re-run
+-- the REVOKE and GRANT block at the end of this file so EXECUTE stays with
+-- authenticated and service_role only.
+--   get_task_relationships_at_snapshot: 20251206170000_add_task_snapshot_rpc.sql,
+--     then its search_path from 20260824033230_fix_task_snapshot_search_path.sql
+--   get_user_accessible_tasks: 20261027151010_scope_time_tracking_writers.sql
+--   get_user_tasks_with_relations: 20261027151010_scope_time_tracking_writers.sql
+
+set lock_timeout = '5s';
+set statement_timeout = '30s';
 
 CREATE OR REPLACE FUNCTION public.get_task_relationships_at_snapshot(
     p_ws_id UUID,
@@ -31,17 +43,26 @@ DECLARE
     v_label_id UUID;
     v_project_id UUID;
 BEGIN
-    -- Verify workspace access (same check as above)
+    -- Verify workspace access. A personal workspace admits only its creator:
+    -- a member or role row there grants nothing.
     SELECT EXISTS (
-        SELECT 1 FROM public.workspace_members wm
-        WHERE wm.ws_id = p_ws_id AND wm.user_id = auth.uid()
-        UNION ALL
-        SELECT 1 FROM public.workspace_role_members wrm
-        JOIN public.workspace_roles wr ON wrm.role_id = wr.id
-        WHERE wr.ws_id = p_ws_id AND wrm.user_id = auth.uid()
-        UNION ALL
-        SELECT 1 FROM public.workspaces w
-        WHERE w.id = p_ws_id AND w.creator_id = auth.uid()
+        SELECT 1
+        FROM public.workspaces w
+        WHERE w.id = p_ws_id
+          AND CASE
+            WHEN w.personal THEN w.creator_id = auth.uid()
+            ELSE (
+                EXISTS (
+                    SELECT 1 FROM public.workspace_members wm
+                    WHERE wm.ws_id = w.id AND wm.user_id = auth.uid()
+                )
+                OR EXISTS (
+                    SELECT 1 FROM public.workspace_role_members wrm
+                    JOIN public.workspace_roles wr ON wrm.role_id = wr.id
+                    WHERE wr.ws_id = w.id AND wrm.user_id = auth.uid()
+                )
+            )
+          END
     ) INTO v_has_access;
 
     IF NOT v_has_access THEN
@@ -665,3 +686,6 @@ GRANT EXECUTE ON FUNCTION public.get_user_accessible_tasks(uuid,uuid,boolean,pub
 REVOKE ALL ON FUNCTION public.get_user_tasks_with_relations(uuid,uuid,boolean,public.task_board_status[],boolean,boolean,uuid[],uuid[],uuid[],uuid[],boolean) FROM PUBLIC, anon, authenticated;
 -- tuturuuu: reviewed(function-grant): public.get_user_tasks_with_relations(uuid,uuid,boolean,task_board_status[],boolean,boolean,uuid[],uuid[],uuid[],uuid[],boolean) review=task-user-workspace-bound
 GRANT EXECUTE ON FUNCTION public.get_user_tasks_with_relations(uuid,uuid,boolean,public.task_board_status[],boolean,boolean,uuid[],uuid[],uuid[],uuid[],boolean) TO authenticated, service_role;
+
+reset statement_timeout;
+reset lock_timeout;

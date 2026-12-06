@@ -14,7 +14,6 @@ import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { Habit } from '@tuturuuu/types/primitives/Habit';
 import { isAllDayEvent } from '@tuturuuu/utils/calendar-utils';
 import { sanitizeLogError } from '@tuturuuu/utils/log-sanitizer';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
@@ -25,6 +24,7 @@ import {
   getTaskEffectivePriority,
 } from '@/lib/calendar/scheduling-priority';
 import { fetchHourSettings } from '@/lib/calendar/task-scheduler';
+import { refuseCalendarTaskWorkspace } from '@/lib/calendar/task-workspace-access';
 import {
   generatePreview,
   type HourSettings,
@@ -58,25 +58,17 @@ export async function POST(
     const { user } = auth;
     const supabase = auth.supabase;
     // Verify workspace access
-    const memberCheck = await verifyWorkspaceMembershipType({
-      wsId: wsId,
+    const refusal = await refuseCalendarTaskWorkspace({
+      sbAdmin,
+      supabase,
       userId: user.id,
-      supabase: supabase,
+      wsId,
+      messages: {
+        lookupFailed: 'Failed to verify workspace membership',
+        denied: "You don't have access to this workspace",
+      },
     });
-
-    if (memberCheck.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace membership' },
-        { status: 500 }
-      );
-    }
-
-    if (!memberCheck.ok) {
-      return NextResponse.json(
-        { error: "You don't have access to this workspace" },
-        { status: 403 }
-      );
-    }
+    if (refusal) return refusal;
 
     // Parse optional body for options
     let windowDays = 30;

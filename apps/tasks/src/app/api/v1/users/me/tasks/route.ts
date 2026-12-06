@@ -15,6 +15,7 @@ import {
   withCoMemberDisplayName,
 } from '@/lib/co-member-display-names';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 const TASKS_APP_SESSION_AUTH = {
   targetApp: 'tasks',
@@ -129,6 +130,19 @@ export const GET = withSessionAuth(
 
       const normalizedWsId =
         !isPersonal && wsId ? await normalizeWorkspaceId(wsId) : undefined;
+
+      // An app-session caller runs as the service role, which the RPC's own
+      // workspace check does not cover, so the scope is authorized here.
+      if (
+        normalizedWsId &&
+        !(await canReadWorkspaceTasks(
+          await createAdminClient({ noCookie: true }),
+          user.id,
+          normalizedWsId
+        ))
+      ) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
 
       // Parse optional server-side filter params
       const filterWsIds = url.searchParams.getAll('filterWsId');

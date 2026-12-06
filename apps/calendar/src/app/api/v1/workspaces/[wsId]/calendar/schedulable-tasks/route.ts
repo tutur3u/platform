@@ -1,10 +1,10 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { TaskWithScheduling } from '@tuturuuu/types';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
 import { fetchSchedulableTasksForWorkspace } from '@/lib/calendar/schedulable-tasks';
 import { normalizeWorkspaceId } from '@/lib/workspace-helper';
+import { refuseCalendarTaskWorkspace } from '@/lib/calendar/task-workspace-access';
 
 type TaskEventRow = {
   task_id: string;
@@ -34,22 +34,17 @@ export async function GET(
     const supabase = auth.supabase;
     const normalizedWsId = await normalizeWorkspaceId(wsId, supabase);
 
-    const membership = await verifyWorkspaceMembershipType({
-      wsId: normalizedWsId,
+    const refusal = await refuseCalendarTaskWorkspace({
+      sbAdmin,
+      supabase,
       userId: user.id,
-      supabase: supabase,
+      wsId: normalizedWsId,
+      messages: {
+        lookupFailed: 'Failed to verify workspace access',
+        denied: 'Forbidden',
+      },
     });
-
-    if (membership.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace access' },
-        { status: 500 }
-      );
-    }
-
-    if (!membership.ok) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+    if (refusal) return refusal;
 
     const url = new URL(request.url);
     const searchQuery = url.searchParams.get('q')?.trim();

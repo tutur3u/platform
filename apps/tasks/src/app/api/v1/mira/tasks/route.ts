@@ -3,9 +3,13 @@
  * GET /api/v1/mira/tasks - Get user's tasks categorized by due date
  */
 
-import { createClient } from '@tuturuuu/supabase/next/server';
+import {
+  createAdminClient,
+  createClient,
+} from '@tuturuuu/supabase/next/server';
 import { connection, NextResponse } from 'next/server';
 import { resolveAuthenticatedSessionUser } from '@/lib/app-session-user';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 interface RpcTask {
   task_id: string;
@@ -52,6 +56,19 @@ export async function GET(request: Request) {
     // - For personal workspaces: fetch ALL tasks across all workspaces (p_ws_id = undefined)
     // - For team workspaces: fetch tasks only for that workspace
     const workspaceFilter = isPersonal ? undefined : wsId || undefined;
+
+    // An app-session caller runs as the service role, which the RPC's own
+    // workspace check does not cover, so the scope is authorized here.
+    if (
+      workspaceFilter &&
+      !(await canReadWorkspaceTasks(
+        await createAdminClient({ noCookie: true }),
+        user.id,
+        workspaceFilter
+      ))
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     // Fetch accessible tasks using the RPC function
     // Match the tasks page: include review/done list statuses to get all tasks

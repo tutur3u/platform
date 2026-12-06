@@ -51,6 +51,7 @@
   },
   "devDependencies": {
     "@supabase/supabase-js": "2.117.1",
+    "@tanstack/oracles": "0.0.1",
     "@tuturuuu/types": "workspace:*",
     "@tuturuuu/typescript-config": "workspace:*",
     "@types/diff": "^8.0.0",
@@ -58,7 +59,7 @@
     "@types/react": "~19.2.18",
     "@vitejs/plugin-react": "^6.1.2",
     "esbuild": "0.28.2",
-    "fast-check": "^4.10.2",
+    "fast-check": "4.11.0",
     "miniflare": "5.20261127.0-beta",
     "typescript": "7.0.2",
     "vite": "^8.3.5",

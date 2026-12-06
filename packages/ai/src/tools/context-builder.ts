@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
 import type { PermissionId } from '@tuturuuu/types';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import type { MiraSoulConfig } from '../chat/mira-system-instruction';
 import { buildAiMemoryContext, resolveAiMemoryScope } from '../memory';
 import { aiErrorName } from '../request-error-metadata';
@@ -158,15 +159,19 @@ export async function buildMiraContext(
         .maybeSingle()
     ),
 
-    // Tasks: overdue + due today (via RPC)
+    // Tasks: overdue + due today (via RPC). The caller's client may be the
+    // service role, which skips the RPC's own workspace check, so the
+    // workspace task-read rule is checked first.
     needs.tasks
-      ? timeStage(timings, 'tasks', () =>
-          supabase.rpc('get_user_accessible_tasks', {
-            p_user_id: userId,
-            p_ws_id: wsId,
-            p_include_deleted: false,
-            p_list_statuses: ['not_started', 'active'],
-          })
+      ? timeStage(timings, 'tasks', async () =>
+          (await canReadWorkspaceTasks(supabase, userId, wsId))
+            ? supabase.rpc('get_user_accessible_tasks', {
+                p_user_id: userId,
+                p_ws_id: wsId,
+                p_include_deleted: false,
+                p_list_statuses: ['not_started', 'active'],
+              })
+            : { data: null, error: null }
         )
       : SKIPPED,
 

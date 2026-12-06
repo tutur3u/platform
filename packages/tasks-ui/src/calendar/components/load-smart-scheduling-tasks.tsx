@@ -1,5 +1,6 @@
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { ExtendedWorkspaceTask } from '@tuturuuu/ui/time-tracker/types';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 
 interface LoadSmartSchedulingTasksOptions {
   resolvedWsId: string;
@@ -44,6 +45,11 @@ export async function loadSmartSchedulingTasks({
   userId,
 }: LoadSmartSchedulingTasksOptions): Promise<ExtendedWorkspaceTask[]> {
   const supabase = await createAdminClient({ noCookie: true });
+  // This read runs as the service role, which the RPC's own workspace check
+  // skips, and a member row does not open someone else's personal workspace.
+  if (!(await canReadWorkspaceTasks(supabase, userId, resolvedWsId))) {
+    return [];
+  }
   const { data: rpcTasks } = await supabase.rpc('get_user_accessible_tasks', {
     p_user_id: userId,
     p_ws_id: resolvedWsId,

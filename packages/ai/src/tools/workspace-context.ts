@@ -12,11 +12,13 @@ type WorkspaceMembershipRow = {
         id: string;
         name: string | null;
         personal: boolean | null;
+        creator_id: string | null;
       }
     | Array<{
         id: string;
         name: string | null;
         personal: boolean | null;
+        creator_id: string | null;
       }>
     | null;
 };
@@ -70,7 +72,8 @@ export async function listAccessibleWorkspaceSummaries(
         workspaces!inner (
           id,
           name,
-          personal
+          personal,
+          creator_id
         )
       `
     )
@@ -93,6 +96,11 @@ export async function listAccessibleWorkspaceSummaries(
       : membership.workspaces;
 
     if (!membership.ws_id || !workspace?.id) continue;
+    // A personal workspace belongs to its creator alone; a member row there
+    // grants no access, so it never enters the context list.
+    if (workspace.personal === true && workspace.creator_id !== userId) {
+      continue;
+    }
     if (options?.restrictToPersonal && workspace.personal !== true) continue;
 
     workspaceMap.set(workspace.id, {

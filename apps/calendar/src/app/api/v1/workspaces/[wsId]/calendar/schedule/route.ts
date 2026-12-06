@@ -19,7 +19,6 @@ import {
 import type { CalendarEvent } from '@tuturuuu/types/primitives/calendar-event';
 import type { Habit } from '@tuturuuu/types/primitives/Habit';
 import { sanitizeLogValue } from '@tuturuuu/utils/log-sanitizer';
-import { verifyWorkspaceMembershipType } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { validate } from 'uuid';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
@@ -30,6 +29,7 @@ import {
 import { fetchSchedulableTasksForWorkspace } from '@/lib/calendar/schedulable-tasks';
 import { shouldBlockSafeApply } from '@/lib/calendar/schedule-apply-policy';
 import { fetchHourSettings } from '@/lib/calendar/task-scheduler';
+import { refuseCalendarTaskWorkspace } from '@/lib/calendar/task-workspace-access';
 import {
   generatePreview,
   type HourSettings,
@@ -134,25 +134,17 @@ export async function POST(
       currentUserId = user.id;
 
       // Verify workspace access
-      const memberCheck = await verifyWorkspaceMembershipType({
-        wsId: wsId,
+      const refusal = await refuseCalendarTaskWorkspace({
+        sbAdmin,
+        supabase,
         userId: user.id,
-        supabase: supabase,
+        wsId,
+        messages: {
+          lookupFailed: 'Failed to verify workspace membership',
+          denied: "You don't have access to this workspace",
+        },
       });
-
-      if (memberCheck.error === 'membership_lookup_failed') {
-        return NextResponse.json(
-          { error: 'Failed to verify workspace membership' },
-          { status: 500 }
-        );
-      }
-
-      if (!memberCheck.ok) {
-        return NextResponse.json(
-          { error: "You don't have access to this workspace" },
-          { status: 403 }
-        );
-      }
+      if (refusal) return refusal;
     } else if (isPersonalWorkspace) {
       // Personal scheduling is user-scoped and must not run via cron.
       return NextResponse.json(
@@ -476,25 +468,17 @@ export async function GET(
     if (!auth.ok) return auth.response;
     const { user } = auth;
     const supabase = auth.supabase;
-    const memberCheck = await verifyWorkspaceMembershipType({
-      wsId,
-      userId: user.id,
+    const refusal = await refuseCalendarTaskWorkspace({
+      sbAdmin,
       supabase,
+      userId: user.id,
+      wsId,
+      messages: {
+        lookupFailed: 'Failed to verify workspace access',
+        denied: "You don't have access to this workspace",
+      },
     });
-
-    if (memberCheck.error === 'membership_lookup_failed') {
-      return NextResponse.json(
-        { error: 'Failed to verify workspace access' },
-        { status: 500 }
-      );
-    }
-
-    if (!memberCheck.ok) {
-      return NextResponse.json(
-        { error: "You don't have access to this workspace" },
-        { status: 403 }
-      );
-    }
+    if (refusal) return refusal;
 
     const { data: wsInfo } = await sbAdmin
       .from('workspaces')

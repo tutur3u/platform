@@ -8,8 +8,17 @@ vi.mock('../memory', async (importOriginal) => ({
   buildAiMemoryContext: memories,
 }));
 
+const WS_ID = '00000000-0000-4000-8000-000000000001';
+
 class ContextBuilderSupabaseMock {
   public gate: Promise<void> | null = null;
+  /** The `workspaces` row the task-read rule sees for WS_ID. */
+  public workspace: { personal: boolean; creator_id: string } | null = {
+    personal: false,
+    creator_id: 'user-9',
+  };
+  /** The caller's `workspace_members` row in WS_ID. */
+  public membership: { user_id: string } | null = { user_id: 'user-1' };
   public failingTable: string | null = null;
   public readonly started: string[] = [];
 
@@ -56,6 +65,10 @@ class ContextBuilderSupabaseMock {
           };
         case 'mira_memories':
           return { data: [], error: null };
+        case 'workspaces':
+          return { data: this.workspace, error: null };
+        case 'workspace_members':
+          return { data: this.membership, error: null };
         default:
           return { data: null, error: null };
       }
@@ -125,7 +138,7 @@ function buildFor(
       timezone: 'UTC',
       userId: 'user-1',
       withoutPermission: allowAll,
-      wsId: 'workspace-1',
+      wsId: WS_ID,
     }),
   };
 }
@@ -148,7 +161,7 @@ describe('buildMiraContext', () => {
         chat_tone: 'detailed',
       }) as unknown as SupabaseClient,
       userId: 'user-1',
-      wsId: 'workspace-1',
+      wsId: WS_ID,
       withoutPermission: () => true,
     });
     expect(result.contextString).toContain('Your name is Chachipiki.');
@@ -167,7 +180,7 @@ describe('buildMiraContext', () => {
       expect.objectContaining({
         scope: expect.objectContaining({
           userId: 'user-1',
-          wsId: 'workspace-1',
+          wsId: WS_ID,
         }),
       })
     );
@@ -179,7 +192,7 @@ describe('buildMiraContext', () => {
 
     const result = await buildMiraContext({
       userId: 'user-1',
-      wsId: 'workspace-1',
+      wsId: WS_ID,
       supabase,
       timezone: 'UTC',
       withoutPermission: (permission) =>
@@ -231,7 +244,7 @@ describe('buildMiraContext', () => {
       userId: 'user-1',
       withoutPermission: (permission) =>
         permission === 'manage_calendar' || permission === 'manage_finance',
-      wsId: 'workspace-1',
+      wsId: WS_ID,
     });
     expect(context.contextString).toContain(
       '## Not Preloaded\ntasks, saved memories (use recall).'
@@ -304,12 +317,13 @@ describe('buildMiraContext', () => {
     const { result } = buildFor('catch me up', supabase);
     await new Promise((resolve) => setTimeout(resolve, 0));
     // Each chained mock builder resolves eagerly, so compare distinct sources.
+    // The tasks stage starts with its workspace access check.
     expect([...new Set(supabase.started)].sort()).toEqual([
-      'get_user_accessible_tasks',
       'memories',
       'mira_soul',
       'workspace_calendar_events',
       'workspace_wallets',
+      'workspaces',
     ]);
 
     release();
@@ -336,5 +350,37 @@ describe('buildMiraContext', () => {
     const { result } = buildFor('hello', supabase);
     await expect(result).resolves.toMatchObject({ isFirstInteraction: true });
     memories.mockReset();
+  });
+
+  it("skips the task RPC for another user's personal workspace despite a member row", async () => {
+    const supabase = new ContextBuilderSupabaseMock();
+    supabase.workspace = { personal: true, creator_id: 'user-2' };
+    const { result } = buildFor('my tasks', supabase);
+    const context = await result;
+
+    expect(supabase.rpcCalls).toEqual([]);
+    expect(supabase.queriedTables).toContain('workspaces');
+    expect(context.contextString).not.toContain('Finish docs');
+  });
+
+  it('skips the task RPC for a shared workspace the caller is not a member of', async () => {
+    const supabase = new ContextBuilderSupabaseMock();
+    supabase.membership = null;
+    const { result } = buildFor('my tasks', supabase);
+    const context = await result;
+
+    expect(supabase.rpcCalls).toEqual([]);
+    expect(context.contextString).not.toContain('Finish docs');
+  });
+
+  it("loads tasks from the caller's own personal workspace", async () => {
+    const supabase = new ContextBuilderSupabaseMock();
+    supabase.workspace = { personal: true, creator_id: 'user-1' };
+    supabase.membership = null;
+    const { result } = buildFor('my tasks', supabase);
+    const context = await result;
+
+    expect(supabase.rpcCalls).toEqual(['get_user_accessible_tasks']);
+    expect(context.contextString).toContain('Finish docs');
   });
 });

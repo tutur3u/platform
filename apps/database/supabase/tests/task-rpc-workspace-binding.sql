@@ -6,7 +6,10 @@ select no_plan();
 create function pg_temp.fid(n integer) returns uuid language sql as $$
   select ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 $$;
-create function pg_temp.personal(actor uuid) returns uuid language sql as $$
+-- Runs as the test owner so a fixture id resolves the same whoever is acting;
+-- RLS would otherwise hide another user's workspace and yield NULL.
+create function pg_temp.personal(actor uuid) returns uuid language sql
+security definer set search_path = pg_catalog, pg_temp as $$
   select w.id from public.workspaces w
   where w.personal and w.creator_id = actor;
 $$;
@@ -49,7 +52,8 @@ insert into public.users (id) values
   on conflict do nothing;
 insert into public.workspaces (id, name, creator_id) values
   (pg_temp.fid(91011), 'Synthetic team', pg_temp.fid(91001)),
-  (pg_temp.fid(91012), 'Synthetic foreign team', pg_temp.fid(91002));
+  (pg_temp.fid(91012), 'Synthetic foreign team', pg_temp.fid(91002)),
+  (pg_temp.fid(91013), 'Synthetic team its creator left', pg_temp.fid(91001));
 insert into public.workspace_members (ws_id, user_id, type) values
   (pg_temp.fid(91011), pg_temp.fid(91003), 'MEMBER'),
   (pg_temp.fid(91011), pg_temp.fid(91004), 'GUEST')
@@ -66,49 +70,74 @@ insert into public.workspace_boards (id, ws_id, name, creator_id) values
   (pg_temp.fid(91021), pg_temp.personal(pg_temp.fid(91001)), 'Synthetic owner personal board', pg_temp.fid(91001)),
   (pg_temp.fid(91022), pg_temp.fid(91011), 'Synthetic team board', pg_temp.fid(91001)),
   (pg_temp.fid(91023), pg_temp.fid(91012), 'Synthetic foreign board', pg_temp.fid(91002)),
-  (pg_temp.fid(91024), pg_temp.personal(pg_temp.fid(91002)), 'Synthetic outsider personal board', pg_temp.fid(91002));
+  (pg_temp.fid(91024), pg_temp.personal(pg_temp.fid(91002)), 'Synthetic outsider personal board', pg_temp.fid(91002)),
+  (pg_temp.fid(91025), pg_temp.fid(91013), 'Synthetic left-team board', pg_temp.fid(91001));
 insert into public.task_lists (id, board_id, name, status) values
   (pg_temp.fid(91031), pg_temp.fid(91021), 'Synthetic owner personal list', 'active'),
   (pg_temp.fid(91032), pg_temp.fid(91022), 'Synthetic team list', 'active'),
   (pg_temp.fid(91033), pg_temp.fid(91023), 'Synthetic foreign list', 'active'),
   (pg_temp.fid(91034), pg_temp.fid(91024), 'Synthetic outsider personal list', 'active'),
-  (pg_temp.fid(91035), pg_temp.fid(91021), 'Synthetic owner done list', 'done');
+  (pg_temp.fid(91035), pg_temp.fid(91021), 'Synthetic owner done list', 'done'),
+  (pg_temp.fid(91036), pg_temp.fid(91025), 'Synthetic left-team list', 'active');
 insert into public.tasks (id, list_id, name, creator_id) values
   (pg_temp.fid(91041), pg_temp.fid(91031), 'Synthetic owner personal task', pg_temp.fid(91001)),
   (pg_temp.fid(91042), pg_temp.fid(91032), 'Synthetic team task', pg_temp.fid(91001)),
   (pg_temp.fid(91043), pg_temp.fid(91033), 'Synthetic foreign task', pg_temp.fid(91002)),
   (pg_temp.fid(91044), pg_temp.fid(91034), 'Synthetic outsider personal task', pg_temp.fid(91002)),
   (pg_temp.fid(91045), pg_temp.fid(91032), 'Synthetic unassigned team task', pg_temp.fid(91001)),
-  (pg_temp.fid(91046), pg_temp.fid(91035), 'Synthetic owner done task', pg_temp.fid(91001));
+  (pg_temp.fid(91046), pg_temp.fid(91035), 'Synthetic owner done task', pg_temp.fid(91001)),
+  (pg_temp.fid(91047), pg_temp.fid(91036), 'Synthetic left-team task', pg_temp.fid(91001));
 insert into public.task_assignees (task_id, user_id) values
   (pg_temp.fid(91042), pg_temp.fid(91001)),
   (pg_temp.fid(91042), pg_temp.fid(91003)),
   (pg_temp.fid(91042), pg_temp.fid(91004)),
   (pg_temp.fid(91043), pg_temp.fid(91002));
 insert into public.task_history (id, task_id, change_type, field_name, changed_at) values
+  (pg_temp.fid(91051), pg_temp.fid(91041), 'field_updated', 'name', now()),
   (pg_temp.fid(91052), pg_temp.fid(91042), 'field_updated', 'name', now()),
-  (pg_temp.fid(91053), pg_temp.fid(91043), 'field_updated', 'name', now());
+  (pg_temp.fid(91053), pg_temp.fid(91043), 'field_updated', 'name', now()),
+  (pg_temp.fid(91054), pg_temp.fid(91047), 'field_updated', 'name', now());
 
 -- Legacy rows the personal-workspace guards now reject: the outsider holds a
--- member row in the owner's personal workspace and none in their own. The
--- RPCs must still bind personal workspaces to their creator.
+-- member row in the owner's personal workspace and none in their own, the
+-- member holds a role in the owner's personal workspace, and the owner has
+-- no member row left in a team workspace they created. The RPCs must still
+-- bind personal workspaces to their creator and team workspaces to members.
 alter table public.workspace_members disable trigger user;
+alter table public.workspace_roles disable trigger user;
+alter table public.workspace_role_members disable trigger user;
 insert into public.workspace_members (ws_id, user_id, type)
   values (pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91002), 'MEMBER');
 delete from public.workspace_members
   where ws_id = pg_temp.personal(pg_temp.fid(91002)) and user_id = pg_temp.fid(91002);
+delete from public.workspace_members
+  where ws_id = pg_temp.fid(91013) and user_id = pg_temp.fid(91001);
+insert into public.workspace_roles (id, ws_id, name)
+  values (pg_temp.fid(91061), pg_temp.personal(pg_temp.fid(91001)), 'Synthetic legacy role');
+insert into public.workspace_role_members (role_id, user_id)
+  values (pg_temp.fid(91061), pg_temp.fid(91003));
+alter table public.workspace_role_members enable trigger user;
+alter table public.workspace_roles enable trigger user;
 alter table public.workspace_members enable trigger user;
 select ok(exists (select 1 from public.workspace_members
   where ws_id = pg_temp.personal(pg_temp.fid(91001)) and user_id = pg_temp.fid(91002))
   and not exists (select 1 from public.workspace_members
   where ws_id = pg_temp.personal(pg_temp.fid(91002)) and user_id = pg_temp.fid(91002)),
   'legacy foreign personal membership fixture is in place');
+select ok(exists (select 1 from public.workspace_role_members wrm
+  join public.workspace_roles wr on wr.id = wrm.role_id
+  where wr.ws_id = pg_temp.personal(pg_temp.fid(91001)) and wrm.user_id = pg_temp.fid(91003))
+  and not exists (select 1 from public.workspace_members
+  where ws_id = pg_temp.fid(91013) and user_id = pg_temp.fid(91001)),
+  'legacy personal role and departed creator fixtures are in place');
 
 -- Definitions and grants -------------------------------------------------------
 create temporary table bound_rpcs(name text, signature text);
 insert into bound_rpcs values
   ('get_task_relationships_at_snapshot',
    'public.get_task_relationships_at_snapshot(uuid,uuid,uuid)'),
+  ('get_task_snapshot_at_history',
+   'public.get_task_snapshot_at_history(uuid,uuid,uuid)'),
   ('get_user_accessible_tasks',
    'public.get_user_accessible_tasks(uuid,uuid,boolean,public.task_board_status[],boolean,boolean)'),
   ('get_user_tasks_with_relations',
@@ -127,7 +156,7 @@ select ok(has_function_privilege(role_name, signature, 'EXECUTE'),
 select ok(pg_get_function_arguments(signature::regprocedure)
   like '%p_list_statuses task_board_status[] DEFAULT ''{not_started,active}''::task_board_status[]%',
   'list status default is the not_started, active array: ' || name)
-  from bound_rpcs where name <> 'get_task_relationships_at_snapshot';
+  from bound_rpcs where name like 'get_user_%';
 select is('{not_started,active}'::public.task_board_status[],
   array['not_started'::public.task_board_status, 'active'::public.task_board_status],
   'the default literal equals the previous ARRAY default');
@@ -164,6 +193,47 @@ select is(
      pg_temp.fid(91012), pg_temp.fid(91043), pg_temp.fid(91053))->'assignees')),
   array[pg_temp.fid(91002)::text],
   'owner reads relationships of their own workspace task');
+select pg_temp.reset_actor();
+
+-- Both snapshot RPCs follow the personal workspace rule ----------------------
+create temporary table snapshot_rpcs(name text, call text);
+insert into snapshot_rpcs values
+  ('get_task_relationships_at_snapshot',
+   'select public.get_task_relationships_at_snapshot(%L, %L, %L)'),
+  ('get_task_snapshot_at_history',
+   'select public.get_task_snapshot_at_history(%L, %L, %L)');
+grant select on snapshot_rpcs to authenticated;
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91002));
+select throws_ok(
+  format(call, pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91041), pg_temp.fid(91051)),
+  'P0001', 'Access denied to workspace',
+  name || ' denies another user''s personal workspace despite a member row')
+  from snapshot_rpcs;
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91003));
+select throws_ok(
+  format(call, pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91041), pg_temp.fid(91051)),
+  'P0001', 'Access denied to workspace',
+  name || ' denies another user''s personal workspace despite a role row')
+  from snapshot_rpcs;
+select lives_ok(
+  format(call, pg_temp.fid(91011), pg_temp.fid(91042), pg_temp.fid(91052)),
+  name || ' admits a team workspace member')
+  from snapshot_rpcs;
+select pg_temp.reset_actor();
+
+select pg_temp.act_as('authenticated', pg_temp.fid(91001));
+select lives_ok(
+  format(call, pg_temp.personal(pg_temp.fid(91001)), pg_temp.fid(91041), pg_temp.fid(91051)),
+  name || ' admits the personal workspace creator')
+  from snapshot_rpcs;
+select throws_ok(
+  format(call, pg_temp.fid(91013), pg_temp.fid(91047), pg_temp.fid(91054)),
+  'P0001', 'Access denied to workspace',
+  name || ' denies a team workspace creator without a member row')
+  from snapshot_rpcs;
 select pg_temp.reset_actor();
 
 -- User task readers bind an explicit workspace to the caller ------------------

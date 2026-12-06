@@ -5,12 +5,12 @@ select plan(3);
 select ok(
   (
     select coalesce(p.proconfig, array[]::text[])
-      @> array['search_path=public, pg_temp']
+      = array['search_path=pg_catalog, pg_temp']
     from pg_proc p
     where p.oid =
       'public.get_task_snapshot_at_history(uuid,uuid,uuid)'::regprocedure
   ),
-  'task core snapshot lookup resolves public task tables during restore'
+  'task core snapshot lookup pins a fixed search path'
 );
 
 select ok(

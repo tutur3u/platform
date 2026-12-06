@@ -302,12 +302,36 @@ Any other workspace admits a membership row of any type, so guests keep reading
 the tasks assigned to them. Every other workspace, including a missing one,
 returns the same `42501` error. Without `p_ws_id`, both RPCs read the personal
 workspace the task user created. The service role keeps its existing bypass,
-and workspace or board filters only narrow the result. The Tasks
-`/api/v1/users/me/tasks` and `/api/v1/mira/tasks` routes answer a `42501` with
-a generic 403. `get_task_relationships_at_snapshot` requires the task to be on
-a board in the authorized workspace and reports a missing or foreign task with
-one `P0002` error. Regression coverage:
-`apps/database/supabase/tests/task-rpc-workspace-binding.sql`.
+and workspace or board filters only narrow the result.
+`get_task_relationships_at_snapshot` requires the task to be on a board in the
+authorized workspace and reports a missing or foreign task with one `P0002`
+error. It and `get_task_snapshot_at_history` admit only the creator of a
+personal workspace; elsewhere they admit a member or role member. Regression
+coverage: `apps/database/supabase/tests/task-rpc-workspace-binding.sql`.
+
+### Service-role task reads
+
+A server path that reads tasks through the service role skips the RPC's own
+workspace check, so it authorizes the workspace first with
+`canReadWorkspaceTasks` from `@tuturuuu/utils/workspace-task-read-access`. The
+rule matches the RPCs: a personal workspace admits only its creator, and any
+other workspace needs a `workspace_members` row of any type. The helper takes
+the client as an argument, reads only `workspaces` and `workspace_members`, and
+works on schemas without the RPC changes. A lookup error is thrown, never read
+as a denial or an admit.
+
+| Surface | Refusal |
+| --- | --- |
+| Tasks `/api/v1/users/me/tasks`, `/api/v1/mira/tasks` | generic 403 before the RPC; an RPC `42501` is also a 403 |
+| Tasks `/api/v1/workspaces/[wsId]/task-progress/*` | 403 `Workspace access denied`, 500 on a lookup error |
+| Calendar `schedulable-tasks`, `schedule`, `schedule/preview` | the route's existing 403 and 500 messages |
+| Smart-scheduling loader in `@tuturuuu/tasks-ui` | no tasks |
+| Mira context and the `get_my_tasks` tool in `@tuturuuu/ai` | no task context; the tool reports the workspace as unavailable |
+
+Mira's workspace list also drops another user's personal workspace before it
+picks the caller's personal one. Regression coverage:
+`packages/utils/src/workspace-task-read-access.oracle.test.ts` and the route
+and loader tests beside each surface.
 
 ## Personal placement and template backgrounds
 

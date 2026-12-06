@@ -6,6 +6,7 @@ import {
   normalizeWorkspaceId,
   verifyWorkspaceMembershipType,
 } from '@tuturuuu/utils/workspace-helper';
+import { canReadWorkspaceTasks } from '@tuturuuu/utils/workspace-task-read-access';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { resolveSessionAuthContext } from '@/lib/api-auth';
@@ -151,6 +152,22 @@ export async function resolveTaskProgressRouteAuth(
   const sbAdmin = (await createAdminClient({
     noCookie: true,
   })) as TypedSupabaseClient;
+
+  // A member row does not open someone else's personal workspace; these
+  // routes read its tasks through the service role.
+  let canReadTasks: boolean;
+  try {
+    canReadTasks = await canReadWorkspaceTasks(sbAdmin, auth.user.id, wsId);
+  } catch {
+    return taskProgressErrorResponse(
+      'Failed to verify workspace membership',
+      500
+    );
+  }
+  if (!canReadTasks) {
+    return taskProgressErrorResponse('Workspace access denied', 403);
+  }
+
   return { sbAdmin, supabase: auth.supabase, user: auth.user, wsId };
 }
 

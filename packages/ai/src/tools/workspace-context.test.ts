@@ -58,6 +58,7 @@ class WorkspaceContextSupabaseMock {
               id: 'personal-ws',
               name: 'Personal',
               personal: true,
+              creator_id: 'user-1',
             },
           },
           {
@@ -66,6 +67,44 @@ class WorkspaceContextSupabaseMock {
               id: 'team-ws',
               name: 'Team Alpha',
               personal: false,
+              creator_id: 'user-9',
+            },
+          },
+        ],
+        error: null,
+      };
+    }
+
+    // user-2 holds a legacy member row in user-1's personal workspace, which
+    // also sorts first by name.
+    if (userFilter?.[2] === 'user-2') {
+      return {
+        data: [
+          {
+            ws_id: 'personal-ws',
+            workspaces: {
+              id: 'personal-ws',
+              name: 'A Personal',
+              personal: true,
+              creator_id: 'user-1',
+            },
+          },
+          {
+            ws_id: 'own-personal-ws',
+            workspaces: {
+              id: 'own-personal-ws',
+              name: 'Z Personal',
+              personal: true,
+              creator_id: 'user-2',
+            },
+          },
+          {
+            ws_id: 'team-ws',
+            workspaces: {
+              id: 'team-ws',
+              name: 'Team Alpha',
+              personal: false,
+              creator_id: 'user-9',
             },
           },
         ],
@@ -182,5 +221,45 @@ describe('workspace context security', () => {
       'user_id',
       'user-1',
     ]);
+  });
+
+  it("never lists or resolves another user's personal workspace through a legacy member row", async () => {
+    const supabaseMock = new WorkspaceContextSupabaseMock();
+    const supabase = supabaseMock as unknown as TypedSupabaseClient;
+
+    const listed = await listAccessibleWorkspaceSummaries(supabase, 'user-2');
+    expect(listed.map((workspace) => workspace.id)).toEqual([
+      'own-personal-ws',
+      'team-ws',
+    ]);
+    expect(supabaseMock.states[1]?.filters).toContainEqual([
+      'in',
+      'ws_id',
+      ['own-personal-ws', 'team-ws'],
+    ]);
+
+    await expect(
+      resolveWorkspaceContextState({ supabase, userId: 'user-2' })
+    ).resolves.toMatchObject({
+      wsId: 'own-personal-ws',
+      workspaceContextId: 'personal',
+    });
+    await expect(
+      resolveWorkspaceContextState({
+        supabase,
+        userId: 'user-2',
+        requestedWorkspaceContextId: 'personal-ws',
+        strict: true,
+      })
+    ).rejects.toThrow(
+      'Workspace "personal-ws" is not accessible for this user.'
+    );
+    await expect(
+      resolveWorkspaceContextState({
+        supabase,
+        userId: 'user-2',
+        fallbackWorkspaceId: 'personal-ws',
+      })
+    ).resolves.toMatchObject({ wsId: 'own-personal-ws' });
   });
 });
