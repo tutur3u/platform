@@ -4,6 +4,7 @@ import {
   type ModelCall,
   type ModelHost,
 } from '@tuturuuu/research-core';
+import { boundHeaders, type BoundHost } from '@tuturuuu/research-onprem';
 import type {
   RecognitionInput,
   RecognitionPurpose,
@@ -25,6 +26,7 @@ export interface ModelsConfig {
     host: ModelHost;
     baseUrl: string;
     headersFromEnv?: Record<string, string>;
+    boundHost?: BoundHost;
     models: { id: string; purpose: RecognitionPurpose }[];
   }[];
   ocr?: PinnedModel;
@@ -134,14 +136,9 @@ export class HostRoutedRecognitionRouter implements RecognitionRouter {
   ) {
     this.routers = new Map(
       config.endpoints.map((endpoint) => {
-        const headers: Record<string, string> = {};
-        for (const [header, variable] of Object.entries(
-          endpoint.headersFromEnv ?? {}
-        )) {
-          if (!allowedHeader(header, variable)) continue;
-          const secret = env[variable];
-          if (secret) headers[header.toLowerCase()] = secret;
-        }
+        const headers = endpoint.boundHost
+          ? boundHeaders(endpoint.boundHost, env)
+          : {};
         return [
           endpoint.host.id,
           new OpenAiCompatibleRecognitionRouter(

@@ -11,6 +11,7 @@ import {
   type ValidProfile,
 } from '@tuturuuu/research-onprem';
 import { validateEndpointUrl } from '../recognition-http';
+import type { BenchModelsConfig } from './bench-config';
 import type { ModelsConfig } from './models-config';
 
 function fail(message: string): never {
@@ -23,8 +24,10 @@ function fail(message: string): never {
  * must be a registered node or declared client endpoint of the profile's
  * boundary, at exactly its registered base URL, serving only models the
  * profile allowlists on that host for the same purpose. The host's display
- * name comes from the registry, never from the models file. A gateway or any
- * other unregistered endpoint is refused before any file is read.
+ * name and request headers come only from the registry, never from the models
+ * file. Any unregistered endpoint (or an endpoint whose kind/boundary does not
+ * match the profile, such as a gateway under an on-prem profile) is refused
+ * before any file is read.
  */
 export function bindModelsToProfile(
   models: ModelsConfig,
@@ -35,6 +38,10 @@ export function bindModelsToProfile(
       `boundary ${models.boundary} does not match the profile config's ${profile.config.boundary}`
     );
   const endpoints = models.endpoints.map((endpoint) => {
+    if (Object.keys(endpoint.headersFromEnv ?? {}).length > 0)
+      fail(
+        'headersFromEnv is not accepted in the models file; headers come only from the profile config host registry'
+      );
     const bound = profile.binding.hosts.find(
       ({ host }) =>
         host.id === endpoint.host.id && host.kind === endpoint.host.kind
@@ -56,9 +63,60 @@ export function bindModelsToProfile(
         fail(
           `${model.id} (${model.purpose}) is not allowlisted on ${endpoint.host.id} in the profile config`
         );
-    return { ...endpoint, host: bound.host };
+    const { headersFromEnv: _ignored, ...rest } = endpoint;
+    return { ...rest, host: bound.host, boundHost: bound };
   });
   return { ...models, endpoints };
+}
+
+/**
+ * Binds remote endpoints of a `bench run --config` file to the hosts registered
+ * in the operator's profile config. Baseline endpoints remain in-process; every
+ * remote endpoint must match a registered host by id, kind, exact base URL,
+ * boundary, and allowlisted `extract` models, and receives headers only from
+ * the registry's `boundHeaders`.
+ */
+export function bindBenchToProfile(
+  config: BenchModelsConfig,
+  profile: ValidProfile
+): BenchModelsConfig {
+  if (config.boundary !== profile.config.boundary)
+    throw new TypeError(
+      `Invalid bench config: boundary ${config.boundary} does not match the profile config's ${profile.config.boundary}`
+    );
+  const endpoints = config.endpoints.map((endpoint) => {
+    if ('baseline' in endpoint) return endpoint;
+    if (Object.keys(endpoint.headersFromEnv ?? {}).length > 0)
+      throw new TypeError(
+        'Invalid bench config: headersFromEnv is not accepted in the bench config; headers come only from the profile config host registry'
+      );
+    const bound = profile.binding.hosts.find(
+      ({ host }) =>
+        host.id === endpoint.host.id && host.kind === endpoint.host.kind
+    );
+    if (!bound)
+      throw new TypeError(
+        `Invalid bench config: ${endpoint.host.id} is not a ${endpoint.host.kind} host registered in the profile config (ttr research node add --register, or clientEndpoints)`
+      );
+    if (validateEndpointUrl(endpoint.baseUrl) !== bound.baseUrl)
+      throw new TypeError(
+        `Invalid bench config: ${endpoint.host.id} must use its registered base URL ${bound.baseUrl}`
+      );
+    for (const model of endpoint.models) {
+      if (model.openness !== 'open') continue;
+      if (
+        !bound.models.some(
+          ({ id, purpose }) => id === model.id && purpose === 'extract'
+        )
+      )
+        throw new TypeError(
+          `Invalid bench config: ${model.id} (extract) is not allowlisted on ${endpoint.host.id} in the profile config`
+        );
+    }
+    const { headersFromEnv: _ignored, ...rest } = endpoint;
+    return { ...rest, host: bound.host, boundHost: bound };
+  });
+  return { ...config, endpoints };
 }
 
 /**
@@ -96,10 +154,11 @@ async function regeneratedHashes(
 
 /**
  * The real-data fence for model calls to on-prem and GPU node endpoints.
- * Until origin Access and erasure exist (`realDataAllowed()`), a run with
- * model endpoints may read only files the generator reproduces byte for byte
- * at the same path. `check` runs on the exact bytes about to be ingested, so
- * a file swapped after the up-front pass is refused too.
+ * Until origin Access, on-prem erasure and race-free ingest reads all exist
+ * (`realDataAllowed()`), a run with model endpoints may read only files the
+ * generator reproduces byte for byte at the same path. `check` runs on the
+ * exact bytes about to be ingested, so a file swapped after the up-front pass
+ * is refused too.
  */
 export class SyntheticOnlyFence {
   private constructor(private readonly expected: Map<string, string> | null) {}

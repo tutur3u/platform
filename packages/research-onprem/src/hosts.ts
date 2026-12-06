@@ -98,6 +98,8 @@ export const hostIdPattern = /^[a-z0-9][a-z0-9-]{0,30}[a-z0-9]$/;
 const hostnamePattern =
   /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const modelIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/;
+const gatewayModelIdPattern =
+  /^[a-z0-9-]+\/[A-Za-z0-9][A-Za-z0-9._:-]*(?:\/[A-Za-z0-9][A-Za-z0-9._:-]*)*$/;
 const clientHeaders = ['authorization', 'x-api-key', 'api-key'];
 
 function fail(message: string): never {
@@ -181,7 +183,8 @@ export function bindModelHosts(config: HostConfig): Binding {
   for (const entry of models) {
     if (!entry || typeof entry !== 'object') fail('model entry');
     if (
-      !modelIdPattern.test(entry.modelId ?? '') ||
+      typeof entry.modelId !== 'string' ||
+      !modelIdPattern.test(entry.modelId) ||
       entry.modelId.includes('@')
     )
       fail(
@@ -271,14 +274,20 @@ function resolveHost(
     };
   }
   if (entry.kind === 'gateway-routed-third-party') {
-    const provider = entry.modelId.split('/', 1)[0] ?? '';
+    const segments = entry.modelId.split('/');
+    const provider = segments[0] ?? '';
+    const suffix = segments.slice(1);
     const label = Object.hasOwn(gatewayProviders, provider)
       ? gatewayProviders[provider]
       : undefined;
     if (
       !label ||
       entry.host !== provider ||
-      entry.modelId.length <= provider.length + 1
+      !gatewayModelIdPattern.test(entry.modelId) ||
+      suffix.length === 0 ||
+      suffix.some(
+        (segment) => segment === '' || segment === '.' || segment === '..'
+      )
     )
       fail(
         `${entry.modelId} is not an AI Gateway provider-qualified id for a known provider`

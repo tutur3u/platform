@@ -366,8 +366,29 @@ test('models config names each serving host, reads secrets only from named env v
     })
   ).toThrow('environment variable');
   const seen: RequestInit[] = [];
+  const boundConfig = {
+    ...config,
+    endpoints: [
+      {
+        ...config.endpoints[0]!,
+        boundHost: {
+          host: gpuHost,
+          baseUrl: 'http://127.0.0.1:9000/v1',
+          boundary: 'our-machines' as const,
+          models: [
+            {
+              id: ocrModel.id,
+              purpose: 'ocr' as const,
+              openness: 'open' as const,
+            },
+          ],
+          headersFromEnv: { authorization: 'RESEARCH_GPU_TOKEN' },
+        },
+      },
+    ],
+  };
   const router = new HostRoutedRecognitionRouter(
-    config,
+    boundConfig,
     { RESEARCH_GPU_TOKEN: 'test-token' },
     async (_url, init) => {
       seen.push(init);
@@ -440,6 +461,13 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
             cookie: 'RESEARCH_GPU_TOKEN',
             'X-API-Key': 'RESEARCH_GPU_KEY',
           },
+          boundHost: {
+            host: gpuHost,
+            baseUrl: 'http://127.0.0.1:9000/v1',
+            boundary: 'our-machines',
+            models: [{ id: ocrModel.id, purpose: 'ocr', openness: 'open' }],
+            headersFromEnv: { 'x-api-key': 'RESEARCH_GPU_KEY' },
+          },
         },
       ],
       ocr: { modelId: ocrModel.id, hostId: gpuHost.id },
@@ -471,6 +499,7 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
   expect(headers.authorization).toBeUndefined();
   expect(headers.cookie).toBeUndefined();
   expect(JSON.stringify(headers)).not.toContain('forge-token');
+  expect(JSON.stringify(headers)).not.toContain('gpu-token');
 });
 
 test('endpoint URLs carrying a username, password, query or fragment are refused', () => {

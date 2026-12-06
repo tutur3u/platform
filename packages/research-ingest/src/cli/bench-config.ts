@@ -10,6 +10,7 @@ import {
   LexicalBaselineRouter,
   type BenchConfig,
 } from '@tuturuuu/research-bench';
+import { boundHeaders, type BoundHost } from '@tuturuuu/research-onprem';
 import { validateEndpointUrl } from '../recognition-http';
 import { BenchHttpRouter, benchExtractionPromptVersion } from './bench-http';
 import { allowedHeader, recognitionHeaderNames } from './models-config';
@@ -36,6 +37,7 @@ export type BenchEndpoint =
       host: ModelHost;
       baseUrl: string;
       headersFromEnv?: Record<string, string>;
+      boundHost?: BoundHost;
       models: { id: string; openness: 'open' | 'closed' }[];
     };
 
@@ -179,15 +181,9 @@ export function benchRouter(
       routers.set(endpoint.host.id, new LexicalBaselineRouter(endpoint.host));
       continue;
     }
-    const headers: Record<string, string> = {};
-    for (const [header, variable] of Object.entries(
-      endpoint.headersFromEnv ?? {}
-    )) {
-      // Checked again here so a config that skipped parsing cannot read other variables.
-      if (!allowedHeader(header, variable)) continue;
-      const value = env[variable];
-      if (value) headers[header] = value;
-    }
+    const headers = endpoint.boundHost
+      ? boundHeaders(endpoint.boundHost, env)
+      : {};
     routers.set(
       endpoint.host.id,
       new BenchHttpRouter(

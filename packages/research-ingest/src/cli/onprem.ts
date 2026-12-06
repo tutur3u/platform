@@ -82,30 +82,99 @@ export async function contentRoot(path: string): Promise<string | null> {
 
 /** Opens for reading without blocking on a FIFO. */
 const configReadFlags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+/** Hard ceiling on operator JSON configs (1 MiB), preventing /dev/zero or huge-file DoS. */
+export const maxOperatorConfigBytes = 1024 * 1024;
+
+async function readBoundedConfigHandle(
+  handle: FileHandle,
+  sizeHint: number,
+  flagName: string,
+  maxBytes: number
+): Promise<string> {
+  if (sizeHint > maxBytes)
+    throw new TypeError(
+      `${flagName} exceeds the ${maxBytes}-byte config size limit`
+    );
+  const limit = maxBytes + 1;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  while (length < limit) {
+    const chunk = new Uint8Array(
+      Math.min(limit - length, Math.max(sizeHint + 1 - length, 16 * 1024))
+    );
+    const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
+    if (bytesRead === 0) break;
+    chunks.push(chunk.subarray(0, bytesRead));
+    length += bytesRead;
+  }
+  if (length > maxBytes)
+    throw new TypeError(
+      `${flagName} exceeds the ${maxBytes}-byte config size limit`
+    );
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return new TextDecoder().decode(bytes);
+}
 
 async function readCheckedConfigFile(
   given: string,
-  real: string
+  real: string,
+  flagName = '--config',
+  maxBytes = maxOperatorConfigBytes
 ): Promise<string> {
   let handle: FileHandle;
   try {
     handle = await open(real, configReadFlags);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EISDIR')
-      throw new TypeError('--config must be a regular file');
+    const code = (error as NodeJS.ErrnoException).code;
+    if (
+      code === 'EISDIR' ||
+      code === 'ENXIO' ||
+      code === 'EOPNOTSUPP' ||
+      code === 'Unknown system error -102'
+    )
+      throw new TypeError(`${flagName} must be a regular file`);
     throw error;
   }
   try {
     const info = await handle.stat();
-    if (!info.isFile()) throw new TypeError('--config must be a regular file');
+    if (!info.isFile())
+      throw new TypeError(`${flagName} must be a regular file`);
     if ((info.mode & 0o022) !== 0)
       throw new TypeError(
-        `--config ${given} is writable by other users; run chmod go-w on it`
+        `${flagName} ${given} is writable by other users; run chmod go-w on it`
       );
-    return await handle.readFile('utf8');
+    return await readBoundedConfigHandle(handle, info.size, flagName, maxBytes);
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * Reads an operator JSON file (`--models`, `--config`) through a single
+ * non-blocking file handle, refusing files inside generated or ingested
+ * content, non-regular files (directories, FIFOs, sockets), group/world
+ * writable modes (`go-w`), and files larger than `maxOperatorConfigBytes`.
+ */
+export async function readCheckedOperatorFile(
+  io: CliIo,
+  file: string,
+  flagName: string,
+  maxBytes = maxOperatorConfigBytes
+): Promise<{ path: string; text: string }> {
+  const given = resolve(io.cwd, file);
+  const real = await realpath(given);
+  for (const candidate of [given, real])
+    if (await contentRoot(candidate))
+      throw new TypeError(
+        `${flagName} must be an operator file, never one inside generated or ingested content`
+      );
+  const text = await readCheckedConfigFile(given, real, flagName, maxBytes);
+  return { path: real, text };
 }
 
 /**
@@ -121,13 +190,11 @@ export async function readOperatorProfile(
   output?: string
 ): Promise<{ path: string; config: ProfileConfig }> {
   const given = resolve(io.cwd, file);
-  const real = await realpath(given);
-  for (const candidate of [given, real])
-    if (await contentRoot(candidate))
-      throw new TypeError(
-        '--config must be an operator file, never one inside generated or ingested content'
-      );
-  const text = await readCheckedConfigFile(given, real);
+  const { path: real, text } = await readCheckedOperatorFile(
+    io,
+    file,
+    '--config'
+  );
   const config = JSON.parse(text) as ProfileConfig;
   const base = dirname(real);
   const data = resolve(base, config?.paths?.data ?? 'research-data');

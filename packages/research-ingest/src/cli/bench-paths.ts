@@ -58,7 +58,7 @@ export async function inputDirectories(input: string): Promise<string[]> {
 export async function operatorConfigPath(
   configPath: string,
   directories: RunDirectories,
-  flagName: '--config' | '--models' = '--config'
+  flagName: '--config' | '--models' | '--profile-config' = '--config'
 ): Promise<string> {
   const real = await realpath(configPath);
   const roots = await Promise.all(

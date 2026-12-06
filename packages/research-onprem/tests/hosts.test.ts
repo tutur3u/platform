@@ -318,4 +318,78 @@ describe('M-A model host binding', () => {
       'secret-value'
     );
   });
+
+  test('F4: gateway model ids reject empty, dot, and dot-dot path segments', () => {
+    for (const modelId of [
+      'deepinfra//',
+      'deepinfra/.',
+      'deepinfra/..',
+      'deepinfra/../openai/gpt-4o',
+      'deepinfra/x/../../openai/gpt-4o',
+      'deepinfra/x/',
+      'deepinfra/x//y',
+    ]) {
+      expect(
+        () =>
+          bindModelHosts({
+            boundary: 'cloudflare-test',
+            models: [
+              {
+                modelId,
+                purpose: 'extract',
+                kind: 'gateway-routed-third-party',
+                host: 'deepinfra',
+              },
+            ],
+          }),
+        modelId
+      ).toThrow(/Invalid model hosts/);
+    }
+    expect(() =>
+      bindModelHosts({
+        boundary: 'cloudflare-test',
+        models: [
+          {
+            modelId: 'deepinfra/meta-llama/Llama-3.3-70B-Instruct',
+            purpose: 'extract',
+            kind: 'gateway-routed-third-party',
+            host: 'deepinfra',
+          },
+        ],
+      })
+    ).not.toThrow();
+  });
+
+  test('F5: non-string modelId is refused with the binding error on every kind', () => {
+    for (const badId of [['deepinfra/x'], 42, null, undefined, { a: 1 }]) {
+      expect(() =>
+        bindModelHosts({
+          boundary: 'cloudflare-test',
+          models: [
+            {
+              modelId: badId as unknown as string,
+              purpose: 'extract',
+              kind: 'gateway-routed-third-party',
+              host: 'deepinfra',
+            },
+          ],
+        })
+      ).toThrow(/Invalid model hosts/);
+    }
+    for (const badId of [['qwen'], 42, null, undefined, { a: 1 }]) {
+      expect(() =>
+        bindModelHosts({
+          ...onNode,
+          models: [
+            {
+              modelId: badId as unknown as string,
+              purpose: 'extract',
+              kind: 'our-gpu-node',
+              host: 'gpu-01',
+            },
+          ],
+        })
+      ).toThrow(/Invalid model hosts/);
+    }
+  });
 });

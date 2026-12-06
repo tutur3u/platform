@@ -24,6 +24,11 @@ import {
   type BenchReport,
 } from '@tuturuuu/research-bench';
 import type { DatasetManifest, TruthView } from '@tuturuuu/research-generator';
+import {
+  parseProfileConfig,
+  realDataAllowed,
+  realDataRefusal,
+} from '@tuturuuu/research-onprem';
 import { flattenIngested, IngestRun } from '../ingest';
 import { RandomIdentity, StopFilePipelineStore } from '../node';
 import { defaultIngestLimits } from '../types';
@@ -39,17 +44,25 @@ import {
   readDatasetFile,
   readDatasetMember,
 } from './dataset-files';
+import { bindBenchToProfile, SyntheticOnlyFence } from './models-binding';
+import { readCheckedOperatorFile, readOperatorProfile } from './onprem';
 import { projectFlag } from './project-flag';
-import type { CliIo, parseArgs as ParseArgs } from './commands';
+import {
+  readDenylist,
+  type CliIo,
+  type parseArgs as ParseArgs,
+} from './commands';
 
 type Parse = typeof ParseArgs;
 
-export const benchHelp = `  bench run --data <dir> --split dev|held-out --config <file> [--models <m[@host],...>]
+export const benchHelp = `  bench run --data <dir> --split dev|held-out --config <file> [--profile-config <profile>] [--models <m[@host],...>]
             [--out <dir>] [--max-calls <n>] [--max-documents <n>]
       Score allowlisted models on one split of a generated dataset, locally. --config lists
-      each model on its real serving host (see the runbook). The dev split reads only dev
-      files and truth/tuning.json; held-out reads only held-out files and truth/held-out.json.
-      Create <out>/STOP to halt model calls. Writes <out>/report.json.
+      each model on its real serving host (see the runbook); remote endpoints must bind to
+      registered hosts in --profile-config and remain fenced to generated datasets until
+      realDataAllowed() is true. The dev split reads only dev files and truth/tuning.json;
+      held-out reads only held-out files and truth/held-out.json. Create <out>/STOP to halt
+      model calls. Writes <out>/report.json.
   export --from <report.json> [--out <dir>] [--format json|csv|both]
       Write results.json, results.csv and facts.csv (CSV cells are formula-escaped).
 `;
@@ -94,7 +107,8 @@ async function readSplit(
   manifest: DatasetManifest,
   split: DatasetSplit,
   projectId: string,
-  io: CliIo
+  io: CliIo,
+  fence: SyntheticOnlyFence | null
 ): Promise<BenchDocument[]> {
   const store = new MemoryStore();
   const blobs = new MemoryBlobStore();
@@ -116,6 +130,7 @@ async function readSplit(
         `Manifest path is not a dataset file under files/: ${String(file.path)}`
       );
     const bytes = new Uint8Array(await readDatasetMember(root, file.path));
+    await fence?.check(file.path, bytes);
     const result = await run.ingest({
       projectId,
       name: file.path,
@@ -169,14 +184,36 @@ export async function runBenchCommand(
     flag(flags, '--out') ?? join('research-out', `bench-${split}-${io.now()}`)
   );
   const projectId = projectFlag(flag(flags, '--project'));
-  const config = parseBenchConfig(
-    await readJson(
-      await operatorConfigPath(resolve(io.cwd, configFile), {
-        data: root,
-        out,
-      })
-    )
+  await operatorConfigPath(resolve(io.cwd, configFile), {
+    data: root,
+    out,
+  });
+  let config = parseBenchConfig(
+    JSON.parse((await readCheckedOperatorFile(io, configFile, '--config')).text)
   );
+  const hasRemote = config.endpoints.some(
+    (endpoint) => !('baseline' in endpoint)
+  );
+  const profileFile = flag(flags, '--profile-config');
+  if (hasRemote) {
+    if (!profileFile) {
+      const prefix = realDataAllowed() ? '' : `${realDataRefusal()} `;
+      throw new TypeError(
+        `${prefix}bench run with remote endpoints needs --profile-config <profile config>: model endpoints must be hosts registered there (ttr research node add --register, or clientEndpoints)`
+      );
+    }
+    await operatorConfigPath(
+      resolve(io.cwd, profileFile),
+      { data: root, out },
+      '--profile-config'
+    );
+    const { config: rawProfile } = await readOperatorProfile(
+      io,
+      profileFile,
+      out
+    );
+    config = bindBenchToProfile(config, parseProfileConfig(rawProfile));
+  }
   const configs = benchConfigs(config, flag(flags, '--models'));
 
   await assertDatasetRoot(root);
@@ -186,13 +223,39 @@ export async function runBenchCommand(
   )) as DatasetManifest;
   if (!Array.isArray(manifest.files))
     throw new TypeError('Invalid manifest.json');
+  const splitFiles = manifest.files
+    .filter((file) => file.split === split)
+    .map((file) => {
+      if (typeof file.path !== 'string')
+        throw new TypeError(
+          `Manifest path is not a dataset file under files/: ${String(file.path)}`
+        );
+      return file.path;
+    });
+  // Refuses before any model call unless every split file is generator output.
+  const fence = hasRemote
+    ? await SyntheticOnlyFence.open({
+        root,
+        files: splitFiles,
+        denylist: await readDenylist(io),
+        read: async (name) =>
+          new Uint8Array(await readDatasetMember(root, name)),
+      })
+    : null;
   // Dev never opens the held-out truth file, so tuning cannot see it.
   const truthFile = split === 'dev' ? 'tuning.json' : 'held-out.json';
   const truth = benchTruth(
     (await readDatasetJson(root, `truth/${truthFile}`)) as TruthView,
     split
   );
-  const documents = await readSplit(root, manifest, split, projectId, io);
+  const documents = await readSplit(
+    root,
+    manifest,
+    split,
+    projectId,
+    io,
+    fence
+  );
 
   const store = new MemoryStore();
   await store.put('projects', {

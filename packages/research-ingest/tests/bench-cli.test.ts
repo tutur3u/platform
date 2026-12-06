@@ -221,9 +221,35 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
   const data = await dataset(root);
   const gpu = {
     id: 'lab-gpu-1',
-    displayName: 'Our GPU node lab-gpu-1',
-    kind: 'our-gpu-node',
+    displayName: 'Lab GPU 1, client machine at 127.0.0.1:8000',
+    kind: 'client-machines',
   };
+  const profilePath = join(root, 'profile.json');
+  await writeFile(
+    profilePath,
+    JSON.stringify({
+      version: 1,
+      profile: 'demo',
+      boundary: 'client-machines',
+      clientEndpoints: [
+        {
+          id: 'lab-gpu-1',
+          name: 'Lab GPU 1',
+          baseUrl: 'http://127.0.0.1:8000/v1',
+          headersFromEnv: { authorization: 'RESEARCH_LAB_TOKEN' },
+        },
+      ],
+      models: [
+        {
+          modelId: 'qwen3-32b',
+          purpose: 'extract',
+          kind: 'client-machines',
+          host: 'lab-gpu-1',
+        },
+      ],
+    }),
+    { mode: 0o600 }
+  );
   const urls: string[] = [];
   const run = io({
     env: { RESEARCH_LAB_TOKEN: 'token-value' },
@@ -236,12 +262,11 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
     },
   });
   const models = await config(root, {
-    boundary: 'our-machines',
+    boundary: 'client-machines',
     endpoints: [
       {
         host: gpu,
         baseUrl: 'http://127.0.0.1:8000/v1',
-        headersFromEnv: { authorization: 'RESEARCH_LAB_TOKEN' },
         models: [
           { id: 'qwen3-32b', openness: 'open' },
           { id: 'closed-model', openness: 'closed' },
@@ -261,6 +286,8 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
         'dev',
         '--config',
         models,
+        '--profile-config',
+        profilePath,
         '--models',
         'qwen3-32b',
         '--out',
@@ -292,6 +319,8 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
         'dev',
         '--config',
         models,
+        '--profile-config',
+        profilePath,
         '--models',
         'closed-model',
         '--out',

@@ -52,6 +52,7 @@ import {
 } from './dataset-files';
 import {
   onPremHelp,
+  readCheckedOperatorFile,
   readOperatorProfile,
   runNodeCommand,
   runUpCommand,
@@ -97,6 +98,7 @@ const valueFlags = new Set([
   '--data',
   '--split',
   '--config',
+  '--profile-config',
   '--max-calls',
   '--max-documents',
   '--from',
@@ -161,7 +163,7 @@ async function writeJson(path: string, value: unknown): Promise<void> {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
 }
 
-async function readDenylist(io: CliIo): Promise<string[]> {
+export async function readDenylist(io: CliIo): Promise<string[]> {
   const file = io.env.RESEARCH_GENERATOR_DENYLIST_FILE;
   if (!file) return [];
   return (await readFile(resolve(io.cwd, file), 'utf8'))
@@ -306,9 +308,13 @@ export async function runIngest(
       'ingest --models needs --config <profile config>: model endpoints must be hosts registered there (ttr research node add --register, or clientEndpoints)'
     );
   const models =
-    modelsPath && profileFile
+    modelsFile && modelsPath && profileFile
       ? bindModelsToProfile(
-          parseModelsConfig(JSON.parse(await readFile(modelsPath, 'utf8'))),
+          parseModelsConfig(
+            JSON.parse(
+              (await readCheckedOperatorFile(io, modelsFile, '--models')).text
+            )
+          ),
           await registeredProfile(io, profileFile, root, out)
         )
       : null;
