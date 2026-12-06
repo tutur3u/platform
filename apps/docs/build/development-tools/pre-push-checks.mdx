@@ -115,28 +115,43 @@ Next.js route folders named `test` or `tests` under `src/app/`, including nested
 ones, are pages and are scanned like any other route.
 
 The rule covers the text values, including ICU messages, in the English and
-Vietnamese catalogs of every active app and package:
+Vietnamese JSON and ARB catalogs of every active app and package. A catalog is
+a JSON or ARB file at any depth below a catalog folder (`*messages`,
+`locale(s)`, `translation(s)`, `l10n`, `i18n` or `lang(s)`) whose later folder,
+or a `.`, `_` or `-` part of a later folder or of the file name, is `en` or
+`vi`, in any letter case. This covers:
 
 - message catalogs: `apps/<app>/messages/`, `apps/<app>/src/<area>/messages/`
   and `packages/<package>/[src/]messages/`, including named catalogs such as
-  `edufest-2026.<locale>.json`;
-- any other JSON or ARB file at any depth below a catalog folder (`*messages`,
-  `locale(s)`, `translation(s)`, `l10n`, `i18n` or `lang(s)`) whose later
-  folder, or a `.`, `_` or `-` part of the file name, is `en` or `vi`. This
-  covers shell catalogs (`<app or package>/[src/[<area>/]]shell-messages/<locale>.<name>.json`,
-  such as `en.nav.dock.json`), locale folders (`messages/en/common.json`),
-  `i18n/translations/vi.json`, and the Flutter ARB catalogs
-  (`apps/mobile/lib/l10n/arb/app_<locale>.arb`, including their `@` metadata).
+  `edufest-2026.<locale>.json`, `common_en.json` or `en-US.json`;
+- shell catalogs (`<app or package>/[src/[<area>/]]shell-messages/<locale>.<name>.json`,
+  such as `en.nav.dock.json`), locale folders (`messages/en/common.json`,
+  `locales/vi_VN/common.json`), `i18n/translations/vi.json`, and the Flutter
+  ARB catalogs (`apps/mobile/lib/l10n/arb/app_<locale>.arb`, including their
+  `@` metadata).
+
+Native iOS `.strings` files (`ios/*/<locale>.lproj/`) and Android string
+resources (`android/app/src/main/res/values*/`) are not scanned.
 
 Catalogs under test folders and in inactive runtimes are excluded. A root-suite
-canary in `scripts/check-ui-emoji-scope.test.js` does not reuse that matcher: it
-selects every JSON or ARB file in an active app or package that has an `en` or
-`vi` folder or file-name part, outside test folders and vendored citation-style
-locales (`styles/locales-<ll>-<CC>.xml.json`). It fails when one of them is not
-scanned, so a new catalog layout must be added to `scripts/check-ui-emoji/scope.js`.
-It also fails when it selects no app, source-area, package, shell or ARB catalog,
-and in `check:changed --committed` and `--hook` runs it reads the commit being
-pushed, not the working tree. Existing occurrences are recorded by file in the
+canary in `scripts/check-ui-emoji-scope.test.js` does not reuse that matcher or
+its file listing. It lists the files itself and selects every JSON or ARB file
+in an active app or package that has an `en` or `vi` folder or file-name part,
+in any letter case, outside test folders. A Next.js route folder named `test`
+or `tests` under `src/app/` is a page, so its catalogs stay selected. It fails
+when one of them is not scanned, so a new catalog layout must be added to
+`scripts/check-ui-emoji/scope.js`. A genuine non-UI data file with an `en` or
+`vi` part, such as vendored citation-style locales
+(`styles/locales-<ll>-<CC>.xml.json`), is instead excluded by pattern in the
+canary's `NON_UI_DATA` list, so that it is not scanned for emoji.
+The canary also fails when it selects no app, source-area, package, shell or
+ARB catalog. In `check:changed --committed` and `--hook` runs it reads the
+commit being pushed, not the working tree. `check:changed` runs it when a
+locale-named JSON or ARB file, a workspace manifest,
+`scripts/check-ui-emoji/scope.js` or `scripts/check-changed/committed-tree.js`
+changes, and runs `scripts/check-ui-emoji.test.js` when the guard's modules or
+baselines change; the root suite runs both on every push.
+Existing occurrences are recorded by file in the
 per-locale baselines. Removing an emoji also removes its baseline
 entry, so adding it back fails validation.
 

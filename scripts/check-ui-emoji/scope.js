@@ -6,16 +6,14 @@ const { readGitTree } = require('../check-changed/committed-tree.js');
 const SOURCE = /^((apps|packages)\/[^/]+)\/src\//;
 const EXTRA_SOURCE =
   /^(?:(apps\/[^/]+)\/cloudflare\/start\/|(apps\/marketing)\/roadmap\/|(packages\/transactional)\/emails\/)/;
-// App catalogs, plus catalogs shipped from an app's or package's source:
-// apps/<app>/messages/<locale>.json, apps/<app>/src/<area>/messages/<locale>.json,
-// packages/<pkg>/[src/]messages/[<name>.]<locale>.json.
-const CATALOG =
-  /^((?:apps|packages)\/[^/]+)\/(?:src\/(?:[^/]+\/)?)?messages\/(?:[\w-]+\.)?([\w-]+)\.json$/;
-// Every other JSON or ARB catalog: a file at any depth below a catalog folder
+// A JSON or ARB catalog is a file at any depth below a catalog folder
 // (*messages, locale(s), translation(s), l10n, i18n, lang(s)) where a later
-// folder, or a ., _ or - part of the file name, is a shipped locale. Examples:
+// folder, or a ., _ or - part of a later folder or of the file name, is a
+// shipped locale, in any letter case. Examples: messages/en.json,
+// src/portable/messages/vi.json, messages/edufest-2026.en.json,
 // src/i18n/shell-messages/en.nav.dock.json, messages/en/common.json,
-// src/i18n/translations/vi.json and lib/l10n/arb/app_en.arb.
+// messages/en-US/common.json, src/i18n/translations/vi.json and
+// lib/l10n/arb/app_en.arb.
 const CATALOG_FILE = /^((?:apps|packages)\/[^/]+)\/(.+)\.(?:json|arb)$/;
 const CATALOG_FOLDER =
   /^(?:[\w-]*messages|locales?|translations?|l10n|i18n|langs?)$/;
@@ -50,19 +48,16 @@ function localeCatalog(file) {
   if (!match) return null;
   const segments = match[2].split('/');
   const folder = segments.findIndex((segment) => CATALOG_FOLDER.test(segment));
-  if (folder === -1 || folder === segments.length - 1) return null;
-  const name = segments.pop();
-  const tokens = [...segments.slice(folder + 1), ...name.split(/[._-]/)];
-  const locale = tokens.find((token) => CATALOG_LOCALES.has(token));
+  if (folder === -1) return null;
+  const locale = segments
+    .slice(folder + 1)
+    .flatMap((segment) => segment.toLowerCase().split(/[._-]/))
+    .find((token) => CATALOG_LOCALES.has(token));
   return locale ? [file, match[1], locale] : null;
 }
 
-function isCatalog(file) {
-  return CATALOG.test(file) || !!localeCatalog(file);
-}
-
 function catalogMatch(file) {
-  const match = CATALOG.exec(file) ?? localeCatalog(file);
+  const match = localeCatalog(file);
   if (match && !INACTIVE.has(match[1]) && !excludedDirectory(file))
     return match;
 }
@@ -72,7 +67,7 @@ function messageLocale(file) {
 }
 
 function sourceRoot(file) {
-  if (isCatalog(file)) return catalogMatch(file)?.[1];
+  if (localeCatalog(file)) return catalogMatch(file)?.[1];
   if (
     !/\.[jt]sx?$/.test(file) ||
     excludedDirectory(file) ||

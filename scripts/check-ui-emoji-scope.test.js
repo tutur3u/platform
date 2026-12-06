@@ -16,39 +16,84 @@ const LOCALES = new Set(['en', 'vi']);
 const INACTIVE_ROOT = /^apps\/(?:backend|tanstack-web)\//;
 const TEST_FOLDER =
   /(?:^|\/)(?:__tests__|__fixtures__|__mocks__|tests?|fixtures|mocks|e2e|stories|node_modules|dist)\//;
+const APP_ROUTES = '/src/app/';
+// Files that have an en or vi part but hold no interface copy. A non-UI data
+// file is excluded here by pattern, not added to scope.js, which would scan it.
 // Citation Style Language locale data (locales-en-US.xml.json) holds vendored
-// citation terms, not interface copy.
-const CSL_LOCALE = /\/styles\/locales-[a-z]{2}-[A-Z]{2}\.xml\.json$/;
+// citation terms.
+const NON_UI_DATA = [/\/styles\/locales-[a-z]{2}-[A-Z]{2}\.xml\.json$/];
 
-// The canary does not reuse scope.js. It selects every JSON or ARB file in an
-// active app or package that has an en or vi folder or file-name part (split
-// at /, ., _ and -), so a catalog in a folder scope.js does not know is still
-// found and reported as unscanned.
+// The canary does not reuse scope.js. It lists the files itself and selects
+// every JSON or ARB file in an active app or package that has an en or vi
+// folder or file-name part (split at /, ., _ and -, in any letter case), so a
+// catalog in a layout scope.js does not know is still found and reported as
+// unscanned.
 function localeParts(file) {
   return file
     .replace(/\.(?:json|arb)$/, '')
     .split('/')
     .slice(2)
-    .flatMap((segment) => segment.split(/[._-]/));
+    .flatMap((segment) => segment.toLowerCase().split(/[._-]/));
+}
+
+// Next.js route folders named test or tests under src/app are pages.
+function testFolder(file) {
+  const routes = file.indexOf(APP_ROUTES);
+  if (routes === -1) return TEST_FOLDER.test(file);
+  const route = file
+    .slice(routes + APP_ROUTES.length)
+    .split('/')
+    .filter(
+      (segment, index, all) =>
+        index === all.length - 1 || !/^tests?$/.test(segment)
+    )
+    .join('/');
+  return (
+    TEST_FOLDER.test(file.slice(0, routes + APP_ROUTES.length)) ||
+    TEST_FOLDER.test(route)
+  );
+}
+
+function listFiles(directory, snapshot) {
+  if (snapshot) return snapshot.files;
+  return execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: directory, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  )
+    .split('\0')
+    .filter(Boolean);
 }
 
 function catalogCanary(directory, commit) {
-  const tree = uiSourceTree(
-    directory,
-    commit ? readGitTree(directory, commit) : undefined
-  );
-  const candidates = tree.files.filter(
-    (file) =>
-      /^(?:apps|packages)\/[^/]+\/.+\.(?:json|arb)$/.test(file) &&
-      !INACTIVE_ROOT.test(file) &&
-      !TEST_FOLDER.test(file) &&
-      !CSL_LOCALE.test(file) &&
-      localeParts(file).some((part) => LOCALES.has(part))
-  );
+  const snapshot = commit ? readGitTree(directory, commit) : undefined;
+  const tree = uiSourceTree(directory, snapshot);
+  const scanned = new Set(tree.files);
+  const candidates = listFiles(directory, snapshot)
+    .filter(
+      (file) =>
+        /^(?:apps|packages)\/[^/]+\/.+\.(?:json|arb)$/.test(file) &&
+        !INACTIVE_ROOT.test(file) &&
+        !testFolder(file) &&
+        !NON_UI_DATA.some((pattern) => pattern.test(file)) &&
+        localeParts(file).some((part) => LOCALES.has(part))
+    )
+    .sort();
   const unscanned = candidates.filter(
-    (file) => !LOCALES.has(messageLocale(file)) || !tree.includes(file)
+    (file) =>
+      !LOCALES.has(messageLocale(file)) ||
+      !tree.includes(file) ||
+      !scanned.has(file)
   );
   return { candidates, unscanned };
+}
+
+// check:changed --committed and --hook name the commit being pushed here.
+function catalogCanaryFromEnv(directory, env) {
+  return catalogCanary(
+    directory,
+    env.TUTURUUU_CHECK_COMMITTED_TREE || undefined
+  );
 }
 
 test('route folders named test or tests are scanned like any other page', () => {
@@ -91,6 +136,15 @@ test('scans every app, shell, package, folder-locale and ARB catalog form, but n
     ['packages/fixture/src/locales/vi/common.json', 'vi'],
     ['apps/fixture/lib/l10n/arb/app_en.arb', 'en'],
     ['apps/fixture/lib/l10n/app_vi.arb', 'vi'],
+    ['apps/fixture/messages/common_en.json', 'en'],
+    ['apps/fixture/messages/app_vi.json', 'vi'],
+    ['apps/fixture/messages/en-US.json', 'en'],
+    ['apps/fixture/messages/en.common.json', 'en'],
+    ['apps/fixture/messages/en-US/common.json', 'en'],
+    ['packages/fixture/src/locales/vi_VN/x.json', 'vi'],
+    ['apps/fixture/lib/l10n/arb/app_EN.arb', 'en'],
+    ['apps/fixture/src/i18n/VI/common.json', 'vi'],
+    ['apps/fixture/src/app/tests/messages/en.json', 'en'],
   ]) {
     assert.equal(messageLocale(file), locale, file);
     assert.equal(sourceRoot(file), file.split('/').slice(0, 2).join('/'), file);
@@ -106,6 +160,13 @@ test('scans every app, shell, package, folder-locale and ARB catalog form, but n
     'apps/fixture/src/i18n/translations/fr.json',
     'apps/fixture/src/data/en.json',
     'apps/fixture/messages.json',
+    'apps/fixture/messages/fr.json',
+    'apps/fixture/messages/fr.common.json',
+    'apps/fixture/src/environment/en.json',
+    'apps/fixture/lib/en-messages.json',
+    'apps/fixture/en/messages/common.json',
+    'apps/fixture/src/messages-backup/en.json',
+    'apps/fixture/src/app/tests/fixtures/messages/en.json',
   ]) {
     assert.equal(messageLocale(file), undefined, file);
     assert.equal(sourceRoot(file), undefined, file);
@@ -138,7 +199,14 @@ test('the catalog canary reads the committed tree that check:changed names', (t)
   write('apps/fixture/package.json', '{"name":"fixture"}');
   write('apps/fixture/messages/en.json', '{}');
   write('apps/fixture/strings/vi.json', '{}');
-  git('add', '--', 'apps');
+  // A route folder named tests is a page; its catalog is scanned.
+  write('apps/fixture/src/app/tests/messages/EN.json', '{}');
+  write('apps/fixture/src/test/messages/vi.json', '{}');
+  write('apps/fixture/src/styles/locales-en-US.xml.json', '{}');
+  // No app uses this package, so its catalog is not scanned.
+  write('packages/orphan/package.json', '{"name":"orphan"}');
+  write('packages/orphan/messages/en.json', '{}');
+  git('add', '--', 'apps', 'packages');
   git('commit', '-qm', 'test: commit an unscanned catalog');
   git('rm', '-q', '--', 'apps/fixture/strings/vi.json');
   write('apps/fixture/strings/en.json', '{}');
@@ -146,22 +214,31 @@ test('the catalog canary reads the committed tree that check:changed names', (t)
   const committed = catalogCanary(directory, 'HEAD');
   assert.deepEqual(committed.candidates, [
     'apps/fixture/messages/en.json',
+    'apps/fixture/src/app/tests/messages/EN.json',
     'apps/fixture/strings/vi.json',
+    'packages/orphan/messages/en.json',
   ]);
-  assert.deepEqual(committed.unscanned, ['apps/fixture/strings/vi.json']);
-  assert.deepEqual(catalogCanary(directory).unscanned, [
+  assert.deepEqual(committed.unscanned, [
+    'apps/fixture/strings/vi.json',
+    'packages/orphan/messages/en.json',
+  ]);
+  const working = catalogCanary(directory);
+  assert.deepEqual(working.unscanned, [
     'apps/fixture/strings/en.json',
+    'packages/orphan/messages/en.json',
   ]);
+  assert.deepEqual(
+    catalogCanaryFromEnv(directory, { TUTURUUU_CHECK_COMMITTED_TREE: 'HEAD' }),
+    committed
+  );
+  assert.deepEqual(catalogCanaryFromEnv(directory, {}), working);
 });
 
 // Canary over the real tree, with no hard-coded catalog names: every English
 // or Vietnamese JSON or ARB file that ships from an active app or package must
 // be scanned as a catalog. A failure names a layout scope.js does not cover.
 test('every English and Vietnamese JSON or ARB file in an active app or package is a scanned catalog', (t) => {
-  const { candidates, unscanned } = catalogCanary(
-    root,
-    process.env.TUTURUUU_CHECK_COMMITTED_TREE
-  );
+  const { candidates, unscanned } = catalogCanaryFromEnv(root, process.env);
   assert.deepEqual(unscanned, []);
   // Each catalog form must still be selected, so a narrowed selector fails.
   for (const [form, pattern] of [

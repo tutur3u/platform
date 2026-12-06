@@ -21,12 +21,28 @@ const CI_PLANNER =
   /^scripts\/ci\/(?:affected-apps[^/]*|affected-gate|ci-plan|ci-plan-catalog)\.(?:mjs|json)$/;
 const CI_CONFIG = /^tuturuuu(?:\.ci)?\.ts$/;
 const CATALOG = 'config/feature-flag-catalog.json';
+const LOCALE_DATA = /^(?:apps|packages)\/[^/]+\/(.+)\.(?:json|arb)$/;
 const INVENTORY_GUARD_SUPPORT =
   /^scripts\/(?:meet-inventory-scopes\.js|tracked-source-files(?:\.fixture)?\.mjs)$/;
 const UNIT_SHARD_INPUT =
   /^(?:scripts\/ci\/(?:run-test-shard\.js|test-shards\.js|test-shard-durations\.json)|packages\/meet-core\/(?:ci-test-durations\.json|ci-test-sequencer\.mjs|vitest\.config\.ts))$/;
 const UNIT_WORKFLOW =
   /^\.github\/workflows\/(?:turbo-unit-tests|codecov)\.yaml$/;
+
+// The UI emoji canary lists every JSON or ARB file in an app or package with
+// an en or vi folder or file-name part, so any such file can turn it red.
+function isLocaleNamedData(file) {
+  const match = LOCALE_DATA.exec(file);
+  return (
+    !!match &&
+    match[1].split('/').some((segment) =>
+      segment
+        .toLowerCase()
+        .split(/[._-]/)
+        .some((part) => part === 'en' || part === 'vi')
+    )
+  );
+}
 
 // These tests read repository inputs through filesystem scans, JSON
 // registries or subprocesses, outside the colocated test discovery path.
@@ -209,6 +225,19 @@ const CONTRACT_TESTS = [
       { test: isLoadingTextScannedPath },
       /^scripts\/(?:check-visible-loading-text\.js|visible-loading-text-baseline\.json)$/,
     ],
+  },
+  {
+    file: 'scripts/check-ui-emoji-scope.test.js',
+    inputs: [
+      { test: isLocaleNamedData },
+      WORKSPACE_MANIFEST,
+      /^scripts\/check-ui-emoji\/scope\.js$/,
+      /^scripts\/check-changed\/committed-tree\.js$/,
+    ],
+  },
+  {
+    file: 'scripts/check-ui-emoji.test.js',
+    inputs: [/^scripts\/check-ui-emoji(?:-baseline\.json|\/[^/]+\.js(?:on)?)$/],
   },
   {
     file: 'scripts/meet-erase-inventory.test.mjs',

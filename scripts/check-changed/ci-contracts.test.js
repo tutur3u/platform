@@ -230,6 +230,36 @@ const contractCases = [
     ],
   ],
   [
+    'scripts/check-ui-emoji-scope.test.js',
+    [
+      'scripts/check-ui-emoji/scope.js',
+      'scripts/check-changed/committed-tree.js',
+      'packages/transactional/package.json',
+      'apps/web/messages/vi.json',
+      'apps/mobile/lib/l10n/arb/app_en.arb',
+      'apps/fixture/strings/common_EN.json',
+      'packages/fixture/src/data/vi/terms.json',
+    ],
+    [
+      'apps/web/src/data/config.json',
+      'apps/web/src/components/en.tsx',
+      'apps/web/public/fonts/vietnam.json',
+      'scripts/check-ui-emoji.js',
+      'docs/en.json',
+    ],
+  ],
+  [
+    'scripts/check-ui-emoji.test.js',
+    [
+      'scripts/check-ui-emoji/scope.js',
+      'scripts/check-ui-emoji/extract.js',
+      'scripts/check-ui-emoji/messages-vi-baseline.json',
+      'scripts/check-ui-emoji/text-variation-17.json',
+      'scripts/check-ui-emoji-baseline.json',
+    ],
+    ['scripts/check-ui-emoji/UNICODE-LICENSE', 'apps/web/messages/vi.json'],
+  ],
+  [
     'scripts/meet-erase-inventory.test.mjs',
     [
       'apps/web/src/app/api/v1/workspaces/route.ts',
