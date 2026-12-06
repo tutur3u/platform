@@ -106,7 +106,7 @@ for (const locale of ['en', 'vi'] as const) {
       .getByRole('button', { name: m.class_timer })
       .click();
     await expect(
-      activitiesDialog.getByLabel(m.class_timer_minutes)
+      activitiesDialog.getByLabel(m.class_timer_minutes, { exact: true })
     ).toBeVisible();
     await assertPlaceholdersInScope(page, '[role="dialog"]', locale, [
       m.activities.search,
