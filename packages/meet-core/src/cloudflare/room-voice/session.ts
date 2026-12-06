@@ -16,6 +16,7 @@ import {
   roomVoiceErrorClass,
   roomVoiceLapse,
 } from './end-reason';
+import { deliverRoomVoicePlayback, RoomVoiceHearing } from './hearing';
 import { connectRoomVoiceProvider } from './provider';
 import { requireRoomVoicePayer } from './payer';
 import {
@@ -38,14 +39,15 @@ import {
   CHECK_MS,
   LEASE_MS,
   IDLE_MS,
-  MAX_ADAPTERS,
   MAX_ADAPTER_CLAIMS,
   DAY_MS,
   MAX_CLEANUP_ATTEMPTS,
   SESSION_MAX_MS,
   MAX_ACCOUNT_CHECKS,
+  adapterCapacityReached,
   roomVoiceOperatorAllows,
   sourceKey,
+  sourceSlotsUpdate,
   type MediaSocket,
   type VoiceEnvironment,
   type VoiceState,
@@ -78,6 +80,7 @@ export class MeetRoomVoiceDurableObject {
   private draining?: AbortController;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly statusQueue = new RoomVoiceStatusQueue();
+  private hearing = new RoomVoiceHearing();
 
   constructor(
     private readonly state: DurableObjectState,
@@ -162,6 +165,7 @@ export class MeetRoomVoiceDurableObject {
         this.accountChecks = 0;
         this.running = true;
         this.lastSoundAt = now;
+        this.hearing = new RoomVoiceHearing();
         this.unsettledUsage = false;
         this.usageCoverageGap = false;
         return new Response(null, { status: 202 });
@@ -213,9 +217,8 @@ export class MeetRoomVoiceDurableObject {
     socket.accept();
     socket.binaryType = 'arraybuffer';
     socket.addEventListener('message', ({ data }) => {
-      if (!this.current() || slot.dropped || !slot.source || !this.turn) return;
-      if (!(data instanceof ArrayBuffer)) return;
-      const frame = sfuPcmPayload(data);
+      if (!this.running || slot.dropped || !slot.source) return;
+      const frame = data instanceof ArrayBuffer ? sfuPcmPayload(data) : null;
       if (!frame) return;
       const now = Date.now();
       slot.receivedBytes += frame.byteLength;
@@ -223,9 +226,14 @@ export class MeetRoomVoiceDurableObject {
         return this.abort('media_rate_exceeded');
       const pcm = toGeminiPcm(frame);
       if (!pcm) return;
-      if (containsSpeech(pcm)) this.lastSoundAt = now;
+      const speech = containsSpeech(pcm);
+      const turn = this.current() ? this.turn : undefined;
+      // Frames Mira cannot use still count, so their loss is not "silence".
+      this.hearing.frame(speech, !!turn, now);
+      if (!turn) return;
+      if (speech) this.lastSoundAt = now;
       try {
-        this.turn.push(sourceKey(slot.source), pcm, now);
+        turn.push(sourceKey(slot.source), pcm, now);
       } catch (error) {
         console.warn('Meet room voice turn push failed', {
           error: error instanceof Error ? error.message : String(error),
@@ -264,10 +272,7 @@ export class MeetRoomVoiceDurableObject {
   }
 
   private adapterCapacityReached(saved: VoiceState) {
-    return (
-      this.media.filter((slot) => !slot.dropped).length >= MAX_ADAPTERS ||
-      saved.mediaClaims >= MAX_ADAPTER_CLAIMS
-    );
+    return adapterCapacityReached(this.media, saved);
   }
 
   private async addAdapter(saved: VoiceState, source: VoiceSource | null) {
@@ -348,18 +353,10 @@ export class MeetRoomVoiceDurableObject {
   }
 
   private async reportSourceSlots(saved: VoiceState) {
-    const slots = this.media.flatMap(({ source, dropped, adapter }) =>
-      source && !dropped && adapter
-        ? [{ sessionId: source.sessionId, trackName: source.trackName }]
-        : []
-    );
-    const atCapacity = this.adapterCapacityReached(saved);
-    const update = { slots, atCapacity };
-    const key = JSON.stringify(update);
-    if (key === this.reportedSlots || (!this.reportedSlots && !slots.length))
-      return;
-    await roomVoiceRequest(this.env, saved.ticket, 'source-slots', update);
-    this.reportedSlots = key;
+    const next = sourceSlotsUpdate(this.media, saved, this.reportedSlots);
+    if (!next) return;
+    await roomVoiceRequest(this.env, saved.ticket, 'source-slots', next.update);
+    this.reportedSlots = next.key;
   }
 
   private async connect(saved: VoiceState) {
@@ -410,12 +407,12 @@ export class MeetRoomVoiceDurableObject {
       provider,
       () => this.current(),
       () => this.mode,
-      (packet) => {
-        const socket = this.media.find((slot) => !slot.source)?.socket;
-        if (socket?.readyState !== WebSocket.OPEN) return false;
-        socket.send(packet);
-        return true;
-      },
+      (packet) =>
+        deliverRoomVoicePlayback(
+          this.media.find((slot) => !slot.source)?.socket,
+          packet,
+          this.hearing
+        ),
       (caption, speaking, activity) => {
         if (speaking || activity?.phase === 'hearing-you') {
           this.lastSoundAt = Date.now();
@@ -500,7 +497,8 @@ export class MeetRoomVoiceDurableObject {
       !this.paused && now - this.lastSoundAt >= IDLE_MS
     );
     if (ended) {
-      saved.endReason ??= ended;
+      saved.endReason ??=
+        ended === 'idle' ? this.hearing.quietReason(now, IDLE_MS) : ended;
       return this.stop();
     }
     await this.state.storage.setAlarm(
@@ -568,6 +566,7 @@ export class MeetRoomVoiceDurableObject {
       if (!this.running || generation !== this.leaseGeneration) return;
       this.spokenFences = roomVoiceSpokenFences(sources);
       const allowed = new Set(sources.map(sourceKey));
+      this.hearing.granted(allowed.size > 0, Date.now());
       for (const slot of this.media) {
         if (
           slot.source &&
@@ -649,6 +648,11 @@ export class MeetRoomVoiceDurableObject {
   private async stop() {
     const saved = this.saved;
     if (!saved) return;
+    if (!saved.stopped)
+      console.warn('Meet room voice heard', {
+        reason: saved.endReason ?? null,
+        ...this.hearing.summary(),
+      });
     this.running = false;
     this.leaseUntil = 0;
     this.providerAbort?.abort();

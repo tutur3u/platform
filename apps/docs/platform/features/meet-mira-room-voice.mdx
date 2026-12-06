@@ -85,7 +85,16 @@ Cloudflare's SFU uses separate WebSocket adapters for microphone egress and
 Mira's audio publication. A Durable Object runs the provider connection, so
 the room can continue when the inviting device disconnects. It admits one
 session per meeting and four starts per UTC day. A session lasts at most five
-minutes and ends after 45 seconds of inactivity while not paused. Each
+minutes and ends after 45 seconds of inactivity while not paused. That end
+names `idle` only when nobody spoke into a working microphone. When speech
+reached Mira's microphone connection in that window but she could not use
+it, or a microphone granted for at least 15 seconds delivered no audio
+frames, the session ends with the `connect` reason instead, so the room is
+not told that nobody spoke. Each session end logs one counters-only line,
+`Meet room voice heard`, with frame, speech, unused-speech and
+missed-playback counts. Coverage: `packages/meet-core/src/cloudflare/room-voice/hearing.test.ts`
+and `session-hearing.test.ts`, which also pins the operation count of the
+alarm loop. Each
 session holds at most four microphone adapters and one output adapter at a
 time. The short media lease
 expires if consent, workspace authorization, billing, or the key cannot be

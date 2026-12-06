@@ -52,3 +52,27 @@ export const roomVoiceOperatorAllows = (
 ) =>
   env.MEET_ROOM_VOICE_ENABLED === 'true' &&
   passesMeetAiOperatorControls(ticket.workspaceId, env);
+
+export const adapterCapacityReached = (
+  media: readonly MediaSocket[],
+  saved: Pick<VoiceState, 'mediaClaims'>
+) =>
+  media.filter((slot) => !slot.dropped).length >= MAX_ADAPTERS ||
+  saved.mediaClaims >= MAX_ADAPTER_CLAIMS;
+
+/** The heard microphones to report to the room; undefined when unchanged. */
+export function sourceSlotsUpdate(
+  media: readonly MediaSocket[],
+  saved: Pick<VoiceState, 'mediaClaims'>,
+  reported?: string
+) {
+  const slots = media.flatMap(({ source, dropped, adapter }) =>
+    source && !dropped && adapter
+      ? [{ sessionId: source.sessionId, trackName: source.trackName }]
+      : []
+  );
+  const update = { slots, atCapacity: adapterCapacityReached(media, saved) };
+  const key = JSON.stringify(update);
+  if (key === reported || (!reported && !slots.length)) return;
+  return { update, key };
+}
