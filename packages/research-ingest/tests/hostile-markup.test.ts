@@ -90,6 +90,57 @@ test('dropRawTextElements enforces a tag-name boundary for script and style', ()
   expect(dropRawTextElements('a<script/>drop()</script>b')).toBe('a b');
   expect(dropRawTextElements('a<style\t>body{}</style>b')).toBe('a b');
   expect(dropRawTextElements('a<STYLE/>body{}</style>b')).toBe('a b');
+
+  // F7: \r and \f tag-name boundaries on both openers and closers.
+  expect(dropRawTextElements('a<script\r>drop()</script>b')).toBe('a b');
+  expect(dropRawTextElements('a<style\f>body{}</style>b')).toBe('a b');
+  expect(dropRawTextElements('a<script>drop()</script\r>b')).toBe('a b');
+  expect(dropRawTextElements('a<style>body{}</style\f>b')).toBe('a b');
+
+  // F3: ASCII-only case folding on closers — long s (\u017f) must not close.
+  expect(
+    dropRawTextElements('a<script>SECRET</\u017fcript>HIDDEN</script>b')
+  ).toBe('a b');
+  expect(htmlToText('a<script>SECRET</\u017fcript>HIDDEN</script>b')).toBe(
+    'a b'
+  );
+  expect(
+    dropRawTextElements('a<style>SECRET</\u017ftyle>HIDDEN</style>b')
+  ).toBe('a b');
+  expect(htmlToText('a<style>SECRET</\u017ftyle>HIDDEN</style>b')).toBe('a b');
+
+  // F4: accept whitespace/slash boundary before '>' on closers without leaking body or dropping visible text.
+  expect(dropRawTextElements('a<script>SECRET</script >b')).toBe('a b');
+  expect(htmlToText('a<script>SECRET</script >b')).toBe('a b');
+  expect(dropRawTextElements('a<script>SECRET</script\t>b')).toBe('a b');
+  expect(htmlToText('a<script>SECRET</script\t>b')).toBe('a b');
+  expect(dropRawTextElements('a<script>SECRET</script/>b')).toBe('a b');
+  expect(
+    dropRawTextElements('a<script>SECRET</script >VISIBLE<script>x</script>b')
+  ).toBe('a VISIBLE b');
+  expect(
+    htmlToText('a<script>SECRET</script >VISIBLE<script>x</script>b')
+  ).toBe('a VISIBLE b');
+  expect(
+    dropRawTextElements('a<style>SECRET</style\t>VISIBLE<style>x</style>b')
+  ).toBe('a VISIBLE b');
+  expect(dropRawTextElements('a<script>SECRET</scriptx>HIDDEN</script>b')).toBe(
+    'a b'
+  );
+});
+
+test('dropRawTextElements exhausted set keeps repeated unclosed openers linear', () => {
+  const unclosedScripts = timed(() =>
+    dropRawTextElements('<script>'.repeat(50_000))
+  );
+  expect(unclosedScripts.ms).toBeLessThan(250);
+  expect(unclosedScripts.value.length).toBe(50_000 * '<script>'.length);
+
+  const unclosedStyles = timed(() =>
+    dropRawTextElements('<style>'.repeat(50_000))
+  );
+  expect(unclosedStyles.ms).toBeLessThan(250);
+  expect(unclosedStyles.value.length).toBe(50_000 * '<style>'.length);
 });
 
 test('dropRawTextElements repeated-unit ReDoS fuzz at N=40 stays linear', () => {

@@ -47,14 +47,51 @@ function isTagNameBoundary(char: string | undefined): boolean {
   );
 }
 
+function matchesAsciiTagName(
+  html: string,
+  start: number,
+  lowerName: string
+): boolean {
+  if (start + lowerName.length > html.length) return false;
+  for (let i = 0; i < lowerName.length; i++) {
+    const code = html.charCodeAt(start + i);
+    const lower = code >= 65 && code <= 90 ? code + 32 : code;
+    if (lower !== lowerName.charCodeAt(i)) return false;
+  }
+  return true;
+}
+
+function findRawTextCloserEnd(
+  html: string,
+  from: number,
+  name: (typeof rawTextElements)[number]
+): number {
+  let cursor = html.indexOf('</', from);
+  while (cursor !== -1) {
+    const afterName = cursor + 2 + name.length;
+    if (
+      matchesAsciiTagName(html, cursor + 2, name) &&
+      isTagNameBoundary(html[afterName])
+    ) {
+      if (html[afterName] === '>') return afterName + 1;
+      const close = html.indexOf('>', afterName + 1);
+      // No later `>` closes this or any following closer tag.
+      if (close === -1) return -1;
+      return close + 1;
+    }
+    cursor = html.indexOf('</', cursor + 2);
+  }
+  return -1;
+}
+
 /**
  * Replaces each `<script…</script>` or `<style…</style>` span (ASCII
- * case-insensitive, requiring a tag-name boundary after the element name) with
- * a space. Each closing-tag search resumes past the previous match, and a name
- * with no closing tag left is not searched again.
+ * case-insensitive, requiring a tag-name boundary after both opening and
+ * closing element names) with a space. Each closing-tag search resumes past
+ * the previous match, and a name with no closing tag left is not searched
+ * again.
  */
 export function dropRawTextElements(html: string): string {
-  const closers = { script: /<\/script>/giu, style: /<\/style>/giu };
   const exhausted = new Set<string>();
   let out = '';
   let index = 0;
@@ -63,17 +100,14 @@ export function dropRawTextElements(html: string): string {
     const name = rawTextElements.find(
       (candidate) =>
         !exhausted.has(candidate) &&
-        html.slice(open + 1, open + 1 + candidate.length).toLowerCase() ===
-          candidate &&
+        matchesAsciiTagName(html, open + 1, candidate) &&
         isTagNameBoundary(html[open + 1 + candidate.length])
     );
     if (name) {
-      const closer = closers[name];
-      closer.lastIndex = open + 1 + name.length;
-      const end = closer.exec(html);
-      if (end) {
+      const end = findRawTextCloserEnd(html, open + 1 + name.length, name);
+      if (end !== -1) {
         out += `${html.slice(index, open)} `;
-        index = end.index + end[0].length;
+        index = end;
         open = html.indexOf('<', index);
         continue;
       }

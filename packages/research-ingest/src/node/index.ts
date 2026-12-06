@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
+import { constants, type Stats } from 'node:fs';
 import {
   type FileHandle,
   lstat,
@@ -8,8 +8,9 @@ import {
   readdir,
   rename,
   stat,
+  unlink,
 } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type {
   BlobStore,
   Identity,
@@ -42,6 +43,11 @@ const blobReadFlags =
   constants.O_RDONLY |
   requirePositiveNoFollow(constants) |
   (constants.O_NONBLOCK ?? 0);
+const blobWriteFlags =
+  constants.O_CREAT |
+  constants.O_EXCL |
+  constants.O_WRONLY |
+  requirePositiveNoFollow(constants);
 
 /** True when `path` is strictly below `directory`. */
 function isBelow(path: string, directory: string): boolean {
@@ -49,11 +55,32 @@ function isBelow(path: string, directory: string): boolean {
   return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
 }
 
+/** Builds a refusal error carrying only the relative blob key (never the absolute root). */
+function invalidBlobError(
+  relPath: string,
+  code?: string
+): TypeError & { code?: string } {
+  const error = new TypeError(`Invalid local blob: ${relPath}`) as TypeError & {
+    code?: string;
+  };
+  if (code) error.code = code;
+  return error;
+}
+
+interface VerifiedDir {
+  path: string;
+  dev: number;
+  ino: number;
+}
+
 /** Local immutable blob store for `ttr research` runs. Keys are validated; names from files never become paths. */
 export class FileBlobStore implements BlobStore {
   constructor(private readonly root: string) {}
 
-  private path(projectId: string, key: string): string {
+  private resolveParts(
+    projectId: string,
+    key: string
+  ): { target: string; parentParts: string[]; relPath: string } {
     if (
       !projectPattern.test(projectId) ||
       !keyPattern.test(key) ||
@@ -61,33 +88,143 @@ export class FileBlobStore implements BlobStore {
     ) {
       throw new TypeError('Invalid local blob key');
     }
-    const target = join(this.root, projectId, ...key.split('/'));
+    const keyParts = key.split('/');
+    const target = join(this.root, projectId, ...keyParts);
     if (!isBelow(target, join(this.root, projectId)))
       throw new TypeError('Invalid local blob key');
-    return target;
+    return {
+      target,
+      parentParts: [projectId, ...keyParts.slice(0, -1)],
+      relPath: `${projectId}/${key}`,
+    };
+  }
+
+  /**
+   * Walks every directory segment strictly below `this.root` using `lstat` so
+   * symlinked project or parent folders are never followed. Allows `this.root`
+   * itself (or OS ancestors such as `/tmp -> /private/tmp`) to be a symlink.
+   */
+  private async walkParents(
+    parentParts: readonly string[],
+    relPath: string,
+    createMissing: boolean
+  ): Promise<VerifiedDir[] | null> {
+    try {
+      const rootInfo = await stat(this.root);
+      if (!rootInfo.isDirectory()) throw invalidBlobError(relPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (!createMissing) return null;
+        await mkdir(this.root, { recursive: true, mode: 0o700 });
+      } else if (error instanceof TypeError) {
+        throw error;
+      } else {
+        throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+      }
+    }
+
+    const verified: VerifiedDir[] = [];
+    let current = this.root;
+    for (const part of parentParts) {
+      current = join(current, part);
+      let entry: Stats;
+      try {
+        entry = await lstat(current);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+          if (!createMissing) return null;
+          try {
+            await mkdir(current, { mode: 0o700 });
+          } catch (mkdirError) {
+            if ((mkdirError as NodeJS.ErrnoException).code !== 'EEXIST') {
+              throw invalidBlobError(
+                relPath,
+                (mkdirError as NodeJS.ErrnoException).code
+              );
+            }
+          }
+          try {
+            entry = await lstat(current);
+          } catch (lstatError) {
+            throw invalidBlobError(
+              relPath,
+              (lstatError as NodeJS.ErrnoException).code
+            );
+          }
+        } else {
+          throw invalidBlobError(
+            relPath,
+            (error as NodeJS.ErrnoException).code
+          );
+        }
+      }
+      if (entry.isSymbolicLink()) throw invalidBlobError(relPath, 'ELOOP');
+      if (!entry.isDirectory()) throw invalidBlobError(relPath);
+      verified.push({ path: current, dev: entry.dev, ino: entry.ino });
+    }
+    return verified;
+  }
+
+  private async verifyParentInodes(
+    verified: readonly VerifiedDir[],
+    relPath: string
+  ): Promise<void> {
+    for (const dir of verified) {
+      let current: Stats;
+      try {
+        current = await lstat(dir.path);
+      } catch (error) {
+        throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+      }
+      if (current.isSymbolicLink()) throw invalidBlobError(relPath, 'ELOOP');
+      if (
+        !current.isDirectory() ||
+        current.dev !== dir.dev ||
+        current.ino !== dir.ino
+      ) {
+        throw invalidBlobError(relPath);
+      }
+    }
   }
 
   async put(projectId: string, key: string, bytes: Uint8Array): Promise<void> {
-    const target = this.path(projectId, key);
-    await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+    const { target, parentParts, relPath } = this.resolveParts(projectId, key);
+    const verifiedParents = await this.walkParents(parentParts, relPath, true);
+    if (!verifiedParents) throw invalidBlobError(relPath);
+
     try {
-      await stat(target);
+      const existing = await lstat(target);
+      if (existing.isSymbolicLink()) throw invalidBlobError(relPath, 'ELOOP');
+      if (!existing.isFile()) throw invalidBlobError(relPath);
       return;
-    } catch {
-      // Not written yet.
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+        if (error instanceof TypeError) throw error;
+        throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+      }
     }
+
     const temporary = `${target}.${randomUUID()}.tmp`;
-    const handle = await open(
-      temporary,
-      constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY,
-      0o600
-    );
+    let handle: FileHandle;
+    try {
+      handle = await open(temporary, blobWriteFlags, 0o600);
+    } catch (error) {
+      throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+    }
     try {
       await handle.writeFile(bytes);
     } finally {
       await handle.close();
     }
-    await rename(temporary, target);
+
+    try {
+      await this.verifyParentInodes(verifiedParents, relPath);
+      await rename(temporary, target);
+    } catch (error) {
+      await unlink(temporary).catch(() => {});
+      if (error instanceof TypeError) throw error;
+      throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+    }
   }
 
   async get(
@@ -95,21 +232,41 @@ export class FileBlobStore implements BlobStore {
     key: string,
     maxBytes: number
   ): Promise<Uint8Array | null> {
-    const target = this.path(projectId, key);
+    const { target, parentParts, relPath } = this.resolveParts(projectId, key);
+    const verifiedParents = await this.walkParents(parentParts, relPath, false);
+    if (!verifiedParents) return null;
+
     let handle: FileHandle;
     try {
       handle = await open(target, blobReadFlags);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT') return null;
+      throw invalidBlobError(relPath, code);
     }
     // The size check and the read use one handle, and the read continues to
     // one byte past the limit, so a blob that grows after the check is
     // refused instead of being returned truncated or read beyond `maxBytes`.
     try {
       const info = await handle.stat();
-      if (!info.isFile()) throw new TypeError('Invalid local blob');
+      if (!info.isFile()) throw invalidBlobError(relPath);
       if (info.size > maxBytes) throw new RangeError('Blob exceeds read limit');
+
+      await this.verifyParentInodes(verifiedParents, relPath);
+      let targetInfo: Stats;
+      try {
+        targetInfo = await lstat(target);
+      } catch (error) {
+        throw invalidBlobError(relPath, (error as NodeJS.ErrnoException).code);
+      }
+      if (
+        targetInfo.isSymbolicLink() ||
+        targetInfo.dev !== info.dev ||
+        targetInfo.ino !== info.ino
+      ) {
+        throw invalidBlobError(relPath);
+      }
+
       const limit = maxBytes + 1;
       const chunks: Uint8Array[] = [];
       let length = 0;

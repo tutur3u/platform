@@ -1,6 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, closeSync, constants, openSync } from 'node:fs';
 import {
+  appendFileSync,
+  closeSync,
+  constants,
+  openSync,
+  renameSync,
+} from 'node:fs';
+import {
+  access,
   mkdir,
   mkdtemp,
   readdir,
@@ -8,21 +15,42 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 
-// Simulates a writer that grows a blob right after the store checks its size:
-// every size check (path stat or handle stat) on an armed path appends bytes
-// once it has returned.
-const grow = vi.hoisted(() => ({ path: '', bytes: 0 }));
+// Simulates concurrent filesystem races during FileBlobStore.get:
+// - `grow`: appends bytes right after a size check.
+// - `swapOnStat`: atomically renames a replacement file over `path` right after
+//   `handle.stat()` (before `dev`/`ino` verification).
+// - `swapOnLstat`: atomically renames a replacement file over `path` right after
+//   `lstat(path)` returns (after `dev`/`ino` verification, right before reading),
+//   exposing any mutant that re-opens the blob by path instead of reading `handle`.
+const hooks = vi.hoisted(() => ({
+  growPath: '',
+  growBytes: 0,
+  swapOnStatPath: '',
+  swapOnStatSrc: '',
+  swapOnLstatPath: '',
+  swapOnLstatSrc: '',
+  openPaths: [] as string[],
+}));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  const growAfter = (path: string) => {
-    if (grow.path && path === grow.path && grow.bytes > 0) {
-      appendFileSync(path, new Uint8Array(grow.bytes));
-      grow.bytes = 0;
+  const runAfterStat = (path: string) => {
+    if (hooks.growPath && path === hooks.growPath && hooks.growBytes > 0) {
+      appendFileSync(path, new Uint8Array(hooks.growBytes));
+      hooks.growBytes = 0;
+    }
+    if (
+      hooks.swapOnStatPath &&
+      path === hooks.swapOnStatPath &&
+      hooks.swapOnStatSrc
+    ) {
+      renameSync(hooks.swapOnStatSrc, path);
+      hooks.swapOnStatSrc = '';
     }
   };
   return {
@@ -32,10 +60,26 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         path,
         ...rest
       );
-      growAfter(String(path));
+      runAfterStat(String(path));
       return info;
     }) as typeof actual.stat,
+    lstat: (async (path: string, ...rest: unknown[]) => {
+      const info = await (actual.lstat as (...args: unknown[]) => unknown)(
+        path,
+        ...rest
+      );
+      if (
+        hooks.swapOnLstatPath &&
+        String(path) === hooks.swapOnLstatPath &&
+        hooks.swapOnLstatSrc
+      ) {
+        renameSync(hooks.swapOnLstatSrc, String(path));
+        hooks.swapOnLstatSrc = '';
+      }
+      return info;
+    }) as typeof actual.lstat,
     open: (async (path: string, ...rest: unknown[]) => {
+      hooks.openPaths.push(String(path));
       const handle = await (
         actual.open as (
           ...args: unknown[]
@@ -46,7 +90,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         const info = await (handleStat as (...a: unknown[]) => unknown)(
           ...args
         );
-        growAfter(String(path));
+        runAfterStat(String(path));
         return info;
       }) as typeof handle.stat;
       return handle;
@@ -59,8 +103,13 @@ const { FileBlobStore } = await import('../src/node');
 const createdRoots: string[] = [];
 
 afterEach(async () => {
-  grow.path = '';
-  grow.bytes = 0;
+  hooks.growPath = '';
+  hooks.growBytes = 0;
+  hooks.swapOnStatPath = '';
+  hooks.swapOnStatSrc = '';
+  hooks.swapOnLstatPath = '';
+  hooks.swapOnLstatSrc = '';
+  hooks.openPaths.length = 0;
   await Promise.all(
     createdRoots
       .splice(0)
@@ -89,15 +138,15 @@ test('a blob within the limit reads back whole', async () => {
 test('a blob that grows past the limit after its size check is never returned', async () => {
   const { root, store: blobs } = await store();
   await blobs.put('lumen', 'files/a', new Uint8Array([1, 2, 3]));
-  grow.path = join(root, 'blobs', 'lumen', 'files', 'a');
-  grow.bytes = 4096;
+  hooks.growPath = join(root, 'blobs', 'lumen', 'files', 'a');
+  hooks.growBytes = 4096;
   await expect(blobs.get('lumen', 'files/a', 16)).rejects.toThrow(
     'Blob exceeds read limit'
   );
   expect(await readdir(join(root, 'blobs', 'lumen', 'files'))).toEqual(['a']);
 });
 
-test('a symlink at the blob path is refused without following it', async () => {
+test('a symlink at the blob path is refused with ELOOP and no absolute path leak', async () => {
   const { root, store: blobs } = await store();
   const outside = join(root, 'outside.txt');
   await writeFile(outside, 'secret-outside-blob-root');
@@ -105,12 +154,150 @@ test('a symlink at the blob path is refused without following it', async () => {
   await mkdir(dir, { recursive: true });
   await symlink(outside, join(dir, 'link'));
 
-  await expect(blobs.get('lumen', 'files/link', 1024)).rejects.toMatchObject({
-    code: 'ELOOP',
-  });
+  const error = await blobs.get('lumen', 'files/link', 1024).then(
+    () => null,
+    (err: unknown) => err
+  );
+  expect(error).toBeInstanceOf(TypeError);
+  expect(error).toMatchObject({ code: 'ELOOP' });
+  expect((error as Error).message).toBe('Invalid local blob: lumen/files/link');
+  expect((error as Error).message).not.toContain(root);
 });
 
-test('a FIFO at the blob path is refused promptly without blocking', async () => {
+test('symlinked parent or project directories are refused in both get and put without escaping blob root', async () => {
+  const { root, store: blobs } = await store();
+  const outsideDir = join(root, 'outside');
+  await mkdir(outsideDir, { recursive: true });
+  await writeFile(join(outsideDir, 'a'), 'OUTSIDE-SECRET');
+
+  // Reproduces Review H F1: blobs/p2/files -> outsideDir
+  await mkdir(join(root, 'blobs', 'p2'), { recursive: true });
+  await symlink(outsideDir, join(root, 'blobs', 'p2', 'files'));
+
+  const getParentErr = await blobs.get('p2', 'files/a', 1024).then(
+    () => null,
+    (err: unknown) => err
+  );
+  expect(getParentErr).toBeInstanceOf(TypeError);
+  expect(getParentErr).toMatchObject({ code: 'ELOOP' });
+  expect((getParentErr as Error).message).toBe(
+    'Invalid local blob: p2/files/a'
+  );
+  expect((getParentErr as Error).message).not.toContain(root);
+
+  const putParentErr = await blobs
+    .put('p2', 'files/planted', new Uint8Array([1, 2, 3]))
+    .then(
+      () => null,
+      (err: unknown) => err
+    );
+  expect(putParentErr).toBeInstanceOf(TypeError);
+  expect(putParentErr).toMatchObject({ code: 'ELOOP' });
+  expect((putParentErr as Error).message).not.toContain(root);
+  await expect(access(join(outsideDir, 'planted'))).rejects.toThrow();
+
+  // Symlinked project directory: blobs/p3 -> outsideDir
+  await symlink(outsideDir, join(root, 'blobs', 'p3'));
+  const getProjectErr = await blobs.get('p3', 'files/a', 1024).then(
+    () => null,
+    (err: unknown) => err
+  );
+  expect(getProjectErr).toBeInstanceOf(TypeError);
+  expect(getProjectErr).toMatchObject({ code: 'ELOOP' });
+  expect((getProjectErr as Error).message).not.toContain(root);
+
+  const putProjectErr = await blobs
+    .put('p3', 'files/planted', new Uint8Array([4, 5]))
+    .then(
+      () => null,
+      (err: unknown) => err
+    );
+  expect(putProjectErr).toBeInstanceOf(TypeError);
+  expect(putProjectErr).toMatchObject({ code: 'ELOOP' });
+  expect((putProjectErr as Error).message).not.toContain(root);
+});
+
+test('a target swapped between handle.stat and lstat dev/ino verification is refused', async () => {
+  const { root, store: blobs } = await store();
+  await blobs.put('lumen', 'files/a', new Uint8Array([1, 2, 3]));
+  const replacement = join(root, 'replacement.bin');
+  await writeFile(replacement, new Uint8Array([9, 8, 7, 6]));
+
+  hooks.swapOnStatPath = join(root, 'blobs', 'lumen', 'files', 'a');
+  hooks.swapOnStatSrc = replacement;
+
+  const error = await blobs.get('lumen', 'files/a', 1024).then(
+    () => null,
+    (err: unknown) => err
+  );
+  expect(error).toBeInstanceOf(TypeError);
+  expect((error as Error).message).toBe('Invalid local blob: lumen/files/a');
+  expect((error as Error).message).not.toContain(root);
+});
+
+test('get reads from the single stat-verified handle and never opens a second handle by path', async () => {
+  const { root, store: blobs } = await store();
+  await blobs.put('lumen', 'files/a', new Uint8Array([1, 2, 3]));
+  const replacement = join(root, 'swapped.bin');
+  await writeFile(replacement, new Uint8Array([9, 9, 9, 9, 9]));
+
+  hooks.openPaths.length = 0;
+  hooks.swapOnLstatPath = join(root, 'blobs', 'lumen', 'files', 'a');
+  hooks.swapOnLstatSrc = replacement;
+
+  const result = await blobs.get('lumen', 'files/a', 1024);
+  expect(result).toEqual(new Uint8Array([1, 2, 3]));
+  expect(
+    hooks.openPaths.filter(
+      (p) => p === join(root, 'blobs', 'lumen', 'files', 'a')
+    )
+  ).toHaveLength(1);
+});
+
+test('a Unix domain socket and a directory at the blob path are refused without leaking the absolute path', async () => {
+  const { root, store: blobs } = await store();
+  const dir = join(root, 'blobs', 'lumen', 'files');
+  await mkdir(join(dir, 'subdir'), { recursive: true });
+
+  const dirErr = await blobs.get('lumen', 'files/subdir', 1024).then(
+    () => null,
+    (err: unknown) => err
+  );
+  expect(dirErr).toBeInstanceOf(TypeError);
+  expect((dirErr as Error).message).toBe(
+    'Invalid local blob: lumen/files/subdir'
+  );
+  expect((dirErr as Error).message).not.toContain(root);
+
+  const sockPath = join(dir, 'sock');
+  const server = createServer();
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(sockPath, resolveListen);
+  });
+  try {
+    const sockErr = await blobs.get('lumen', 'files/sock', 1024).then(
+      () => null,
+      (err: unknown) => err
+    );
+    expect(sockErr).toBeInstanceOf(TypeError);
+    expect((sockErr as Error).message).toBe(
+      'Invalid local blob: lumen/files/sock'
+    );
+    expect((sockErr as Error).message).not.toContain(root);
+    if (process.platform === 'darwin') {
+      expect((sockErr as NodeJS.ErrnoException).code).toMatch(
+        /^(?:EOPNOTSUPP|ENXIO|Unknown system error -102)$/
+      );
+    }
+  } finally {
+    await new Promise<void>((resolveClose) =>
+      server.close(() => resolveClose())
+    );
+  }
+});
+
+test('a FIFO at the blob path is refused promptly via isFile check with TypeError and no path leak', async () => {
   const { root, store: blobs } = await store();
   const dir = join(root, 'blobs', 'lumen', 'files');
   await mkdir(dir, { recursive: true });
@@ -135,11 +322,11 @@ test('a FIFO at the blob path is refused promptly without blocking', async () =>
       timeout,
     ]);
     expect(timedOut).toBe(false);
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).not.toBe(
-      'Expected FIFO blob read to fail'
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as Error).message).toBe(
+      'Invalid local blob: lumen/files/pipe'
     );
-    expect((error as Error).message).not.toBe('FIFO open timed out');
+    expect((error as Error).message).not.toContain(root);
   } finally {
     clearTimeout(timer);
     if (timedOut) {
