@@ -313,6 +313,10 @@ function isAiHandle(local) {
     .some((segment) => AI_KEY_SEGMENTS.has(segment));
 }
 
+// Punctuation that can close an address in a trailer value. It is trimmed
+// with a loop, because an unanchored `[...]+$` replace is quadratic.
+const DOMAIN_END = new Set(['>', ')', '.', ',', ';', ':']);
+
 /**
  * An AI vendor address, or a GitHub no-reply address for an AI tool or bot,
  * anywhere in a trailer value.
@@ -322,7 +326,9 @@ function hasAiEmail(value) {
     const at = word.lastIndexOf('@');
     if (at < 1) continue;
     const local = word.slice(0, at).replace(/^[<(]/u, '');
-    const domain = word.slice(at + 1).replace(/[>).,;:]+$/u, '');
+    let end = word.length;
+    while (end > at + 1 && DOMAIN_END.has(word[end - 1])) end -= 1;
+    const domain = word.slice(at + 1, end);
     if (
       AI_EMAIL_DOMAINS.some((name) => onDomain(domain, name)) ||
       (onDomain(domain, 'noreply.github.com') && isAiHandle(local))
@@ -365,10 +371,29 @@ function trailerBlock(lines, views) {
 }
 
 /**
- * Whether one column-0 line is a whole-line tool credit, or, in the trailer
- * block, an AI trailer.
+ * The folded text of each trailer in the block with its continuation lines
+ * joined on, as Git unfolds a trailer value. Comment lines are skipped.
  */
-function isCredit(line, view, inTrailerBlock) {
+function unfoldTrailers(lines, views, block) {
+  const unfolded = new Map();
+  for (const index of [...block].sort((a, b) => a - b)) {
+    let text = views[index].folded;
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const line = lines[next];
+      if (line.startsWith('#')) continue;
+      if (!/^[ \t]/u.test(line) || line.trim() === '') break;
+      text += ` ${foldLine(line.trim()).replace(/[ \t]+/gu, ' ')}`;
+    }
+    unfolded.set(index, text);
+  }
+  return unfolded;
+}
+
+/**
+ * Whether one column-0 line is a whole-line tool credit, or, in the trailer
+ * block, an AI trailer (`trailerText` is its unfolded text there).
+ */
+function isCredit(line, view, trailerText) {
   if (/^[ \t]/u.test(line)) return false;
   const { leading, text, folded } = view;
   const plain = text.replace(/^(?:\*\*|__|\*|_)/u, '');
@@ -376,7 +401,7 @@ function isCredit(line, view, inTrailerBlock) {
   const credit =
     leading || /^\p{Lu}/u.test(plain) || folded.startsWith('generated_');
   if (credit && GENERATED_LINE.test(folded)) return true;
-  const trailer = inTrailerBlock && TRAILER.exec(folded);
+  const trailer = trailerText !== undefined && TRAILER.exec(trailerText);
   if (!trailer) return false;
   const [, key, value] = trailer;
   const [first, ...rest] = key.split('-');
@@ -398,12 +423,12 @@ function attributionIn(message) {
   let found = null;
   const lines = String(message).split(/\r\n|\r|\n/u);
   const views = lines.map(creditView);
-  const trailers = trailerBlock(lines, views);
+  const trailers = unfoldTrailers(lines, views, trailerBlock(lines, views));
   for (const [index, line] of lines.entries()) {
     const folded = foldLine(line);
     const key = ATTRIBUTION_KEY.exec(folded);
     if (key && /^co[-_ ]?authored/u.test(key[1])) return 'co-author';
-    if (key || isCredit(line, views[index], trailers.has(index)))
+    if (key || isCredit(line, views[index], trailers.get(index)))
       found = 'attribution';
   }
   return found;
@@ -420,6 +445,9 @@ function commitMessagesFrom(raw) {
 }
 
 function isValidSubject(subject) {
+  // No subject pattern can match a line break, and skipping them keeps the
+  // merge pattern linear on a long tail after one.
+  if (/[\r\n\u2028\u2029]/u.test(subject)) return false;
   if (GIT_MERGE_SUBJECT.test(subject) || GIT_REVERT_SUBJECT.test(subject))
     return true;
   const match = CONVENTIONAL_SUBJECT.exec(subject);

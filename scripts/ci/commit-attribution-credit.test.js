@@ -174,7 +174,9 @@ test('AI trailer rules apply only in the trailer block Git finds', () => {
     null
   );
   assert.equal(
-    attributionIn(`ci: x\n\nBody.\n\n${credit}\n  continued\n${DCO}\n`),
+    attributionIn(
+      `ci: x\n\nBody.\n\nClaude-Session: abc\n  continued\n${DCO}\n`
+    ),
     'attribution'
   );
   // Tool credit lines and co-author keys still count anywhere.
@@ -207,6 +209,46 @@ test('the trailer block edge cases follow Git', () => {
     `ci: x\n\n${[DCO, session, ...Array(prose).fill('Prose line.')].join('\n')}\n`;
   assert.equal(attributionIn(paragraph(6)), 'attribution');
   assert.equal(attributionIn(paragraph(7)), null);
+});
+
+test('continuation lines are part of the trailer value, as Git unfolds it', () => {
+  for (const trailer of [
+    'Reviewed-by: Bob\n  <noreply@anthropic.com>',
+    'Written-by:\n Claude',
+    'Reviewed-by: Bob\n\t<codex@openai.com>.',
+    'Reviewed-by: Bob\n# A comment line.\n  <noreply@anthropic.com>',
+    'Made-with:\n  Cursor',
+  ]) {
+    assert.equal(trailerIn(trailer), 'attribution', trailer);
+    assert.equal(
+      attributionIn(`ci: x\n\n${trailer}\n`),
+      'attribution',
+      trailer
+    );
+  }
+  for (const trailer of [
+    'Reviewed-by: Bob\n  <bob@example.invalid>',
+    'Written-by:\n Alice Smith',
+  ]) {
+    assert.equal(trailerIn(trailer), null, trailer);
+  }
+  // Outside the trailer block, an indented line continues nothing.
+  assert.equal(
+    attributionIn(
+      'ci: x\n\nReviewed-by: Bob\n  <noreply@anthropic.com>\n\nMore notes.\n'
+    ),
+    null
+  );
+});
+
+test('a subject with a line or paragraph separator in it is not valid', () => {
+  for (const separator of ['\r', '\u2028', '\u2029']) {
+    for (const subject of [
+      `Merge branch 'a' into b${separator}x`,
+      `feat: x${separator}y`,
+    ])
+      assert.equal(checkMessages([`${subject}\n`]).status, 1, subject);
+  }
 });
 
 // ReDoS control: every token and separator pair repeated 40 times after each
@@ -329,6 +371,8 @@ const shapes = (n) => [
   ['generated separator runs', 'Generated' + ' -'.repeat(n / 2) + 'x'],
   ['lowercase product words', 'generated with claude' + ' code'.repeat(n / 5) + ' x'],
   ['trailer block lines', 'Signed-off-by: Claude\n'.repeat(n / 22) + 'x'],
+  ['address punctuation runs', 'Reviewed-by: x@' + '>'.repeat(n / 2) + ').'.repeat(n / 4) + 'a'],
+  ['merge subject before a line separator', "Merge branch '" + "' into '".repeat(n / 4) + ' x\u2028'],
 ];
 `;
 
@@ -356,7 +400,7 @@ process.stdout.write(JSON.stringify(worst));`,
   assert.equal(child.signal, null, 'a hostile shape did not finish in 20 s');
   assert.equal(child.status, 0, child.stderr);
   const worst = JSON.parse(child.stdout);
-  assert.equal(Object.keys(worst).length, 25);
+  assert.equal(Object.keys(worst).length, 27);
   for (const [name, ms] of Object.entries(worst))
     assert.ok(
       ms < 1000,
