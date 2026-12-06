@@ -556,6 +556,14 @@ Reservations use nine-minute holds and renew after eight minutes or before
 exhaustion. Failed settlements remain durable and retry after the session ends.
 Shutdown collects final provider usage and records incomplete interrupted turns.
 
+Meet Live sessions, including the public speech reply, are relayed by the
+server, which observes provider usage itself. They bill the usage reported to
+the settlement with no minimum-time floor, so a muted or paused assistant
+accrues only the usage the provider reports. The floor applies only to
+[direct-token Live sessions](/platform/features/assistant-live). When a tick
+reaches a session that expiry or the reservation sweep already closed, the
+settlement answers `closed` and Meet stops the session with `quota_exhausted`.
+
 ### Transcription and notes model entitlement
 
 The current workspace owner enables meeting AI by confirming the 18+ audience

@@ -446,33 +446,48 @@ The Web Live eligibility and token route tests cover each case.
   and refunds nothing. The sweep never waits on a Studio run or API key
   another transaction holds; it leaves those for a later sweep. Other
   reservations draw no packs and are unchanged.
-- Live usage is reported by the client, so every close of a direct-token Live
-  session bills `greatest(reported cost, floor)`, capped at the reserved
-  credits. This covers a client close (`close: true`), the expiry sweep and the
-  reservation-TTL release, which settles an unclosed live hold through the
-  floor instead of refunding it. The floor is `max(30, seconds from mint to
-  close or session expiry, whichever is earlier)` multiplied by the model's
+- Live usage of a direct-token session is reported by the client, so every
+  close of such a session bills `greatest(reported cost, floor)`, capped at the
+  reserved credits. A direct-token session is one whose provider token the
+  server issued to a client and recorded in
+  `private.ai_live_sessions.token_issued_at`. The floor covers a client close
+  (`close: true`), the expiry sweep and the reservation-TTL release, which
+  settles an unclosed direct-token hold through the floor instead of
+  refunding it. The floor is `max(30, seconds from token issue to close or
+  session expiry, whichever is earlier)` multiplied by the model's
   `audio_input_tokens_per_second` and `input_audio_per_million` from its
   `private.ai_live_model_prices` row, converted at the 0.0001 USD credit and
   the workspace plan markup. Its inputs are server facts: the session row,
   its price snapshot and the clock. Gemini models use 32 audio tokens per
   second; any other model uses the conservative 100. The column has no
-  default, so a new price row must state its own rate. Scope: Web and mobile
-  Live and Meet Live sessions that begin with `private.begin_ai_live_session`.
+  default, so a new price row must state its own rate.
+  Scope of the floor: direct-token sessions on Web and mobile Live. A session
+  without the token mark is relayed by the server, which observes its usage
+  itself (Meet Live assistants, Meet public speech, room voice), and bills the
+  usage reported to it with no floor, whether it closes, expires or is
+  released at its TTL. The QA-only dashboard relay (non-production builds)
+  marks its sessions and is floored like a direct-token session.
   Honest usage above the floor is billed unchanged, and a non-close report
-  bills reported usage only. A closed or expired session refuses a second
-  close and late usage with `RESERVATION_NOT_ACTIVE`; replaying an accepted
-  sequence on an active session stays idempotent. Residual loss: a client
-  that under-reports still pays at least the elapsed audio-input time, with a
-  30 second minimum. A mint that fails before a token reaches the client is
+  bills reported usage only. A second close of a closed or expired session is
+  refused with `RESERVATION_NOT_ACTIVE` and never refunds twice; a non-close
+  report on such a session adds no usage and returns `closed = true`, so a
+  relayed session stops. Replaying an accepted sequence on an active session
+  stays idempotent. Residual loss RA-5DBDCF7D-M1: a direct-token client can
+  close billing early (a `close: true` right after the mint pays the 30 second
+  minimum) and keep using the provider token until it expires, at most about
+  270 seconds of unbilled audio per mint with the default 5 minute token. The
+  exposure is bounded by the default of 10 mints per actor per day and 1
+  concurrent session (`LIVE_ACTOR_DAILY_MINTS`, `LIVE_ACTOR_MAX_CONCURRENT`). It
+  is accepted until 7 January 2027, or until shorter token lifetimes are
+  settled. A mint that fails before a token reaches the client is
   released at 0 credits only when server state proves no token was issued:
   after the provider token exists and before it is returned, the server
-  records `private.ai_live_sessions.token_issued_at` through
-  `private.mark_ai_live_token_issued`, and `private.abort_ai_live_session`
-  refuses with `TOKEN_ISSUED` once that is set (the session then settles
-  through the floor). Both functions are `service_role` only; no client flag
-  decides the abort. Regression coverage:
-  `apps/database/supabase/tests/mira-live-never-settled.sql` and
+  records `token_issued_at` through `private.mark_ai_live_token_issued`, and
+  `private.abort_ai_live_session` refuses with `TOKEN_ISSUED` once that is set
+  (the session then settles through the floor). Both functions are
+  `service_role` only; no client flag decides the abort. Regression coverage:
+  `apps/database/supabase/tests/mira-live-never-settled.sql`,
+  `apps/database/supabase/tests/mira-live-stale-cleanup.sql` and
   `apps/database/supabase/tests/mira-live-failed-mint-abort.sql`.
 - Polar credit-pack webhooks project through `private.sync_credit_pack_purchase`,
   one locked, relative update ordered by the subscription period: an event

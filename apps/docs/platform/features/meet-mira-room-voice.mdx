@@ -463,6 +463,12 @@ for the OpenAI models). The payer is the meeting workspace, or the Tuturuuu root
 workspace for staff acceptors, as for room Mira chat. Missing usage stays
 `incomplete`, never zero.
 
+Room voice sessions are relayed by the server, which observes provider usage
+itself, so they never carry a token mark and settle at the usage reported to
+them with no minimum-time floor; the floor applies only to
+[direct-token Live sessions](/platform/features/assistant-live). A muted or
+paused room is billed for what the provider reported, which can be zero.
+
 Cloudflare cost drivers per session (estimates; re-verify against
 [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
 and Realtime pricing before rollout): the open outbound provider socket keeps
