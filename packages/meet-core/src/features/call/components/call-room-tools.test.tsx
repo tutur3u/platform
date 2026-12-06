@@ -9,7 +9,7 @@ import {
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
 import { NextIntlClientProvider } from 'next-intl';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
 import type { MeetToolDefinition } from '../tools/registry';
 import { ActivitiesMenu } from './activities-menu';
@@ -214,4 +214,19 @@ it('lets managers make Follow & Summon ask people first', () => {
     })
   );
   expect(onNavigationAutoAccept).toHaveBeenCalledWith(false);
+});
+
+describe('who configures room activities', () => {
+  it('lets the host and a room admin configure, and nobody else', () => {
+    // A participant manager (the host) configures.
+    expect(useRoomTools('hosts', true).canConfigure).toBe(true);
+    // A room admin leads activities without managing participants.
+    const cohost = useRoomTools('hosts', false, true);
+    expect(cohost.canConfigure).toBe(true);
+    // Leading activities never widens who may use the room's tools.
+    expect(cohost.canUse).toBe(false);
+    expect(useRoomTools('showcase', false, true).showPreview).toBe(true);
+    expect(useRoomTools('hosts', false).canConfigure).toBe(false);
+    expect(useRoomTools('everyone', false, false).canConfigure).toBe(false);
+  });
 });

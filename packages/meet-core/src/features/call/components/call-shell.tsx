@@ -163,7 +163,8 @@ function CallShellContent({
   const toolMode = state.settings.advancedTools;
   const roomTools = useRoomTools(
     toolMode,
-    state.canManageParticipants ?? canManage
+    state.canManageParticipants ?? canManage,
+    runsRoomActivities(state)
   );
   // Set once a host or co-host has brought this person to a shared surface.
   const [broughtIn, setBroughtIn] = useState(false);

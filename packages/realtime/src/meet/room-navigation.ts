@@ -4,7 +4,7 @@ import type {
   MeetRealtimeClientMessage,
   MeetRealtimeServerMessage,
 } from './messages';
-import { canMeetRealtimeManageParticipants } from './permissions';
+import { canMeetRealtimeLeadActivities } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
 import {
   type MeetRoomOutcome,
@@ -53,7 +53,9 @@ export function applyRoomNavigation(
       broadcast: [meetPresenceMessage(next, token.roomId)],
     });
   }
-  if (!canMeetRealtimeManageParticipants(token))
+  // Summon, Follow, its updates and stops for others, and closing an activity
+  // belong to the people who lead activities: the host and the room admins.
+  if (!canMeetRealtimeLeadActivities(token))
     return denied(state, 'permission_denied', message.requestId);
   if (requestedTargets === undefined)
     return denied(state, 'navigation_no_targets', message.requestId);

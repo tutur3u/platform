@@ -6,6 +6,7 @@ import type {
 } from './messages';
 import {
   canEnableMeetClassViewers,
+  canMeetRealtimeLeadActivities,
   canMeetRealtimeManageParticipants,
   canRenameMeetRoom,
   clampMeetMedia,
@@ -44,6 +45,17 @@ import {
 import { canAcceptMiraRoom } from './room-mira-acceptance';
 import { denied, outcome } from './room-outcome';
 import { applyTranscription } from './transcription';
+
+/**
+ * Room settings the activity lead (the host and the room admins) may write:
+ * who may open the room's tools, whether Follow & Summon move people at once,
+ * and the activity that opens for everyone who joins.
+ */
+export const MEET_ACTIVITY_SETTING_KEYS: readonly string[] = [
+  'advancedTools',
+  'navigationAutoAccept',
+  'defaultActivity',
+];
 
 export function approvedParticipantsMessage(
   state: MeetRoomSnapshot
@@ -199,27 +211,34 @@ export function applyRoomControl(
       'permission_denied',
       'requestId' in message ? message.requestId : undefined
     );
+  // Activity settings follow the activity lead; join-QR settings follow
+  // participant management. A patch mixing both needs both.
+  const activitySettings = activityKeys.some((key) =>
+    MEET_ACTIVITY_SETTING_KEYS.includes(key)
+  );
+  const joinQrSettings = activityKeys.some((key) =>
+    (MEET_JOIN_QR_SETTING_KEYS as readonly string[]).includes(key)
+  );
   const managesAdvancedTools =
     activityKeys.length > 0 &&
-    activityKeys.every((key) =>
-      [
-        'advancedTools',
-        'navigationAutoAccept',
-        'defaultActivity',
-        ...MEET_JOIN_QR_SETTING_KEYS,
-      ].includes(key)
+    activityKeys.every(
+      (key) =>
+        MEET_ACTIVITY_SETTING_KEYS.includes(key) ||
+        (MEET_JOIN_QR_SETTING_KEYS as readonly string[]).includes(key)
     );
-  const requiresParticipantManagement = managesMedia || managesAdvancedTools;
+  const requiresPresence = managesMedia || managesAdvancedTools;
+  const lacksCapability = managesMedia
+    ? !canMeetRealtimeManageParticipants(token)
+    : (activitySettings && !canMeetRealtimeLeadActivities(token)) ||
+      (joinQrSettings && !canMeetRealtimeManageParticipants(token));
   // A present co-host renames the meeting like the host does.
   const renamesAsCoHost =
     message.type === 'room.title.update' &&
     !!state.presence[token.userId] &&
     canRenameMeetRoom(token);
   if (
-    (requiresParticipantManagement &&
-      (!state.presence[token.userId] ||
-        !canMeetRealtimeManageParticipants(token))) ||
-    (!requiresParticipantManagement &&
+    (requiresPresence && (!state.presence[token.userId] || lacksCapability)) ||
+    (!requiresPresence &&
       token.role !== 'host' &&
       !renamesAsCoHost &&
       !setsAssistantLanguage)

@@ -17,10 +17,13 @@ export type RoomToolsMode = NonNullable<MeetRoomSettings['advancedTools']>;
 
 export function useRoomTools(
   mode: RoomToolsMode | undefined,
-  managesParticipants: boolean
+  managesParticipants: boolean,
+  /** The host or a room admin, who leads the room's activities. */
+  leadsActivities = false
 ) {
   return {
-    canConfigure: MEETING_APP === 'meet' && managesParticipants,
+    canConfigure:
+      MEETING_APP === 'meet' && (managesParticipants || leadsActivities),
     canUse:
       MEETING_APP === 'meet' && (managesParticipants || mode === 'everyone'),
     showPreview:

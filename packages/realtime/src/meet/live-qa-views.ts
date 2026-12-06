@@ -1,4 +1,6 @@
+import { canMeetRealtimeLeadActivities } from './permissions';
 import type { MeetRealtimeTokenPayload } from './primitives';
+import { isMeetRoomAdmin } from './room-admins';
 import type { MeetRoomOutcome, MeetRoomSnapshot } from './room';
 import {
   DEFAULT_LIVE_QA_SETTINGS,
@@ -54,8 +56,9 @@ export function liveQaPublicView(qa: LiveQaState): LiveQaSnapshot {
 
 type Viewer = Pick<
   MeetRealtimeTokenPayload,
-  'accountId' | 'guest' | 'role' | 'userId'
->;
+  'accountId' | 'guest' | 'role' | 'userId' | 'scopes'
+> &
+  Partial<Pick<MeetRealtimeTokenPayload, 'participantKind'>>;
 
 function liveQaSelf(qa: LiveQaState, token: Viewer) {
   const actor = token.accountId ?? token.userId;
@@ -69,8 +72,8 @@ function liveQaSelf(qa: LiveQaState, token: Viewer) {
   };
 }
 
-const isHost = (token: Pick<MeetRealtimeTokenPayload, 'role'>) =>
-  token.role === 'host';
+/** Whoever moderates Q&A sees the full view: the host and room admins. */
+const isHost = (token: Viewer) => canMeetRealtimeLeadActivities(token);
 
 /** The views one connection receives in reply to its own request. */
 export function liveQaReplies(
@@ -93,7 +96,7 @@ export function liveQaReplies(
 
 /**
  * Delivery for a change: the shared view to the room, the full view to every
- * other admitted host, and both views back to the sender.
+ * other admitted host and room admin, and both views back to the sender.
  */
 export function liveQaDelivery(
   state: MeetRoomSnapshot,
@@ -101,7 +104,7 @@ export function liveQaDelivery(
   token: Viewer,
   requestId?: string
 ): Partial<Omit<MeetRoomOutcome, 'state'>> {
-  // One message object for every host, so the room serializes it once.
+  // One message object for every moderator, so the room serializes it once.
   const hostMessage = {
     type: 'qa.host' as const,
     snapshot: liveQaHostView(qa),
@@ -112,7 +115,7 @@ export function liveQaDelivery(
       .filter(
         ([userId, person]) =>
           userId !== token.userId &&
-          person.role === 'host' &&
+          isMeetRoomAdmin(person) &&
           !state.waiting[userId]
       )
       .map(([userId]) => ({ userId, message: hostMessage })),

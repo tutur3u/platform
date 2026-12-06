@@ -18,6 +18,7 @@ import {
   targetCount,
 } from '../components/room-navigation-policy';
 import type { MeetRoomController } from '../lib/room-controller';
+import { runsRoomActivities } from '../tools/live-activities/activity-manager';
 import { findMeetTool } from '../tools/registry';
 import { useAutoFollow } from './use-auto-follow';
 import { useFollowBroadcast } from './use-follow-broadcast';
@@ -133,7 +134,8 @@ export function useRoomNavigation({
     [state.participants, t]
   );
 
-  const canManage = !!state.canManageParticipants || state.role === 'host';
+  // The room's activity lead: the host, a participant manager or a room admin.
+  const canManage = runsRoomActivities(state);
   const { autoFollow, setAutoFollow } = useAutoFollow();
   const [leading, setLeading] = useState<NavigationTargets | null>(null);
   // The room paces requests at 1 s; wait it out here.

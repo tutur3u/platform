@@ -83,6 +83,22 @@ export function canMeetRealtimeRunActivities(
 }
 
 /**
+ * Who leads the activities they run: Follow & Summon, closing an activity for
+ * the room, the activity settings (`advancedTools`, `navigationAutoAccept`,
+ * `defaultActivity`) and Q&A moderation. The same people who run activities:
+ * the host and the room admins. It never grants participant management;
+ * admitting, force-muting and removing stay with `participants:manage`.
+ */
+export function canMeetRealtimeLeadActivities(
+  token: Pick<MeetRealtimeTokenPayload, 'role' | 'scopes'> &
+    Partial<
+      Pick<MeetRealtimeTokenPayload, 'guest' | 'participantKind' | 'accountId'>
+    >
+) {
+  return canMeetRealtimeRunActivities(token);
+}
+
+/**
  * Who may rename the meeting live: the room admins. The Meet API checks the
  * same rule before it stores the title.
  */
@@ -294,7 +310,8 @@ export function receivesMeetToolFrame(
     (!MANAGER_ACTIVITY_FRAMES.has(message.type) ||
       canMeetRealtimeRunActivities(token)) &&
     (message.type !== 'upskii.live.progress' || isMeetRoomAdmin(token)) &&
-    // The full Q&A view names anonymous askers and holds hidden questions.
-    (message.type !== 'qa.host' || token.role === 'host')
+    // The full Q&A view names anonymous askers and holds hidden questions;
+    // it reaches the people who moderate Q&A.
+    (message.type !== 'qa.host' || canMeetRealtimeLeadActivities(token))
   );
 }

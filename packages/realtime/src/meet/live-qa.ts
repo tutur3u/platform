@@ -14,6 +14,7 @@ import {
   withholdLiveQaFiles,
 } from './live-qa-files';
 import { liveQaDelivery, liveQaReplies } from './live-qa-views';
+import { canMeetRealtimeLeadActivities } from './permissions';
 import type { MeetRoomCommand, MeetRoomSnapshot } from './room';
 import { denied, outcome } from './room-outcome';
 
@@ -301,7 +302,8 @@ export function applyLiveQa(
   const current = liveQaSnapshot(state);
   if (message.type === 'qa.read')
     return outcome(state, { reply: liveQaReplies(current, token, requestId) });
-  const isHost = token.role === 'host';
+  // Q&A moderation belongs to the activity lead: the host and room admins.
+  const isHost = canMeetRealtimeLeadActivities(token);
   if (HOST_ONLY.has(message.type) && !isHost)
     return denied(state, 'permission_denied', requestId);
   const timestamp = Date.parse(now);

@@ -361,6 +361,21 @@ root invokes its preload and redirects to the monorepo test suite instead.
   start its class timer; the room accepts no other class service (attendance
   ledgers and erasure) in event rooms. Managing
   participants (admitting, muting, removing) is not a room-admin grant.
+- Activity lead: the host and room admins (granted room admins and an event
+  room's `co_host_ids`) lead the activities they run. They send Summon and
+  Follow, close an activity for everyone, write the activity settings
+  (`advancedTools`, `navigationAutoAccept`, `defaultActivity`) and moderate
+  Q&A, including its full view (`qa.host`). The check is
+  `canMeetRealtimeLeadActivities`, the same rule as running activities, and it
+  is recomputed on every frame, so a revoked room admin is refused on the next
+  frame with the same token. Participant management stays with the host:
+  admitting, force-muting, removing and the join-QR settings need
+  `participants:manage`, which only the host role carries, and a settings patch
+  mixing activity and join-QR keys needs both. Anonymous guests, speakers,
+  viewers and a signed room-admin scope that is not on the room's list lead
+  nothing. Assessment analysis and stored activity results keep their own
+  rules (the meeting creator or a workspace admin).
+  [Activity lead regression coverage](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-activity-lead.test.ts).
   Upskii live and presentation controls follow the same rule: a teacher who
   is not the meeting creator needs the creator to make them a room admin in
   the call, since being a workspace admin no longer counts. The Web
@@ -1608,14 +1623,14 @@ Text loses control and bidirectional override characters before it is stored.
   the bytes remain in Drive but stay unreadable through the room.
 - **Guests.** Guests see no attach buttons and no attachments; the panel shows
   **Sign in to see attachments** in their place.
-- **Hosts** (the room's `host` role) pin one question at a time, mark questions
-  answered or reopen them, hide them, reset moderation, and choose whether
-  anonymous questions are allowed. Anonymous questions are off by default.
+- **Hosts** (the host and room admins, the activity lead) pin one question at
+  a time, mark questions answered or reopen them, hide them, reset moderation,
+  and choose whether anonymous questions are allowed. Anonymous questions are off by default.
   When allowed, an anonymous question reaches everyone without its author,
   while hosts still see who asked. Hiding a question unpins it.
 - **Views.** Everyone receives the shared view (`qa.snapshot`) without hidden
-  questions or anonymous authors. Admitted hosts also receive the full view
-  (`qa.host`), serialized once for all host sockets, and the panel shows host
+  questions or anonymous authors. Admitted hosts and room admins also receive
+  the full view (`qa.host`), serialized once for all of their sockets, and the panel shows host
   tools only while that view is current. Both views carry a revision and the
   client ignores an older one than it holds. Authors' actor keys stay on the
   server. A host's view is cleared when they are readmitted.
@@ -3079,7 +3094,7 @@ phones. Showcase viewers see the same dialog
 as a preview with a room-chat feedback shortcut and no launch actions.
 Regression coverage: `activities-dialog.test.tsx`, `call-room-tools.test.tsx`.
 
-The host or an admitted co-host with participant management changes **Activity
+The host or an admitted room admin (the activity lead) changes **Activity
 visibility** in Settings, under Activities. **Hosts and co-hosts** is the
 default. **Showcase** lists the activities and directs people to room chat for
 feedback without offering launch actions. **Everyone in the call** shows the
@@ -3231,7 +3246,7 @@ Scope: one Meet or Parley room, on the web.
 
 #### Default activity
 
-A host or co-host (anyone with participant management) picks **Open for everyone
+A host or room admin (the activity lead) picks **Open for everyone
 who joins** under Settings → Activities. The value is the room setting
 `defaultActivity`, a registered tool id (`tool:<id>`, for example
 `tool:live-qa`) kept in the room's realtime state with the other room settings,
@@ -3257,6 +3272,11 @@ automatic admission, locks, capacity, recording, chat), in Meet and Parley.
   sender with a `room.settings` frame carrying that id and the settings it now
   holds, and still broadcasts the same settings to everyone admitted.
 - A refusal (`permission_denied`) names the request id too.
+- Who may write: the activity settings (`advancedTools`,
+  `navigationAutoAccept`, `defaultActivity`) need presence and the activity
+  lead (the host or a room admin); media locks and the join-QR settings need
+  presence and participant management (the host); a patch mixing keys needs
+  every capability its keys need; every other setting stays with the host.
 - The write counts as saved only when the held settings include every value the
   host asked for. A closed connection, a refusal, no answer in 15 seconds, or a
   room that accepted the request and dropped a value (a room older than the page)
@@ -3408,8 +3428,10 @@ Default and permissions:
 
 - **Hosts and co-hosts only.** The room Durable Object refuses every
   navigation request (Summon, Follow start, update and stop, Close for
-  everyone) from anyone without participant management with
-  `permission_denied`, before pacing or fan-out. The former "Let participants
+  everyone) from anyone who does not lead activities (the host or a room
+  admin) with `permission_denied`, before pacing or fan-out. Participant
+  management is not needed. A Worker that still requires it refuses a co-host
+  the same way, and the page shows its usual error notice. The former "Let participants
   summon each other" setting (`participantNavigation`) is retired.
 - **Auto-accept by default.** With `navigationAutoAccept` unset or on, a
   Summon moves people at once (they can Go back) and a Follow start makes them

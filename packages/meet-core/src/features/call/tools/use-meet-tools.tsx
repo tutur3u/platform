@@ -27,6 +27,21 @@ export function browsableTools({
   return available && enabled ? browsable : [];
 }
 
+/**
+ * The role a tool panel acts in: `host` for anyone who manages participants
+ * or runs the room's activities (the host and room admins), so a co-host gets
+ * the same activity controls the room accepts from them.
+ */
+export function meetToolRoomRole({
+  canManage,
+  canRunActivities,
+}: {
+  canManage: boolean;
+  canRunActivities?: boolean;
+}): 'host' | 'participant' {
+  return canManage || canRunActivities ? 'host' : 'participant';
+}
+
 /** What room-shared tools read from the call: who is here and the room clock. */
 export function meetToolRoom(
   state: Pick<
@@ -160,7 +175,7 @@ export function useMeetTools({
         <MeetToolProvider key={activityId} value={value}>
           <Panel
             meetingId={meetingId}
-            roomRole={canManage ? 'host' : 'participant'}
+            roomRole={meetToolRoomRole({ canManage, canRunActivities })}
             participantId={accountId}
             onClose={value.close}
           />

@@ -15,7 +15,7 @@ import {
   meetToolsFor,
 } from './registry';
 import { roomActivityTools } from './live-activities/activity-manager';
-import { useMeetTools } from './use-meet-tools';
+import { meetToolRoomRole, useMeetTools } from './use-meet-tools';
 
 function SamplePanel({ roomRole, participantId }: MeetToolPanelProps) {
   const { meetingId, close } = useMeetTool();
@@ -46,6 +46,8 @@ function Harness({
   available = true,
   activitiesOnly,
   registry = [sample, literal],
+  canManage = true,
+  canRunActivities,
 }: {
   open?: readonly string[];
   onToggle: (id: string) => void;
@@ -53,6 +55,8 @@ function Harness({
   available?: boolean;
   activitiesOnly?: boolean;
   registry?: readonly MeetToolDefinition[];
+  canManage?: boolean;
+  canRunActivities?: boolean;
 }) {
   const tools = useMeetTools({
     stage: {
@@ -63,7 +67,8 @@ function Harness({
     meetingId: 'meeting',
     accountId: 'person',
     requiresAccount: false,
-    canManage: true,
+    canManage,
+    canRunActivities,
     enabled: true,
     available,
     activitiesOnly,
@@ -224,4 +229,31 @@ it('offers the assessment in the menu and to co-hosts only while it is switched 
   expect(screen.getByTestId('shown').textContent).not.toContain(
     'live-assessment'
   );
+});
+
+it('opens tool panels as host for a room admin who runs activities', () => {
+  // A granted co-host: no participant management, but runs activities.
+  const cohost = renderHarness({
+    open: ['tool:polls'],
+    onToggle: vi.fn(),
+    canManage: false,
+    canRunActivities: true,
+  });
+  expect(
+    screen.getByRole('button', { name: 'panel for meeting as host person' })
+  ).toBeTruthy();
+  cohost.unmount();
+  renderHarness({
+    open: ['tool:polls'],
+    onToggle: vi.fn(),
+    canManage: false,
+    canRunActivities: false,
+  });
+  expect(
+    screen.getByRole('button', {
+      name: 'panel for meeting as participant person',
+    })
+  ).toBeTruthy();
+  expect(meetToolRoomRole({ canManage: true })).toBe('host');
+  expect(meetToolRoomRole({ canManage: false })).toBe('participant');
 });
