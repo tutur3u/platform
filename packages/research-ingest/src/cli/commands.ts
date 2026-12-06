@@ -43,9 +43,11 @@ import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 import { inputDirectories, operatorConfigPath } from './bench-paths';
 import {
   datasetMetadata,
+  IngestFileLimitError,
   isHeldOutTruth,
   isInsideTruth,
   isRootMetadata,
+  readWalkedIngestFile,
 } from './dataset-files';
 import {
   onPremHelp,
@@ -380,21 +382,30 @@ export async function runIngest(
       skipped.push(`${file.name} (dataset truth or manifest, not ingested)`);
       continue;
     }
-    if (file.size > defaultIngestLimits.maxFileBytes) {
-      results.push({
-        path: file.name,
-        status: 'rejected',
-        sha256: '',
-        byteSize: file.size,
-        pages: 0,
-        segments: 0,
-        truncated: false,
-        warnings: ['limit:maxFileBytes'],
-        children: [],
-      });
-      continue;
+    let bytes: Uint8Array;
+    try {
+      bytes = await readWalkedIngestFile(
+        root,
+        file,
+        defaultIngestLimits.maxFileBytes
+      );
+    } catch (error) {
+      if (error instanceof IngestFileLimitError) {
+        results.push({
+          path: file.name,
+          status: 'rejected',
+          sha256: '',
+          byteSize: error.byteSize,
+          pages: 0,
+          segments: 0,
+          truncated: false,
+          warnings: ['limit:maxFileBytes'],
+          children: [],
+        });
+        continue;
+      }
+      throw error;
     }
-    const bytes = new Uint8Array(await readFile(file.path));
     await fence?.check(file.name, bytes);
     results.push(
       await run.ingest({

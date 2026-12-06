@@ -162,6 +162,8 @@ export interface WalkedFile {
   /** Path relative to the walk root, with forward slashes. */
   name: string;
   size: number;
+  dev: number;
+  ino: number;
 }
 
 /** Lists regular files under a path, sorted. Symlinks are reported, never followed. */
@@ -174,7 +176,13 @@ export async function walkFiles(
   if (info.isFile())
     return {
       files: [
-        { path: root, name: root.split(sep).at(-1) ?? 'file', size: info.size },
+        {
+          path: root,
+          name: root.split(sep).at(-1) ?? 'file',
+          size: info.size,
+          dev: info.dev,
+          ino: info.ino,
+        },
       ],
       skipped: [],
     };
@@ -196,7 +204,18 @@ export async function walkFiles(
           skipped.push(`${name} (file limit)`);
           continue;
         }
-        files.push({ path, name, size: (await lstat(path)).size });
+        const entryStat = await lstat(path);
+        if (!entryStat.isFile()) {
+          skipped.push(`${name} (not a regular file)`);
+          continue;
+        }
+        files.push({
+          path,
+          name,
+          size: entryStat.size,
+          dev: entryStat.dev,
+          ino: entryStat.ino,
+        });
       } else skipped.push(`${name} (not a regular file)`);
     }
   }

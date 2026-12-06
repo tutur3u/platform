@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
+  link,
   mkdir,
   mkdtemp,
   rename,
@@ -17,11 +18,13 @@ const hooks = vi.hoisted(() => ({
   beforeOpen: undefined as undefined | ((path: string) => Promise<void>),
   afterOpen: undefined as undefined | ((path: string) => Promise<void>),
   beforePathRead: undefined as undefined | ((path: string) => Promise<void>),
+  openCalls: [] as string[],
 }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   const open: typeof actual.open = async (path, ...rest) => {
+    hooks.openCalls.push(String(path));
     await hooks.beforeOpen?.(String(path));
     const handle = await actual.open(path, ...rest);
     await hooks.afterOpen?.(String(path));
@@ -39,6 +42,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const directories: string[] = [];
 afterEach(async () => {
   hooks.beforeOpen = hooks.afterOpen = hooks.beforePathRead = undefined;
+  hooks.openCalls.length = 0;
   for (const directory of directories.splice(0))
     await rm(directory, { recursive: true, force: true });
 });
@@ -103,4 +107,23 @@ test('a FIFO member is refused without blocking', async () => {
   await expect(readDatasetFile(root, 'files/a.txt')).rejects.toThrow(
     /not a regular file/
   );
+});
+
+test('a directory symlink escaping the dataset is refused before open() is called', async () => {
+  const { root, outside } = await setup();
+  await symlink(outside, join(root, 'files', 'dev'));
+  hooks.openCalls.length = 0;
+  await expect(
+    readDatasetFile(root, 'files/dev/a.txt', 'files')
+  ).rejects.toThrow(/escapes the dataset/);
+  expect(hooks.openCalls).toEqual([]);
+});
+
+test('a hard link to a file outside the dataset is refused', async () => {
+  const { root, outside } = await setup();
+  const hardTarget = join(root, 'files', 'hard.txt');
+  await link(join(outside, 'a.txt'), hardTarget);
+  await expect(
+    readDatasetFile(root, 'files/hard.txt', 'files')
+  ).rejects.toThrow(/hard links are refused/);
 });

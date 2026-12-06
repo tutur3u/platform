@@ -202,6 +202,15 @@ any letter case, because case-insensitive file systems open `Truth/` and
 `truth/` as the same directory. Nested skips appear in the report's `skipped`
 list.
 
+Ingest only from directories that only you can write. Do not point `ttr research
+ingest` at a shared or untrusted drop folder where another local process can
+modify entries during the run. Each walked file is verified for parent
+containment before `open()`, opened once with `O_NOFOLLOW | O_NONBLOCK`, checked
+via `fstat` for regular-file type, single link count (hard links are refused),
+unchanged device/inode from the directory walk, real-path containment under the
+input root, and the 64 MiB `maxFileBytes` ceiling on both `fstat` size and
+bytes read.
+
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
 or an AI Gateway HTTPS route. Plain `http:` is accepted only for loopback

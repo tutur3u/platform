@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
 import { lstat, open, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 function isBelow(path: string, directory: string): boolean {
   const rel = relative(directory, path);
@@ -49,6 +49,17 @@ export async function readDatasetFile(
   const container = area ? join(root, area) : root;
   const target = resolve(root, ...parts);
   if (!isBelow(target, container)) throw escapes();
+  const realRootBeforeOpen = await realpath(root);
+  const realContainerBeforeOpen = area
+    ? join(realRootBeforeOpen, area)
+    : realRootBeforeOpen;
+  const realParentBeforeOpen = await realpath(dirname(target));
+  if (
+    realParentBeforeOpen !== realContainerBeforeOpen &&
+    !isBelow(realParentBeforeOpen, realContainerBeforeOpen)
+  ) {
+    throw escapes();
+  }
   const handle = await open(target, readFlags).catch((error: unknown) => {
     if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notRegular();
     throw error;
@@ -56,12 +67,105 @@ export async function readDatasetFile(
   try {
     const info = await handle.stat();
     if (!info.isFile()) throw notRegular();
+    if (info.nlink > 1)
+      throw new TypeError(
+        `Dataset path has multiple hard links (hard links are refused): ${relativePath}`
+      );
     const realRoot = await realpath(root);
     const real = await realpath(target);
     if (!isBelow(real, area ? join(realRoot, area) : realRoot)) throw escapes();
     const named = await stat(real);
     if (named.dev !== info.dev || named.ino !== info.ino) throw escapes();
     return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
+export class IngestFileLimitError extends RangeError {
+  constructor(readonly byteSize: number) {
+    super(`Ingest file exceeds read limit (${byteSize} bytes)`);
+  }
+}
+
+/**
+ * Reads one walked ingest file through a single O_NOFOLLOW|O_NONBLOCK handle.
+ * Checks parent containment before open, verifies the open handle is a regular
+ * file with nlink <= 1 whose dev/ino match the walk stat and whose real path
+ * stays inside the real input root, and enforces maxBytes on both fstat().size
+ * and the actual bytes read.
+ */
+export async function readWalkedIngestFile(
+  root: string,
+  file: { path: string; name: string; dev: number; ino: number },
+  maxBytes: number
+): Promise<Uint8Array> {
+  const realRootBeforeOpen = await realpath(root);
+  const rootStat = await stat(realRootBeforeOpen);
+  const isSingleFileRoot = rootStat.isFile();
+  const escapes = () =>
+    new TypeError(`Ingest path escapes the input root: ${file.name}`);
+  const notRegular = () =>
+    new TypeError(
+      `Ingest path is not a regular file (symlinks are refused): ${file.name}`
+    );
+
+  if (!isSingleFileRoot) {
+    const realParent = await realpath(dirname(file.path));
+    if (
+      realParent !== realRootBeforeOpen &&
+      !isBelow(realParent, realRootBeforeOpen)
+    ) {
+      throw escapes();
+    }
+  }
+
+  const handle = await open(file.path, readFlags).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notRegular();
+    throw error;
+  });
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw notRegular();
+    if (info.nlink > 1)
+      throw new TypeError(
+        `Ingest path has multiple hard links (hard links are refused): ${file.name}`
+      );
+    if (info.dev !== file.dev || info.ino !== file.ino)
+      throw new TypeError(
+        `Ingest file changed after directory walk: ${file.name}`
+      );
+    const realRoot = await realpath(root);
+    const realPath = await realpath(file.path);
+    if (isSingleFileRoot) {
+      if (realPath !== realRoot) throw escapes();
+    } else if (!isBelow(realPath, realRoot)) {
+      throw escapes();
+    }
+    const named = await stat(realPath);
+    if (named.dev !== info.dev || named.ino !== info.ino) throw escapes();
+    if (info.size > maxBytes) throw new IngestFileLimitError(info.size);
+
+    const limit = maxBytes + 1;
+    const chunks: Uint8Array[] = [];
+    let length = 0;
+    while (length < limit) {
+      const chunk = new Uint8Array(
+        Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
+      );
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
+      if (bytesRead === 0) break;
+      chunks.push(chunk.subarray(0, bytesRead));
+      length += bytesRead;
+    }
+    if (length > maxBytes) throw new IngestFileLimitError(length);
+    const bytes = new Uint8Array(length);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.length;
+    }
+    return bytes;
   } finally {
     await handle.close();
   }
