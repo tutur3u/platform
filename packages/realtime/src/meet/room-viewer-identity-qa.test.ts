@@ -1,0 +1,178 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { MeetRealtimeServerMessage } from './messages';
+import { getMeetRealtimeScopesForRole } from './permissions';
+import { meetRealtimeTokenPayloadSchema } from './primitives';
+import {
+  createMeetPresence,
+  createMeetRoomSnapshot,
+  createMeetRoomSocketDelivery,
+  type MeetRoomSocketAttachment,
+} from './room';
+import { MEET_CLASS_COHOST_SCOPE } from './room-admins';
+import {
+  createMeetRoomAccountAlias,
+  meetRoomAccountAlias,
+} from './room-account-alias';
+import {
+  isMeetViewerScopedFrame,
+  meetFrameForViewer,
+} from './room-viewer-identity';
+
+const SECRET = 'test-realtime-secret';
+const ROOM = 'ws:meeting';
+const account = {
+  host: '10000000-0000-4000-8000-000000000001',
+  member: '10000000-0000-4000-8000-000000000002',
+  outsideCohost: '10000000-0000-4000-8000-000000000003',
+  otherOutside: '10000000-0000-4000-8000-000000000004',
+};
+const guestActor = 'guest-device-1';
+
+function token(
+  accountId: string,
+  admission: 'open' | 'lobby',
+  role: 'host' | 'speaker' = 'speaker'
+) {
+  return meetRealtimeTokenPayloadSchema.parse({
+    accountId,
+    userId: crypto.randomUUID(),
+    role,
+    admission,
+    exp: 2_000_000_000,
+    meetingId: '20000000-0000-4000-8000-000000000001',
+    wsId: '30000000-0000-4000-8000-000000000001',
+    roomId: ROOM,
+    // Co-hosts carry the class co-host scope, which grants the full Q&A view.
+    scopes: [...getMeetRealtimeScopesForRole(role), MEET_CLASS_COHOST_SCOPE],
+  });
+}
+
+// A signed-in attendee from outside the workspace joins through the lobby;
+// the host can still appoint them co-host, and co-hosts get the full Q&A view.
+const outsideCohost = token(account.outsideCohost, 'lobby');
+const memberCohost = token(account.member, 'open');
+
+const hostView: MeetRealtimeServerMessage = {
+  type: 'qa.host',
+  snapshot: {
+    questions: [
+      {
+        id: 'q1',
+        participantId: 'p1',
+        text: 'Who sees my vote?',
+        upvotes: [account.host, account.member, guestActor],
+        answered: false,
+        hidden: false,
+      },
+      {
+        id: 'q2',
+        participantId: 'p2',
+        text: 'Mine?',
+        upvotes: [account.outsideCohost, account.member],
+        answered: false,
+        hidden: true,
+        anonymous: true,
+      },
+    ],
+    revision: 3,
+  },
+};
+const alias = createMeetRoomAccountAlias(() => SECRET);
+const realIds = (wire: string, except?: string) =>
+  Object.values(account).filter((id) => id !== except && wire.includes(id));
+
+describe('the full Q&A view for outside co-hosts', () => {
+  it('is projected per viewer on every delivery path', () => {
+    expect(isMeetViewerScopedFrame(hostView)).toBe(true);
+  });
+
+  it('keeps the frame unchanged for a workspace member co-host', () => {
+    expect(meetFrameForViewer(hostView, memberCohost, alias)).toBe(hostView);
+  });
+
+  it('replaces other upvoters with room aliases and keeps exact counts', () => {
+    const viewed = meetFrameForViewer(hostView, outsideCohost, alias);
+    if (viewed.type !== 'qa.host') throw new Error('expected qa.host');
+    expect(realIds(JSON.stringify(viewed), account.outsideCohost)).toEqual([]);
+    const [q1, q2] = viewed.snapshot.questions;
+    expect(q1!.upvotes).toEqual(
+      [account.host, account.member, guestActor].map((id) =>
+        meetRoomAccountAlias(SECRET, ROOM, id)
+      )
+    );
+    expect(q1!.upvoteCount).toBe(3);
+    // The viewer's own vote keeps its id, so the client still marks it as voted.
+    expect(q2!.upvotes[0]).toBe(account.outsideCohost);
+    expect(q2!.upvoteCount).toBe(2);
+    expect(viewed.snapshot.revision).toBe(3);
+  });
+
+  it('omits other upvoters when no alias secret is configured, keeping counts', () => {
+    const none = createMeetRoomAccountAlias(() => undefined);
+    const viewed = meetFrameForViewer(hostView, outsideCohost, none);
+    if (viewed.type !== 'qa.host') throw new Error('expected qa.host');
+    expect(viewed.snapshot.questions.map((q) => q.upvotes)).toEqual([
+      [],
+      [account.outsideCohost],
+    ]);
+    expect(viewed.snapshot.questions.map((q) => q.upvoteCount)).toEqual([3, 2]);
+  });
+});
+
+describe('socket delivery of the full Q&A view', () => {
+  it('never hands one outside co-host another one’s own account id', () => {
+    const other = token(account.otherOutside, 'lobby');
+    const people = [memberCohost, outsideCohost, other];
+    const sockets = people.map((t) => ({
+      token: t,
+      readyState: 1,
+      send: vi.fn<(wire: string) => void>(),
+      close: vi.fn(),
+      deserializeAttachment: (): MeetRoomSocketAttachment => ({ token: t }),
+      serializeAttachment: vi.fn<(value: MeetRoomSocketAttachment) => void>(),
+    }));
+    const now = '2026-11-28T08:00:00.000Z';
+    const state = {
+      ...createMeetRoomSnapshot(),
+      // The host appointed all three; the room's grant list is the authority.
+      roomAdmins: people.map((t) => t.accountId!),
+      presence: Object.fromEntries(
+        people.map((t) => [t.userId, createMeetPresence(t, now)])
+      ),
+    };
+    const delivery = createMeetRoomSocketDelivery({
+      sockets: () => sockets,
+      read: () => state,
+      fullPresence: () => ({ type: 'presence', roomId: ROOM, presence: [] }),
+      announcements: () => [],
+      accountAlias: alias,
+    });
+    const frame: MeetRealtimeServerMessage = {
+      type: 'qa.host',
+      snapshot: {
+        questions: [
+          {
+            id: 'q',
+            participantId: 'p',
+            text: 'Both outside co-hosts voted',
+            upvotes: [account.outsideCohost, account.otherOutside],
+            answered: false,
+            hidden: false,
+          },
+        ],
+      },
+    };
+    // One shared object, as the room sends to every moderator.
+    for (const t of people) delivery.sendToUser(t.userId, [frame]);
+    const wire = (t: typeof memberCohost) =>
+      sockets
+        .find((s) => s.token === t)!
+        .send.mock.calls.map(([w]) => w!)
+        .join('\n');
+    expect(realIds(wire(outsideCohost), account.outsideCohost)).toEqual([]);
+    expect(realIds(wire(other), account.otherOutside)).toEqual([]);
+    expect(wire(outsideCohost)).toContain(account.outsideCohost);
+    expect(wire(other)).toContain(account.otherOutside);
+    expect(wire(memberCohost)).toContain(account.otherOutside);
+  });
+});

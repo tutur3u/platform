@@ -412,6 +412,10 @@ function frameNamesAccount(
   if (message.type === 'presence.delta')
     return message.upserted.some((p) => p.accountId === accountId);
   if (message.type === 'assistant.live') return message.ownerId === accountId;
+  if (message.type === 'qa.host')
+    return message.snapshot.questions.some((q) =>
+      q.upvotes.includes(accountId)
+    );
   return message.type === 'chat.message' && message.accountId === accountId;
 }
 

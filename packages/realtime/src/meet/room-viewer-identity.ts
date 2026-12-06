@@ -59,10 +59,22 @@ function withAvatar<T extends { accountId?: string; avatarUrl?: string }>(
   return rest as unknown as T;
 }
 
+/** One room actor key (account id, or room id for a guest) as a viewer sees it. */
+function actorKeyFor(
+  key: string,
+  viewer: Viewer,
+  alias: MeetAccountAlias | undefined
+): string | undefined {
+  if (key === viewer.accountId) return key;
+  const opaque = alias?.(viewer.roomId, key);
+  return opaque && opaque !== key ? opaque : undefined;
+}
+
 /**
  * The frame one viewer receives. Members get the frame unchanged. For anyone
- * else, every presence, chat and Mira Live owner account id other than their
- * own is replaced by the room alias, or omitted when no alias is available,
+ * else, every presence, chat, Mira Live owner and Q&A upvoter account id other
+ * than their own is replaced by the room alias, or omitted when no alias is
+ * available,
  * and their uploaded avatar URLs are left out. Server state keeps the real ids;
  * only the wire copy changes.
  */
@@ -97,6 +109,22 @@ export function meetFrameForViewer(
     // Clients keep the owner only to mirror the room; none reads it.
     case 'assistant.live':
       return withAccount(message, 'ownerId', viewer, alias);
+    // Co-hosts from outside the workspace moderate Q&A too; the upvoter list
+    // names account ids, so they get room aliases and the count stays exact.
+    case 'qa.host':
+      return {
+        ...message,
+        snapshot: {
+          ...message.snapshot,
+          questions: message.snapshot.questions.map((question) => ({
+            ...question,
+            upvotes: question.upvotes.flatMap(
+              (key) => actorKeyFor(key, viewer, alias) ?? []
+            ),
+            upvoteCount: question.upvoteCount ?? question.upvotes.length,
+          })),
+        },
+      };
     default:
       return message;
   }
@@ -107,4 +135,5 @@ export const isMeetViewerScopedFrame = (message: { type: string }) =>
   message.type === 'presence' ||
   message.type === 'presence.delta' ||
   message.type === 'chat.message' ||
-  message.type === 'assistant.live';
+  message.type === 'assistant.live' ||
+  message.type === 'qa.host';
