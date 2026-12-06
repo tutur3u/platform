@@ -103,7 +103,10 @@ function sealId(
   const iv = randomBytes(SEAL_IV_BYTES);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   cipher.setAAD(Buffer.from(context));
-  const encrypted = Buffer.concat([cipher.update(id), cipher.final()]);
+  const encrypted = Buffer.concat([
+    cipher.update(Buffer.from(id, 'utf8')),
+    cipher.final(),
+  ]);
   return Buffer.concat([iv, cipher.getAuthTag(), encrypted]).toString(
     'base64url'
   );
