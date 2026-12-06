@@ -9,6 +9,7 @@ import {
   WEB_ACTIVATION_APPS,
 } from '../active-app-mounts.mjs';
 import {
+  assertReceiptSet,
   cloudflareMountRead,
   verifyWebMountActivation,
   WEB_ACTIVE_MOUNTS_BINDING,
@@ -55,9 +56,27 @@ const sourceFile = (sha, path, gh) => {
   return Buffer.from(file.content, 'base64').toString('utf8');
 };
 
-export function readMountEvidence(config, env) {
+/**
+ * A receipt's source must be the published source or one of its ancestors:
+ * the QA pass ran on code that the published commit contains.
+ */
+export function githubAncestry(gh = ghCli) {
+  return async (ancestor, descendant) => {
+    assert.match(ancestor, /^[a-f0-9]{40}$/u);
+    assert.match(descendant, /^[a-f0-9]{40}$/u);
+    const comparison = gh([
+      'api',
+      `repos/tutur3u/platform/compare/${ancestor}...${descendant}`,
+    ]);
+    return ['ahead', 'identical'].includes(comparison?.status);
+  };
+}
+
+export function readMountEvidence(config, env, { sha, gh = ghCli } = {}) {
   const receipts = JSON.parse(env.VINEXT_MOUNT_ACCEPTANCE_RECEIPTS || '{}');
+  assertReceiptSet(receipts);
   const read = cloudflareMountRead(env.VINEXT_MOUNT_READ_TOKEN);
+  const isAncestor = githubAncestry(gh);
   return async (app) =>
     verifyWebMountActivation({
       app,
@@ -65,6 +84,8 @@ export function readMountEvidence(config, env) {
       receipt: receipts[app],
       publicKey: env.VINEXT_MOUNT_ACCEPTANCE_PUBLIC_KEY,
       read,
+      sourceSha: sha,
+      isAncestor,
     });
 }
 
@@ -102,7 +123,7 @@ export function webMountPublicationCheck(
     );
   }
   if (!requested.length) return async () => {};
-  const check = evidence(config, env);
+  const check = evidence(config, env, { sha: plan.sha, gh });
   return async () => {
     await Promise.all(requested.map(check));
   };
