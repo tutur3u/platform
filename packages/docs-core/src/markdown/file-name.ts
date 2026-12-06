@@ -1,3 +1,13 @@
+const EDGE_FILE_NAME_CHAR = /[\s.-]/;
+
+function trimEdgeFileNameChars(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && EDGE_FILE_NAME_CHAR.test(value[start]!)) start += 1;
+  while (end > start && EDGE_FILE_NAME_CHAR.test(value[end - 1]!)) end -= 1;
+  return value.slice(start, end);
+}
+
 /** Builds a portable `.md` file name from a document title. */
 export function markdownFileName(name: string | null | undefined): string {
   let base = '';
@@ -5,10 +15,9 @@ export function markdownFileName(name: string | null | undefined): string {
     const code = char.charCodeAt(0);
     base += code < 0x20 || '\\/:*?"<>|'.includes(char) ? '-' : char;
   }
-  const cleaned = base
-    .replace(/\s+/g, ' ')
-    .replace(/-{2,}/g, '-')
-    .replace(/^[\s.-]+|[\s.-]+$/g, '')
+  const cleaned = trimEdgeFileNameChars(
+    base.replace(/\s+/g, ' ').replace(/-{2,}/g, '-')
+  )
     .slice(0, 120)
     .trim();
   return `${cleaned || 'document'}.md`;

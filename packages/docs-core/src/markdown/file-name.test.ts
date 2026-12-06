@@ -12,6 +12,35 @@ describe('markdownFileName', () => {
     expect(markdownFileName('  ..  ')).toBe('document.md');
     expect(markdownFileName(null)).toBe('document.md');
   });
+
+  it('trims long interior and edge separator runs in linear time', () => {
+    const start = performance.now();
+    expect(
+      markdownFileName(`${'\t'.repeat(80_000)}report${'.- '.repeat(10_000)}`)
+    ).toBe('report.md');
+    expect(markdownFileName(`a${'.- '.repeat(50_000)}b`)).toBe(
+      `a${'.- '.repeat(40)}`.slice(0, 120).trim() + '.md'
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it('handles repeated-unit edge and separator fuzz at N=40 without backtracking', () => {
+    const N = 40;
+    const units = [' .-', '\t..', ' - ', '--.', '\u00a0.-', 'a. ', '.-x'];
+    const separators = [' ', '\t', '.-', '--', ' . '];
+    const start = performance.now();
+    for (const unit of units) {
+      for (const sep of separators) {
+        const repeatedPrefix = (unit + sep).repeat(N);
+        const repeatedSuffix = (sep + unit).repeat(N);
+        const out = markdownFileName(`${repeatedPrefix}title${repeatedSuffix}`);
+        expect(out.endsWith('.md')).toBe(true);
+        expect(out.length).toBeLessThanOrEqual(123);
+        expect(out.startsWith('.') || out.startsWith('-')).toBe(false);
+      }
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
 
 describe('importedDocumentName', () => {

@@ -50,14 +50,30 @@ export function imageMarkdown(attrs: Record<string, unknown> = {}): string {
   return `![${escapeMarkdownText(alt)}](${markdownDestination(src)}${linkTitle(attrs.title)})`;
 }
 
+const WHITESPACE_CHAR = /\s/;
+
+function splitSurroundingWhitespace(text: string): {
+  leading: string;
+  core: string;
+  trailing: string;
+} {
+  let start = 0;
+  while (start < text.length && WHITESPACE_CHAR.test(text[start]!)) start += 1;
+  let end = text.length;
+  while (end > start && WHITESPACE_CHAR.test(text[end - 1]!)) end -= 1;
+  return {
+    leading: text.slice(0, start),
+    core: text.slice(start, end),
+    trailing: text.slice(end),
+  };
+}
+
 function wrapText(text: string, marks: DocMark[] = []): string {
   if (!text) return '';
   const names = new Set(marks.map((mark) => mark.type));
   if (names.has('code')) return codeSpan(text);
 
-  const leading = text.match(/^\s*/)?.[0] ?? '';
-  const trailing = text.slice(leading.length).match(/\s*$/)?.[0] ?? '';
-  const core = text.slice(leading.length, text.length - trailing.length);
+  const { leading, core, trailing } = splitSurroundingWhitespace(text);
   if (!core) return text;
 
   let result = escapeMarkdownText(core);

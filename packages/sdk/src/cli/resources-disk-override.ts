@@ -89,6 +89,13 @@ async function operatorAllowsOverride(home: string, uid: number) {
   }
 }
 
+/** Escapes pipe delimiters and line breaks so audit log lines keep fixed columns. */
+export function sanitizeBlockedOverrideField(value: string): string {
+  return value.replace(/[\r\n|]/gu, (char) =>
+    char === '|' ? '\\u007c' : JSON.stringify(char).slice(1, -1)
+  );
+}
+
 async function recordBlockedOverride(
   home: string,
   uid: number,
@@ -107,11 +114,7 @@ async function recordBlockedOverride(
     true
   );
   try {
-    const cwd = process
-      .cwd()
-      .replace(/[\r\n|]/gu, (char) =>
-        JSON.stringify(char).slice(1, -1).replace('|', '\\u007c')
-      );
+    const cwd = sanitizeBlockedOverrideField(process.cwd());
     const argv = JSON.stringify(args).replaceAll('|', '\\u007c');
     await log.appendFile(
       `${new Date().toISOString()} | ${hostname()} | ${process.pid} | ${process.ppid} | ${cwd} | ${argv}\n`

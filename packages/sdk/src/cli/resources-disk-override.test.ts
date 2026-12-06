@@ -17,7 +17,10 @@ import { runResourcesCommand } from './resources';
 import { atomicJson, defaultResourceConfig } from './resources-config';
 import { diskAdmission } from './resources-disk-admission';
 import { diskGate, resourceDiskEnvironment } from './resources-disk-gate';
-import { DiskOverrideDenied } from './resources-disk-override';
+import {
+  DiskOverrideDenied,
+  sanitizeBlockedOverrideField,
+} from './resources-disk-override';
 import { proposedHostRegistry } from './resources-hosts-config';
 import { installResourceShims } from './resources-setup';
 import { bun } from './resources-test-fixtures';
@@ -401,4 +404,10 @@ await import(${JSON.stringify(entry)});`
   expect(result.stderr).not.toContain('Warning:');
   await expect(stat(marker)).rejects.toMatchObject({ code: 'ENOENT' });
   expect((await readFile(audit, 'utf8')).trimEnd().split('\n')).toHaveLength(1);
+});
+
+it('escapes every pipe and line-break delimiter in audit log fields', () => {
+  const sanitized = sanitizeBlockedOverrideField('/tmp/a|b|c\r\nd|e\nf');
+  expect(sanitized).toBe('/tmp/a\\u007cb\\u007cc\\r\\nd\\u007ce\\nf');
+  expect(sanitized).not.toMatch(/[\r\n|]/u);
 });

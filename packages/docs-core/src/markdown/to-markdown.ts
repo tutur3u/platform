@@ -81,16 +81,44 @@ function codeBlockMarkdown(node: DocNode): string {
   return `${fence}${language}\n${code}\n${fence}`;
 }
 
+const WHITESPACE_CHAR = /\s/;
+
+/** Collapses whitespace runs containing newlines into a single space and trims ends in O(n). */
+export function collapseNewlineWhitespace(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && WHITESPACE_CHAR.test(value[start]!)) start += 1;
+  while (end > start && WHITESPACE_CHAR.test(value[end - 1]!)) end -= 1;
+  let result = '';
+  let index = start;
+  while (index < end) {
+    if (!WHITESPACE_CHAR.test(value[index]!)) {
+      const textStart = index;
+      while (index < end && !WHITESPACE_CHAR.test(value[index]!)) index += 1;
+      result += value.slice(textStart, index);
+    } else {
+      const wsStart = index;
+      let hasNewline = false;
+      while (index < end && WHITESPACE_CHAR.test(value[index]!)) {
+        if (value[index] === '\n') hasNewline = true;
+        index += 1;
+      }
+      result += hasNewline ? ' ' : value.slice(wsStart, index);
+    }
+  }
+  return result;
+}
+
 function cellMarkdown(cell: DocNode): string {
-  return (cell.content ?? [])
-    .map((block) =>
-      block.type === 'paragraph' || block.type === 'heading'
-        ? serializeInline(block.content ?? [], ' ')
-        : blockMarkdown(block)
-    )
-    .join(' ')
-    .replace(/\s*\n\s*/g, ' ')
-    .trim();
+  return collapseNewlineWhitespace(
+    (cell.content ?? [])
+      .map((block) =>
+        block.type === 'paragraph' || block.type === 'heading'
+          ? serializeInline(block.content ?? [], ' ')
+          : blockMarkdown(block)
+      )
+      .join(' ')
+  );
 }
 
 function tableMarkdown(node: DocNode): string {

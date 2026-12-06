@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { documentToMarkdown } from './to-markdown';
+import { collapseNewlineWhitespace, documentToMarkdown } from './to-markdown';
 import type { DocNode } from './types';
 
 const text = (value: string, marks?: DocNode['marks']): DocNode =>
@@ -174,5 +174,54 @@ describe('documentToMarkdown', () => {
         })
       )
     ).toBe('**More**\n\nHidden\n');
+  });
+
+  it('handles repeated interior and edge whitespace in inline marks and table cells in linear time', () => {
+    const repeatedTabs = '\t'.repeat(80_000);
+    const startInline = performance.now();
+    expect(
+      documentToMarkdown(
+        doc(p(text(`${repeatedTabs}bold${repeatedTabs}`, [{ type: 'bold' }])))
+      )
+    ).toBe(`${repeatedTabs}**bold**${repeatedTabs}\n`);
+    expect(
+      documentToMarkdown(doc(p(text(`a${repeatedTabs}b`, [{ type: 'bold' }]))))
+    ).toBe(`**a${repeatedTabs}b**\n`);
+    expect(performance.now() - startInline).toBeLessThan(1000);
+
+    const startCell = performance.now();
+    expect(collapseNewlineWhitespace(`${repeatedTabs}cell`)).toBe('cell');
+    expect(collapseNewlineWhitespace(`a${repeatedTabs}b`)).toBe(
+      `a${repeatedTabs}b`
+    );
+    expect(
+      collapseNewlineWhitespace(`a${repeatedTabs}\n${repeatedTabs}b`)
+    ).toBe('a b');
+    expect(performance.now() - startCell).toBeLessThan(1000);
+  });
+
+  it('handles repeated-unit whitespace and newline separator fuzz at N=40 in inline marks and cells', () => {
+    const N = 40;
+    const wsUnits = [' \t', '\t ', '  \u00a0', '\r \t', ' \n ', '\t\n\t'];
+    const tokenUnits = ['ab ', '\tcd', 'ef\t', 'g h'];
+    const start = performance.now();
+    for (const ws of wsUnits) {
+      for (const tok of tokenUnits) {
+        const inlineSample = `${ws.repeat(N)}bold${ws.repeat(N)}`;
+        const rendered = documentToMarkdown(
+          doc(p(text(inlineSample, [{ type: 'bold' }])))
+        );
+        expect(rendered).toBe(`${ws.repeat(N)}**bold**${ws.repeat(N)}\n`);
+
+        const cellSample = `${ws.repeat(N)}${(tok + ws).repeat(N)}end${ws.repeat(N)}`;
+        const collapsed = collapseNewlineWhitespace(cellSample);
+        expect(collapsed.includes('\n')).toBe(false);
+        expect(collapsed.startsWith(' ') || collapsed.endsWith(' ')).toBe(
+          false
+        );
+        expect(collapsed.endsWith('end')).toBe(true);
+      }
+    }
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 });

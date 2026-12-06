@@ -121,12 +121,14 @@
   },
   "devDependencies": {
     "@babel/parser": "^7.29.9",
+    "@tanstack/oracles": "0.0.1",
     "@tuturuuu/internal-api": "workspace:*",
     "@tuturuuu/typescript-config": "workspace:*",
     "@tuturuuu/utils": "workspace:*",
     "@tuturuuu/wiki-core": "workspace:*",
     "@types/node": "^26.6.5",
     "@types/qrcode": "^1.5.6",
+    "fast-check": "4.10.2",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
   },
