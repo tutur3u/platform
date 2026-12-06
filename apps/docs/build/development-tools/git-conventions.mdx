@@ -322,7 +322,7 @@ Commits carry no co-author or AI attribution. The only permitted credit trailer 
 2. Removal of combining marks, format characters and default-ignorable code points. This covers tag characters, variation selectors and their supplement, and zero-width and bidi controls.
 3. Lowercasing.
 4. Unicode dashes become `-`.
-5. Cyrillic, Greek and small-capital look-alike letters become Latin.
+5. Cyrillic, Greek, small-capital and Latin-extension look-alike letters become Latin. The table is a fixed list, not every Unicode confusable. Git and GitHub read only the ASCII key, so a look-alike that is not on the list is a visual gap only.
 
 After folding, it rejects a message when any line, starting at column 0, is one of these:
 
@@ -334,10 +334,27 @@ After folding, it rejects a message when any line, starting at column 0, is one 
   - `Generated-by`, `Generated-with`, `Generated-using` or `Generated-via`.
 
   These keys are rejected whatever their value, so a `Generated-by: protoc` trailer is rejected too.
-- **A whole-line tool credit:** "Generated with", "by", "using" or "via", optionally after one pictograph, followed by a known AI tool name and nothing else but a link, an email address or closing punctuation. The known names are Claude, Claude Code, Anthropic, Codex, OpenAI, ChatGPT, GPT models, Copilot, Gemini, Cursor, Grok, Devin, Windsurf, Aider and "AI".
+- **A whole-line tool credit:** "Generated with", "by", "using" or "via" (after any run of spaces, `_` or `-`, as in "Generated--with") followed by a known AI tool name. Leading and trailing pictographs (including flags and skin tones) and Markdown emphasis are ignored, and runs of spaces and tabs count as one space.
+  - The known names are Claude, Anthropic, Codex, OpenAI, ChatGPT, GPT models (GPT, GPT-5, GPT-4o, GPTs, gpt-oss), Copilot, Gemini, Cursor, Grok, Devin, Windsurf, Aider and "AI", optionally after GitHub, Google, Microsoft or xAI. `gpt-engineer`, a separate third-party tool, is not one of them.
+  - The name may be followed by more words from a closed list, joined by spaces, `_`, `-`, `/`, `@`, `+` or `&`. The list holds:
+    - versions, such as `5.5`, `v2`, `4o`, `o3`, `20250929` or a bracketed tag such as `[1m]`;
+    - other tool names;
+    - model, tier and product words: Opus, Sonnet, Haiku, Fable, Instant, Mini, Nano, Pro, Flash, Lite, Ultra, Max, Turbo, Fast, Preview, Latest, Experimental, Exp, Beta, Alpha, RC, Deep, Think, Thinking, Reasoning, XHigh, High, Medium, Low, Code, Coding, CLI, Agent, Mode, Composer, Cascade, Workspace, Assist, Assistant, Desktop, App, Web, Chat, Model and Version;
+    - the joining words And, Via, With and Using.
+
+    So "Generated with Claude Opus 5.5", "Generated with Gemini 2.5 Pro", "Generated with Grok Code Fast 1" and "Generated with Claude Opus 5.5 via Claude Code" are rejected.
+  - After that, only a link, a bare URL, a parenthesised note, an email address and closing punctuation may follow.
+  - A line that starts with a lowercase "generated" is usually a wrapped sentence. There, only a bare tool name or a tool's own product name counts: Claude Code, Codex CLI, OpenAI Codex, Copilot CLI, Gemini CLI, Gemini Code Assist or Cursor Agent. "generated with claude" and "generated with Claude Code" are rejected, but "generated with Gemini 2.5 Flash." passes.
+- **An AI trailer** in the message's trailer block. Git finds that block the same way: it is the final paragraph (never the subject's), when every line in it is a `key: value` trailer, or when it holds Git's `Signed-off-by` and at least a quarter of its lines are trailers. Indented lines continue a trailer. A trailer there is rejected when:
+  - its key is a tool followed only by session words (Session, Task, Thread, Conversation, Chat, Run, Job, Request, Prompt, Model, Agent, ID, Link, URL, Trace or Log), such as `Claude-Session` or `Codex-Task-Id`. Keys such as `Cursor-based` or `Gemini-flash` are prose;
+  - its key ends in `-by`, `-with`, `-using` or `-via`, and its value is a tool credit (`Signed-off-by: Claude`, `Made-with: Cursor`), carries an AI vendor address (any `anthropic.com`, `openai.com`, `cursor.com`, `cursor.sh`, `x.ai`, `cognition.ai`, `windsurf.com` or `codeium.com` address or subdomain), or carries a GitHub no-reply address whose handle is a tool (`Copilot@users.noreply.github.com`, `copilot-swe-agent`) or a `[bot]` handle that names one (`gemini-code-assist[bot]`).
+
+  A person whose GitHub handle only contains a tool name, such as `devin-smith` or `claude-martin`, passes. A person whose name is a tool name, such as Devin, uses their full name, and a person whose handle is exactly a tool name signs with another address. Lines outside the trailer block, and keys such as `Contact:` that do not credit anyone, are not checked by these rules; whole-line tool credits and the attribution keys above are checked on every line.
+
+Matching stays linear on long hostile lines: whitespace runs are collapsed first, pictographs are trimmed without regular expressions, every credit token must end at a separator, and no run of text can be split into tokens two ways (a bare GPT never stands before `-<digit>` or `-oss`).
 
 These lines are allowed:
-- prose that continues past the tool name, such as "Generated with the cursor position helper" or "Generated by Anthropic SDK codegen";
+- prose that continues past the tool name with any word outside the list, such as "Generated with the cursor position helper", "Generated by Anthropic SDK codegen", "Generated with Claude 2 files later" or "Generated with Claude Code in VS Code";
 - the phrase "Assisted by Claude" without a colon;
 - a mention inside a sentence or code span;
 - any indented or prefixed line, such as verbose diff and comment lines.
@@ -346,7 +363,7 @@ The local `.githooks/commit-msg` hook checks two views of the message:
 - **Message view.** The text above a verbose diff's scissors line, comment-stripped, gets the full check, including the Conventional Commit subject. The diff below the scissors line is not scanned.
 - **Raw view.** The raw message file gets the column-0 attribution check only. It covers a trailer below a literal scissors line in a `-m` or `-F` message, and comment settings the hook cannot reproduce, such as `core.commentChar=auto` or a comment character that starts a key.
 
-The `commit-trailers` job in `pr-checks.yaml` runs the same checker over every pull-request commit message. Regression coverage lives in `scripts/ci/commit-trailer-check.test.js`.
+The `commit-trailers` job in `pr-checks.yaml` runs the same checker over every pull-request commit message. Regression coverage lives in `scripts/ci/commit-trailer-check.test.js` and `scripts/ci/commit-attribution-credit.test.js`. The latter has two timing tests: 25 hostile line shapes up to 64,000 characters, and a repeated-unit fuzz. The fuzz repeats every token and separator pair 40 times after each line head, giving 3,330 cases, and fails any case over 50 ms. Either test fails after 20 s if a pattern backtracks.
 
 ## Best Practices
 
