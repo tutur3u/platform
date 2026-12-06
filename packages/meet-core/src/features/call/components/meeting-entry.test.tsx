@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import messages from '../../../../../../apps/meet/messages/en.json';
@@ -35,17 +36,19 @@ const m = messages.meet.meetings;
 
 function show(hostName?: string, locale: 'en' | 'vi' = 'en', canCreate = true) {
   render(
-    <NextIntlClientProvider
-      locale={locale}
-      messages={locale === 'en' ? messages : vietnamese}
-    >
-      <MeetingEntry
-        canCreate={canCreate}
-        hostName={hostName}
-        onCreated={vi.fn()}
-        wsId="ws"
-      />
-    </NextIntlClientProvider>
+    <QueryClientProvider client={new QueryClient()}>
+      <NextIntlClientProvider
+        locale={locale}
+        messages={locale === 'en' ? messages : vietnamese}
+      >
+        <MeetingEntry
+          canCreate={canCreate}
+          hostName={hostName}
+          onCreated={vi.fn()}
+          wsId="ws"
+        />
+      </NextIntlClientProvider>
+    </QueryClientProvider>
   );
 }
 

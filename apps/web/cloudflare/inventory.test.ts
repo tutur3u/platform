@@ -154,6 +154,12 @@ describe('Web route census', () => {
         .filter((route) => route.category === 'api-rewrite')
         .map((route) => route.owner)
         .sort()
-    ).toEqual(['calendar', 'calendar', 'infrastructure', 'infrastructure']);
+    ).toEqual([
+      'calendar',
+      'calendar',
+      'calendar',
+      'infrastructure',
+      'infrastructure',
+    ]);
   });
 });

@@ -14,7 +14,10 @@ import {
   invitationErrorResponse,
   NO_STORE,
 } from '@/lib/calendar/invitations/route-support';
-import { authorizeCalendarEventManagement } from '@/lib/calendar-event-permission';
+import {
+  authorizeCalendarEventManagement,
+  isMeetingCalendarEvent,
+} from '@/lib/calendar-event-permission';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 type Params = { params: Promise<{ wsId: string; eventId: string }> };
@@ -77,9 +80,24 @@ export async function GET(request: Request, { params }: Params) {
 
 export async function POST(request: Request, { params }: Params) {
   const { wsId: rawWsId, eventId } = await params;
-  const access = await authorizeCalendarEventManagement(request, rawWsId);
+  // Meet invites guests when it schedules a meeting, and only to that
+  // meeting's Calendar event.
+  const access = await authorizeCalendarEventManagement(request, rawWsId, {
+    allowMeetMeetingWrite: true,
+  });
   if ('error' in access) return access.error;
   if (!z.guid().safeParse(eventId).success) return invalid('Invalid event ID');
+  if (access.viaMeet) {
+    try {
+      if (!(await isMeetingCalendarEvent(access.sbAdmin, access.wsId, eventId)))
+        return NextResponse.json(
+          { error: 'Meet can only invite guests to meeting events' },
+          { status: 403, headers: NO_STORE }
+        );
+    } catch (error) {
+      return invitationErrorResponse(error, 'add guests');
+    }
+  }
   const body = AddGuestsSchema.safeParse(
     await request.json().catch(() => null)
   );

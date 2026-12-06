@@ -11,6 +11,7 @@ describe('createSatelliteApiRewrites', () => {
   it.each([
     '/api/v1/workspaces/workspace-1/calendar/events?start_at=2026-09-12T00%3A00%3A00Z&end_at=2026-09-19T00%3A00%3A00Z',
     '/api/v1/workspaces/workspace-1/calendar/events/event-1',
+    '/api/v1/workspaces/workspace-1/calendar/events/event-1/guests',
   ])('routes the real event request %s to Calendar', async (path) => {
     const response = await unstable_getResponseFromNextConfig({
       url: `https://tuturuuu.com${path}`,
@@ -59,6 +60,11 @@ describe('createSatelliteApiRewrites', () => {
         destination:
           'https://calendar.example.com/api/v1/workspaces/:wsId/calendar/events/:eventId',
       },
+      {
+        source: '/api/v1/workspaces/:wsId/calendar/events/:eventId/guests',
+        destination:
+          'https://calendar.example.com/api/v1/workspaces/:wsId/calendar/events/:eventId/guests',
+      },
     ]);
   });
 });
@@ -92,7 +98,7 @@ describe('staging rewrite origins', () => {
     infrastructureAppOrigin: 'https://infrastructure.tutur3u.com/',
   };
   it('accepts exact staging origins in a staging build', () => {
-    expect(createSatelliteApiRewrites(good, staging)).toHaveLength(4);
+    expect(createSatelliteApiRewrites(good, staging)).toHaveLength(5);
   });
   it.each([
     'https://calendar.tuturuuu.com',
@@ -118,6 +124,6 @@ describe('staging rewrite origins', () => {
         },
         {}
       )
-    ).toHaveLength(4);
+    ).toHaveLength(5);
   });
 });

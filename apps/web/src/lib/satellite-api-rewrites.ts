@@ -73,5 +73,10 @@ export function createSatelliteApiRewrites(
       source: '/api/v1/workspaces/:wsId/calendar/events/:eventId',
       destination: `${calendarOrigin}/api/v1/workspaces/:wsId/calendar/events/:eventId`,
     },
+    {
+      // Meet invites guests to the Calendar event of a scheduled meeting.
+      source: '/api/v1/workspaces/:wsId/calendar/events/:eventId/guests',
+      destination: `${calendarOrigin}/api/v1/workspaces/:wsId/calendar/events/:eventId/guests`,
+    },
   ];
 }

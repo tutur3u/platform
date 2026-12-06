@@ -5,6 +5,7 @@ import {
   createWorkspaceMeeting,
   InternalApiError,
 } from '@tuturuuu/internal-api';
+import { addCalendarEventGuests } from '@tuturuuu/internal-api/calendar-guests';
 import { Button } from '@tuturuuu/ui/button';
 import { DateTimeField } from '@tuturuuu/ui/custom/date-time-field';
 import { DurationSelect } from '@tuturuuu/ui/custom/duration-select';
@@ -19,6 +20,7 @@ import {
 } from '@tuturuuu/ui/dialog';
 import { Input } from '@tuturuuu/ui/input';
 import { Label } from '@tuturuuu/ui/label';
+import type { PendingGuest } from '@tuturuuu/ui/legacy/calendar/native-guests/guest-adder';
 import { toast } from '@tuturuuu/ui/sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useMemo, useState } from 'react';
@@ -28,10 +30,26 @@ import {
   scheduleErrorKey,
   scheduleWindow,
 } from './schedule-meeting-values';
+import { ScheduleMeetingGuests } from './schedule-meeting-guests';
 
 type ScheduledMeeting = {
-  meeting: { id: string };
+  meeting: { id: string; ws_id?: string };
   calendarEvent?: { id: string; start_at: string; end_at: string; url: string };
+};
+
+/** Server calls the dialog makes; tests and other hosts may replace them. */
+export type ScheduleMeetingServices = {
+  createMeeting: (
+    wsId: string,
+    payload: { name: string; time: string; schedule: { endTime: string } }
+  ) => Promise<ScheduledMeeting>;
+  inviteGuests: typeof addCalendarEventGuests;
+};
+
+const defaultServices: ScheduleMeetingServices = {
+  createMeeting: (wsId, payload) =>
+    createWorkspaceMeeting<ScheduledMeeting>(wsId, payload),
+  inviteGuests: addCalendarEventGuests,
 };
 
 type Submission =
@@ -45,6 +63,7 @@ export function ScheduleMeetingDialog({
   onOpenChange,
   open,
   returnFocusTo,
+  services = defaultServices,
   wsId,
 }: {
   onCreated: () => void;
@@ -55,6 +74,7 @@ export function ScheduleMeetingDialog({
    * then (a menu item). Without it, focus returns to the opening control.
    */
   returnFocusTo?: () => HTMLElement | null;
+  services?: ScheduleMeetingServices;
   wsId: string;
 }) {
   const t = useTranslations('meet.meetings');
@@ -81,6 +101,7 @@ export function ScheduleMeetingDialog({
               onOpenChange(false);
               onCreated();
             }}
+            services={services}
             wsId={wsId}
           />
         )}
@@ -91,9 +112,11 @@ export function ScheduleMeetingDialog({
 
 function ScheduleMeetingForm({
   onScheduled,
+  services,
   wsId,
 }: {
   onScheduled: () => void;
+  services: ScheduleMeetingServices;
   wsId: string;
 }) {
   const t = useTranslations('meet.meetings');
@@ -101,6 +124,7 @@ function ScheduleMeetingForm({
   const [name, setName] = useState('');
   const [start, setStart] = useState<Date>(() => defaultScheduledStart());
   const [duration, setDuration] = useState(60);
+  const [guests, setGuests] = useState<PendingGuest[]>([]);
   const [submission, setSubmission] = useState<Submission>({ kind: 'idle' });
   const pending = submission.kind === 'pending';
   // Fixed per open: the earliest pickable moment is when the dialog opened.
@@ -130,13 +154,33 @@ function ScheduleMeetingForm({
     }
     setSubmission({ kind: 'pending' });
     try {
-      const response = await createWorkspaceMeeting<ScheduledMeeting>(wsId, {
+      const response = await services.createMeeting(wsId, {
         name: trimmed,
         time: slot.startAt,
         schedule: { endTime: slot.endAt },
       });
+      // A failed invite never undoes the scheduled meeting.
+      let invitesFailed = false;
+      const calendarEvent = response.calendarEvent;
+      const eventWsId = response.meeting.ws_id;
+      if (guests.length > 0 && calendarEvent && eventWsId) {
+        try {
+          await services.inviteGuests(eventWsId, calendarEvent.id, {
+            guests: guests.map((guest) => guest.input),
+            notify: true,
+            display: {
+              timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            },
+          });
+        } catch {
+          invitesFailed = true;
+        }
+      } else if (guests.length > 0) {
+        invitesFailed = true;
+      }
       setSubmission({ kind: 'idle' });
       onScheduled();
+      if (invitesFailed) toast.error(t('schedule_invite_failed'));
       toast.success(t('scheduled'), {
         action: response.calendarEvent
           ? {
@@ -205,6 +249,12 @@ function ScheduleMeetingForm({
           value={duration}
         />
       </div>
+      <ScheduleMeetingGuests
+        disabled={pending}
+        guests={guests}
+        onGuestsChange={setGuests}
+        wsId={wsId}
+      />
       {submission.kind === 'error' && (
         <p className="text-destructive text-sm" role="alert">
           {submission.message}

@@ -15,6 +15,11 @@ type CalendarEventManagementAccess =
       sbAdmin: TypedSupabaseClient;
       userId: string;
       wsId: string;
+      /**
+       * Set only with allowMeetMeetingWrite: the write came from Meet, so the
+       * route narrows it to meeting events.
+       */
+      viaMeet?: boolean;
     };
 
 export async function authorizeCalendarEventManagement(
@@ -23,6 +28,11 @@ export async function authorizeCalendarEventManagement(
   options?: {
     allowMailPreviewSession?: boolean;
     allowMeetPersonalRead?: boolean;
+    /**
+     * Accept a Meet session for a write. The route must then confirm the
+     * event belongs to a Tuturuuu meeting with isMeetingCalendarEvent.
+     */
+    allowMeetMeetingWrite?: boolean;
   }
 ): Promise<CalendarEventManagementAccess> {
   // Use the signed audience, never editable user metadata, to narrow Meet reads.
@@ -31,19 +41,28 @@ export async function authorizeCalendarEventManagement(
       ? verifyAppSessionRequest(request, { targetApp: 'meet' })
       : null;
   const isMeetRead = meetSession?.ok === true;
+  const meetWriteSession =
+    options?.allowMeetMeetingWrite && request.method !== 'GET'
+      ? verifyAppSessionRequest(request, { targetApp: 'meet' })
+      : null;
+  const isMeetWrite = meetWriteSession?.ok === true;
   const auth = await resolveSessionAuthContext(request, {
     allowAppSessionAuth: {
-      targetApp: isMeetRead
-        ? ['calendar', 'tasks', 'meet']
-        : options?.allowMailPreviewSession
-          ? ['calendar', 'tasks', 'mail']
-          : ['calendar', 'tasks'],
+      targetApp:
+        isMeetRead || isMeetWrite
+          ? ['calendar', 'tasks', 'meet']
+          : options?.allowMailPreviewSession
+            ? ['calendar', 'tasks', 'mail']
+            : ['calendar', 'tasks'],
     },
   });
   if (!auth.ok) return { error: auth.response } as const;
 
   const { user, supabase } = auth;
-  if (isMeetRead && meetSession.claims.sub !== user.id)
+  if (
+    (isMeetRead && meetSession.claims.sub !== user.id) ||
+    (isMeetWrite && meetWriteSession.claims.sub !== user.id)
+  )
     return {
       error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }),
     };
@@ -171,5 +190,29 @@ export async function authorizeCalendarEventManagement(
     sbAdmin: await createAdminClient({ noCookie: true }),
     userId: user.id,
     wsId,
+    ...(options?.allowMeetMeetingWrite ? { viaMeet: isMeetWrite } : {}),
   } as const;
+}
+
+/** Whether an event in the workspace is the Calendar entry of a Meet room. */
+export async function isMeetingCalendarEvent(
+  sbAdmin: TypedSupabaseClient,
+  wsId: string,
+  eventId: string
+) {
+  const { data, error } = await sbAdmin
+    .from('workspace_calendar_events')
+    .select('scheduling_metadata')
+    .eq('id', eventId)
+    .eq('ws_id', wsId)
+    .maybeSingle();
+  if (error) throw error;
+  const metadata = data?.scheduling_metadata;
+  return (
+    !!metadata &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    metadata.type === 'tuturuuu_meeting' &&
+    typeof metadata.meeting_id === 'string'
+  );
 }

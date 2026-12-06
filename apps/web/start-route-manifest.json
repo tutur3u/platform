@@ -12,10 +12,10 @@
   },
   "crons": [],
   "summary": {
-    "total": 1008,
+    "total": 1009,
     "categories": {
       "api": 789,
-      "api-rewrite": 4,
+      "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
       "page": 188,
@@ -23,7 +23,7 @@
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 996 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 997 }
   },
   "routes": [
     {
@@ -8087,6 +8087,14 @@
     },
     {
       "pattern": "/api/v1/workspaces/:wsId/calendar/events/:eventId",
+      "source": "apps/web/src/lib/satellite-api-rewrites.ts",
+      "category": "api-rewrite",
+      "owner": "calendar",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/api/v1/workspaces/:wsId/calendar/events/:eventId/guests",
       "source": "apps/web/src/lib/satellite-api-rewrites.ts",
       "category": "api-rewrite",
       "owner": "calendar",
