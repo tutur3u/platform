@@ -28,98 +28,88 @@ function stripJsonc(source) {
   return out.replace(/,(\s*[\]}])/g, '$1');
 }
 
-// The deploy CLI's JSONC parser assigns each member with `object[key] = value`,
-// so a `__proto__` member becomes the object's prototype and the CLI reads
-// any `services` list under it as live bindings, while JSON.parse keeps it as
-// an ordinary property. A config with such a key at any depth is refused rather
-// than read, and so are `constructor` and `prototype`.
+// The deploy CLI strips one leading U+FEFF, then parses the rest as JSONC and
+// rejects any config that does not parse. Its parser assigns each member with
+// `object[key] = value`, so a `__proto__` member becomes the object's
+// prototype and the CLI reads any `services` list under it as live bindings,
+// while JSON.parse keeps it as an ordinary property. A config with such a key
+// at any depth is refused rather than read, and so are `constructor` and
+// `prototype`. A config that does not parse is refused too: every reading
+// that disagrees with the CLI's own is a way to hide a binding.
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-/** Added-mount entry for a gateway config that carries an unsafe key. */
-const UNSAFE_GATEWAY_CONFIG = Symbol('unsafe gateway config key');
+/** Added-mount entry for a gateway config that is refused outright. */
+const UNSAFE_GATEWAY_CONFIG = Symbol('unsafe gateway config');
 
 const MOUNT_BINDING = /^MOUNT_([A-Z][A-Z0-9_]*)$/;
 const mountApp = (name) => name.toLowerCase().replaceAll('_', '-');
 
-/** Comment-free config text, parsed when it is JSON, with its unsafe-key flag. */
+/**
+ * One reading of a gateway config: the app names of its `MOUNT_<APP>` service
+ * bindings (the top-level and per-environment `services` lists) and whether
+ * the config must be refused. Comments are removed first. A config that does
+ * not parse is refused, and its bindings are still scanned from the
+ * comment-free text so a report can name them.
+ */
 function readGatewayConfig(source) {
-  const text = stripJsonc(String(source ?? ''));
+  const text = stripJsonc(String(source ?? '').replace(/^\uFEFF/, ''));
+  const mounts = new Set();
+  let config;
   let unsafe = false;
   try {
-    const config = JSON.parse(text || '{}', (key, value) => {
+    config = JSON.parse(text || '{}', (key, value) => {
       if (UNSAFE_KEYS.has(key)) unsafe = true;
       return value;
     });
-    return { text, config, unsafe };
   } catch {
-    // Unparsed text: decode every member name; one that will not decode
-    // counts as unsafe.
-    for (const [, name] of text.matchAll(/"((?:[^"\\]|\\.)*)"\s*:/g)) {
-      try {
-        unsafe ||= UNSAFE_KEYS.has(JSON.parse(`"${name}"`));
-      } catch {
-        unsafe = true;
-      }
-    }
-    return { text, config: undefined, unsafe };
+    for (const [, name] of text.matchAll(
+      /"binding"\s*:\s*"MOUNT_([A-Z][A-Z0-9_]*)"/g
+    ))
+      mounts.add(mountApp(name));
+    return { mounts, unsafe: true };
   }
-}
-
-/** Whether a gateway config has a `__proto__`, `constructor` or `prototype` key. */
-function hasUnsafeConfigKey(source) {
-  return readGatewayConfig(source).unsafe;
-}
-
-/**
- * App names of the `MOUNT_<APP>` service bindings in a gateway config: the
- * top-level and per-environment `services` lists, read after comments are
- * removed. A config that does not parse is scanned (still without comments)
- * so no live binding can be missed.
- */
-function gatewayMountBindings(source) {
-  const { text, config } = readGatewayConfig(source);
-  if (config === undefined)
-    return new Set(
-      [...text.matchAll(/"binding"\s*:\s*"MOUNT_([A-Z][A-Z0-9_]*)"/g)].map(
-        ([, name]) => mountApp(name)
-      )
-    );
   const lists = [
     config?.services,
     ...Object.values(config?.env ?? {}).map((env) => env?.services),
   ];
-  const apps = new Set();
   for (const list of lists)
     for (const service of Array.isArray(list) ? list : []) {
       const match = MOUNT_BINDING.exec(service?.binding ?? '');
-      if (match) apps.add(mountApp(match[1]));
+      if (match) mounts.add(mountApp(match[1]));
     }
-  return apps;
+  return { mounts, unsafe };
+}
+
+/** Whether a gateway config must be refused: an unsafe key, or no parse. */
+function hasUnsafeConfigKey(source) {
+  return readGatewayConfig(source).unsafe;
+}
+
+/** App names of the `MOUNT_<APP>` service bindings in a gateway config. */
+function gatewayMountBindings(source) {
+  return readGatewayConfig(source).mounts;
 }
 
 /**
  * Apps whose `MOUNT_<APP>` gateway binding is in `current` but not `base`,
- * plus UNSAFE_GATEWAY_CONFIG when `current` has an unsafe key. The marker
- * never throws, so the caller cannot mistake it for a missing base.
+ * plus UNSAFE_GATEWAY_CONFIG when `current` must be refused. The marker never
+ * throws, so the caller cannot mistake it for a missing base.
  */
 function addedGatewayMounts(base, current) {
   const before = gatewayMountBindings(base);
-  const added = [...gatewayMountBindings(current)].filter(
-    (app) => !before.has(app)
-  );
-  return hasUnsafeConfigKey(current)
-    ? [...added, UNSAFE_GATEWAY_CONFIG]
-    : added;
+  const { mounts, unsafe } = readGatewayConfig(current);
+  const added = [...mounts].filter((app) => !before.has(app));
+  return unsafe ? [...added, UNSAFE_GATEWAY_CONFIG] : added;
 }
 
 /**
  * Problems for commit-only mounts the change adds without a landed commit
- * URL, and for a gateway config with an unsafe key, whatever its decision.
+ * URL, and for a gateway config that is refused outright, whatever its decision.
  */
 function commitOnlyMountProblems(configPath, allowlist, mountsAdded = []) {
   const decision = allowlist.files?.[configPath]?.admitted?.decision;
   const unsafe = mountsAdded.includes(UNSAFE_GATEWAY_CONFIG)
     ? [
-        `${configPath}: __proto__, constructor and prototype keys are refused; the deploy CLI reads bindings through them`,
+        `${configPath}: __proto__, constructor and prototype keys and unparsed configs are refused; the deploy CLI reads bindings through them`,
       ]
     : [];
   return mountsAdded

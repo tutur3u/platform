@@ -127,7 +127,7 @@ test('bindings are read from the parsed service lists only', () => {
   );
 });
 
-const unsafeProblem = `${configPath}: __proto__, constructor and prototype keys are refused; the deploy CLI reads bindings through them`;
+const unsafeProblem = `${configPath}: __proto__, constructor and prototype keys and unparsed configs are refused; the deploy CLI reads bindings through them`;
 const external = binding('external');
 const ai = binding('ai');
 
@@ -180,6 +180,63 @@ test('constructor and prototype keys fail closed at any depth', () => {
         current
       );
     }
+});
+
+test('a leading BOM is stripped once, as the deploy reader does', () => {
+  const bom = '\uFEFF';
+  // The escaped value and the escaped key both bind External in the deploy
+  // reader; the guard decodes them after the BOM is gone.
+  for (const current of [
+    `${bom}{ "services": [ ${ai}, { "binding": "MOUNT_\\u0045XTERNAL", "service": "tuturuuu-external" } ] }`,
+    `${bom}{ "services": [ ${ai}, { "bind\\u0069ng": "MOUNT_EXTERNAL", "service": "tuturuuu-external" } ] }`,
+    `${bom}${config('ai', 'external')}`,
+  ]) {
+    assert.equal(hasUnsafeConfigKey(current), false, current);
+    assert.deepEqual(addedGatewayMounts(config('ai'), current), ['external']);
+    assert.deepEqual(
+      problems('https://github.com/tutur3u/platform/pull/6485', ['external']),
+      [
+        `${configPath}: the /external mount needs its landed admission commit URL`,
+      ]
+    );
+  }
+  assert.deepEqual(
+    addedGatewayMounts(
+      `${bom}${config('ai')}`,
+      `${bom}{ "services": [ ${ai}, { "binding": "MOUNT_\\u0045XTERNAL" } ] }`
+    ),
+    ['external']
+  );
+});
+
+test('a BOM plus a prototype-changing key, or a second BOM, is refused', () => {
+  refusedWithEitherDecision(
+    `\uFEFF{ "__proto__": { "services": [ ${ai}, ${external} ] } }`
+  );
+  refusedWithEitherDecision(`\uFEFF\uFEFF${config('ai', 'external')}`);
+});
+
+test('any config that does not parse is refused, whatever it binds', () => {
+  for (const current of [
+    '{ "services": [ { "binding": "MOUNT_AI" } ',
+    `{ "services": [ ${ai} ] }}`,
+    `{ "services": [ ${ai} ] /* open`,
+    `{ "services": [ ${ai} ] },\u00a0`,
+    `{ services: [ ${ai} ] }`,
+    "{ 'services': [] }",
+    '{"binding":"MOUNT_\\uZZZZ"}',
+  ])
+    refusedWithEitherDecision(current);
+  // An empty base is not a config to refuse; only the current side is.
+  assert.deepEqual(addedGatewayMounts('', config('ai')), ['ai']);
+  assert.equal(hasUnsafeConfigKey(''), false);
+});
+
+test('the reading stays reportable when a config is refused', () => {
+  assert.deepEqual(
+    [...gatewayMountBindings(`{ "services": [ ${ai}, ${external} ] }}`)].sort(),
+    ['ai', 'external']
+  );
 });
 
 test('ordinary configs, prose and string values carry no unsafe key', () => {

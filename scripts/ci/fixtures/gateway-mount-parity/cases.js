@@ -1,7 +1,8 @@
 // Gateway configs where a plain JSON reading and the deploy CLI's JSONC
 // reader can disagree. `bound` is the MOUNT_<APP> app list that reader binds
 // across the top level and each env (`unstable_readConfig`, 4.152.0), or null
-// when it rejects the config. `unsafe` marks a config the guard must refuse.
+// when it rejects the config. `unsafe` marks a config the guard must refuse:
+// one with a prototype-changing key, or one the reader rejects.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -108,7 +109,32 @@ module.exports = [
   },
   {
     name: 'nbsp-rejected',
+    unsafe: true,
     bound: null,
     source: `{ ${head}, "services": [ ${svc('external')} ] }`,
+  },
+  // The deploy reader strips exactly one leading BOM. JSON.parse rejects it,
+  // and a text scan of the unparsed config cannot see an escaped value or key.
+  {
+    name: 'bom-escaped-value',
+    bound: ['ai', 'external'],
+    source: `\uFEFF{ ${head}, "services": [ ${svc('ai')}, { "binding": "MOUNT_\\u0045XTERNAL", "service": "tuturuuu-external" } ] }`,
+  },
+  {
+    name: 'bom-escaped-binding-key',
+    bound: ['ai', 'external'],
+    source: `\uFEFF{ ${head}, "services": [ ${svc('ai')}, { "bind\\u0069ng": "MOUNT_EXTERNAL", "service": "tuturuuu-external" } ] }`,
+  },
+  {
+    name: 'bom-proto',
+    unsafe: true,
+    bound: ['ai', 'external'],
+    source: `\uFEFF{ ${head}, "__proto__": { "services": [ ${svc('ai')}, ${svc('external')} ] } }`,
+  },
+  {
+    name: 'bom-twice-rejected',
+    unsafe: true,
+    bound: null,
+    source: `\uFEFF\uFEFF{ ${head}, "services": [ ${svc('external')} ] }`,
   },
 ];
