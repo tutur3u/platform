@@ -3494,6 +3494,71 @@ last, and a drag is sent once on release. Regression coverage:
 `stage-follow-layout.test.tsx` (mirror, lock, leaving, leader change, access
 and late joiners) and `stage-follow.test.tsx`.
 
+### Live activities for everyone
+
+Scope: admitted participants of one Meet or Parley room whose realtime Worker
+has live activities on for that room. Product decision (6 December 2026),
+quoted from the client: "Participant có thông báo mời. Nhưng dù B có đồng ý
+ngay không thì B vẫn có thể mở lại hoạt động đó cho đến khi A chọn Close for
+everyone" (participants get an invite; whether or not B accepts at once, B can
+reopen the activity until A picks Close for everyone).
+
+- **Invite, never move.** A host or room admin starts an activity for
+  everyone. The room keeps it in a room-owned list and invites everyone else;
+  nobody is moved. Accepting or declining the invite changes nothing in the
+  room: every admitted participant, including guests under the existing guest
+  board rules and people who join later, may open the activity, go back to the
+  call and reopen it while it is live.
+- **One end.** Only Close for everyone ends a live activity. It leaves the
+  list, everyone receives the new list, and the people inside receive today's
+  `activity.close` navigation. The list survives its starter leaving and is
+  dropped when the call ends.
+- **Who runs it.** Start, invite again and Close for everyone need
+  `canMeetRealtimeRunActivities`: the host or a room admin, never a guest,
+  whatever role or scope its token claims. A revoked room admin is refused on
+  the next frame. Invites are paced to one a second per sender; starts and
+  closes to one per 200 ms. A room keeps at most 8 live activities
+  (`activity_live_full`).
+
+Protocol (`packages/realtime/src/meet/room-activities*.ts`):
+
+- Client frames `activity.live.start {activityId, boardId?}`,
+  `activity.live.close {activityId}` and
+  `activity.live.invite {activityId, targets?}`, each with an optional
+  `requestId` and no other keys. Activity ids follow the presence and view
+  limit: `tool:<id>` (at most 40 characters), `board`, `document` or
+  `programming`; `boardId` is a saved board's UUID, for `board` only.
+- Server frame `room.activities {live, serverNow}`, broadcast on every change
+  and sent to each admitted joiner right after `room.settings`. Each entry is
+  `{id, startedBy, startedAt, boardId?}`; the list lives in the Durable Object
+  snapshot only, with no database column.
+- Older clients: a start and an invite also send today's
+  `navigation {mode: 'summon', view, ask: true, forced: true}`, so pages
+  without live activities show their Join / Not now prompt, and they ignore
+  `room.activities` (the signaling layer passes unknown frames through and the
+  call-state reducer returns its state unchanged).
+
+Default and rollout: off. A room lists the `liveActivities` settings feature,
+accepts the frames and sends `room.activities` only while the Worker variable
+`MEET_LIVE_ACTIVITIES` is exactly `true` and the room id or meeting id is in
+`MEET_LIVE_ACTIVITIES_ROOM_IDS` (comma- or space-separated, kept as a Worker
+secret so a deploy does not drop it). Anywhere else the frames are refused
+with `live_activities_unavailable` and the room behaves as before. Clients use
+the new frames only in a room that lists the feature, so the Worker deploys
+before Meet; turning the variable off is the rollback, and the room drops its
+list the next time it reads the switch.
+
+Regression coverage: `room-activities.test.ts` (frame validation, the
+authorization matrix for host, room admin, event-room co-host, participant,
+guest with forged host or co-host claims, viewer and a revoked room admin,
+pacing and the feature gate), `room-activities-lifecycle.test.ts` (the
+decision above: a declined invite leaves the activity open until Close for
+everyone, a late joiner's list after `room.settings`, the starter leaving,
+call end, the cap and the older-client Summon), `room-do-settings.test.ts`
+(the Worker's switch and allowlist end to end) and meet-core
+`signaling-live-activities.test.ts` (older clients ignore `room.activities`
+and act on the Summon and close).
+
 ### Activity layout
 
 Scope: the room stage of an admitted participant, on the web (Meet and Parley).
