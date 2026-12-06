@@ -15,8 +15,8 @@ are the pilot; other apps adopt the primitive by registering their resource type
 | Rule | Behavior |
 | --- | --- |
 | Resource identity | `(resource_type, owner_ws_id, resource_id)`. Every check takes the owner workspace the consumer read from its own record of the resource, never from the request. |
-| Roles | `owner` > `editor` > `reviewer` > `viewer`. A check for a role passes for that role or higher. What each role may do is decided by the consuming app. |
-| Who manages | Holders of `manage_workspace_members` in the owner workspace (workspace creators always). The database re-checks the named actor on every insert and update. |
+| Roles | `owner` > `editor` > `reviewer` > `viewer`. A check for a role passes for that role or higher. What each role may do is decided by the consuming app. No role lets a grantee share the resource; only owner-workspace managers share. |
+| Who manages | Holders of `manage_workspace_members` in the owner workspace (workspace creators always). The database re-checks the named actor on every insert and update. An update that does not name `updated_by` is stamped with the signed-in user, or refused for server callers, so it is never attributed to the previous updater. |
 | Who reads | Owner-workspace managers see every grant of their resources and the audit. Members of a grantee workspace see only grants made to that workspace. Nobody else sees anything. |
 | Grantees | Team workspaces only: never the owner workspace itself and never a personal workspace. |
 | Expiry | Required for partner grants (every grantee except the internal Tuturuuu workspace), in the future and at most 366 days ahead. An expired grant authorizes nothing; managers extend it instead of creating a duplicate. |
@@ -67,6 +67,11 @@ on (`research_app` for `research_project`). `GET /received`, `hasResourceGrant`
 and `readUserResourceGrantRole` treat a missing, non-`true` or unreadable owner
 flag as off, so turning the flag off in the owner workspace hides its grants
 from every grantee.
+
+Every flag read, in the routes and in these checks, counts a flag as on only
+when each stored row of it in the workspace is `true`. `GET /received` also
+lists a type only while the grantee workspace has its flag on. Granting does
+not require the flag in the grantee workspace.
 
 ## API
 
