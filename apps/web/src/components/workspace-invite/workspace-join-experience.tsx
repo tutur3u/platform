@@ -4,7 +4,7 @@ import { Check, Sparkles } from '@tuturuuu/icons';
 import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { isUsableNextImageSrc } from '@/lib/workspace-branding-image-url';
+import { isUsableNextImageSrc } from '@tuturuuu/storage-core/workspace-branding-image-src';
 
 const warnedInvalidBrandImageSources = new Set<string>();
 

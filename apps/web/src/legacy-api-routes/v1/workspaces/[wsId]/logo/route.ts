@@ -1,3 +1,4 @@
+import { isSafeWorkspaceLogoPath } from '@tuturuuu/storage-core/workspace-branding-image-url';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { NextResponse } from 'next/server';
@@ -8,58 +9,6 @@ import { normalizeWorkspaceId } from '@/lib/workspace-helper';
 const UpdateWorkspaceLogoSchema = z.object({
   filePath: z.string().min(1),
 });
-
-const SAFE_LOGO_FILENAME_PATTERN = /^logo-\d+\.(png|jpg|jpeg|gif|webp|svg)$/;
-
-function isSafePathSegment(segment: string) {
-  if (!segment || segment === '.' || segment === '..') {
-    return false;
-  }
-
-  try {
-    const decodedSegment = decodeURIComponent(segment);
-
-    if (
-      decodedSegment === '.' ||
-      decodedSegment === '..' ||
-      decodedSegment.includes('/') ||
-      decodedSegment.includes('\\')
-    ) {
-      return false;
-    }
-  } catch {
-    return false;
-  }
-
-  return !segment.includes('\\');
-}
-
-function isSafeWorkspaceLogoPath(filePath: string, workspaceId: string) {
-  if (filePath !== filePath.trim() || !isSafePathSegment(workspaceId)) {
-    return false;
-  }
-
-  const segments = filePath.split('/');
-
-  if (segments.length !== 3) {
-    return false;
-  }
-
-  const pathWorkspaceId = segments[0];
-  const directory = segments[1];
-  const filename = segments[2];
-
-  if (!pathWorkspaceId || !directory || !filename) {
-    return false;
-  }
-
-  return (
-    pathWorkspaceId === workspaceId &&
-    directory === 'logos' &&
-    segments.every(isSafePathSegment) &&
-    SAFE_LOGO_FILENAME_PATTERN.test(filename)
-  );
-}
 
 export const GET = withSessionAuth<{ wsId: string }>(
   async (request, { supabase }, { wsId }) => {

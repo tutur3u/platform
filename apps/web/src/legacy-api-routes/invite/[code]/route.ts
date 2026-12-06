@@ -127,6 +127,7 @@ export async function GET(_: Request, { params }: Params) {
     let workspacePayload = wsRaw;
     if (wsRaw) {
       const branding = await resolveWorkspaceBrandingUrlsForNext(sbAdmin, {
+        id: wsRaw.id,
         logo_url: wsRaw.logo_url,
         avatar_url: wsRaw.avatar_url,
       });
@@ -335,6 +336,7 @@ export async function POST(_: Request, { params }: Params) {
     let workspacePayload = workspace;
     if (workspace) {
       const branding = await resolveWorkspaceBrandingUrlsForNext(sbAdmin, {
+        id: workspace.id,
         avatar_url: workspace.avatar_url,
         logo_url: null,
       });

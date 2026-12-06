@@ -82,6 +82,7 @@ export async function validateInvite(
     }
 
     const branding = await resolveWorkspaceBrandingUrlsForNext(sbAdmin, {
+      id: workspaceData.id,
       logo_url: workspaceData.logo_url,
       avatar_url: workspaceData.avatar_url,
     });

@@ -264,6 +264,7 @@ export default async function Layout({ children, params }: LayoutProps) {
         import('./invitation-card'),
       ]);
       const branding = await resolveWorkspaceBrandingUrlsForNext(sbAdmin, {
+        id: workspace.id,
         logo_url: workspace.logo_url,
         avatar_url: workspace.avatar_url,
       });
