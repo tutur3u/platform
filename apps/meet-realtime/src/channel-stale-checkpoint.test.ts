@@ -26,7 +26,7 @@ function assertKeptAsConflict(f: Room) {
 }
 
 for (const [name, setup] of [
-  ['refuses a stale version', (_: Room) => undefined],
+  ['refuses a stale version', () => undefined],
   [
     'answers a stale version without writing',
     (f: Room) => {
