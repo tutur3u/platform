@@ -15,7 +15,6 @@ import {
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 import {
   assertCandidate,
-  assertRollbackSecretSource,
   assertSettingsProjection,
   assertUploadedNext,
   bindingMap,
@@ -28,6 +27,7 @@ import {
   STAMP,
   UUID,
 } from './web-vinext-hosted-candidate.mjs';
+import { assertSecretSource } from './web-vinext-hosted-leftover.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/`;
@@ -275,6 +275,7 @@ export function cloudflareProvider({
   fetcher = fetch,
   smokeDelayMs = 6000,
   smokeWindowMs = SMOKE_WINDOW_MS,
+  failedReceipts,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -376,14 +377,11 @@ export function cloudflareProvider({
         ({ type }) => type === 'secret_text' || type === 'secret_key'
       )
     ) {
-      assertRollbackSecretSource({
-        family,
-        current,
-        projected,
-        projectedSha,
-        history,
-        recent: await request(family, 'versions?per_page=2'),
-      });
+      const recent = await request(family, 'versions?per_page=2');
+      await assertSecretSource(
+        { family, current, projected, projectedSha, history, recent },
+        failedReceipts
+      );
     }
     const before = {
       deployment,

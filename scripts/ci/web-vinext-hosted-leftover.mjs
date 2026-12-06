@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import {
+  assertRollbackSecretSource,
+  MESSAGE,
+  SECRET_SOURCE,
+  TAG,
+} from './web-vinext-hosted-candidate.mjs';
+
+const UPLOAD_PHASES = new Set(['uploading', 'uploaded']);
+const WRITE_FIELDS = [
+  'stageDeployment',
+  'promoteDeployment',
+  'rollbackDeployment',
+  'verifiedAt',
+];
+
+/**
+ * A run that stops while uploading leaves its candidates as inactive latest
+ * versions with no stage or rollback deployment. The run's own receipt is the
+ * provenance: it names the serving version and deployment the upload read,
+ * and the candidate it uploaded. When the upload response was lost, the
+ * candidate is identified by its seal tag, build message and upload time.
+ */
+export function provesUploadLeftover({
+  family,
+  current,
+  projected,
+  history,
+  recent,
+  receipt,
+}) {
+  const leg = receipt?.families?.[family];
+  const created = Date.parse(projected.metadata?.created_on);
+  const started = Date.parse(receipt?.startedAt);
+  const finished = Date.parse(receipt?.finishedAt);
+  return Boolean(
+    receipt.failed === true &&
+    !receipt.verifiedAt &&
+    leg &&
+    UPLOAD_PHASES.has(leg.status) &&
+    WRITE_FIELDS.every((field) => !Object.hasOwn(leg, field)) &&
+    leg.preimage?.version === current.id &&
+    leg.preimage?.deployment === history[0]?.id &&
+    (leg.candidateVersion
+      ? leg.candidateVersion === projected.id
+      : leg.status === 'uploading') &&
+    projected.annotations?.[TAG] === leg.sealSha256 &&
+    projected.annotations?.[MESSAGE] === `vinext ${family} ${receipt.sha}` &&
+    projected.number === current.number + 1 &&
+    started <= created &&
+    created <= finished &&
+    JSON.stringify(recent?.items?.map(({ id }) => id)) ===
+      JSON.stringify([projected.id, current.id])
+  );
+}
+
+/**
+ * Establishes where the inactive latest version's secrets came from: a
+ * recorded stage and rollback, or an upload-only stop proven by its receipt.
+ */
+export async function assertSecretSource(input, loadReceipts) {
+  try {
+    assertRollbackSecretSource(input);
+    return;
+  } catch (error) {
+    if (!loadReceipts) throw error;
+  }
+  const receipts = await loadReceipts();
+  assert.ok(
+    receipts.some((receipt) => provesUploadLeftover({ ...input, receipt })),
+    SECRET_SOURCE
+  );
+}

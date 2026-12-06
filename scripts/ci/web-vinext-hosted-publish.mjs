@@ -14,7 +14,9 @@ import {
 } from './web-vinext-sealed-artifact.mjs';
 import { requireAppReleaseCi } from './independent-release-ci.mjs';
 import {
+  loadFailedPublishReceipts,
   loadRollbackPlan,
+  onceReceipts,
   restoreWebVersion,
   rollbackInput,
 } from './web-vinext-hosted-rollback.mjs';
@@ -565,7 +567,16 @@ async function main(mode, env) {
   const pinBranch = options.independent ? 'main' : 'production';
   return publishFamilies(plan, {
     checkMounts: webMountPublicationCheck(plan, env),
-    provider: cloudflareProvider({ token, pinBranch }),
+    provider: cloudflareProvider({
+      token,
+      pinBranch,
+      failedReceipts: onceReceipts(() =>
+        loadFailedPublishReceipts({
+          runnerTemp: env.RUNNER_TEMP,
+          currentRunId: env.GITHUB_RUN_ID,
+        })
+      ),
+    }),
     directory,
     receiptPath: join(env.RUNNER_TEMP, 'vinext-publish-receipt.json'),
     checkPin: () => assertPublishRef(options.sha, pinBranch),

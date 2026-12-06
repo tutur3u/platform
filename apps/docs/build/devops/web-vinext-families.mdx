@@ -244,8 +244,22 @@ For Workers with retained secrets, the publisher accepts an inactive latest
 version only if it immediately followed the serving upload and the provider's
 deployment history records that exact version at 0% under the same run and
 full build SHA as the active rollback. If a promotion intervened, it must
-record 100% on that same candidate under the same run and SHA. Version and
-settings parity still require matching secret binding names and types.
+record 100% on that same candidate under the same run and SHA. A run that
+stopped while uploading leaves no deployment history, so its own
+`web-vinext-publish-receipt` is the proof instead. The publisher reads failed
+receipts from the last ten completed publish runs on main and checks each
+artifact digest. It accepts the inactive version only if all of these hold:
+
+- the receipt's leg is still `uploading` or `uploaded`, with no stage,
+  promotion or rollback deployment;
+- its preimage names the serving version and the active deployment;
+- it names this version, or, when the upload response was lost, the version
+  carries the leg's seal tag and build message and was created inside the
+  run's window;
+- the version is the serving version's direct successor.
+
+Version and settings parity still require matching secret binding names and
+types.
 Secret values are unavailable in readbacks and receipts. An upload with
 missing, mismatched or intervening history requires reconciliation before
 another attempt. The publisher checks that the new upload immediately follows

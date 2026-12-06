@@ -11,6 +11,7 @@ const PATH = '.github/workflows/web-vinext-families-publish.yaml';
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[a-f0-9]{40}$/u;
 const RUN = /^[1-9]\d{0,19}$/u;
+const RECENT_RUNS = 10;
 
 export function rollbackInput(env) {
   const runId = env.VINEXT_ROLLBACK_RUN_ID;
@@ -85,16 +86,31 @@ export function loadRollbackPlan(input, runnerTemp, gh = ghCli) {
   const run = gh(['api', endpoint]);
   assert.ok(
     String(run.id) === input.runId &&
-      run.repository?.full_name === REPO &&
-      run.head_repository?.full_name === REPO &&
-      [PATH, `${PATH}@refs/heads/main`].includes(run.path) &&
-      run.head_branch === 'main' &&
-      ['workflow_dispatch', 'workflow_run'].includes(run.event) &&
-      run.status === 'completed' &&
+      trustedPublishRun(run) &&
       run.conclusion === 'success' &&
       run.run_attempt === 1,
     'Rollback requires a successful trusted Web publish run'
   );
+  return rollbackPlan(readPublishReceipt(run, runnerTemp, gh), input);
+}
+
+/** True when a run is this repository's Web publish workflow on main. */
+export function trustedPublishRun(run) {
+  return (
+    RUN.test(String(run?.id)) &&
+    run.repository?.full_name === REPO &&
+    run.head_repository?.full_name === REPO &&
+    [PATH, `${PATH}@refs/heads/main`].includes(run.path) &&
+    run.head_branch === 'main' &&
+    ['workflow_dispatch', 'workflow_run'].includes(run.event) &&
+    run.status === 'completed'
+  );
+}
+
+/** Downloads a trusted run's publish receipt and checks its artifact digest. */
+export function readPublishReceipt(run, runnerTemp, gh = ghCli) {
+  assert.ok(trustedPublishRun(run), 'Untrusted Web publish run');
+  const endpoint = `repos/${REPO}/actions/runs/${run.id}`;
   const { artifacts } = gh([
     'api',
     `${endpoint}/artifacts?name=web-vinext-publish-receipt`,
@@ -119,7 +135,13 @@ export function loadRollbackPlan(input, runnerTemp, gh = ghCli) {
     artifact.digest,
     'Publish receipt artifact digest changed'
   );
-  return rollbackPlan(unpack(bytes, runnerTemp), input);
+  const receipt = unpack(bytes, runnerTemp);
+  assert.equal(
+    String(receipt.runIdentity),
+    String(run.id),
+    'Publish receipt run differs'
+  );
+  return receipt;
 }
 
 export async function restoreWebVersion(plan, provider, record, checkMounts) {
@@ -167,4 +189,34 @@ export async function restoreWebVersion(plan, provider, record, checkMounts) {
     restoredDeployment: restored.id,
     status: 'verified',
   });
+}
+
+/** Failed publish receipts from this workflow's recent completed runs on main. */
+export function loadFailedPublishReceipts({
+  runnerTemp,
+  currentRunId,
+  gh = ghCli,
+}) {
+  const { workflow_runs: runs } = gh([
+    'api',
+    `repos/${REPO}/actions/workflows/${PATH.split('/').at(-1)}/runs?branch=main&status=completed&per_page=${RECENT_RUNS}`,
+  ]);
+  const receipts = [];
+  for (const run of (runs ?? []).slice(0, RECENT_RUNS)) {
+    if (String(run.id) === String(currentRunId) || !trustedPublishRun(run))
+      continue;
+    try {
+      const receipt = readPublishReceipt(run, runnerTemp, gh);
+      if (receipt.failed === true) receipts.push(receipt);
+    } catch {
+      // A run without a readable receipt proves nothing and is skipped.
+    }
+  }
+  return receipts;
+}
+
+/** Loads the receipts once, on first use, for every family of a run. */
+export function onceReceipts(load) {
+  let pending;
+  return () => (pending ??= Promise.resolve().then(load));
 }

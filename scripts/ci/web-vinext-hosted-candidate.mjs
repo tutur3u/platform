@@ -17,7 +17,7 @@ export const TAG = 'workers/tag';
 export const MESSAGE = 'workers/message';
 export const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 export const TRIGGER = 'workers/triggered_by';
-const SECRET_SOURCE =
+export const SECRET_SOURCE =
   'Cannot verify secret inheritance from the inactive latest version';
 
 export const message = ({ family, seal }) => `vinext ${family} ${seal.sha}`;
