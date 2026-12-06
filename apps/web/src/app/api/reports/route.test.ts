@@ -41,11 +41,12 @@ it.each(['%2e%2e', '%252e%252e', '%2f..', '%5c..'])(
     expect(mocks.insert).not.toHaveBeenCalled();
   }
 );
-it('keeps ordinary actor-scoped uploads', async () => {
+it('keeps ordinary actor-scoped uploads and writes through admin client', async () => {
   const response = await POST(
     new NextRequest('http://localhost/api/reports', {
       method: 'POST',
       body: JSON.stringify({
+        id: '00000000-0000-4000-8000-000000008099',
         product: 'web',
         type: 'bug',
         subject: 'Fixture report',
@@ -55,4 +56,29 @@ it('keeps ordinary actor-scoped uploads', async () => {
     })
   );
   expect(response.status).toBe(200);
+  expect(mocks.insert).toHaveBeenCalledWith(
+    expect.objectContaining({
+      creator_id: actor,
+      images: [`${actor}/photo.png`],
+    })
+  );
+  const insertedPayload = mocks.insert.mock.calls[0]?.[0];
+  expect(insertedPayload).not.toHaveProperty('id');
+});
+
+it('rejects foreign-user media prefix before saving a report', async () => {
+  const response = await POST(
+    new NextRequest('http://localhost/api/reports', {
+      method: 'POST',
+      body: JSON.stringify({
+        product: 'web',
+        type: 'bug',
+        subject: 'Fixture report',
+        suggestion: 'Fixture description',
+        imagePaths: ['00000000-0000-4000-8000-000000008099/secret.png'],
+      }),
+    })
+  );
+  expect(response.status).toBe(403);
+  expect(mocks.insert).not.toHaveBeenCalled();
 });
