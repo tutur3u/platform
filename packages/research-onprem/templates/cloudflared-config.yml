@@ -1,9 +1,15 @@
 # Install as /etc/cloudflared/research-{{node_id}}.yml. Rendered by `ttr research up --profile gpu-node`.
 # Only {{hostname}} reaches the model server; every other request gets 404.
-# The hostname must have a Cloudflare Access application (see the node add packet).
+# Origin Access JWT verification is required before the tunnel handles any traffic.
 tunnel: research-node-{{node_id}}
 credentials-file: {{credentials_file}}
 ingress:
   - hostname: {{hostname}}
     service: http://127.0.0.1:{{port}}
+    originRequest:
+      access:
+        required: true
+        teamName: {{access_team_name}}
+        audTag:
+          - {{access_aud_tag}}
   - service: http_status:404

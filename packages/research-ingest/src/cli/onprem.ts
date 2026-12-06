@@ -35,11 +35,13 @@ export const onPremHelp = `  up --profile demo|onprem|gpu-node --config <file> [
       manifests (compose or systemd) for an operator to review and start; up itself never
       starts anything. --example prints a starting config for the profile.
   node add --id <id> --name <name> --hostname <tunnel-host> --server vllm|ollama|llamacpp
+           --rotation-owner <owner> [--token-duration-hours <1-2160>]
            [--out <dir>] [--register <config>]
       Dry run only: print the one-use provider packet that puts a GPU node behind Cloudflare
-      Tunnel and Access (preimage readback, exact payloads, readback, restore). An operator
-      executes it under its own Security Desk ACK. --register adds the node to a profile
-      config (a local file write; no provider call).
+      Tunnel and Access (preimage readback, exact payloads with Access verified before DNS,
+      readback asserting exact 401 and deleting access-headers, reverse-order restore). An
+      operator executes it under its own Security Desk ACK. --register adds the node to a
+      profile config (a local file write; no provider call).
 `;
 
 function flag(
@@ -202,6 +204,10 @@ const examples: Record<Profile, object> = {
       listen: 'http://127.0.0.1:8000',
       models: [],
       tunnelCredentialsFile: '/etc/cloudflared/research-node-<id>.json',
+      access: {
+        teamName: '<cloudflare-zero-trust-team-name>',
+        audTag: '<64-hex-access-application-aud>',
+      },
     },
   },
 };
@@ -272,11 +278,16 @@ export async function runNodeCommand(
     );
     return 2;
   }
+  const durationRaw = flag(flags, '--token-duration-hours');
+  const serviceTokenDurationHours =
+    durationRaw === undefined ? undefined : Number(durationRaw);
   const { node, files } = await nodeAddPacket({
     id: flag(flags, '--id') ?? '',
     name: flag(flags, '--name') ?? '',
     tunnelHostname: flag(flags, '--hostname') ?? '',
     server: (flag(flags, '--server') ?? '') as NodeRecord['server'],
+    rotationOwner: flag(flags, '--rotation-owner') ?? '',
+    serviceTokenDurationHours,
   });
   const register = flag(flags, '--register');
   if (register) await registerNode(io, register, node);

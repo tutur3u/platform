@@ -274,6 +274,8 @@ test('node add prints the provider packet as a dry run and refuses any execute f
     'gpu-02.research.example.com',
     '--server',
     'ollama',
+    '--rotation-owner',
+    'ops-oncall@tuturuuu.com',
   ];
   const network = vi.fn(async () => new Response('{}'));
   vi.stubGlobal('fetch', network);
@@ -306,6 +308,16 @@ test('node add prints the provider packet as a dry run and refuses any execute f
   ]);
   expect(JSON.parse(out.out.join('')).provider).toMatch(/^no call made/);
   expect(network).not.toHaveBeenCalled();
+
+  const missingOwner = io(dir);
+  expect(await runResearch(args.slice(0, -2), missingOwner.io)).toBe(1);
+  expect(missingOwner.err.join('')).toContain('rotation-owner');
+
+  const overCap = io(dir);
+  expect(
+    await runResearch([...args, '--token-duration-hours', '8760'], overCap.io)
+  ).toBe(1);
+  expect(overCap.err.join('')).toContain('2160');
 });
 
 test('node add --register adds the node to an operator config once, as a local 0600 write', async () => {
@@ -322,6 +334,8 @@ test('node add --register adds the node to an operator config once, as a local 0
     'gpu-01.research.example.com',
     '--server',
     'vllm',
+    '--rotation-owner',
+    'ops-oncall@tuturuuu.com',
     '--register',
     'research.json',
   ];
@@ -336,7 +350,14 @@ test('node add --register adds the node to an operator config once, as a local 0
   const changed = io(dir);
   expect(
     await runResearch(
-      [...args.slice(0, 9), 'ollama', '--register', 'research.json'],
+      [
+        ...args.slice(0, 9),
+        'ollama',
+        '--rotation-owner',
+        'ops-oncall@tuturuuu.com',
+        '--register',
+        'research.json',
+      ],
       changed.io
     )
   ).toBe(1);

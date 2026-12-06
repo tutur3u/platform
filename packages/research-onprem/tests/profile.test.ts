@@ -11,6 +11,7 @@ import {
   gpuNodeConfig,
   node,
   onpremConfig,
+  sampleAccessAud,
 } from './helpers/config';
 
 describe('profile config', () => {
@@ -164,6 +165,36 @@ describe('profile config', () => {
     expect(() =>
       parseProfileConfig(gpuNodeConfig({ boundary: 'client-machines' }))
     ).toThrow();
+    expect(() =>
+      parseProfileConfig(
+        gpuNodeConfig({
+          serve: {
+            ...gpuNodeConfig().serve!,
+            access: undefined as never,
+          },
+        })
+      )
+    ).toThrow('serve.access');
+    expect(() =>
+      parseProfileConfig(
+        gpuNodeConfig({
+          serve: {
+            ...gpuNodeConfig().serve!,
+            access: { teamName: 'Bad Team!', audTag: sampleAccessAud },
+          },
+        })
+      )
+    ).toThrow('teamName');
+    expect(() =>
+      parseProfileConfig(
+        gpuNodeConfig({
+          serve: {
+            ...gpuNodeConfig().serve!,
+            access: { teamName: 'tuturuuu-research', audTag: 'not-a-hex-aud' },
+          },
+        })
+      )
+    ).toThrow('audTag');
   });
 });
 
@@ -212,8 +243,18 @@ describe('service manifests', () => {
       'ExecStart=/usr/bin/env vllm serve Qwen/Qwen3-VL-30B-A3B-Instruct --host 127.0.0.1 --port 8000'
     );
     expect(files['cloudflared-config.yml']).toContain(
-      '  - hostname: gpu-01.research.example.com\n    service: http://127.0.0.1:8000\n  - service: http_status:404\n'
+      `  - hostname: gpu-01.research.example.com\n    service: http://127.0.0.1:8000\n    originRequest:\n      access:\n        required: true\n        teamName: tuturuuu-research\n        audTag:\n          - ${sampleAccessAud}\n  - service: http_status:404\n`
     );
+    const templates = await readTemplates();
+    expect(() =>
+      renderManifests(parseProfileConfig(gpuNodeConfig()), {
+        ...templates,
+        'cloudflared-config.yml': templates['cloudflared-config.yml'].replace(
+          '        required: true\n',
+          ''
+        ),
+      })
+    ).toThrow('originRequest.access');
     expect(files['research-cloudflared.service']).toContain(
       'tunnel --config /etc/cloudflared/research-gpu-01.yml run'
     );

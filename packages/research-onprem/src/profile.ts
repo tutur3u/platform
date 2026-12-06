@@ -30,6 +30,13 @@ export type VectorsConfig =
   | { kind: 'pgvector' }
   | ({ kind: 'qdrant' } & QdrantConfig);
 
+export interface GpuNodeOriginAccess {
+  /** Cloudflare Zero Trust team name (cloudflared appends .cloudflareaccess.com). */
+  teamName: string;
+  /** Cloudflare Access application AUD tag (64 lowercase hex characters). */
+  audTag: string;
+}
+
 export interface GpuNodeServe {
   /** The model server's loopback listen address, e.g. http://127.0.0.1:8000. */
   listen: string;
@@ -37,6 +44,8 @@ export interface GpuNodeServe {
   models: string[];
   /** Absolute path of the tunnel credentials file `cloudflared tunnel create` writes. */
   tunnelCredentialsFile: string;
+  /** Origin Access JWT verification settings for cloudflared (required before any tunnel goes live). */
+  access: GpuNodeOriginAccess;
 }
 
 export interface ProfileConfig {
@@ -69,6 +78,8 @@ function fail(message: string): never {
 
 const pathPattern = /^[A-Za-z0-9._/-]{1,200}$/;
 const listenPattern = /^http:\/\/127\.0\.0\.1:(\d{2,5})$/;
+const accessTeamNamePattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const accessAudTagPattern = /^[0-9a-f]{64}$/;
 
 function relativePath(value: unknown, field: string): string {
   if (
@@ -176,6 +187,22 @@ function checkGpuNode(config: ProfileConfig, binding: Binding): void {
     serve.tunnelCredentialsFile.split('/').includes('..')
   )
     fail('serve.tunnelCredentialsFile must be an absolute .json path');
+  if (
+    !serve.access ||
+    typeof serve.access !== 'object' ||
+    Array.isArray(serve.access)
+  )
+    fail('serve.access needs teamName and audTag for origin Access JWT checks');
+  if (
+    typeof serve.access.teamName !== 'string' ||
+    !accessTeamNamePattern.test(serve.access.teamName)
+  )
+    fail('serve.access.teamName must be a Cloudflare Zero Trust team name');
+  if (
+    typeof serve.access.audTag !== 'string' ||
+    !accessAudTagPattern.test(serve.access.audTag)
+  )
+    fail('serve.access.audTag must be a 64-character lowercase hex Access AUD');
   if (
     !Array.isArray(serve.models) ||
     serve.models.length === 0 ||

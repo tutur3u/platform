@@ -19,7 +19,7 @@ ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloud
 ttr research bench run --data <dir> --split dev|held-out --config <file> [--models <list>] [--out <dir>]
 ttr research export --from <report.json> [--out <dir>] [--format json|csv|both]
 ttr research up --profile demo|onprem|gpu-node --config <file> [--write <dir>]
-ttr research node add --id <id> --name <name> --hostname <tunnel-host> --server vllm|ollama|llamacpp [--out <dir>] [--register <config>]
+ttr research node add --id <id> --name <name> --hostname <tunnel-host> --server vllm|ollama|llamacpp --rotation-owner <owner> [--token-duration-hours <1-2160>] [--out <dir>] [--register <config>]
 ```
 
 `link` checks that the path's `package.json` names the platform and that the
@@ -321,19 +321,30 @@ Config rules:
 
 ```sh
 ttr research node add --id gpu-01 --name 'Lab GPU 01' \
-  --hostname gpu-01.research.example.com --server vllm --out packet
+  --hostname gpu-01.research.example.com --server vllm \
+  --rotation-owner ops-oncall@tuturuuu.com --out packet
 ttr research node add ... --register research.json   # local config write only
 ```
 
 `node add` is a dry run. It prints, or writes with `--out`, a one-use provider
-packet: preimage readback, the exact Tunnel, DNS and Access payloads, readback
-checks and a restore procedure, with `SHA256SUMS`. It refuses `--apply`,
-`--execute`, `--yes`, `--create`, `--login` and `--token`. Executing the packet
-is a provider and credential write that needs its own Security Desk ACK naming
-the packet hash, operation, executor, expiry and one use. Secrets in the packet
-move only through 0600 custody files and stdin. Research reaches the node at
-`https://<hostname>/v1` with the Access service token from
-`RESEARCH_NODE_<ID>_ACCESS_CLIENT_ID` and `RESEARCH_NODE_<ID>_ACCESS_CLIENT_SECRET`.
+packet with `SHA256SUMS`: preimage readback, exact Tunnel, Access and DNS
+payloads, readback checks and a reverse-order restore procedure. Creation runs
+in strict order (tunnel, service token capped at `<= 2160h` with a named
+rotation owner, Access application, policy, application+policy readback, and
+DNS last); restore runs in reverse order (DNS first). The unauthenticated
+`/v1/models` readback asserts HTTP `401` (any other status, including `5xx`,
+stops execution), and the temporary `access-headers` custody file is deleted
+right after the authenticated probe and recorded in the receipt. The
+`gpu-node` `cloudflared-config.yml` template requires `originRequest.access`
+(`required: true`, `teamName`, `audTag`) before any tunnel handles traffic.
+
+`node add` refuses `--apply`, `--execute`, `--yes`, `--create`, `--login` and
+`--token`. Executing the packet is a provider and credential write that needs
+its own Security Desk ACK naming the packet hash, operation, executor, expiry
+and one use. Secrets in the packet move only through 0600 custody files and
+stdin. Research reaches the node at `https://<hostname>/v1` with the Access
+service token from `RESEARCH_NODE_<ID>_ACCESS_CLIENT_ID` and
+`RESEARCH_NODE_<ID>_ACCESS_CLIENT_SECRET`.
 
 `--register <config>` adds the node record to a profile config (mode 0600,
 written atomically). Registering the same node again is a no-op; a different

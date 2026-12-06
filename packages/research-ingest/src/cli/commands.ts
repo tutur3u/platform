@@ -95,6 +95,8 @@ const valueFlags = new Set([
   '--hostname',
   '--server',
   '--register',
+  '--rotation-owner',
+  '--token-duration-hours',
 ]);
 
 export function parseArgs(argv: readonly string[]): {

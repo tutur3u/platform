@@ -96,6 +96,8 @@ export function renderManifests(
         .map((model) => `ollama pull ${model}`)
         .join(', '),
       credentials_file: serve.tunnelCredentialsFile,
+      access_team_name: serve.access.teamName,
+      access_aud_tag: serve.access.audTag,
     };
     const used = (name: TemplateFile) =>
       renderTemplate(
@@ -106,10 +108,19 @@ export function renderManifests(
           )
         )
       );
+    const cloudflaredConfig = used('cloudflared-config.yml');
+    if (
+      !/^\s+originRequest:\n\s+access:\n\s+required: true\n\s+teamName: \S+\n\s+audTag:\n\s+- [0-9a-f]{64}\n/m.test(
+        cloudflaredConfig
+      )
+    )
+      throw new TypeError(
+        'cloudflared-config.yml must enforce originRequest.access with required: true, teamName and audTag'
+      );
     return {
       'research-model-server.service': used(server),
       'research-cloudflared.service': used('research-cloudflared.service'),
-      'cloudflared-config.yml': used('cloudflared-config.yml'),
+      'cloudflared-config.yml': cloudflaredConfig,
       'research.env.example': envExample(credentials),
     };
   }

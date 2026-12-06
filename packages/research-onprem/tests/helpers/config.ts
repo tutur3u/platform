@@ -48,6 +48,8 @@ export function onpremConfig(
   };
 }
 
+export const sampleAccessAud = 'a'.repeat(64);
+
 export function gpuNodeConfig(
   patch: Partial<ProfileConfig> = {}
 ): ProfileConfig {
@@ -62,6 +64,10 @@ export function gpuNodeConfig(
       listen: 'http://127.0.0.1:8000',
       models: ['Qwen/Qwen3-VL-30B-A3B-Instruct'],
       tunnelCredentialsFile: '/etc/cloudflared/research-node-gpu-01.json',
+      access: {
+        teamName: 'tuturuuu-research',
+        audTag: sampleAccessAud,
+      },
     },
     ...patch,
   };
