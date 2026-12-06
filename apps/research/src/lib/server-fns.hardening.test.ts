@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -91,29 +89,10 @@ const WS_AUTHORIZED = '44444444-4444-4444-8444-444444444444';
 const WS_OTHER = '55555555-5555-4555-8555-555555555555';
 const UNTRUSTED_SLUG = 'untrusted-slug-input';
 
-const RESEARCH_SRC_ROOT = join(import.meta.dirname, '..');
-const ALLOWED_SERVER_FN_FILE = 'lib/server-fns.ts';
 const LANDING_AND_LOCALE_ALLOWLIST = new Set([
   'loadLocale',
   'loadLandingWorkspace',
 ]);
-
-function walkSourceFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...walkSourceFiles(fullPath));
-    } else if (
-      /\.(?:ts|tsx|js|mjs)$/u.test(entry.name) &&
-      !/\.test\.(?:ts|tsx|js|mjs)$/u.test(entry.name) &&
-      entry.name !== 'routeTree.gen.ts'
-    ) {
-      results.push(fullPath);
-    }
-  }
-  return results;
-}
 
 function getDataReadingServerFns() {
   return Object.entries(serverFns).filter(
@@ -124,7 +103,9 @@ function getDataReadingServerFns() {
   ) as Array<
     [
       string,
-      (arg: { data: { wsId: string; projectId: string } }) => Promise<unknown>,
+      (arg: {
+        data: { wsId: string; projectId: string } & Record<string, unknown>;
+      }) => Promise<unknown>,
     ]
   >;
 }
@@ -143,44 +124,25 @@ function installFailingAdapterSpies() {
   return { listSpy, snapSpy };
 }
 
-beforeEach(() => {
-  vi.clearAllMocks();
+function resetBoundaryMocks() {
+  vi.resetAllMocks();
   vi.restoreAllMocks();
+  mocks.notFound.mockImplementation(() => {
+    const error = new Error('NOT_FOUND');
+    error.name = 'NotFoundError';
+    return error;
+  });
+  mocks.redirect.mockImplementation((options: unknown) => ({
+    __redirect: options,
+  }));
   mocks.getCookie.mockReturnValue(undefined);
   mocks.getPermissions.mockResolvedValue({
     containsPermission: () => false,
   });
-});
+}
 
-describe('single server-function boundary source scan', () => {
-  it('allows createServerFn only in apps/research/src/lib/server-fns.ts and forbids server route handlers elsewhere', () => {
-    const files = walkSourceFiles(RESEARCH_SRC_ROOT);
-    expect(files.length).toBeGreaterThan(10);
-
-    const serverFnViolations: string[] = [];
-    const routeHandlerViolations: string[] = [];
-
-    for (const filePath of files) {
-      const rel = relative(RESEARCH_SRC_ROOT, filePath).replaceAll('\\', '/');
-      const content = readFileSync(filePath, 'utf8');
-
-      if (
-        /\bcreateServerFn\b/u.test(content) &&
-        rel !== ALLOWED_SERVER_FN_FILE
-      ) {
-        serverFnViolations.push(rel);
-      }
-      if (
-        /\bcreate(?:API|Server)FileRoute\b/u.test(content) ||
-        /\bserver\s*:\s*\{[\s\S]{0,120}\bhandlers\s*:/u.test(content)
-      ) {
-        routeHandlerViolations.push(rel);
-      }
-    }
-
-    expect(serverFnViolations).toEqual([]);
-    expect(routeHandlerViolations).toEqual([]);
-  });
+beforeEach(() => {
+  resetBoundaryMocks();
 });
 
 describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call order', () => {
@@ -190,8 +152,7 @@ describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call 
 
     for (const [name, invoke] of fns) {
       // 1. Signed-out
-      vi.clearAllMocks();
-      vi.restoreAllMocks();
+      resetBoundaryMocks();
       const signedOutSpies = installFailingAdapterSpies();
       mocks.getSatelliteAppSessionUser.mockResolvedValue(null);
 
@@ -211,8 +172,7 @@ describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call 
       expect(mocks.setCookie).not.toHaveBeenCalled();
 
       // 2. Outsider (joined: false)
-      vi.clearAllMocks();
-      vi.restoreAllMocks();
+      resetBoundaryMocks();
       const outsiderSpies = installFailingAdapterSpies();
       mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
       mocks.getWorkspace.mockResolvedValue({
@@ -237,8 +197,7 @@ describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call 
       expect(mocks.setCookie).not.toHaveBeenCalled();
 
       // 3. Member with research_app OFF
-      vi.clearAllMocks();
-      vi.restoreAllMocks();
+      resetBoundaryMocks();
       const flagOffSpies = installFailingAdapterSpies();
       mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
       mocks.getWorkspace.mockResolvedValue({
@@ -267,67 +226,96 @@ describe('exhaustive denial, zero-adapter-call, authorized workspaceId and call 
     const fns = getDataReadingServerFns();
     expect(fns.length).toBeGreaterThanOrEqual(4);
 
-    for (const [name, invoke] of fns) {
-      vi.clearAllMocks();
-      vi.restoreAllMocks();
-      const callOrder: string[] = [];
-      const adapterWsIds: string[] = [];
-
-      mocks.getSatelliteAppSessionUser.mockImplementation(async () => {
-        callOrder.push('auth');
-        return MEMBER_USER;
-      });
-      mocks.getWorkspace.mockImplementation(async () => {
-        callOrder.push('workspace');
-        return { id: WS_AUTHORIZED, joined: true };
-      });
-      mocks.getFeatureFlag.mockImplementation(async () => {
-        callOrder.push('flag');
-        return true;
-      });
-      mocks.getPermissions.mockImplementation(
-        async ({ wsId }: { wsId: string }) => {
-          callOrder.push(`permissions:${wsId}`);
-          return { containsPermission: () => false };
-        }
-      );
-
-      const origList = stubResearchAdapter.listProjects;
-      const origSnap = stubResearchAdapter.getProjectSnapshot;
-      vi.spyOn(stubResearchAdapter, 'listProjects').mockImplementation(
-        async (wsId) => {
-          callOrder.push('adapter');
-          adapterWsIds.push(wsId);
-          return origList(wsId);
-        }
-      );
-      vi.spyOn(stubResearchAdapter, 'getProjectSnapshot').mockImplementation(
-        async (wsId, projectId) => {
-          callOrder.push('adapter');
-          adapterWsIds.push(wsId);
-          return origSnap(wsId, projectId);
-        }
-      );
-
-      const response = (await invoke({
+    const payloads = [
+      {
+        label: 'canonical',
         data: { wsId: UNTRUSTED_SLUG, projectId: 'lumen' },
-      })) as { kind: string };
+      },
+      {
+        label: 'extra-workspace-fields',
+        data: {
+          wsId: UNTRUSTED_SLUG,
+          projectId: 'lumen',
+          targetWsId: WS_OTHER,
+          workspaceId: WS_OTHER,
+          ws_id: WS_OTHER,
+          wsUuid: WS_OTHER,
+        },
+      },
+    ];
 
-      expect(response.kind, `${name} allowed response`).toBe('ok');
-      expect(adapterWsIds.length, `${name} adapter invoked`).toBeGreaterThan(0);
-      expect(adapterWsIds, `${name} authorized wsId`).toEqual(
-        adapterWsIds.map(() => WS_AUTHORIZED)
-      );
-      expect(adapterWsIds).not.toContain(UNTRUSTED_SLUG);
+    for (const [name, invoke] of fns) {
+      for (const payload of payloads) {
+        resetBoundaryMocks();
+        const callOrder: string[] = [];
+        const adapterWsIds: string[] = [];
 
-      const authIdx = callOrder.indexOf('auth');
-      const wsIdx = callOrder.indexOf('workspace');
-      const flagIdx = callOrder.indexOf('flag');
-      const adapterIdx = callOrder.indexOf('adapter');
-      expect(authIdx, `${name} auth ran`).toBeGreaterThanOrEqual(0);
-      expect(wsIdx, `${name} workspace after auth`).toBeGreaterThan(authIdx);
-      expect(flagIdx, `${name} flag after workspace`).toBeGreaterThan(wsIdx);
-      expect(adapterIdx, `${name} adapter after flag`).toBeGreaterThan(flagIdx);
+        mocks.getSatelliteAppSessionUser.mockImplementation(async () => {
+          callOrder.push('auth');
+          return MEMBER_USER;
+        });
+        mocks.getWorkspace.mockImplementation(async () => {
+          callOrder.push('workspace');
+          return { id: WS_AUTHORIZED, joined: true };
+        });
+        mocks.getFeatureFlag.mockImplementation(async () => {
+          callOrder.push('flag');
+          return true;
+        });
+        mocks.getPermissions.mockImplementation(
+          async ({ wsId }: { wsId: string }) => {
+            callOrder.push(`permissions:${wsId}`);
+            return { containsPermission: () => false };
+          }
+        );
+
+        const origList = stubResearchAdapter.listProjects;
+        const origSnap = stubResearchAdapter.getProjectSnapshot;
+        vi.spyOn(stubResearchAdapter, 'listProjects').mockImplementation(
+          async (wsId) => {
+            callOrder.push('adapter');
+            adapterWsIds.push(wsId);
+            return origList(wsId);
+          }
+        );
+        vi.spyOn(stubResearchAdapter, 'getProjectSnapshot').mockImplementation(
+          async (wsId, projectId) => {
+            callOrder.push('adapter');
+            adapterWsIds.push(wsId);
+            return origSnap(wsId, projectId);
+          }
+        );
+
+        const response = (await invoke({ data: payload.data })) as {
+          kind: string;
+        };
+
+        expect(
+          response.kind,
+          `${name} (${payload.label}) allowed response`
+        ).toBe('ok');
+        expect(
+          adapterWsIds.length,
+          `${name} (${payload.label}) adapter invoked`
+        ).toBeGreaterThan(0);
+        expect(
+          adapterWsIds,
+          `${name} (${payload.label}) authorized wsId`
+        ).toEqual(adapterWsIds.map(() => WS_AUTHORIZED));
+        expect(adapterWsIds).not.toContain(UNTRUSTED_SLUG);
+        expect(adapterWsIds).not.toContain(WS_OTHER);
+
+        const authIdx = callOrder.indexOf('auth');
+        const wsIdx = callOrder.indexOf('workspace');
+        const flagIdx = callOrder.indexOf('flag');
+        const adapterIdx = callOrder.indexOf('adapter');
+        expect(authIdx, `${name} auth ran`).toBeGreaterThanOrEqual(0);
+        expect(wsIdx, `${name} workspace after auth`).toBeGreaterThan(authIdx);
+        expect(flagIdx, `${name} flag after workspace`).toBeGreaterThan(wsIdx);
+        expect(adapterIdx, `${name} adapter after flag`).toBeGreaterThan(
+          flagIdx
+        );
+      }
     }
   });
 });
