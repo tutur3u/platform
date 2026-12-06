@@ -162,7 +162,11 @@ export function ReviewCard({
               data-answer={choice}
               onClick={() => answer(choice)}
             >
-              {labels.answers[choice]}
+              <span
+                className={choice === 'wrong' ? 'text-destructive' : undefined}
+              >
+                {labels.answers[choice]}
+              </span>
               <Kbd aria-hidden className="hidden md:inline-flex">
                 {REVIEW_SHORTCUT_KEYS[choice]}
               </Kbd>

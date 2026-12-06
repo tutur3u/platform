@@ -45,11 +45,7 @@ export function AskBox({
           if (question) onAsk(question);
         }}
       >
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Sparkles
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground"
-          />
+        <div className="min-w-0 flex-1">
           <label htmlFor={id} className="sr-only">
             {labels.input}
           </label>
@@ -60,6 +56,7 @@ export function AskBox({
             maxLength={500}
             placeholder={labels.placeholder}
             enterKeyHint="search"
+            startAdornment={<Sparkles />}
             className="h-11"
             onChange={(event) => onValueChange(event.target.value)}
           />
