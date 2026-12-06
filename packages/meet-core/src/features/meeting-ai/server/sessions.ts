@@ -33,6 +33,28 @@ import { enforceMeetAiUsage } from './usage-limit';
 
 export { readMeetAi } from './sessions-read';
 
+/**
+ * A session the room never showed as recording captured nothing. It is
+ * removed so the panel does not show it as a run whose notes are pending.
+ * A row that cannot be removed is closed with failed notes instead.
+ */
+async function discardUnstartedSession(
+  db: Awaited<ReturnType<typeof meetAiAccess>>['db'],
+  sessionId: string,
+  createdAt: string
+) {
+  const removed = await db
+    .from('meet_ai_sessions')
+    .delete()
+    .eq('id', sessionId)
+    .select('id');
+  if (!removed.error && removed.data?.length) return;
+  await db
+    .from('meet_ai_sessions')
+    .update({ ended_at: createdAt, notes_status: 'failed' })
+    .eq('id', sessionId);
+}
+
 const actionSchema = z.object({
   timezone: z
     .string()
@@ -155,13 +177,7 @@ export async function changeMeetAi(
         active: true,
       });
     } catch (indicatorError) {
-      // Without a visible indicator the session never captures; end it. Ending
-      // at its creation time marks it as never started, however long the room
-      // took to answer.
-      await db
-        .from('meet_ai_sessions')
-        .update({ ended_at: data.created_at })
-        .eq('id', data.id);
+      await discardUnstartedSession(db, data.id, data.created_at);
       throw indicatorError;
     }
     return { sessionId: data.id, protocol: 'legacy' as const };

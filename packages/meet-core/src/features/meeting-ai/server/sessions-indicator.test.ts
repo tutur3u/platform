@@ -55,7 +55,7 @@ import { changeMeetAi } from './sessions';
 const id = '00000000-0000-4000-8000-000000000001';
 const params = { params: Promise.resolve({ wsId: id, meetingId: id }) };
 
-/** Each `from()` call answers with the next result; updates are recorded. */
+/** Each `from()` call answers with the next result; writes are recorded. */
 function dbWith(results: unknown[]) {
   const writes: unknown[] = [];
   const from = vi.fn(() => {
@@ -65,6 +65,10 @@ function dbWith(results: unknown[]) {
       chain[key] = () => chain;
     chain.update = (value: unknown) => {
       writes.push(value);
+      return chain;
+    };
+    chain.delete = () => {
+      writes.push('delete');
       return chain;
     };
     chain.maybeSingle = () => Promise.resolve(result);
@@ -110,16 +114,59 @@ it('shows everyone the indicator when the host starts', async () => {
   });
 });
 
-it('ends a started session whose indicator could not be shown', async () => {
-  const createdAt = '2026-01-01T10:00:00.123456+00:00';
-  const writes = dbWith([result({ id, created_at: createdAt }), result(null)]);
+it('removes a started session whose indicator could not be shown', async () => {
+  const writes = dbWith([result({ id }), result([{ id }])]);
   mocks.indicator.mockRejectedValue(new MeetAiError(503, 'room down'));
   const response = await meetAiResponse(() =>
     changeMeetAi(request({ action: 'start' }), params)
   );
   expect(response.status).toBe(503);
-  expect(writes.at(-1)).toEqual({ ended_at: createdAt });
+  // An aborted start leaves no session whose notes look pending.
+  expect(writes).toEqual(['delete']);
 });
+
+it('keeps the room refusal when it removes an aborted start', async () => {
+  const writes = dbWith([result({ id }), result([{ id }])]);
+  mocks.indicator.mockRejectedValue(
+    new MeetAiError(
+      409,
+      'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+      'MEET_TRANSCRIPT_CONSENT_REQUIRED'
+    )
+  );
+  const response = await meetAiResponse(() =>
+    changeMeetAi(request({ action: 'start' }), params)
+  );
+  expect(response.status).toBe(409);
+  expect(await response.json()).toMatchObject({
+    code: 'MEET_TRANSCRIPT_CONSENT_REQUIRED',
+  });
+  expect(writes).toEqual(['delete']);
+});
+
+it.each([
+  ['refused', { data: null, error: { code: '23503' } }],
+  ['not found', result([])],
+])(
+  'closes an aborted start as failed when its row is %s for removal',
+  async (_label, removal) => {
+    const createdAt = '2026-01-01T10:00:00.123456+00:00';
+    const writes = dbWith([
+      result({ id, created_at: createdAt }),
+      removal,
+      result(null),
+    ]);
+    mocks.indicator.mockRejectedValue(new MeetAiError(503, 'room down'));
+    const response = await meetAiResponse(() =>
+      changeMeetAi(request({ action: 'start' }), params)
+    );
+    expect(response.status).toBe(503);
+    expect(writes).toEqual([
+      'delete',
+      { ended_at: createdAt, notes_status: 'failed' },
+    ]);
+  }
+);
 
 it('clears the indicator when the host stops', async () => {
   dbWith([

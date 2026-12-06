@@ -46,7 +46,7 @@
   "packages/meet-core/src/features/meeting-ai/server/self-v1-rpc.ts": "a06e033b6d04758debf4ce73b9a7ca957c80731aadf915e9f87af1a118bb18fb",
   "packages/meet-core/src/features/meeting-ai/server/self-v1-session.ts": "25b356dc488c1600e451bfc887e50d619f9bac821d551a58d8699a5d1941746b",
   "packages/meet-core/src/features/meeting-ai/server/sessions-read.ts": "0951c7f7a2b3f053a7dbab8300113933b603a7a67d01fb6401bc555c84883c31",
-  "packages/meet-core/src/features/meeting-ai/server/sessions.ts": "89bedb901d773cdf2c51b7355bd380281b575f7c58f4ebd66097a8834787a9f4",
+  "packages/meet-core/src/features/meeting-ai/server/sessions.ts": "2dc364b464475c41f8797f3adede04aeeb38bba827c9302c3586112a00ca19ad",
   "packages/meet-core/src/features/meeting-ai/server/transcript-roster.ts": "abce9a6b9105c26279b67efe0d8f4a88a18b14b3dd2902261a9acacdf51939f1",
   "packages/meet-core/src/features/meeting-ai/server/transcript-speaker.ts": "9e75fbd4512f7cc2af9c159080656be67a9b6e63dff51a48775b780580018fc3",
   "packages/meet-core/src/features/meeting-ai/transcript-blocks.ts": "ca162abcd26425c6e3d39a2dd14b96ee1dd611a9ff961ed489ee0177d4beb135",

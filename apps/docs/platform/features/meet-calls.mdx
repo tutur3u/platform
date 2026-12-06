@@ -3930,9 +3930,12 @@ again. Coverage: `room-transcript-start.test.ts` (`packages/realtime`),
 `transcript-room-refusal.test.ts`, `chunks-fence.test.ts` and
 `use-meeting-ai-consent.test.ts`.
 
-A start the room refuses closes its session at once. That session saved no audio
-and ran no notes, so the notes view leaves it out and the panel offers Start
-instead of waiting for notes. Coverage: `sessions-refused-start.test.ts`.
+If the room refuses a start for missing consent, the host sees the
+transcript consent message. A refused start saves no audio and runs no notes.
+The server removes the new session row or, if removal fails, closes it at its
+creation time with failed notes. The notes view hides rows closed at creation
+with no audio, including existing rows. Coverage: `sessions-indicator.test.ts`,
+`sessions-refused-start.test.ts` and `transcript-start-consent.test.ts`.
 A session paused with nobody left to ask says it is waiting for a disconnected
 device's audio to close. Coverage: `meeting-ai-panel.test.tsx`.
 
