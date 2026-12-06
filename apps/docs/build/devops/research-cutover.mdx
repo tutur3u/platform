@@ -26,6 +26,15 @@ Only the exact value `true` turns the gateway switch on. Both switches are
 `false` in the committed config, and
 `scripts/ci/research-routing-switch.test.mjs` fails if either changes.
 
+Gateway deploys take the switch from the committed config only. The deploy
+config replaces a live or environment value with the committed one and drops
+the switch when it is not committed; a mount rollback carries the committed
+value the same way. A dashboard or API edit of the live variable still takes
+effect at once and lasts until the next gateway deploy, and a live secret of
+that name stops every CI gateway deploy until it is removed. Both need gateway
+write credentials, and the dormancy readback reads the built config, not the
+live settings.
+
 ## Dormant admission
 
 The cutover commit admits the Worker with routing off:
@@ -52,6 +61,15 @@ The gateway mount itself is not part of it. A gateway service binding must
 point at a Worker in the production publication target set
 (`gateway-service-bindings.test.mjs`), and serving-worker republication smokes
 through `tuturuuu.com/research`, which Web answers while routing is off.
+
+`research-cloudflare.yaml` runs on pushes to `main`, labelled pull requests
+and `workflow_call`. On every trigger it only builds, seals and uploads
+`research-worker-<sha>`. `scripts/ci/research-workflow-build-only.test.mjs`
+allowlists the actions, the reused gate workflow, the commands, repo scripts
+and package scripts it may run, and fails on any secret, environment, write
+permission, deploy or publish step. Publication is the manual upload in step 2
+below; no code checks that it uses the exact `main` SHA, so its first-publish
+receipt is a STOP gate.
 
 ## Order of operations
 
@@ -175,6 +193,8 @@ back first and fixes forward after.
 | The Research actor resolves from the shared session with no app-session token | `apps/research/src/lib/shared-session.test.ts` |
 | Routing off: every Research surface answers as without the mount and never fetches the Research binding; only `true` turns it on | `apps/gateway/src/research-mount.test.ts`, `scripts/ci/research-routing-switch.test.mjs`, `apps/web/src/lib/research-redirects.test.ts` |
 | Dormancy readback checks, read from the built gateway deploy config | `scripts/ci/research-dormancy-readback.test.mjs`, `scripts/ci/gateway-deploy-config.test.mjs` |
+| Deploys and mount rollbacks keep the committed routing switch over a live or environment value | `scripts/ci/gateway-deploy-config.test.mjs`, `scripts/ci/gateway-mount-rollback.test.mjs` |
+| The artifact workflow only builds, seals and uploads on every trigger | `scripts/ci/research-workflow-build-only.test.mjs` |
 | No route, custom domain, `workers.dev` or preview URL; the admission names only the Worker, artifact and dispatch workflow; no serving-worker entry or gateway mount | `scripts/ci/research-admission.test.mjs` |
 | The manual window holds Research after 2026-12-20 or with an unreadable clock; only `workflow_dispatch` publishes | `scripts/ci/research-publication-window.test.mjs` |
 | Readback checks: nonce, Trusted Types, noindex, cookie attributes, bindings, redirects, legacy-host cases | `scripts/ci/research-cutover-readback.test.mjs` |
