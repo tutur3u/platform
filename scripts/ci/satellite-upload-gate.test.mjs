@@ -14,6 +14,7 @@ import test from 'node:test';
 import {
   executeGatedPublisher,
   gatedSatelliteUpload,
+  resolveSatelliteUpstreamUrl,
 } from './satellite-upload-gate.mjs';
 
 const account = 'a'.repeat(32);
@@ -448,3 +449,177 @@ setInterval(() => {}, 1000);
     }
   }
 );
+
+test('resolveSatelliteUpstreamUrl reconstructs allowlisted Cloudflare URLs and rejects SSRF and query smuggling', async () => {
+  const versionId = '20000000-0000-4000-8000-000000000000';
+  const bucket = 'b'.repeat(32);
+  const ok = resolveSatelliteUpstreamUrl(
+    `/client/v4${path}/versions?bindings_inherit=strict`,
+    'POST',
+    { account, worker }
+  );
+  assert.equal(ok?.kind, 'versionPost');
+  assert.equal(
+    ok?.url.href,
+    `https://api.cloudflare.com/client/v4${path}/versions?bindings_inherit=strict`
+  );
+  assert.equal(
+    resolveSatelliteUpstreamUrl(
+      `/client/v4/accounts/${account}/workers/assets/upload/${bucket}?base64=true`,
+      'POST',
+      { account, worker }
+    )?.kind,
+    'assetPost'
+  );
+  assert.equal(
+    resolveSatelliteUpstreamUrl(
+      `/client/v4${path}/versions/${versionId}?page=1&per_page=50`,
+      'GET',
+      { account, worker }
+    )?.kind,
+    'read'
+  );
+
+  for (const [method, badTarget] of [
+    ['GET', `//evil.test/client/v4${path}/deployments`],
+    ['GET', `https://evil.test/client/v4${path}/deployments`],
+    ['GET', `/client/v4${path}/deployments?evil=1`],
+    ['GET', `/client/v4${path}/deployments?page=0`],
+    ['GET', `/client/v4${path}/deployments?page=10000`],
+    ['GET', `/client/v4${path}/deployments?deployable=maybe`],
+    ['GET', `/client/v4${path}/deployments?page=1&`],
+    ['GET', `/client/v4${path}/deployments?=1`],
+    ['POST', `/client/v4${path}/versions?bindings_inherit=loose`],
+    ['POST', `/client/v4${path}/versions?bindings_inherit=strict&extra=1`],
+    [
+      'POST',
+      `/client/v4${path}/versions?bindings_inherit=strict&bindings_inherit=strict`,
+    ],
+    ['POST', `/client/v4${path}/assets-upload-session?base64=true`],
+    [
+      'POST',
+      `/client/v4/accounts/${account}/workers/assets/upload/${'a'.repeat(31)}?base64=true`,
+    ],
+    [
+      'POST',
+      `/client/v4/accounts/${account}/workers/assets/upload/${'a'.repeat(65)}?base64=true`,
+    ],
+    [
+      'POST',
+      `/client/v4/accounts/${account}/workers/assets/upload/NOTHEX00000000000000000000000000?base64=true`,
+    ],
+    ['GET', `/client/v4${path}/versions/not-a-uuid`],
+    ['GET', `/client/v4${path}/deployments#fragment`],
+    ['GET', `/client/v4${path}/deployments@evil.test`],
+    ['GET', `/client/v4${path}/./deployments`],
+    ['GET', `/client/v4${path}/../other/deployments`],
+    ['GET', `/client/v4${path}/%2e%2e/other/deployments`],
+    ['GET', `/client/v4${path}\\deployments`],
+    ['GET', `/client/v4${path}/deployments\x1f`],
+    ['GET', `/client/v4${path}/deployments\x7f`],
+    ['GET', `/client/v4${path}/deployments\r\nX-Injected: 1`],
+    ['PUT', `/client/v4${path}/versions`],
+    ['DELETE', `/client/v4${path}/versions`],
+  ]) {
+    assert.equal(
+      resolveSatelliteUpstreamUrl(badTarget, method, { account, worker }),
+      null,
+      `${method} ${badTarget}`
+    );
+  }
+
+  // Every allowlisted route resolves to https://api.cloudflare.com and rejects
+  // invalid account/worker bindings or injected control/authority characters.
+  const validCases = [
+    ['GET', `/client/v4${path}`, 'read'],
+    [
+      'GET',
+      `/client/v4/accounts/${account}/workers/services/${worker}`,
+      'read',
+    ],
+    ['GET', `/client/v4${path}/versions`, 'read'],
+    [
+      'GET',
+      `/client/v4${path}/deployments?page=2&per_page=20&deployable=true`,
+      'read',
+    ],
+    ['GET', `/client/v4${path}/settings`, 'read'],
+    ['GET', `/client/v4${path}/script-settings`, 'read'],
+    ['GET', `/client/v4${path}/secrets`, 'read'],
+    ['GET', `/client/v4${path}/versions/${versionId}?deployable=false`, 'read'],
+    [
+      'GET',
+      `/client/v4/accounts/${account}/workers/workers/${worker}/versions/${versionId}`,
+      'read',
+    ],
+    [
+      'POST',
+      `/client/v4${path}/versions?bindings_inherit=strict`,
+      'versionPost',
+    ],
+    ['POST', `/client/v4${path}/assets-upload-session`, 'assetSession'],
+    [
+      'POST',
+      `/client/v4/accounts/${account}/workers/assets/upload?base64=true`,
+      'assetPost',
+    ],
+    [
+      'POST',
+      `/client/v4/accounts/${account}/workers/assets/upload/${bucket}?base64=true`,
+      'assetPost',
+    ],
+  ];
+  for (const [method, target, expectedKind] of validCases) {
+    const resolved = resolveSatelliteUpstreamUrl(target, method, {
+      account,
+      worker,
+    });
+    assert.equal(resolved?.kind, expectedKind, `${method} ${target}`);
+    assert.equal(resolved?.url.origin, 'https://api.cloudflare.com');
+    assert.equal(
+      resolveSatelliteUpstreamUrl(target, method, {
+        account: 'not-32-hex',
+        worker,
+      }),
+      null
+    );
+    assert.equal(
+      resolveSatelliteUpstreamUrl(target, method, {
+        account,
+        worker: 'unregistered-worker',
+      }),
+      null
+    );
+    for (const inject of ['#x', '@evil.test', '\\x', '%2f', '\x00', '\r\n']) {
+      assert.equal(
+        resolveSatelliteUpstreamUrl(`${target}${inject}`, method, {
+          account,
+          worker,
+        }),
+        null,
+        `injected ${JSON.stringify(inject)} into ${target}`
+      );
+    }
+  }
+
+  let forwarded = 0;
+  await gatedSatelliteUpload({
+    account,
+    worker,
+    token: 'synthetic-write-token',
+    reserve: async () => {},
+    verifyDeployment: async () => {},
+    revalidate: async () => {},
+    cloudflare: async () => {
+      forwarded += 1;
+      return Response.json({ success: true });
+    },
+    execute: async (base, proxyToken) => {
+      const smuggled = await fetch(`${base}${path}/deployments?evil=1`, {
+        headers: { authorization: `Bearer ${proxyToken}` },
+      });
+      assert.equal(smuggled.status, 409);
+    },
+  });
+  assert.equal(forwarded, 0);
+});

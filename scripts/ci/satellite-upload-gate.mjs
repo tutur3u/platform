@@ -6,6 +6,178 @@ import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 import { cfCallCap, PUBLISHER_CALL_MS } from './serving-workers-deadline.mjs';
 import { runGroup } from './serving-workers-process.mjs';
 const provider = 'https://api.cloudflare.com';
+const ACCOUNT_PATTERN = /^[a-f0-9]{32}$/u;
+const SATELLITE_WORKER_PATTERN =
+  /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks)$/u;
+const ASSET_BUCKET_PATTERN = /^[a-f0-9]{32,64}$/u;
+const VERSION_UUID_PATTERN = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
+function hasUnsafeTargetChar(value) {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    const ch = value[i];
+    if (
+      code <= 0x1f ||
+      code === 0x7f ||
+      ch === '#' ||
+      ch === '\\' ||
+      ch === '@' ||
+      ch === '%'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+const READ_SUFFIXES = [
+  '/versions',
+  '/deployments',
+  '/settings',
+  '/script-settings',
+  '/secrets',
+];
+const ALLOWED_QUERY_PARAMS = {
+  read: {
+    page: /^[1-9][0-9]{0,3}$/u,
+    per_page: /^[1-9][0-9]{0,3}$/u,
+    deployable: /^(?:true|false)$/u,
+  },
+  versionPost: {
+    bindings_inherit: /^strict$/u,
+  },
+  assetSession: {},
+  assetPost: {
+    base64: /^true$/u,
+  },
+};
+
+function isAllowedWorker(worker) {
+  return (
+    typeof worker === 'string' &&
+    (SATELLITE_WORKER_PATTERN.test(worker) ||
+      Object.values(SERVING_WORKERS).some((config) => config.worker === worker))
+  );
+}
+
+/**
+ * Resolve an incoming loopback proxy target strictly onto an allowlisted
+ * Cloudflare Workers API path and query set on `https://api.cloudflare.com`.
+ * Reconstructs the upstream URL from validated constants and captures so no
+ * untrusted authority, traversal segment, fragment, or arbitrary query passes.
+ */
+export function resolveSatelliteUpstreamUrl(
+  requestTarget,
+  method,
+  { account, worker }
+) {
+  if (
+    typeof requestTarget !== 'string' ||
+    typeof method !== 'string' ||
+    !ACCOUNT_PATTERN.test(account ?? '') ||
+    !isAllowedWorker(worker)
+  ) {
+    return null;
+  }
+  if (
+    !requestTarget.startsWith('/') ||
+    requestTarget.startsWith('//') ||
+    hasUnsafeTargetChar(requestTarget)
+  ) {
+    return null;
+  }
+  const queryIndex = requestTarget.indexOf('?');
+  const rawPath =
+    queryIndex === -1 ? requestTarget : requestTarget.slice(0, queryIndex);
+  const rawQuery = queryIndex === -1 ? '' : requestTarget.slice(queryIndex + 1);
+  if (
+    rawPath.split('/').some((segment) => segment === '.' || segment === '..')
+  ) {
+    return null;
+  }
+
+  const accountPath = `/client/v4/accounts/${account}`;
+  const script = `${accountPath}/workers/scripts/${worker}`;
+  const service = `${accountPath}/workers/services/${worker}`;
+  const versionParents = [
+    `${script}/versions/`,
+    `${accountPath}/workers/workers/${worker}/versions/`,
+  ];
+  const assets = `${accountPath}/workers/assets/upload`;
+
+  let kind = null;
+  let canonicalPath = null;
+  if (method === 'POST') {
+    if (rawPath === `${script}/versions`) {
+      kind = 'versionPost';
+      canonicalPath = `${script}/versions`;
+    } else if (rawPath === `${script}/assets-upload-session`) {
+      kind = 'assetSession';
+      canonicalPath = `${script}/assets-upload-session`;
+    } else if (rawPath === assets) {
+      kind = 'assetPost';
+      canonicalPath = assets;
+    } else if (rawPath.startsWith(`${assets}/`)) {
+      const bucket = ASSET_BUCKET_PATTERN.exec(
+        rawPath.slice(assets.length + 1)
+      )?.[0];
+      if (bucket) {
+        kind = 'assetPost';
+        canonicalPath = `${assets}/${bucket}`;
+      }
+    }
+  } else if (method === 'GET') {
+    if (rawPath === script) {
+      kind = 'read';
+      canonicalPath = script;
+    } else if (rawPath === service) {
+      kind = 'read';
+      canonicalPath = service;
+    } else {
+      const matchedSuffix = READ_SUFFIXES.find(
+        (suffix) => rawPath === script + suffix
+      );
+      if (matchedSuffix) {
+        kind = 'read';
+        canonicalPath = script + matchedSuffix;
+      } else {
+        for (const parent of versionParents) {
+          if (!rawPath.startsWith(parent)) continue;
+          const versionId = VERSION_UUID_PATTERN.exec(
+            rawPath.slice(parent.length)
+          )?.[0];
+          if (versionId) {
+            kind = 'read';
+            canonicalPath = `${parent}${versionId}`;
+            break;
+          }
+        }
+      }
+    }
+  }
+  if (!kind || !canonicalPath) return null;
+
+  const safeParams = new URLSearchParams();
+  if (rawQuery.length > 0) {
+    const allowed = ALLOWED_QUERY_PARAMS[kind];
+    const seen = new Set();
+    for (const pair of rawQuery.split('&')) {
+      if (!pair) return null;
+      const eq = pair.indexOf('=');
+      if (eq <= 0) return null;
+      const key = pair.slice(0, eq);
+      const value = pair.slice(eq + 1);
+      if (seen.has(key) || !Object.hasOwn(allowed, key)) return null;
+      if (!allowed[key].test(value)) return null;
+      seen.add(key);
+      safeParams.set(key, value);
+    }
+  }
+
+  const url = new URL(provider);
+  url.pathname = canonicalPath;
+  if (safeParams.size > 0) url.search = safeParams.toString();
+  if (url.origin !== provider) return null;
+  return { kind, url };
+}
 
 export async function gatedSatelliteUpload({
   account,
@@ -17,23 +189,10 @@ export async function gatedSatelliteUpload({
   revalidate,
   cloudflare = fetch,
 }) {
-  assert.match(account, /^[a-f0-9]{32}$/u);
-  assert.ok(
-    /^tuturuuu-(chat|cms|pay|forms|inventory|calendar|mail|apps|finance|drive|tasks)$/u.test(
-      worker
-    ) ||
-      Object.values(SERVING_WORKERS).some((config) => config.worker === worker)
-  );
+  assert.match(account, ACCOUNT_PATTERN);
+  assert.ok(isAllowedWorker(worker));
   assert.ok(token);
   const proxyToken = randomUUID();
-  const accountPath = `/client/v4/accounts/${account}`;
-  const script = `${accountPath}/workers/scripts/${worker}`;
-  // The pinned cf versions-get command uses the Workers SDK resource path.
-  const versionParents = [
-    `${script}/versions/`,
-    `${accountPath}/workers/workers/${worker}/versions/`,
-  ];
-  const assets = `${accountPath}/workers/assets/upload`;
   let assetsWritten = 0;
   let totalUploadBytes = 0;
   let assetAuthorization;
@@ -52,47 +211,26 @@ export async function gatedSatelliteUpload({
       );
     };
     try {
-      const url = new URL(request.url, provider);
-      if (url.origin !== provider) return refuse();
-      const { pathname } = url;
       const method = request.method;
+      const resolved = resolveSatelliteUpstreamUrl(request.url, method, {
+        account,
+        worker,
+      });
+      if (!resolved) return refuse();
+      const { kind, url } = resolved;
+      const read = kind === 'read';
+      const versionPost = kind === 'versionPost';
+      const assetSession = kind === 'assetSession';
+      const assetPost = kind === 'assetPost';
       const accountAuth =
         request.headers.authorization === `Bearer ${proxyToken}`;
-      const versionPost =
-        method === 'POST' && pathname === `${script}/versions`;
-      const assetSession =
-        method === 'POST' && pathname === `${script}/assets-upload-session`;
-      const assetPost =
-        method === 'POST' &&
-        (pathname === assets ||
-          (pathname.startsWith(assets + '/') &&
-            /^[a-f0-9]{32,64}$/u.test(pathname.slice(assets.length + 1))));
-      const read =
-        method === 'GET' &&
-        (pathname === script ||
-          pathname === `${accountPath}/workers/services/${worker}` ||
-          [
-            '/versions',
-            '/deployments',
-            '/settings',
-            '/script-settings',
-            '/secrets',
-          ].some((suffix) => pathname === script + suffix) ||
-          versionParents.some(
-            (parent) =>
-              pathname.startsWith(parent) &&
-              /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(
-                pathname.slice(parent.length)
-              )
-          ));
       if (
-        (!accountAuth &&
-          !(
-            assetPost &&
-            assetAuthorization &&
-            request.headers.authorization === assetAuthorization
-          )) ||
-        (!read && !versionPost && !assetSession && !assetPost)
+        !accountAuth &&
+        !(
+          assetPost &&
+          assetAuthorization &&
+          request.headers.authorization === assetAuthorization
+        )
       )
         return refuse();
       const headers = new Headers();
