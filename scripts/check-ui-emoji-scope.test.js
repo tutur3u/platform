@@ -17,11 +17,11 @@ const INACTIVE_ROOT = /^apps\/(?:backend|tanstack-web)\//;
 const TEST_FOLDER =
   /(?:^|\/)(?:__tests__|__fixtures__|__mocks__|__snapshots__|tests?|fixtures|mocks|e2e|stories|node_modules|dist)\//;
 const APP_ROUTES = '/src/app/';
-// Files that have an en or vi part but hold no interface copy. A non-UI data
-// file is excluded here by pattern, not added to scope.js, which would scan it.
-// Citation Style Language locale data (locales-en-US.xml.json) holds vendored
-// citation terms. Package and TypeScript or JavaScript project files hold
-// configuration.
+// Files that have an en or vi part but hold no interface copy, which the
+// canary's own selection would otherwise report. Citation Style Language
+// locale data (locales-en-US.xml.json) holds vendored citation terms and sits
+// outside scope.js's catalog folders. Package and TypeScript or JavaScript
+// project files hold configuration; scope.js excludes them too.
 const NON_UI_DATA = [
   /\/styles\/locales-[a-z]{2}-[A-Z]{2}\.xml\.json$/,
   /\/(?:package|[jt]sconfig(?:[._-][\w.-]*)?)\.json$/,
@@ -157,6 +157,23 @@ test('scans every app, shell, package, folder-locale and ARB catalog form, but n
     ['apps/fixture/src/i18n/VI/common.json', 'vi'],
     ['apps/fixture/src/app/tests/messages/en.json', 'en'],
     ['apps/fixture/messages/en/en.common.json', 'en'],
+    // Names that only contain a project-file word are catalogs.
+    ['apps/fixture/messages/en/tsconfig2.json', 'en'],
+    ['apps/fixture/messages/en/my-package.json', 'en'],
+    ['apps/fixture/messages/en-package.json', 'en'],
+    ['apps/fixture/messages/package-en.json', 'en'],
+    ['apps/fixture/messages/en/package.common.json', 'en'],
+    ['apps/fixture/messages/en/packages.json', 'en'],
+    ['apps/fixture/messages/en/my-tsconfig.json', 'en'],
+    ['apps/fixture/messages/vi-jsconfig.json', 'vi'],
+    ['apps/fixture/messages/en/my-jsconfig.json', 'en'],
+    ['apps/fixture/messages/vi/jsconfig2.json', 'vi'],
+    ['apps/fixture/messages/en/package.json.en.json', 'en'],
+    ['apps/fixture/messages/tsconfig-docs/en.json', 'en'],
+    ['apps/fixture/messages/jsconfig.d/vi.json', 'vi'],
+    ['apps/fixture/messages/en/package.arb', 'en'],
+    ['apps/fixture/messages/vi/Package.json', 'vi'],
+    ['apps/fixture/messages/vi/TSConfig.json', 'vi'],
   ]) {
     assert.equal(messageLocale(file), locale, file);
     assert.equal(sourceRoot(file), file.split('/').slice(0, 2).join('/'), file);
@@ -183,6 +200,13 @@ test('scans every app, shell, package, folder-locale and ARB catalog form, but n
     'apps/fixture/messages/en/package.json',
     'apps/fixture/messages/en/tsconfig.json',
     'apps/fixture/messages/vi/tsconfig.build.json',
+    'apps/fixture/messages/en/tsconfig-app.json',
+    'apps/fixture/messages/vi/jsconfig_node.json',
+    'apps/fixture/messages/en/tsconfig.app.base.json',
+    'apps/fixture/messages/vi/jsconfig.app-base.json',
+    'apps/fixture/messages/en/tsconfig.ES2022_node.json',
+    'apps/fixture/messages/vi/jsconfig.node_20.json',
+    'apps/fixture/messages/en/tsconfig-.json',
     'apps/fixture/messages/en/jsconfig.json',
     'apps/fixture/messages/en/__snapshots__/hero.json',
     'apps/fixture/messages/en/vi.json',
@@ -228,6 +252,29 @@ test('the catalog canary reads the committed tree that check:changed names', (t)
   write('apps/fixture/src/styles/locales-en-US.xml.json', '{}');
   write('apps/fixture/messages/en/package.json', '{}');
   write('apps/fixture/messages/en/tsconfig.json', '{}');
+  write('apps/fixture/messages/en/jsconfig.json', '{}');
+  write('apps/fixture/messages/vi/tsconfig.build.json', '{}');
+  write('apps/fixture/messages/en/tsconfig-app.json', '{}');
+  write('apps/fixture/messages/vi/jsconfig_node.json', '{}');
+  write('apps/fixture/messages/en/tsconfig.app.base.json', '{}');
+  write('apps/fixture/messages/vi/jsconfig.app-base.json', '{}');
+  write('apps/fixture/messages/en/tsconfig.ES2022_node.json', '{}');
+  write('apps/fixture/messages/vi/jsconfig.node_20.json', '{}');
+  write('apps/fixture/messages/en/tsconfig-.json', '{}');
+  // Names that only contain a project-file word are catalogs.
+  write('apps/fixture/messages/en/my-package.json', '{}');
+  write('apps/fixture/messages/en/package.common.json', '{}');
+  write('apps/fixture/messages/en/packages.json', '{}');
+  write('apps/fixture/messages/en/my-tsconfig.json', '{}');
+  write('apps/fixture/messages/vi/tsconfig2.json', '{}');
+  write('apps/fixture/messages/en/my-jsconfig.json', '{}');
+  write('apps/fixture/messages/vi/jsconfig2.json', '{}');
+  write('apps/fixture/messages/en/package.json.en.json', '{}');
+  write('apps/fixture/messages/tsconfig-docs/en.json', '{}');
+  write('apps/fixture/messages/jsconfig.d/vi.json', '{}');
+  write('apps/fixture/messages/en/package.arb', '{}');
+  write('apps/fixture/messages/vi/Package.json', '{}');
+  write('apps/fixture/messages/vi/TSConfig.json', '{}');
   write('apps/fixture/messages/en/__snapshots__/hero.json', '{}');
   // A catalog named for both locales is ambiguous, so it is never scanned.
   write('apps/fixture/messages/vi.en.json', '{}');
@@ -242,7 +289,20 @@ test('the catalog canary reads the committed tree that check:changed names', (t)
   const committed = catalogCanary(directory, 'HEAD');
   assert.deepEqual(committed.candidates, [
     'apps/fixture/messages/en.json',
+    'apps/fixture/messages/en/my-jsconfig.json',
+    'apps/fixture/messages/en/my-package.json',
+    'apps/fixture/messages/en/my-tsconfig.json',
+    'apps/fixture/messages/en/package.arb',
+    'apps/fixture/messages/en/package.common.json',
+    'apps/fixture/messages/en/package.json.en.json',
+    'apps/fixture/messages/en/packages.json',
+    'apps/fixture/messages/jsconfig.d/vi.json',
+    'apps/fixture/messages/tsconfig-docs/en.json',
     'apps/fixture/messages/vi.en.json',
+    'apps/fixture/messages/vi/Package.json',
+    'apps/fixture/messages/vi/TSConfig.json',
+    'apps/fixture/messages/vi/jsconfig2.json',
+    'apps/fixture/messages/vi/tsconfig2.json',
     'apps/fixture/src/app/tests/messages/EN.json',
     'apps/fixture/strings/vi.json',
     'packages/orphan/messages/en.json',
@@ -305,6 +365,160 @@ test('every English and Vietnamese JSON or ARB file in an active app or package 
     assert.ok(count > 0, `the canary selected no ${form} catalog`);
   }
   t.diagnostic(`catalogs: ${candidates.length}`);
+});
+
+// The project-file rule, read without a pattern: a file named package.json, or
+// tsconfig or jsconfig before .json, alone or followed by one of . _ - and then
+// only ASCII letters, digits, underscores, dots and hyphens. Letter case counts.
+function isProjectFile(file) {
+  const name = file.slice(file.lastIndexOf('/') + 1);
+  if (!name.endsWith('.json')) return false;
+  const stem = name.slice(0, -'.json'.length);
+  if (stem === 'package') return true;
+  return ['tsconfig', 'jsconfig'].some((word) => {
+    if (!stem.startsWith(word)) return false;
+    const rest = stem.slice(word.length);
+    return (
+      rest === '' ||
+      ('._-'.includes(rest[0]) &&
+        [...rest.slice(1)].every((character) =>
+          /^[A-Za-z0-9_.-]$/.test(character)
+        ))
+    );
+  });
+}
+
+// Catalog folders scope.js reads, each with an en locale part.
+const SPEC_ROOTS = [
+  'apps/fixture/messages/en/',
+  'packages/fixture/locales/en-US/',
+  'apps/fixture/src/i18n/shell-messages/en/',
+];
+
+/** Checks one name under every spec root against the project-file rule. */
+function checkProjectRule(name, counts) {
+  for (const base of SPEC_ROOTS) {
+    const file = `${base}${name}`;
+    const project = isProjectFile(file);
+    counts[project ? 'excluded' : 'catalogs'] += 1;
+    // A name that no longer ends in .json or .arb is no catalog either way.
+    if (project || /\.(?:json|arb)$/.test(file)) {
+      assert.equal(messageLocale(file), project ? undefined : 'en', file);
+    }
+    assert.equal(NON_UI_DATA[1].test(file), project, file);
+  }
+}
+
+test('scope.js and the canary exclude exactly the project files', (t) => {
+  const prefixes = [
+    '',
+    'my-',
+    'en-',
+    'en.',
+    'en_',
+    'x',
+    'X',
+    '2',
+    'en/',
+    'sub/',
+  ];
+  const words = [
+    'package',
+    'tsconfig',
+    'jsconfig',
+    'bsconfig',
+    'sconfig',
+    'packag',
+    'Package',
+    'TSConfig',
+    'Tsconfig',
+    'Jsconfig',
+    'packages',
+    'tsconfigs',
+  ];
+  const tails = [
+    '',
+    '.',
+    '-',
+    '_',
+    '.app',
+    '-app',
+    '_node',
+    '.app.base',
+    '.app-base',
+    '.ES2022_node',
+    '2',
+    's',
+    '-en',
+    '.app+1',
+    '.a b',
+    '.é',
+    '.(x)',
+    '@1',
+    '.app@1',
+    'App',
+    '/x',
+    '.json',
+  ];
+  const endings = [
+    '.json',
+    '.arb',
+    '.json.en.json',
+    '.json/en.json',
+    '/en.json',
+  ];
+  const counts = { excluded: 0, catalogs: 0 };
+  for (const prefix of prefixes) {
+    for (const word of words) {
+      for (const tail of tails) {
+        for (const ending of endings) {
+          checkProjectRule(`${prefix}${word}${tail}${ending}`, counts);
+        }
+      }
+    }
+  }
+  t.diagnostic(`${counts.excluded} project files, ${counts.catalogs} catalogs`);
+  assert.ok(counts.excluded > 430, `only ${counts.excluded} project files`);
+  assert.ok(counts.catalogs > 39000, `only ${counts.catalogs} catalogs`);
+});
+
+test('every name one edit from a project-file name follows the rule', (t) => {
+  // Each seed is a project file; sub/ puts its folder boundary in reach.
+  const seeds = [
+    'package.json',
+    'tsconfig.json',
+    'jsconfig.json',
+    'tsconfig.app.json',
+    'jsconfig_node-2.json',
+    'sub/package.json',
+    'sub/tsconfig.app.json',
+  ];
+  // Printable ASCII and one letter outside it.
+  const alphabet = [
+    ...Array.from({ length: 95 }, (_, index) =>
+      String.fromCharCode(32 + index)
+    ),
+    '\u00e9',
+  ];
+  const names = new Set();
+  for (const seed of seeds) {
+    for (let index = 0; index <= seed.length; index += 1) {
+      const before = seed.slice(0, index);
+      const after = seed.slice(index);
+      if (after) names.add(before + after.slice(1));
+      for (const character of alphabet) {
+        names.add(before + character + after);
+        if (after) names.add(before + character + after.slice(1));
+      }
+    }
+  }
+  const counts = { excluded: 0, catalogs: 0 };
+  for (const name of names) checkProjectRule(name, counts);
+  t.diagnostic(
+    `${names.size} names: ${counts.excluded} project files, ${counts.catalogs} others`
+  );
+  assert.ok(counts.excluded > 9000, `only ${counts.excluded} project files`);
+  assert.ok(counts.catalogs > 56000, `only ${counts.catalogs} others`);
 });
 
 test('every scanned root accepts each JS and TS extension', () => {
