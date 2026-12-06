@@ -30,6 +30,8 @@ export function denied(
  */
 export const ENDED_ROOM_TOOLS = {
   roomAdmins: undefined,
+  roomActivities: undefined,
+  roomActivityPace: undefined,
   liveActivities: undefined,
   liveActivityLimits: undefined,
   penboard: undefined,

@@ -45,8 +45,23 @@ export const MEET_ROOM_SETTINGS_FEATURES = [
   'miraProactiveOptions',
   'chatHistory',
 ] as const;
+/**
+ * `liveActivities` is listed only by a room with live activities on (the
+ * server switch and its allowlist); clients keep today's activity flows
+ * until a room lists it.
+ */
 export type MeetRoomSettingsFeature =
-  (typeof MEET_ROOM_SETTINGS_FEATURES)[number];
+  | (typeof MEET_ROOM_SETTINGS_FEATURES)[number]
+  | 'liveActivities';
+
+/** The features a room lists with its settings. */
+export function meetRoomSettingsFeatures(state: {
+  roomActivitiesEnabled?: true;
+}): MeetRoomSettingsFeature[] {
+  return state.roomActivitiesEnabled
+    ? [...MEET_ROOM_SETTINGS_FEATURES, 'liveActivities']
+    : [...MEET_ROOM_SETTINGS_FEATURES];
+}
 
 /** Settings a room manager patches; both need the participant manage scope. */
 export const MEET_JOIN_QR_SETTING_KEYS = [

@@ -27,4 +27,8 @@ export interface MeetRoomEnv
   MEET_SAME_ROOM_AUDIO_ENABLED?: string;
   /** Staff-only trial gate for same-room audio groups (default true; exact `"false"` for GA). */
   MEET_SAME_ROOM_AUDIO_STAFF_ONLY?: string;
+  /** Live activities switch (default off; exact `"true"` turns it on). */
+  MEET_LIVE_ACTIVITIES?: string;
+  /** Rooms and meetings live activities are on for; a Worker secret. */
+  MEET_LIVE_ACTIVITIES_ROOM_IDS?: string;
 }

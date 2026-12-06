@@ -5,6 +5,10 @@ import {
   type LiveActivitiesServerMessage,
 } from './live-activities-schema';
 import { penboardClientMessages, type PenboardServerMessage } from './penboard';
+import {
+  liveRoomActivityClientMessages,
+  type LiveRoomActivitiesServerMessage,
+} from './room-activities-schema';
 import type { UpskiiLiveProgressMessage } from './upskii-live-schema';
 import {
   upskiiPresentationClientMessages,
@@ -139,6 +143,7 @@ export const meetRealtimeClientMessageSchema = z.discriminatedUnion('type', [
   transcriptionStateMessageSchema,
   transcriptionConsentMessageSchema,
   ...liveActivityClientMessages,
+  ...liveRoomActivityClientMessages,
   ...penboardClientMessages,
   ...upskiiPresentationClientMessages,
   ...liveQaClientMessages,
@@ -373,6 +378,7 @@ export type MeetRealtimeServerMessage =
   | { type: 'transcript.consent.nudged' }
   | { type: 'transcript.capture.invalidated'; revision: number }
   | LiveActivitiesServerMessage
+  | LiveRoomActivitiesServerMessage
   | import('./room-mira-voice').RoomMiraVoiceMessage
   | PenboardServerMessage
   | UpskiiPresentationServerMessage

@@ -116,6 +116,24 @@ export {
 } from './messages';
 export * from './stage-layout-snapshot';
 export {
+  applyLiveRoomActivity,
+  gateRoomActivities,
+  liveRoomActivitiesEnabled,
+  liveRoomActivityView,
+  roomActivitiesMessage,
+} from './room-activities';
+export {
+  type LiveRoomActivitiesServerMessage,
+  type LiveRoomActivityClientMessage,
+  MEET_LIVE_ACTIVITIES_ENV,
+  MEET_LIVE_ACTIVITIES_FEATURE,
+  MEET_LIVE_ACTIVITIES_ROOMS_ENV,
+  MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS,
+  MEET_LIVE_ACTIVITY_LIMIT,
+  type MeetLiveRoomActivity,
+  meetLiveActivityIdSchema,
+} from './room-activities-schema';
+export {
   applyRoomNavigation,
   MEET_NAVIGATION_REQUEST_INTERVAL_MS,
   MEET_NAVIGATION_UPDATE_INTERVAL_MS,

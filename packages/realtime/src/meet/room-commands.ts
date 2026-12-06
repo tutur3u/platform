@@ -37,6 +37,7 @@ import { applyRoomControl, approvedParticipantsMessage } from './room-controls';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import { recordWorkspaceMember } from './room-workspace-members';
 import { applyRoomNavigation } from './room-navigation';
+import { applyLiveRoomActivity, gateRoomActivities } from './room-activities';
 import { applySameRoomAudioCommand } from './room-same-room-audio';
 import { applySameRoomTelemetryCommand } from './room-same-room-telemetry';
 import {
@@ -114,6 +115,7 @@ function dispatchMeetRoomCommand(
 ): MeetRoomOutcome {
   const token = resolveMeetRoomMediaRole(state, signedToken);
   const { roomId, userId } = token;
+  state = gateRoomActivities(state, token, classFeatures);
   const sealed = closeAttendanceWhenCollectionStops(
     state.attendance,
     classFeatures.attendance,
@@ -161,6 +163,8 @@ function dispatchMeetRoomCommand(
       : control;
   const navigation = applyRoomNavigation(state, message, token, now);
   if (navigation) return navigation;
+  const live = applyLiveRoomActivity(state, message, token, now, classFeatures);
+  if (live) return live;
   const sameRoomAudio = applySameRoomAudioCommand(
     state,
     message,

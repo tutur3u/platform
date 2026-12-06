@@ -119,6 +119,12 @@ export interface MeetRoomSnapshot
   lastNavigationAt?: Record<string, number>;
   /** Sender user id -> last relayed follow stop (epoch ms). */
   lastNavigationStopAt?: Record<string, number>;
+  /** Room-owned live activities, sent as `room.activities`. */
+  roomActivities?: import('./room-activities-schema').MeetLiveRoomActivity[];
+  /** Live activities are on for this room (switch and allowlist). */
+  roomActivitiesEnabled?: true;
+  /** Sender user id -> last live activity change and invite (epoch ms). */
+  roomActivityPace?: Record<string, { change?: number; invite?: number }>;
   /** Opt-in same-room audio groups (behind MEET_SAME_ROOM_AUDIO_ENABLED). */
   sameRoomAudioGroups?: MeetSameRoomAudioGroup[];
   /** Sender user id -> last accepted same-room audio command (epoch ms). */

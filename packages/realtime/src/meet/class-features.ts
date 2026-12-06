@@ -1,3 +1,9 @@
+import {
+  MEET_LIVE_ACTIVITIES_ENV,
+  MEET_LIVE_ACTIVITIES_ROOMS_ENV,
+  MEET_LIVE_ACTIVITY_ALLOWLIST_LIMIT,
+} from './room-activities-schema';
+
 /**
  * Server switches for the class timer and class attendance.
  * Each stays off unless its value is the exact string "true".
@@ -26,6 +32,8 @@ export type MeetClassFeatures = {
   sameRoomAudio?: boolean;
   /** Defaults to true (staff-only trial); set MEET_SAME_ROOM_AUDIO_STAFF_ONLY=false for GA. */
   sameRoomAudioStaffOnly?: boolean;
+  /** Room and meeting ids with live activities; absent while the switch is off. */
+  liveActivityRooms?: readonly string[];
 };
 
 function runtimeProcessEnv(): MeetClassFeatureEnv {
@@ -87,15 +95,34 @@ export function isSameRoomAudioTokenEligible(
   return token?.sameRoomAudioStaff === true;
 }
 
+/**
+ * The rooms live activities are on for: the allowlist while the server
+ * switch is exactly `"true"`, else none. The list is read from the
+ * environment only; an empty list enables no room.
+ */
+export function meetLiveActivityRooms(
+  env?: MeetClassFeatureEnv
+): readonly string[] | undefined {
+  if (!flagEnabled(env, MEET_LIVE_ACTIVITIES_ENV)) return undefined;
+  const list = envValue(env, MEET_LIVE_ACTIVITIES_ROOMS_ENV);
+  if (typeof list !== 'string') return [];
+  return list
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .slice(0, MEET_LIVE_ACTIVITY_ALLOWLIST_LIMIT);
+}
+
 export function meetClassFeatures(
   env?: MeetClassFeatureEnv
 ): MeetClassFeatures {
   const sameRoomAudio = meetSameRoomAudioEnabled(env);
   const sameRoomAudioStaffOnly = meetSameRoomAudioStaffOnly(env);
+  const liveActivityRooms = meetLiveActivityRooms(env);
   return {
     attendance: meetClassAttendanceEnabled(env),
     timer: meetClassTimerEnabled(env),
     ...(sameRoomAudio ? { sameRoomAudio: true } : {}),
     ...(sameRoomAudioStaffOnly ? {} : { sameRoomAudioStaffOnly: false }),
+    ...(liveActivityRooms ? { liveActivityRooms } : {}),
   };
 }

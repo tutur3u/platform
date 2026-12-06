@@ -1,0 +1,92 @@
+import { z } from 'zod';
+
+/**
+ * Room-owned live activities: a host or room admin starts one for everyone,
+ * people are invited rather than moved, and every admitted participant may
+ * open it until someone runs Close for everyone or the call ends.
+ */
+
+/** The `room.settings` feature a room lists while live activities are on. */
+export const MEET_LIVE_ACTIVITIES_FEATURE = 'liveActivities';
+/** Server switch: on only for the exact string `"true"`. */
+export const MEET_LIVE_ACTIVITIES_ENV = 'MEET_LIVE_ACTIVITIES';
+/**
+ * Comma- or space-separated room ids and meeting ids allowed while the
+ * switch is on. An absent or empty list enables no room.
+ */
+export const MEET_LIVE_ACTIVITIES_ROOMS_ENV = 'MEET_LIVE_ACTIVITIES_ROOM_IDS';
+/** Most live activities a room keeps at once. */
+export const MEET_LIVE_ACTIVITY_LIMIT = 8;
+/** Most entries the room allowlist reads. */
+export const MEET_LIVE_ACTIVITY_ALLOWLIST_LIMIT = 500;
+/** One invite fan-out per sender per interval, the Summon bound. */
+export const MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS = 1000;
+/** Starts and closes per sender are spaced by at least this much. */
+export const MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS = 200;
+export const MEET_LIVE_ACTIVITY_MAX_TARGETS = 200;
+
+/** A stage id with the presence and view length limit. */
+export const meetLiveActivityIdSchema = z
+  .string()
+  .regex(/^(?:board|document|programming|tool:[a-z0-9-]{1,40})$/);
+
+export type MeetLiveRoomActivity = {
+  /** `tool:<id>`, `board`, `document` or `programming`. */
+  id: string;
+  /** Participant id of the person who started it. */
+  startedBy: string;
+  /** Room time it started, epoch ms. */
+  startedAt: number;
+  /** The saved Tuturuuu Whiteboard board, for a board activity. */
+  boardId?: string;
+};
+
+const requestId = z.string().trim().min(1).max(120).optional();
+
+export const liveRoomActivityClientMessages = [
+  z
+    .object({
+      type: z.literal('activity.live.start'),
+      activityId: meetLiveActivityIdSchema,
+      boardId: z.uuid().optional(),
+      requestId,
+    })
+    .strict()
+    .refine((message) => !message.boardId || message.activityId === 'board', {
+      message: 'boardId needs the board activity',
+      path: ['boardId'],
+    }),
+  z
+    .object({
+      type: z.literal('activity.live.close'),
+      activityId: meetLiveActivityIdSchema,
+      requestId,
+    })
+    .strict(),
+  z
+    .object({
+      type: z.literal('activity.live.invite'),
+      activityId: meetLiveActivityIdSchema,
+      targets: z
+        .union([
+          z.literal('everyone'),
+          z.array(z.uuid()).min(1).max(MEET_LIVE_ACTIVITY_MAX_TARGETS),
+        ])
+        .optional(),
+      requestId,
+    })
+    .strict(),
+] as const;
+
+export type LiveRoomActivityClientMessage = z.infer<
+  (typeof liveRoomActivityClientMessages)[number]
+>;
+
+export type LiveRoomActivitiesServerMessage = {
+  type: 'room.activities';
+  live: MeetLiveRoomActivity[];
+  /** The room's clock when it sent the list. */
+  serverNow: string;
+  /** Set on the reply to the sender's start, close or invite. */
+  requestId?: string;
+};

@@ -45,8 +45,8 @@ import {
 import {
   approvedParticipantsMessage,
   rememberAdmission,
-  roomSettingsMessage,
 } from './room-controls';
+import { roomJoinSettings, roomJoinSettingsDirect } from './room-activities';
 import { lobbyDisplayName, stripLegacyGuestSuffix } from './room-display-name';
 import {
   dropWorkspaceMember,
@@ -305,7 +305,7 @@ export function admitOrHold(
         ...buildReady(next, token, 'admitted', now, features),
         resumed: !!previous,
       },
-      roomSettingsMessage(next, now),
+      ...roomJoinSettings(next, now),
       ...(next.quizArena
         ? [
             {
@@ -482,7 +482,7 @@ function decideParticipant(
         },
         userId: targetId,
       },
-      { userId: targetId, message: roomSettingsMessage(next, now) },
+      ...roomJoinSettingsDirect(next, targetId, now),
       ...(features.timer
         ? [
             {

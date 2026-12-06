@@ -305,3 +305,87 @@ test('live Upskii closure survives room restart and blocks starting an attempt',
     200
   );
 });
+
+const liveActivitiesOn = {
+  MEET_LIVE_ACTIVITIES: 'true',
+  MEET_LIVE_ACTIVITIES_ROOM_IDS: 'ws:other, ws:meeting',
+};
+const afterSettings = (messages: MeetRealtimeServerMessage[]) =>
+  messages[
+    messages.findIndex((message) => message.type === 'room.settings') + 1
+  ];
+
+test('live activities stay dark without the switch or the allowlist', async () => {
+  for (const env of [
+    {},
+    { MEET_LIVE_ACTIVITIES: 'true' },
+    { ...liveActivitiesOn, MEET_LIVE_ACTIVITIES: 'false' },
+    { MEET_LIVE_ACTIVITIES: 'true', MEET_LIVE_ACTIVITIES_ROOM_IDS: 'ws:other' },
+  ]) {
+    const { join, send, snapshot } = fixture(env);
+    const host = await join(tokenFor(1));
+    const settings = heldSettings(host.messages)[0];
+    assert.ok(settings?.type === 'room.settings');
+    assert.ok(!settings.features?.includes('liveActivities'));
+    const other = await join(tokenFor(2, { admission: 'open' }));
+    host.messages.length = other.messages.length = 0;
+    await send(host.socket, {
+      type: 'activity.live.start',
+      activityId: 'tool:polls',
+      requestId: 'start',
+    });
+    assert.deepEqual(host.messages, [
+      {
+        type: 'error',
+        error: 'live_activities_unavailable',
+        requestId: 'start',
+      },
+    ]);
+    assert.deepEqual(other.messages, []);
+    assert.equal(snapshot().roomActivities, undefined);
+    assert.equal(snapshot().roomActivitiesEnabled, undefined);
+  }
+});
+
+test('an allowlisted room lists the feature and sends a late joiner the live list after room.settings', async () => {
+  const { join, send, snapshot } = fixture(liveActivitiesOn);
+  const host = await join(tokenFor(1));
+  const settings = heldSettings(host.messages)[0];
+  assert.ok(settings?.type === 'room.settings');
+  assert.ok(settings.features?.includes('liveActivities'));
+  assert.equal(afterSettings(host.messages)?.type, 'room.activities');
+  const other = await join(tokenFor(2, { admission: 'open' }));
+  other.messages.length = 0;
+  await send(host.socket, {
+    type: 'activity.live.start',
+    activityId: 'tool:polls',
+    requestId: 'start',
+  });
+  assert.deepEqual(
+    snapshot().roomActivities?.map((activity) => activity.id),
+    ['tool:polls']
+  );
+  assert.ok(
+    other.messages.some(
+      (message) =>
+        message.type === 'navigation' &&
+        message.mode === 'summon' &&
+        message.ask === true &&
+        message.view?.surface === 'tool'
+    )
+  );
+  assert.ok(
+    other.messages.some(
+      (message) =>
+        message.type === 'room.activities' &&
+        message.live.map((activity) => activity.id).join() === 'tool:polls'
+    )
+  );
+  const late = await join(tokenFor(3, { admission: 'open' }));
+  const next = afterSettings(late.messages);
+  assert.ok(next?.type === 'room.activities');
+  assert.deepEqual(
+    next.live.map((activity) => activity.id),
+    ['tool:polls']
+  );
+});

@@ -27,7 +27,7 @@ import { MEET_REACTION_COOLDOWN_MS, reactionActor } from './room-reactions';
 import { startRoomBudget } from './room-budget';
 import {
   MEET_JOIN_QR_SETTING_KEYS,
-  MEET_ROOM_SETTINGS_FEATURES,
+  meetRoomSettingsFeatures,
   stampMeetJoinQr,
 } from './room-join-qr';
 import type { MeetApprovedParticipant, MeetRoomSettings } from './room-options';
@@ -57,7 +57,7 @@ export function roomSettingsMessage(state: MeetRoomSnapshot, now?: string) {
   return {
     type: 'room.settings' as const,
     settings: state.settings ?? { shareNotes: false },
-    features: [...MEET_ROOM_SETTINGS_FEATURES],
+    features: meetRoomSettingsFeatures(state),
     ...(now ? { serverNow: now } : {}),
   } satisfies MeetRealtimeServerMessage;
 }
