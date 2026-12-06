@@ -93,11 +93,22 @@ describe('Research markup safety', () => {
     for (const expected of [
       'apps/research/src/components/home/next-step-hero.tsx',
       'apps/research/src/components/review/review-screen.tsx',
+      'apps/research/src/components/review/review-stage.tsx',
+      'apps/research/src/components/explore/explore-screen.tsx',
+      'apps/research/src/components/explore/answer-card.tsx',
+      'apps/research/src/components/explore/related-findings.tsx',
       'packages/research-ui/src/review-card.tsx',
       'packages/research-ui/src/source-snippet.tsx',
+      'packages/research-ui/src/evidence-list.tsx',
+      'packages/research-ui/src/review-fix-form.tsx',
+      'packages/research-ui/src/ask-box.tsx',
+      'packages/research-ui/src/safe-link.tsx',
       ...INLINE_SVG_ALLOWED,
     ])
       expect(scanned.has(expected), expected).toBe(true);
+    expect(scanned.has('packages/research-ui/src/shortcuts.test.ts')).toBe(
+      false
+    );
   });
 
   it('renders no raw HTML, renderer or unchecked link target anywhere', () => {

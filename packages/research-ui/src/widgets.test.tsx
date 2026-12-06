@@ -97,6 +97,26 @@ describe('EvidenceList', () => {
     ).toEqual(['https://files.example/case_file.pdf']);
     expect(screen.getByText('3 files').tagName).toBe('SPAN');
   });
+
+  it('renders extracted text with tags and a trailing "<" literally', () => {
+    const sample = '<b>x</b><';
+    render(
+      <EvidenceList
+        labels={{ list: 'Evidence', checked: 'Checked', likely: 'Likely' }}
+        hops={[
+          {
+            id: 'raw',
+            status: 'checked',
+            statement: `Finding ${sample}`,
+            source: { label: `Source ${sample}`, href: null },
+          },
+        ]}
+      />
+    );
+    expect(document.querySelector('b')).toBeNull();
+    expect(screen.getByText(`Finding ${sample}`)).toBeTruthy();
+    expect(screen.getByText(`Source ${sample}`)).toBeTruthy();
+  });
 });
 
 describe('PathMap', () => {

@@ -230,6 +230,34 @@ describe('ReviewCard', () => {
     expect(document.querySelector('mark')?.textContent).toBe(page.slice(6, 35));
   });
 
+  it('renders extracted text with tags and a trailing unclosed "<" literally', () => {
+    const sample = '<b>x</b><';
+    const excerpt = `Excerpt: ${sample}`;
+    const start = excerpt.indexOf(sample);
+    render(
+      <ReviewCard
+        item={{
+          ...item(),
+          claim: `Claim ${sample}`,
+          source: {
+            ...item().source,
+            text: excerpt,
+            spans: [{ start, end: start + sample.length }],
+          },
+        }}
+        labels={{ ...labels, whyUnsure: `Reason ${sample}` }}
+        onDecide={() => {}}
+      />
+    );
+    expect(document.querySelector('b')).toBeNull();
+    expect(screen.getByText(`Claim ${sample}`)).toBeTruthy();
+    expect(screen.getByText(`Reason ${sample}`)).toBeTruthy();
+    expect(
+      document.querySelector('[data-slot="source-text"]')?.textContent
+    ).toBe(excerpt);
+    expect(document.querySelector('mark')?.textContent).toBe(sample);
+  });
+
   it('highlights a whole astral character when a span cuts it', () => {
     const page = 'Ký hiệu 𡨸 trên trang';
     const cut = page.indexOf('𡨸') + 1;
