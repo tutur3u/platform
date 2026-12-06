@@ -581,12 +581,14 @@ export function RichTextEditor({
     return () => observer.disconnect();
   }, []);
 
+  // `isolate` keeps the sticky toolbar's z-index inside the editor, so the
+  // app shell's sidebar, drawer and top bar always paint above it.
   return (
     <div
       className={
         fillHeight
-          ? 'group relative flex min-h-full flex-col'
-          : 'group relative h-full'
+          ? 'group relative isolate flex min-h-full flex-col'
+          : 'group relative isolate h-full'
       }
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {

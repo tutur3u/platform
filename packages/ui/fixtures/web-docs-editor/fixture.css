@@ -1,0 +1,7 @@
+@import "../../src/globals.css";
+@source "../../../../apps/web/src/app/[locale]/(dashboard)/[wsId]/documents";
+@source "../../src";
+body {
+  background: var(--background);
+  color: var(--foreground);
+}

@@ -229,11 +229,14 @@ export function DocumentEditor({
   if (!document) return <DocumentNotFound wsId={wsId} />;
 
   return (
-    <div className="-m-4 flex h-screen flex-col overflow-hidden">
-      <div
-        className="z-50 shrink-0 border-b bg-background"
-        data-docs-print-hide
-      >
+    // Fills the shell's content column: phones keep clear of the top bar and
+    // dock, desktop cancels the column padding. `isolate` scopes the editor's
+    // z-indexes so the sidebar, its hover panel and the drawer stay on top.
+    <div
+      className="isolate flex h-[calc(100dvh-var(--mobile-nav-height,calc(3.5rem+env(safe-area-inset-top,0px)))-1.25rem-var(--mobile-dock-clearance,0px))] min-w-0 flex-col overflow-hidden md:-m-4 md:h-dvh"
+      data-slot="docs-editor"
+    >
+      <div className="shrink-0 border-b bg-background" data-docs-print-hide>
         <div className="flex items-center justify-between gap-2 px-2 py-2 sm:px-4">
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <Button
@@ -343,8 +346,9 @@ export function DocumentEditor({
         </div>
       </div>
 
+      {/* The document column scrolls; the toolbar sticks to its top. */}
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         data-docs-print-root
       >
         <h1 className="mb-6 hidden font-bold text-3xl print:block">
@@ -368,7 +372,8 @@ export function DocumentEditor({
           yjsProvider={room?.loaded ? room.provider : undefined}
           collaborationUser={room?.user}
           writePlaceholder={t('documents.start_writing')}
-          className="h-full flex-1 border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
+          fillHeight
+          className="border-0 p-4 focus-visible:outline-0 focus-visible:ring-0 md:p-8"
           workspaceId={wsId}
           onImageUpload={handleImageUpload}
           flushPendingRef={realtime ? undefined : flushPendingRef}
