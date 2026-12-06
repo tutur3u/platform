@@ -40,9 +40,19 @@ fixed phase 1a–1d merge references. Both pin `search_path` to
 (`public` or `private`) and the dynamic SQL uses schema-qualified identifiers, so
 no relation lookup depends on the caller or on the path.
 
+Every merge entry point requires the target to be a workspace user of the merge
+workspace and different from the source, so one workspace's rows can never be
+pointed at another workspace's user. Phases 1b–5, the batched phases 1b–1d and both
+helpers raise `42501` `Invalid merge target` for a foreign, missing or `NULL`
+target or a self-merge, after the permission checks and before the "source already
+deleted" early return or any write. The single-call merge, phase 1/1a and the
+batched phase 1a return a `success: false` denial for the same cases before any
+write.
+
 Regression coverage: `apps/database/supabase/tests/merge-phase-workspace-guards.sql`,
-`apps/database/supabase/tests/merge-workspace-users-null-guards.sql`, and
-`apps/database/supabase/tests/merge-batch-helper-search-path.sql`.
+`apps/database/supabase/tests/merge-workspace-users-null-guards.sql`,
+`apps/database/supabase/tests/merge-batch-helper-search-path.sql`, and
+`apps/database/supabase/tests/merge-batch-target-guard.sql`.
 Manual reversal is in the matching `apps/database/rollbacks/20261029050400`–`20261029050430`
 rollback files. A rollback removes these guards and reopens an internal security finding for
 authenticated callers of the phase functions; it never re-grants `PUBLIC` or

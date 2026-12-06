@@ -113,6 +113,28 @@
     "reason": "SR-108 merge helper; dynamic row update with %I.%I identifiers from a fixed allowlist; service_role-only; reviewed in #7282 6965a5e5."
   },
   {
+    "file": "apps/database/supabase/migrations/20261206142917_merge_batch_target_guard.sql",
+    "line": 32,
+    "sourceDigest": "a8251cec36fea84d82736becc9b71b5d9f46b03adb94aaba470c5e62778496f9",
+    "rule": "dynamic-execute-acl",
+    "signature": "<dynamic-execute-acl>",
+    "digest": "3082edbac43ea9102e6e2a5414f0d8cce2260f916f0c289086f16ef848d9a34e",
+    "classification": "verified false positive",
+    "effectiveRoles": ["service_role"],
+    "reason": "SR-108 merge helper public.merge_workspace_users_batch_update with the 42501 merge-target guard; dynamic row update with %I.%I identifiers from the fixed phase 1a-1d allowlist, never touches ACLs; same-file REVOKE ALL FROM PUBLIC, anon, authenticated and service_role-only EXECUTE; DESK-H-MERGEBATCH-TARGET-20261206."
+  },
+  {
+    "file": "apps/database/supabase/migrations/20261206142917_merge_batch_target_guard.sql",
+    "line": 157,
+    "sourceDigest": "a8251cec36fea84d82736becc9b71b5d9f46b03adb94aaba470c5e62778496f9",
+    "rule": "dynamic-execute-acl",
+    "signature": "<dynamic-execute-acl>",
+    "digest": "4ddedb5390add09ab319f30a908d95777f1fced2e4353eabb09336252b93a360",
+    "classification": "verified false positive",
+    "effectiveRoles": ["service_role"],
+    "reason": "SR-108 merge helper public.merge_workspace_users_table_batch with the 42501 merge-target guard; dynamic row update with %I.%I identifiers from the fixed phase 1a-1d allowlist, never touches ACLs; same-file REVOKE ALL FROM PUBLIC, anon, authenticated and service_role-only EXECUTE; DESK-H-MERGEBATCH-TARGET-20261206."
+  },
+  {
     "file": "apps/database/supabase/migrations/20261030051010_tutoring_automation_notifications.sql",
     "line": 19,
     "sourceDigest": "a548c18f8e3f13a5bf14c737cc155205bc306294fa0f883a3109bad8440141e0",

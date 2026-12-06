@@ -294,6 +294,16 @@ const expectedVerifiedIdentities = [
     'public.get_or_create_credit_balance(uuid,uuid)',
     'public-execute',
   ],
+  [
+    'apps/database/supabase/migrations/20261206142917_merge_batch_target_guard.sql',
+    '<dynamic-execute-acl>',
+    'dynamic-execute-acl',
+  ],
+  [
+    'apps/database/supabase/migrations/20261206142917_merge_batch_target_guard.sql',
+    '<dynamic-execute-acl>',
+    'dynamic-execute-acl',
+  ],
 ];
 const identity = ({ file, signature, rule }) => [file, signature, rule];
 const sortedIdentities = (entries) =>
