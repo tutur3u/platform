@@ -5,6 +5,7 @@ const silent = process.env.CHECK_DETAILS === '1' ? false : 'passed-only';
 
 export default defineConfig({
   resolve: {
+    dedupe: ['vitest'],
     alias: {
       // Shared MFA runtime reads Supabase auth cookie names from source.
       '@tuturuuu/supabase/next/common': new URL(
@@ -20,7 +21,12 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'oracles/**/*.oracle.test.ts'],
+    server: {
+      deps: {
+        inline: ['@tanstack/oracles'],
+      },
+    },
     silent,
     coverage: {
       provider: 'v8',
