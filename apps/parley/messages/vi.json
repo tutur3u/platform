@@ -5524,6 +5524,7 @@
         "qa": {
           "allow_anonymous": "Cho phép hỏi ẩn danh",
           "anonymous_author": "Ẩn danh",
+          "anonymous_hint": "Người chủ trì và các đồng chủ trì vẫn xem được ai đã hỏi.",
           "answer": "Trả lời",
           "answer_label": "Câu trả lời của bạn",
           "answer_placeholder": "Viết câu trả lời",

@@ -260,16 +260,29 @@ export function QaBoard({
           }
           extra={
             allowAnonymous ? (
-              <span className="inline-flex min-w-0 items-center gap-2 ps-1">
-                <Switch
-                  id={anonymousId}
-                  checked={anonymous}
-                  onCheckedChange={setAnonymous}
-                />
-                <label htmlFor={anonymousId} className="truncate text-xs">
-                  {t('ask_anonymously')}
-                </label>
-              </span>
+              <>
+                <span className="inline-flex min-w-0 items-center gap-2 ps-1">
+                  <Switch
+                    id={anonymousId}
+                    checked={anonymous}
+                    onCheckedChange={setAnonymous}
+                    aria-describedby={
+                      anonymous ? `${anonymousId}-hint` : undefined
+                    }
+                  />
+                  <label htmlFor={anonymousId} className="truncate text-xs">
+                    {t('ask_anonymously')}
+                  </label>
+                </span>
+                {anonymous ? (
+                  <span
+                    id={`${anonymousId}-hint`}
+                    className="basis-full ps-1 text-muted-foreground text-xs"
+                  >
+                    {t('anonymous_hint')}
+                  </span>
+                ) : null}
+              </>
             ) : null
           }
           onUploadError={setLocalError}

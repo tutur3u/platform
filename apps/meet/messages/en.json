@@ -5558,6 +5558,7 @@
         "qa": {
           "allow_anonymous": "Allow anonymous questions",
           "anonymous_author": "Anonymous",
+          "anonymous_hint": "The host and co-hosts can see who asked.",
           "answer": "Answer",
           "answer_label": "Your answer",
           "answer_placeholder": "Write an answer",
@@ -6004,6 +6005,7 @@
       "phone": {
         "active_speaker_label": "Active speaker",
         "anonymous_badge": "Anonymous",
+        "anonymous_hint": "The host and co-hosts can see who asked.",
         "ask_anonymously": "Ask anonymously",
         "ask_class_placeholder": "Ask the class...",
         "camera_locked_action": "Raise your hand to ask",

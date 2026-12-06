@@ -237,8 +237,19 @@ export function MeetPhoneStudySheet({
                 id={anonSwitchId}
                 checked={askAnonymously}
                 onCheckedChange={setAskAnonymously}
+                aria-describedby={
+                  askAnonymously ? `${anonSwitchId}-hint` : undefined
+                }
               />
             </div>
+            {askAnonymously ? (
+              <p
+                id={`${anonSwitchId}-hint`}
+                className="px-1 text-muted-foreground text-xs"
+              >
+                {t('anonymous_hint')}
+              </p>
+            ) : null}
           </form>
 
           {questions.length === 0 ? (

@@ -47,6 +47,7 @@ vi.mock('../panel-frame', () => ({
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const strings = messages.meet.call.live_activities.qa;
@@ -250,6 +251,39 @@ it('shows host tools only with the host view, including hidden questions', () =>
   );
   expect(send).toHaveBeenCalledWith(
     expect.objectContaining({ type: 'qa.settings', anonymous: true })
+  );
+});
+
+it('tells an anonymous asker that the host and co-hosts see who asked', () => {
+  // A switch inside a form measures itself.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const { send } = mount({
+    snapshot: {
+      questions: [],
+      settings: { anonymous: true, answers: 'everyone' },
+    },
+  });
+  expect(screen.queryByText(strings.anonymous_hint)).toBeNull();
+  const toggle = screen.getByRole('switch', { name: strings.ask_anonymously });
+  fireEvent.click(toggle);
+  const hint = screen.getByText(strings.anonymous_hint);
+  expect(toggle.getAttribute('aria-describedby')).toBe(hint.id);
+  expect(strings.anonymous_hint).toMatch(/host and co-hosts/);
+  expect(strings.anonymous_hint).not.toMatch(/only/i);
+  const ask = screen.getByPlaceholderText(strings.composer_placeholder);
+  fireEvent.change(ask, { target: { value: 'Who grades this?' } });
+  fireEvent.submit(ask.closest('form')!);
+  return waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'qa.ask', anonymous: true })
+    )
   );
 });
 

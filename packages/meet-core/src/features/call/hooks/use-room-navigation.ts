@@ -134,7 +134,7 @@ export function useRoomNavigation({
     [state.participants, t]
   );
 
-  // The room's activity lead: the host, a participant manager or a room admin.
+  // The room's activity lead: the host or a co-host.
   const canManage = runsRoomActivities(state);
   const { autoFollow, setAutoFollow } = useAutoFollow();
   const [leading, setLeading] = useState<NavigationTargets | null>(null);
