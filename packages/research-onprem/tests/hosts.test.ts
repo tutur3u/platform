@@ -160,6 +160,39 @@ describe('M-A model host binding', () => {
     expect(() => bindModelHosts(gateway(workersAiId))).toThrow('@cf');
   });
 
+  test('checks the gateway provider on every entry of a host, not only the first', () => {
+    const entry = (modelId: string) => ({
+      modelId,
+      purpose: 'extract' as const,
+      kind: 'gateway-routed-third-party' as const,
+      host: 'deepinfra',
+    });
+    const first = entry('deepinfra/model-a');
+    const twoGood = bindModelHosts({
+      boundary: 'cloudflare-test',
+      models: [first, entry('deepinfra/model-b')],
+    });
+    expect(twoGood.allowlist.map(({ modelId }) => modelId)).toEqual([
+      'deepinfra/model-a',
+      'deepinfra/model-b',
+    ]);
+    for (const later of [
+      [entry('openai/gpt-x')],
+      [entry('bare-model')],
+      [entry('deepinfra/model-b'), entry('openai/gpt-x')],
+      [entry('deepinfra/model-b'), entry('bare-model')],
+      [entry('deepinfra/')],
+    ])
+      expect(
+        () =>
+          bindModelHosts({
+            boundary: 'cloudflare-test',
+            models: [first, ...later],
+          }),
+        later.map(({ modelId }) => modelId).join(',')
+      ).toThrow('provider-qualified');
+  });
+
   test('refuses a host kind the boundary does not allow, and any unknown or "open" kind', () => {
     expect(() =>
       bindModelHosts({ ...onNode, boundary: 'client-machines' })

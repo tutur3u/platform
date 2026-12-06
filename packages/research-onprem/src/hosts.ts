@@ -195,8 +195,11 @@ export function bindModelHosts(config: HostConfig): Binding {
     const key = JSON.stringify([entry.modelId, entry.host, entry.purpose]);
     if (seen.has(key)) fail(`${entry.modelId} is listed twice`);
     seen.add(key);
-    const bound =
-      hosts.get(entry.host) ?? resolveHost(entry, boundary, nodes, clients);
+    // Every entry is resolved, not only the first one per host: the gateway
+    // check reads the provider from each modelId, so a later entry on a
+    // cached host still needs its own check.
+    const resolved = resolveHost(entry, boundary, nodes, clients);
+    const bound = hosts.get(entry.host) ?? resolved;
     bound.models.push({
       id: entry.modelId,
       purpose: entry.purpose,
