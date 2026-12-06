@@ -1,0 +1,325 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  getSatelliteAppSessionUser: vi.fn(),
+  getWorkspace: vi.fn(),
+  getPermissions: vi.fn(),
+  getFeatureFlag: vi.fn(),
+  createAdminClient: vi.fn(),
+  getCookie: vi.fn(),
+  getRequest: vi.fn(),
+  setCookie: vi.fn(),
+  notFound: vi.fn(() => {
+    const error = new Error('NOT_FOUND');
+    error.name = 'NotFoundError';
+    return error;
+  }),
+  redirect: vi.fn((options: unknown) => ({ __redirect: options })),
+}));
+
+vi.mock('@tuturuuu/satellite/auth', () => ({
+  getSatelliteAppSessionUser: mocks.getSatelliteAppSessionUser,
+}));
+
+vi.mock('@tuturuuu/utils/workspace-helper', () => ({
+  getWorkspace: mocks.getWorkspace,
+  getPermissions: mocks.getPermissions,
+}));
+
+vi.mock('@tuturuuu/utils/feature-flags/core', () => ({
+  getFeatureFlag: mocks.getFeatureFlag,
+}));
+
+vi.mock('@tuturuuu/supabase/next/server', () => ({
+  createAdminClient: mocks.createAdminClient,
+}));
+
+vi.mock('@tanstack/react-router', () => ({
+  notFound: mocks.notFound,
+  redirect: mocks.redirect,
+}));
+
+vi.mock('@tanstack/react-start/server', () => ({
+  getCookie: mocks.getCookie,
+  getRequest: mocks.getRequest,
+  setCookie: mocks.setCookie,
+}));
+
+vi.mock('@tanstack/react-start', () => ({
+  createServerFn: () => {
+    let validator: { parse: (value: unknown) => unknown } | null = null;
+    const builder = {
+      validator(schema: { parse: (value: unknown) => unknown }) {
+        validator = schema;
+        return builder;
+      },
+      handler<TResult>(fn: (ctx: { data: unknown }) => Promise<TResult>) {
+        return async (arg?: { data?: unknown }) => {
+          const data = validator ? validator.parse(arg?.data) : arg?.data;
+          return fn({ data });
+        };
+      },
+    };
+    return builder;
+  },
+}));
+
+import { readResearchAccess } from './access.server';
+import { LAST_WORKSPACE_COOKIE } from './landing';
+import {
+  loadProject,
+  loadProjectHome,
+  loadProjectSettings,
+  loadWorkspaceProjects,
+  SIGNED_OUT,
+} from './server-fns';
+
+const MEMBER_USER = { id: 'user-member-1', email: 'member@example.com' };
+const OUTSIDER_USER = { id: 'user-outsider-2', email: 'outsider@example.com' };
+
+type ServerFnInput = { data: { wsId: string; projectId: string } };
+type WorkspaceFnInput = { data: { wsId: string } };
+
+const callLoadWorkspaceProjects = loadWorkspaceProjects as unknown as (
+  input: WorkspaceFnInput
+) => Promise<unknown>;
+const callLoadProject = loadProject as unknown as (
+  input: ServerFnInput
+) => Promise<unknown>;
+const callLoadProjectHome = loadProjectHome as unknown as (
+  input: ServerFnInput
+) => Promise<unknown>;
+const callLoadProjectSettings = loadProjectSettings as unknown as (
+  input: ServerFnInput
+) => Promise<unknown>;
+
+const GATED_SERVER_FNS = [
+  {
+    name: 'loadWorkspaceProjects',
+    invoke: (wsId: string) => callLoadWorkspaceProjects({ data: { wsId } }),
+  },
+  {
+    name: 'loadProject',
+    invoke: (wsId: string) =>
+      callLoadProject({ data: { wsId, projectId: 'lumen' } }),
+  },
+  {
+    name: 'loadProjectHome',
+    invoke: (wsId: string) =>
+      callLoadProjectHome({ data: { wsId, projectId: 'lumen' } }),
+  },
+  {
+    name: 'loadProjectSettings',
+    invoke: (wsId: string) =>
+      callLoadProjectSettings({ data: { wsId, projectId: 'lumen' } }),
+  },
+] as const;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.getPermissions.mockResolvedValue({
+    containsPermission: () => false,
+  });
+});
+
+describe('readResearchAccess (server membership adapter)', () => {
+  it('allows a joined workspace member when research_app is enabled', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getFeatureFlag.mockResolvedValue(true);
+
+    const result = await readResearchAccess('internal');
+
+    expect(result).toEqual({
+      access: {
+        kind: 'allowed',
+        userId: MEMBER_USER.id,
+        workspaceId: 'ws-uuid-1',
+      },
+      user: MEMBER_USER,
+    });
+    expect(mocks.getSatelliteAppSessionUser).toHaveBeenCalledWith('research');
+    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+      useAdmin: true,
+      user: MEMBER_USER,
+    });
+    expect(mocks.getFeatureFlag).toHaveBeenCalledWith(
+      'ws-uuid-1',
+      'research_app'
+    );
+  });
+
+  it('denies a non-member (joined: false) without reading the feature flag', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
+    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: false });
+    mocks.getFeatureFlag.mockResolvedValue(true);
+
+    const result = await readResearchAccess('internal');
+
+    expect(result).toEqual({
+      access: { kind: 'not-found' },
+      user: OUTSIDER_USER,
+    });
+    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+      useAdmin: true,
+      user: OUTSIDER_USER,
+    });
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+  });
+
+  it('denies a workspace record without joined: true', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
+    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1' });
+    mocks.getFeatureFlag.mockResolvedValue(true);
+
+    const result = await readResearchAccess('internal');
+
+    expect(result).toEqual({
+      access: { kind: 'not-found' },
+      user: OUTSIDER_USER,
+    });
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+  });
+
+  it('denies when the workspace does not exist (null)', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+    mocks.getWorkspace.mockResolvedValue(null);
+    mocks.getFeatureFlag.mockResolvedValue(true);
+
+    const result = await readResearchAccess('missing-ws');
+
+    expect(result).toEqual({
+      access: { kind: 'not-found' },
+      user: MEMBER_USER,
+    });
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+  });
+
+  it('denies a member when research_app is disabled', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getFeatureFlag.mockResolvedValue(false);
+
+    const result = await readResearchAccess('internal');
+
+    expect(result).toEqual({
+      access: { kind: 'not-found' },
+      user: MEMBER_USER,
+    });
+  });
+
+  it('returns signed-out without querying workspaces or flags', async () => {
+    mocks.getSatelliteAppSessionUser.mockResolvedValue(null);
+
+    const result = await readResearchAccess('internal');
+
+    expect(result).toEqual({
+      access: { kind: 'signed-out' },
+      user: null,
+    });
+    expect(mocks.getWorkspace).not.toHaveBeenCalled();
+    expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+  });
+
+  it('threads an explicit knownUser into getWorkspace without re-reading session', async () => {
+    mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+    mocks.getFeatureFlag.mockResolvedValue(true);
+
+    const result = await readResearchAccess(
+      'internal',
+      MEMBER_USER as Parameters<typeof readResearchAccess>[1]
+    );
+
+    expect(result.access).toEqual({
+      kind: 'allowed',
+      userId: MEMBER_USER.id,
+      workspaceId: 'ws-uuid-1',
+    });
+    expect(mocks.getSatelliteAppSessionUser).not.toHaveBeenCalled();
+    expect(mocks.getWorkspace).toHaveBeenCalledWith('internal', {
+      useAdmin: true,
+      user: MEMBER_USER,
+    });
+  });
+});
+
+describe('Research server functions (requireAccess wiring)', () => {
+  it.each(GATED_SERVER_FNS)(
+    'allows a joined member through $name and records the last workspace cookie',
+    async ({ invoke }) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+      mocks.getFeatureFlag.mockResolvedValue(true);
+
+      const response = (await invoke('internal')) as { kind: string };
+
+      expect(response.kind).toBe('ok');
+      expect(mocks.notFound).not.toHaveBeenCalled();
+      expect(mocks.setCookie).toHaveBeenCalledWith(
+        LAST_WORKSPACE_COOKIE,
+        'ws-uuid-1',
+        expect.objectContaining({
+          httpOnly: true,
+          secure: true,
+          sameSite: 'lax',
+        })
+      );
+    }
+  );
+
+  it.each(GATED_SERVER_FNS)(
+    'denies an outsider (joined: false) calling $name with notFound',
+    async ({ invoke }) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(OUTSIDER_USER);
+      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: false });
+      mocks.getFeatureFlag.mockResolvedValue(true);
+
+      await expect(invoke('internal')).rejects.toThrow('NOT_FOUND');
+      expect(mocks.notFound).toHaveBeenCalledTimes(1);
+      expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+      expect(mocks.setCookie).not.toHaveBeenCalled();
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(GATED_SERVER_FNS)(
+    'denies a caller targeting a missing workspace in $name with notFound',
+    async ({ invoke }) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+      mocks.getWorkspace.mockResolvedValue(null);
+      mocks.getFeatureFlag.mockResolvedValue(true);
+
+      await expect(invoke('missing-ws')).rejects.toThrow('NOT_FOUND');
+      expect(mocks.notFound).toHaveBeenCalledTimes(1);
+      expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+      expect(mocks.setCookie).not.toHaveBeenCalled();
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(GATED_SERVER_FNS)(
+    'denies a member when research_app is off in $name with notFound',
+    async ({ invoke }) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(MEMBER_USER);
+      mocks.getWorkspace.mockResolvedValue({ id: 'ws-uuid-1', joined: true });
+      mocks.getFeatureFlag.mockResolvedValue(false);
+
+      await expect(invoke('internal')).rejects.toThrow('NOT_FOUND');
+      expect(mocks.notFound).toHaveBeenCalledTimes(1);
+      expect(mocks.setCookie).not.toHaveBeenCalled();
+      expect(mocks.getPermissions).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(GATED_SERVER_FNS)(
+    'returns SIGNED_OUT for an unauthenticated caller in $name without reading workspaces',
+    async ({ invoke }) => {
+      mocks.getSatelliteAppSessionUser.mockResolvedValue(null);
+
+      await expect(invoke('internal')).resolves.toEqual(SIGNED_OUT);
+      expect(mocks.getWorkspace).not.toHaveBeenCalled();
+      expect(mocks.getFeatureFlag).not.toHaveBeenCalled();
+      expect(mocks.setCookie).not.toHaveBeenCalled();
+    }
+  );
+});
