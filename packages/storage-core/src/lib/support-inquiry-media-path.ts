@@ -10,6 +10,7 @@ export type SupportInquiryMediaRejectionReason =
   | 'forbidden_requester'
   | 'empty_path'
   | 'unsafe_path_syntax'
+  | 'inquiry_id_collides_with_user'
   | 'foreign_or_missing_prefix'
   | 'not_listed_on_inquiry';
 
@@ -32,7 +33,8 @@ export interface SupportInquiryMediaRequester {
 export interface SupportInquiryMediaTarget {
   inquiryId: string | null | undefined;
   creatorId: string | null | undefined;
-  storedImages?: readonly string[] | null;
+  storedImages: readonly string[] | null;
+  inquiryIdCollidesWithUser: boolean;
 }
 
 function isSafeIdentifier(value: string | null | undefined): value is string {
@@ -90,15 +92,17 @@ export function authorizeSupportInquiryMediaRequester(input: {
 /**
  * Validates and resolves a single support-inquiry storage path once:
  * - Entries containing `/` must pass strict syntax checks and start with
- *   `${creatorId}/` or `${inquiryId}/`, and are signed as-is.
+ *   `${creatorId}/` or (when the inquiry ID does not collide with an existing
+ *   user ID) `${inquiryId}/`, and are signed as-is.
  * - Bare single-segment legacy names (no `/`) must pass strict syntax and
- *   length checks and resolve exclusively to `${inquiryId}/${name}` using the
- *   inquiry row's own ID.
+ *   length checks, require a non-colliding inquiry ID, and resolve exclusively
+ *   to `${inquiryId}/${name}` using the inquiry row's own ID.
  */
 export function validateSupportInquiryMediaPath(input: {
   inquiryId: string | null | undefined;
   creatorId: string | null | undefined;
   mediaPath: string;
+  inquiryIdCollidesWithUser: boolean;
 }): SupportInquiryMediaDecision {
   if (!isSafeIdentifier(input.inquiryId)) {
     return { ok: false, reason: 'invalid_inquiry_id' };
@@ -116,6 +120,9 @@ export function validateSupportInquiryMediaPath(input: {
   if (!input.mediaPath.includes('/')) {
     if (input.mediaPath.length > MAX_SUPPORT_INQUIRY_BARE_SEGMENT_LENGTH) {
       return { ok: false, reason: 'unsafe_path_syntax' };
+    }
+    if (input.inquiryIdCollidesWithUser) {
+      return { ok: false, reason: 'inquiry_id_collides_with_user' };
     }
     return {
       ok: true,
@@ -135,6 +142,9 @@ export function validateSupportInquiryMediaPath(input: {
 
   const legacyInquiryPrefix = `${input.inquiryId}/`;
   if (input.mediaPath.startsWith(legacyInquiryPrefix)) {
+    if (input.inquiryIdCollidesWithUser) {
+      return { ok: false, reason: 'inquiry_id_collides_with_user' };
+    }
     return {
       ok: true,
       storagePath: input.mediaPath,
@@ -151,18 +161,18 @@ export function validateSupportInquiryMediaPath(input: {
 export function collectAllowedSupportInquiryMediaPaths(input: {
   inquiryId: string | null | undefined;
   creatorId: string | null | undefined;
-  storedImages: readonly string[] | null | undefined;
+  storedImages: readonly string[] | null;
+  inquiryIdCollidesWithUser: boolean;
 }): Set<string> {
   const allowed = new Set<string>();
-  if (!input.storedImages) {
-    return allowed;
-  }
+  const images = input.storedImages ?? [];
 
-  for (const storedPath of input.storedImages) {
+  for (const storedPath of images) {
     const decision = validateSupportInquiryMediaPath({
       inquiryId: input.inquiryId,
       creatorId: input.creatorId,
       mediaPath: storedPath,
+      inquiryIdCollidesWithUser: input.inquiryIdCollidesWithUser,
     });
     if (decision.ok) {
       allowed.add(decision.storagePath);
@@ -174,7 +184,8 @@ export function collectAllowedSupportInquiryMediaPaths(input: {
 
 /**
  * End-to-end decision predicate for signing a requested support-inquiry
- * attachment path.
+ * attachment path. Always enforces membership against `inquiry.storedImages`
+ * (treating `null` as an empty list).
  */
 export function evaluateSupportInquiryMediaAccess(input: {
   requester: SupportInquiryMediaRequester;
@@ -194,20 +205,20 @@ export function evaluateSupportInquiryMediaAccess(input: {
     inquiryId: input.inquiry.inquiryId,
     creatorId: input.inquiry.creatorId,
     mediaPath: input.requestedPath,
+    inquiryIdCollidesWithUser: input.inquiry.inquiryIdCollidesWithUser,
   });
   if (!validated.ok) {
     return validated;
   }
 
-  if (input.inquiry.storedImages !== undefined) {
-    const allowed = collectAllowedSupportInquiryMediaPaths({
-      inquiryId: input.inquiry.inquiryId,
-      creatorId: input.inquiry.creatorId,
-      storedImages: input.inquiry.storedImages,
-    });
-    if (!allowed.has(validated.storagePath)) {
-      return { ok: false, reason: 'not_listed_on_inquiry' };
-    }
+  const allowed = collectAllowedSupportInquiryMediaPaths({
+    inquiryId: input.inquiry.inquiryId,
+    creatorId: input.inquiry.creatorId,
+    storedImages: input.inquiry.storedImages,
+    inquiryIdCollidesWithUser: input.inquiry.inquiryIdCollidesWithUser,
+  });
+  if (!allowed.has(validated.storagePath)) {
+    return { ok: false, reason: 'not_listed_on_inquiry' };
   }
 
   return validated;

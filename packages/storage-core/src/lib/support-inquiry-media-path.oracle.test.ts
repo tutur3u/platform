@@ -11,6 +11,7 @@ import {
   materializeStoredImages,
   predictSupportInquiryOutcome,
   resolveInquiryId,
+  resolveInquiryIdCollides,
   resolveOwnerUserId,
   resolveRequester,
   SI_CONSTRUCTED_HISTORIES,
@@ -29,7 +30,6 @@ interface InquiryMediaObservation {
   validateOnlyOk: unknown;
   validateOnlyVerdict: string;
   allowedSetSize: number;
-  directOmitAllowed: unknown;
 }
 
 function formatDecision(decision: SupportInquiryMediaDecision): string {
@@ -59,15 +59,15 @@ oracleProperty({
   owns: ['src/lib/support-inquiry-media-path.ts'],
   law: {
     statement:
-      'Support inquiry attachment signing permits only the authenticated inquiry creator on rows with a non-null creator_id, strictly rejects unsafe path syntax (control characters, padding, traversal, percent encodings, backslashes, repeated/edge slashes, URL schemes, query/fragment syntax, overlong bare segments), scopes slash-containing paths to the row creator_id or inquiry_id prefix, and resolves bare legacy single-segment filenames exclusively to ${row.id}/${name} without root-first or unchecked fallback signing.',
+      'Support inquiry attachment signing permits only the authenticated inquiry creator on rows with a non-null creator_id, enforces membership against required storedImages (treating null as empty), strictly rejects unsafe path syntax, scopes slash-containing paths to the row creator_id or non-colliding inquiry_id prefix, resolves bare legacy single-segment filenames exclusively to ${row.id}/${name} when inquiry_id does not collide with an existing user id (failing closed on collision lookup error), and rejects lookalike/foreign prefixes without root-first or unchecked fallback signing.',
     authority:
-      'Security Desk binding ruling G1/G4 for support_inquiries media-urls signer scope',
+      'Security Desk binding ruling G1/G4 + Addendum 2 for support_inquiries media-urls signer scope',
     limits:
-      'Verifies the shared framework-free path and requester decision predicate in storage-core. HTTP route integration, transport encoding, and logging redaction are verified in apps/web route tests and hand mutants.',
+      'Verifies the shared framework-free path, listing, user-id collision, and requester decision predicate in storage-core. HTTP route integration, public.users/auth.users lookup fail-closed behavior, transport encoding, and logging redaction are verified in apps/web route tests and hand mutants.',
   },
   histories: {
     arbitrary: supportInquiryCaseArbitrary,
-    runs: 300,
+    runs: 350,
     fixedSeeds: [20261206],
     states: SI_DECLARED_STATES,
     constructed: SI_CONSTRUCTED_HISTORIES,
@@ -78,9 +78,16 @@ oracleProperty({
       history.requesterKind,
       history.ownerKind
     );
-    const inquiryId = resolveInquiryId(history.inquiryIdKind);
+    const inquiryId = resolveInquiryId(
+      history.inquiryIdKind,
+      history.ownerKind,
+      history.collisionKind
+    );
     const creatorId = resolveOwnerUserId(history.ownerKind);
-    const requestedPath = materializePath(history.ownerKind, history.pathForm);
+    const inquiryIdCollidesWithUser = resolveInquiryIdCollides(
+      history.collisionKind
+    );
+    const requestedPath = materializePath(history);
     const storedImages = materializeStoredImages(history);
 
     try {
@@ -91,23 +98,25 @@ oracleProperty({
       });
       const decision = evaluateSupportInquiryMediaAccess({
         requester,
-        inquiry: { inquiryId, creatorId, storedImages },
+        inquiry: {
+          inquiryId,
+          creatorId,
+          storedImages,
+          inquiryIdCollidesWithUser,
+        },
         requestedPath,
       });
       const validateOnly = validateSupportInquiryMediaPath({
         inquiryId,
         creatorId,
         mediaPath: requestedPath,
+        inquiryIdCollidesWithUser,
       });
       const allowedSet = collectAllowedSupportInquiryMediaPaths({
         inquiryId,
         creatorId,
         storedImages,
-      });
-      const directOmit = evaluateSupportInquiryMediaAccess({
-        requester,
-        inquiry: { inquiryId, creatorId },
-        requestedPath,
+        inquiryIdCollidesWithUser,
       });
 
       const decisionVerdict = formatDecision(decision);
@@ -124,7 +133,6 @@ oracleProperty({
         validateOnlyOk: validateOnly.ok,
         validateOnlyVerdict: formatDecision(validateOnly),
         allowedSetSize: allowedSet.size,
-        directOmitAllowed: directOmit.ok,
       } satisfies InquiryMediaObservation);
     } catch (error) {
       observe(
@@ -209,12 +217,6 @@ oracleProperty({
         obs.allowedSetSize,
         expected.allowedSetSize
       ),
-      differs(
-        'directOmitAllowed',
-        'SI-direct-omit-allowed',
-        obs.directOmitAllowed,
-        expected.directOmitAllowed
-      ),
     ];
 
     return checks.find((verdict) => verdict !== undefined) ?? pass;
@@ -242,6 +244,20 @@ oracleProperty({
       name: 'rejects_corrupted_null_creator_allowed',
       law: 'SI-decision-verdict',
       history: { constructed: 'null_creator_denied' },
+      corrupt: corruptResult({ decisionVerdict: 'allowed:creator' }),
+    },
+    {
+      name: 'rejects_corrupted_user_id_collision_allowed',
+      law: 'SI-decision-verdict',
+      history: {
+        constructed: 'creator_row_id_equals_foreign_user_legacy_denied',
+      },
+      corrupt: corruptResult({ decisionVerdict: 'allowed:legacy_inquiry' }),
+    },
+    {
+      name: 'rejects_corrupted_stored_images_null_allowed',
+      law: 'SI-decision-verdict',
+      history: { constructed: 'creator_stored_images_null_denied' },
       corrupt: corruptResult({ decisionVerdict: 'allowed:creator' }),
     },
   ],

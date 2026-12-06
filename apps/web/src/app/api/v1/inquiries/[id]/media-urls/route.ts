@@ -1,7 +1,6 @@
 import {
   authorizeSupportInquiryMediaRequester,
-  collectAllowedSupportInquiryMediaPaths,
-  validateSupportInquiryMediaPath,
+  evaluateSupportInquiryMediaAccess,
 } from '@tuturuuu/storage-core/support-inquiry-media-path';
 import { createDynamicAdminClient } from '@tuturuuu/supabase/next/server';
 import { encodeStoragePath } from '@tuturuuu/utils/storage-path';
@@ -14,6 +13,68 @@ const mediaUrlSchema = z.object({
 });
 
 const inquiryIdSchema = z.guid();
+
+function isAuthUserNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
+  }
+  const candidate = error as { status?: unknown; code?: unknown };
+  return candidate.status === 404 || candidate.code === 'user_not_found';
+}
+
+/**
+ * Checks whether an inquiry row ID collides with an existing user ID in either
+ * `public.users` or `auth.users`. Fails closed (returns `true`) on any lookup
+ * error so inquiry-ID-scoped legacy paths cannot reach a user's upload folder.
+ */
+async function inquiryIdCollidesWithExistingUser(
+  sbAdmin: Awaited<ReturnType<typeof createDynamicAdminClient>>,
+  inquiryId: string
+): Promise<boolean> {
+  try {
+    const { data: publicUser, error: publicUserError } = await sbAdmin
+      .from('users')
+      .select('id')
+      .eq('id', inquiryId)
+      .maybeSingle();
+
+    if (publicUserError) {
+      console.warn('Support inquiry public.users collision lookup failed', {
+        inquiryId,
+      });
+      return true;
+    }
+
+    if (publicUser?.id) {
+      return true;
+    }
+
+    const authAdmin = sbAdmin.auth?.admin;
+    if (!authAdmin || typeof authAdmin.getUserById !== 'function') {
+      console.warn('Support inquiry auth.users admin client unavailable', {
+        inquiryId,
+      });
+      return true;
+    }
+
+    const { data: authUserData, error: authUserError } =
+      await authAdmin.getUserById(inquiryId);
+
+    if (authUserError && !isAuthUserNotFoundError(authUserError)) {
+      console.warn('Support inquiry auth.users collision lookup failed', {
+        inquiryId,
+      });
+      return true;
+    }
+
+    return Boolean(authUserData?.user?.id);
+  } catch {
+    console.warn('Support inquiry user-id collision lookup threw', {
+      inquiryId,
+    });
+    return true;
+  }
+}
 
 export const POST = withSessionAuth<{ id: string }>(
   async (request, { user }, params) => {
@@ -68,21 +129,26 @@ export const POST = withSessionAuth<{ id: string }>(
         return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
       }
 
-      const allowedPaths = collectAllowedSupportInquiryMediaPaths({
+      const inquiryIdCollidesWithUser = await inquiryIdCollidesWithExistingUser(
+        sbAdmin,
+        rowInquiryId
+      );
+      const inquiryTarget = {
         inquiryId: rowInquiryId,
         creatorId,
-        storedImages: inquiry.images,
-      });
+        storedImages: inquiry.images ?? null,
+        inquiryIdCollidesWithUser,
+      };
 
       const entries = await Promise.all(
         parsed.data.mediaPaths.map(async (mediaPath) => {
-          const decision = validateSupportInquiryMediaPath({
-            inquiryId: rowInquiryId,
-            creatorId,
-            mediaPath,
+          const decision = evaluateSupportInquiryMediaAccess({
+            requester: { userId: user.id },
+            inquiry: inquiryTarget,
+            requestedPath: mediaPath,
           });
 
-          if (!decision.ok || !allowedPaths.has(decision.storagePath)) {
+          if (!decision.ok) {
             console.warn('Rejected support inquiry media path', {
               inquiryId: rowInquiryId,
             });

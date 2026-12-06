@@ -13,14 +13,21 @@ const BARE_OVER_LENGTH_NAME = `${'b'.repeat(252)}.png`; // 256 chars
 export type OracleRequesterKind = 'creator' | 'other_user' | 'staff' | 'anon';
 export type OracleOwnerKind = 'owner_a' | 'owner_b' | 'none';
 export type OracleInquiryIdKind = 'valid' | 'invalid';
+export type OracleInquiryCollisionKind =
+  | 'none'
+  | 'foreign_user_id'
+  | 'own_user_id'
+  | 'lookup_error';
 export type OraclePathForm =
   | 'own_new'
   | 'own_legacy'
   | 'bare_legacy_name'
   | 'bare_max_length'
   | 'bare_too_long'
+  | 'bare_stored_own_requested'
   | 'foreign_user_prefix'
   | 'foreign_inquiry_prefix'
+  | 'lookalike_prefix'
   | 'traversal_dotdot'
   | 'encoded_traversal'
   | 'encoded_percent'
@@ -42,6 +49,7 @@ export interface SupportInquiryOracleCase {
   requesterKind: OracleRequesterKind;
   ownerKind: OracleOwnerKind;
   inquiryIdKind: OracleInquiryIdKind;
+  collisionKind: OracleInquiryCollisionKind;
   pathForm: OraclePathForm;
   storedImagesNull: boolean;
 }
@@ -51,7 +59,6 @@ export interface SupportInquiryOracleExpected {
   storagePath: string | null;
   validateOnlyVerdict: string;
   allowedSetSize: number;
-  directOmitAllowed: boolean;
 }
 
 export function resolveOwnerUserId(ownerKind: OracleOwnerKind): string | null {
@@ -65,17 +72,12 @@ export function resolveRequester(
   ownerKind: OracleOwnerKind
 ): { userId: string | null; isStaff: boolean } {
   const ownerId = resolveOwnerUserId(ownerKind);
-  if (requesterKind === 'anon') {
-    return { userId: null, isStaff: false };
-  }
+  if (requesterKind === 'anon') return { userId: null, isStaff: false };
   if (requesterKind === 'staff') {
     return { userId: ORACLE_STAFF_USER, isStaff: true };
   }
   if (requesterKind === 'creator') {
-    return {
-      userId: ownerId ?? ORACLE_OWNER_A,
-      isStaff: false,
-    };
+    return { userId: ownerId ?? ORACLE_OWNER_A, isStaff: false };
   }
   return {
     userId: ownerId === ORACLE_OWNER_A ? ORACLE_OWNER_B : ORACLE_OWNER_A,
@@ -83,33 +85,58 @@ export function resolveRequester(
   };
 }
 
-export function resolveInquiryId(kind: OracleInquiryIdKind): string {
-  return kind === 'valid' ? ORACLE_INQUIRY_ID : 'bad/inquiry';
+export function resolveInquiryId(
+  kind: OracleInquiryIdKind,
+  ownerKind: OracleOwnerKind,
+  collisionKind: OracleInquiryCollisionKind
+): string {
+  if (kind === 'invalid') return 'bad/inquiry';
+  const ownerId = resolveOwnerUserId(ownerKind) ?? ORACLE_OWNER_A;
+  if (collisionKind === 'own_user_id') return ownerId;
+  if (collisionKind === 'foreign_user_id') {
+    return ownerId === ORACLE_OWNER_A ? ORACLE_OWNER_B : ORACLE_OWNER_A;
+  }
+  return ORACLE_INQUIRY_ID;
 }
 
-export function materializePath(
-  ownerKind: OracleOwnerKind,
-  pathForm: OraclePathForm
-): string {
-  const ownerPrefixId = resolveOwnerUserId(ownerKind) ?? ORACLE_OWNER_A;
+export function resolveInquiryIdCollides(
+  collisionKind: OracleInquiryCollisionKind
+): boolean {
+  return collisionKind !== 'none';
+}
+
+export function materializePath(testCase: SupportInquiryOracleCase): string {
+  const ownerPrefixId =
+    resolveOwnerUserId(testCase.ownerKind) ?? ORACLE_OWNER_A;
   const foreignUserId =
     ownerPrefixId === ORACLE_OWNER_A ? ORACLE_OWNER_B : ORACLE_OWNER_A;
+  const inquiryId = resolveInquiryId(
+    testCase.inquiryIdKind,
+    testCase.ownerKind,
+    testCase.collisionKind
+  );
+  const effectiveInquiryPrefix =
+    testCase.inquiryIdKind === 'valid' ? inquiryId : ORACLE_INQUIRY_ID;
 
-  switch (pathForm) {
+  switch (testCase.pathForm) {
     case 'own_new':
       return `${ownerPrefixId}/${ORACLE_UPLOAD_UUID}-café shot.png`;
     case 'own_legacy':
-      return `${ORACLE_INQUIRY_ID}/legacy shot.png`;
+      return `${effectiveInquiryPrefix}/legacy shot.png`;
     case 'bare_legacy_name':
       return 'photo shot.png';
     case 'bare_max_length':
       return BARE_MAX_LENGTH_NAME;
     case 'bare_too_long':
       return BARE_OVER_LENGTH_NAME;
+    case 'bare_stored_own_requested':
+      return `${ownerPrefixId}/bare-collision.png`;
     case 'foreign_user_prefix':
       return `${foreignUserId}/${ORACLE_UPLOAD_UUID}-secret.png`;
     case 'foreign_inquiry_prefix':
       return `${ORACLE_OTHER_INQUIRY_ID}/secret.png`;
+    case 'lookalike_prefix':
+      return `${ownerPrefixId}-evil/secret.png`;
     case 'traversal_dotdot':
       return `${ownerPrefixId}/../${foreignUserId}/secret.png`;
     case 'encoded_traversal':
@@ -148,16 +175,16 @@ export function materializePath(
 export function materializeStoredImages(
   testCase: SupportInquiryOracleCase
 ): string[] | null {
-  if (testCase.storedImagesNull) {
-    return null;
+  if (testCase.storedImagesNull) return null;
+  if (testCase.pathForm === 'bare_stored_own_requested') {
+    return ['bare-collision.png'];
   }
-  const requested = materializePath(testCase.ownerKind, testCase.pathForm);
   if (testCase.pathForm === 'unlisted_own_new') {
     const ownerPrefixId =
       resolveOwnerUserId(testCase.ownerKind) ?? ORACLE_OWNER_A;
     return [`${ownerPrefixId}/${ORACLE_UPLOAD_UUID}-different.png`];
   }
-  return [requested];
+  return [materializePath(testCase)];
 }
 
 const UNSAFE_PATH_FORMS = new Set<OraclePathForm>([
@@ -178,48 +205,57 @@ const UNSAFE_PATH_FORMS = new Set<OraclePathForm>([
   'fragment',
 ]);
 
-const FOREIGN_PREFIX_FORMS = new Set<OraclePathForm>([
-  'foreign_user_prefix',
-  'foreign_inquiry_prefix',
-]);
-
 function predictValidateOnly(testCase: SupportInquiryOracleCase): string {
-  if (testCase.inquiryIdKind === 'invalid') {
-    return 'denied:invalid_inquiry_id';
-  }
-  if (testCase.ownerKind === 'none') {
-    return 'denied:missing_creator';
-  }
-  if (testCase.pathForm === 'empty') {
-    return 'denied:empty_path';
-  }
+  if (testCase.inquiryIdKind === 'invalid') return 'denied:invalid_inquiry_id';
+  if (testCase.ownerKind === 'none') return 'denied:missing_creator';
+  if (testCase.pathForm === 'empty') return 'denied:empty_path';
   if (UNSAFE_PATH_FORMS.has(testCase.pathForm)) {
     return 'denied:unsafe_path_syntax';
-  }
-  if (FOREIGN_PREFIX_FORMS.has(testCase.pathForm)) {
-    return 'denied:foreign_or_missing_prefix';
   }
   if (
     testCase.pathForm === 'bare_legacy_name' ||
     testCase.pathForm === 'bare_max_length'
   ) {
-    return 'allowed:legacy_bare_name';
+    return testCase.collisionKind !== 'none'
+      ? 'denied:inquiry_id_collides_with_user'
+      : 'allowed:legacy_bare_name';
+  }
+  if (
+    testCase.pathForm === 'own_new' ||
+    testCase.pathForm === 'unlisted_own_new' ||
+    testCase.pathForm === 'bare_stored_own_requested'
+  ) {
+    return 'allowed:creator';
   }
   if (testCase.pathForm === 'own_legacy') {
-    return 'allowed:legacy_inquiry';
+    if (testCase.collisionKind === 'own_user_id') return 'allowed:creator';
+    return testCase.collisionKind !== 'none'
+      ? 'denied:inquiry_id_collides_with_user'
+      : 'allowed:legacy_inquiry';
   }
-  return 'allowed:creator';
+  if (
+    testCase.pathForm === 'foreign_user_prefix' &&
+    testCase.collisionKind === 'foreign_user_id'
+  ) {
+    return 'denied:inquiry_id_collides_with_user';
+  }
+  return 'denied:foreign_or_missing_prefix';
 }
 
 export function predictSupportInquiryOutcome(
   testCase: SupportInquiryOracleCase
 ): SupportInquiryOracleExpected {
   const validateOnlyVerdict = predictValidateOnly(testCase);
-  const requested = materializePath(testCase.ownerKind, testCase.pathForm);
+  const requested = materializePath(testCase);
+  const inquiryId = resolveInquiryId(
+    testCase.inquiryIdKind,
+    testCase.ownerKind,
+    testCase.collisionKind
+  );
   const resolvedStoragePath =
     testCase.pathForm === 'bare_legacy_name' ||
     testCase.pathForm === 'bare_max_length'
-      ? `${ORACLE_INQUIRY_ID}/${requested}`
+      ? `${inquiryId}/${requested}`
       : requested;
 
   let allowedSetSize = 0;
@@ -228,19 +264,14 @@ export function predictSupportInquiryOutcome(
     testCase.inquiryIdKind === 'valid' &&
     testCase.ownerKind !== 'none'
   ) {
-    if (testCase.pathForm === 'unlisted_own_new') {
+    if (testCase.pathForm === 'bare_stored_own_requested') {
+      allowedSetSize = testCase.collisionKind === 'none' ? 1 : 0;
+    } else if (testCase.pathForm === 'unlisted_own_new') {
       allowedSetSize = 1;
     } else if (validateOnlyVerdict.startsWith('allowed:')) {
       allowedSetSize = 1;
     }
   }
-
-  const requesterAllowed =
-    testCase.requesterKind === 'creator' &&
-    testCase.inquiryIdKind === 'valid' &&
-    testCase.ownerKind !== 'none';
-  const directOmitAllowed =
-    requesterAllowed && validateOnlyVerdict.startsWith('allowed:');
 
   if (testCase.requesterKind === 'anon') {
     return {
@@ -248,7 +279,6 @@ export function predictSupportInquiryOutcome(
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
   if (testCase.inquiryIdKind === 'invalid') {
@@ -257,7 +287,6 @@ export function predictSupportInquiryOutcome(
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
   if (testCase.ownerKind === 'none') {
@@ -266,7 +295,6 @@ export function predictSupportInquiryOutcome(
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
   if (testCase.requesterKind !== 'creator') {
@@ -275,7 +303,6 @@ export function predictSupportInquiryOutcome(
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
   if (!validateOnlyVerdict.startsWith('allowed:')) {
@@ -284,16 +311,18 @@ export function predictSupportInquiryOutcome(
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
-  if (testCase.storedImagesNull || testCase.pathForm === 'unlisted_own_new') {
+  if (
+    testCase.storedImagesNull ||
+    testCase.pathForm === 'unlisted_own_new' ||
+    testCase.pathForm === 'bare_stored_own_requested'
+  ) {
     return {
       decisionVerdict: 'denied:not_listed_on_inquiry',
       storagePath: null,
       validateOnlyVerdict,
       allowedSetSize,
-      directOmitAllowed,
     };
   }
 
@@ -302,7 +331,6 @@ export function predictSupportInquiryOutcome(
     storagePath: resolvedStoragePath,
     validateOnlyVerdict,
     allowedSetSize,
-    directOmitAllowed,
   };
 }
 
@@ -312,8 +340,10 @@ export const ALL_PATH_FORMS: readonly OraclePathForm[] = [
   'bare_legacy_name',
   'bare_max_length',
   'bare_too_long',
+  'bare_stored_own_requested',
   'foreign_user_prefix',
   'foreign_inquiry_prefix',
+  'lookalike_prefix',
   'traversal_dotdot',
   'encoded_traversal',
   'encoded_percent',
@@ -342,6 +372,7 @@ export const SI_DECLARED_STATES: readonly string[] = [
   'denied:forbidden_requester',
   'denied:empty_path',
   'denied:unsafe_path_syntax',
+  'denied:inquiry_id_collides_with_user',
   'denied:foreign_or_missing_prefix',
   'denied:not_listed_on_inquiry',
 ];
@@ -352,10 +383,20 @@ export interface SupportInquiryConstructedHistory {
   build: () => SupportInquiryOracleCase;
 }
 
+const DEFAULT_CASE: SupportInquiryOracleCase = {
+  requesterKind: 'creator',
+  ownerKind: 'owner_a',
+  inquiryIdKind: 'valid',
+  collisionKind: 'none',
+  pathForm: 'own_new',
+  storedImagesNull: false,
+};
+
 function c(
   name: string,
-  history: SupportInquiryOracleCase
+  patch: Partial<SupportInquiryOracleCase>
 ): SupportInquiryConstructedHistory {
+  const history: SupportInquiryOracleCase = { ...DEFAULT_CASE, ...patch };
   return {
     name,
     enters: [predictSupportInquiryOutcome(history).decisionVerdict],
@@ -365,221 +406,115 @@ function c(
 
 export const SI_CONSTRUCTED_HISTORIES: readonly SupportInquiryConstructedHistory[] =
   [
-    c('creator_own_new_allowed', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'own_new',
-      storedImagesNull: false,
-    }),
-    c('creator_own_legacy_allowed', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'own_legacy',
-      storedImagesNull: false,
-    }),
-    c('creator_bare_legacy_allowed', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'bare_legacy_name',
-      storedImagesNull: false,
-    }),
-    c('creator_bare_max_length_allowed', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'bare_max_length',
-      storedImagesNull: false,
-    }),
-    c('creator_bare_too_long_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'bare_too_long',
-      storedImagesNull: false,
-    }),
+    c('creator_own_new_allowed', { pathForm: 'own_new' }),
+    c('creator_own_legacy_allowed', { pathForm: 'own_legacy' }),
+    c('creator_bare_legacy_allowed', { pathForm: 'bare_legacy_name' }),
+    c('creator_bare_max_length_allowed', { pathForm: 'bare_max_length' }),
+    c('creator_bare_too_long_denied', { pathForm: 'bare_too_long' }),
     c('creator_foreign_user_prefix_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
       pathForm: 'foreign_user_prefix',
-      storedImagesNull: false,
     }),
     c('creator_foreign_inquiry_prefix_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
       pathForm: 'foreign_inquiry_prefix',
-      storedImagesNull: false,
     }),
-    c('creator_traversal_dotdot_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'traversal_dotdot',
-      storedImagesNull: false,
+    c('creator_lookalike_prefix_denied', { pathForm: 'lookalike_prefix' }),
+    c('creator_row_id_equals_foreign_user_legacy_denied', {
+      collisionKind: 'foreign_user_id',
+      pathForm: 'own_legacy',
     }),
-    c('creator_encoded_traversal_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'encoded_traversal',
-      storedImagesNull: false,
+    c('creator_row_id_equals_foreign_user_bare_denied', {
+      collisionKind: 'foreign_user_id',
+      pathForm: 'bare_legacy_name',
     }),
-    c('creator_encoded_percent_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'encoded_percent',
-      storedImagesNull: false,
+    c('creator_row_id_equals_own_user_bare_stored_denied', {
+      collisionKind: 'own_user_id',
+      pathForm: 'bare_stored_own_requested',
     }),
-    c('creator_backslash_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'backslash',
-      storedImagesNull: false,
+    c('creator_collision_lookup_error_fail_closed_denied', {
+      collisionKind: 'lookup_error',
+      pathForm: 'bare_legacy_name',
     }),
-    c('creator_double_slash_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'double_slash',
-      storedImagesNull: false,
-    }),
-    c('creator_leading_slash_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'leading_slash',
-      storedImagesNull: false,
-    }),
-    c('creator_trailing_slash_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'trailing_slash',
-      storedImagesNull: false,
-    }),
-    c('creator_https_url_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'https_url',
-      storedImagesNull: false,
-    }),
-    c('creator_https_bare_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'https_bare',
-      storedImagesNull: false,
-    }),
-    c('creator_control_char_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'control_char',
-      storedImagesNull: false,
-    }),
-    c('creator_whitespace_padded_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'whitespace_padded',
-      storedImagesNull: false,
-    }),
-    c('creator_dot_segment_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'dot_segment',
-      storedImagesNull: false,
-    }),
-    c('creator_query_string_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'query_string',
-      storedImagesNull: false,
-    }),
-    c('creator_fragment_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'fragment',
-      storedImagesNull: false,
-    }),
-    c('creator_empty_path_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'empty',
-      storedImagesNull: false,
-    }),
-    c('creator_unlisted_own_new_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'unlisted_own_new',
-      storedImagesNull: false,
-    }),
-    c('creator_stored_images_null_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_b',
-      inquiryIdKind: 'valid',
+    c('creator_row_id_collision_still_allows_creator_prefix', {
+      collisionKind: 'foreign_user_id',
       pathForm: 'own_new',
+    }),
+    c('creator_traversal_dotdot_denied', { pathForm: 'traversal_dotdot' }),
+    c('creator_encoded_traversal_denied', { pathForm: 'encoded_traversal' }),
+    c('creator_encoded_percent_denied', { pathForm: 'encoded_percent' }),
+    c('creator_backslash_denied', { pathForm: 'backslash' }),
+    c('creator_double_slash_denied', { pathForm: 'double_slash' }),
+    c('creator_leading_slash_denied', { pathForm: 'leading_slash' }),
+    c('creator_trailing_slash_denied', { pathForm: 'trailing_slash' }),
+    c('creator_https_url_denied', { pathForm: 'https_url' }),
+    c('creator_https_bare_denied', { pathForm: 'https_bare' }),
+    c('creator_control_char_denied', { pathForm: 'control_char' }),
+    c('creator_whitespace_padded_denied', { pathForm: 'whitespace_padded' }),
+    c('creator_dot_segment_denied', { pathForm: 'dot_segment' }),
+    c('creator_query_string_denied', { pathForm: 'query_string' }),
+    c('creator_fragment_denied', { pathForm: 'fragment' }),
+    c('creator_empty_path_denied', { pathForm: 'empty' }),
+    c('creator_unlisted_own_new_denied', { pathForm: 'unlisted_own_new' }),
+    c('creator_stored_images_null_denied', {
+      ownerKind: 'owner_b',
       storedImagesNull: true,
     }),
-    c('null_creator_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'none',
-      inquiryIdKind: 'valid',
-      pathForm: 'own_new',
-      storedImagesNull: false,
-    }),
-    c('other_user_denied', {
-      requesterKind: 'other_user',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'own_new',
-      storedImagesNull: false,
-    }),
+    c('null_creator_denied', { ownerKind: 'none' }),
+    c('other_user_denied', { requesterKind: 'other_user' }),
     c('staff_non_creator_denied', {
       requesterKind: 'staff',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
       pathForm: 'bare_legacy_name',
-      storedImagesNull: false,
     }),
-    c('anon_denied', {
-      requesterKind: 'anon',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'valid',
-      pathForm: 'own_new',
-      storedImagesNull: false,
-    }),
-    c('invalid_inquiry_id_denied', {
-      requesterKind: 'creator',
-      ownerKind: 'owner_a',
-      inquiryIdKind: 'invalid',
-      pathForm: 'own_new',
-      storedImagesNull: false,
-    }),
+    c('anon_denied', { requesterKind: 'anon' }),
+    c('invalid_inquiry_id_denied', { inquiryIdKind: 'invalid' }),
   ];
 
+// Weighted distribution preserves full shrinkability while ensuring generated
+// histories under fixed seed 20261206 reach every allowed and denied outcome.
 export const supportInquiryCaseArbitrary: fc.Arbitrary<SupportInquiryOracleCase> =
   fc.record({
     requesterKind: fc.constantFrom<OracleRequesterKind>(
+      'creator',
+      'creator',
+      'creator',
       'creator',
       'other_user',
       'staff',
       'anon'
     ),
-    ownerKind: fc.constantFrom<OracleOwnerKind>('owner_a', 'owner_b', 'none'),
-    inquiryIdKind: fc.constantFrom<OracleInquiryIdKind>('valid', 'invalid'),
-    pathForm: fc.constantFrom<OraclePathForm>(...ALL_PATH_FORMS),
-    storedImagesNull: fc.boolean(),
+    ownerKind: fc.constantFrom<OracleOwnerKind>(
+      'owner_a',
+      'owner_a',
+      'owner_b',
+      'owner_b',
+      'none'
+    ),
+    inquiryIdKind: fc.constantFrom<OracleInquiryIdKind>(
+      'valid',
+      'valid',
+      'valid',
+      'valid',
+      'invalid'
+    ),
+    collisionKind: fc.constantFrom<OracleInquiryCollisionKind>(
+      'none',
+      'none',
+      'none',
+      'foreign_user_id',
+      'own_user_id',
+      'lookup_error'
+    ),
+    pathForm: fc.constantFrom<OraclePathForm>(
+      'own_new',
+      'own_new',
+      'own_legacy',
+      'own_legacy',
+      'bare_legacy_name',
+      'bare_legacy_name',
+      'unlisted_own_new',
+      'unlisted_own_new',
+      'empty',
+      'empty',
+      ...ALL_PATH_FORMS
+    ),
+    storedImagesNull: fc.constantFrom<boolean>(false, false, false, true),
   });

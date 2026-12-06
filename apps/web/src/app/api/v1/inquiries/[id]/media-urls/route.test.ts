@@ -14,8 +14,16 @@ const state = vi.hoisted(() => ({
   actorEmail: 'user@example.com',
   creatorId: '00000000-0000-4000-8000-000000008001' as string | null,
   rowId: '00000000-0000-4000-8000-000000008002',
-  images: [] as string[],
+  images: [] as string[] | null,
   inquiryExists: true,
+  publicUserCollision: false,
+  publicUserLookupError: null as { message: string } | null,
+  authUserCollision: false,
+  authUserLookupError: null as {
+    status?: number;
+    code?: string;
+    message: string;
+  } | null,
   sign: vi.fn(),
 }));
 
@@ -32,31 +40,63 @@ vi.mock('@/lib/api-auth', () => ({
       handler(
         request,
         { user: { id: state.actorId, email: state.actorEmail } },
-        { id }
+        { id: state.rowId }
       ),
 }));
 
 vi.mock('@tuturuuu/supabase/next/server', () => ({
-  createDynamicAdminClient: async () => {
-    const query = {
-      select: () => query,
-      eq: () => query,
-      maybeSingle: async () => ({
-        data: state.inquiryExists
-          ? {
-              id: state.rowId,
-              creator_id: state.creatorId,
-              images: state.images,
-            }
-          : null,
-        error: null,
-      }),
-    };
-    return {
-      from: () => query,
-      storage: { from: () => ({ createSignedUrl: state.sign }) },
-    };
-  },
+  createDynamicAdminClient: async () => ({
+    from: (table: string) => {
+      if (table === 'users') {
+        const userQuery = {
+          select: () => userQuery,
+          eq: () => userQuery,
+          maybeSingle: async () => ({
+            data: state.publicUserCollision ? { id: state.rowId } : null,
+            error: state.publicUserLookupError,
+          }),
+        };
+        return userQuery;
+      }
+
+      const inquiryQuery = {
+        select: () => inquiryQuery,
+        eq: () => inquiryQuery,
+        maybeSingle: async () => ({
+          data: state.inquiryExists
+            ? {
+                id: state.rowId,
+                creator_id: state.creatorId,
+                images: state.images,
+              }
+            : null,
+          error: null,
+        }),
+      };
+      return inquiryQuery;
+    },
+    auth: {
+      admin: {
+        getUserById: async () => {
+          if (state.authUserLookupError) {
+            return {
+              data: { user: null },
+              error: state.authUserLookupError,
+            };
+          }
+          return {
+            data: {
+              user: state.authUserCollision ? { id: state.rowId } : null,
+            },
+            error: state.authUserCollision
+              ? null
+              : { status: 404, code: 'user_not_found', message: 'Not found' },
+          };
+        },
+      },
+    },
+    storage: { from: () => ({ createSignedUrl: state.sign }) },
+  }),
 }));
 
 beforeEach(() => {
@@ -67,6 +107,10 @@ beforeEach(() => {
   state.rowId = id;
   state.images = [];
   state.inquiryExists = true;
+  state.publicUserCollision = false;
+  state.publicUserLookupError = null;
+  state.authUserCollision = false;
+  state.authUserLookupError = null;
   state.sign.mockResolvedValue({
     data: { signedUrl: 'https://example.test/signed' },
     error: null,
@@ -75,11 +119,14 @@ beforeEach(() => {
 
 async function postMediaUrls(mediaPaths: string[]) {
   const response = await POST(
-    new NextRequest(`http://localhost/api/v1/inquiries/${id}/media-urls`, {
-      method: 'POST',
-      body: JSON.stringify({ mediaPaths }),
-    }),
-    { params: Promise.resolve({ id }) }
+    new NextRequest(
+      `http://localhost/api/v1/inquiries/${state.rowId}/media-urls`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mediaPaths }),
+      }
+    ),
+    { params: Promise.resolve({ id: state.rowId }) }
   );
   return {
     status: response.status,
@@ -108,6 +155,66 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it('refuses owned path not listed in inquiry.images and treats null images as empty', async () => {
+    state.images = [`${actor}/listed.png`];
+    expect((await postMediaUrls([`${actor}/unlisted.png`])).body).toEqual({
+      urls: {},
+    });
+    expect(state.sign).not.toHaveBeenCalled();
+
+    state.images = null;
+    expect((await postMediaUrls([`${actor}/listed.png`])).body).toEqual({
+      urls: {},
+    });
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('denies inquiry-id and bare-name forms when row.id matches an existing public.users id', async () => {
+    state.rowId = victim;
+    state.publicUserCollision = true;
+    const victimPrefixed = `${victim}/11111111-1111-4111-8111-111111111111-secret.png`;
+    const bareName = '11111111-1111-4111-8111-111111111111-secret.png';
+
+    expect(await sign(victimPrefixed)).toEqual({ urls: {} });
+    expect(await sign(bareName)).toEqual({ urls: {} });
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('denies inquiry-id and bare-name forms when row.id matches an existing auth.users id', async () => {
+    state.rowId = victim;
+    state.authUserCollision = true;
+    const victimPrefixed = `${victim}/11111111-1111-4111-8111-111111111111-secret.png`;
+    const bareName = '11111111-1111-4111-8111-111111111111-secret.png';
+
+    expect(await sign(victimPrefixed)).toEqual({ urls: {} });
+    expect(await sign(bareName)).toEqual({ urls: {} });
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on public.users or auth.users collision lookup error for legacy paths', async () => {
+    state.publicUserLookupError = { message: 'db timeout' };
+    expect(await sign(`${id}/legacy.png`)).toEqual({ urls: {} });
+    expect(await sign('legacy.png')).toEqual({ urls: {} });
+    expect(state.sign).not.toHaveBeenCalled();
+
+    state.publicUserLookupError = null;
+    state.authUserLookupError = { status: 500, message: 'auth unavailable' };
+    expect(await sign(`${id}/legacy.png`)).toEqual({ urls: {} });
+    expect(await sign('legacy.png')).toEqual({ urls: {} });
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('still allows creator-prefixed uploads when row.id collides with a user id', async () => {
+    state.rowId = victim;
+    state.publicUserCollision = true;
+    const ownPath = `${actor}/own-upload.png`;
+    expect(await sign(ownPath)).toEqual({
+      urls: { [ownPath]: 'https://example.test/signed' },
+    });
+    expect(state.sign).toHaveBeenCalledTimes(1);
+    expect(state.sign).toHaveBeenCalledWith(ownPath, 300);
   });
 
   it('refuses foreign inquiry prefix and lookalike prefixes', async () => {
@@ -199,7 +306,6 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
     });
     expect(state.sign).toHaveBeenCalledTimes(1);
     expect(state.sign).toHaveBeenCalledWith(`${id}/legacy%20shot.png`, 300);
-    // Bare name on requester's row never signs victim's user or inquiry folder
     expect(state.sign).not.toHaveBeenCalledWith(
       expect.stringContaining(victim),
       expect.anything()
