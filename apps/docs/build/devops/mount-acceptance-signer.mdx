@@ -1,0 +1,141 @@
+---
+title: 'Mount acceptance signer'
+description: 'The dark Worker that signs signed-in mount acceptance receipts for the Wave 4 apps, the v2 receipt the publish verifier checks field by field, the QA client that requests it, and key rotation and revocation.'
+updatedAt: '2026-12-07'
+audience: developers
+---
+
+<Note>
+**Status: dark, held.** `apps/mount-acceptance-signer`
+(`tuturuuu-mount-acceptance-signer`) has no routes, no workers.dev and no
+preview URLs, and no CI workflow publishes it. It signs nothing until the
+release authority writes its two secrets.
+</Note>
+
+A signed-in Web mount (`tuturuuu.com/<app>`) activates only when the hosted
+publisher holds a receipt that proves a signed-in QA pass ran against the
+exact deployments now serving. The receipt is signed by an Ed25519 key whose
+SPKI fingerprint is pinned in `ACCEPTANCE_KEY_FINGERPRINT`
+(`scripts/ci/web-mount-serving.mjs`). The signer is the only holder of the
+private key.
+
+## Trust chain
+
+1. Automations runs the signed-in QA journey on the mounted app with a `ttr`
+   QA account.
+2. `scripts/ci/mount-acceptance-qa-client.mjs` reads the live 100%-serving
+   gateway and satellite deployment and version ids (read-only), then asks the
+   signer for a receipt.
+3. The signer validates shape and allowlist, claims the QA run id, and signs.
+   It never reads Cloudflare: it holds no Cloudflare, deploy or GitHub token
+   and makes no outbound request.
+4. The receipts go into the `VINEXT_MOUNT_ACCEPTANCE_RECEIPTS` variable of the
+   `web-vinext-production-publish` environment.
+5. The hosted publisher re-reads the live deployments and checks every receipt
+   field before upload, before 0% staging and before 100% traffic.
+
+## Signer contract
+
+- **Entry:** `SignerEntry.fetch`, `POST /v1/mount-acceptance/sign`, body at most
+  4 KiB of compact JSON. The default handler answers 404. Callers reach it
+  through a service binding, or through an Access-gated route that a separate
+  reviewed change adds.
+- **Authentication:** a dedicated caller key (`MOUNT_ACCEPTANCE_CALLER_KEY`,
+  32 bytes, rotatable as `{"current","previous"}`). Each request carries an
+  HMAC-SHA256 over the audience, method, path, timestamp (60 second skew) and
+  body hash; the comparison is WebCrypto `verify`, constant time, over every
+  key in the set. Modeled on `apps/sso-signer/src/request-auth.ts`.
+- **Request:** `app`, `gateway` and `satellite` (`worker`, `deploymentId`,
+  `versionId`), `gitSha`, `qaRunId`, `qaEvidenceSha256`, `verifiedAt`.
+  Anything else, including a caller-supplied nonce or expiry, is refused.
+- **Allowlist:** `ai`, `chat`, `cms`, `drive`, `forms`, `git`, `storefront`
+  (`WEB_ACTIVATION_APPS`), each with its own satellite Worker and the gateway
+  `tuturuuu-gateway`. A root test fails when the list drifts from
+  `scripts/active-app-mounts.mjs` and the committed gateway mounts.
+- **Freshness:** `verifiedAt` may be at most 5 minutes old and 60 seconds ahead.
+  The signer sets `expiresAt = verifiedAt + 1 hour` and generates the nonce.
+- **One signature per QA run id:** the run id is claimed in a SQLite Durable
+  Object in the same transaction as the daily budget (200 signatures per UTC
+  day). A replay answers `replayed` and spends no budget. Rows are kept for 7
+  days, swept 32 at a time, and capped at 5,000 live rows; at the cap the
+  ledger refuses (`replay_capacity`). A run id burned by a lost response needs
+  a new QA run id.
+- **Refusal classes:** `unauthenticated`, `invalid_request`, `unknown_app`,
+  `worker_mismatch`, `verified_stale`, `verified_future`, `payload_too_large`,
+  `replayed`, `budget_exhausted`, `replay_capacity`, `misconfigured`,
+  `unavailable`, `signing_failed`. The signing key is imported before the run
+  id is claimed, so a misconfigured key spends nothing.
+- **Logs:** a correlation id and the outcome class only. No key, app, id or
+  body. Invocation logs are off.
+- **Spend:** `limits: { cpuMs: 30, subrequests: 4 }`, no retries, no queue, no
+  alarm, no cron.
+
+## Receipt v2
+
+The receipt is the signer's response body. The signature covers one JSON array
+in this order: the domain `tuturuuu.web-mount.signed-in-acceptance/v2`, `app`,
+`callback`, gateway `worker`, `deploymentId`, `versionId`, satellite `worker`,
+`deploymentId`, `versionId`, `gitSha`, `qaRunId`, `qaEvidenceSha256`,
+`verifiedAt`, `expiresAt`, `nonce`. The receipt also carries `format` (the
+domain) and `signature` (64 raw bytes, standard base64).
+
+## What the verifier checks
+
+`verifyWebMountActivation` (`scripts/ci/web-mount-serving.mjs`) and
+`scripts/ci/web-mount-receipt.mjs` refuse a receipt unless every item holds:
+
+| Field | Check |
+| --- | --- |
+| `format` | exactly the v2 domain; `/v1` is refused as retired |
+| keys | exactly the twelve receipt fields |
+| `app`, `callback` | the app being activated and its `verify-token` URL |
+| gateway and satellite `worker`, `deploymentId`, `versionId` | equal the live 100%-serving deployment and version read through the protected token; the satellite is the committed `MOUNT_<APP>` service |
+| `gitSha` | an ancestor of, or equal to, the published SHA (GitHub compare) |
+| `qaRunId`, `qaEvidenceSha256` | formats; the run id repeats nowhere in the receipts set |
+| `verifiedAt` | not after now, not before either live deployment |
+| `expiresAt` | after `verifiedAt`, at most one hour after it, and still in the future |
+| `nonce` | format; repeats nowhere in the receipts set |
+| `signature` | verifies over the v2 payload with the pinned key |
+
+The receipts set must be a JSON object keyed by app, each receipt filed under
+its own app. A receipt older than an hour must be re-earned with a new QA run.
+Any deploy of the gateway or the satellite also invalidates the receipt.
+
+## QA client
+
+```bash
+node scripts/ci/mount-acceptance-qa-client.mjs \
+  --app drive --git-sha <sha> --qa-run-id <id> \
+  --evidence-file <qa evidence> \
+  --signer-url https://<host>/v1/mount-acceptance/sign \
+  --public-key-file <spki pem> --merge-file receipts.json \
+  < qa-client.secrets.json
+```
+
+Secrets arrive on stdin as one JSON object (`cfReadToken`, `callerKey`, and
+optionally `accessClientId` and `accessClientSecret`); none appears in argv or
+the environment. The client makes one signer request without retry, confirms
+the receipt matches the request and the pinned key, re-reads the live ids to
+prove nothing moved, and prints the receipts object for
+`VINEXT_MOUNT_ACCEPTANCE_RECEIPTS`.
+
+## Rotation and revocation
+
+1. Mint a new key into the signer (`secret_text`
+   `MOUNT_ACCEPTANCE_SIGNING_KEY`) and a new public key variable.
+2. Land a commit that pins the new fingerprint in
+   `ACCEPTANCE_KEY_FINGERPRINT`. From that merge, receipts signed by the old key
+   fail the pin check.
+3. Delete the old key. To revoke without a replacement, delete the secret: the
+   signer answers `misconfigured` and the placeholder pin refuses activation.
+
+## Tests
+
+- `apps/mount-acceptance-signer`: unit tests for the ledger, authentication,
+  request validation and handler; a workerd test of the built bundle and of the
+  sealed and restored emitted artifact; source-boundary and config tests that
+  hold the Worker to no outbound request and two secrets.
+- `scripts/ci/web-mount-receipt-v2.test.mjs`: a refusal test and a
+  dropped-field mutant for every bound field, and the receipts-set rules.
+- The signer's tests sign with a throwaway in-memory key and verify with the
+  real verifier; no key is written to disk.
