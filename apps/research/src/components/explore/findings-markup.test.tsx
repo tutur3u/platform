@@ -73,6 +73,9 @@ const sampleAnswer: ExploreAnswer = {
       title: `Title ${SAMPLE}`,
       detail: `Detail ${SAMPLE}`,
       kind: 'similar',
+      hops: [],
+      nodes: [],
+      links: [],
     },
   ],
   saved: false,
@@ -81,10 +84,7 @@ const sampleAnswer: ExploreAnswer = {
 describe('Extracted text renders literally in review and findings UI', () => {
   it('renders RelatedFindings list and table entries as text without creating HTML elements', async () => {
     const ports = createFixturePorts();
-    renderWithPorts(
-      <RelatedFindings answer={sampleAnswer} onOpen={() => {}} />,
-      ports
-    );
+    renderWithPorts(<RelatedFindings answer={sampleAnswer} />, ports);
 
     expect(await screen.findByText(`Title ${SAMPLE}`)).toBeTruthy();
     expect(screen.getByText(`Detail ${SAMPLE}`)).toBeTruthy();
