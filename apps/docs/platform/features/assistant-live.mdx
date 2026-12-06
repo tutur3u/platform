@@ -446,6 +446,27 @@ The Web Live eligibility and token route tests cover each case.
   and refunds nothing. The sweep never waits on a Studio run or API key
   another transaction holds; it leaves those for a later sweep. Other
   reservations draw no packs and are unchanged.
+- Live usage is reported by the client, so every close of a direct-token Live
+  session bills `greatest(reported cost, floor)`, capped at the reserved
+  credits. This covers a client close (`close: true`), the expiry sweep and the
+  reservation-TTL release, which settles an unclosed live hold through the
+  floor instead of refunding it. The floor is `max(30, seconds from mint to
+  close or session expiry, whichever is earlier)` multiplied by the model's
+  `audio_input_tokens_per_second` and `input_audio_per_million` from its
+  `private.ai_live_model_prices` row, converted at the 0.0001 USD credit and
+  the workspace plan markup. Its inputs are server facts: the session row,
+  its price snapshot and the clock. Gemini models use 32 audio tokens per
+  second; any other model uses the conservative 100. The column has no
+  default, so a new price row must state its own rate. Scope: Web and mobile
+  Live and Meet Live sessions that begin with `private.begin_ai_live_session`.
+  Honest usage above the floor is billed unchanged, and a non-close report
+  bills reported usage only. A closed or expired session refuses a second
+  close and late usage with `RESERVATION_NOT_ACTIVE`; replaying an accepted
+  sequence on an active session stays idempotent. Residual loss: a client
+  that under-reports still pays at least the elapsed audio-input time, with a
+  30 second minimum, and a server-side release of a mint that never reached
+  the client bills that minimum as well. Regression coverage:
+  `apps/database/supabase/tests/mira-live-never-settled.sql`.
 - Polar credit-pack webhooks project through `private.sync_credit_pack_purchase`,
   one locked, relative update ordered by the subscription period: an event
   from a period before the stored grant is ignored, the same grant keeps its
