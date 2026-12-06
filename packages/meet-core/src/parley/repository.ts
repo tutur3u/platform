@@ -71,7 +71,12 @@ export async function getScenarioPrompt(meetingId: string) {
   return scenario ? buildScenarioInstructions(scenario) : '';
 }
 
-export async function isParleySession(meetingId: string, required = false) {
+/**
+ * Any lookup failure throws: a missing table or an unreachable catalog must
+ * never classify a Parley room as an ordinary Meet room. `_required` is kept
+ * for callers that still pass it.
+ */
+export async function isParleySession(meetingId: string, _required = false) {
   const { data, error } = await (
     await parleyDatabase()
   )
@@ -80,9 +85,6 @@ export async function isParleySession(meetingId: string, required = false) {
     .select('meeting_id')
     .eq('meeting_id', meetingId)
     .maybeSingle();
-  // Meet can be deployed before the additive Parley schema; Parley cannot.
-  if (error && !required && ['42P01', 'PGRST205'].includes(error.code))
-    return false;
   if (error) throw new Error('Scenario access unavailable');
   return Boolean(data);
 }

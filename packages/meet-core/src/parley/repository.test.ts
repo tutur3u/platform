@@ -7,6 +7,7 @@ vi.mock('./database', () => ({ parleyDatabase: f.database }));
 import {
   getFacilitatorNotes,
   getPublishedScenario,
+  isParleySession,
   listFacilitatedSessions,
 } from './repository';
 
@@ -106,4 +107,32 @@ it('paginates notes after ownership authorization and counts the whole session',
     decisions: 7,
     hasMore: true,
   });
+});
+
+it.each([
+  ['42P01', undefined],
+  ['PGRST205', undefined],
+  ['42P01', false],
+  ['PGRST205', false],
+  ['42P01', true],
+  ['PGRST205', true],
+  ['XX000', undefined],
+])(
+  'throws when the session lookup fails with %s (required=%s)',
+  async (code, required) => {
+    const session = query({ data: null, error: { code, message: 'down' } });
+    f.database.mockResolvedValue({ schema: () => ({ from: () => session }) });
+    await expect(isParleySession('meeting', required)).rejects.toThrow(
+      'Scenario access unavailable'
+    );
+  }
+);
+
+it('classifies a session lookup by row presence', async () => {
+  const found = query({ data: { meeting_id: 'meeting' }, error: null });
+  f.database.mockResolvedValue({ schema: () => ({ from: () => found }) });
+  expect(await isParleySession('meeting')).toBe(true);
+  const missing = query({ data: null, error: null });
+  f.database.mockResolvedValue({ schema: () => ({ from: () => missing }) });
+  expect(await isParleySession('meeting')).toBe(false);
 });
