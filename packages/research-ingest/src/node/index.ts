@@ -115,7 +115,14 @@ export class FileBlobStore implements BlobStore {
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         if (!createMissing) return null;
-        await mkdir(this.root, { recursive: true, mode: 0o700 });
+        try {
+          await mkdir(this.root, { recursive: true, mode: 0o700 });
+        } catch (mkdirError) {
+          throw invalidBlobError(
+            relPath,
+            (mkdirError as NodeJS.ErrnoException).code
+          );
+        }
       } else if (error instanceof TypeError) {
         throw error;
       } else {
@@ -232,6 +239,9 @@ export class FileBlobStore implements BlobStore {
     key: string,
     maxBytes: number
   ): Promise<Uint8Array | null> {
+    if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
+      throw new RangeError('Invalid blob read limit');
+    }
     const { target, parentParts, relPath } = this.resolveParts(projectId, key);
     const verifiedParents = await this.walkParents(parentParts, relPath, false);
     if (!verifiedParents) return null;

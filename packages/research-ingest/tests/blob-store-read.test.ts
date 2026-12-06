@@ -5,12 +5,15 @@ import {
   constants,
   openSync,
   renameSync,
+  symlinkSync,
 } from 'node:fs';
 import {
   access,
+  chmod,
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   rm,
   symlink,
   writeFile,
@@ -34,6 +37,12 @@ const hooks = vi.hoisted(() => ({
   swapOnStatSrc: '',
   swapOnLstatPath: '',
   swapOnLstatSrc: '',
+  swapParentOnStatTarget: '',
+  swapParentDir: '',
+  swapParentDest: '',
+  swapParentOnTmpPrefix: '',
+  mkdirFailPath: '',
+  mkdirFailCode: '',
   openPaths: [] as string[],
 }));
 
@@ -52,9 +61,40 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       renameSync(hooks.swapOnStatSrc, path);
       hooks.swapOnStatSrc = '';
     }
+    if (
+      hooks.swapParentOnStatTarget &&
+      path === hooks.swapParentOnStatTarget &&
+      hooks.swapParentDir &&
+      hooks.swapParentDest
+    ) {
+      renameSync(hooks.swapParentDir, hooks.swapParentDest);
+      symlinkSync(hooks.swapParentDest, hooks.swapParentDir);
+      hooks.swapParentOnStatTarget = '';
+    }
   };
   return {
     ...actual,
+    mkdir: (async (path: string, ...rest: unknown[]) => {
+      if (
+        hooks.mkdirFailPath &&
+        String(path) === hooks.mkdirFailPath &&
+        hooks.mkdirFailCode
+      ) {
+        const code = hooks.mkdirFailCode;
+        hooks.mkdirFailPath = '';
+        hooks.mkdirFailCode = '';
+        const err = new Error(
+          `${code}: injected mkdir failure, mkdir '${String(path)}'`
+        ) as NodeJS.ErrnoException;
+        err.code = code;
+        err.path = String(path);
+        throw err;
+      }
+      return await (actual.mkdir as (...args: unknown[]) => unknown)(
+        path,
+        ...rest
+      );
+    }) as typeof actual.mkdir,
     stat: (async (path: string, ...rest: unknown[]) => {
       const info = await (actual.stat as (...args: unknown[]) => unknown)(
         path,
@@ -85,6 +125,17 @@ vi.mock('node:fs/promises', async (importOriginal) => {
           ...args: unknown[]
         ) => Promise<Awaited<ReturnType<typeof actual.open>>>
       )(path, ...rest);
+      if (
+        hooks.swapParentOnTmpPrefix &&
+        String(path).startsWith(hooks.swapParentOnTmpPrefix) &&
+        String(path).endsWith('.tmp') &&
+        hooks.swapParentDir &&
+        hooks.swapParentDest
+      ) {
+        renameSync(hooks.swapParentDir, hooks.swapParentDest);
+        symlinkSync(hooks.swapParentDest, hooks.swapParentDir);
+        hooks.swapParentOnTmpPrefix = '';
+      }
       const handleStat = handle.stat.bind(handle);
       handle.stat = (async (...args: unknown[]) => {
         const info = await (handleStat as (...a: unknown[]) => unknown)(
@@ -109,6 +160,12 @@ afterEach(async () => {
   hooks.swapOnStatSrc = '';
   hooks.swapOnLstatPath = '';
   hooks.swapOnLstatSrc = '';
+  hooks.swapParentOnStatTarget = '';
+  hooks.swapParentDir = '';
+  hooks.swapParentDest = '';
+  hooks.swapParentOnTmpPrefix = '';
+  hooks.mkdirFailPath = '';
+  hooks.mkdirFailCode = '';
   hooks.openPaths.length = 0;
   await Promise.all(
     createdRoots
@@ -341,5 +398,181 @@ test('a FIFO at the blob path is refused promptly via isFile check with TypeErro
         // Best-effort cleanup when no reader is waiting.
       }
     }
+  }
+});
+
+test('put redacts root creation failures (EACCES, EEXIST dangling symlink, EMFILE) without leaking root path', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'research-blob-root-fail-'));
+  createdRoots.push(root);
+
+  const assertRedacted = (
+    err: unknown,
+    expectedCode: string | RegExp,
+    expectedRel: string
+  ) => {
+    expect(err).toBeInstanceOf(TypeError);
+    if (typeof expectedCode === 'string') {
+      expect(err).toMatchObject({ code: expectedCode });
+    } else {
+      expect((err as NodeJS.ErrnoException).code).toMatch(expectedCode);
+    }
+    expect((err as Error).message).toBe(`Invalid local blob: ${expectedRel}`);
+    expect((err as Error).message).not.toContain(root);
+    expect('cause' in (err as object)).toBe(false);
+    expect('path' in (err as object)).toBe(false);
+  };
+
+  // EACCES: read-only parent directory (0o500)
+  const roDir = join(root, 'readonly');
+  await mkdir(roDir, { mode: 0o500 });
+  try {
+    const roStore = new FileBlobStore(join(roDir, 'blobs'));
+    const eacces = await roStore.put('p1', 'files/a', new Uint8Array([1])).then(
+      () => null,
+      (err: unknown) => err
+    );
+    assertRedacted(eacces, 'EACCES', 'p1/files/a');
+  } finally {
+    await chmod(roDir, 0o700);
+  }
+
+  // Dangling symlink at this.root (EEXIST on Linux, ENOENT on macOS)
+  const dangling = join(root, 'dangling-blobs');
+  await symlink(join(root, 'nonexistent-target'), dangling);
+  const danglingStore = new FileBlobStore(dangling);
+  const eexist = await danglingStore
+    .put('p1', 'files/a', new Uint8Array([1]))
+    .then(
+      () => null,
+      (err: unknown) => err
+    );
+  assertRedacted(eexist, /^(?:EEXIST|ENOENT)$/, 'p1/files/a');
+
+  // Injected EMFILE on mkdir(this.root)
+  const freshRoot = join(root, 'fresh-blobs');
+  hooks.mkdirFailPath = freshRoot;
+  hooks.mkdirFailCode = 'EMFILE';
+  const freshStore = new FileBlobStore(freshRoot);
+  const emfile = await freshStore
+    .put('p1', 'files/a', new Uint8Array([1]))
+    .then(
+      () => null,
+      (err: unknown) => err
+    );
+  assertRedacted(emfile, 'EMFILE', 'p1/files/a');
+});
+
+test('get and put refuse a parent directory swapped to an outside symlink after walkParents', async () => {
+  // M2 (get): move blobs/lumen/files -> moved-get and replace with symlink after handle.stat.
+  // Because moved-get/a keeps the exact same dev/ino, only verifyParentInodes catches ELOOP.
+  {
+    const { root, store: blobs } = await store();
+    await blobs.put('lumen', 'files/a', new Uint8Array([1, 2, 3]));
+    const filesDir = join(root, 'blobs', 'lumen', 'files');
+    hooks.swapParentOnStatTarget = join(filesDir, 'a');
+    hooks.swapParentDir = filesDir;
+    hooks.swapParentDest = join(root, 'moved-get');
+
+    const err = await blobs.get('lumen', 'files/a', 1024).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err).toMatchObject({ code: 'ELOOP' });
+    expect((err as Error).message).toBe('Invalid local blob: lumen/files/a');
+    expect((err as Error).message).not.toContain(root);
+  }
+
+  // M4a (put): move blobs/lumen/files -> moved-put and replace with symlink after tmp open.
+  // Only verifyParentInodes before rename catches ELOOP and prevents landing outside blob root.
+  {
+    const { root, store: blobs } = await store();
+    await blobs.put('lumen', 'files/init', new Uint8Array([0]));
+    const filesDir = join(root, 'blobs', 'lumen', 'files');
+    const movedPut = join(root, 'moved-put');
+    hooks.swapParentOnTmpPrefix = join(filesDir, 'b.');
+    hooks.swapParentDir = filesDir;
+    hooks.swapParentDest = movedPut;
+
+    const err = await blobs
+      .put('lumen', 'files/b', new Uint8Array([4, 5, 6]))
+      .then(
+        () => null,
+        (e: unknown) => e
+      );
+    expect(err).toBeInstanceOf(TypeError);
+    expect(err).toMatchObject({ code: 'ELOOP' });
+    expect((err as Error).message).toBe('Invalid local blob: lumen/files/b');
+    expect((err as Error).message).not.toContain(root);
+    await expect(access(join(movedPut, 'b'))).rejects.toThrow();
+  }
+});
+
+test('put refuses existing symlink, directory, or FIFO at target and keeps regular blobs immutable', async () => {
+  const { root, store: blobs } = await store();
+  const dir = join(root, 'blobs', 'lumen', 'files');
+  await mkdir(dir, { recursive: true });
+
+  // Existing symlink at target
+  const outside = join(root, 'outside.txt');
+  await writeFile(outside, 'keep-outside');
+  await symlink(outside, join(dir, 'link'));
+  const linkErr = await blobs
+    .put('lumen', 'files/link', new Uint8Array([9, 9]))
+    .then(
+      () => null,
+      (e: unknown) => e
+    );
+  expect(linkErr).toBeInstanceOf(TypeError);
+  expect(linkErr).toMatchObject({ code: 'ELOOP' });
+  expect((linkErr as Error).message).toBe(
+    'Invalid local blob: lumen/files/link'
+  );
+  expect((linkErr as Error).message).not.toContain(root);
+  expect(await readFile(outside, 'utf8')).toBe('keep-outside');
+
+  // Existing directory at target
+  await mkdir(join(dir, 'subdir'), { recursive: true });
+  const dirErr = await blobs
+    .put('lumen', 'files/subdir', new Uint8Array([9, 9]))
+    .then(
+      () => null,
+      (e: unknown) => e
+    );
+  expect(dirErr).toBeInstanceOf(TypeError);
+  expect((dirErr as Error).message).toBe(
+    'Invalid local blob: lumen/files/subdir'
+  );
+  expect((dirErr as Error).message).not.toContain(root);
+
+  // Existing FIFO at target
+  execFileSync('mkfifo', [join(dir, 'pipe')]);
+  const fifoErr = await blobs
+    .put('lumen', 'files/pipe', new Uint8Array([9, 9]))
+    .then(
+      () => null,
+      (e: unknown) => e
+    );
+  expect(fifoErr).toBeInstanceOf(TypeError);
+  expect((fifoErr as Error).message).toBe(
+    'Invalid local blob: lumen/files/pipe'
+  );
+  expect((fifoErr as Error).message).not.toContain(root);
+
+  // Existing regular blob stays immutable
+  await blobs.put('lumen', 'files/imm', new Uint8Array([1, 2, 3]));
+  await blobs.put('lumen', 'files/imm', new Uint8Array([9, 9, 9]));
+  expect(await blobs.get('lumen', 'files/imm', 1024)).toEqual(
+    new Uint8Array([1, 2, 3])
+  );
+});
+
+test('get refuses non-finite or negative maxBytes', async () => {
+  const { store: blobs } = await store();
+  await blobs.put('lumen', 'files/a', new Uint8Array([1, 2, 3]));
+  for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, -1, 1.5]) {
+    await expect(blobs.get('lumen', 'files/a', bad)).rejects.toThrow(
+      RangeError
+    );
   }
 });
