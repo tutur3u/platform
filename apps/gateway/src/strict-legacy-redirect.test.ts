@@ -123,3 +123,51 @@ describe.each(['learn', 'teach', 'nova', 'admin'])('%s legacy host', (app) => {
     }
   });
 });
+
+const HSTS = 'max-age=63072000';
+
+describe('legacy redirect HSTS scope', () => {
+  it.each(['learn', 'teach', 'nova', 'admin', 'tools'])(
+    'leaves the app own HSTS untouched on %s passthrough',
+    async (app) => {
+      const own = 'max-age=1; includeSubDomains';
+      const appResponse = new Response('ok', {
+        headers: { 'Strict-Transport-Security': own },
+      });
+      const request = new Request(`https://${app}.tuturuuu.com/api/health`, {
+        headers: navigate,
+      });
+      const response = await handleSubdomainRedirect(request, {
+        SUBDOMAIN_REDIRECT_APPS: app,
+        [`APP_${app.toUpperCase()}`]: { fetch: async () => appResponse },
+      });
+      expect(response).toBe(appResponse);
+      expect(response.headers.get('strict-transport-security')).toBe(own);
+    }
+  );
+
+  it.each([
+    ['apps', '/en/personal?x=1', 301, 'https://tuturuuu.com/apps/personal?x=1'],
+    ['tools', '/en', 301, 'https://tuturuuu.com/tools'],
+    ['tools', '/vi/deep', 301, 'https://tuturuuu.com/tools/vi/deep'],
+    ['tasks', '/vi/personal', 307, 'https://tuturuuu.com/tasks/vi/personal'],
+  ] as const)(
+    'sends HSTS on the %s %s redirect',
+    async (app, path, status, location) => {
+      const fetch = vi.fn(async (_request: Request) => new Response(null));
+      const response = await handleSubdomainRedirect(
+        new Request(`https://${app}.tuturuuu.com${path}`, {
+          headers: navigate,
+        }),
+        {
+          SUBDOMAIN_REDIRECT_APPS: app,
+          [`APP_${app.toUpperCase()}`]: { fetch },
+        }
+      );
+      expect(response.status).toBe(status);
+      expect(response.headers.get('location')).toBe(location);
+      expect(response.headers.get('strict-transport-security')).toBe(HSTS);
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  );
+});
