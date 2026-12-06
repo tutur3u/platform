@@ -114,16 +114,29 @@ for characters whose default presentation is text.
 Next.js route folders named `test` or `tests` under `src/app/`, including nested
 ones, are pages and are scanned like any other route.
 
-The rule covers the text values in each active app's English and Vietnamese
-message catalogs (`apps/<app>/messages/`), and in the catalogs that apps and UI
-packages ship from source (`apps/<app>/src/<area>/messages/` and
-`packages/<package>/[src/]messages/`, including named catalogs such as
-`edufest-2026.<locale>.json`), and in shell catalogs, which put the locale first
-(`apps/<app>/src/<area>/shell-messages/<locale>.<name>.json`), including ICU
-messages. Catalogs under test folders are excluded. A root-suite canary fails
-when an English or Vietnamese catalog anywhere under an active app or package
-is not scanned, so a new catalog layout must be added to
-`scripts/check-ui-emoji/scope.js`. Existing occurrences are recorded by file in the
+The rule covers the text values, including ICU messages, in the English and
+Vietnamese catalogs of every active app and package:
+
+- message catalogs: `apps/<app>/messages/`, `apps/<app>/src/<area>/messages/`
+  and `packages/<package>/[src/]messages/`, including named catalogs such as
+  `edufest-2026.<locale>.json`;
+- any other JSON or ARB file at any depth below a catalog folder (`*messages`,
+  `locale(s)`, `translation(s)`, `l10n`, `i18n` or `lang(s)`) whose later
+  folder, or a `.`, `_` or `-` part of the file name, is `en` or `vi`. This
+  covers shell catalogs (`<app or package>/[src/[<area>/]]shell-messages/<locale>.<name>.json`,
+  such as `en.nav.dock.json`), locale folders (`messages/en/common.json`),
+  `i18n/translations/vi.json`, and the Flutter ARB catalogs
+  (`apps/mobile/lib/l10n/arb/app_<locale>.arb`, including their `@` metadata).
+
+Catalogs under test folders and in inactive runtimes are excluded. A root-suite
+canary in `scripts/check-ui-emoji-scope.test.js` does not reuse that matcher: it
+selects every JSON or ARB file in an active app or package that has an `en` or
+`vi` folder or file-name part, outside test folders and vendored citation-style
+locales (`styles/locales-<ll>-<CC>.xml.json`). It fails when one of them is not
+scanned, so a new catalog layout must be added to `scripts/check-ui-emoji/scope.js`.
+It also fails when it selects no app, source-area, package, shell or ARB catalog,
+and in `check:changed --committed` and `--hook` runs it reads the commit being
+pushed, not the working tree. Existing occurrences are recorded by file in the
 per-locale baselines. Removing an emoji also removes its baseline
 entry, so adding it back fails validation.
 

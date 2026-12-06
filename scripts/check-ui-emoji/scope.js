@@ -11,9 +11,15 @@ const EXTRA_SOURCE =
 // packages/<pkg>/[src/]messages/[<name>.]<locale>.json.
 const CATALOG =
   /^((?:apps|packages)\/[^/]+)\/(?:src\/(?:[^/]+\/)?)?messages\/(?:[\w-]+\.)?([\w-]+)\.json$/;
-// Shell catalogs put the locale first: <root>/src/<area>/shell-messages/<locale>.<name>.json.
-const SHELL_CATALOG =
-  /^((?:apps|packages)\/[^/]+)\/src\/(?:[^/]+\/)?shell-messages\/([\w-]+)\.[\w-]+\.json$/;
+// Every other JSON or ARB catalog: a file at any depth below a catalog folder
+// (*messages, locale(s), translation(s), l10n, i18n, lang(s)) where a later
+// folder, or a ., _ or - part of the file name, is a shipped locale. Examples:
+// src/i18n/shell-messages/en.nav.dock.json, messages/en/common.json,
+// src/i18n/translations/vi.json and lib/l10n/arb/app_en.arb.
+const CATALOG_FILE = /^((?:apps|packages)\/[^/]+)\/(.+)\.(?:json|arb)$/;
+const CATALOG_FOLDER =
+  /^(?:[\w-]*messages|locales?|translations?|l10n|i18n|langs?)$/;
+const CATALOG_LOCALES = new Set(['en', 'vi']);
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
@@ -39,12 +45,24 @@ function excludedDirectory(file) {
   );
 }
 
+function localeCatalog(file) {
+  const match = CATALOG_FILE.exec(file);
+  if (!match) return null;
+  const segments = match[2].split('/');
+  const folder = segments.findIndex((segment) => CATALOG_FOLDER.test(segment));
+  if (folder === -1 || folder === segments.length - 1) return null;
+  const name = segments.pop();
+  const tokens = [...segments.slice(folder + 1), ...name.split(/[._-]/)];
+  const locale = tokens.find((token) => CATALOG_LOCALES.has(token));
+  return locale ? [file, match[1], locale] : null;
+}
+
 function isCatalog(file) {
-  return CATALOG.test(file) || SHELL_CATALOG.test(file);
+  return CATALOG.test(file) || !!localeCatalog(file);
 }
 
 function catalogMatch(file) {
-  const match = CATALOG.exec(file) ?? SHELL_CATALOG.exec(file);
+  const match = CATALOG.exec(file) ?? localeCatalog(file);
   if (match && !INACTIVE.has(match[1]) && !excludedDirectory(file))
     return match;
 }

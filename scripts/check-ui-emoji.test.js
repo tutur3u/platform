@@ -12,10 +12,9 @@ const {
   readBaselines,
   scanUiEmoji,
 } = require('./check-ui-emoji.js');
+const { readGitTree } = require('./check-changed/committed-tree.js');
 const {
-  messageLocale,
   readWorkingText,
-  sourceRoot,
   uiPackageRoots,
   uiSourceMatcher,
   uiSourceTree,
@@ -27,6 +26,12 @@ const probeFile = 'apps/fixture/src/page.tsx';
 const probeSource = 'export const Page = () => <p>Launch 🚀</p>;\n';
 const match = (source, file) =>
   findEmojiLiterals(source, file).map(({ emoji }) => emoji);
+// check:changed --committed and --hook name the commit being pushed, so the
+// repository tests read that tree instead of the shared working tree.
+const repositorySnapshot = () => {
+  const commit = process.env.TUTURUUU_CHECK_COMMITTED_TREE;
+  return commit ? readGitTree(root, commit) : undefined;
+};
 
 test('reports JSX text and every JSX string attribute', () => {
   assert.deepEqual(
@@ -132,7 +137,7 @@ test('derives UI package scope from React dependencies and app imports', () => {
 });
 
 test('covers every active app and every package with authored JSX', () => {
-  const tree = uiSourceTree(root);
+  const tree = uiSourceTree(root, repositorySnapshot());
   const coveredFiles = new Map();
   for (const file of tree.files) {
     const app = /^(apps\/[^/]+)\/src\/.+\.[jt]sx?$/.exec(file);
@@ -416,96 +421,13 @@ test('grandfathers only message values present before the locale baseline exists
 // against the checked-out repository. Growth against the base stays with
 // check:changed and bun validate, which know the merge base.
 test('the repository stays within the emoji baselines', () => {
-  const commit = process.env.TUTURUUU_CHECK_COMMITTED_TREE;
-  const snapshot = commit
-    ? require('./check-changed/committed-tree.js').readGitTree(root, commit)
-    : undefined;
+  const snapshot = repositorySnapshot();
   const readText =
     snapshot?.readText ?? ((file) => readWorkingText(root, file));
   assert.deepEqual(
     checkBaseline(scanUiEmoji(root, snapshot), readBaselines(readText)),
     []
   );
-});
-
-test('route folders named test or tests are scanned like any other page', () => {
-  for (const file of [
-    'apps/fixture/src/app/[locale]/courses/[courseId]/tests/[testId]/page.tsx',
-    'apps/fixture/src/app/[locale]/tests/tests/page.tsx',
-    'apps/fixture/src/app/test/page.tsx',
-    'apps/fixture/src/app/admin/test/route.ts',
-  ]) {
-    assert.equal(sourceRoot(file), 'apps/fixture', file);
-  }
-  for (const file of [
-    'apps/fixture/src/app/__tests__/page.tsx',
-    'apps/fixture/src/app/tests/page.test.tsx',
-    'apps/fixture/src/app/tests/fixtures/page.tsx',
-    'apps/fixture/src/app/fixtures/page.tsx',
-    'apps/fixture/src/test/page.tsx',
-    'apps/fixture/tests/app/page.tsx',
-  ]) {
-    assert.equal(sourceRoot(file), undefined, file);
-  }
-});
-
-test('scans every app, shell and package message catalog form, but not test catalogs', () => {
-  for (const [file, locale] of [
-    ['apps/fixture/messages/en.json', 'en'],
-    ['apps/fixture/src/portable/messages/vi.json', 'vi'],
-    ['packages/fixture/src/messages/en.json', 'en'],
-    ['packages/fixture/messages/vi.json', 'vi'],
-    ['packages/fixture/messages/edufest-2026.en.json', 'en'],
-    ['apps/fixture/src/i18n/shell-messages/en.common-1.json', 'en'],
-    ['apps/fixture/src/i18n/shell-messages/vi.mobile_dock.json', 'vi'],
-    ['apps/fixture/src/i18n/shell-messages/en.version-badge.json', 'en'],
-  ]) {
-    assert.equal(messageLocale(file), locale, file);
-    assert.equal(sourceRoot(file), file.split('/').slice(0, 2).join('/'), file);
-  }
-  for (const file of [
-    'packages/fixture/src/test/messages/en.json',
-    'apps/fixture/src/test/shell-messages/en.common-1.json',
-    'apps/tanstack-web/src/messages/en.json',
-    'apps/fixture/shell-messages/en.common-1.json',
-  ]) {
-    assert.equal(messageLocale(file), undefined, file);
-    assert.equal(sourceRoot(file), undefined, file);
-  }
-});
-
-// Canary over the real tree, with no hard-coded file names: any English or
-// Vietnamese catalog that ships from an active app or package must be scanned.
-// A failure names a catalog form scope.js does not recognize yet.
-test('every shipped message catalog in the repository is scanned', () => {
-  const tree = uiSourceTree(root);
-  const candidates = tree.files.filter(
-    (file) =>
-      /\/[\w-]*messages\/[^/]+\.json$/.test(file) &&
-      /(?:^|[./])(?:en|vi)(?:\.[\w-]+)?\.json$/.test(file.split('/').at(-1)) &&
-      !/^apps\/(?:backend|tanstack-web)\//.test(file) &&
-      !/\/(?:__tests__|tests?|fixtures)\//.test(file)
-  );
-  assert.ok(candidates.length >= 80, `found ${candidates.length} catalogs`);
-  const unscanned = candidates.filter(
-    (file) =>
-      !['en', 'vi'].includes(messageLocale(file)) || !tree.includes(file)
-  );
-  assert.deepEqual(unscanned, []);
-});
-
-test('every scanned root accepts each JS and TS extension', () => {
-  for (const base of [
-    'apps/fixture/src/screen',
-    'packages/fixture/src/screen',
-    'apps/fixture/cloudflare/start/screen',
-    'apps/marketing/roadmap/screen',
-    'packages/transactional/emails/screen',
-  ]) {
-    for (const extension of ['ts', 'tsx', 'js', 'jsx']) {
-      assert.ok(sourceRoot(`${base}.${extension}`), `${base}.${extension}`);
-    }
-  }
 });
 
 test('baseline loading names a missing file and rejects misplaced entries', () => {
