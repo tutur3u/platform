@@ -127,6 +127,7 @@ const HEAVY_PR_WORKFLOWS = [
   'sheets-cloudflare.yaml',
   'workspace-cloudflare.yaml',
   'workspace-permission-scope-contract.yaml',
+  'workspace-resource-grants-contract.yaml',
   'worlds-cloudflare.yaml',
 ];
 

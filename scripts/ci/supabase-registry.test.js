@@ -103,7 +103,7 @@ test('every active Supabase-starting job uses ECR Public without GHCR login', ()
       }
     }
   }
-  assert.equal(count, 25);
+  assert.equal(count, 26);
   assert.equal(
     existsSync(new URL('../../.github/actions/login-supabase-registry', base)),
     false

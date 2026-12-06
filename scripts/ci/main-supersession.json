@@ -51,5 +51,6 @@
   "tutoring-teacher-hours-contract.yaml",
   "type-check.yaml",
   "whiteboards-cloudflare.yaml",
-  "workspace-cloudflare.yaml"
+  "workspace-cloudflare.yaml",
+  "workspace-resource-grants-contract.yaml"
 ]

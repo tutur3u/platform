@@ -65,6 +65,7 @@ const heavy = {
   'tutoring-absence-credit-contract.yaml': ['contract'],
   'tutoring-teacher-hours-contract.yaml': ['contract'],
   'workspace-permission-scope-contract.yaml': ['contract'],
+  'workspace-resource-grants-contract.yaml': ['contract'],
 };
 for (const platform of ['android', 'ios', 'linux', 'macos', 'windows']) {
   heavy[`mobile-build-${platform}.yaml`] = [`build-${platform}`];

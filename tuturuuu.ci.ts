@@ -33,6 +33,7 @@ export const ci = {
   'tutoring-absence-credit-contract.yaml': true,
   'report-review-receipts-contract.yaml': true,
   'workspace-permission-scope-contract.yaml': true,
+  'workspace-resource-grants-contract.yaml': true,
   'programming-app-builds.yaml': true,
   'app-builds-affected.yaml': true,
   'mail-calendar-tasks-builds.yaml': true,
