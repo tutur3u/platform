@@ -9,10 +9,15 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatasetManifest } from '@tuturuuu/research-generator';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { runResearch, type CliIo } from '../src/cli/commands';
 
 const directories: string[] = [];
+let defaultCwd = '';
+beforeEach(async () => {
+  defaultCwd = await mkdtemp(join(tmpdir(), 'research-bench-'));
+  directories.push(defaultCwd);
+});
 afterEach(async () => {
   await Promise.all(
     directories
@@ -35,7 +40,7 @@ function io(overrides: Partial<CliIo> = {}) {
     out,
     err,
     io: {
-      cwd: tmpdir(),
+      cwd: defaultCwd,
       stdout: (text: string) => out.push(text),
       stderr: (text: string) => err.push(text),
       env: {},

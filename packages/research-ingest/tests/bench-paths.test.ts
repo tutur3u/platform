@@ -33,6 +33,12 @@ const config = JSON.stringify({
   ],
 });
 
+async function privateCwd(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'research-bench-'));
+  directories.push(dir);
+  return dir;
+}
+
 async function layout() {
   const root = await mkdtemp(join(tmpdir(), 'research-bench-paths-'));
   directories.push(root);
@@ -63,6 +69,7 @@ async function bench(args: string[], cwd: string) {
 
 test('bench run refuses a --config file inside the dataset or output directory', async () => {
   const { root, data, out, operator } = await layout();
+  const cwd = await privateCwd();
   const outside = join(operator, 'models.json');
   await writeFile(outside, config);
   const planted = [
@@ -78,7 +85,7 @@ test('bench run refuses a --config file inside the dataset or output directory',
   for (const path of [...planted, linkedIn, linkedOut]) {
     const run = await bench(
       ['--data', data, '--out', out, '--config', path],
-      tmpdir()
+      cwd
     );
     expect(run.code, path).toBe(1);
     expect(run.err, path).toMatch(/--config must be an operator file outside/);
@@ -120,6 +127,7 @@ test('a --config file is refused when --data or --out is given through a symlink
 
 test('an operator --config outside both directories is read through its real path', async () => {
   const { data, out, operator } = await layout();
+  const cwd = await privateCwd();
   const outside = join(operator, 'models.json');
   await writeFile(outside, config);
   const linked = join(operator, 'current.json');
@@ -130,7 +138,7 @@ test('an operator --config outside both directories is read through its real pat
   );
   const run = await bench(
     ['--data', data, '--out', notYet, '--config', outside],
-    tmpdir()
+    cwd
   );
   expect(run.err).not.toMatch(/--config must be an operator file/);
 });
@@ -168,6 +176,7 @@ const recognitionConfig = JSON.stringify({
 
 test('ingest refuses a --models file inside the ingested path or output directory', async () => {
   const { root, data, out, operator } = await layout();
+  const cwd = await privateCwd();
   const outside = join(operator, 'models.json');
   await writeFile(outside, recognitionConfig);
   const planted = [
@@ -179,7 +188,7 @@ test('ingest refuses a --models file inside the ingested path or output director
   const linkedIn = join(operator, 'linked-in.json');
   await symlink(join(data, 'models.json'), linkedIn);
   for (const path of [...planted, linkedIn]) {
-    const run = await ingest([data, '--out', out, '--models', path], tmpdir());
+    const run = await ingest([data, '--out', out, '--models', path], cwd);
     expect(run.code, path).toBe(1);
     expect(run.err, path).toMatch(/--models must be an operator file outside/);
     expect(run.requests, path).toEqual([]);
@@ -192,7 +201,7 @@ test('ingest refuses a --models file inside the ingested path or output director
   expect(relative.err).toMatch(/--models must be an operator file outside/);
   const accepted = await ingest(
     [data, '--out', join(root, 'later'), '--models', outside],
-    tmpdir()
+    cwd
   );
   expect(accepted.err).not.toMatch(/--models must be an operator file/);
   expect(accepted.code).toBe(0);
@@ -200,13 +209,14 @@ test('ingest refuses a --models file inside the ingested path or output director
 
 test('a --models file beside a single ingested file is refused', async () => {
   const { root, data, out, operator } = await layout();
+  const cwd = await privateCwd();
   const input = join(data, 'scan.txt');
   await writeFile(input, 'North owns South.');
   const beside = join(data, 'models.json');
   await writeFile(beside, recognitionConfig);
   const besideRun = await ingest(
     [input, '--out', out, '--models', beside],
-    tmpdir()
+    cwd
   );
   expect(besideRun.code).toBe(1);
   expect(besideRun.err).toMatch(/--models must be an operator file outside/);
@@ -218,7 +228,7 @@ test('a --models file beside a single ingested file is refused', async () => {
   await symlink(input, link);
   const linked = await ingest(
     [link, '--out', join(root, 'linked-out'), '--models', beside],
-    tmpdir()
+    cwd
   );
   expect(linked.code).toBe(1);
   expect(linked.err).toMatch(/--models must be an operator file outside/);
@@ -227,7 +237,7 @@ test('a --models file beside a single ingested file is refused', async () => {
   await writeFile(outside, recognitionConfig);
   const accepted = await ingest(
     [input, '--out', join(root, 'later'), '--models', outside],
-    tmpdir()
+    cwd
   );
   expect(accepted.err).not.toMatch(/--models must be an operator file/);
   expect(accepted.code).toBe(0);
