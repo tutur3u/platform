@@ -138,4 +138,7 @@ test('the binding-line pattern matches the binding name literally', () => {
   assert.doesNotMatch(line('MOUNT_AAAA'), serviceLinePattern('MOUNT_A+'));
   assert.match(line('MOUNT_(A|B)'), serviceLinePattern('MOUNT_(A|B)'));
   assert.doesNotMatch(line('MOUNT_A'), serviceLinePattern('MOUNT_(A|B)'));
+  assert.match(line('MOUNT_A-B'), serviceLinePattern('MOUNT_A-B'));
+  assert.doesNotMatch(line('MOUNT_A_B'), serviceLinePattern('MOUNT_A-B'));
+  assert.doesNotMatch(line('MOUNT_AB'), serviceLinePattern('MOUNT_A-B'));
 });

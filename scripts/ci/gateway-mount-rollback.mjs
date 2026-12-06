@@ -57,7 +57,7 @@ export function removeGatewayMount(source, app) {
 
 /** Escapes every RegExp syntax character so `value` matches literally. */
 export function escapeRegExp(value) {
-  return value.replace(/[\\^$.*+?()[\]{}|/-]/gu, '\\$&');
+  return value.replace(/[\\^$.*+?()[\]{}|/]/gu, '\\$&');
 }
 
 /** Matches the standalone service-binding line for `binding`, taken literally. */
