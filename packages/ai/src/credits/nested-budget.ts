@@ -10,7 +10,11 @@ import {
   deductAiCredits,
   recordUnbilledAiCharge,
 } from './check-credits';
-import { AI_REQUEST_MAX_OUTPUT_TOKENS, type AiFeature } from './constants';
+import {
+  AI_REQUEST_MAX_OUTPUT_TOKENS,
+  type AiFeature,
+  normalizeCreditTier,
+} from './constants';
 import {
   readActivePaygCredits,
   readDailyCapacitySnapshot,
@@ -184,10 +188,10 @@ export async function reserveNestedModelBudget({
     return { ok: false, code: 'CREDIT_CHECK_FAILED', status: 503 };
   }
 
-  const planPolicy = await readPlanBudgetPolicy(
-    sbAdmin,
-    creditCheck.tier
-  ).catch(() => null);
+  const normalizedTier = normalizeCreditTier(creditCheck.tier);
+  const planPolicy = await readPlanBudgetPolicy(sbAdmin, normalizedTier).catch(
+    () => null
+  );
   if (!planPolicy) {
     return { ok: false, code: 'CREDIT_CHECK_FAILED', status: 503 };
   }
@@ -204,9 +208,14 @@ export async function reserveNestedModelBudget({
     const dailySnapshot = await readDailyCapacitySnapshot(sbAdmin, {
       wsId,
       userId,
-      tier: creditCheck.tier,
+      tier: normalizedTier,
     }).catch(() => null);
-    if (!dailySnapshot) {
+    if (
+      !dailySnapshot ||
+      !Number.isFinite(dailySnapshot.settledCredits) ||
+      !Number.isFinite(dailySnapshot.heldCredits) ||
+      !Number.isFinite(dailySnapshot.requestCount)
+    ) {
       return { ok: false, code: 'CREDIT_CHECK_FAILED', status: 503 };
     }
     if (
@@ -293,7 +302,7 @@ export async function reserveNestedModelBudget({
 
   if (!reservation.success || !reservation.reservationId) {
     if (
-      creditCheck.tier !== 'FREE' &&
+      normalizedTier !== 'FREE' &&
       reservation.errorCode === 'INSUFFICIENT_CREDITS'
     ) {
       const paygCredits = await readActivePaygCredits(sbAdmin, wsId);
@@ -313,7 +322,7 @@ export async function reserveNestedModelBudget({
           sbAdmin,
           wsId,
           userId,
-          tier: creditCheck.tier,
+          tier: normalizedTier,
           additionalUnreservedCredits: admittedCredits,
           additionalUnreservedRequests: 1,
           dailyLimit: planPolicy.dailyLimit,

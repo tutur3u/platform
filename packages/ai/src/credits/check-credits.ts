@@ -1,6 +1,7 @@
-import type {
-  AiFeature,
-  CreditErrorCode,
+import {
+  type AiFeature,
+  type CreditErrorCode,
+  normalizeCreditTier,
 } from '@tuturuuu/ai/credits/constants';
 import { resolveGatewayModelId } from '@tuturuuu/ai/credits/model-mapping';
 import type {
@@ -102,7 +103,7 @@ export async function checkAiCredits(
   return {
     allowed: row.allowed === true && balance > 0,
     remainingCredits: balance,
-    tier: row.tier ?? 'FREE',
+    tier: normalizeCreditTier(row.tier),
     maxOutputTokens: row.max_output_tokens ?? null,
     errorCode: (row.error_code as CreditErrorCode) ?? null,
     errorMessage: row.error_message ?? null,

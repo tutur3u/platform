@@ -470,4 +470,39 @@ describe('reserveNestedModelBudget', () => {
     });
     expect(mocks.reserveFixedAiCredits).not.toHaveBeenCalled();
   });
+
+  it('treats blank, lowercase, or unknown tiers as FREE and refuses paid PAYG fallback', async () => {
+    const sbAdmin = createMockAdmin({ paygCredits: 2500 });
+    for (const rawTier of ['', 'free', 'UNKNOWN_TIER']) {
+      mocks.checkAiCredits.mockResolvedValueOnce({
+        allowed: true,
+        remainingCredits: 2500,
+        maxOutputTokens: 4096,
+        tier: rawTier,
+        errorCode: null,
+        errorMessage: null,
+      });
+      mocks.reserveFixedAiCredits.mockResolvedValueOnce({
+        success: false,
+        reservationId: null,
+        remainingCredits: 0,
+        errorCode: 'INSUFFICIENT_CREDITS',
+      });
+
+      const denied = await reserveNestedModelBudget({
+        sbAdmin,
+        wsId: 'ws-synthetic-1',
+        userId: 'user-synthetic-1',
+        modelId: 'google/gemini-3.1-flash-lite',
+        estimatedInputTokens: 100,
+        maxReserveCredits: 15,
+      });
+
+      expect(denied).toEqual({
+        ok: false,
+        code: 'CREDITS_EXHAUSTED',
+        status: 403,
+      });
+    }
+  });
 });

@@ -1,5 +1,10 @@
+import type { SupabaseClient } from '@tuturuuu/supabase';
 import { describe, expect, it } from 'vitest';
-import { computeAffordableTokens } from '../cap-output-tokens';
+import {
+  computeAffordableTokens,
+  estimateTokenCredits,
+  readPlanBudgetPolicy,
+} from '../cap-output-tokens';
 
 describe('computeAffordableTokens', () => {
   it('rejects arithmetic overflow from finite inputs', () => {
@@ -88,5 +93,67 @@ describe('invalid AI budgets', () => {
     }
     expect(computeAffordableTokens(100, 0.01, 0)).toBe(0);
     expect(computeAffordableTokens(100, 0.01, 0.5)).toBe(0);
+  });
+
+  it('returns Infinity when estimateTokenCredits receives non-finite token counts', () => {
+    for (const badTokens of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      Number.NEGATIVE_INFINITY,
+    ]) {
+      expect(
+        estimateTokenCredits({
+          inputTokens: badTokens,
+          outputTokens: 100,
+          inputPricePerToken: 0.000001,
+          outputPricePerToken: 0.000005,
+          markupMultiplier: 1.0,
+        })
+      ).toBe(Number.POSITIVE_INFINITY);
+      expect(
+        estimateTokenCredits({
+          inputTokens: 100,
+          outputTokens: badTokens,
+          inputPricePerToken: 0.000001,
+          outputPricePerToken: 0.000005,
+          markupMultiplier: 1.0,
+        })
+      ).toBe(Number.POSITIVE_INFINITY);
+      expect(
+        estimateTokenCredits({
+          inputTokens: 100,
+          outputTokens: 100,
+          reasoningTokens: badTokens,
+          inputPricePerToken: 0.000001,
+          outputPricePerToken: 0.000005,
+          markupMultiplier: 1.0,
+        })
+      ).toBe(Number.POSITIVE_INFINITY);
+    }
+  });
+
+  it('fails closed in readPlanBudgetPolicy when daily limits are corrupt non-finite values', async () => {
+    const sbAdminCorruptLimit = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  markup_multiplier: 1.0,
+                  daily_limit: 'corrupt',
+                  max_requests_per_day: 5,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      readPlanBudgetPolicy(sbAdminCorruptLimit, 'FREE')
+    ).resolves.toBeNull();
   });
 });

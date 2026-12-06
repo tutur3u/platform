@@ -130,4 +130,50 @@ describe('performCreditPreflight daily snapshot fail-closed boundary', () => {
       });
     }
   });
+
+  it('treats blank, lowercase, or unknown tiers as FREE and never grants paid PAYG fallback', async () => {
+    const rpcSpy = vi.fn(async (fn: string) =>
+      fn === '_get_active_payg_credits'
+        ? { data: 2000, error: null }
+        : { data: null, error: null }
+    );
+    const sbAdminPayg = {
+      rpc: rpcSpy,
+    } as unknown as Parameters<typeof performCreditPreflight>[0]['sbAdmin'];
+
+    mocks.planPolicy.mockResolvedValue({
+      markupMultiplier: 1.0,
+      dailyLimit: null,
+      maxRequestsPerDay: null,
+    });
+    mocks.reserve.mockResolvedValue({
+      success: false,
+      reservationId: null,
+      remainingCredits: 0,
+      errorCode: 'INSUFFICIENT_CREDITS',
+    });
+
+    for (const rawTier of ['', 'free', 'UNKNOWN_TIER']) {
+      mocks.check.mockResolvedValueOnce({
+        allowed: true,
+        remainingCredits: 2000,
+        maxOutputTokens: 4096,
+        tier: rawTier,
+      });
+
+      const result = await performCreditPreflight({
+        wsId: 'ws-synthetic-1',
+        model: 'google/gemini-2.5-flash',
+        userId: 'user-synthetic-1',
+        sbAdmin: sbAdminPayg,
+        reserveCredits: true,
+      });
+
+      expect('error' in result).toBe(true);
+      if ('error' in result) {
+        expect(result.error.status).toBe(403);
+      }
+    }
+    expect(rpcSpy).not.toHaveBeenCalled();
+  });
 });

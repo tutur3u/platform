@@ -32,6 +32,19 @@ export type PlanBudgetPolicy = {
   maxRequestsPerDay: number | null;
 };
 
+function parseOptionalNonNegativeLimit(
+  value: unknown
+): number | null | undefined {
+  if (value === null || value === undefined) return null;
+  const parsed =
+    typeof value === 'number' ||
+    (typeof value === 'string' && value.trim() !== '')
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return parsed;
+}
+
 export async function readPlanBudgetPolicy(
   sbAdmin: SupabaseClient,
   tier: string
@@ -56,17 +69,18 @@ export async function readPlanBudgetPolicy(
       ? rawMarkup
       : 1.0;
 
+  const dailyLimit = parseOptionalNonNegativeLimit(data.daily_limit);
+  const maxRequestsPerDay = parseOptionalNonNegativeLimit(
+    data.max_requests_per_day
+  );
+  if (dailyLimit === undefined || maxRequestsPerDay === undefined) {
+    return null;
+  }
+
   return {
     markupMultiplier,
-    dailyLimit:
-      typeof data.daily_limit === 'number' && Number.isFinite(data.daily_limit)
-        ? data.daily_limit
-        : null,
-    maxRequestsPerDay:
-      typeof data.max_requests_per_day === 'number' &&
-      Number.isFinite(data.max_requests_per_day)
-        ? data.max_requests_per_day
-        : null,
+    dailyLimit,
+    maxRequestsPerDay,
   };
 }
 
@@ -142,9 +156,10 @@ export function estimateTokenCredits({
   outputPricePerToken: number;
   markupMultiplier?: number;
 }): number {
-  const safeInput = Math.max(0, inputTokens);
-  const safeOutput = Math.max(0, outputTokens) + Math.max(0, reasoningTokens);
   if (
+    !Number.isFinite(inputTokens) ||
+    !Number.isFinite(outputTokens) ||
+    !Number.isFinite(reasoningTokens) ||
     !Number.isFinite(inputPricePerToken) ||
     inputPricePerToken < 0 ||
     !Number.isFinite(outputPricePerToken) ||
@@ -154,9 +169,12 @@ export function estimateTokenCredits({
   ) {
     return Number.POSITIVE_INFINITY;
   }
+  const safeInput = Math.max(0, inputTokens);
+  const safeOutput = Math.max(0, outputTokens) + Math.max(0, reasoningTokens);
   const costUsd =
     safeInput * inputPricePerToken + safeOutput * outputPricePerToken;
-  return (costUsd / 0.0001) * markupMultiplier;
+  const credits = (costUsd / 0.0001) * markupMultiplier;
+  return Number.isFinite(credits) ? credits : Number.POSITIVE_INFINITY;
 }
 
 /** Read-only price lookup. A price is not an allowance and never admits a request. */

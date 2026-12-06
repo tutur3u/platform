@@ -24,6 +24,32 @@ const UNAMBIGUOUS_UNCOMMITTED_RESERVATION_CODES = new Set([
   'RESERVATION_EXPIRED',
   'RESERVATION_NOT_FOUND',
 ]);
+const MAX_SETTLEMENT_IDEMPOTENCY_ENTRIES = 10_000;
+const directDeductionPromisesByKey = new Map<string, Promise<void>>();
+
+function runIdempotentDirectDeduction(
+  key: string,
+  work: () => Promise<void>
+): Promise<void> {
+  const existing = directDeductionPromisesByKey.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const pending = work().catch((error) => {
+    directDeductionPromisesByKey.delete(key);
+    throw error;
+  });
+
+  if (directDeductionPromisesByKey.size >= MAX_SETTLEMENT_IDEMPOTENCY_ENTRIES) {
+    const oldestKey = directDeductionPromisesByKey.keys().next().value;
+    if (oldestKey !== undefined) {
+      directDeductionPromisesByKey.delete(oldestKey);
+    }
+  }
+  directDeductionPromisesByKey.set(key, pending);
+  return pending;
+}
 
 export function createChatStreamCreditFinalizer(
   modelId: string,
@@ -71,6 +97,7 @@ export function createChatStreamCreditFinalizer(
 export async function settleOrReleaseChatCreditReservation({
   sbAdmin,
   reservationId,
+  idempotencyKey,
   wsId,
   userId,
   modelId,
@@ -82,6 +109,7 @@ export async function settleOrReleaseChatCreditReservation({
 }: {
   sbAdmin: SupabaseClient;
   reservationId: string;
+  idempotencyKey?: string;
   wsId?: string;
   userId: string;
   modelId: string;
@@ -91,10 +119,14 @@ export async function settleOrReleaseChatCreditReservation({
   reasoningTokens: number;
   searchCount: number;
 }): Promise<void> {
+  const settlementIdempotencyKey =
+    idempotencyKey?.trim() || `reservation:${reservationId}`;
   const hasTokenUsage =
     inputTokens > 0 || outputTokens > 0 || reasoningTokens > 0;
   const metadata = {
     source: 'chat_settlement',
+    idempotencyKey: settlementIdempotencyKey,
+    reservationId,
     wsId,
     userId,
     ...(chatMessageId ? { chatMessageId } : {}),
@@ -122,49 +154,58 @@ export async function settleOrReleaseChatCreditReservation({
         settled.errorCode &&
         EXPIRED_OR_INACTIVE_RESERVATION_CODES.has(settled.errorCode)
       ) {
-        let direct: Awaited<ReturnType<typeof deductAiCredits>>;
-        try {
-          direct = await deductAiCredits({
-            wsId,
-            userId,
-            modelId,
-            inputTokens,
-            outputTokens,
-            reasoningTokens,
-            feature: 'chat',
-            chatMessageId,
-            ...(searchCount > 0 ? { searchCount } : {}),
-          });
-        } catch (deductError) {
-          console.error('Expired-hold direct chat credit deduction threw.', {
-            reservationId,
-            wsId,
-            userId,
-            chatMessageId,
-            modelId,
-            errorName: aiErrorName(deductError),
-          });
-          direct = {
-            success: false,
-            creditsDeducted: 0,
-            remainingCredits: 0,
-            errorCode: 'DEDUCTION_THROWN',
-          };
-        }
-        if (!direct.success) {
-          await recordUnbilledAiCharge({
-            wsId,
-            userId,
-            modelId,
-            inputTokens,
-            outputTokens,
-            reasoningTokens,
-            feature: 'chat',
-            chatMessageId,
-            ...(searchCount > 0 ? { searchCount } : {}),
-            errorCode: direct.errorCode ?? 'DEDUCTION_FAILED',
-          });
-        }
+        await runIdempotentDirectDeduction(
+          `${settlementIdempotencyKey}:expired-direct`,
+          async () => {
+            let direct: Awaited<ReturnType<typeof deductAiCredits>>;
+            try {
+              direct = await deductAiCredits({
+                wsId,
+                userId,
+                modelId,
+                inputTokens,
+                outputTokens,
+                reasoningTokens,
+                feature: 'chat',
+                chatMessageId,
+                metadata,
+                ...(searchCount > 0 ? { searchCount } : {}),
+              });
+            } catch (deductError) {
+              console.error(
+                'Expired-hold direct chat credit deduction threw.',
+                {
+                  reservationId,
+                  wsId,
+                  userId,
+                  chatMessageId,
+                  modelId,
+                  errorName: aiErrorName(deductError),
+                }
+              );
+              direct = {
+                success: false,
+                creditsDeducted: 0,
+                remainingCredits: 0,
+                errorCode: 'DEDUCTION_THROWN',
+              };
+            }
+            if (!direct.success) {
+              await recordUnbilledAiCharge({
+                wsId,
+                userId,
+                modelId,
+                inputTokens,
+                outputTokens,
+                reasoningTokens,
+                feature: 'chat',
+                chatMessageId,
+                ...(searchCount > 0 ? { searchCount } : {}),
+                errorCode: direct.errorCode ?? 'DEDUCTION_FAILED',
+              });
+            }
+          }
+        );
         return;
       }
 
@@ -219,50 +260,56 @@ export async function settleOrReleaseChatCreditReservation({
   }
 
   if (searchCount > 0 && (wsId || userId)) {
-    let searchDeduction: Awaited<ReturnType<typeof deductAiCredits>>;
-    try {
-      searchDeduction = await deductAiCredits({
-        wsId,
-        userId,
-        modelId,
-        inputTokens: 0,
-        outputTokens: 0,
-        reasoningTokens: 0,
-        searchCount,
-        feature: 'chat',
-        chatMessageId,
-      });
-    } catch (searchError) {
-      console.error('Post-settlement chat search deduction threw.', {
-        reservationId,
-        wsId,
-        userId,
-        chatMessageId,
-        modelId,
-        searchCount,
-        errorName: aiErrorName(searchError),
-      });
-      searchDeduction = {
-        success: false,
-        creditsDeducted: 0,
-        remainingCredits: 0,
-        errorCode: 'DEDUCTION_THROWN',
-      };
-    }
-    if (!searchDeduction.success) {
-      await recordUnbilledAiCharge({
-        wsId,
-        userId,
-        modelId,
-        inputTokens: 0,
-        outputTokens: 0,
-        reasoningTokens: 0,
-        searchCount,
-        feature: 'chat',
-        chatMessageId,
-        errorCode: searchDeduction.errorCode ?? 'DEDUCTION_FAILED',
-      });
-    }
+    await runIdempotentDirectDeduction(
+      `${settlementIdempotencyKey}:search`,
+      async () => {
+        let searchDeduction: Awaited<ReturnType<typeof deductAiCredits>>;
+        try {
+          searchDeduction = await deductAiCredits({
+            wsId,
+            userId,
+            modelId,
+            inputTokens: 0,
+            outputTokens: 0,
+            reasoningTokens: 0,
+            searchCount,
+            feature: 'chat',
+            chatMessageId,
+            metadata,
+          });
+        } catch (searchError) {
+          console.error('Post-settlement chat search deduction threw.', {
+            reservationId,
+            wsId,
+            userId,
+            chatMessageId,
+            modelId,
+            searchCount,
+            errorName: aiErrorName(searchError),
+          });
+          searchDeduction = {
+            success: false,
+            creditsDeducted: 0,
+            remainingCredits: 0,
+            errorCode: 'DEDUCTION_THROWN',
+          };
+        }
+        if (!searchDeduction.success) {
+          await recordUnbilledAiCharge({
+            wsId,
+            userId,
+            modelId,
+            inputTokens: 0,
+            outputTokens: 0,
+            reasoningTokens: 0,
+            searchCount,
+            feature: 'chat',
+            chatMessageId,
+            errorCode: searchDeduction.errorCode ?? 'DEDUCTION_FAILED',
+          });
+        }
+      }
+    );
   }
 }
 
@@ -399,6 +446,7 @@ export function createChatReservationSettlement({
     await settleOrReleaseChatCreditReservation({
       sbAdmin,
       reservationId,
+      idempotencyKey: `reservation:${reservationId}:${stableChargeKey}`,
       wsId,
       userId,
       modelId,

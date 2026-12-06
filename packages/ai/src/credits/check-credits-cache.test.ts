@@ -112,6 +112,61 @@ describe('AI credit Redis snapshot cache', () => {
     }
   });
 
+  it('normalizes blank, lowercase, or unknown RPC tiers fail-closed to FREE', async () => {
+    for (const badTier of ['', '   ', 'free', 'pro', 'UNKNOWN_TIER', null]) {
+      mocks.rpc.mockResolvedValueOnce({
+        data: [
+          {
+            allowed: true,
+            remaining_credits: 100,
+            tier: badTier,
+            max_output_tokens: 4096,
+            error_code: null,
+            error_message: null,
+          },
+        ],
+        error: null,
+      });
+
+      const result = await checkAiCredits(
+        'ws-synthetic-1',
+        'gemini-2.5-flash',
+        'chat'
+      );
+      expect(result.tier).toBe('FREE');
+    }
+
+    for (const validTier of [
+      'FREE',
+      'PLUS',
+      'PRO',
+      'MAX',
+      'ULTRA',
+      'ENTERPRISE',
+    ]) {
+      mocks.rpc.mockResolvedValueOnce({
+        data: [
+          {
+            allowed: true,
+            remaining_credits: 100,
+            tier: validTier,
+            max_output_tokens: 4096,
+            error_code: null,
+            error_message: null,
+          },
+        ],
+        error: null,
+      });
+
+      const result = await checkAiCredits(
+        'ws-synthetic-1',
+        'gemini-2.5-flash',
+        'chat'
+      );
+      expect(result.tier).toBe(validTier);
+    }
+  });
+
   it('does not authorize AI requests from Redis status snapshots', async () => {
     mocks.readAiCreditSnapshot.mockResolvedValue({
       remainingCredits: 250,

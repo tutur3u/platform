@@ -36,3 +36,23 @@ export type CreditErrorCode =
 
 /** Technical ceiling, separate from the purchased credit allowance. */
 export const AI_REQUEST_MAX_OUTPUT_TOKENS = 65_536;
+
+/** Known uppercase workspace credit tiers; any other value fails closed to FREE. */
+export const KNOWN_CREDIT_TIERS = [
+  'FREE',
+  'PLUS',
+  'PRO',
+  'MAX',
+  'ULTRA',
+  'ENTERPRISE',
+] as const;
+
+export type KnownCreditTier = (typeof KNOWN_CREDIT_TIERS)[number];
+
+const KNOWN_CREDIT_TIER_SET: ReadonlySet<string> = new Set(KNOWN_CREDIT_TIERS);
+
+export function normalizeCreditTier(tier: unknown): KnownCreditTier {
+  return typeof tier === 'string' && KNOWN_CREDIT_TIER_SET.has(tier)
+    ? (tier as KnownCreditTier)
+    : 'FREE';
+}

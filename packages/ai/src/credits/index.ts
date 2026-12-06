@@ -25,6 +25,9 @@ export {
   CREDIT_ERROR_CODES,
   CREDIT_UNIT_USD,
   type CreditErrorCode,
+  KNOWN_CREDIT_TIERS,
+  type KnownCreditTier,
+  normalizeCreditTier,
 } from './constants';
 export {
   matchesAllowedModel,

@@ -59,17 +59,16 @@ export function matchesAllowedModel(
   modelName: string,
   allowedModels: string[]
 ): boolean {
+  const trimmedModelName = modelName.trim();
+  if (!trimmedModelName) return false;
   if (allowedModels.length === 0) return true;
 
-  const gatewayModelId = resolveGatewayModelId(modelName);
-  const bareModelName = toBareModelName(gatewayModelId);
+  const gatewayModelId = resolveGatewayModelId(trimmedModelName);
 
   return allowedModels.some((allowedModel) => {
-    const normalizedAllowedModel = resolveGatewayModelId(allowedModel);
-    return (
-      normalizedAllowedModel === gatewayModelId ||
-      toBareModelName(normalizedAllowedModel) === bareModelName
-    );
+    const trimmedAllowedModel = allowedModel.trim();
+    if (!trimmedAllowedModel) return false;
+    return resolveGatewayModelId(trimmedAllowedModel) === gatewayModelId;
   });
 }
 

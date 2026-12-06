@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isGoogleModelId,
+  matchesAllowedModel,
   normalizeStableModelId,
   resolveGatewayModelId,
   toBareModelName,
@@ -107,6 +108,45 @@ describe('model-mapping', () => {
       expect(normalizeStableModelId('gemini-3.1-flash-live-preview')).toBe(
         'gemini-3.1-flash-live-preview'
       );
+    });
+  });
+
+  describe('matchesAllowedModel', () => {
+    it('matches strictly on the resolved provider + model pair and rejects cross-provider bypasses', () => {
+      expect(
+        matchesAllowedModel('openai/gemini-2.5-flash', [
+          'google/gemini-2.5-flash',
+        ])
+      ).toBe(false);
+      expect(
+        matchesAllowedModel('google-vertex/gemini-2.5-flash', [
+          'google/gemini-2.5-flash',
+        ])
+      ).toBe(false);
+      expect(
+        matchesAllowedModel('openai/gemini-2.5-flash', ['gemini-2.5-flash'])
+      ).toBe(false);
+      expect(matchesAllowedModel('', ['google/gemini-2.5-flash'])).toBe(false);
+    });
+
+    it('permits matching provider + model pairs including canonical bare Google aliases', () => {
+      expect(
+        matchesAllowedModel('google/gemini-2.5-flash', [
+          'google/gemini-2.5-flash',
+        ])
+      ).toBe(true);
+      expect(
+        matchesAllowedModel('gemini-2.5-flash', ['google/gemini-2.5-flash'])
+      ).toBe(true);
+      expect(
+        matchesAllowedModel('google/gemini-2.5-flash', ['gemini-2.5-flash'])
+      ).toBe(true);
+      expect(
+        matchesAllowedModel('google/gemini-3.1-flash-lite-preview', [
+          'google/gemini-3.1-flash-lite',
+        ])
+      ).toBe(true);
+      expect(matchesAllowedModel('openai/gpt-5', ['openai/gpt-5'])).toBe(true);
     });
   });
 });

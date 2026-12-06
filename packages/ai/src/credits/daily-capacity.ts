@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@tuturuuu/supabase';
+import { normalizeCreditTier } from './constants';
 
 const DAILY_CAPACITY_PAGE_SIZE = 1000;
 
@@ -37,7 +38,19 @@ async function readAllDailyAmounts(
 
     const rows = data ?? [];
     for (const row of rows) {
-      total += transform(Number(row.amount ?? 0));
+      const rawAmount = row.amount;
+      const numericAmount =
+        rawAmount === null || rawAmount === undefined
+          ? 0
+          : typeof rawAmount === 'number' ||
+              (typeof rawAmount === 'string' && rawAmount.trim() !== '')
+            ? Number(rawAmount)
+            : Number.NaN;
+      if (!Number.isFinite(numericAmount)) return null;
+      const transformed = transform(numericAmount);
+      if (!Number.isFinite(transformed)) return null;
+      total += transformed;
+      if (!Number.isFinite(total)) return null;
     }
     rowCount += rows.length;
     offset += rows.length;
@@ -103,7 +116,8 @@ async function resolveBalanceId(
     .order('period_start', { ascending: false })
     .limit(1);
 
-  if (params.tier === 'FREE' && params.userId) {
+  const normalizedTier = normalizeCreditTier(params.tier);
+  if (normalizedTier === 'FREE' && params.userId) {
     query = query.is('ws_id', null).eq('user_id', params.userId);
   } else if (params.wsId) {
     query = query.eq('ws_id', params.wsId).is('user_id', null);
@@ -171,7 +185,14 @@ export async function readDailyCapacitySnapshot(
     ),
   ]);
 
-  if (!settled || !activeHolds) return null;
+  if (
+    !settled ||
+    !activeHolds ||
+    !Number.isFinite(settled.total) ||
+    !Number.isFinite(activeHolds.total)
+  ) {
+    return null;
+  }
 
   return {
     settledCredits: settled.total,
@@ -203,6 +224,15 @@ export async function verifyDailyCapacityWithActiveHolds({
 }): Promise<DailyCapacityCheckResult> {
   if (dailyLimit === null && maxRequestsPerDay === null) return 'ok';
   if (
+    (dailyLimit !== null && (!Number.isFinite(dailyLimit) || dailyLimit < 0)) ||
+    (maxRequestsPerDay !== null &&
+      (!Number.isFinite(maxRequestsPerDay) || maxRequestsPerDay < 0)) ||
+    !Number.isFinite(additionalUnreservedCredits) ||
+    !Number.isFinite(additionalUnreservedRequests)
+  ) {
+    return 'CREDIT_CHECK_FAILED';
+  }
+  if (
     typeof sbAdmin?.from !== 'function' ||
     typeof sbAdmin?.schema !== 'function'
   ) {
@@ -215,7 +245,14 @@ export async function verifyDailyCapacityWithActiveHolds({
     userId,
     tier,
   });
-  if (!snapshot) return 'CREDIT_CHECK_FAILED';
+  if (
+    !snapshot ||
+    !Number.isFinite(snapshot.settledCredits) ||
+    !Number.isFinite(snapshot.heldCredits) ||
+    !Number.isFinite(snapshot.requestCount)
+  ) {
+    return 'CREDIT_CHECK_FAILED';
+  }
 
   if (
     dailyLimit !== null &&

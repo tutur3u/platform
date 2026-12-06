@@ -5,6 +5,7 @@ import {
   readPlanBudgetPolicy,
 } from '@tuturuuu/ai/credits/cap-output-tokens';
 import { checkAiCredits } from '@tuturuuu/ai/credits/check-credits';
+import { normalizeCreditTier } from '@tuturuuu/ai/credits/constants';
 import {
   readActivePaygCredits,
   readDailyCapacitySnapshot,
@@ -171,10 +172,11 @@ export async function performCreditPreflight({
     };
   }
 
-  const planPolicy = creditCheck
-    ? await readPlanBudgetPolicy(sbAdmin, creditCheck.tier).catch(() => null)
-    : null;
-  if (creditCheck && !planPolicy) {
+  const normalizedTier = normalizeCreditTier(creditCheck.tier);
+  const planPolicy = await readPlanBudgetPolicy(sbAdmin, normalizedTier).catch(
+    () => null
+  );
+  if (!planPolicy) {
     return {
       error: createSafeCreditDenialResponse('CREDIT_CHECK_FAILED'),
     };
@@ -196,9 +198,14 @@ export async function performCreditPreflight({
     const dailySnapshot = await readDailyCapacitySnapshot(sbAdmin, {
       wsId,
       userId,
-      tier: creditCheck.tier,
+      tier: normalizedTier,
     }).catch(() => null);
-    if (!dailySnapshot) {
+    if (
+      !dailySnapshot ||
+      !Number.isFinite(dailySnapshot.settledCredits) ||
+      !Number.isFinite(dailySnapshot.heldCredits) ||
+      !Number.isFinite(dailySnapshot.requestCount)
+    ) {
       return {
         error: createSafeCreditDenialResponse('CREDIT_CHECK_FAILED'),
       };
@@ -309,7 +316,7 @@ export async function performCreditPreflight({
   if (!reserveCredits) {
     return {
       cappedMaxOutput: preliminaryCap,
-      tier: creditCheck?.tier,
+      tier: normalizedTier,
       allowNativeSearch: canAffordNativeSearch,
       markupMultiplier,
       inputPricePerToken,
@@ -387,7 +394,7 @@ export async function performCreditPreflight({
     // deduction (which consumes included + PAYG packs) while keeping output,
     // daily-limit, and multi-step budget guards active.
     if (
-      creditCheck.tier !== 'FREE' &&
+      normalizedTier !== 'FREE' &&
       reservation.errorCode === 'INSUFFICIENT_CREDITS'
     ) {
       const paygCredits = await readActivePaygCredits(sbAdmin, wsId);
@@ -412,7 +419,7 @@ export async function performCreditPreflight({
           sbAdmin,
           wsId,
           userId,
-          tier: creditCheck.tier,
+          tier: normalizedTier,
           additionalUnreservedCredits: admittedCredits,
           additionalUnreservedRequests: 1,
           dailyLimit: planPolicy?.dailyLimit ?? null,
@@ -445,7 +452,7 @@ export async function performCreditPreflight({
         }
         return {
           cappedMaxOutput: paygOutputCap,
-          tier: creditCheck.tier,
+          tier: normalizedTier,
           reservedCredits: admittedCredits,
           allowNativeSearch: paygAllowsNativeSearch,
           markupMultiplier,
@@ -514,7 +521,7 @@ export async function performCreditPreflight({
 
   return {
     cappedMaxOutput,
-    tier: creditCheck.tier,
+    tier: normalizedTier,
     reservationId: reservation.reservationId,
     reservedCredits,
     allowNativeSearch: holdAllowsNativeSearch,
