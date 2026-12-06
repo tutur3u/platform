@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
-  verifySecret: vi.fn(),
+  flagEnabled: vi.fn(),
   readOne: vi.fn(),
   update: vi.fn(),
   revoke: vi.fn(),
@@ -28,13 +28,17 @@ vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
   CURRENT_USER_APP_SESSION_AUTH: {},
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifySecret: mocks.verifySecret,
   getPermissions: async () => (await mocks.access()).permissions ?? null,
 }));
 vi.mock('@tuturuuu/internal-api/resource-grants-server', async (orig) => ({
   ...(await orig<
     typeof import('@tuturuuu/internal-api/resource-grants-server')
   >()),
+  isResourceGrantOwnerEnabled: (
+    _admin: unknown,
+    wsId: string,
+    resourceType: string
+  ) => mocks.flagEnabled({ wsId, resourceType }),
   readOwnedResourceGrant: mocks.readOne,
   updateResourceGrantRow: mocks.update,
   revokeResourceGrantRow: mocks.revoke,
@@ -102,7 +106,7 @@ const revoke = (grantId?: string) =>
 beforeEach(() => {
   vi.clearAllMocks();
   grantAccess();
-  mocks.verifySecret.mockResolvedValue(true);
+  mocks.flagEnabled.mockResolvedValue(true);
   mocks.readOne.mockResolvedValue({ available: true, data: row, error: null });
   mocks.update.mockResolvedValue({ ok: true, row: { ...row, role: 'editor' } });
   mocks.revoke.mockResolvedValue({
@@ -176,7 +180,7 @@ describe('PATCH resource grant', () => {
   });
 
   it('answers 404 while the flag is off and 503 before the migration', async () => {
-    mocks.verifySecret.mockResolvedValueOnce(false);
+    mocks.flagEnabled.mockResolvedValueOnce(false);
     expect((await patch({ role: 'owner' })).status).toBe(404);
     mocks.readOne.mockResolvedValueOnce({
       available: false,

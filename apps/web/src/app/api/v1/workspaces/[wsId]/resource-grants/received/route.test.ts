@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
-  verifySecret: vi.fn(),
+  flagEnabled: vi.fn(),
   readReceived: vi.fn(),
 }));
 
@@ -30,13 +30,17 @@ vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
   CURRENT_USER_APP_SESSION_AUTH: {},
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifySecret: mocks.verifySecret,
   getPermissions: async () => (await mocks.access()).permissions ?? null,
 }));
 vi.mock('@tuturuuu/internal-api/resource-grants-server', async (orig) => ({
   ...(await orig<
     typeof import('@tuturuuu/internal-api/resource-grants-server')
   >()),
+  isResourceGrantOwnerEnabled: (
+    _admin: unknown,
+    wsId: string,
+    resourceType: string
+  ) => mocks.flagEnabled({ wsId, resourceType }),
   readReceivedResourceGrants: mocks.readReceived,
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
@@ -81,7 +85,7 @@ function member(membershipType: 'MEMBER' | 'GUEST' = 'MEMBER') {
 beforeEach(() => {
   vi.clearAllMocks();
   member();
-  mocks.verifySecret.mockResolvedValue(true);
+  mocks.flagEnabled.mockResolvedValue(true);
   mocks.readReceived.mockResolvedValue({
     available: true,
     data: [grant('live', day), grant('expired', -day)],
@@ -106,7 +110,7 @@ describe('GET received resource grants', () => {
     member('GUEST');
     expect((await get()).status).toBe(404);
     member();
-    mocks.verifySecret.mockResolvedValue(false);
+    mocks.flagEnabled.mockResolvedValue(false);
     expect((await get()).status).toBe(404);
     expect(mocks.readReceived).not.toHaveBeenCalled();
   });

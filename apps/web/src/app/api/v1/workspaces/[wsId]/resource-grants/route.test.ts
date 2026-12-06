@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
-  verifySecret: vi.fn(),
+  flagEnabled: vi.fn(),
   readOwned: vi.fn(),
   insert: vi.fn(),
   grantee: vi.fn(),
@@ -34,13 +34,17 @@ vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
   CURRENT_USER_APP_SESSION_AUTH: {},
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifySecret: mocks.verifySecret,
   getPermissions: async () => (await mocks.access()).permissions ?? null,
 }));
 vi.mock('@tuturuuu/internal-api/resource-grants-server', async (orig) => ({
   ...(await orig<
     typeof import('@tuturuuu/internal-api/resource-grants-server')
   >()),
+  isResourceGrantOwnerEnabled: (
+    _admin: unknown,
+    wsId: string,
+    resourceType: string
+  ) => mocks.flagEnabled({ wsId, resourceType }),
   readOwnedResourceGrants: mocks.readOwned,
   insertResourceGrant: mocks.insert,
 }));
@@ -113,7 +117,7 @@ const validBody = {
 beforeEach(() => {
   vi.clearAllMocks();
   grantAccess();
-  mocks.verifySecret.mockResolvedValue(true);
+  mocks.flagEnabled.mockResolvedValue(true);
   mocks.readOwned.mockResolvedValue({
     available: true,
     data: [row],
@@ -179,11 +183,12 @@ describe('GET resource grants', () => {
   });
 
   it('answers 404 while the research_app flag is off', async () => {
-    mocks.verifySecret.mockResolvedValue(false);
+    mocks.flagEnabled.mockResolvedValue(false);
     expect((await list()).status).toBe(404);
-    expect(mocks.verifySecret).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'research_app', wsId: WS })
-    );
+    expect(mocks.flagEnabled).toHaveBeenCalledWith({
+      wsId: WS,
+      resourceType: 'research_project',
+    });
     expect(mocks.readOwned).not.toHaveBeenCalled();
   });
 

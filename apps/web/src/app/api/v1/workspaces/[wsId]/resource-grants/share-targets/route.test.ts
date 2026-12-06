@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
-  verifySecret: vi.fn(),
+  flagEnabled: vi.fn(),
   members: vi.fn(),
   filters: [] as unknown[][],
 }));
@@ -31,8 +31,17 @@ vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
   CURRENT_USER_APP_SESSION_AUTH: {},
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifySecret: mocks.verifySecret,
   getPermissions: async () => (await mocks.access()).permissions ?? null,
+}));
+vi.mock('@tuturuuu/internal-api/resource-grants-server', async (orig) => ({
+  ...(await orig<
+    typeof import('@tuturuuu/internal-api/resource-grants-server')
+  >()),
+  isResourceGrantOwnerEnabled: (
+    _admin: unknown,
+    wsId: string,
+    resourceType: string
+  ) => mocks.flagEnabled({ wsId, resourceType }),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => {
@@ -73,7 +82,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.filters.length = 0;
   access();
-  mocks.verifySecret.mockResolvedValue(true);
+  mocks.flagEnabled.mockResolvedValue(true);
   mocks.members.mockResolvedValue({
     data: [
       {
@@ -118,7 +127,7 @@ describe('GET resource grant share targets', () => {
     expect((await get()).status).toBe(403);
     access();
     expect((await get('resourceType=drive_file')).status).toBe(400);
-    mocks.verifySecret.mockResolvedValue(false);
+    mocks.flagEnabled.mockResolvedValue(false);
     expect((await get()).status).toBe(404);
     expect(mocks.members).not.toHaveBeenCalled();
   });

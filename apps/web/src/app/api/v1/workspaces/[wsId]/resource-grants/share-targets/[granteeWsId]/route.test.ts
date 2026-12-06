@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   access: vi.fn(),
-  verifySecret: vi.fn(),
+  flagEnabled: vi.fn(),
   workspace: vi.fn(),
   lookups: [] as unknown[],
   authOptions: [] as unknown[],
@@ -34,8 +34,17 @@ vi.mock('@/legacy-api-routes/v1/users/me/session-auth', () => ({
   CURRENT_USER_APP_SESSION_AUTH: {},
 }));
 vi.mock('@tuturuuu/utils/workspace-helper', () => ({
-  verifySecret: mocks.verifySecret,
   getPermissions: async () => (await mocks.access()).permissions ?? null,
+}));
+vi.mock('@tuturuuu/internal-api/resource-grants-server', async (orig) => ({
+  ...(await orig<
+    typeof import('@tuturuuu/internal-api/resource-grants-server')
+  >()),
+  isResourceGrantOwnerEnabled: (
+    _admin: unknown,
+    wsId: string,
+    resourceType: string
+  ) => mocks.flagEnabled({ wsId, resourceType }),
 }));
 vi.mock('@tuturuuu/supabase/next/server', () => ({
   createAdminClient: vi.fn(async () => ({
@@ -76,7 +85,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.lookups.length = 0;
   access();
-  mocks.verifySecret.mockResolvedValue(true);
+  mocks.flagEnabled.mockResolvedValue(true);
   mocks.workspace.mockImplementation(async (id: string) => {
     if (id === PARTNER)
       return {
@@ -121,7 +130,7 @@ describe('GET share target by id', () => {
     access(false);
     expect((await get(PARTNER)).status).toBe(403);
     access();
-    mocks.verifySecret.mockResolvedValue(false);
+    mocks.flagEnabled.mockResolvedValue(false);
     expect((await get(PARTNER)).status).toBe(404);
     expect((await get(PARTNER, 'resourceType=other')).status).toBe(400);
     expect(mocks.lookups).toEqual([]);

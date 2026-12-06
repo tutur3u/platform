@@ -3,18 +3,19 @@ import {
   RESOURCE_GRANT_TYPE_FLAGS,
   type ResourceGrant,
   type ResourceGrantErrorCode,
-  type ResourceGrantType,
   type ResourceGrantWorkspace,
   resourceGrantExpiryIssue,
 } from '@tuturuuu/internal-api/resource-grants';
 import {
+  isResourceGrantOwnerEnabled,
   type ResourceGrantRow,
   type ResourceGrantWriteFailure,
   toResourceGrant,
 } from '@tuturuuu/internal-api/resource-grants-server';
+import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import type { SupabaseUser } from '@tuturuuu/supabase/next/user';
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
-import { getPermissions, verifySecret } from '@tuturuuu/utils/workspace-helper';
+import { getPermissions } from '@tuturuuu/utils/workspace-helper';
 import { type NextRequest, NextResponse } from 'next/server';
 import { CURRENT_USER_APP_SESSION_AUTH } from '@/legacy-api-routes/v1/users/me/session-auth';
 import { withSessionAuth } from '@/lib/api-auth';
@@ -66,21 +67,22 @@ export function withGrantAccess<P extends { wsId: string }>(
   );
 }
 
+/**
+ * Whether a resource type's flag is on in a workspace. Uses the same reader as
+ * the received list and access checks: every stored row of the flag must be
+ * `true`, and a missing or unreadable flag is off.
+ */
 export async function isResourceGrantTypeEnabled(
   wsId: string,
   resourceType: string
 ) {
-  const flag = Object.hasOwn(RESOURCE_GRANT_TYPE_FLAGS, resourceType)
-    ? RESOURCE_GRANT_TYPE_FLAGS[resourceType as ResourceGrantType]
-    : null;
-  if (!flag) return false;
+  if (!Object.hasOwn(RESOURCE_GRANT_TYPE_FLAGS, resourceType)) return false;
   try {
-    return await verifySecret({
-      forceAdmin: true,
-      name: flag,
-      value: 'true',
+    return await isResourceGrantOwnerEnabled(
+      await createAdminClient({ noCookie: true }),
       wsId,
-    });
+      resourceType
+    );
   } catch (error) {
     console.error('Failed to read resource grant feature flag', {
       error,
