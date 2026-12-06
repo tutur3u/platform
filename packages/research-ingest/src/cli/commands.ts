@@ -52,6 +52,7 @@ import {
 } from './dataset-files';
 import {
   onPremHelp,
+  parseOperatorJson,
   readCheckedOperatorFile,
   readOperatorProfile,
   runNodeCommand,
@@ -311,8 +312,9 @@ export async function runIngest(
     modelsFile && modelsPath && profileFile
       ? bindModelsToProfile(
           parseModelsConfig(
-            JSON.parse(
-              (await readCheckedOperatorFile(io, modelsFile, '--models')).text
+            parseOperatorJson(
+              (await readCheckedOperatorFile(io, modelsFile, '--models')).text,
+              '--models'
             )
           ),
           await registeredProfile(io, profileFile, root, out)

@@ -1,9 +1,10 @@
 import type { Vector, VectorIndex, VectorMatch } from '@tuturuuu/research-core';
 import { sha256 } from '@tuturuuu/research-core';
 import {
+  allowlistedInfraCredentialEnv,
   boundedJson,
-  credentialEnvName,
   credentialFrom,
+  infraCredentialAllowlist,
   serviceBaseUrl,
   type Env,
   type Fetch,
@@ -53,7 +54,11 @@ export class QdrantVectorIndex implements VectorIndex {
       throw new TypeError('vectors.collection is not a valid collection name');
     this.collection = config.collection;
     if (config.apiKeyEnv !== undefined)
-      this.apiKeyEnv = credentialEnvName(config.apiKeyEnv, 'vectors.apiKeyEnv');
+      this.apiKeyEnv = allowlistedInfraCredentialEnv(
+        config.apiKeyEnv,
+        infraCredentialAllowlist.qdrantApiKey,
+        'vectors.apiKeyEnv'
+      );
   }
 
   private async call(

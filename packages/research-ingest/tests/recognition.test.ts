@@ -382,14 +382,21 @@ test('models config names each serving host, reads secrets only from named env v
               openness: 'open' as const,
             },
           ],
-          headersFromEnv: { authorization: 'RESEARCH_GPU_TOKEN' },
+          headersFromEnv: {
+            'cf-access-client-id': 'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID',
+            'cf-access-client-secret':
+              'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET',
+          },
         },
       },
     ],
   };
   const router = new HostRoutedRecognitionRouter(
     boundConfig,
-    { RESEARCH_GPU_TOKEN: 'test-token' },
+    {
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID: 'test-access-id',
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET: 'test-access-secret',
+    },
     async (_url, init) => {
       seen.push(init);
       return Response.json({
@@ -407,9 +414,12 @@ test('models config names each serving host, reads secrets only from named env v
     },
     { bytes: png(), mediaType: 'image/png', filename: 'x' }
   );
-  expect((seen[0]!.headers as Record<string, string>).authorization).toBe(
-    'test-token'
-  );
+  expect(
+    (seen[0]!.headers as Record<string, string>)['cf-access-client-id']
+  ).toBe('test-access-id');
+  expect(
+    (seen[0]!.headers as Record<string, string>)['cf-access-client-secret']
+  ).toBe('test-access-secret');
   await expect(
     router.ocr(
       {
@@ -466,7 +476,11 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
             baseUrl: 'http://127.0.0.1:9000/v1',
             boundary: 'our-machines',
             models: [{ id: ocrModel.id, purpose: 'ocr', openness: 'open' }],
-            headersFromEnv: { 'x-api-key': 'RESEARCH_GPU_KEY' },
+            headersFromEnv: {
+              'cf-access-client-id': 'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID',
+              'cf-access-client-secret':
+                'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET',
+            },
           },
         },
       ],
@@ -476,6 +490,8 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
       GITHUB_TOKEN: 'forge-token',
       RESEARCH_GPU_TOKEN: 'gpu-token',
       RESEARCH_GPU_KEY: 'gpu-key',
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID: 'node-access-id',
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET: 'node-access-secret',
     },
     async (_url, init) => {
       seen.push(init);
@@ -495,11 +511,14 @@ test('headersFromEnv forwards only RESEARCH_* secrets into allowlisted credentia
     { bytes: png(), mediaType: 'image/png', filename: 'x' }
   );
   const headers = seen[0]!.headers as Record<string, string>;
-  expect(headers['x-api-key']).toBe('gpu-key');
+  expect(headers['cf-access-client-id']).toBe('node-access-id');
+  expect(headers['cf-access-client-secret']).toBe('node-access-secret');
+  expect(headers['x-api-key']).toBeUndefined();
   expect(headers.authorization).toBeUndefined();
   expect(headers.cookie).toBeUndefined();
   expect(JSON.stringify(headers)).not.toContain('forge-token');
   expect(JSON.stringify(headers)).not.toContain('gpu-token');
+  expect(JSON.stringify(headers)).not.toContain('gpu-key');
 });
 
 test('endpoint URLs carrying a username, password, query or fragment are refused', () => {

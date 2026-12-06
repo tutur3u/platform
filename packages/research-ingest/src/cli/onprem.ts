@@ -1,6 +1,6 @@
-import { constants } from 'node:fs';
 import {
   access,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -22,6 +22,7 @@ import {
 } from '@tuturuuu/research-onprem';
 import { readTemplates } from '@tuturuuu/research-onprem/node';
 import { operatorConfigPath } from './bench-paths';
+import { isNonRegularOpenError, safeReadFlags } from './dataset-files';
 import type { CliIo } from './commands';
 
 type ParseArgs = (argv: readonly string[]) => {
@@ -80,8 +81,6 @@ export async function contentRoot(path: string): Promise<string | null> {
   return null;
 }
 
-/** Opens for reading without blocking on a FIFO. */
-const configReadFlags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
 /** Hard ceiling on operator JSON configs (1 MiB), preventing /dev/zero or huge-file DoS. */
 export const maxOperatorConfigBytes = 1024 * 1024;
 
@@ -120,45 +119,13 @@ async function readBoundedConfigHandle(
   return new TextDecoder().decode(bytes);
 }
 
-async function readCheckedConfigFile(
-  given: string,
-  real: string,
-  flagName = '--config',
-  maxBytes = maxOperatorConfigBytes
-): Promise<string> {
-  let handle: FileHandle;
-  try {
-    handle = await open(real, configReadFlags);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (
-      code === 'EISDIR' ||
-      code === 'ENXIO' ||
-      code === 'EOPNOTSUPP' ||
-      code === 'Unknown system error -102'
-    )
-      throw new TypeError(`${flagName} must be a regular file`);
-    throw error;
-  }
-  try {
-    const info = await handle.stat();
-    if (!info.isFile())
-      throw new TypeError(`${flagName} must be a regular file`);
-    if ((info.mode & 0o022) !== 0)
-      throw new TypeError(
-        `${flagName} ${given} is writable by other users; run chmod go-w on it`
-      );
-    return await readBoundedConfigHandle(handle, info.size, flagName, maxBytes);
-  } finally {
-    await handle.close();
-  }
-}
-
 /**
- * Reads an operator JSON file (`--models`, `--config`) through a single
- * non-blocking file handle, refusing files inside generated or ingested
- * content, non-regular files (directories, FIFOs, sockets), group/world
- * writable modes (`go-w`), and files larger than `maxOperatorConfigBytes`.
+ * Reads an operator JSON file (`--models`, `--config`, `--profile-config`)
+ * through a single `O_NONBLOCK | O_NOFOLLOW` handle: refuses symlinks,
+ * non-regular files (directories, FIFOs, sockets), files not owned by the
+ * current user or root, group/world writable modes (`go-w`), files whose
+ * opened `fstat` identity does not match `realpath`/`lstat` or sits inside
+ * generated or ingested content, and files larger than `maxOperatorConfigBytes`.
  */
 export async function readCheckedOperatorFile(
   io: CliIo,
@@ -167,42 +134,102 @@ export async function readCheckedOperatorFile(
   maxBytes = maxOperatorConfigBytes
 ): Promise<{ path: string; text: string }> {
   const given = resolve(io.cwd, file);
-  const real = await realpath(given);
-  for (const candidate of [given, real])
-    if (await contentRoot(candidate))
+  const flags = safeReadFlags();
+  let handle: FileHandle;
+  try {
+    handle = await open(given, flags);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP' || code === 'EMLINK' || code === 'EFTYPE')
       throw new TypeError(
-        `${flagName} must be an operator file, never one inside generated or ingested content`
+        `${flagName} must be an operator file (symlinks are refused)`
       );
-  const text = await readCheckedConfigFile(given, real, flagName, maxBytes);
-  return { path: real, text };
+    if (isNonRegularOpenError(error))
+      throw new TypeError(`${flagName} must be a regular file`);
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile())
+      throw new TypeError(`${flagName} must be a regular file`);
+    if (info.nlink > 1)
+      throw new TypeError(
+        `${flagName} has multiple hard links (hard links are refused)`
+      );
+    const uid = typeof process.getuid === 'function' ? process.getuid() : null;
+    if (uid !== null && info.uid !== uid && info.uid !== 0)
+      throw new TypeError(
+        `${flagName} ${given} must be owned by the current user or root`
+      );
+    if ((info.mode & 0o022) !== 0)
+      throw new TypeError(
+        `${flagName} ${given} is writable by other users; run chmod go-w on it`
+      );
+    const real = await realpath(given);
+    const named = await lstat(real);
+    if (
+      !named.isFile() ||
+      named.nlink > 1 ||
+      named.dev !== info.dev ||
+      named.ino !== info.ino
+    )
+      throw new TypeError(
+        `${flagName} must be an operator file (changed during read; symlinks and hard links are refused)`
+      );
+    for (const candidate of [given, real])
+      if (await contentRoot(candidate))
+        throw new TypeError(
+          `${flagName} must be an operator file, never one inside generated or ingested content`
+        );
+    const text = await readBoundedConfigHandle(
+      handle,
+      info.size,
+      flagName,
+      maxBytes
+    );
+    return { path: real, text };
+  } finally {
+    await handle.close();
+  }
+}
+
+/** Parses operator JSON without echoing file content snippets in error messages. */
+export function parseOperatorJson(text: string, flagName: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new TypeError(`${flagName} is not valid JSON`);
+  }
 }
 
 /**
  * Reads a profile config the operator owns. It names the hosts that receive
- * document text, so it is refused inside generated or ingested content, inside
- * the profile's own data and output directories (by name or through a
- * symlink), and when other users can write it. Mode and bytes come from a
- * single open file handle.
+ * document text, so it is refused when symlinked, hard-linked, inside
+ * generated or ingested content, inside the profile's own data and output
+ * directories, owned by another non-root user, or writable by other users.
+ * Mode, link count, owner, identity, and bytes come from a single open file
+ * handle.
  */
 export async function readOperatorProfile(
   io: CliIo,
   file: string,
-  output?: string
+  output?: string,
+  flagName: '--config' | '--profile-config' = '--config'
 ): Promise<{ path: string; config: ProfileConfig }> {
   const given = resolve(io.cwd, file);
   const { path: real, text } = await readCheckedOperatorFile(
     io,
     file,
-    '--config'
+    flagName
   );
-  const config = JSON.parse(text) as ProfileConfig;
+  const config = parseOperatorJson(text, flagName) as ProfileConfig;
   const base = dirname(real);
   const data = resolve(base, config?.paths?.data ?? 'research-data');
   const out = resolve(base, config?.paths?.out ?? 'research-out');
   await operatorConfigPath(
     given,
     { data: [data, out], out: output ?? out },
-    '--config'
+    flagName
   );
   return { path: real, config };
 }

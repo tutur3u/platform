@@ -1,8 +1,9 @@
 import type { BlobStore, Clock } from '@tuturuuu/research-core';
 import {
+  allowlistedInfraCredentialEnv,
   boundedBytes,
-  credentialEnvName,
   credentialFrom,
+  infraCredentialAllowlist,
   serviceBaseUrl,
   type Env,
   type Fetch,
@@ -30,10 +31,22 @@ export function checkS3Config(config: S3Config): S3Config {
     throw new TypeError('blobs.bucket is not a valid bucket name');
   if (!regionPattern.test(config.region ?? ''))
     throw new TypeError('blobs.region is not a valid region');
-  credentialEnvName(config.accessKeyIdEnv, 'blobs.accessKeyIdEnv');
-  credentialEnvName(config.secretAccessKeyEnv, 'blobs.secretAccessKeyEnv');
+  allowlistedInfraCredentialEnv(
+    config.accessKeyIdEnv,
+    infraCredentialAllowlist.s3AccessKeyId,
+    'blobs.accessKeyIdEnv'
+  );
+  allowlistedInfraCredentialEnv(
+    config.secretAccessKeyEnv,
+    infraCredentialAllowlist.s3SecretAccessKey,
+    'blobs.secretAccessKeyEnv'
+  );
   if (config.sessionTokenEnv !== undefined)
-    credentialEnvName(config.sessionTokenEnv, 'blobs.sessionTokenEnv');
+    allowlistedInfraCredentialEnv(
+      config.sessionTokenEnv,
+      infraCredentialAllowlist.s3SessionToken,
+      'blobs.sessionTokenEnv'
+    );
   return config;
 }
 

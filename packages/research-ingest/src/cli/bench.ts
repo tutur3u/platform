@@ -45,7 +45,11 @@ import {
   readDatasetMember,
 } from './dataset-files';
 import { bindBenchToProfile, SyntheticOnlyFence } from './models-binding';
-import { readCheckedOperatorFile, readOperatorProfile } from './onprem';
+import {
+  parseOperatorJson,
+  readCheckedOperatorFile,
+  readOperatorProfile,
+} from './onprem';
 import { projectFlag } from './project-flag';
 import {
   readDenylist,
@@ -189,7 +193,10 @@ export async function runBenchCommand(
     out,
   });
   let config = parseBenchConfig(
-    JSON.parse((await readCheckedOperatorFile(io, configFile, '--config')).text)
+    parseOperatorJson(
+      (await readCheckedOperatorFile(io, configFile, '--config')).text,
+      '--config'
+    )
   );
   const hasRemote = config.endpoints.some(
     (endpoint) => !('baseline' in endpoint)
@@ -210,7 +217,8 @@ export async function runBenchCommand(
     const { config: rawProfile } = await readOperatorProfile(
       io,
       profileFile,
-      out
+      out,
+      '--profile-config'
     );
     config = bindBenchToProfile(config, parseProfileConfig(rawProfile));
   }
@@ -240,6 +248,7 @@ export async function runBenchCommand(
         denylist: await readDenylist(io),
         read: async (name) =>
           new Uint8Array(await readDatasetMember(root, name)),
+        command: 'bench run',
       })
     : null;
   // Dev never opens the held-out truth file, so tuning cannot see it.

@@ -13,7 +13,11 @@ import {
   type NodeRecord,
   type ServerKind,
 } from './hosts';
-import { credentialEnvName, serviceBaseUrl } from './http';
+import {
+  allowlistedInfraCredentialEnv,
+  infraCredentialAllowlist,
+  serviceBaseUrl,
+} from './http';
 import { checkS3Config, type S3Config } from './s3';
 import type { QdrantConfig } from './qdrant';
 
@@ -126,13 +130,16 @@ export function parseProfileConfig(value: unknown): ValidProfile {
   if (config.profile === 'onprem') {
     if (!config.postgres) fail('onprem needs postgres.urlEnv');
     credentials.add(
-      credentialEnvName(config.postgres.urlEnv, 'postgres.urlEnv')
+      allowlistedInfraCredentialEnv(
+        config.postgres.urlEnv,
+        infraCredentialAllowlist.postgresUrl,
+        'postgres.urlEnv'
+      )
     );
     if (!config.blobs) fail('onprem needs an S3-compatible blobs store');
     checkS3Config(config.blobs);
-    credentials
-      .add(config.blobs.accessKeyIdEnv)
-      .add(config.blobs.secretAccessKeyEnv);
+    credentials.add(config.blobs.accessKeyIdEnv);
+    credentials.add(config.blobs.secretAccessKeyEnv);
     if (config.blobs.sessionTokenEnv)
       credentials.add(config.blobs.sessionTokenEnv);
     const vectors = config.vectors ?? { kind: 'pgvector' };
@@ -142,7 +149,11 @@ export function parseProfileConfig(value: unknown): ValidProfile {
         fail('vectors.collection');
       if (vectors.apiKeyEnv !== undefined)
         credentials.add(
-          credentialEnvName(vectors.apiKeyEnv, 'vectors.apiKeyEnv')
+          allowlistedInfraCredentialEnv(
+            vectors.apiKeyEnv,
+            infraCredentialAllowlist.qdrantApiKey,
+            'vectors.apiKeyEnv'
+          )
         );
     } else if (vectors.kind !== 'pgvector')
       fail('vectors.kind must be pgvector or qdrant');

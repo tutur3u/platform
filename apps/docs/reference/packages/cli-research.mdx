@@ -124,8 +124,7 @@ No reader shells out or evaluates file content.
 Without `--models`, scans and audio are stored and marked `needs-model`, and no
 model endpoint is called. To read them, pass a models file together with the
 operator's profile config (`--config`, the file `up` reads and
-`node add --register` writes). Secrets come from environment variables named in
-the models file:
+`node add --register` writes):
 
 ```json
 {
@@ -134,7 +133,6 @@ the models file:
     {
       "host": { "id": "lab-gpu-1", "displayName": "Lab GPU 1", "kind": "our-gpu-node" },
       "baseUrl": "https://lab-gpu-1.research.example.com/v1",
-      "headersFromEnv": { "authorization": "RESEARCH_GPU_AUTHORIZATION" },
       "models": [
         { "id": "qwen2.5-vl-7b-instruct", "purpose": "ocr" },
         { "id": "whisper-large-v3", "purpose": "transcribe" }
@@ -146,10 +144,12 @@ the models file:
 }
 ```
 
-`headersFromEnv` may set only `authorization`, `x-api-key`, `api-key` or
-`cf-aig-authorization`, and each value must come from a `RESEARCH_*`
-variable. Other credentials in the environment, such as forge or cloud tokens,
-are never sent.
+`headersFromEnv` is refused inside `--models` files. Request headers and the
+target base URL come only from the registered host in the profile config: GPU
+nodes send only their Cloudflare Access service token
+(`RESEARCH_NODE_<ID>_ACCESS_CLIENT_ID` and
+`RESEARCH_NODE_<ID>_ACCESS_CLIENT_SECRET`), and client endpoints send only
+allowlisted `RESEARCH_CLIENT_*` header variables declared on that entry.
 
 Every endpoint is bound to the profile config before any file is read:
 
@@ -161,7 +161,8 @@ Every endpoint is bound to the profile config before any file is read:
   `gateway-routed-third-party` endpoint is never accepted.
 - Each listed model must be allowlisted on that host for the same purpose in
   the profile's `models`.
-- The host's display name comes from the profile, not the models file.
+- The host's display name, base URL, and headers come from the profile, not the
+  models file.
 
 Anything else exits with code 1 and names the unregistered host.
 
@@ -179,12 +180,14 @@ an edited or extra file, or a manifest with rewritten hashes is refused with
 exit code 1, and no model endpoint is called. Running ingest without `--models`
 still reads real files locally.
 
-The models file and the profile config must be operator files. A `--models` or
-`--config` path inside the ingest
-`<path>` or the output (`--out`) directory, by name or through a symlink, is
-refused, so ingested or generated content can never choose hosts or header
-variables. When `<path>` is a single file, its directory (as given and through
-the file's real path) counts as the ingest input, so a models file beside it is
+The models file and the profile config must be operator files. Each is opened
+once with `O_NOFOLLOW | O_NONBLOCK`, verified to be a regular file with a single
+link count (`nlink === 1`), owned by the current user or root, not group- or
+world-writable (`chmod go-w`), capped at 1 MiB, matching its `realpath`/`lstat`
+device and inode, and outside generated or ingested content (`<path>` and
+`--out`). Malformed JSON errors are redacted so file contents are not echoed to
+stderr. When `<path>` is a single file, its directory (as given and through the
+file's real path) counts as the ingest input, so a models file beside it is
 refused too.
 
 `--project` is one plain name (letters, digits, `.`, `_`, `-`, starting with a
@@ -254,9 +257,13 @@ ground truth.
 - `--config` is required and is the run's allowlist. Nothing is allowed by
   default. Each endpoint names its serving host with its real kind, and each
   remote model states its openness. Closed models are listed but never benched.
-  It must be an operator file: a `--config` path inside the dataset (`--data`)
-  or output (`--out`) directory, by name or through a symlink, is refused, so
-  dataset content can never choose hosts or header variables.
+  Any remote endpoint also requires `--profile-config <profile>`, binds to a
+  registered host in that profile (id, kind, exact base URL, boundary, and
+  allowlisted `extract` models), refuses file-declared `headersFromEnv`, and is
+  fenced to generator-reproduced synthetic datasets until `realDataAllowed()` is
+  true. Both `--config` and `--profile-config` must be operator files (regular,
+  single link count, owner-only, `<= 1 MiB`, no symlinks, outside `--data` and
+  `--out`).
 - `--models` picks a subset by `<model>` or `<model>@<host>`. The default is
   every open model in the config.
 - Every call is admitted against the allowlist and pinned host, a run-wide call
@@ -279,8 +286,7 @@ ground truth.
     },
     {
       "host": { "id": "lab-gpu-1", "displayName": "Our GPU node lab-gpu-1", "kind": "our-gpu-node" },
-      "baseUrl": "http://127.0.0.1:8000/v1",
-      "headersFromEnv": { "authorization": "RESEARCH_LAB_GPU_TOKEN" },
+      "baseUrl": "https://lab-gpu-1.research.example.com/v1",
       "models": [{ "id": "qwen3-32b", "openness": "open" }]
     }
   ]
@@ -291,9 +297,9 @@ ground truth.
   extractor in this process. It needs no weights or network and never sees the
   truth, so it is the floor every model must beat. It cannot use a gateway host.
 - A remote endpoint is OpenAI-compatible (`/chat/completions` with a JSON
-  schema), `https:`, or `http:` on loopback only. `headersFromEnv` follows the
-  ingest models config: `authorization`, `x-api-key`, `api-key` or
-  `cf-aig-authorization`, each from a `RESEARCH_*` variable.
+  schema), `https:`, or `http:` on loopback only, with redirects refused.
+  `headersFromEnv` is refused inside bench configs; request headers and the
+  target base URL come only from the bound host in `--profile-config`.
 - Host kind must match the boundary: `our-machines` uses `our-gpu-node`,
   `client-machines` uses `client-machines`, and `cloudflare-test` uses
   `gateway-routed-third-party`.
@@ -344,12 +350,27 @@ port binds to `127.0.0.1`.
 
 Config rules:
 
-- Credentials are environment variable names, never values, and must match
-  `RESEARCH_*`. The plan lists the names; values are read only at call time and
-  never printed.
+- Credentials are environment variable names, never values, enforced by
+  disjoint per-slot allowlists across all profiles:
+  - Infrastructure settings accept only their fixed names: `RESEARCH_PG_URL`
+    (`postgres.urlEnv`), `RESEARCH_S3_ACCESS_KEY_ID` (`blobs.accessKeyIdEnv`),
+    `RESEARCH_S3_SECRET_ACCESS_KEY` (`blobs.secretAccessKeyEnv`),
+    `RESEARCH_S3_SESSION_TOKEN` (`blobs.sessionTokenEnv`), and
+    `RESEARCH_QDRANT_API_KEY` (`vectors.apiKeyEnv`). Unknown `RESEARCH_*` names
+    are refused at load.
+  - GPU nodes accept only `RESEARCH_NODE_<ID>_ACCESS_CLIENT_ID` and
+    `RESEARCH_NODE_<ID>_ACCESS_CLIENT_SECRET` derived from the node's own ID.
+  - Client endpoint `headersFromEnv` accepts only `RESEARCH_CLIENT_*` names
+    (never infrastructure, database, gateway, or node credential names), refuses
+    duplicate variable names across client endpoints, and refuses outbound
+    requests whose runtime header value matches any protected infrastructure,
+    database, gateway, or node secret in the environment.
+  - The plan lists variable names only; values are read at call time and never
+    printed.
 - Service URLs (S3 endpoint, Qdrant, client model endpoints) use HTTPS, or
   plain HTTP on a loopback host only, with no credentials, query or fragment.
-- Every model entry states `modelId`, `purpose`, host `kind` and `host`. The kind
+- Every model entry states `modelId`, `purpose`, host `kind` and `host`. Model
+  IDs on every host kind reject empty, `.`, and `..` path segments. The kind
   must be the one the boundary allows, and the host must exist: an `our-gpu-node`
   model names a node registered with `node add`, a `client-machines` model names
   a declared `clientEndpoints` entry, and a `gateway-routed-third-party` model is
@@ -357,9 +378,12 @@ Config rules:
   PoC only. There is no wildcard or default: no models means no model calls.
 - Display names are derived from the real host, for example "Lab GPU 01, our GPU
   node at gpu-01.research.example.com (Cloudflare Tunnel)".
-- The config must be your own file: `up` refuses one inside a generated dataset
-  or an ingest output, inside the profile's data or output directories (also
-  through a symlink), or writable by other users.
+- The config must be your own regular, single-link (`nlink === 1`) file opened
+  with `O_NOFOLLOW | O_NONBLOCK`, owned by the current user or root, capped at
+  1 MiB, and not group- or world-writable (`chmod go-w`). `up` refuses one
+  inside a generated dataset or an ingest output, or inside the profile's data
+  or output directories (also through a symlink), and redacts malformed JSON
+  errors.
 
 ### GPU nodes
 

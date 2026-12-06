@@ -236,7 +236,7 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
           id: 'lab-gpu-1',
           name: 'Lab GPU 1',
           baseUrl: 'http://127.0.0.1:8000/v1',
-          headersFromEnv: { authorization: 'RESEARCH_LAB_TOKEN' },
+          headersFromEnv: { authorization: 'RESEARCH_CLIENT_LAB_TOKEN' },
         },
       ],
       models: [
@@ -252,7 +252,7 @@ test('a remote model is called on its pinned host with the retry cap, and nothin
   );
   const urls: string[] = [];
   const run = io({
-    env: { RESEARCH_LAB_TOKEN: 'token-value' },
+    env: { RESEARCH_CLIENT_LAB_TOKEN: 'token-value' },
     request: async (url, init) => {
       urls.push(url);
       expect((init.headers as Record<string, string>).authorization).toBe(

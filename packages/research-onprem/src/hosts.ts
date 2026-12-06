@@ -6,7 +6,13 @@ import {
   type ModelHost,
   type ModelHostKind,
 } from '@tuturuuu/research-core';
-import { credentialEnvName, serviceBaseUrl } from './http';
+import {
+  clientHeaderEnvName,
+  credentialEnvName,
+  expectedNodeAccessEnv,
+  isProtectedSecretEnvKey,
+  serviceBaseUrl,
+} from './http';
 
 /**
  * Model host binding. Every allowlisted model names a host kind AND a host
@@ -133,14 +139,23 @@ export function checkNode(node: NodeRecord): NodeRecord {
   text(node.name, `node ${node.id} name`);
   tunnelHostname(node.tunnelHostname);
   if (!serverKinds.includes(node.server)) fail(`node ${node.id} server`);
-  credentialEnvName(
+  const idVar = credentialEnvName(
     node.accessClientIdEnv,
     `node ${node.id} accessClientIdEnv`
   );
-  credentialEnvName(
+  const secretVar = credentialEnvName(
     node.accessClientSecretEnv,
     `node ${node.id} accessClientSecretEnv`
   );
+  const expected = expectedNodeAccessEnv(node.id);
+  if (idVar !== expected.accessClientIdEnv)
+    fail(
+      `node ${node.id} accessClientIdEnv must be ${expected.accessClientIdEnv}`
+    );
+  if (secretVar !== expected.accessClientSecretEnv)
+    fail(
+      `node ${node.id} accessClientSecretEnv must be ${expected.accessClientSecretEnv}`
+    );
   return node;
 }
 
@@ -155,7 +170,7 @@ function checkClient(endpoint: ClientEndpoint): ClientEndpoint {
       fail(
         `client endpoint ${endpoint.id} may set only ${clientHeaders.join(', ')}`
       );
-    credentialEnvName(variable, `client endpoint ${endpoint.id} ${header}`);
+    clientHeaderEnvName(variable, `client endpoint ${endpoint.id} ${header}`);
   }
   return endpoint;
 }
@@ -176,6 +191,20 @@ export function bindModelHosts(config: HostConfig): Binding {
   const nodes = (config.nodes ?? []).map(checkNode);
   const clients = (config.clientEndpoints ?? []).map(checkClient);
   unique([...nodes.map((n) => n.id), ...clients.map((c) => c.id)], 'host');
+  const usedClientCredentials = new Map<string, string>();
+  for (const client of clients) {
+    for (const [header, variable] of Object.entries(
+      client.headersFromEnv ?? {}
+    )) {
+      const slot = `client endpoint ${client.id} ${header}`;
+      const previous = usedClientCredentials.get(variable);
+      if (previous)
+        fail(
+          `credential variable ${variable} is already bound to ${previous} and cannot be reused for ${slot}`
+        );
+      usedClientCredentials.set(variable, slot);
+    }
+  }
   const models = config.models ?? [];
   if (!Array.isArray(models) || models.length > 64) fail('models');
   const hosts = new Map<string, BoundHost>();
@@ -226,6 +255,14 @@ function resolveHost(
   clients: readonly ClientEndpoint[]
 ): BoundHost {
   if (entry.kind === 'our-gpu-node') {
+    if (
+      entry.modelId
+        .split('/')
+        .some(
+          (segment) => segment === '' || segment === '.' || segment === '..'
+        )
+    )
+      fail(`${entry.modelId} contains empty or dot path segments`);
     const node = nodes.find(({ id }) => id === entry.host);
     if (!node)
       fail(
@@ -247,6 +284,14 @@ function resolveHost(
     };
   }
   if (entry.kind === 'client-machines') {
+    if (
+      entry.modelId
+        .split('/')
+        .some(
+          (segment) => segment === '' || segment === '.' || segment === '..'
+        )
+    )
+      fail(`${entry.modelId} contains empty or dot path segments`);
     const client = clients.find(({ id }) => id === entry.host);
     if (!client)
       fail(
@@ -316,15 +361,72 @@ export function nodeBaseUrl(node: Pick<NodeRecord, 'tunnelHostname'>): string {
   return url;
 }
 
-/** Resolves a bound host's headers from the environment at call time. Values are never logged. */
+/**
+ * Resolves a bound host's headers from the environment at call time. Re-enforces
+ * the host-kind credential allowlist and refuses any client header whose runtime
+ * value matches a protected infrastructure, gateway, database, or node secret.
+ * Values are never logged.
+ */
 export function boundHeaders(
   host: BoundHost,
   env: Readonly<Record<string, string | undefined>>
 ): Record<string, string> {
-  const headers: Record<string, string> = {};
-  for (const [header, variable] of Object.entries(host.headersFromEnv)) {
-    const value = env[variable];
-    if (value) headers[header] = value;
+  const entries = Object.entries(host.headersFromEnv);
+  if (host.host.kind === 'gateway-routed-third-party') {
+    if (entries.length > 0)
+      fail('gateway-routed hosts accept no profile headersFromEnv');
+    return {};
   }
-  return headers;
+  if (host.host.kind === 'our-gpu-node') {
+    const expected = expectedNodeAccessEnv(host.host.id);
+    const headers: Record<string, string> = {};
+    for (const [rawHeader, variable] of entries) {
+      const header = rawHeader.toLowerCase();
+      if (
+        header === 'cf-access-client-id' &&
+        variable === expected.accessClientIdEnv
+      ) {
+        const value = env[variable];
+        if (value) headers[header] = value;
+      } else if (
+        header === 'cf-access-client-secret' &&
+        variable === expected.accessClientSecretEnv
+      ) {
+        const value = env[variable];
+        if (value) headers[header] = value;
+      } else {
+        fail(
+          `node ${host.host.id} may send only ${expected.accessClientIdEnv} and ${expected.accessClientSecretEnv}`
+        );
+      }
+    }
+    return headers;
+  }
+  if (host.host.kind === 'client-machines') {
+    const protectedValues = new Set<string>();
+    for (const [key, val] of Object.entries(env)) {
+      if (val && isProtectedSecretEnvKey(key)) protectedValues.add(val);
+    }
+    const headers: Record<string, string> = {};
+    for (const [rawHeader, variable] of entries) {
+      const header = rawHeader.toLowerCase();
+      if (!clientHeaders.includes(header))
+        fail(
+          `client endpoint ${host.host.id} may set only ${clientHeaders.join(', ')}`
+        );
+      clientHeaderEnvName(
+        variable,
+        `client endpoint ${host.host.id} ${header}`
+      );
+      const value = env[variable];
+      if (!value) continue;
+      if (protectedValues.has(value))
+        throw new TypeError(
+          `Refusing to send a protected credential value in client header ${header}`
+        );
+      headers[header] = value;
+    }
+    return headers;
+  }
+  fail(`unknown bound host kind ${String(host.host.kind)}`);
 }

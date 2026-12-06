@@ -15,7 +15,7 @@ const policy: ProjectPolicy = {
   embedAllowedApps: [],
 };
 
-test('benchRouter ignores file-declared headersFromEnv and forwards only registry boundHeaders', async () => {
+test('benchRouter refuses unbound remote endpoints and forwards only registry boundHeaders', async () => {
   const unboundConfig = {
     boundary: 'our-machines',
     endpoints: [
@@ -31,32 +31,13 @@ test('benchRouter ignores file-declared headersFromEnv and forwards only registr
       },
     ],
   } as BenchModelsConfig;
-  const seenUnbound: Record<string, string>[] = [];
-  const unboundRouter = benchRouter(
-    unboundConfig,
-    {
+  expect(() =>
+    benchRouter(unboundConfig, {
       RESEARCH_LAB_TOKEN: 'lab',
       RESEARCH_OTHER: 'other',
       GITHUB_TOKEN: 'forge',
-    },
-    async (_url, init) => {
-      seenUnbound.push(init.headers as Record<string, string>);
-      return new Response('{}', { status: 500 });
-    }
-  );
-  await expect(
-    unboundRouter.extract(
-      {
-        policy,
-        modelId: 'qwen3-32b',
-        hostId: host.id,
-        boundary: 'our-machines',
-      },
-      [{ page: 1, text: 'Alpha Bank paid 1,000 USD to Beta Ltd.' }],
-      'lumen-bench-extract-v1'
-    )
-  ).rejects.toThrow();
-  expect(seenUnbound).toEqual([{ 'content-type': 'application/json' }]);
+    })
+  ).toThrow(/must be bound to a registered profile host/);
 
   const [boundHost] = bindModelHosts({
     boundary: 'our-machines',
@@ -66,8 +47,8 @@ test('benchRouter ignores file-declared headersFromEnv and forwards only registr
         name: 'Lab GPU 1',
         tunnelHostname: 'gpu-1.research.example.com',
         server: 'vllm',
-        accessClientIdEnv: 'RESEARCH_NODE_ID',
-        accessClientSecretEnv: 'RESEARCH_NODE_SECRET',
+        accessClientIdEnv: 'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID',
+        accessClientSecretEnv: 'RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET',
       },
     ],
     models: [
@@ -99,8 +80,8 @@ test('benchRouter ignores file-declared headersFromEnv and forwards only registr
     },
     {
       RESEARCH_LAB_TOKEN: 'lab',
-      RESEARCH_NODE_ID: 'access-id',
-      RESEARCH_NODE_SECRET: 'access-secret',
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_ID: 'access-id',
+      RESEARCH_NODE_LAB_GPU_1_ACCESS_CLIENT_SECRET: 'access-secret',
     },
     async (_url, init) => {
       seenBound.push(init.headers as Record<string, string>);

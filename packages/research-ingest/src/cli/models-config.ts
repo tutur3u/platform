@@ -136,15 +136,17 @@ export class HostRoutedRecognitionRouter implements RecognitionRouter {
   ) {
     this.routers = new Map(
       config.endpoints.map((endpoint) => {
-        const headers = endpoint.boundHost
-          ? boundHeaders(endpoint.boundHost, env)
-          : {};
+        if (!endpoint.boundHost)
+          throw new TypeError(
+            `Recognition endpoint ${endpoint.host.id} must be bound to a registered profile host`
+          );
+        const headers = boundHeaders(endpoint.boundHost, env);
         return [
           endpoint.host.id,
           new OpenAiCompatibleRecognitionRouter(
             {
-              host: endpoint.host,
-              baseUrl: endpoint.baseUrl,
+              host: endpoint.boundHost.host,
+              baseUrl: endpoint.boundHost.baseUrl,
               boundary: config.boundary,
               models: endpoint.models.map((model) => ({
                 id: model.id,

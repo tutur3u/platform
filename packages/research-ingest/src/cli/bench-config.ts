@@ -181,15 +181,17 @@ export function benchRouter(
       routers.set(endpoint.host.id, new LexicalBaselineRouter(endpoint.host));
       continue;
     }
-    const headers = endpoint.boundHost
-      ? boundHeaders(endpoint.boundHost, env)
-      : {};
+    if (!endpoint.boundHost)
+      throw new TypeError(
+        `Remote bench endpoint ${endpoint.host.id} must be bound to a registered profile host`
+      );
+    const headers = boundHeaders(endpoint.boundHost, env);
     routers.set(
       endpoint.host.id,
       new BenchHttpRouter(
         {
-          host: endpoint.host,
-          baseUrl: endpoint.baseUrl,
+          host: endpoint.boundHost.host,
+          baseUrl: endpoint.boundHost.baseUrl,
           boundary: config.boundary,
           models: endpoint.models,
           headers,
