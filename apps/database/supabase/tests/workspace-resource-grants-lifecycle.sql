@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(60);
+select plan(61);
 
 -- Fixture: A owns resources, B and D receive grants, C is unrelated, P is the
 -- personal workspace signup creates for user 05.
@@ -356,6 +356,14 @@ select lives_ok(
     set role = 'editor', updated_by = 'e6000000-0000-4000-8000-000000000002'
     where id = 'e6000000-0000-4000-8000-000000000101'$$,
   'an owner-workspace manager changes the role'
+);
+
+select throws_ok(
+  $$update private.workspace_resource_grants
+    set role = 'viewer'
+    where id = 'e6000000-0000-4000-8000-000000000101'$$,
+  '42501', 'A grant change needs an actor',
+  'a server update that leaves updated_by out is refused, not attributed to the previous updater'
 );
 
 select throws_ok(

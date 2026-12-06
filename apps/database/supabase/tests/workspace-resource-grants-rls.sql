@@ -9,7 +9,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(24);
+select plan(27);
 
 -- Same fixture shape as workspace-resource-grants-lifecycle.sql.
 --   01 creator of A      02 manager of A   03 plain member of A
@@ -291,6 +291,36 @@ select throws_ok(
 reset role;
 alter table private.workspace_resource_grants
   enable trigger workspace_resource_grants_guard;
+
+-- An end-user update that leaves updated_by out of its SET list is stamped
+-- with the acting user, not left with the previous updater.
+select set_config('request.jwt.claims', '{"role":"service_role"}', true);
+set local role service_role;
+update private.workspace_resource_grants
+  set role = 'reviewer', updated_by = 'e6100000-0000-4000-8000-000000000001'
+  where id = 'e6100000-0000-4000-8000-000000000102';
+reset role;
+select pg_temp.act_as('e6100000-0000-4000-8000-000000000002');
+set local role authenticated;
+select lives_ok(
+  $$update private.workspace_resource_grants
+    set role = 'viewer'
+    where id = 'e6100000-0000-4000-8000-000000000102'$$,
+  'an end-user update may leave updated_by out'
+);
+reset role;
+select is(
+  (select updated_by::text from private.workspace_resource_grants where id = 'e6100000-0000-4000-8000-000000000102'),
+  'e6100000-0000-4000-8000-000000000002',
+  'an update without updated_by is attributed to the acting user'
+);
+select is(
+  (select actor_id::text from private.workspace_resource_grant_events
+    where grant_id = 'e6100000-0000-4000-8000-000000000102'
+      and old_role = 'reviewer' and new_role = 'viewer'),
+  'e6100000-0000-4000-8000-000000000002',
+  'the audit event of that update names the acting user'
+);
 
 select * from finish();
 rollback;

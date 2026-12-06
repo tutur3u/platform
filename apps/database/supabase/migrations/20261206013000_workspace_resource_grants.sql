@@ -121,11 +121,34 @@ create index workspace_resource_grant_events_owner_idx
 create index workspace_resource_grant_events_grant_idx
   on private.workspace_resource_grant_events (grant_id, occurred_at);
 
+-- An UPDATE that leaves updated_by out of its SET list would keep the
+-- previous updater in the row. This trigger fires only when the statement
+-- names updated_by and marks the row for the guard with a -infinity
+-- updated_at, which the guard always replaces with now().
+-- tuturuuu: no-grant (trigger)
+create function private.workspace_resource_grants_actor_named()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at := '-infinity'::timestamptz;
+  return new;
+end;
+$$;
+
+-- Fires before the guard: row triggers of one event run in name order.
+create trigger workspace_resource_grants_actor_named
+  before update of updated_by on private.workspace_resource_grants
+  for each row
+  execute function private.workspace_resource_grants_actor_named();
+
 -- Validate and stamp a grant write. The named actor is created_by on insert
 -- and updated_by on update. End-user requests act as auth.uid() and may only
--- name themselves; trusted server writes act as the actor the route verified.
--- The acting user must hold manage_workspace_members in the owning workspace
--- at write time.
+-- name themselves; an end-user update that does not name updated_by is
+-- stamped with auth.uid(). Trusted server writes act as the actor the route
+-- verified and must name it on every update. The acting user must hold
+-- manage_workspace_members in the owning workspace at write time.
 -- tuturuuu: no-grant (trigger)
 create function private.workspace_resource_grants_guard()
 returns trigger
@@ -152,6 +175,15 @@ begin
         using errcode = '22023';
     end if;
   else
+    if new.updated_at is distinct from '-infinity'::timestamptz then
+      -- The statement did not name updated_by, so the stored value is the
+      -- previous updater. An end user acts as auth.uid(); any other caller
+      -- has no actor and is refused below.
+      new.updated_by := case
+        when v_role in ('anon', 'authenticated') then auth.uid()
+        else null
+      end;
+    end if;
     v_named := new.updated_by;
     if old.revoked_at is not null then
       raise exception 'A revoked grant cannot change'
@@ -372,6 +404,8 @@ grant select, insert on table private.workspace_resource_grant_events
 
 revoke all on function private.resource_grant_role_rank(text)
   from public, anon, authenticated;
+revoke all on function private.workspace_resource_grants_actor_named()
+  from public, anon, authenticated, service_role;
 revoke all on function private.workspace_resource_grants_guard()
   from public, anon, authenticated, service_role;
 revoke all on function private.workspace_resource_grants_audit()
