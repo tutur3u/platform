@@ -41,6 +41,12 @@ ALTER TABLE private.ai_live_model_prices
 COMMENT ON COLUMN private.ai_live_model_prices.audio_input_tokens_per_second IS
   'Audio input tokens per second of audio; prices the server-side minimum charge of a Live session.';
 
+-- Server record that a provider token was handed to its consumer. It is set
+-- by the server after a token is created and before the token leaves the
+-- server, so a session without it never had a usable token in anyone's hands.
+ALTER TABLE private.ai_live_sessions
+  ADD COLUMN token_issued_at TIMESTAMPTZ;
+
 -- Settles a Live session. Every close bills at least the elapsed audio-input
 -- time. A closed or expired session refuses further settlement.
 CREATE OR REPLACE FUNCTION private.settle_ai_live_session(
@@ -362,6 +368,143 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Records that a token was issued for a session. Called by the server once
+-- the provider token exists and before it is returned to the client or
+-- relay. Returns false when the session is not active or not the caller's.
+CREATE FUNCTION private.mark_ai_live_token_issued(
+  p_live_session_id UUID,
+  p_user_id UUID
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+  UPDATE private.ai_live_sessions
+  SET token_issued_at = coalesce(token_issued_at, now()), updated_at = now()
+  WHERE id = p_live_session_id
+    AND user_id = p_user_id
+    AND status = 'active';
+  RETURN FOUND;
+END;
+$$;
+
+-- Server-side abort for a failed mint. It releases the whole hold at zero
+-- credits only while the server has no record of a token for the session;
+-- once a token was issued it refuses, and the session settles through the
+-- floor like any other. The decision rests on the session row read under
+-- lock, never on the request.
+CREATE FUNCTION private.abort_ai_live_session(
+  p_live_session_id UUID,
+  p_user_id UUID
+)
+RETURNS TABLE (
+  success BOOLEAN,
+  billed_credits NUMERIC,
+  closed BOOLEAN,
+  error_code TEXT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+  v_session private.ai_live_sessions%ROWTYPE;
+  v_reservation private.ai_credit_reservations%ROWTYPE;
+  v_balance public.workspace_ai_credit_balances%ROWTYPE;
+  v_refund NUMERIC;
+  v_pack_refund NUMERIC;
+  v_pack_consumed NUMERIC;
+BEGIN
+  SELECT * INTO v_session
+  FROM private.ai_live_sessions
+  WHERE id = p_live_session_id;
+  IF NOT FOUND OR v_session.user_id IS DISTINCT FROM p_user_id THEN
+    RETURN QUERY SELECT false, 0::NUMERIC, false, 'LIVE_SESSION_NOT_FOUND'::TEXT;
+    RETURN;
+  END IF;
+  SELECT * INTO v_reservation
+  FROM private.ai_credit_reservations
+  WHERE id = v_session.reservation_id;
+
+  -- Same lock order as settlement: balance, packs by id, reservation, session.
+  SELECT * INTO v_balance
+  FROM public.workspace_ai_credit_balances
+  WHERE id = v_reservation.balance_id
+  FOR UPDATE;
+  PERFORM 1
+  FROM public.workspace_credit_pack_purchases AS purchase
+  WHERE purchase.id IN (
+    SELECT draw.pack_purchase_id
+    FROM private.ai_credit_reservation_pack_draws AS draw
+    WHERE draw.reservation_id = v_reservation.id
+  )
+  ORDER BY purchase.id
+  FOR UPDATE;
+  SELECT * INTO v_reservation
+  FROM private.ai_credit_reservations
+  WHERE id = v_session.reservation_id
+  FOR UPDATE;
+  SELECT * INTO v_session
+  FROM private.ai_live_sessions
+  WHERE id = p_live_session_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_session.user_id IS DISTINCT FROM p_user_id THEN
+    RETURN QUERY SELECT false, 0::NUMERIC, false, 'LIVE_SESSION_NOT_FOUND'::TEXT;
+    RETURN;
+  END IF;
+  IF v_session.status <> 'active' OR v_reservation.status <> 'reserved' THEN
+    RETURN QUERY SELECT false, v_session.billed_credits, false,
+      'RESERVATION_NOT_ACTIVE'::TEXT;
+    RETURN;
+  END IF;
+  IF v_session.token_issued_at IS NOT NULL THEN
+    RETURN QUERY SELECT false, v_session.billed_credits, false,
+      'TOKEN_ISSUED'::TEXT;
+    RETURN;
+  END IF;
+
+  v_refund := greatest(v_reservation.amount, 0);
+  v_pack_refund := private.refund_ai_credit_reservation_packs(
+    v_reservation.id, v_refund
+  );
+  v_pack_consumed := greatest(v_reservation.pack_amount - v_pack_refund, 0);
+  UPDATE public.workspace_ai_credit_balances
+  SET total_used = greatest(total_used - (v_refund - v_pack_refund), 0),
+      updated_at = now()
+  WHERE id = v_balance.id;
+
+  UPDATE private.ai_credit_reservations
+  SET
+    status = 'released',
+    released_at = now(),
+    metadata = coalesce(metadata, '{}'::JSONB) || jsonb_build_object(
+      'live_session_id', v_session.id,
+      'aborted', 'token_never_issued',
+      'pack_credits', v_pack_consumed
+    ),
+    updated_at = now()
+  WHERE id = v_reservation.id;
+
+  UPDATE private.ai_live_sessions
+  SET status = 'closed', closed_at = now(), updated_at = now()
+  WHERE id = v_session.id;
+
+  RETURN QUERY SELECT true, 0::NUMERIC, true, NULL::TEXT;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.mark_ai_live_token_issued(UUID, UUID)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.mark_ai_live_token_issued(UUID, UUID)
+  TO service_role;
+REVOKE ALL ON FUNCTION private.abort_ai_live_session(UUID, UUID)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.abort_ai_live_session(UUID, UUID)
+  TO service_role;
 
 -- One-time cleanup of Live sessions that are still active after their token
 -- expiry. A session whose reservation is still held settles through the floor
