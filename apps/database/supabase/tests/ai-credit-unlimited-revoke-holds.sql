@@ -345,9 +345,10 @@ insert into private.workspace_credit_packs (id, name, description, price, curren
 values ('54000000-0000-4000-8000-0000000000f1', 'Revoke holds pack', 'Revoke holds pack', 100, 'usd', 500, 30);
 insert into private.ai_live_model_prices (id, model_id, input_text_per_million,
   input_audio_per_million, input_image_video_per_million, output_text_per_million,
-  output_audio_per_million, search_per_query, source_url, effective_at)
+  output_audio_per_million, search_per_query, source_url, effective_at,
+  audio_input_tokens_per_second)
 values ('54000000-0000-4000-8000-0000000000f2', 'aic04-live', 100, 0, 0, 0, 0, 0,
-  'https://example.invalid/aic04', now());
+  'https://example.invalid/aic04', now(), 100);
 create function pg_temp.live_hold(p_ws uuid) returns uuid
 language plpgsql as $$
 declare v_reservation uuid;
