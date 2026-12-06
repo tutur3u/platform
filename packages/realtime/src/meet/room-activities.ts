@@ -18,10 +18,10 @@ import {
   type MeetLiveRoomActivity,
 } from './room-activities-schema';
 import {
-  activityStartGrant,
+  activityStartGrants,
   canRunLiveActivity,
   canStartLiveActivity,
-  replacedStartGrant,
+  replacedStartGrants,
 } from './room-activity-grant';
 import { roomSettingsMessage } from './room-controls';
 import { denied, outcome } from './room-outcome';
@@ -81,7 +81,7 @@ export function roomActivitiesMessage(
   return {
     type: 'room.activities',
     live: state.roomActivities ?? [],
-    grant: activityStartGrant(state),
+    grant: activityStartGrants(state),
     serverNow: now,
     ...(requestId ? { requestId } : {}),
   };
@@ -224,14 +224,16 @@ export function applyLiveRoomActivity(
     requestId ? [roomActivitiesMessage(next, now, requestId)] : [];
 
   if (message.type === 'activity.live.grant') {
-    // Room admins only: a granted participant cannot grant others.
+    // Hosts and co-hosts only: a granted participant cannot grant others.
     if (!canMeetRealtimeRunActivities(token))
       return denied(state, 'permission_denied', requestId);
     if (tooSoon(pace?.change, time, MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS))
       return denied(state, 'activity_live_rate_limited', requestId);
+    const grants = replacedStartGrants(state, message);
+    if (!grants) return denied(state, 'activity_grant_full', requestId);
     const next = {
       ...state,
-      activityStartGrant: replacedStartGrant(message),
+      activityStartGrant: grants,
       roomActivityPace: paced(state, sender, { change: time }),
     };
     return outcome(next, {
@@ -245,7 +247,7 @@ export function applyLiveRoomActivity(
   const current = live.find((activity) => activity.id === activityId);
   const allowed =
     message.type === 'activity.live.start'
-      ? canStartLiveActivity(state, token)
+      ? canStartLiveActivity(state, token, activityId)
       : canRunLiveActivity(token, current);
   if (!allowed) return denied(state, 'permission_denied', requestId);
 

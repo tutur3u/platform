@@ -152,10 +152,12 @@ export const invite = (
 });
 
 export const grant = (
+  activityId: string,
   value: { all?: boolean; userIds?: string[] },
   requestId = 'grant'
 ): MeetRealtimeClientMessage => ({
   type: 'activity.live.grant',
+  activityId,
   requestId,
   ...value,
 });

@@ -64,7 +64,7 @@ describe('live activity lifecycle', () => {
           startedAt: Date.parse(now),
         },
       ],
-      grant: { all: false, userIds: [] },
+      grant: {},
       serverNow: now,
     });
     expect(ofType(polls.reply, 'room.activities')[0]?.requestId).toBe(

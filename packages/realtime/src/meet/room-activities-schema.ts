@@ -25,8 +25,10 @@ export const MEET_LIVE_ACTIVITY_INVITE_INTERVAL_MS = 1000;
 /** Starts and closes per sender are spaced by at least this much. */
 export const MEET_LIVE_ACTIVITY_CHANGE_INTERVAL_MS = 200;
 export const MEET_LIVE_ACTIVITY_MAX_TARGETS = 200;
-/** Most participants the start grant lists by id. */
+/** Most participants one activity's start grant lists by id. */
 export const MEET_LIVE_ACTIVITY_GRANT_LIMIT = 200;
+/** Most activities a call keeps a start grant for. */
+export const MEET_LIVE_ACTIVITY_GRANT_KIND_LIMIT = 64;
 
 /** A stage id with the presence and view length limit. */
 export const meetLiveActivityIdSchema = z
@@ -45,8 +47,8 @@ export type MeetLiveRoomActivity = {
 };
 
 /**
- * Who besides a host or room admin may start a live activity, for the rest
- * of this call. Never covers a guest, even with `all`.
+ * Who besides a host or co-host may start one activity, for the rest of this
+ * call. Never covers a guest, even with `all`.
  */
 export type MeetLiveActivityStartGrant = {
   /** Every admitted signed-in participant. */
@@ -59,6 +61,12 @@ export const MEET_LIVE_ACTIVITY_NO_GRANT: MeetLiveActivityStartGrant = {
   all: false,
   userIds: [],
 };
+
+/** Start grants by activity id; an activity without one grants no one. */
+export type MeetLiveActivityStartGrants = Record<
+  string,
+  MeetLiveActivityStartGrant
+>;
 
 const requestId = z.string().trim().min(1).max(120).optional();
 
@@ -95,10 +103,11 @@ export const liveRoomActivityClientMessages = [
       requestId,
     })
     .strict(),
-  // Replaces the whole grant; omitted fields reset to no one.
+  // Replaces one activity's grant; omitted fields reset it to no one.
   z
     .object({
       type: z.literal('activity.live.grant'),
+      activityId: meetLiveActivityIdSchema,
       all: z.boolean().optional(),
       userIds: z.array(z.uuid()).max(MEET_LIVE_ACTIVITY_GRANT_LIMIT).optional(),
       requestId,
@@ -113,8 +122,8 @@ export type LiveRoomActivityClientMessage = z.infer<
 export type LiveRoomActivitiesServerMessage = {
   type: 'room.activities';
   live: MeetLiveRoomActivity[];
-  /** Who besides hosts and room admins may start one. */
-  grant: MeetLiveActivityStartGrant;
+  /** Who besides hosts and co-hosts may start each activity. */
+  grant: MeetLiveActivityStartGrants;
   /** The room's clock when it sent the list. */
   serverNow: string;
   /** Set on the reply to the sender's start, close, invite or grant. */

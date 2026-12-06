@@ -255,10 +255,12 @@ describe('live activities feature gate', () => {
     const withGrant = send(
       started.state,
       host,
-      grant({ userIds: [alice.userId] }),
+      grant('tool:quiz', { userIds: [alice.userId] }),
       at(500)
     );
-    expect(withGrant.state.activityStartGrant?.userIds).toEqual([alice.userId]);
+    expect(withGrant.state.activityStartGrant?.['tool:quiz']?.userIds).toEqual([
+      alice.userId,
+    ]);
     expect(started.state.roomActivitiesEnabled).toBe(true);
     const settings = send(
       started.state,
