@@ -316,10 +316,12 @@ root invokes its preload and redirects to the monorepo test suite instead.
   Realtime.
 - Default: the meeting creator (the host) is the only room admin. Being a
   workspace admin does not make anyone a room admin or co-host.
-- Assignment: the host and room admins can pick **Make room admin** from a
+- Assignment: only the host can pick **Make room admin** from a
   signed-in attendee's actions in the Meet and Parley Attendees panel. This
   includes attendees from outside the workspace. The menu hides the action
   for anonymous guests. The host can use **Remove room admin** to revoke a grant.
+  Room admins are the co-hosts; there is no other admin tier. A co-host cannot
+  appoint or remove co-hosts (`permission_denied`).
   The Worker stores grants by account until the meeting ends. Grants give
   moderation permissions within the meeting and leave workspace membership
   and permissions unchanged. The roster shows the updated role on each device.
@@ -339,6 +341,25 @@ root invokes its preload and redirects to the monorepo test suite instead.
   retain their workspace access requirements. External room admins can use
   in-meeting moderation. Meeting rename, shared timer management, attendance
   and transcript consent management require workspace access.
+- Co-host powers: a present co-host has the host's in-meeting controls:
+  admitting or denying from the lobby (one by one or everyone waiting),
+  muting, removing, media locks and per-person media overrides, the join QR
+  and every other room setting, Q&A moderation, live activities and their
+  start grants. Three things stay with the host: appointing or removing
+  co-hosts, ending the call for everyone (`room.end`), and acting on the host.
+  Muting, removing, overriding media for or forgetting the admission of the
+  host, or of any device on the host's account or the room owner's account,
+  is refused (`targetsHostFromCoHost`, which reads the target from presence,
+  the lobby and the room lifecycle, never from a token). A co-host's Summon or
+  Follow start reaches every host device as an ask, whatever the room's
+  auto-accept setting. [Co-host parity regression
+  coverage](https://github.com/tutur3u/platform/blob/main/packages/realtime/src/meet/room-cohost-parity.test.ts).
+- Guest tokens: the host is the meeting creator, a workspace member, so a
+  guest token (an anonymous guest, or `participantKind: 'guest'` for an
+  attendee outside the workspace) is never the host. `withMeetRoomAdmin`
+  acts with such a token as a speaker and drops `participants:manage`, on
+  every socket frame, room-service call and join, so a signed host role on a
+  guest token admits, mutes, removes, ends, renames and summons no one.
 - Media locks: locking microphones, cameras or screen sharing binds
   participants and guests only. The host and room admins keep their media, and
   their controls show **Exempt (host)** ("Được miễn (quản trị)"). The lock
@@ -1623,13 +1644,15 @@ Text loses control and bidirectional override characters before it is stored.
   the bytes remain in Drive but stay unreadable through the room.
 - **Guests.** Guests see no attach buttons and no attachments; the panel shows
   **Sign in to see attachments** in their place.
-- **Hosts** (the host and room admins, the activity lead) pin one question at
+- **Hosts** (the host and co-hosts, the activity lead) pin one question at
   a time, mark questions answered or reopen them, hide them, reset moderation,
   and choose whether anonymous questions are allowed. Anonymous questions are off by default.
   When allowed, an anonymous question reaches everyone without its author,
-  while hosts still see who asked. Hiding a question unpins it.
+  while the host and every co-host, including co-hosts from outside the
+  workspace, see who asked. Turning on **Ask anonymously** shows the asker
+  that the host and co-hosts can see who asked. Hiding a question unpins it.
 - **Views.** Everyone receives the shared view (`qa.snapshot`) without hidden
-  questions or anonymous authors. Admitted hosts and room admins also receive
+  questions or anonymous authors. The admitted host and co-hosts also receive
   the full view (`qa.host`), serialized once for all of their sockets, and the panel shows host
   tools only while that view is current. Both views carry a revision and the
   client ignores an older one than it holds. Authors' actor keys stay on the
@@ -1955,7 +1978,7 @@ Parley.
 ### Attendees panel
 
 The Attendees panel lists everyone in the call in four groups, each with a count
-in its heading: **Admins** (the host, co-hosts and room admins, who move in as
+in its heading: **Admins** (the host and co-hosts, who move in as
 soon as a grant lands), **Speakers**, **Viewers** and,
 for hosts and co-hosts only, **Waiting room**. Empty groups are hidden. The
 panel header shows the total, including Mira when she is in the room, and hosts
@@ -2092,7 +2115,10 @@ in the call socket frames listed below.
 
 - **Scope.** Presence snapshots (`presence`), presence deltas
   (`presence.delta`), room chat lines (`chat.message`, including chat replayed
-  on admission) and the Mira Live owner (`assistant.live`), on every send path:
+  on admission), the Mira Live owner (`assistant.live`) and the full Q&A view
+  (`qa.host`), where a co-host from outside the workspace sees other
+  upvoters as room aliases, keeps their own id and gets the exact count
+  (`upvoteCount`), on every send path:
   broadcasts, direct replies, the full snapshot after admission or a resync, the
   resync after a hibernated Durable Object restores, the live announcements sent
   with an admission approval (`admission.approved`) or an admitted `ready`
@@ -3212,11 +3238,10 @@ Scope: one Meet or Parley room, on the web.
   their own arrangement. The choice waits for the room's settings, which
   arrive with admission, so a room that asks before moving people is never
   followed early.
-- **Leaders.** A host leads; otherwise a co-host, which is a room admin or
-  anyone the room lets manage participants.
+- **Leaders.** A host leads; otherwise a co-host (a room admin).
 - **Board.** The whiteboard opens only where the room offers one, and for a
   guest only where the room opens its board to guests. It opens on the board
-  the host has open, else a room admin's or co-host's, else the board most
+  the host has open, else a co-host's, else the board most
   others have open, when that board is open to the person; otherwise on the
   meeting's active board. Presence names a board by `activeBoardKey`, an HMAC
   of the meeting and board ids under the realtime secret. The Meet API hands a
@@ -3436,7 +3461,9 @@ Default and permissions:
 - **Auto-accept by default.** With `navigationAutoAccept` unset or on, a
   Summon moves people at once (they can Go back) and a Follow start makes them
   follow. Off, the room marks Summon and Follow starts `ask`, and recipients
-  accept (Join or Follow) or dismiss. Updates and stops never ask. An attendee
+  accept (Join or Follow) or dismiss. Updates and stops never ask. A
+  co-host's Summon or Follow start always asks every device on the host's
+  account, even with auto-accept on. An attendee
   who turned auto-follow off is asked before following too; auto-follow never
   turns a Summon into a prompt.
 - **Breaking away.** Attendees can always leave follow mode with Return to my
@@ -3519,18 +3546,12 @@ and late joiners) and `stage-follow.test.tsx`.
 ### Live activities for everyone
 
 Scope: admitted participants of one Meet or Parley room whose realtime Worker
-has live activities on for that room. Product decision (6 December 2026),
-quoted from the client: "Participant có thông báo mời. Nhưng dù B có đồng ý
-ngay không thì B vẫn có thể mở lại hoạt động đó cho đến khi A chọn Close for
-everyone" (participants get an invite; whether or not B accepts at once, B can
-reopen the activity until A picks Close for everyone). Who may start one,
-quoted from the client the same day: "Câu 2: b) Câu 3: c) + đối với hoạt động
-loại mở cho cả phòng, mặc định non-host non-cohost non admin ko đc mở, tuy
-nhiên host có tuỳchọn cấp quyền cho họ. Có thể cấp quyền cho họ. Giao diện:
-nút check vuông dạng multi-select và có checkbox All." (late joiners get the
-invite; for room-wide activities, by default anyone who is not the host, a
-co-host or an admin cannot start one, but the host may grant them that right,
-through a square-checkbox multi-select with an All checkbox).
+has live activities on for that room. Product decision (6 December 2026):
+participants receive an invite, and whether or not they accept it at once,
+they can reopen the activity until its leader picks Close for everyone. Late
+joiners receive the invite too. By default only the host and co-hosts start a
+room-wide activity; the host or a co-host may grant others that right per
+activity, through a multi-select with an All option.
 
 - **Invite, never move.** A host or co-host, or a participant they grant,
   starts an activity for everyone. The room keeps it in a room-owned list and invites everyone else;
@@ -3545,22 +3566,32 @@ through a square-checkbox multi-select with an All checkbox).
   dropped when the call ends.
 - **Who starts it.** By default only `canMeetRealtimeRunActivities` starts
   one: the host or a co-host, never a guest, whatever role or scope its
-  token claims. Co-hosts are the room-admin set (`isMeetRoomAdmin`); a
-  workspace admin gets no grant power, and the client's separate admin tier
-  is not enforced by the server. The host or a co-host may grant the right to
+  token claims. Co-hosts are the room-admin set (`isMeetRoomAdmin`), with no
+  other admin tier; a workspace admin gets no grant power. The client shows
+  the leader controls by the same rule (`runsRoomActivities`: the host or a
+  co-host). The host or a co-host may grant the right to
   start each activity on its own, to All or to chosen participants, for the
   rest of the call. A grant for one activity covers no other. The grant never
   covers a guest, even with All, and a granted participant cannot grant
   others.
-- **Who runs it.** Invite again and Close for everyone need
-  `canMeetRealtimeRunActivities`, or being the signed-in participant who
-  started that entry. Every frame is checked again: a revoked co-host or a
-  revoked grant is refused on the next frame, while activities already live
-  stay live. The grants are dropped when the call ends, so every call starts
+- **Who runs it.** Close for everyone needs `canMeetRealtimeRunActivities`,
+  or being the signed-in participant who started that entry. Invite again
+  needs the same and, for that starter, a grant that still covers the
+  activity. Every frame is checked again: a revoked co-host loses all of it
+  on the next frame; a revoked grantee can no longer start or invite, may
+  still close the entry they started, and activities already live stay
+  live. The grants are dropped when the call ends, so every call starts
   with only hosts and co-hosts. Invites are paced to one a second per sender;
   starts, closes and grant changes to one per 200 ms. A room keeps at most 8
   live activities (`activity_live_full`) and grants for at most 64 activities
   (`activity_grant_full`).
+- **Just for me.** The room setting `personalActivities` (default on; the
+  host and co-hosts set it with the other activity settings) decides whether
+  participants may open an activity for themselves while the room runs live
+  activities. Off, the room refuses a participant's presence update that
+  opens an activity not on the live list (`personal_activities_off`). Leaving
+  an activity is always allowed, hosts and co-hosts open anything, and a room
+  without live activities ignores the setting.
 
 Protocol (`packages/realtime/src/meet/room-activities*.ts`):
 
@@ -3572,7 +3603,9 @@ Protocol (`packages/realtime/src/meet/room-activities*.ts`):
   one, and a grant to no one drops the activity's entry), each with an optional
   `requestId` and no other keys. Activity ids follow the presence and view
   limit: `tool:<id>` (at most 40 characters), `board`, `document` or
-  `programming`; `boardId` is a saved board's UUID, for `board` only.
+  `programming`; `boardId` is a saved board's UUID, for `board` only. The
+  room checks only its shape and grants nothing with it: each viewer opens
+  the board through their own signed board claim.
 - Server frame `room.activities {live, grant, serverNow}`, broadcast on every
   change and sent to each admitted joiner right after `room.settings`. Each
   entry is `{id, startedBy, startedAt, boardId?}`; `grant` maps an activity
@@ -3607,8 +3640,9 @@ speakers and viewers, All covering signed-in participants but never guests
 or forged claims, a grant per activity, a by-id grant, grants set by the
 host, a granted co-host or an event-room co-host and refused to everyone else,
 the 64-activity cap, a revoke applying on the next frame with live entries
-kept, the grants cleared at call end and sent to joiners, and frame
-validation),
+kept and the revoked starter refused Invite again but allowed Close for
+everyone, the grants cleared at call end and sent to joiners, and frame
+validation), `room-activities-personal.test.ts` (the Just for me switch),
 `room-do-settings.test.ts`
 (the Worker's switch and allowlist end to end) and meet-core
 `signaling-live-activities.test.ts` (older clients ignore `room.activities`
