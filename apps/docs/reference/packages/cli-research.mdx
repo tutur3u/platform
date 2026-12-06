@@ -165,9 +165,11 @@ Every endpoint is bound to the profile config before any file is read:
 
 Anything else exits with code 1 and names the unregistered host.
 
-Real documents never reach these endpoints yet. Two capabilities are missing:
-origin Access (the node verifying the Cloudflare Access JWT itself) and on-prem
-erasure. Until both exist, `ingest --models` accepts only a dataset that
+Real documents never reach these endpoints yet. Three capabilities are missing:
+origin Access (the node verifying the Cloudflare Access JWT itself), on-prem
+erasure, and race-free ingest reads (one `O_NOFOLLOW` handle matched to the walk
+by device and inode). Until all three exist, `ingest --models` accepts only a
+dataset that
 `ttr research generate` wrote. Before the first model call, ingest runs the
 generator again from the dataset's `manifest.json` parameters, with the same
 `RESEARCH_GENERATOR_DENYLIST_FILE`. It then requires every file it will read to

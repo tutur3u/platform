@@ -78,7 +78,8 @@ export const researchHelp = `ttr research <command>
       Read every file under <path> into local adapters. Nothing is dropped: unknown or
       unreadable files are stored, hashed and flagged. Create <out>/STOP to halt model calls.
       --models endpoints must be hosts registered in the --config profile. Until origin
-      Access and on-prem erasure exist, --models reads only a generated dataset.
+      Access, on-prem erasure and race-free ingest reads exist, --models reads only a
+      generated dataset.
 ${benchHelp}${onPremHelp}`;
 
 const valueFlags = new Set([
