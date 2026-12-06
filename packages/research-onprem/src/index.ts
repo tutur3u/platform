@@ -13,3 +13,4 @@ export * from './manifests';
 export * from './node-add';
 export * from './runtime';
 export * from './readiness';
+export * from './cloudflared-config';

@@ -88,12 +88,12 @@ describe('node add provider packet', () => {
 
     const step4 = packet.slice(packet.indexOf('## 4. Restore'));
     const restoreMarkers = [
-      '/dns_records/',
-      '/access/apps/$APP_ID/policies/',
-      '/access/apps/$APP_ID"',
-      '/access/service_tokens/$TOKEN_ID"',
-      '/cfd_tunnel/$TUNNEL_ID/connections"',
-      '/cfd_tunnel/$TUNNEL_ID"',
+      '/dns_records/${DNS_ID:?}"',
+      '/access/apps/${APP_ID:?}/policies/${POLICY_ID:?}"',
+      '/access/apps/${APP_ID:?}"',
+      '/access/service_tokens/${TOKEN_ID:?}"',
+      '/cfd_tunnel/${TUNNEL_ID:?}/connections"',
+      '/cfd_tunnel/${TUNNEL_ID:?}"',
     ];
     let restorePrev = -1;
     for (const marker of restoreMarkers) {

@@ -1,3 +1,4 @@
+import { checkCloudflaredConfig } from './cloudflared-config';
 import { listenPort, type ValidProfile } from './profile';
 
 /** Template files under packages/research-onprem/templates, read by the node entry. */
@@ -109,14 +110,14 @@ export function renderManifests(
         )
       );
     const cloudflaredConfig = used('cloudflared-config.yml');
-    if (
-      !/^\s+originRequest:\n\s+access:\n\s+required: true\n\s+teamName: \S+\n\s+audTag:\n\s+- [0-9a-f]{64}\n/m.test(
-        cloudflaredConfig
-      )
-    )
-      throw new TypeError(
-        'cloudflared-config.yml must enforce originRequest.access with required: true, teamName and audTag'
-      );
+    checkCloudflaredConfig(cloudflaredConfig, {
+      nodeId: node.id,
+      credentialsFile: serve.tunnelCredentialsFile,
+      hostname: node.tunnelHostname,
+      port,
+      teamName: serve.access.teamName,
+      audTag: serve.access.audTag,
+    });
     return {
       'research-model-server.service': used(server),
       'research-cloudflared.service': used('research-cloudflared.service'),

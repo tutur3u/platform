@@ -360,12 +360,30 @@ packet with `SHA256SUMS`: preimage readback, exact Tunnel, Access and DNS
 payloads, readback checks and a reverse-order restore procedure. Creation runs
 in strict order (tunnel, service token capped at `<= 2160h` with a named
 rotation owner, Access application, policy, application+policy readback, and
-DNS last); restore runs in reverse order (DNS first). The unauthenticated
-`/v1/models` readback asserts HTTP `401` (any other status, including `5xx`,
-stops execution), and the temporary `access-headers` custody file is deleted
-right after the authenticated probe and recorded in the receipt. The
-`gpu-node` `cloudflared-config.yml` template requires `originRequest.access`
-(`required: true`, `teamName`, `audTag`) before any tunnel handles traffic.
+DNS last). Every shell block starts with `set -euo pipefail` and `umask 077`,
+and a failed application or policy readback stops before DNS exists.
+
+Restore runs in reverse order (DNS first). It works however far creation got,
+including in a fresh shell, because it reads every id from its custody file.
+A step whose custody file is absent or holds no id is skipped, so no `DELETE`
+goes out with an empty id.
+
+The unauthenticated `/v1/models` readback must return exactly HTTP `401`. Any
+other status, including `5xx`, stops execution. The temporary `access-headers`
+custody file is deleted right after the authenticated probe and the deletion is
+recorded in the receipt. A cleanup trap does the same and records it on any
+earlier exit. The service-token receipt keeps neither the client secret nor
+the client id, only an 8-character hash prefix of the id's custody file.
+`--token-duration-hours` takes decimal hours only (`1`-`2160`), and a
+placeholder rotation owner such as `TBD`, `owner` or `ops` is refused.
+
+`up --profile gpu-node` parses the rendered `cloudflared-config.yml` and
+compares it with the only allowed structure. That structure has one hostname
+rule for the node. The rule carries `originRequest.access` with
+`required: true`, the profile's `teamName` and exactly its `audTag`, and the
+`http_status:404` catch-all follows it. Anything else in the YAML is refused,
+including an access block moved under the catch-all, a block scalar, a foreign
+AUD or an extra hostname rule.
 
 `node add` refuses `--apply`, `--execute`, `--yes`, `--create`, `--login` and
 `--token`. Executing the packet is a provider and credential write that needs

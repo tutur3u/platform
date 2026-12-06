@@ -279,6 +279,11 @@ export async function runNodeCommand(
     return 2;
   }
   const durationRaw = flag(flags, '--token-duration-hours');
+  // Decimal digits only, so the recorded lifetime is exactly what was typed.
+  if (durationRaw !== undefined && !/^[1-9][0-9]{0,3}$/.test(durationRaw))
+    throw new TypeError(
+      '--token-duration-hours must be a whole number of hours, 1 to 2160'
+    );
   const serviceTokenDurationHours =
     durationRaw === undefined ? undefined : Number(durationRaw);
   const { node, files } = await nodeAddPacket({

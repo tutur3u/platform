@@ -120,7 +120,10 @@ export function parseArgs(argv: readonly string[]): {
       positional.push(arg);
       continue;
     }
-    const [name, inline] = arg.split('=', 2) as [string, string | undefined];
+    // Split at the first '=' only, so a value keeps every later '='.
+    const equals = arg.indexOf('=');
+    const name = equals === -1 ? arg : arg.slice(0, equals);
+    const inline = equals === -1 ? undefined : arg.slice(equals + 1);
     if (inline !== undefined) flags.set(name, inline);
     else if (valueFlags.has(name)) {
       const value = argv[index + 1];

@@ -318,6 +318,33 @@ test('node add prints the provider packet as a dry run and refuses any execute f
     await runResearch([...args, '--token-duration-hours', '8760'], overCap.io)
   ).toBe(1);
   expect(overCap.err.join('')).toContain('2160');
+
+  for (const hours of ['0x870', '2.16e3', ' 2160', '2160h', '+720', '0720']) {
+    const loose = io(dir);
+    expect(
+      await runResearch([...args, `--token-duration-hours=${hours}`], loose.io),
+      hours
+    ).toBe(1);
+    expect(loose.err.join(''), hours).toContain('whole number of hours');
+  }
+  const truncated = io(dir);
+  expect(
+    await runResearch(
+      [...args.slice(0, -2), '--rotation-owner=ops-oncall@tuturuuu.com=x'],
+      truncated.io
+    )
+  ).toBe(1);
+  expect(truncated.err.join('')).toContain('rotation-owner');
+  for (const owner of ['Owner', 'ops', 'someone', 'me']) {
+    const placeholder = io(dir);
+    expect(
+      await runResearch(
+        [...args.slice(0, -2), '--rotation-owner', owner],
+        placeholder.io
+      ),
+      owner
+    ).toBe(1);
+  }
 });
 
 test('node add --register adds the node to an operator config once, as a local 0600 write', async () => {
