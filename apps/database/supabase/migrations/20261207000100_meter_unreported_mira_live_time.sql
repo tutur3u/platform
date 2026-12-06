@@ -1,22 +1,27 @@
 -- Server-side floor for Mira Live billing.
 --
--- Live usage is reported by the client: a session that mints a token and
--- never posts usage, closes with zero usage, or under-reports was billed too
--- little, and its reservation was refunded almost entirely. Every close of a
--- Live session (client close, expiry sweep, reservation-TTL release) now bills
--- greatest(reported cost, elapsed audio-input time), capped at the reserved
--- credits.
+-- Live usage of a direct-token session is reported by the client: a session
+-- that mints a token and never posts usage, closes with zero usage, or
+-- under-reports was billed too little, and its reservation was refunded
+-- almost entirely. Every close of a direct-token Live session (client close,
+-- expiry sweep, reservation-TTL release) bills greatest(reported cost,
+-- elapsed audio-input time), capped at the reserved credits. A direct-token
+-- session is one whose token the server recorded in token_issued_at. A
+-- session relayed by the server never carries that mark, because the server
+-- observes its usage itself; it bills that usage with no floor.
 --
--- Floor = max(30, seconds from mint to close or session expiry, whichever is
--- earlier) x audio_input_tokens_per_second x input_audio_per_million / 1e6
--- USD, converted to credits with the same 0.0001 USD credit and the same
--- markup as reported usage. Every input is a server fact (session row,
--- price snapshot, clock); nothing comes from the request.
+-- Floor = max(30, seconds from token issue to close or session expiry,
+-- whichever is earlier) x audio_input_tokens_per_second x
+-- input_audio_per_million / 1e6 USD, converted to credits with the same
+-- 0.0001 USD credit and the same markup as reported usage. Every input is a
+-- server fact (session row, price snapshot, clock); nothing comes from the
+-- request.
 --
--- Closed or expired sessions refuse a second close and late usage with
--- RESERVATION_NOT_ACTIVE; the replay of an already-accepted sequence on an
--- active session stays an idempotent no-op. Function signatures, security
--- mode, search paths and grants are unchanged.
+-- Closed or expired sessions refuse a second close with
+-- RESERVATION_NOT_ACTIVE and accept no usage; a non-close report on such a
+-- session returns closed = true with no change. The replay of an
+-- already-accepted sequence on an active session stays an idempotent no-op.
+-- Function signatures, security mode, search paths and grants are unchanged.
 
 -- Audio input tokens per second of audio, per model. Gemini models use 32
 -- tokens per second of audio, as documented in the Gemini API token guide:
@@ -41,14 +46,18 @@ ALTER TABLE private.ai_live_model_prices
 COMMENT ON COLUMN private.ai_live_model_prices.audio_input_tokens_per_second IS
   'Audio input tokens per second of audio; prices the server-side minimum charge of a Live session.';
 
--- Server record that a provider token was handed to its consumer. It is set
--- by the server after a token is created and before the token leaves the
--- server, so a session without it never had a usable token in anyone's hands.
+-- Server record that a provider token was handed to a client. It is set by
+-- the server after a token is created and before the token leaves the server,
+-- so a session without it never had a client-held token. Only such direct-token
+-- sessions report usage the server cannot observe; a server-relayed session
+-- never carries the mark and bills the usage the server observed.
 ALTER TABLE private.ai_live_sessions
   ADD COLUMN token_issued_at TIMESTAMPTZ;
 
--- Settles a Live session. Every close bills at least the elapsed audio-input
--- time. A closed or expired session refuses further settlement.
+-- Settles a Live session. Every close of a direct-token session bills at least
+-- the elapsed audio-input time; a session without a token mark bills the usage
+-- reported to it. A closed or expired session refuses a second close and
+-- accepts no usage.
 CREATE OR REPLACE FUNCTION private.settle_ai_live_session(
   p_live_session_id UUID,
   p_user_id UUID,
@@ -135,12 +144,21 @@ BEGIN
     RETURN;
   END IF;
 
-  -- A closed or expired session accepts neither a second close (it never
-  -- refunds twice) nor late usage.
-  IF v_session.status <> 'active' THEN
+  -- A closed or expired session never closes (or refunds) a second time.
+  IF p_close AND v_session.status <> 'active' THEN
     RETURN QUERY SELECT false, v_session.billed_credits,
       v_session.provider_cost_usd, 0::NUMERIC, false,
       'RESERVATION_NOT_ACTIVE'::TEXT;
+    RETURN;
+  END IF;
+
+  -- A report on a closed or expired session accepts no usage and reports the
+  -- session as closed, so the caller stops.
+  IF v_session.status <> 'active' THEN
+    RETURN QUERY SELECT true, v_session.billed_credits,
+      v_session.provider_cost_usd,
+      greatest(v_session.reserved_credits - v_session.billed_credits, 0),
+      true, NULL::TEXT;
     RETURN;
   END IF;
 
@@ -206,14 +224,20 @@ BEGIN
   v_credits := least(v_credits, v_session.reserved_credits);
   v_charged_cost := v_cost;
 
-  -- Usage is reported by the client, so every close bills at least the
-  -- elapsed audio-input time, measured from server timestamps: from the mint
+  -- Usage of a direct-token session is reported by the client, so every close
+  -- of a session whose token the server issued bills at least the elapsed
+  -- audio-input time, measured from server timestamps: from the token issue
   -- to the close or the session expiry, whichever is earlier, and never less
-  -- than 30 seconds. Honest usage above the floor is billed unchanged.
-  IF p_close THEN
+  -- than 30 seconds. Honest usage above the floor is billed unchanged. A
+  -- session without the token mark is relayed by the server, which observes
+  -- its usage itself, and bills that usage with no floor.
+  IF p_close AND v_session.token_issued_at IS NOT NULL THEN
     v_floor_seconds := greatest(
       30,
-      extract(epoch FROM (least(now(), v_session.expires_at) - v_session.created_at))
+      extract(epoch FROM (
+        least(now(), v_session.expires_at)
+        - coalesce(v_session.token_issued_at, v_session.created_at)
+      ))
     );
     v_floor_cost := v_floor_seconds
       * v_price.audio_input_tokens_per_second
@@ -323,9 +347,9 @@ END;
 $$;
 
 
--- Expiry sweep. A session is settled through the floor when its token
--- expiry has passed or when the reservation behind it has reached its TTL, so
--- the reservation release never refunds a live hold in full.
+-- Expiry sweep. A session is settled when its token expiry has passed or when
+-- the reservation behind it has reached its TTL. A direct-token session settles
+-- through the floor, so the reservation release never refunds its hold in full.
 CREATE OR REPLACE FUNCTION private.expire_ai_live_sessions(p_balance_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
@@ -507,16 +531,18 @@ GRANT EXECUTE ON FUNCTION private.abort_ai_live_session(UUID, UUID)
   TO service_role;
 
 -- One-time cleanup of Live sessions that are still active after their token
--- expiry. A session whose reservation is still held settles through the floor
--- and closes, exactly as the expiry sweep would. A session whose reservation
--- was already released has no hold left to settle against; it is closed
--- without a new charge. Each call handles at most p_limit sessions, oldest
--- expiry first, so a rerun finds only sessions left over by the limit and
--- changes nothing once none remain.
+-- expiry. A session whose reservation is still held settles and closes,
+-- exactly as the expiry sweep would: a session carrying the token mark settles
+-- through the floor, any other session at the usage it reported. A session
+-- whose reservation was already released has no hold left to settle against;
+-- it is closed without a new charge. Each call handles at most p_limit
+-- sessions, oldest expiry first, so a rerun finds only sessions left over by
+-- the limit and changes nothing once none remain. The function runs once at
+-- the end of this migration and is dropped right after.
 -- tuturuuu: no-grant (internal)
 CREATE FUNCTION private.close_stale_ai_live_sessions(p_limit INTEGER DEFAULT 1000)
 RETURNS TABLE (
-  settled_at_floor INTEGER,
+  settled INTEGER,
   closed_without_charge INTEGER
 )
 LANGUAGE plpgsql
@@ -585,7 +611,6 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.close_stale_ai_live_sessions(INTEGER)
-  FROM PUBLIC, anon, authenticated, service_role;
-
 SELECT * FROM private.close_stale_ai_live_sessions(1000);
+
+DROP FUNCTION private.close_stale_ai_live_sessions(INTEGER);

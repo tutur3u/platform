@@ -161,6 +161,9 @@ select ok(
   and pg_temp.used('28') = 2000,
   'abort after a token was issued: the session stays active and the hold stays held'
 );
+update private.ai_live_sessions
+set token_issued_at = now() - interval '40 seconds'
+where id = (select id from s28);
 create temporary table s28_close as
 select * from private.settle_ai_live_session(
   (select id from s28), pg_temp.user_id('28'), 0, pg_temp.usage(), true);
@@ -188,8 +191,10 @@ create temporary table s29_close as
 select * from private.settle_ai_live_session(
   (select id from s29), pg_temp.user_id('29'), 0, pg_temp.usage(), true);
 select ok(
-  (select pg_temp.near(billed_credits, pg_temp.floor_credits(50)) from s29_close),
-  'client close: a zero-usage close:true on an unmarked session still pays the floor'
+  (select success and closed and billed_credits = 0 from s29_close)
+  and (select status = 'released' from pg_temp.reservation_of((select id from s29)))
+  and pg_temp.used('29') = 0,
+  'client close: a zero-usage close on a session with no token mark bills its reported usage, no floor'
 );
 
 select ok(

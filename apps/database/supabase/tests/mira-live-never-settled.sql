@@ -3,12 +3,14 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(54);
+select plan(55);
 
--- Every close of a Live session bills greatest(reported cost, server floor),
--- capped at the reservation. The floor is max(30, seconds from mint to close
--- or expiry) x audio_input_tokens_per_second x input_audio_per_million / 1e6
--- USD at the credit rate and plan markup.
+-- Every close of a direct-token Live session (token_issued_at set) bills
+-- greatest(reported cost, server floor), capped at the reservation. The floor
+-- is max(30, seconds from token issue to close or expiry) x
+-- audio_input_tokens_per_second x input_audio_per_million / 1e6 USD at the
+-- credit rate and plan markup. A session without the mark is relayed by the
+-- server and bills the usage reported to it, with no floor.
 
 -- Price table contract: per-model rate, no default, positive.
 select ok(
@@ -132,11 +134,13 @@ create function pg_temp.usage(
     'outputAudioTokens', p_output_audio, 'thinkingTokens', 0, 'searchQueries', 0
   );
 $$;
--- Starts a Live session for a fixture workspace and ages it.
+-- Starts a Live session for a fixture workspace and ages it. A marked session
+-- is a direct-token session: the server recorded the token issue at its start.
 create function pg_temp.start_session(
   p_suffix text,
   p_age interval,
-  p_expires_in interval default interval '5 minutes'
+  p_expires_in interval default interval '5 minutes',
+  p_marked boolean default true
 ) returns uuid language plpgsql as $$
 declare
   v_started record;
@@ -148,7 +152,8 @@ begin
     raise exception 'begin failed: %', v_started.error_code;
   end if;
   update private.ai_live_sessions
-  set created_at = now() - p_age, expires_at = now() + p_expires_in
+  set created_at = now() - p_age, expires_at = now() + p_expires_in,
+      token_issued_at = case when p_marked then now() - p_age end
   where id = v_started.live_session_id;
   return v_started.live_session_id;
 end;
@@ -399,23 +404,45 @@ select ok(
   'double close: no extra charge, ledger entry or refund'
 );
 
--- 9. Late usage after a close is refused.
+-- 9. A report after a close accepts no usage and tells the caller to stop; a
+-- second close stays refused.
 create temporary table s2_late as
 select * from private.settle_ai_live_session(
   (select id from s2), pg_temp.user_id('02'), 7, pg_temp.usage(0, 9000), false);
 select ok(
-  (select not success and error_code = 'RESERVATION_NOT_ACTIVE' from s2_late),
-  'late usage: refused after the session closed'
+  (select success and closed and error_code is null
+      and pg_temp.near(billed_credits, pg_temp.floor_credits(100))
+    from s2_late),
+  'late usage: a report on a closed session answers closed with no error'
+);
+select ok(
+  (select output_audio_tokens = 0 and last_sequence = 0
+    from pg_temp.session_row((select id from s2)))
+  and pg_temp.txn_count((select id from s2)) = 1
+  and pg_temp.near(pg_temp.used('02'), pg_temp.floor_credits(100)),
+  'late usage: the late report adds no usage, charge or ledger entry'
 );
 create temporary table s1_late as
 select * from private.settle_ai_live_session(
   (select id from s1), pg_temp.user_id('01'), 9, pg_temp.usage(0, 9000), false);
 select ok(
-  (select not success and error_code = 'RESERVATION_NOT_ACTIVE' from s1_late)
+  (select success and closed and error_code is null from s1_late)
+  and (select output_audio_tokens = 0
+    from pg_temp.session_row((select id from s1)))
   and pg_temp.near(
     (select billed_credits from pg_temp.session_row((select id from s1))),
     pg_temp.floor_credits(60)),
-  'late usage: refused after an expiry too, and the charge is unchanged'
+  'late usage: a report on an expired session answers closed, charge unchanged'
+);
+create temporary table s1_late_close as
+select * from private.settle_ai_live_session(
+  (select id from s1), pg_temp.user_id('01'), 10, pg_temp.usage(0, 9000), true);
+select ok(
+  (select not success and not closed and error_code = 'RESERVATION_NOT_ACTIVE'
+    from s1_late_close)
+  and pg_temp.txn_count((select id from s1)) = 1
+  and pg_temp.near(pg_temp.used('01'), pg_temp.floor_credits(60)),
+  'late close: refused on an expired session, no extra charge'
 );
 
 -- 10. A normal, non-close settle is unchanged: it bills reported usage only.
@@ -477,11 +504,12 @@ begin
     'google/' || p_model, 'voice_live', '{}'::jsonb, 600);
   insert into private.ai_live_sessions (
     user_id, access_ws_id, billing_ws_id, model_id, pricing_id,
-    reservation_id, reserved_credits, created_at, expires_at
+    reservation_id, reserved_credits, created_at, token_issued_at, expires_at
   ) values (
     pg_temp.user_id('13'), pg_temp.ws_id('13'), pg_temp.ws_id('13'), p_model,
     p_pricing, v_res.reservation_id, v_res.reserved_credits,
-    now() - interval '100 seconds', now() + interval '5 minutes'
+    now() - interval '100 seconds', now() - interval '100 seconds',
+    now() + interval '5 minutes'
   ) returning id into v_session;
   return v_session;
 end;
@@ -510,103 +538,109 @@ select ok(
   'per-model: doubling the model rate doubles the floor'
 );
 
--- 12. The one-time cleanup settles stale active sessions at the floor, closes
--- the ones whose hold is already gone without a new charge, never touches a
--- live session, honors its limit and is idempotent.
+-- 12. A session without the token mark is relayed by the server and bills the
+-- usage reported to it with no floor; a marked session is floored.
 select pg_temp.fixture('14', 5000);
 create temporary table s14 as
-select pg_temp.start_session('14', interval '10 years 100 seconds', interval '-10 years') as id;
+select pg_temp.start_session('14', interval '200 seconds', interval '5 minutes', false) as id;
+create temporary table s14_close as
+select * from private.settle_ai_live_session(
+  (select id from s14), pg_temp.user_id('14'), 0, pg_temp.usage(0, 100), true);
+select ok(
+  (select success and closed
+      and pg_temp.near(billed_credits, pg_temp.credits_for_output_audio(100))
+    from s14_close)
+  and pg_temp.floor_credits(200) > pg_temp.credits_for_output_audio(100),
+  'relay: small observed usage bills exactly that usage, not the 200 s floor'
+);
+select ok(
+  (select not (metadata ->> 'floor_applied')::boolean
+      and (metadata ->> 'floor_seconds') is null
+    from public.ai_credit_transactions
+    where metadata ->> 'live_session_id' = (select id::text from s14))
+  and pg_temp.near(pg_temp.used('14'), pg_temp.credits_for_output_audio(100)),
+  'relay: no floor is recorded and only the unused part of the hold is refunded'
+);
 select pg_temp.fixture('15', 5000);
 create temporary table s15 as
-select pg_temp.start_session('15', interval '10 years 100 seconds', interval '-10 years') as id;
-update private.ai_credit_reservations
-set status = 'expired', released_at = now()
-where id = (pg_temp.reservation_of((select id from s15))).id;
-select pg_temp.fixture('16', 5000);
-create temporary table s16 as select pg_temp.start_session('16', interval '10 seconds') as id;
-create temporary table cleanup_first as
-select * from private.close_stale_ai_live_sessions(1000);
+select pg_temp.start_session('15', interval '200 seconds', interval '5 minutes', false) as id;
+create temporary table s15_close as
+select * from private.settle_ai_live_session(
+  (select id from s15), pg_temp.user_id('15'), 0, pg_temp.usage(), true);
 select ok(
-  (select settled_at_floor >= 1 and closed_without_charge >= 1 from cleanup_first),
-  'cleanup: the first run settles and closes stale sessions'
-);
-select ok(
-  (select status = 'expired' and closed_at is not null
-      and pg_temp.near(billed_credits, pg_temp.floor_credits(100))
-    from pg_temp.session_row((select id from s14)))
-  and (select status = 'committed' and pg_temp.near(amount, pg_temp.floor_credits(100))
-    from pg_temp.reservation_of((select id from s14)))
-  and pg_temp.near(pg_temp.used('14'), pg_temp.floor_credits(100))
-  and pg_temp.txn_count((select id from s14)) = 1,
-  'cleanup: a stale held session settles at the 100 s floor and closes'
-);
-select ok(
-  (select status = 'expired' and closed_at is not null and billed_credits = 0
-    from pg_temp.session_row((select id from s15)))
-  and (select status = 'expired' from pg_temp.reservation_of((select id from s15)))
+  (select success and closed and billed_credits = 0 from s15_close)
+  and (select status = 'released' from pg_temp.reservation_of((select id from s15)))
+  and pg_temp.used('15') = 0
   and pg_temp.txn_count((select id from s15)) = 0,
-  'cleanup: a stale session without a hold closes with no new charge'
+  'relay: a close with no observed usage bills nothing and releases the hold'
 );
+select pg_temp.fixture('16', 5000);
+create temporary table s16 as
+select pg_temp.start_session('16', interval '200 seconds', interval '-60 seconds', false) as id;
+select private.settle_ai_live_session(
+  (select id from s16), pg_temp.user_id('16'), 0, pg_temp.usage(0, 100), false);
+select private.expire_ai_live_sessions(pg_temp.balance_id('16'));
 select ok(
-  (select status = 'active' from pg_temp.session_row((select id from s16)))
-  and (select status = 'reserved' from pg_temp.reservation_of((select id from s16))),
-  'cleanup: a session that has not expired is untouched'
-);
-create temporary table cleanup_second as
-select * from private.close_stale_ai_live_sessions(1000);
-select ok(
-  (select settled_at_floor = 0 and closed_without_charge = 0 from cleanup_second)
-  and pg_temp.txn_count((select id from s14)) = 1
-  and pg_temp.near(pg_temp.used('14'), pg_temp.floor_credits(100)),
-  'cleanup: a second run changes nothing'
+  pg_temp.near(
+    (select billed_credits from pg_temp.session_row((select id from s16))),
+    pg_temp.credits_for_output_audio(100))
+  and (select status = 'expired' from pg_temp.session_row((select id from s16))),
+  'relay: an expiry sweep bills the observed usage with no floor'
 );
 select pg_temp.fixture('17', 5000);
 create temporary table s17 as
-select pg_temp.start_session('17', interval '11 years 100 seconds', interval '-11 years') as id;
+select pg_temp.start_session('17', interval '200 seconds', interval '10 minutes', false) as id;
+select private.settle_ai_live_session(
+  (select id from s17), pg_temp.user_id('17'), 0, pg_temp.usage(0, 100), false);
+update private.ai_credit_reservations
+set expires_at = now() - interval '1 minute'
+where id = (pg_temp.reservation_of((select id from s17))).id;
+select public._release_expired_ai_credit_reservations(pg_temp.balance_id('17'));
+select ok(
+  (select status = 'committed'
+      and pg_temp.near(amount, pg_temp.credits_for_output_audio(100))
+    from pg_temp.reservation_of((select id from s17)))
+  and pg_temp.near(pg_temp.used('17'), pg_temp.credits_for_output_audio(100)),
+  'relay: a TTL release bills the observed usage with no floor'
+);
+-- The same close on a direct-token session pays the floor.
 select pg_temp.fixture('18', 5000);
 create temporary table s18 as
-select pg_temp.start_session('18', interval '11 years 100 seconds', interval '-11 years') as id;
-select pg_temp.fixture('19', 5000);
-create temporary table s19 as
-select pg_temp.start_session('19', interval '11 years 100 seconds', interval '-11 years') as id;
-create temporary table cleanup_none as
-select * from private.close_stale_ai_live_sessions(0);
+select pg_temp.start_session('18', interval '200 seconds') as id;
+create temporary table s18_close as
+select * from private.settle_ai_live_session(
+  (select id from s18), pg_temp.user_id('18'), 0, pg_temp.usage(0, 100), true);
 select ok(
-  (select settled_at_floor = 0 and closed_without_charge = 0 from cleanup_none)
-  and (select count(*) = 3 from private.ai_live_sessions
-    where id in (select id from s17 union all select id from s18 union all select id from s19)
-      and status = 'active'),
-  'cleanup: a zero limit handles nothing'
-);
-create temporary table cleanup_limited as
-select * from private.close_stale_ai_live_sessions(2);
-select ok(
-  (select settled_at_floor + closed_without_charge = 2 from cleanup_limited)
-  and (select count(*) = 2 from private.ai_live_sessions
-    where id in (select id from s17 union all select id from s18 union all select id from s19)
-      and status = 'expired'),
-  'cleanup: a limit of 2 handles exactly two stale sessions'
-);
-create temporary table cleanup_rest as
-select * from private.close_stale_ai_live_sessions(2);
-select ok(
-  (select count(*) = 3 from private.ai_live_sessions
-    where id in (select id from s17 union all select id from s18 union all select id from s19)
-      and status = 'expired'
-      and pg_temp.near(billed_credits, pg_temp.floor_credits(100))),
-  'cleanup: the next run finishes the rest, each billed its 100 s floor'
-);
-select ok(
-  not has_function_privilege('service_role',
-    'private.close_stale_ai_live_sessions(integer)', 'execute')
-  and not has_function_privilege('authenticated',
-    'private.close_stale_ai_live_sessions(integer)', 'execute')
-  and not has_function_privilege('anon',
-    'private.close_stale_ai_live_sessions(integer)', 'execute'),
-  'cleanup: no API role can execute the one-time cleanup'
+  (select pg_temp.near(billed_credits, pg_temp.floor_credits(200)) from s18_close)
+  and (select (metadata ->> 'floor_applied')::boolean
+    from public.ai_credit_transactions
+    where metadata ->> 'live_session_id' = (select id::text from s18)),
+  'direct token: the same small close pays the 200 s floor'
 );
 
--- 13. Function properties: signatures, security mode, search paths, grants.
+-- 13. The floor window starts when the token was issued.
+select pg_temp.fixture('19', 5000);
+create temporary table s19 as
+select pg_temp.start_session('19', interval '300 seconds', interval '10 minutes') as id;
+update private.ai_live_sessions
+set token_issued_at = now() - interval '50 seconds'
+where id = (select id from s19);
+create temporary table s19_close as
+select * from private.settle_ai_live_session(
+  (select id from s19), pg_temp.user_id('19'), 0, pg_temp.usage(), true);
+select ok(
+  (select pg_temp.near(billed_credits, pg_temp.floor_credits(50)) from s19_close)
+  and pg_temp.floor_credits(300) > pg_temp.floor_credits(50),
+  'floor window: a session begun 300 s ago with a token issued 50 s ago bills 50 s'
+);
+
+-- 14. The one-time cleanup function does not outlive the migration.
+select ok(
+  to_regprocedure('private.close_stale_ai_live_sessions(integer)') is null,
+  'cleanup: the one-time function is dropped after its single run'
+);
+
+-- 15. Function properties: signatures, security mode, search paths, grants.
 select ok(
   (select prosecdef and proconfig = array['search_path=pg_catalog, pg_temp']
     from pg_proc where oid = to_regprocedure(
