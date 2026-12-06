@@ -28,6 +28,7 @@ const heavy = {
     'build-check',
     'matrix-test',
   ],
+  'e2e-fixture-smoke-report-only.yaml': ['meet-fixture-smoke'],
   'e2e-framework-report-only.yaml': ['e2e-strict-cache'],
   'external-internal-packages.yaml': ['Build'],
   'external-project-page-versions-contract.yaml': ['contract'],

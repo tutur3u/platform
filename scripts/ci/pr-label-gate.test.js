@@ -64,6 +64,7 @@ const PROTECTED_TRIGGERS = {
   'devbox-control-cloudflare.yaml': '4abd0fecf963090f',
   'discord-python-ci.yml': 'df10679b45d420bb',
   'docs-seo-check.yaml': '3a4d66edbee91618',
+  'e2e-fixture-smoke-report-only.yaml': '82cecb512bb3f13f',
   'e2e-framework-report-only.yaml': '828cd174e48c89fe',
   'external-internal-packages.yaml': '4d532cf88497bbd2',
   'external-project-page-versions-contract.yaml': '0a3cc2c97958f5cd',

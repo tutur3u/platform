@@ -5,6 +5,7 @@ import { evaluateRunState, listCommitRuns } from './commit-run-listing.mjs';
 // Advisory workflows never gate promotion. They are matched by file path so a
 // new or renamed workflow stays required until it is listed here.
 export const ADVISORY_WORKFLOW_PATHS = new Set([
+  '.github/workflows/e2e-fixture-smoke-report-only.yaml',
   '.github/workflows/e2e-framework-report-only.yaml',
   '.github/workflows/e2e-smoke-report-only.yaml',
   '.github/workflows/mail-e2e-report-only.yaml',

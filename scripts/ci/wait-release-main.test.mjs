@@ -306,8 +306,9 @@ test('malformed, duplicated or conflicting workflow rows stay required', async (
     );
   }
 });
-test('the advisory allowlist is exactly the four report-only workflows', () => {
+test('the advisory allowlist is exactly the five report-only workflows', () => {
   assert.deepEqual([...ADVISORY_WORKFLOW_PATHS].sort(), [
+    '.github/workflows/e2e-fixture-smoke-report-only.yaml',
     '.github/workflows/e2e-framework-report-only.yaml',
     '.github/workflows/e2e-smoke-report-only.yaml',
     '.github/workflows/mail-e2e-report-only.yaml',

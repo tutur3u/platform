@@ -55,6 +55,7 @@ const HEAVY_PR_WORKFLOWS = [
   'discord-python-ci.yml',
   'docs-app-cloudflare.yaml',
   'drive-cloudflare-artifact.yaml',
+  'e2e-fixture-smoke-report-only.yaml',
   'e2e-framework-report-only.yaml',
   'external-cloudflare.yaml',
   'external-internal-packages.yaml',

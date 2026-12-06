@@ -192,6 +192,9 @@ Default Node script-test discovery excludes inactive Docker/Rust/TanStack
 implementation suites while retaining tests that verify the pause. Shared
 Next.js unit tests, type checks, lint, and app builds stay active. The old
 Docker-backed E2E workflow is paused, so it no longer establishes browser
+integration proof. The report-only `e2e-fixture-smoke-report-only.yaml` workflow runs the Meet
+activity browser fixtures (Playwright against the loopback Vite fixture, with
+no Docker, database or secret). It is component-level browser evidence, not
 integration proof. Direct Playwright commands can target an already prepared,
 safe local Next.js environment without starting Docker; their seeded database
 requirements still apply. A hosted build is not a replacement for that missing
