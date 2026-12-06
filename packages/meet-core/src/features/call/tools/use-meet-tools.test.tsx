@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MEET_LIVE_ASSESSMENT_ENABLED } from '@tuturuuu/realtime/meet';
+import {
+  MEET_LIVE_ASSESSMENT_ENABLED,
+  MEET_LIVE_PARLEY_ENABLED,
+} from '@tuturuuu/realtime/meet';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, expect, it, vi } from 'vitest';
 import en from '../../../../../../apps/meet/messages/en.json';
@@ -164,10 +167,16 @@ it('lets someone who only runs activities browse those and the pen board, nothin
 it('registers polls, timer, quiz, the live activities, the pen board and Upskii in order', () => {
   // The default registry is the one for the configured switch.
   expect(meetTools).toEqual(
-    meetToolsFor({ assessment: MEET_LIVE_ASSESSMENT_ENABLED })
+    meetToolsFor({
+      assessment: MEET_LIVE_ASSESSMENT_ENABLED,
+      parley: MEET_LIVE_PARLEY_ENABLED,
+    })
   );
   expect(meetTools.some((tool) => tool.id === 'live-assessment')).toBe(
     MEET_LIVE_ASSESSMENT_ENABLED
+  );
+  expect(meetTools.some((tool) => tool.id === 'live-parley')).toBe(
+    MEET_LIVE_PARLEY_ENABLED
   );
   expect(meetToolsFor({ assessment: true }).map((tool) => tool.id)).toEqual([
     'polls',
@@ -201,7 +210,14 @@ it('offers the assessment in the menu and to co-hosts only while it is switched 
   // Nothing else leaves the menu with it.
   expect(ids(off)).toEqual(ids(on).filter((id) => id !== 'live-assessment'));
   // What the call offers by default follows the configured switch.
-  expect(ids(meetTools)).toEqual(ids(MEET_LIVE_ASSESSMENT_ENABLED ? on : off));
+  expect(ids(meetTools)).toEqual(
+    ids(
+      meetToolsFor({
+        assessment: MEET_LIVE_ASSESSMENT_ENABLED,
+        parley: MEET_LIVE_PARLEY_ENABLED,
+      })
+    )
+  );
   renderHarness({ onToggle: vi.fn(), registry: off });
   expect(screen.getByTestId('shown').textContent).not.toContain(
     'live-assessment'

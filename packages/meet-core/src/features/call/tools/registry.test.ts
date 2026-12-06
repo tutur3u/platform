@@ -1,15 +1,20 @@
+import { MEET_LIVE_PARLEY_ENABLED } from '@tuturuuu/realtime/meet';
 import { expect, it } from 'vitest';
 import en from '../../../../../../apps/meet/messages/en.json';
 import vi from '../../../../../../apps/meet/messages/vi.json';
 import { runsRoomActivities } from './live-activities/activity-manager';
-import { findMeetTool, meetToolsFor } from './registry';
+import {
+  findMeetTool,
+  meetTools as defaultMeetTools,
+  meetToolsFor,
+} from './registry';
 import { upskiiTool } from './upskii/definition';
 import { upskiiPanelView } from './upskii/upskii-panel-view';
 import { browsableTools } from './use-meet-tools';
 
 // Every tool the hub can offer, the assessment included, whatever the room is
 // configured to offer now.
-const meetTools = meetToolsFor({ assessment: true });
+const meetTools = meetToolsFor({ assessment: true, parley: true });
 
 const read = (bundle: unknown, key: string) =>
   key
@@ -120,6 +125,9 @@ it('offers the Parley activity only when the flag names it', () => {
   );
   const tools = meetToolsFor({ assessment: true, parley: true });
   const parley = findMeetTool('live-parley', tools);
+  expect(Boolean(findMeetTool('live-parley', defaultMeetTools))).toBe(
+    MEET_LIVE_PARLEY_ENABLED
+  );
   expect(parley?.label).toBe('meet.call.live_activities.parley.title');
   for (const bundle of [en, vi]) {
     expect(read(bundle, parley?.label ?? '')).toBeTypeOf('string');

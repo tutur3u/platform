@@ -1,7 +1,7 @@
 ---
 title: Parley as a Meet activity
 description: Plan and current state for running Parley scenarios inside Meet rooms and retiring the standalone Parley app.
-updatedAt: "2026-11-29"
+updatedAt: "2026-12-07"
 audience: developers
 ---
 
@@ -9,7 +9,8 @@ Parley becomes an activity inside Meet rooms instead of a separate app. A host
 opens **Scenario** from the Activities menu, presents a published scenario's
 public briefing to the room, and participants claim human roles. The standalone
 `parley.tuturuuu.com` app retires behind permanent redirects once Meet covers
-every Parley route. Both halves ship behind flags that default to off.
+every Parley route. The Meet activity is enabled (`MEET_LIVE_PARLEY_ENABLED = true`);
+the Parley redirect flag remains off until slices 2 and 3 ship.
 
 ## What Parley does that Meet lacks
 
@@ -52,7 +53,9 @@ for the signed-in account. It returns at most 100 published scenarios through
 title, category, briefing and role names into the room. The room validates
 these fields and the sender's permission. It does not verify whether the
 content came from the published library. The Meet attendee panel labels an
-active presentation **Host-provided scenario**. The activity defaults to off.
+active presentation **Host-provided scenario**. The activity is enabled by
+`MEET_LIVE_PARLEY_ENABLED = true` in `packages/realtime/src/meet/live-parley.ts`;
+setting it to `false` turns the activity off across both Workers.
 
 Rate limits and size limits are the live-activities ones: one shared action
 budget per account per minute, a 112 KiB view and a 256 KiB stored state.
@@ -63,7 +66,7 @@ Object message, as for every other activity.
 
 | Flag | Where | Default | Effect |
 | --- | --- | --- | --- |
-| `MEET_LIVE_PARLEY_ENABLED` | `packages/realtime/src/meet/live-parley.ts` (compile-time constant) | `false` | Off: the room refuses `parley.*` commands, omits `parley` from every view, Meet does not list the activity, and the scenario route returns 404. |
+| `MEET_LIVE_PARLEY_ENABLED` | `packages/realtime/src/meet/live-parley.ts` (compile-time constant) | `true` | `true`: Meet lists the activity, serves the scenario route, and accepts `parley.*` commands. `false` (rollback): the room refuses `parley.*` commands, omits `parley` from every view, Meet does not list the activity, and the scenario route returns 404. |
 | `PARLEY_MEET_REDIRECT` | `apps/parley` runtime variable | unset (off) | `on`: the Parley proxy answers mapped routes with a 308 to Meet before authentication. |
 
 Turn on the realtime flag in a release that deploys the realtime Worker before
@@ -120,7 +123,7 @@ be undone for visitors who already followed it.
 
 List only; each step needs the release authority and stays out of this change.
 
-1. Enable `MEET_LIVE_PARLEY_ENABLED` after slice 2, deploy realtime then Meet.
+1. Keep `MEET_LIVE_PARLEY_ENABLED = true` (slice 1 live) and ship slice 2 + slice 3 so Meet covers existing Parley sessions, roleplay AI, facilitator notes and review.
 2. Set `PARLEY_MEET_REDIRECT=on` for the `tuturuuu-parley` Worker and verify
    every row of the redirect map on the deployed Worker.
 3. After a redirect-only period, replace the Parley Worker with a minimal

@@ -3,10 +3,10 @@ import { z } from 'zod';
 /**
  * Whether rooms run Parley scenarios as a live activity. When false the room
  * refuses every `parley.*` command and leaves the scenario out of every view,
- * and Meet does not list the activity. Turn it on in a release that deploys
- * the realtime Worker before the Meet app.
+ * and Meet does not list the activity. Deploy the realtime Worker before the
+ * Meet app whenever toggling this flag on.
  */
-export const MEET_LIVE_PARLEY_ENABLED: boolean = false;
+export const MEET_LIVE_PARLEY_ENABLED: boolean = true;
 
 export const LIVE_PARLEY_LIMITS = { roles: 16, briefing: 12000 } as const;
 

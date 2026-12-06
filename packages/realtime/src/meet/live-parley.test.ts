@@ -56,16 +56,18 @@ function presented() {
 }
 
 describe('Parley live activity', () => {
-  it('stays off by default', () => {
-    expect(MEET_LIVE_PARLEY_ENABLED).toBe(false);
+  it('is enabled by default', () => {
+    expect(MEET_LIVE_PARLEY_ENABLED).toBe(true);
     const message = meetRealtimeClientMessageSchema.parse({
       type: 'activity.command',
       command: { kind: 'parley.present', scenario },
       requestId: 'req',
     });
     const result = applyLiveActivities(room(), { message, token: host, now });
-    expect(refusal(result as ReturnType<typeof send>)).toBe(
-      'activity_parley_disabled'
+    expect(refusal(result as ReturnType<typeof send>)).toBeUndefined();
+    expect(result?.state.liveActivities?.parley?.scenario).toEqual(scenario);
+    expect(result?.state.liveActivities?.parley?.scenarioId).toBeTypeOf(
+      'string'
     );
   });
 
