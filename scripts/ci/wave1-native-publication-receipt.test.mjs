@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -25,6 +32,17 @@ const rollbackDeployment = '7c3e2af1-5b9a-45b7-8c66-ffd549542389';
 const resourceId = 'd100ca2318d74ad18ecb450cf166c1bb';
 const opaqueField = 'opaque_provider_readback';
 const opaqueValue = 'untrusted-provider-fixture';
+
+/** Reads the receipt through one descriptor after checking its mode on it. */
+function readPrivateFile(path) {
+  const fd = openSync(path, 'r');
+  try {
+    assert.equal(fstatSync(fd).mode & 0o777, 0o600);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 
 function project(p) {
   const output = join(p.env.RUNNER_TEMP, 'projection-output');
@@ -142,8 +160,7 @@ for (const lateFailure of [true, false]) {
     const path = artifact[0].with.path
       .replace('${{ runner.temp }}', p.env.RUNNER_TEMP)
       .replace('${{ inputs.app }}', 'calendar');
-    assert.equal(statSync(path).mode & 0o777, 0o600);
-    const bytes = readFileSync(path, 'utf8');
+    const bytes = readPrivateFile(path);
     for (const raw of [
       oldId,
       newId,

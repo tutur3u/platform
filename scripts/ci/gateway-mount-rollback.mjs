@@ -37,10 +37,7 @@ export function removeGatewayMount(source, app) {
     `${basePath}: missing source path pair`
   );
   const nextPaths = withoutMount(paths, basePath).join(',');
-  const serviceLine = new RegExp(
-    `^[ \\t]*\\{ "binding": "${name}", "service": "[^"]+" \\},\\r?\\n`,
-    'mu'
-  );
+  const serviceLine = serviceLinePattern(name);
   assert.match(
     source,
     serviceLine,
@@ -56,6 +53,19 @@ export function removeGatewayMount(source, app) {
     committed.services.filter(({ binding }) => binding !== name)
   );
   return { config, committed, basePath, name };
+}
+
+/** Escapes every RegExp syntax character so `value` matches literally. */
+export function escapeRegExp(value) {
+  return value.replace(/[\\^$.*+?()[\]{}|/-]/gu, '\\$&');
+}
+
+/** Matches the standalone service-binding line for `binding`, taken literally. */
+export function serviceLinePattern(binding) {
+  return new RegExp(
+    `^[ \\t]*\\{ "binding": "${escapeRegExp(binding)}", "service": "[^"]+" \\},\\r?\\n`,
+    'mu'
+  );
 }
 
 function withoutMount(paths, basePath) {

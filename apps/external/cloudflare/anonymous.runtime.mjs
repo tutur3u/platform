@@ -100,8 +100,9 @@ test(
     assert.equal((await get('unknown.invalid')).status, 404);
     assert.equal((await get(apex, '/externality')).status, 404);
 
+    const mounted = new Set(profile.mountHosts).has(apex);
     const variants = [{ host: canonical, prefix: '' }];
-    if (profile.mountHosts.includes(apex)) {
+    if (mounted) {
       variants.push({ host: apex, prefix: '/external' });
       assert.equal((await get(apex, '/api/build-info')).status, 404);
     } else {
@@ -133,7 +134,7 @@ test(
         assertMountedCredentialIsolation({
           get,
           outbound,
-          mounted: profile.mountHosts.includes(apex),
+          mounted,
         })
     );
 

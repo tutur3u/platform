@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseJsonc } from '../active-app-mounts.mjs';
-import { rollbackGatewayMount } from './gateway-mount-rollback.mjs';
+import {
+  rollbackGatewayMount,
+  serviceLinePattern,
+} from './gateway-mount-rollback.mjs';
 
 const source = `{
   "name": "tuturuuu-gateway",
@@ -125,4 +128,14 @@ test('qualification selects the upload that preserves another service environmen
     () => rollbackGatewayMount(update('../other')),
     /invalid service environment/i
   );
+});
+
+test('the binding-line pattern matches the binding name literally', () => {
+  const line = (binding) =>
+    `    { "binding": "${binding}", "service": "tuturuuu-x" },\n`;
+  assert.match(line('MOUNT_A.B'), serviceLinePattern('MOUNT_A.B'));
+  assert.doesNotMatch(line('MOUNT_AxB'), serviceLinePattern('MOUNT_A.B'));
+  assert.doesNotMatch(line('MOUNT_AAAA'), serviceLinePattern('MOUNT_A+'));
+  assert.match(line('MOUNT_(A|B)'), serviceLinePattern('MOUNT_(A|B)'));
+  assert.doesNotMatch(line('MOUNT_A'), serviceLinePattern('MOUNT_(A|B)'));
 });
