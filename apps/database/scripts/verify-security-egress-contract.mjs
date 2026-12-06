@@ -60,6 +60,7 @@ const fixtures = [
   'tests/security-definer-search-paths.sql',
   'tests/security-definer-policy-callers.sql',
   'tests/security-definer-chat-access.sql',
+  'tests/support-inquiry-media-scope-rls.sql',
   'fixtures/security-egress/quarantine-orphan-role-permissions.sql',
 ];
 const ports = await chooseAvailablePortBlock(identity);

@@ -5,6 +5,7 @@ on:
     paths:
       - 'apps/database/supabase/migrations/**'
       - 'apps/database/supabase/tests/security-*.sql'
+      - 'apps/database/supabase/tests/support-inquiry-media-scope-rls.sql'
       - 'apps/database/scripts/verify-security-egress-contract.mjs'
       - 'apps/database/supabase/fixtures/security-egress/**'
       - 'apps/database/scripts/run-supabase*.js'

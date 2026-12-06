@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions, pg_catalog;
 
-SELECT extensions.plan(44);
+SELECT extensions.plan(45);
 
 -- Self-contained test fixture users (works on both minimal PGlite and full Supabase schemas)
 DO $seed_auth$
@@ -157,24 +157,18 @@ SELECT extensions.throws_ok(
 RESET ROLE;
 
 -- 6. Defense-in-depth trigger: forces fresh gen_random_uuid() BEFORE validating images
-CREATE TEMP TABLE _trigger_probe_ids (inserted_id uuid);
 GRANT INSERT ON TABLE public.support_inquiries TO authenticated;
 CREATE POLICY "_tmp_probe_insert" ON public.support_inquiries FOR INSERT TO authenticated WITH CHECK (true);
-GRANT INSERT ON TABLE _trigger_probe_ids TO authenticated;
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000007001', true);
-WITH ins AS (
-  INSERT INTO public.support_inquiries (id, name, email, subject, message, creator_id, images)
-  VALUES (
-    '00000000-0000-4000-8000-000000007002', 'User A', 'a@example.test',
-    'Chosen id probe', 'Trigger must replace chosen victim id',
-    '00000000-0000-4000-8000-000000007001',
-    ARRAY['00000000-0000-4000-8000-000000007001/shot.png']
-  )
-  RETURNING id
-)
-INSERT INTO _trigger_probe_ids SELECT id FROM ins;
+INSERT INTO public.support_inquiries (id, name, email, subject, message, creator_id, images)
+VALUES (
+  '00000000-0000-4000-8000-000000007002', 'User A', 'a@example.test',
+  'Chosen id probe', 'Trigger must replace chosen victim id',
+  '00000000-0000-4000-8000-000000007001',
+  ARRAY['00000000-0000-4000-8000-000000007001/shot.png']
+);
 
 -- Order proof: pairing caller-chosen victim id with ${victim_id}/victim.png must fail with
 -- 23514 because NEW.id is replaced with a fresh UUID BEFORE image scope validation runs.
@@ -193,7 +187,10 @@ DROP POLICY "_tmp_probe_insert" ON public.support_inquiries;
 REVOKE INSERT ON TABLE public.support_inquiries FROM authenticated;
 
 SELECT extensions.is(
-  (SELECT inserted_id <> '00000000-0000-4000-8000-000000007002'::uuid FROM _trigger_probe_ids LIMIT 1),
+  (SELECT id <> '00000000-0000-4000-8000-000000007002'::uuid
+   FROM public.support_inquiries
+   WHERE subject = 'Chosen id probe'
+   LIMIT 1),
   true, 'BEFORE INSERT trigger replaces caller-chosen id with fresh gen_random_uuid() for non-service_role'
 );
 
@@ -403,13 +400,21 @@ SELECT extensions.is(
   'users.id cascade updates support_inquiries.creator_id to the rekeyed uuid'
 );
 
--- 10. Existing creator SELECT policy still lets creator read only their own rows
+-- 10. Server-API boundary: direct authenticated SELECT is refused; service_role reads seeded rows
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000007001', true);
+SELECT extensions.throws_ok(
+  $$SELECT count(*)::int FROM public.support_inquiries
+    WHERE id IN ('00000000-0000-4000-8000-000000007201', '00000000-0000-4000-8000-000000007204')$$,
+  '42501', NULL, 'direct authenticated SELECT on support_inquiries is refused'
+);
+RESET ROLE;
+
+SET LOCAL ROLE service_role;
 SELECT extensions.is(
   (SELECT count(*)::int FROM public.support_inquiries
    WHERE id IN ('00000000-0000-4000-8000-000000007201', '00000000-0000-4000-8000-000000007204')),
-  1, 'authenticated creator can SELECT only own inquiry row'
+  2, 'service_role can read seeded inquiry rows'
 );
 RESET ROLE;
 
