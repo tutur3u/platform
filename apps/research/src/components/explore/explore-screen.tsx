@@ -88,13 +88,12 @@ export function ExploreScreen({ params }: { params: Params }) {
       ) : null}
       {question.length === 0 ? null : answer.isPending ? (
         <div aria-busy>
-          <LoadingRegion
-            srLabel={copy.loading}
-            className="flex flex-col gap-3 rounded-xl border p-5"
-          >
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-6 w-3/5" />
-            <Skeleton className="h-32 w-full" />
+          <LoadingRegion srLabel={copy.loading}>
+            <div className="flex flex-col gap-3 rounded-xl border p-5">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-6 w-3/5" />
+              <Skeleton className="h-32 w-full" />
+            </div>
           </LoadingRegion>
         </div>
       ) : answer.data ? (

@@ -121,7 +121,7 @@ export function ProjectMobileDock({
         )}
       />
       <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
-        <SheetContent side="bottom" className="rounded-t-3xl pb-8">
+        <SheetContent side="bottom" className="pb-8">
           <SheetHeader>
             <SheetTitle>{m.nav.more}</SheetTitle>
           </SheetHeader>

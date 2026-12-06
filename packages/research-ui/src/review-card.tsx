@@ -160,7 +160,6 @@ export function ReviewCard({
               disabled={pending}
               aria-keyshortcuts={REVIEW_SHORTCUT_KEYS[choice]}
               data-answer={choice}
-              className={choice === 'wrong' ? 'text-destructive' : undefined}
               onClick={() => answer(choice)}
             >
               {labels.answers[choice]}

@@ -49,14 +49,13 @@ export function ReviewStage({
     case 'loading':
       return (
         <div aria-busy>
-          <LoadingRegion
-            srLabel={copy.loading}
-            className="flex flex-col gap-4 rounded-xl border p-5"
-          >
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-8 w-4/5" />
-            <Skeleton className="h-24 w-full" />
-            <Skeleton className="ml-auto h-9 w-72 max-w-full" />
+          <LoadingRegion srLabel={copy.loading}>
+            <div className="flex flex-col gap-4 rounded-xl border p-5">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-8 w-4/5" />
+              <Skeleton className="h-24 w-full" />
+              <Skeleton className="ml-auto h-9 w-72 max-w-full" />
+            </div>
           </LoadingRegion>
         </div>
       );
@@ -64,11 +63,13 @@ export function ReviewStage({
       return (
         <Alert variant="destructive">
           <TriangleAlert aria-hidden />
-          <AlertDescription className="flex flex-wrap items-center gap-3">
-            {copy.load_error}
-            <Button size="sm" variant="outline" onClick={onRetry}>
-              {copy.retry}
-            </Button>
+          <AlertDescription>
+            <div className="flex flex-wrap items-center gap-3">
+              {copy.load_error}
+              <Button size="sm" variant="outline" onClick={onRetry}>
+                {copy.retry}
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       );

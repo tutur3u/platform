@@ -119,9 +119,13 @@ export function RelatedFindings({ answer }: { answer: ExploreAnswer }) {
           <TableBody>
             {answer.related.map((finding) => (
               <TableRow key={finding.id}>
-                <TableCell className="font-medium">{finding.title}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {finding.detail}
+                <TableCell>
+                  <span className="font-medium">{finding.title}</span>
+                </TableCell>
+                <TableCell>
+                  <span className="text-muted-foreground">
+                    {finding.detail}
+                  </span>
                 </TableCell>
                 <TableCell>
                   <Badge variant="secondary">{copy.kinds[finding.kind]}</Badge>
