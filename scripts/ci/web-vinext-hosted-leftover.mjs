@@ -14,12 +14,23 @@ const WRITE_FIELDS = [
   'verifiedAt',
 ];
 
+/** Both versions name the same non-empty Cloudflare uploader. */
+function sameUploader(version, serving) {
+  const author = version.metadata?.author_id;
+  return (
+    typeof author === 'string' &&
+    author !== '' &&
+    author === serving.metadata?.author_id
+  );
+}
+
 /**
  * A run that stops while uploading leaves its candidates as inactive latest
  * versions with no stage or rollback deployment. The run's own receipt is the
  * provenance: it names the serving version and deployment the upload read,
  * and the candidate it uploaded. When the upload response was lost, the
- * candidate is identified by its seal tag, build message and upload time.
+ * candidate is identified by its seal tag, build message, upload time and an
+ * uploader identical to the serving version's.
  */
 export function provesUploadLeftover({
   family,
@@ -43,7 +54,7 @@ export function provesUploadLeftover({
     leg.preimage?.deployment === history[0]?.id &&
     (leg.candidateVersion
       ? leg.candidateVersion === projected.id
-      : leg.status === 'uploading') &&
+      : leg.status === 'uploading' && sameUploader(projected, current)) &&
     projected.annotations?.[TAG] === leg.sealSha256 &&
     projected.annotations?.[MESSAGE] === `vinext ${family} ${receipt.sha}` &&
     projected.number === current.number + 1 &&

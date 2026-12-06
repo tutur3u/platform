@@ -253,10 +253,17 @@ artifact digest. It accepts the inactive version only if all of these hold:
 - the receipt's leg is still `uploading` or `uploaded`, with no stage,
   promotion or rollback deployment;
 - its preimage names the serving version and the active deployment;
-- it names this version, or, when the upload response was lost, the version
-  carries the leg's seal tag and build message and was created inside the
-  run's window;
+- it names this version, or, when the upload response was lost, the leg is
+  still `uploading` and the version's `metadata.author_id` equals the serving
+  version's;
+- the version carries the leg's seal tag and build message;
+- the version's `metadata.created_on` falls inside the run's start and finish
+  times, so a version without that field is never adopted;
 - the version is the serving version's direct successor.
+
+Each recovery clears one stopped run. A retry that stops again after its own
+upload leaves a second inactive version, and the publisher stops until that
+state is reconciled.
 
 Version and settings parity still require matching secret binding names and
 types.

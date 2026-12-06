@@ -19,13 +19,20 @@ import {
 import {
   loadFailedPublishReceipts,
   onceReceipts,
+  readPublishReceipt,
+  trustedPublishRun,
 } from './web-vinext-hosted-rollback.mjs';
 
 const INACTIVE_SECRETS = /Cannot verify secret inheritance/u;
 const STARTED = '2026-12-06T12:46:59.652Z';
 const FINISHED = '2026-12-06T12:47:19.452Z';
+const AUTHOR = 'hosted-publisher';
+const serving = {
+  ...structuredClone(current),
+  metadata: { author_id: AUTHOR },
+};
 const projected = leftover((next) => {
-  next.metadata = { created_on: '2026-12-06T12:47:10.000Z' };
+  next.metadata = { created_on: '2026-12-06T12:47:10.000Z', author_id: AUTHOR };
 });
 const OTHER = '00000000-0000-4000-8000-000000000009';
 
@@ -79,7 +86,7 @@ const preimageStop = () => ({
 const input = (edit = () => {}) => {
   const value = {
     family: FAMILY,
-    current,
+    current: structuredClone(serving),
     projected: structuredClone(projected),
     projectedSha: ORPHAN,
     history: [deployment],
@@ -140,6 +147,26 @@ test('an upload-only proof fails closed on any provider mismatch', () => {
   for (const edit of rejected) assert.equal(proves(uploadStop(), edit), false);
 });
 
+test('a response-lost leftover must share the serving uploader', () => {
+  const rejected = [
+    (value) => (value.projected.metadata.author_id = 'someone-else'),
+    (value) => delete value.projected.metadata.author_id,
+    (value) => (value.projected.metadata.author_id = ''),
+    (value) => {
+      delete value.projected.metadata.author_id;
+      delete value.current.metadata;
+    },
+    (value) => {
+      value.projected.metadata.author_id = '';
+      value.current.metadata.author_id = '';
+    },
+  ];
+  for (const edit of rejected) {
+    assert.equal(proves(lostResponse(), edit), false);
+    assert.equal(proves(uploadStop(), edit), true);
+  }
+});
+
 test('the secret source needs a recorded rollback or a proving receipt', async () => {
   await assert.rejects(assertSecretSource(input()), INACTIVE_SECRETS);
   await assert.rejects(
@@ -150,7 +177,7 @@ test('the secret source needs a recorded rollback or a proving receipt', async (
 });
 
 test('snapshot adopts an upload-only leftover only with its receipt', async (t) => {
-  const stopped = providerFixture(t, { projected });
+  const stopped = providerFixture(t, { baseline: serving, projected });
   await assert.rejects(
     stopped.provider.snapshot(stopped.target),
     INACTIVE_SECRETS
@@ -161,6 +188,7 @@ test('snapshot adopts an upload-only leftover only with its receipt', async (t) 
     return [preimageStop(), lostResponse()];
   });
   const fixture = providerFixture(t, {
+    baseline: serving,
     projected,
     providerOptions: { failedReceipts },
   });
@@ -244,7 +272,7 @@ test('failed receipts come only from trusted completed publish runs', () => {
     const artifact = path.match(/artifacts\/(\d+)\/zip$/u)?.[1];
     if (artifact) {
       assert.equal(options?.raw, true);
-      return artifact === '15' ? Buffer.from('tampered') : zips[artifact];
+      return artifact === '15' ? zips[11] : zips[artifact];
     }
     const id = path.match(/runs\/(\d+)\/artifacts/u)[1];
     return {
@@ -269,4 +297,85 @@ test('failed receipts come only from trusted completed publish runs', () => {
     ['11']
   );
   assert.ok(!calls.some((path) => /runs\/(10|12|16)\//u.test(path)));
+});
+
+const TRUSTED_RUN = {
+  id: 21,
+  repository: { full_name: 'tutur3u/platform' },
+  head_repository: { full_name: 'tutur3u/platform' },
+  path: '.github/workflows/web-vinext-families-publish.yaml',
+  head_branch: 'main',
+  event: 'workflow_dispatch',
+  status: 'completed',
+};
+
+test('each trusted-run clause rejects a run on its own', () => {
+  assert.equal(trustedPublishRun(TRUSTED_RUN), true);
+  assert.equal(
+    trustedPublishRun({ ...TRUSTED_RUN, event: 'workflow_run' }),
+    true
+  );
+  assert.equal(
+    trustedPublishRun({
+      ...TRUSTED_RUN,
+      path: `${TRUSTED_RUN.path}@refs/heads/main`,
+    }),
+    true
+  );
+  const other = { full_name: 'fork/platform' };
+  for (const edit of [
+    { id: 'x' },
+    { repository: other },
+    { head_repository: other },
+    { path: '.github/workflows/other.yaml' },
+    { path: `${TRUSTED_RUN.path}@refs/heads/feature` },
+    { head_branch: 'production' },
+    { event: 'push' },
+    { event: 'pull_request_target' },
+    { status: 'in_progress' },
+  ])
+    assert.equal(trustedPublishRun({ ...TRUSTED_RUN, ...edit }), false);
+});
+
+test('a receipt artifact must be current, intact and from its own run', () => {
+  const bytes = storedZip(
+    'vinext-publish-receipt.json',
+    JSON.stringify({ ...uploadStop(), runIdentity: '21' })
+  );
+  const digest = (data) =>
+    `sha256:${createHash('sha256').update(data).digest('hex')}`;
+  const read = (artifact = {}, served = bytes, run = TRUSTED_RUN) =>
+    readPublishReceipt(run, tmpdir(), (args) =>
+      args[1].endsWith('/zip')
+        ? served
+        : {
+            artifacts: [
+              {
+                id: 31,
+                name: 'web-vinext-publish-receipt',
+                expired: false,
+                size_in_bytes: bytes.length,
+                digest: digest(bytes),
+                ...artifact,
+              },
+            ],
+          }
+    );
+  assert.equal(read().runIdentity, '21');
+  const other = storedZip(
+    'vinext-publish-receipt.json',
+    JSON.stringify({ ...uploadStop(), runIdentity: '21', sha: NEXT })
+  );
+  assert.throws(() => read({ expired: true }));
+  assert.throws(() => read({}, other), /artifact digest changed/u);
+  assert.throws(() => read({ name: 'other' }));
+  assert.throws(() => read({ size_in_bytes: 128 * 1024 }));
+  assert.throws(
+    () => read({}, bytes, { ...TRUSTED_RUN, id: 22 }),
+    /Publish receipt run differs/u
+  );
+  assert.throws(
+    () => read({}, bytes, { ...TRUSTED_RUN, event: 'push' }),
+    /Untrusted Web publish run/u
+  );
 });
