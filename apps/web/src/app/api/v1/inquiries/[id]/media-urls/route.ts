@@ -129,10 +129,14 @@ export const POST = withSessionAuth<{ id: string }>(
         return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
       }
 
-      const inquiryIdCollidesWithUser = await inquiryIdCollidesWithExistingUser(
-        sbAdmin,
-        rowInquiryId
+      // Only perform the user-ID collision lookup when at least one requested
+      // path could rely on a legacy inquiry-ID or bare-name prefix.
+      const needsCollisionLookup = parsed.data.mediaPaths.some(
+        (mediaPath) => !mediaPath.startsWith(`${creatorId}/`)
       );
+      const inquiryIdCollidesWithUser = needsCollisionLookup
+        ? await inquiryIdCollidesWithExistingUser(sbAdmin, rowInquiryId)
+        : false;
       const inquiryTarget = {
         inquiryId: rowInquiryId,
         creatorId,

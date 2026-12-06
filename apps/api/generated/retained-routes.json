@@ -2054,7 +2054,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/inquiries/[id]/media-urls/route.ts",
-    "sourceSha256": "287c22e5679395db670bb18a66d20d703d1b72a2e0b7d60106bd9d86fc1154f6",
+    "sourceSha256": "12bb966ca3cf595ef3d1fc0e3639937fd20c4047a6c95fa5233be14a38a43954",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

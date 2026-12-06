@@ -18,12 +18,16 @@ const state = vi.hoisted(() => ({
   inquiryExists: true,
   publicUserCollision: false,
   publicUserLookupError: null as { message: string } | null,
+  publicUserLookupThrows: false,
   authUserCollision: false,
   authUserLookupError: null as {
     status?: number;
     code?: string;
     message: string;
   } | null,
+  authUserLookupThrows: false,
+  usersQuerySpy: vi.fn(),
+  authGetUserByIdSpy: vi.fn(),
   sign: vi.fn(),
 }));
 
@@ -48,13 +52,19 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
   createDynamicAdminClient: async () => ({
     from: (table: string) => {
       if (table === 'users') {
+        state.usersQuerySpy();
         const userQuery = {
           select: () => userQuery,
           eq: () => userQuery,
-          maybeSingle: async () => ({
-            data: state.publicUserCollision ? { id: state.rowId } : null,
-            error: state.publicUserLookupError,
-          }),
+          maybeSingle: async () => {
+            if (state.publicUserLookupThrows) {
+              throw new Error('users lookup connection dropped');
+            }
+            return {
+              data: state.publicUserCollision ? { id: state.rowId } : null,
+              error: state.publicUserLookupError,
+            };
+          },
         };
         return userQuery;
       }
@@ -77,7 +87,11 @@ vi.mock('@tuturuuu/supabase/next/server', () => ({
     },
     auth: {
       admin: {
-        getUserById: async () => {
+        getUserById: async (targetId: string) => {
+          state.authGetUserByIdSpy(targetId);
+          if (state.authUserLookupThrows) {
+            throw new Error('auth admin network failure');
+          }
           if (state.authUserLookupError) {
             return {
               data: { user: null },
@@ -109,8 +123,10 @@ beforeEach(() => {
   state.inquiryExists = true;
   state.publicUserCollision = false;
   state.publicUserLookupError = null;
+  state.publicUserLookupThrows = false;
   state.authUserCollision = false;
   state.authUserLookupError = null;
+  state.authUserLookupThrows = false;
   state.sign.mockResolvedValue({
     data: { signedUrl: 'https://example.test/signed' },
     error: null,
@@ -204,6 +220,42 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
     expect(await sign(`${id}/legacy.png`)).toEqual({ urls: {} });
     expect(await sign('legacy.png')).toEqual({ urls: {} });
     expect(state.sign).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when auth.admin.getUserById throws during collision lookup', async () => {
+    state.authUserLookupThrows = true;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await sign(`${id}/legacy.png`)).toEqual({ urls: {} });
+      expect(await sign('legacy.png')).toEqual({ urls: {} });
+      expect(state.sign).not.toHaveBeenCalled();
+      expect(state.authGetUserByIdSpy).toHaveBeenCalledWith(id);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('fails closed when public.users collision lookup throws', async () => {
+    state.publicUserLookupThrows = true;
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await sign(`${id}/legacy.png`)).toEqual({ urls: {} });
+      expect(await sign('legacy.png')).toEqual({ urls: {} });
+      expect(state.sign).not.toHaveBeenCalled();
+      expect(state.usersQuerySpy).toHaveBeenCalled();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('skips user-id collision lookup when all requested paths use creator prefix', async () => {
+    const ownPath = `${actor}/own-upload.png`;
+    expect(await sign(ownPath)).toEqual({
+      urls: { [ownPath]: 'https://example.test/signed' },
+    });
+    expect(state.usersQuerySpy).not.toHaveBeenCalled();
+    expect(state.authGetUserByIdSpy).not.toHaveBeenCalled();
+    expect(state.sign).toHaveBeenCalledTimes(1);
   });
 
   it('still allows creator-prefixed uploads when row.id collides with a user id', async () => {
