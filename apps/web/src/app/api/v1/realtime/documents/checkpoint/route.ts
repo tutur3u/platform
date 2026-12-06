@@ -66,6 +66,14 @@ export async function POST(request: Request) {
         p_version: ticket.data.version,
       }
     );
+    // A stored revision ahead of the signed version means nothing was
+    // written; a definition that returns it without raising must still
+    // reach the room as a conflict, never as a save.
+    if (revision > ticket.data.version)
+      return NextResponse.json(
+        { error: 'Stale checkpoint', revision },
+        { status: 409, headers: noStore }
+      );
     return NextResponse.json({ revision }, { headers: noStore });
   } catch (error) {
     // A 409 lets the room report a real conflict instead of an endless

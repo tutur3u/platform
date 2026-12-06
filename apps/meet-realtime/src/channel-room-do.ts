@@ -53,6 +53,15 @@ const editorReturnAt = (metadata: {
 }) =>
   Math.max(metadata.endSaveAt ?? 0, metadata.editSaveAt ?? 0) +
   EDITOR_RETURN_WAIT_MS;
+/** Whether a checkpoint answer reports a stored revision ahead of `version`. */
+const staleAnswer = (answer: string, version: number) => {
+  try {
+    const { revision } = JSON.parse(answer) as { revision?: unknown };
+    return Number(revision) > version;
+  } catch {
+    return false;
+  }
+};
 const finalSaveStopped = (metadata: {
   checkpointRetry?: { attempts: number; expiresAt: number };
 }) =>
@@ -573,10 +582,15 @@ export class ChannelRoomDurableObject implements DurableObject {
           redirect: 'manual',
         }
       );
-      await response.arrayBuffer();
+      const answer = await response.text();
       if (response.status === 409) failure = 'conflict';
       if (!response.ok)
         throw new Error(`Document checkpoint failed (${response.status})`);
+      // A stored revision ahead of this version means nothing was written.
+      if (staleAnswer(answer, version)) {
+        failure = 'conflict';
+        throw new Error('Document checkpoint stale');
+      }
       metadata.savedHash = hash;
       metadata.checkpointStatus = 'saved';
       metadata.checkpointFailures = 0;

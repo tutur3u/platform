@@ -25,6 +25,8 @@ export interface Request {
   step: number;
   at: number;
   status: number;
+  /** Answered with a stored revision ahead of its version: nothing written. */
+  stale?: boolean;
   /** Which content it carried: equal numbers mean the same content. */
   content: number;
 }
@@ -35,6 +37,14 @@ export const observed = <T>(
   trace
     .filter((entry) => entry.checkpoint === checkpoint)
     .map((entry) => entry.value as T);
+/**
+ * The requests as the laws judge them: an answer that wrote nothing because
+ * the version was stale is a conflict, whatever its status.
+ */
+export const judged = (trace: ReadonlyArray<Observation>) =>
+  observed<Request>(trace, 'request').map((request) =>
+    request.stale ? { ...request, status: 409 } : request
+  );
 
 /** Corrupt traces: the request list replaced, other observations kept. */
 export const withRequests = (

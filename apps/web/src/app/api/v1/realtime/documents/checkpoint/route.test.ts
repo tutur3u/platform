@@ -76,6 +76,25 @@ describe('meeting document checkpoint route', () => {
     expect((await POST(request())).status).toBe(409);
   });
 
+  it('answers 409 when the stored revision is ahead of the signed version, because nothing was written', async () => {
+    rpc.mockResolvedValue(5);
+    const { POST } = await import('./route');
+    const response = await POST(request());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: 'Stale checkpoint',
+      revision: 5,
+    });
+  });
+
+  it('accepts an idempotent replay that returns an older stored revision', async () => {
+    rpc.mockResolvedValue(2);
+    const { POST } = await import('./route');
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ revision: 2 });
+  });
+
   it('keeps transport faults retryable and rejects foreign ticket kinds', async () => {
     rpc.mockRejectedValue(new Error('socket hang up'));
     const { POST } = await import('./route');

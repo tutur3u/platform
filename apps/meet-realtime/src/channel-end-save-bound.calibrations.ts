@@ -41,6 +41,13 @@ export const calibrations: Calibration<History, Plan>[] = [
       withRequests(trace, observed<Request>(trace, 'request').slice(0, 1)),
   },
   {
+    name: 'a stale answer taken as saved',
+    law: 'editor return',
+    history: { constructed: 'an editor stays through a stale answer' },
+    corrupt: (trace) =>
+      withRequests(trace, observed<Request>(trace, 'request').slice(0, 1)),
+  },
+  {
     name: 'no end save after a conflict while editing',
     law: 'prompt end save',
     history: {

@@ -32,9 +32,13 @@
  *   room never re-arms a due alarm in a loop.
  * - no step fails: joins, leaves, edits, alarms and evictions never throw.
  *
+ * A stale answer (a success reporting a stored revision ahead of the
+ * request's version, so nothing was written) is judged as a 409.
+ *
  * Limits: one room per history, the primary meeting document or a plain
  * channel; every request fails, so no success resets the budget and no
- * conflict clears (the fixture suites cover a cleared conflict saving); evictions
+ * conflict clears (the fixture suites cover a cleared conflict saving and
+ * a success that reports its own revision); evictions
  * happen between steps, never during a request; no storage failures; editors
  * type only while their ticket is live. The platform API, hosted alarm
  * delivery and Durable Object hosting are not covered. The grammar and its
@@ -64,6 +68,7 @@ import {
   END_SAVE_GAP,
   FINAL_DELAYS,
   JOIN_SAVE_DELAY,
+  judged,
   MINUTE,
   observed,
   type Request,
@@ -194,7 +199,7 @@ function check(
       `step ${error.step} threw: ${error.message}`,
       'no step fails'
     );
-  const requests = observed<Request>(trace, 'request');
+  const requests = judged(trace);
   if (plan.room === 'channel' && requests.length)
     return violation(
       'request',
@@ -351,7 +356,9 @@ function reached(
       states.add('plain channel room');
     return states;
   }
-  const requests = observed<Request>(trace, 'request');
+  const requests = judged(trace);
+  if (observed<Request>(trace, 'request').some((request) => request.stale))
+    states.add('stale answer');
   const ends = endSaves(requests, expected);
   for (const [index, request] of requests.entries()) {
     const end = ends[index]!;
@@ -438,6 +445,10 @@ async function driver(
   console.warn = console.error = () => undefined;
   const answer = (mode: Mode) => {
     f.platform.down = mode === 'down';
+    // Another writer's revision makes every later version stale; a stale
+    // mode answers it as success without a write.
+    f.platform.staleWithoutWrite = mode === 'stale';
+    if (mode === 'stale') f.platform.db.revision = Number.MAX_SAFE_INTEGER;
     // Docs saving outside the room makes every later checkpoint conflict.
     if (mode === 'conflict') f.platform.docsAutosave();
   };
@@ -456,6 +467,7 @@ async function driver(
         step,
         at: f.platform.times[requests]! - START,
         status: f.platform.statuses[requests]!,
+        ...(f.platform.staleAnswers[requests] ? { stale: true } : {}),
         content: contents.get(hash)!,
       });
     }
@@ -541,6 +553,7 @@ oracleProperty({
       'editor back after a conflict without new content',
       'editor stays through a conflict',
       'end save after a conflict while editing',
+      'stale answer',
       'end save budget spent',
       'meeting ended by a ticket lapse',
       'room evicted after an editor returned',

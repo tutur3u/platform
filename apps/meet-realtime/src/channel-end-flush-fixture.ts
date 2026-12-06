@@ -24,9 +24,10 @@ const textOf = (content: Content | null) =>
 
 /**
  * The workspace Document as Docs reads it. Checkpoints follow the rules of
- * `private.checkpoint_meeting_document`: a stale version is accepted without
- * a write, an equal version with another hash conflicts, and content edited
- * outside the room since the last checkpoint conflicts.
+ * `private.checkpoint_meeting_document`: a stale version conflicts, an equal
+ * version with another hash conflicts, and content edited outside the room
+ * since the last checkpoint conflicts. `staleWithoutWrite` answers a stale
+ * version as a definition that returns the stored revision without writing.
  */
 function workspaceDocument(initial: Uint8Array) {
   const seeded = richTextDocumentContent(initial) as Content;
@@ -47,11 +48,17 @@ function workspaceDocument(initial: Uint8Array) {
     statuses: [] as number[],
     conflicts: 0,
     down: false,
+    staleWithoutWrite: false,
+    /** Whether each checkpoint request got a stale answer without a write. */
+    staleAnswers: [] as boolean[],
+    lastStale: false,
     /** Runs while a checkpoint request is in flight. */
     during: null as null | (() => void | Promise<void>),
     async checkpoint(init?: RequestInit) {
+      this.lastStale = false;
       const response = await this.answer(init);
       this.statuses.push(response.status);
+      this.staleAnswers.push(this.lastStale);
       return response;
     },
     async answer(init?: RequestInit) {
@@ -74,7 +81,13 @@ function workspaceDocument(initial: Uint8Array) {
         state: number[];
         hash: string;
       };
-      if (version < db.revision) return Response.json({});
+      if (version < db.revision) {
+        this.lastStale = this.staleWithoutWrite;
+        if (this.staleWithoutWrite)
+          return Response.json({ revision: db.revision });
+        this.conflicts++;
+        return new Response(null, { status: 409 });
+      }
       if (
         version === db.revision &&
         db.checkpointHash &&
@@ -83,7 +96,8 @@ function workspaceDocument(initial: Uint8Array) {
         this.conflicts++;
         return new Response(null, { status: 409 });
       }
-      if (db.checkpointHash === body.hash) return Response.json({});
+      if (db.checkpointHash === body.hash)
+        return Response.json({ revision: db.revision });
       if (db.content !== db.checkpointContent) {
         this.conflicts++;
         return new Response(null, { status: 409 });

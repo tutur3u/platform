@@ -3094,7 +3094,7 @@
     "sideEffects": "unknown",
     "shadow": "never",
     "source": "apps/web/src/app/api/v1/realtime/documents/checkpoint/route.ts",
-    "sourceSha256": "2b4dc11379760e28d930f7838c13b9b6258b093b167bcfbd917367ee8670970c",
+    "sourceSha256": "d84272fed282b4d6a9a94456e622580d48e7ddf439a31d37529ae8a8fb897336",
     "runtime": "retained-next",
     "policy": "retained-next-proxy",
     "reason": "Unflipped; preserve existing Next handler and proxy guards"

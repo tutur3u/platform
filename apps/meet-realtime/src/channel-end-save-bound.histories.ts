@@ -9,8 +9,10 @@
  * 1 minute, 5 minute or 1 hour ticket; someone in the room leaves (optionally
  * as a closing socket the runtime still lists); an editor with a live ticket
  * types; time passes (short, minutes, or up to 15 minutes, so alarms and
- * ticket expiry run); the platform switches between an outage (503) and a
- * conflict (409); or the runtime evicts the room between two steps.
+ * ticket expiry run); the platform switches between an outage (503), a
+ * conflict (409) and a stale answer (a stored revision ahead of the version,
+ * returned without a write); or the runtime evicts the room between two
+ * steps.
  *
  * - Reconstruction: the regression shapes (three minutes of rejoins, one
  *   editor staying while another rejoins, rejoins after a conflict, an
@@ -34,7 +36,7 @@
 import type { ConstructedHistory } from '@tanstack/oracles';
 import fc from 'fast-check';
 
-export type Mode = 'down' | 'conflict';
+export type Mode = 'down' | 'conflict' | 'stale';
 export type Ttl = 60 | 300 | 3_600;
 export type RoomKind = 'document' | 'channel';
 export type Action =
@@ -95,7 +97,7 @@ const action: fc.Arbitrary<Action> = fc.oneof(
     weight: 1,
     arbitrary: fc.record({
       kind: fc.constant('mode' as const),
-      mode: fc.constantFrom<Mode>('down', 'conflict'),
+      mode: fc.constantFrom<Mode>('down', 'conflict', 'stale'),
     }),
   },
   {
@@ -105,7 +107,7 @@ const action: fc.Arbitrary<Action> = fc.oneof(
 );
 export const histories: fc.Arbitrary<History> = fc.record({
   room: fc.constantFrom<RoomKind>('document', 'document', 'channel'),
-  mode: fc.constantFrom<Mode>('down', 'conflict'),
+  mode: fc.constantFrom<Mode>('down', 'conflict', 'stale'),
   storageTicks: fc.constantFrom<0 | 2>(0, 2),
   actions: fc.array(action, { maxLength: 600, size: 'medium' }),
 });
@@ -298,6 +300,11 @@ export const constructed: ConstructedHistory<History>[] = [
         leave(),
         wait(5_000),
       ]),
+  },
+  {
+    name: 'an editor stays through a stale answer',
+    enters: ['stale answer', 'editor stays through a conflict'],
+    build: (base) => from(base, 'stale', [join(3_600), type(), wait(600_000)]),
   },
   {
     name: 'an outage outlasts the end-save budget',
