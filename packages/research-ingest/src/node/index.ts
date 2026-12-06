@@ -17,11 +17,30 @@ import type {
   PipelineStore,
 } from '@tuturuuu/research-core';
 
+/**
+ * Returns a validated `O_NOFOLLOW` open flag, failing closed when the platform
+ * lacks `O_NOFOLLOW` or supplies `0`, `NaN`, or a non-positive/non-integer value.
+ */
+export function requirePositiveNoFollow(
+  fsConstants: { readonly O_NOFOLLOW?: number } = constants
+): number {
+  if (
+    typeof fsConstants.O_NOFOLLOW !== 'number' ||
+    !Number.isInteger(fsConstants.O_NOFOLLOW) ||
+    fsConstants.O_NOFOLLOW <= 0
+  ) {
+    throw new Error(
+      'O_NOFOLLOW is unavailable on this platform; refusing unsafe local blob open'
+    );
+  }
+  return fsConstants.O_NOFOLLOW;
+}
+
 const keyPattern = /^[a-z]+(?:\/[A-Za-z0-9._-]+)+$/;
 const projectPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const blobReadFlags =
   constants.O_RDONLY |
-  (constants.O_NOFOLLOW ?? 0) |
+  requirePositiveNoFollow(constants) |
   (constants.O_NONBLOCK ?? 0);
 
 /** True when `path` is strictly below `directory`. */

@@ -8,18 +8,33 @@ function isBelow(path: string, directory: string): boolean {
   return rel !== '' && !isAbsolute(rel) && rel.split(sep)[0] !== '..';
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
 /**
- * A dataset path part that could leave its directory: empty, `.`, `..`, or
- * one holding a backslash, which Windows path handling treats as a separator
- * (`files/..\\truth\\held-out.json` would otherwise resolve into truth/).
+ * A dataset path part that could leave its directory: empty, `.`, `..`, one
+ * holding a backslash (Windows path separator), or one holding a NUL byte or
+ * ASCII control character (`0x00`–`0x1f`, `0x7f`).
  */
 function unsafePart(part: string): boolean {
-  return part === '' || part === '.' || part === '..' || part.includes('\\');
+  return (
+    part === '' ||
+    part === '.' ||
+    part === '..' ||
+    part.includes('\\') ||
+    hasControlChar(part)
+  );
 }
 
 /**
  * Returns open flags that refuse final symlinks and avoid blocking on FIFOs.
- * Fails closed when the platform lacks `O_NOFOLLOW` instead of falling back to 0.
+ * Fails closed when `O_NOFOLLOW` is missing, `0`, `NaN`, non-integer, or
+ * non-positive instead of falling back to `0`.
  */
 export function safeReadFlags(
   fsConstants: {
@@ -30,7 +45,8 @@ export function safeReadFlags(
 ): number {
   if (
     typeof fsConstants.O_NOFOLLOW !== 'number' ||
-    fsConstants.O_NOFOLLOW === 0
+    !Number.isInteger(fsConstants.O_NOFOLLOW) ||
+    fsConstants.O_NOFOLLOW <= 0
   ) {
     throw new Error(
       'O_NOFOLLOW is unavailable on this platform; refusing unsafe local file open'
@@ -43,7 +59,10 @@ export function safeReadFlags(
   );
 }
 
-function isNonRegularOpenError(error: unknown): boolean {
+export function isNonRegularOpenError(
+  error: unknown,
+  platform: NodeJS.Platform = process.platform
+): boolean {
   const err = error as NodeJS.ErrnoException | null | undefined;
   const code = err?.code;
   return (
@@ -53,8 +72,8 @@ function isNonRegularOpenError(error: unknown): boolean {
     code === 'EMLINK' ||
     code === 'EFTYPE' ||
     code === 'EISDIR' ||
-    err?.errno === -102 ||
-    code === 'Unknown system error -102'
+    (platform === 'darwin' &&
+      (err?.errno === -102 || code === 'Unknown system error -102'))
   );
 }
 
@@ -63,8 +82,11 @@ function redactedFsError(
   relName: string,
   error: unknown
 ): TypeError & { code?: string } {
-  if (error instanceof TypeError || error instanceof RangeError) throw error;
-  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const rawCode = (error as { code?: unknown } | null | undefined)?.code;
+  const code =
+    typeof rawCode === 'string' && /^[A-Z0-9_]+$/.test(rawCode)
+      ? rawCode
+      : undefined;
   const err = new TypeError(
     `Failed to read ${label} (${code ?? 'IO_ERROR'}): ${relName}`
   ) as TypeError & { code?: string };
@@ -167,6 +189,7 @@ export async function readDatasetFile(
     const realRoot = await realpath(root).catch((error: unknown) => {
       throw redactedFsError('dataset root', relativePath, error);
     });
+    if (realRoot !== realRootBeforeOpen) throw escapes();
     const real = await realpath(target).catch((error: unknown) => {
       throw redactedFsError('dataset file', relativePath, error);
     });
@@ -174,7 +197,12 @@ export async function readDatasetFile(
     const named = await lstat(real).catch((error: unknown) => {
       throw redactedFsError('dataset file', relativePath, error);
     });
-    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+    if (
+      !named.isFile() ||
+      named.nlink > 1 ||
+      named.dev !== info.dev ||
+      named.ino !== info.ino
+    )
       throw escapes();
     return Buffer.from(await readBoundedHandle(handle, info, maxBytes));
   } finally {
@@ -241,6 +269,7 @@ export async function readWalkedIngestFile(
     const realRoot = await realpath(root).catch((error: unknown) => {
       throw redactedFsError('ingest root', file.name, error);
     });
+    if (realRoot !== realRootBeforeOpen) throw escapes();
     const realPath = await realpath(file.path).catch((error: unknown) => {
       throw redactedFsError('ingest file', file.name, error);
     });
@@ -252,7 +281,12 @@ export async function readWalkedIngestFile(
     const named = await lstat(realPath).catch((error: unknown) => {
       throw redactedFsError('ingest file', file.name, error);
     });
-    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+    if (
+      !named.isFile() ||
+      named.nlink > 1 ||
+      named.dev !== info.dev ||
+      named.ino !== info.ino
+    )
       throw escapes();
     return await readBoundedHandle(handle, info, maxBytes);
   } finally {
@@ -323,6 +357,7 @@ export async function readOptionalManifest(
     const realRoot = await realpath(root).catch((error: unknown) => {
       throw redactedFsError('ingest manifest', relName, error);
     });
+    if (realRoot !== realRootBeforeOpen) throw escapes();
     const realPath = await realpath(target).catch((error: unknown) => {
       throw redactedFsError('ingest manifest', relName, error);
     });
@@ -330,7 +365,12 @@ export async function readOptionalManifest(
     const named = await lstat(realPath).catch((error: unknown) => {
       throw redactedFsError('ingest manifest', relName, error);
     });
-    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+    if (
+      !named.isFile() ||
+      named.nlink > 1 ||
+      named.dev !== info.dev ||
+      named.ino !== info.ino
+    )
       throw escapes();
     const bytes = await readBoundedHandle(handle, info, maxBytes);
     return Buffer.from(bytes).toString('utf8');

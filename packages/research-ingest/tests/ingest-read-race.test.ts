@@ -469,3 +469,83 @@ test('L-2: Unix domain socket in readWalkedIngestFile maps to redacted not-regul
     );
   }
 });
+
+test('F-1: readWalkedIngestFile and readOptionalManifest reject hard links created after handle.stat()', async () => {
+  const { root, outside } = await setup();
+  const walked = (await walkFiles(root, 100)).files.find(
+    (entry) => entry.name === 'files/a.txt'
+  );
+  expect(walked).toBeDefined();
+  hooks.afterHandleStat = async () => {
+    await link(walked!.path, join(outside, 'walked-hard.txt'));
+  };
+  await expect(readWalkedIngestFile(root, walked!, 1024)).rejects.toThrow(
+    /escapes the input root/
+  );
+  hooks.afterHandleStat = undefined;
+
+  const manifestPath = join(root, 'manifest.json');
+  await writeFile(manifestPath, JSON.stringify({ files: [] }));
+  hooks.afterHandleStat = async () => {
+    await link(manifestPath, join(outside, 'manifest-hard.json'));
+  };
+  await expect(readOptionalManifest(root, 1024)).rejects.toThrow(
+    /escapes the input root/
+  );
+});
+
+test('F-2: post-open realRoot stability rejects a root swap before open() in manifest and walked reads', async () => {
+  {
+    const { root, outside } = await setup();
+    await writeFile(join(root, 'manifest.json'), JSON.stringify({ files: [] }));
+    await writeFile(
+      join(outside, 'manifest.json'),
+      JSON.stringify({ files: [{ path: 'files/a.txt', split: 'held-out' }] })
+    );
+    hooks.beforeOpen = async () => {
+      await rename(root, `${root}.orig`);
+      await symlink(outside, root);
+    };
+    await expect(readOptionalManifest(root, 1024)).rejects.toThrow(
+      /escapes the input root/
+    );
+    hooks.beforeOpen = undefined;
+  }
+
+  {
+    const { root, outside } = await setup();
+    const walked = (await walkFiles(root, 100)).files.find(
+      (entry) => entry.name === 'files/a.txt'
+    );
+    expect(walked).toBeDefined();
+    await mkdir(join(outside, 'files'), { recursive: true });
+    await rename(walked!.path, join(outside, 'files', 'a.txt'));
+    hooks.beforeOpen = async () => {
+      await rename(root, `${root}.orig`);
+      await symlink(outside, root);
+    };
+    await expect(readWalkedIngestFile(root, walked!, 1024)).rejects.toThrow(
+      /escapes the input root/
+    );
+  }
+});
+
+test('F-4: readOptionalManifest refuses symlink planted between realpath and lstat (PROBE 4)', async () => {
+  const { root, outside } = await setup();
+  const manifestPath = join(root, 'manifest.json');
+  await writeFile(manifestPath, JSON.stringify({ files: [] }));
+  let statDone = false;
+  hooks.afterHandleStat = async () => {
+    statDone = true;
+  };
+  hooks.afterRealpath = async (path) => {
+    if (!statDone || path !== manifestPath) return;
+    hooks.afterRealpath = undefined;
+    const moved = join(outside, 'kept-manifest.json');
+    await rename(manifestPath, moved);
+    await symlink(moved, manifestPath);
+  };
+  await expect(readOptionalManifest(root, 1024)).rejects.toThrow(
+    /escapes the input root/
+  );
+});
