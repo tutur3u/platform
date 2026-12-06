@@ -9,8 +9,10 @@ import {
   type ReaderContext,
 } from '../types';
 import {
+  collapseEmailWhitespace,
   decodeBasicEntities,
   dropRawTextElements,
+  replaceBreakTags,
   stripTags,
   trimTrailingNul,
 } from './markup';
@@ -25,15 +27,10 @@ interface MailParts {
 /** Strips markup from an HTML-only body; good enough for retrieval, never rendered. */
 export function htmlToText(html: string): string {
   const text = stripTags(
-    dropRawTextElements(html)
-      .replace(/<br\s*\/?>/giu, '\n')
-      .replace(/<\/(?:p|div|tr|li|h\d)>/giu, '\n'),
+    replaceBreakTags(dropRawTextElements(html)),
     () => ' '
   );
-  return decodeBasicEntities(text)
-    .replace(/[ \t]+/gu, ' ')
-    .replace(/\n(?:[^\S\n]*\n)+/gu, '\n\n')
-    .trim();
+  return collapseEmailWhitespace(decodeBasicEntities(text));
 }
 
 function attachmentName(
