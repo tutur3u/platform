@@ -3,8 +3,10 @@ import type { Track } from '../../live/status.ts';
 export const worldsTrack: Track = {
   id: 'worlds',
   name: 'Worlds',
-  summary: 'Shared virtual spaces for events, classes and teams.',
-  summaryVi: 'Không gian ảo dùng chung cho sự kiện, lớp học và đội nhóm.',
+  summary:
+    'Shared virtual spaces for events, classes and teams. Hive and Mind are part of Worlds.',
+  summaryVi:
+    'Không gian ảo dùng chung cho sự kiện, lớp học và đội nhóm. Hive và Mind nay nằm trong Worlds.',
   milestones: [
     {
       id: 'worlds-first-release',
@@ -48,6 +50,15 @@ export const worldsTrack: Track = {
           id: 'worlds-hub',
           title: 'The Worlds hub with Mind, Labs and Studio',
           titleVi: 'Trung tâm Worlds gồm Mind, Labs và Studio',
+          prs: [],
+          app: null,
+          fallback: 'in_progress',
+        },
+        {
+          id: 'worlds-one-app',
+          title: 'Hive, Mind and Worlds in one app at tuturuuu.com/worlds',
+          titleVi:
+            'Hive, Mind và Worlds gộp thành một ứng dụng tại tuturuuu.com/worlds',
           prs: [],
           app: null,
           fallback: 'in_progress',

@@ -14,6 +14,17 @@ export const miraTrack: Track = {
       titleVi: 'Mira tại tuturuuu.com/mira',
       deliverables: [
         {
+          id: 'mira-google-search',
+          title:
+            'Mira grounds answers on Google Search by default, in private chat and in the room',
+          titleVi:
+            'Mira dựa vào Google Search để trả lời, trong chat riêng và trong phòng họp',
+          prs: [],
+          commits: ['17ac0f954a81ae38c15812615629db2831734fe3'],
+          app: 'web',
+          fallback: 'planned',
+        },
+        {
           id: 'mira-replaces-rewise',
           title:
             'Rewise is now Mira: your memories carry over and tuturuuu.com/rewise opens Mira',

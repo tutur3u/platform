@@ -14,6 +14,15 @@ export const calendarTrack: Track = {
       titleVi: 'Khách mời và lời mời',
       deliverables: [
         {
+          id: 'calendar-guest-invitations',
+          title: "Invitations show on guests' calendars, with Tuturuuu trust",
+          titleVi: 'Lời mời hiện trên lịch của khách, kèm xác thực từ Tuturuuu',
+          prs: [],
+          commits: ['261db1f01217f55021adff72b6c9b0f47755b860'],
+          app: 'calendar',
+          fallback: 'planned',
+        },
+        {
           id: 'calendar-event-guests',
           title: 'Invite guests with RSVP links and calendar files',
           titleVi: 'Mời khách kèm liên kết phản hồi và tệp lịch',

@@ -1,4 +1,5 @@
 import type { Track } from '../../live/status.ts';
+import { meetRecapSchedulingMilestone } from './meet-recap-scheduling.ts';
 
 export const meetTrack: Track = {
   id: 'meet',
@@ -8,6 +9,7 @@ export const meetTrack: Track = {
   summaryVi:
     'Cuộc gọi có Mira trong phòng, hoạt động trực tiếp, lớp học, bản chép lời và ghi chú; phòng sự kiện sắp ra mắt.',
   milestones: [
+    meetRecapSchedulingMilestone,
     {
       id: 'meet-mira-attendee',
       title: 'Mira joins the meeting',
