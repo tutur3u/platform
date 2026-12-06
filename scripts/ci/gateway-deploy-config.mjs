@@ -11,7 +11,8 @@ import {
 // what operators set on the live Worker:
 // - plain-text vars: live values win over committed defaults, except mount
 //   paths are merged and the family flag is set by the deploy. Both origin
-//   overrides must match live.
+//   overrides must match live. Routing switches (RESEARCH_ROUTING_ENABLED)
+//   take only the committed value, so a live override cannot turn a mount on.
 // - service bindings: keep live and committed bindings and add flagged web
 //   families;
 // - secrets: not written here; a version upload inherits them. Every name in
@@ -23,6 +24,7 @@ const ORIGIN_NAMES = ['WEB_ORIGIN', 'MARKETING_ORIGIN'];
 const MOUNT_PATHS = 'GATEWAY_MOUNTED_PATHS';
 const MOUNT_PATH_PATTERN = /^\/([a-z][a-z0-9-]*)(?:\/\*)?$/u;
 const FORBIDDEN_NAMES = ['GATEWAY_ACCEPTANCE_HOST', 'VERCEL_PROTECTION_BYPASS'];
+const COMMITTED_SWITCHES = ['RESEARCH_ROUTING_ENABLED'];
 const KEPT_TYPES = new Set(['plain_text', 'secret_text', 'service']);
 const VERSION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
@@ -181,10 +183,19 @@ export function deployConfig(
       });
     }
   }
+  for (const name of COMMITTED_SWITCHES) {
+    if (Object.hasOwn(base.vars ?? {}, name)) vars[name] = base.vars[name];
+    else delete vars[name];
+  }
   const secrets = new Set(
     liveBindings.filter((b) => b.type === 'secret_text').map((b) => b.name)
   );
-  for (const name of [...ORIGIN_NAMES, 'GATEWAY_WEB_FAMILIES', MOUNT_PATHS]) {
+  for (const name of [
+    ...ORIGIN_NAMES,
+    'GATEWAY_WEB_FAMILIES',
+    MOUNT_PATHS,
+    ...COMMITTED_SWITCHES,
+  ]) {
     if (secrets.has(name)) {
       throw new Error(
         `${name} is a live gateway secret; delete it before deploying it as a variable.`

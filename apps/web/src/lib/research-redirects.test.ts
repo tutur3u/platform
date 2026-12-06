@@ -19,10 +19,12 @@ describe('Research routing switch', () => {
 
   it.each([
     'https://research.tuturuuu.com/',
+    'https://research.tuturuuu.com/x',
     'https://research.tuturuuu.com/vi/internal/lumen/review?x=1',
     'https://RESEARCH.tuturuuu.com/en',
     'https://tuturuuu.com/vi/internal/research/lumen/home?x=1',
     'https://tuturuuu.com/en/personal/research',
+    'https://tuturuuu.com/vi/labs/research/x',
   ])('sends no Research traffic from %s while dormant', (url) => {
     const req = new NextRequest(url);
     expect(handleResearchHostRedirect(req)).toBeNull();

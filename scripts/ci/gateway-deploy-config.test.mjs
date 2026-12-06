@@ -541,3 +541,39 @@ test('names the Worker and required secrets for OpenNext and vinext families', (
   );
   assert.throws(() => familySpec('a b', families, vinext), /invalid family id/);
 });
+
+test('keeps the committed Research routing switch over a live override', () => {
+  const switchOn = {
+    type: 'plain_text',
+    name: 'RESEARCH_ROUTING_ENABLED',
+    text: 'true',
+  };
+  const off = {
+    ...base,
+    vars: { ...base.vars, RESEARCH_ROUTING_ENABLED: 'false' },
+  };
+  assert.equal(
+    deployConfig(off, [...live, switchOn], activatedFamilies, env).vars
+      .RESEARCH_ROUTING_ENABLED,
+    'false'
+  );
+  const { RESEARCH_ROUTING_ENABLED: _unset, ...unsetVars } = base.vars;
+  const unset = { ...base, vars: unsetVars };
+  assert.equal(
+    Object.hasOwn(
+      deployConfig(unset, [...live, switchOn], activatedFamilies, env).vars,
+      'RESEARCH_ROUTING_ENABLED'
+    ),
+    false
+  );
+  assert.throws(
+    () =>
+      deployConfig(
+        off,
+        [...live, { type: 'secret_text', name: 'RESEARCH_ROUTING_ENABLED' }],
+        activatedFamilies,
+        env
+      ),
+    /RESEARCH_ROUTING_ENABLED is a live gateway secret/u
+  );
+});

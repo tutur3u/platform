@@ -58,6 +58,12 @@ export interface Env {
    * Clearing an app's entries is part of that app's one-step rollback.
    */
   GATEWAY_MOUNTED_PATHS?: string;
+  /**
+   * `true` lets the listed and bound `/research` mount reach the Research
+   * Worker. Any other value, or none, keeps every `/research` path on the web
+   * families exactly as if the mount were not listed.
+   */
+  RESEARCH_ROUTING_ENABLED?: string;
   /** Redirect tuturuuu.com/mastermind after its host passes acceptance. */
   GATEWAY_MASTERMIND_REDIRECT?: string;
   /** Activate legacy redirects after the LMS mount passes acceptance. */
@@ -93,6 +99,20 @@ export interface ServiceBinding {
 
 const MOUNT_PATH_PATTERN = /^\/[a-z][a-z0-9-]*$/u;
 
+/**
+ * Mounts held behind their own routing switch. Until the switch reads exactly
+ * `true`, a listed and bound mount still resolves to the web families, before
+ * any service binding is touched.
+ */
+const MOUNT_ROUTING_SWITCHES: Readonly<Record<string, string>> = Object.freeze({
+  '/research': 'RESEARCH_ROUTING_ENABLED',
+});
+
+function mountRoutingEnabled(mount: string, env: Env): boolean {
+  const name = MOUNT_ROUTING_SWITCHES[mount];
+  return name === undefined || env[name] === 'true';
+}
+
 /** Resolve the raw mount before validating paths shared with Web. */
 function mountedAppTarget(
   request: Request,
@@ -109,7 +129,7 @@ function mountedAppTarget(
     .map((entry) => entry.trim());
   const admitted =
     pathname === mount ? listed.includes(mount) : listed.includes(`${mount}/*`);
-  if (!admitted) return null;
+  if (!admitted || !mountRoutingEnabled(mount, env)) return null;
   const name = `MOUNT_${mount.slice(1).replace(/-/gu, '_').toUpperCase()}`;
   const binding = env[name];
   if (
