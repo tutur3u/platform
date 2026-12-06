@@ -6098,29 +6098,14 @@ depend on how many checkpoints failed while people were still editing.
   narrows, but does not close, the window in which a Docs autosave of the stale
   copy would turn the final save into a conflict. A still-connected editor whose
   ticket can no longer refresh keeps the ordinary checkpoint schedule until its
-  ticket lapses (at most 60 seconds); the room closes every socket when its
-  ticket lapses. Only an editor's close arms the room, and
+  ticket lapses (at most 60 seconds). Only an editor's close arms the room, and
   a closed socket the runtime still lists does not count as a connected editor.
-  Room alarms only ever move earlier, and alarm updates run one at a time, so
-  a close during an alarm run or a join's ticket expiry never replaces an
-  earlier deadline. A close with nothing new to save spends no request.
+  Room alarms only ever move earlier, so a close during an alarm run is not
+  lost. A close with nothing new to save spends no request.
 - Rate: end saves stay at least 2 seconds apart (`END_SAVE_GAP_MS`), measured
   from the last end save stored with its reservation, so eviction and restarts
   keep the gap. Editors leaving and rejoining with new content cost at most one
-  end save per gap while saves succeed. While saves keep failing, a room sends
-  at most `FINAL_SAVE_ATTEMPTS + ceil(T / 60 s) + 1` requests in any span of
-  length T, whatever editors join, stay or leave: the room stores the time of
-  every request (`endSaveAt` for end saves, `editSaveAt` for editing-time
-  requests), and an editor joining never brings the next request closer than
-  60 seconds after the later of them (`EDITOR_RETURN_WAIT_MS`). Between
-  failed requests the room waits its own schedule: the failure backoff of
-  10 seconds times 2 to the number of failures, capped at a minute (20 seconds,
-  40 seconds, then a minute), or after an end save its reserved final-save
-  delay. A join only moves that wait earlier, to the minute after the last
-  request, and stores the earlier time before the socket is accepted, so an
-  eviction keeps it and a failed write changes nothing. An eviction during an
-  editing-time request can cost one more request, because that request's time
-  is stored with the write after it.
+  save per gap.
 - Scope: only the primary meeting document reaches the workspace. Additional
   meeting tabs stay in their channel rooms. Their content can include text from
   outside guests and Mira edits made under a requester's Private Mira consent.
@@ -6135,24 +6120,14 @@ depend on how many checkpoints failed while people were still editing.
   successful save resets it. A spent budget or an expired
   window is a durable stop fence: no further alarm is scheduled.
 - A `409` conflict (the workspace Document changed outside the room, or a
-  revision mismatch) is terminal at once; retrying cannot resolve it. The room
-  stores the refused content's hash and never sends that content again: not as
-  a final attempt, not when an editor joins, and not on the editing schedule of
-  a connected editor. An editor joining after a conflict does not bring the
-  next request closer. New content from an editor is sent on the editing
-  schedule and can succeed once the conflict is resolved.
+  revision mismatch) is terminal at once; retrying cannot resolve it.
 - When the budget stops without a save, the room keeps the document and records
   the checkpoint status `unsaved`. It never drops the state. Editors joining
   later receive the status (**The latest edits are not in the workspace document
   yet**), and the internal document read returns it as `checkpoint.status` for
-  recovery. An authorized editor back in the room gets the next save, even
-  without typing, by the later of a second after joining and the room's retry
-  time, which a join caps at a minute after the last save request of any kind.
-  A join never moves a save later and never closer than that; there are no new final
-  attempts, and a viewer join cannot restart saving. A room
-  stored before `editSaveAt` existed (editing-time requests with no stored
-  time) can save once on the first editor join, a minute after its last end
-  save; that request stores the time, so later joins wait the minute.
+  recovery. An authorized editor back in the room saves on the editing
+  schedule, at most a minute after the last end save, without new final
+  attempts; a viewer join cannot restart saving.
 - A successful save records `saved` and clears the reservation.
 
 This rule applies to meeting-document channel rooms, not programming project
@@ -6166,21 +6141,7 @@ editor closes or its ticket lapses retries at once; joins and leaves with nothin
 new spend no saves; twenty leave and rejoin cycles keep end saves 2 seconds apart
 with at most one alarm per close; twenty rejoins while the platform fails stay
 within the five-attempt budget; the gap survives eviction; viewer closes, closed
-sockets still listed, rejoins after the end save and tab rooms spend no saves),
-`apps/meet-realtime/src/channel-end-save-churn.test.ts` (three minutes of
-editors rejoining while the platform is down or the Document conflicts, with
-and without an editor who stays, stay within the request bound; after a
-conflict, rejoining or staying editors send nothing until the content changes;
-an editor back with a short ticket, or after the budget is spent, gets the due
-save; a failed reservation write or a failed write after a rejoin spends no
-request and no attempt), `apps/meet-realtime/src/channel-end-save-bound.oracle.ts`
-(`bun run test:oracle`: the request bound, request spacing, the prompt end
-save, editor return, refused content, conflict hold, socket closing at ticket
-lapse, alarms only moving earlier and never re-armed in a loop, plain channel
-rooms never saving and no step
-throwing, as laws judged by an independent model over generated join, close,
-type, outage, conflict and eviction histories in meeting document and plain
-channel rooms), `apps/meet-realtime/src/channel-final-save.test.ts` (an edit
+sockets still listed, rejoins after the end save and tab rooms spend no saves), `apps/meet-realtime/src/channel-final-save.test.ts` (an edit
 lands, everyone leaves, the room ends and the final save stores it; an outage
 longer than two minutes; the stop fence and `unsaved` status across restarts;
 terminal conflicts; the status on the document read), `channel-retry-budget.test.ts`
