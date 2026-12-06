@@ -173,6 +173,33 @@ function commitOnlyMountProblems(configPath, allowlist, mountsAdded = []) {
     .concat(unsafe);
 }
 
+/**
+ * Problems when the gateway config uses a dated standing-rule ref
+ * (`<rule>/<app>`) and the change adds any mount outside COMMIT_ONLY_MOUNT_APPS
+ * that does not equal that ref's app, or adds more than one such mount.
+ * One dated standing-rule entry admits exactly one app.
+ */
+function datedMountRefProblems(configPath, allowlist, mountsAdded = []) {
+  const decision = allowlist.files?.[configPath]?.admitted?.decision;
+  const decisionApp = gatewayMountDecisionApp(decision);
+  if (decisionApp === null) return [];
+  const addedApps = mountsAdded.filter(
+    (app) => typeof app === 'string' && !COMMIT_ONLY_MOUNT_APPS.includes(app)
+  );
+  if (addedApps.length === 0) return [];
+  const problems = [];
+  if (addedApps.length > 1)
+    problems.push(
+      `${configPath}: ${decision} admits only one mount (/${decisionApp}), not ${addedApps.map((app) => `/${app}`).join(', ')}`
+    );
+  for (const app of addedApps)
+    if (app !== decisionApp)
+      problems.push(
+        `${configPath}: ${decision} admits only /${decisionApp}, not /${app}`
+      );
+  return problems;
+}
+
 /** The file whose history holds the dated gateway mount rules. */
 const ADMISSION_SOURCE = 'scripts/ci/gateway-mount-admission.js';
 const RULE_LINE = /^\+\s*'(IRIS-GATEWAY-MOUNT-ADMISSION-\d{8})'\s*:(.*)$/u;
@@ -242,6 +269,7 @@ module.exports = {
   addedGatewayMounts,
   admissionCommitProblems,
   commitOnlyMountProblems,
+  datedMountRefProblems,
   gatewayMountBindings,
   hasUnsafeConfigKey,
   gatewayMountDecisionApp,

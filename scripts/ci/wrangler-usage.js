@@ -14,6 +14,7 @@ const {
   addedGatewayMounts,
   admissionCommitProblems,
   commitOnlyMountProblems,
+  datedMountRefProblems,
   gatewayMountDecisionApp,
   gitCommitPatch,
 } = require('./gateway-mount-admission.js');
@@ -538,6 +539,7 @@ function validateAllowlistTransition(
     ...problems,
     ...gatewayMountReuseProblems(previous, current),
     ...commitOnlyMountProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
+    ...datedMountRefProblems(GATEWAY_MOUNT_CONFIG, current, mountsAdded),
     ...admissionCommitProblems(
       GATEWAY_MOUNT_CONFIG,
       current,
@@ -655,6 +657,7 @@ module.exports = {
   countPublishCalls,
   countWranglerLines,
   countWranglerUsage,
+  datedMountRefProblems,
   isScanned,
   qualifyGatewayRollback,
   readAllowlist,
