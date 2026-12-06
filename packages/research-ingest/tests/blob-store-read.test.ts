@@ -1,5 +1,13 @@
-import { appendFileSync } from 'node:fs';
-import { mkdtemp, readdir } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, closeSync, constants, openSync } from 'node:fs';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -48,13 +56,21 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 const { FileBlobStore } = await import('../src/node');
 
-afterEach(() => {
+const createdRoots: string[] = [];
+
+afterEach(async () => {
   grow.path = '';
   grow.bytes = 0;
+  await Promise.all(
+    createdRoots
+      .splice(0)
+      .map((dir) => rm(dir, { recursive: true, force: true }))
+  );
 });
 
 async function store() {
   const root = await mkdtemp(join(tmpdir(), 'research-blob-read-'));
+  createdRoots.push(root);
   return { root, store: new FileBlobStore(join(root, 'blobs')) };
 }
 
@@ -79,4 +95,64 @@ test('a blob that grows past the limit after its size check is never returned', 
     'Blob exceeds read limit'
   );
   expect(await readdir(join(root, 'blobs', 'lumen', 'files'))).toEqual(['a']);
+});
+
+test('a symlink at the blob path is refused without following it', async () => {
+  const { root, store: blobs } = await store();
+  const outside = join(root, 'outside.txt');
+  await writeFile(outside, 'secret-outside-blob-root');
+  const dir = join(root, 'blobs', 'lumen', 'files');
+  await mkdir(dir, { recursive: true });
+  await symlink(outside, join(dir, 'link'));
+
+  await expect(blobs.get('lumen', 'files/link', 1024)).rejects.toMatchObject({
+    code: 'ELOOP',
+  });
+});
+
+test('a FIFO at the blob path is refused promptly without blocking', async () => {
+  const { root, store: blobs } = await store();
+  const dir = join(root, 'blobs', 'lumen', 'files');
+  await mkdir(dir, { recursive: true });
+  const fifoPath = join(dir, 'pipe');
+  execFileSync('mkfifo', [fifoPath]);
+
+  let timedOut = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error('FIFO open timed out'));
+    }, 500);
+  });
+
+  try {
+    const error = await Promise.race([
+      blobs.get('lumen', 'files/pipe', 1024).then(
+        () => new Error('Expected FIFO blob read to fail'),
+        (err: unknown) => err
+      ),
+      timeout,
+    ]);
+    expect(timedOut).toBe(false);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).message).not.toBe(
+      'Expected FIFO blob read to fail'
+    );
+    expect((error as Error).message).not.toBe('FIFO open timed out');
+  } finally {
+    clearTimeout(timer);
+    if (timedOut) {
+      // Unblock a waiting O_RDONLY open so the worker thread does not hang test exit.
+      try {
+        const fd = openSync(
+          fifoPath,
+          constants.O_WRONLY | (constants.O_NONBLOCK ?? 0)
+        );
+        closeSync(fd);
+      } catch {
+        // Best-effort cleanup when no reader is waiting.
+      }
+    }
+  }
 });

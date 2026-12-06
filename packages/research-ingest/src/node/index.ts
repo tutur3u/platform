@@ -19,6 +19,10 @@ import type {
 
 const keyPattern = /^[a-z]+(?:\/[A-Za-z0-9._-]+)+$/;
 const projectPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const blobReadFlags =
+  constants.O_RDONLY |
+  (constants.O_NOFOLLOW ?? 0) |
+  (constants.O_NONBLOCK ?? 0);
 
 /** True when `path` is strictly below `directory`. */
 function isBelow(path: string, directory: string): boolean {
@@ -75,7 +79,7 @@ export class FileBlobStore implements BlobStore {
     const target = this.path(projectId, key);
     let handle: FileHandle;
     try {
-      handle = await open(target, constants.O_RDONLY);
+      handle = await open(target, blobReadFlags);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;

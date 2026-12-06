@@ -35,10 +35,23 @@ export function stripTags(
 
 const rawTextElements = ['script', 'style'] as const;
 
+function isTagNameBoundary(char: string | undefined): boolean {
+  return (
+    char === '>' ||
+    char === '/' ||
+    char === ' ' ||
+    char === '\t' ||
+    char === '\n' ||
+    char === '\r' ||
+    char === '\f'
+  );
+}
+
 /**
  * Replaces each `<script…</script>` or `<style…</style>` span (ASCII
- * case-insensitive) with a space. Each closing-tag search resumes past the
- * previous match, and a name with no closing tag left is not searched again.
+ * case-insensitive, requiring a tag-name boundary after the element name) with
+ * a space. Each closing-tag search resumes past the previous match, and a name
+ * with no closing tag left is not searched again.
  */
 export function dropRawTextElements(html: string): string {
   const closers = { script: /<\/script>/giu, style: /<\/style>/giu };
@@ -51,7 +64,8 @@ export function dropRawTextElements(html: string): string {
       (candidate) =>
         !exhausted.has(candidate) &&
         html.slice(open + 1, open + 1 + candidate.length).toLowerCase() ===
-          candidate
+          candidate &&
+        isTagNameBoundary(html[open + 1 + candidate.length])
     );
     if (name) {
       const closer = closers[name];

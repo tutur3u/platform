@@ -2,6 +2,7 @@ import { zip } from '@tuturuuu/research-generator';
 import { expect, test } from 'vitest';
 import { defaultIngestLimits, sniff, type ReaderContext } from '../src';
 import { htmlToText, readMsg } from '../src/readers/email';
+import { dropRawTextElements, stripTags } from '../src/readers/markup';
 import { readOfficeOpenXml } from '../src/readers/office';
 import { utf16, writeCfb } from './fixtures/cfb-writer';
 
@@ -62,6 +63,88 @@ test('HTML bodies with unclosed raw-text elements or tags stay linear', () => {
   const unclosedTags = timed(() => htmlToText(`x${'<'.repeat(150_000)}`));
   expect(unclosedTags.ms).toBeLessThan(LINEAR_BUDGET_MS);
   expect(unclosedTags.value).toBe(`x${'<'.repeat(150_000)}`);
+});
+
+test('dropRawTextElements enforces a tag-name boundary for script and style', () => {
+  expect(
+    dropRawTextElements(
+      '<scripture>keep script</scripture><script>drop()</script>'
+    )
+  ).toBe('<scripture>keep script</scripture> ');
+  expect(
+    htmlToText('<scripture>keep script</scripture><script>drop()</script>')
+  ).toBe('keep script');
+
+  expect(
+    dropRawTextElements('<styles>keep style</styles><style>body{}</style>')
+  ).toBe('<styles>keep style</styles> ');
+  expect(htmlToText('<styles>keep style</styles><style>body{}</style>')).toBe(
+    'keep style'
+  );
+
+  expect(dropRawTextElements('a<script>drop()</script>b')).toBe('a b');
+  expect(dropRawTextElements('a<SCRIPT >drop()</SCRIPT>b')).toBe('a b');
+  expect(dropRawTextElements('a<script\ntype="module">drop()</script>b')).toBe(
+    'a b'
+  );
+  expect(dropRawTextElements('a<script/>drop()</script>b')).toBe('a b');
+  expect(dropRawTextElements('a<style\t>body{}</style>b')).toBe('a b');
+  expect(dropRawTextElements('a<STYLE/>body{}</style>b')).toBe('a b');
+});
+
+test('dropRawTextElements repeated-unit ReDoS fuzz at N=40 stays linear', () => {
+  const units = [
+    '<script',
+    '<script ',
+    '<script\n',
+    '<script/',
+    '<script/>',
+    '<script>',
+    '<scripture',
+    '<scripture>',
+    '<style',
+    '<styles',
+    '<style ',
+    '<style/',
+    ' ',
+    '\t\n',
+    '/',
+  ] as const;
+  const separators = ['', ' ', '\n', '/'] as const;
+  const tails = ['', 'x', '/', '\n', '</scripture>', '</script>'] as const;
+  const repeatCount = 40;
+  const caseBudgetMs = 200;
+
+  let worstMs = 0;
+  let totalCases = 0;
+
+  for (const unit of units) {
+    for (const separator of separators) {
+      const body = Array.from({ length: repeatCount }, () => unit).join(
+        separator
+      );
+      for (const tail of tails) {
+        const sample = `${body}${tail}`;
+        const raw = timed(() => dropRawTextElements(sample));
+        const textOut = timed(() => htmlToText(sample));
+        expect(
+          raw.ms,
+          `raw(${JSON.stringify(unit)}, ${JSON.stringify(separator)}, ${JSON.stringify(tail)})`
+        ).toBeLessThan(caseBudgetMs);
+        expect(
+          textOut.ms,
+          `htmlToText(${JSON.stringify(unit)}, ${JSON.stringify(separator)}, ${JSON.stringify(tail)})`
+        ).toBeLessThan(caseBudgetMs);
+        const stripped = stripTags(raw.value);
+        expect(stripTags(stripped)).toBe(stripped);
+        worstMs = Math.max(worstMs, raw.ms, textOut.ms);
+        totalCases += 1;
+      }
+    }
+  }
+
+  expect(totalCases).toBe(units.length * separators.length * tails.length);
+  expect(worstMs).toBeLessThan(caseBudgetMs);
 });
 
 test('Outlook .msg strings drop trailing NULs in linear time', async () => {
