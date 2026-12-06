@@ -43,7 +43,7 @@ async function validate(
 describe('validateWorkspaceAccessKey', () => {
   it('uses the same active-key filter text as validateApiKey', async () => {
     expect(ACTIVE_WORKSPACE_API_KEY_FILTER).toBe(
-      'expires_at.is.null,expires_at.gt.now()'
+      'expires_at.is.null,expires_at.gt.now'
     );
     const { table } = await validate([row('k', null)], 'k');
     expect(table.orFilters).toEqual([ACTIVE_WORKSPACE_API_KEY_FILTER]);

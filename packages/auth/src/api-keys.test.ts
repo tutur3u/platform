@@ -151,7 +151,7 @@ describe('API Key Validation with Permissions', () => {
 
     const result = await validateApiKey(key);
     expect(result).toBeNull();
-    expect(or).toHaveBeenCalledWith('expires_at.is.null,expires_at.gt.now()');
+    expect(or).toHaveBeenCalledWith('expires_at.is.null,expires_at.gt.now');
   });
 
   it('should accept the same key before it expires', async () => {
@@ -167,6 +167,24 @@ describe('API Key Validation with Permissions', () => {
       roleId: null,
       permissions: [],
     });
+  });
+
+  it.each([
+    ['rejects a key expiring exactly at the server clock', 0, null],
+    ['accepts a key expiring 1 ms after the server clock', 1, 'key-123'],
+  ])('%s', async (_, offsetMs, expectedKeyId) => {
+    const { key } = generateApiKey();
+    const keyHash = await hashApiKey(key);
+    const now = Date.parse('2026-12-06T02:00:00.000Z');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(now);
+    try {
+      mockSingleKeyLookup(new Date(now + offsetMs).toISOString(), keyHash);
+      const result = await validateApiKey(key);
+      expect(result?.keyId ?? null).toBe(expectedKeyId);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('should hash-check colliding prefix candidates until one matches', async () => {

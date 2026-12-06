@@ -160,7 +160,7 @@ export async function validateApiKey(
         // Check if key is expired
         if (
           keyRecord.expires_at &&
-          new Date(keyRecord.expires_at) < new Date()
+          new Date(keyRecord.expires_at).getTime() <= Date.now()
         ) {
           return null;
         }
