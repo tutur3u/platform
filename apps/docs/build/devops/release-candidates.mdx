@@ -53,12 +53,16 @@ A candidate never runs the full CodeQL pass, which takes about 40 minutes.
 - **Dependency findings.** A Bun audit finding is keyed by package,
   advisory and vulnerable range, so one advisory that lists two ranges of a
   package (for example `ws` 7.x and 8.x) is two findings with two IDs. A
-  Dependabot finding is keyed by advisory, package and manifest.
+  Dependabot finding is keyed by advisory, package and manifest. The register
+  holds one row per finding ID; when a finding is reported twice, the open
+  report is kept.
 - **Dependency risk acceptances.** An entry in
   `.github/security/risk-acceptances.json` names the exact advisory ID and,
-  when that advisory covers more than one finding, the exact `findingId`. An
-  acceptance without a `findingId` that matches more than one finding accepts
-  none of them; the register marks them `ambiguous` and they stay blockers.
+  when that advisory covers more than one finding, the exact `findingId` (a
+  `TTR-SEC-BUN-…` or `TTR-SEC-DEPENDABOT-…` ID from the register). An acceptance
+  without a `findingId` that matches more than one finding ID accepts none of
+  them; the register marks them `ambiguous` and they stay blockers. A
+  `findingId` that matches no finding accepts nothing.
 - **Coverage limits.** The dependency audit reads lockfiles and Dependabot
   alerts. It does not see vendored bundles committed as files, such as
   `apps/mobile/assets/mermaid/mermaid.min.js` and the DOMPurify copy inside

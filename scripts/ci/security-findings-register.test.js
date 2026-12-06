@@ -10,6 +10,7 @@ const {
   fromGitleaks,
   stableId,
   summarize,
+  uniqueFindings,
 } = require('./security-findings-register.js');
 
 const codeAlert = (number, level, state = 'open', extra = {}) => ({
@@ -288,6 +289,13 @@ test('every shipped risk acceptance is well formed and windowed', () => {
         );
     } else {
       assert.match(item.advisory, /^GHSA-[\w-]+$/u);
+      // A mistyped findingId would silently match nothing.
+      if (item.findingId !== undefined)
+        assert.match(
+          item.findingId,
+          /^TTR-SEC-(BUN|DEPENDABOT)-[0-9a-f]{12}$/u,
+          item.advisory
+        );
     }
     assert.ok(item.scope && item.owner && Array.isArray(item.guards));
     assert.equal(acceptanceWindowValid(item), true, item.advisory ?? item.id);
@@ -423,4 +431,48 @@ test('an acceptance matches the exact advisory, never a substring of the finding
       advisory
     );
   }
+});
+
+test('a finding reported twice under one ID is one finding, kept open', () => {
+  const finding = (status, reference) => ({
+    advisory: 'GHSA-dup1-0000-0000',
+    confirmed: true,
+    detail: 'pkg in package.json',
+    id: 'TTR-SEC-DEPENDABOT-0123456789ab',
+    owner: 'dependencies',
+    reference,
+    remediation: [],
+    severity: 'high',
+    source: 'dependabot',
+    status,
+  });
+  const fixed = finding('fixed', 'old');
+  const open = finding('open', 'new');
+  assert.deepEqual(uniqueFindings([fixed, open]), [open]);
+  assert.deepEqual(uniqueFindings([open, fixed]), [open]);
+  // Without the dedupe, an advisory-only acceptance still sees one finding ID.
+  const acceptance = {
+    advisory: 'GHSA-dup1-0000-0000',
+    approvedAt: '2026-12-01T00:00:00Z',
+    approvedBy: 'release-authority',
+    expiresAt: '2027-01-01T00:00:00Z',
+    proposedAt: '2026-12-01T00:00:00Z',
+    status: 'accepted',
+  };
+  const accepted = applyAcceptances(
+    [fixed, open],
+    [acceptance],
+    Date.parse('2026-12-06T00:00:00Z')
+  );
+  assert.deepEqual(
+    accepted.map((entry) => entry.acceptance?.status),
+    ['accepted', 'accepted']
+  );
+  const register = buildRegister({
+    coverage: [],
+    entries: applyAcceptances(uniqueFindings([fixed, open]), []),
+    generatedAt: 'now',
+    sha: 'x',
+  });
+  assert.deepEqual(register.blockers, [open.id]);
 });

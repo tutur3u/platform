@@ -157,8 +157,8 @@ function acceptanceStatus(item, now) {
 // An acceptance names its advisory and, optionally, the exact finding ID. One
 // advisory can cover several findings (one per package, manifest or vulnerable
 // range), so an acceptance without a findingId applies only when its advisory
-// matches exactly one finding; otherwise it accepts nothing and is reported as
-// ambiguous.
+// matches exactly one finding ID; otherwise it accepts nothing and is reported
+// as ambiguous.
 function acceptanceTargets(item, entry) {
   return (
     typeof item?.advisory === 'string' &&
@@ -174,7 +174,11 @@ function applyAcceptances(entries, acceptances, now = Date.now()) {
     acceptances.filter(
       (item) =>
         item?.findingId === undefined &&
-        entries.filter((entry) => acceptanceTargets(item, entry)).length > 1
+        new Set(
+          entries
+            .filter((entry) => acceptanceTargets(item, entry))
+            .map((entry) => entry.id)
+        ).size > 1
     )
   );
   return entries.map((entry) => {
@@ -236,6 +240,19 @@ function readAcceptances(file, coverage) {
     });
     return [];
   }
+}
+
+// One finding can be reported twice under one ID: the Dependabot open and fixed
+// lists are read together, and two Bun ranges without range text share a key.
+// Keep one entry per ID, preferring an open one so a duplicate never hides it.
+function uniqueFindings(entries) {
+  const byId = new Map();
+  for (const entry of entries) {
+    const kept = byId.get(entry.id);
+    if (!kept || (kept.status !== 'open' && entry.status === 'open'))
+      byId.set(entry.id, entry);
+  }
+  return [...byId.values()];
 }
 
 function buildRegister({ coverage, entries, generatedAt, sha }) {
@@ -393,7 +410,7 @@ async function main() {
   );
   const register = buildRegister({
     coverage,
-    entries: applyAcceptances(entries, acceptances),
+    entries: applyAcceptances(uniqueFindings(entries), acceptances),
     generatedAt: new Date().toISOString(),
     sha: env.GITHUB_SHA,
   });
@@ -423,4 +440,5 @@ module.exports = {
   fromGitleaks,
   stableId,
   summarize,
+  uniqueFindings,
 };
