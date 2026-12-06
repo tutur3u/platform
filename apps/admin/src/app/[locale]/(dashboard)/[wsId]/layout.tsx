@@ -28,6 +28,7 @@ import { UserNav } from '../../user-nav';
 import { canGrantAiCredits } from '@/lib/ai-credit-grants/server';
 import { getNavigationLinks } from './navigation';
 import { Structure } from './structure';
+import { WorkspaceRouteParams } from './workspace-route-params';
 
 interface LayoutProps {
   children: ReactNode;
@@ -141,7 +142,7 @@ export default async function Layout({ children, params }: LayoutProps) {
           wsId={workspaceSlug}
         >
           <RealtimeLogProvider wsId={workspace.id}>
-            {children}
+            <WorkspaceRouteParams wsId={wsId}>{children}</WorkspaceRouteParams>
           </RealtimeLogProvider>
         </Structure>
       </SidebarProvider>
