@@ -37,12 +37,17 @@ function makeRoom(opts?: {
   ended?: boolean;
   presentIds?: string[];
   approvedTokens?: MeetRealtimeTokenPayload[];
+  /** Accounts that were approved and then left: approval stays, the seat goes. */
+  departedIds?: string[];
 }): RoomServiceState {
   let state: RoomServiceState = createMeetRoomSnapshot();
   for (const tok of opts?.approvedTokens ?? []) {
     state = admitOrHold(state, tok, NOW).state;
   }
   const presence: typeof state.presence = { ...state.presence };
+  for (const [key, person] of Object.entries(presence))
+    if (opts?.departedIds?.includes(person.accountId ?? person.userId))
+      delete presence[key];
   for (const id of opts?.presentIds ?? []) {
     presence[id] = {
       userId: id,
@@ -74,7 +79,7 @@ describe('roomService activities.authorize', () => {
     expect(res.body).toEqual({ ok: true, admitted: true });
   });
 
-  it('allows an approved workspace co-host', () => {
+  it('allows a seated workspace co-host', () => {
     const cohostToken = makeToken({
       userId: COHOST,
       accountId: COHOST,
@@ -82,12 +87,61 @@ describe('roomService activities.authorize', () => {
       scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
     });
     const res = roomService(
-      makeRoom({ approvedTokens: [cohostToken] }),
+      makeRoom({ approvedTokens: [cohostToken], presentIds: [COHOST] }),
       cohostToken,
       { action: 'activities.authorize' }
     );
     expect(res.status).toBeUndefined();
     expect(res.body).toEqual({ ok: true, admitted: true });
+  });
+
+  it('refuses an approved co-host who is no longer seated', () => {
+    const cohostToken = makeToken({
+      userId: COHOST,
+      accountId: COHOST,
+      role: 'speaker',
+      scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
+    });
+    const room = makeRoom({
+      approvedTokens: [cohostToken],
+      departedIds: [COHOST],
+    });
+    expect(room.approved?.[COHOST]).toBeDefined();
+    expect(Object.keys(room.presence)).toHaveLength(0);
+    const res = roomService(room, cohostToken, {
+      action: 'activities.authorize',
+    });
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: 'Forbidden' });
+  });
+
+  it('refuses an approved host who has departed the room', () => {
+    const hostToken = makeToken();
+    const res = roomService(
+      makeRoom({ approvedTokens: [hostToken], departedIds: [HOST] }),
+      hostToken,
+      { action: 'activities.authorize' }
+    );
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses an approved co-host once the meeting has ended', () => {
+    const cohostToken = makeToken({
+      userId: COHOST,
+      accountId: COHOST,
+      role: 'speaker',
+      scopes: ['meet:server', 'meet:workspace-member', 'class:cohost'],
+    });
+    const res = roomService(
+      makeRoom({
+        approvedTokens: [cohostToken],
+        ended: true,
+        presentIds: [COHOST],
+      }),
+      cohostToken,
+      { action: 'activities.authorize' }
+    );
+    expect(res.status).toBe(409);
   });
 
   it('returns 409 when the meeting has ended', () => {

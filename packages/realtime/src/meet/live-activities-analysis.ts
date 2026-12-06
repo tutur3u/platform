@@ -356,8 +356,7 @@ export function activityReply(
   const action = activityAction.parse((input as { action?: unknown }).action);
   const forbidden = { state, body: { error: 'Forbidden' }, status: 403 };
   if (action === 'activities.authorize')
-    return (admitted || state.approved?.[token.accountId ?? token.userId]) &&
-      canMeetRealtimeRunActivities(token)
+    return admitted && canMeetRealtimeRunActivities(token)
       ? { state, body: { ok: true, admitted: true } }
       : forbidden;
   if (!manager) return forbidden;
