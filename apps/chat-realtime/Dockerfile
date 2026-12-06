@@ -35,6 +35,7 @@ COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY apps/nova/package.json ./apps/nova/package.json
 COPY apps/playground/package.json ./apps/playground/package.json
 COPY apps/redis/package.json ./apps/redis/package.json
+COPY apps/research-pipeline/package.json ./apps/research-pipeline/package.json
 COPY apps/rewise/package.json ./apps/rewise/package.json
 COPY apps/sheets/package.json ./apps/sheets/package.json
 COPY apps/shortener/package.json ./apps/shortener/package.json
@@ -140,6 +141,11 @@ COPY packages/fleet-board-schemas/package.json ./packages/fleet-board-schemas/pa
 COPY packages/human-check/package.json ./packages/human-check/package.json
 COPY packages/marketing-shell/package.json ./packages/marketing-shell/package.json
 COPY packages/mira-runtime/package.json ./packages/mira-runtime/package.json
+COPY packages/research-bench/package.json ./packages/research-bench/package.json
+COPY packages/research-cloudflare/package.json ./packages/research-cloudflare/package.json
+COPY packages/research-core/package.json ./packages/research-core/package.json
+COPY packages/research-generator/package.json ./packages/research-generator/package.json
+COPY packages/research-ingest/package.json ./packages/research-ingest/package.json
 COPY packages/roadmap-core/package.json ./packages/roadmap-core/package.json
 COPY packages/session/package.json ./packages/session/package.json
 COPY packages/sso/package.json ./packages/sso/package.json
