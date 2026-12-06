@@ -96,9 +96,7 @@ test('the worker wraps build-info before the response policy', () => {
     'utf8'
   );
   const stampAt = source.indexOf('stampNovaWorkerBuildInfo');
-  const policyAt = source.search(
-    /applyResponsePolicy\(\s*request,\s*stamped,/u
-  );
+  const policyAt = source.indexOf('applyResponsePolicy(request, stamped)');
   assert.ok(stampAt > 0);
   assert.ok(policyAt > stampAt);
 });

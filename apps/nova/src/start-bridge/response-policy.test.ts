@@ -1,11 +1,12 @@
 import { resolveAppBase } from '@tuturuuu/start-bridge/mounts';
+import type { BridgeAppConfig } from '@tuturuuu/start-bridge/start/app-config';
 import { createBridgeHandler } from '@tuturuuu/start-bridge/start/handler';
 import { APP_SEO_POLICY, PRIVATE_ROBOTS_HEADER } from '@tuturuuu/utils/seo';
 import { NextResponse } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import appConfig from '../../start-bridge.config';
 
-const config = appConfig;
+const config: BridgeAppConfig = appConfig;
 const canonical = 'nova.ai.vn';
 const staging = 'nova.tutur3u.com';
 const production = 'nova.tuturuuu.com';
@@ -24,10 +25,7 @@ function apply(path: string, method = 'GET', host = canonical) {
     },
   });
   return Promise.resolve(
-    config.wrapResponse?.(response, {
-      request,
-      env: { TUTURUUU_NOINDEX: process.env.TUTURUUU_NOINDEX },
-    }) ?? response
+    config.wrapResponse?.(response, { request, env: {} }) ?? response
   );
 }
 
@@ -179,7 +177,7 @@ describe('nova response policy', () => {
   );
 
   it.each(['0', '1'])(
-    'uses public SEO only on canonical and legacy hosts with NOINDEX=%s',
+    'derives robots from app policy even with NOINDEX=%s',
     async (noindex) => {
       vi.stubEnv('TUTURUUU_NOINDEX', noindex);
       for (const path of [
@@ -195,22 +193,14 @@ describe('nova response policy', () => {
       for (const path of APP_SEO_POLICY.nova.publicPaths) {
         for (const prefix of ['', '/en', '/vi']) {
           const requestPath = `${prefix}/${path}`;
+          expect((await apply(requestPath)).headers.get('X-Robots-Tag')).toBe(
+            'index, follow'
+          );
           expect(
-            (
-              await apply(`/nova${requestPath}`, 'GET', 'tuturuuu.com')
-            ).headers.get('X-Robots-Tag')
-          ).toBe(noindex === '1' ? PRIVATE_ROBOTS_HEADER : 'index, follow');
-          for (const host of [canonical, staging, production]) {
-            expect(
-              (await apply(requestPath, 'GET', host)).headers.get(
-                'X-Robots-Tag'
-              )
-            ).toBe(
-              host === staging || noindex === '1'
-                ? PRIVATE_ROBOTS_HEADER
-                : 'index, follow'
-            );
-          }
+            (await apply(requestPath, 'GET', staging)).headers.get(
+              'X-Robots-Tag'
+            )
+          ).toBe(PRIVATE_ROBOTS_HEADER);
         }
       }
       expect(

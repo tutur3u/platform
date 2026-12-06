@@ -8,7 +8,6 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
-import { assertLegacyPublicDocument } from '../../../scripts/ci/fixtures/legacy-public-seo.mjs';
 import { isNovaApexRoot } from '../src/start-bridge/legacy-redirect.mjs';
 import { REQUIRED_RUNTIME_NAMES } from './runtime-environment.ts';
 
@@ -56,7 +55,7 @@ test(
       'Requires the exact emitted native build'
     );
     assert.match(process.env.CI_SOURCE_SHA ?? '', /^[a-f0-9]{40}$/);
-    const { configPath, config } = readNativeRuntimeConfig(app);
+    const { configPath } = readNativeRuntimeConfig(app);
     const scratch = await mkdtemp(join(tmpdir(), 'nova-response-policy-'));
     t.after(() => rm(scratch, { recursive: true, force: true }));
     await cp(join(app, 'dist'), join(scratch, 'dist'), {
@@ -120,7 +119,6 @@ test(
         enableContainers: false,
         registry,
         server: { hostname: '127.0.0.1', port: 0 },
-        origin: { secure: true },
         inferOriginFromRoutes: false,
         routeRequestsByRoutes: false,
         auth: () => {
@@ -135,85 +133,6 @@ test(
     });
     t.after(() => worker.dispose());
     await worker.ready;
-    if (mounted && legacyCanary) {
-      await t.test(
-        'only the named service binding bypasses the public 307',
-        async () => {
-          const target = 'https://nova.tuturuuu.com/';
-          const headers = {
-            Accept: 'text/html',
-            'X-Tuturuuu-Legacy-Passthrough': '1',
-          };
-          const external = await worker.fetch(target, {
-            headers,
-            redirect: 'manual',
-          });
-          assert.equal(external.status, 307);
-          assert.equal(
-            external.headers.get('location'),
-            'https://tuturuuu.com/nova'
-          );
-
-          const caller = join(scratch, 'redirect-binding-probe.mjs');
-          await writeFile(
-            caller,
-            'export default { fetch(request, env) { return env.APP_NOVA.fetch(request); } };'
-          );
-          const callerConfig = join(scratch, 'redirect-binding-probe.json');
-          await writeFile(
-            callerConfig,
-            JSON.stringify({
-              name: 'nova-redirect-binding-probe',
-              main: './redirect-binding-probe.mjs',
-              compatibility_date: config.compatibility_date,
-              workers_dev: false,
-              services: [
-                {
-                  binding: 'APP_NOVA',
-                  service: config.name,
-                  entrypoint: 'LegacyRedirectPassthrough',
-                },
-              ],
-            })
-          );
-          const binding = await sdk.unstable_startWorker({
-            config: callerConfig,
-            envFiles: [envFile],
-            sendMetrics: false,
-            build: { bundle: false, processEntrypoint: false },
-            dev: {
-              remote: false,
-              watch: false,
-              persist: false,
-              inspector: false,
-              liveReload: false,
-              generateTypes: false,
-              enableContainers: false,
-              registry,
-              origin: { secure: true },
-              server: { hostname: '127.0.0.1', port: 0 },
-              auth: () => {
-                throw new Error('Provider auth forbidden');
-              },
-            },
-          });
-          t.after(() => binding.dispose());
-          await binding.ready;
-          const bound = await binding.fetch(target, {
-            headers: { Accept: 'text/html' },
-            redirect: 'manual',
-          });
-          assertLegacyPublicDocument(
-            {
-              status: bound.status,
-              headers: Object.fromEntries(bound.headers),
-              body: await bound.text(),
-            },
-            'https://tuturuuu.com/nova'
-          );
-        }
-      );
-    }
     const origin = await worker.url;
     const get = (host, path, method = 'GET') =>
       new Promise((resolve, reject) => {
@@ -280,25 +199,7 @@ test(
                 body: root.body.toString(),
               })
             );
-            if (host === 'tuturuuu.com') {
-              const secureRoot = await worker.fetch(
-                'https://tuturuuu.com/nova',
-                {
-                  redirect: 'manual',
-                }
-              );
-              const document = {
-                status: secureRoot.status,
-                headers: Object.fromEntries(secureRoot.headers),
-                body: await secureRoot.text(),
-              };
-              assertLegacyPublicDocument(document, 'https://tuturuuu.com/nova');
-              assertHeaders(document, { publicPage: true });
-            } else {
-              assertHeaders(root, {
-                publicPage: mounted && host !== 'nova.tutur3u.com',
-              });
-            }
+            assertHeaders(root, { publicPage: host === hosts[0] });
           }
           const info = await served('/api/build-info');
           assert.equal(info.status, 200);

@@ -1,4 +1,0 @@
-{
-  "service": "tuturuuu-nova",
-  "entrypoint": "LegacyRedirectPassthrough"
-}

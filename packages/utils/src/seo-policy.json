@@ -158,8 +158,7 @@
     "publicPatterns": []
   },
   "nova": {
-    "origin": "https://tuturuuu.com",
-    "basePath": "/nova",
+    "origin": "https://nova.ai.vn",
     "localePrefix": "as-needed",
     "publicPaths": [
       "",

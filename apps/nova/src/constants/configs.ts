@@ -1,7 +1,6 @@
-import { APP_SEO_POLICY } from '@tuturuuu/utils/seo';
+import { BASE_URL } from './common';
 
-const { origin, basePath } = APP_SEO_POLICY.nova;
-const APP_URL = `${origin}${basePath}`;
+const APP_URL = BASE_URL;
 
 export const siteConfig = {
   name: 'Tuturuuu Nova',
