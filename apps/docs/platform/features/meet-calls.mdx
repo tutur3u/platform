@@ -3532,7 +3532,7 @@ invite; for room-wide activities, by default anyone who is not the host, a
 co-host or an admin cannot start one, but the host may grant them that right,
 through a square-checkbox multi-select with an All checkbox).
 
-- **Invite, never move.** A host or room admin, or a participant they grant,
+- **Invite, never move.** A host or co-host, or a participant they grant,
   starts an activity for everyone. The room keeps it in a room-owned list and invites everyone else;
   nobody is moved. Accepting or declining the invite changes nothing in the
   room: every admitted participant, including guests under the existing guest
@@ -3544,34 +3544,40 @@ through a square-checkbox multi-select with an All checkbox).
   `activity.close` navigation. The list survives its starter leaving and is
   dropped when the call ends.
 - **Who starts it.** By default only `canMeetRealtimeRunActivities` starts
-  one: the host or a room admin, never a guest, whatever role or scope its
-  token claims. The host or a room admin may grant the right to start to All
-  or to chosen participants for the rest of the call. The grant never covers
-  a guest, even with All, and a granted participant cannot grant others.
+  one: the host or a co-host, never a guest, whatever role or scope its
+  token claims. Co-hosts are the room-admin set (`isMeetRoomAdmin`); a
+  workspace admin gets no grant power, and the client's separate admin tier
+  is not enforced by the server. The host or a co-host may grant the right to
+  start each activity on its own, to All or to chosen participants, for the
+  rest of the call. A grant for one activity covers no other. The grant never
+  covers a guest, even with All, and a granted participant cannot grant
+  others.
 - **Who runs it.** Invite again and Close for everyone need
   `canMeetRealtimeRunActivities`, or being the signed-in participant who
-  started that entry. Every frame is checked again: a revoked room admin or a
+  started that entry. Every frame is checked again: a revoked co-host or a
   revoked grant is refused on the next frame, while activities already live
-  stay live. The grant is dropped when the call ends, so every call starts
-  with only hosts and room admins. Invites are paced to one a second per sender; starts and
-  closes to one per 200 ms. A room keeps at most 8 live activities
-  (`activity_live_full`).
+  stay live. The grants are dropped when the call ends, so every call starts
+  with only hosts and co-hosts. Invites are paced to one a second per sender;
+  starts, closes and grant changes to one per 200 ms. A room keeps at most 8
+  live activities (`activity_live_full`) and grants for at most 64 activities
+  (`activity_grant_full`).
 
 Protocol (`packages/realtime/src/meet/room-activities*.ts`):
 
 - Client frames `activity.live.start {activityId, boardId?}`,
   `activity.live.close {activityId}` and
   `activity.live.invite {activityId, targets?}` and
-  `activity.live.grant {all?, userIds?}` (replaces the whole grant; at most
-  200 participant UUIDs; an omitted field grants no one), each with an optional
+  `activity.live.grant {activityId, all?, userIds?}` (replaces that
+  activity's grant; at most 200 participant UUIDs; an omitted field grants no
+  one, and a grant to no one drops the activity's entry), each with an optional
   `requestId` and no other keys. Activity ids follow the presence and view
   limit: `tool:<id>` (at most 40 characters), `board`, `document` or
   `programming`; `boardId` is a saved board's UUID, for `board` only.
 - Server frame `room.activities {live, grant, serverNow}`, broadcast on every
   change and sent to each admitted joiner right after `room.settings`. Each
-  entry is `{id, startedBy, startedAt, boardId?}`; `grant` is
-  `{all, userIds}`, `{all: false, userIds: []}` by default. The list and the
-  grant live in the Durable Object snapshot only, with no database column.
+  entry is `{id, startedBy, startedAt, boardId?}`; `grant` maps an activity
+  id to `{all, userIds}` and is `{}` by default. The list and the grants live
+  in the Durable Object snapshot only, with no database column.
 - Older clients: a start and an invite also send today's
   `navigation {mode: 'summon', view, ask: true, forced: true}`, so pages
   without live activities show their Join / Not now prompt. A joiner also
@@ -3598,9 +3604,11 @@ everyone, a late joiner's list after `room.settings` and its one Summon for
 the newest entry, the starter leaving, call end, the cap and the older-client
 Summon), `room-activity-grant.test.ts` (default deny for participants,
 speakers and viewers, All covering signed-in participants but never guests
-or forged claims, a by-id grant, grant changes refused to everyone but room
-admins, a revoke applying on the next frame with live entries kept, the grant
-cleared at call end and sent to joiners, and frame validation),
+or forged claims, a grant per activity, a by-id grant, grants set by the
+host, a granted co-host or an event-room co-host and refused to everyone else,
+the 64-activity cap, a revoke applying on the next frame with live entries
+kept, the grants cleared at call end and sent to joiners, and frame
+validation),
 `room-do-settings.test.ts`
 (the Worker's switch and allowlist end to end) and meet-core
 `signaling-live-activities.test.ts` (older clients ignore `room.activities`
