@@ -15,7 +15,7 @@ const WEB_SWITCH = new URL(
 test('the gateway Research routing switch is off in the committed config', () => {
   for (const active of [false, true]) {
     const vars = readCommittedConfig(active).vars ?? {};
-    assert.equal(vars.RESEARCH_ROUTING_ENABLED ?? 'false', 'false');
+    assert.equal(vars.RESEARCH_ROUTING_ENABLED, 'false');
   }
 });
 

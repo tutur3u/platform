@@ -154,11 +154,35 @@ export const productionAppExclusions: Record<string, string> = {
   mind: 'held: Mind stays with its dedicated owner',
   worlds:
     'held: Worlds waits for the coordination signer rollout (TUTURUUU_APP_COORDINATION_SECRET)',
-  research: 'held: Research waits for its reviewed cutover',
 };
 
 // Publication only: native build and original/restored acceptance remain enabled.
 // Admit each app only in an explicitly reviewed wave cutover PR.
+// Research's manual publication window, the same instant as
+// scripts/ci/research-publication-window.mjs (a test pins both). Until the end
+// of this date (Asia/Ho_Chi_Minh) only a research-cloudflare.yaml
+// workflow_dispatch at an exact main SHA publishes the tuturuuu-research
+// Worker; afterwards, or when the clock cannot be read, Research is held.
+// Moving the date needs a Security Desk ACK in the same change.
+export const RESEARCH_MANUAL_PUBLICATION_UNTIL = '2026-12-20';
+
+export function researchPublicationPolicy(now: Date = new Date()) {
+  const end = Date.parse(`${RESEARCH_MANUAL_PUBLICATION_UNTIL}T24:00:00+07:00`);
+  const time = now instanceof Date ? now.getTime() : Number.NaN;
+  return Number.isFinite(time) && Number.isFinite(end) && time < end
+    ? {
+        state: 'admitted' as const,
+        reason:
+          'tuturuuu-research Worker only, published by hand from its sealed research-worker-<sha> artifact via a research-cloudflare.yaml workflow_dispatch at an exact main SHA; its gateway mount stays dormant until RESEARCH_ROUTING_ENABLED is true',
+        surfaces: ['frontend' as const],
+      }
+    : {
+        state: 'held' as const,
+        reason:
+          'held: the Research manual publication window ended; renewal needs a Security Desk ACK',
+      };
+}
+
 export const productionPublicationPolicy = {
   // Already serving through the apex gateway: serving-workers-production.yaml
   // republishes these from their sealed production-SHA builds.
@@ -168,6 +192,7 @@ export const productionPublicationPolicy = {
       'LMS serves tuturuuu.com/lms; serving-worker republication with 0% smoke and one-step version rollback',
     surfaces: ['frontend'],
   },
+  research: researchPublicationPolicy(),
   roadmap: {
     state: 'admitted',
     reason:
@@ -438,7 +463,7 @@ export const productionPublicationExemptions = {
   },
   research: {
     reason:
-      'Research stays dormant until its reviewed cutover decision; it has no production publisher',
+      'Research routing stays off; the Worker is published by hand from its sealed artifact and has no automatic publisher',
     owner: 'vhpx',
     approvedOn: '2026-12-06',
     source: 'none',

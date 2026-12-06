@@ -40,6 +40,9 @@
     // MOUNT_<SEGMENT> service. Wave 4 mounts stay pending in Web until an
     // exact serving readback and signed-in acceptance. See ROLLBACK.md.
     "GATEWAY_MOUNTED_PATHS": "/learn,/nova,/nova/*,/roadmap,/tools,/tools/*,/teach,/teach/*,/lms,/lms/*,/admin,/admin/*,/meet,/meet/*,/mail,/mail/*,/contacts,/contacts/*,/calendar,/calendar/*,/apps,/apps/*,/finance,/finance/*,/tasks,/tasks/*,/drive,/drive/*,/chat,/chat/*,/cms,/cms/*,/forms,/forms/*,/git,/git/*,/ai,/ai/*",
+    // Research routing switch: a /research mount reaches tuturuuu-research
+    // only when this reads "true". See apps/docs/build/devops/research-cutover.mdx.
+    "RESEARCH_ROUTING_ENABLED": "false",
     // Comma-separated apps/web route families (manifest `webFamilies`) served
     // by their own Worker through the binding WEB_FAMILY_<ID>. A family needs
     // both its id here and its binding; otherwise its paths go to the

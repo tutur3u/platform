@@ -34,14 +34,11 @@ const liveGateway = [
   { type: 'secret_text', name: 'TRUSTED_PROXY_ORIGIN_SECRET' },
   { type: 'plain_text', name: 'RESEARCH_ROUTING_ENABLED', text: 'true' },
 ];
-/** The deploy config CI builds from a committed config whose switch is off. */
+/** The deploy config CI builds from the committed gateway config. */
 function builtGatewayConfig(vars = {}) {
   const committed = readCommittedConfig(false);
   return deployConfig(
-    {
-      ...committed,
-      vars: { ...committed.vars, RESEARCH_ROUTING_ENABLED: 'false', ...vars },
-    },
+    { ...committed, vars: { ...committed.vars, ...vars } },
     liveGateway,
     families,
     deployEnv
@@ -112,6 +109,27 @@ describe('Research dormancy readback', () => {
       assert.ok(DORMANT_URLS.includes(`https://tuturuuu.com${path}`), path);
     for (const path of ['/', '/x'])
       assert.ok(DORMANT_URLS.includes(`https://research.tuturuuu.com${path}`));
+  });
+
+  it('fails when the Worker gains a binding', async () => {
+    const receipt = await dormancyReadback({
+      read: web,
+      ...inputs,
+      readVersion: async () => ({
+        result: {
+          resources: {
+            bindings: [
+              ...version.result.resources.bindings,
+              { name: 'DB', type: 'd1' },
+            ],
+          },
+        },
+      }),
+    });
+    assert.deepEqual(
+      receipt.checks.filter((check) => !check.ok).map((check) => check.name),
+      ['worker-bindings']
+    );
   });
 
   it('fails on each missing input', async () => {

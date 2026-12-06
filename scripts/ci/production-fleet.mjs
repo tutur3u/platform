@@ -13,6 +13,7 @@
 // - manual: no automatic publisher yet. Each one carries the slice that
 //   automates it and an `until` date; after that date the app counts as stale.
 // - inactive: paused or not a Worker; listed and never probed.
+import { researchFleetEntry } from './research-publication-window.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const site = (host) => `https://${host}/api/build-info`;
@@ -110,7 +111,7 @@ export const PRODUCTION_FLEET = {
   'docs-app': held('wave-2 cutover', 'Office program'),
   slides: held('wave-2 cutover', 'Office program'),
   sheets: held('wave-2 cutover', 'Office program'),
-  research: held('Research cutover', 'Research lead'),
+  research: researchFleetEntry(),
 
   admin: manual('S1', S1),
   mail: manual('S2', S2, site('mail.tuturuuu.com'), 'mail-cloudflare.yaml'),

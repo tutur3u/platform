@@ -45,6 +45,7 @@ const apps = [
   'learn',
   'teach',
   'tools',
+  'research',
   'wiki',
   'docs-app',
   'slides',
@@ -631,7 +632,7 @@ console.log(keys.join(','));`,
     ],
     { cwd: repoRoot, encoding: 'utf8', timeout: subprocessTimeout }
   );
-  assert.equal(listed.trim(), 'colab,lettin,mind,parley,research,track,worlds');
+  assert.equal(listed.trim(), 'colab,lettin,mind,parley,track,worlds');
 });
 
 test('an exemption record holds planner publication but not the manual path', (t) => {

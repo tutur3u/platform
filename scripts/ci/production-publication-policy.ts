@@ -13,6 +13,7 @@ const protectedSurfaces = {
   learn: ['frontend'],
   teach: ['frontend'],
   tools: ['frontend'],
+  research: ['frontend'],
   chat: ['frontend'],
   cms: ['frontend'],
   pay: ['frontend'],

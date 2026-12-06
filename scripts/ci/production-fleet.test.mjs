@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import test from 'node:test';
 import { PRODUCTION_FLEET, registryProblems } from './production-fleet.mjs';
+import { researchPublicationOpen } from './research-publication-window.mjs';
 import { SERVING_WORKERS } from './serving-workers-apps.mjs';
 
 const root = new URL('../../', import.meta.url);
@@ -49,7 +50,7 @@ test('the fleet keeps the deliberate publication holds', () => {
     'lettin',
     'mind',
     'parley',
-    'research',
+    ...(researchPublicationOpen() ? [] : ['research']),
     'sheets',
     'slides',
     'track',

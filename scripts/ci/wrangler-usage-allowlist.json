@@ -1044,10 +1044,10 @@
       "uses": 1,
       "gap": "pending-migration",
       "admitted": {
-        "decision": "IRIS-GATEWAY-MOUNT-ADMISSION-20261128/ai",
-        "reason": "Serve the /ai mount and its subtree through the admitted ai Worker service binding."
+        "decision": "https://github.com/tutur3u/platform/commit/8c8f6ec7a39d087a52291aeb04f7f0793c10983d",
+        "reason": "The gateway config adds the RESEARCH_ROUTING_ENABLED var set to \"false\", the routing switch that keeps any /research mount on Web. No mount, path or service binding changes. The filename remains the only Wrangler use."
       },
-      "digest": "a4de9e1e9d486d232e34bd7ad5bdfa66d2a3f28996a2aad93b0f1a4db825d03c"
+      "digest": "478b31cd1c7c9565f62f31c2eb2810478d7601b46076543c793e66a8249f7068"
     },
     "apps/gateway/wrangler.subdomain-redirect.jsonc": {
       "lines": 1,
