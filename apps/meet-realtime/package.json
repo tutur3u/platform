@@ -1,9 +1,12 @@
 {
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.64.0",
+    "@tanstack/oracles": "0.0.1",
+    "fast-check": "4.11.0",
     "typescript": "7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
     "vite-plus": "1.5.1",
+    "vitest": "5.1.2",
     "wrangler": "4.152.0"
   },
   "name": "@tuturuuu/meet-realtime",
@@ -16,7 +19,8 @@
     "format:check": "vp fmt --config .oxfmtrc.json vite.config.ts vitest.config.ts scripts --check",
     "test:runtime": "node --test scripts/verify-worker-runtime.mjs",
     "type-check": "tsc --project tsconfig.json",
-    "test:protocol": "node --test src/check-endpoint.test.ts src/check-socket.test.ts src/turn-credentials.test.ts"
+    "test:protocol": "node --test src/check-endpoint.test.ts src/check-socket.test.ts src/turn-credentials.test.ts",
+    "test:oracle": "vitest run --config vitest.oracle.config.ts"
   },
   "dependencies": {
     "@tuturuuu/realtime": "workspace:*"

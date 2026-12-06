@@ -39,10 +39,20 @@ export const FINAL_SAVE_WINDOW_MS = 3_600_000;
  * last one is stored with its reservation, so eviction and restarts keep it.
  */
 export const END_SAVE_GAP_MS = 2_000;
-/** Longest an editor back in the room waits after the last end save. */
-const EDITOR_RETURN_WAIT_MS = 60_000;
+/**
+ * Longest an editor back in the room waits after the last save request, end
+ * save or editing-time, so rejoining while saves fail never brings the next
+ * one closer than this.
+ */
+export const EDITOR_RETURN_WAIT_MS = 60_000;
 const endSaveReadyAt = (metadata: { endSaveAt?: number }) =>
   (metadata.endSaveAt ?? -Infinity) + END_SAVE_GAP_MS;
+const editorReturnAt = (metadata: {
+  endSaveAt?: number;
+  editSaveAt?: number;
+}) =>
+  Math.max(metadata.endSaveAt ?? 0, metadata.editSaveAt ?? 0) +
+  EDITOR_RETURN_WAIT_MS;
 const finalSaveStopped = (metadata: {
   checkpointRetry?: { attempts: number; expiresAt: number };
 }) =>
@@ -78,9 +88,12 @@ export class ChannelRoomDurableObject implements DurableObject {
     checkpointRetry?: { attempts: number; expiresAt: number };
     checkpointStatus?: DocumentCheckpointStatus;
     endSaveAt?: number;
+    /** When the last editing-time save request started. */
+    editSaveAt?: number;
   } | null = null;
   private ready: Promise<void>;
   private alarmInFlight: Promise<void> | null = null;
+  private alarmUpdate: Promise<void> = Promise.resolve();
   constructor(
     private state: DurableObjectState,
     private env: ChannelRoomEnv
@@ -158,6 +171,30 @@ export class ChannelRoomDurableObject implements DurableObject {
       return new Response(null, { status: 426 });
     if (this.state.getWebSockets().length >= 128)
       return new Response(null, { status: 429 });
+    // An editor back during or after a failing final save saves on the editing
+    // schedule, at most a minute after the last save request of any kind, so
+    // repeated joins cannot bring saves closer together. Its attempt budget is
+    // kept: only a successful save resets it. The new time is stored before
+    // the socket is accepted, so an eviction before the alarm keeps it and a
+    // failed write changes nothing. The alarm runs even when the save is
+    // already due, since a spent budget leaves no alarm pending. After a
+    // conflict the joining editor gets the retry the room already scheduled,
+    // never an earlier one.
+    const metadata = this.metadata;
+    if (metadata?.checkpointRetry && ticket.role === 'editor') {
+      if (metadata.checkpointStatus !== 'conflict') {
+        const returning = {
+          ...metadata,
+          checkpointAt: Math.min(
+            metadata.checkpointAt,
+            editorReturnAt(metadata)
+          ),
+        };
+        await this.state.storage.put('metadata', returning);
+        Object.assign(metadata, returning);
+      }
+      this.state.waitUntil(this.schedulePersistence());
+    }
     const pair = new WebSocketPair();
     const client = pair[0];
     const socket = pair[1];
@@ -171,19 +208,6 @@ export class ChannelRoomDurableObject implements DurableObject {
     };
     socket.serializeAttachment(attachment);
     this.state.acceptWebSocket(socket);
-    // An editor back during or after a failing final save saves on the editing
-    // schedule, at most a minute after the last end save. Its attempt budget
-    // is kept: only a successful save resets it.
-    const returnAt = (this.metadata?.endSaveAt ?? 0) + EDITOR_RETURN_WAIT_MS;
-    if (
-      this.metadata?.checkpointRetry &&
-      ticket.role === 'editor' &&
-      this.metadata.checkpointAt > returnAt
-    ) {
-      this.metadata.checkpointAt = returnAt;
-      this.dirty = true;
-      this.state.waitUntil(this.schedulePersistence());
-    }
     this.send(socket, { type: 'presence', state: this.presenceState() });
     if (
       ticket.topic.startsWith('task-editor-') ||
@@ -204,9 +228,7 @@ export class ChannelRoomDurableObject implements DurableObject {
         },
       });
     // An alarm also expires quiet sockets; expired tickets cannot retain read access.
-    const alarm = await this.state.storage.getAlarm();
-    if (!alarm || alarm > ticket.exp * 1000)
-      await this.state.storage.setAlarm(ticket.exp * 1000);
+    await this.scheduleExpiry(ticket.exp * 1000);
     return new Response(null, { status: 101, webSocket: client });
   }
   webSocketMessage(socket: WebSocket, message: string | ArrayBuffer) {
@@ -410,10 +432,19 @@ export class ChannelRoomDurableObject implements DurableObject {
   webSocketError(socket: WebSocket) {
     this.webSocketClose(socket);
   }
-  /** Moves the alarm earlier, never later, so no pending deadline is lost. */
-  private async scheduleAlarm(deadline: number) {
-    const alarm = await this.state.storage.getAlarm();
-    if (!alarm || alarm > deadline) await this.state.storage.setAlarm(deadline);
+  /**
+   * Moves the alarm earlier, never later, so no pending deadline is lost.
+   * Updates run one at a time: two interleaved reads would let the later
+   * write replace the earlier deadline.
+   */
+  private scheduleAlarm(deadline: number) {
+    const update = this.alarmUpdate.then(async () => {
+      const alarm = await this.state.storage.getAlarm();
+      if (!alarm || alarm > deadline)
+        await this.state.storage.setAlarm(deadline);
+    });
+    this.alarmUpdate = update.catch(() => undefined);
+    return update;
   }
   private scheduleExpiry(deadline: number) {
     return this.scheduleAlarm(deadline);
@@ -470,6 +501,10 @@ export class ChannelRoomDurableObject implements DurableObject {
       (value) => value.toString(16).padStart(2, '0')
     ).join('');
     if (hash === metadata.savedHash) return Infinity;
+    // Content refused with a 409 is sent again on this same schedule: Docs
+    // restoring its last checkpoint clears the conflict without any edit in
+    // the room. A conflict that has not cleared is refused again, so the
+    // change made in Docs is never overwritten.
     // The first final attempt runs as soon as no editor is left: throttling
     // and backoff from editing-time failures never delay the end-of-meeting
     // save, but end saves stay END_SAVE_GAP_MS apart. Later attempts follow
@@ -495,6 +530,9 @@ export class ChannelRoomDurableObject implements DurableObject {
       await this.state.storage.put('metadata', reserved);
       Object.assign(metadata, reserved);
     }
+    // An editing-time request is stored with the write after it, so an
+    // eviction during the request costs at most one more request.
+    else metadata.editSaveAt = Date.now();
     const exp = Math.floor(Date.now() / 1000) + 30;
     const token = signRealtimePayload(
       {
@@ -547,7 +585,9 @@ export class ChannelRoomDurableObject implements DurableObject {
       metadata.checkpointFailures = (metadata.checkpointFailures ?? 0) + 1;
       metadata.checkpointStatus = failure;
       const offline = metadata.checkpointRetry;
-      // A conflict needs a person; retrying the same state cannot resolve it.
+      // With nobody left, nothing in the room can change before a person
+      // does, so a conflict ends the final save. An editor back in the room
+      // resumes retries on the editing schedule.
       if (offline && failure === 'conflict')
         offline.attempts = FINAL_SAVE_ATTEMPTS;
       // The room keeps the state it could not save and says so; it is never
