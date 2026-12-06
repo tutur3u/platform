@@ -5,10 +5,13 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const {
   COMMIT_ONLY_MOUNT_APPS,
+  UNSAFE_GATEWAY_CONFIG,
   addedGatewayMounts,
   commitOnlyMountProblems,
   gatewayMountBindings,
+  hasUnsafeConfigKey,
 } = require('./gateway-mount-admission.js');
+const parityCases = require('./fixtures/gateway-mount-parity/cases.js');
 
 const configPath = 'apps/gateway/gateway-config.jsonc';
 const commitUrl = `https://github.com/tutur3u/platform/commit/${'c'.repeat(40)}`;
@@ -123,3 +126,83 @@ test('bindings are read from the parsed service lists only', () => {
     []
   );
 });
+
+const unsafeProblem = `${configPath}: __proto__, constructor and prototype keys are refused; the deploy CLI reads bindings through them`;
+const external = binding('external');
+const ai = binding('ai');
+
+const refusedWithEitherDecision = (current) => {
+  assert.equal(hasUnsafeConfigKey(current), true, current);
+  const added = addedGatewayMounts(config('ai'), current);
+  assert.ok(added.includes(UNSAFE_GATEWAY_CONFIG), current);
+  for (const decision of [
+    commitUrl,
+    'https://github.com/tutur3u/platform/pull/6485',
+  ])
+    assert.ok(problems(decision, added).includes(unsafeProblem), current);
+};
+
+test('a top-level __proto__ services list fails closed', () => {
+  refusedWithEitherDecision(
+    `{ "__proto__": { "services": [ ${ai}, ${external} ] } }`
+  );
+});
+
+test('a per-environment __proto__ services list fails closed', () => {
+  refusedWithEitherDecision(
+    `{ "services": [ ${ai} ], "env": { "production": { "__proto__": { "services": [ ${ai}, ${external} ] } } } }`
+  );
+  refusedWithEitherDecision(
+    `{ "env": { "__proto__": { "services": [ ${external} ] } } }`
+  );
+});
+
+test('a __proto__ key fails closed at any depth and in any spelling', () => {
+  for (const current of [
+    `{ "services": [ ${ai}, { "__proto__": { "binding": "MOUNT_EXTERNAL" }, "service": "tuturuuu-external" } ] }`,
+    `{ "__pro\\u0074o__": { "services": [ ${external} ] } }`,
+    `{ // c\n "__proto__": /* c */ { "services": [ ${external}, ], }, }`,
+    `{ "__proto__": { "services": [ ${external} `,
+  ])
+    refusedWithEitherDecision(current);
+});
+
+test('constructor and prototype keys fail closed at any depth', () => {
+  for (const key of ['constructor', 'prototype'])
+    for (const current of [
+      `{ "${key}": {}, "services": [ ${ai} ] }`,
+      `{ "services": [ ${ai} ], "vars": { "a": { "${key}": 1 } } }`,
+    ]) {
+      assert.equal(hasUnsafeConfigKey(current), true, current);
+      assert.deepEqual(
+        problems(commitUrl, addedGatewayMounts(config('ai'), current)),
+        [unsafeProblem],
+        current
+      );
+    }
+});
+
+test('ordinary configs, prose and string values carry no unsafe key', () => {
+  for (const current of [
+    config('ai', 'external'),
+    `{ "vars": { "NOTE": "__proto__ constructor prototype" }, "services": [ ${ai} ] }`,
+    `{ // "__proto__": {}\n "services": [ ${ai} ] }`,
+    `{ "__proto": 1, "proto__": 2, "constructors": 3, "services": [ ${ai} ] }`,
+  ]) {
+    assert.equal(hasUnsafeConfigKey(current), false, current);
+    assert.ok(
+      !addedGatewayMounts(config('ai'), current).includes(UNSAFE_GATEWAY_CONFIG)
+    );
+  }
+});
+
+// Pinned reader results: the guard finds exactly the bindings the deploy CLI
+// binds, or refuses the config outright.
+for (const { name, source, bound, unsafe } of parityCases)
+  test(`guard agrees with the deploy reader or refuses: ${name}`, () => {
+    const added = addedGatewayMounts('', source);
+    assert.equal(added.includes(UNSAFE_GATEWAY_CONFIG), unsafe === true);
+    if (unsafe || bound === null) return;
+    assert.deepEqual([...gatewayMountBindings(source)].sort(), bound);
+    assert.deepEqual([...added].sort(), bound);
+  });
