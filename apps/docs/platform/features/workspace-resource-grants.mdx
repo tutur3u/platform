@@ -22,7 +22,7 @@ are the pilot; other apps adopt the primitive by registering their resource type
 | Expiry | Required for partner grants (every grantee except the internal Tuturuuu workspace), in the future and at most 366 days ahead. An expired grant authorizes nothing; managers extend it instead of creating a duplicate. |
 | Uniqueness | One unrevoked grant per resource and grantee. |
 | Revocation | Terminal. A revoked grant cannot change; share again to restore access. Rows are never deleted except when a workspace is deleted. |
-| Audit | Every create, role or expiry change, revocation and cascade deletion writes one event with the actor and old and new role and expiry. Events are append-only for every role, including the service role and the table owner. |
+| Audit | Every create, role or expiry change, revocation and cascade deletion writes one event with the actor and old and new role and expiry. Events are append-only for clients and the service role. The table owner is blocked too unless it disables the events guard trigger. |
 | Feature flag | Each resource type has a workspace flag. `research_project` uses `research_app`: while it is off, the routes answer `404`. |
 
 ## Data model
