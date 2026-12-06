@@ -2,10 +2,9 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  open,
   readdir,
-  readFile,
   rm,
-  stat,
   symlink,
   writeFile,
 } from 'node:fs/promises';
@@ -26,6 +25,19 @@ async function temp(): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), 'research-onprem-cli-'));
   directories.push(directory);
   return directory;
+}
+
+async function readWithMode(
+  path: string
+): Promise<{ mode: number; text: string }> {
+  const handle = await open(path, 'r');
+  try {
+    const info = await handle.stat();
+    const text = await handle.readFile('utf8');
+    return { mode: info.mode & 0o777, text };
+  } finally {
+    await handle.close();
+  }
 }
 
 const secret = 'sentinel-secret-value-7f3a';
@@ -142,12 +154,9 @@ test('up --write emits the manifests as 0600 files into an empty directory', asy
     'compose.yaml',
     'research.env.example',
   ]);
-  expect((await stat(join(dir, 'deploy', 'compose.yaml'))).mode & 0o777).toBe(
-    0o600
-  );
-  expect(await readFile(join(dir, 'deploy', 'compose.yaml'), 'utf8')).toContain(
-    '127.0.0.1:5432:5432'
-  );
+  const compose = await readWithMode(join(dir, 'deploy', 'compose.yaml'));
+  expect(compose.mode).toBe(0o600);
+  expect(compose.text).toContain('127.0.0.1:5432:5432');
   expect(
     await runResearch(
       [
@@ -240,6 +249,16 @@ test('up never takes a config from generated or ingested content, its data or ou
     )
   ).toBe(1);
   expect(run.err.join('')).toContain('writable by other users');
+  const subdir = join(dir, 'not-a-file');
+  await mkdir(subdir);
+  const dirRun = io(dir);
+  expect(
+    await runResearch(
+      ['up', '--profile', 'onprem', '--config', 'not-a-file'],
+      dirRun.io
+    )
+  ).toBe(1);
+  expect(dirRun.err.join('')).toContain('--config must be a regular file');
 });
 
 test('node add prints the provider packet as a dry run and refuses any execute flag', async () => {
@@ -307,10 +326,13 @@ test('node add --register adds the node to an operator config once, as a local 0
     'research.json',
   ];
   expect(await runResearch(args, io(dir).io)).toBe(0);
-  expect(JSON.parse(await readFile(config, 'utf8')).nodes).toEqual([node]);
-  expect((await stat(config)).mode & 0o777).toBe(0o600);
+  const first = await readWithMode(config);
+  expect(JSON.parse(first.text).nodes).toEqual([node]);
+  expect(first.mode).toBe(0o600);
   expect(await runResearch(args, io(dir).io)).toBe(0);
-  expect(JSON.parse(await readFile(config, 'utf8')).nodes).toHaveLength(1);
+  const second = await readWithMode(config);
+  expect(JSON.parse(second.text).nodes).toHaveLength(1);
+  expect(second.mode).toBe(0o600);
   const changed = io(dir);
   expect(
     await runResearch(

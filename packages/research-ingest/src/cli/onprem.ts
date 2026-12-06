@@ -1,12 +1,13 @@
+import { constants } from 'node:fs';
 import {
   access,
   mkdir,
+  open,
   readdir,
-  readFile,
   realpath,
   rename,
-  stat,
   writeFile,
+  type FileHandle,
 } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
@@ -77,11 +78,40 @@ export async function contentRoot(path: string): Promise<string | null> {
   return null;
 }
 
+/** Opens for reading without blocking on a FIFO. */
+const configReadFlags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
+
+async function readCheckedConfigFile(
+  given: string,
+  real: string
+): Promise<string> {
+  let handle: FileHandle;
+  try {
+    handle = await open(real, configReadFlags);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EISDIR')
+      throw new TypeError('--config must be a regular file');
+    throw error;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new TypeError('--config must be a regular file');
+    if ((info.mode & 0o022) !== 0)
+      throw new TypeError(
+        `--config ${given} is writable by other users; run chmod go-w on it`
+      );
+    return await handle.readFile('utf8');
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Reads a profile config the operator owns. It names the hosts that receive
  * document text, so it is refused inside generated or ingested content, inside
  * the profile's own data and output directories (by name or through a
- * symlink), and when other users can write it.
+ * symlink), and when other users can write it. Mode and bytes come from a
+ * single open file handle.
  */
 export async function readOperatorProfile(
   io: CliIo,
@@ -90,18 +120,13 @@ export async function readOperatorProfile(
 ): Promise<{ path: string; config: ProfileConfig }> {
   const given = resolve(io.cwd, file);
   const real = await realpath(given);
-  const info = await stat(real);
-  if (!info.isFile()) throw new TypeError('--config must be a regular file');
-  if ((info.mode & 0o022) !== 0)
-    throw new TypeError(
-      `--config ${given} is writable by other users; run chmod go-w on it`
-    );
   for (const candidate of [given, real])
     if (await contentRoot(candidate))
       throw new TypeError(
         '--config must be an operator file, never one inside generated or ingested content'
       );
-  const config = JSON.parse(await readFile(real, 'utf8')) as ProfileConfig;
+  const text = await readCheckedConfigFile(given, real);
+  const config = JSON.parse(text) as ProfileConfig;
   const base = dirname(real);
   const data = resolve(base, config?.paths?.data ?? 'research-data');
   const out = resolve(base, config?.paths?.out ?? 'research-out');
