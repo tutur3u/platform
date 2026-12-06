@@ -8,7 +8,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(61);
+select plan(62);
 
 -- Fixture: A owns resources, B and D receive grants, C is unrelated, P is the
 -- personal workspace signup creates for user 05.
@@ -88,6 +88,18 @@ select ok(
   and not has_column_privilege('service_role', 'private.workspace_resource_grants', 'created_by', 'update')
   and has_column_privilege('service_role', 'private.workspace_resource_grants', 'role', 'update'),
   'the service role may update only role, expiry, actor and revocation columns'
+);
+
+-- The guard reads updated_at = -infinity as "the statement named updated_by",
+-- so no role other than the owner may write updated_at (or revoked_by).
+select ok(
+  not has_column_privilege('service_role', 'private.workspace_resource_grants', 'updated_at', 'update')
+  and not has_column_privilege('service_role', 'private.workspace_resource_grants', 'revoked_by', 'update')
+  and not has_column_privilege('authenticated', 'private.workspace_resource_grants', 'updated_at', 'update')
+  and not has_column_privilege('authenticated', 'private.workspace_resource_grants', 'revoked_by', 'update')
+  and not has_column_privilege('anon', 'private.workspace_resource_grants', 'updated_at', 'update')
+  and not has_column_privilege('anon', 'private.workspace_resource_grants', 'revoked_by', 'update'),
+  'no client or service-role write can set the actor marker or the revoker'
 );
 
 select is(

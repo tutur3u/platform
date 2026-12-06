@@ -9,7 +9,7 @@ create extension if not exists pgtap with schema extensions;
 
 set local search_path = public, extensions;
 
-select plan(27);
+select plan(29);
 
 -- Same fixture shape as workspace-resource-grants-lifecycle.sql.
 --   01 creator of A      02 manager of A   03 plain member of A
@@ -321,6 +321,28 @@ select is(
   'e6100000-0000-4000-8000-000000000002',
   'the audit event of that update names the acting user'
 );
+
+-- The guard on its own: as the table owner, RLS does not apply, but the
+-- request still carries an end-user JWT, so the guard binds the actor to
+-- auth.uid() and refuses any other named actor.
+select pg_temp.act_as('e6100000-0000-4000-8000-000000000002');
+select throws_ok(
+  $$insert into private.workspace_resource_grants
+      (id, resource_type, resource_id, owner_ws_id, grantee_ws_id, role, expires_at, created_by)
+    values ('e6100000-0000-4000-8000-000000000106', 'research_project', 'forged-owner',
+      'e6100000-0000-4000-8000-000000000010', 'e6100000-0000-4000-8000-000000000012',
+      'viewer', now() + interval '1 day', 'e6100000-0000-4000-8000-000000000001')$$,
+  '42501', 'A client may only act as itself',
+  'the guard alone rejects an end-user insert that names another user as the actor'
+);
+select throws_ok(
+  $$update private.workspace_resource_grants
+    set role = 'viewer', updated_by = 'e6100000-0000-4000-8000-000000000001'
+    where id = 'e6100000-0000-4000-8000-000000000101'$$,
+  '42501', 'A client may only act as itself',
+  'the guard alone rejects an end-user update that names another user as the actor'
+);
+select set_config('request.jwt.claims', null, true);
 
 select * from finish();
 rollback;
