@@ -2,8 +2,13 @@
 // admission commit URL on the gateway config's usage-allowlist entry. The
 // guard test covers the same rule through the allowlist transition.
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const test = require('node:test');
 const {
+  ADMISSION_SOURCE,
   COMMIT_ONLY_MOUNT_APPS,
   UNSAFE_GATEWAY_CONFIG,
   GATEWAY_MOUNT_ADMISSION_RULES,
@@ -13,6 +18,7 @@ const {
   gatewayMountBindings,
   hasUnsafeConfigKey,
   gatewayMountDecisionApp,
+  gitCommitPatch,
 } = require('./gateway-mount-admission.js');
 const parityCases = require('./fixtures/gateway-mount-parity/cases.js');
 
@@ -413,5 +419,164 @@ test('the Research rule never admits a gateway config with an unsafe key', () =>
       `{ "services": [ ${research} ], "env": { "x": { "prototype": {} } } }`,
     ])
       assert.deepEqual(check(current), [refused], `${decision} ${current}`);
+  }
+});
+
+function createAdmissionFixtureRepo(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gateway-mount-adm-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const repo = path.join(dir, 'repo');
+  fs.mkdirSync(path.join(repo, path.dirname(ADMISSION_SOURCE)), {
+    recursive: true,
+  });
+  const git = (args, cwd = repo) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: 'test',
+        GIT_AUTHOR_EMAIL: 'test@example.com',
+        GIT_COMMITTER_NAME: 'test',
+        GIT_COMMITTER_EMAIL: 'test@example.com',
+      },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  const commitRule = (content, message) => {
+    fs.writeFileSync(path.join(repo, ADMISSION_SOURCE), content);
+    git(['add', '--', ADMISSION_SOURCE]);
+    git(['commit', '-m', message]);
+    return git(['rev-parse', 'HEAD']);
+  };
+  git(['init', '-b', 'main']);
+  const baseBody =
+    "const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({\n  'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,\n});\n";
+  const withResearchRule =
+    "const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({\n  'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,\n  'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']),\n});\n";
+
+  const initial = commitRule(baseBody, 'chore: initial rules');
+  const landedRule = commitRule(withResearchRule, 'chore: admit research rule');
+  const mainTip = commitRule(
+    `${withResearchRule}// landed follow-up\n`,
+    'chore: main tip'
+  );
+
+  // Unmerged side-branch commit reachable in git objects but not in mainTip.
+  git(['checkout', '-q', '-b', 'side-unmerged', initial]);
+  const sideRule = commitRule(withResearchRule, 'chore: unmerged side rule');
+
+  // Change-only commit on top of mainTip (ancestor of HEAD, NOT mainTip).
+  git(['checkout', '-q', '-b', 'pr-change', mainTip]);
+  const prOnlyRule = commitRule(
+    `${baseBody}  'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']), // pr-only\n`,
+    'chore: change-only rule'
+  );
+
+  // Shallow clones of the repo (depth 1 omits mainTip; depth 2 is still shallow).
+  const shallow1 = path.join(dir, 'shallow-1');
+  const shallow2 = path.join(dir, 'shallow-2');
+  git(['clone', '--depth=1', `file://${repo}`, shallow1], dir);
+  git(['clone', '--depth=2', `file://${repo}`, shallow2], dir);
+
+  return {
+    repo,
+    initial,
+    landedRule,
+    mainTip,
+    sideRule,
+    prOnlyRule,
+    shallow1,
+    shallow2,
+  };
+}
+
+test('gitCommitPatch reads a landed ancestor commit and refuses non-ancestors, change-only commits, missing base and shallow clones', (t) => {
+  const {
+    repo,
+    landedRule,
+    mainTip,
+    sideRule,
+    prOnlyRule,
+    shallow1,
+    shallow2,
+  } = createAdmissionFixtureRepo(t);
+  const url = (sha) => `https://github.com/tutur3u/platform/commit/${sha}`;
+
+  // Landed ancestor of the base returns the real patch and passes.
+  const patch = gitCommitPatch(repo, mainTip)(landedRule);
+  assert.match(patch, /IRIS-GATEWAY-MOUNT-ADMISSION-20261206/u);
+  assert.deepEqual(
+    admissionCommitProblems(
+      configPath,
+      allowlist(url(landedRule)),
+      ['research'],
+      gitCommitPatch(repo, mainTip)
+    ),
+    []
+  );
+
+  // Unmerged non-ancestor commit is refused.
+  assert.throws(() => gitCommitPatch(repo, mainTip)(sideRule));
+  assert.match(
+    admissionCommitProblems(
+      configPath,
+      allowlist(url(sideRule)),
+      ['research'],
+      gitCommitPatch(repo, mainTip)
+    ).join('\n'),
+    /cannot read admission commit/u
+  );
+
+  // Commit existing only in the change itself (ancestor of HEAD, not base) is refused.
+  assert.throws(() => gitCommitPatch(repo, mainTip)(prOnlyRule));
+  assert.match(
+    admissionCommitProblems(
+      configPath,
+      allowlist(url(prOnlyRule)),
+      ['research'],
+      gitCommitPatch(repo, mainTip)
+    ).join('\n'),
+    /cannot read admission commit/u
+  );
+
+  // Missing, blank, flag-like, or unknown base and invalid commit SHAs fail closed.
+  for (const badBase of [undefined, '', '   ', '-x', '--all'])
+    assert.throws(
+      () => gitCommitPatch(repo, badBase)(landedRule),
+      /missing base revision/u
+    );
+  for (const badSha of [`-${'a'.repeat(39)}`, 'HEAD', 'a'.repeat(39)])
+    assert.throws(
+      () => gitCommitPatch(repo, mainTip)(badSha),
+      /invalid admission commit/u
+    );
+  for (const badBase of [undefined, '', '   ', '--all', 'f'.repeat(40)]) {
+    assert.throws(() => gitCommitPatch(repo, badBase)(landedRule));
+    assert.match(
+      admissionCommitProblems(
+        configPath,
+        allowlist(url(landedRule)),
+        ['research'],
+        gitCommitPatch(repo, badBase)
+      ).join('\n'),
+      /cannot read admission commit/u
+    );
+  }
+
+  // Shallow checkouts fail closed even when the base commit is present.
+  for (const shallow of [shallow1, shallow2]) {
+    assert.throws(
+      () => gitCommitPatch(shallow, mainTip)(landedRule),
+      /shallow/u
+    );
+    assert.match(
+      admissionCommitProblems(
+        configPath,
+        allowlist(url(landedRule)),
+        ['research'],
+        gitCommitPatch(shallow, mainTip)
+      ).join('\n'),
+      /cannot read admission commit/u
+    );
   }
 });

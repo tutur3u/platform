@@ -500,7 +500,11 @@ function gatewayMountReuseProblems(previous, current) {
 function validateAllowlistTransition(
   previous,
   current,
-  { mountsAdded, readCommitPatch = gitCommitPatch(REPO_ROOT) } = {}
+  {
+    mountsAdded,
+    baseRef,
+    readCommitPatch = gitCommitPatch(REPO_ROOT, baseRef),
+  } = {}
 ) {
   const problems = [];
   for (const [file, entry] of Object.entries(current.files)) {

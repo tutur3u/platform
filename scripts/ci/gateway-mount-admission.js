@@ -1,4 +1,5 @@
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 
 // Gateway mounts that the dated standing rule never admits. Each one needs
 // its own landed admission commit, cited by full URL on the gateway config's
@@ -36,6 +37,8 @@ const GATEWAY_MOUNT_APPS = Object.freeze([
   'mail',
   'tasks',
 ]);
+// Admission rule lines must stay single-line so RULE_LINE matches the added
+// entry in ADMISSION_SOURCE diffs.
 const GATEWAY_MOUNT_ADMISSION_RULES = Object.freeze({
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261128': GATEWAY_MOUNT_APPS,
   'IRIS-GATEWAY-MOUNT-ADMISSION-20261206': Object.freeze(['research']),
@@ -202,7 +205,11 @@ function datedMountRefProblems(configPath, allowlist, mountsAdded = []) {
 
 /** The file whose history holds the dated gateway mount rules. */
 const ADMISSION_SOURCE = 'scripts/ci/gateway-mount-admission.js';
+// Admission rule lines in ADMISSION_SOURCE must stay single-line so RULE_LINE
+// matches the added `+` line cleanly.
 const RULE_LINE = /^\+\s*'(IRIS-GATEWAY-MOUNT-ADMISSION-\d{8})'\s*:(.*)$/u;
+const FULL_SHA = /^[0-9a-f]{40}$/u;
+const ZERO_SHA = /^0{40}$/u;
 
 /**
  * Problems for added mounts outside the commit-only list whose gateway
@@ -250,14 +257,123 @@ function admissionCommitProblems(
   return problems;
 }
 
-/** Reads a commit's ADMISSION_SOURCE patch from the repository at `repoRoot`. */
-function gitCommitPatch(repoRoot) {
-  return (sha) =>
-    execFileSync('git', ['show', '--format=', sha, '--', ADMISSION_SOURCE], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+/**
+ * Resolves the pre-change base commit in CI from `GITHUB_EVENT_PATH` by
+ * GitHub event type, with no `HEAD^1` fallback anywhere:
+ * 1. `pull_request` / `pull_request_target` (any action, including
+ *    `synchronize`): `pull_request.base.sha` (never `before`, which is the
+ *    previous PR head on `synchronize`).
+ * 2. `merge_group`: `merge_group.base_sha`.
+ * 3. `push` to the default branch (`refs/heads/<default>`): `before`, which
+ *    must be a non-zero 40-hex commit present in the checkout.
+ * 4. `push` to any other branch (including `release-please--branches--**`
+ *    force-pushes) and `workflow_dispatch`: `git merge-base HEAD
+ *    origin/<default>` (default branch from `event.repository.default_branch`,
+ *    falling back to `main`), verified as an ancestor of `origin/<default>`.
+ * 5. Missing/unreadable event file or unknown event: fails closed.
+ */
+function resolveGuardBase({
+  git,
+  env = process.env,
+  readFile = fs.readFileSync,
+}) {
+  if (!env.GITHUB_EVENT_PATH)
+    throw new Error('missing GITHUB_EVENT_PATH for CI base resolution');
+  let event;
+  try {
+    event = JSON.parse(readFile(env.GITHUB_EVENT_PATH, 'utf8'));
+  } catch (error) {
+    throw new Error(
+      `cannot read GITHUB_EVENT_PATH for CI base resolution: ${error.message}`
+    );
+  }
+  if (!event || typeof event !== 'object' || Array.isArray(event))
+    throw new Error('invalid GITHUB_EVENT_PATH payload for CI base resolution');
+
+  const eventName = env.GITHUB_EVENT_NAME;
+  const requireCommit = (candidate, label) => {
+    if (!FULL_SHA.test(candidate ?? '') || ZERO_SHA.test(candidate))
+      throw new Error(
+        `missing or zero ${label} for CI base resolution; no HEAD^1 fallback`
+      );
+    return git(['rev-parse', '--verify', `${candidate}^{commit}`]);
+  };
+  const defaultBranchName = () => {
+    const raw = event.repository?.default_branch;
+    const branch = typeof raw === 'string' && raw.trim() ? raw.trim() : 'main';
+    if (!/^[^\s-][^\s]*$/u.test(branch) || branch.includes('..'))
+      throw new Error(`invalid default branch ${String(raw)}`);
+    return branch;
+  };
+  const defaultBranchMergeBase = () => {
+    const remoteRef = `origin/${defaultBranchName()}`;
+    const remoteCommit = git([
+      'rev-parse',
+      '--verify',
+      `${remoteRef}^{commit}`,
+    ]).trim();
+    const base = git(['merge-base', 'HEAD', remoteCommit]).trim();
+    const baseCommit = requireCommit(base, `${remoteRef} merge-base`).trim();
+    git(['merge-base', '--is-ancestor', baseCommit, remoteCommit]);
+    return baseCommit;
+  };
+
+  if (
+    eventName === 'pull_request' ||
+    eventName === 'pull_request_target' ||
+    (!eventName && event.pull_request)
+  )
+    return requireCommit(
+      event.pull_request?.base?.sha,
+      `${eventName || 'pull_request'}.base.sha`
+    );
+
+  if (eventName === 'merge_group' || (!eventName && event.merge_group))
+    return requireCommit(event.merge_group?.base_sha, 'merge_group.base_sha');
+
+  if (eventName === 'push' || (!eventName && 'before' in event)) {
+    const ref = event.ref ?? env.GITHUB_REF;
+    if (!ref || ref === `refs/heads/${defaultBranchName()}`)
+      return requireCommit(event.before, 'push.before');
+    return defaultBranchMergeBase();
+  }
+
+  if (eventName === 'workflow_dispatch') return defaultBranchMergeBase();
+
+  throw new Error(
+    `unsupported CI event ${eventName || '(unknown)'} for base resolution; no HEAD^1 fallback`
+  );
+}
+
+/**
+ * Reads a landed commit's ADMISSION_SOURCE patch from `repoRoot`.
+ * Fails closed unless `baseRef` (the pre-change base revision) resolves to a
+ * commit in a non-shallow repository and `sha` is an ancestor of `baseRef`, so
+ * unmerged commits and commits introduced by the change itself are refused.
+ */
+function gitCommitPatch(repoRoot, baseRef) {
+  return (sha) => {
+    if (typeof baseRef !== 'string' || !/^[^\s-][^\s]*$/u.test(baseRef.trim()))
+      throw new Error('missing base revision for admission commit check');
+    if (typeof sha !== 'string' || !FULL_SHA.test(sha))
+      throw new Error(`invalid admission commit ${String(sha)}`);
+    const git = (args) =>
+      execFileSync('git', args, {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+    if (git(['rev-parse', '--is-shallow-repository']).trim() === 'true')
+      throw new Error('shallow repository cannot verify admission ancestry');
+    const base = git([
+      'rev-parse',
+      '--verify',
+      `${baseRef.trim()}^{commit}`,
+    ]).trim();
+    const commit = git(['rev-parse', '--verify', `${sha}^{commit}`]).trim();
+    git(['merge-base', '--is-ancestor', commit, base]);
+    return git(['show', '--format=', commit, '--', ADMISSION_SOURCE]);
+  };
 }
 
 module.exports = {
@@ -274,4 +390,5 @@ module.exports = {
   hasUnsafeConfigKey,
   gatewayMountDecisionApp,
   gitCommitPatch,
+  resolveGuardBase,
 };

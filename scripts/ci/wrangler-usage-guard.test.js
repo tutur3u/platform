@@ -8,7 +8,10 @@ const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const test = require('node:test');
-const { addedGatewayMounts } = require('./gateway-mount-admission.js');
+const {
+  addedGatewayMounts,
+  resolveGuardBase,
+} = require('./gateway-mount-admission.js');
 const {
   ALLOWLIST_PATH,
   GATEWAY_MOUNT_CONFIG,
@@ -30,30 +33,6 @@ const {
 
 const allowlist = readAllowlist();
 
-/**
- * The revision this change is compared with: the pushed range's `before`, or
- * the pull request base, when the checkout has it; otherwise `HEAD^1` (the
- * pull request merge ref's base, or the previous pushed commit).
- */
-function guardBase(git) {
-  let event = {};
-  try {
-    event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  } catch {
-    // Local runs and events without a payload use HEAD^1.
-  }
-  for (const candidate of [event.before, event.pull_request?.base?.sha]) {
-    if (!/^[0-9a-f]{40}$/u.test(candidate ?? '') || /^0+$/u.test(candidate))
-      continue;
-    try {
-      return git(['rev-parse', '--verify', `${candidate}^{commit}`]);
-    } catch {
-      // Shallow checkouts may not contain it.
-    }
-  }
-  return git(['rev-parse', '--verify', 'HEAD^1']);
-}
-
 function baseAllowlist() {
   const git = (args) =>
     execFileSync('git', args, {
@@ -61,11 +40,11 @@ function baseAllowlist() {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-  // CI checks out at least fetch-depth 2. A missing base in CI must fail
-  // rather than silently skip the comparison.
+  // CI checks out full history. A missing base in CI must fail closed rather
+  // than silently skipping the comparison or falling back to HEAD^1.
   let ref;
   if (process.env.GITHUB_ACTIONS) {
-    ref = guardBase(git);
+    ref = resolveGuardBase({ git });
   } else {
     try {
       ref = git(['merge-base', 'HEAD', 'origin/main']);
@@ -536,6 +515,7 @@ test('allowlist only shrinks relative to its base', (t) => {
   assert.deepEqual(
     validateAllowlistTransition(base.allowlist, allowlist, {
       mountsAdded: base.mountsAdded,
+      baseRef: base.ref,
     }),
     [],
     base.ref
