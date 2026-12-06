@@ -3,7 +3,7 @@ BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SET LOCAL search_path = public, extensions, pg_catalog;
 
-SELECT extensions.plan(45);
+SELECT extensions.plan(47);
 
 -- Self-contained test fixture users (works on both minimal PGlite and full Supabase schemas)
 DO $seed_auth$
@@ -300,6 +300,13 @@ SELECT extensions.throws_ok(
       ARRAY[E'00000000-0000-4000-8000-000000007001/photo\n.png'])$$,
   '23514', NULL, 'trigger refuses control characters in images on insert'
 );
+SELECT extensions.throws_ok(
+  $$INSERT INTO public.support_inquiries (id, name, email, subject, message, creator_id, images)
+    VALUES ('00000000-0000-4000-8000-000000007311', 'User A', 'a@example.test',
+      'Lookalike creator prefix', 'Refused by trigger', '00000000-0000-4000-8000-000000007001',
+      ARRAY['00000000-0000-4000-8000-000000007001x/a.png'])$$,
+  '23514', NULL, 'trigger refuses lookalike creator prefix without slash boundary on insert'
+);
 
 RESET ROLE;
 
@@ -318,7 +325,7 @@ VALUES (
 ALTER TABLE public.support_inquiries
   ENABLE TRIGGER trg_support_inquiries_enforce_write_invariants;
 
-CREATE TEMP TABLE _legacy_patch_probe (updated_rows int);
+CREATE TEMP TABLE _legacy_patch_probe (label text primary key, updated_rows int);
 GRANT INSERT ON TABLE _legacy_patch_probe TO service_role;
 
 SET LOCAL ROLE service_role;
@@ -329,12 +336,13 @@ WITH upd AS (
   WHERE id = '00000000-0000-4000-8000-000000007401'
   RETURNING 1
 )
-INSERT INTO _legacy_patch_probe SELECT count(*)::int FROM upd;
+INSERT INTO _legacy_patch_probe (label, updated_rows)
+SELECT 'triage', count(*)::int FROM upd;
 
 RESET ROLE;
 
 SELECT extensions.is(
-  (SELECT updated_rows FROM _legacy_patch_probe LIMIT 1), 1,
+  (SELECT updated_rows FROM _legacy_patch_probe WHERE label = 'triage'), 1,
   'service_role is_read/is_resolved update on violating legacy row succeeds with 1 affected row'
 );
 SELECT extensions.is(
@@ -345,24 +353,54 @@ SELECT extensions.is(
 
 SET LOCAL ROLE service_role;
 
-SELECT extensions.lives_ok(
-  $$UPDATE public.support_inquiries
-    SET images = ARRAY['00000000-0000-4000-8000-000000007002/planted-legacy.png']
-    WHERE id = '00000000-0000-4000-8000-000000007401'$$,
-  're-sending identical unchanged images passes change-only trigger'
+WITH upd AS (
+  UPDATE public.support_inquiries
+  SET images = ARRAY['00000000-0000-4000-8000-000000007002/planted-legacy.png']
+  WHERE id = '00000000-0000-4000-8000-000000007401'
+  RETURNING 1
+)
+INSERT INTO _legacy_patch_probe (label, updated_rows)
+SELECT 'resend', count(*)::int FROM upd;
+
+RESET ROLE;
+
+SELECT extensions.is(
+  (SELECT updated_rows FROM _legacy_patch_probe WHERE label = 'resend'), 1,
+  're-sending identical unchanged images passes change-only trigger with 1 affected row'
 );
+
+SET LOCAL ROLE service_role;
+
 SELECT extensions.throws_ok(
   $$UPDATE public.support_inquiries
     SET images = ARRAY['00000000-0000-4000-8000-000000007002/different-invalid.png']
     WHERE id = '00000000-0000-4000-8000-000000007401'$$,
   '23514', NULL, 'updating images to a different invalid value is refused with 23514'
 );
-SELECT extensions.lives_ok(
-  $$UPDATE public.support_inquiries
-    SET images = ARRAY['00000000-0000-4000-8000-000000007001/repaired.png']
-    WHERE id = '00000000-0000-4000-8000-000000007401'$$,
-  'repairing images to an owned prefix succeeds'
+
+WITH upd AS (
+  UPDATE public.support_inquiries
+  SET images = ARRAY['00000000-0000-4000-8000-000000007001/repaired.png']
+  WHERE id = '00000000-0000-4000-8000-000000007401'
+  RETURNING 1
+)
+INSERT INTO _legacy_patch_probe (label, updated_rows)
+SELECT 'repair', count(*)::int FROM upd;
+
+RESET ROLE;
+
+SELECT extensions.is(
+  (SELECT updated_rows FROM _legacy_patch_probe WHERE label = 'repair'), 1,
+  'repairing images to an owned prefix succeeds with 1 affected row'
 );
+SELECT extensions.is(
+  (SELECT images FROM public.support_inquiries
+   WHERE id = '00000000-0000-4000-8000-000000007401'),
+  ARRAY['00000000-0000-4000-8000-000000007001/repaired.png'],
+  'repaired inquiry row stores the updated owned-prefix images array'
+);
+
+SET LOCAL ROLE service_role;
 
 -- Seed a creator-prefixed row owned by user 7003, then rekey public.users.id -> 7004
 -- to verify fk_support_inquiries_creator_id ON UPDATE CASCADE does not trip.

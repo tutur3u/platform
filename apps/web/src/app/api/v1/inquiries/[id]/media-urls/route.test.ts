@@ -269,6 +269,33 @@ describe('POST /api/v1/inquiries/[id]/media-urls', () => {
     expect(state.sign).toHaveBeenCalledWith(ownPath, 300);
   });
 
+  it('runs collision lookup and signs only the owned path in a mixed creator/victim batch when row.id collides with victim', async () => {
+    state.rowId = victim;
+    state.publicUserCollision = true;
+    const ownPath = `${actor}/own.png`;
+    const victimPath = `${victim}/x.png`;
+    state.images = [ownPath, victimPath];
+
+    const result = await postMediaUrls([ownPath, victimPath]);
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({
+      urls: { [ownPath]: 'https://example.test/signed' },
+    });
+    expect(state.usersQuerySpy).toHaveBeenCalled();
+    expect(state.sign).toHaveBeenCalledTimes(1);
+    expect(state.sign).toHaveBeenCalledWith(ownPath, 300);
+  });
+
+  it('runs collision lookup and denies a bare filename starting with creator id when row.id collides with victim', async () => {
+    state.rowId = victim;
+    state.publicUserCollision = true;
+    const bareActorPrefixed = `${actor}.png`;
+
+    expect(await sign(bareActorPrefixed)).toEqual({ urls: {} });
+    expect(state.usersQuerySpy).toHaveBeenCalled();
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
   it('refuses foreign inquiry prefix and lookalike prefixes', async () => {
     for (const path of [
       `${otherInquiryId}/secret.png`,
