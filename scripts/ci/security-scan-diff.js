@@ -58,7 +58,9 @@ function auditAdvisories(report) {
       advisory: String(advisory.url ?? advisory.id)
         .split('/')
         .pop(),
-      key: `${pkg}|${advisory.url ?? advisory.id}`,
+      // One advisory can list several vulnerable ranges of a package (ws 7.x
+      // and 8.x), and each range is a separate finding.
+      key: `${pkg}|${advisory.url ?? advisory.id}|${advisory.vulnerable_versions ?? ''}`,
       package: pkg,
       severity: String(advisory.severity ?? 'unknown').toLowerCase(),
       title: advisory.title ?? '',

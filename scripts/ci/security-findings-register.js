@@ -58,6 +58,7 @@ function statusOf(state) {
 
 function fromBunAudit(report) {
   return auditAdvisories(report).map((item) => ({
+    advisory: item.advisory,
     confirmed: true,
     detail: `${item.package} ${item.vulnerableVersions} (${item.advisory})`,
     id: stableId('bun', item.key),
@@ -76,6 +77,7 @@ function fromDependabot(alerts) {
     const pkg = alert.dependency?.package?.name ?? 'unknown';
     const manifest = alert.dependency?.manifest_path ?? '';
     return {
+      advisory: ghsa,
       confirmed: true,
       detail: `${pkg} in ${manifest} (${ghsa})`,
       id: stableId('dependabot', `${ghsa}|${pkg}|${manifest}`),
@@ -152,16 +154,45 @@ function acceptanceStatus(item, now) {
   return now < Date.parse(item.expiresAt) ? 'accepted' : 'expired';
 }
 
+// An acceptance names its advisory and, optionally, the exact finding ID. One
+// advisory can cover several findings (one per package, manifest or vulnerable
+// range), so an acceptance without a findingId applies only when its advisory
+// matches exactly one finding; otherwise it accepts nothing and is reported as
+// ambiguous.
+function acceptanceTargets(item, entry) {
+  return (
+    typeof item?.advisory === 'string' &&
+    item.advisory.length > 0 &&
+    ['bun-audit', 'dependabot'].includes(entry.source) &&
+    entry.advisory === item.advisory &&
+    (item.findingId === undefined || item.findingId === entry.id)
+  );
+}
+
 function applyAcceptances(entries, acceptances, now = Date.now()) {
-  return entries.map((entry) => {
-    const candidates = acceptances.filter(
+  const ambiguous = new Set(
+    acceptances.filter(
       (item) =>
-        typeof item?.advisory === 'string' &&
-        item.advisory.length > 0 &&
-        ['bun-audit', 'dependabot'].includes(entry.source) &&
-        `${entry.detail} ${entry.reference}`.includes(item.advisory)
+        item?.findingId === undefined &&
+        entries.filter((entry) => acceptanceTargets(item, entry)).length > 1
+    )
+  );
+  return entries.map((entry) => {
+    const targeting = acceptances.filter((item) =>
+      acceptanceTargets(item, entry)
     );
-    if (candidates.length === 0) return entry;
+    if (targeting.length === 0) return entry;
+    const candidates = targeting.filter((item) => !ambiguous.has(item));
+    if (candidates.length === 0) {
+      return {
+        ...entry,
+        acceptance: {
+          advisory: targeting[0].advisory,
+          expiresAt: targeting[0].expiresAt ?? null,
+          status: 'ambiguous',
+        },
+      };
+    }
     // A renewal appended after an expired or pending entry must still apply,
     // so prefer any acceptance in force; otherwise annotate the first match.
     const match =

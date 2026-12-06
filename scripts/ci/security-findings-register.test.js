@@ -325,3 +325,102 @@ test('a definer-record acceptance never changes a dependency finding', () => {
   ]);
   assert.deepEqual(applied, entries);
 });
+
+const wsAudit = () =>
+  fromBunAudit({
+    ws: [
+      {
+        id: 1,
+        severity: 'high',
+        title: 'synthetic',
+        url: 'https://github.com/advisories/GHSA-3h5v-q93c-6h6q',
+        vulnerable_versions: '>=7.0.0 <7.5.10',
+      },
+      {
+        id: 2,
+        severity: 'high',
+        title: 'synthetic',
+        url: 'https://github.com/advisories/GHSA-3h5v-q93c-6h6q',
+        vulnerable_versions: '>=8.0.0 <8.17.1',
+      },
+    ],
+  });
+
+test('each vulnerable range of one advisory is its own finding', () => {
+  const [seven, eight] = wsAudit();
+  assert.notEqual(seven.id, eight.id);
+  assert.match(seven.detail, /7\.5\.10/u);
+  assert.match(eight.detail, /8\.17\.1/u);
+  assert.equal(seven.advisory, eight.advisory);
+});
+
+test('an acceptance never covers another range of the same advisory', () => {
+  const entries = wsAudit();
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const approved = {
+    advisory: 'GHSA-3h5v-q93c-6h6q',
+    approvedAt: '2026-12-05',
+    approvedBy: 'release-authority',
+    expiresAt: '2027-01-05',
+    proposedAt: '2026-12-05',
+    status: 'accepted',
+  };
+  const build = (acceptances) =>
+    buildRegister({
+      coverage: [],
+      entries: applyAcceptances(entries, acceptances, now),
+      generatedAt: 'now',
+      sha: 'a'.repeat(40),
+    });
+
+  // Advisory-only: it matches both ranges, so it accepts neither.
+  const ambiguous = build([approved]);
+  assert.deepEqual(
+    ambiguous.entries.map((entry) => [entry.status, entry.acceptance?.status]),
+    [
+      ['open', 'ambiguous'],
+      ['open', 'ambiguous'],
+    ]
+  );
+  assert.equal(ambiguous.blockers.length, 2);
+
+  // Naming the 8.x finding accepts only that range; 7.x still blocks.
+  const [seven, eight] = entries;
+  const scoped = build([{ ...approved, findingId: eight.id }]);
+  const byId = Object.fromEntries(scoped.entries.map((e) => [e.id, e]));
+  assert.equal(byId[eight.id].status, 'accepted');
+  assert.equal(byId[seven.id].status, 'open');
+  assert.equal(byId[seven.id].acceptance, undefined);
+  assert.deepEqual(scoped.blockers, [seven.id]);
+});
+
+test('an acceptance matches the exact advisory, never a substring of the finding', () => {
+  const entries = wsAudit();
+  const now = Date.parse('2026-12-06T00:00:00Z');
+  const [, eight] = entries;
+  for (const advisory of ['ws', 'GHSA-3h5v', '8.17.1']) {
+    const applied = applyAcceptances(
+      entries,
+      [
+        {
+          advisory,
+          approvedAt: '2026-12-05',
+          approvedBy: 'release-authority',
+          expiresAt: '2027-01-05',
+          findingId: eight.id,
+          proposedAt: '2026-12-05',
+          status: 'accepted',
+        },
+      ],
+      now
+    );
+    assert.deepEqual(
+      applied.map((entry) => [entry.status, entry.acceptance]),
+      [
+        ['open', undefined],
+        ['open', undefined],
+      ],
+      advisory
+    );
+  }
+});

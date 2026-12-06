@@ -50,7 +50,28 @@ A candidate never runs the full CodeQL pass, which takes about 40 minutes.
   code: the release authority decides on rollback, a fix forward or a recorded
   risk acceptance. Medium and low findings never block a release.
 
-Regression coverage: `scripts/ci/release-candidate-codeql.test.mjs`.
+- **Dependency findings.** A Bun audit finding is keyed by package,
+  advisory and vulnerable range, so one advisory that lists two ranges of a
+  package (for example `ws` 7.x and 8.x) is two findings with two IDs. A
+  Dependabot finding is keyed by advisory, package and manifest.
+- **Dependency risk acceptances.** An entry in
+  `.github/security/risk-acceptances.json` names the exact advisory ID and,
+  when that advisory covers more than one finding, the exact `findingId`. An
+  acceptance without a `findingId` that matches more than one finding accepts
+  none of them; the register marks them `ambiguous` and they stay blockers.
+- **Coverage limits.** The dependency audit reads lockfiles and Dependabot
+  alerts. It does not see vendored bundles committed as files, such as
+  `apps/mobile/assets/mermaid/mermaid.min.js` and the DOMPurify copy inside
+  it. Those are tracked as Desk findings until a lockfile owns them.
+- **Refreshing the register.** After a fix lands, dispatch Security Checks
+  with `codeql=false` on main to rebuild the register without waiting for the
+  nightly run. The register does not run on main pushes: that path would
+  run the full CodeQL job outside the promotion gate, and every new upstream
+  advisory would turn unrelated pushes red.
+
+Regression coverage: `scripts/ci/release-candidate-codeql.test.mjs`,
+`scripts/ci/security-findings-register.test.js` and
+`scripts/ci/security-scan-diff.test.js`.
 
 ## Procedure (production owner)
 

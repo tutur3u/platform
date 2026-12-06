@@ -38,6 +38,32 @@ test('only new high/critical advisories block', () => {
   assert.equal(newBlockingAdvisories(head, {}).length, 2);
 });
 
+test('a new vulnerable range of a known advisory is a new advisory', () => {
+  const base = {
+    ws: [
+      {
+        ...advisory('https://x.invalid/GHSA-ws', 'high'),
+        vulnerable_versions: '>=8.0.0 <8.17.1',
+      },
+    ],
+  };
+  const head = {
+    ws: [
+      ...base.ws,
+      {
+        ...advisory('https://x.invalid/GHSA-ws', 'high'),
+        vulnerable_versions: '>=7.0.0 <7.5.10',
+      },
+    ],
+  };
+  assert.deepEqual(
+    newBlockingAdvisories(head, base).map(
+      ({ vulnerableVersions }) => vulnerableVersions
+    ),
+    ['>=7.0.0 <7.5.10']
+  );
+});
+
 test('the audit diff logs counts only and fails closed on new advisories', (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scan-diff-'));
   t.after(() => {
