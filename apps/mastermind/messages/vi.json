@@ -983,7 +983,7 @@
     "role_editor_description": "Có thể xem và thay đổi nội dung.",
     "role_label": "Vai trò",
     "role_owner": "Chủ sở hữu",
-    "role_owner_description": "Toàn quyền, bao gồm cả chia sẻ.",
+    "role_owner_description": "Toàn quyền với nội dung, trừ chia sẻ.",
     "role_placeholder": "Chọn vai trò",
     "role_reviewer": "Người đánh giá",
     "role_reviewer_description": "Có thể xem và để lại đánh giá.",

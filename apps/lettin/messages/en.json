@@ -1894,7 +1894,7 @@
     "role_editor_description": "Can view and change content.",
     "role_label": "Role",
     "role_owner": "Owner",
-    "role_owner_description": "Full control, including sharing.",
+    "role_owner_description": "Full control of the content, except sharing.",
     "role_placeholder": "Choose a role",
     "role_reviewer": "Reviewer",
     "role_reviewer_description": "Can view and leave reviews.",
