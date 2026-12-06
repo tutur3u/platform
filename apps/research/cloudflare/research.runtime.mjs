@@ -139,7 +139,10 @@ test(
     const scripts = scriptOpenTags(html);
     assert.ok(scripts.length > 0, 'The document emits its head scripts');
     for (const tag of scripts)
-      assert.match(tag, new RegExp(`nonce="${nonce}"`, 'u'));
+      assert.ok(
+        tag.includes(`nonce="${nonce}"`),
+        'Every head script carries the document CSP nonce'
+      );
     assert.doesNotMatch(html, /dangerouslySetInnerHTML/u);
 
     for (const [url, label] of [
