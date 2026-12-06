@@ -79,12 +79,29 @@ export function cloudflareMountRead(token, fetcher = fetch) {
 }
 
 async function servingDeployment(worker, read) {
-  const deployment = (await read(worker, 'deployments'))?.deployments?.[0];
+  const deployments = (await read(worker, 'deployments'))?.deployments;
+  assert.ok(
+    Array.isArray(deployments) && deployments.length > 0,
+    `${worker}: expected one version serving 100%`
+  );
+  const created = (row) => Date.parse(row?.created_on);
+  assert.ok(
+    deployments.every((row) => Number.isFinite(created(row))),
+    `${worker}: deployment timestamp is invalid`
+  );
+  // Cloudflare returns deployments newest first, including equal timestamps.
+  assert.ok(
+    deployments.every(
+      (row, index) =>
+        index === 0 || created(row) <= created(deployments[index - 1])
+    ),
+    `${worker}: deployments are not ordered newest first`
+  );
+  const deployment = deployments[0];
   const versions = deployment?.versions ?? [];
   const serving = versions.filter(({ percentage }) => percentage === 100);
   assert.ok(
     UUID.test(deployment?.id ?? '') &&
-      Number.isFinite(Date.parse(deployment.created_on)) &&
       serving.length === 1 &&
       UUID.test(serving[0].version_id ?? '') &&
       versions.every(

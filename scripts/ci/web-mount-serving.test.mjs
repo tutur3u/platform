@@ -252,3 +252,56 @@ test('Web removal verifies the launcher, callback and fallback artifacts before 
   workers[families.at(-1).worker].bindings = [];
   await assert.rejects(check(), /binding is missing/u);
 });
+
+test('refuses Cloudflare deployment responses not ordered newest first', async () => {
+  const { signed } = fixture();
+  const makeRead = (driveDeployments) => async (name, path) => {
+    if (path === 'deployments') {
+      return {
+        deployments: name === DRIVE ? driveDeployments : [deployment(gateway)],
+      };
+    }
+    return {
+      id: path.split('/')[1],
+      resources: { bindings: name === GATEWAY ? binds : [] },
+    };
+  };
+  const verify = (driveDeployments) =>
+    verifyWebMountActivation({
+      app: 'drive',
+      config,
+      receipt: signed(),
+      publicKey,
+      keyFingerprint,
+      read: makeRead(driveDeployments),
+      now,
+      ...ancestry,
+    });
+
+  // Newest-first (strictly decreasing and equal timestamps) is accepted.
+  const older = {
+    ...deployment(status(DRIVE, 7, 8)),
+    created_on: '2026-12-01T09:55:00Z',
+  };
+  const equal = {
+    ...deployment(status(DRIVE, 9, 10)),
+    created_on: created,
+  };
+  await verify([deployment(satellite), equal, older]);
+
+  // Out-of-order (a newer deployment appears after deployments[0]) is refused.
+  const newer = {
+    ...deployment(status(DRIVE, 7, 8)),
+    created_on: '2026-12-01T10:05:00Z',
+  };
+  await assert.rejects(
+    verify([deployment(satellite), newer]),
+    /not ordered newest first/u
+  );
+
+  // Unparseable timestamp on a subsequent deployment is also refused.
+  await assert.rejects(
+    verify([deployment(satellite), { ...older, created_on: 'not-a-date' }]),
+    /deployment timestamp is invalid/u
+  );
+});
