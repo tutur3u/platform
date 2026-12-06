@@ -203,8 +203,11 @@ test('ingest refuses a --models file inside the ingested path or output director
     [data, '--out', join(root, 'later'), '--models', outside],
     cwd
   );
+  // The path check passes; the run then stops at the profile binding, which
+  // ingest-models-binding.test.ts covers, before any request.
   expect(accepted.err).not.toMatch(/--models must be an operator file/);
-  expect(accepted.code).toBe(0);
+  expect(accepted.err).toMatch(/--models needs --config/);
+  expect(accepted.requests).toEqual([]);
 });
 
 test('a --models file beside a single ingested file is refused', async () => {
@@ -239,6 +242,9 @@ test('a --models file beside a single ingested file is refused', async () => {
     [input, '--out', join(root, 'later'), '--models', outside],
     cwd
   );
+  // The path check passes; the run then stops at the profile binding, which
+  // ingest-models-binding.test.ts covers, before any request.
   expect(accepted.err).not.toMatch(/--models must be an operator file/);
-  expect(accepted.code).toBe(0);
+  expect(accepted.err).toMatch(/--models needs --config/);
+  expect(accepted.requests).toEqual([]);
 });

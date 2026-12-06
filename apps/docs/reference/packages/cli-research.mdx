@@ -15,7 +15,7 @@ plant a checkout look-alike, a `bunfig.toml` preload or a `.env`.
 ```sh
 ttr research link <checkout>
 ttr research generate --scenario <pack> --size <n> [--seed <seed>] [--out <dir>] [--focus <facets>]
-ttr research ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
+ttr research ingest <path> [--out <dir>] [--models <file> --config <profile>] [--target local|cloudflare]
 ttr research bench run --data <dir> --split dev|held-out --config <file> [--models <list>] [--out <dir>]
 ttr research export --from <report.json> [--out <dir>] [--format json|csv|both]
 ttr research up --profile demo|onprem|gpu-node --config <file> [--write <dir>]
@@ -121,17 +121,19 @@ No reader shells out or evaluates file content.
 
 ### Models
 
-Without `--models`, scans and audio are stored and marked `needs-model`. To read
-them, pass a models file. It names every serving host, and secrets come from
-environment variables named in the file:
+Without `--models`, scans and audio are stored and marked `needs-model`, and no
+model endpoint is called. To read them, pass a models file together with the
+operator's profile config (`--config`, the file `up` reads and
+`node add --register` writes). Secrets come from environment variables named in
+the models file:
 
 ```json
 {
   "boundary": "our-machines",
   "endpoints": [
     {
-      "host": { "id": "lab-gpu-1", "displayName": "Tuturuuu GPU node lab-gpu-1", "kind": "our-gpu-node" },
-      "baseUrl": "http://127.0.0.1:8000/v1",
+      "host": { "id": "lab-gpu-1", "displayName": "Lab GPU 1", "kind": "our-gpu-node" },
+      "baseUrl": "https://lab-gpu-1.research.example.com/v1",
       "headersFromEnv": { "authorization": "RESEARCH_GPU_AUTHORIZATION" },
       "models": [
         { "id": "qwen2.5-vl-7b-instruct", "purpose": "ocr" },
@@ -149,7 +151,34 @@ environment variables named in the file:
 variable. Other credentials in the environment, such as forge or cloud tokens,
 are never sent.
 
-The models file must be an operator file. A `--models` path inside the ingest
+Every endpoint is bound to the profile config before any file is read:
+
+- An `our-gpu-node` endpoint must be a registered node at exactly its tunnel
+  URL, `https://<tunnel hostname>/v1`.
+- A `client-machines` endpoint must be a declared `clientEndpoints` entry at
+  its declared base URL.
+- The models file's boundary must match the profile's, so a
+  `gateway-routed-third-party` endpoint is never accepted.
+- Each listed model must be allowlisted on that host for the same purpose in
+  the profile's `models`.
+- The host's display name comes from the profile, not the models file.
+
+Anything else exits with code 1 and names the unregistered host.
+
+Real documents never reach these endpoints yet. Two capabilities are missing:
+origin Access (the node verifying the Cloudflare Access JWT itself) and on-prem
+erasure. Until both exist, `ingest --models` accepts only a dataset that
+`ttr research generate` wrote. Before the first model call, ingest runs the
+generator again from the dataset's `manifest.json` parameters, with the same
+`RESEARCH_GENERATOR_DENYLIST_FILE`. It then requires every file it will read to
+match the regenerated output byte for byte at the same path. Ingest checks the
+exact bytes again as it reads each file. A folder of real files, a single file,
+an edited or extra file, or a manifest with rewritten hashes is refused with
+exit code 1, and no model endpoint is called. Running ingest without `--models`
+still reads real files locally.
+
+The models file and the profile config must be operator files. A `--models` or
+`--config` path inside the ingest
 `<path>` or the output (`--out`) directory, by name or through a symlink, is
 refused, so ingested or generated content can never choose hosts or header
 variables. When `<path>` is a single file, its directory (as given and through

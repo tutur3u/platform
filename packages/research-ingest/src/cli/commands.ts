@@ -32,11 +32,13 @@ import {
 } from '../node';
 import { BoundedRecognizer } from '../recognizer';
 import { defaultIngestLimits } from '../types';
+import { parseProfileConfig } from '@tuturuuu/research-onprem';
 import {
   allowlistFromConfig,
   HostRoutedRecognitionRouter,
   parseModelsConfig,
 } from './models-config';
+import { bindModelsToProfile, SyntheticOnlyFence } from './models-binding';
 import { benchHelp, runBenchCommand, runExportCommand } from './bench';
 import { inputDirectories, operatorConfigPath } from './bench-paths';
 import {
@@ -45,7 +47,12 @@ import {
   isInsideTruth,
   isRootMetadata,
 } from './dataset-files';
-import { onPremHelp, runNodeCommand, runUpCommand } from './onprem';
+import {
+  onPremHelp,
+  readOperatorProfile,
+  runNodeCommand,
+  runUpCommand,
+} from './onprem';
 import { projectFlag } from './project-flag';
 
 export interface CliIo {
@@ -67,9 +74,11 @@ export const researchHelp = `ttr research <command>
       Writes files/, manifest.json, truth/tuning.json (train + dev) and truth/held-out.json.
       --focus keeps only matching files, e.g. format=png-scan,noise=rotated (facets:
       format, language, channel, fact, noise).
-  ingest <path> [--out <dir>] [--models <file>] [--target local|cloudflare]
+  ingest <path> [--out <dir>] [--models <file> --config <profile>] [--target local|cloudflare]
       Read every file under <path> into local adapters. Nothing is dropped: unknown or
       unreadable files are stored, hashed and flagged. Create <out>/STOP to halt model calls.
+      --models endpoints must be hosts registered in the --config profile. Until origin
+      Access and on-prem erasure exist, --models reads only a generated dataset.
 ${benchHelp}${onPremHelp}`;
 
 const valueFlags = new Set([
@@ -232,6 +241,22 @@ function cloudflarePlan(io: CliIo): number {
   return 0;
 }
 
+/** The operator's profile config whose registered hosts `--models` may use. */
+async function registeredProfile(
+  io: CliIo,
+  file: string,
+  root: string,
+  out: string
+) {
+  await operatorConfigPath(
+    resolve(io.cwd, file),
+    { data: await inputDirectories(root), out },
+    '--config'
+  );
+  const { config } = await readOperatorProfile(io, file, out);
+  return parseProfileConfig(config);
+}
+
 export async function runIngest(
   argv: readonly string[],
   io: CliIo
@@ -258,20 +283,25 @@ export async function runIngest(
   );
   const projectId = projectFlag(stringFlag(flags, '--project'));
   const modelsFile = stringFlag(flags, '--models');
-  const models = modelsFile
-    ? parseModelsConfig(
-        JSON.parse(
-          await readFile(
-            await operatorConfigPath(
-              resolve(io.cwd, modelsFile),
-              { data: await inputDirectories(root), out },
-              '--models'
-            ),
-            'utf8'
-          )
-        )
+  const profileFile = stringFlag(flags, '--config');
+  const modelsPath = modelsFile
+    ? await operatorConfigPath(
+        resolve(io.cwd, modelsFile),
+        { data: await inputDirectories(root), out },
+        '--models'
       )
     : null;
+  if (modelsPath && !profileFile)
+    throw new TypeError(
+      'ingest --models needs --config <profile config>: model endpoints must be hosts registered there (ttr research node add --register, or clientEndpoints)'
+    );
+  const models =
+    modelsPath && profileFile
+      ? bindModelsToProfile(
+          parseModelsConfig(JSON.parse(await readFile(modelsPath, 'utf8'))),
+          await registeredProfile(io, profileFile, root, out)
+        )
+      : null;
 
   const store = new MemoryStore();
   await store.put('projects', {
@@ -291,6 +321,29 @@ export async function runIngest(
   const memoryPipeline = new MemoryPipelineStore(store);
   await memoryPipeline.setFence(projectId, 0, 1);
   const pipeline = new StopFilePipelineStore(memoryPipeline, join(out, 'STOP'));
+  const splits = await loadManifest(root);
+  const { files, skipped } = await walkFiles(
+    root,
+    defaultIngestLimits.maxRunFiles
+  );
+  const metadata = datasetMetadata(files.map((file) => file.name));
+  const paths = new Map(files.map((file) => [file.name, file.path]));
+  // Refuses before any model call unless every file is generator output.
+  const fence = models
+    ? await SyntheticOnlyFence.open({
+        root,
+        files: files
+          .filter(
+            (file) =>
+              !metadata.has(file.name) &&
+              file.size <= defaultIngestLimits.maxFileBytes
+          )
+          .map((file) => file.name),
+        denylist: await readDenylist(io),
+        read: async (name) =>
+          new Uint8Array(await readFile(paths.get(name) as string)),
+      })
+    : null;
   const recognizer = models
     ? await BoundedRecognizer.open({
         router: new HostRoutedRecognitionRouter(models, io.env, io.request),
@@ -304,11 +357,6 @@ export async function runIngest(
       })
     : null;
 
-  const splits = await loadManifest(root);
-  const { files, skipped } = await walkFiles(
-    root,
-    defaultIngestLimits.maxRunFiles
-  );
   const clock = new MemoryClock(io.now());
   const run = new IngestRun(
     {
@@ -321,7 +369,6 @@ export async function runIngest(
     { actorId: 'ttr-research-cli' }
   );
   const results: IngestedFile[] = [];
-  const metadata = datasetMetadata(files.map((file) => file.name));
   for (const file of files) {
     // The input root's own manifest.json and truth/ are never ingested, dataset or not.
     if (isRootMetadata(file.name)) continue;
@@ -344,6 +391,7 @@ export async function runIngest(
       continue;
     }
     const bytes = new Uint8Array(await readFile(file.path));
+    await fence?.check(file.name, bytes);
     results.push(
       await run.ingest({
         projectId,

@@ -8,7 +8,7 @@ import {
   type DatasetManifest,
 } from '@tuturuuu/research-generator';
 import { runResearch, type CliIo } from '../src/cli/commands';
-import { gpuHost, ocrModel } from './helpers';
+import { ocrModel } from './helpers';
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -140,28 +140,68 @@ test('ingest reads a generated folder into local adapters, applies manifest spli
   expect(run.out.join('')).toContain('need a model');
 });
 
-test('ingest with a models config calls only the configured loopback host and halts on the STOP file', async () => {
+test('ingest with a models config calls only the registered loopback host and halts on the STOP file', async () => {
   const root = await temp();
   const data = join(root, 'scans');
-  const generated = await generateDataset({ size: 4, seed: 'stop' });
-  const { mkdir } = await import('node:fs/promises');
-  await mkdir(data);
-  const scan = generated.files.find((file) => file.path.endsWith('.png'));
-  for (let index = 0; index < 3; index++)
-    await writeFile(join(data, `scan-${index}.png`), scan?.bytes as Uint8Array);
+  expect(
+    await runResearch(
+      [
+        'generate',
+        '--size',
+        '3',
+        '--seed',
+        'stop',
+        '--focus',
+        'format=png-scan',
+        '--out',
+        data,
+      ],
+      io().io
+    )
+  ).toBe(0);
+  const host = {
+    id: 'this-machine',
+    displayName: 'This machine',
+    kind: 'client-machines' as const,
+  };
+  const profile = join(root, 'profile.json');
+  await writeFile(
+    profile,
+    JSON.stringify({
+      version: 1,
+      profile: 'demo',
+      boundary: 'client-machines',
+      clientEndpoints: [
+        {
+          id: host.id,
+          name: host.displayName,
+          baseUrl: 'http://127.0.0.1:8100/v1',
+        },
+      ],
+      models: [
+        {
+          modelId: ocrModel.id,
+          purpose: 'ocr',
+          kind: 'client-machines',
+          host: host.id,
+        },
+      ],
+    }),
+    { mode: 0o600 }
+  );
   const config = join(root, 'models.json');
   await writeFile(
     config,
     JSON.stringify({
-      boundary: 'our-machines',
+      boundary: 'client-machines',
       endpoints: [
         {
-          host: gpuHost,
+          host,
           baseUrl: 'http://127.0.0.1:8100/v1',
           models: [{ id: ocrModel.id, purpose: 'ocr' }],
         },
       ],
-      ocr: { modelId: ocrModel.id, hostId: gpuHost.id },
+      ocr: { modelId: ocrModel.id, hostId: host.id },
     })
   );
   const out = join(root, 'out');
@@ -178,7 +218,7 @@ test('ingest with a models config calls only the configured loopback host and ha
   const run = io({ request });
   expect(
     await runResearch(
-      ['ingest', data, '--out', out, '--models', config],
+      ['ingest', data, '--out', out, '--models', config, '--config', profile],
       run.io
     )
   ).toBe(0);
