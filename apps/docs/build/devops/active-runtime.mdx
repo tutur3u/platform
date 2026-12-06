@@ -241,10 +241,21 @@ The commit count covers commits reachable from the observed main SHA over
 thirty Vietnam calendar days, including a separate seven-day total. It excludes
 bot and release noise and groups
 commits by conventional scope. The existing build-time deployment and PR
-history retain their respective sources. The scheduled read makes at most 49
-GitHub requests and one public Web build-info request per hour, with an
-eight-second request timeout and no retries.
-A response beyond the page cap leaves the prior snapshot intact.
+history retain their respective sources.
+
+Main lands thousands of commits a month, more than one run can list within
+GitHub's anonymous quota of 60 core requests an hour, so the object keeps a
+commit ledger (`apps/roadmap/src/activity-ledger.ts`): one storage key per
+Vietnam day plus a walk cursor. A run lists commits newest first from a pinned
+target SHA down to the previous complete head, or to the window start on the
+first run, reading at most 20 commit pages. Each page and the next cursor are
+written in one transaction that checks the run still owns its slot, so an
+interrupted run loses only the page in flight and the next slot resumes the
+same pinned walk. A snapshot is published only when the walk reaches its
+target; until then the page keeps the previous snapshot or the build fallback.
+A steady hour reads main, one or two commit pages, the pull request searches
+and the public Web build-info. Days before the window are deleted. Each request
+has an eight-second timeout and no retries.
 
 Each scheduled GitHub call emits one `roadmap.github.rate_limit` console
 event for Worker tail capture. The event records the expected and observed
@@ -284,16 +295,25 @@ SHA, the response records a null production SHA and retains earlier markers.
 To stop the job, remove the cron trigger and set `ROADMAP_REFRESH_ENABLED` to
 `false` in the Worker configuration. This also stops snapshot reads and returns
 the page to its build snapshot. Allow any already-admitted execution to drain
-after the change takes effect. After three consecutive failed or interrupted
-slots, the object stops admitting outbound work until an operator diagnoses
-the cause and deploys a new singleton identity for both readers and writers.
+after the change takes effect. A GitHub reply that reports an exhausted quota
+(429, or 403 with no remaining requests or a `retry-after`) defers the slot:
+the run logs `roadmap.refresh.deferred`, keeps its stored pages and does not
+count as a failure. After three consecutive failed or interrupted slots for
+any other reason, the object stops admitting outbound work until an operator
+diagnoses the cause and deploys a new singleton identity for both readers and
+writers (`ROADMAP_ACTIVITY_INSTANCE` in `apps/roadmap/src/activity-instance.ts`).
 The previous snapshot retains its observation time until the next successful
-publish or a newer build.
+publish or a newer build. A fenced object shows on the public page as
+`observation:null` in the loader data and a header that reads Build snapshot
+with no production SHA; the Worker logs carry the matching
+`roadmap.github.rate_limit` events.
 
 Run `node --test apps/roadmap/src/activity-fence.test.ts
-apps/roadmap/src/roadmap-snapshot.test.ts` for the admission and snapshot rules. In the Worker acceptance run, exercise duplicate scheduled delivery,
-restart with an outstanding reservation, three failures, a disabled cron, and
-a successful observation. Verify the emitted configuration carries the cron,
+apps/roadmap/src/activity-ledger.test.ts apps/roadmap/src/roadmap-snapshot.test.ts`
+for the admission, ledger and snapshot rules. In the Worker acceptance run,
+exercise duplicate scheduled delivery, restart with an outstanding reservation,
+a walk that spans several slots, a quota deferral, three failures, a disabled
+cron, and a successful observation. Verify the emitted configuration carries the cron,
 binding and SQLite migration, and both locales render the same cached
 timestamp. The build artifact workflow produces an artifact. Production
 deployment remains a separate release operation.

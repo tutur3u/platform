@@ -1,6 +1,10 @@
 import { DurableObject } from 'cloudflare:workers';
 import { reserveRefresh, type Attempt } from './activity-fence';
-import { observeActivity, type RoadmapObservation } from './activity-refresh';
+import {
+  GitHubRateLimited,
+  observeActivity,
+  type RoadmapObservation,
+} from './activity-refresh';
 
 export interface RoadmapEnv {
   ROADMAP_ACTIVITY?: DurableObjectNamespace<RoadmapActivity>;
@@ -35,11 +39,34 @@ export class RoadmapActivity extends DurableObject<RoadmapEnv> {
     const { slot } = attempt;
     await this.ctx.storage.sync();
     const previous = await this.read();
-    const snapshot = await observeActivity(now, previous?.roadmap?.deploys);
-    // A delayed attempt cannot replace a newer observation.
-    if (storage.get<{ slot: number }>('attempt')?.slot !== slot) return;
+    const owns = () => storage.get<Attempt>('attempt')?.slot === slot;
+    let snapshot: RoadmapObservation | null;
+    try {
+      snapshot = await observeActivity(now, previous?.roadmap?.deploys, {
+        store: storage,
+        // A delayed attempt cannot write over a newer slot's ledger pages.
+        commit: (write) =>
+          this.ctx.storage.transactionSync(() => {
+            if (!owns()) return false;
+            write();
+            return true;
+          }),
+      });
+    } catch (error) {
+      // An exhausted GitHub quota is not a fault: release the failure this
+      // slot reserved so the next hour retries, and keep any stored pages.
+      if (error instanceof GitHubRateLimited && owns()) {
+        storage.put('attempt', { slot, failures: attempt.failures - 1 });
+        console.warn(JSON.stringify({ event: 'roadmap.refresh.deferred' }));
+        return;
+      }
+      throw error;
+    }
     this.ctx.storage.transactionSync(() => {
-      storage.put('snapshot', snapshot);
+      // A delayed attempt cannot replace a newer observation.
+      if (!owns()) return;
+      // A walk with pages left made progress; the snapshot waits for its end.
+      if (snapshot) storage.put('snapshot', snapshot);
       storage.put('attempt', { slot, failures: 0 });
     });
   }
