@@ -429,21 +429,18 @@ test('the repository stays within the emoji baselines', () => {
 });
 
 test('route folders named test or tests are scanned like any other page', () => {
-  const tree = uiSourceTree(root);
   for (const file of [
-    'apps/learn/src/app/[locale]/(dashboard)/[wsId]/courses/[courseId]/tests/[testId]/page.tsx',
-    'apps/teach/src/app/[locale]/(dashboard)/[wsId]/modules/[moduleId]/tests/[testId]/page.tsx',
+    'apps/fixture/src/app/[locale]/courses/[courseId]/tests/[testId]/page.tsx',
+    'apps/fixture/src/app/[locale]/tests/tests/page.tsx',
+    'apps/fixture/src/app/test/page.tsx',
+    'apps/fixture/src/app/admin/test/route.ts',
   ]) {
-    assert.ok(tree.files.includes(file), file);
-    assert.equal(tree.includes(file), true, file);
+    assert.equal(sourceRoot(file), 'apps/fixture', file);
   }
-  assert.equal(
-    sourceRoot('apps/fixture/src/app/test/page.tsx'),
-    'apps/fixture'
-  );
   for (const file of [
     'apps/fixture/src/app/__tests__/page.tsx',
     'apps/fixture/src/app/tests/page.test.tsx',
+    'apps/fixture/src/app/tests/fixtures/page.tsx',
     'apps/fixture/src/app/fixtures/page.tsx',
     'apps/fixture/src/test/page.tsx',
     'apps/fixture/tests/app/page.tsx',
@@ -452,29 +449,49 @@ test('route folders named test or tests are scanned like any other page', () => 
   }
 });
 
-test('scans portable and package message catalogs, but not test catalogs', () => {
-  const tree = uiSourceTree(root);
+test('scans every app, shell and package message catalog form, but not test catalogs', () => {
   for (const [file, locale] of [
-    ['apps/apps/src/portable/messages/en.json', 'en'],
-    ['apps/apps/src/portable/messages/vi.json', 'vi'],
-    ['packages/marketing-shell/src/messages/en.json', 'en'],
-    ['packages/marketing-shell/src/messages/vi.json', 'vi'],
-    ['packages/roadmap-core/messages/en.json', 'en'],
-    ['packages/roadmap-core/messages/vi.json', 'vi'],
-    ['packages/roadmap-core/messages/edufest-2026.en.json', 'en'],
-    ['packages/roadmap-core/messages/edufest-2026.vi.json', 'vi'],
+    ['apps/fixture/messages/en.json', 'en'],
+    ['apps/fixture/src/portable/messages/vi.json', 'vi'],
+    ['packages/fixture/src/messages/en.json', 'en'],
+    ['packages/fixture/messages/vi.json', 'vi'],
+    ['packages/fixture/messages/edufest-2026.en.json', 'en'],
+    ['apps/fixture/src/i18n/shell-messages/en.common-1.json', 'en'],
+    ['apps/fixture/src/i18n/shell-messages/vi.mobile_dock.json', 'vi'],
+    ['apps/fixture/src/i18n/shell-messages/en.version-badge.json', 'en'],
   ]) {
     assert.equal(messageLocale(file), locale, file);
-    assert.ok(tree.files.includes(file), file);
-    assert.equal(tree.includes(file), true, file);
+    assert.equal(sourceRoot(file), file.split('/').slice(0, 2).join('/'), file);
   }
   for (const file of [
-    'packages/hive-ui/src/test/messages/en.json',
+    'packages/fixture/src/test/messages/en.json',
+    'apps/fixture/src/test/shell-messages/en.common-1.json',
     'apps/tanstack-web/src/messages/en.json',
+    'apps/fixture/shell-messages/en.common-1.json',
   ]) {
     assert.equal(messageLocale(file), undefined, file);
-    assert.equal(tree.includes(file), false, file);
+    assert.equal(sourceRoot(file), undefined, file);
   }
+});
+
+// Canary over the real tree, with no hard-coded file names: any English or
+// Vietnamese catalog that ships from an active app or package must be scanned.
+// A failure names a catalog form scope.js does not recognize yet.
+test('every shipped message catalog in the repository is scanned', () => {
+  const tree = uiSourceTree(root);
+  const candidates = tree.files.filter(
+    (file) =>
+      /\/[\w-]*messages\/[^/]+\.json$/.test(file) &&
+      /(?:^|[./])(?:en|vi)(?:\.[\w-]+)?\.json$/.test(file.split('/').at(-1)) &&
+      !/^apps\/(?:backend|tanstack-web)\//.test(file) &&
+      !/\/(?:__tests__|tests?|fixtures)\//.test(file)
+  );
+  assert.ok(candidates.length >= 80, `found ${candidates.length} catalogs`);
+  const unscanned = candidates.filter(
+    (file) =>
+      !['en', 'vi'].includes(messageLocale(file)) || !tree.includes(file)
+  );
+  assert.deepEqual(unscanned, []);
 });
 
 test('every scanned root accepts each JS and TS extension', () => {

@@ -11,6 +11,9 @@ const EXTRA_SOURCE =
 // packages/<pkg>/[src/]messages/[<name>.]<locale>.json.
 const CATALOG =
   /^((?:apps|packages)\/[^/]+)\/(?:src\/(?:[^/]+\/)?)?messages\/(?:[\w-]+\.)?([\w-]+)\.json$/;
+// Shell catalogs put the locale first: <root>/src/<area>/shell-messages/<locale>.<name>.json.
+const SHELL_CATALOG =
+  /^((?:apps|packages)\/[^/]+)\/src\/(?:[^/]+\/)?shell-messages\/([\w-]+)\.[\w-]+\.json$/;
 const MANIFEST = /^(apps|packages)\/[^/]+\/package\.json$/;
 const INACTIVE = new Set(['apps/backend', 'apps/tanstack-web']);
 const EXCLUDED_DIRECTORY =
@@ -24,17 +27,24 @@ const APP_ROUTES = '/src/app/';
 function excludedDirectory(file) {
   const routes = file.indexOf(APP_ROUTES);
   if (routes === -1) return EXCLUDED_DIRECTORY.test(file);
-  const routePath = file
-    .slice(routes + APP_ROUTES.length)
-    .replace(/(?:^|\/)tests?\//g, '/');
+  const segments = file.slice(routes + APP_ROUTES.length).split('/');
+  const name = segments.pop();
+  const routePath = [
+    ...segments.filter((segment) => !/^tests?$/.test(segment)),
+    name,
+  ].join('/');
   return (
     EXCLUDED_DIRECTORY.test(file.slice(0, routes + APP_ROUTES.length)) ||
     EXCLUDED_DIRECTORY.test(routePath)
   );
 }
 
+function isCatalog(file) {
+  return CATALOG.test(file) || SHELL_CATALOG.test(file);
+}
+
 function catalogMatch(file) {
-  const match = CATALOG.exec(file);
+  const match = CATALOG.exec(file) ?? SHELL_CATALOG.exec(file);
   if (match && !INACTIVE.has(match[1]) && !excludedDirectory(file))
     return match;
 }
@@ -44,7 +54,7 @@ function messageLocale(file) {
 }
 
 function sourceRoot(file) {
-  if (CATALOG.test(file)) return catalogMatch(file)?.[1];
+  if (isCatalog(file)) return catalogMatch(file)?.[1];
   if (
     !/\.[jt]sx?$/.test(file) ||
     excludedDirectory(file) ||

@@ -111,15 +111,19 @@ source and vendored source are excluded. Text presentation follows the
 [Unicode 17 variation data](https://www.unicode.org/Public/17.0.0/ucd/emoji/emoji-variation-sequences.txt)
 for characters whose default presentation is text.
 
-Next.js route folders named `test` or `tests` under `src/app/` are pages and
-are scanned like any other route.
+Next.js route folders named `test` or `tests` under `src/app/`, including nested
+ones, are pages and are scanned like any other route.
 
 The rule covers the text values in each active app's English and Vietnamese
 message catalogs (`apps/<app>/messages/`), and in the catalogs that apps and UI
 packages ship from source (`apps/<app>/src/<area>/messages/` and
 `packages/<package>/[src/]messages/`, including named catalogs such as
-`edufest-2026.<locale>.json`), including ICU messages. Catalogs under test
-folders are excluded. Existing occurrences are recorded by file in the
+`edufest-2026.<locale>.json`), and in shell catalogs, which put the locale first
+(`apps/<app>/src/<area>/shell-messages/<locale>.<name>.json`), including ICU
+messages. Catalogs under test folders are excluded. A root-suite canary fails
+when an English or Vietnamese catalog anywhere under an active app or package
+is not scanned, so a new catalog layout must be added to
+`scripts/check-ui-emoji/scope.js`. Existing occurrences are recorded by file in the
 per-locale baselines. Removing an emoji also removes its baseline
 entry, so adding it back fails validation.
 
