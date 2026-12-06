@@ -5,14 +5,43 @@ import {
   authorizePublicWikiReader,
   parseWikiReaderPath,
   publicWikiNotFound,
+  resolvePublicDocsSpace,
   WIKI_READER_COOKIE,
 } from './public-share';
 import {
+  publicDocsHeaders,
+  publicDocsRoutePattern,
   publicWikiHeaders,
   publicWikiRoutePattern,
 } from './public-share-policy';
 
+function parseSuffixPath(suffix: string): string | null {
+  try {
+    return parseWikiReaderPath(
+      suffix ? suffix.split('/').map(decodeURIComponent) : []
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function handlePublicWikiRequest(request: NextRequest) {
+  const docsMatch = publicDocsRoutePattern.exec(request.nextUrl.pathname);
+  if (docsMatch) {
+    const suffix = request.nextUrl.pathname.slice(docsMatch[0].length);
+    const path = parseSuffixPath(suffix);
+    if (path === null) return publicWikiNotFound();
+
+    const space = await resolvePublicDocsSpace();
+    if (!space || (path && !(await getWikiPage(space.id, path)))) {
+      return publicWikiNotFound();
+    }
+    const response = handleAuthShellLocale({ req: request });
+    for (const [key, value] of Object.entries(publicDocsHeaders))
+      response.headers.set(key, value);
+    return response;
+  }
+
   const match = publicWikiRoutePattern.exec(request.nextUrl.pathname);
   if (!match) return null;
 
@@ -22,14 +51,7 @@ export async function handlePublicWikiRequest(request: NextRequest) {
   if (mode === 'p') {
     if (!ref) return publicWikiNotFound();
     const suffix = request.nextUrl.pathname.slice(match[0].length);
-    let path: string | null;
-    try {
-      path = parseWikiReaderPath(
-        suffix ? suffix.split('/').map(decodeURIComponent) : []
-      );
-    } catch {
-      return publicWikiNotFound();
-    }
+    const path = parseSuffixPath(suffix);
     if (path === null) return publicWikiNotFound();
 
     const grant = request.cookies.get(WIKI_READER_COOKIE)?.value;

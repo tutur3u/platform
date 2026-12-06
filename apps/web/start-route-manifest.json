@@ -12,18 +12,18 @@
   },
   "crons": [],
   "summary": {
-    "total": 1009,
+    "total": 1010,
     "categories": {
       "api": 789,
       "api-rewrite": 5,
       "candidate-probe": 1,
       "metadata": 9,
-      "page": 188,
+      "page": 189,
       "route": 4,
       "satellite-bridge": 12,
       "service-worker": 1
     },
-    "dispositions": { "native-Start": 12, "Next-fallback": 997 }
+    "dispositions": { "native-Start": 12, "Next-fallback": 998 }
   },
   "routes": [
     {
@@ -1448,6 +1448,14 @@
     {
       "pattern": "/[locale]/wiki/p/[spaceRef]/[[...path]]",
       "source": "apps/web/src/app/[locale]/(marketing)/wiki/p/[spaceRef]/[[...path]]/page.tsx",
+      "category": "page",
+      "owner": "web-next",
+      "disposition": "Next-fallback",
+      "cronOwner": null
+    },
+    {
+      "pattern": "/[locale]/wiki/tuturuuu/[[...path]]",
+      "source": "apps/web/src/app/[locale]/(marketing)/wiki/tuturuuu/[[...path]]/page.tsx",
       "category": "page",
       "owner": "web-next",
       "disposition": "Next-fallback",

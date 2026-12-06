@@ -16,9 +16,11 @@ export function wikiLegacyRedirectPath(pathname: string): string | null {
     return null;
   }
   if (!WORKSPACE_HANDLE_REGEX.test(handle) || handle === 'api') return null;
-  // An explicit app-first locale keeps historical handles p and s distinct
-  // from the locale-free public reader and share entry.
-  const language = locale ?? (handle === 'p' || handle === 's' ? 'en' : null);
+  // An explicit app-first locale keeps reserved handles distinct from
+  // locale-free public Wiki routes (/wiki/p, /wiki/s, /wiki/tuturuuu).
+  const language =
+    locale ??
+    (handle === 'p' || handle === 's' || handle === 'tuturuuu' ? 'en' : null);
   const target = [
     '',
     'wiki',

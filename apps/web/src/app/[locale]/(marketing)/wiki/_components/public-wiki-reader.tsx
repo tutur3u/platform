@@ -16,30 +16,30 @@ import { getWikiPage, listWikiPages } from '@/lib/wiki/pages';
 import {
   authorizePublicWikiReader,
   parseWikiReaderPath,
+  resolvePublicDocsSpace,
   WIKI_READER_COOKIE,
   wikiReaderBase,
 } from '@/lib/wiki/public-share';
+import { PUBLIC_DOCS_BASE_PATH } from '@/lib/wiki/public-share-policy';
 
-export async function PublicWikiReader({
-  params,
+type PublicWikiSpace = {
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+};
+
+async function renderPublicWikiSpace({
+  locale,
+  base,
+  path,
+  space,
 }: {
-  params: Promise<{ locale: string; spaceRef: string; path?: string[] }>;
+  locale: string;
+  base: string;
+  path: string;
+  space: PublicWikiSpace;
 }) {
-  await connection();
-  const {
-    locale: requestedLocale,
-    spaceRef,
-    path: segments = [],
-  } = await params;
-  const locale = supportedLocales.find((value) => value === requestedLocale);
-  const path = parseWikiReaderPath(segments);
-  if (!locale || path === null) notFound();
-
-  const grant = (await cookies()).get(WIKI_READER_COOKIE)?.value;
-  const space = await authorizePublicWikiReader(spaceRef, grant);
-  if (!space) notFound();
-
-  const base = wikiReaderBase(spaceRef);
   const result = path ? await getWikiPage(space.id, path) : null;
   if (result?.redirectedFrom) redirect(`${base}/${result.page.path}`);
   if (path && !result) notFound();
@@ -103,7 +103,7 @@ export async function PublicWikiReader({
                     path: targetPath,
                     fragment,
                   }) =>
-                    target
+                    target && target !== space.slug
                       ? '#'
                       : `${base}/${targetPath}${fragment ? `#wiki-heading-${encodeURIComponent(fragment)}` : ''}`
                   }
@@ -128,4 +128,53 @@ export async function PublicWikiReader({
       </div>
     </NextIntlClientProvider>
   );
+}
+
+export async function PublicWikiReader({
+  params,
+}: {
+  params: Promise<{ locale: string; spaceRef: string; path?: string[] }>;
+}) {
+  await connection();
+  const {
+    locale: requestedLocale,
+    spaceRef,
+    path: segments = [],
+  } = await params;
+  const locale = supportedLocales.find((value) => value === requestedLocale);
+  const path = parseWikiReaderPath(segments);
+  if (!locale || path === null) notFound();
+
+  const grant = (await cookies()).get(WIKI_READER_COOKIE)?.value;
+  const space = await authorizePublicWikiReader(spaceRef, grant);
+  if (!space) notFound();
+
+  return renderPublicWikiSpace({
+    locale,
+    base: wikiReaderBase(spaceRef),
+    path,
+    space,
+  });
+}
+
+export async function PublicDocsWikiReader({
+  params,
+}: {
+  params: Promise<{ locale: string; path?: string[] }>;
+}) {
+  await connection();
+  const { locale: requestedLocale, path: segments = [] } = await params;
+  const locale = supportedLocales.find((value) => value === requestedLocale);
+  const path = parseWikiReaderPath(segments);
+  if (!locale || path === null) notFound();
+
+  const space = await resolvePublicDocsSpace();
+  if (!space) notFound();
+
+  return renderPublicWikiSpace({
+    locale,
+    base: PUBLIC_DOCS_BASE_PATH,
+    path,
+    space,
+  });
 }

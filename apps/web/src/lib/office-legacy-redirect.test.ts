@@ -20,6 +20,7 @@ describe('Wiki legacy URLs', () => {
     ['/personal/wiki/handbook/_new', '/wiki/personal/handbook/_new'],
     ['/p/wiki/handbook/guide', '/wiki/en/p/handbook/guide'],
     ['/s/wiki', '/wiki/en/s'],
+    ['/tuturuuu/wiki/handbook', '/wiki/en/tuturuuu/handbook'],
   ])('maps %s to %s', (before, after) => {
     expect(wikiLegacyRedirectPath(before)).toBe(after);
   });
@@ -29,6 +30,8 @@ describe('Wiki legacy URLs', () => {
     '/wiki/s',
     '/en/wiki/p/space-ref',
     '/vi/wiki/s',
+    '/wiki/tuturuuu',
+    '/en/wiki/tuturuuu/platform/features/account-benefits',
     '/workshops/edufest-2026/prep',
     '/wiki/wiki',
     '/%2f/wiki',

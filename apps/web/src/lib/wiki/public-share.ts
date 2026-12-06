@@ -1,10 +1,14 @@
 import 'server-only';
 
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
 import { wikiSourcePathSchema } from '@tuturuuu/wiki-core/source';
 import { NextResponse } from 'next/server';
 import type { Locale } from '@/i18n/routing';
 import { wikiDb } from './db';
-import { publicWikiHeaders } from './public-share-policy';
+import {
+  PUBLIC_DOCS_SPACE_SLUG,
+  publicWikiHeaders,
+} from './public-share-policy';
 import {
   wikiReaderGrant,
   wikiReaderGrantMatches,
@@ -105,4 +109,47 @@ export async function authorizePublicWikiReader(
     title: space.title,
     description: space.description,
   };
+}
+
+/**
+ * Resolves the single explicitly published public documentation space of the
+ * root workspace (`public-docs`). Requires `visibility = 'public'`, an active
+ * `share_token`, and `archived_at IS NULL`; never broadens access to any other
+ * space or workspace, and never returns `share_token`.
+ */
+export async function resolvePublicDocsSpace() {
+  try {
+    const db = await wikiDb();
+    const { data, error } = await db
+      .from('wiki_spaces')
+      .select(
+        'id, ws_id, slug, title, description, visibility, share_token, archived_at'
+      )
+      .eq('ws_id', ROOT_WORKSPACE_ID)
+      .eq('slug', PUBLIC_DOCS_SPACE_SLUG)
+      .eq('visibility', 'public')
+      .not('share_token', 'is', null)
+      .is('archived_at', null)
+      .maybeSingle();
+    if (error || !data) return null;
+    if (
+      data.ws_id !== ROOT_WORKSPACE_ID ||
+      data.slug !== PUBLIC_DOCS_SPACE_SLUG ||
+      data.visibility !== 'public' ||
+      !data.share_token ||
+      data.archived_at !== null
+    ) {
+      return null;
+    }
+    return {
+      id: data.id,
+      slug: data.slug,
+      title: data.title,
+      description: data.description,
+    };
+  } catch {
+    // Upstream errors may contain credentials.
+  }
+  console.error('Public docs wiki space lookup failed');
+  return null;
 }

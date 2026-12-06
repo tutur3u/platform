@@ -329,7 +329,7 @@ export async function WorkspaceNavigationLinks({
             id: 'wiki',
             title: t('wiki.nav_title'),
             href: isAppMounted('wiki')
-              ? `/wiki/${personalOrWsId === 'p' || personalOrWsId === 's' ? 'en/' : ''}${personalOrWsId}`
+              ? `/wiki/${personalOrWsId === 'p' || personalOrWsId === 's' || personalOrWsId === 'tuturuuu' ? 'en/' : ''}${personalOrWsId}`
               : `/${personalOrWsId}/wiki`,
             aliases: [`/${personalOrWsId}/wiki/*`, `/wiki/${personalOrWsId}/*`],
             external: isAppMounted('wiki'),

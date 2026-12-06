@@ -3,13 +3,19 @@ import { createClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PublicWikiReader } from '../../app/[locale]/(marketing)/wiki/_components/public-wiki-reader';
+import { ROOT_WORKSPACE_ID } from '@tuturuuu/utils/constants';
+import {
+  PublicDocsWikiReader,
+  PublicWikiReader,
+} from '../../app/[locale]/(marketing)/wiki/_components/public-wiki-reader';
 import { POST } from '../../app/api/v1/wiki/share/exchange/route';
 import {
   authorizePublicWikiReader,
   publicWikiNotFound,
+  resolvePublicDocsSpace,
   WIKI_READER_COOKIE,
 } from './public-share';
+import { PUBLIC_DOCS_BASE_PATH } from './public-share-policy';
 import { proxyPublicPageRequest } from '../public-page-proxy';
 import { createWikiShareToken } from './share-token';
 
@@ -338,5 +344,149 @@ describe('anonymous public Wiki share', () => {
       expect(gate).not.toBeNull();
       if (gate) await expectSame404(gate);
     }
+  });
+});
+
+describe('anonymous public docs route (/wiki/tuturuuu)', () => {
+  const docsSpaceId = '9a7c2d1e-5310-4a8b-9f44-81e3f2b6c012';
+  const docsShareToken = createWikiShareToken(docsSpaceId);
+  const docsSpace = {
+    id: docsSpaceId,
+    ws_id: ROOT_WORKSPACE_ID,
+    slug: 'public-docs',
+    title: 'Tuturuuu Documentation',
+    description: 'Public documentation space',
+    visibility: 'public',
+    archived_at: null as string | null,
+    share_token: docsShareToken as string | null,
+  };
+  const docsPage = {
+    space_id: docsSpaceId,
+    archived_at: null as string | null,
+    id: 'docs-page-1',
+    path: 'platform/features/account-benefits',
+    title: 'Account Benefits',
+    body_md:
+      '## Overview\n\nSee [[public-docs:learn/experiments/ai-chat|AI Chat]] and [[developer-docs:build/setup|Internal]].',
+    position: 1,
+    icon: null,
+  };
+
+  beforeEach(() => {
+    Object.assign(docsSpace, {
+      ws_id: ROOT_WORKSPACE_ID,
+      slug: 'public-docs',
+      visibility: 'public',
+      archived_at: null,
+      share_token: docsShareToken,
+    });
+    docsPage.archived_at = null;
+    mocks.fetch.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      const q = url.searchParams;
+      if (url.pathname.endsWith('/wiki_page_redirects'))
+        return Response.json([]);
+      if (url.pathname.endsWith('/wiki_pages')) {
+        const visible =
+          q.get('space_id') === `eq.${docsPage.space_id}` &&
+          q.get('path') === `eq.${docsPage.path}` &&
+          (q.get('archived_at') !== 'is.null' || docsPage.archived_at === null);
+        return Response.json(visible ? [docsPage] : []);
+      }
+      const eligible =
+        q.get('ws_id') === `eq.${docsSpace.ws_id}` &&
+        q.get('slug') === `eq.${docsSpace.slug}` &&
+        q.get('visibility') === `eq.${docsSpace.visibility}` &&
+        (q.get('share_token') !== 'not.is.null' ||
+          docsSpace.share_token !== null) &&
+        q.get('archived_at') === 'is.null' &&
+        docsSpace.archived_at === null;
+      return Response.json(eligible ? [docsSpace] : []);
+    });
+    mocks.listWikiPages.mockResolvedValue([docsPage]);
+  });
+
+  it('serves the published root public-docs space anonymously with no cookies', async () => {
+    for (const pathname of [
+      PUBLIC_DOCS_BASE_PATH,
+      `${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`,
+      `/en${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`,
+      `/vi${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`,
+    ]) {
+      const gate = await proxyPublicPageRequest(
+        readerRequest(undefined, pathname)
+      );
+      expect(gate?.status).toBe(200);
+      expect(gate?.headers.get('cache-control')).toBe('private, no-store');
+      expect(gate?.headers.get('referrer-policy')).toBe(
+        'strict-origin-when-cross-origin'
+      );
+    }
+
+    const view = await PublicDocsWikiReader({
+      params: Promise.resolve({
+        locale: 'en',
+        path: ['platform', 'features', 'account-benefits'],
+      }),
+    });
+    const html = renderToStaticMarkup(view);
+    expect(html).toContain('Account Benefits');
+    expect(html).toContain(
+      `href="${PUBLIC_DOCS_BASE_PATH}/learn/experiments/ai-chat"`
+    );
+    // Cross-space wikilinks stay blocked and share_token never leaks.
+    expect(html).not.toContain('developer-docs');
+    expect(html).not.toContain('build/setup');
+    expect(html).not.toContain(docsShareToken);
+  });
+
+  it.each([
+    ['workspace visibility', { visibility: 'workspace' }],
+    ['restricted visibility', { visibility: 'restricted' }],
+    ['authenticated visibility', { visibility: 'authenticated' }],
+    ['share disabled', { share_token: null }],
+    ['archived space', { archived_at: '2026-12-06T00:00:00Z' }],
+    ['other root space slug', { slug: 'platform-docs' }],
+    ['non-root workspace', { ws_id: otherId }],
+  ] as const)(
+    'returns 404 and keeps non-public or non-target spaces private (%s)',
+    async (_label, change) => {
+      Object.assign(docsSpace, change);
+      const gate = await proxyPublicPageRequest(
+        readerRequest(undefined, `${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`)
+      );
+      expect(gate).not.toBeNull();
+      if (gate) await expectSame404(gate);
+      expect(await resolvePublicDocsSpace()).toBeNull();
+      expect(
+        mocks.fetch.mock.calls.some(([url]) =>
+          String(url).includes('/wiki_pages?')
+        )
+      ).toBe(false);
+    }
+  );
+
+  it('rejects invalid, missing, and archived subpages before rendering', async () => {
+    for (const bad of ['platform/Invalid', 'platform%2Ffeatures', 'a/%ZZ']) {
+      const gate = await proxyPublicPageRequest(
+        readerRequest(undefined, `${PUBLIC_DOCS_BASE_PATH}/${bad}`)
+      );
+      expect(gate).not.toBeNull();
+      if (gate) await expectSame404(gate);
+    }
+    expect(mocks.fetch).not.toHaveBeenCalled();
+
+    const missing = await proxyPublicPageRequest(
+      readerRequest(undefined, `${PUBLIC_DOCS_BASE_PATH}/platform/missing`)
+    );
+    if (!missing) throw new Error('Expected a public docs 404');
+    await expectSame404(missing);
+
+    docsPage.archived_at = '2026-12-06T00:00:00Z';
+    const archived = await proxyPublicPageRequest(
+      readerRequest(undefined, `${PUBLIC_DOCS_BASE_PATH}/${docsPage.path}`)
+    );
+    if (!archived) throw new Error('Expected an archived page 404');
+    await expectSame404(archived);
   });
 });
