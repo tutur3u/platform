@@ -166,6 +166,7 @@ jobs:
       app: playground
       package: '@tuturuuu/playground'
       artifact-script: scripts/ci/playground-native-artifact.py
+      helper-tests: python3 scripts/ci/playground-native-artifact.test.py
       env-interface: PlaygroundGeneratedEnv
       worker-environment-type: PlaygroundEnvironment
       # The emitted gate qualifies the apex-mounted production artifact.

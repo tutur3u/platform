@@ -3467,6 +3467,16 @@
       },
       "digest": "32a78472daacd0a61c79d840aa61f6c6d0fb6315dc002606b05e7c17753e2acd"
     },
+    "scripts/ci/playground-native-artifact.test.py": {
+      "lines": 2,
+      "uses": 2,
+      "gap": "void-wave1-publication",
+      "admitted": {
+        "decision": "https://github.com/tutur3u/platform/pull/7438",
+        "reason": "GH-849: the Playground native seal test fixture names the emitted wrangler.json and .void-wrangler.jsonc config paths that the seal requires. It does not invoke Wrangler (publishCalls 0). Admitted by the Security Desk ACK for GH-849 (patch-id bound). The void-wave1 publication gap and its removal condition remain."
+      },
+      "digest": "383e512f6dcb5316a25b85573b4d6ef8bd4131e80a39e74591f8c7bc1dfdc95a"
+    },
     "scripts/ci/pr-label-gate.test.js": {
       "lines": 1,
       "uses": 1,
