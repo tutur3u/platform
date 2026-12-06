@@ -644,3 +644,37 @@ it('does not fence legacy transcript completion for an on', async () => {
   expect(f.begin).not.toHaveBeenCalled();
   expect(f.settle).not.toHaveBeenCalled();
 });
+
+it('returns a room_mira_disabled refusal to signed-in callers while keeping guests on plain unavailable', async () => {
+  const { MeetCallAccessError } =
+    await import('@tuturuuu/meet-core/features/call/lib/call-access');
+  f.available.mockResolvedValueOnce(false);
+  const guestRes = await GET(new Request('https://meet.test/x'), params);
+  expect(await guestRes.json()).toEqual({ available: false });
+  expect(f.available).toHaveBeenLastCalledWith(
+    expect.objectContaining({ guest: true }),
+    undefined
+  );
+
+  f.access.guest = false;
+  f.access.userId = '00000000-0000-4000-8000-0000000000e5';
+  f.available.mockRejectedValueOnce(
+    new MeetCallAccessError(403, 'Room Mira is off', 'room_mira_disabled')
+  );
+  const signedInRes = await GET(new Request('https://meet.test/x'), params);
+  expect(await signedInRes.json()).toEqual({
+    available: false,
+    refusal: { code: 'room_mira_disabled' },
+  });
+  expect(f.available).toHaveBeenLastCalledWith(
+    expect.objectContaining({ guest: false }),
+    { refuseDisabled: true }
+  );
+
+  f.available.mockRejectedValueOnce(
+    new MeetCallAccessError(503, 'Unavailable', 'temporary_error_retry')
+  );
+  await expect(
+    GET(new Request('https://meet.test/x'), params)
+  ).rejects.toMatchObject({ status: 503, code: 'temporary_error_retry' });
+});

@@ -69,6 +69,7 @@ import { CallPanelOwnerContext } from '../call/components/resizable-call-panel';
 import { PrejoinProvider } from '../call/prejoin/prejoin-context';
 import { MiraEnableDialog } from './mira-enable-dialog';
 import { clearMiraEnableRequest } from './mira-enable-request';
+import { MiraEnableStepError, useMiraEnableFlow } from './use-mira-enable-flow';
 
 const copy = messages.meet.mira_adults;
 const consent = messages.meet.mira_consent;
@@ -348,4 +349,65 @@ it('opens Meeting defaults instead of offering terms when Room Mira is disabled'
   ).toBeNull();
   expect(api.updateAudience).not.toHaveBeenCalled();
   expect(api.acceptRoom).not.toHaveBeenCalled();
+});
+
+it('rejects enable mutation when Room Mira is disabled without accepting workspace terms', async () => {
+  const settingsPath =
+    '/d290f1ee-6c54-4b01-90e6-d701748f0851/meetings?settingsDialog=open&settingsTab=meet_defaults';
+  api.readRoom.mockResolvedValue({
+    available: false,
+    refusal: { code: 'room_mira_disabled', settingsPath },
+  } satisfies RoomMiraConsent);
+
+  let flow: ReturnType<typeof useMiraEnableFlow> | undefined;
+  function Probe() {
+    flow = useMiraEnableFlow({
+      wsId: WS_ID,
+      meetingId: MEETING_ID,
+      canManage: true,
+      workspaceBlocked: true,
+    });
+    return null;
+  }
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <WorkspaceVisibilityProvider actorId={ACCOUNT_ID}>
+          <PrejoinProvider
+            info={{
+              meetingId: MEETING_ID,
+              meetingName: 'Test call',
+              displayName: 'Host',
+              leaveHref: '/',
+            }}
+          >
+            <CallPanelOwnerContext.Provider value={ACCOUNT_ID}>
+              <Probe />
+            </CallPanelOwnerContext.Provider>
+          </PrejoinProvider>
+        </WorkspaceVisibilityProvider>
+      </NextIntlClientProvider>
+    </QueryClientProvider>
+  );
+
+  // Both reads settle first, so the workspace terms write is eligible and
+  // only the disabled guard keeps it from running.
+  await waitFor(() => {
+    expect(flow?.availabilityRefusal?.code).toBe('room_mira_disabled');
+    expect(flow?.plan?.workspace).toBe(true);
+  });
+  const error = await flow!.enable.mutateAsync().catch((err: unknown) => err);
+  expect(error).toBeInstanceOf(MiraEnableStepError);
+  expect((error as MiraEnableStepError).step).toBe('room');
+  expect((error as MiraEnableStepError).cause).toBeInstanceOf(Error);
+  expect(((error as MiraEnableStepError).cause as Error).message).toBe(
+    'Room Mira is off in Meeting defaults'
+  );
+  expect(api.updateAudience).not.toHaveBeenCalled();
+  expect(api.acceptRoom).not.toHaveBeenCalled();
+  expect(api.confirmAccount).not.toHaveBeenCalled();
 });

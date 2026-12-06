@@ -5,6 +5,7 @@ import {
 } from '../../features/live-assistant/account-confirmation';
 import type { connectRoomVoiceProvider } from './provider';
 import { type RoomVoiceTicket } from './contracts';
+import { speechFrame, withMediaSockets } from './media-socket-fixtures';
 import { MeetRoomVoiceDurableObject } from './session';
 
 const operations = vi.hoisted(() => ({
@@ -21,6 +22,7 @@ const operations = vi.hoisted(() => ({
       _ticket: RoomVoiceTicket,
       _input: {
         action: string;
+        nonce?: string;
         source?: { sessionId: string };
         adapterId?: string;
       }
@@ -68,13 +70,16 @@ function makeObject(
     ): Promise<unknown> => run(storage),
   };
   let loaded: Promise<unknown> = Promise.resolve();
+  const background: Promise<unknown>[] = [];
   const object = new MeetRoomVoiceDurableObject(
     {
       storage,
       blockConcurrencyWhile: (run: () => Promise<unknown>) => {
         loaded = run();
       },
-      waitUntil: () => undefined,
+      waitUntil: (promise: Promise<unknown>) => {
+        background.push(promise);
+      },
     } as unknown as ConstructorParameters<typeof MeetRoomVoiceDurableObject>[0],
     {
       GOOGLE_GENERATIVE_AI_API_KEY: 'synthetic-provider-key',
@@ -84,7 +89,10 @@ function makeObject(
       MEET_AI_PROTECTED_WORKSPACE_IDS: '42529372-c669-4833-bb32-2cab1f4ffd83',
     } as ConstructorParameters<typeof MeetRoomVoiceDurableObject>[1]
   );
-  return { storage, object, data, loaded };
+  const flush = async () => {
+    while (background.length) await Promise.all(background.splice(0));
+  };
+  return { storage, object, data, loaded, flush };
 }
 
 function makeTicket(): RoomVoiceTicket {
@@ -584,4 +592,106 @@ it('connects the provider in the meeting language from the invite ticket', async
   expect(operations.connect).toHaveBeenCalledWith(
     expect.objectContaining({ language: 'vi-VN' })
   );
+});
+
+it('closes only the dropped mic adapter on WebSocket close and aborts on playback error', async () => {
+  await withMediaSockets(async (nextSocket, lastUpgrade) => {
+    const openRoom = async () => {
+      operations.room.mockReset();
+      operations.adapter.mockReset();
+      operations.connect.mockReset();
+      operations.begin.mockReset();
+      operations.settle.mockReset();
+      operations.begin.mockResolvedValue({ usage: {}, incomplete: false });
+      operations.settle.mockImplementation(async (_e, _c, state) => ({
+        ...state,
+        closed: true,
+      }));
+      const ticket = makeTicket();
+      const nonces = new Map<string, string>();
+      const sync = syncFor(ticket, [
+        { sessionId: 'one', trackName: 'mic-audio' },
+        { sessionId: 'two', trackName: 'mic-audio' },
+      ]);
+      operations.room.mockImplementation(async (_e, _t, a) =>
+        a === 'sync' ? sync : {}
+      );
+      operations.adapter.mockImplementation(async (_e, _t, input) => {
+        const key = input.source?.sessionId ?? 'playback';
+        if (input.nonce) nonces.set(key, input.nonce);
+        return { adapterId: key, closeProof: 'f'.repeat(64), sessionId: key };
+      });
+      const close = vi.fn();
+      const send = vi.fn();
+      let reply: ((message: unknown) => void) | undefined;
+      operations.connect.mockImplementationOnce(
+        async ({ message }: Parameters<typeof connectRoomVoiceProvider>[0]) => {
+          reply = message as (message: unknown) => void;
+          return { close, sendRealtimeInput: send };
+        }
+      );
+      const ctx = makeObject();
+      await ctx.loaded;
+      expect((await command(ctx.object, 'start', ticket)).status).toBe(202);
+      await ctx.object.alarm();
+      const upgrade = async (key: string) => {
+        const s = nextSocket();
+        await ctx.object.fetch(
+          new Request(
+            `https://room-voice.internal/media/${ticket.id}/${nonces.get(key)}`,
+            { headers: { Upgrade: 'websocket' } }
+          )
+        );
+        expect(lastUpgrade()?.status).toBe(101);
+        expect(lastUpgrade()?.webSocket).toBe(s.client);
+        return s;
+      };
+      const say = (serverContent: object) => reply?.({ serverContent });
+      return { ...ctx, ticket, close, send, upgrade, say };
+    };
+
+    const mic = await openRoom();
+    await mic.upgrade('playback');
+    const one = await mic.upgrade('one');
+    const two = await mic.upgrade('two');
+    const activity = (kind: 'activityStart' | 'activityEnd') =>
+      mic.send.mock.calls.filter(([input]) => kind in input).length;
+    // One microphone is mid-question when its socket drops.
+    one.emit('message', { data: speechFrame() });
+    expect(activity('activityStart')).toBe(1);
+    expect(activity('activityEnd')).toBe(0);
+    // Close and error both arrive before cleanup runs.
+    one.emit('close');
+    one.emit('error');
+    expect(one.close).toHaveBeenCalledOnce();
+    expect(activity('activityEnd')).toBe(1);
+    await mic.flush();
+    expect(mic.close).not.toHaveBeenCalled();
+    expect(
+      operations.adapter.mock.calls.flatMap(([, , i]) =>
+        i.action === 'close' ? [i.adapterId] : []
+      )
+    ).toEqual(['one']);
+    // The dropped question settles and the other microphone starts a turn.
+    mic.say({ turnComplete: true });
+    two.emit('message', { data: speechFrame() });
+    expect(activity('activityStart')).toBe(2);
+    expect(two.close).not.toHaveBeenCalled();
+    expect(mic.data.get('voice')).toMatchObject({
+      stopped: false,
+      adapters: [{ adapterId: 'playback' }, { adapterId: 'two' }],
+    });
+
+    const out = await openRoom();
+    (await out.upgrade('playback')).emit('error');
+    await out.flush();
+    expect(out.close).toHaveBeenCalledOnce();
+    expect(out.data.has('voice')).toBe(false);
+    expect(operations.room).toHaveBeenCalledWith(
+      expect.anything(),
+      out.ticket,
+      'end',
+      { reason: 'connect' }
+    );
+  });
 });

@@ -307,3 +307,96 @@ it('awaits a response from activityEnd until the provider completes the turn', (
   respond('Mira, are you there?');
   expect(turn.awaitingResponse).toBe(false);
 });
+
+it('ignores resumePlayback while the lease is not current and resumes once renewed', () => {
+  vi.useFakeTimers();
+  let current = true;
+  const { turn, respond, output } = controller(() => current);
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  respond('Mira, answer this', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledOnce();
+
+  current = false;
+  turn.suspendPlayback();
+  turn.resumePlayback();
+  vi.advanceTimersByTime(60);
+  expect(output).toHaveBeenCalledOnce();
+
+  current = true;
+  turn.resumePlayback();
+  vi.advanceTimersByTime(40);
+  expect(output).toHaveBeenCalledTimes(2);
+  turn.close();
+});
+
+it('retains a model reply that arrives while playback is suspended during settlement', () => {
+  vi.useFakeTimers();
+  let current = true;
+  const { turn, respond, output } = controller(() => current);
+  turn.push('speaker', speech, 1);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+
+  current = false;
+  turn.suspendPlayback();
+  respond('Mira, settle this', btoa('a'.repeat(1920)));
+  expect(output).not.toHaveBeenCalled();
+
+  current = true;
+  turn.resumePlayback();
+  expect(output).toHaveBeenCalledOnce();
+  vi.advanceTimersByTime(40);
+  expect(output).toHaveBeenCalledTimes(2);
+  turn.close();
+});
+
+it('treats speech during playback as a follow-up only for the playback speaker', () => {
+  vi.useFakeTimers();
+  const { turn, respond, output } = controller();
+  turn.push('alice', speech, 1);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  respond('Mira, start', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledOnce();
+
+  // Another speaker talking while Mira answers Alice is not treated as addressed.
+  turn.push('bob', speech, 750);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  expect(output).toHaveBeenCalledTimes(2);
+  respond('Just a side comment', 'AhA=');
+  expect(output).toHaveBeenCalledTimes(2);
+
+  // Alice talking back while Mira answers Alice continues the conversation.
+  turn.push('alice', speech, 1500);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  respond('Mira, another', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledTimes(3);
+  turn.push('alice', speech, 2200);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  expect(output).toHaveBeenCalledTimes(4);
+  respond('Keep going', 'AhA=');
+  expect(output).toHaveBeenCalledTimes(5);
+  turn.close();
+});
+
+it('clears active playback on dropSource only when the dropped speaker owns it', () => {
+  vi.useFakeTimers();
+  const { turn, respond, output } = controller();
+  turn.push('alice', speech, 1);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  respond('Mira, keep talking', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledOnce();
+
+  turn.dropSource('bob');
+  vi.advanceTimersByTime(40);
+  expect(output).toHaveBeenCalledTimes(2);
+
+  turn.push('alice', speech, 1000);
+  vi.advanceTimersByTime(ROOM_VOICE_SILENCE_MS);
+  respond('Mira, stop if I drop', btoa('a'.repeat(1920)));
+  expect(output).toHaveBeenCalledTimes(3);
+
+  turn.dropSource('alice');
+  vi.advanceTimersByTime(40);
+  expect(output).toHaveBeenCalledTimes(3);
+  turn.close();
+});
