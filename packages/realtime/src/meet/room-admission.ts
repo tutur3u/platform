@@ -176,7 +176,7 @@ export function admitOrHold(
       (token.role !== 'host' && isRoomAccessRevoked(state, accountId))) &&
     !state.presence[token.userId] &&
     !matchesApproval &&
-    !(!token.guest && skipsLobby(state, token.accountId ?? token.userId)) &&
+    !(!token.guest && skipsLobby(state, token)) &&
     !skipsLobbyAsVerifiedGuest(state, token, Date.parse(now))
   ) {
     if (
@@ -672,7 +672,7 @@ export function admitWaitingSignedIn(
             },
             nowMs
           )
-        : skipsLobby(result.state, person.accountId ?? person.userId)
+        : skipsLobby(result.state, person)
     )
     .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt));
   let admitted = 0;

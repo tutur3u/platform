@@ -228,3 +228,34 @@ it('signs the member claim only on a full member’s own participant token', asy
     )?.workspaceMember
   ).toBeUndefined();
 });
+
+it('signs trusted join only on an outside participant’s own lobby token', async () => {
+  process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
+  const { verifyMeetRealtimeToken } =
+    await import('@tuturuuu/realtime/meet/token');
+  const id = '66666666-6666-4666-8666-666666666666';
+  const read = async (
+    input: Partial<Parameters<typeof getMeetCallSession>[0]>
+  ) =>
+    verifyMeetRealtimeToken(
+      (
+        await getMeetCallSession({
+          displayName: 'Lan',
+          isHost: false,
+          meetingId: id,
+          userId: id,
+          wsId: id,
+          admission: 'lobby',
+          trustedJoin: true,
+          ...input,
+        })
+      ).token,
+      'call-session-secret'
+    );
+  const trusted = await read({});
+  expect(trusted).toMatchObject({ admission: 'lobby', trustedJoin: true });
+  expect(trusted?.workspaceMember).toBeUndefined();
+  expect((await read({ admission: 'open' }))?.trustedJoin).toBeUndefined();
+  expect((await read({ service: true }))?.trustedJoin).toBeUndefined();
+  expect((await read({ guest: true }))?.trustedJoin).toBeUndefined();
+});

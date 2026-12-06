@@ -91,6 +91,7 @@ export async function getMeetCallSession({
   eventHost,
   miraAttendeeStaff,
   sameRoomAudioStaff,
+  trustedJoin,
   eventRoom,
   coHost = false,
   participantKind,
@@ -126,6 +127,8 @@ export async function getMeetCallSession({
   miraAttendeeStaff?: true;
   /** Issued only after live verified Tuturuuu staff Auth check. */
   sameRoomAudioStaff?: true;
+  /** Mutual verified @tuturuuu.com trust; skips the lobby, not member identity. */
+  trustedJoin?: true;
   eventRoom?: EventRoomRow | null;
   /** Workspace admins who are not the meeting creator. */
   coHost?: boolean;
@@ -180,6 +183,9 @@ export async function getMeetCallSession({
     ...(excludeAnalytics ? { excludeAnalytics } : {}),
     ...(excludeBilling ? { excludeBilling } : {}),
     ...(sameRoomAudioStaff ? { sameRoomAudioStaff } : {}),
+    ...(trustedJoin && !guest && !service && !eventRoom && admission === 'lobby'
+      ? { trustedJoin }
+      : {}),
     ...(service && miraAttendeeStaff ? { miraAttendeeStaff } : {}),
     ...(role === 'host' && eventHost && !eventRoom ? { eventHost } : {}),
     ...(eventRoom ? { eventRoom: eventRoomTokenPolicy(eventRoom) } : {}),

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   encryptEvent: vi.fn(),
   getSyncPreferences: vi.fn(),
   getWorkspaceKey: vi.fn(),
+  invitedEvents: vi.fn(),
   membership: vi.fn(),
   normalizeWorkspaceId: vi.fn(),
   resolveAuth: vi.fn(),
@@ -59,6 +60,10 @@ vi.mock('@/lib/workspace-encryption', () => ({
   decryptEventsFromStorage: mocks.decryptEvents,
   encryptEventForStorage: mocks.encryptEvent,
   getWorkspaceKey: mocks.getWorkspaceKey,
+}));
+
+vi.mock('@/lib/calendar/invitations/invited-events-read', () => ({
+  readInvitedEventsForPersonalCalendar: mocks.invitedEvents,
 }));
 
 vi.mock('@/lib/calendar/create-invited-meeting', async (original) => ({
@@ -166,6 +171,7 @@ describe('workspace calendar event collection authorization', () => {
     vi.clearAllMocks();
     vi.stubEnv('CALENDAR_GOOGLE_COLOR_OPERATIONS_ENABLED', 'false');
     mocks.retained.mockResolvedValue(null);
+    mocks.invitedEvents.mockResolvedValue([]);
     mocks.resolveAuth.mockResolvedValue({
       ok: true,
       supabase: { rpc: vi.fn(async () => ({ data: true, error: null })) },

@@ -5,6 +5,7 @@ import 'server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
 import { toWorkspaceSlug } from '@tuturuuu/utils/constants';
+import { haveTuturuuuDefaultTrust } from '@tuturuuu/utils/email/tuturuuu-trust';
 import { canVerifiedAccountHostMeeting } from '@tuturuuu/utils/meet-hosting';
 import { checkMeetQaEntitlement } from '@tuturuuu/utils/meet-qa-entitlement';
 import {
@@ -92,6 +93,7 @@ export async function getMeetCallAccessForUser(
   let isHost: boolean;
   let canReadWorkspace: boolean;
   let admission: 'open' | 'lobby';
+  let trustedJoin = false;
   if (eventRoom) {
     if (MEETING_APP !== 'meet' || eventRoom.ws_id !== meeting.ws_id)
       throw new MeetCallAccessError(404, 'Meeting not found');
@@ -177,6 +179,17 @@ export async function getMeetCallAccessForUser(
           'Guest access is unavailable',
           'MEET_HOST_CANNOT_HOST'
         );
+      // Verified @tuturuuu.com accounts skip each other's lobby but stay
+      // outside the workspace: admission remains 'lobby', which keeps member
+      // identity (account ids, external label, rename) withheld. Both sides
+      // come from Auth, never from the session's profile; a failed lookup
+      // keeps the lobby.
+      if (!parleySession && identity.user) {
+        const { data: joiner, error: joinerError } =
+          await db.auth.admin.getUserById(user.id);
+        trustedJoin =
+          !joinerError && haveTuturuuuDefaultTrust(joiner?.user, identity.user);
+      }
     }
     isHost = creator;
     canReadWorkspace = membership.ok && membership.membershipType === 'MEMBER';
@@ -229,6 +242,7 @@ export async function getMeetCallAccessForUser(
     suggestedDisplayName: displayName?.trim() ?? '',
     admission,
     canReadWorkspace,
+    ...(trustedJoin ? { trustedJoin: true as const } : {}),
     ...(eventRoom ? { eventRoom } : {}),
     workspaceSlug: toWorkspaceSlug(meeting.ws_id, {
       personal: !!meeting.workspaces?.personal,

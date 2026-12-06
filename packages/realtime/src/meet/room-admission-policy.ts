@@ -16,13 +16,22 @@ export function isEarlyClosedWaiter(
 
 /**
  * Whether a signed-in person is admitted without waiting: the host turned on
- * automatic admission, admission is open, and nobody removed or denied this
- * account. Guests are decided by `skipsLobbyAsVerifiedGuest`.
+ * automatic admission (or the token carries mutual verified @tuturuuu.com
+ * trust), admission is open, and nobody removed or denied this account.
+ * Guests are decided by `skipsLobbyAsVerifiedGuest`.
  */
-export function skipsLobby(state: MeetRoomSnapshot, accountId: string) {
+export function skipsLobby(
+  state: MeetRoomSnapshot,
+  person:
+    | string
+    | Pick<MeetRealtimeTokenPayload, 'accountId' | 'trustedJoin' | 'userId'>
+) {
+  const accountId =
+    typeof person === 'string' ? person : (person.accountId ?? person.userId);
+  const trusted = typeof person !== 'string' && person.trustedJoin === true;
   return (
-    !!state.settings?.skipLobby &&
-    !state.settings.admissionClosed &&
+    (trusted || !!state.settings?.skipLobby) &&
+    !state.settings?.admissionClosed &&
     !state.deniedAutoAdmission?.includes(accountId) &&
     (state.deniedAutoAdmission?.length ?? 0) < 256
   );

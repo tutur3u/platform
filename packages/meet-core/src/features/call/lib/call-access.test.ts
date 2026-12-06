@@ -44,6 +44,7 @@ vi.mock('@tuturuuu/utils/workspace-helper', () => ({
   verifyWorkspaceMembershipType: mocks.membership,
 }));
 
+import { isOutsideMeetViewer } from '../server/outside-viewer';
 import { getMeetCallAccess } from './call-access';
 
 const meetingId = '00000000-0000-4000-8000-000000000001';
@@ -95,16 +96,111 @@ beforeEach(() => {
     },
     error: null,
   });
-  mocks.host.mockResolvedValue({
+  mocks.host.mockImplementation(async (id: string) => ({
     data: {
-      user: {
-        email: 'host@tuturuuu.com',
-        email_confirmed_at: '2026-01-01',
-        identities: [{ provider: 'email', identity_data: {} }],
-      },
+      user:
+        id === 'host'
+          ? staffUser('host@tuturuuu.com')
+          : {
+              email: 'guest@example.com',
+              email_confirmed_at: '2026-01-01',
+              identities: [{ provider: 'email', identity_data: {} }],
+            },
     },
     error: null,
+  }));
+});
+
+function staffUser(email: string, confirmed: string | null = '2026-01-01') {
+  return {
+    email,
+    email_confirmed_at: confirmed,
+    identities: [{ provider: 'email', identity_data: {} }],
+  };
+}
+
+it('lets a verified Tuturuuu joiner skip a Tuturuuu host’s lobby as an outsider', async () => {
+  mocks.host.mockImplementation(async (id: string) => ({
+    data: {
+      user: staffUser(
+        id === 'host' ? 'host@tuturuuu.com' : 'peer@tuturuuu.com'
+      ),
+    },
+    error: null,
+  }));
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({
+    admission: 'lobby',
+    trustedJoin: true,
+    canReadWorkspace: false,
+    isHost: false,
   });
+  expect(isOutsideMeetViewer(access)).toBe(true);
+  expect(mocks.host).toHaveBeenCalledWith('external');
+});
+
+it('keeps a verified Tuturuuu joiner in a non-Tuturuuu host’s lobby', async () => {
+  vi.stubEnv('MEET_PAID_TIER_HOSTING_ENABLED', 'true');
+  mocks.tier.mockResolvedValue('PLUS');
+  mocks.host.mockImplementation(async (id: string) => ({
+    data: {
+      user:
+        id === 'host'
+          ? staffUser('host@example.com')
+          : staffUser('peer@tuturuuu.com'),
+    },
+    error: null,
+  }));
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({ admission: 'lobby' });
+  expect(access).not.toHaveProperty('trustedJoin');
+});
+
+it('keeps the lobby when the joiner lookup errors with a staff user', async () => {
+  mocks.host.mockImplementation(async (id: string) =>
+    id === 'host'
+      ? { data: { user: staffUser('host@tuturuuu.com') }, error: null }
+      : {
+          data: { user: staffUser('peer@tuturuuu.com') },
+          error: new Error('partial'),
+        }
+  );
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({ admission: 'lobby' });
+  expect(access).not.toHaveProperty('trustedJoin');
+});
+
+it.each([
+  ['an unconfirmed address', staffUser('peer@tuturuuu.com', null)],
+  ['a lookalike domain', staffUser('peer@tuturuuu.com.evil.test')],
+  [
+    'a QA account',
+    { ...staffUser('peer@tuturuuu.com'), app_metadata: { qa_test: true } },
+  ],
+])('keeps %s in the lobby of a Tuturuuu host', async (_label, joiner) => {
+  mocks.user.mockResolvedValue({
+    id: 'external',
+    email: 'peer@tuturuuu.com',
+    user_metadata: { display_name: 'Tuturuuu Staff' },
+  });
+  mocks.host.mockImplementation(async (id: string) => ({
+    data: { user: id === 'host' ? staffUser('host@tuturuuu.com') : joiner },
+    error: null,
+  }));
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({ admission: 'lobby' });
+  expect(access).not.toHaveProperty('trustedJoin');
+});
+
+it('keeps the lobby when the joiner identity lookup fails', async () => {
+  mocks.host.mockImplementation(async (id: string) =>
+    id === 'host'
+      ? { data: { user: staffUser('host@tuturuuu.com') }, error: null }
+      : { data: { user: null }, error: new Error('unavailable') }
+  );
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({ admission: 'lobby' });
+  expect(access).not.toHaveProperty('trustedJoin');
 });
 
 it('admits an ordinary call when the event schema has not been applied', async () => {

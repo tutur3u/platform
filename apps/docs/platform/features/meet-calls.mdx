@@ -766,6 +766,17 @@ meetings see neither New meeting nor Schedule; Join meeting stays. Below the
 says once that the meeting is added to Tuturuuu Calendar, and the join dialog
 submits with **Join** and carries no explainer sentence.
 
+The scheduling dialog picks the day from a calendar popover, the start time
+from 15-minute steps and the length from preset durations (15 minutes to 2
+hours), using the shared `DateTimeField` and `DurationSelect` controls. Every
+field has a localized placeholder. Guests can be added by workspace member,
+contact or email; after the meeting is created they are invited to its
+Calendar event, and the invitation carries the join link. A failed invite
+keeps the meeting and says the guests were not invited. A refused schedule
+says why: no Calendar permission, an account that cannot host, or an invalid
+time. Coverage: `schedule-meeting-values.test.ts`,
+`date-time-field-values.test.ts` and `meeting-manage-dialogs.test.tsx`.
+
 With the redesigned join flow (`MEET_UX_V2`), **New meeting** opens the room's
 pre-join stage on the click, before the meeting exists. The stage shows what
 the device already knows (the title, "Joining as" with the host's name and
@@ -911,6 +922,24 @@ host to admit them. Sign-in preserves the room link, and an existing profile
 display name is reused. A missing name is saved to the profile before joining.
 
 ## Joining and admission feedback
+
+A signed-in account outside the meeting's workspace joins through the lobby,
+except when both it and the meeting's creator have a verified `@tuturuuu.com`
+account: they trust each other by default and are admitted directly. Both
+accounts are read from Auth at join time, never from the session profile; a
+failed lookup keeps the lobby. Trust follows the meeting's creator in any
+workspace, including client and personal workspaces.
+
+Trust skips only the wait. The token keeps `admission: 'lobby'` and adds
+`trustedJoin`, so the joiner stays an outside viewer: no other participants'
+account ids, the external label for the host, and the display-name lock. The
+room admits a `trustedJoin` token unless the host closed admission or removed
+or denied the account. A realtime build without `trustedJoin` drops the flag
+and the joiner waits in the lobby, so the Meet app and the realtime Worker can
+deploy in either order. The rule and its scope are recorded in Calendar event
+guests and invitations, Guest calendars and default trust. Coverage:
+`call-access.test.ts`, `room-trusted-join.test.ts` and
+`tuturuuu-trust.test.ts`.
 
 Meet distinguishes connecting to signaling from waiting for host approval. A
 confirmed waiting response means the request was sent; the lobby shows approval

@@ -13,6 +13,7 @@ import {
   MeetingCreateError,
 } from '@/lib/calendar/create-invited-meeting';
 import { DefaultCalendarEventColorSchema } from '@/lib/calendar/event-color';
+import { readInvitedEventsForPersonalCalendar } from '@/lib/calendar/invitations/invited-events-read';
 import { deduplicateCalendarEvents } from '@/lib/calendar/event-deduplication';
 import { parseCalendarEventRead } from '@/lib/calendar/event-read-pagination';
 import { hydrateEventSourceColors } from '@/lib/calendar/event-source-colors';
@@ -163,12 +164,26 @@ async function get(request: Request, { params }: Params) {
       await decryptEventsFromStorage(events || [], wsId)
     );
 
-    const hydratedEvents = await hydrateEventSourceColors({
+    const ownEvents = await hydrateEventSourceColors({
       sbAdmin,
       wsId,
       userId,
       events: decryptedEvents,
     });
+    // Invitations from other workspaces join the first page of the viewer's
+    // personal Calendar.
+    const invitedEvents = read.cursor
+      ? []
+      : await readInvitedEventsForPersonalCalendar({
+          sbAdmin,
+          wsId,
+          userId,
+          startAt: read.start_at,
+          endAt: read.end_at,
+        });
+    const hydratedEvents = invitedEvents.length
+      ? [...ownEvents, ...invitedEvents]
+      : ownEvents;
     return NextResponse.json({
       data: hydratedEvents,
       count: hydratedEvents.length,

@@ -134,6 +134,12 @@ export const meetRealtimeTokenPayloadSchema = z.object({
   miraAttendeeStaff: z.literal(true).optional(),
   /** Issued only to a verified Tuturuuu staff session for staff-gated trials. */
   sameRoomAudioStaff: z.literal(true).optional(),
+  /**
+   * Issued only to a lobby joiner when the joiner and the meeting creator are
+   * both verified @tuturuuu.com accounts. It skips the lobby unless the host
+   * closed admission or removed the account, and grants no member identity.
+   */
+  trustedJoin: z.literal(true).optional(),
   eventRoom: z
     .object({
       waitingRoom: z.boolean(),

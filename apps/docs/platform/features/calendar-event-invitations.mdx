@@ -1,7 +1,7 @@
 ---
 title: Calendar event guests and invitations
 description: Guests, RSVP, invitation email, abuse limits and Tuturuuu Meet links for Tuturuuu Calendar events.
-updatedAt: "2026-11-23"
+updatedAt: "2026-12-06"
 audience: developers
 ---
 
@@ -108,13 +108,47 @@ recipients are recorded as `suppressed` and never mailed.
   `task_calendar_events`, with a link to it in Tasks.
 - Turning the toggle off removes the link; the meeting room is kept.
 
+## Guest calendars and default trust
+
+- An invitation appears on the guest's own personal Calendar, read-only, when
+  the guest's confirmed Auth email matches the guest row and the guest has
+  accepted or answered maybe. A declined or cancelled invitation never
+  appears, and the organizer's own events are not repeated.
+- **Default trust:** accounts with a verified `@tuturuuu.com` email trust each
+  other. A pending invitation between two such accounts appears right away,
+  without an RSVP; the RSVP itself stays `pending` until the guest answers.
+  Everyone else sees the event after accepting from the invitation email.
+- Trust keys on the current Auth record of both people: a confirmed address,
+  an exact `@tuturuuu.com` domain (no subdomains or lookalikes), at least one
+  identity, a staff-tenant Azure identity when one is linked, and no QA test
+  account. Display names, profile fields and unconfirmed addresses never
+  count. The predicate is `haveTuturuuuDefaultTrust` in
+  `@tuturuuu/utils/email/tuturuuu-trust`.
+- The same predicate lets two verified `@tuturuuu.com` accounts join each
+  other's meetings without the lobby. The joiner skips only the wait and
+  keeps an outside viewer's identity limits (see Meet calls, Joining and
+  admission).
+- An invitee receives display fields only: title, description, location,
+  times and color. Sync, provider, task and scheduling details stay with the
+  organizer.
+
+Decision, 6 December 2026 (owner): verified `@tuturuuu.com` accounts trust
+each other by default for Calendar invitations and Meet admission. Scope:
+the personal Calendar read in the Calendar app and every app that ships the
+shared calendar UI, and Meet call access. Default: on, with no setting.
+Exception: QA test accounts never receive default trust, so QA sessions
+exercise the untrusted path.
+
 ## Data and access
 
 Guest, settings, token, suppression, outbox, fence and audit tables, and the
 quota, claim and enqueue functions, live in the `private` schema and are
 reachable only by the service role. RLS is enabled with no policies. The
 Calendar API authorises `manage_calendar` for the event's workspace before
-using the service role, and guests act only through their link tokens. For
+using the service role, and guests act only through their link tokens. A
+signed Meet session may add guests only to the Calendar event of a Tuturuuu
+meeting (`scheduling_metadata.type = 'tuturuuu_meeting'`) and still needs
+`manage_calendar`; Meet sessions cannot change any other event. For
 encrypted events, a delivery's event snapshot is cleared once the delivery
 settles (including suppressed, throttled and expired-lease rows), and a linked
 meeting gets a generic name.
@@ -126,4 +160,12 @@ meeting gets a generic name.
   settlement and the atomic enqueue.
 - `apps/calendar/src/lib/calendar/invitations/*.test.ts`: `.ics` format and
   injection, email escaping and guest-list privacy, tokens, queue
-  classification, retries and ambiguous outcomes.
+  classification, retries and ambiguous outcomes. `invited-events.test.ts`
+  covers which invitations reach a guest's Calendar and trust by Auth record
+  only.
+- `packages/utils/src/email/__tests__/tuturuuu-trust.test.ts`: law-based
+  oracle for default trust (symmetry, conjunction of verified accounts,
+  display-name invariance, unconfirmed addresses trust nobody) over a grid of
+  domains, confirmation, identities and QA markers.
+- `apps/calendar/src/lib/calendar-event-meet-write.test.ts`: Meet write
+  admission and the meeting-event check.

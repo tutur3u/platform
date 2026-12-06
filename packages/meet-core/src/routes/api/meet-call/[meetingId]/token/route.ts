@@ -106,6 +106,9 @@ export async function POST(
       ...qaExclusion,
       ...(eventHost ? { eventHost: true as const } : {}),
       ...(verifiedStaff ? { sameRoomAudioStaff: true as const } : {}),
+      ...(!resolved.guest && 'trustedJoin' in resolved && resolved.trustedJoin
+        ? { trustedJoin: true as const }
+        : {}),
       ...(resolved.guest ? { guestEventProof: resolved.eventProof } : {}),
       // A guest verified by Turnstile or the human check carries it into the
       // realtime token, so the host's lobby shows no Unverified badge.

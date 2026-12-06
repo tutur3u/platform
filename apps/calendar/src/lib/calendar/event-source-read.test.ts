@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   admin: null as TypedSupabaseClient | null,
   allowed: true,
+  invited: vi.fn(async (_input: unknown): Promise<unknown[]> => []),
 }));
 vi.mock('@/lib/calendar-event-permission', () => ({
   authorizeCalendarEventManagement: async () =>
@@ -40,6 +41,9 @@ vi.mock('@/lib/calendar/event-deduplication', () => ({
   deduplicateCalendarEvents: (events: unknown) => events,
 }));
 vi.mock('@/lib/calendar/habit-skips', () => ({ upsertHabitSkip: vi.fn() }));
+vi.mock('@/lib/calendar/invitations/invited-events-read', () => ({
+  readInvitedEventsForPersonalCalendar: state.invited,
+}));
 
 import { GET as ITEM } from '@/app/api/v1/workspaces/[wsId]/calendar/events/[eventId]/route';
 import { GET as LIST } from '@/app/api/v1/workspaces/[wsId]/calendar/events/route';
@@ -112,6 +116,7 @@ function fixture(errorTable?: string) {
 }
 beforeEach(() => {
   state.allowed = true;
+  state.invited.mockClear();
 });
 const request = () =>
   new Request(
@@ -178,3 +183,24 @@ for (const table of ['calendar_auth_tokens', 'calendar_connections']) {
     }
   });
 }
+
+it('appends invited events after the workspace events on the first page', async () => {
+  const f = fixture();
+  const invited = { id: 'invited', title: 'Catch-up', locked: true };
+  state.invited.mockResolvedValueOnce([invited]);
+  const response = await LIST(request(), params());
+  const body = await response.json();
+  expect(body.count).toBe(2);
+  expect(body.data.map((event: { id: string }) => event.id)).toEqual([
+    f.event.id,
+    invited.id,
+  ]);
+  expect(state.invited).toHaveBeenCalledWith(
+    expect.objectContaining({
+      wsId: 'workspace',
+      userId: 'actor',
+      startAt: '2026-10-01T00:00:00.000Z',
+      endAt: '2026-10-02T00:00:00.000Z',
+    })
+  );
+});
