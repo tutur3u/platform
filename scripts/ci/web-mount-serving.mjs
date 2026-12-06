@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { verifyMountBindings } from '../active-app-mounts.mjs';
+import {
+  assertReceiptFields,
+  mountAcceptancePayload,
+} from './web-mount-receipt.mjs';
+
+export {
+  assertReceiptSet,
+  MOUNT_ACCEPTANCE_DOMAIN,
+  mountAcceptancePayload,
+} from './web-mount-receipt.mjs';
 
 const ACCOUNT = 'e8912e2867beecc673d171907bf09649';
 const GATEWAY = 'tuturuuu-gateway';
@@ -110,29 +120,6 @@ export async function readServingWorker(worker, read) {
   return { serving, version };
 }
 
-export function mountAcceptancePayload({
-  app,
-  callback,
-  gateway,
-  satellite,
-  verifiedAt,
-}) {
-  return Buffer.from(
-    JSON.stringify([
-      'tuturuuu.web-mount.signed-in-acceptance/v1',
-      app,
-      callback,
-      gateway.worker,
-      gateway.deploymentId,
-      gateway.versionId,
-      satellite.worker,
-      satellite.deploymentId,
-      satellite.versionId,
-      verifiedAt,
-    ])
-  );
-}
-
 export async function verifyWebMountActivation({
   app,
   config,
@@ -141,6 +128,8 @@ export async function verifyWebMountActivation({
   read,
   now = Date.now(),
   keyFingerprint = ACCEPTANCE_KEY_FINGERPRINT,
+  sourceSha,
+  isAncestor,
 }) {
   const base = `/${app}`;
   const bindingName = `MOUNT_${app.toUpperCase()}`;
@@ -156,6 +145,17 @@ export async function verifyWebMountActivation({
     `${base}: missing signed-in acceptance receipt or verification key`
   );
   const key = pinnedAcceptanceKey(publicKey, keyFingerprint);
+  assertReceiptFields(receipt, app, now);
+  assert.match(
+    sourceSha ?? '',
+    /^[a-f0-9]{40}$/u,
+    `${base}: the published source SHA is required`
+  );
+  assert.equal(
+    typeof isAncestor,
+    'function',
+    `${base}: a source ancestry check is required`
+  );
   const [gateway, satellite] = await Promise.all([
     readServingWorker(GATEWAY, read),
     readServingWorker(expected.service, read),
@@ -183,13 +183,17 @@ export async function verifyWebMountActivation({
     `${base}: acceptance receipt is stale`
   );
   assert.ok(
-    /^[A-Za-z0-9+/]{86}==$/u.test(receipt.signature ?? '') &&
-      verify(
-        null,
-        mountAcceptancePayload(receipt),
-        key,
-        Buffer.from(receipt.signature, 'base64')
-      ),
+    verify(
+      null,
+      mountAcceptancePayload(receipt),
+      key,
+      Buffer.from(receipt.signature, 'base64')
+    ),
     `${base}: acceptance signature did not verify`
+  );
+  assert.equal(
+    await isAncestor(receipt.gitSha, sourceSha),
+    true,
+    `${base}: receipt source is not an ancestor of the published source`
   );
 }

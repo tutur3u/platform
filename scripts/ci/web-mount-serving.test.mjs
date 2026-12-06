@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { gatewayConfigPath } from '../active-app-mounts.mjs';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
 import { verifyGatewayWebRemoval } from './gateway-web-removal.mjs';
 import {
@@ -9,10 +9,14 @@ import {
 } from './web-mount-publication.mjs';
 import {
   acceptanceKeyFingerprint,
-  mountAcceptancePayload,
   verifyWebMountActivation,
   WEB_ACTIVE_MOUNTS_BINDING,
 } from './web-mount-serving.mjs';
+import {
+  ancestry,
+  receiptFor,
+  signReceipt,
+} from './web-mount-test-fixture.mjs';
 
 const GATEWAY = 'tuturuuu-gateway';
 const DRIVE = 'tuturuuu-drive';
@@ -59,21 +63,8 @@ function fixture() {
     [GATEWAY]: { deployment: deployment(gateway), bindings: binds },
     [DRIVE]: { deployment: deployment(satellite), bindings: [] },
   };
-  const receipt = {
-    app: 'drive',
-    callback,
-    gateway,
-    satellite,
-    verifiedAt: '2026-12-01T10:01:00Z',
-  };
-  const signed = (content = receipt) => ({
-    ...content,
-    signature: sign(
-      null,
-      mountAcceptancePayload(content),
-      keys.privateKey
-    ).toString('base64'),
-  });
+  const receipt = receiptFor({ gateway, satellite });
+  const signed = (content = receipt) => signReceipt(content, keys.privateKey);
   const read = async (name, path) => {
     const { deployment, bindings } = workers[name];
     if (path === 'deployments')
@@ -93,6 +84,7 @@ test('requires current 100%-serving app and gateway plus matching signed-in acce
     keyFingerprint,
     read,
     now,
+    ...ancestry,
   });
 });
 
@@ -107,6 +99,7 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
       keyFingerprint,
       read,
       now,
+      ...ancestry,
     });
   await assert.rejects(verify(undefined), /missing signed-in/u);
   await assert.rejects(
@@ -122,11 +115,17 @@ test('a deployed version and signed-in receipt are both necessary', async () => 
     /different serving gateway/u
   );
   await assert.rejects(
-    verify(signed({ ...receipt, verifiedAt: '2026-11-30T10:01:00Z' })),
-    /stale/u
+    verify(
+      signed({
+        ...receipt,
+        verifiedAt: '2026-11-30T10:01:00.000Z',
+        expiresAt: '2026-11-30T11:01:00.000Z',
+      })
+    ),
+    /expired|stale/u
   );
   await assert.rejects(
-    verify({ ...signed(), signature: 'A'.repeat(86) + '==' }),
+    verify({ ...signed(), signature: `${'A'.repeat(86)}==` }),
     /signature/u
   );
 
