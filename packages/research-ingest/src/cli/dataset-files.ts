@@ -1,6 +1,7 @@
-import { constants } from 'node:fs';
-import { lstat, open, realpath, stat } from 'node:fs/promises';
+import { constants, type Stats } from 'node:fs';
+import { type FileHandle, lstat, open, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { defaultIngestLimits } from '../types';
 
 function isBelow(path: string, directory: string): boolean {
   const rel = relative(directory, path);
@@ -16,19 +17,103 @@ function unsafePart(part: string): boolean {
   return part === '' || part === '.' || part === '..' || part.includes('\\');
 }
 
-/** Opens without following a final symlink and without blocking on a FIFO. */
-const readFlags =
-  constants.O_RDONLY |
-  (constants.O_NOFOLLOW ?? 0) |
-  (constants.O_NONBLOCK ?? 0);
+/**
+ * Returns open flags that refuse final symlinks and avoid blocking on FIFOs.
+ * Fails closed when the platform lacks `O_NOFOLLOW` instead of falling back to 0.
+ */
+export function safeReadFlags(
+  fsConstants: {
+    O_RDONLY: number;
+    O_NOFOLLOW?: number;
+    O_NONBLOCK?: number;
+  } = constants
+): number {
+  if (
+    typeof fsConstants.O_NOFOLLOW !== 'number' ||
+    fsConstants.O_NOFOLLOW === 0
+  ) {
+    throw new Error(
+      'O_NOFOLLOW is unavailable on this platform; refusing unsafe local file open'
+    );
+  }
+  return (
+    fsConstants.O_RDONLY |
+    fsConstants.O_NOFOLLOW |
+    (fsConstants.O_NONBLOCK ?? 0)
+  );
+}
+
+function isNonRegularOpenError(error: unknown): boolean {
+  const err = error as NodeJS.ErrnoException | null | undefined;
+  const code = err?.code;
+  return (
+    code === 'ELOOP' ||
+    code === 'EOPNOTSUPP' ||
+    code === 'ENXIO' ||
+    code === 'EMLINK' ||
+    code === 'EFTYPE' ||
+    code === 'EISDIR' ||
+    err?.errno === -102 ||
+    code === 'Unknown system error -102'
+  );
+}
+
+function redactedFsError(
+  label: string,
+  relName: string,
+  error: unknown
+): TypeError & { code?: string } {
+  if (error instanceof TypeError || error instanceof RangeError) throw error;
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  const err = new TypeError(
+    `Failed to read ${label} (${code ?? 'IO_ERROR'}): ${relName}`
+  ) as TypeError & { code?: string };
+  if (code) err.code = code;
+  return err;
+}
+
+export class IngestFileLimitError extends RangeError {
+  constructor(readonly byteSize: number) {
+    super(`Ingest file exceeds read limit (${byteSize} bytes)`);
+  }
+}
+
+async function readBoundedHandle(
+  handle: FileHandle,
+  info: Stats,
+  maxBytes: number
+): Promise<Uint8Array> {
+  if (info.size > maxBytes) throw new IngestFileLimitError(info.size);
+  const limit = maxBytes + 1;
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  while (length < limit) {
+    const chunk = new Uint8Array(
+      Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
+    );
+    const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
+    if (bytesRead === 0) break;
+    chunks.push(chunk.subarray(0, bytesRead));
+    length += bytesRead;
+  }
+  if (length > maxBytes) throw new IngestFileLimitError(length);
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
 
 /**
  * Reads `relativePath` inside a generated dataset. Every `/`-separated part
  * must be a plain name. The file is opened once with O_NOFOLLOW, the open
  * handle must be a regular file, and the file's real path must stay inside
- * the dataset's real root and name that same file (device and inode), so a
- * planted or swapped link cannot pull bytes from outside it. The bytes come
- * from that handle, which leaves no window between the checks and the read.
+ * the dataset's real root and name that same file (lstat regular file with
+ * matching device and inode), so a planted or swapped link cannot pull bytes
+ * from outside it. The bytes come from that handle under a bounded read cap,
+ * which leaves no window between the checks and the read.
  * With `area`, the path must also sit under `<root>/<area>`, lexically and by
  * real path, so a member read cannot reach truth/ or the manifest even
  * through a link inside the dataset.
@@ -36,7 +121,8 @@ const readFlags =
 export async function readDatasetFile(
   root: string,
   relativePath: string,
-  area?: string
+  area?: string,
+  maxBytes: number = defaultIngestLimits.maxFileBytes
 ): Promise<Buffer> {
   const parts = relativePath.split('/');
   const escapes = () =>
@@ -49,20 +135,27 @@ export async function readDatasetFile(
   const container = area ? join(root, area) : root;
   const target = resolve(root, ...parts);
   if (!isBelow(target, container)) throw escapes();
-  const realRootBeforeOpen = await realpath(root);
+  const flags = safeReadFlags();
+  const realRootBeforeOpen = await realpath(root).catch((error: unknown) => {
+    throw redactedFsError('dataset root', relativePath, error);
+  });
   const realContainerBeforeOpen = area
     ? join(realRootBeforeOpen, area)
     : realRootBeforeOpen;
-  const realParentBeforeOpen = await realpath(dirname(target));
+  const realParentBeforeOpen = await realpath(dirname(target)).catch(
+    (error: unknown) => {
+      throw redactedFsError('dataset file', relativePath, error);
+    }
+  );
   if (
     realParentBeforeOpen !== realContainerBeforeOpen &&
     !isBelow(realParentBeforeOpen, realContainerBeforeOpen)
   ) {
     throw escapes();
   }
-  const handle = await open(target, readFlags).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notRegular();
-    throw error;
+  const handle = await open(target, flags).catch((error: unknown) => {
+    if (isNonRegularOpenError(error)) throw notRegular();
+    throw redactedFsError('dataset file', relativePath, error);
   });
   try {
     const info = await handle.stat();
@@ -71,20 +164,21 @@ export async function readDatasetFile(
       throw new TypeError(
         `Dataset path has multiple hard links (hard links are refused): ${relativePath}`
       );
-    const realRoot = await realpath(root);
-    const real = await realpath(target);
+    const realRoot = await realpath(root).catch((error: unknown) => {
+      throw redactedFsError('dataset root', relativePath, error);
+    });
+    const real = await realpath(target).catch((error: unknown) => {
+      throw redactedFsError('dataset file', relativePath, error);
+    });
     if (!isBelow(real, area ? join(realRoot, area) : realRoot)) throw escapes();
-    const named = await stat(real);
-    if (named.dev !== info.dev || named.ino !== info.ino) throw escapes();
-    return await handle.readFile();
+    const named = await lstat(real).catch((error: unknown) => {
+      throw redactedFsError('dataset file', relativePath, error);
+    });
+    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+      throw escapes();
+    return Buffer.from(await readBoundedHandle(handle, info, maxBytes));
   } finally {
     await handle.close();
-  }
-}
-
-export class IngestFileLimitError extends RangeError {
-  constructor(readonly byteSize: number) {
-    super(`Ingest file exceeds read limit (${byteSize} bytes)`);
   }
 }
 
@@ -92,16 +186,21 @@ export class IngestFileLimitError extends RangeError {
  * Reads one walked ingest file through a single O_NOFOLLOW|O_NONBLOCK handle.
  * Checks parent containment before open, verifies the open handle is a regular
  * file with nlink <= 1 whose dev/ino match the walk stat and whose real path
- * stays inside the real input root, and enforces maxBytes on both fstat().size
- * and the actual bytes read.
+ * stays inside the real input root (verified via lstat), and enforces maxBytes
+ * on both fstat().size and the actual bytes read.
  */
 export async function readWalkedIngestFile(
   root: string,
   file: { path: string; name: string; dev: number; ino: number },
   maxBytes: number
 ): Promise<Uint8Array> {
-  const realRootBeforeOpen = await realpath(root);
-  const rootStat = await stat(realRootBeforeOpen);
+  const flags = safeReadFlags();
+  const realRootBeforeOpen = await realpath(root).catch((error: unknown) => {
+    throw redactedFsError('ingest root', file.name, error);
+  });
+  const rootStat = await stat(realRootBeforeOpen).catch((error: unknown) => {
+    throw redactedFsError('ingest root', file.name, error);
+  });
   const isSingleFileRoot = rootStat.isFile();
   const escapes = () =>
     new TypeError(`Ingest path escapes the input root: ${file.name}`);
@@ -111,7 +210,11 @@ export async function readWalkedIngestFile(
     );
 
   if (!isSingleFileRoot) {
-    const realParent = await realpath(dirname(file.path));
+    const realParent = await realpath(dirname(file.path)).catch(
+      (error: unknown) => {
+        throw redactedFsError('ingest file', file.name, error);
+      }
+    );
     if (
       realParent !== realRootBeforeOpen &&
       !isBelow(realParent, realRootBeforeOpen)
@@ -120,9 +223,9 @@ export async function readWalkedIngestFile(
     }
   }
 
-  const handle = await open(file.path, readFlags).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === 'ELOOP') throw notRegular();
-    throw error;
+  const handle = await open(file.path, flags).catch((error: unknown) => {
+    if (isNonRegularOpenError(error)) throw notRegular();
+    throw redactedFsError('ingest file', file.name, error);
   });
   try {
     const info = await handle.stat();
@@ -135,37 +238,102 @@ export async function readWalkedIngestFile(
       throw new TypeError(
         `Ingest file changed after directory walk: ${file.name}`
       );
-    const realRoot = await realpath(root);
-    const realPath = await realpath(file.path);
+    const realRoot = await realpath(root).catch((error: unknown) => {
+      throw redactedFsError('ingest root', file.name, error);
+    });
+    const realPath = await realpath(file.path).catch((error: unknown) => {
+      throw redactedFsError('ingest file', file.name, error);
+    });
     if (isSingleFileRoot) {
       if (realPath !== realRoot) throw escapes();
     } else if (!isBelow(realPath, realRoot)) {
       throw escapes();
     }
-    const named = await stat(realPath);
-    if (named.dev !== info.dev || named.ino !== info.ino) throw escapes();
-    if (info.size > maxBytes) throw new IngestFileLimitError(info.size);
+    const named = await lstat(realPath).catch((error: unknown) => {
+      throw redactedFsError('ingest file', file.name, error);
+    });
+    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+      throw escapes();
+    return await readBoundedHandle(handle, info, maxBytes);
+  } finally {
+    await handle.close();
+  }
+}
 
-    const limit = maxBytes + 1;
-    const chunks: Uint8Array[] = [];
-    let length = 0;
-    while (length < limit) {
-      const chunk = new Uint8Array(
-        Math.min(limit - length, Math.max(info.size + 1 - length, 64 * 1024))
+/**
+ * Reads `<root>/manifest.json` if present through a single O_NOFOLLOW|O_NONBLOCK
+ * handle with containment, regular-file, nlink <= 1, lstat dev/ino, and
+ * maxBytes checks. Returns `null` only when the root is a single file or
+ * `manifest.json` does not exist (`ENOENT`/`ENOTDIR`); every other failure
+ * (symlink, FIFO, socket, hardlink, oversize, escape) fails closed with a
+ * redacted error.
+ */
+export async function readOptionalManifest(
+  root: string,
+  maxBytes: number = defaultIngestLimits.maxFileBytes
+): Promise<string | null> {
+  const relName = 'manifest.json';
+  const escapes = () =>
+    new TypeError(`Ingest manifest escapes the input root: ${relName}`);
+  const notRegular = () =>
+    new TypeError(
+      `Ingest manifest is not a regular file (symlinks are refused): ${relName}`
+    );
+  const flags = safeReadFlags();
+
+  let realRootBeforeOpen: string;
+  try {
+    realRootBeforeOpen = await realpath(root);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw redactedFsError('ingest manifest', relName, error);
+  }
+  const rootStat = await stat(realRootBeforeOpen).catch((error: unknown) => {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw redactedFsError('ingest manifest', relName, error);
+  });
+  if (!rootStat || !rootStat.isDirectory()) return null;
+
+  const target = join(root, relName);
+  const realParentBeforeOpen = await realpath(dirname(target)).catch(
+    (error: unknown) => {
+      throw redactedFsError('ingest manifest', relName, error);
+    }
+  );
+  if (realParentBeforeOpen !== realRootBeforeOpen) throw escapes();
+
+  let handle: FileHandle;
+  try {
+    handle = await open(target, flags);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    if (isNonRegularOpenError(error)) throw notRegular();
+    throw redactedFsError('ingest manifest', relName, error);
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw notRegular();
+    if (info.nlink > 1)
+      throw new TypeError(
+        `Ingest manifest has multiple hard links (hard links are refused): ${relName}`
       );
-      const { bytesRead } = await handle.read(chunk, 0, chunk.length, length);
-      if (bytesRead === 0) break;
-      chunks.push(chunk.subarray(0, bytesRead));
-      length += bytesRead;
-    }
-    if (length > maxBytes) throw new IngestFileLimitError(length);
-    const bytes = new Uint8Array(length);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
-    return bytes;
+    const realRoot = await realpath(root).catch((error: unknown) => {
+      throw redactedFsError('ingest manifest', relName, error);
+    });
+    const realPath = await realpath(target).catch((error: unknown) => {
+      throw redactedFsError('ingest manifest', relName, error);
+    });
+    if (!isBelow(realPath, realRoot)) throw escapes();
+    const named = await lstat(realPath).catch((error: unknown) => {
+      throw redactedFsError('ingest manifest', relName, error);
+    });
+    if (!named.isFile() || named.dev !== info.dev || named.ino !== info.ino)
+      throw escapes();
+    const bytes = await readBoundedHandle(handle, info, maxBytes);
+    return Buffer.from(bytes).toString('utf8');
   } finally {
     await handle.close();
   }

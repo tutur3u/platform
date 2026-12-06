@@ -47,6 +47,7 @@ import {
   isHeldOutTruth,
   isInsideTruth,
   isRootMetadata,
+  readOptionalManifest,
   readWalkedIngestFile,
 } from './dataset-files';
 import {
@@ -216,10 +217,13 @@ export async function runGenerate(
 }
 
 async function loadManifest(root: string): Promise<Map<string, DatasetSplit>> {
+  const raw = await readOptionalManifest(
+    root,
+    defaultIngestLimits.maxFileBytes
+  );
+  if (raw === null) return new Map();
   try {
-    const manifest = JSON.parse(
-      await readFile(join(root, 'manifest.json'), 'utf8')
-    ) as DatasetManifest;
+    const manifest = JSON.parse(raw) as DatasetManifest;
     if (!Array.isArray(manifest.files)) return new Map();
     return new Map(manifest.files.map((file) => [file.path, file.split]));
   } catch {

@@ -1,5 +1,7 @@
-import { appendFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { appendFileSync, closeSync, constants, openSync } from 'node:fs';
 import {
+  access,
   link,
   mkdir,
   mkdtemp,
@@ -9,22 +11,29 @@ import {
   symlink,
   writeFile,
 } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { runResearch } from '../src/cli/commands';
 import {
   IngestFileLimitError,
+  readOptionalManifest,
   readWalkedIngestFile,
 } from '../src/cli/dataset-files';
 import { walkFiles } from '../src/node';
+import { defaultIngestLimits } from '../src/types';
 
 const hooks = vi.hoisted(() => ({
   beforeOpen: undefined as undefined | ((path: string) => Promise<void>),
   afterHandleStat: undefined as undefined | ((path: string) => Promise<void>),
+  afterRealpath: undefined as undefined | ((path: string) => Promise<void>),
   beforePathRead: undefined as undefined | ((path: string) => Promise<void>),
+  fakeStatSizePath: undefined as undefined | string,
+  fakeStatSize: undefined as undefined | number,
   openCalls: [] as string[],
   pathReadCalls: [] as string[],
+  handleReadCalls: 0,
 }));
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -35,12 +44,38 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     const handle = await actual.open(path, ...rest);
     const origStat = handle.stat.bind(handle);
     handle.stat = (async (...args: unknown[]) => {
-      const info = await (origStat as (...a: unknown[]) => unknown)(...args);
+      const info = (await (origStat as (...a: unknown[]) => unknown)(
+        ...args
+      )) as Awaited<ReturnType<typeof handle.stat>>;
       await hooks.afterHandleStat?.(String(path));
+      if (
+        hooks.fakeStatSizePath === String(path) &&
+        hooks.fakeStatSize !== undefined
+      ) {
+        return Object.assign(Object.create(Object.getPrototypeOf(info)), info, {
+          size: hooks.fakeStatSize,
+        });
+      }
       return info;
     }) as typeof handle.stat;
+    const origRead = handle.read.bind(handle);
+    handle.read = (async (...args: unknown[]) => {
+      hooks.handleReadCalls += 1;
+      return await (origRead as (...a: unknown[]) => unknown)(...args);
+    }) as typeof handle.read;
     return handle;
   };
+  const realpath: typeof actual.realpath = (async (
+    path: Parameters<typeof actual.realpath>[0],
+    ...rest: unknown[]
+  ) => {
+    const resolved = await (actual.realpath as (...args: unknown[]) => unknown)(
+      path,
+      ...rest
+    );
+    await hooks.afterRealpath?.(String(path));
+    return resolved;
+  }) as typeof actual.realpath;
   const mockedReadFile = (async (
     path: Parameters<typeof actual.readFile>[0],
     ...rest: unknown[]
@@ -51,16 +86,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     }
     return (actual.readFile as (...args: unknown[]) => unknown)(path, ...rest);
   }) as typeof actual.readFile;
-  const mocked = { ...actual, open, readFile: mockedReadFile };
+  const mocked = { ...actual, open, realpath, readFile: mockedReadFile };
   return { ...mocked, default: mocked };
 });
 
 const directories: string[] = [];
 
 afterEach(async () => {
-  hooks.beforeOpen = hooks.afterHandleStat = hooks.beforePathRead = undefined;
+  hooks.beforeOpen =
+    hooks.afterHandleStat =
+    hooks.afterRealpath =
+    hooks.beforePathRead =
+      undefined;
+  hooks.fakeStatSizePath = undefined;
+  hooks.fakeStatSize = undefined;
   hooks.openCalls.length = 0;
   hooks.pathReadCalls.length = 0;
+  hooks.handleReadCalls = 0;
   for (const directory of directories.splice(0)) {
     await rm(directory, { recursive: true, force: true });
   }
@@ -149,10 +191,16 @@ test('a file that grows past maxFileBytes after the walk or after fstat is refus
   expect(entry!.size).toBe(5);
 
   // Case 1: grows in-place between walkFiles (lstat saw 5 bytes) and handle.stat() (fstat).
+  // Must refuse via fstat().size with byteSize === 25 and zero handle.read() calls (kills J2).
   appendFileSync(target, 'x'.repeat(20));
-  await expect(readWalkedIngestFile(root, entry!, 10)).rejects.toThrow(
-    IngestFileLimitError
+  hooks.handleReadCalls = 0;
+  const oversizeErr = await readWalkedIngestFile(root, entry!, 10).then(
+    () => null,
+    (err: unknown) => err
   );
+  expect(oversizeErr).toBeInstanceOf(IngestFileLimitError);
+  expect((oversizeErr as IngestFileLimitError).byteSize).toBe(25);
+  expect(hooks.handleReadCalls).toBe(0);
 
   // Case 2: grows in-place after handle.stat() (fstat saw <= 10 bytes) before handle.read().
   await writeFile(target, 'small');
@@ -203,4 +251,221 @@ test('single-file ingest root reads cleanly through the checked handle', async (
   expect(files).toHaveLength(1);
   const bytes = await readWalkedIngestFile(target, files[0]!, 1024);
   expect(Buffer.from(bytes).toString()).toBe('clean');
+});
+
+test('J3: post-open containment refuses a parent directory swapped to outside during open()', async () => {
+  const { root, outside } = await setup();
+  const { files } = await walkFiles(root, 100);
+  const entry = files.find((f) => f.name === 'files/a.txt')!;
+  const filesDir = join(root, 'files');
+  const movedDir = join(outside, 'moved-files');
+
+  // Swap files/ -> outside/moved-files AFTER pre-open containment check, right before open().
+  // Because moved-files/a.txt has identical dev/ino and nlink=1, only post-open containment catches it.
+  hooks.beforeOpen = async (path) => {
+    if (path !== entry.path) return;
+    hooks.beforeOpen = undefined;
+    await rename(filesDir, movedDir);
+    await symlink(movedDir, filesDir);
+  };
+
+  await expect(readWalkedIngestFile(root, entry, 1024)).rejects.toThrow(
+    /escapes the input root/
+  );
+});
+
+test('M-2: readWalkedIngestFile refuses symlink planted between realpath and lstat (PROBE 4)', async () => {
+  const { root, outside, target } = await setup();
+  const { files } = await walkFiles(root, 100);
+  const entry = files.find((f) => f.name === 'files/a.txt')!;
+  const movedFile = join(outside, 'same-inode.txt');
+  let opened = false;
+  hooks.afterHandleStat = async (path) => {
+    if (path === target) opened = true;
+  };
+  hooks.afterRealpath = async (path) => {
+    if (!opened || path !== target) return;
+    hooks.afterRealpath = undefined;
+    await rename(target, movedFile);
+    await symlink(movedFile, target);
+  };
+
+  await expect(readWalkedIngestFile(root, entry, 1024)).rejects.toThrow(
+    /escapes the input root/
+  );
+});
+
+test('J6: runIngest converts IngestFileLimitError into rejected report entry and exit code 3', async () => {
+  const { root, out, target } = await setup();
+  hooks.fakeStatSizePath = target;
+  hooks.fakeStatSize = defaultIngestLimits.maxFileBytes + 1;
+
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const code = await runResearch(['ingest', root, '--out', out], {
+    cwd: root,
+    env: {},
+    now: () => 1_700_000_000_000,
+    stdout: (chunk) => stdout.push(chunk),
+    stderr: (chunk) => stderr.push(chunk),
+  });
+
+  expect(code).toBe(3);
+  const report = JSON.parse(
+    await readFile(join(out, 'report.json'), 'utf8')
+  ) as {
+    summary: { rejected: number };
+    files: Array<{
+      path: string;
+      status: string;
+      byteSize: number;
+      warnings: string[];
+    }>;
+  };
+  expect(report.summary.rejected).toBe(1);
+  expect(report.files).toEqual([
+    expect.objectContaining({
+      path: 'files/a.txt',
+      status: 'rejected',
+      byteSize: defaultIngestLimits.maxFileBytes + 1,
+      warnings: ['limit:maxFileBytes'],
+    }),
+  ]);
+});
+
+test('M-1: loadManifest refuses symlink (PROBE 5), FIFO, oversize file, and hard link without path leaks', async () => {
+  const runIo = (cwd: string) => {
+    const stdout: string[] = [];
+    const stderr: string[] = [];
+    return {
+      stdout,
+      stderr,
+      io: {
+        cwd,
+        env: {},
+        now: () => 1_700_000_000_000,
+        stdout: (c: string) => stdout.push(c),
+        stderr: (c: string) => stderr.push(c),
+      },
+    };
+  };
+
+  // 1. Symlink to outside manifest (PROBE 5)
+  {
+    const { base, root, outside, out } = await setup();
+    const evil = join(outside, 'evil-manifest.json');
+    await writeFile(
+      evil,
+      JSON.stringify({ files: [{ path: 'files/a.txt', split: 'held-out' }] })
+    );
+    await symlink(evil, join(root, 'manifest.json'));
+    const { stderr, io } = runIo(root);
+    const code = await runResearch(['ingest', root, '--out', out], io);
+    expect(code).toBe(1);
+    expect(stderr.join('')).toMatch(/not a regular file/);
+    expect(stderr.join('')).not.toContain(base);
+    await expect(access(join(out, 'documents.json'))).rejects.toThrow();
+  }
+
+  // 2. FIFO at manifest.json must fail promptly without blocking
+  {
+    const { base, root, out } = await setup();
+    const fifoPath = join(root, 'manifest.json');
+    execFileSync('mkfifo', [fifoPath]);
+    let timedOut = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<number>((resolve) => {
+      timer = setTimeout(() => {
+        timedOut = true;
+        resolve(-1);
+      }, 500);
+    });
+    const { stderr, io } = runIo(root);
+    try {
+      const code = await Promise.race([
+        runResearch(['ingest', root, '--out', out], io),
+        timeout,
+      ]);
+      expect(timedOut).toBe(false);
+      expect(code).toBe(1);
+      expect(stderr.join('')).toMatch(/not a regular file/);
+      expect(stderr.join('')).not.toContain(base);
+    } finally {
+      clearTimeout(timer);
+      if (timedOut) {
+        try {
+          const fd = openSync(
+            fifoPath,
+            constants.O_WRONLY | (constants.O_NONBLOCK ?? 0)
+          );
+          closeSync(fd);
+        } catch {
+          // Best-effort unblock.
+        }
+      }
+    }
+  }
+
+  // 3. Oversize manifest.json refused via bounded reader and via runResearch
+  {
+    const { base, root, out } = await setup();
+    const manifestPath = join(root, 'manifest.json');
+    await writeFile(manifestPath, JSON.stringify({ files: [] }));
+    await expect(readOptionalManifest(root, 4)).rejects.toThrow(
+      IngestFileLimitError
+    );
+
+    hooks.fakeStatSizePath = manifestPath;
+    hooks.fakeStatSize = defaultIngestLimits.maxFileBytes + 1;
+    const { stderr, io } = runIo(root);
+    const code = await runResearch(['ingest', root, '--out', out], io);
+    expect(code).toBe(1);
+    expect(stderr.join('')).toMatch(/exceeds read limit/);
+    expect(stderr.join('')).not.toContain(base);
+    hooks.fakeStatSizePath = undefined;
+    hooks.fakeStatSize = undefined;
+  }
+
+  // 4. Hard link at manifest.json refused
+  {
+    const { base, root, outside, out } = await setup();
+    const evil = join(outside, 'hard-manifest.json');
+    await writeFile(
+      evil,
+      JSON.stringify({ files: [{ path: 'files/a.txt', split: 'held-out' }] })
+    );
+    await link(evil, join(root, 'manifest.json'));
+    const { stderr, io } = runIo(root);
+    const code = await runResearch(['ingest', root, '--out', out], io);
+    expect(code).toBe(1);
+    expect(stderr.join('')).toMatch(/hard links are refused/);
+    expect(stderr.join('')).not.toContain(base);
+  }
+});
+
+test('L-2: Unix domain socket in readWalkedIngestFile maps to redacted not-regular error', async () => {
+  const { base, root } = await setup();
+  const sockPath = join(root, 'files', 's.sock');
+  const server = createServer();
+  await new Promise<void>((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(sockPath, resolveListen);
+  });
+  try {
+    const err = await readWalkedIngestFile(
+      root,
+      { path: sockPath, name: 'files/s.sock', dev: 0, ino: 0 },
+      1024
+    ).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(err).toBeInstanceOf(TypeError);
+    expect((err as Error).message).toMatch(/not a regular file/);
+    expect((err as Error).message).not.toContain(base);
+  } finally {
+    await new Promise<void>((resolveClose) =>
+      server.close(() => resolveClose())
+    );
+  }
 });

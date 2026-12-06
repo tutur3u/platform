@@ -204,12 +204,13 @@ list.
 
 Ingest only from directories that only you can write. Do not point `ttr research
 ingest` at a shared or untrusted drop folder where another local process can
-modify entries during the run. Each walked file is verified for parent
-containment before `open()`, opened once with `O_NOFOLLOW | O_NONBLOCK`, checked
-via `fstat` for regular-file type, single link count (hard links are refused),
-unchanged device/inode from the directory walk, real-path containment under the
-input root, and the 64 MiB `maxFileBytes` ceiling on both `fstat` size and
-bytes read.
+modify entries during the run. Each walked file (and `<root>/manifest.json` when
+present) is verified for parent containment before `open()`, opened once with
+`O_NOFOLLOW | O_NONBLOCK` (failing closed if `O_NOFOLLOW` is unavailable),
+checked via `fstat` for regular-file type, single link count (hard links are
+refused), unchanged device/inode from the directory walk, `lstat`-verified
+real-path containment under the input root, and the 64 MiB `maxFileBytes`
+ceiling on both `fstat` size and bytes read.
 
 Endpoints speak the OpenAI-compatible API (`/chat/completions` with an image
 for OCR, `/audio/transcriptions` for audio): vLLM or llama.cpp on a GPU node,
@@ -241,12 +242,15 @@ ground truth.
   held-out` reads only held-out files and `truth/held-out.json`. A dev run
   never opens held-out data, and a held-out run prints no tuning actions.
 - `--data` must be one dataset directory holding `manifest.json` and `truth/`;
-  a parent of datasets is refused before any truth file is opened. Manifest
-  entries must be member files under `files/` whose path parts are plain
-  names (no `.`, `..`, empty part, backslash, or `truth` in any letter case).
-  The manifest, the truth file and each member are read only as regular files
-  whose real path stays inside the dataset (members inside `files/`), so
-  symlinks cannot pull in files from elsewhere.
+  a parent of datasets is refused before any truth file is opened. Point
+  `--data` only at directories that only you can write; do not bench from a
+  shared or untrusted directory where another local process can swap entries
+  during the run. Manifest entries must be member files under `files/` whose
+  path parts are plain names (no `.`, `..`, empty part, backslash, or `truth` in
+  any letter case). The manifest, the truth file and each member are read only
+  as regular files with a single link count (symlinks and hard links are
+  refused) whose `lstat`-verified real path stays inside the dataset (members
+  inside `files/`), capped at the 64 MiB `maxFileBytes` ceiling.
 - `--config` is required and is the run's allowlist. Nothing is allowed by
   default. Each endpoint names its serving host with its real kind, and each
   remote model states its openness. Closed models are listed but never benched.
