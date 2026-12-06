@@ -43,7 +43,7 @@ function sealedEntries(token: string) {
       const cipher = createCipheriv('aes-256-gcm', encryptionKey, nonce);
       cipher.setAAD(Buffer.from(entry.key));
       const ciphertext = Buffer.concat([
-        cipher.update(JSON.stringify(entry)),
+        cipher.update(Buffer.from(JSON.stringify(entry), 'utf8')),
         cipher.final(),
       ]);
       return Buffer.concat([nonce, cipher.getAuthTag(), ciphertext]).toString(
