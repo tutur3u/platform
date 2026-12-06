@@ -54,6 +54,9 @@ const STATUS: Record<string, number> = {
   invalid_request: 400,
   unknown_app: 422,
   worker_mismatch: 422,
+  deployment_drift: 409,
+  deployed_after_qa_start: 422,
+  invalid_qa_window: 422,
   verified_stale: 422,
   verified_future: 422,
   replayed: 409,
@@ -180,11 +183,12 @@ export function createSignHandler(deps: SignHandlerDeps) {
     const receipt: ReceiptFields = {
       app: input.app,
       callback: callbackFor(input.app),
-      gateway: input.gateway,
-      satellite: input.satellite,
+      gateway: input.captured.gateway,
+      satellite: input.captured.satellite,
       gitSha: input.gitSha,
       qaRunId: input.qaRunId,
       qaEvidenceSha256: input.qaEvidenceSha256,
+      qaStartedAt: input.captured.qaStartedAt,
       verifiedAt: input.verifiedAt,
       expiresAt: new Date(
         Date.parse(input.verifiedAt) + RECEIPT_LIFETIME_MS

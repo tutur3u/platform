@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APP_WORKERS, GATEWAY_WORKER } from './allowlist';
 import {
+  MAX_QA_DURATION_MS,
   MAX_VERIFIED_AGE_MS,
   MAX_VERIFIED_LEAD_MS,
   parseSignRequest,
@@ -103,13 +104,94 @@ describe('sign request validation', () => {
     ],
     [
       'a stale verifiedAt',
-      { verifiedAt: new Date(NOW - MAX_VERIFIED_AGE_MS - 1000).toISOString() },
+      {
+        captured: {
+          ...base.captured,
+          qaStartedAt: new Date(
+            NOW - MAX_VERIFIED_AGE_MS - 60_000
+          ).toISOString(),
+        },
+        verifiedAt: new Date(NOW - MAX_VERIFIED_AGE_MS - 1000).toISOString(),
+      },
       'verified_stale',
     ],
     [
       'a future verifiedAt',
       { verifiedAt: new Date(NOW + MAX_VERIFIED_LEAD_MS + 1000).toISOString() },
       'verified_future',
+    ],
+    [
+      'gateway deployment drift between pre-QA capture and signing',
+      { gateway: { ...base.gateway, deploymentId: uuid(7) } },
+      'deployment_drift',
+    ],
+    [
+      'gateway version drift between pre-QA capture and signing',
+      { gateway: { ...base.gateway, versionId: uuid(7) } },
+      'deployment_drift',
+    ],
+    [
+      'satellite deployment drift between pre-QA capture and signing',
+      { satellite: { ...base.satellite, deploymentId: uuid(7) } },
+      'deployment_drift',
+    ],
+    [
+      'satellite version drift between pre-QA capture and signing',
+      { satellite: { ...base.satellite, versionId: uuid(7) } },
+      'deployment_drift',
+    ],
+    [
+      'gateway deployed after QA started',
+      {
+        gateway: {
+          ...base.gateway,
+          deployedAt: new Date(
+            Date.parse(base.captured.qaStartedAt) + 1000
+          ).toISOString(),
+        },
+      },
+      'deployed_after_qa_start',
+    ],
+    [
+      'satellite deployed after QA started',
+      {
+        satellite: {
+          ...base.satellite,
+          deployedAt: new Date(
+            Date.parse(base.captured.qaStartedAt) + 1000
+          ).toISOString(),
+        },
+      },
+      'deployed_after_qa_start',
+    ],
+    [
+      'qaStartedAt after verifiedAt',
+      {
+        captured: {
+          ...base.captured,
+          qaStartedAt: new Date(
+            Date.parse(base.verifiedAt) + 1000
+          ).toISOString(),
+        },
+      },
+      'invalid_qa_window',
+    ],
+    [
+      'QA pass longer than one hour',
+      {
+        captured: {
+          ...base.captured,
+          qaStartedAt: new Date(
+            Date.parse(base.verifiedAt) - MAX_QA_DURATION_MS - 1000
+          ).toISOString(),
+        },
+        gateway: { ...base.gateway, deployedAt: '2026-12-01T08:00:00.000Z' },
+        satellite: {
+          ...base.satellite,
+          deployedAt: '2026-12-01T08:00:00.000Z',
+        },
+      },
+      'invalid_qa_window',
     ],
   ];
   it.each(refused)('refuses %s', (_name, change, error) => {
@@ -130,10 +212,28 @@ describe('sign request validation', () => {
     expect(parse('x')).toMatchObject({ ok: false });
   });
 
+  it('refuses old read-after-QA requests without pre-QA capture or deployedAt', () => {
+    const { captured: _captured, ...withoutCaptured } = base;
+    expect(parse(withoutCaptured)).toEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+    const { deployedAt: _gDep, ...gwNoDep } = base.gateway;
+    const { deployedAt: _sDep, ...satNoDep } = base.satellite;
+    expect(parse({ ...base, gateway: gwNoDep, satellite: satNoDep })).toEqual({
+      ok: false,
+      error: 'invalid_request',
+    });
+  });
+
   it('accepts verifiedAt exactly at the window edges', () => {
     expect(
       parse({
         ...base,
+        captured: {
+          ...base.captured,
+          qaStartedAt: new Date(NOW - MAX_VERIFIED_AGE_MS).toISOString(),
+        },
         verifiedAt: new Date(NOW - MAX_VERIFIED_AGE_MS).toISOString(),
       })
     ).toMatchObject({ ok: true });
@@ -151,20 +251,27 @@ describe('sign request validation', () => {
 });
 
 describe('receipt payload', () => {
-  it('binds the v2 domain first and fifteen fields in all', () => {
+  it('binds the v3 domain first and sixteen fields in all', () => {
     const request = requestFor();
     const array = JSON.parse(
       new TextDecoder().decode(
         receiptPayload({
-          ...request,
+          app: request.app,
+          gateway: request.captured.gateway,
+          satellite: request.captured.satellite,
+          gitSha: request.gitSha,
+          qaRunId: request.qaRunId,
+          qaEvidenceSha256: request.qaEvidenceSha256,
+          qaStartedAt: request.captured.qaStartedAt,
+          verifiedAt: request.verifiedAt,
           callback: 'https://tuturuuu.com/drive/verify-token',
           expiresAt: '2026-12-01T11:04:30.000Z',
           nonce: 'A'.repeat(22),
         })
       )
     );
-    expect(array).toHaveLength(15);
+    expect(array).toHaveLength(16);
     expect(array[0]).toBe(RECEIPT_DOMAIN);
-    expect(array[0]).toMatch(/\/v2$/u);
+    expect(array[0]).toMatch(/\/v3$/u);
   });
 });

@@ -175,11 +175,13 @@ export async function verifyWebMountActivation({
       `${app}: acceptance receipt names a different serving ${name} deployment or version`
     );
   }
+  const started = Date.parse(receipt.qaStartedAt);
   const accepted = Date.parse(receipt.verifiedAt);
   assert.ok(
-    accepted <= now &&
-      accepted >= Date.parse(gateway.serving.deployedAt) &&
-      accepted >= Date.parse(satellite.serving.deployedAt),
+    started <= accepted &&
+      accepted <= now &&
+      started >= Date.parse(gateway.serving.deployedAt) &&
+      started >= Date.parse(satellite.serving.deployedAt),
     `${base}: acceptance receipt is stale`
   );
   assert.ok(

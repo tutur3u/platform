@@ -52,6 +52,7 @@ describe('a valid call', () => {
         'nonce',
         'qaEvidenceSha256',
         'qaRunId',
+        'qaStartedAt',
         'satellite',
         'signature',
         'verifiedAt',
@@ -411,6 +412,31 @@ describe('logging', () => {
 });
 
 describe('mutants: a signer that drops one binding is refused by the real verifier', () => {
+  it('refuses deployment drift and deployed-after-QA-start without burning the run id', async () => {
+    const fixture = await handlerFixture();
+    const base = requestFor();
+    const drift = await call(fixture, {
+      ...base,
+      satellite: { ...base.satellite, deploymentId: uuid(9) },
+    });
+    expect(drift.response.status).toBe(409);
+    expect(drift.json.error).toBe('deployment_drift');
+    const newer = await call(fixture, {
+      ...base,
+      satellite: {
+        ...base.satellite,
+        deployedAt: new Date(
+          Date.parse(base.captured.qaStartedAt) + 1000
+        ).toISOString(),
+      },
+    });
+    expect(newer.response.status).toBe(422);
+    expect(newer.json.error).toBe('deployed_after_qa_start');
+    // Neither refusal spent the run id: a valid request with the same run id signs.
+    expect(fixture.store.liveCount()).toBe(0);
+    expect((await call(fixture, base)).response.status).toBe(200);
+  });
+
   const FIELDS = [
     'domain',
     'app',
@@ -424,6 +450,7 @@ describe('mutants: a signer that drops one binding is refused by the real verifi
     'git SHA',
     'QA run id',
     'QA evidence digest',
+    'qaStartedAt',
     'verifiedAt',
     'expiresAt',
     'nonce',

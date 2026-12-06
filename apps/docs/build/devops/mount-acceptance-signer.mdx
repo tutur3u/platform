@@ -1,6 +1,6 @@
 ---
 title: 'Mount acceptance signer'
-description: 'The dark Worker that signs signed-in mount acceptance receipts for the Wave 4 apps, the v2 receipt the publish verifier checks field by field, the QA client that requests it, and key rotation and revocation.'
+description: 'The dark Worker that signs signed-in mount acceptance receipts for the Wave 4 apps, the v3 receipt the publish verifier checks field by field, the QA client that captures pre-QA deployments and requests it, and key rotation and revocation.'
 updatedAt: '2026-12-07'
 audience: developers
 ---
@@ -45,9 +45,14 @@ private key.
   HMAC-SHA256 over the audience, method, path, timestamp (60 second skew) and
   body hash; the comparison is WebCrypto `verify`, constant time, over every
   key in the set. Modeled on `apps/sso-signer/src/request-auth.ts`.
-- **Request:** `app`, `gateway` and `satellite` (`worker`, `deploymentId`,
-  `versionId`), `gitSha`, `qaRunId`, `qaEvidenceSha256`, `verifiedAt`.
-  Anything else, including a caller-supplied nonce or expiry, is refused.
+- **Request:** `app`, `captured` (`qaStartedAt`, pre-QA `gateway` and
+  `satellite` identities), live `gateway` and `satellite` (`worker`,
+  `deploymentId`, `versionId`, `deployedAt`), `gitSha`, `qaRunId`,
+  `qaEvidenceSha256`, `verifiedAt` (QA completion time). Anything else,
+  including a caller-supplied nonce or expiry, is refused. The signer refuses
+  if live identities differ from `captured` (`deployment_drift`), if either
+  `deployedAt` is after `qaStartedAt` (`deployed_after_qa_start`), or if the
+  QA window is invalid (`invalid_qa_window`).
 - **Allowlist:** `ai`, `chat`, `cms`, `drive`, `forms`, `git`, `storefront`
   (`WEB_ACTIVATION_APPS`), each with its own satellite Worker and the gateway
   `tuturuuu-gateway`. A root test fails when the list drifts from
@@ -61,23 +66,24 @@ private key.
   ledger refuses (`replay_capacity`). A run id burned by a lost response needs
   a new QA run id.
 - **Refusal classes:** `unauthenticated`, `invalid_request`, `unknown_app`,
-  `worker_mismatch`, `verified_stale`, `verified_future`, `payload_too_large`,
-  `replayed`, `budget_exhausted`, `replay_capacity`, `misconfigured`,
-  `unavailable`, `signing_failed`. The signing key is imported before the run
-  id is claimed, so a misconfigured key spends nothing.
+  `worker_mismatch`, `deployment_drift`, `deployed_after_qa_start`,
+  `invalid_qa_window`, `verified_stale`, `verified_future`,
+  `payload_too_large`, `replayed`, `budget_exhausted`, `replay_capacity`,
+  `misconfigured`, `unavailable`, `signing_failed`. The signing key is imported
+  before the run id is claimed, so a misconfigured key spends nothing.
 - **Logs:** a correlation id and the outcome class only. No key, app, id or
   body. Invocation logs are off.
 - **Spend:** `limits: { cpuMs: 30, subrequests: 4 }`, no retries, no queue, no
   alarm, no cron.
 
-## Receipt v2
+## Receipt v3
 
 The receipt is the signer's response body. The signature covers one JSON array
-in this order: the domain `tuturuuu.web-mount.signed-in-acceptance/v2`, `app`,
+in this order: the domain `tuturuuu.web-mount.signed-in-acceptance/v3`, `app`,
 `callback`, gateway `worker`, `deploymentId`, `versionId`, satellite `worker`,
 `deploymentId`, `versionId`, `gitSha`, `qaRunId`, `qaEvidenceSha256`,
-`verifiedAt`, `expiresAt`, `nonce`. The receipt also carries `format` (the
-domain) and `signature` (64 raw bytes, standard base64).
+`qaStartedAt`, `verifiedAt`, `expiresAt`, `nonce`. The receipt also carries
+`format` (the domain) and `signature` (64 raw bytes, standard base64).
 
 ## What the verifier checks
 
@@ -86,16 +92,17 @@ domain) and `signature` (64 raw bytes, standard base64).
 
 | Field | Check |
 | --- | --- |
-| `format` | exactly the v2 domain; `/v1` is refused as retired |
-| keys | exactly the twelve receipt fields |
+| `format` | exactly the v3 domain; `/v1` and `/v2` are refused as retired |
+| keys | exactly the thirteen receipt fields |
 | `app`, `callback` | the app being activated and its `verify-token` URL |
 | gateway and satellite `worker`, `deploymentId`, `versionId` | equal the live 100%-serving deployment and version read through the protected token; the satellite is the committed `MOUNT_<APP>` service |
 | `gitSha` | an ancestor of, or equal to, the published SHA (GitHub compare) |
 | `qaRunId`, `qaEvidenceSha256` | formats; the run id repeats nowhere in the receipts set |
-| `verifiedAt` | not after now, not before either live deployment |
+| `qaStartedAt` | valid UTC timestamp, not after `verifiedAt`, at most one hour before `verifiedAt`, and not before either live deployment |
+| `verifiedAt` | not after now, not before `qaStartedAt` |
 | `expiresAt` | after `verifiedAt`, at most one hour after it, and still in the future |
 | `nonce` | format; repeats nowhere in the receipts set |
-| `signature` | verifies over the v2 payload with the pinned key |
+| `signature` | verifies over the v3 payload with the pinned key |
 
 The receipts set must be a JSON object keyed by app, each receipt filed under
 its own app. A receipt older than an hour must be re-earned with a new QA run.

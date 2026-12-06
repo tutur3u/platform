@@ -8,18 +8,21 @@ import assert from 'node:assert/strict';
  *
  *   domain, app, callback, gateway worker/deployment/version, satellite
  *   worker/deployment/version, git SHA, QA run id, QA evidence SHA-256,
- *   verifiedAt, expiresAt, nonce
+ *   qaStartedAt, verifiedAt, expiresAt, nonce
  *
- * Changing the payload shape means a new domain version. /v1 receipts (no
- * source, QA or expiry binding) are refused outright.
+ * Changing the payload shape means a new domain version. /v1 and /v2 receipts
+ * (no pre-QA capture window binding) are refused outright.
  */
 export const MOUNT_ACCEPTANCE_DOMAIN =
-  'tuturuuu.web-mount.signed-in-acceptance/v2';
+  'tuturuuu.web-mount.signed-in-acceptance/v3';
 export const RETIRED_MOUNT_ACCEPTANCE_DOMAINS = Object.freeze([
   'tuturuuu.web-mount.signed-in-acceptance/v1',
+  'tuturuuu.web-mount.signed-in-acceptance/v2',
 ]);
 /** A receipt expires at most this long after the QA pass it records. */
 export const RECEIPT_MAX_LIFETIME_MS = 60 * 60 * 1000;
+/** Maximum duration between pre-QA capture and QA completion. */
+export const RECEIPT_MAX_QA_DURATION_MS = 60 * 60 * 1000;
 
 const UUID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 const WORKER = /^[a-z][a-z0-9-]{0,62}$/u;
@@ -38,6 +41,7 @@ const RECEIPT_KEYS = Object.freeze([
   'gitSha',
   'qaRunId',
   'qaEvidenceSha256',
+  'qaStartedAt',
   'verifiedAt',
   'expiresAt',
   'nonce',
@@ -52,6 +56,7 @@ export function mountAcceptancePayload({
   gitSha,
   qaRunId,
   qaEvidenceSha256,
+  qaStartedAt,
   verifiedAt,
   expiresAt,
   nonce,
@@ -70,6 +75,7 @@ export function mountAcceptancePayload({
       gitSha,
       qaRunId,
       qaEvidenceSha256,
+      qaStartedAt,
       verifiedAt,
       expiresAt,
       nonce,
@@ -125,13 +131,21 @@ export function assertReceiptFields(receipt, app, now) {
     `${app}: bad QA evidence digest`
   );
   assert.match(receipt.nonce ?? '', NONCE, `${app}: bad receipt nonce`);
+  assert.match(receipt.qaStartedAt ?? '', TIMESTAMP, `${app}: bad qaStartedAt`);
   assert.match(receipt.verifiedAt ?? '', TIMESTAMP, `${app}: bad verifiedAt`);
   assert.match(receipt.expiresAt ?? '', TIMESTAMP, `${app}: bad expiresAt`);
+  const started = Date.parse(receipt.qaStartedAt);
   const verified = Date.parse(receipt.verifiedAt);
   const expires = Date.parse(receipt.expiresAt);
   assert.ok(
-    Number.isFinite(verified) && Number.isFinite(expires),
+    Number.isFinite(started) &&
+      Number.isFinite(verified) &&
+      Number.isFinite(expires),
     `${app}: unparseable receipt timestamps`
+  );
+  assert.ok(
+    started <= verified && verified - started <= RECEIPT_MAX_QA_DURATION_MS,
+    `${app}: QA pass window is invalid`
   );
   assert.ok(
     expires > verified && expires - verified <= RECEIPT_MAX_LIFETIME_MS,

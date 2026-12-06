@@ -1,18 +1,20 @@
 /**
  * The acceptance receipt: its payload, field formats and request schema.
  * `receiptPayload` must stay byte-identical to `mountAcceptancePayload` in
- * scripts/ci/web-mount-serving.mjs; the runtime test signs with this module
+ * scripts/ci/web-mount-receipt.mjs; the runtime test signs with this module
  * and verifies with that one. Every field that the Desk requires is part of
  * the signed array, in this order:
  *
  *   domain, app, callback, gateway worker/deployment/version, satellite
  *   worker/deployment/version, git SHA, QA run id, QA evidence SHA-256,
- *   verifiedAt, expiresAt, nonce
+ *   qaStartedAt, verifiedAt, expiresAt, nonce
  */
 import { GATEWAY_WORKER, workerForApp } from './allowlist';
 
-export const RECEIPT_DOMAIN = 'tuturuuu.web-mount.signed-in-acceptance/v2';
+export const RECEIPT_DOMAIN = 'tuturuuu.web-mount.signed-in-acceptance/v3';
 export const RECEIPT_LIFETIME_MS = 60 * 60 * 1000;
+/** Maximum duration between pre-QA capture and QA completion. */
+export const MAX_QA_DURATION_MS = 60 * 60 * 1000;
 /** A QA pass is signed within this long after it finished. */
 export const MAX_VERIFIED_AGE_MS = 5 * 60 * 1000;
 /** The caller's clock may lead this Worker's by at most this long. */
@@ -30,6 +32,19 @@ export type Identity = Readonly<{
   versionId: string;
 }>;
 
+export type LiveIdentity = Readonly<{
+  worker: string;
+  deploymentId: string;
+  versionId: string;
+  deployedAt: string;
+}>;
+
+export type CapturedPreQa = Readonly<{
+  qaStartedAt: string;
+  gateway: Identity;
+  satellite: Identity;
+}>;
+
 export type ReceiptFields = Readonly<{
   app: string;
   callback: string;
@@ -38,6 +53,7 @@ export type ReceiptFields = Readonly<{
   gitSha: string;
   qaRunId: string;
   qaEvidenceSha256: string;
+  qaStartedAt: string;
   verifiedAt: string;
   expiresAt: string;
   nonce: string;
@@ -45,8 +61,9 @@ export type ReceiptFields = Readonly<{
 
 export type SignRequest = Readonly<{
   app: string;
-  gateway: Identity;
-  satellite: Identity;
+  captured: CapturedPreQa;
+  gateway: LiveIdentity;
+  satellite: LiveIdentity;
   gitSha: string;
   qaRunId: string;
   qaEvidenceSha256: string;
@@ -57,6 +74,9 @@ export type RequestError =
   | 'invalid_request'
   | 'unknown_app'
   | 'worker_mismatch'
+  | 'deployment_drift'
+  | 'deployed_after_qa_start'
+  | 'invalid_qa_window'
   | 'verified_stale'
   | 'verified_future';
 
@@ -81,6 +101,7 @@ export function receiptPayload(
       receipt.gitSha,
       receipt.qaRunId,
       receipt.qaEvidenceSha256,
+      receipt.qaStartedAt,
       receipt.verifiedAt,
       receipt.expiresAt,
       receipt.nonce,
@@ -113,6 +134,52 @@ function identityOf(value: unknown): Identity | null {
   return Object.freeze({ worker, deploymentId, versionId });
 }
 
+function liveIdentityOf(value: unknown): LiveIdentity | null {
+  if (!isRecord(value)) return null;
+  if (!exactKeys(value, ['worker', 'deploymentId', 'versionId', 'deployedAt']))
+    return null;
+  const { worker, deploymentId, versionId, deployedAt } = value;
+  if (
+    typeof worker !== 'string' ||
+    typeof deploymentId !== 'string' ||
+    typeof versionId !== 'string' ||
+    typeof deployedAt !== 'string' ||
+    !UUID.test(deploymentId) ||
+    !UUID.test(versionId) ||
+    !TIMESTAMP.test(deployedAt) ||
+    !Number.isFinite(Date.parse(deployedAt))
+  ) {
+    return null;
+  }
+  return Object.freeze({ worker, deploymentId, versionId, deployedAt });
+}
+
+function capturedOf(value: unknown): CapturedPreQa | null {
+  if (!isRecord(value)) return null;
+  if (!exactKeys(value, ['qaStartedAt', 'gateway', 'satellite'])) return null;
+  const { qaStartedAt } = value;
+  const gateway = identityOf(value.gateway);
+  const satellite = identityOf(value.satellite);
+  if (
+    typeof qaStartedAt !== 'string' ||
+    !TIMESTAMP.test(qaStartedAt) ||
+    !Number.isFinite(Date.parse(qaStartedAt)) ||
+    !gateway ||
+    !satellite
+  ) {
+    return null;
+  }
+  return Object.freeze({ qaStartedAt, gateway, satellite });
+}
+
+function sameIdentity(a: Identity, b: Identity): boolean {
+  return (
+    a.worker === b.worker &&
+    a.deploymentId === b.deploymentId &&
+    a.versionId === b.versionId
+  );
+}
+
 /** Strict, own-key-only validation of the request body. */
 export function parseSignRequest(
   value: unknown,
@@ -123,6 +190,7 @@ export function parseSignRequest(
   if (
     !exactKeys(value, [
       'app',
+      'captured',
       'gateway',
       'satellite',
       'gitSha',
@@ -145,9 +213,11 @@ export function parseSignRequest(
   }
   const satelliteWorker = workerForApp(app);
   if (!satelliteWorker) return { ok: false, error: 'unknown_app' };
-  const gateway = identityOf(value.gateway);
-  const satellite = identityOf(value.satellite);
+  const captured = capturedOf(value.captured);
+  const gateway = liveIdentityOf(value.gateway);
+  const satellite = liveIdentityOf(value.satellite);
   if (
+    !captured ||
     !gateway ||
     !satellite ||
     !GIT_SHA.test(gitSha) ||
@@ -159,22 +229,45 @@ export function parseSignRequest(
   }
   if (
     gateway.worker !== GATEWAY_WORKER ||
-    satellite.worker !== satelliteWorker
+    captured.gateway.worker !== GATEWAY_WORKER ||
+    satellite.worker !== satelliteWorker ||
+    captured.satellite.worker !== satelliteWorker
   ) {
     return { ok: false, error: 'worker_mismatch' };
   }
+  if (
+    !sameIdentity(captured.gateway, gateway) ||
+    !sameIdentity(captured.satellite, satellite)
+  ) {
+    return { ok: false, error: 'deployment_drift' };
+  }
   const verifiedMs = Date.parse(verifiedAt);
-  if (!Number.isFinite(verifiedMs)) return invalid;
+  const qaStartedMs = Date.parse(captured.qaStartedAt);
+  if (!Number.isFinite(verifiedMs) || !Number.isFinite(qaStartedMs))
+    return invalid;
   if (verifiedMs > nowMs + MAX_VERIFIED_LEAD_MS) {
     return { ok: false, error: 'verified_future' };
   }
   if (verifiedMs < nowMs - MAX_VERIFIED_AGE_MS) {
     return { ok: false, error: 'verified_stale' };
   }
+  if (
+    qaStartedMs > verifiedMs ||
+    verifiedMs - qaStartedMs > MAX_QA_DURATION_MS
+  ) {
+    return { ok: false, error: 'invalid_qa_window' };
+  }
+  if (
+    Date.parse(gateway.deployedAt) > qaStartedMs ||
+    Date.parse(satellite.deployedAt) > qaStartedMs
+  ) {
+    return { ok: false, error: 'deployed_after_qa_start' };
+  }
   return {
     ok: true,
     request: Object.freeze({
       app,
+      captured,
       gateway,
       satellite,
       gitSha,

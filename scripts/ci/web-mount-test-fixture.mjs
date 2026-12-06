@@ -32,6 +32,7 @@ export function receiptFor({
     gitSha: RECEIPT_SHA,
     qaRunId: 'qa-run-000001',
     qaEvidenceSha256: 'b'.repeat(64),
+    qaStartedAt: '2026-12-01T10:00:30.000Z',
     verifiedAt: '2026-12-01T10:01:00.000Z',
     expiresAt: '2026-12-01T11:01:00.000Z',
     nonce: 'AAAAAAAAAAAAAAAAAAAAAA',
