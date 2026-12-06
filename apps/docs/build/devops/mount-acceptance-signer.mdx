@@ -21,18 +21,24 @@ private key.
 
 ## Trust chain
 
-1. Automations runs the signed-in QA journey on the mounted app with a `ttr`
-   QA account.
-2. `scripts/ci/mount-acceptance-qa-client.mjs` reads the live 100%-serving
-   gateway and satellite deployment and version ids (read-only), then asks the
-   signer for a receipt.
-3. The signer validates shape and allowlist, claims the QA run id, and signs.
-   It never reads Cloudflare: it holds no Cloudflare, deploy or GitHub token
-   and makes no outbound request.
-4. The receipts go into the `VINEXT_MOUNT_ACCEPTANCE_RECEIPTS` variable of the
+1. Before QA starts, `scripts/ci/mount-acceptance-qa-client.mjs --capture`
+   records the live 100%-serving gateway and satellite deployment and version
+   ids plus `qaStartedAt` into a pre-QA snapshot file.
+2. Automations runs the signed-in QA journey on the mounted app with a `ttr`
+   QA account and records `qaFinishedAt`.
+3. `scripts/ci/mount-acceptance-qa-client.mjs` verifies live deployments still
+   match the pre-QA snapshot and predate `qaStartedAt`, then asks the signer
+   for a `/v3` receipt with `verifiedAt = qaFinishedAt`.
+4. The signer validates shape, allowlist, pre-QA capture equality
+   (`deployment_drift`), `deployedAt <= qaStartedAt`
+   (`deployed_after_qa_start`), and the QA window, claims the QA run id, and
+   signs. It never reads Cloudflare: it holds no Cloudflare, deploy or GitHub
+   token and makes no outbound request.
+5. The receipts go into the `VINEXT_MOUNT_ACCEPTANCE_RECEIPTS` variable of the
    `web-vinext-production-publish` environment.
-5. The hosted publisher re-reads the live deployments and checks every receipt
-   field before upload, before 0% staging and before 100% traffic.
+6. The hosted publisher re-reads the live deployments and checks every receipt
+   field (including `qaStartedAt >= max(deployedAt)`) before upload, before 0%
+   staging and before 100% traffic.
 
 ## Signer contract
 
@@ -111,8 +117,16 @@ Any deploy of the gateway or the satellite also invalidates the receipt.
 ## QA client
 
 ```bash
+# 1. Capture live deployments before signed-in QA starts
+node scripts/ci/mount-acceptance-qa-client.mjs \
+  --capture --app drive \
+  < qa-client.secrets.json > pre-qa-snapshot.json
+
+# 2. After QA passes, verify live ids still match and request the /v3 receipt
 node scripts/ci/mount-acceptance-qa-client.mjs \
   --app drive --git-sha <sha> --qa-run-id <id> \
+  --pre-qa-snapshot pre-qa-snapshot.json \
+  --qa-finished-at <ISO-8601 UTC> \
   --evidence-file <qa evidence> \
   --signer-url https://<host>/v1/mount-acceptance/sign \
   --public-key-file <spki pem> --merge-file receipts.json \
@@ -121,9 +135,11 @@ node scripts/ci/mount-acceptance-qa-client.mjs \
 
 Secrets arrive on stdin as one JSON object (`cfReadToken`, `callerKey`, and
 optionally `accessClientId` and `accessClientSecret`); none appears in argv or
-the environment. The client makes one signer request without retry, confirms
-the receipt matches the request and the pinned key, re-reads the live ids to
-prove nothing moved, and prints the receipts object for
+the environment. The client refuses before contacting the signer if either live
+deployment changed since pre-QA capture or is newer than `qaStartedAt`, sets
+`verifiedAt` to `--qa-finished-at`, makes one signer request without retry,
+confirms the receipt matches the request and the pinned key, re-reads the live
+ids to prove nothing moved while signing, and prints the receipts object for
 `VINEXT_MOUNT_ACCEPTANCE_RECEIPTS`.
 
 ## Rotation and revocation
