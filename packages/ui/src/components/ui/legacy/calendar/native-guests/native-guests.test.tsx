@@ -154,3 +154,79 @@ it('shows saved guests with RSVP state and invites new ones', async () => {
     })
   );
 });
+
+it('offers members with a hidden email by name and invites them by user id', async () => {
+  api.people.mockResolvedValue({
+    data: [
+      {
+        kind: 'member',
+        id: 'user-hidden',
+        displayName: 'Lan Nguyen',
+        email: null,
+        avatarUrl: null,
+      },
+      {
+        kind: 'contact',
+        id: 'contact-no-email',
+        displayName: 'Lan Contact',
+        email: null,
+        avatarUrl: null,
+        linkedUserId: null,
+      },
+    ],
+  });
+  let latest: PendingGuest[] = [];
+  render(
+    withQuery(<PendingHarness onChange={(guests) => (latest = guests)} />)
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'add' }));
+  fireEvent.change(screen.getByLabelText('search'), {
+    target: { value: 'Lan' },
+  });
+  fireEvent.click(await screen.findByText('Lan Nguyen'));
+  expect(screen.queryByText('Lan Contact')).toBeNull();
+  expect(latest).toEqual([
+    {
+      key: 'member:user-hidden',
+      label: 'Lan Nguyen',
+      email: null,
+      input: { source: 'member', userId: 'user-hidden' },
+    },
+  ]);
+
+  // An added member is not offered again.
+  fireEvent.click(screen.getByRole('button', { name: 'add' }));
+  fireEvent.change(screen.getByLabelText('search'), {
+    target: { value: 'Lan' },
+  });
+  expect(await screen.findByText('empty')).toBeInTheDocument();
+});
+
+it('lists a saved member guest without an address when the workspace hides it', async () => {
+  api.get.mockResolvedValue({
+    native: true,
+    links: { meeting: null, task: null },
+    settings: null,
+    guests: [
+      {
+        id: 'g3',
+        email: null,
+        displayName: null,
+        userId: 'hidden-user',
+        contactId: null,
+        source: 'member',
+        isOrganizer: false,
+        isOptional: false,
+        rsvpStatus: 'pending',
+        respondedAt: null,
+        invited: true,
+      },
+    ],
+  });
+  render(
+    withQuery(<NativeEventGuests workspaceId="ws" eventId="e" timeZone="UTC" />)
+  );
+  expect(
+    await screen.findByRole('button', { name: 'remove:{"name":"member"}' })
+  ).toBeInTheDocument();
+});

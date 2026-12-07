@@ -9,7 +9,8 @@ export type CalendarGuestRsvpStatus =
 
 export type CalendarEventGuest = {
   id: string;
-  email: string;
+  /** Null for a member guest when the workspace hides member emails. */
+  email: string | null;
   displayName: string | null;
   userId: string | null;
   contactId: string | null;
