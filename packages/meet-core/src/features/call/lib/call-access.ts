@@ -1,6 +1,9 @@
-import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import {
+  getScenarioSessionMode,
+  type ScenarioSessionMode,
+} from '../../../scenario/session';
 import 'server-only';
 import { getSatelliteAppSessionUser } from '@tuturuuu/satellite/auth';
 import { createAdminClient } from '@tuturuuu/supabase/next/server';
@@ -51,6 +54,7 @@ export type MeetCallAccessSources = {
     error: unknown;
   }>;
   isParleySession?: (required: boolean) => Promise<boolean>;
+  scenarioSessionMode?: () => Promise<ScenarioSessionMode | null>;
 };
 
 /** Invite possession permits this call only, never workspace or archive access. */
@@ -72,7 +76,14 @@ export async function getMeetCallAccessForUser(
   if (!z.uuid().safeParse(meetingId).success)
     throw new MeetCallAccessError(404, 'Meeting not found');
   if (!user?.id) throw new MeetCallAccessError(401, 'Sign in to join');
-  if (MEETING_APP === 'parley' && !(await hasParleyAccess(user.id)))
+  if (
+    MEETING_APP === 'parley' &&
+    !(await Promise.resolve()
+      .then(() => hasParleyAccess(user.id))
+      .catch(() => {
+        throw new MeetCallAccessError(503, 'Scenario access unavailable');
+      }))
+  )
     throw new MeetCallAccessError(
       403,
       'Parley access required',
@@ -94,6 +105,8 @@ export async function getMeetCallAccessForUser(
   let canReadWorkspace: boolean;
   let admission: 'open' | 'lobby';
   let trustedJoin = false;
+  let scenarioRoom = false;
+  let scenarioSessionMode: ScenarioSessionMode | null = null;
   if (eventRoom) {
     if (MEETING_APP !== 'meet' || eventRoom.ws_id !== meeting.ws_id)
       throw new MeetCallAccessError(404, 'Meeting not found');
@@ -120,17 +133,36 @@ export async function getMeetCallAccessForUser(
     admission =
       access === 'participant' && eventRoom.waiting_room ? 'lobby' : 'open';
   } else {
-    const parleySession = sources.isParleySession
-      ? await sources.isParleySession(MEETING_APP === 'parley')
-      : await isParleySession(meetingId, MEETING_APP === 'parley');
+    scenarioSessionMode = sources.scenarioSessionMode
+      ? await sources.scenarioSessionMode().catch(() => {
+          throw new MeetCallAccessError(503, 'Scenario access unavailable');
+        })
+      : sources.isParleySession
+        ? (await sources.isParleySession(MEETING_APP === 'parley').catch(() => {
+            throw new MeetCallAccessError(503, 'Scenario access unavailable');
+          }))
+          ? 'dedicated'
+          : null
+        : await getScenarioSessionMode(meeting.id).catch(() => {
+            throw new MeetCallAccessError(503, 'Scenario access unavailable');
+          });
+    const parleySession = scenarioSessionMode === 'dedicated';
+    scenarioRoom = parleySession;
     if (MEETING_APP === 'parley' && !parleySession)
       throw new MeetCallAccessError(404, 'Scenario session not found');
-    if (parleySession && MEETING_APP !== 'parley')
-      throw new MeetCallAccessError(
-        403,
-        'Open this scenario in Parley',
-        'MEET_OPEN_IN_PARLEY'
-      );
+    if (parleySession && MEETING_APP !== 'parley') {
+      const allowed = await Promise.resolve()
+        .then(() => hasParleyAccess(user.id))
+        .catch(() => {
+          throw new MeetCallAccessError(503, 'Scenario access unavailable');
+        });
+      if (!allowed)
+        throw new MeetCallAccessError(
+          403,
+          'Scenario access required',
+          'MEET_PARLEY_ACCESS_REQUIRED'
+        );
+    }
     if (!parleySession) {
       const entitlement = await checkMeetQaEntitlement(meeting.id, db);
       if (entitlement === 'unavailable')
@@ -163,7 +195,11 @@ export async function getMeetCallAccessForUser(
       if (identityError)
         throw new MeetCallAccessError(500, 'Meeting host lookup failed');
       const canHost = parleySession
-        ? await hasParleyAccess(meeting.creator_id)
+        ? await Promise.resolve()
+            .then(() => hasParleyAccess(meeting.creator_id))
+            .catch(() => {
+              throw new MeetCallAccessError(503, 'Scenario access unavailable');
+            })
         : await canVerifiedAccountHostMeeting(
             meeting.creator_id,
             identity.user
@@ -242,6 +278,8 @@ export async function getMeetCallAccessForUser(
     suggestedDisplayName: displayName?.trim() ?? '',
     admission,
     canReadWorkspace,
+    scenarioRoom,
+    scenarioSessionMode,
     ...(trustedJoin ? { trustedJoin: true as const } : {}),
     ...(eventRoom ? { eventRoom } : {}),
     workspaceSlug: toWorkspaceSlug(meeting.ws_id, {

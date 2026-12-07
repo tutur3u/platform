@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isLiveScenarioSession } from '../../features/live-assistant/contracts';
 import {
   readLiveMiraConfirmedAt,
   requireCurrentPrivateGrant,
@@ -20,11 +21,12 @@ const sharedNotes = z.strictObject({
   sharedAt: z.number(),
 });
 
-/** Polls stay drafts under the redesign; only a host or co-host launches. */
+/** Polls stay drafts under the redesign and are disabled in scenario sessions. */
 export function liveMiraPublishesPolls(
   env: Pick<LiveEnvironment, 'MEET_UX_V2'>,
   saved: Pick<SavedSession, 'claims'>
 ) {
+  if (isLiveScenarioSession(saved.claims)) return false;
   return !(env.MEET_UX_V2 === 'true' && saved.claims.app === 'meet');
 }
 
@@ -44,6 +46,7 @@ export async function readSharedPrivateNotes(
   if (
     env.MEET_UX_V2 !== 'true' ||
     saved.claims.app !== 'meet' ||
+    isLiveScenarioSession(saved.claims) ||
     saved.claims.mode !== 'personal' ||
     saved.ended ||
     saved.billingFinalized ||

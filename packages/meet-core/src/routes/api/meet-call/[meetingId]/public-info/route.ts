@@ -14,6 +14,8 @@ export async function PATCH(request: Request, { params }: Context) {
 }
 function handle(request: Request, meetingId: string) {
   return roomRoute(request, meetingId, async (access) => {
+    if (access.scenarioRoom)
+      throw new MeetCallAccessError(404, 'Public details are unavailable');
     if (!access.isHost)
       throw new MeetCallAccessError(
         403,
@@ -34,6 +36,7 @@ function handle(request: Request, meetingId: string) {
         wsId: access.meeting.ws_id,
         userId: access.user.id,
         isHost: true,
+        scenarioRoom: access.scenarioRoom,
       },
       patch?.success ? patch.data : undefined
     );

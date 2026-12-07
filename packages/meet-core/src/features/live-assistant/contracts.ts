@@ -15,6 +15,8 @@ export type LiveAudience = z.infer<typeof liveAudienceSchema>;
 export const liveSessionClaimsSchema = z.object({
   audience: z.literal('meet-live'),
   app: z.enum(['meet', 'parley']).optional(),
+  /** Server-resolved scenario session flag for Meet scenario rooms and locked activities. */
+  scenario: z.literal(true).optional(),
   eventRoom: meetRealtimeTokenPayloadSchema.shape.eventRoom,
   audioPolicy: z.literal('participant-opt-in').optional(),
   inputSource: z.literal('private-microphone').optional(),
@@ -109,6 +111,13 @@ export type LiveAssistantEvent =
     }
   | { type: 'usage'; costUsd: number; incomplete: boolean }
   | { type: 'interrupt' };
+
+/** True for standalone Parley sessions and Meet sessions with a server-verified scenario claim. */
+export function isLiveScenarioSession(
+  claims: Pick<LiveSessionClaims, 'app' | 'scenario'>
+): boolean {
+  return claims.app === 'parley' || claims.scenario === true;
+}
 
 /** Legacy room mixers cannot honor individual microphone exclusions. */
 export function acceptsLiveAudio(claims: LiveSessionClaims) {

@@ -57,6 +57,43 @@ const selfPosts = vi.hoisted(() => ({
       { params }: { params: Promise<{ wsId: string; meetingId: string }> }
     ) => Response.json(await params)
   ),
+  snapshotPost: vi.fn(
+    async (
+      _request: Request,
+      { params }: { params: Promise<{ meetingId: string }> }
+    ) => Response.json({ route: 'snapshot', ...(await params) })
+  ),
+  scenarioGet: vi.fn(
+    async (
+      _request: Request,
+      { params }: { params: Promise<{ meetingId: string }> }
+    ) => Response.json({ route: 'scenario', ...(await params) })
+  ),
+  notesGet: vi.fn(
+    async (
+      _request: Request,
+      { params }: { params: Promise<{ meetingId: string }> }
+    ) => Response.json({ route: 'notes-get', ...(await params) })
+  ),
+  notesPost: vi.fn(
+    async (
+      _request: Request,
+      { params }: { params: Promise<{ meetingId: string }> }
+    ) => Response.json({ route: 'notes-post', ...(await params) })
+  ),
+}));
+vi.mock(
+  '../app/api/meet-call/[meetingId]/parley-scenarios/snapshot/route',
+  () => ({
+    POST: selfPosts.snapshotPost,
+  })
+);
+vi.mock('../app/api/meet-call/[meetingId]/scenario/route', () => ({
+  GET: selfPosts.scenarioGet,
+}));
+vi.mock('../app/api/meet-call/[meetingId]/scenario/notes/route', () => ({
+  GET: selfPosts.notesGet,
+  POST: selfPosts.notesPost,
 }));
 vi.mock('../app/api/meet-ai/self/outbox/route', () => ({
   POST: selfPosts.outbox,
@@ -280,4 +317,66 @@ it('dispatches a live activity draft on the native Meet Worker', async () => {
     )
   );
   expect(await response?.json()).toEqual({ meetingId, kind: 'flashcards' });
+});
+
+it('dispatches Parley scenario snapshot, scenario card, and facilitator notes endpoints lazily', async () => {
+  const id = '9987d372-ee63-4228-8b17-3757ca5d1ccf';
+
+  const snapOptions = await dispatchMeetEndpoint(
+    new NextRequest(
+      `https://meet.test/api/meet-call/${id}/parley-scenarios/snapshot`,
+      { method: 'OPTIONS' }
+    )
+  );
+  expect(snapOptions?.status).toBe(204);
+  expect(snapOptions?.headers.get('Allow')).toBe('POST, OPTIONS');
+  expect(
+    (
+      await dispatchMeetEndpoint(
+        new NextRequest(
+          `https://meet.test/api/meet-call/${id}/parley-scenarios/snapshot`,
+          { method: 'GET' }
+        )
+      )
+    )?.status
+  ).toBe(405);
+  const snapRes = await dispatchMeetEndpoint(
+    new NextRequest(
+      `https://meet.test/api/meet-call/${id}/parley-scenarios/snapshot`,
+      { method: 'POST', body: '{}' }
+    )
+  );
+  expect(await snapRes?.json()).toEqual({ route: 'snapshot', meetingId: id });
+
+  const cardOptions = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/scenario`, {
+      method: 'OPTIONS',
+    })
+  );
+  expect(cardOptions?.headers.get('Allow')).toBe('GET, HEAD, OPTIONS');
+  const cardRes = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/scenario`)
+  );
+  expect(await cardRes?.json()).toEqual({ route: 'scenario', meetingId: id });
+
+  const notesOptions = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/scenario/notes`, {
+      method: 'OPTIONS',
+    })
+  );
+  expect(notesOptions?.headers.get('Allow')).toBe('GET, POST, HEAD, OPTIONS');
+  const notesGet = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/scenario/notes`)
+  );
+  expect(await notesGet?.json()).toEqual({ route: 'notes-get', meetingId: id });
+  const notesPost = await dispatchMeetEndpoint(
+    new NextRequest(`https://meet.test/api/meet-call/${id}/scenario/notes`, {
+      method: 'POST',
+      body: '{}',
+    })
+  );
+  expect(await notesPost?.json()).toEqual({
+    route: 'notes-post',
+    meetingId: id,
+  });
 });

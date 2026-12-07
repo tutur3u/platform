@@ -148,6 +148,32 @@ export async function POST(request: Request, { params }: Params) {
         const access = eventRoomAccess(room, auth.user.id);
         if (access === 'access_denied' || access === 'sign_in_required')
           return NextResponse.json({ error: 'access_denied' }, { status: 403 });
+        let isDedicatedScenario: boolean;
+        try {
+          isDedicatedScenario = await isParleySession(meetingId);
+        } catch {
+          console.warn('Meet event room Parley classification unavailable');
+          return NextResponse.json(
+            { error: 'Scenario access unavailable' },
+            { status: 503 }
+          );
+        }
+        if (isDedicatedScenario) {
+          console.error(
+            'Event room conflicts with dedicated scenario session',
+            {
+              meetingId,
+              wsId: room.ws_id,
+            }
+          );
+          return NextResponse.json(
+            {
+              code: 'MEET_EVENT_ROOM_SCENARIO_CONFLICT',
+              error: 'Scenario sessions are unavailable in event rooms',
+            },
+            { status: 409 }
+          );
+        }
         const userId = body.deviceId
           ? await meetDeviceIdentity(auth.user.id, body.deviceId)
           : await meetAccountDeviceIdentity(

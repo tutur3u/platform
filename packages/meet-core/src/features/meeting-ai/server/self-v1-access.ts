@@ -112,7 +112,10 @@ export async function meetSelfAccess(
       'MEET_AI_WORKSPACE_NOT_ENABLED'
     );
   if (!(await meetPerSpeakerEnabled(wsId))) throw unavailable();
-  if (await isParleySession(meetingId, false)) throw unavailable();
+  const parleySession = await isParleySession(meeting.id, false).catch(() => {
+    throw new MeetAiError(503, 'Scenario access unavailable');
+  });
+  if (parleySession) throw unavailable();
   const membership = await verifyWorkspaceMembershipType({
     supabase: db,
     userId: user.id,

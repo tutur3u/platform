@@ -128,10 +128,19 @@ it.each([
   }
 );
 
-it('classifies a session lookup by row presence', async () => {
-  const found = query({ data: { meeting_id: 'meeting' }, error: null });
-  f.database.mockResolvedValue({ schema: () => ({ from: () => found }) });
+it('classifies a session lookup by session_mode and row presence', async () => {
+  const dedicated = query({
+    data: { session_mode: 'dedicated' },
+    error: null,
+  });
+  f.database.mockResolvedValue({ schema: () => ({ from: () => dedicated }) });
   expect(await isParleySession('meeting')).toBe(true);
+  const activity = query({
+    data: { session_mode: 'activity' },
+    error: null,
+  });
+  f.database.mockResolvedValue({ schema: () => ({ from: () => activity }) });
+  expect(await isParleySession('meeting')).toBe(false);
   const missing = query({ data: null, error: null });
   f.database.mockResolvedValue({ schema: () => ({ from: () => missing }) });
   expect(await isParleySession('meeting')).toBe(false);

@@ -2,8 +2,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({
   enabled: true,
-  access: { user: { id: 'user-1' }, isHost: true },
+  access: {
+    user: { id: 'user-1' },
+    isHost: true,
+    eventRoom: undefined as unknown,
+  },
   coHost: vi.fn(),
+  roomService: vi.fn(),
   parleyAccess: vi.fn(),
   list: vi.fn(),
 }));
@@ -37,6 +42,7 @@ vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   listScenarios: f.list,
 }));
 vi.mock('@tuturuuu/meet-core/features/call/server/room-service', () => ({
+  callRoomService: f.roomService,
   roomRoute: async (
     _request: Request,
     _meetingId: string,
@@ -64,8 +70,9 @@ const call = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   f.enabled = true;
-  f.access = { user: { id: 'user-1' }, isHost: true };
+  f.access = { user: { id: 'user-1' }, isHost: true, eventRoom: undefined };
   f.coHost.mockResolvedValue({ coHost: false });
+  f.roomService.mockResolvedValue({ ok: true, admitted: true });
   f.parleyAccess.mockResolvedValue(true);
   f.list.mockResolvedValue([
     {
@@ -102,17 +109,56 @@ it('returns public scenario fields to a host with Parley access', async () => {
   expect(f.parleyAccess).toHaveBeenCalledWith('user-1');
 });
 
-it('refuses a participant who does not run room activities', async () => {
-  f.access = { user: { id: 'user-1' }, isHost: false };
+it('INV-15: refuses a non-seated or non-manager participant via activities.authorize(requireSeated: true)', async () => {
+  f.access = { user: { id: 'user-1' }, isHost: false, eventRoom: undefined };
+  f.coHost.mockResolvedValueOnce({ coHost: false });
   expect((await call()).status).toBe(403);
+  expect(f.list).not.toHaveBeenCalled();
+
+  // Departed co-host: workspace coHost is true, but seated DO check fails closed 403.
+  const { MeetCallAccessError } =
+    await import('@tuturuuu/meet-core/features/call/lib/call-access');
+  f.coHost.mockResolvedValueOnce({ coHost: true });
+  f.roomService.mockRejectedValueOnce(
+    new MeetCallAccessError(403, 'Host or co-host only')
+  );
+  expect((await call()).status).toBe(403);
+  expect(f.roomService).toHaveBeenCalledWith(
+    f.access,
+    {
+      action: 'activities.authorize',
+      requireSeated: true,
+    },
+    { coHost: true }
+  );
   expect(f.list).not.toHaveBeenCalled();
 });
 
-it('admits a workspace co-host and refuses an account without Parley access', async () => {
-  f.access = { user: { id: 'user-1' }, isHost: false };
+it('INV-15: admits a seated co-host and refuses event rooms, missing Parley access, or auth outages', async () => {
+  f.access = { user: { id: 'user-1' }, isHost: false, eventRoom: undefined };
   f.coHost.mockResolvedValue({ coHost: true });
+  f.roomService.mockResolvedValue({ ok: true, admitted: true });
   expect((await call()).status).toBe(200);
-  f.parleyAccess.mockResolvedValue(false);
+  expect(f.roomService).toHaveBeenCalledWith(
+    f.access,
+    {
+      action: 'activities.authorize',
+      requireSeated: true,
+    },
+    { coHost: true }
+  );
+
+  f.parleyAccess.mockResolvedValueOnce(false);
+  expect((await call()).status).toBe(403);
+
+  f.parleyAccess.mockRejectedValueOnce(new Error('auth outage'));
+  expect((await call()).status).toBe(503);
+
+  f.access = {
+    user: { id: 'user-1' },
+    isHost: true,
+    eventRoom: { meeting_id: 'meeting-1' },
+  };
   expect((await call()).status).toBe(403);
 });
 

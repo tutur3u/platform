@@ -9,9 +9,13 @@ import {
   resolveRoomAiPayer,
 } from '../../live-assistant/server/meet-ai-settings';
 import { admitMeetChatCredits, runMeetChatAttempt } from './meet-chat-attempt';
-import { getScenarioPrompt } from '@tuturuuu/meet-core/parley/repository';
 import { roomSearchCreditStep } from '../../live-assistant/server/refusals';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import {
+  isScenarioAssistantAccess,
+  MIRA_ATTENDEE_POLL_GUARDRAIL,
+  resolveRoomScenarioPrompt,
+} from './scenario-assistant';
 import {
   requireMiraAttendeeAuthority,
   requireRoomMiraAuthority,
@@ -135,10 +139,18 @@ export async function generateMeetAssistant(
     search?: 'requested' | 'off';
   }
 ) {
+  const scenario = isScenarioAssistantAccess(access);
+  if (scenario && input.proactive)
+    throw new MeetCallAccessError(
+      403,
+      'Proactive Mira is unavailable in scenario sessions',
+      'MIRA_PROACTIVE_DISABLED'
+    );
   // Attendee and proactive turns never open a requester's workspace or tools.
   const roomOnly = !!(input.attendee || input.proactive);
-  const explicitSearch = input.search === 'requested' && !roomOnly;
+  const explicitSearch = !scenario && input.search === 'requested' && !roomOnly;
   const automaticSearch =
+    !scenario &&
     !roomOnly &&
     !input.resume &&
     input.search !== 'off' &&
@@ -321,6 +333,7 @@ export async function generateMeetAssistant(
     // and paying workspaces must allow Search, and a workspace-key payer
     // never searches, as in private Mira.
     const searchAllowed =
+      !scenario &&
       (explicitSearch || automaticSearch) &&
       payer.sourceKind !== 'workspace_key' &&
       (
@@ -346,10 +359,7 @@ export async function generateMeetAssistant(
   // Search runs only after the room matched the question to its author and
   // admitted it within its search budget.
   const searchPrivacy =
-    !roomOnly &&
-    !messages &&
-    MEETING_APP !== 'parley' &&
-    context.search === true
+    !roomOnly && !messages && !scenario && context.search === true
       ? roomSearchPrivacy(access.meeting.id, {
           searchNames: context.searchNames,
           searchChat: context.searchChat,
@@ -386,12 +396,12 @@ export async function generateMeetAssistant(
       >
     | undefined;
   try {
-    const scenarioInstructions = input.proactive
-      ? proactiveMiraInstructions(context.proactive)
-      : input.attendee
-        ? 'When asked about a poll or quiz described in consented room chat, respond in room chat. Never claim to vote, submit an answer, or change results.'
-        : MEETING_APP === 'parley'
-          ? await getScenarioPrompt(access.meeting.id)
+    const scenarioInstructions = scenario
+      ? await resolveRoomScenarioPrompt(access.meeting.id, input.attendee)
+      : input.proactive
+        ? proactiveMiraInstructions(context.proactive)
+        : input.attendee
+          ? MIRA_ATTENDEE_POLL_GUARDRAIL
           : undefined;
     const inputBudget =
       3 *
@@ -441,7 +451,11 @@ export async function generateMeetAssistant(
                 }
               : {}),
             meetingId: access.meeting.id,
-            allowSearch: !!searchPrivacy && credential.billing === 'credits',
+            allowSearch:
+              !scenario && !!searchPrivacy && credential.billing === 'credits',
+            ...(scenario && MEETING_APP === 'meet'
+              ? { activity: 'scenario' as const }
+              : {}),
             onReserved: input.stream?.open,
             timing: input.timing,
             onSearchCreditsUnavailable: () => {
@@ -496,10 +510,11 @@ export async function generateMeetAssistant(
                 signal: input.stream?.signal ?? input.signal,
                 replyLanguage: roomReplyLanguage(context, input.locale),
                 ...(input.proactive ? { singlePass: true } : {}),
-                allowSearch,
-                search: explicitSearch && !!searchPrivacy,
-                automaticSearch: !explicitSearch && !!searchPrivacy,
-                searchPrivacy,
+                allowSearch: !scenario && allowSearch,
+                search: !scenario && explicitSearch && !!searchPrivacy,
+                automaticSearch:
+                  !scenario && !explicitSearch && !!searchPrivacy,
+                searchPrivacy: scenario ? undefined : searchPrivacy,
                 ...(input.attendee ? { audience: 'attendee' as const } : {}),
                 provider: {
                   ...credential.providerOptions,
@@ -507,18 +522,19 @@ export async function generateMeetAssistant(
                   signal: provider.signal,
                 },
                 scenarioInstructions,
-                workspaceTools: roomOnly
-                  ? undefined
-                  : createMeetWorkspaceTools(
-                      {
-                        userId: access.user.id,
-                        wsId: workspaceId,
-                        creditWsId: wsId,
-                        supabase: db,
-                        timezone: existing?.timezone ?? input.timezone,
-                      },
-                      permissions?.withoutPermission ?? (() => true)
-                    ),
+                workspaceTools:
+                  roomOnly || scenario
+                    ? undefined
+                    : createMeetWorkspaceTools(
+                        {
+                          userId: access.user.id,
+                          wsId: workspaceId,
+                          creditWsId: wsId,
+                          supabase: db,
+                          timezone: existing?.timezone ?? input.timezone,
+                        },
+                        permissions?.withoutPermission ?? (() => true)
+                      ),
               }
             ).catch((error: unknown) => {
               const observed = provider.observed();

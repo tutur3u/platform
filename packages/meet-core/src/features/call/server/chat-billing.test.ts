@@ -529,3 +529,36 @@ it('records broker-confirmed zero usage before allowing a reserved attempt to fa
     { index: 0, canFallback: true, payerWorkspaceId: input.workspaceId }
   );
 });
+
+it('INV-25: suppresses search reservation and tags activity=scenario in billing metadata', async () => {
+  let receivedAllowSearch: boolean | undefined;
+  await billMeetChat(
+    {
+      ...input,
+      allowSearch: true,
+      activity: 'scenario',
+    },
+    async (allowSearch) => {
+      receivedAllowSearch = allowSearch;
+      return measuredAnswer;
+    }
+  );
+  expect(receivedAllowSearch).toBe(false);
+  expect(f.price.mock.calls.every(([call]) => !call.searchCount)).toBe(true);
+  expect(f.begin).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metadata: expect.objectContaining({
+        app: 'meet',
+        activity: 'scenario',
+      }),
+    })
+  );
+  expect(f.step).toHaveBeenCalledWith(
+    expect.objectContaining({
+      metadata: expect.objectContaining({
+        app: 'meet',
+        activity: 'scenario',
+      }),
+    })
+  );
+});

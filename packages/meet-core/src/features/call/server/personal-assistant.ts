@@ -30,6 +30,7 @@ export async function answerPersonalMeetChat(
   actor: {
     userId: string;
     meeting: { id: string; ws_id: string; creator_id?: string; name?: string };
+    scenario?: boolean;
   },
   input: {
     question: string;
@@ -62,6 +63,7 @@ export async function answerPersonalMeetChat(
   ).byteLength;
   const inputBudget = 3 * (contextBytes + 6000) + 8192;
   const { userId, meeting } = actor;
+  const scenario = MEETING_APP === 'parley' || actor.scenario === true;
   const payer = await resolveRoomAiPayer(meeting);
   const workspaceId = payer.workspaceId;
   const candidates =
@@ -77,6 +79,7 @@ export async function answerPersonalMeetChat(
     return allowed.every(Boolean);
   };
   const allowAutomaticSearch =
+    !scenario &&
     MEETING_APP === 'meet' &&
     !!privateProvider?.allowPublicSearch &&
     !legacyRoom &&
@@ -89,7 +92,7 @@ export async function answerPersonalMeetChat(
         [meeting.ws_id, workspaceId]
       ).catch(() => undefined)
     : undefined;
-  const automaticSearch = !!searchWorkspaceNames;
+  const automaticSearch = !scenario && !!searchWorkspaceNames;
   let outputStarted = false;
   const routed = await executeMeetAiCandidates(
     candidates,
@@ -119,10 +122,14 @@ export async function answerPersonalMeetChat(
           meetingId: meeting.id,
           requestId,
           privateChat: true,
+          ...(scenario && MEETING_APP === 'meet'
+            ? { activity: 'scenario' as const }
+            : {}),
           finalizePrivateChat,
           candidate,
           inputBudget,
-          allowSearch: automaticSearch && credential.billing === 'credits',
+          allowSearch:
+            !scenario && automaticSearch && credential.billing === 'credits',
           legacyPrivateChat: legacyRoom,
           onReserved: privateProvider?.stream?.open,
           timing: privateProvider?.timing,
@@ -176,10 +183,14 @@ export async function answerPersonalMeetChat(
                     },
                   }
                 : {}),
-              beforeSearch: async () => {
-                if (!(await searchAllowedByWorkspace())) return false;
-                return (await privateProvider?.allowPublicSearch?.()) === true;
-              },
+              beforeSearch: scenario
+                ? async () => false
+                : async () => {
+                    if (!(await searchAllowedByWorkspace())) return false;
+                    return (
+                      (await privateProvider?.allowPublicSearch?.()) === true
+                    );
+                  },
               onStreamFailure: (usage) => {
                 observed = usage;
               },
@@ -200,7 +211,7 @@ export async function answerPersonalMeetChat(
                 fetch: tracked.fetch,
                 signal: tracked.signal,
               },
-              allowSearch,
+              allowSearch: !scenario && allowSearch,
             }
           )
             .catch((error: unknown) => {

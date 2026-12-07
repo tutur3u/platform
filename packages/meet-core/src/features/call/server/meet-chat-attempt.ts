@@ -65,6 +65,7 @@ export async function runMeetChatAttempt(
     meetingId: string;
     requestId: string;
     privateChat?: true;
+    activity?: 'scenario';
     allowSearch: boolean;
     legacyPrivateChat?: boolean;
     onReserved?: () => void;

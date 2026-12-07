@@ -6,10 +6,18 @@ const mocks = vi.hoisted(() => ({
   admin: vi.fn(),
   availability: vi.fn(),
   scenario: vi.fn(async () => false),
+  scenarioMode: vi.fn(),
+  parleyAccess: vi.fn(async () => false),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: mocks.scenario,
+}));
+vi.mock('../../../scenario/session', () => ({
+  getScenarioSessionMode: mocks.scenarioMode,
+}));
+vi.mock('../../../parley-access', () => ({
+  hasParleyAccess: mocks.parleyAccess,
 }));
 vi.mock('./room-access', () => ({ canReadSharedMeetingNotes: vi.fn() }));
 vi.mock('./transcription-availability', () => ({
@@ -53,6 +61,11 @@ function meetingBy(creator: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.scenario.mockResolvedValue(false);
+  mocks.scenarioMode.mockImplementation(async (id: string) =>
+    (await mocks.scenario(id)) ? 'dedicated' : null
+  );
+  mocks.parleyAccess.mockResolvedValue(false);
   mocks.user.mockResolvedValue({ id: 'actor', email: null });
   mocks.membership.mockResolvedValue({ ok: true });
   // The workspace has not accepted the current terms.
@@ -86,13 +99,23 @@ it.each([
   }
 );
 
-it('refuses a scenario session opened in Meet before reading the terms', async () => {
+it('INV-12: refuses unauthorized facilitator or attendee on a dedicated scenario room before reading workspace terms', async () => {
   meetingBy('actor');
-  mocks.scenario.mockResolvedValueOnce(true);
+  mocks.scenarioMode.mockResolvedValueOnce('dedicated');
+  mocks.parleyAccess.mockResolvedValueOnce(false);
   const response = await meetAiResponse(() =>
     meetAiAccess(post(), params, true)
   );
   expect(response.status).toBe(403);
+  expect(mocks.availability).not.toHaveBeenCalled();
+
+  meetingBy('other');
+  mocks.scenarioMode.mockResolvedValueOnce('dedicated');
+  mocks.parleyAccess.mockResolvedValueOnce(true);
+  const attendeeResponse = await meetAiResponse(() =>
+    meetAiAccess(post(), params, true)
+  );
+  expect(attendeeResponse.status).toBe(403);
   expect(mocks.availability).not.toHaveBeenCalled();
 });
 

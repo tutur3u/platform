@@ -13,6 +13,8 @@ import {
   type MeetStreamTier,
 } from '@tuturuuu/realtime/meet';
 import { MEET_CLASSROOM_TOOLS_SCOPE } from '@tuturuuu/realtime/meet/classroom-tools-schema';
+import { MEET_PROACTIVE_SETTING_KEYS } from '@tuturuuu/realtime/meet/meet-proactive-settings';
+import type { MeetRoomDefaultsToken } from '@tuturuuu/realtime/meet/room-defaults-schema';
 import { eventRoomTokenPolicy } from '@tuturuuu/utils/meet-event-room-contract';
 import type { EventRoomRow } from '@tuturuuu/utils/meet-event-room-contract';
 import { signMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
@@ -24,15 +26,36 @@ const TOKEN_TTL_MS = 10 * 60_000;
 const NOTES_SHARING_TTL_MS = 30_000;
 
 /**
+ * Dedicated scenario rooms never inherit guest access, public previews,
+ * shared notes, or proactive Mira presets from a host's workspace defaults.
+ */
+function sanitizeScenarioRoomDefaults(
+  defaults: MeetRoomDefaultsToken | undefined
+): MeetRoomDefaultsToken | undefined {
+  if (!defaults) return undefined;
+  const settings = { ...defaults.settings };
+  delete settings.allowAnonymousGuests;
+  delete settings.publicLinkPreview;
+  delete settings.shareNotes;
+  delete settings.shareNotesAfterMeeting;
+  for (const key of MEET_PROACTIVE_SETTING_KEYS) {
+    delete settings[key];
+  }
+  const { notesSharingUntil: _notesSharingUntil, ...rest } = defaults;
+  return { ...rest, settings };
+}
+
+/**
  * If the lookup fails, joining proceeds with the presets the room holds.
  */
-async function workspaceRoomDefaults(wsId: string) {
+async function workspaceRoomDefaults(wsId: string, parley = false) {
   try {
     const { readWorkspaceMeetSettings } =
       await import('../../workspace-settings/server');
     const { roomDefaultsToken } =
       await import('../../workspace-settings/settings');
     const defaults = roomDefaultsToken(await readWorkspaceMeetSettings(wsId));
+    if (parley) return sanitizeScenarioRoomDefaults(defaults);
     if (
       defaults?.settings.shareNotes !== true &&
       defaults?.settings.shareNotesAfterMeeting !== true
@@ -93,6 +116,7 @@ export async function getMeetCallSession({
   sameRoomAudioStaff,
   trustedJoin,
   eventRoom,
+  scenarioRoom = false,
   coHost = false,
   participantKind,
   isHost,
@@ -130,6 +154,8 @@ export async function getMeetCallSession({
   /** Mutual verified @tuturuuu.com trust; skips the lobby, not member identity. */
   trustedJoin?: true;
   eventRoom?: EventRoomRow | null;
+  /** Server-resolved dedicated scenario room flag; enforces Parley room rules. */
+  scenarioRoom?: boolean;
   /** Workspace admins who are not the meeting creator. */
   coHost?: boolean;
   participantKind?: 'member' | 'guest';
@@ -140,11 +166,12 @@ export async function getMeetCallSession({
   userId: string;
   wsId: string;
 }) {
+  const parley = MEETING_APP === 'parley' || scenarioRoom === true;
   // Writable tokens carry defaults so the room can apply them on a join or
   // service call. Room-state reads only need the current policy.
   const defaultsPromise = readRoomState
     ? undefined
-    : workspaceRoomDefaults(wsId);
+    : workspaceRoomDefaults(wsId, parley);
   const capacity = eventRoom
     ? {
         maxParticipants: eventRoom.capacity,
@@ -155,7 +182,7 @@ export async function getMeetCallSession({
       ? {}
       : await (
           await import('./classroom-policy')
-        ).getMeetRoomCapacityLimits(meetingId, wsId);
+        ).getMeetRoomCapacityLimits(meetingId, wsId, parley);
   const roomDefaults = await defaultsPromise;
   // A member's connection id never equals the account id, which the call
   // socket would show to guests. Without a device id it is the account's keyed
@@ -187,7 +214,9 @@ export async function getMeetCallSession({
       ? { trustedJoin }
       : {}),
     ...(service && miraAttendeeStaff ? { miraAttendeeStaff } : {}),
-    ...(role === 'host' && eventHost && !eventRoom ? { eventHost } : {}),
+    ...(role === 'host' && eventHost && !eventRoom && !parley
+      ? { eventHost }
+      : {}),
     ...(eventRoom ? { eventRoom: eventRoomTokenPolicy(eventRoom) } : {}),
     ...(fullMember && !service && !guest && !eventRoom
       ? { workspaceMember: true as const }
@@ -219,7 +248,7 @@ export async function getMeetCallSession({
       },
     },
     meetingId,
-    meetingApp: MEETING_APP,
+    meetingApp: parley ? 'parley' : 'meet',
     mode: 'call',
     role,
     roomId: `${wsId}:${meetingId}`,

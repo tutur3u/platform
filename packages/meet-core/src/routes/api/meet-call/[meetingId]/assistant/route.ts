@@ -10,6 +10,7 @@ import {
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import { meetAiGateEnv } from '../../../../../features/meeting-ai/server/workspace-gate';
 import { isMeetMiraSearchEnabled } from '../../../../../features/call/server/mira-search-flag';
+import { isScenarioAssistantAccess } from '../../../../../features/call/server/scenario-assistant';
 import { z } from 'zod';
 
 const timezone = z
@@ -114,9 +115,10 @@ export async function POST(
         ...ask,
         ...(searchRequested
           ? {
-              search: isMeetMiraSearchEnabled()
-                ? ('requested' as const)
-                : ('off' as const),
+              search:
+                isMeetMiraSearchEnabled() && !isScenarioAssistantAccess(access)
+                  ? ('requested' as const)
+                  : ('off' as const),
             }
           : {}),
         timing,

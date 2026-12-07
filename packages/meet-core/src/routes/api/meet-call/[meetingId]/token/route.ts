@@ -19,6 +19,8 @@ import {
 } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { z } from 'zod';
 
+const PARLEY_ROOM_DURATION_SECONDS = 7200;
+
 export async function POST(
   request: Request,
   { params }: { params: Promise<{ meetingId: string }> }
@@ -63,15 +65,23 @@ export async function POST(
     const { user, meeting, isHost, admission, displayName, avatarUrl, guest } =
       resolved;
     const eventRoom = resolved.eventRoom;
+    const scenarioRoom =
+      MEETING_APP === 'parley' ||
+      ('scenarioRoom' in resolved && resolved.scenarioRoom === true);
     const eventGuest = resolved.guest && Boolean(resolved.eventExpiresAt);
     const deviceId = eventGuest ? undefined : requestedDeviceId;
     const classRole = await resolveMeetClassRole(resolved, { mint: true });
     // Both plan lookups run together; the participant's is bounded.
     const [maxRoomDurationSeconds, streamTier] = await Promise.all([
-      eventRoom ? undefined : getHostMeetingDurationSeconds(meeting.creator_id),
+      eventRoom
+        ? undefined
+        : scenarioRoom
+          ? PARLEY_ROOM_DURATION_SECONDS
+          : getHostMeetingDurationSeconds(meeting.creator_id),
       guest ? ('free' as const) : getParticipantStreamTier(user.id),
     ]);
-    const canHostEvent = !eventRoom && isHost && MEETING_APP === 'meet';
+    const canHostEvent =
+      !eventRoom && !scenarioRoom && isHost && MEETING_APP === 'meet';
     const verifiedStaff =
       !resolved.guest &&
       (canHostEvent || isMeetSameRoomAudioEnabled()) &&
@@ -116,6 +126,7 @@ export async function POST(
         ? { guestTurnstileVerified: true as const }
         : {}),
       eventRoom,
+      scenarioRoom,
       fullMember: !resolved.guest && resolved.canReadWorkspace,
       coHost: classRole.coHost,
       participantKind: classRole.participantKind,

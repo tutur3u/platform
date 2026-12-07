@@ -34,7 +34,6 @@ import { resolveMeetGuestVerificationPolicy } from '@tuturuuu/meet-core/features
 import { isMeetGuestWhiteboardEnabled } from '@tuturuuu/meet-core/features/call/server/guest-whiteboard';
 import { isMeetSameRoomAudioAllowedForActor } from '@tuturuuu/meet-core/features/call/server/same-room-audio';
 import { isMeetUxV2Enabled } from '@tuturuuu/meet-core/features/call/server/ux-v2';
-import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import {
   getSatelliteAppSessionUser,
   getSatelliteCurrentUser,
@@ -75,40 +74,12 @@ import {
   meetRequest,
   withMeetRequest,
 } from './request-context';
+import {
+  roomSources,
+  scenarioRoomModelFields,
+  scenarioRoomUnavailableModel,
+} from './scenario-room-model.server';
 import { recordMeetPhase, timeMeetPhase } from './ssr-timing';
-
-/**
- * The public preview and the call access check read the same meeting row and
- * Parley flag, so each is fetched once. The host's room policy is shared too:
- * when the viewer is the host, their own policy read is the same signed request.
- */
-function roomSources(meetingId: string) {
-  const loadMeeting = async () =>
-    (await createAdminClient({ noCookie: true }))
-      .from('workspace_meetings')
-      .select('id, name, creator_id, ws_id, time, workspaces(personal)')
-      .eq('id', meetingId)
-      .maybeSingle();
-  let meeting: ReturnType<typeof loadMeeting> | undefined;
-  const parley = new Map<boolean, Promise<boolean>>();
-  let hostPolicy: ReturnType<typeof readMeetingRoomPolicy> | undefined;
-  return {
-    meeting: () => (meeting ??= loadMeeting()),
-    isParleySession: (required = false) => {
-      const pending =
-        parley.get(required) ?? isParleySession(meetingId, required);
-      parley.set(required, pending);
-      return pending;
-    },
-    hostPolicy: (host: { ws_id: string; creator_id: string }) =>
-      (hostPolicy ??= readMeetingRoomPolicy({
-        meetingId,
-        wsId: host.ws_id,
-        userId: host.creator_id,
-        isHost: true,
-      })),
-  };
-}
 
 async function roomModel(
   code: string,
@@ -121,16 +92,9 @@ async function roomModel(
   const t = await getTranslations('meet.call');
   const sources = roomSources(meetingId);
   // Never rejects: any lookup failure keeps the meeting private.
-  const infoPromise = resolveMeetingPublicInfo({
-    ...sources,
-    isParleySession: () => sources.isParleySession(false),
-  });
+  const infoPromise = resolveMeetingPublicInfo(sources);
   const roomMeta = (info: MeetingPublicInfo | null): MeetPageMeta =>
     buildMeetSeo({ kind: 'room', code, info }, locale);
-  const guestSources = {
-    ...sources,
-    isParleySession: () => sources.isParleySession(false),
-  };
   const access = await getMeetCallAccess(meetingId, t('guest'), sources)
     .then((signedIn) => ({ ...signedIn, guest: false as const }))
     .catch(async (error: unknown) => {
@@ -140,7 +104,7 @@ async function roomModel(
             meetingId,
             (await cookies()).get(MEET_GUEST_COOKIE)?.value,
             await headers(),
-            guestSources
+            sources
           );
           if (guest) {
             // Guest HTML carries a per-browser identity; never cache it.
@@ -151,7 +115,7 @@ async function roomModel(
           const returnTo = `${locale === 'en' ? '' : `/${locale}`}/r/${code}`;
           const siteKey = meetGuestTurnstileSiteKey();
           const join = siteKey
-            ? await resolveMeetGuestJoin(meetingId, guestSources)
+            ? await resolveMeetGuestJoin(meetingId, sources)
             : null;
           if (siteKey && join?.kind === 'available') {
             // Guest join follows live host settings; never serve a stale copy.
@@ -176,9 +140,14 @@ async function roomModel(
           return { accountRequired: true as const, returnTo };
         }
         if (error.status === 403 || error.status === 404) throw notFound();
+        if (error.status === 503 && error.code !== 'feature_disabled')
+          return { roomUnavailable: true as const };
       }
       throw error;
     });
+  if ('roomUnavailable' in access) {
+    return scenarioRoomUnavailableModel(code, locale, roomMeta(null));
+  }
   if ('guestJoin' in access && access.guestJoin) {
     const { info, guestJoin, returnTo } = access;
     return {
@@ -255,6 +224,7 @@ async function roomModel(
         }
       : null;
   const { eventRoom: _eventRoom, ...clientAccess } = access;
+  const scenarioFields = scenarioRoomModelFields(access, policy);
   return {
     kind: 'room' as const,
     formsEnabled: !access.guest && isMeetFormsEnabled(),
@@ -273,7 +243,7 @@ async function roomModel(
         ws_id: access.meeting.ws_id,
       },
     },
-    policy,
+    ...scenarioFields,
     classroomToolsEnabled,
   };
 }

@@ -138,8 +138,12 @@ const allowedSatelliteLocalApiRoutes = new Set([
   'apps/meet/src/app/api/meet-call/[meetingId]/live-activities/mira-draft/route.ts',
   // Host/co-host Mira assessment analysis uses Meet app-session auth, AI data consent, and the room Durable Object activities.assessment.analysis.authorize check.
   'apps/meet/src/app/api/meet-call/[meetingId]/live-activities/mira-analysis/route.ts',
-  // Meet hosts and co-hosts with Parley access can list published scenario previews.
+  // Meet seated hosts and co-hosts with Parley access can list published scenario previews,
+  // lock an activity snapshot (host-only), read immutable session cards, and record facilitator-only notes.
   'apps/meet/src/app/api/meet-call/[meetingId]/parley-scenarios/route.ts',
+  'apps/meet/src/app/api/meet-call/[meetingId]/parley-scenarios/snapshot/route.ts',
+  'apps/meet/src/app/api/meet-call/[meetingId]/scenario/route.ts',
+  'apps/meet/src/app/api/meet-call/[meetingId]/scenario/notes/route.ts',
   // Admitted participants read the room Mira notice and record their own choice.
   'apps/meet/src/app/api/meet-call/[meetingId]/mira-room/route.ts',
   // Signed-in Meet users withdraw their own account-level Mira confirmation

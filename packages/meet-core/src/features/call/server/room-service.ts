@@ -226,6 +226,7 @@ export async function callRoomService<T>(
   const session = await getMeetCallSession({
     guest: anonymousGuest,
     eventRoom: access.eventRoom,
+    scenarioRoom: 'scenarioRoom' in access && access.scenarioRoom === true,
     guestEventProof: anonymousGuest ? access.eventProof : undefined,
     guestTurnstileVerified: anonymousGuest
       ? access.turnstileVerified

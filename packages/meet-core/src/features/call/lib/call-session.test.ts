@@ -259,3 +259,45 @@ it('signs trusted join only on an outside participant’s own lobby token', asyn
   expect((await read({ service: true }))?.trustedJoin).toBeUndefined();
   expect((await read({ guest: true }))?.trustedJoin).toBeUndefined();
 });
+
+it('INV-10: dedicated scenario tokens set meetingApp=parley, omit eventHost, and strip privacy/proactive roomDefaults', async () => {
+  process.env.MEET_REALTIME_TOKEN_SECRET = 'call-session-secret';
+  const { verifyMeetRealtimeToken } =
+    await import('@tuturuuu/realtime/meet/token');
+  const id = '99999999-9999-4999-8999-999999999999';
+  workspaceSettings.mockResolvedValueOnce({
+    roomDefaults: {
+      allowAnonymousGuests: true,
+      publicLinkPreview: true,
+      shareNotes: true,
+      shareNotesAfterMeeting: true,
+      miraProactive: true,
+      miraProactiveConfidence: 'balanced',
+      miraProactiveLength: 'brief',
+      miraProactiveLanguage: 'en',
+      miraSuggestions: true,
+      micsLocked: true,
+    },
+    roomMiraEnabled: true,
+    revision: 7,
+    updatedAt: '2026-12-06T00:00:00.000Z',
+  } as never);
+  const session = await getMeetCallSession({
+    displayName: 'Facilitator',
+    isHost: true,
+    canHostEvent: true,
+    scenarioRoom: true,
+    meetingId: id,
+    userId: id,
+    wsId: id,
+    maxRoomDurationSeconds: 7200,
+  });
+  const payload = verifyMeetRealtimeToken(session.token, 'call-session-secret');
+  expect(payload?.meetingApp).toBe('parley');
+  expect(payload?.limits.maxRoomDurationSeconds).toBe(7200);
+  expect(payload?.eventHost).toBeUndefined();
+  expect(payload?.roomDefaults).toEqual({
+    revision: '7',
+    settings: { micsLocked: true },
+  });
+});

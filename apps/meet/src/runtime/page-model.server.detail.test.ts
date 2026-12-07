@@ -52,6 +52,10 @@ vi.mock('@tuturuuu/internal-api', () => ({
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: mocks.isParleySession,
 }));
+vi.mock('@tuturuuu/meet-core/scenario/session', () => ({
+  getScenarioSessionMode: async (id: string) =>
+    (await mocks.isParleySession(id)) ? 'dedicated' : null,
+}));
 vi.mock('@tuturuuu/meet-core/parley-access', () => ({
   hasParleyAccess: vi.fn(),
 }));

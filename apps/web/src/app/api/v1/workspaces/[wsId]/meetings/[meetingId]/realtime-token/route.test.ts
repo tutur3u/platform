@@ -73,6 +73,9 @@ vi.mock('@tuturuuu/meet-core/parley-access', () => ({
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: (id: string) => mocks.parley(id),
 }));
+vi.mock('@tuturuuu/meet-core/parley-access', () => ({
+  hasParleyAccess: (id: string) => mocks.parleyAccess(id),
+}));
 
 vi.mock('@tuturuuu/utils/meet-classroom-policy', () => ({
   getMeetRoomCapacityLimits: (input: { parley: boolean }) =>
@@ -247,6 +250,61 @@ describe('Meet realtime token route', () => {
     expect(mocks.verifyWorkspaceMembershipType).not.toHaveBeenCalled();
   });
 
+  it('refuses an event room that also carries a dedicated scenario session', async () => {
+    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+    mocks.eventRoom.mockResolvedValue({
+      meeting_id: MEETING_ID,
+      ws_id: WORKSPACE_ID,
+      host_ids: [MEMBER_ID],
+      co_host_ids: [],
+      enabled: true,
+      capacity: 100,
+      waiting_room: true,
+      access_mode: 'signed_in',
+      recording: false,
+      transcription: false,
+      mira: false,
+      pinned_qr: true,
+      default_activities: [],
+    });
+    mocks.parley.mockResolvedValueOnce(true);
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body).toEqual({
+      code: 'MEET_EVENT_ROOM_SCENARIO_CONFLICT',
+      error: 'Scenario sessions are unavailable in event rooms',
+    });
+    expect(body).not.toHaveProperty('token');
+    expect(mocks.parley).toHaveBeenCalledWith(MEETING_ID);
+  });
+
+  it('fails closed with 503 when event-room scenario classification is unavailable', async () => {
+    vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+    mocks.eventRoom.mockResolvedValue({
+      meeting_id: MEETING_ID,
+      ws_id: WORKSPACE_ID,
+      host_ids: [MEMBER_ID],
+      co_host_ids: [],
+      enabled: true,
+      capacity: 100,
+      waiting_room: true,
+      access_mode: 'signed_in',
+      recording: false,
+      transcription: false,
+      mira: false,
+      pinned_qr: true,
+      default_activities: [],
+    });
+    mocks.parley.mockRejectedValueOnce(new Error('classification unavailable'));
+    const response = await requestToken({ mode: 'call' });
+    expect(response.status).toBe(503);
+    const body = await response.json();
+    expect(body).toEqual({ error: 'Scenario access unavailable' });
+    expect(body).not.toHaveProperty('token');
+    expect(mocks.parley).toHaveBeenCalledWith(MEETING_ID);
+  });
+
   it('rejects an event meeting requested through a different workspace', async () => {
     mocks.eventRoom.mockResolvedValue({
       meeting_id: MEETING_ID,
@@ -393,9 +451,10 @@ describe('Meet realtime token route', () => {
     }
   );
 
-  it('keeps Parley tokens outside the enabled classroom cap', async () => {
+  it('INV-11: keeps allowlisted dedicated Parley tokens at 7200s with meetingApp=parley outside classroom caps', async () => {
     process.env.MEET_CLASSROOM_LIMITS_ENABLED = 'true';
     mocks.parley.mockResolvedValueOnce(true);
+    mocks.parleyAccess.mockResolvedValueOnce(true);
     mocks.capacity.mockRejectedValueOnce(
       new Error('must not look up classroom tier')
     );
@@ -405,10 +464,13 @@ describe('Meet realtime token route', () => {
       (await response.json()).token,
       TOKEN_SECRET
     );
+    expect(payload?.meetingApp).toBe('parley');
+    expect(payload?.limits.maxRoomDurationSeconds).toBe(7200);
     expect(payload?.limits.maxParticipants).toBeUndefined();
     expect(mocks.capacity).not.toHaveBeenCalled();
     expect(mocks.duration).not.toHaveBeenCalled();
     expect(mocks.parley).toHaveBeenCalledWith(MEETING_ID);
+    expect(mocks.parleyAccess).toHaveBeenCalledWith(MEMBER_ID);
   });
 
   it('signs the server-resolved classroom cap and ignores a client cap', async () => {

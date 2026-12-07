@@ -2,9 +2,9 @@ import {
   canDescribeMeetAiRefusal,
   meetAiRefusal,
 } from '../../live-assistant/server/refusals';
-import { isParleySession } from '@tuturuuu/meet-core/parley/repository';
 import { hasParleyAccess } from '@tuturuuu/meet-core/parley-access';
 import { MEETING_APP } from '@tuturuuu/meet-core/runtime';
+import { getScenarioSessionMode } from '../../../scenario/session';
 import { meetingAiGenerationFailureCode } from '../request-failure';
 import { logMeetAiError } from './error-log';
 import { canReadSharedMeetingNotes } from './room-access';
@@ -56,7 +56,12 @@ export async function meetAiAccess(
   }
   const user = await getSatelliteAppSessionUser(MEETING_APP);
   if (!user) throw new MeetAiError(401, 'Unauthorized');
-  if (MEETING_APP === 'parley' && !(await hasParleyAccess(user.id)))
+  if (
+    MEETING_APP === 'parley' &&
+    !(await hasParleyAccess(user.id).catch(() => {
+      throw new MeetAiError(503, 'Scenario access unavailable');
+    }))
+  )
     throw new MeetAiError(403, 'Parley access required');
   const { wsId: rawWsId, meetingId } = await params.params;
   if (!z.uuid().safeParse(meetingId).success)
@@ -100,15 +105,27 @@ export async function meetAiAccess(
   // Postgres accepts alternate UUID spellings in the lookup. AI policy and all
   // downstream callers use only the canonical identity stored on the meeting.
   wsId = meeting.ws_id;
-  const parleySession = await isParleySession(
-    meetingId,
-    MEETING_APP === 'parley'
+  const canonicalMeetingId = meeting.id;
+  const scenarioMode = await getScenarioSessionMode(canonicalMeetingId).catch(
+    () => {
+      throw new MeetAiError(503, 'Scenario access unavailable');
+    }
   );
+  const parleySession = scenarioMode === 'dedicated';
   if (MEETING_APP === 'parley' && !parleySession)
     throw new MeetAiError(404, 'Scenario session not found');
-  if (parleySession && MEETING_APP !== 'parley')
-    throw new MeetAiError(403, 'Open this scenario in Parley');
+  if (parleySession && MEETING_APP !== 'parley') {
+    const allowed = await hasParleyAccess(user.id).catch(() => {
+      throw new MeetAiError(503, 'Scenario access unavailable');
+    });
+    if (!allowed) throw new MeetAiError(403, 'Scenario access required');
+  }
   const canManage = meeting.creator_id === user.id;
+  if (parleySession && !canManage)
+    throw new MeetAiError(
+      403,
+      'Only the scenario facilitator can access scenario notes'
+    );
   if (canManage && !membership.ok)
     throw new MeetAiError(403, 'Workspace access denied');
   if (mutation && !canManage)
@@ -126,7 +143,12 @@ export async function meetAiAccess(
         'Meet AI is temporarily unavailable',
         'MEET_AI_WORKSPACE_NOT_ENABLED',
         undefined,
-        { userId: user.id, workspaceId: wsId, meetingId, isHost: canManage },
+        {
+          userId: user.id,
+          workspaceId: wsId,
+          meetingId: canonicalMeetingId,
+          isHost: canManage,
+        },
         availability.code
       );
   };
@@ -135,7 +157,7 @@ export async function meetAiAccess(
     let allowed = false;
     try {
       allowed = await canReadSharedMeetingNotes({
-        meetingId,
+        meetingId: canonicalMeetingId,
         wsId,
         userId: user.id,
       });
@@ -150,7 +172,7 @@ export async function meetAiAccess(
   }
   return {
     db,
-    meetingId,
+    meetingId: canonicalMeetingId,
     wsId,
     user,
     canManage,

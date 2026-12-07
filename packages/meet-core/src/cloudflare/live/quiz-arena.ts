@@ -5,7 +5,10 @@ import {
   type QuizArenaView,
 } from '@tuturuuu/realtime/meet/room-quiz-arena';
 import { z } from 'zod';
-import type { LiveSessionClaims } from '../../features/live-assistant/contracts';
+import {
+  isLiveScenarioSession,
+  type LiveSessionClaims,
+} from '../../features/live-assistant/contracts';
 import {
   boardFromGenerated,
   starterArenaBoard,
@@ -128,7 +131,7 @@ export type QuizArenaProposal = z.input<typeof proposalSchema>;
 function gateError(claims: LiveSessionClaims, identity: LiveRoomIdentity) {
   return !identity.isHost ||
     claims.mode !== 'personal' ||
-    claims.app === 'parley' ||
+    isLiveScenarioSession(claims) ||
     claims.expiresAt <= Date.now()
     ? 'Only the meeting host can run Quiz Arena in Private Mira'
     : null;

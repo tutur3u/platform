@@ -24,6 +24,9 @@ vi.mock('@opennextjs/cloudflare', () => ({
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: async () => false,
 }));
+vi.mock('../../../scenario/session', () => ({
+  getScenarioSessionMode: async () => null,
+}));
 vi.mock('./room-access', () => ({ canReadSharedMeetingNotes: vi.fn() }));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.user,

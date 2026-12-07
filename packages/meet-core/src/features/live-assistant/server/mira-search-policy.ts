@@ -34,10 +34,12 @@ export async function privateLiveWebSearch(input: {
   mode: 'personal' | 'room';
   workspaceKey: boolean;
   searchEnabled: boolean;
+  scenario?: boolean;
   meetingWorkspaceId: string;
   billingWorkspaceId: string;
 }) {
   return (
+    !input.scenario &&
     input.mode === 'personal' &&
     !input.workspaceKey &&
     input.searchEnabled &&

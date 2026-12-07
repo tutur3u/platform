@@ -19,6 +19,7 @@ import {
 import { z } from 'zod';
 import { requireMeetAiDataConsent } from '../../../../../../features/call/server/ai-data-consent';
 import { readPersonalChatBody } from '../../../../../../features/call/server/personal-chat-body';
+import { isScenarioAssistantAccess } from '../../../../../../features/call/server/scenario-assistant';
 import { readMiraDemoAuthority } from '../../../../../../features/live-assistant/server/demo-authority';
 import {
   readPrivateMiraChoice,
@@ -265,15 +266,20 @@ async function answerPrivateMira(
       );
   }
   stage.name = 'answer';
+  const scenario = isScenarioAssistantAccess(access);
   const { requestPersonalMeetChat } =
     await import('../../../../../../features/call/server/personal-chat-request');
   const answer = await requestPersonalMeetChat(access, payload.data, {
     apiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
     checkConsent,
-    allowPublicSearch: async () => {
-      await checkConsent();
-      return !tutorShare.on;
-    },
+    ...(scenario
+      ? {}
+      : {
+          allowPublicSearch: async () => {
+            await checkConsent();
+            return !tutorShare.on;
+          },
+        }),
     checkProgressConsent,
     timing,
     stream,

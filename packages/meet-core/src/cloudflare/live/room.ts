@@ -7,7 +7,10 @@ import {
 } from '@tuturuuu/realtime/meet/room-polls';
 import { z } from 'zod';
 import { signMeetRealtimeToken } from '@tuturuuu/realtime/meet/token';
-import type { LiveSessionClaims } from '../../features/live-assistant/contracts';
+import {
+  isLiveScenarioSession,
+  type LiveSessionClaims,
+} from '../../features/live-assistant/contracts';
 import type { LiveEnvironment } from './storage';
 
 export type LiveRoomIdentity = {
@@ -82,7 +85,7 @@ export async function livePollCommand(
   if (
     !identity.isHost ||
     claims.mode !== 'personal' ||
-    claims.app === 'parley' ||
+    isLiveScenarioSession(claims) ||
     claims.expiresAt <= Date.now()
   )
     return { error: 'Only the meeting host can manage polls in Private Mira' };

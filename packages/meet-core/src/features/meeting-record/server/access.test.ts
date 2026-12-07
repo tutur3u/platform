@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({
   membership: vi.fn(),
   permissions: vi.fn(),
   meeting: vi.fn(),
+  parley: vi.fn(),
 }));
 vi.mock('@tuturuuu/meet-core/runtime', () => ({ MEETING_APP: 'meet' }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
-  isParleySession: async () => false,
+  isParleySession: mocks.parley,
 }));
 vi.mock('@tuturuuu/satellite/auth', () => ({
   getSatelliteAppSessionUser: mocks.user,
@@ -63,6 +64,7 @@ function as(
 describe('meetingRecordAccess', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.parley.mockResolvedValue(false);
     mocks.meeting.mockResolvedValue({
       data: {
         id: meetingId,
@@ -143,6 +145,19 @@ describe('meetingRecordAccess', () => {
     mocks.meeting.mockResolvedValue({ data: null, error: null });
     await expect(meetingRecordAccess(read, params)).rejects.toMatchObject({
       status: 404,
+    });
+  });
+
+  it('INV-13: refuses dedicated scenario sessions with 403 and classification outages with 503', async () => {
+    as(hostId, 'MEMBER', ['manage_projects']);
+    mocks.parley.mockResolvedValueOnce(true);
+    await expect(meetingRecordAccess(read, params)).rejects.toMatchObject({
+      status: 403,
+    });
+
+    mocks.parley.mockRejectedValueOnce(new Error('db offline'));
+    await expect(meetingRecordAccess(read, params)).rejects.toMatchObject({
+      status: 503,
     });
   });
 });

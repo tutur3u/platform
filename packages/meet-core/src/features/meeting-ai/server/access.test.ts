@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   membership: vi.fn(),
   admin: vi.fn(),
   shared: vi.fn(),
+  scenarioMode: vi.fn(),
+  parleyAccess: vi.fn(),
   resolve: vi.fn(
     async ({
       wsId,
@@ -19,6 +21,12 @@ const mocks = vi.hoisted(() => ({
       principal: { id: string; email: string | null };
     }) => (wsId === 'personal' ? 'workspace' : wsId)
   ),
+}));
+vi.mock('../../../scenario/session', () => ({
+  getScenarioSessionMode: mocks.scenarioMode,
+}));
+vi.mock('../../../parley-access', () => ({
+  hasParleyAccess: mocks.parleyAccess,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@opennextjs/cloudflare', () => ({
@@ -60,6 +68,8 @@ describe('Meet AI satellite authorization', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     bindOperators('workspace');
+    mocks.scenarioMode.mockResolvedValue(null);
+    mocks.parleyAccess.mockResolvedValue(false);
     mocks.resolve.mockImplementation(async ({ wsId }) =>
       wsId === 'personal' ? 'workspace' : wsId
     );
@@ -316,6 +326,68 @@ describe('Meet AI satellite authorization', () => {
       (await meetAiResponse(() => meetAiAccess(request(), params, true))).status
     ).toBe(403);
     expect(query.eq).toHaveBeenCalledWith('ws_id', 'workspace');
+  });
+
+  describe('INV-12: dedicated scenario rooms restrict Meet AI notes to the facilitator', () => {
+    const setupMeeting = (creatorId: string) => {
+      const query = {
+        select: vi.fn(),
+        eq: vi.fn(),
+        maybeSingle: vi.fn().mockResolvedValue({
+          data: {
+            id: '00000000-0000-4000-8000-000000000001',
+            creator_id: creatorId,
+            ws_id: 'workspace',
+          },
+          error: null,
+        }),
+      };
+      query.select.mockReturnValue(query);
+      query.eq.mockReturnValue(query);
+      mocks.admin.mockResolvedValue({ from: () => query });
+      mocks.user.mockResolvedValue({
+        id: 'actor',
+        email: 'admin@tuturuuu.com',
+      });
+      mocks.membership.mockResolvedValue({ ok: true });
+    };
+
+    it('admits the facilitator with Parley access on dedicated scenario rooms', async () => {
+      setupMeeting('actor');
+      mocks.scenarioMode.mockResolvedValue('dedicated');
+      mocks.parleyAccess.mockResolvedValue(true);
+
+      const access = await meetAiAccess(request(), params);
+      expect(access.canManage).toBe(true);
+      expect(mocks.shared).not.toHaveBeenCalled();
+    });
+
+    it('refuses non-host attendees and notes admins with 403 before shared notes check (F7)', async () => {
+      setupMeeting('other-host');
+      mocks.scenarioMode.mockResolvedValue('dedicated');
+      mocks.parleyAccess.mockResolvedValue(true);
+      mocks.shared.mockResolvedValue(true);
+
+      const response = await meetAiResponse(() =>
+        meetAiAccess(request(), params)
+      );
+      expect(response.status).toBe(403);
+      expect(mocks.shared).not.toHaveBeenCalled();
+    });
+
+    it('fails closed with 503 when scenario mode or hasParleyAccess errors', async () => {
+      setupMeeting('actor');
+      mocks.scenarioMode.mockRejectedValueOnce(new Error('db offline'));
+      expect(
+        (await meetAiResponse(() => meetAiAccess(request(), params))).status
+      ).toBe(503);
+
+      mocks.scenarioMode.mockResolvedValueOnce('dedicated');
+      mocks.parleyAccess.mockRejectedValueOnce(new Error('auth offline'));
+      expect(
+        (await meetAiResponse(() => meetAiAccess(request(), params))).status
+      ).toBe(503);
+    });
   });
 });
 

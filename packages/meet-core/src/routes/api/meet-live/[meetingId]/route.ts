@@ -12,6 +12,7 @@ import {
   roomRoute,
 } from '@tuturuuu/meet-core/features/call/server/room-service';
 import {
+  isLiveScenarioSession,
   type LiveSessionClaims,
   MEET_LIVE_MODEL,
   liveAudienceSchema,
@@ -284,6 +285,10 @@ export async function POST(
       command.action === 'stop'
         ? undefined
         : await requirePrivateMiraChoice(access);
+    const scenario =
+      MEETING_APP === 'parley' ||
+      (access.scenarioSessionMode !== undefined &&
+        access.scenarioSessionMode !== null);
     if (command.action !== 'start') {
       const object = env.MEET_LIVE.get(
         env.MEET_LIVE.idFromName(command.sessionId)
@@ -323,7 +328,8 @@ export async function POST(
         claims.billingWorkspaceId !==
           meetAiBillingWorkspaceId(access.meeting) ||
         claims.consentVersion !== consent?.version ||
-        claims.consentRevision !== consent?.revision
+        claims.consentRevision !== consent?.revision ||
+        isLiveScenarioSession(claims) !== scenario
       )
         throw new MeetCallAccessError(
           403,
@@ -383,11 +389,12 @@ export async function POST(
         allowance.errorCode ?? 'MIRA_CREDITS_UNAVAILABLE'
       );
     // Same policy as private Mira chat: both workspaces allow Search, and a
-    // workspace-key session never searches.
+    // workspace-key or scenario session never searches.
     const webSearch = await privateLiveWebSearch({
       mode: command.mode,
       workspaceKey: !!workspaceKey,
       searchEnabled: isMeetMiraSearchEnabled(),
+      scenario,
       meetingWorkspaceId: access.meeting.ws_id,
       billingWorkspaceId,
     });
@@ -399,6 +406,9 @@ export async function POST(
       workspaceAuthority: authority!.allowed ? authority!.authority : undefined,
       audience: 'meet-live',
       app: MEETING_APP,
+      ...(scenario && MEETING_APP === 'meet'
+        ? { scenario: true as const }
+        : {}),
       eventRoom: access.eventRoom
         ? eventRoomTokenPolicy(access.eventRoom)
         : undefined,

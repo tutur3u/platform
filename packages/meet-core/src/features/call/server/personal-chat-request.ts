@@ -246,7 +246,13 @@ export async function requestPersonalMeetChat(
   let answer: Awaited<ReturnType<typeof answerPersonalMeetChat>>;
   try {
     answer = await answerPersonalMeetChat(
-      { userId: access.user.id, meeting: access.meeting },
+      {
+        userId: access.user.id,
+        meeting: access.meeting,
+        scenario:
+          access.scenarioSessionMode !== undefined &&
+          access.scenarioSessionMode !== null,
+      },
       { ...input, ...attemptField() },
       provider,
       async (settlement, text, candidate) => {

@@ -12,6 +12,7 @@ import {
   serializeLiveContext,
 } from '../../features/live-assistant/context';
 import {
+  isLiveScenarioSession,
   type LiveSessionClaims,
   MEET_LIVE_MODEL,
 } from '../../features/live-assistant/contracts';
@@ -32,13 +33,13 @@ import { resolveLivePlatformAuth } from './workspace-key';
  * set to `false` or `0` on this Worker turns it off.
  */
 export function liveGoogleSearchEnabled(
-  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'webSearch'>,
+  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'scenario' | 'webSearch'>,
   env: Pick<LiveEnvironment, 'MEET_MIRA_SEARCH_ENABLED'>
 ) {
   const flag = env.MEET_MIRA_SEARCH_ENABLED?.trim().toLowerCase();
   return (
     claims.mode === 'personal' &&
-    claims.app !== 'parley' &&
+    !isLiveScenarioSession(claims) &&
     claims.webSearch === true &&
     flag !== 'false' &&
     flag !== '0'
@@ -52,17 +53,19 @@ export function liveGoogleSearchEnabled(
  * is metered from the grounding metadata.
  */
 export function liveProviderTools(
-  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'webSearch'>,
+  claims: Pick<LiveSessionClaims, 'mode' | 'app' | 'scenario' | 'webSearch'>,
   env: Pick<LiveEnvironment, 'MEET_UX_V2' | 'MEET_MIRA_SEARCH_ENABLED'>,
   memoryEnabled: boolean
 ) {
+  const scenario = isLiveScenarioSession(claims);
+  const meetNonScenario = claims.app === 'meet' && !scenario;
   return [
     {
       functionDeclarations: liveTools(
         claims.mode,
         memoryEnabled,
-        claims.app === 'meet',
-        { uxV2: claims.app === 'meet' && env.MEET_UX_V2 === 'true' }
+        meetNonScenario,
+        { uxV2: meetNonScenario && env.MEET_UX_V2 === 'true', scenario }
       ),
     },
     ...(liveGoogleSearchEnabled(claims, env) ? [{ googleSearch: {} }] : []),

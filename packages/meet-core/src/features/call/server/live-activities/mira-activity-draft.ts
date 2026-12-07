@@ -26,8 +26,8 @@ export {
  * 1. Signed-in host or workspace co-host only (guests always rejected 401).
  * 2. Strict Zod validation on prompt length, item count, and activity kind.
  * 3. Cloudflare configuration and runtime stop controls.
- * 4. Room DO authorization (`activities.authorize`: live meeting, admitted or
- *    approved caller, `canMeetRealtimeRunActivities`) before consent and again
+ * 4. Room DO authorization (`activities.authorize`: live meeting, seated
+ *    (admitted) caller, `canMeetRealtimeRunActivities`) before consent and again
  *    before/after generation.
  * 5. Private Mira consent + 18+ adult-only workspace attestation & paid/staff
  *    entitlement via `readMiraDemoAuthority` with room-verified `admitted`.

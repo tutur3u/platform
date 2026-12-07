@@ -22,14 +22,15 @@ export async function getClassroomParticipantCap(
 
 export async function getMeetRoomCapacityLimits(
   meetingId: string,
-  wsId: string
+  wsId: string,
+  parley = MEETING_APP === 'parley'
 ) {
   try {
     return await resolveRoomLimits({
       meetingId,
       wsId,
       mode: 'call',
-      parley: MEETING_APP === 'parley',
+      parley,
     });
   } catch (error) {
     if (error instanceof MeetClassroomPolicyError)

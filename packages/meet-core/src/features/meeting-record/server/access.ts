@@ -87,8 +87,14 @@ export async function meetingRecordAccess(
     .maybeSingle();
   if (error) throw new MeetingRecordError(500, 'Meeting lookup failed');
   if (!meeting) throw new MeetingRecordError(404, 'Meeting not found');
-  if (await isParleySession(meeting.id, false))
-    throw new MeetingRecordError(403, 'Open this scenario in Parley');
+  const parleySession = await isParleySession(meeting.id, false).catch(() => {
+    throw new MeetingRecordError(503, 'Scenario access unavailable');
+  });
+  if (parleySession)
+    throw new MeetingRecordError(
+      403,
+      'Meeting records are not available for scenario sessions'
+    );
   const permissions = await getPermissions({ wsId: meeting.ws_id, user });
   if (!permissions)
     throw new MeetingRecordError(500, 'Workspace permissions unavailable');

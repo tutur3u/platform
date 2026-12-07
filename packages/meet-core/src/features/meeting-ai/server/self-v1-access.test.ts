@@ -106,6 +106,11 @@ describe('per-speaker uploader access', () => {
       403,
     ],
     ['a Parley session', () => mocks.parley.mockResolvedValue(true), 403],
+    [
+      'a scenario classification outage (INV-13 fail-closed 503)',
+      () => mocks.parley.mockRejectedValue(new Error('db unavailable')),
+      503,
+    ],
   ] as const)('refuses %s', async (_label, arrange, expected, origin?) => {
     arrange?.();
     expect(await status(meetSelfAccess(request(origin), params))).toMatchObject(

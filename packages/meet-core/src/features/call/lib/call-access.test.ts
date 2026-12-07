@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   app: 'meet' as 'meet' | 'parley',
   scenario: vi.fn(),
+  scenarioMode: vi.fn(),
   parleyAccess: vi.fn(),
   tier: vi.fn(),
   user: vi.fn(),
@@ -18,6 +19,9 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@tuturuuu/meet-core/parley/repository', () => ({
   isParleySession: mocks.scenario,
+}));
+vi.mock('../../../scenario/session', () => ({
+  getScenarioSessionMode: mocks.scenarioMode,
 }));
 vi.mock('@tuturuuu/meet-core/parley-access', () => ({
   hasParleyAccess: mocks.parleyAccess,
@@ -52,6 +56,9 @@ beforeEach(() => {
   mocks.app = 'meet';
   vi.resetAllMocks();
   mocks.scenario.mockResolvedValue(false);
+  mocks.scenarioMode.mockImplementation(async (id: string) =>
+    (await mocks.scenario(id)) ? 'dedicated' : null
+  );
   mocks.eventRoom.mockResolvedValue(null);
   mocks.tier.mockResolvedValue('FREE');
   const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: mocks.meeting };
@@ -548,11 +555,73 @@ it('admits an approved Parley participant with an approved facilitator', async (
   expect(mocks.tier).not.toHaveBeenCalled();
 });
 
-it('keeps scenario AI policy isolated even for approved users visiting Meet', async () => {
-  mocks.scenario.mockResolvedValue(true);
+it('INV-05: admits approved host and attendee to a dedicated scenario room in Meet with trustedJoin disabled', async () => {
+  mocks.scenarioMode.mockResolvedValue('dedicated');
   mocks.parleyAccess.mockResolvedValue(true);
+  const attendeeAccess = await getMeetCallAccess(meetingId, 'Guest');
+  expect(attendeeAccess).toMatchObject({
+    isHost: false,
+    scenarioRoom: true,
+    scenarioSessionMode: 'dedicated',
+    admission: 'lobby',
+  });
+  expect(attendeeAccess).not.toHaveProperty('trustedJoin');
+  expect(mocks.tier).not.toHaveBeenCalled();
+
+  mocks.user.mockResolvedValue({ id: 'host', email: 'host@example.com' });
+  mocks.membership.mockResolvedValue({ ok: true, membershipType: 'MEMBER' });
+  const hostAccess = await getMeetCallAccess(meetingId, 'Host');
+  expect(hostAccess).toMatchObject({
+    isHost: true,
+    scenarioRoom: true,
+    scenarioSessionMode: 'dedicated',
+    admission: 'open',
+  });
+  expect(hostAccess).not.toHaveProperty('trustedJoin');
+});
+
+it('INV-05: fails closed with 503 when scenario mode or hasParleyAccess errors', async () => {
+  mocks.scenarioMode.mockRejectedValueOnce(new Error('db down'));
   await expect(getMeetCallAccess(meetingId, 'Guest')).rejects.toMatchObject({
-    status: 403,
+    status: 503,
+  });
+
+  mocks.scenarioMode.mockResolvedValueOnce('dedicated');
+  mocks.parleyAccess.mockRejectedValueOnce(new Error('auth down'));
+  await expect(getMeetCallAccess(meetingId, 'Guest')).rejects.toMatchObject({
+    status: 503,
+  });
+});
+
+it('INV-06: preserves ordinary Meet admission for activity-mode scenario rooms and excludes event rooms', async () => {
+  mocks.scenarioMode.mockResolvedValue('activity');
+  mocks.parleyAccess.mockResolvedValue(false);
+  const access = await getMeetCallAccess(meetingId, 'Guest');
+  expect(access).toMatchObject({
+    isHost: false,
+    scenarioRoom: false,
+    scenarioSessionMode: 'activity',
+    admission: 'lobby',
+  });
+  expect(mocks.parleyAccess).not.toHaveBeenCalled();
+
+  vi.stubEnv('MEET_EVENT_ROOMS_ENABLED', 'true');
+  mocks.scenarioMode.mockResolvedValueOnce('dedicated');
+  mocks.eventRoom.mockResolvedValueOnce({
+    meeting_id: meetingId,
+    ws_id: 'workspace',
+    enabled: true,
+    archived_at: null,
+    host_ids: ['host'],
+    co_host_ids: [],
+    access_mode: 'signed_in',
+    allowlist_user_ids: [],
+    waiting_room: true,
+  });
+  await expect(getMeetCallAccess(meetingId, 'Guest')).resolves.toMatchObject({
+    eventRoom: { meeting_id: meetingId },
+    scenarioRoom: false,
+    scenarioSessionMode: null,
   });
 });
 
@@ -574,10 +643,11 @@ it('uses an injected meeting row and Parley flag with the same decisions', async
   expect(meeting).toHaveBeenCalledTimes(1);
   expect(isParleySession).toHaveBeenCalledWith(false);
   expect(mocks.meeting).not.toHaveBeenCalled();
-  expect(mocks.scenario).not.toHaveBeenCalled();
+  expect(mocks.scenarioMode).not.toHaveBeenCalled();
 });
 
-it('still rejects an injected Parley session through Meet', async () => {
+it('rejects an injected dedicated scenario session for a user without Parley access', async () => {
+  mocks.parleyAccess.mockResolvedValue(false);
   await expect(
     getMeetCallAccess(meetingId, 'Guest', {
       isParleySession: async () => true,

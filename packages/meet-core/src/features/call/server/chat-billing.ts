@@ -82,6 +82,7 @@ export async function billMeetChat(
     requestId: string;
     meetingId?: string;
     privateChat?: true;
+    activity?: 'scenario';
     legacyPrivateChat?: boolean;
     finalizeChat?: FinalizeMeetChat;
     roomBilling?: RoomBillingKey;
@@ -129,7 +130,9 @@ export async function billMeetChat(
       outputTokens: input.maxOutputTokens,
       reasoningTokens: input.maxOutputTokens,
     }),
-    input.allowSearch && MEETING_APP !== 'parley'
+    input.allowSearch &&
+    MEETING_APP !== 'parley' &&
+    input.activity !== 'scenario'
       ? calculateAiStudioUsageCost({
           workspaceId: input.workspaceId,
           modelId: input.model.id,
@@ -151,6 +154,7 @@ export async function billMeetChat(
     ...meetAiCredentialMetadata(input.credential),
     app: MEETING_APP,
     source: `${MEETING_APP}_mira${input.privateChat || !input.meetingId ? '_personal' : ''}`,
+    ...(input.activity ? { activity: input.activity } : {}),
     ...(input.meetingId ? { meetingId: input.meetingId } : {}),
     ...(onReserved
       ? {
@@ -461,6 +465,7 @@ export async function billMeetChat(
     latencyMs: Date.now() - started,
     metadata: {
       app: MEETING_APP,
+      ...(input.activity ? { activity: input.activity } : {}),
       usage_source: success.usageFallback ? 'unpriced_partial' : 'provider',
     },
   }).catch(() => {

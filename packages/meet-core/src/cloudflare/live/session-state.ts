@@ -1,7 +1,10 @@
 import type { DurableObjectStorage } from '@cloudflare/workers-types';
 import { z } from 'zod';
 import type { LiveContextJournal } from '../../features/live-assistant/context';
-import type { LiveSessionClaims } from '../../features/live-assistant/contracts';
+import {
+  isLiveScenarioSession,
+  type LiveSessionClaims,
+} from '../../features/live-assistant/contracts';
 import { verifyLiveSession } from '../../features/live-assistant/token';
 import type { LiveBillingState } from './billing';
 import { type LiveProposal, proposalSchema } from './reviews';
@@ -116,6 +119,8 @@ export function matchesLiveSocketTicket(
     claims.ownerId === saved.ownerId &&
     claims.meetingId === saved.meetingId &&
     claims.mode === saved.mode &&
-    (claims.app ?? 'meet') === (saved.app ?? 'meet')
+    (claims.app ?? 'meet') === (saved.app ?? 'meet') &&
+    claims.scenario === saved.scenario &&
+    isLiveScenarioSession(claims) === isLiveScenarioSession(saved)
   );
 }

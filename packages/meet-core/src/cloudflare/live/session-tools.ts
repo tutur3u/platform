@@ -1,6 +1,9 @@
 import type { Session } from '@google/genai/web';
 import { applyLiveCheckpoint } from '../../features/live-assistant/context';
-import type { LiveAssistantEvent } from '../../features/live-assistant/contracts';
+import {
+  isLiveScenarioSession,
+  type LiveAssistantEvent,
+} from '../../features/live-assistant/contracts';
 import {
   requireCurrentLiveDemoAuthority,
   requireCurrentPrivateGrant,
@@ -59,7 +62,7 @@ export async function executeLiveTool(
     try {
       if (
         !saved.identity.isHost ||
-        saved.claims.app === 'parley' ||
+        isLiveScenarioSession(saved.claims) ||
         !liveWorkspaceAllowed(env, saved)
       ) {
         respond({
@@ -80,7 +83,7 @@ export async function executeLiveTool(
     try {
       if (
         !saved.identity.isHost ||
-        saved.claims.app === 'parley' ||
+        isLiveScenarioSession(saved.claims) ||
         !liveWorkspaceAllowed(env, saved)
       ) {
         respond({
@@ -134,6 +137,7 @@ export async function executeLiveTool(
   ) {
     if (
       saved.claims.app !== 'meet' ||
+      isLiveScenarioSession(saved.claims) ||
       saved.claims.mode !== 'personal' ||
       !saved.billing ||
       saved.billingFinalized ||

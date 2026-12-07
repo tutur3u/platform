@@ -572,7 +572,7 @@ unknown, and refunding an unused hold.
   and `assessment` fails closed at every boundary: anonymous guests are refused
   (`401`, `MIRA_AUTH_REQUIRED`), the room Durable Object authorizes
   `activities.authorize` before consent and again before and after generation
-  (refusing ended rooms with `409`, unapproved callers or non-activity managers
+  (refusing ended rooms with `409`, unseated callers or non-activity managers
   with `403`, and passing the room-verified `admitted` status to
   `readMiraDemoAuthority`), the Cloudflare Meet AI workspace gate
   (`MEET_AI_DISABLED`,
@@ -724,7 +724,7 @@ on, and Private Mira's poll launch moves to the Polls panel for the host.
 - `packages/meet-core/src/features/call/server/live-activities/mira-activity-draft.test.ts`,
   `packages/meet-core/src/routes/api/meet-call/[meetingId]/live-activities/mira-draft/route.test.ts`,
   and `packages/realtime/src/meet/room-activities-authorize.test.ts`: live
-  activity Mira drafting guest refusal, `activities.authorize` ended/unapproved
+  activity Mira drafting guest refusal, `activities.authorize` ended/unseated
   refusal before billing, 18+ attestation, workspace AI gates, staff vs paid
   billing workspace resolution, Zod bounds, malformed JSON rejection, and route
   origin/body-limit (`413`) checks.

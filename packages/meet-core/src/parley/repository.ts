@@ -1,4 +1,5 @@
 import 'server-only';
+import { isScenarioMeeting } from '../scenario/session';
 import {
   buildScenarioInstructions,
   type ScenarioSummary,
@@ -77,16 +78,7 @@ export async function getScenarioPrompt(meetingId: string) {
  * for callers that still pass it.
  */
 export async function isParleySession(meetingId: string, _required = false) {
-  const { data, error } = await (
-    await parleyDatabase()
-  )
-    .schema('private')
-    .from('parley_sessions')
-    .select('meeting_id')
-    .eq('meeting_id', meetingId)
-    .maybeSingle();
-  if (error) throw new Error('Scenario access unavailable');
-  return Boolean(data);
+  return isScenarioMeeting(meetingId);
 }
 
 /** Facilitator archive. Never return another account's private session snapshot. */
@@ -122,7 +114,8 @@ export async function listFacilitatedSessions(userId: string, page = 0) {
 export async function getFacilitatorNotes(
   meetingId: string,
   userId: string,
-  page = 0
+  page = 0,
+  kind?: 'observation' | 'decision' | 'debrief'
 ) {
   const db = await parleyDatabase();
   const { data: session, error: sessionError } = await db
@@ -134,11 +127,13 @@ export async function getFacilitatorNotes(
     .maybeSingle();
   if (sessionError) throw new Error('Session authorization unavailable');
   if (!session) return null;
-  const { data, error, count } = await db
+  let query = db
     .schema('private')
     .from('parley_observations')
     .select('id, kind, content, created_at', { count: 'exact' })
-    .eq('meeting_id', meetingId)
+    .eq('meeting_id', meetingId);
+  if (kind) query = query.eq('kind', kind);
+  const { data, error, count } = await query
     .order('created_at', { ascending: false })
     .order('id')
     .range(page * 20, page * 20 + 19);
@@ -156,4 +151,26 @@ export async function getFacilitatorNotes(
     decisions: decisions ?? 0,
     hasMore: (page + 1) * 20 < (count ?? 0),
   };
+}
+
+export async function createFacilitatorNote(input: {
+  meetingId: string;
+  authorId: string;
+  kind: 'observation' | 'decision' | 'debrief';
+  content: string;
+}) {
+  const db = await parleyDatabase();
+  const { data, error } = await db
+    .schema('private')
+    .from('parley_observations')
+    .insert({
+      meeting_id: input.meetingId,
+      author_id: input.authorId,
+      kind: input.kind,
+      content: input.content,
+    })
+    .select('id, kind, content, created_at')
+    .single();
+  if (error || !data) throw new Error('Observations unavailable');
+  return data;
 }
