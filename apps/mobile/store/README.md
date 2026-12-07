@@ -118,6 +118,9 @@ dimensions and, for the gallery, file size. The tests also run in
 
 - Store submission tooling (App Store Connect, Play Console, Partner Center)
   reads `listing`, `screenshots` and `graphics`.
+  `scripts/app-store-connect/mac-listing.mjs` writes `macos.json` to App Store
+  Connect (see the
+  [Mac App Store runbook](../../docs/build/devops/mac-app-store-distribution.mdx)).
 - `packages/roadmap-core` imports the metadata JSON at build time for the
   tuturuuu.com/roadmap store release view (`store`, `platform`, `release`,
   `urls`, `gallery`), typed by `metadata/types.ts`. It never reads

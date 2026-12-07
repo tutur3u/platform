@@ -411,6 +411,7 @@ test('mobile store event guards separate new releases from review retries', () =
     'release',
     'retry_ios_review',
     'release_ios_internal',
+    'macos_listing',
   ]);
   const force = parsed.true.workflow_dispatch.inputs.force;
   assert.equal(force.required, false);
@@ -501,6 +502,7 @@ test('mobile store event guards separate new releases from review retries', () =
         'release',
         'retry_ios_review',
         'release_ios_internal',
+        'macos_listing',
         '',
       ]) {
         for (const enabled of ['true', 'false']) {
@@ -548,6 +550,13 @@ test('mobile store event guards separate new releases from review retries', () =
                   preflight === 'success',
                 `${job}: ${label}`
               );
+            assert.equal(
+              evaluate('prepare-macos-store-listing', context),
+              admitted &&
+                event === 'workflow_dispatch' &&
+                mode === 'macos_listing',
+              label
+            );
             assert.equal(
               evaluate('retry-ios-testflight-review', context),
               admitted &&
@@ -663,24 +672,25 @@ test('TestFlight signing runs through the mode-aware signing and build scripts',
 });
 
 test('credentialed bundle fetches never follow a redirect', () => {
-  const workflow = fs.readFileSync(
-    path.join(repoRoot, '.github/workflows/mobile-deploy-stores.yaml'),
-    'utf8'
-  );
+  const files = [
+    '.github/workflows/mobile-deploy-stores.yaml',
+    'scripts/mobile-deployment/fetch-apple-bundle.sh',
+  ];
   // Each curl call that sends the CI token or the OIDC attestation header.
-  const calls = workflow
-    .split(/(?=\bcurl\b)/)
-    .filter((part) => /^curl\b/.test(part))
-    .map((part) => part.slice(0, part.search(/\n\s*\n|\)"\n/) + 1 || undefined))
-    .filter(
-      (call) =>
-        call.includes('MOBILE_DEPLOYMENT_CI_TOKEN') ||
-        call.includes('X-GitHub-OIDC-Token')
-    );
+  const calls = files.flatMap((file) =>
+    fs
+      .readFileSync(path.join(repoRoot, file), 'utf8')
+      .split(/(?=\bcurl\b)/)
+      .filter((part) => /^curl\b/.test(part))
+      .map((part) =>
+        part.slice(0, part.search(/\n\s*\n|\)"\n/) + 1 || undefined)
+      )
+      .filter((call) =>
+        /MOBILE_DEPLOYMENT_CI_TOKEN|X-GitHub-OIDC-Token/.test(call)
+      )
+  );
   assert.equal(calls.length, 5);
   for (const call of calls) {
-    // Any short-flag group in the call, not only the first one.
-    assert.doesNotMatch(call, /(?:^|\s)-[A-Za-z]*L/);
-    assert.doesNotMatch(call, /--location/);
+    assert.doesNotMatch(call, /(?:^|\s)-[A-Za-z]*L|--location/);
   }
 });

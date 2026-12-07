@@ -1,7 +1,7 @@
 ---
 title: "Mac App Store Distribution"
 description: "Build, sign and upload the sandboxed macOS app to the Mac App Store alongside the Developer ID beta."
-updatedAt: "2026-11-16"
+updatedAt: "2026-12-07"
 audience: developers
 ---
 
@@ -11,7 +11,7 @@ target (`apps/mobile/macos`, bundle `com.tuturuuu.app.mobile`):
 | Channel | Workflow | Entitlements | Signing | Updates |
 | --- | --- | --- | --- | --- |
 | Direct download beta | `desktop-beta.yaml` | `Runner/Release.entitlements` (not sandboxed) | Developer ID Application, notarized DMG | In-app updater (`DESKTOP_RELEASE_RUN_ID`) |
-| Mac App Store | `mobile-deploy-stores.yaml` job `publish-macos-app-store` | `Runner/AppStore.entitlements` (App Sandbox) | Apple Distribution + Mac Installer Distribution `.pkg` | Mac App Store only |
+| Mac App Store | `mobile-deploy-stores.yaml` job `publish-macos-app-store` | `Runner/AppStore.entitlements` (App Sandbox) | Xcode cloud signing, or vault certificates, for a signed `.pkg` | Mac App Store only |
 
 The Mac App Store build shares the iOS App Store Connect record (same bundle
 identifier, universal purchase), so its builds appear under the macOS platform of
@@ -64,34 +64,54 @@ Any new plugin that reads arbitrary paths, spawns processes, opens listening
 sockets or adds a URL handler must update this table and, if needed,
 `AppStore.entitlements` and the profile.
 
-## Packaging and upload
+## Signing modes
 
-`scripts/desktop-deployment/package-mac-app-store.mjs` takes the built app and:
+The repository variable `MAC_SIGNING_MODE` selects how the job signs. Unset or
+`manual` uses certificate files from the deployment vault. `cloud` uses Xcode
+cloud signing and needs no certificate or profile file.
 
-1. verifies the provisioning profile is an unexpired macOS distribution profile
-   for the team and bundle, and grants every non-sandbox entitlement requested;
-2. renders `AppStore.entitlements` with the team prefix and application
-   identifier, embeds the profile, stages local inference dylibs and macOS
-   localizations;
-3. imports the Apple Distribution and Mac Installer Distribution identities into
-   a temporary keychain, signs Mach-O files and nested bundles inside out
-   (helper executables inherit the sandbox), signs the app, verifies the signed
-   entitlements, and builds a signed `.pkg` with `productbuild`.
+### Cloud signing
 
-The job then uploads with `xcrun altool --upload-app --type macos` using the same
-App Store Connect API key as iOS. Entitlement and profile rules are covered by
-`mac-app-store-entitlements.test.mjs`; `mobile-build-macos.yaml` builds the
-sandboxed configuration and checks the signed entitlements, privacy manifest and
-store metadata on every run.
+`scripts/desktop-deployment/mac-app-store-cloud-build.sh`:
 
-## Enabling the channel
+1. runs `flutter build macos --config-only`, then `xcodebuild archive` with
+   unsigned manual settings (`CODE_SIGN_STYLE=Manual`, `CODE_SIGN_IDENTITY=-`,
+   `CODE_SIGNING_REQUIRED=NO`, `CODE_SIGNING_ALLOWED=NO`,
+   `TUTURUUU_RELEASE_ENTITLEMENTS=Runner/AppStore.entitlements`,
+   `RUNTIME_EXCEPTION_ALLOW_JIT=NO`). The archive command gets no App Store
+   Connect credentials and cannot update provisioning, and Xcode's automatic
+   export of a manually signed archive creates only profiles and managed cloud
+   certificates without registering devices or modifying App IDs;
+2. runs `scripts/app-store-connect/signing-guard.mjs before`, which refuses to
+   continue unless the App ID already has Sign in with Apple, Associated Domains
+   and Push Notifications, then records the account's certificates, profiles,
+   App IDs, capabilities and devices;
+3. runs `export-mac-app-store.mjs`, which stages local inference libraries and
+   localizations, signs the archive ad hoc with the store entitlements, and
+   exports with `-allowProvisioningUpdates` and the vault API key. It then
+   verifies the package signature, entitlements and embedded profile;
+4. runs `signing-guard.mjs after`, also when the export failed. The job fails if
+   anything was removed, or if anything other than a distribution certificate or
+   a Mac App Store profile for `com.tuturuuu.app.mobile` appeared.
 
-The job is skipped unless the repository variable `MAC_APP_STORE_ENABLED` is
-`true`. Once it is enabled, the iOS deployment bundle must hold all Mac App
-Store entries (`hydrate-bundle.mjs` exports `MAC_APP_STORE_READY`), or the job
-fails. Enabling the channel promises a Mac build, and a skip would count the
-tree as delivered, so the store gate would never retry the Mac upload. Add the
-entries before setting the variable:
+The guard detects an unexpected change; it cannot undo one. Cloud-managed
+distribution certificates require an API key with the **Admin** role. Check the
+role in App Store Connect under **Users and Access → Integrations** before
+setting the variable. The key file is on the runner while dependency build
+scripts run, as it is for the manual job.
+
+`export-mac-app-store.mjs --rehearse <archive>` runs the bundle preparation and
+ad-hoc signing without contacting Apple or needing a key.
+
+### Vault certificates
+
+`scripts/desktop-deployment/package-mac-app-store.mjs` verifies the provisioning
+profile (unexpired, macOS distribution, right team and bundle, every
+non-sandbox entitlement granted), embeds it, imports the Apple Distribution and
+Mac Installer Distribution identities into a temporary keychain, signs Mach-O
+files and nested bundles inside out (helper executables inherit the sandbox) and
+builds a signed `.pkg` with `productbuild`. It needs these deployment bundle
+entries, and a partial set fails the job:
 
 | Bundle entry | Kind | Exported as |
 | --- | --- | --- |
@@ -99,12 +119,56 @@ entries before setting the variable:
 | Its password | scalar `APPLE_MAC_INSTALLER_CERTIFICATE_PASSWORD` | `APPLE_MAC_INSTALLER_CERTIFICATE_PASSWORD` |
 | Mac App Store provisioning profile `.provisionprofile` | file `apple_mac_app_store_provisioning_profile` | `APPLE_MAC_APPSTORE_PROVISIONING_PROFILE_PATH` |
 
-A partial set fails the job. The existing Apple Distribution certificate, team
-id and App Store Connect API key are reused. The vault's file kinds and scalar
-names are allowlisted, so adding these entries needs a vault schema and
-validation update before the files can be stored.
+The vault allowlists file kinds and scalar names and does not accept these three
+entries, so manual mode also needs a vault schema and validation change.
 
-Apple-side prerequisites: add the macOS platform to the App Store Connect app
-record, create a Mac Installer Distribution certificate, and create a Mac App
-Store provisioning profile for `com.tuturuuu.app.mobile` with the App ID's
-Sign in with Apple, Associated Domains and Push Notifications capabilities.
+## Upload
+
+The job uploads with `xcrun altool --upload-app --type macos` using the same App
+Store Connect API key as iOS, then waits for Apple to process the build.
+`mobile-build-macos.yaml` builds the sandboxed configuration and checks the
+signed entitlements, privacy manifest and store metadata on every run.
+
+## Enabling the channel
+
+The job is skipped unless the repository variable `MAC_APP_STORE_ENABLED` is
+`true`. Enabling the channel promises a Mac build: a skip would count the tree as
+delivered, so the job fails if it cannot sign. For the first upload:
+
+1. confirm the API key role, then set `MAC_SIGNING_MODE=cloud`;
+2. set `MAC_APP_STORE_ENABLED=true`;
+3. promote to `production`, or dispatch a release with `force=true` when the
+   mobile tree has not changed.
+
+## Store listing
+
+Dispatch **Mobile Store Deployment** on `production` with `mode=macos_listing`.
+Without `apply_listing` it is a dry run that lists every write. With it,
+`scripts/app-store-connect/mac-listing.mjs`:
+
+- renames the editable macOS version to the attached build's version, so iOS and
+  macOS share one version scheme;
+- writes description, keywords, promotional text, support and marketing URLs for
+  `en-US` and `vi` from `apps/mobile/store/metadata/macos.json`, and uploads the
+  Mac screenshots;
+- writes App Review Information (`notes` plus the reviewer contact and demo
+  account): when optional `APP_REVIEW_DEMO_ACCOUNT_NAME` and
+  `APP_REVIEW_DEMO_ACCOUNT_PASSWORD` secrets are set in `mobile-store-beta`
+  (routed `@tutur3u.com` QA account), it writes those alongside the reviewer
+  contact from TestFlight **Test Information**; otherwise it copies the
+  reviewer contact and demo account from TestFlight **Test Information** inside
+  App Store Connect when they pass the same check external beta review uses;
+- attaches the newest processed macOS build, or `mac_build`;
+- fills a missing privacy policy URL, creates an absent `en-US`/`vi` app-info
+  localization, or sets a missing primary category when `appInfo` is editable,
+  never replacing an existing value.
+
+It writes a checklist to the run summary, including an attribute-level audit of
+`ageRatingDeclaration` that lists any unanswered mandatory fields. Age rating,
+content rights, price, availability and App Privacy are shared with iOS and
+stay owner decisions; App Privacy has no API. `mac-listing-writes.mjs`
+allowlists every request, so the tool cannot submit for review. **Submit for
+Review** stays a manual action.
+
+Apple-side prerequisites: the macOS platform on the App Store Connect app record
+(shared with iOS, universal purchase) and the capabilities above on the App ID.

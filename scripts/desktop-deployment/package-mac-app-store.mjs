@@ -9,24 +9,15 @@
 
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
+import { prepareAppBundle, signNestedCode } from './mac-app-store-bundle.mjs';
 import {
   INHERITED_SANDBOX,
   MAC_APP_STORE_BUNDLE_ID,
-  machOKind,
   renderEntitlements,
   verifyProfile,
 } from './mac-app-store-entitlements.mjs';
-import { stageLocalInferenceMacos } from './stage-local-inference-macos.mjs';
 
 const [appArgument, pkgArgument] = process.argv.slice(2);
 const required = [
@@ -80,38 +71,17 @@ function identity(policy, pattern) {
   return [...matches][0];
 }
 
-async function signBundle(signer, inheritedPath) {
-  const sign = (path, entitlements) =>
-    quiet('codesign', [
-      '--force',
-      '--timestamp',
-      '--sign',
-      signer,
-      '--keychain',
-      keychain,
-      ...(entitlements ? ['--entitlements', entitlements] : []),
-      path,
-    ]);
-  const main = join(app, 'Contents/MacOS', basename(app, '.app'));
-  // Inside-out: Mach-O files, then nested bundles, then the app itself.
-  async function visit(path) {
-    const stat = await lstat(path);
-    if (stat.isSymbolicLink()) return;
-    if (stat.isDirectory()) {
-      for (const name of await readdir(path)) await visit(join(path, name));
-      if (path === app) return;
-      if (/\.(?:app|xpc)$/u.test(path)) sign(path, inheritedPath);
-      else if (/\.framework$/u.test(path)) sign(path);
-      return;
-    }
-    if (!stat.isFile() || path === main) return;
-    const kind = machOKind(await readFile(path));
-    // Helper executables must inherit the parent sandbox to be accepted.
-    if (kind === 'executable') sign(path, inheritedPath);
-    else if (kind === 'library') sign(path);
-  }
-  await visit(app);
-}
+const codesignWith = (signer) => (path, entitlements) =>
+  quiet('codesign', [
+    '--force',
+    '--timestamp',
+    '--sign',
+    signer,
+    '--keychain',
+    keychain,
+    ...(entitlements ? ['--entitlements', entitlements] : []),
+    path,
+  ]);
 
 let originalSearchList;
 try {
@@ -139,24 +109,7 @@ try {
   await writePlist(appEntitlements, entitlements);
   await writePlist(inheritedEntitlements, INHERITED_SANDBOX);
 
-  const info = plistJson(join(app, 'Contents/Info.plist'));
-  if (info.CFBundleIdentifier !== MAC_APP_STORE_BUNDLE_ID)
-    throw new Error('Unexpected bundle identifier');
-  if (info.ITSAppUsesNonExemptEncryption !== false)
-    throw new Error('Export compliance key missing');
-  if (!info.LSApplicationCategoryType) throw new Error('Category missing');
-  for (const name of ['PrivacyInfo.xcprivacy'])
-    await lstat(join(app, 'Contents/Resources', name));
-
-  await stageLocalInferenceMacos(app);
-  for (const locale of ['en', 'vi']) {
-    const destination = join(app, 'Contents/Resources', `${locale}.lproj`);
-    await mkdir(destination, { recursive: true });
-    await copyFile(
-      `scripts/desktop-deployment/macos-localizations/${locale}.strings`,
-      join(destination, 'InfoPlist.strings')
-    );
-  }
+  await prepareAppBundle(app, plistJson(join(app, 'Contents/Info.plist')));
   await copyFile(
     process.env.APPLE_MAC_APPSTORE_PROVISIONING_PROFILE_PATH,
     join(app, 'Contents/embedded.provisionprofile')
@@ -217,18 +170,9 @@ try {
     /^(?:3rd Party Mac Developer Installer|Mac Installer Distribution): /u
   );
 
-  await signBundle(appSigner, inheritedEntitlements);
-  quiet('codesign', [
-    '--force',
-    '--timestamp',
-    '--sign',
-    appSigner,
-    '--keychain',
-    keychain,
-    '--entitlements',
-    appEntitlements,
-    app,
-  ]);
+  const sign = codesignWith(appSigner);
+  await signNestedCode(app, sign, inheritedEntitlements);
+  sign(app, appEntitlements);
   quiet('codesign', ['--verify', '--deep', '--strict', app]);
   const signedPath = join(work, 'signed.entitlements');
   await writeFile(
