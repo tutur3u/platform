@@ -8,12 +8,15 @@ import {
   useLiveCloseCountdown,
 } from './live-activity-inbox';
 
-vi.mock('@tuturuuu/ui/sonner', () => ({ toast: vi.fn() }));
+vi.mock('@tuturuuu/ui/sonner', () => ({
+  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
+}));
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.mocked(toast).mockReset();
+  vi.mocked(toast.dismiss).mockReset();
 });
 
 const polls = { surface: 'tool', toolId: 'polls' } as const;
@@ -31,7 +34,7 @@ it('matches a Summon to a live activity only while the room lists it', () => {
 it('returns people to the call after the countdown', () => {
   const close = vi.fn();
   const { result } = renderHook(() => useLiveCloseCountdown());
-  act(() => result.current(polls, 'closed', 'Return now', close));
+  act(() => result.current.start(polls, 'closed', 'Return now', close));
   expect(close).not.toHaveBeenCalled();
   act(() => vi.advanceTimersByTime(LIVE_CLOSE_RETURN_MS - 1));
   expect(close).not.toHaveBeenCalled();
@@ -42,7 +45,7 @@ it('returns people to the call after the countdown', () => {
 it('returns at once with Return now, and only once', () => {
   const close = vi.fn();
   const { result } = renderHook(() => useLiveCloseCountdown());
-  act(() => result.current(polls, 'closed', 'Return now', close));
+  act(() => result.current.start(polls, 'closed', 'Return now', close));
   const options = vi.mocked(toast).mock.calls[0]?.[1] as {
     action: { label: string; onClick: () => void };
     duration: number;
@@ -58,8 +61,31 @@ it('returns at once with Return now, and only once', () => {
 it('closes nothing after the call is gone', () => {
   const close = vi.fn();
   const { result, unmount } = renderHook(() => useLiveCloseCountdown());
-  act(() => result.current(polls, 'closed', 'Return now', close));
+  act(() => result.current.start(polls, 'closed', 'Return now', close));
   unmount();
+  act(() => vi.advanceTimersByTime(LIVE_CLOSE_RETURN_MS));
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('keeps a restarted activity open when its countdown ends', () => {
+  const close = vi.fn();
+  let live = false;
+  const { result } = renderHook(() => useLiveCloseCountdown());
+  act(() =>
+    result.current.start(polls, 'closed', 'Return now', close, () => live)
+  );
+  live = true;
+  act(() => vi.advanceTimersByTime(LIVE_CLOSE_RETURN_MS));
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('drops the wait for an activity that is live again', () => {
+  const close = vi.fn();
+  const { result } = renderHook(() => useLiveCloseCountdown());
+  act(() => result.current.start(polls, 'closed', 'Return now', close));
+  act(() => result.current.cancel(['tool:other']));
+  act(() => result.current.cancel(['tool:polls']));
+  expect(toast.dismiss).toHaveBeenCalledWith('meet-live-close:tool:polls');
   act(() => vi.advanceTimersByTime(LIVE_CLOSE_RETURN_MS));
   expect(close).not.toHaveBeenCalled();
 });

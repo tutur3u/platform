@@ -56,7 +56,9 @@ export function ActivityGrantPopover({
       .catch(() => toast.error(t('grant_failed', { name: label })))
       .finally(() => setPending(false));
   };
-  const needle = query.trim().toLocaleLowerCase();
+  // The search box shows only for a long list; a short one is never filtered.
+  const searchable = people.length > SEARCH_AFTER;
+  const needle = searchable ? query.trim().toLocaleLowerCase() : '';
   const shown = needle
     ? people.filter((person) =>
         person.displayName.toLocaleLowerCase().includes(needle)
@@ -101,7 +103,7 @@ export function ActivityGrantPopover({
             />
             {t('grant_all')}
           </Label>
-          {people.length > SEARCH_AFTER && (
+          {searchable && (
             <Input
               type="search"
               value={query}

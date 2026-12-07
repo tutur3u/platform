@@ -95,9 +95,17 @@ export function useNavigationInbox({
   autoFollowRef.current = autoFollow;
   const liveRef = useRef(liveActivities);
   liveRef.current = liveActivities;
-  const startCountdown = useLiveCloseCountdown();
-  const countdown = useRef(startCountdown);
-  countdown.current = startCountdown;
+  const closeCountdown = useLiveCloseCountdown();
+  const countdown = useRef(closeCountdown);
+  countdown.current = closeCountdown;
+  // An activity that goes live again keeps this person in it.
+  const liveKey = liveActivities?.liveIds.join('|') ?? '';
+  const listed = useRef(new Set<string>());
+  useEffect(() => {
+    const now = new Set(liveKey ? liveKey.split('|') : []);
+    countdown.current.cancel([...now].filter((id) => !listed.current.has(id)));
+    listed.current = now;
+  }, [liveKey]);
 
   useEffect(() => {
     let changed = false;
@@ -229,11 +237,12 @@ export function useNavigationInbox({
         case 'activity-close':
           if (liveRef.current.enabled) {
             const closed = decision.view;
-            countdown.current(
+            countdown.current.start(
               closed,
               t('activities.closed_toast', { name, activity: label(closed) }),
               t('activities.return_now'),
-              () => live.current.closeActivity(closed)
+              () => live.current.closeActivity(closed),
+              () => isLiveView(liveRef.current, closed)
             );
           } else if (handlers.closeActivity(decision.view) !== false)
             toast(

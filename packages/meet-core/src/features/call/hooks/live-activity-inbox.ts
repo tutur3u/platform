@@ -24,7 +24,9 @@ const closeToast = (view: MeetRoomView) =>
 /**
  * Close for everyone in a room with live activities: the closer's notice
  * with Return now, and the activity closing for this person after
- * `LIVE_CLOSE_RETURN_MS`. Timers stop with the call.
+ * `LIVE_CLOSE_RETURN_MS`. A closed activity that goes live again in the
+ * meantime stays open: `restarted` is checked before closing, and `cancel`
+ * drops the wait for any view that is live again. Timers stop with the call.
  */
 export function useLiveCloseCountdown() {
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -35,11 +37,12 @@ export function useLiveCloseCountdown() {
       pending.clear();
     };
   }, []);
-  return (
+  const start = (
     view: MeetRoomView,
     message: string,
     returnNow: string,
-    close: () => void
+    close: () => void,
+    restarted: () => boolean = () => false
   ) => {
     const id = closeToast(view);
     clearTimeout(timers.current.get(id));
@@ -49,7 +52,7 @@ export function useLiveCloseCountdown() {
       done = true;
       clearTimeout(timers.current.get(id));
       timers.current.delete(id);
-      close();
+      if (!restarted()) close();
     };
     timers.current.set(id, setTimeout(finish, LIVE_CLOSE_RETURN_MS));
     toast(message, {
@@ -58,4 +61,15 @@ export function useLiveCloseCountdown() {
       action: { label: returnNow, onClick: finish },
     });
   };
+  const cancel = (liveIds: readonly string[]) => {
+    for (const activityId of liveIds) {
+      const id = `meet-live-close:${activityId}`;
+      const timer = timers.current.get(id);
+      if (timer === undefined) continue;
+      clearTimeout(timer);
+      timers.current.delete(id);
+      toast.dismiss(id);
+    }
+  };
+  return { start, cancel };
 }

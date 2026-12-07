@@ -76,3 +76,29 @@ it('searches a long list with a localized placeholder', () => {
   fireEvent.change(search, { target: { value: 'person 3' } });
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
 });
+
+it('lists everyone again once the list is too short to search', () => {
+  const many = Array.from({ length: 8 }, (_, n) => ({
+    userId: `p${n}`,
+    displayName: `Person ${n}`,
+  }));
+  const tree = (list: readonly GrantPerson[]) => (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <ActivityGrantPopover
+        label="Polls"
+        grant={{ all: false, userIds: [] }}
+        people={list}
+        onChange={vi.fn(() => Promise.resolve())}
+      />
+    </NextIntlClientProvider>
+  );
+  const view = render(tree(many));
+  fireEvent.click(screen.getByRole('button'));
+  fireEvent.change(screen.getByPlaceholderText(a.grant_search_placeholder), {
+    target: { value: 'person 3' },
+  });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+  view.rerender(tree(many.slice(0, 4)));
+  expect(screen.queryByPlaceholderText(a.grant_search_placeholder)).toBeNull();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(5);
+});

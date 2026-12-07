@@ -3673,9 +3673,10 @@ Summon and the join behavior stay as described above.
 - **In the activity.** A live activity's header shows Live and "N of M
   here". Whoever may run it (a host, a co-host or its signed-in starter) also
   gets **Send invite again** and **Close for everyone**, which asks for
-  confirmation. Back to call closes it for this person only.
+  confirmation; the starter returns to the call once it closes. Back to call
+  closes it for this person only, and the pane has no second close control.
 - **Close.** People inside see who closed it with **Return now**, and return
-  to the call after 10 seconds.
+  to the call after 10 seconds, unless the activity goes live again first.
 - **Settings.** Hosts and co-hosts get the Just for me switch
   (`personalActivities`) with the other activity settings.
 
@@ -3685,8 +3686,14 @@ outside-workspace guest; a grant per activity; All never covering a guest;
 Just for me; the list replaced on each frame), `live-activities-panel.test.tsx`
 (panel actions per role, the dock count, a declined entry staying until Close
 for everyone, and the unchanged panel without the feature),
-`activity-grant-popover.test.tsx`, `live-activity-inbox.test.tsx` (the 10 s
-return and Return now), `call-activity-settings-live.test.tsx` and
+`live-activities-hosts-mode.test.tsx` (guest, ungranted and granted
+participants joining, reopening and starting in a default hosts-only room),
+`live-activity-launch.test.tsx` (classroom entries offer no start or grant),
+`live-activity-header.test.tsx` (a starter's close returns them to the call),
+`pane-chrome-live.test.tsx` (one close and one Back to call),
+`activity-grant-popover.test.tsx`, `use-live-activities.test.tsx`,
+`live-activity-inbox.test.tsx` (the 10 s return, Return now and a restart
+within it), `call-activity-settings-live.test.tsx` and
 `use-join-activity.test.tsx`.
 
 ### Activity layout
