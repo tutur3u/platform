@@ -163,7 +163,7 @@ describe('workspaceModel', () => {
       expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
         'ws-1',
         expect.anything(),
-        { locale: 'vi' }
+        { locale: 'vi', requestHeaders: expect.any(Headers) }
       );
       expect(mocks.redirect).toHaveBeenCalledWith(`${destination}${search}`);
     }

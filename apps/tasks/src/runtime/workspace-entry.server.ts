@@ -20,10 +20,11 @@ export async function entrypointRedirect(
   }: { locale: 'en' | 'vi'; localePrefixed: boolean; search: string }
 ) {
   const requestSignal = maybeBridgeRequest()?.request.signal;
+  const requestHeaders = await headers();
   const boardId = await resolveTaskBoardEntrypoint(
     scope.workspace.id,
-    withForwardedInternalApiAuth(await headers()),
-    { locale, ...(requestSignal && { requestSignal }) }
+    withForwardedInternalApiAuth(requestHeaders),
+    { locale, requestHeaders, ...(requestSignal && { requestSignal }) }
   );
   if (!boardId)
     return { kind: 'board-empty' as const, wsId: scope.workspace.id };

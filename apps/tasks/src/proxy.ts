@@ -423,6 +423,7 @@ async function handleProxy(req: NextRequest): Promise<NextResponse> {
       locale: getLocale(req).locale,
       localePrefixed: isLocaleRootPath,
       search: req.nextUrl.search,
+      requestHeaders: authRequestHeaders,
       requestSignal: req.signal,
     });
     const entryUrl = proxyAppUrl(req, entry.path);

@@ -23,6 +23,7 @@ import { join, relative } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { readNativeRuntimeConfig } from '../../../scripts/ci/apps-native-runtime-pointer.mjs';
+import { runEntryBoardCsrfChecks } from './entry-board-csrf-fixture.mjs';
 
 const app = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const require = createRequire(join(app, 'package.json'));
@@ -81,6 +82,48 @@ async function expectExactAssets(origin) {
   }
 }
 
+async function startTasksWorker({
+  t,
+  scratch,
+  config,
+  envFile,
+  name,
+  bindings,
+  origin,
+  outboundService,
+}) {
+  const registry = join(scratch, `registry-${name}`);
+  await mkdir(registry, { mode: 0o700 });
+  const worker = await require('wrangler').unstable_startWorker({
+    config,
+    envFiles: [envFile],
+    bindings,
+    sendMetrics: false,
+    build: { bundle: false, processEntrypoint: false },
+    dev: {
+      remote: false,
+      watch: false,
+      persist: false,
+      inspector: false,
+      liveReload: false,
+      generateTypes: false,
+      enableContainers: false,
+      registry,
+      server: { hostname: '127.0.0.1', port: 0 },
+      ...(origin ? { origin } : {}),
+      inferOriginFromRoutes: false,
+      routeRequestsByRoutes: false,
+      auth: () => {
+        throw new Error('Provider auth is forbidden in this runtime test');
+      },
+      outboundService,
+    },
+  });
+  t.after(() => worker.dispose());
+  await worker.ready;
+  return worker;
+}
+
 test(
   'emitted Tasks Worker serves the exact offline fallback URLs',
   {
@@ -109,12 +152,13 @@ test(
     const scratchConfig = join(scratch, relative(app, configPath));
     const egress = [];
 
-    async function start(config, name) {
-      const registry = join(scratch, `registry-${name}`);
-      await mkdir(registry, { mode: 0o700 });
-      const worker = await require('wrangler').unstable_startWorker({
-        config,
-        envFiles: [envFile],
+    async function start(workerConfig, name) {
+      const worker = await startTasksWorker({
+        t,
+        scratch,
+        config: workerConfig,
+        envFile,
+        name,
         bindings: {
           SUPABASE_SECRET_KEY: { type: 'plain_text', value: 'fixture' },
           TUTURUUU_APP_COORDINATION_SECRET: {
@@ -122,31 +166,11 @@ test(
             value: 'fixture',
           },
         },
-        sendMetrics: false,
-        build: { bundle: false, processEntrypoint: false },
-        dev: {
-          remote: false,
-          watch: false,
-          persist: false,
-          inspector: false,
-          liveReload: false,
-          generateTypes: false,
-          enableContainers: false,
-          registry,
-          server: { hostname: '127.0.0.1', port: 0 },
-          inferOriginFromRoutes: false,
-          routeRequestsByRoutes: false,
-          auth: () => {
-            throw new Error('Provider auth is forbidden in this runtime test');
-          },
-          outboundService: (request) => {
-            egress.push(new URL(request.url).origin);
-            return new Response('denied by the runtime test', { status: 599 });
-          },
+        outboundService: (request) => {
+          egress.push(new URL(request.url).origin);
+          return new Response('denied by the runtime test', { status: 599 });
         },
       });
-      t.after(() => worker.dispose());
-      await worker.ready;
       return new URL((await worker.url).origin);
     }
 
@@ -190,5 +214,44 @@ test(
     );
 
     assert.deepEqual(egress, []);
+  }
+);
+
+test(
+  'emitted Tasks Worker provisions an entry board on mounted team workspace without 500 and keeps CSRF strict',
+  {
+    timeout: 180000,
+  },
+  async (t) => {
+    assert.equal(
+      process.env.CI,
+      'true',
+      'Run only after the native build, never as a source-only unit test'
+    );
+    const { configPath } = readNativeRuntimeConfig(app);
+    const scratch = await realpath(
+      await mkdtemp(join(tmpdir(), 'tasks-entry-csrf-'))
+    );
+    t.after(() => rm(scratch, { recursive: true, force: true }));
+    await cp(join(app, 'dist'), join(scratch, 'dist'), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    const envFile = join(scratch, 'synthetic.env');
+    await writeFile(envFile, '', { flag: 'wx', mode: 0o600 });
+    const scratchConfig = join(scratch, relative(app, configPath));
+
+    await runEntryBoardCsrfChecks(({ bindings, origin, outboundService }) =>
+      startTasksWorker({
+        t,
+        scratch,
+        config: scratchConfig,
+        envFile,
+        name: 'entry-csrf',
+        bindings,
+        origin,
+        outboundService,
+      })
+    );
   }
 );

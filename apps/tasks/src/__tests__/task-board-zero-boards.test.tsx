@@ -1,36 +1,35 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  createWorkspaceTaskBoard: vi.fn(),
   getSatelliteAppSessionUser: vi.fn(),
   getUserWorkspaceConfig: vi.fn(),
   getWorkspace: vi.fn(),
   headers: vi.fn(),
   listWorkspaceTaskBoards: vi.fn(),
-  listWorkspaceTaskLists: vi.fn(),
+  provisionAuthorizedEntryBoard: vi.fn(),
   redirect: vi.fn(),
+  renameAuthorizedBoardDefaultLists: vi.fn(),
   toWorkspaceSlug: vi.fn(),
-  updateWorkspaceTaskList: vi.fn(),
   withForwardedInternalApiAuth: vi.fn(),
 }));
 
+vi.mock('@/lib/tasks/provision-entry-board.server', () => ({
+  provisionAuthorizedEntryBoard: (
+    ...args: Parameters<typeof mocks.provisionAuthorizedEntryBoard>
+  ) => mocks.provisionAuthorizedEntryBoard(...args),
+  renameAuthorizedBoardDefaultLists: (
+    ...args: Parameters<typeof mocks.renameAuthorizedBoardDefaultLists>
+  ) => mocks.renameAuthorizedBoardDefaultLists(...args),
+}));
+
 vi.mock('@tuturuuu/internal-api', () => ({
-  createWorkspaceTaskBoard: (
-    ...args: Parameters<typeof mocks.createWorkspaceTaskBoard>
-  ) => mocks.createWorkspaceTaskBoard(...args),
   getUserWorkspaceConfig: (
     ...args: Parameters<typeof mocks.getUserWorkspaceConfig>
   ) => mocks.getUserWorkspaceConfig(...args),
   listWorkspaceTaskBoards: (
     ...args: Parameters<typeof mocks.listWorkspaceTaskBoards>
   ) => mocks.listWorkspaceTaskBoards(...args),
-  listWorkspaceTaskLists: (
-    ...args: Parameters<typeof mocks.listWorkspaceTaskLists>
-  ) => mocks.listWorkspaceTaskLists(...args),
   TASK_DEFAULT_BOARD_ID_CONFIG_ID: 'TASK_DEFAULT_BOARD_ID',
-  updateWorkspaceTaskList: (
-    ...args: Parameters<typeof mocks.updateWorkspaceTaskList>
-  ) => mocks.updateWorkspaceTaskList(...args),
   withForwardedInternalApiAuth: (
     ...args: Parameters<typeof mocks.withForwardedInternalApiAuth>
   ) => mocks.withForwardedInternalApiAuth(...args),
@@ -100,11 +99,12 @@ describe('zero-board task entrypoints', () => {
       personal: false,
     });
     mocks.headers.mockResolvedValue(new Headers({ cookie: 'session=1' }));
-    mocks.createWorkspaceTaskBoard.mockResolvedValue({
+    mocks.provisionAuthorizedEntryBoard.mockResolvedValue({
       board: { id: 'board-created', name: 'Created' },
+      created: true,
     });
+    mocks.renameAuthorizedBoardDefaultLists.mockResolvedValue(undefined);
     mocks.listWorkspaceTaskBoards.mockResolvedValue({ boards: [], count: 0 });
-    mocks.listWorkspaceTaskLists.mockResolvedValue({ lists: [] });
     mocks.redirect.mockImplementation((href: string) => {
       const error = new Error('NEXT_REDIRECT') as Error & { href: string };
       error.href = href;
@@ -125,13 +125,10 @@ describe('zero-board task entrypoints', () => {
       await expect(openEntrypoint(load)).rejects.toMatchObject({
         href: '/workspace-1/boards/board-created',
       });
-      expect(mocks.createWorkspaceTaskBoard).toHaveBeenCalledWith(
+      expect(mocks.provisionAuthorizedEntryBoard).toHaveBeenCalledWith(
         'workspace-1',
-        { name: 'ws-tasks.default_board_name', entry: true },
-        expect.objectContaining({
-          auth: 'forwarded',
-          signal: expect.any(AbortSignal),
-        })
+        'ws-tasks.default_board_name',
+        expect.any(Headers)
       );
     }
   );

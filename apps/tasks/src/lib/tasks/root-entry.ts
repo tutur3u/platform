@@ -64,6 +64,7 @@ export async function resolveTasksRootEntry({
   locale,
   localePrefixed,
   search,
+  requestHeaders,
   requestSignal,
 }: {
   auth: ReturnType<typeof withForwardedInternalApiAuth>;
@@ -72,13 +73,19 @@ export async function resolveTasksRootEntry({
   localePrefixed: boolean;
   /** Including the leading `?`, or empty. */
   search: string;
+  /** Incoming request headers for direct server-side board provisioning. */
+  requestHeaders?: Pick<Headers, 'get'>;
   /** Cancels the reads when the client disconnects. */
   requestSignal?: AbortSignal;
 }): Promise<
   | { kind: 'board'; target: string; path: string }
   | { kind: 'entrypoint'; target: string; path: string }
 > {
-  const boardOptions = { locale, ...(requestSignal && { requestSignal }) };
+  const boardOptions = {
+    locale,
+    ...(requestHeaders && { requestHeaders }),
+    ...(requestSignal && { requestSignal }),
+  };
   // Personal is the destination unless the user forces another default
   // workspace, so its board resolves while that preference loads instead of
   // after it. When another workspace wins, the personal result is unused.

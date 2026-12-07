@@ -32,7 +32,7 @@ export default async function ProjectsPage({ params }: Props) {
   const boardId = await resolveTaskBoardEntrypoint(
     workspace.id,
     withForwardedInternalApiAuth(requestHeaders),
-    { locale }
+    { locale, requestHeaders }
   );
 
   if (!boardId) return <TasksBoardEmpty wsId={workspace.id} />;

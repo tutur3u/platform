@@ -8,11 +8,20 @@ import {
   TASK_DEFAULT_BOARD_ID_CONFIG_ID,
   updateWorkspaceTaskList,
 } from '@tuturuuu/internal-api';
+import {
+  getConfiguredInternalApiBaseUrl,
+  getConfiguredTasksApiBaseUrl,
+} from '@tuturuuu/internal-api/client';
+import { SHARED_APP_ORIGIN } from '@tuturuuu/utils/app-mounts';
 import { getTranslations } from 'next-intl/server';
 import {
   readWithinBoardBudget,
   withBoardReadBudget,
 } from './board-read-budget';
+import {
+  provisionAuthorizedEntryBoard,
+  renameAuthorizedBoardDefaultLists,
+} from './provision-entry-board.server';
 
 const DEFAULT_LIST_NAME_KEYS: Record<string, string> = {
   'To Do': 'ws-tasks.default_list_todo',
@@ -23,6 +32,7 @@ const DEFAULT_LIST_NAME_KEYS: Record<string, string> = {
 
 interface ResolveTaskBoardEntrypointOptions {
   locale?: string;
+  requestHeaders?: Pick<Headers, 'get'>;
   requestSignal?: AbortSignal;
 }
 
@@ -31,6 +41,7 @@ interface BoardEntryScope {
   api: InternalApiClientOptions;
   signal: AbortSignal;
   locale?: string;
+  requestHeaders?: Pick<Headers, 'get'>;
 }
 
 function getTaskTranslations(locale?: string) {
@@ -78,12 +89,29 @@ async function resolveBoardAfterCreateRace(scope: BoardEntryScope) {
 }
 
 async function renameDefaultLists(
-  { workspaceId, api, signal, locale }: BoardEntryScope,
+  { workspaceId, api, signal, locale, requestHeaders }: BoardEntryScope,
   boardId: string
 ) {
   const t = await readWithinBoardBudget(signal, () =>
     getTaskTranslations(locale)
   );
+  if (requestHeaders) {
+    const localizedNames = Object.fromEntries(
+      Object.entries(DEFAULT_LIST_NAME_KEYS).map(([defaultName, key]) => [
+        defaultName,
+        t(key),
+      ])
+    );
+    await readWithinBoardBudget(signal, () =>
+      renameAuthorizedBoardDefaultLists(
+        workspaceId,
+        boardId,
+        localizedNames,
+        requestHeaders
+      )
+    );
+    return;
+  }
   const { lists } = await readWithinBoardBudget(signal, () =>
     listWorkspaceTaskLists(workspaceId, boardId, api)
   );
@@ -105,11 +133,16 @@ async function renameDefaultLists(
 }
 
 async function createEntryBoard(scope: BoardEntryScope, name: string) {
-  const { workspaceId, api, signal } = scope;
+  const { workspaceId, api, signal, requestHeaders } = scope;
   // The entry board's identity is the workspace, not this locale's name, so
   // a retry after a timed-out create reuses the board that create inserted.
-  const { board, created } = await readWithinBoardBudget(signal, () =>
-    createWorkspaceTaskBoard(workspaceId, { name, entry: true }, api)
+  const { board, created } = await readWithinBoardBudget<{
+    board?: { id?: string | null } | null;
+    created?: boolean;
+  }>(signal, () =>
+    requestHeaders
+      ? provisionAuthorizedEntryBoard(workspaceId, name, requestHeaders)
+      : createWorkspaceTaskBoard(workspaceId, { name, entry: true }, api)
   );
   if (!board?.id) return null;
   // Lists of a board another request created keep that request's names.
@@ -190,6 +223,80 @@ async function resolveTaskBoardEntrypointOnce(scope: BoardEntryScope) {
   return boardId ?? resolveBoardAfterCreateRace(scope);
 }
 
+const SAFE_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function tryParseOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+function getConfiguredCanonicalMutationOrigins(): Set<string> {
+  const origins = new Set<string>([SHARED_APP_ORIGIN]);
+  for (const candidate of [
+    getConfiguredInternalApiBaseUrl(),
+    getConfiguredTasksApiBaseUrl(),
+  ]) {
+    const origin = tryParseOrigin(candidate);
+    if (origin) origins.add(origin);
+  }
+  return origins;
+}
+
+/**
+ * Sends a canonical `Origin` header on server-side mutations targeting a
+ * configured canonical origin so mounted CSRF admission accepts the server's
+ * own provisioning requests without weakening browser CSRF checks or reading
+ * incoming request host headers.
+ */
+function withCanonicalServerMutationOrigin(
+  api: InternalApiClientOptions
+): InternalApiClientOptions {
+  if (typeof window !== 'undefined') return api;
+
+  const baseFetch = api.fetch ?? globalThis.fetch;
+  const canonicalOrigins = getConfiguredCanonicalMutationOrigins();
+
+  const fetchWithCanonicalOrigin: typeof fetch = (input, init) => {
+    const method = (
+      init?.method ?? (input instanceof Request ? input.method : 'GET')
+    ).toUpperCase();
+    if (SAFE_HTTP_METHODS.has(method)) {
+      return baseFetch(input, init);
+    }
+
+    const requestUrl =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url;
+    const targetOrigin = tryParseOrigin(requestUrl);
+    if (!targetOrigin || !canonicalOrigins.has(targetOrigin)) {
+      return baseFetch(input, init);
+    }
+
+    const headers = new Headers(
+      input instanceof Request ? input.headers : undefined
+    );
+    if (init?.headers) {
+      new Headers(init.headers).forEach((value, key) => {
+        headers.set(key, value);
+      });
+    }
+    if (!headers.has('origin')) {
+      headers.set('origin', targetOrigin);
+    }
+
+    return baseFetch(input, { ...init, headers });
+  };
+
+  return { ...api, fetch: fetchWithCanonicalOrigin };
+}
+
 /**
  * Resolves the entry board on the caller's own request budget. Provisioning
  * is idempotent per workspace, so concurrent or retried creates in any locale
@@ -198,19 +305,27 @@ async function resolveTaskBoardEntrypointOnce(scope: BoardEntryScope) {
 export function resolveTaskBoardEntrypoint(
   workspaceId: string,
   internalApiOptions: InternalApiClientOptions,
-  { locale, requestSignal }: ResolveTaskBoardEntrypointOptions = {}
+  {
+    locale,
+    requestHeaders,
+    requestSignal,
+  }: ResolveTaskBoardEntrypointOptions = {}
 ) {
   const callerSignal =
     requestSignal && internalApiOptions.signal
       ? AbortSignal.any([requestSignal, internalApiOptions.signal])
       : (requestSignal ?? internalApiOptions.signal);
   return withBoardReadBudget(async (signal) => {
-    const api = { ...internalApiOptions, signal };
+    const api = withCanonicalServerMutationOrigin({
+      ...internalApiOptions,
+      signal,
+    });
     const boardId = await resolveTaskBoardEntrypointOnce({
       workspaceId,
       api,
       signal,
       ...(locale && { locale }),
+      ...(requestHeaders && { requestHeaders }),
     });
     callerSignal?.throwIfAborted();
     return boardId;

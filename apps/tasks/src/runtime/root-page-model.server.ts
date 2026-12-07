@@ -27,11 +27,13 @@ export async function rootEntry({
   const user = await getSatelliteAppSessionUser('tasks');
   if (!user?.id) redirect('/login');
   const requestSignal = maybeBridgeRequest()?.request.signal;
+  const requestHeaders = await headers();
   return resolveTasksRootEntry({
-    auth: withForwardedInternalApiAuth(await headers()),
+    auth: withForwardedInternalApiAuth(requestHeaders),
     locale,
     localePrefixed,
     search,
+    requestHeaders,
     ...(requestSignal && { requestSignal }),
   });
 }

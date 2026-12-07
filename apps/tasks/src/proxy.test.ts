@@ -36,18 +36,10 @@ const mocks = vi.hoisted(() => {
 });
 
 vi.mock('@tuturuuu/auth/app-session', () => ({
-  clearSupabaseAuthCookies: (
-    ...args: Parameters<typeof mocks.clearSupabaseAuthCookies>
-  ) => mocks.clearSupabaseAuthCookies(...args),
-  getAppSessionClaimsFromRequest: (
-    ...args: Parameters<typeof mocks.getAppSessionClaimsFromRequest>
-  ) => mocks.getAppSessionClaimsFromRequest(...args),
-  hasSupportedSupabaseAuthCookie: (
-    ...args: Parameters<typeof mocks.hasSupportedSupabaseAuthCookie>
-  ) => mocks.hasSupportedSupabaseAuthCookie(...args),
-  hasWebAppSessionTokenFromRequest: (
-    ...args: Parameters<typeof mocks.hasWebAppSessionTokenFromRequest>
-  ) => mocks.hasWebAppSessionTokenFromRequest(...args),
+  clearSupabaseAuthCookies: mocks.clearSupabaseAuthCookies,
+  getAppSessionClaimsFromRequest: mocks.getAppSessionClaimsFromRequest,
+  hasSupportedSupabaseAuthCookie: mocks.hasSupportedSupabaseAuthCookie,
+  hasWebAppSessionTokenFromRequest: mocks.hasWebAppSessionTokenFromRequest,
 }));
 
 vi.mock('@tuturuuu/auth/proxy', async () => ({
@@ -139,6 +131,11 @@ vi.mock('@tuturuuu/satellite/i18n', () => ({
   usePathname: () => '/',
   useRouter: () => ({}),
 }));
+
+const entrypointOpts = (
+  locale: string,
+  requestHeaders: unknown = expect.any(Headers)
+) => ({ locale, requestHeaders, requestSignal: expect.any(AbortSignal) });
 
 describe('Tasks proxy auth mode', () => {
   beforeEach(() => {
@@ -387,10 +384,8 @@ describe('Tasks proxy auth mode', () => {
     );
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'personal',
-      {
-        defaultHeaders: { authorization: 'Bearer satellite-session' },
-      },
-      { locale: 'en', requestSignal: expect.any(AbortSignal) }
+      { defaultHeaders: { authorization: 'Bearer satellite-session' } },
+      entrypointOpts('en', authRequestHeaders)
     );
     expect(mocks.propagateAuthCookies).toHaveBeenCalledWith(
       expect.any(NextResponse),
@@ -437,7 +432,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'workspace-1',
       expect.any(Object),
-      { locale: 'en', requestSignal: expect.any(AbortSignal) }
+      entrypointOpts('en', authRequestHeaders)
     );
   });
 
@@ -458,7 +453,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'internal',
       expect.any(Object),
-      { locale: 'en', requestSignal: expect.any(AbortSignal) }
+      entrypointOpts('en')
     );
   });
 
@@ -477,7 +472,7 @@ describe('Tasks proxy auth mode', () => {
     expect(mocks.resolveTaskBoardEntrypoint).toHaveBeenCalledWith(
       'personal',
       expect.any(Object),
-      { locale: 'vi', requestSignal: expect.any(AbortSignal) }
+      entrypointOpts('vi')
     );
   });
 
