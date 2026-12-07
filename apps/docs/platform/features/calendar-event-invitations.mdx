@@ -27,7 +27,9 @@ audience: developers
   guest linked to a Tuturuuu account, except the viewer's own row; invite
   responses carry counts only. Invitation emails list member and contact
   guests by name only to every other recipient, and their `.ics` leaves those
-  guests out; each guest's own copy and the organizer row keep their address.
+  guests out, the stored organizer row included. Each guest's own copy keeps
+  their address, and the manager who sends keeps theirs as the organizer
+  (`snapshot-hidden.test.ts`).
 - Contact emails: a contact guest is resolved to its stored address only for a
   caller with `view_users_private_info` in a workspace that does not hide
   member emails; otherwise the request fails with `contact_email_hidden`. The
@@ -38,6 +40,12 @@ audience: developers
   reports the number of distinct guests asked for and counts a match with an
   existing guest as queued, so a typed address that equals a hidden guest's
   address answers like a new one (`guests-add.test.ts`).
+- Known limitation until 21 Dec 2026 18:00 ICT (risk acceptance
+  RA-MEET-GUESTS-HIDDEN-EMAIL-CONFIRM-20261207, fix tracked as GH-960): typed
+  and member guests share one row per address, so a member with
+  `manage_calendar` in the same workspace can confirm a guessed hidden member
+  address by whether a typed guest or member row appears in the guest list.
+  It confirms a known guess only; it lists no addresses and sends no email.
 - Each event has at most 100 guests (database trigger), and a request adds at
   most 50.
 - The organizer is a guest row with `is_organizer` and RSVP `accepted`.
