@@ -416,16 +416,6 @@ export const productionPublicationExemptions = {
     approvedOn: '2026-11-23',
     source: '5de7c0df7c',
   },
-  // Admitted, but its first staged release behind calendar.tuturuuu.com runs
-  // by manual wave1-native-production.yaml dispatch. Remove this record once
-  // that release is smoked and serving to let the planner publish it.
-  calendar: {
-    reason:
-      'First staged release behind calendar.tuturuuu.com runs by manual dispatch before planner publication',
-    owner: 'vhpx',
-    approvedOn: '2026-11-25',
-    source: 'none',
-  },
   whiteboards: {
     reason:
       'Held for its wave-1 cutover; no planner job calls whiteboards-cloudflare.yaml',

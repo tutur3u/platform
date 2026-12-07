@@ -208,27 +208,27 @@ const baselineError = (kind) => ({
 
 test('the canonical manual-only publishers require a reviewed baseline before a new upload', async (t) => {
   const env = { GITHUB_REPOSITORY: repository };
-  for (const app of ['calendar', 'drive', 'finance'])
+  for (const app of ['drive', 'finance'])
     assert.equal(needsOwnerBaseline(env, app), true);
-  for (const app of ['mail', 'apps', 'tasks'])
+  for (const app of ['calendar', 'mail', 'apps', 'tasks'])
     assert.equal(needsOwnerBaseline(env, app), false);
 
   const h = fixture();
   await assert.rejects(h.run({ baselinePins: {} }), baselineError('missing'));
   assert.deepEqual(h.reads, []);
 
-  const p = setup(t);
+  const p = setup(t, { app: 'drive' });
   const release = { ...p.env, ...env };
   const summaryPath = join(release.RUNNER_TEMP, 'summary.md');
   release.GITHUB_STEP_SUMMARY = summaryPath;
   delete release.WAVE1_PRODUCTION_CLOUDFLARE_API_TOKEN;
   await assert.rejects(
-    p.run({ argv: [app, sha, 'preflight'], env: release }),
+    p.run({ argv: ['drive', sha, 'preflight'], env: release }),
     baselineError('missing')
   );
   const receipt = JSON.parse(
     readFileSync(
-      join(release.RUNNER_TEMP, 'calendar-production-preflight-failure.json'),
+      join(release.RUNNER_TEMP, 'drive-production-preflight-failure.json'),
       'utf8'
     )
   );
