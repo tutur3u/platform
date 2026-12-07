@@ -5,6 +5,7 @@ import {
 } from '@tuturuuu/internal-api';
 import { createFunctionProxy } from '@tuturuuu/start-bridge/function-proxy';
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
+import { GUARD_REASON_HEADER } from '@tuturuuu/utils/guard-rejection';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   afterAll,
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => {
   return {
     previousNodeEnv,
     createAdminClient: vi.fn(),
+    enforceRequiredMfaRequest: vi.fn(),
     getPermissions: vi.fn(),
     isIPBlockedEdge: vi.fn(),
     mountedTasksAuth: vi.fn(),
@@ -73,6 +75,21 @@ vi.mock('@tuturuuu/utils/abuse-protection/edge', async (importOriginal) => {
   };
 });
 
+// The guard runs the account-assurance check before the IP block. The wrapper
+// delegates to the real implementation unless a test replaces it, so only the
+// test that isolates the IP-block layer bypasses assurance.
+vi.mock('@tuturuuu/utils/required-mfa-runtime', async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import('@tuturuuu/utils/required-mfa-runtime')
+    >();
+  return {
+    ...actual,
+    enforceRequiredMfaRequest: (...args: unknown[]) =>
+      mocks.enforceRequiredMfaRequest(...args),
+  };
+});
+
 vi.mock('next-intl/server', () => ({
   getTranslations: vi.fn(async ({ locale }: { locale?: string } = {}) => {
     const map: Record<string, string> =
@@ -97,6 +114,11 @@ vi.mock('next-intl/server', () => ({
 
 import { proxy } from '@/proxy';
 import { tasksAppBaseResolver } from '@/runtime/app-base';
+import {
+  type BoardRecord,
+  createInMemoryAdminDb,
+  createRecordingAdmin,
+} from './entry-board-security-contract.fixtures';
 import { entryTaskBoardId } from './entry-task-board';
 import {
   provisionAuthorizedEntryBoard,
@@ -108,158 +130,16 @@ const TEAM_WS_ID = '22222222-2222-4222-8222-222222222222';
 const USER = { id: '11111111-1111-4111-8111-000000000001' };
 const SESSION_COOKIE =
   'sb-nzamlzqfdwaaxdefwraj-auth-token=base64-eyJhY2Nlc3NfdG9rZW4iOiJmaXh0dXJlIn0';
-
-interface BoardRecord {
-  id: string;
-  ws_id: string;
-  name: string;
-  icon: string | null;
-  creator_id: string | null;
-  archived_at: string | null;
-  deleted_at: string | null;
-}
-
-function createInMemoryAdminDb() {
-  const boards: BoardRecord[] = [];
-  const lists: Array<{
-    id: string;
-    board_id: string;
-    name: string;
-    deleted: boolean;
-  }> = [];
-  let boardUpsertCalls = 0;
-  let listUpdateCalls = 0;
-
-  const client = {
-    from(table: string) {
-      if (table === 'workspace_boards') {
-        return {
-          upsert(
-            row: Partial<BoardRecord> & { id: string; ws_id: string },
-            options?: { onConflict?: string; ignoreDuplicates?: boolean }
-          ) {
-            boardUpsertCalls += 1;
-            return {
-              select: async () => {
-                // Yield a microtask so concurrent callers genuinely interleave.
-                await Promise.resolve();
-                const exists = boards.find((b) => b.id === row.id);
-                if (exists && options?.ignoreDuplicates) {
-                  return { data: [], error: null };
-                }
-                const created: BoardRecord = {
-                  id: row.id,
-                  ws_id: row.ws_id,
-                  name: row.name ?? 'Untitled Board',
-                  icon: row.icon ?? null,
-                  creator_id: row.creator_id ?? null,
-                  archived_at: null,
-                  deleted_at: null,
-                };
-                boards.push(created);
-                lists.push(
-                  {
-                    id: `${created.id}-1`,
-                    board_id: created.id,
-                    name: 'To Do',
-                    deleted: false,
-                  },
-                  {
-                    id: `${created.id}-2`,
-                    board_id: created.id,
-                    name: 'In Progress',
-                    deleted: false,
-                  },
-                  {
-                    id: `${created.id}-3`,
-                    board_id: created.id,
-                    name: 'Done',
-                    deleted: false,
-                  },
-                  {
-                    id: `${created.id}-4`,
-                    board_id: created.id,
-                    name: 'Closed',
-                    deleted: false,
-                  }
-                );
-                return { data: [created], error: null };
-              },
-            };
-          },
-          select() {
-            const filters: Record<string, string> = {};
-            const chain = {
-              eq(col: string, val: string) {
-                filters[col] = val;
-                return chain;
-              },
-              maybeSingle: async () => {
-                const match =
-                  boards.find(
-                    (b) =>
-                      (!filters.id || b.id === filters.id) &&
-                      (!filters.ws_id || b.ws_id === filters.ws_id)
-                  ) ?? null;
-                return { data: match, error: null };
-              },
-            };
-            return chain;
-          },
-        };
-      }
-      if (table === 'task_lists') {
-        return {
-          select() {
-            const filters: Record<string, unknown> = {};
-            const chain = {
-              eq(col: string, val: unknown) {
-                filters[col] = val;
-                if (col === 'deleted') {
-                  return Promise.resolve({
-                    data: lists.filter(
-                      (l) =>
-                        l.board_id === filters.board_id &&
-                        l.deleted === filters.deleted
-                    ),
-                    error: null,
-                  });
-                }
-                return chain;
-              },
-            };
-            return chain;
-          },
-          update(payload: { name: string }) {
-            listUpdateCalls += 1;
-            return {
-              eq(_col1: string, id: string) {
-                return {
-                  eq: async (_col2: string, boardId: string) => {
-                    const target = lists.find(
-                      (l) => l.id === id && l.board_id === boardId
-                    );
-                    if (target) target.name = payload.name;
-                    return { error: null };
-                  },
-                };
-              },
-            };
-          },
-        };
-      }
-      throw new Error(`Unexpected table: ${table}`);
-    },
-  };
-
-  return {
-    boards,
-    lists,
-    client,
-    getBoardUpsertCalls: () => boardUpsertCalls,
-    getListUpdateCalls: () => listUpdateCalls,
-  };
-}
+// The account-assurance layer only recognises a browser session cookie whose
+// storage key derives from NEXT_PUBLIC_SUPABASE_URL. Pinning the URL keeps the
+// proxy path identical whether the runner exports a Supabase URL or not.
+const SUPABASE_FIXTURE_URL = 'https://nzamlzqfdwaaxdefwraj.supabase.co';
+// The only admin-client operation the assurance layer may perform while it
+// verifies a session credential. Any other call or property access on the
+// client, including every table, rpc, storage or auth.admin use, fails (d0).
+const ASSURANCE_CREDENTIAL_READ = 'auth.getUser';
+const FORBIDDEN_ADMIN_OPERATION =
+  /^(from|rpc|storage|schema|functions|auth\.admin)(\.|$)/;
 
 function createZeroBoardFetch(
   boards: BoardRecord[],
@@ -306,9 +186,24 @@ function createZeroBoardFetch(
 describe('entry board security contracts', () => {
   let db: ReturnType<typeof createInMemoryAdminDb>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    const realMfa = await vi.importActual<
+      typeof import('@tuturuuu/utils/required-mfa-runtime')
+    >('@tuturuuu/utils/required-mfa-runtime');
+    mocks.enforceRequiredMfaRequest.mockReset();
+    mocks.enforceRequiredMfaRequest.mockImplementation(
+      realMfa.enforceRequiredMfaRequest
+    );
     vi.stubEnv('NODE_ENV', 'production');
+    // Every variable the session-cookie lookup and the guard backends read is
+    // pinned, so the result does not depend on the runner's environment.
+    vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', SUPABASE_FIXTURE_URL);
+    vi.stubEnv('SUPABASE_SERVER_URL', SUPABASE_FIXTURE_URL);
+    vi.stubEnv('SUPABASE_URL', SUPABASE_FIXTURE_URL);
+    vi.stubEnv('TUTURUUU_LOCAL_E2E_AUTH_BYPASS', '');
+    vi.stubEnv('UPSTASH_REDIS_REST_URL', '');
+    vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '');
     vi.stubEnv('NEXT_PUBLIC_WEB_APP_URL', 'https://tuturuuu.com');
     vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://tasks.tuturuuu.com');
     expect(
@@ -345,6 +240,7 @@ describe('entry board security contracts', () => {
   });
 
   afterEach(() => {
+    mocks.enforceRequiredMfaRequest.mockReset();
     vi.unstubAllEnvs();
     (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
   });
@@ -529,7 +425,91 @@ describe('entry board security contracts', () => {
     );
   });
 
+  it('(d0) fails closed with 503 and writes nothing when account assurance is unavailable on the entry route', async () => {
+    const assuranceAdmin = createRecordingAdmin();
+    mocks.createAdminClient.mockResolvedValue(assuranceAdmin.client);
+    const expectOnlyCredentialReads = (count: number) => {
+      expect(assuranceAdmin.operations).toEqual(
+        Array.from({ length: count }, () => ASSURANCE_CREDENTIAL_READ)
+      );
+      expect(
+        assuranceAdmin.operations.filter((operation) =>
+          FORBIDDEN_ADMIN_OPERATION.test(operation)
+        )
+      ).toEqual([]);
+      expect(
+        [...new Set(assuranceAdmin.accesses)].filter(
+          (access) => access !== 'auth' && access !== ASSURANCE_CREDENTIAL_READ
+        )
+      ).toEqual([]);
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const blockedHeaders = new Headers({
+      cookie: SESSION_COOKIE,
+      'cf-connecting-ip': '203.0.113.42',
+    });
+    const entryRequest = new Request(
+      `https://tuturuuu.com/tasks/${TEAM_WS_ID}/tasks`,
+      { headers: blockedHeaders }
+    );
+
+    try {
+      // 1. Document entry GET: the real assurance layer cannot verify the
+      //    session credential and rejects before provisioning.
+      const rejection = await withBridgeRequest(
+        { request: entryRequest, appBase: '/tasks' },
+        () =>
+          resolveTaskBoardEntrypoint(
+            TEAM_WS_ID,
+            withForwardedInternalApiAuth(blockedHeaders, {
+              fetch: createZeroBoardFetch(db.boards, true),
+            }),
+            { locale: 'en', requestHeaders: blockedHeaders }
+          )
+      ).catch((err: unknown) => err);
+
+      expect(rejection).toBeInstanceOf(InternalApiError);
+      expect((rejection as InternalApiError).status).toBe(503);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('"reason":"auth-assurance-unavailable"')
+      );
+      // The assurance layer reads through the admin client itself, so the raw
+      // createAdminClient spy cannot tell a credential read from a write; the
+      // recording client allows exactly one credential read per request path.
+      expectOnlyCredentialReads(1);
+
+      // 2. Start server-function navigation is refused the same way.
+      const functionProxy = createFunctionProxy({ targetApp: 'tasks' });
+      const serverFnRequest = new NextRequest(
+        'https://tuturuuu.com/tasks/_serverFn?payload=entry',
+        {
+          method: 'GET',
+          headers: blockedHeaders,
+          nextConfig: { basePath: '/tasks' },
+        }
+      );
+      const fnRes = await withBridgeRequest(
+        { request: serverFnRequest, appBase: '/tasks' },
+        () => functionProxy(serverFnRequest)
+      );
+      expect(fnRes.status).toBe(503);
+      expect(fnRes.headers.get(GUARD_REASON_HEADER)).toBe(
+        'auth-assurance-unavailable'
+      );
+      expectOnlyCredentialReads(2);
+    } finally {
+      warn.mockRestore();
+    }
+
+    expect(mocks.enforceRequiredMfaRequest).toHaveBeenCalled();
+    expect(mocks.isIPBlockedEdge).not.toHaveBeenCalled();
+  });
+
   it('(d) blocks entry page GET and Start server-fn navigation when the proxy IP block / abuse guard rejects', async () => {
+    // Account assurance runs before the IP block; resolve it as allowed so this
+    // test exercises the IP-block layer, then assert the seam was reached.
+    mocks.enforceRequiredMfaRequest.mockResolvedValue(null);
     mocks.isIPBlockedEdge.mockResolvedValue({
       id: 'ip-block-1',
       blockLevel: 2,
@@ -564,6 +544,7 @@ describe('entry board security contracts', () => {
 
     expect(rejection).toBeInstanceOf(InternalApiError);
     expect((rejection as InternalApiError).status).toBe(429);
+    expect(mocks.enforceRequiredMfaRequest).toHaveBeenCalled();
     expect(mocks.isIPBlockedEdge).toHaveBeenCalled();
     expect(mocks.createAdminClient).not.toHaveBeenCalled();
     expect(db.boards).toHaveLength(0);
