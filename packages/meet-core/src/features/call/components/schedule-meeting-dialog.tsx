@@ -30,6 +30,7 @@ import {
   scheduleErrorKey,
   scheduleWindow,
 } from './schedule-meeting-values';
+import { calendarGuestApiOptions } from './calendar-guest-api';
 import { ScheduleMeetingGuests } from './schedule-meeting-guests';
 import { inviteScheduledGuests } from './schedule-meeting-invites';
 
@@ -50,7 +51,8 @@ export type ScheduleMeetingServices = {
 const defaultServices: ScheduleMeetingServices = {
   createMeeting: (wsId, payload) =>
     createWorkspaceMeeting<ScheduledMeeting>(wsId, payload),
-  inviteGuests: addCalendarEventGuests,
+  inviteGuests: (wsId, eventId, payload) =>
+    addCalendarEventGuests(wsId, eventId, payload, calendarGuestApiOptions()),
 };
 
 type Submission =
