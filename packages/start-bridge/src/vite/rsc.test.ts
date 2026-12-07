@@ -1,6 +1,10 @@
 import {
+  closeSync,
+  fstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,10 +16,21 @@ import {
   fontModule,
   importedNames,
   makeRscCssResourcesPerRequest,
+  replaceManifest,
   startBridgeNodeBuiltinsPlugin,
   startBridgeRscPlugin,
   wrapRscAssetsManifestSource,
 } from './rsc';
+
+/** Reads inode and content through one descriptor so no path is checked then used. */
+function inspectFile(path: string) {
+  const fd = openSync(path, 'r');
+  try {
+    return { inode: fstatSync(fd).ino, content: readFileSync(fd, 'utf8') };
+  } finally {
+    closeSync(fd);
+  }
+}
 
 describe('RSC plugin', () => {
   it('reads imported font names, including default and aliases', () => {
@@ -483,5 +498,131 @@ export const Resources = ((React, deps, RemoveDuplicateServerCss, precedence) =>
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('skips an absent emitted manifest and surfaces other read failures in buildApp', () => {
+    const plugin = startBridgeRscPlugin();
+    const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-absent-'));
+    try {
+      const absentDir = join(dir, 'ssr');
+      const unreadableDir = join(dir, 'rsc');
+      mkdirSync(absentDir, { recursive: true });
+      mkdirSync(join(unreadableDir, '__vite_rsc_assets_manifest.js'), {
+        recursive: true,
+      });
+      const builder = (outDir: string) => ({
+        config: { base: '/' },
+        environments: { ssr: { config: { build: { outDir } } } },
+      });
+      expect(() => plugin.buildApp.handler(builder(absentDir))).not.toThrow();
+      expect(() =>
+        readFileSync(join(absentDir, '__vite_rsc_assets_manifest.js'))
+      ).toThrow(/ENOENT/);
+      expect(() => plugin.buildApp.handler(builder(unreadableDir))).toThrow(
+        /EISDIR/
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('replaces the emitted manifest by rename and leaves no temporary file', () => {
+    const plugin = startBridgeRscPlugin();
+    const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-rename-'));
+    try {
+      const manifest = join(dir, '__vite_rsc_assets_manifest.js');
+      writeFileSync(
+        manifest,
+        'export default {"clientEntryUrl":"/assets/index.js"}'
+      );
+      const before = inspectFile(manifest);
+      plugin.buildApp.handler({
+        config: { base: '/' },
+        environments: { ssr: { config: { build: { outDir: dir } } } },
+      });
+      const after = inspectFile(manifest);
+      expect(after.inode).not.toBe(before.inode);
+      expect(after.content).toContain('__ttrWrapManifest');
+      expect(readdirSync(dir)).toEqual(['__vite_rsc_assets_manifest.js']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves a malformed emitted manifest untouched and raises', () => {
+    const plugin = startBridgeRscPlugin();
+    const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-malformed-'));
+    try {
+      const malformed = 'module.exports = {};';
+      writeFileSync(join(dir, '__vite_rsc_assets_manifest.js'), malformed);
+      expect(() =>
+        plugin.buildApp.handler({
+          config: { base: '/' },
+          environments: { ssr: { config: { build: { outDir: dir } } } },
+        })
+      ).toThrow(/Unexpected/);
+      expect(readdirSync(dir)).toEqual(['__vite_rsc_assets_manifest.js']);
+      expect(
+        readFileSync(join(dir, '__vite_rsc_assets_manifest.js'), 'utf8')
+      ).toBe(malformed);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('removes its temporary file and reports the original error when the rename fails', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'start-bridge-rsc-replace-fail-'));
+    try {
+      const destination = join(dir, '__vite_rsc_assets_manifest.js');
+      mkdirSync(destination);
+      writeFileSync(join(destination, 'keep.txt'), 'keep');
+      let thrown: NodeJS.ErrnoException | undefined;
+      try {
+        replaceManifest(destination, 'export default {};');
+      } catch (error) {
+        thrown = error as NodeJS.ErrnoException;
+      }
+      expect(thrown).toBeDefined();
+      expect(['EISDIR', 'ENOTEMPTY', 'EEXIST']).toContain(thrown?.code);
+      expect(readdirSync(dir)).toEqual(['__vite_rsc_assets_manifest.js']);
+      expect(readdirSync(destination)).toEqual(['keep.txt']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('parses the manifest default export in linear time and accepts each emitted shape', () => {
+    const expression = '{"clientEntryUrl":"/assets/index.js"}';
+    for (const source of [
+      `export default ${expression};`,
+      `export default ${expression}`,
+      `\n  export   default\t${expression} ;  \n`,
+    ]) {
+      expect(wrapRscAssetsManifestSource(source)).toContain(
+        `export default __ttrWrapManifest(${expression});`
+      );
+    }
+    for (const source of [
+      'module.exports = {};',
+      'export default',
+      'export default ;',
+      'export const manifest = {};',
+    ]) {
+      expect(() => wrapRscAssetsManifestSource(source)).toThrow(
+        /Unexpected __vite_rsc_assets_manifest/
+      );
+    }
+    const adversarial = `export default {"a":"x"${' '.repeat(60_000)}, "b":"y"}`;
+    const started = performance.now();
+    const wrapped = wrapRscAssetsManifestSource(adversarial);
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(wrapped).toContain('__ttrWrapManifest({"a":"x"');
+    expect(wrapped).toContain(', "b":"y"});');
+    const emptyBody = `export default${' '.repeat(60_000)};`;
+    const emptyStarted = performance.now();
+    expect(() => wrapRscAssetsManifestSource(emptyBody)).toThrow(
+      /Unexpected __vite_rsc_assets_manifest/
+    );
+    expect(performance.now() - emptyStarted).toBeLessThan(250);
   });
 });

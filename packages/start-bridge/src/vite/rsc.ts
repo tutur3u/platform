@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -193,6 +194,56 @@ function createRuntimeRenderBuiltUrl(fallbackBase: string) {
   };
 }
 
+const EXPORT_DEFAULT_PREFIX = /^export\s+default\s+/u;
+
+/** Reads the emitted manifest; `undefined` when the file does not exist. */
+function readManifestIfPresent(manifestPath: string): string | undefined {
+  try {
+    return readFileSync(manifestPath, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === 'ENOENT')
+      return undefined;
+    throw error;
+  }
+}
+
+/**
+ * Replaces the manifest through a same-directory temporary file and a rename,
+ * so readers see either the whole old or the whole new manifest. The temporary
+ * file is created exclusively and removed when the write or rename fails.
+ */
+export function replaceManifest(manifestPath: string, content: string) {
+  const tempPath = `${manifestPath}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(tempPath, content, { flag: 'wx' });
+    renameSync(tempPath, manifestPath);
+  } catch (error) {
+    // An EEXIST collision means the path is not ours to remove.
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'EEXIST') {
+      try {
+        rmSync(tempPath, { force: true });
+      } catch {
+        // The write or rename failure below is the error worth reporting.
+      }
+    }
+    throw error;
+  }
+}
+
+/**
+ * Returns the expression of `export default <expression>;` from already
+ * trimmed module source, or `undefined` when the source has another shape.
+ * Linear time: one anchored prefix match, then index arithmetic.
+ */
+function manifestDefaultExportBody(trimmed: string): string | undefined {
+  const prefix = EXPORT_DEFAULT_PREFIX.exec(trimmed);
+  if (!prefix) return undefined;
+  let end = trimmed.length;
+  if (trimmed.charCodeAt(end - 1) === 59) end--;
+  const body = trimmed.slice(prefix[0].length, end).trimEnd();
+  return body || undefined;
+}
+
 /**
  * Wraps `@vitejs/plugin-rsc`'s emitted `__vite_rsc_assets_manifest.js` so every
  * asset URL resolves against the current request's `globalThis.__tuturuuuAppBase`.
@@ -206,8 +257,8 @@ export function wrapRscAssetsManifestSource(
 ): string {
   if (source.includes(RSC_MANIFEST_WRAPPER_MARKER)) return source;
   const trimmed = source.trim();
-  const match = /^export\s+default\s+([\s\S]+?);?\s*$/u.exec(trimmed);
-  if (!match)
+  const body = manifestDefaultExportBody(trimmed);
+  if (!body)
     throw new Error(
       `[start-bridge] Unexpected ${BUILD_ASSETS_MANIFEST_NAME} format`
     );
@@ -265,7 +316,7 @@ export function wrapRscAssetsManifestSource(
     '    serverResources,',
     '  };',
     '};',
-    `export default __ttrWrapManifest(${match[1]});`,
+    `export default __ttrWrapManifest(${body});`,
     '',
   ].join('\n');
 }
@@ -439,9 +490,9 @@ export function startBridgeRscPlugin(
         }
         for (const outDir of outDirs) {
           const manifestPath = join(outDir, BUILD_ASSETS_MANIFEST_NAME);
-          if (!existsSync(manifestPath)) continue;
-          const source = readFileSync(manifestPath, 'utf8');
-          writeFileSync(
+          const source = readManifestIfPresent(manifestPath);
+          if (source === undefined) continue;
+          replaceManifest(
             manifestPath,
             wrapRscAssetsManifestSource(source, builder.config.base)
           );
