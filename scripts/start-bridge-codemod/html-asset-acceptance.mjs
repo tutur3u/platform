@@ -3,8 +3,10 @@ import { createRequire } from 'node:module';
 import { METADATA_RESOURCE_SELECTOR } from '../../packages/start-bridge/src/core/metadata-assets.ts';
 import { apexMetadataAssetTypes } from '../../packages/utils/src/common/apex-metadata-assets.ts';
 
-// Parse with the same HTML standard implementation as workerd. In particular,
-// resource-looking text in scripts and comments is not a URL.
+// Parse with the same HTML standard implementation as workerd, and also inspect
+// inline hydration/RSC <script> payloads (cssHrefs, jsPreloads, Flight :HL
+// preload hints, and data-rsc-css-href) that React/Start feed to preinit and
+// preloadModule on the client.
 const parserWorker = `
 export default {
   async fetch(request) {
@@ -13,12 +15,38 @@ export default {
       const value = element.getAttribute(attribute);
       if (value) resources.push(value);
     };
+    const extractScriptAssets = (text) => {
+      for (const match of text.matchAll(/(?:cssHrefs|jsPreloads)\\s*:\\s*\\[([^\\]]*)\\]/gu)) {
+        for (const item of match[1].matchAll(/["']([^"'\\\\]+)["']/gu)) {
+          if (item[1]) resources.push(item[1]);
+        }
+      }
+      for (const match of text.matchAll(/:HL\\[\\\\?"([^"\\\\]+)\\\\?"/gu)) {
+        if (match[1]) resources.push(match[1]);
+      }
+      for (const match of text.matchAll(/data-rsc-css-href\\\\?"\\s*:\\s*\\\\?"([^"\\\\]+)\\\\?"/gu)) {
+        if (match[1]) resources.push(match[1]);
+      }
+    };
+    let scriptText = '';
     await new HTMLRewriter()
       .on('link[href]', {
         element(element) {
           const rel = element.getAttribute('rel')?.toLowerCase() ?? '';
           if (/(?:^|\\s)(?:stylesheet|modulepreload|preload|prefetch|manifest|icon|mask-icon|apple-touch-icon(?:-precomposed)?)(?:\\s|$)/u.test(rel))
             add(element, 'href');
+        },
+      })
+      .on('script:not([src])', {
+        element() {
+          scriptText = '';
+        },
+        text(chunk) {
+          scriptText += chunk.text;
+          if (chunk.lastInTextNode) {
+            extractScriptAssets(scriptText);
+            scriptText = '';
+          }
         },
       })
       .on('[src]', { element: (element) => add(element, 'src') })

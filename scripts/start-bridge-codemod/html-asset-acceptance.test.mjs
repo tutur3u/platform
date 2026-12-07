@@ -19,8 +19,18 @@ const fixture = (html) => async (path, originHost) => {
       body: html,
     };
   }
-  assert.equal(path, '/tools/assets/main.css');
-  return { status: 200, headers: { 'content-type': 'text/css' } };
+  assert.ok(
+    path === '/tools/assets/main.css' || path === '/tools/assets/main.js',
+    `Unexpected asset path: ${path}`
+  );
+  return {
+    status: 200,
+    headers: {
+      'content-type': path.endsWith('.js')
+        ? 'application/javascript'
+        : 'text/css',
+    },
+  };
 };
 
 test('checks shared apex metadata resources and mounted CSS', async (t) => {
@@ -100,6 +110,22 @@ test('rejects an app asset emitted outside its mount', async (t) => {
       '<meta property="og:image" content="/preview.jpg">',
       /\/preview\.jpg outside \/tools/u,
     ],
+    [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>window.$_TSR={cssHrefs:["/assets/layout-1.css"],jsPreloads:["/tools/assets/main.js"]};</script>',
+      /\/assets\/layout-1\.css outside \/tools/u,
+    ],
+    [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>window.$_TSR={jsPreloads:["/assets/chunk-1.js"]};</script>',
+      /\/assets\/chunk-1\.js outside \/tools/u,
+    ],
+    [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>push("1:HL[\\"/assets/layout-1.css\\",\\"style\\"]\\n")</script>',
+      /\/assets\/layout-1\.css outside \/tools/u,
+    ],
+    [
+      '<link rel="stylesheet" href="/tools/assets/main.css"><script>push("{\\"data-rsc-css-href\\":\\"/assets/layout-1.css\\"}")</script>',
+      /\/assets\/layout-1\.css outside \/tools/u,
+    ],
   ]) {
     await assert.rejects(
       assertRenderedAssets(t, require, fixture(html), pages, () => {
@@ -108,4 +134,21 @@ test('rejects an app asset emitted outside its mount', async (t) => {
       message
     );
   }
+});
+
+test('accepts mounted RSC hydration script assets and verifies they serve', async (t) => {
+  const html = [
+    '<link rel="stylesheet" href="/tools/assets/main.css">',
+    '<script>window.$_TSR={cssHrefs:["/tools/assets/main.css"],jsPreloads:["/tools/assets/main.js"]};</script>',
+    '<script>push("1:HL[\\"/tools/assets/main.css\\",\\"style\\"]\\n{\\"data-rsc-css-href\\":\\"/tools/assets/main.css\\"}")</script>',
+  ].join('');
+  const requested = [];
+  const call = async (path, originHost) => {
+    requested.push(path);
+    return fixture(html)(path, originHost);
+  };
+  await assertRenderedAssets(t, require, call, pages, () => {
+    assert.fail('app assets must be checked against the mounted Worker');
+  });
+  assert.ok(requested.includes('/tools/assets/main.js'));
 });
