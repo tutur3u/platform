@@ -4,7 +4,6 @@ import {
   AlignLeft,
   Calendar as CalendarIcon,
   Clock,
-  ExternalLink,
   Loader2,
   Lock,
   MapPin,
@@ -37,6 +36,8 @@ import type {
 import type { CalendarEventCreationDraft } from '../../../../../hooks/calendar-event-create-payload';
 import { CalendarEventParticipants } from '../calendar-event-guests';
 import { DateError, OverlapWarning } from '../event-form-components';
+import { locationLink } from '../location-link';
+import { LOCATION_LINK_ICON } from '../location-link-icon';
 import { ProviderColorPicker } from '../provider-color-picker';
 import {
   EventDialogBody,
@@ -92,6 +93,8 @@ export function EventQuickEntry({
   onToggleLock,
 }: EventQuickEntryProps) {
   const t = useTranslations('calendar.event_dialog');
+  const locationTarget = locationLink(event.location);
+  const LocationIcon = LOCATION_LINK_ICON[locationTarget?.kind ?? 'maps'];
   const busy = isSaving || isDeleting;
   const saveOnEnter = (keyEvent: KeyboardEvent<HTMLInputElement>) => {
     if (!isEventFieldSubmitKey(eventDialogKey(keyEvent))) return;
@@ -203,7 +206,7 @@ export function EventQuickEntry({
                 placeholder={t('location_placeholder')}
                 value={event.location || ''}
               />
-              {event.location && (
+              {locationTarget && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -213,16 +216,16 @@ export function EventQuickEntry({
                       variant="ghost"
                     >
                       <a
-                        aria-label={t('open_in_maps')}
-                        href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
-                        rel="noreferrer"
+                        aria-label={t(locationTarget.labelKey)}
+                        href={locationTarget.href}
+                        rel="noopener noreferrer"
                         target="_blank"
                       >
-                        <ExternalLink aria-hidden="true" />
+                        <LocationIcon aria-hidden="true" />
                       </a>
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>{t('open_in_maps')}</TooltipContent>
+                  <TooltipContent>{t(locationTarget.labelKey)}</TooltipContent>
                 </Tooltip>
               )}
             </div>

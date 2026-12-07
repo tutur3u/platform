@@ -808,6 +808,8 @@
       "new_title": "New event",
       "next_event": "Next event",
       "open_in_maps": "Open in Google Maps",
+      "open_in_meet": "Open in Tuturuuu Meet",
+      "open_link": "Open link",
       "overlap_description": "{count, plural, one {This event overlaps with # other event.} other {This event overlaps with # other events.}}",
       "overlap_more": "{count, plural, other {and # more}}",
       "overlap_title": "Scheduling conflict",
