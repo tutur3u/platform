@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+// Runs one command with an ephemeral, step-scoped Apple deployment bundle.
+// Hydrated credentials never touch GITHUB_ENV and the .p8/.p12/profile files
+// are removed as soon as the command exits.
+//
+//   with-apple-bundle.mjs <name> [--mobile-root <dir>] -- <cmd> [args...]
+
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, rm } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const FETCH_SCRIPT = join(SCRIPT_DIR, 'fetch-apple-bundle.sh');
+
+export function parseArgs(argv) {
+  const sep = argv.indexOf('--');
+  if (sep < 1 || sep === argv.length - 1)
+    throw new Error(
+      'Use: with-apple-bundle.mjs <name> [--mobile-root <dir>] -- <cmd> [args...]'
+    );
+  const head = argv.slice(0, sep);
+  const name = head[0];
+  if (!/^[a-z0-9-]+$/u.test(name)) throw new Error('Invalid bundle name');
+  let mobileRoot = null;
+  for (let i = 1; i < head.length; i += 1) {
+    if (head[i] === '--mobile-root' && head[i + 1]) {
+      mobileRoot = resolve(head[i + 1]);
+      i += 1;
+    } else throw new Error(`Unknown option: ${head[i]}`);
+  }
+  return {
+    name,
+    mobileRoot,
+    command: argv[sep + 1],
+    args: argv.slice(sep + 2),
+  };
+}
+
+export async function runWithAppleBundle(
+  argv,
+  { env = process.env, spawn = spawnSync, fetchScript = FETCH_SCRIPT } = {}
+) {
+  const { name, mobileRoot, command, args } = parseArgs(argv);
+  if (!env.RUNNER_TEMP) throw new Error('RUNNER_TEMP is required');
+  const stepDir = join(
+    resolve(env.RUNNER_TEMP),
+    `apple-bundle-${name}-${randomUUID()}`
+  );
+  const envJson = join(stepDir, 'env.json');
+  const targetMobileRoot = mobileRoot ?? join(stepDir, 'mobile');
+  await mkdir(targetMobileRoot, { recursive: true, mode: 0o700 });
+  try {
+    const fetchEnv = { ...env, RUNNER_TEMP: stepDir };
+    delete fetchEnv.GITHUB_ENV;
+    const fetched = spawn(
+      'bash',
+      [
+        fetchScript,
+        name,
+        '--env-json',
+        envJson,
+        '--mobile-root',
+        targetMobileRoot,
+      ],
+      { env: fetchEnv, stdio: 'inherit' }
+    );
+    if (fetched.error) throw fetched.error;
+    if (fetched.status !== 0) return fetched.status ?? 1;
+
+    const hydrated = JSON.parse(await readFile(envJson, 'utf8'));
+    await rm(envJson, { force: true });
+
+    const childEnv = { ...env, ...hydrated };
+    const result = spawn(command, args, { env: childEnv, stdio: 'inherit' });
+    if (result.error) throw result.error;
+    return result.status ?? 1;
+  } finally {
+    await rm(stepDir, { recursive: true, force: true });
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  try {
+    process.exitCode = await runWithAppleBundle(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+}

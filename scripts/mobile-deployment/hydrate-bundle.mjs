@@ -43,7 +43,11 @@ function addMask(value) {
   }
 }
 
-function exportEnv(name, value) {
+function exportEnv(name, value, collector) {
+  if (collector) {
+    collector[name] = value ?? '';
+    return;
+  }
   if (!process.env.GITHUB_ENV) {
     return;
   }
@@ -121,6 +125,9 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const platform = args.platform;
   const bundlePath = args.bundle;
+  const envJsonPath = args['env-json'] ? resolve(args['env-json']) : null;
+  const envCollector = envJsonPath ? {} : null;
+  const emitEnv = (name, value) => exportEnv(name, value, envCollector);
   const mobileRoot = resolve(args['mobile-root'] || process.cwd());
   const runnerTemp = resolve(
     process.env.RUNNER_TEMP || join(mobileRoot, '.tmp')
@@ -160,22 +167,27 @@ async function main() {
       join(runnerTemp, 'mobile-deployment/google-play-service-account.json')
     );
 
-    exportEnv(
+    emitEnv(
       'ANDROID_KEYSTORE_ALIAS',
       bundle.scalarValues.ANDROID_KEYSTORE_ALIAS
     );
-    exportEnv(
+    emitEnv(
       'ANDROID_KEYSTORE_PASSWORD',
       bundle.scalarValues.ANDROID_KEYSTORE_PASSWORD
     );
-    exportEnv(
+    emitEnv(
       'ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD',
       bundle.scalarValues.ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD
     );
-    exportEnv('ANDROID_KEYSTORE_PATH', keystorePath);
-    exportEnv('GOOGLE_PLAY_PACKAGE_NAME', EXPECTED_ANDROID_PACKAGE);
-    exportEnv('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH', playServiceAccountPath);
-    exportEnv('GOOGLE_PLAY_TRACK', EXPECTED_PLAY_TRACK);
+    emitEnv('ANDROID_KEYSTORE_PATH', keystorePath);
+    emitEnv('GOOGLE_PLAY_PACKAGE_NAME', EXPECTED_ANDROID_PACKAGE);
+    emitEnv('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON_PATH', playServiceAccountPath);
+    emitEnv('GOOGLE_PLAY_TRACK', EXPECTED_PLAY_TRACK);
+    if (envJsonPath)
+      await writeSecureFile(
+        envJsonPath,
+        Buffer.from(`${JSON.stringify(envCollector)}\n`)
+      );
     return;
   }
 
@@ -215,23 +227,28 @@ async function main() {
     join(privateKeysDirectory, `AuthKey_${keyId}.p8`)
   );
 
-  exportEnv('APPLE_BUNDLE_ID', EXPECTED_IOS_BUNDLE);
-  exportEnv(
+  emitEnv('APPLE_BUNDLE_ID', EXPECTED_IOS_BUNDLE);
+  emitEnv(
     'APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD',
     bundle.scalarValues.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD
   );
-  exportEnv('APPLE_DISTRIBUTION_CERTIFICATE_P12_PATH', p12Path);
-  exportEnv('APPLE_PROVISIONING_PROFILE_PATH', profilePath);
-  exportEnv('APPLE_TEAM_ID', bundle.scalarValues.APPLE_TEAM_ID);
-  exportEnv('APP_STORE_CONNECT_API_KEY_ID', keyId);
-  exportEnv(
+  emitEnv('APPLE_DISTRIBUTION_CERTIFICATE_P12_PATH', p12Path);
+  emitEnv('APPLE_PROVISIONING_PROFILE_PATH', profilePath);
+  emitEnv('APPLE_TEAM_ID', bundle.scalarValues.APPLE_TEAM_ID);
+  emitEnv('APP_STORE_CONNECT_API_KEY_ID', keyId);
+  emitEnv(
     'APP_STORE_CONNECT_ISSUER_ID',
     bundle.scalarValues.APP_STORE_CONNECT_ISSUER_ID
   );
-  exportEnv('APP_STORE_CONNECT_PRIVATE_KEY_PATH', p8Path);
-  exportEnv('API_PRIVATE_KEYS_DIR', privateKeysDirectory);
-  await hydrateAppleWatchProfiles(bundle, runnerTemp);
-  await hydrateMacAppStore(bundle, runnerTemp);
+  emitEnv('APP_STORE_CONNECT_PRIVATE_KEY_PATH', p8Path);
+  emitEnv('API_PRIVATE_KEYS_DIR', privateKeysDirectory);
+  await hydrateAppleWatchProfiles(bundle, runnerTemp, emitEnv);
+  await hydrateMacAppStore(bundle, runnerTemp, emitEnv);
+  if (envJsonPath)
+    await writeSecureFile(
+      envJsonPath,
+      Buffer.from(`${JSON.stringify(envCollector)}\n`)
+    );
 }
 
 const APPLE_WATCH_PROFILE_FILES = [
@@ -239,12 +256,12 @@ const APPLE_WATCH_PROFILE_FILES = [
   'apple_watch_widgets_app_store_provisioning_profile',
 ];
 
-async function hydrateAppleWatchProfiles(bundle, runnerTemp) {
+async function hydrateAppleWatchProfiles(bundle, runnerTemp, emitEnv) {
   const present = APPLE_WATCH_PROFILE_FILES.filter(
     (kind) => bundle.files[kind]
   );
   if (present.length === 0) {
-    exportEnv('APPLE_WATCH_PROFILES_READY', 'false');
+    emitEnv('APPLE_WATCH_PROFILES_READY', 'false');
     return;
   }
   if (present.length !== APPLE_WATCH_PROFILE_FILES.length) {
@@ -260,9 +277,9 @@ async function hydrateAppleWatchProfiles(bundle, runnerTemp) {
     'apple_watch_widgets_app_store_provisioning_profile',
     join(runnerTemp, 'mobile-deployment/watch-widgets-store.mobileprovision')
   );
-  exportEnv('APPLE_WATCH_PROVISIONING_PROFILE_PATH', watchAppPath);
-  exportEnv('APPLE_WATCH_WIDGETS_PROVISIONING_PROFILE_PATH', watchWidgetsPath);
-  exportEnv('APPLE_WATCH_PROFILES_READY', 'true');
+  emitEnv('APPLE_WATCH_PROVISIONING_PROFILE_PATH', watchAppPath);
+  emitEnv('APPLE_WATCH_WIDGETS_PROVISIONING_PROFILE_PATH', watchWidgetsPath);
+  emitEnv('APPLE_WATCH_PROFILES_READY', 'true');
 }
 
 // The Mac App Store reuses the Apple Distribution identity and API key above.
@@ -273,11 +290,11 @@ const MAC_APP_STORE_FILES = [
   'apple_mac_app_store_provisioning_profile',
 ];
 
-async function hydrateMacAppStore(bundle, runnerTemp) {
+async function hydrateMacAppStore(bundle, runnerTemp, emitEnv) {
   const password = bundle.scalarValues.APPLE_MAC_INSTALLER_CERTIFICATE_PASSWORD;
   const present = MAC_APP_STORE_FILES.filter((kind) => bundle.files[kind]);
   if (present.length === 0 && !password) {
-    exportEnv('MAC_APP_STORE_READY', 'false');
+    emitEnv('MAC_APP_STORE_READY', 'false');
     return;
   }
   if (present.length !== MAC_APP_STORE_FILES.length || !password) {
@@ -293,10 +310,10 @@ async function hydrateMacAppStore(bundle, runnerTemp) {
     'apple_mac_app_store_provisioning_profile',
     join(runnerTemp, 'mobile-deployment/mac-app-store.provisionprofile')
   );
-  exportEnv('APPLE_MAC_INSTALLER_CERTIFICATE_P12_PATH', installerPath);
-  exportEnv('APPLE_MAC_INSTALLER_CERTIFICATE_PASSWORD', password);
-  exportEnv('APPLE_MAC_APPSTORE_PROVISIONING_PROFILE_PATH', profilePath);
-  exportEnv('MAC_APP_STORE_READY', 'true');
+  emitEnv('APPLE_MAC_INSTALLER_CERTIFICATE_P12_PATH', installerPath);
+  emitEnv('APPLE_MAC_INSTALLER_CERTIFICATE_PASSWORD', password);
+  emitEnv('APPLE_MAC_APPSTORE_PROVISIONING_PROFILE_PATH', profilePath);
+  emitEnv('MAC_APP_STORE_READY', 'true');
 }
 
 await main();

@@ -59,6 +59,7 @@ export async function json(url, options = {}) {
     const error = new Error(
       `Store API request failed (${response.status}, ${diagnosticPath}${diagnostic ? `; ${diagnostic}` : ''})`
     );
+    error.status = response.status;
     error.betaReviewQuotaReached = isBetaReviewSubmissionLimit(
       pathname,
       payload

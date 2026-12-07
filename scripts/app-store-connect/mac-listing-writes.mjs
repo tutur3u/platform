@@ -1,7 +1,7 @@
 // Every App Store Connect write the macOS listing tool may send. Anything
 // else, including a review submission, throws before it reaches Apple.
 
-const ID = '[A-Za-z0-9._-]+';
+const ID = '(?!\\.{1,2}(?:/|$))[A-Za-z0-9._-]+';
 const ALLOWED = [
   ['PATCH', `/v1/appStoreVersions/${ID}`],
   ['PATCH', `/v1/appStoreVersions/${ID}/relationships/build`],

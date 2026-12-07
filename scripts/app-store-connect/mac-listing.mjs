@@ -5,9 +5,10 @@
 //
 //   mac-listing.mjs [--apply] [--build <number>]
 //
-// Without --apply it only reports what it would write. Reviewer access is
-// copied inside App Store Connect from TestFlight's Test Information to App
-// Review Information, so no credential is stored here or printed.
+// Without --apply it only reports what it would write. When demo account
+// secrets are not set, reviewer access is read from TestFlight's Test
+// Information and written to App Review Information through the runner (never
+// printed or logged).
 
 import { readFile, appendFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -152,6 +153,22 @@ export function reviewAttributes(
 const send = (apple, method, path, body) =>
   apple(path, { method, body: JSON.stringify(body) });
 
+export function isNotFoundError(error) {
+  return (
+    error?.status === 404 ||
+    /Store API request failed \(404,/u.test(error?.message ?? '')
+  );
+}
+
+async function readOptional(apple, path) {
+  try {
+    return await apple(path);
+  } catch (error) {
+    if (isNotFoundError(error)) return null;
+    throw error;
+  }
+}
+
 async function upsert(apple, type, existing, attributes, relationships) {
   if (existing) {
     await send(
@@ -206,9 +223,10 @@ async function appInformation(apple, appId, listing) {
         { appInfo: toOne('appInfos', info.id) }
       );
     }
-    const category = await apple(
+    const category = await readOptional(
+      apple,
       `/v1/appInfos/${info.id}/primaryCategory`
-    ).catch(() => null);
+    );
     if (!category?.data)
       await send(
         apple,
@@ -253,7 +271,7 @@ export async function prepareMacListing({
   );
   const copyright =
     iosVersions.data.find((item) => item.attributes?.copyright)?.attributes
-      .copyright ?? '2026 Tuturuuu';
+      .copyright ?? `${new Date().getUTCFullYear()} Tuturuuu`;
 
   // One version scheme with iOS: the version is the attached build's version.
   await upsert(apple, 'appStoreVersions', version.id, {
@@ -291,9 +309,10 @@ export async function prepareMacListing({
 
   const testInformation = (await apple(`/v1/apps/${appId}/betaAppReviewDetail`))
     .data?.attributes;
-  const currentReview = await apple(
+  const currentReview = await readOptional(
+    apple,
     `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`
-  ).catch(() => null);
+  );
   const review = reviewAttributes(testInformation, {
     demoAccount,
     existingReview: currentReview?.data?.attributes,
@@ -360,12 +379,20 @@ export async function prepareMacListing({
   return { checklist, writes: apple.writes };
 }
 
+const escapeCell = (value) =>
+  String(value ?? '')
+    .replaceAll('\r\n', ' ')
+    .replaceAll('\n', ' ')
+    .replaceAll('\r', ' ')
+    .replaceAll('|', '\\|');
+
 export function renderChecklist(checklist) {
   return [
     '| Requirement | Status | Note |',
     '| --- | --- | --- |',
     ...checklist.map(
-      ([name, status, note = '']) => `| ${name} | ${status} | ${note} |`
+      ([name, status, note = '']) =>
+        `| ${escapeCell(name)} | ${escapeCell(status)} | ${escapeCell(note)} |`
     ),
   ].join('\n');
 }

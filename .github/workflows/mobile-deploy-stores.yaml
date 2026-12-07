@@ -840,9 +840,8 @@ jobs:
     environment: mobile-store-beta
     env:
       MAC_SIGNING_MODE: ${{ vars.MAC_SIGNING_MODE == 'cloud' && 'cloud' || 'manual' }}
-    defaults:
-      run:
-        working-directory: apps/mobile
+      LEDGER_VERSION: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
+      LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -868,133 +867,45 @@ jobs:
           name: mobile-beta-release-history
           path: apps/mobile/assets
 
-      - name: Fetch Apple deployment bundle from Tuturuuu
-        shell: bash
+      # Credentials stay step-scoped (never GITHUB_ENV) and are removed before
+      # Flutter, CocoaPods and Xcode build phases run.
+      - name: Preflight Mac App Store signing and existing build
+        id: preflight
         env:
           MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
-        run: bash ../../scripts/mobile-deployment/fetch-apple-bundle.sh macos
-
-      - name: Check Mac App Store signing entries
-        id: ready
-        shell: bash
-        run: |
-          if [ "$MAC_SIGNING_MODE" = cloud ] || [ "${MAC_APP_STORE_READY:-false}" = true ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            # MAC_APP_STORE_ENABLED promises a Mac build, so a missing signing
-            # entry fails the job. A skip would look like a delivered tree, and
-            # the store gate would then never retry the Mac upload.
-            echo "::error title=Mac App Store blocked::MAC_APP_STORE_ENABLED is true, but the deployment bundle has no Mac installer certificate or Mac App Store profile."
-            exit 1
-          fi
-
-      - name: Check App Store Connect for this build
-        id: existing
-        if: steps.ready.outputs.ready == 'true'
-        env:
-          LEDGER_VERSION: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
-          LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
-        run: node ../../scripts/app-version/apple-guard.mjs MAC_OS "$LEDGER_VERSION" "$LEDGER_BUILD"
+        run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-preflight --mobile-root apps/mobile -- bash scripts/desktop-deployment/mac-app-store-preflight.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Setup Flutter
-        if: steps.ready.outputs.ready == 'true'
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
         uses: ./.github/actions/setup-flutter-with-cache
         with:
           flutter-version: "3.50.0"
           channel: stable
 
-      - name: Install dependencies
-        if: steps.ready.outputs.ready == 'true'
-        run: |
-          flutter config --enable-macos-desktop
-          flutter pub get --enforce-lockfile
+      - name: Build sandboxed macOS app without Apple credentials
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
+        run: bash scripts/desktop-deployment/mac-app-store-build.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
-      - name: Prepare macOS Firebase inputs
-        if: steps.ready.outputs.ready == 'true'
-        working-directory: .
-        run: node scripts/desktop-deployment/prepare-macos.mjs
-
-      - name: Verify release backend URLs are https
-        if: steps.ready.outputs.ready == 'true'
-        run: node ../../scripts/mobile-validate-dart-defines.js .env.github
-
-      - name: Install macOS pods with refreshed specs
-        if: steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
-        working-directory: apps/mobile/macos
-        run: pod install --repo-update
-
-      # Sandboxed entitlements and the store channel define: the direct-download
-      # updater is compiled out because the Mac App Store owns updates.
-      - name: Build sandboxed macOS app
-        if: env.MAC_SIGNING_MODE == 'manual' && steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
-        env:
-          FLUTTER_XCODE_TUTURUUU_RELEASE_ENTITLEMENTS: Runner/AppStore.entitlements
-        run: flutter build macos --release --flavor production --target lib/main_production.dart --dart-define-from-file=.env.github --dart-define=DESKTOP_STORE_CHANNEL=true --build-name=${{ needs.mobile-credentials-preflight.outputs.build_name }} --build-number=${{ needs.mobile-credentials-preflight.outputs.build_number }}
-
-      - name: Build and export with Xcode cloud signing
-        if: env.MAC_SIGNING_MODE == 'cloud' && steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
-        working-directory: .
-        env:
-          LEDGER_VERSION: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
-          LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
-        run: bash scripts/desktop-deployment/mac-app-store-cloud-build.sh "$LEDGER_VERSION" "$LEDGER_BUILD" "$RUNNER_TEMP/mac-app-store/Tuturuuu.pkg"
-
-      - name: Sign and package for the Mac App Store
-        if: env.MAC_SIGNING_MODE == 'manual' && steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
-        working-directory: .
-        run: |
-          set -euo pipefail
-          app_path="apps/mobile/build/macos/Build/Products/Release-production/Tuturuuu.app"
-          archs="$(lipo -archs "$app_path/Contents/MacOS/Tuturuuu")"
-          case "$archs" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "::error::Mac App Store build must be universal"; exit 1 ;; esac
-          node scripts/desktop-deployment/package-mac-app-store.mjs "$app_path" "$RUNNER_TEMP/mac-app-store/Tuturuuu.pkg"
-
-      - name: Recheck source order before the Mac upload
-        if: steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
+      - name: Sign and upload macOS package to App Store Connect
+        if: steps.preflight.outputs.ready == 'true' && steps.preflight.outputs.present != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node ../../scripts/app-version/allocate.mjs --assert-current
-
-      - name: Recheck App Store Connect before the upload
-        id: recheck
-        if: steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true'
-        env:
-          LEDGER_VERSION: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
-          LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
-        run: node ../../scripts/app-version/apple-guard.mjs MAC_OS "$LEDGER_VERSION" "$LEDGER_BUILD"
-
-      - name: Upload macOS package to App Store Connect
-        if: steps.ready.outputs.ready == 'true' && steps.existing.outputs.present != 'true' && steps.recheck.outputs.present != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcrun altool --upload-app \
-            --type macos \
-            --file "$RUNNER_TEMP/mac-app-store/Tuturuuu.pkg" \
-            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
-            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+        run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-upload -- bash scripts/desktop-deployment/mac-app-store-upload.sh "$MAC_SIGNING_MODE" "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Verify App Store Connect accepted the macOS build
-        if: steps.ready.outputs.ready == 'true'
+        if: steps.preflight.outputs.ready == 'true'
         timeout-minutes: 35
         env:
-          LEDGER_VERSION: ${{ needs.mobile-credentials-preflight.outputs.build_name }}
-          LEDGER_BUILD: ${{ needs.mobile-credentials-preflight.outputs.build_number }}
-        run: node ../../scripts/app-version/apple-guard.mjs --wait MAC_OS "$LEDGER_VERSION" "$LEDGER_BUILD"
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
+        run: node scripts/mobile-deployment/with-apple-bundle.mjs macos-verify -- node scripts/app-version/apple-guard.mjs --wait MAC_OS "$LEDGER_VERSION" "$LEDGER_BUILD"
 
       - name: Cleanup macOS release files
         if: always()
         shell: bash
         run: |
-          if [ -n "${APP_STORE_CONNECT_PRIVATE_KEY_PATH:-}" ]; then
-            rm -f "$APP_STORE_CONNECT_PRIVATE_KEY_PATH"
-          fi
-          rm -f .env.github
-          rm -f ios/Runner/GoogleService-Info.plist
-          rm -f ios/Runner/GoogleService-Info-production.plist
-          rm -rf "$RUNNER_TEMP/mobile-deployment" "$RUNNER_TEMP/mac-app-store"
-          rm -f "$RUNNER_TEMP/mobile-deployment-macos".* "$RUNNER_TEMP/mac-signing-account.json"
+          rm -f apps/mobile/.env.github apps/mobile/ios/Runner/GoogleService-Info.plist apps/mobile/ios/Runner/GoogleService-Info-production.plist
+          rm -rf "$RUNNER_TEMP/mobile-deployment" "$RUNNER_TEMP/mac-app-store" "$RUNNER_TEMP"/apple-bundle-macos-*
 
       - name: Report to the deployment coordinator
         if: always() && (vars.DEPLOY_COORDINATOR_MODE == 'observe' || vars.DEPLOY_COORDINATOR_MODE == 'enforce')
@@ -1011,9 +922,7 @@ jobs:
 
   prepare-macos-store-listing:
     permissions:
-      actions: read
       contents: read
-      deployments: read
       id-token: write
     name: Prepare the macOS App Store listing
     needs: [check-ci]
@@ -1023,23 +932,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: mobile-store-beta
-    defaults:
-      run:
-        working-directory: apps/mobile
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Fetch Apple deployment bundle from Tuturuuu
-        shell: bash
-        env:
-          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
-        run: bash ../../scripts/mobile-deployment/fetch-apple-bundle.sh macos-listing
-
       - name: Prepare the listing and attach the build
         env:
+          MOBILE_DEPLOYMENT_CI_TOKEN: ${{ secrets.MOBILE_DEPLOYMENT_CI_TOKEN }}
           APPLY_LISTING: ${{ inputs.apply_listing }}
           MAC_BUILD: ${{ inputs.mac_build }}
           APP_REVIEW_DEMO_ACCOUNT_NAME: ${{ secrets.APP_REVIEW_DEMO_ACCOUNT_NAME }}
@@ -1049,16 +950,12 @@ jobs:
           args=()
           if [ "$APPLY_LISTING" = true ]; then args+=(--apply); fi
           if [ -n "$MAC_BUILD" ]; then args+=(--build "$MAC_BUILD"); fi
-          node ../../scripts/app-store-connect/mac-listing.mjs ${args[@]+"${args[@]}"}
+          node scripts/mobile-deployment/with-apple-bundle.mjs macos-listing -- node scripts/app-store-connect/mac-listing.mjs ${args[@]+"${args[@]}"}
 
       - name: Cleanup listing credentials
         if: always()
         shell: bash
-        run: |
-          rm -f "${APP_STORE_CONNECT_PRIVATE_KEY_PATH:-}" .env.github
-          rm -f ios/Runner/GoogleService-Info.plist ios/Runner/GoogleService-Info-production.plist
-          rm -rf "$RUNNER_TEMP/mobile-deployment"
-          rm -f "$RUNNER_TEMP/mobile-deployment-macos-listing".*
+        run: rm -rf "$RUNNER_TEMP"/apple-bundle-macos-listing-*
 
   release-head-when-stale:
     permissions:

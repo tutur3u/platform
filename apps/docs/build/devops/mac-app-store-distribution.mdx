@@ -72,33 +72,40 @@ cloud signing and needs no certificate or profile file.
 
 ### Cloud signing
 
-`scripts/desktop-deployment/mac-app-store-cloud-build.sh`:
+`publish-macos-app-store` keeps App Store Connect credentials step-scoped via
+`scripts/mobile-deployment/with-apple-bundle.mjs` (using
+`hydrate-bundle.mjs --env-json`, never `GITHUB_ENV`), so the `.p8` key and API
+identifiers do not exist on disk or in the environment during `flutter pub get`,
+`pod install --repo-update`, `flutter build`, or `xcodebuild archive`:
 
-1. runs `flutter build macos --config-only`, then `xcodebuild archive` with
-   unsigned manual settings (`CODE_SIGN_STYLE=Manual`, `CODE_SIGN_IDENTITY=-`,
+1. `mac-app-store-preflight.sh` checks readiness and `apple-guard.mjs`, writes
+   `apps/mobile/.env.github`, and immediately deletes the ephemeral key dir;
+2. `mac-app-store-build.sh` installs dependencies and pods and runs
+   `mac-app-store-cloud-build.sh archive`, which scrubs any Apple credential
+   variables from the environment and runs `flutter build macos --config-only`
+   plus `xcodebuild archive` with unsigned manual settings
+   (`CODE_SIGN_STYLE=Manual`, `CODE_SIGN_IDENTITY=-`,
    `CODE_SIGNING_REQUIRED=NO`, `CODE_SIGNING_ALLOWED=NO`,
    `TUTURUUU_RELEASE_ENTITLEMENTS=Runner/AppStore.entitlements`,
-   `RUNTIME_EXCEPTION_ALLOW_JIT=NO`). The archive command gets no App Store
-   Connect credentials and cannot update provisioning, and Xcode's automatic
-   export of a manually signed archive creates only profiles and managed cloud
-   certificates without registering devices or modifying App IDs;
-2. runs `scripts/app-store-connect/signing-guard.mjs before`, which refuses to
-   continue unless the App ID already has Sign in with Apple, Associated Domains
-   and Push Notifications, then records the account's certificates, profiles,
-   App IDs, capabilities and devices;
-3. runs `export-mac-app-store.mjs`, which stages local inference libraries and
-   localizations, signs the archive ad hoc with the store entitlements, and
-   exports with `-allowProvisioningUpdates` and the vault API key. It then
-   verifies the package signature, entitlements and embedded profile;
-4. runs `signing-guard.mjs after`, also when the export failed. The job fails if
-   anything was removed, or if anything other than a distribution certificate or
-   a Mac App Store profile for `com.tuturuuu.app.mobile` appeared.
+   `RUNTIME_EXCEPTION_ALLOW_JIT=NO`). Xcode's automatic export of a manually
+   signed archive creates only profiles and managed cloud certificates without
+   registering devices or modifying App IDs;
+3. `mac-app-store-upload.sh` (invoked inside `with-apple-bundle.mjs` only after
+   the archive exits) runs `mac-app-store-cloud-build.sh export`, which calls
+   `scripts/app-store-connect/signing-guard.mjs before` (refusing to continue
+   unless the App ID already has Sign in with Apple, Associated Domains and
+   Push Notifications), runs `export-mac-app-store.mjs` (staging local
+   inference libraries and localizations, ad-hoc signing with store
+   entitlements, exporting with `-allowProvisioningUpdates`, and verifying
+   installer/app distribution identities, universal architecture, entitlements
+   and embedded profile), and runs `signing-guard.mjs after` even when export
+   fails. `with-apple-bundle.mjs` removes the `.p8` key directory as soon as
+   the step finishes.
 
 The guard detects an unexpected change; it cannot undo one. Cloud-managed
 distribution certificates require an API key with the **Admin** role. Check the
 role in App Store Connect under **Users and Access → Integrations** before
-setting the variable. The key file is on the runner while dependency build
-scripts run, as it is for the manual job.
+setting the variable.
 
 `export-mac-app-store.mjs --rehearse <archive>` runs the bundle preparation and
 ad-hoc signing without contacting Apple or needing a key.
@@ -155,13 +162,15 @@ Without `apply_listing` it is a dry run that lists every write. With it,
   account): when optional `APP_REVIEW_DEMO_ACCOUNT_NAME` and
   `APP_REVIEW_DEMO_ACCOUNT_PASSWORD` secrets are set in `mobile-store-beta`
   (routed `@tutur3u.com` QA account), it writes those alongside the reviewer
-  contact from TestFlight **Test Information**; otherwise it copies the
-  reviewer contact and demo account from TestFlight **Test Information** inside
-  App Store Connect when they pass the same check external beta review uses;
+  contact from TestFlight **Test Information**; otherwise it reads the
+  reviewer contact and demo account from TestFlight **Test Information** and
+  writes them to App Review Information through the runner (never printed or
+  logged) when they pass the same check external beta review uses;
 - attaches the newest processed macOS build, or `mac_build`;
 - fills a missing privacy policy URL, creates an absent `en-US`/`vi` app-info
   localization, or sets a missing primary category when `appInfo` is editable,
-  never replacing an existing value.
+  failing closed on any non-404 read error and never replacing an existing
+  value.
 
 It writes a checklist to the run summary, including an attribute-level audit of
 `ageRatingDeclaration` that lists any unanswered mandatory fields. Age rating,

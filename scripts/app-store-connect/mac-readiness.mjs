@@ -1,8 +1,6 @@
 // App-level fields shared with iOS that App Review needs. Read-only: these
 // are owner decisions or attestations, so the tool reports them.
 
-import { readAll } from './pages.mjs';
-
 const OPTIONAL_AGE_RATING_FIELDS = new Set([
   'ageRatingOverride',
   'ageRatingOverrideV2',
@@ -27,12 +25,21 @@ export function auditAgeRating(attributes) {
   return { ready: unanswered.length === 0, unanswered };
 }
 
-async function present(apple, path) {
+const isNotFound = (error) =>
+  error?.status === 404 ||
+  /Store API request failed \(404,/u.test(error?.message ?? '');
+
+async function readOptional(apple, path) {
   try {
-    return Boolean((await apple(path)).data);
-  } catch {
-    return false;
+    return await apple(path);
+  } catch (error) {
+    if (isNotFound(error)) return null;
+    throw error;
   }
+}
+
+async function present(apple, path) {
+  return Boolean((await readOptional(apple, path))?.data);
 }
 
 export async function appReadiness(apple, appId, appInfo) {
@@ -40,16 +47,17 @@ export async function appReadiness(apple, appId, appInfo) {
   let ageRating = { ready: false, unanswered: [] };
   let category = false;
   if (appInfo) {
-    const declaration = await apple(
+    const declaration = await readOptional(
+      apple,
       `/v1/appInfos/${appInfo}/ageRatingDeclaration`
-    ).catch(() => null);
+    );
     ageRating = auditAgeRating(declaration?.data?.attributes);
     category = await present(apple, `/v1/appInfos/${appInfo}/primaryCategory`);
   }
-  const prices = await readAll(
+  const prices = (await readOptional(
     apple,
     `/v1/appPriceSchedules/${appId}/manualPrices?limit=1`
-  ).catch(() => ({ data: [] }));
+  )) ?? { data: [] };
   return [
     ['Primary category', category, ''],
     [

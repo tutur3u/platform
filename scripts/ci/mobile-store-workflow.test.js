@@ -273,7 +273,7 @@ test('mobile store deployment workflow is production-only beta delivery with ver
   assert.match(workflow, /hydrate-bundle\.mjs/);
   assert.match(workflow, /bun build:android/);
   assert.match(workflow, /Build and verify signed Android App Bundle/);
-  assert.match(workflow, /--dart-define-from-file=\.env\.github/);
+  assert.match(workflow, /MOBILE_DART_DEFINE_FILE: \.env\.github/);
   assert.match(workflow, /play-beta\.mjs --upload/);
   assert.doesNotMatch(workflow, /r0adkll\/upload-google-play/);
   assert.match(workflow, /xcrun altool --upload-app/);
@@ -551,13 +551,6 @@ test('mobile store event guards separate new releases from review retries', () =
                 `${job}: ${label}`
               );
             assert.equal(
-              evaluate('prepare-macos-store-listing', context),
-              admitted &&
-                event === 'workflow_dispatch' &&
-                mode === 'macos_listing',
-              label
-            );
-            assert.equal(
               evaluate('retry-ios-testflight-review', context),
               admitted &&
                 event === 'workflow_dispatch' &&
@@ -672,25 +665,18 @@ test('TestFlight signing runs through the mode-aware signing and build scripts',
 });
 
 test('credentialed bundle fetches never follow a redirect', () => {
-  const files = [
+  const read = (f) => fs.readFileSync(path.join(repoRoot, f), 'utf8');
+  const calls = [
     '.github/workflows/mobile-deploy-stores.yaml',
     'scripts/mobile-deployment/fetch-apple-bundle.sh',
-  ];
-  // Each curl call that sends the CI token or the OIDC attestation header.
-  const calls = files.flatMap((file) =>
-    fs
-      .readFileSync(path.join(repoRoot, file), 'utf8')
+  ].flatMap((file) =>
+    read(file)
       .split(/(?=\bcurl\b)/)
-      .filter((part) => /^curl\b/.test(part))
-      .map((part) =>
-        part.slice(0, part.search(/\n\s*\n|\)"\n/) + 1 || undefined)
-      )
-      .filter((call) =>
-        /MOBILE_DEPLOYMENT_CI_TOKEN|X-GitHub-OIDC-Token/.test(call)
-      )
+      .filter((p) => /^curl\b/.test(p))
+      .map((p) => p.slice(0, p.search(/\n\s*\n|\)"\n/) + 1 || undefined))
+      .filter((c) => /MOBILE_DEPLOYMENT_CI_TOKEN|X-GitHub-OIDC-Token/.test(c))
   );
   assert.equal(calls.length, 5);
-  for (const call of calls) {
+  for (const call of calls)
     assert.doesNotMatch(call, /(?:^|\s)-[A-Za-z]*L|--location/);
-  }
 });

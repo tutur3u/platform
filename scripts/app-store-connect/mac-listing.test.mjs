@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   demoAccountFromEnv,
   prepareMacListing,
+  renderChecklist,
   reviewAttributes,
   selectBuild,
   selectEditable,
@@ -271,8 +272,96 @@ test('submission and other writes are refused', () => {
     ['DELETE', '/v1/appStoreVersions/1'],
     ['POST', '/v1/certificates'],
     ['PATCH', '/v1/appStoreVersions/1/relationships/other'],
+    ['PATCH', '/v1/appStoreVersions/..'],
+    ['PATCH', '/v1/appStoreVersions/.'],
+    ['DELETE', '/v1/appScreenshots/..'],
   ])
     assert.throws(() => assertAllowedWrite(method, url), /Refusing/);
+});
+
+test('primaryCategory and reviewDetail reads fail closed on non-404 errors without overwriting shared fields', async () => {
+  for (const failure of [
+    Object.assign(
+      new Error(
+        'Store API request failed (429, /v1/appInfos/info1/primaryCategory)'
+      ),
+      {
+        status: 429,
+      }
+    ),
+    Object.assign(
+      new Error(
+        'Store API request failed (503, /v1/appInfos/info1/primaryCategory)'
+      ),
+      {
+        status: 503,
+      }
+    ),
+    new TypeError('fetch failed'),
+  ]) {
+    const base = fakeApple();
+    const calls = [];
+    const apple = async (url, options = {}) => {
+      calls.push({ method: options.method ?? 'GET', url });
+      if (url.endsWith('/primaryCategory')) throw failure;
+      return base.apple(url, options);
+    };
+    await assert.rejects(run({ apple, calls }, true), (err) => err === failure);
+    assert.ok(
+      !calls.some(
+        (call) => call.method === 'PATCH' && call.url === '/v1/appInfos/info1'
+      ),
+      'must never overwrite primaryCategory after a failed read'
+    );
+  }
+
+  const base404 = fakeApple();
+  const apple404 = async (url, options = {}) => {
+    if (url.endsWith('/primaryCategory')) {
+      const err = new Error(
+        'Store API request failed (404, /v1/appInfos/info1/primaryCategory)'
+      );
+      err.status = 404;
+      throw err;
+    }
+    return base404.apple(url, options);
+  };
+  await run({ apple: apple404, calls: base404.calls }, true);
+  assert.ok(
+    base404.calls.some(
+      (call) =>
+        call.method === 'PATCH' &&
+        call.url === '/v1/appInfos/info1' &&
+        call.body?.data?.relationships?.primaryCategory?.data?.id ===
+          'PRODUCTIVITY'
+    )
+  );
+
+  const reviewErr = Object.assign(
+    new Error(
+      'Store API request failed (500, /v1/appStoreVersions/mac1/appStoreReviewDetail)'
+    ),
+    { status: 500 }
+  );
+  const baseReview = fakeApple();
+  const reviewCalls = [];
+  const appleReview = async (url, options = {}) => {
+    reviewCalls.push({ method: options.method ?? 'GET', url });
+    if (url.endsWith('/appStoreReviewDetail')) throw reviewErr;
+    return baseReview.apple(url, options);
+  };
+  await assert.rejects(
+    run({ apple: appleReview, calls: reviewCalls }, true),
+    (err) => err === reviewErr
+  );
+  assert.ok(
+    !reviewCalls.some((call) => call.url.includes('/appStoreReviewDetails'))
+  );
+});
+
+test('renderChecklist escapes markdown pipes and newlines', () => {
+  const md = renderChecklist([['Screenshots en-US', 'NEEDS-OWNER', 'a|b\nc']]);
+  assert.match(md, /\| Screenshots en-US \| NEEDS-OWNER \| a\\\|b c \|/u);
 });
 
 test('the build and editable version are unambiguous', () => {

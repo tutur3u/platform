@@ -61,11 +61,46 @@ export function redact(text, values) {
     .reduce((output, value) => output.replaceAll(value, '[redacted]'), text);
 }
 
+/** Enforces distribution installer/app identities and rejects ad-hoc signatures. */
+export function verifySignatureOutput({ pkgSignature, appSignature, teamId }) {
+  const escapedTeam = teamId.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  if (
+    !new RegExp(
+      `(?:3rd Party Mac Developer Installer|Mac Installer Distribution):[^\\n]*\\(${escapedTeam}\\)`,
+      'u'
+    ).test(pkgSignature ?? '')
+  )
+    throw new Error(
+      'Package is not signed with a Mac Installer Distribution certificate for this team'
+    );
+  if (/^Signature=adhoc$/mu.test(appSignature ?? ''))
+    throw new Error('Exported app must not be ad-hoc signed');
+  if (
+    !new RegExp(
+      `^Authority=(?:Apple Distribution|Mac App Distribution):[^\\n]*\\(${escapedTeam}\\)$`,
+      'mu'
+    ).test(appSignature ?? '') ||
+    !new RegExp(`^TeamIdentifier=${escapedTeam}$`, 'mu').test(
+      appSignature ?? ''
+    )
+  )
+    throw new Error(
+      'Exported app is not signed with an Apple Distribution certificate for this team'
+    );
+}
+
 const quiet = (command, args) =>
   execFileSync(command, args, {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+const quietCombined = (command, args) => {
+  const result = spawnSync(command, args, { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0)
+    throw new Error(`${command} failed (${result.status})`);
+  return `${result.stdout ?? ''}${result.stderr ?? ''}`;
+};
 const plistJson = (path) =>
   JSON.parse(quiet('plutil', ['-convert', 'json', '-o', '-', path]));
 
@@ -83,7 +118,7 @@ async function signedEntitlements(app, work) {
 }
 
 async function verifyPackage(pkg, work, teamId) {
-  quiet('pkgutil', ['--check-signature', pkg]);
+  const pkgSignature = quietCombined('pkgutil', ['--check-signature', pkg]);
   const expanded = join(work, 'expanded');
   quiet('pkgutil', ['--expand-full', pkg, expanded]);
   const found = quiet('find', [expanded, '-type', 'd', '-name', '*.app'])
@@ -92,6 +127,8 @@ async function verifyPackage(pkg, work, teamId) {
   if (found.length !== 1) throw new Error('Expected one app in the package');
   const [app] = found;
   quiet('codesign', ['--verify', '--deep', '--strict', app]);
+  const appSignature = quietCombined('codesign', ['-dvv', app]);
+  verifySignatureOutput({ pkgSignature, appSignature, teamId });
   const info = plistJson(join(app, 'Contents/Info.plist'));
   if (
     info.CFBundleIdentifier !== MAC_APP_STORE_BUNDLE_ID ||
