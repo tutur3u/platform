@@ -1,6 +1,6 @@
 import type { TypedSupabaseClient } from '@tuturuuu/supabase/types';
 import type { Json } from '@tuturuuu/types';
-import { meetRoomUrl } from '@tuturuuu/utils/meet-room-code';
+import { meetPublicUrl } from '@tuturuuu/utils/meet-url';
 import {
   assertNativeInvitationEvent,
   type CalendarEventRow,
@@ -9,12 +9,10 @@ import {
   loadInvitationEvent,
 } from './context';
 
-/**
- * The meeting's room link (`/r/<room code>`), the same URL Meet stores when it
- * schedules a meeting, so the event location and the join button agree.
- */
-export function meetingUrlFor(meetingId: string) {
-  return meetRoomUrl(meetingId);
+export function meetingUrlFor(wsId: string, meetingId: string) {
+  return meetPublicUrl(
+    `/${encodeURIComponent(wsId)}/meetings/${encodeURIComponent(meetingId)}`
+  );
 }
 
 function schedulingMetadata(event: CalendarEventRow) {
@@ -50,7 +48,7 @@ export async function linkEventMeeting(
   if (settings.meet_meeting_id && !input.meetingId) {
     return {
       meetingId: settings.meet_meeting_id,
-      url: meetingUrlFor(settings.meet_meeting_id),
+      url: meetingUrlFor(input.wsId, settings.meet_meeting_id),
       created: false,
     };
   }
@@ -89,7 +87,7 @@ export async function linkEventMeeting(
 
   if (!meetingId)
     throw new InvitationError('Meeting not found', 404, 'meeting_not_found');
-  const url = meetingUrlFor(meetingId);
+  const url = meetingUrlFor(input.wsId, meetingId);
   const { error: settingsError } = await sbAdmin
     .schema('private')
     .from('calendar_event_invitation_settings')
@@ -174,15 +172,10 @@ export async function loadEventLinks(
     task = data ? { id: data.id, name: data.name } : null;
   }
 
-  // Metadata is free-form JSON, so a malformed meeting id shows no link.
-  let url: string | null = null;
-  try {
-    url = meetingId ? meetingUrlFor(meetingId) : null;
-  } catch {
-    url = null;
-  }
   return {
-    meeting: meetingId && url ? { id: meetingId, url } : null,
+    meeting: meetingId
+      ? { id: meetingId, url: meetingUrlFor(input.wsId, meetingId) }
+      : null,
     task,
   };
 }
