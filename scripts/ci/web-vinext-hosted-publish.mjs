@@ -17,6 +17,7 @@ import {
   acceptLeftoversInput,
   formatAcceptLeftovers,
   LEFTOVER_ACCEPT_REFUSED,
+  readAcceptWindow,
 } from './web-vinext-hosted-accept.mjs';
 import {
   loadFailedPublishReceipts,
@@ -201,10 +202,16 @@ export function preparePublish({
   gh = ghCli,
   verify = verifyProvenance,
   independent = false,
+  acceptLeftovers = {},
+  currentRunId,
 }) {
   const selected = selectFamilies(families);
   assertPublishRef(sha, independent ? 'main' : 'production', gh);
-  const { families: available, receipt } = verify({
+  const {
+    families: available,
+    receipt,
+    run,
+  } = verify({
     runId,
     sha,
     outDir: directory,
@@ -237,6 +244,9 @@ export function preparePublish({
     families: Object.fromEntries(
       selected.map((name) => [name, receipt.families[name].sealSha256])
     ),
+    ...(Object.keys(acceptLeftovers).length > 0 && {
+      acceptWindow: readAcceptWindow({ sealRun: run, currentRunId, gh }),
+    }),
   };
   writeFileSync(join(directory, 'plan.json'), JSON.stringify(plan), {
     mode: 0o600,
@@ -569,7 +579,15 @@ async function main(mode, env) {
     return resolved;
   }
   if (mode === 'admit') return admitPublish(options);
-  if (mode === 'prepare') return preparePublish(options);
+  if (mode === 'prepare')
+    return preparePublish({
+      ...options,
+      currentRunId: env.GITHUB_RUN_ID,
+      acceptLeftovers: acceptLeftoversInput(
+        env,
+        selectFamilies(options.families)
+      ),
+    });
   assert.equal(mode, 'publish', 'Unknown publisher command');
   if (env.VINEXT_ROLLBACK_RUN_ID) {
     const plan = loadRollbackPlan(rollbackInput(env), env.RUNNER_TEMP);
@@ -605,6 +623,7 @@ async function main(mode, env) {
       token,
       pinBranch,
       acceptLeftovers,
+      acceptWindow: plan.acceptWindow,
       failedReceipts: onceReceipts(() =>
         loadFailedPublishReceipts({
           runnerTemp: env.RUNNER_TEMP,

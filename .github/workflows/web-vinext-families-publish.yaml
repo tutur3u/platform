@@ -224,6 +224,7 @@ jobs:
           VINEXT_INDEPENDENT_RELEASE: ${{ needs.admission.outputs.independent_release }}
           VINEXT_SEAL_RUN_ID: ${{ needs.admission.outputs.seal_run_id }}
           VINEXT_FAMILIES: ${{ needs.admission.outputs.families }}
+          VINEXT_ACCEPT_LEFTOVERS: ${{ needs.admission.outputs.accept_leftovers }}
       - uses: ./.github/actions/setup-bun-with-retry
         with:
           bun-version: 1.4.4

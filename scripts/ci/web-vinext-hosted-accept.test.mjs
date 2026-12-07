@@ -28,61 +28,23 @@ import {
   resolveTriggerAdmission,
 } from './web-vinext-hosted-publish.mjs';
 import { sha256 } from './web-vinext-sealed-artifact.mjs';
-
-const AUTHOR = 'hosted-publisher';
-const DIGEST = 'd'.repeat(64);
-const NAMED = '00000000-0000-4000-8000-000000000002';
-const OTHER = '00000000-0000-4000-8000-000000000009';
-const SEAL_RUN = '47912778022';
-const REFUSED = new RegExp(LEFTOVER_ACCEPT_REFUSED, 'u');
-const INACTIVE_SECRETS = /Cannot verify secret inheritance/u;
-
-const serving = {
-  ...structuredClone(current),
-  metadata: { author_id: AUTHOR },
-};
-// The upload a stopped run left behind: tagged for this seal, never deployed.
-const named = (edit = () => {}) => {
-  const next = version(NAMED, current.number + 1, NEXT, {
-    'workers/message': `vinext ${FAMILY} ${NEXT}`,
-    'workers/tag': DIGEST,
-    'workers/triggered_by': 'version_upload',
-  });
-  next.metadata = { created_on: '2026-12-07T20:55:16Z', author_id: AUTHOR };
-  edit(next);
-  return next;
-};
-const target = { family: FAMILY, digest: DIGEST, seal: { sha: NEXT } };
-const expectedModules = { 'index.mjs': sha256(MODULE_BYTES) };
-const proof = (edit = () => {}) => {
-  const value = {
-    id: NAMED,
-    target: structuredClone(target),
-    current: structuredClone(serving),
-    projected: named(),
-    history: [deployment],
-    recent: { items: [{ id: NAMED }, { id: current.id }] },
-    expectedModules: { ...expectedModules },
-    liveModules: { ...expectedModules },
-  };
-  edit(value);
-  return value;
-};
-const moduleRead = (edit = () => {}) => {
-  const result = {
-    id: NAMED,
-    main_module: 'index.mjs',
-    modules: [
-      {
-        name: 'index.mjs',
-        content_type: 'application/javascript+module',
-        content_base64: Buffer.from(MODULE_BYTES).toString('base64'),
-      },
-    ],
-  };
-  edit(result);
-  return result;
-};
+import {
+  AUTHOR,
+  DIGEST,
+  expectedModules,
+  INACTIVE_SECRETS,
+  moduleRead,
+  NAMED,
+  named,
+  OTHER,
+  proof,
+  REFUSED,
+  SEAL_RUN,
+  serving,
+  target,
+  WINDOW,
+  workerVersions,
+} from './web-vinext-hosted-accept.fixture.mjs';
 
 test('accept_leftovers parses exact family=version pairs from the allowlist', () => {
   const families = ['api-ops', 'dashboard'];
@@ -217,6 +179,13 @@ test('the workflow wires accept_leftovers from dispatch input to the publisher o
     admit ?? '',
     / {10}VINEXT_ACCEPT_LEFTOVERS: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.accept_leftovers \|\| '' \}\}\n/u
   );
+  const prepare = workflow
+    .split('      - name: Download and verify the exact attested seal')[1]
+    ?.split('      - uses:')[0];
+  assert.match(
+    prepare ?? '',
+    / {10}VINEXT_ACCEPT_LEFTOVERS: \$\{\{ needs\.admission\.outputs\.accept_leftovers \}\}\n/u
+  );
   const publish = workflow
     .split('      - name: Stage, prove and publish the approved families')[1]
     ?.split('      - uses:')[0];
@@ -328,6 +297,18 @@ test('a named leftover is refused when any single check fails', () => {
       (value) => delete value.liveModules,
       (value) => (value.expectedModules = {}),
     ],
+    createdInWindow: [
+      (value) => delete value.window,
+      (value) => (value.projected.metadata.created_on = 'not a time'),
+      (value) => (value.current.metadata.created_on = undefined),
+      (value) => (value.window.sealRunCreatedAt = null),
+      (value) => (value.window.runStartedAt = ''),
+      (value) =>
+        (value.projected.metadata.created_on =
+          value.current.metadata.created_on),
+      (value) => (value.window.sealRunCreatedAt = '2026-12-07T20:55:17Z'),
+      (value) => (value.window.runStartedAt = '2026-12-07T20:55:15Z'),
+    ],
   };
   assert.deepEqual(Object.keys(cases).sort(), [...LEFTOVER_CHECKS].sort());
   for (const [check, edits] of Object.entries(cases)) {
@@ -339,17 +320,16 @@ test('a named leftover is refused when any single check fails', () => {
   }
 });
 
-const workerVersions = (result = moduleRead()) => ({
-  [`${NAMED}?include=modules`]: result,
-});
-
 test('snapshot accepts a named, byte-proven leftover and the upload follows it', async (t) => {
   const projected = named();
   const fixture = providerFixture(t, {
     baseline: serving,
     projected,
     workerVersions: workerVersions(),
-    providerOptions: { acceptLeftovers: { [FAMILY]: NAMED } },
+    providerOptions: {
+      acceptLeftovers: { [FAMILY]: NAMED },
+      acceptWindow: WINDOW,
+    },
   });
   const before = await fixture.provider.snapshot(fixture.target);
   assert.equal(before.latestId, NAMED);
@@ -357,6 +337,11 @@ test('snapshot accepts a named, byte-proven leftover and the upload follows it',
     version: NAMED,
     accepted: true,
     checks: Object.fromEntries(LEFTOVER_CHECKS.map((name) => [name, true])),
+    window: {
+      createdOn: projected.metadata.created_on,
+      servingCreatedOn: serving.metadata.created_on,
+      ...WINDOW,
+    },
   });
   assert.equal((await fixture.upload(before)).id, fixture.candidate.id);
 });
@@ -372,7 +357,10 @@ test('snapshot refuses a named leftover whose provider bytes differ from the sea
         ).toString('base64');
       })
     ),
-    providerOptions: { acceptLeftovers: { [FAMILY]: NAMED } },
+    providerOptions: {
+      acceptLeftovers: { [FAMILY]: NAMED },
+      acceptWindow: WINDOW,
+    },
   });
   const error = await fixture.provider.snapshot(fixture.target).then(
     () => assert.fail('a byte mismatch was accepted'),
@@ -387,7 +375,10 @@ test('snapshot refuses a named leftover whose provider bytes differ from the sea
 test('snapshot refuses a named family that has no leftover without reading modules', async (t) => {
   const fixture = providerFixture(t, {
     baseline: serving,
-    providerOptions: { acceptLeftovers: { [FAMILY]: NAMED } },
+    providerOptions: {
+      acceptLeftovers: { [FAMILY]: NAMED },
+      acceptWindow: WINDOW,
+    },
   });
   const error = await fixture.provider.snapshot(fixture.target).then(
     () => assert.fail('a named family at latest == serving was accepted'),

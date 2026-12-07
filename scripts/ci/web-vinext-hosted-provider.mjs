@@ -7,7 +7,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { WEB_ACTIVE_MOUNTS_BINDING } from './web-mount-serving.mjs';
-import { BUNDLE_DIR } from './web-vinext-sealed-artifact.mjs';
 import { assertProductionGitRef } from './web-vinext-hosted-pin.mjs';
 import {
   assertCandidate,
@@ -26,6 +25,7 @@ import {
 import {
   assertLatestSource,
   readVersionModules,
+  sealedModules as modules,
 } from './web-vinext-hosted-accept.mjs';
 import {
   assertOutputModules,
@@ -92,16 +92,6 @@ export function smokeStatusProbe(family, probe) {
     return;
   return { path: route[0], expected: route[1], observed: probe.observed };
 }
-
-const modules = (target) =>
-  Object.fromEntries(
-    Object.entries(target.seal.files)
-      .filter(
-        ([path]) =>
-          path.startsWith(BUNDLE_DIR + '/') && /\.(?:m?js|wasm)$/u.test(path)
-      )
-      .map(([path, file]) => [path.slice(BUNDLE_DIR.length + 1), file.sha256])
-  );
 
 function previousSha(target, version) {
   const recorded = version.annotations?.[MESSAGE];
@@ -284,6 +274,7 @@ export function cloudflareProvider({
   smokeWindowMs = SMOKE_WINDOW_MS,
   failedReceipts,
   acceptLeftovers = {},
+  acceptWindow,
 }) {
   assert.ok(
     typeof token === 'string' && token.trim(),
@@ -390,6 +381,7 @@ export function cloudflareProvider({
     // Secret values are opaque: prove the latest version's secret source.
     const acceptedLeftover = await assertLatestSource({
       named: acceptLeftovers[family],
+      window: acceptWindow,
       target,
       current,
       projected,

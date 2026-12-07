@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { errorCategory } from './web-vinext-hosted-log.mjs';
 import { ghCli } from './web-vinext-sealed-provenance.mjs';
 import { VINEXT_FAMILIES } from './web-vinext-hosted-provider.mjs';
 
@@ -12,6 +13,17 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u;
 const SHA = /^[a-f0-9]{40}$/u;
 const RUN = /^[1-9]\d{0,19}$/u;
 const RECENT_RUNS = 10;
+const UNTRUSTED_RUN = 'Untrusted Web publish run';
+const NO_RECEIPT = 'Expected one available publish receipt';
+const DIGEST_CHANGED = 'Publish receipt artifact digest changed';
+const RUN_DIFFERS = 'Publish receipt run differs';
+// Fixed receipt-read failures that are safe to name in a log line.
+const RECEIPT_FAILURES = new Set([
+  UNTRUSTED_RUN,
+  NO_RECEIPT,
+  DIGEST_CHANGED,
+  RUN_DIFFERS,
+]);
 
 export function rollbackInput(env) {
   const runId = env.VINEXT_ROLLBACK_RUN_ID;
@@ -109,13 +121,13 @@ export function trustedPublishRun(run) {
 
 /** Downloads a trusted run's publish receipt and checks its artifact digest. */
 export function readPublishReceipt(run, runnerTemp, gh = ghCli) {
-  assert.ok(trustedPublishRun(run), 'Untrusted Web publish run');
+  assert.ok(trustedPublishRun(run), UNTRUSTED_RUN);
   const endpoint = `repos/${REPO}/actions/runs/${run.id}`;
   const { artifacts } = gh([
     'api',
     `${endpoint}/artifacts?name=web-vinext-publish-receipt`,
   ]);
-  assert.equal(artifacts?.length, 1, 'Expected one available publish receipt');
+  assert.equal(artifacts?.length, 1, NO_RECEIPT);
   const [artifact] = artifacts;
   assert.ok(
     artifact.name === 'web-vinext-publish-receipt' && artifact.expired === false
@@ -133,14 +145,10 @@ export function readPublishReceipt(run, runnerTemp, gh = ghCli) {
   assert.equal(
     `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
     artifact.digest,
-    'Publish receipt artifact digest changed'
+    DIGEST_CHANGED
   );
   const receipt = unpack(bytes, runnerTemp);
-  assert.equal(
-    String(receipt.runIdentity),
-    String(run.id),
-    'Publish receipt run differs'
-  );
+  assert.equal(String(receipt.runIdentity), String(run.id), RUN_DIFFERS);
   return receipt;
 }
 
@@ -208,8 +216,11 @@ export function loadFailedPublishReceipts({
     try {
       const receipt = readPublishReceipt(run, runnerTemp, gh);
       if (receipt.failed === true) receipts.push(receipt);
-    } catch {
+    } catch (error) {
       // A run without a readable receipt proves nothing and is skipped.
+      console.warn(
+        `Vinext publish receipt of run ${run.id} unavailable (${errorCategory(error, RECEIPT_FAILURES)})`
+      );
     }
   }
   return receipts;

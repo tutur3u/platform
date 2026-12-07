@@ -335,11 +335,33 @@ these, checked during the preimage read:
 - no listed deployment references it at any percentage;
 - its `metadata.author_id` equals the serving version's;
 - its `workers/tag` is this seal's digest and its `workers/message` is
-  `vinext <family> <sha>`;
+  `vinext <family> <sha>`. The job computes that digest itself, from the
+  `seal.json` in the `seal_run_id` artifact it downloads and verifies through
+  the attestation check, and the sealed `sha` must equal the `sha` input. No
+  input, receipt or file from another run supplies it;
 - its module bytes, read from
   `GET .../workers/workers/<worker>/versions/<id>?include=modules`
   (`main_module` must be `index.mjs`), have the same names and sha256 digests
-  as the sealed family's modules.
+  as the sealed family's modules. A provider module outside the sealed
+  `.js`, `.mjs` and `.wasm` set fails the check;
+- its `metadata.created_on` is later than the serving version's, no earlier
+  than the seal run's `created_at`, and no later than this run's
+  `run_started_at`. Both GitHub times come from this job's Actions API reads
+  (the provenance read of `seal_run_id` and a read of the current run, which
+  must be attempt 1). A missing or unparsable time fails the check.
+
+The preimage read runs `assertSettingsProjection`, which calls
+`assertCandidate`, before any named check. A named version whose binding
+names, types or secret names differ from the serving version's stops there,
+before acceptance. Secret values are never readable, so the version chain
+proves them: any secret write creates a new Worker version, which would break
+`latest == [named, serving]`. The named version therefore carries the serving
+version's secret values, and the candidate uploaded on top of it with strict
+inheritance carries the same values.
+
+Every family's preimage read finishes before the first upload, so one refused
+family, named or with an unproven unnamed leftover, stops the run before any
+family uploads.
 
 Any failed check stops the family with `failureCheck:
 leftover-accept-refused`. A named family whose latest version is the
@@ -348,12 +370,19 @@ receipt or rollback proof. Unnamed families keep the receipt and rollback
 rules above. The receipt leg records `leftoverAcceptance`: the named
 `version`, `accepted`, and a boolean for each check (`named`, `latest`,
 `directSuccessor`, `undeployed`, `sameUploader`, `sealTag`, `buildMessage`,
-`moduleBytes`). An accepted family then uploads, stages and promotes a new
+`moduleBytes`, `createdInWindow`) and the `window` times it compared. When
+the version listing or module read fails, the job log names the family, the
+phase (`recent` or `modules`) and a fixed error category, never a response
+body, header, URL or token. A failed receipt read on the unnamed path logs
+the run id and a fixed category the same way. An accepted family then uploads, stages and promotes a new
 candidate as usual, and that upload must directly follow the accepted
 version. The publish token needs version reads on the Workers API path.
 
 Tests: `scripts/ci/web-vinext-hosted-accept.test.mjs` covers input parsing,
 admission, workflow wiring, module decoding, each refusal and the receipt.
+`scripts/ci/web-vinext-hosted-accept-guards.test.mjs` covers the window
+edges, both log lines, the projection-first ordering, the no-upload stop and
+the prepared window reads.
 
 ### Build environment
 

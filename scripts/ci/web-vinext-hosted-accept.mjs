@@ -5,7 +5,9 @@ import {
   assertSecretSource,
   sameUploader,
 } from './web-vinext-hosted-leftover.mjs';
-import { sha256 } from './web-vinext-sealed-artifact.mjs';
+import { errorCategory } from './web-vinext-hosted-log.mjs';
+import { BUNDLE_DIR, sha256 } from './web-vinext-sealed-artifact.mjs';
+import { TRANSPORT_FAILED } from './web-vinext-hosted-upload-reconcile.mjs';
 
 export const LEFTOVER_ACCEPT_REFUSED = 'Named leftover acceptance refused';
 export const LEFTOVER_CHECKS = Object.freeze([
@@ -17,6 +19,19 @@ export const LEFTOVER_CHECKS = Object.freeze([
   'sealTag',
   'buildMessage',
   'moduleBytes',
+  'createdInWindow',
+]);
+const MODULES_UNAVAILABLE = 'Version module inventory unavailable';
+const READBACK_FAILED = 'Version module readback failed';
+const INVALID_ENCODING = 'Invalid module encoding';
+// Fixed provider-read failures that are safe to name in a log line.
+const READ_FAILURES = new Set([
+  'Cloudflare request failed',
+  'Cloudflare did not confirm the operation',
+  TRANSPORT_FAILED,
+  MODULES_UNAVAILABLE,
+  READBACK_FAILED,
+  INVALID_ENCODING,
 ]);
 const ENTRY = 'index.mjs';
 const SHA = /^[0-9a-f]{40}$/u;
@@ -71,13 +86,34 @@ export function acceptLeftoversInput(env, families) {
   return accepted;
 }
 
+/**
+ * The acceptance window's GitHub times, from this job's Actions API reads:
+ * the seal run's `created_at` from the provenance read of `seal_run_id`, and
+ * this run's `run_started_at`. A missing value stays null and refuses.
+ */
+export function readAcceptWindow({ sealRun, currentRunId, gh }) {
+  assert.match(String(currentRunId ?? ''), RUN_ID, 'Invalid current run ID');
+  const run = gh([
+    'api',
+    `repos/tutur3u/platform/actions/runs/${currentRunId}`,
+  ]);
+  assert.ok(
+    String(run?.id) === String(currentRunId) && run.run_attempt === 1,
+    'Current run identity unavailable'
+  );
+  return {
+    sealRunCreatedAt: sealRun?.created_at ?? null,
+    runStartedAt: run.run_started_at ?? null,
+  };
+}
+
 /** Maps a Workers API `?include=modules` version to module sha256 digests. */
 export function versionModuleDigests(result, id) {
   assert.ok(
     result?.id === id &&
       result.main_module === ENTRY &&
       Array.isArray(result.modules),
-    'Version module inventory unavailable'
+    MODULES_UNAVAILABLE
   );
   const found = new Map();
   for (const module of result.modules) {
@@ -88,10 +124,10 @@ export function versionModuleDigests(result, id) {
         name !== '' &&
         !found.has(name) &&
         typeof content === 'string',
-      'Version module inventory unavailable'
+      MODULES_UNAVAILABLE
     );
     const bytes = Buffer.from(content, 'base64');
-    assert.equal(bytes.toString('base64'), content, 'Invalid module encoding');
+    assert.equal(bytes.toString('base64'), content, INVALID_ENCODING);
     found.set(name, sha256(bytes));
   }
   return Object.fromEntries(found);
@@ -103,10 +139,43 @@ export async function readVersionModules({ fetcher, url, headers }) {
     redirect: 'error',
     signal: AbortSignal.timeout(60_000),
   });
-  assert.ok(response.ok, 'Version module readback failed');
+  assert.ok(response.ok, READBACK_FAILED);
   const data = await response.json();
-  assert.equal(data?.success, true, 'Version module readback failed');
+  assert.equal(data?.success, true, READBACK_FAILED);
   return data.result;
+}
+
+/** The sealed bundle's module digests, keyed by Workers module name. */
+export const sealedModules = (target) =>
+  Object.fromEntries(
+    Object.entries(target.seal.files)
+      .filter(
+        ([path]) =>
+          path.startsWith(BUNDLE_DIR + '/') && /\.(?:m?js|wasm)$/u.test(path)
+      )
+      .map(([path, file]) => [path.slice(BUNDLE_DIR.length + 1), file.sha256])
+  );
+
+const time = (value) =>
+  typeof value === 'string' ? Date.parse(value) : Number.NaN;
+
+/**
+ * The named version was uploaded after the serving version, no earlier than
+ * the seal run was created, and no later than this run started. The seal run
+ * and this run's times come from this job's Actions API reads. A missing or
+ * unparsable time fails the check.
+ */
+export function createdInWindow({ current, projected, window }) {
+  const created = time(projected?.metadata?.created_on);
+  const serving = time(current?.metadata?.created_on);
+  const sealRun = time(window?.sealRunCreatedAt);
+  const runStart = time(window?.runStartedAt);
+  return (
+    [created, serving, sealRun, runStart].every(Number.isFinite) &&
+    serving < created &&
+    sealRun <= created &&
+    created <= runStart
+  );
 }
 
 /**
@@ -123,6 +192,7 @@ export function namedLeftoverChecks({
   recent,
   expectedModules,
   liveModules,
+  window,
 }) {
   const listed = recent?.items?.map((item) => item?.id);
   return {
@@ -152,6 +222,7 @@ export function namedLeftoverChecks({
       Object.keys(expectedModules ?? {}).length > 0 &&
       liveModules !== undefined &&
       isDeepStrictEqual(liveModules, expectedModules),
+    createdInWindow: createdInWindow({ current, projected, window }),
   };
 }
 
@@ -163,7 +234,16 @@ export const acceptsNamedLeftover = (checks) =>
  * inherits them. An unnamed family needs a recorded rollback or a failed run's
  * receipt. A family named in `accept_leftovers` instead needs its named
  * version to be the undeployed direct successor of the serving version, from
- * the same uploader, tagged for this seal and serving the sealed module bytes.
+ * the same uploader, tagged for this seal, serving the sealed module bytes and
+ * created inside the seal-to-run window. The caller runs
+ * `assertSettingsProjection` first, so the named version's binding names,
+ * types and secret names already equal the serving version's.
+ *
+ * Secret values are not readable. They are proven by the version chain: a
+ * secret write creates a new version, so `latest == [named, serving]` with the
+ * named version as serving's direct successor leaves no secret write between
+ * them. The named version therefore carries serving's secret values, and the
+ * candidate uploaded on top of it with strict inheritance carries them too.
  * Returns the acceptance evidence for a named family.
  */
 export async function assertLatestSource({
@@ -177,6 +257,7 @@ export async function assertLatestSource({
   expectedModules,
   readModules,
   failedReceipts,
+  window,
 }) {
   const { family } = target;
   if (named === undefined) {
@@ -200,8 +281,9 @@ export async function assertLatestSource({
     }
     return undefined;
   }
-  const proof = { id: named, target, current, projected, history };
+  const proof = { id: named, target, current, projected, history, window };
   proof.expectedModules = expectedModules;
+  let phase = 'recent';
   try {
     proof.recent = await recent();
     const structural = namedLeftoverChecks(proof);
@@ -210,16 +292,26 @@ export async function assertLatestSource({
         (name) => name === 'moduleBytes' || structural[name]
       )
     ) {
+      phase = 'modules';
       proof.liveModules = versionModuleDigests(await readModules(named), named);
     }
-  } catch {
+  } catch (error) {
     // An unreadable listing or module set leaves its check unproven.
+    console.warn(
+      `Vinext ${family}: named leftover ${phase} read unavailable (${errorCategory(error, READ_FAILURES)})`
+    );
   }
   const checks = namedLeftoverChecks(proof);
   const evidence = {
     version: named,
     accepted: acceptsNamedLeftover(checks),
     checks,
+    window: {
+      createdOn: projected?.metadata?.created_on ?? null,
+      servingCreatedOn: current?.metadata?.created_on ?? null,
+      sealRunCreatedAt: window?.sealRunCreatedAt ?? null,
+      runStartedAt: window?.runStartedAt ?? null,
+    },
   };
   if (!evidence.accepted) {
     throw Object.assign(new Error(LEFTOVER_ACCEPT_REFUSED), {
