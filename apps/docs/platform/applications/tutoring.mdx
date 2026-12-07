@@ -439,8 +439,10 @@ admins can change them. Coverage: `tutoring-policy-card.test.tsx`.
 Some learners study at one campus and are tutored at another, can attend
 tutoring only on certain days, or need no make-up after an absence. Staff set
 this per learner in the **Tutoring** section at the bottom of the student edit
-dialog (Contacts → Users → Database → a learner → Edit). The section applies
-to every workspace with tutoring enabled and has no workspace setting.
+dialog, opened either from a learner's row actions (Contacts → Users →
+Database → Edit) or from the learner page. Creating a student does not show it.
+The section applies to every workspace with tutoring enabled and has no
+workspace setting.
 
 | Field | Default | Effect |
 | --- | --- | --- |
@@ -473,7 +475,8 @@ Regression coverage: `tutoring-learner-preferences.test.ts` (internal-api),
 the learner preferences `route.test.ts`, the queue
 `route.learner-preferences.test.ts`, the export `route.cong.test.ts`,
 `tutoring-suggestion-apply.test.ts`, `tutoring-preferences-section.test.tsx`,
-and the pgTAP `tutoring-learner-preferences.sql`.
+the Contacts database `row-actions.test.tsx`, and the pgTAP
+`tutoring-learner-preferences.sql`.
 
 When scheduling from **Needs support**, the draft's content follows the
 [content-to-teach rule](#content-to-teach-follows-the-reason). Staff can review

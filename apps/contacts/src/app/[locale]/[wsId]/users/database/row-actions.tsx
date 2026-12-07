@@ -40,6 +40,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { TutoringPreferencesSection } from './[userId]/tutoring-preferences-section';
 import { RequestProfileDetailsDialog } from './components/request-profile-details-dialog';
 import UserForm from './form';
 import { canShowPlatformLinkRepairAction } from './platform-link-repair-visibility';
@@ -236,6 +237,7 @@ export function UserRowActions({ row, href, extraData }: UserRowActionsProps) {
             onError={handleFormError}
             showUserID={true}
           />
+          <TutoringPreferencesSection userId={user.id} wsId={user.ws_id!} />
         </DialogContent>
       </Dialog>
 
