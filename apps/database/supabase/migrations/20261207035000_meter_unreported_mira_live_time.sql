@@ -21,7 +21,8 @@
 -- RESERVATION_NOT_ACTIVE and accept no usage; a non-close report on such a
 -- session returns closed = true with no change. The replay of an
 -- already-accepted sequence on an active session stays an idempotent no-op.
--- Function signatures, security mode, search paths and grants are unchanged.
+-- Function signatures and security mode are unchanged; expire_ai_live_sessions
+-- pins pg_catalog first in search_path and service_role-only grants are restated.
 
 -- Audio input tokens per second of audio, per model. Gemini models use 32
 -- tokens per second of audio, as documented in the Gemini API token guide:
@@ -354,7 +355,7 @@ CREATE OR REPLACE FUNCTION private.expire_ai_live_sessions(p_balance_id UUID)
 RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path TO private, public, pg_temp
+SET search_path = pg_catalog, private, public, pg_temp
 AS $$
 DECLARE
   v_session private.ai_live_sessions%ROWTYPE;
@@ -529,6 +530,14 @@ REVOKE ALL ON FUNCTION private.abort_ai_live_session(UUID, UUID)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.abort_ai_live_session(UUID, UUID)
   TO service_role;
+REVOKE ALL ON FUNCTION private.settle_ai_live_session(UUID, UUID, INTEGER, JSONB, BOOLEAN)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.settle_ai_live_session(UUID, UUID, INTEGER, JSONB, BOOLEAN)
+  TO service_role;
+REVOKE ALL ON FUNCTION private.expire_ai_live_sessions(UUID)
+  FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.expire_ai_live_sessions(UUID)
+  TO service_role;
 
 -- One-time cleanup of Live sessions that are still active after their token
 -- expiry. A session whose reservation is still held settles and closes,
@@ -610,6 +619,9 @@ BEGIN
   RETURN QUERY SELECT v_settled, v_closed;
 END;
 $$;
+
+REVOKE ALL ON FUNCTION private.close_stale_ai_live_sessions(INTEGER)
+  FROM PUBLIC, anon, authenticated;
 
 SELECT * FROM private.close_stale_ai_live_sessions(1000);
 
