@@ -219,12 +219,13 @@ test('readProductionTopology accepts exact legacy zone routes and refuses drift 
 
   // An extra unlisted route fails closed and hides the unlisted route name from diagnostics.
   const extraMarks = [];
+  const unlistedPattern = 'secret.tuturuuu.com/*';
   await assert.rejects(
     runRead('apps', {
       marks: extraMarks,
       routes: [
         { id: 'r1', pattern: 'apps.tuturuuu.com/*', script: 'tuturuuu-apps' },
-        { id: 'r2', pattern: 'secret.tuturuuu.com/*', script: 'tuturuuu-apps' },
+        { id: 'r2', pattern: unlistedPattern, script: 'tuturuuu-apps' },
       ],
     }),
     /routes differ/
@@ -238,10 +239,8 @@ test('readProductionTopology accepts exact legacy zone routes and refuses drift 
     'tuturuuu-apps',
     'Custom Domains none; routes apps.tuturuuu.com/*, 1 unlisted',
   ]);
-  assert.equal(
-    JSON.stringify(extraMarks).includes('secret.tuturuuu.com'),
-    false
-  );
+  const unlistedHost = unlistedPattern.slice(0, unlistedPattern.indexOf('/'));
+  assert.equal(JSON.stringify(extraMarks).split(unlistedHost).length, 1);
 
   await assert.rejects(
     runRead('apps', {
