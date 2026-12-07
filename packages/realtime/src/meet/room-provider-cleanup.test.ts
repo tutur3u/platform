@@ -347,6 +347,34 @@ it('treats already-closed track error codes and session-gone JSON responses as c
   expect(getSession).not.toHaveBeenCalled();
 });
 
+it('ends the close retry on 410 session_error, only on the close call', async () => {
+  const unusable = new CloudflareSfuError(
+    'cloudflare_sfu_request_failed:410 {"errorCode":"session_error"}',
+    410,
+    'session_error',
+    'Session is not available'
+  );
+  const getSession = vi.fn();
+  const closed = await closeBudgetPublications(
+    snapshot([one]),
+    async () => {
+      throw unusable;
+    },
+    undefined,
+    getSession
+  );
+  expect(closed.budget?.pendingPublications).toEqual([]);
+  expect(getSession).not.toHaveBeenCalled();
+
+  const legacy = snapshot([{ ...one, mid: undefined }]);
+  await expect(
+    closeBudgetPublications(legacy, vi.fn(), undefined, async () => {
+      throw unusable;
+    })
+  ).rejects.toBe(unusable);
+  expect(legacy.budget.pendingPublications).toHaveLength(1);
+});
+
 it('summarizes provider cleanup errors without leaking raw bodies or identifiers', () => {
   expect(
     describeProviderCleanupError(

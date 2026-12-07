@@ -1,4 +1,8 @@
-import type { MeetRealtimeTokenPayload } from '../../../packages/realtime/src/meet';
+import {
+  type MeetRealtimeTokenPayload,
+  mediaCleanupFenced,
+} from '../../../packages/realtime/src/meet';
+import { rearmStoppedMediaCleanup } from '../../../packages/realtime/src/meet/room-cleanup';
 import { observeRoomConnections } from '../../../packages/realtime/src/meet/room-lifecycle';
 import type { createMeetRoomSocketDelivery } from '../../../packages/realtime/src/meet/room';
 import type { RoomServiceState } from '../../../packages/realtime/src/meet/room-service';
@@ -12,7 +16,8 @@ import {
 export function createRoomTranscriptAuthority(
   state: () => DurableObjectState,
   snapshot: () => RoomServiceState,
-  delivery: ReturnType<typeof createMeetRoomSocketDelivery<WebSocket>>
+  delivery: ReturnType<typeof createMeetRoomSocketDelivery<WebSocket>>,
+  env: () => { MEET_MEDIA_CLEANUP_DISABLED?: string }
 ) {
   let signature: string | undefined;
   let previousLeases = new Map<string, number>();
@@ -114,13 +119,21 @@ export function createRoomTranscriptAuthority(
   const observeConnections = (
     excluded?: WebSocket,
     token?: MeetRealtimeTokenPayload
-  ) =>
-    observeRoomConnections(
-      snapshot(),
+  ) => {
+    const room = snapshot();
+    // An admitted join, or a leave, retries audio the room gave up closing.
+    // A refused join does not, and neither does the cleanup stop fence.
+    const retry =
+      token &&
+      (excluded !== undefined || !!room.presence[token.userId]) &&
+      !mediaCleanupFenced(env().MEET_MEDIA_CLEANUP_DISABLED);
+    return observeRoomConnections(
+      retry ? rearmStoppedMediaCleanup(room, Date.now()) : room,
       delivery.connectedUsers(excluded),
       Date.now(),
       token
     );
+  };
   return {
     sample() {
       const now = Date.now();

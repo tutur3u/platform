@@ -109,6 +109,17 @@ function isProviderSessionGoneError(error: unknown): boolean {
   );
 }
 
+/**
+ * A close refused with 410 session_error: the session cannot be used again,
+ * whatever the description says, so its tracks cannot send audio. Only the
+ * close call reads this, and it ends that track's retry, nothing else.
+ * https://developers.cloudflare.com/realtime/sfu/observability/error-codes/
+ */
+function isUnusableSessionClose(error: unknown): boolean {
+  const { status, errorCode } = readProviderErrorInfo(error);
+  return status === 410 && errorCode === 'session_error';
+}
+
 /** Secret-free diagnostic summary for media cleanup logs. */
 export function describeProviderCleanupError(error: unknown): {
   reason: string;
@@ -273,7 +284,8 @@ export async function closeBudgetPublications(
             sessionFailure = new Error('Meeting publication cleanup failed');
         }
       } catch (error) {
-        if (isProviderSessionGoneError(error)) completeSession();
+        if (isProviderSessionGoneError(error) || isUnusableSessionClose(error))
+          completeSession();
         else sessionFailure = error;
       }
     }

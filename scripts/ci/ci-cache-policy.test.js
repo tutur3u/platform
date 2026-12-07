@@ -56,6 +56,7 @@ function isFiniteRoomLifecycleStep(step) {
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-upskii-native.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-self-capture.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-consent.test.ts" \\',
+    '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-departed-audio.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-transcript-liveness.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-mira-pending.test.ts" \\',
     '"$GITHUB_WORKSPACE/apps/meet-realtime/src/room-do-mira-share.test.ts" \\',

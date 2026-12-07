@@ -3788,6 +3788,21 @@ instead of waiting for notes. Coverage: `sessions-refused-start.test.ts`.
 A session paused with nobody left to ask says it is waiting for a disconnected
 device's audio to close. Coverage: `meeting-ai-panel.test.tsx`.
 
+A choice belongs to the account for that meeting and persists when the person
+leaves and rejoins; someone who never chose, or declined, pauses the transcript
+again on return. An earlier Allow stops counting while the person's Mira is off,
+after the room's Mira acceptance ends or changes, and under a new notice
+version; restoring an ended room clears every choice. Audio left by a departed or replaced connection pauses capture
+until the SFU confirms it is closed. A close refused with `410 session_error`
+counts as closed, because that session cannot be used again; it never changes
+who is in the room, which comes only from the roster. Every other failure is
+retried, at most eight times. After that the next admitted join or leave in a
+running room, at least a minute later, retries once more, unless the media
+cleanup stop fence is set. Capture then resumes under a new capture
+revision, and only with every admitted account's Allow. Coverage:
+`room-do-departed-audio.test.ts` (`apps/meet-realtime`) and
+`room-provider-cleanup.test.ts`.
+
 Regression coverage: `room-transcript-consent.test.ts` (`packages/realtime`),
 `transcript-consent/route.test.ts`, `meeting-ai-unavailable.test.tsx`,
 `sessions.test.ts`, `sessions-indicator.test.ts`, `transcription-availability.test.ts` (every workspace under the owner acceptance, missing or unreadable acceptance, 18+), `transcript-fence.test.ts`,

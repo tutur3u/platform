@@ -1,5 +1,8 @@
 import type { MeetRoomCommand, MeetRoomSnapshot } from './room';
-import { startRoomBudget } from './room-budget';
+import {
+  MEET_MEDIA_CLEANUP_MAX_ATTEMPTS,
+  startRoomBudget,
+} from './room-budget';
 import type { MeetRealtimeRoomTrack } from './messages';
 import { publicationCleanupKey } from './room-tracks';
 
@@ -56,6 +59,42 @@ export function queueRoomPublicationCleanup<T extends MeetRoomSnapshot>(
           )
         ).values(),
       ],
+    },
+  };
+}
+
+/** The least time between a cleanup stopping and a join or leave retrying it. */
+export const MEET_MEDIA_CLEANUP_REJOIN_COOLDOWN_MS = 60_000;
+
+/**
+ * Gives an exhausted cleanup one more provider attempt, so audio left unclosed
+ * cannot pause the room transcript for the rest of the meeting. A failed
+ * attempt stops again, and the cooldown bounds provider calls however often
+ * people reconnect.
+ */
+export function rearmStoppedMediaCleanup<T extends MeetRoomSnapshot>(
+  state: T,
+  now: number
+): T {
+  const budget = state.budget;
+  // An ended room has no transcript left to resume.
+  if (
+    state.ended ||
+    !budget?.cleanupStopped ||
+    !budget.pendingPublications?.length
+  )
+    return state;
+  const stoppedFor = now - (budget.cleanupStoppedAt ?? 0);
+  if (stoppedFor < MEET_MEDIA_CLEANUP_REJOIN_COOLDOWN_MS) return state;
+  return {
+    ...state,
+    budget: {
+      ...budget,
+      cleanupAttempts: MEET_MEDIA_CLEANUP_MAX_ATTEMPTS - 1,
+      cleanupStartedAt: now,
+      cleanupStopped: undefined,
+      cleanupStoppedAt: undefined,
+      nextCleanupAt: 0,
     },
   };
 }

@@ -108,7 +108,8 @@ export class MeetRoomDurableObject implements DurableObject {
   private readonly roomTranscript = createRoomTranscriptAuthority(
     () => this.state,
     () => this.snapshot,
-    this.delivery
+    this.delivery,
+    () => this.env
   );
   private broadcast = this.delivery.broadcast;
   private readonly eventFence: EventRoomFence;
