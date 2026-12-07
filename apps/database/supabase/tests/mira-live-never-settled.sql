@@ -648,9 +648,9 @@ select ok(
   'settle: SECURITY DEFINER with the pinned pg_catalog, pg_temp search path'
 );
 select ok(
-  (select prosecdef and proconfig = array['search_path=private, public, pg_temp']
+  (select prosecdef and proconfig = array['search_path=pg_catalog, private, public, pg_temp']
     from pg_proc where oid = to_regprocedure('private.expire_ai_live_sessions(uuid)')),
-  'expire: SECURITY DEFINER with its existing search path'
+  'expire: SECURITY DEFINER with the pinned pg_catalog, private, public, pg_temp search path'
 );
 select ok(
   (select prosecdef and proconfig = array['search_path=pg_catalog, pg_temp']
