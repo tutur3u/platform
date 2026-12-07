@@ -284,10 +284,11 @@ export async function addEventGuests(
       display: input.body.display,
     });
   }
-  // A typed address that matches a hidden guest must report like a new one.
+  // A typed address that matches a hidden guest, including the organizer,
+  // must report like a new one.
   const redacted =
     input.emailPolicy.hideMemberEmail || !input.emailPolicy.canViewPrivateInfo;
-  const addedCount = reportedGuestCount(requested, added.length, redacted);
+  const addedCount = reportedGuestCount(resolved, added.length, redacted);
   return {
     added,
     addedCount,
