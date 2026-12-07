@@ -11,9 +11,16 @@ Vite+. The artifact includes the exact source SHA and per-file hashes in
 and archive. The archive disables public previews and has no routes or schedules.
 The workflow does not upload a Worker or change traffic.
 
-The Worker receives the original apex request through `MOUNT_LMS`. The
-`TEACH` and `LEARN` service bindings carry that request unchanged to
-`tuturuuu-teach` and `tuturuuu-learn`. Those builds must independently pass
+The Worker receives the original apex request through `MOUNT_LMS`. For GET and
+HEAD page requests, `tuturuuu-lms` responds with HTTP `302`
+(`Cache-Control: no-store`, `X-Robots-Tag: noindex`) redirecting `/lms` (and
+`/lms/vi`) to `https://tuturuuu.com/products/lms` (or `/vi/products/lms`),
+`/lms/learn[/path]` to `https://learn.tuturuuu.com[/path]`, and
+`/lms/teach[/path]` to `https://teach.tuturuuu.com[/path]` while preserving
+query strings and `/vi` locale segments. Non-GET/HEAD requests, `*/api/*`,
+`*/assets/*`, `*/verify-token*`, `build-info`, and `/api/csp-report` stay on
+the mount, with the `TEACH` and `LEARN` service bindings carrying area traffic
+unchanged to `tuturuuu-teach` and `tuturuuu-learn`. Those builds must independently pass
 their emitted-Worker tests for the nested area mounts. Service binding mocks
 in the LMS Workerd suite prove the dispatch boundary. They do not replace
 acceptance with the actual bound versions. Each dispatch chooses one service

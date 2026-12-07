@@ -5,7 +5,14 @@ description: "Role-aware teaching and learning at one canonical address."
 
 ## Product decision
 
-Tuturuuu LMS uses `https://tuturuuu.com/lms` as its canonical entry.
+Tuturuuu LMS uses `https://tuturuuu.com/lms` as its canonical entry. GET and
+HEAD page requests on `/lms` (and `/lms/vi`) redirect with HTTP `302`
+(`Cache-Control: no-store`, `X-Robots-Tag: noindex`) to
+`https://tuturuuu.com/products/lms` (or `/vi/products/lms`), `/lms/learn[/path]`
+redirects to `https://learn.tuturuuu.com[/path]`, and `/lms/teach[/path]`
+redirects to `https://teach.tuturuuu.com[/path]`, preserving query strings and
+`/vi` locale segments while keeping non-GET/HEAD, `*/api/*`, `*/assets/*`,
+`*/verify-token*`, `build-info`, and CSP report requests on the mount.
 One workspace can expose Teach, Learn, or both depending on existing
 membership, teaching permissions, and learner access. Hiding a navigation
 link does not grant or revoke access. Each page and mutation enforces its

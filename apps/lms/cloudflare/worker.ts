@@ -16,7 +16,13 @@ import {
 import { withBridgeRequest } from '@tuturuuu/start-bridge/request-context';
 import { createBridgeStartHandler } from '@tuturuuu/start-bridge/start/server-entry';
 import { workerBuildInfo } from '@tuturuuu/utils/worker-build-info';
-import { LMS_BASE, LMS_ORIGIN, lmsArea, lmsLoginDestination } from './routing';
+import {
+  LMS_BASE,
+  LMS_ORIGIN,
+  lmsArea,
+  lmsLoginDestination,
+  lmsStopgapDestination,
+} from './routing';
 
 interface Binding {
   fetch(request: Request): Promise<Response>;
@@ -56,6 +62,22 @@ async function handleRequest(
   const url = new URL(request.url);
   if (url.origin !== LMS_ORIGIN || !base.owns(url.pathname)) {
     return new Response('Not Found', { status: 404 });
+  }
+
+  const redirectDestination = lmsStopgapDestination(
+    url,
+    request.method,
+    CSP_REPORT_PATH
+  );
+  if (redirectDestination) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: redirectDestination.href,
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex',
+      },
+    });
   }
 
   const area = lmsArea(url.pathname);
