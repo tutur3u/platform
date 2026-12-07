@@ -450,12 +450,20 @@ export async function dispatchInvitationDeliveries(
           email: snapshot.organizer.email,
           name: snapshot.organizer.name,
         },
-        attendees: attendees.map((attendee) => ({
-          email: attendee.email,
-          name: attendee.name,
-          optional: attendee.optional,
-          partStat: rsvpStatusToPartStat(attendee.status),
-        })),
+        // A hidden guest has no address in this copy, so the calendar file
+        // leaves them out rather than invent one.
+        attendees: attendees.flatMap((attendee) =>
+          attendee.email
+            ? [
+                {
+                  email: attendee.email,
+                  name: attendee.name,
+                  optional: attendee.optional,
+                  partStat: rsvpStatusToPartStat(attendee.status),
+                },
+              ]
+            : []
+        ),
         stamp: now,
       });
 

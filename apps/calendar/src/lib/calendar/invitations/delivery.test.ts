@@ -206,7 +206,12 @@ describe('dispatchInvitationDeliveries', () => {
       ReturnType<Parameters<typeof dispatchInvitationDeliveries>[0]['send']>
     >,
     attempts = 1,
-    options: { suppressed?: boolean; encrypted?: boolean } = {}
+    options: {
+      suppressed?: boolean;
+      encrypted?: boolean;
+      recipient?: string;
+      snapshot?: Partial<InvitationSnapshot>;
+    } = {}
   ) {
     const updates: Array<Record<string, unknown>> = [];
     const { client } = fakeClient(
@@ -232,8 +237,12 @@ describe('dispatchInvitationDeliveries', () => {
         calendar_invite_claim_deliveries: [
           {
             ...claimed(attempts),
+            ...(options.recipient
+              ? { recipient_email: options.recipient }
+              : {}),
             event_snapshot: {
               ...snapshot,
+              ...options.snapshot,
               encrypted: options.encrypted === true,
             },
           },
@@ -269,6 +278,48 @@ describe('dispatchInvitationDeliveries', () => {
     expect(updates[0]).toMatchObject({
       status: 'sent',
       provider_message_id: 'm1',
+    });
+  });
+
+  describe('a guest whose workspace hides member emails', () => {
+    const hiddenSnapshot: Partial<InvitationSnapshot> = {
+      guestsCanSeeGuestList: true,
+      attendees: [
+        ...snapshot.attendees,
+        {
+          email: 'hidden.member@example.com',
+          name: 'Hidden Member',
+          status: 'pending',
+          optional: false,
+          hidden: true,
+        },
+      ],
+    };
+
+    it('is listed by name only for other recipients and left out of their .ics', async () => {
+      const { send, promise } = run({ status: 'sent', messageId: 'm1' }, 1, {
+        snapshot: hiddenSnapshot,
+      });
+      await promise;
+      const message = send.mock.calls[0]?.[0];
+      for (const body of [message?.html, message?.text, message?.ics])
+        expect(body).not.toContain('hidden.member@example.com');
+      expect(message?.html).toContain('Hidden Member');
+      expect(message?.ics).toContain('mailto:b@example.com');
+    });
+
+    it('keeps their own address on their own copy', async () => {
+      const { send, promise } = run({ status: 'sent', messageId: 'm1' }, 1, {
+        snapshot: hiddenSnapshot,
+        recipient: 'hidden.member@example.com',
+      });
+      await promise;
+      const message = send.mock.calls[0]?.[0];
+      expect(message?.to).toBe('hidden.member@example.com');
+      expect(message?.ics).toContain('mailto:hidden.member@example.com');
+      expect(message?.html).toContain(
+        'Hidden Member &lt;hidden.member@example.com&gt;'
+      );
     });
   });
 
